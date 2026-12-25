@@ -100,22 +100,7 @@ impl Signex {
     /// Claim a new scan generation and return the off-thread scan for the
     /// current query. An empty query (or no document) clears the results.
     pub(super) fn start_project_scan(&mut self) -> Task<Message> {
-        let Some((generation, inputs)) = self.begin_project_scan() else {
-            return Task::none();
-        };
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || run_scan(inputs))
-                    .await
-                    .map_err(|e| format!("Find worker failed: {e}"))
-            },
-            move |result| {
-                Message::FindReplaceMsg(FindReplaceMsg::ProjectScanFinished {
-                    generation,
-                    result: Arc::new(result),
-                })
-            },
-        )
+        start_project_scan(self)
     }
 
     /// Run the scan to completion on the calling thread - tests only.
@@ -129,22 +114,7 @@ impl Signex {
     /// Capture the scan's inputs from live state (memory only, no IO) and
     /// claim a new generation. `None` when there is nothing to search.
     fn begin_project_scan(&mut self) -> Option<(u64, ScanInputs)> {
-        // An invalid regex searches nothing; the field shows why (#2525).
-        let query = self.ui_state.find_replace.find_query().ok();
-        let inputs = query
-            .filter(|query| !query.is_empty())
-            .and_then(|query| self.capture_scan_inputs(query));
-        let find = &mut self.ui_state.find_replace;
-        find.scan_generation += 1;
-        let generation = find.scan_generation;
-        let Some(inputs) = inputs else {
-            find.matches.clear();
-            find.selected_index = None;
-            find.scanning = false;
-            return None;
-        };
-        find.scanning = true;
-        Some((generation, inputs))
+        begin_project_scan(self)
     }
 
     /// The project as the search sees it, captured from live state (memory
@@ -153,18 +123,7 @@ impl Signex {
         &self,
         query: signex_engine::FindQuery,
     ) -> Option<ScanInputs> {
-        let ds = &self.document_state;
-        let document_view = &self.document_view;
-        Some(ScanInputs {
-            query,
-            open: project_sheets::open_sheets_snapshot(ds),
-            pages: project_sheets::declared_pages(ds),
-            root: project_sheets::resolve_netlist_root(ds)?,
-            active: ds.active_path.clone(),
-            fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
-            hierarchy: document_view.panel_ctx.navigator.hierarchy.clone(),
-            hierarchy_settled: self.navigator_is_settled(),
-        })
+        capture_scan_inputs(self, query)
     }
 
     /// A finished scan: applied unless a newer one (or a Close, a scope
@@ -174,44 +133,101 @@ impl Signex {
         generation: u64,
         result: &Result<ProjectScan, String>,
     ) {
-        if generation != self.ui_state.find_replace.scan_generation {
+        apply_project_scan(self, generation, result)
+    }
+}
+
+fn start_project_scan(app: &mut Signex) -> Task<Message> {
+    let Some((generation, inputs)) = app.begin_project_scan() else {
+        return Task::none();
+    };
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || run_scan(inputs))
+                .await
+                .map_err(|e| format!("Find worker failed: {e}"))
+        },
+        move |result| {
+            Message::FindReplaceMsg(FindReplaceMsg::ProjectScanFinished {
+                generation,
+                result: Arc::new(result),
+            })
+        },
+    )
+}
+
+fn begin_project_scan(app: &mut Signex) -> Option<(u64, ScanInputs)> {
+    // An invalid regex searches nothing; the field shows why (#2525).
+    let query = app.ui_state.find_replace.find_query().ok();
+    let inputs = query
+        .filter(|query| !query.is_empty())
+        .and_then(|query| app.capture_scan_inputs(query));
+    let find = &mut app.ui_state.find_replace;
+    find.scan_generation += 1;
+    let generation = find.scan_generation;
+    let Some(inputs) = inputs else {
+        find.matches.clear();
+        find.selected_index = None;
+        find.scanning = false;
+        return None;
+    };
+    find.scanning = true;
+    Some((generation, inputs))
+}
+
+fn capture_scan_inputs(app: &Signex, query: signex_engine::FindQuery) -> Option<ScanInputs> {
+    let ds = &app.document_state;
+    let document_view = &app.document_view;
+    Some(ScanInputs {
+        query,
+        open: project_sheets::open_sheets_snapshot(ds),
+        pages: project_sheets::declared_pages(ds),
+        root: project_sheets::resolve_netlist_root(ds)?,
+        active: ds.active_path.clone(),
+        fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+        hierarchy: document_view.panel_ctx.navigator.hierarchy.clone(),
+        hierarchy_settled: app.navigator_is_settled(),
+    })
+}
+
+fn apply_project_scan(app: &mut Signex, generation: u64, result: &Result<ProjectScan, String>) {
+    if generation != app.ui_state.find_replace.scan_generation {
+        return;
+    }
+    app.ui_state.find_replace.scanning = false;
+    let scan = match result {
+        Ok(scan) => scan,
+        Err(why) => {
+            crate::diagnostics::log_warning(why);
             return;
         }
-        self.ui_state.find_replace.scanning = false;
-        let scan = match result {
-            Ok(scan) => scan,
-            Err(why) => {
-                crate::diagnostics::log_warning(why);
-                return;
-            }
-        };
-        let dir = self
-            .document_state
-            .active_document_project()
-            .map(|p| p.dir().to_path_buf());
-        let find = &mut self.ui_state.find_replace;
-        let mut skipped = Vec::new();
-        for (path, why) in &scan.unreadable {
-            skipped.push(format!("{} ({why})", shown_path(dir.as_deref(), path)));
-            if find.skips_reported.insert(path.clone()) {
-                crate::diagnostics::log_warning(format!(
-                    "Find: not searched, {why}: {}",
-                    path.display()
-                ));
-            }
+    };
+    let dir = app
+        .document_state
+        .active_document_project()
+        .map(|p| p.dir().to_path_buf());
+    let find = &mut app.ui_state.find_replace;
+    let mut skipped = Vec::new();
+    for (path, why) in &scan.unreadable {
+        skipped.push(format!("{} ({why})", shown_path(dir.as_deref(), path)));
+        if find.skips_reported.insert(path.clone()) {
+            crate::diagnostics::log_warning(format!(
+                "Find: not searched, {why}: {}",
+                path.display()
+            ));
         }
-        for path in &scan.read_only {
-            skipped.push(format!("{} (read-only)", shown_path(dir.as_deref(), path)));
-            if find.skips_reported.insert(path.clone()) {
-                crate::diagnostics::log_warning(format!(
-                    "Find: not searched, read-only (written by a newer Signex): {}",
-                    path.display()
-                ));
-            }
-        }
-        find.skipped_note =
-            (!skipped.is_empty()).then(|| format!("Not searched: {}", skipped.join(", ")));
-        find.matches = scan.matches.clone();
-        find.selected_index = (!find.matches.is_empty()).then_some(0);
     }
+    for path in &scan.read_only {
+        skipped.push(format!("{} (read-only)", shown_path(dir.as_deref(), path)));
+        if find.skips_reported.insert(path.clone()) {
+            crate::diagnostics::log_warning(format!(
+                "Find: not searched, read-only (written by a newer Signex): {}",
+                path.display()
+            ));
+        }
+    }
+    find.skipped_note =
+        (!skipped.is_empty()).then(|| format!("Not searched: {}", skipped.join(", ")));
+    find.matches = scan.matches.clone();
+    find.selected_index = (!find.matches.is_empty()).then_some(0);
 }

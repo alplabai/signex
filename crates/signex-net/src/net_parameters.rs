@@ -26,8 +26,10 @@ pub struct NetParameterRow {
 
 /// Whether `sheet` names `net` globally: by a global or power label, or by a
 /// power port that joins by its value. Only such a name joins sheets, as in
-/// the project netlist; a local label's net stays on its sheet.
-fn names_net_globally(sheet: &SchematicSheet, net: &str) -> bool {
+/// the project netlist; a local label's net stays on its sheet, and is on the
+/// global net only where this holds (#4046). Compile Masks are the caller's to
+/// apply ([`crate::compile_masked`]).
+pub fn names_net_globally(sheet: &SchematicSheet, net: &str) -> bool {
     sheet.labels.iter().any(|label| {
         same_net_name(&label.text, net)
             && matches!(label.label_type, LabelType::Global | LabelType::Power)

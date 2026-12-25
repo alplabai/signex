@@ -50,6 +50,8 @@ fn dock_message_runs_in_window(message: &crate::dock::DockMessage) -> bool {
         // An extension's own message: it acts on no sheet.
         | D::Extension(..)
         | D::ScopedToWindow(..) => false,
+        // The pointer over an extension panel's body: no sheet either.
+        D::ExtensionPanelPointerEntered(..) | D::ExtensionPanelPointerLeft(..) => false,
     }
 }
 
@@ -282,41 +284,20 @@ impl Signex {
     /// is refused with a Messages line; a descent through a sheet symbol is
     /// queued to the main window instead (`ProjectMsg::DescendRequested`).
     pub(crate) fn sheet_switch_refused_in_window(&self, what: &str) -> bool {
-        if self.interaction_state.acting_window.is_none() {
-            return false;
-        }
-        crate::diagnostics::log_warning(format!(
-            "{what} was not done from inside an undocked window; do it in the main window."
-        ));
-        true
+        sheet_switch_refused_in_window(self, what)
     }
 
     /// Whether `window` is an undocked tab window with a canvas of its own,
     /// so an action from it can run against the document it shows.
     pub(crate) fn is_document_window(&self, window: iced::window::Id) -> bool {
-        self.ui_state.main_window_id != Some(window)
-            && matches!(
-                self.ui_state.windows.get(&window),
-                Some(WindowKind::UndockedTab { .. })
-            )
-            && self.interaction_state.canvases.contains_key(&window)
+        is_document_window(self, window)
     }
 
     /// `message` as the dock of `window` sends it: wrapped when it runs in
     /// the document that undocked window shows, unchanged otherwise (and for
     /// the main window).
     pub fn scope_dock_message(&self, window: iced::window::Id, message: Message) -> Message {
-        match message {
-            Message::Dock(dock)
-                if self.is_document_window(window) && dock_message_runs_in_window(&dock) =>
-            {
-                Message::Dock(crate::dock::DockMessage::ScopedToWindow(
-                    window,
-                    Box::new(dock),
-                ))
-            }
-            other => other,
-        }
+        scope_dock_message(self, window, message)
     }
 
     /// Run a dock message against the sheet `window` shows. A window that has
@@ -328,53 +309,7 @@ impl Signex {
         window: iced::window::Id,
         message: crate::dock::DockMessage,
     ) -> Task<Message> {
-        if let Some(WindowKind::DetachedPanel(kind)) = self.ui_state.windows.get(&window) {
-            let kind = *kind;
-            return self.handle_dock_message_in_detached_panel(window, kind, message);
-        }
-        if !self.is_document_window(window) {
-            crate::diagnostics::log_warning(
-                "A panel action for a window that has closed was dropped; repeat it in the window that shows the sheet.",
-            );
-            return Task::none();
-        }
-        use crate::dock::DockMessage;
-        use crate::library::LibraryMessage;
-        let presses_row = matches!(
-            message,
-            DockMessage::Library(LibraryMessage::ComponentsPanelRowPressed(_))
-        );
-        let opens_row_menu = matches!(
-            message,
-            DockMessage::Library(LibraryMessage::ComponentsPanelRowRightClicked(_))
-        );
-        let opens_dock_menu = matches!(
-            message,
-            DockMessage::TabContextMenuRequested(..) | DockMessage::TitleMenuRequested(_)
-        );
-        // Opening the window's ⋯ menu closes every other menu, the main
-        // window's part menu too: during the swap that one is out of reach.
-        if let DockMessage::Panel(crate::panels::PanelMsg::Part(
-            crate::panels::PartPanelMsg::MenuToggled(part),
-        )) = &message
-            && self.panel_ctx_for(window).part_panel.menu_for != Some(*part)
-        {
-            self.close_all_context_menus();
-        }
-        let task = self.run_in_window_document(window, |app| app.handle_dock_message(message));
-        // The row's drag and menu are owned by the window they started in
-        // (#1910's `overlay_owner`), recorded only once the action ran.
-        let owner = self.overlay_owner(window);
-        if presses_row && let Some(drag) = self.library.components_panel.drag.as_mut() {
-            drag.window = owner;
-        }
-        if opens_row_menu && let Some(menu) = self.library.components_panel.row_menu.as_mut() {
-            menu.window = owner;
-        }
-        if opens_dock_menu && let Some(menu) = self.document_view.dock.tab_menu.as_mut() {
-            menu.window = owner;
-        }
-        task
+        handle_dock_message_in_window(self, window, message)
     }
 
     /// Run the message a command resolved to against the sheet `window`
@@ -384,30 +319,125 @@ impl Signex {
         window: iced::window::Id,
         message: Message,
     ) -> Task<Message> {
-        // The palette is opened for this window: its rows and the command
-        // picked follow the window's sheet (#2037).
-        if matches!(
-            message,
-            Message::CommandPalette(crate::app::CommandPaletteMsg::Open)
-        ) {
-            return self.dispatch_update(Message::CommandPalette(
-                crate::app::CommandPaletteMsg::OpenInWindow(window),
-            ));
-        }
-        if matches!(
-            message,
-            Message::FindReplaceMsg(
-                crate::find_replace::FindReplaceMsg::NextRequested
-                    | crate::find_replace::FindReplaceMsg::PreviousRequested
-            )
-        ) {
-            return self.step_find_in_window(window, message);
-        }
-        if !command_runs_in_shown_document(&message) {
-            return self.dispatch_update(message);
-        }
-        self.run_in_window_document(window, |app| app.dispatch_update(message))
+        run_command_in_window(self, window, message)
     }
+}
+
+fn sheet_switch_refused_in_window(app: &Signex, what: &str) -> bool {
+    if app.interaction_state.acting_window.is_none() {
+        return false;
+    }
+    crate::diagnostics::log_warning(format!(
+        "{what} was not done from inside an undocked window; do it in the main window."
+    ));
+    true
+}
+
+fn is_document_window(app: &Signex, window: iced::window::Id) -> bool {
+    app.ui_state.main_window_id != Some(window)
+        && matches!(
+            app.ui_state.windows.get(&window),
+            Some(WindowKind::UndockedTab { .. })
+        )
+        && app.interaction_state.canvases.contains_key(&window)
+}
+
+fn scope_dock_message(app: &Signex, window: iced::window::Id, message: Message) -> Message {
+    match message {
+        Message::Dock(dock)
+            if app.is_document_window(window) && dock_message_runs_in_window(&dock) =>
+        {
+            Message::Dock(crate::dock::DockMessage::ScopedToWindow(
+                window,
+                Box::new(dock),
+            ))
+        }
+        other => other,
+    }
+}
+
+fn handle_dock_message_in_window(
+    app: &mut Signex,
+    window: iced::window::Id,
+    message: crate::dock::DockMessage,
+) -> Task<Message> {
+    if let Some(WindowKind::DetachedPanel(kind)) = app.ui_state.windows.get(&window) {
+        let kind = *kind;
+        return app.handle_dock_message_in_detached_panel(window, kind, message);
+    }
+    if !app.is_document_window(window) {
+        crate::diagnostics::log_warning(
+            "A panel action for a window that has closed was dropped; repeat it in the window that shows the sheet.",
+        );
+        return Task::none();
+    }
+    use crate::dock::DockMessage;
+    use crate::library::LibraryMessage;
+    let presses_row = matches!(
+        message,
+        DockMessage::Library(LibraryMessage::ComponentsPanelRowPressed(_))
+    );
+    let opens_row_menu = matches!(
+        message,
+        DockMessage::Library(LibraryMessage::ComponentsPanelRowRightClicked(_))
+    );
+    let opens_dock_menu = matches!(
+        message,
+        DockMessage::TabContextMenuRequested(..) | DockMessage::TitleMenuRequested(_)
+    );
+    // Opening the window's ⋯ menu closes every other menu, the main
+    // window's part menu too: during the swap that one is out of reach.
+    if let DockMessage::Panel(crate::panels::PanelMsg::Part(
+        crate::panels::PartPanelMsg::MenuToggled(part),
+    )) = &message
+        && app.panel_ctx_for(window).part_panel.menu_for != Some(*part)
+    {
+        app.close_all_context_menus();
+    }
+    let task = app.run_in_window_document(window, |app| app.handle_dock_message(message));
+    // The row's drag and menu are owned by the window they started in
+    // (#1910's `overlay_owner`), recorded only once the action ran.
+    let owner = app.overlay_owner(window);
+    if presses_row && let Some(drag) = app.library.components_panel.drag.as_mut() {
+        drag.window = owner;
+    }
+    if opens_row_menu && let Some(menu) = app.library.components_panel.row_menu.as_mut() {
+        menu.window = owner;
+    }
+    if opens_dock_menu && let Some(menu) = app.document_view.dock.tab_menu.as_mut() {
+        menu.window = owner;
+    }
+    task
+}
+
+fn run_command_in_window(
+    app: &mut Signex,
+    window: iced::window::Id,
+    message: Message,
+) -> Task<Message> {
+    // The palette is opened for this window: its rows and the command
+    // picked follow the window's sheet (#2037).
+    if matches!(
+        message,
+        Message::CommandPalette(crate::app::CommandPaletteMsg::Open)
+    ) {
+        return app.dispatch_update(Message::CommandPalette(
+            crate::app::CommandPaletteMsg::OpenInWindow(window),
+        ));
+    }
+    if matches!(
+        message,
+        Message::FindReplaceMsg(
+            crate::find_replace::FindReplaceMsg::NextRequested
+                | crate::find_replace::FindReplaceMsg::PreviousRequested
+        )
+    ) {
+        return app.step_find_in_window(window, message);
+    }
+    if !command_runs_in_shown_document(&message) {
+        return app.dispatch_update(message);
+    }
+    app.run_in_window_document(window, |app| app.dispatch_update(message))
 }
 
 #[cfg(test)]

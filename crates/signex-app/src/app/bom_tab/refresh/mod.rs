@@ -33,6 +33,7 @@ use crate::app::{Message, Signex};
 use crate::library::bom_refresh_run::BomRefreshRun;
 use crate::library::pricing::{LineLevel, SetOnDrop, resolve_client};
 use crate::library::refresh::RefreshFollowUp;
+use crate::persist::SaveClaim;
 
 /// What happened in a refresh.
 #[derive(Debug, Clone)]
@@ -62,83 +63,11 @@ pub fn can_start(tab: &BomStudioTab) -> bool {
 
 impl Signex {
     pub(crate) fn dispatch_bom_refresh(&mut self, msg: RefreshMsg) -> Task<Message> {
-        match msg {
-            RefreshMsg::Pressed(id) => self.bom_refresh_pressed(id),
-            RefreshMsg::Finished {
-                project_id,
-                outcome,
-            } => self.bom_refresh_finished(project_id, &outcome),
-            RefreshMsg::Reloaded(id) => {
-                if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
-                    tab.refreshing = false;
-                }
-                self.request_bom_studio_build(id)
-            }
-        }
+        dispatch_bom_refresh(self, msg)
     }
 
     fn bom_refresh_pressed(&mut self, id: ProjectId) -> Task<Message> {
-        let Some(tab) = self.document_view.bom_studio_tabs.get(&id) else {
-            return Task::none();
-        };
-        // A second press while one runs is ignored.
-        if !can_start(tab) {
-            return Task::none();
-        }
-        // Refused before the plan is built: a busy press reads nothing.
-        if self.library.pricing_refresh.is_some() || self.library.bom_refresh.is_some() {
-            self.log_bom_refresh(
-                LineLevel::Warning,
-                t!(self.ui_state.i18n, ids::BOM_STUDIO_REFRESH_BUSY).into_string(),
-            );
-            return Task::none();
-        }
-        let Some(tab) = self.document_view.bom_studio_tabs.get(&id) else {
-            return Task::none();
-        };
-        let source = self.project_bom_source(id);
-        let alternates = source
-            .map(|source| self.bom_alternates_of(&source))
-            .unwrap_or_default();
-        let lines = tab.model().map(|model| model.lines.as_slice());
-        let mut plan = RefreshPlan::of(lines.unwrap_or_default(), &alternates, &self.library);
-        // The job opens its own adapter, bypassing the mount's read-only
-        // wrapper, so a library that refuses writes is left out (said in
-        // Messages by the refusal).
-        plan.libraries
-            .retain(|target| !self.refuse_read_only_write(&target.path));
-        if plan.is_empty() {
-            let line = t!(self.ui_state.i18n, ids::BOM_STUDIO_REFRESH_NOTHING).into_string();
-            self.log_bom_refresh(LineLevel::Info, line);
-            return Task::none();
-        }
-        if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
-            tab.refreshing = true;
-        }
-        // Registered for quit and library close, as Refresh All Pricing is.
-        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        self.library.bom_refresh = Some(BomRefreshRun {
-            libraries: plan.libraries.iter().map(|t| t.path.clone()).collect(),
-            cancel: Arc::clone(&cancel),
-            finished: Arc::clone(&finished),
-        });
-        let enabled = self.library.settings.preferred_order.clone();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    let _done = SetOnDrop(finished);
-                    run_plan(&plan, &mut |name| resolve_client(name, &enabled), &cancel)
-                })
-                .await
-            },
-            move |result| {
-                Message::from(RefreshMsg::Finished {
-                    project_id: id,
-                    outcome: Arc::new(result),
-                })
-            },
-        )
+        bom_refresh_pressed(self, id)
     }
 
     /// The job is over: say what happened, then read the libraries that took
@@ -149,29 +78,153 @@ impl Signex {
         id: ProjectId,
         outcome: &Arc<Result<RefreshOutcome, String>>,
     ) -> Task<Message> {
-        self.library.bom_refresh = None;
-        for (level, line) in message_lines(&self.ui_state.i18n, outcome) {
-            self.log_bom_refresh(level, line);
-        }
-        let changed = lines::reload_paths(outcome);
-        if changed.is_empty() {
-            if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
-                tab.refreshing = false;
-            }
-            return Task::none();
-        }
-        let reloads: Vec<Task<Message>> = changed
-            .iter()
-            .map(|path| self.refresh_library_task(path, RefreshFollowUp::PricingSaved))
-            .collect();
-        Task::batch(reloads).chain(Task::done(Message::from(RefreshMsg::Reloaded(id))))
+        bom_refresh_finished(self, id, outcome)
     }
 
     fn log_bom_refresh(&mut self, level: LineLevel, line: String) {
-        match level {
-            LineLevel::Info => crate::diagnostics::log_info(line),
-            LineLevel::Warning => crate::diagnostics::log_warning(line),
-        }
-        self.sync_diagnostics_panel_ctx();
+        log_bom_refresh(self, level, line)
     }
+}
+
+fn dispatch_bom_refresh(app: &mut Signex, msg: RefreshMsg) -> Task<Message> {
+    match msg {
+        RefreshMsg::Pressed(id) => app.bom_refresh_pressed(id),
+        RefreshMsg::Finished {
+            project_id,
+            outcome,
+        } => app.bom_refresh_finished(project_id, &outcome),
+        RefreshMsg::Reloaded(id) => {
+            if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) {
+                tab.refreshing = false;
+            }
+            app.request_bom_studio_build(id)
+        }
+    }
+}
+
+fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
+    let Some(tab) = app.document_view.bom_studio_tabs.get(&id) else {
+        return Task::none();
+    };
+    // A second press while one runs is ignored.
+    if !can_start(tab) {
+        return Task::none();
+    }
+    // Refused before the plan is built: a busy press reads nothing.
+    if app.library.pricing_refresh.is_some() || app.library.bom_refresh.is_some() {
+        app.log_bom_refresh(
+            LineLevel::Warning,
+            t!(app.ui_state.i18n, ids::BOM_STUDIO_REFRESH_BUSY).into_string(),
+        );
+        return Task::none();
+    }
+    let Some(tab) = app.document_view.bom_studio_tabs.get(&id) else {
+        return Task::none();
+    };
+    let source = app.project_bom_source(id);
+    let alternates = source
+        .map(|source| app.bom_alternates_of(&source))
+        .unwrap_or_default();
+    let lines = tab.model().map(|model| model.lines.as_slice());
+    let mut plan = RefreshPlan::of(lines.unwrap_or_default(), &alternates, &app.library);
+    // The job opens its own adapter, bypassing the mount's read-only
+    // wrapper, so a library that refuses writes is left out (said in
+    // Messages by the refusal).
+    plan.libraries
+        .retain(|target| !app.refuse_read_only_write(&target.path));
+    if plan.is_empty() {
+        let line = t!(app.ui_state.i18n, ids::BOM_STUDIO_REFRESH_NOTHING).into_string();
+        app.log_bom_refresh(LineLevel::Info, line);
+        return Task::none();
+    }
+    let claims = claim_libraries(app, &mut plan);
+    // Every library was refused, and each refusal was said.
+    if plan.is_empty() {
+        return Task::none();
+    }
+    if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) {
+        tab.refreshing = true;
+    }
+    // Registered for quit and library close, as Refresh All Pricing is.
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    app.library.bom_refresh = Some(BomRefreshRun {
+        libraries: plan.libraries.iter().map(|t| t.path.clone()).collect(),
+        cancel: Arc::clone(&cancel),
+        finished: Arc::clone(&finished),
+        claims,
+    });
+    let enabled = app.library.settings.preferred_order.clone();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                let _done = SetOnDrop(finished);
+                run_plan(&plan, &mut |name| resolve_client(name, &enabled), &cancel)
+            })
+            .await
+        },
+        move |result| {
+            Message::from(RefreshMsg::Finished {
+                project_id: id,
+                outcome: Arc::new(result),
+            })
+        },
+    )
+}
+
+/// Admit each library of `plan` for the window and return the claims of
+/// those inside an open project. A refused one leaves the plan and is named
+/// in Messages.
+fn claim_libraries(app: &mut Signex, plan: &mut RefreshPlan) -> Vec<SaveClaim> {
+    let mut claims = Vec::new();
+    plan.libraries.retain(|target| {
+        let why = match app.permit_library_write(&target.path) {
+            Ok(permit) => {
+                claims.extend(permit.claim);
+                return true;
+            }
+            Err(why) => why,
+        };
+        let line = t!(
+            app.ui_state.i18n,
+            ids::BOM_STUDIO_REFRESH_LIBRARY_FAILED,
+            "library" => target.name.clone(),
+            "why" => why
+        )
+        .into_string();
+        app.log_bom_refresh(LineLevel::Warning, line);
+        false
+    });
+    claims
+}
+
+fn bom_refresh_finished(
+    app: &mut Signex,
+    id: ProjectId,
+    outcome: &Arc<Result<RefreshOutcome, String>>,
+) -> Task<Message> {
+    app.library.bom_refresh = None;
+    for (level, line) in message_lines(&app.ui_state.i18n, outcome) {
+        app.log_bom_refresh(level, line);
+    }
+    let changed = lines::reload_paths(outcome);
+    if changed.is_empty() {
+        if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) {
+            tab.refreshing = false;
+        }
+        return Task::none();
+    }
+    let reloads: Vec<Task<Message>> = changed
+        .iter()
+        .map(|path| app.refresh_library_task(path, RefreshFollowUp::PricingSaved))
+        .collect();
+    Task::batch(reloads).chain(Task::done(Message::from(RefreshMsg::Reloaded(id))))
+}
+
+fn log_bom_refresh(app: &mut Signex, level: LineLevel, line: String) {
+    match level {
+        LineLevel::Info => crate::diagnostics::log_info(line),
+        LineLevel::Warning => crate::diagnostics::log_warning(line),
+    }
+    app.sync_diagnostics_panel_ctx();
 }

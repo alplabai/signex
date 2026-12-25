@@ -18,8 +18,10 @@
 mod bench;
 mod board_work_corpus;
 mod corpus_check;
+mod edit_check_corpus;
 mod fixtures;
 mod invariants;
+mod pour_clearance_corpus;
 mod report;
 mod rng;
 mod session;

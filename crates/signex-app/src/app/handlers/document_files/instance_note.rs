@@ -72,17 +72,7 @@ impl Signex {
     /// Start the once-per-project note: a `Task` that computes it off the UI
     /// thread and hands the text back as `FileMsg::InstanceNoteReady`.
     pub(crate) fn begin_instance_note(&mut self) -> iced::Task<crate::app::Message> {
-        let Some(scope) = self.take_instance_note_scope() else {
-            return iced::Task::none();
-        };
-        iced::Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || scope.note())
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            |note| crate::app::Message::File(crate::app::FileMsg::InstanceNoteReady(note)),
-        )
+        begin_instance_note(self)
     }
 
     /// The scope to compute the note over, the first time it is asked for the
@@ -90,38 +80,56 @@ impl Signex {
     /// `None` afterwards. The once-guard is set here, before the walk, so a
     /// walk that finds nothing is not retried on every opened sheet.
     pub(crate) fn take_instance_note_scope(&mut self) -> Option<NoteScope> {
-        let root_path = crate::app::project_sheets::resolve_netlist_root(&self.document_state)?;
-        let (guard_key, pages, base_dir, fold) = {
-            let project = self.document_state.active_document_project();
-            (
-                project.map_or_else(|| root_path.clone(), |p| p.path.clone()),
-                project
-                    .map(|p| {
-                        p.data
-                            .sheets
-                            .iter()
-                            .map(|s| p.dir().join(&s.filename))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                project
-                    .map(|p| p.dir().to_path_buf())
-                    .or_else(|| root_path.parent().map(std::path::PathBuf::from)),
-                crate::app::state::project_case::fold_of(project),
-            )
-        };
-        if !self.document_state.instance_note_scopes.insert(guard_key) {
-            return None;
-        }
-        let open = crate::app::project_sheets::open_sheets_snapshot(&self.document_state);
-        Some(NoteScope {
-            pages,
-            root_path,
-            base_dir,
-            fold,
-            open,
-        })
+        take_instance_note_scope(self)
     }
+}
+
+fn begin_instance_note(app: &mut Signex) -> iced::Task<crate::app::Message> {
+    let Some(scope) = app.take_instance_note_scope() else {
+        return iced::Task::none();
+    };
+    iced::Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || scope.note())
+                .await
+                .map_err(|error| error.to_string())
+        },
+        |note| crate::app::Message::File(crate::app::FileMsg::InstanceNoteReady(note)),
+    )
+}
+
+fn take_instance_note_scope(app: &mut Signex) -> Option<NoteScope> {
+    let root_path = crate::app::project_sheets::resolve_netlist_root(&app.document_state)?;
+    let (guard_key, pages, base_dir, fold) = {
+        let project = app.document_state.active_document_project();
+        (
+            project.map_or_else(|| root_path.clone(), |p| p.path.clone()),
+            project
+                .map(|p| {
+                    p.data
+                        .sheets
+                        .iter()
+                        .map(|s| p.dir().join(&s.filename))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            project
+                .map(|p| p.dir().to_path_buf())
+                .or_else(|| root_path.parent().map(std::path::PathBuf::from)),
+            crate::app::state::project_case::fold_of(project),
+        )
+    };
+    if !app.document_state.instance_note_scopes.insert(guard_key) {
+        return None;
+    }
+    let open = crate::app::project_sheets::open_sheets_snapshot(&app.document_state);
+    Some(NoteScope {
+        pages,
+        root_path,
+        base_dir,
+        fold,
+        open,
+    })
 }
 
 #[cfg(test)]

@@ -74,7 +74,7 @@ pub enum TimingMsg {
     SvgPathPicked {
         project_id: ProjectId,
         label: String,
-        path: Option<std::path::PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     },
     /// Show in source in a figure's menu.
     ShowInSourcePicked { project_id: ProjectId },
@@ -99,8 +99,7 @@ impl Signex {
     /// The timing drawings of `id`'s notebook tab, for the PDF export
     /// (Q-N7); `None` when no tab is held.
     pub(crate) fn notebook_timing_cache(&self, id: ProjectId) -> Option<TimingCache> {
-        let tab = self.ui_state.notebook_tabs.get(&id)?;
-        Some(tab.timing.cache.clone())
+        notebook_timing_cache(self, id)
     }
 
     /// The timing messages' router: one arm per message, no wildcard.
@@ -108,63 +107,13 @@ impl Signex {
         &mut self,
         msg: TimingMsg,
     ) -> Task<Message> {
-        match msg {
-            TimingMsg::CascadeToggled { project_id } => {
-                if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&project_id) {
-                    tab.timing.cascade = !tab.timing.cascade;
-                }
-                Task::none()
-            }
-            TimingMsg::CompletionMoved { project_id, down } => {
-                let tab = self.ui_state.notebook_tabs.get_mut(&project_id);
-                if let Some(completion) = tab.and_then(|tab| tab.timing.completion.as_mut()) {
-                    completion.step(down);
-                }
-                Task::none()
-            }
-            TimingMsg::CompletionAccepted { project_id, row } => {
-                self.timing_completion_accepted(project_id, row)
-            }
-            TimingMsg::CopySvgPicked { project_id } => self.timing_svg_copied(project_id),
-            TimingMsg::SvgDrawn { label, svg, .. } => self.timing_svg_drawn(&label, &svg),
-            TimingMsg::SaveSvgPicked { project_id } => self.timing_svg_save_picked(project_id),
-            TimingMsg::SvgPathPicked {
-                project_id,
-                label,
-                path,
-            } => self.timing_svg_path_picked(project_id, label, path),
-            TimingMsg::ShowInSourcePicked { project_id } => {
-                let label = self
-                    .ui_state
-                    .notebook_tabs
-                    .get(&project_id)
-                    .and_then(|tab| tab.timing.figure_menu.as_ref())
-                    .map(|menu| menu.label.clone());
-                match label {
-                    Some(label) => self.timing_block_shown(project_id, &label),
-                    None => Task::none(),
-                }
-            }
-        }
+        dispatch_notebook_timing_message(self, msg)
     }
 
     /// Enter or a row of the completion: the block is written over what
     /// was typed, as one edit, and the completion closes.
     fn timing_completion_accepted(&mut self, id: ProjectId, row: Option<usize>) -> Task<Message> {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return Task::none();
-        };
-        let Some(open) = tab.timing.completion.take() else {
-            return Task::none();
-        };
-        if doc.is_read_only() {
-            return Task::none();
-        }
-        let (Some(chosen), Some(text)) = (open.chosen(row).cloned(), tab.text.as_mut()) else {
-            return Task::none();
-        };
-        completion::accept(text, &open, &chosen);
-        self.notebook_edited(id)
+        timing_completion_accepted(self, id, row)
     }
 
     /// After an editor action: the completion follows what is typed, and
@@ -174,12 +123,83 @@ impl Signex {
         id: ProjectId,
         edited: bool,
     ) {
-        let Some((doc, tab)) = self.notebook_parts_mut(id) else {
-            return;
-        };
-        tab.timing.completion = match (&tab.text, edited && !doc.is_read_only()) {
-            (Some(text), true) => completion_at(doc, text),
-            _ => None,
-        };
+        refresh_timing_completion(self, id, edited)
     }
+}
+
+fn notebook_timing_cache(app: &Signex, id: ProjectId) -> Option<TimingCache> {
+    let tab = app.ui_state.notebook_tabs.get(&id)?;
+    Some(tab.timing.cache.clone())
+}
+
+fn dispatch_notebook_timing_message(app: &mut Signex, msg: TimingMsg) -> Task<Message> {
+    match msg {
+        TimingMsg::CascadeToggled { project_id } => {
+            if let Some(tab) = app.ui_state.notebook_tabs.get_mut(&project_id) {
+                tab.timing.cascade = !tab.timing.cascade;
+            }
+            Task::none()
+        }
+        TimingMsg::CompletionMoved { project_id, down } => {
+            let tab = app.ui_state.notebook_tabs.get_mut(&project_id);
+            if let Some(completion) = tab.and_then(|tab| tab.timing.completion.as_mut()) {
+                completion.step(down);
+            }
+            Task::none()
+        }
+        TimingMsg::CompletionAccepted { project_id, row } => {
+            app.timing_completion_accepted(project_id, row)
+        }
+        TimingMsg::CopySvgPicked { project_id } => app.timing_svg_copied(project_id),
+        TimingMsg::SvgDrawn { label, svg, .. } => app.timing_svg_drawn(&label, &svg),
+        TimingMsg::SaveSvgPicked { project_id } => app.timing_svg_save_picked(project_id),
+        TimingMsg::SvgPathPicked {
+            project_id,
+            label,
+            path,
+        } => app.timing_svg_path_picked(project_id, label, path),
+        TimingMsg::ShowInSourcePicked { project_id } => {
+            let label = app
+                .ui_state
+                .notebook_tabs
+                .get(&project_id)
+                .and_then(|tab| tab.timing.figure_menu.as_ref())
+                .map(|menu| menu.label.clone());
+            match label {
+                Some(label) => app.timing_block_shown(project_id, &label),
+                None => Task::none(),
+            }
+        }
+    }
+}
+
+fn timing_completion_accepted(
+    app: &mut Signex,
+    id: ProjectId,
+    row: Option<usize>,
+) -> Task<Message> {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return Task::none();
+    };
+    let Some(open) = tab.timing.completion.take() else {
+        return Task::none();
+    };
+    if doc.is_read_only() {
+        return Task::none();
+    }
+    let (Some(chosen), Some(text)) = (open.chosen(row).cloned(), tab.text.as_mut()) else {
+        return Task::none();
+    };
+    completion::accept(text, &open, &chosen);
+    app.notebook_edited(id)
+}
+
+fn refresh_timing_completion(app: &mut Signex, id: ProjectId, edited: bool) {
+    let Some((doc, tab)) = app.notebook_parts_mut(id) else {
+        return;
+    };
+    tab.timing.completion = match (&tab.text, edited && !doc.is_read_only()) {
+        (Some(text), true) => completion_at(doc, text),
+        _ => None,
+    };
 }

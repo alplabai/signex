@@ -181,6 +181,8 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         skipped_keepouts: Vec::new(),
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
+        failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
     }
 }
 
@@ -394,4 +396,77 @@ fn checks_do_not_count_a_finding_whose_rule_is_off() {
     assert_eq!(checks.state, StageState::Done, "{checks:?}");
     assert_eq!(checks.counts.get("findings").copied().unwrap_or(0), 0);
     assert!(checks.reasons.is_empty(), "{:?}", checks.reasons);
+}
+
+/// A courtyard of `half_w` x `half_h` mm either side of the origin.
+fn courtyard(half_w: f64, half_h: f64) -> signex_types::pcb::FpGraphic {
+    signex_types::pcb::FpGraphic {
+        graphic_type: "poly".into(),
+        layer: "TopCourtyard".into(),
+        width: 0.05,
+        start: None,
+        end: None,
+        center: None,
+        mid: None,
+        radius: 0.0,
+        points: vec![
+            Point::new(-half_w, -half_h),
+            Point::new(half_w, -half_h),
+            Point::new(half_w, half_h),
+            Point::new(-half_w, half_h),
+        ],
+        text: String::new(),
+        font_size: 0.0,
+        position: None,
+        rotation: 0.0,
+        fill: String::new(),
+    }
+}
+
+fn placed(board: &PcbBoard) -> usize {
+    let all = status(&LayoutPlan::default(), board, None);
+    of(&all, LayoutStage::Placement).counts["placed"]
+}
+
+/// #4099: placement judges a part by its turned body, as DRC does. A 4 mm
+/// square courtyard turned 45° near the long edge of a triangular board is
+/// inside it, though the box round it is not.
+#[test]
+fn placement_judges_a_turned_part_by_its_body_not_its_box() {
+    let mut board = board();
+    board.outline = vec![
+        Point::new(0.0, 0.0),
+        Point::new(40.0, 0.0),
+        Point::new(0.0, 40.0),
+    ];
+    let mut turned = part(1, "R1", 18.0, 18.0);
+    turned.rotation = 45.0;
+    turned.graphics.push(courtyard(2.0, 2.0));
+    board.footprints = vec![turned];
+    // The box round the diamond reaches (20.83, 20.83), past x + y = 40.
+    assert_eq!(placed(&board), 1);
+}
+
+/// #4099: a part whose corners are all on a U-shaped board but whose edge
+/// crosses the notch is not placed.
+#[test]
+fn placement_does_not_place_a_part_across_a_notch() {
+    let mut board = board();
+    board.outline = [
+        (0.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 20.0),
+        (20.0, 20.0),
+        (20.0, 10.0),
+        (10.0, 10.0),
+        (10.0, 20.0),
+        (0.0, 20.0),
+    ]
+    .into_iter()
+    .map(|(x, y)| Point::new(x, y))
+    .collect();
+    let mut wide = part(1, "R1", 15.0, 9.5);
+    wide.graphics.push(courtyard(7.0, 1.0));
+    board.footprints = vec![wide];
+    assert_eq!(placed(&board), 0);
 }

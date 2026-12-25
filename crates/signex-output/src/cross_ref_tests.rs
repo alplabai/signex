@@ -139,3 +139,25 @@ fn a_page_is_found_by_its_placement_else_its_first() {
     );
     assert!(refs.for_page(Path::new("/p/c.snxsch"), None).is_none());
 }
+
+/// #4060: the mark follows the flag's far end, so a port that points away
+/// from its wire keeps the mark clear of its tip in every direction.
+#[test]
+fn the_mark_clears_a_pointed_far_end() {
+    let em = SCHEMATIC_TEXT_MM / f64::from(signex_types::font::mm_per_em(None));
+    let tip = em * signex_types::schematic::PORT_FLAG_POINT_EM;
+    for rotation in [0.0_f64, 90.0, 180.0, 270.0] {
+        let mark_of = |shape: &str| {
+            let (mut sheet, uuid) = sheet_with(rotation);
+            sheet.labels[0].shape = shape.to_string();
+            lower_cross_refs(&sheet, &page_for(uuid, vec![target(2, None)])).remove(0)
+        };
+        let (flat, pointed) = (mark_of("passive"), mark_of("output"));
+        let (sin, cos) = rotation.to_radians().sin_cos();
+        let moved = (pointed.x - flat.x) * cos + (pointed.y - flat.y) * sin;
+        assert!(
+            (moved - tip).abs() < 1e-9,
+            "@ {rotation}: moved {moved}, tip {tip}"
+        );
+    }
+}

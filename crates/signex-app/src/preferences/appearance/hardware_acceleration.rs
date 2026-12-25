@@ -4,7 +4,6 @@
 use super::super::pages_view::controls::toggle;
 use super::super::setting_row::{SettingRow, help_text, setting_row};
 use super::super::{PrefMsg, PrefsView};
-use super::{SP, TS};
 use crate::styles::tokens;
 use iced::widget::column;
 use iced::{Element, Length, Widget as _};
@@ -13,16 +12,17 @@ use signex_widgets::text;
 
 pub(super) fn row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     let (t, i18n) = (v.panel_tokens, v.i18n);
+    let scale = v.text_scale;
     let mut help = column![help_text(
         t!(i18n, ids::PREFERENCES_HARDWARE_ACCELERATION_HELP),
         t,
     )]
-    .spacing(SP.s)
+    .spacing(scale.spacing.s)
     .width(Length::Fill);
     if let Some(status) = v.schematic_gpu.drawing().status_line(i18n) {
         help = help.push(
             text(status)
-                .size(TS.caption)
+                .size(scale.type_scale.caption)
                 .color(tokens::resolve(t).ink4)
                 .width(Length::Fill)
                 .boxed(),

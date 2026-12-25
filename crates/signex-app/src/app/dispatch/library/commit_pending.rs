@@ -18,34 +18,7 @@ impl Signex {
         &mut self,
         library_path: std::path::PathBuf,
     ) -> Task<Message> {
-        // The banner is never shown for a library-server library; a command
-        // that still arrives is told why.
-        if self.refuse_server_library(&library_path, ServerFeature::CommitNow) {
-            return Task::none();
-        }
-        // A git commit in a repository whose checkout runs would race it.
-        if let Err(why) = self.refuse_during_branch_switch(&library_path) {
-            crate::diagnostics::log_warning(format!("[library] commit refused: {why}"));
-            return Task::none();
-        }
-        let Some(adapter) = self.library.begin_commit_pending(&library_path) else {
-            return Task::none();
-        };
-        let done_path = library_path.clone();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || adapter.commit_pending(""))
-                    .await
-                    .map_err(|e| format!("commit task failed: {e}"))
-                    .and_then(|result| result.map_err(|e| e.to_string()))
-            },
-            move |result: Result<CommitOutcome, String>| {
-                Message::Library(LibraryMessage::BrowserCommitPendingDone {
-                    library_path: done_path.clone(),
-                    result,
-                })
-            },
-        )
+        handle_browser_commit_pending(self, library_path)
     }
 
     pub(super) fn handle_browser_commit_pending_done(
@@ -53,24 +26,66 @@ impl Signex {
         library_path: &std::path::Path,
         result: Result<CommitOutcome, String>,
     ) -> Task<Message> {
-        let name = library_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| library_path.display().to_string());
-        match self.library.finish_commit_pending(library_path, result) {
-            CommitNowReport::Committed => {
-                crate::diagnostics::log_info(format!("Committed the saved changes of {name}."));
-            }
-            CommitNowReport::NothingToCommit => {}
-            CommitNowReport::StillNotCommitted(reason) => {
-                crate::diagnostics::log_warning(format!(
-                    "Commit now failed for {name}: {reason}. The changes stay saved on disk."
-                ));
-            }
-            CommitNowReport::Failed(error) => {
-                crate::diagnostics::log_warning(format!("Commit now failed for {name}: {error}."));
-            }
-        }
-        Task::none()
+        handle_browser_commit_pending_done(self, library_path, result)
     }
+}
+
+fn handle_browser_commit_pending(
+    app: &mut Signex,
+    library_path: std::path::PathBuf,
+) -> Task<Message> {
+    // The banner is never shown for a library-server library; a command
+    // that still arrives is told why.
+    if app.refuse_server_library(&library_path, ServerFeature::CommitNow) {
+        return Task::none();
+    }
+    // A git commit in a repository whose checkout runs would race it.
+    if let Err(why) = app.refuse_during_branch_switch(&library_path) {
+        crate::diagnostics::log_warning(format!("[library] commit refused: {why}"));
+        return Task::none();
+    }
+    let Some(adapter) = app.library.begin_commit_pending(&library_path) else {
+        return Task::none();
+    };
+    let done_path = library_path.clone();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || adapter.commit_pending(""))
+                .await
+                .map_err(|e| format!("commit task failed: {e}"))
+                .and_then(|result| result.map_err(|e| e.to_string()))
+        },
+        move |result: Result<CommitOutcome, String>| {
+            Message::Library(LibraryMessage::BrowserCommitPendingDone {
+                library_path: done_path.clone(),
+                result,
+            })
+        },
+    )
+}
+
+fn handle_browser_commit_pending_done(
+    app: &mut Signex,
+    library_path: &std::path::Path,
+    result: Result<CommitOutcome, String>,
+) -> Task<Message> {
+    let name = library_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| library_path.display().to_string());
+    match app.library.finish_commit_pending(library_path, result) {
+        CommitNowReport::Committed => {
+            crate::diagnostics::log_info(format!("Committed the saved changes of {name}."));
+        }
+        CommitNowReport::NothingToCommit => {}
+        CommitNowReport::StillNotCommitted(reason) => {
+            crate::diagnostics::log_warning(format!(
+                "Commit now failed for {name}: {reason}. The changes stay saved on disk."
+            ));
+        }
+        CommitNowReport::Failed(error) => {
+            crate::diagnostics::log_warning(format!("Commit now failed for {name}: {error}."));
+        }
+    }
+    Task::none()
 }

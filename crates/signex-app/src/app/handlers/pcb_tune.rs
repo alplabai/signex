@@ -56,116 +56,129 @@ impl Signex {
     /// A Tune row ran on the board in view: tune the selected tracks' nets
     /// and say in Messages what was done, or why nothing was.
     pub(crate) fn handle_tune(&mut self, event: TuneMsg) {
-        let what = t!(self.ui_state.i18n, event.name()).into_string();
-        let Some(path) = self.active_tab_path().filter(|_| self.has_active_pcb()) else {
-            return;
-        };
-        let nets = self.selected_track_nets();
-        if nets.is_empty() {
-            let line = t!(self.ui_state.i18n, ids::PCB_TUNE_NEEDS_TRACKS, "what" => what);
-            crate::diagnostics::log_warning(line.into_string());
-            return;
-        }
-        let ask = match event {
-            TuneMsg::NetLengthRequested => TuneAsk::Nets(&nets, None),
-            TuneMsg::DiffPairRequested => TuneAsk::Pair(nets[0]),
-        };
-        match self.tune_board(&path, ask, &what) {
-            Ok(tuned) => {
-                let length = format!("{:.3}", tuned.length_mm);
-                let line = t!(
-                    self.ui_state.i18n,
-                    ids::PCB_TUNE_DONE,
-                    "what" => what.clone(),
-                    "count" => tuned.nets.len(),
-                    "length" => length
-                );
-                crate::diagnostics::log_info(line.into_string());
-                // A net at the target already is no news: the target is
-                // often its length.
-                let board = self.document_state.pcb_board(&path);
-                let worth_saying = tuned
-                    .skipped
-                    .iter()
-                    .filter(|(_, why)| !matches!(why, TuneRefusal::LongEnough { .. }));
-                for (net, why) in worth_saying {
-                    let line = t!(
-                        self.ui_state.i18n,
-                        ids::PCB_TUNE_SKIPPED,
-                        "what" => what.clone(),
-                        "net" => net_name(board, *net),
-                        "why" => why.to_string()
-                    );
-                    crate::diagnostics::log_warning(line.into_string());
-                }
-            }
-            Err(why) => {
-                let line =
-                    t!(self.ui_state.i18n, ids::PCB_TUNE_REFUSED, "what" => what, "why" => why);
-                crate::diagnostics::log_warning(line.into_string());
-            }
-        }
+        handle_tune(self, event)
     }
 
     /// The nets of the tracks selected on the board in view, in board order,
     /// each once.
     fn selected_track_nets(&mut self) -> Vec<u32> {
-        let picked = self.with_pcb_selection(|state, board| {
-            let tracks: Vec<uuid::Uuid> = state
-                .selection()
-                .items()
-                .filter_map(|item| match item {
-                    ItemRef::Track(id) => Some(id),
-                    _ => None,
-                })
-                .collect();
-            let mut nets: Vec<u32> = Vec::new();
-            for segment in &board.segments {
-                if tracks.contains(&segment.uuid)
-                    && segment.net != 0
-                    && !nets.contains(&segment.net)
-                {
-                    nets.push(segment.net);
-                }
-            }
-            nets
-        });
-        picked.unwrap_or_default()
+        selected_track_nets(self)
     }
 
     /// Run `ask` on the board at `path` as one undo step labelled `what`.
     fn tune_board(&mut self, path: &Path, ask: TuneAsk<'_>, what: &str) -> Result<Tuned, String> {
-        let Some(engine) = self.document_state.board_engine(path) else {
-            return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
-        };
-        let board = engine.board();
-        if board.unknown.newer_minor_source.is_some() {
-            return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-        }
-        let revision = engine.revision();
-        let (rules, classes) = self.board_design_rules(path, board)?;
-        if let TuneAsk::Pair(net) = ask
-            && diff_pair_of(board, &classes, net).is_none()
-        {
-            let name = board
-                .nets
-                .iter()
-                .find(|n| n.number == net)
-                .map_or_else(|| net.to_string(), |n| n.name.clone());
-            let why = t!(self.ui_state.i18n, ids::PCB_ROUTE_NO_PAIR, "net" => name);
-            return Err(why.into_string());
-        }
-        let (commands, tuned) =
-            tune_commands(board, &rules, &classes, ask).map_err(|why| why.to_string())?;
-        let step = CheckedStep {
-            label: what,
-            expected_revision: revision,
-        };
-        self.execute_board_commands(path, commands, Some(step))
-            .map_err(|error| error.to_string())?;
-        self.refresh_pcb_highlight();
-        Ok(tuned)
+        tune_board(self, path, ask, what)
     }
+}
+
+fn handle_tune(app: &mut Signex, event: TuneMsg) {
+    let what = t!(app.ui_state.i18n, event.name()).into_string();
+    let Some(path) = app.active_tab_path().filter(|_| app.has_active_pcb()) else {
+        return;
+    };
+    let nets = app.selected_track_nets();
+    if nets.is_empty() {
+        let line = t!(app.ui_state.i18n, ids::PCB_TUNE_NEEDS_TRACKS, "what" => what);
+        crate::diagnostics::log_warning(line.into_string());
+        return;
+    }
+    let ask = match event {
+        TuneMsg::NetLengthRequested => TuneAsk::Nets(&nets, None),
+        TuneMsg::DiffPairRequested => TuneAsk::Pair(nets[0]),
+    };
+    match app.tune_board(&path, ask, &what) {
+        Ok(tuned) => {
+            let length = format!("{:.3}", tuned.length_mm);
+            let line = t!(
+                app.ui_state.i18n,
+                ids::PCB_TUNE_DONE,
+                "what" => what.clone(),
+                "count" => tuned.nets.len(),
+                "length" => length
+            );
+            crate::diagnostics::log_info(line.into_string());
+            // A net at the target already is no news: the target is
+            // often its length.
+            let board = app.document_state.pcb_board(&path);
+            let worth_saying = tuned
+                .skipped
+                .iter()
+                .filter(|(_, why)| !matches!(why, TuneRefusal::LongEnough { .. }));
+            for (net, why) in worth_saying {
+                let line = t!(
+                    app.ui_state.i18n,
+                    ids::PCB_TUNE_SKIPPED,
+                    "what" => what.clone(),
+                    "net" => net_name(board, *net),
+                    "why" => why.to_string()
+                );
+                crate::diagnostics::log_warning(line.into_string());
+            }
+        }
+        Err(why) => {
+            let line = t!(app.ui_state.i18n, ids::PCB_TUNE_REFUSED, "what" => what, "why" => why);
+            crate::diagnostics::log_warning(line.into_string());
+        }
+    }
+}
+
+fn selected_track_nets(app: &mut Signex) -> Vec<u32> {
+    let picked = app.with_pcb_selection(|state, board| {
+        let tracks: Vec<uuid::Uuid> = state
+            .selection()
+            .items()
+            .filter_map(|item| match item {
+                ItemRef::Track(id) => Some(id),
+                _ => None,
+            })
+            .collect();
+        let mut nets: Vec<u32> = Vec::new();
+        for segment in &board.segments {
+            if tracks.contains(&segment.uuid) && segment.net != 0 && !nets.contains(&segment.net) {
+                nets.push(segment.net);
+            }
+        }
+        nets
+    });
+    picked.unwrap_or_default()
+}
+
+fn tune_board(
+    app: &mut Signex,
+    path: &Path,
+    ask: TuneAsk<'_>,
+    what: &str,
+) -> Result<Tuned, String> {
+    let Some(engine) = app.document_state.board_engine(path) else {
+        return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
+    };
+    let board = engine.board();
+    if board.unknown.newer_minor_source.is_some() {
+        return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    let revision = engine.revision();
+    let (rules, classes) = app.board_design_rules(path, board)?;
+    if let TuneAsk::Pair(net) = ask
+        && diff_pair_of(board, &classes, net).is_none()
+    {
+        let name = board
+            .nets
+            .iter()
+            .find(|n| n.number == net)
+            .map_or_else(|| net.to_string(), |n| n.name.clone());
+        let why = t!(app.ui_state.i18n, ids::PCB_ROUTE_NO_PAIR, "net" => name);
+        return Err(why.into_string());
+    }
+    let (commands, tuned) =
+        tune_commands(board, &rules, &classes, ask).map_err(|why| why.to_string())?;
+    let step = CheckedStep {
+        label: what,
+        expected_revision: revision,
+    };
+    app.execute_board_commands(path, commands, Some(step))
+        .map_err(|error| error.to_string())?;
+    app.refresh_pcb_highlight();
+    Ok(tuned)
 }
 
 /// The commands that tune `ask` on `board`, and what they reach.

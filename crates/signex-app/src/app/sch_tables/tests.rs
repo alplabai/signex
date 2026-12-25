@@ -764,7 +764,7 @@ fn a_failed_csv_export_says_why_after_a_long_path() {
     let (mut app, _task) = Signex::new();
     let path = crate::diagnostics::long_test_dir().join("unwritten.csv");
 
-    app.csv_exported(Some((path.clone(), Err("disk full zq3489".to_string()))));
+    app.csv_exported(&path, Err("disk full zq3489".to_string()));
 
     assert!(crate::diagnostics::said_whole(
         &path,
@@ -799,4 +799,28 @@ fn a_contents_sheet_already_there_says_so_after_a_long_path() {
         &path,
         "is there already and was kept"
     ));
+}
+
+/// #4081: Add Table of Contents Sheet is running work from its start until
+/// its write lands, like a snippet save, so no branch switch starts while it
+/// writes into the project.
+#[test]
+fn a_contents_sheet_write_holds_off_a_branch_switch_until_it_lands() {
+    let dir = std::env::temp_dir().join(format!("signex-toc-{}", uuid::Uuid::now_v7()));
+    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+        &dir.to_string_lossy(),
+        &["a.snxsch"],
+    );
+    app.document_state.active_path = Some(dir.join("a.snxsch"));
+    let project = app.document_state.projects[0].id;
+    assert!(!app.a_write_is_running(), "fixture: nothing runs");
+
+    let _write = app.add_table_of_contents();
+
+    assert!(app.a_write_is_running(), "the write holds off a switch");
+    let path = (app.document_state.project_writes.first())
+        .cloned()
+        .expect("the contents sheet's write");
+    let _task = app.table_of_contents_written(project, path, Err("disk full zq4081".into()));
+    assert!(!app.a_write_is_running(), "the landed write no longer does");
 }

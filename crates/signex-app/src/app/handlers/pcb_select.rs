@@ -18,169 +18,25 @@ use crate::pcb_canvas::{
 
 impl Signex {
     pub(crate) fn dispatch_pcb_canvas_message(&mut self, msg: PcbCanvasMsg) -> Task<Message> {
-        match msg {
-            PcbCanvasMsg::PointerMoved {
-                at,
-                zoom_pct,
-                tolerance_mm,
-            } => {
-                if self.with_pcb_selection(|sel, board| sel.hover_at(board, at, tolerance_mm))
-                    == Some(true)
-                {
-                    self.refresh_pcb_highlight();
-                }
-                self.pcb_move_followed(at);
-                self.pcb_paste_followed(at);
-                self.pcb_place_followed(at);
-                self.board_tool_followed(at);
-                self.board_measure_followed(at);
-                // The status readout follows the pointer as before.
-                self.update(Message::CanvasEvent(CanvasEvent::CursorAt {
-                    x: at.x as f32,
-                    y: at.y as f32,
-                    zoom_pct,
-                }))
-            }
-            PcbCanvasMsg::Clicked {
-                at,
-                tolerance_mm,
-                mode,
-            } => {
-                if self.board_measure_clicked(at, tolerance_mm) {
-                    return self.close_context_menu_on_press();
-                }
-                if let Some(arranged) = self.pcb_arrange_box_clicked(at) {
-                    return Task::batch([arranged, self.close_context_menu_on_press()]);
-                }
-                if self.pcb_guide_place_clicked(at) || self.pcb_origin_place_clicked(at) {
-                    return self.close_context_menu_on_press();
-                }
-                if let Some(placed) = self.board_tool_click(at) {
-                    return Task::batch([placed, self.close_context_menu_on_press()]);
-                }
-                if self.pcb_place_clicked(at)
-                    || self.pcb_paste_clicked(at)
-                    || self.pcb_move_clicked(at, tolerance_mm)
-                    || self.pcb_net_pick_clicked(at, tolerance_mm)
-                {
-                    return self.close_context_menu_on_press();
-                }
-                // A plain click on a room handle keeps the room selected:
-                // the handle is drawn over what lies under it (#2693).
-                if mode == pcb_geom::ClickMode::Replace
-                    && self.room_handle_at(at, tolerance_mm).is_some()
-                {
-                    return self.close_context_menu_on_press();
-                }
-                if self.with_pcb_selection(|sel, board| sel.click(board, at, tolerance_mm, mode))
-                    == Some(true)
-                {
-                    self.refresh_pcb_highlight();
-                }
-                self.close_context_menu_on_press()
-            }
-            PcbCanvasMsg::DoubleClicked { at, tolerance_mm } => {
-                // A double-click on a room's corner handle removes the
-                // corner (#2693).
-                if self.room_corner_double_clicked(at, tolerance_mm) {
-                    return self.close_context_menu_on_press();
-                }
-                // The second click lands as a click; a shape with three
-                // corners then closes, as a right-click closes it, and a
-                // baseline, datum or leader dimension is placed (#2906).
-                let click = PcbCanvasMsg::Clicked {
-                    at,
-                    tolerance_mm,
-                    mode: pcb_geom::ClickMode::Replace,
-                };
-                let task = self.dispatch_pcb_canvas_message(click);
-                if self.close_board_region() || self.finish_listed_dimension() {
-                    self.refresh_pcb_highlight();
-                }
-                task
-            }
-            PcbCanvasMsg::BoxSelected {
-                from,
-                to,
-                mode,
-                view_rotation_deg,
-            } => {
-                let changed = self.with_pcb_selection(|sel, board| {
-                    sel.box_select(board, from, to, mode, view_rotation_deg)
-                });
-                if changed == Some(true) {
-                    self.refresh_pcb_highlight();
-                }
-                self.close_context_menu_on_press()
-            }
-            PcbCanvasMsg::FootprintDragged {
-                from,
-                to,
-                tolerance_mm,
-                leaves_tracks,
-            } => {
-                self.pcb_footprints_dragged(from, to, tolerance_mm, leaves_tracks);
-                Task::none()
-            }
-            PcbCanvasMsg::FootprintDropped { from, to } => {
-                self.pcb_footprints_dropped(from, to);
-                Task::none()
-            }
-            PcbCanvasMsg::FootprintDragCancelled => {
-                // The press that discarded the drag also closes a menu.
-                self.end_pcb_carry();
-                self.close_context_menu_on_press()
-            }
-        }
+        dispatch_pcb_canvas_message(self, msg)
     }
 
     /// The canvas captures the left press, so the app-wide listener that
     /// closes an open context menu on it never sees one over the board.
     fn close_context_menu_on_press(&mut self) -> Task<Message> {
-        self.update(Message::ContextMenu(ContextMenuMsg::Close))
+        close_context_menu_on_press(self)
     }
 
     /// Esc on a board: drop the selection, the hover, a box in progress and
     /// a drag or Move in progress.
     pub(crate) fn clear_pcb_selection(&mut self) {
-        // A placement tool steps back first: its shape, then the tool; so
-        // does Measure: its first point, then the tool (#2403).
-        if self.step_back_board_tool() || self.step_back_board_measure() {
-            return;
-        }
-        // A highlighted net goes with the selection (#2403).
-        let unlit = self.clear_board_net_highlight();
-        self.interaction_state.pcb_canvas.cancel_marquee();
-        // Esc also ends a Properties net pick (#2355).
-        self.interaction_state.pcb_primitive.net_pick = None;
-        // And a guide armed by the panel's Place (#2374).
-        self.interaction_state.pcb_guide_place = None;
-        // And Edit ▸ Origin ▸ Set waiting for its click (2026-11-18).
-        self.interaction_state.pcb_origin_place = None;
-        // And Arrange in Box waiting for its corners (#2409).
-        self.interaction_state.pcb_arrange_box = None;
-        // And a room handle drag (#2693).
-        let reshaping = self.interaction_state.pcb_room_corner_drag.take().is_some();
-        let carried = self.has_own_pcb_carry();
-        if carried {
-            self.interaction_state.pcb_carry = None;
-            self.ui_state.command_replay.drop_pending_move();
-        }
-        if self.interaction_state.pcb_selection.clear() || carried || unlit || reshaping {
-            self.refresh_pcb_highlight();
-        }
+        clear_pcb_selection(self)
     }
 
     /// The board in view changed: repaint the highlight. The index itself
     /// is keyed on the board revision, so it does not depend on this call.
     pub(crate) fn note_pcb_board_changed(&mut self) {
-        if self.active_pcb().is_none() {
-            self.interaction_state.pcb_selection.sync(None, 0);
-        }
-        // Build the index now: a refused pad is reported to the Messages
-        // panel once per board revision, not only when the pointer moves.
-        self.with_pcb_selection(|sel, board| sel.build_index(board));
-        self.refresh_pcb_highlight();
+        note_pcb_board_changed(self)
     }
 
     /// Run `f` on the selection state and the active board, after aligning
@@ -190,110 +46,20 @@ impl Signex {
         &mut self,
         f: impl FnOnce(&mut PcbSelectionState, &PcbBoard) -> R,
     ) -> Option<R> {
-        let docs = &self.document_state;
-        let tab = docs.tabs.get(docs.active_tab)?;
-        let board = docs.tab_board_engine(docs.active_tab)?.board();
-        let revision = docs.pcb_revisions.get(&tab.path).copied().unwrap_or(0);
-        let selection = &mut self.interaction_state.pcb_selection;
-        selection.sync(Some(tab.path.as_path()), revision);
-        selection.set_view(
-            self.ui_state
-                .pcb_layer_views
-                .get(&tab.path)
-                .unwrap_or(&Default::default()),
-        );
-        selection.set_filter(&self.ui_state.pcb_pick_filter);
-        let out = f(selection, board);
-        for line in selection.take_report() {
-            crate::diagnostics::log_warning(line);
-        }
-        Some(out)
+        with_pcb_selection(self, f)
     }
 
     /// Select exactly `items` on the board in view (a DRC violation's
     /// items, #2222); those on a hidden layer are left out and counted in
     /// the Messages panel.
     pub(crate) fn select_pcb_items(&mut self, items: &[pcb_geom::ItemRef]) {
-        let Some(done) = self.with_pcb_selection(|sel, board| sel.select_items(board, items))
-        else {
-            return;
-        };
-        if done.hidden > 0 {
-            crate::diagnostics::log_warning(
-                t!(self.ui_state.i18n, ids::DRC_PICK_HIDDEN, "count" => done.hidden).into_string(),
-            );
-        }
-        if done.changed {
-            self.refresh_pcb_highlight();
-        }
+        select_pcb_items(self, items)
     }
 
     /// Hand the canvas the copper to paint for the current selection, the
     /// preview of a drag or Move, and what a press grabs to drag (#2240).
     pub(crate) fn refresh_pcb_highlight(&mut self) {
-        // A highlight, route, drag or placement that starts or ends changes
-        // the nets the board keeps bright (#2514): the board is drawn again,
-        // and that comes back here with the scene in step.
-        if self.sync_board_net_focus() {
-            return;
-        }
-        // The leg on the pointer is routed here, once per change, not per
-        // repaint (#2389).
-        self.update_router_preview();
-        let carry = self
-            .interaction_state
-            .pcb_carry
-            .clone()
-            .filter(|_| self.has_own_pcb_carry());
-        let painted = self.with_pcb_selection(|sel, board| sel.paint(board, carry.as_ref()));
-        let (mut highlight, grab) = painted.unwrap_or_default();
-        // The highlighted net and the Measure ruler (#2403).
-        highlight.net = self.board_net_shapes();
-        highlight.measure = self.board_measure_line();
-        highlight.blocked = self.router_blocked_shapes();
-        // The routing page's clearance boundary and length gauge (#3497).
-        highlight.clearance = self.router_clearance_shapes();
-        highlight.gauge = self.router_length_gauge();
-        let part = self.pcb_part_ghost(carry.as_ref());
-        // A route or track run being drawn is drawn whole, never dimmed.
-        let whole = part.is_none() && self.is_routing_board_track();
-        let ghost = part.or_else(|| self.board_tool_ghost());
-        // A tool, or a Move, paste or part waiting on the cursor, takes
-        // every press as a click: never a drag or a box (#2396).
-        let tool_armed = self.own_board_tool().is_some() || self.own_board_measure().is_some();
-        let clicks_only = tool_armed || carry.as_ref().is_some_and(PcbCarry::waits_for_clicks);
-        // #2457: the selected rooms, and the one Place ▸ Room is drawing,
-        // stand out on the backdrop.
-        let rooms = self.rooms_overlay();
-        self.interaction_state.pcb_canvas.set_rooms_overlay(rooms);
-        let path = self.active_tab_path().unwrap_or_default();
-        let view = self.pcb_layer_view(&path);
-        let standard = self.document_state.designator_standard_for(&path);
-        let docs = &self.document_state;
-        let board = docs
-            .tab_board_engine(docs.active_tab)
-            .map(|engine| engine.board());
-        let interaction = &mut self.interaction_state;
-        let canvas = &mut interaction.pcb_canvas;
-        canvas.set_highlight(highlight);
-        canvas.set_grab(if tool_armed { Vec::new().into() } else { grab });
-        canvas.set_clicks_only(clicks_only);
-        if whole {
-            canvas.set_route_ghost(ghost.as_ref());
-        } else {
-            canvas.set_part_ghost(ghost.as_ref());
-        }
-        let ratsnest = view
-            .ratsnest_drawn()
-            .then_some((&interaction.pcb_ratsnest, path.as_path()));
-        match board {
-            Some(board) => {
-                sync_drag_preview(canvas, board, &view, standard, ratsnest, carry.as_ref())
-            }
-            None => canvas.end_drag_preview(),
-        }
-        // The Properties panel switches between the board and the selection.
-        self.sync_pcb_board_summary();
+        refresh_pcb_highlight(self)
     }
 
     /// Repaint the selection of every undocked window that shows the board
@@ -301,64 +67,330 @@ impl Signex {
     /// grab. The window acting now has its state in the main slots and is
     /// painted by [`Self::refresh_pcb_highlight`].
     pub(crate) fn refresh_undocked_pcb_highlights(&mut self, path: &std::path::Path) {
-        use crate::app::state::WindowKind;
-        let windows: Vec<iced::window::Id> = self
-            .interaction_state
-            .pcb_selections
-            .keys()
-            .copied()
-            .filter(|id| {
-                matches!(
-                    self.ui_state.windows.get(id),
-                    Some(WindowKind::UndockedTab { path: shown, .. }) if shown == path
-                )
-            })
-            .collect();
-        let Some(board) = self.document_state.pcb_board(path) else {
-            return;
-        };
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(path)
-            .copied()
-            .unwrap_or(0);
-        let view = self.pcb_layer_view(path);
-        let standard = self.document_state.designator_standard_for(path);
-        let ghost = self
-            .interaction_state
+        refresh_undocked_pcb_highlights(self, path)
+    }
+}
+
+fn dispatch_pcb_canvas_message(app: &mut Signex, msg: PcbCanvasMsg) -> Task<Message> {
+    match msg {
+        PcbCanvasMsg::PointerMoved {
+            at,
+            zoom_pct,
+            tolerance_mm,
+        } => {
+            if app.with_pcb_selection(|sel, board| sel.hover_at(board, at, tolerance_mm))
+                == Some(true)
+            {
+                app.refresh_pcb_highlight();
+            }
+            app.pcb_move_followed(at);
+            app.pcb_paste_followed(at);
+            app.pcb_place_followed(at);
+            app.board_tool_followed(at);
+            app.board_measure_followed(at);
+            // The status readout follows the pointer as before.
+            app.update(Message::CanvasEvent(CanvasEvent::CursorAt {
+                x: at.x as f32,
+                y: at.y as f32,
+                zoom_pct,
+            }))
+        }
+        PcbCanvasMsg::Clicked {
+            at,
+            tolerance_mm,
+            mode,
+        } => {
+            if app.board_measure_clicked(at, tolerance_mm) {
+                return app.close_context_menu_on_press();
+            }
+            if let Some(arranged) = app.pcb_arrange_box_clicked(at) {
+                return Task::batch([arranged, app.close_context_menu_on_press()]);
+            }
+            if app.pcb_guide_place_clicked(at) || app.pcb_origin_place_clicked(at) {
+                return app.close_context_menu_on_press();
+            }
+            if let Some(placed) = app.board_tool_click(at) {
+                return Task::batch([placed, app.close_context_menu_on_press()]);
+            }
+            if app.pcb_place_clicked(at)
+                || app.pcb_paste_clicked(at)
+                || app.pcb_move_clicked(at, tolerance_mm)
+                || app.pcb_net_pick_clicked(at, tolerance_mm)
+            {
+                return app.close_context_menu_on_press();
+            }
+            // A plain click on a room handle keeps the room selected:
+            // the handle is drawn over what lies under it (#2693).
+            if mode == pcb_geom::ClickMode::Replace
+                && app.room_handle_at(at, tolerance_mm).is_some()
+            {
+                return app.close_context_menu_on_press();
+            }
+            if app.with_pcb_selection(|sel, board| sel.click(board, at, tolerance_mm, mode))
+                == Some(true)
+            {
+                app.refresh_pcb_highlight();
+            }
+            app.close_context_menu_on_press()
+        }
+        PcbCanvasMsg::DoubleClicked { at, tolerance_mm } => {
+            // A double-click on a room's corner handle removes the
+            // corner (#2693).
+            if app.room_corner_double_clicked(at, tolerance_mm) {
+                return app.close_context_menu_on_press();
+            }
+            // The second click lands as a click; a shape with three
+            // corners then closes, as a right-click closes it, and a
+            // baseline, datum or leader dimension is placed (#2906).
+            let click = PcbCanvasMsg::Clicked {
+                at,
+                tolerance_mm,
+                mode: pcb_geom::ClickMode::Replace,
+            };
+            let task = app.dispatch_pcb_canvas_message(click);
+            if app.close_board_region() || app.finish_listed_dimension() {
+                app.refresh_pcb_highlight();
+            }
+            task
+        }
+        PcbCanvasMsg::BoxSelected {
+            from,
+            to,
+            mode,
+            view_rotation_deg,
+        } => {
+            let changed = app.with_pcb_selection(|sel, board| {
+                sel.box_select(board, from, to, mode, view_rotation_deg)
+            });
+            if changed == Some(true) {
+                app.refresh_pcb_highlight();
+            }
+            app.close_context_menu_on_press()
+        }
+        PcbCanvasMsg::FootprintDragged {
+            from,
+            to,
+            tolerance_mm,
+            leaves_tracks,
+        } => {
+            app.pcb_footprints_dragged(from, to, tolerance_mm, leaves_tracks);
+            Task::none()
+        }
+        PcbCanvasMsg::FootprintDropped { from, to } => {
+            app.pcb_footprints_dropped(from, to);
+            Task::none()
+        }
+        PcbCanvasMsg::FootprintDragCancelled => {
+            // The press that discarded the drag also closes a menu.
+            app.end_pcb_carry();
+            app.close_context_menu_on_press()
+        }
+    }
+}
+
+fn close_context_menu_on_press(app: &mut Signex) -> Task<Message> {
+    app.update(Message::ContextMenu(ContextMenuMsg::Close))
+}
+
+fn clear_pcb_selection(app: &mut Signex) {
+    // A placement tool steps back first: its shape, then the tool; so
+    // does Measure: its first point, then the tool (#2403).
+    if app.step_back_board_tool() || app.step_back_board_measure() {
+        return;
+    }
+    // A highlighted net goes with the selection (#2403).
+    let unlit = app.clear_board_net_highlight();
+    app.interaction_state.pcb_canvas.cancel_marquee();
+    // Esc also ends a Properties net pick (#2355).
+    app.interaction_state.pcb_primitive.net_pick = None;
+    // And a guide armed by the panel's Place (#2374).
+    app.interaction_state.pcb_guide_place = None;
+    // And Edit ▸ Origin ▸ Set waiting for its click (2026-11-18).
+    app.interaction_state.pcb_origin_place = None;
+    // And Arrange in Box waiting for its corners (#2409).
+    app.interaction_state.pcb_arrange_box = None;
+    // And a room handle drag (#2693).
+    let reshaping = app.interaction_state.pcb_room_corner_drag.take().is_some();
+    let carried = app.has_own_pcb_carry();
+    if carried {
+        app.interaction_state.pcb_carry = None;
+        app.ui_state.command_replay.drop_pending_move();
+    }
+    if app.interaction_state.pcb_selection.clear() || carried || unlit || reshaping {
+        app.refresh_pcb_highlight();
+    }
+}
+
+fn note_pcb_board_changed(app: &mut Signex) {
+    if app.active_pcb().is_none() {
+        app.interaction_state.pcb_selection.sync(None, 0);
+    }
+    // Build the index now: a refused pad is reported to the Messages
+    // panel once per board revision, not only when the pointer moves.
+    app.with_pcb_selection(|sel, board| sel.build_index(board));
+    app.refresh_pcb_highlight();
+}
+
+fn with_pcb_selection<R>(
+    app: &mut Signex,
+    f: impl FnOnce(&mut PcbSelectionState, &PcbBoard) -> R,
+) -> Option<R> {
+    let docs = &app.document_state;
+    let tab = docs.tabs.get(docs.active_tab)?;
+    let board = docs.tab_board_engine(docs.active_tab)?.board();
+    let revision = docs.pcb_revisions.get(&tab.path).copied().unwrap_or(0);
+    let selection = &mut app.interaction_state.pcb_selection;
+    selection.sync(Some(tab.path.as_path()), revision);
+    selection.set_view(
+        app.ui_state
+            .pcb_layer_views
+            .get(&tab.path)
+            .unwrap_or(&Default::default()),
+    );
+    selection.set_filter(&app.ui_state.pcb_pick_filter);
+    let out = f(selection, board);
+    for line in selection.take_report() {
+        crate::diagnostics::log_warning(line);
+    }
+    Some(out)
+}
+
+fn select_pcb_items(app: &mut Signex, items: &[pcb_geom::ItemRef]) {
+    let Some(done) = app.with_pcb_selection(|sel, board| sel.select_items(board, items)) else {
+        return;
+    };
+    if done.hidden > 0 {
+        crate::diagnostics::log_warning(
+            t!(app.ui_state.i18n, ids::DRC_PICK_HIDDEN, "count" => done.hidden).into_string(),
+        );
+    }
+    if done.changed {
+        app.refresh_pcb_highlight();
+    }
+}
+
+fn refresh_pcb_highlight(app: &mut Signex) {
+    // A highlight, route, drag or placement that starts or ends changes
+    // the nets the board keeps bright (#2514): the board is drawn again,
+    // and that comes back here with the scene in step.
+    if app.sync_board_net_focus() {
+        return;
+    }
+    // The leg on the pointer is routed here, once per change, not per
+    // repaint (#2389).
+    app.update_router_preview();
+    let carry = app
+        .interaction_state
+        .pcb_carry
+        .clone()
+        .filter(|_| app.has_own_pcb_carry());
+    let painted = app.with_pcb_selection(|sel, board| sel.paint(board, carry.as_ref()));
+    let (mut highlight, grab) = painted.unwrap_or_default();
+    // The highlighted net and the Measure ruler (#2403).
+    highlight.net = app.board_net_shapes();
+    highlight.measure = app.board_measure_line();
+    highlight.blocked = app.router_blocked_shapes();
+    // The routing page's clearance boundary and length gauge (#3497).
+    highlight.clearance = app.router_clearance_shapes();
+    highlight.gauge = app.router_length_gauge();
+    let part = app.pcb_part_ghost(carry.as_ref());
+    // A route or track run being drawn is drawn whole, never dimmed.
+    let whole = part.is_none() && app.is_routing_board_track();
+    let ghost = part.or_else(|| app.board_tool_ghost());
+    // A tool, or a Move, paste or part waiting on the cursor, takes
+    // every press as a click: never a drag or a box (#2396).
+    let tool_armed = app.own_board_tool().is_some() || app.own_board_measure().is_some();
+    let clicks_only = tool_armed || carry.as_ref().is_some_and(PcbCarry::waits_for_clicks);
+    // #2457: the selected rooms, and the one Place ▸ Room is drawing,
+    // stand out on the backdrop.
+    let rooms = app.rooms_overlay();
+    app.interaction_state.pcb_canvas.set_rooms_overlay(rooms);
+    let path = app.active_tab_path().unwrap_or_default();
+    let view = app.pcb_layer_view(&path);
+    let standard = app.document_state.designator_standard_for(&path);
+    let docs = &app.document_state;
+    let board = docs
+        .tab_board_engine(docs.active_tab)
+        .map(|engine| engine.board());
+    let interaction = &mut app.interaction_state;
+    let canvas = &mut interaction.pcb_canvas;
+    canvas.set_highlight(highlight);
+    canvas.set_grab(if tool_armed { Vec::new().into() } else { grab });
+    canvas.set_clicks_only(clicks_only);
+    if whole {
+        canvas.set_route_ghost(ghost.as_ref());
+    } else {
+        canvas.set_part_ghost(ghost.as_ref());
+    }
+    let ratsnest = view
+        .ratsnest_drawn()
+        .then_some((&interaction.pcb_ratsnest, path.as_path()));
+    match board {
+        Some(board) => sync_drag_preview(canvas, board, &view, standard, ratsnest, carry.as_ref()),
+        None => canvas.end_drag_preview(),
+    }
+    // The Properties panel switches between the board and the selection.
+    app.sync_pcb_board_summary();
+}
+
+fn refresh_undocked_pcb_highlights(app: &mut Signex, path: &std::path::Path) {
+    use crate::app::state::WindowKind;
+    let windows: Vec<iced::window::Id> = app
+        .interaction_state
+        .pcb_selections
+        .keys()
+        .copied()
+        .filter(|id| {
+            matches!(
+                app.ui_state.windows.get(id),
+                Some(WindowKind::UndockedTab { path: shown, .. }) if shown == path
+            )
+        })
+        .collect();
+    let Some(board) = app.document_state.pcb_board(path) else {
+        return;
+    };
+    let revision = app
+        .document_state
+        .pcb_revisions
+        .get(path)
+        .copied()
+        .unwrap_or(0);
+    let view = app.pcb_layer_view(path);
+    let standard = app.document_state.designator_standard_for(path);
+    let ghost = app
+        .interaction_state
+        .pcb_carry
+        .as_ref()
+        .filter(|c| c.path.as_path() == path && c.window.is_some_and(|w| windows.contains(&w)))
+        .and_then(|c| Some((c.window?, app.pcb_part_ghost(Some(c))?)));
+    let interaction = &mut app.interaction_state;
+    for id in windows {
+        let carry = interaction
             .pcb_carry
             .as_ref()
-            .filter(|c| c.path.as_path() == path && c.window.is_some_and(|w| windows.contains(&w)))
-            .and_then(|c| Some((c.window?, self.pcb_part_ghost(Some(c))?)));
-        let interaction = &mut self.interaction_state;
-        for id in windows {
-            let carry = interaction
-                .pcb_carry
-                .as_ref()
-                .filter(|c| c.is_for(Some(path), Some(id)));
-            let Some(selection) = interaction.pcb_selections.get_mut(&id) else {
-                continue;
-            };
-            selection.sync(Some(path), revision);
-            selection.set_view(&view);
-            let (highlight, grab) = selection.paint(board, carry);
-            let tool_armed = interaction
-                .pcb_tool
-                .as_ref()
-                .is_some_and(|tool| tool.is_for(Some(path), Some(id)));
-            let clicks_only = tool_armed || carry.is_some_and(PcbCarry::waits_for_clicks);
-            if let Some(canvas) = interaction.pcb_canvases.get_mut(&id) {
-                canvas.set_highlight(highlight);
-                canvas.set_grab(if tool_armed { Vec::new().into() } else { grab });
-                canvas.set_clicks_only(clicks_only);
-                let own = ghost.as_ref().filter(|(owner, _)| *owner == id);
-                canvas.set_part_ghost(own.map(|(_, snapshot)| snapshot));
-                let ratsnest = view
-                    .ratsnest_drawn()
-                    .then_some((&interaction.pcb_ratsnest, path));
-                sync_drag_preview(canvas, board, &view, standard, ratsnest, carry);
-            }
+            .filter(|c| c.is_for(Some(path), Some(id)));
+        let Some(selection) = interaction.pcb_selections.get_mut(&id) else {
+            continue;
+        };
+        selection.sync(Some(path), revision);
+        selection.set_view(&view);
+        let (highlight, grab) = selection.paint(board, carry);
+        let tool_armed = interaction
+            .pcb_tool
+            .as_ref()
+            .is_some_and(|tool| tool.is_for(Some(path), Some(id)));
+        let clicks_only = tool_armed || carry.is_some_and(PcbCarry::waits_for_clicks);
+        if let Some(canvas) = interaction.pcb_canvases.get_mut(&id) {
+            canvas.set_highlight(highlight);
+            canvas.set_grab(if tool_armed { Vec::new().into() } else { grab });
+            canvas.set_clicks_only(clicks_only);
+            let own = ghost.as_ref().filter(|(owner, _)| *owner == id);
+            canvas.set_part_ghost(own.map(|(_, snapshot)| snapshot));
+            let ratsnest = view
+                .ratsnest_drawn()
+                .then_some((&interaction.pcb_ratsnest, path));
+            sync_drag_preview(canvas, board, &view, standard, ratsnest, carry);
         }
     }
 }

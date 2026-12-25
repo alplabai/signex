@@ -571,11 +571,14 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "export_assembly_svg"
         | "board_assembly_drawing"
         | "export_board_step"
+        | "export_board_glb"
         | "board_print"
         | "export_net_lengths_csv" => Needs::Pcb,
         "measure_distance" => Needs::MeasureTarget,
         // #2410: panelisation acts on the board in view.
         "panelize_board" | "remove_board_panel" | "set_board_panel" => Needs::Pcb,
+        // A room's move or reshape, from operands only.
+        "set_board_room" => Needs::Pcb,
         // #2373: the board placement tools, and Board Sketch; greyed on a
         // read-only board (#2405).
         "place_board_via"
@@ -658,6 +661,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "set_pour_fill"
         | "set_pour_thermal_relief"
         | "set_pad_thermal_relief" => Needs::Pcb,
+        // #4092: the outline of the board `document` names.
+        "set_board_outline" => Needs::Pcb,
         // #2408: with nothing selected these act on every pour or net.
         "stitch_vias" | "add_teardrops" | "remove_teardrops" => Needs::Pcb,
         // #3499: with nothing selected these act on every via and pad.

@@ -75,6 +75,7 @@ fn view_bounds(board: &PcbBoard) -> Bounds {
         view: &view,
         models: &models,
         colors,
+        include_vias: true,
     });
     let mut bounds = scene.scene.bounds_of(scene.board.clone());
     for part in &scene.parts {

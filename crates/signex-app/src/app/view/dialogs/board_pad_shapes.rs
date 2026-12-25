@@ -41,53 +41,61 @@ fn plain<'a>(value: String) -> Label<'a> {
 
 impl Signex {
     pub(in crate::app::view) fn view_board_pad_shapes_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_board_pad_shapes_card(), sizes::BOARD_PAD_SHAPES)
+        view_board_pad_shapes_dialog(self)
     }
 
     fn view_board_pad_shapes_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.pad_shapes.as_deref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let (title, ok) = match state.mode {
-            PadShapesMode::Remove => (
-                ids::PCB_PAD_SHAPES_REMOVE_TITLE,
-                ids::PCB_PAD_SHAPES_REMOVE_OK,
-            ),
-            PadShapesMode::Restore => (
-                ids::PCB_PAD_SHAPES_RESTORE_TITLE,
-                ids::PCB_PAD_SHAPES_RESTORE_OK,
-            ),
-        };
-        let (vias, pads) = totals(state);
-        let body = scrollable(container(body(state, i18n, tokens)).padding([SP.l, SP.xl]))
-            .height(Length::Fill);
-        let spec = self
-            .kit_sized_spec(
-                "board-pad-shapes",
-                t!(i18n, title).into(),
-                ps(PadShapesMsg::CancelRequested),
-                sizes::BOARD_PAD_SHAPES,
-            )
-            .subtitle(
-                t!(i18n, ids::PCB_PAD_SHAPES_SUBTITLE, "board" => state.board_name.as_str()).into(),
-            )
-            .hint(t!(i18n, ids::PCB_PAD_SHAPES_FOOTER_NOTE).into())
-            .action(
-                FooterKind::Cancel,
-                t!(i18n, ids::PCB_PAD_SHAPES_CANCEL).into(),
-                Some(ps(PadShapesMsg::CancelRequested)),
-            )
-            .action(
-                FooterKind::Primary,
-                t!(i18n, ok, "count" => vias + pads).into(),
-                state
-                    .can_execute()
-                    .then(|| ps(PadShapesMsg::ExecuteRequested)),
-            );
-        crate::kit::modal_card(tokens, spec, body.boxed(), None)
+        view_board_pad_shapes_card(self)
     }
+}
+
+fn view_board_pad_shapes_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_board_pad_shapes_card(), sizes::BOARD_PAD_SHAPES)
+}
+
+fn view_board_pad_shapes_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.pad_shapes.as_deref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let (title, ok) = match state.mode {
+        PadShapesMode::Remove => (
+            ids::PCB_PAD_SHAPES_REMOVE_TITLE,
+            ids::PCB_PAD_SHAPES_REMOVE_OK,
+        ),
+        PadShapesMode::Restore => (
+            ids::PCB_PAD_SHAPES_RESTORE_TITLE,
+            ids::PCB_PAD_SHAPES_RESTORE_OK,
+        ),
+    };
+    let (vias, pads) = totals(state);
+    let body = scrollable(container(body(state, i18n, tokens)).padding([SP.l, SP.xl]))
+        .height(Length::Fill);
+    let spec = app
+        .kit_sized_spec(
+            "board-pad-shapes",
+            t!(i18n, title).into(),
+            ps(PadShapesMsg::CancelRequested),
+            sizes::BOARD_PAD_SHAPES,
+        )
+        .subtitle(
+            t!(i18n, ids::PCB_PAD_SHAPES_SUBTITLE, "board" => state.board_name.as_str()).into(),
+        )
+        .hint(t!(i18n, ids::PCB_PAD_SHAPES_FOOTER_NOTE).into())
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::PCB_PAD_SHAPES_CANCEL).into(),
+            Some(ps(PadShapesMsg::CancelRequested)),
+        )
+        .action(
+            FooterKind::Primary,
+            t!(i18n, ok, "count" => vias + pads).into(),
+            state
+                .can_execute()
+                .then(|| ps(PadShapesMsg::ExecuteRequested)),
+        );
+    crate::kit::modal_card(tokens, spec, body.boxed(), None)
 }
 
 /// The intro, the problem if any, the options and the preview.

@@ -39,6 +39,9 @@ pub const ADD_SHEET_KEEPOUT: &[Operand] = &[
     required("h", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
+/// The keepout `name` of the `applies` rule placed anew, as a grip drop on
+/// the canvas places it: the same fields as `add_sheet_keepout`.
+pub const RESIZE_SHEET_KEEPOUT: &[Operand] = ADD_SHEET_KEEPOUT;
 pub const REMOVE_SHEET_KEEPOUT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("applies", OperandKind::Text),
@@ -129,6 +132,17 @@ pub(super) const SCHEMATIC_LAYOUT: &[CommandMetadata] = &[
         id: "remove_sheet_keepout",
         label: command_ids::CMD_REMOVE_SHEET_KEEPOUT,
         operands: REMOVE_SHEET_KEEPOUT,
+        category: "design",
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "resize_sheet_keepout",
+        label: command_ids::CMD_RESIZE_SHEET_KEEPOUT,
+        operands: RESIZE_SHEET_KEEPOUT,
         category: "design",
         menu_label: None,
         group: CommandGroup::General,

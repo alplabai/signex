@@ -101,89 +101,20 @@ impl Signex {
     /// [`Self::image_root`] of every open sheet, from one read of the
     /// ownership index: a read per sheet made a scan O(sheets²) (#3749).
     pub(crate) fn image_roots(&self) -> HashMap<PathBuf, PathBuf> {
-        let docs = &self.document_state;
-        let index = docs.ownership_index();
-        (docs.engines.keys())
-            .map(|path| {
-                (
-                    path.clone(),
-                    root_in(index.owner(&docs.projects, path), path),
-                )
-            })
-            .collect()
+        image_roots(self)
     }
 
     /// What `finish_update` starts for images: the pictures the canvas lacks
     /// and, when it is owed, a scan of the active sheet's assets.
     pub(crate) fn request_image_loads(&mut self) -> Task<Message> {
-        let pictures = self.request_picture_loads();
-        Task::batch([pictures, self.request_asset_scan()])
+        request_image_loads(self)
     }
 
     /// Start reading the pictures of the active sheet's images the cache does
     /// not have. A picture still waiting to be copied into the project is
     /// taken from the pick, with no read.
     fn request_picture_loads(&mut self) -> Task<Message> {
-        let Some(sheet) = self.document_state.active_path.clone() else {
-            return Task::none();
-        };
-        let Some(engine) = self.document_state.engines.get(&sheet) else {
-            return Task::none();
-        };
-        let wanted: Vec<ImageKey> = engine
-            .document()
-            .drawings
-            .iter()
-            .filter_map(|d| match d {
-                SchDrawing::Image(image) => Some(ImageKey::of(image)),
-                _ => None,
-            })
-            .filter(|key| self.ui_state.image_cache.entry(key).is_none())
-            .collect();
-        if wanted.is_empty() {
-            return Task::none();
-        }
-        let root = self.image_root(&sheet);
-        let mut tasks = Vec::new();
-        for key in wanted {
-            let pending = self
-                .document_state
-                .image_copies
-                .iter()
-                .find(|copy| copy.file == key.file && copy.hash == key.hash)
-                .map(|copy| Arc::clone(&copy.bytes));
-            if let Some(bytes) = pending {
-                let format = signex_types::image_asset::sniff_format(&bytes);
-                match format {
-                    Some(format) => self.ui_state.image_cache.put(key, format, &bytes),
-                    None => {
-                        self.ui_state
-                            .image_cache
-                            .entries
-                            .insert(key, ImageEntry::Missing);
-                    }
-                }
-                continue;
-            }
-            self.ui_state
-                .image_cache
-                .entries
-                .insert(key.clone(), ImageEntry::Loading);
-            let (root, sheet) = (root.clone(), sheet.clone());
-            tasks.push(Task::perform(
-                async move {
-                    let (file, hash) = (key.file.clone(), key.hash.clone());
-                    let read = crate::io_ports::worker::run_job(move || {
-                        super::read::read_placed_image(&root, &file, &hash)
-                    })
-                    .await
-                    .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
-                    (key, sheet, read)
-                },
-                |(key, sheet, read)| ImagesMsg::PictureRead { key, sheet, read }.into(),
-            ));
-        }
-        Task::batch(tasks)
+        request_picture_loads(self)
     }
 
     /// A picture was read: keep it, or keep the placeholder and say once per
@@ -195,26 +126,116 @@ impl Signex {
         sheet: &Path,
         read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
     ) {
-        let cache = &mut self.ui_state.image_cache;
-        if !matches!(cache.entries.get(&key), Some(ImageEntry::Loading)) {
-            return;
-        }
-        match read {
-            Ok((format, bytes)) => cache.put(key, format, &bytes),
-            Err(_) => {
-                let first = cache.warned.insert(sheet.to_path_buf());
-                cache.entries.insert(key.clone(), ImageEntry::Missing);
-                if first {
-                    let i18n = &self.ui_state.i18n;
-                    let name = sheet.file_name().map_or_else(
-                        || sheet.display().to_string(),
-                        |name| name.to_string_lossy().into_owned(),
-                    );
-                    crate::diagnostics::log_warning(
-                        t!(i18n, ids::IMAGES_MISSING, "sheet" => name, "file" => key.file)
-                            .into_string(),
-                    );
+        picture_read(self, key, sheet, read)
+    }
+}
+
+fn image_roots(app: &Signex) -> HashMap<PathBuf, PathBuf> {
+    let docs = &app.document_state;
+    let index = docs.ownership_index();
+    (docs.engines.keys())
+        .map(|path| {
+            (
+                path.clone(),
+                root_in(index.owner(&docs.projects, path), path),
+            )
+        })
+        .collect()
+}
+
+fn request_image_loads(app: &mut Signex) -> Task<Message> {
+    let pictures = app.request_picture_loads();
+    Task::batch([pictures, app.request_asset_scan()])
+}
+
+fn request_picture_loads(app: &mut Signex) -> Task<Message> {
+    let Some(sheet) = app.document_state.active_path.clone() else {
+        return Task::none();
+    };
+    let Some(engine) = app.document_state.engines.get(&sheet) else {
+        return Task::none();
+    };
+    let wanted: Vec<ImageKey> = engine
+        .document()
+        .drawings
+        .iter()
+        .filter_map(|d| match d {
+            SchDrawing::Image(image) => Some(ImageKey::of(image)),
+            _ => None,
+        })
+        .filter(|key| app.ui_state.image_cache.entry(key).is_none())
+        .collect();
+    if wanted.is_empty() {
+        return Task::none();
+    }
+    let root = app.image_root(&sheet);
+    let mut tasks = Vec::new();
+    for key in wanted {
+        let pending = app
+            .document_state
+            .image_copies
+            .iter()
+            .find(|copy| copy.file == key.file && copy.hash == key.hash)
+            .map(|copy| Arc::clone(&copy.bytes));
+        if let Some(bytes) = pending {
+            let format = signex_types::image_asset::sniff_format(&bytes);
+            match format {
+                Some(format) => app.ui_state.image_cache.put(key, format, &bytes),
+                None => {
+                    app.ui_state
+                        .image_cache
+                        .entries
+                        .insert(key, ImageEntry::Missing);
                 }
+            }
+            continue;
+        }
+        app.ui_state
+            .image_cache
+            .entries
+            .insert(key.clone(), ImageEntry::Loading);
+        let (root, sheet) = (root.clone(), sheet.clone());
+        tasks.push(Task::perform(
+            async move {
+                let (file, hash) = (key.file.clone(), key.hash.clone());
+                let read = crate::io_ports::worker::run_job(move || {
+                    super::read::read_placed_image(&root, &file, &hash)
+                })
+                .await
+                .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
+                (key, sheet, read)
+            },
+            |(key, sheet, read)| ImagesMsg::PictureRead { key, sheet, read }.into(),
+        ));
+    }
+    Task::batch(tasks)
+}
+
+fn picture_read(
+    app: &mut Signex,
+    key: ImageKey,
+    sheet: &Path,
+    read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
+) {
+    let cache = &mut app.ui_state.image_cache;
+    if !matches!(cache.entries.get(&key), Some(ImageEntry::Loading)) {
+        return;
+    }
+    match read {
+        Ok((format, bytes)) => cache.put(key, format, &bytes),
+        Err(_) => {
+            let first = cache.warned.insert(sheet.to_path_buf());
+            cache.entries.insert(key.clone(), ImageEntry::Missing);
+            if first {
+                let i18n = &app.ui_state.i18n;
+                let name = sheet.file_name().map_or_else(
+                    || sheet.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                crate::diagnostics::log_warning(
+                    t!(i18n, ids::IMAGES_MISSING, "sheet" => name, "file" => key.file)
+                        .into_string(),
+                );
             }
         }
     }

@@ -53,31 +53,35 @@ impl Signex {
     /// The receiving half while a document tab is dragged over an edge of
     /// the main window's document area, or `None`.
     pub(in crate::app::view) fn pane_drop_overlay(&self) -> Option<Element<'_, Message>> {
-        let (tab, edge) = self.pane_drop_target()?;
-        let name = self.document_state.tabs.get(tab)?.title.clone();
-        let second_view = self.ui_state.workspace_layouts.panes.second_view_held;
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let ink = crate::styles::tokens::resolve(tokens).accent_text;
-        let label = text(signex_i18n::t!(i18n, drop_line(edge, second_view), "name" => name))
-            .size(TS.body)
-            .color(ink)
-            .font(iced::Font {
-                weight: iced::font::Weight::Semibold,
-                ..signex_widgets::ui_font::regular()
-            })
-            .boxed();
-        let half = container(centred(label))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            // A drop zone keeps the copper wash, like the dock's (#3245,
-            // ruling 3).
-            // ast-grep-ignore: no-copper-wash
-            .style(crate::styles::dock_zone_highlight(tokens))
-            .boxed();
-        let bounds = receiving_half(self.document_area_in(None), edge);
-        Some(window_layer([(half, bounds)]))
+        pane_drop_overlay(self)
     }
+}
+
+fn pane_drop_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let (tab, edge) = app.pane_drop_target()?;
+    let name = app.document_state.tabs.get(tab)?.title.clone();
+    let second_view = app.ui_state.workspace_layouts.panes.second_view_held;
+    let i18n = app.ui_state.i18n.as_ref();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let ink = crate::styles::tokens::resolve(tokens).accent_text;
+    let label = text(signex_i18n::t!(i18n, drop_line(edge, second_view), "name" => name))
+        .size(TS.body)
+        .color(ink)
+        .font(iced::Font {
+            weight: iced::font::Weight::Semibold,
+            ..signex_widgets::ui_font::regular()
+        })
+        .boxed();
+    let half = container(centred(label))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        // A drop zone keeps the copper wash, like the dock's (#3245,
+        // ruling 3).
+        // ast-grep-ignore: no-copper-wash
+        .style(crate::styles::dock_zone_highlight(tokens))
+        .boxed();
+    let bounds = receiving_half(app.document_area_in(None), edge);
+    Some(window_layer([(half, bounds)]))
 }
 
 #[cfg(test)]

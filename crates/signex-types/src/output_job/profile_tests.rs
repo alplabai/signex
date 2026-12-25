@@ -289,3 +289,35 @@ fn a_history_record_keeps_the_comments_of_the_file() {
     assert_eq!(read.outputs, job().outputs);
     assert_eq!(read.profiles, job().profiles);
 }
+
+/// #4014: a profile that ticks only outputs of kinds this build does not
+/// know is `NothingTicked` for `run_plan` (the app's run, unchanged) and a
+/// plan with nothing to write and those outputs skipped for
+/// `run_plan_listing_unknown`; a profile that ticks no enabled output is
+/// `NothingTicked` for both.
+#[test]
+fn only_unknown_kinds_plan_nothing_to_write_when_listed() {
+    let mut job = job();
+    job.outputs[0].kind = "hologram".into();
+    job.outputs[1].kind = "hologram".into();
+    let quick = RunRequest {
+        profile: Some("Quick check"),
+        ..RunRequest::default()
+    };
+
+    let refused = job.run_plan("board", &quick);
+    let listed = job.run_plan_listing_unknown("board", &quick).unwrap();
+
+    assert_eq!(
+        refused,
+        Err(PlanProblem::NothingTicked("Quick check".into()))
+    );
+    assert!(listed.plan.outputs.is_empty());
+    assert_eq!(listed.plan.skipped, ["Gerber", "Drill"]);
+
+    job.profiles[1].outputs = vec!["ODB++".into()];
+    assert_eq!(
+        job.run_plan_listing_unknown("board", &quick),
+        Err(PlanProblem::NothingTicked("Quick check".into()))
+    );
+}

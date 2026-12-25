@@ -136,44 +136,52 @@ impl Signex {
     /// The Variant field of the diagram at `path`: the variant picked, else
     /// the project's active one, else Base.
     pub(crate) fn power_variant_field(&self, path: &std::path::Path) -> VariantField {
-        let base = signex_types::project::BASE_VARIANT.to_string();
-        let project = super::project_holding(&self.document_state, path);
-        let mut names = vec![base.clone()];
-        if let Some(project) = project {
-            names.extend(project.data.variant_definitions.iter().cloned());
-        }
-        let picked = self
-            .open_diagram_view(path)
-            .and_then(|tab| tab.power.variant.clone());
-        let active = project.and_then(|p| p.data.active_variant.clone());
-        let shown = picked
-            .or(active)
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or(base);
-        VariantField { names, shown }
+        power_variant_field(self, path)
     }
 
     /// The tab of the diagram at `path`.
     pub(crate) fn view_block_diagram_tab(&self, path: PathBuf) -> Element<'_, Message> {
-        let look = Look {
-            tokens: &self.document_view.panel_ctx.tokens,
-            i18n: &self.ui_state.i18n,
-        };
-        let Some(editor) = self.open_diagram(&path) else {
-            return container(signex_widgets::text(look.t(ids::BLOCK_DIAGRAM_NOT_OPEN)))
-                .padding(SP.l)
-                .boxed();
-        };
-        let variant = self.power_variant_field(&path);
-        tab(look, editor, variant)
-            .map(move |event| {
-                Message::BlockDiagram(BlockDiagramMsg::Tab {
-                    path: path.clone(),
-                    event,
-                })
-            })
-            .boxed()
+        view_block_diagram_tab(self, path)
     }
+}
+
+fn power_variant_field(app: &Signex, path: &std::path::Path) -> VariantField {
+    let base = signex_types::project::BASE_VARIANT.to_string();
+    let project = super::project_holding(&app.document_state, path);
+    let mut names = vec![base.clone()];
+    if let Some(project) = project {
+        names.extend(project.data.variant_definitions.iter().cloned());
+    }
+    let picked = app
+        .open_diagram_view(path)
+        .and_then(|tab| tab.power.variant.clone());
+    let active = project.and_then(|p| p.data.active_variant.clone());
+    let shown = picked
+        .or(active)
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(base);
+    VariantField { names, shown }
+}
+
+fn view_block_diagram_tab(app: &Signex, path: PathBuf) -> Element<'_, Message> {
+    let look = Look {
+        tokens: &app.document_view.panel_ctx.tokens,
+        i18n: &app.ui_state.i18n,
+    };
+    let Some(editor) = app.open_diagram(&path) else {
+        return container(signex_widgets::text(look.t(ids::BLOCK_DIAGRAM_NOT_OPEN)))
+            .padding(SP.l)
+            .boxed();
+    };
+    let variant = app.power_variant_field(&path);
+    tab(look, editor, variant)
+        .map(move |event| {
+            Message::BlockDiagram(BlockDiagramMsg::Tab {
+                path: path.clone(),
+                event,
+            })
+        })
+        .boxed()
 }
 
 /// The canvas colours from the theme tokens.

@@ -194,6 +194,21 @@ fn a_rotated_resistor_lists_its_tips_where_the_canvas_hit_test_finds_them() {
     assert_snaps(&app, &pins);
 }
 
+/// Nothing lands on R1's tips, so neither pin is a terminal: `net` is null.
+#[test]
+fn a_pin_on_no_net_answers_a_null_net() {
+    let mut app = app();
+    let pins = pins_of(&mut app, "R1");
+    assert_eq!(pins.len(), 2);
+    for pin in &pins {
+        assert_eq!(pin["net"], Value::Null, "{pin}");
+        assert!(
+            pin.as_object().is_some_and(|row| row.contains_key("net")),
+            "{pin}"
+        );
+    }
+}
+
 #[test]
 fn a_mirrored_resistor_lists_mirrored_tips() {
     let mut app = app();
@@ -361,6 +376,28 @@ fn a_reused_sheet_answers_each_placements_designator_with_the_same_tips() {
     assert_eq!(one, two);
     let bare = super::pins::pins_of(&sheet, "R1", &paths).unwrap_err();
     assert!(bare.contains("no part `R1`"), "{bare}");
+}
+
+/// A board's parts have pads: the refusal names the board read that gives
+/// them and the pad reference a board command takes.
+#[test]
+fn a_board_is_refused_naming_the_read_for_its_pads() {
+    let mut app = app();
+    let board_path = path("board.snxpcb");
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    app.open_pcb_tab(board_path.clone(), "board.snxpcb".into(), board);
+    let document = format!("document={}", board_path.display());
+
+    let reason = refusal(&mut app, &[&document, "designator=U1"]);
+
+    assert!(reason.contains("this is a board"), "{reason}");
+    assert!(
+        reason.contains("`read_document kinds=footprint`"),
+        "{reason}"
+    );
+    assert!(reason.contains("`U1.3`"), "{reason}");
 }
 
 #[test]

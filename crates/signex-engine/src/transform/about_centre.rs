@@ -318,10 +318,7 @@ impl Engine {
             .filter(|s| has(SelectedKind::Symbol, s.uuid))
         {
             at(&mut s.position);
-            for text in [s.ref_text.as_mut(), s.val_text.as_mut()]
-                .into_iter()
-                .flatten()
-            {
+            for text in s.part_texts_mut() {
                 at(&mut text.position);
             }
             match transform {

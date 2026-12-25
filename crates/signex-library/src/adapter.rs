@@ -18,6 +18,7 @@ use crate::library_file::LibraryFile;
 use crate::lifecycle::LifecycleState;
 use crate::manifest::Manifest;
 use crate::primitive::{Footprint, PrimitiveKind, SimModel, Symbol};
+use crate::primitive::{FootprintFile, SymbolFile};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {
@@ -627,6 +628,23 @@ pub trait LibraryAdapter: Send + Sync {
         ))
     }
 
+    /// Add a new part in one write (#4126): the one symbol of `symbol`, the
+    /// one footprint of `footprint` and `row`, which binds both, into the
+    /// existing `table`. A refusal or failure leaves no file of the part.
+    /// Only a library that keeps files can; the default refuses.
+    fn insert_part(
+        &self,
+        _table: &str,
+        _row: ComponentRow,
+        _symbol: &SymbolFile,
+        _footprint: &FootprintFile,
+        _msg: &str,
+    ) -> Result<(), LibraryError> {
+        Err(LibraryError::Backend(
+            "this library keeps no part files, so it takes no new part in one write".into(),
+        ))
+    }
+
     // ── Cached distributor pricing ──────────────────────────────────────
 
     /// Cached distributor prices of the named table, keyed by `row_id`.
@@ -1043,38 +1061,55 @@ pub fn rewrite_file(
     rewrite_file_within(None, abs_path, rewrite)
 }
 
+/// How often [`rewrite_file_within`] reads a file that keeps changing before
+/// it gives up.
+const REWRITE_READS: usize = 4;
+
 /// [`rewrite_file`] for a file of the library at `root`: a link that leads
 /// outside the library is refused before anything is read or written.
+///
+/// The file is read again right before the write, and only the version
+/// `rewrite` was given is replaced: one another program changed meanwhile is
+/// handed to `rewrite` again, and a file that keeps changing is refused.
 pub(crate) fn rewrite_file_within(
     root: Option<&Path>,
     abs_path: &Path,
     rewrite: &mut crate::adapter::FileRewrite<'_>,
 ) -> Result<bool, LibraryError> {
-    if let Some(root) = root {
-        ensure_inside_library(root, abs_path)?;
-    }
     // A parent that is a file reads as "not a directory" on Unix and "not
     // found" on Windows; both mean the folder is not there, so both go on to
     // the write, which refuses.
     let parent_is_not_a_folder = abs_path
         .parent()
         .is_some_and(|p| !p.as_os_str().is_empty() && p.exists() && !p.is_dir());
-    let current = match std::fs::read(abs_path) {
-        Ok(bytes) => Some(bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound || parent_is_not_a_folder => None,
-        Err(e) => return Err(e.into()),
-    };
-    let Some(bytes) = rewrite(current.as_deref())? else {
-        return Ok(false);
-    };
-    if current.is_none() {
-        create_missing_library_subdir(abs_path)?;
+    // What `rewrite` was given and what it answered.
+    let mut ready: Option<(Option<Vec<u8>>, Vec<u8>)> = None;
+    for _ in 0..REWRITE_READS {
+        if let Some(root) = root {
+            ensure_inside_library(root, abs_path)?;
+        }
+        let current = match std::fs::read(abs_path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound || parent_is_not_a_folder => None,
+            Err(e) => return Err(e.into()),
+        };
+        if let Some((_, bytes)) = ready.take().filter(|(seen, _)| *seen == current) {
+            signex_types::atomic_io::atomic_write_existing_dir(abs_path, &bytes)?;
+            return Ok(true);
+        }
+        let Some(bytes) = rewrite(current.as_deref())? else {
+            return Ok(false);
+        };
+        if current.is_none() {
+            create_missing_library_subdir(abs_path)?;
+        }
+        ready = Some((current, bytes));
     }
-    if let Some(root) = root {
-        ensure_inside_library(root, abs_path)?;
-    }
-    signex_types::atomic_io::atomic_write_existing_dir(abs_path, &bytes)?;
-    Ok(true)
+    Err(LibraryError::Backend(format!(
+        "{} was changed by another program each time it was about to be written, so nothing \
+         was written; save again",
+        abs_path.display()
+    )))
 }
 
 #[cfg(test)]
@@ -1125,6 +1160,63 @@ mod tests {
         rewrite_file_within(Some(&root), &link, &mut |_| Ok(Some(b"new".to_vec()))).unwrap();
 
         assert_eq!(std::fs::read(&real).unwrap(), b"new");
+    }
+
+    /// Another program saves the file between the read and the write: the
+    /// rewrite runs again on what it holds now, so neither change is lost.
+    #[test]
+    fn a_file_changed_before_the_write_is_rewritten_from_its_new_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Lib.snxsym");
+        std::fs::write(&file, b"a").unwrap();
+        let mut is_first = true;
+
+        let written = rewrite_file(&file, &mut |current| {
+            if std::mem::take(&mut is_first) {
+                std::fs::write(&file, b"ab").unwrap();
+            }
+            let mut merged = current.unwrap().to_vec();
+            merged.push(b'!');
+            Ok(Some(merged))
+        });
+
+        assert!(written.unwrap());
+        assert_eq!(std::fs::read(&file).unwrap(), b"ab!");
+    }
+
+    /// A new file another program made meanwhile is not replaced.
+    #[test]
+    fn a_file_that_appears_before_the_write_is_handed_to_the_rewrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Lib.snxsym");
+
+        let result = rewrite_file(&file, &mut |current| match current {
+            Some(_) => Ok(None),
+            None => {
+                std::fs::write(&file, b"theirs").unwrap();
+                Ok(Some(b"ours".to_vec()))
+            }
+        });
+
+        assert!(!result.unwrap(), "nothing was written");
+        assert_eq!(std::fs::read(&file).unwrap(), b"theirs");
+    }
+
+    #[test]
+    fn a_file_that_keeps_changing_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Lib.snxsym");
+        let mut theirs = b"x".to_vec();
+        std::fs::write(&file, &theirs).unwrap();
+
+        let result = rewrite_file(&file, &mut |_| {
+            theirs.push(b'x');
+            std::fs::write(&file, &theirs).unwrap();
+            Ok(Some(b"ours".to_vec()))
+        });
+
+        assert!(result.unwrap_err().to_string().contains("save again"));
+        assert_eq!(std::fs::read(&file).unwrap(), theirs);
     }
 
     #[test]

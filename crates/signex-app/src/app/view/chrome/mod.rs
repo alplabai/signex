@@ -13,9 +13,36 @@ const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 mod buttons;
+#[cfg(test)]
+mod edition_tests;
 mod graphite;
 #[cfg(test)]
 mod hardware_acceleration_tests;
+mod item_faces;
+#[cfg(test)]
+mod item_frame_tests;
+#[cfg(test)]
+mod item_menu_label_tests;
+#[cfg(test)]
+mod item_min_text_tests;
+#[cfg(test)]
+mod item_on_tests;
+#[cfg(test)]
+mod item_popover_tests;
+#[cfg(test)]
+mod item_press_only_tests;
+mod item_ring;
+#[cfg(test)]
+mod item_round_tests;
+#[cfg(test)]
+mod item_side_open_tests;
+mod item_sizes;
+#[cfg(test)]
+mod item_sizes_tests;
+#[cfg(test)]
+mod item_state_tests;
+#[cfg(test)]
+mod item_tooltip_tests;
 mod items;
 #[cfg(test)]
 mod items_tests;
@@ -24,11 +51,20 @@ mod keymap_page_tests;
 #[cfg(test)]
 mod keymap_reload_banner_tests;
 #[cfg(test)]
+mod launch_font_tests;
+#[cfg(test)]
 mod preferences_graphite_tests;
 #[cfg(test)]
 mod preferences_text_tests;
 #[cfg(test)]
+mod search_collapse_tests;
+mod search_field;
+#[cfg(test)]
 mod search_field_look_tests;
+#[cfg(test)]
+mod search_frame_tests;
+#[cfg(test)]
+mod title_bar_order_tests;
 mod unsaved_pill;
 
 pub(in crate::app::view) use graphite::SearchSlot;
@@ -56,56 +92,42 @@ impl Signex {
         menu_row: Option<Element<'a, Message>>,
         tokens: &signex_types::theme::ThemeTokens,
     ) -> Element<'a, Message> {
-        self.view_graphite_window_chrome(menu_row, tokens)
+        view_main_window_chrome(self, menu_row, tokens)
     }
 
     /// Where the search sits (the field at `x`, `w` wide, or the search
     /// button) for the current window width and control layout; the palette
     /// card centres under the same slot.
     pub(in crate::app::view) fn chrome_search_slot(&self) -> SearchSlot {
-        self.search_slot_beside(self.unsaved_pill_size())
+        chrome_search_slot(self)
     }
 
     /// The unsaved pill's size this frame, `None` while nothing is unsaved.
     fn unsaved_pill_size(&self) -> Option<unsaved_pill::PillSize> {
-        unsaved_pill::PillSize::of(
-            &self.ui_state.i18n,
-            self.unsaved_file_count(),
-            self.chrome_ui_font(),
-        )
+        unsaved_pill_size(self)
     }
 
     /// The search slot with `pill` in the right cluster. The unsaved pill
     /// (mockup row 4) widens that cluster: the field stays window-centred
     /// and only clamps to clear it.
     fn search_slot_beside(&self, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
-        let fullscreen = self.ui_state.main_window_is_fullscreen();
-        let (leading_w, controls_w) =
-            buttons::extents_for(&self.window_controls_layout(), fullscreen, true);
-        // Extension items sit between the toggle and the controls (#3072):
-        // the search clears them as it clears the controls.
-        let trailing_w = controls_w + items::items_width(self.extensions.title_bar_items().len());
-        let menu_w = if self.native_menu.hides_in_window_menu() {
-            0.0
-        } else {
-            crate::menu_bar::approx_graphite_menu_bar_width(&self.ui_state.i18n)
-        };
-        let trailing_w = trailing_w + unsaved_pill::PillSize::room(pill);
-        graphite::search_geometry(self.ui_state.window_size.0, leading_w, trailing_w, menu_w)
+        search_slot_beside(self, pill)
+    }
+
+    /// The extension items' widths with `pill` in the right cluster: with
+    /// their text while the search field keeps at least 330 px (#4039), or
+    /// while the text fits beside the search button (#4153).
+    fn title_bar_item_sizes(&self, pill: Option<unsaved_pill::PillSize>) -> item_sizes::ItemSizes {
+        title_bar_item_sizes(self, pill)
     }
 
     /// The UI font the chrome's labels are drawn in, for measuring them.
     fn chrome_ui_font(&self) -> iced::Font {
-        crate::fonts::iced_font_for_family(&self.document_view.panel_ctx.ui_font_name)
+        chrome_ui_font(self)
     }
 
     fn view_preferences_body(&self) -> Element<'_, Message> {
-        let dialog: Element<'_, Message> =
-            crate::preferences::view_body(self.preferences_view_inputs())
-                .map(|m| Message::Preferences(PreferencesMsg::Inner(m)))
-                .boxed();
-
-        dialog
+        view_preferences_body(self)
     }
 
     /// What the Preferences dialog renders from, for both the detached
@@ -113,88 +135,7 @@ impl Signex {
     pub(in crate::app::view) fn preferences_view_inputs(
         &self,
     ) -> crate::preferences::PrefsView<'_> {
-        let ui = &self.ui_state;
-        crate::preferences::PrefsView {
-            nav: ui.preferences_nav,
-            draft_theme: ui.preferences_draft_theme,
-            saved_theme: ui.theme_id,
-            draft_font: &ui.preferences_draft_font,
-            draft_grid_style: ui.preferences_draft_grid_style,
-            draft_pcb_gpu_render: ui.preferences_draft_pcb_gpu_render,
-            schematic_gpu: &ui.schematic_gpu,
-            draft_antialiasing: ui.preferences_draft_antialiasing,
-            draft_annotate_undo: ui.preferences_draft_annotate_undo,
-            draft_move_keeps_wires: ui.preferences_draft_move_keeps_wires,
-            draft_net_hover_enabled: ui.preferences_draft_net_hover_enabled,
-            draft_edge_pan: ui.preferences_draft_edge_pan,
-            draft_symbol_body_fill: ui.preferences_draft_symbol_body_fill,
-            draft_pcb_defaults: &ui.preferences_pcb_defaults,
-            draft_pcb_dim_others_percent: ui.preferences_draft_pcb_dim_others_percent,
-            draft_pcb_ratsnest_tenth_px: ui.preferences_draft_pcb_ratsnest_tenth_px,
-            body_fill_palette_open: ui.preferences_body_fill_palette_open,
-            body_fill_picker_open: ui.preferences_body_fill_picker_open,
-            draft_cross_out_not_fitted: ui.preferences_draft_cross_out_not_fitted,
-            draft_trackpad_pan: ui.preferences_draft_trackpad_pan,
-            draft_wheel_mode: ui.preferences_draft_wheel_mode,
-            draft_layer_switcher: ui.preferences_draft_layer_switcher,
-            draft_selected_segment: ui.preferences_draft_selected_segment,
-            draft_active_bar_size: ui.preferences_draft_active_bar_size,
-            draft_remember_window_geometry: ui.preferences_draft_remember_window_geometry,
-            draft_drag_direction_select: ui.preferences_draft_drag_direction_select,
-            draft_increment_step: ui.preferences_draft_increment_step,
-            draft_paste_designators: ui.preferences_draft_paste_designators,
-            draft_window_controls_placement: ui.preferences_draft_window_controls_placement,
-            window_controls_restart_note: self.window_controls_needs_restart(),
-            draft_autosave_enabled: ui.preferences_draft_autosave_enabled,
-            draft_agent_connections_enabled: ui.preferences_draft_agent_connections_enabled,
-            agent_mode: ui.preferences_pages.agent_mode.as_ref(),
-            agent_peers: &self.agent.permission.peers,
-            i18n: &ui.i18n,
-            draft_language: &ui.preferences_pages.draft_language,
-            // The preview is built when the dialog opens; until then the
-            // live catalog stands in.
-            language_preview: ui
-                .preferences_pages
-                .language_preview
-                .as_deref()
-                .unwrap_or(ui.i18n.as_ref()),
-            system_language_name: &ui.preferences_pages.system_language_name,
-            dirty_pages: &ui.preferences_pages.dirty_pages,
-            pages_view: &ui.preferences_pages.pages_view,
-            keymap_view: &ui.preferences_pages.keymap_view,
-            keymap_reload: &ui.preferences_pages.keymap_reload,
-            keymap_not_saved: ui.preferences_pages.keymap_not_saved.as_ref(),
-            classes_view: &ui.preferences_pages.classes_view,
-            draft_symbol_grid_size_mm: ui.preferences_draft_symbol_grid_size_mm,
-            draft_fast_grids: &ui.preferences_draft_fast_grids,
-            fast_grid_status: &ui.preferences_fast_grid_status,
-            draft_symbol_grid_style: ui.preferences_draft_symbol_grid_style,
-            draft_symbol_pin_selection: ui.preferences_draft_symbol_pin_selection,
-            draft_zoom_step_percent: ui.preferences_draft_zoom_step_percent,
-            draft_ui_scale_percent: ui.preferences_draft_ui_scale_percent,
-            dirty: ui.preferences_dirty,
-            profiles: &ui.profile_manager,
-            profiles_saving: !ui.profile_writes.is_idle(),
-            keymap_saving: ui.preferences_keymap_writing.is_some(),
-            machine_rules_issue: self.machine_rules_issue(),
-            default_profile: ui.default_rule_profile.as_deref(),
-            live_erc: ui.live_erc.enabled,
-            distributor_settings: &self.library.settings,
-            notebook_cells: &ui.notebook_tabs.cells,
-            panel_tokens: &self.document_view.panel_ctx.tokens,
-            draft_component_classes: &ui.preferences_draft_component_classes,
-            keymap_editor: &ui.preferences_keymap_editor,
-            keymap_status: &ui.preferences_keymap_status,
-            keymap_load_error: ui.keymap_load_error.as_deref(),
-            keymap_backup: ui.keymap_backup.as_deref(),
-            prefs_load_error: ui.prefs_load_error.as_deref(),
-            prefs_status: &ui.preferences_prefs_status,
-            keymap_search: &ui.preferences_keymap_search,
-            nav_search: &ui.preferences_nav_search,
-            keymap_recorder: ui.preferences_keymap_recorder.as_ref(),
-            extensions: &self.extensions,
-            extension_commands: &ui.extension_commands,
-        }
+        preferences_view_inputs(self)
     }
 
     pub(in crate::app::view) fn view_detached_modal(
@@ -202,94 +143,7 @@ impl Signex {
         window: iced::window::Id,
         modal: super::state::ModalId,
     ) -> Element<'_, Message> {
-        use super::state::ModalId;
-        match modal {
-            ModalId::AnnotateDialog => self.view_annotate_dialog_body(),
-            ModalId::ErcDialog => self.view_erc_dialog_body(),
-            ModalId::AnnotateResetConfirm => self.view_annotate_reset_confirm_body(),
-            ModalId::ReprefixConfirm => self.view_reprefix_confirm_body(),
-            ModalId::MoveSelection => self.view_move_selection_body(),
-            ModalId::NetColorPalette => self.view_net_color_palette_body(),
-            ModalId::ParameterManager => self.view_parameter_manager_body(),
-            ModalId::ParameterImport => self.view_parameter_import_body(),
-            ModalId::PinImport => self.view_pin_import_body(),
-            ModalId::PrintPreview => self.view_print_preview_body(),
-            ModalId::BomPreview => self.view_bom_preview_body(),
-            ModalId::Preferences => self.view_preferences_body(),
-            ModalId::FindReplace => crate::find_replace::window_view(
-                &self.ui_state.find_replace,
-                &self.document_view.panel_ctx.tokens,
-                &self.ui_state.i18n,
-            )
-            .map(Message::FindReplaceMsg)
-            .boxed(),
-            ModalId::RenameDialog => self.view_rename_dialog_body(),
-            ModalId::RemoveDialog => self.view_remove_dialog_body(),
-            ModalId::EnableVersionControl => self.view_enable_version_control_dialog_body(),
-            ModalId::GridProperties => self.view_grid_properties_dialog_body(),
-            ModalId::SelectionFilterCustom => self.view_selection_filter_custom_body(),
-            ModalId::NewProject => self.view_new_project_window(),
-            ModalId::About => crate::about_modal::window_view(
-                &self.ui_state.i18n,
-                &self.document_view.panel_ctx.tokens,
-            ),
-            ModalId::KeyboardShortcuts => self.view_keyboard_shortcuts_window(),
-            ModalId::PassiveCalculator => crate::passive_calculator_modal::window_view(
-                &self.ui_state.i18n,
-                &self.document_view.panel_ctx.tokens,
-                &self.ui_state.passive_calculator,
-            ),
-            ModalId::CreateChildSheet => self.view_create_child_sheet_body(),
-            ModalId::LibraryPicker
-            | ModalId::LibraryEditRow
-            | ModalId::LibraryPrimitivePicker
-            | ModalId::LibraryDocumentOptions
-            | ModalId::LibraryCreateOptions
-            | ModalId::LibraryStockCopy
-            | ModalId::LibraryUpdates
-            | ModalId::LibraryImport
-            | ModalId::LibraryCloseConfirm
-            | ModalId::LibraryDeleteConfirm
-            | ModalId::LibraryRecovery
-            | ModalId::NetColorCustom => {
-                // The card centred in its own window: no scrim, and for the
-                // per-browser dialogs the browser that opened this window.
-                let owner = self.ui_state.library_modal_owners.get(&window);
-                match self.library_dialog_card(modal, owner.map(std::path::PathBuf::as_path)) {
-                    Some(card) => iced::widget::container(card)
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .style(crate::styles::modal_card(
-                            &self.document_view.panel_ctx.tokens,
-                        ))
-                        .boxed(),
-                    None => iced::widget::Space::new().boxed(),
-                }
-            }
-            ModalId::ErrorNotice => self.view_error_notice(),
-            ModalId::NetlistIncompletePrompt => self.view_netlist_incomplete_prompt(),
-            ModalId::AutosaveRecovery => match self.document_state.autosave.current_offer() {
-                Some(offer) => self.view_autosave_recovery_window(offer),
-                None => iced::widget::Space::new().boxed(),
-            },
-            ModalId::ProjectCloseConfirm => self.view_project_close_confirm_body(),
-            ModalId::AppQuitConfirm => self.view_app_quit_confirm_body(),
-            ModalId::FirstRunTour => {
-                let ui = &self.ui_state;
-                let facts = crate::first_run_tour::TourFacts::read(
-                    ui.wheel_mode,
-                    &ui.active_keymap,
-                    &ui.i18n,
-                );
-                crate::first_run_tour::window_view(
-                    &ui.i18n,
-                    &self.document_view.panel_ctx.tokens,
-                    &facts,
-                )
-            }
-        }
+        view_detached_modal(self, window, modal)
     }
 
     /// Full-window-sized Stack overlay that anchors 6 px resize hit
@@ -303,7 +157,7 @@ impl Signex {
     /// coordinates (Active Bar, text edit, net-colour picker) stay
     /// correct without a +EDGE correction everywhere.
     pub(super) fn resize_edges_overlay<'a>() -> Element<'a, Message> {
-        Self::resize_edges_overlay_with(|d| Message::Window(WindowMsg::StartMainWindowResize(d)))
+        resize_edges_overlay()
     }
 
     /// [`Self::resize_edges_overlay`] sending `on_edge(direction)`, for a
@@ -311,15 +165,345 @@ impl Signex {
     pub(in crate::app::view) fn resize_edges_overlay_with<'a>(
         on_edge: impl Fn(iced::window::Direction) -> Message + Copy + 'a,
     ) -> Element<'a, Message> {
-        use iced::mouse::Interaction;
-        use iced::widget::{Space, column, mouse_area, row};
-        use iced::window::Direction;
+        resize_edges_overlay_with(on_edge)
+    }
 
-        const EDGE: f32 = 6.0;
+    pub(super) fn view_dock_panel(
+        &self,
+        window_id: iced::window::Id,
+        pos: PanelPosition,
+        has_panels: bool,
+        collapsed: bool,
+        size: f32,
+    ) -> Element<'_, Message> {
+        view_dock_panel(self, window_id, pos, has_panels, collapsed, size)
+    }
 
-        let straight = |(direction, cursor): (Direction, Interaction),
-                        horizontal: bool|
-         -> Element<'a, Message> {
+    pub(super) fn view_dock_panel_h(
+        &self,
+        window_id: iced::window::Id,
+        pos: PanelPosition,
+        has_panels: bool,
+        collapsed: bool,
+        size: f32,
+    ) -> Element<'_, Message> {
+        view_dock_panel_h(self, window_id, pos, has_panels, collapsed, size)
+    }
+
+    pub(super) fn view_resize_handle(
+        &self,
+        target: DragTarget,
+        visible: bool,
+        horizontal: bool,
+    ) -> Element<'_, Message> {
+        view_resize_handle(self, target, visible, horizontal)
+    }
+}
+
+fn view_main_window_chrome<'a>(
+    app: &'a Signex,
+    menu_row: Option<Element<'a, Message>>,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Element<'a, Message> {
+    app.view_graphite_window_chrome(menu_row, tokens)
+}
+
+fn chrome_search_slot(app: &Signex) -> SearchSlot {
+    app.search_slot_beside(app.unsaved_pill_size())
+}
+
+fn unsaved_pill_size(app: &Signex) -> Option<unsaved_pill::PillSize> {
+    unsaved_pill::PillSize::of(
+        &app.ui_state.i18n,
+        app.unsaved_file_count(),
+        app.chrome_ui_font(),
+    )
+}
+
+/// What the search shares the strip with, the extension items aside:
+/// `(leading_w, trailing_w, menu_w)`, the trailing width being the window
+/// controls and `pill`. With items on the bar the menu row is its measured
+/// width (#4039); without, the estimate public Signex has always laid out by.
+fn chrome_room(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+    with_items: bool,
+) -> (f32, f32, f32) {
+    let fullscreen = app.ui_state.main_window_is_fullscreen();
+    let (leading_w, controls_w) =
+        buttons::extents_for(&app.window_controls_layout(), fullscreen, true);
+    let menu_w = if app.native_menu.hides_in_window_menu() {
+        0.0
+    } else if with_items {
+        app.ui_state.menu_row_width()
+    } else {
+        // The edition label beside the mark widens the row (#4039).
+        crate::menu_bar::approx_menu_bar_width_with_edition(
+            &app.ui_state.i18n,
+            app.ui_state.branding.edition(),
+        )
+    };
+    let trailing_w = controls_w + unsaved_pill::PillSize::room(pill);
+    (leading_w, trailing_w, menu_w)
+}
+
+/// The visible items as the width budget sees them. A hidden item takes no
+/// width (#4039).
+fn title_bar_item_measures(app: &Signex) -> Vec<item_sizes::ItemMeasure> {
+    let font = app.chrome_ui_font();
+    let cx = app.title_bar_view_context();
+    app.extensions
+        .visible_title_bar_items()
+        .into_iter()
+        .map(|item| item_sizes::ItemMeasure::of(item, cx, font))
+        .collect()
+}
+
+/// The items' sizes and where the search goes beside them, with `pill`.
+fn title_bar_layout(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+) -> (item_sizes::ItemSizes, SearchSlot) {
+    let measures = title_bar_item_measures(app);
+    let (leading_w, trailing_w, menu_w) = chrome_room(app, pill, !measures.is_empty());
+    let window_w = app.ui_state.window_size.0;
+    // Extension items sit between the toggle and the controls (#3072):
+    // the search clears them as it clears the controls. Its minimum is
+    // measured on each layout: the field's whole placeholder and key cap at
+    // the live text scale (#4153), as is the button it collapses to.
+    let field_min_w = app.search_field_min_w();
+    let button = search_field::SearchButton::at(app.ui_state.text_scale);
+    item_sizes::ItemSizes::lay_out(
+        &measures,
+        window_w,
+        leading_w,
+        trailing_w,
+        menu_w,
+        field_min_w,
+        button,
+    )
+}
+
+fn title_bar_item_sizes(
+    app: &Signex,
+    pill: Option<unsaved_pill::PillSize>,
+) -> item_sizes::ItemSizes {
+    title_bar_layout(app, pill).0
+}
+
+fn search_slot_beside(app: &Signex, pill: Option<unsaved_pill::PillSize>) -> SearchSlot {
+    title_bar_layout(app, pill).1
+}
+
+/// The font the title bar draws and measures its items in: the one the app
+/// launched with, not the saved preference, since a changed UI font applies
+/// after a restart (`signex_widgets::ui_font`).
+fn chrome_ui_font(_app: &Signex) -> iced::Font {
+    signex_widgets::ui_font::regular()
+}
+
+fn view_preferences_body(app: &Signex) -> Element<'_, Message> {
+    let dialog: Element<'_, Message> = crate::preferences::view_body(app.preferences_view_inputs())
+        .map(|m| Message::Preferences(PreferencesMsg::Inner(m)))
+        .boxed();
+
+    dialog
+}
+
+fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
+    let ui = &app.ui_state;
+    crate::preferences::PrefsView {
+        nav: ui.preferences_nav,
+        draft_theme: ui.preferences_draft_theme,
+        saved_theme: ui.theme_id,
+        draft_font: &ui.preferences_draft_font,
+        draft_grid_style: ui.preferences_draft_grid_style,
+        draft_pcb_gpu_render: ui.preferences_draft_pcb_gpu_render,
+        schematic_gpu: &ui.schematic_gpu,
+        draft_antialiasing: ui.preferences_draft_antialiasing,
+        draft_annotate_undo: ui.preferences_draft_annotate_undo,
+        draft_move_keeps_wires: ui.preferences_draft_move_keeps_wires,
+        draft_net_hover_enabled: ui.preferences_draft_net_hover_enabled,
+        draft_edge_pan: ui.preferences_draft_edge_pan,
+        draft_symbol_body_fill: ui.preferences_draft_symbol_body_fill,
+        draft_pcb_defaults: &ui.preferences_pcb_defaults,
+        draft_pcb_dim_others_percent: ui.preferences_draft_pcb_dim_others_percent,
+        draft_pcb_ratsnest_tenth_px: ui.preferences_draft_pcb_ratsnest_tenth_px,
+        body_fill_palette_open: ui.preferences_body_fill_palette_open,
+        body_fill_picker_open: ui.preferences_body_fill_picker_open,
+        draft_cross_out_not_fitted: ui.preferences_draft_cross_out_not_fitted,
+        draft_trackpad_pan: ui.preferences_draft_trackpad_pan,
+        draft_wheel_mode: ui.preferences_draft_wheel_mode,
+        draft_layer_switcher: ui.preferences_draft_layer_switcher,
+        draft_selected_segment: ui.preferences_draft_selected_segment,
+        draft_active_bar_size: ui.preferences_draft_active_bar_size,
+        draft_remember_window_geometry: ui.preferences_draft_remember_window_geometry,
+        draft_drag_direction_select: ui.preferences_draft_drag_direction_select,
+        draft_increment_step: ui.preferences_draft_increment_step,
+        draft_paste_designators: ui.preferences_draft_paste_designators,
+        draft_window_controls_placement: ui.preferences_draft_window_controls_placement,
+        window_controls_restart_note: app.window_controls_needs_restart(),
+        draft_autosave_enabled: ui.preferences_draft_autosave_enabled,
+        draft_check_cores: ui.preferences_pages.check_cores.draft,
+        draft_agent_connections_enabled: ui.preferences_draft_agent_connections_enabled,
+        agent_mode: ui.preferences_pages.agent_mode.as_ref(),
+        agent_peers: &app.agent.permission.peers,
+        i18n: &ui.i18n,
+        draft_language: &ui.preferences_pages.draft_language,
+        // The preview is built when the dialog opens; until then the
+        // live catalog stands in.
+        language_preview: ui
+            .preferences_pages
+            .language_preview
+            .as_deref()
+            .unwrap_or(ui.i18n.as_ref()),
+        system_language_name: &ui.preferences_pages.system_language_name,
+        dirty_pages: &ui.preferences_pages.dirty_pages,
+        pages_view: &ui.preferences_pages.pages_view,
+        keymap_view: &ui.preferences_pages.keymap_view,
+        keymap_reload: &ui.preferences_pages.keymap_reload,
+        keymap_not_saved: ui.preferences_pages.keymap_not_saved.as_ref(),
+        classes_view: &ui.preferences_pages.classes_view,
+        draft_symbol_grid_size_mm: ui.preferences_draft_symbol_grid_size_mm,
+        draft_fast_grids: &ui.preferences_draft_fast_grids,
+        fast_grid_status: &ui.preferences_fast_grid_status,
+        draft_symbol_grid_style: ui.preferences_draft_symbol_grid_style,
+        draft_symbol_pin_selection: ui.preferences_draft_symbol_pin_selection,
+        draft_zoom_step_percent: ui.preferences_draft_zoom_step_percent,
+        draft_ui_scale_percent: ui.preferences_draft_ui_scale_percent,
+        draft_text_size_px: ui.preferences_draft_text_size_px,
+        text_scale: ui.text_scale,
+        dirty: ui.preferences_dirty,
+        profiles: &ui.profile_manager,
+        profiles_saving: !app.document_state.profile_writes_idle(),
+        keymap_saving: ui.preferences_keymap_writing.is_some(),
+        machine_rules_issue: app.machine_rules_issue(),
+        default_profile: ui.default_rule_profile.as_deref(),
+        live_erc: ui.live_erc.enabled,
+        distributor_settings: &app.library.settings,
+        notebook_cells: &ui.notebook_tabs.cells,
+        panel_tokens: &app.document_view.panel_ctx.tokens,
+        draft_component_classes: &ui.preferences_draft_component_classes,
+        keymap_editor: &ui.preferences_keymap_editor,
+        keymap_status: &ui.preferences_keymap_status,
+        keymap_load_error: ui.keymap_load_error.as_deref(),
+        keymap_backup: ui.keymap_backup.as_deref(),
+        prefs_load_error: ui.prefs_load_error.as_deref(),
+        prefs_status: &ui.preferences_prefs_status,
+        keymap_search: &ui.preferences_keymap_search,
+        nav_search: &ui.preferences_nav_search,
+        keymap_recorder: ui.preferences_keymap_recorder.as_ref(),
+        extensions: &app.extensions,
+        extension_commands: &ui.extension_commands,
+    }
+}
+
+fn view_detached_modal(
+    app: &Signex,
+    window: iced::window::Id,
+    modal: super::state::ModalId,
+) -> Element<'_, Message> {
+    use super::state::ModalId;
+    match modal {
+        ModalId::AnnotateDialog => app.view_annotate_dialog_body(),
+        ModalId::ErcDialog => app.view_erc_dialog_body(),
+        ModalId::AnnotateResetConfirm => app.view_annotate_reset_confirm_body(),
+        ModalId::ReprefixConfirm => app.view_reprefix_confirm_body(),
+        ModalId::MoveSelection => app.view_move_selection_body(),
+        ModalId::NetColorPalette => app.view_net_color_palette_body(),
+        ModalId::ParameterManager => app.view_parameter_manager_body(),
+        ModalId::ParameterImport => app.view_parameter_import_body(),
+        ModalId::PinImport => app.view_pin_import_body(),
+        ModalId::PrintPreview => app.view_print_preview_body(),
+        ModalId::BomPreview => app.view_bom_preview_body(),
+        ModalId::Preferences => app.view_preferences_body(),
+        ModalId::FindReplace => crate::find_replace::window_view(
+            &app.ui_state.find_replace,
+            &app.document_view.panel_ctx.tokens,
+            &app.ui_state.i18n,
+        )
+        .map(Message::FindReplaceMsg)
+        .boxed(),
+        ModalId::RenameDialog => app.view_rename_dialog_body(),
+        ModalId::RemoveDialog => app.view_remove_dialog_body(),
+        ModalId::EnableVersionControl => app.view_enable_version_control_dialog_body(),
+        ModalId::GridProperties => app.view_grid_properties_dialog_body(),
+        ModalId::SelectionFilterCustom => app.view_selection_filter_custom_body(),
+        ModalId::NewProject => app.view_new_project_window(),
+        ModalId::About => {
+            crate::about_modal::window_view(&app.ui_state.i18n, &app.document_view.panel_ctx.tokens)
+        }
+        ModalId::KeyboardShortcuts => app.view_keyboard_shortcuts_window(),
+        ModalId::PassiveCalculator => crate::passive_calculator_modal::window_view(
+            &app.ui_state.i18n,
+            &app.document_view.panel_ctx.tokens,
+            &app.ui_state.passive_calculator,
+        ),
+        ModalId::CreateChildSheet => app.view_create_child_sheet_body(),
+        ModalId::LibraryPicker
+        | ModalId::LibraryEditRow
+        | ModalId::LibraryPrimitivePicker
+        | ModalId::LibraryDocumentOptions
+        | ModalId::LibraryCreateOptions
+        | ModalId::LibraryStockCopy
+        | ModalId::LibraryUpdates
+        | ModalId::LibraryImport
+        | ModalId::LibraryCloseConfirm
+        | ModalId::LibraryDeleteConfirm
+        | ModalId::LibraryRecovery
+        | ModalId::NetColorCustom => {
+            // The card centred in its own window: no scrim, and for the
+            // per-browser dialogs the browser that opened this window.
+            let owner = app.ui_state.library_modal_owners.get(&window);
+            match app.library_dialog_card(modal, owner.map(std::path::PathBuf::as_path)) {
+                Some(card) => iced::widget::container(card)
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill)
+                    .style(crate::styles::modal_card(
+                        &app.document_view.panel_ctx.tokens,
+                    ))
+                    .boxed(),
+                None => iced::widget::Space::new().boxed(),
+            }
+        }
+        ModalId::ErrorNotice => app.view_error_notice(),
+        ModalId::NetlistIncompletePrompt => app.view_netlist_incomplete_prompt(),
+        ModalId::AutosaveRecovery => match app.document_state.autosave.current_offer() {
+            Some(offer) => app.view_autosave_recovery_window(offer),
+            None => iced::widget::Space::new().boxed(),
+        },
+        ModalId::ProjectCloseConfirm => app.view_project_close_confirm_body(),
+        ModalId::AppQuitConfirm => app.view_app_quit_confirm_body(),
+        ModalId::FirstRunTour => {
+            let ui = &app.ui_state;
+            let facts =
+                crate::first_run_tour::TourFacts::read(ui.wheel_mode, &ui.active_keymap, &ui.i18n);
+            crate::first_run_tour::window_view(
+                &ui.i18n,
+                &app.document_view.panel_ctx.tokens,
+                &facts,
+            )
+        }
+    }
+}
+
+fn resize_edges_overlay<'a>() -> Element<'a, Message> {
+    Signex::resize_edges_overlay_with(|d| Message::Window(WindowMsg::StartMainWindowResize(d)))
+}
+
+fn resize_edges_overlay_with<'a>(
+    on_edge: impl Fn(iced::window::Direction) -> Message + Copy + 'a,
+) -> Element<'a, Message> {
+    use iced::mouse::Interaction;
+    use iced::widget::{Space, column, mouse_area, row};
+    use iced::window::Direction;
+
+    const EDGE: f32 = 6.0;
+
+    let straight =
+        |(direction, cursor): (Direction, Interaction), horizontal: bool| -> Element<'a, Message> {
             let (w, h) = if horizontal {
                 (Length::Fill, Length::Fixed(EDGE))
             } else {
@@ -331,158 +515,157 @@ impl Signex {
                 .boxed()
         };
 
-        let corner = |(direction, cursor): (Direction, Interaction)| -> Element<'a, Message> {
-            mouse_area(
-                Space::new()
-                    .width(Length::Fixed(EDGE))
-                    .height(Length::Fixed(EDGE)),
-            )
-            .on_press(on_edge(direction))
-            .interaction(cursor)
-            .boxed()
-        };
-
-        let [top, bottom, left, right, nw, ne, sw, se] = edge_table();
-        let top = straight(top, true);
-        let bottom = straight(bottom, true);
-        let left = straight(left, false);
-        let right = straight(right, false);
-        let nw = corner(nw);
-        let ne = corner(ne);
-        let sw = corner(sw);
-        let se = corner(se);
-
-        // Middle row: left/right edges frame a Fill/Fill empty Space so
-        // the whole overlay is window-sized and the centre passes
-        // clicks through.
-        let middle = row![
-            left,
-            Space::new().width(Length::Fill).height(Length::Fill),
-            right
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill);
-
-        column![
-            row![nw, top, ne]
-                .width(Length::Fill)
+    let corner = |(direction, cursor): (Direction, Interaction)| -> Element<'a, Message> {
+        mouse_area(
+            Space::new()
+                .width(Length::Fixed(EDGE))
                 .height(Length::Fixed(EDGE)),
-            middle,
-            row![sw, bottom, se]
-                .width(Length::Fill)
-                .height(Length::Fixed(EDGE)),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
+        )
+        .on_press(on_edge(direction))
+        .interaction(cursor)
         .boxed()
-    }
+    };
 
-    pub(super) fn view_dock_panel(
-        &self,
-        window_id: iced::window::Id,
-        pos: PanelPosition,
-        has_panels: bool,
-        collapsed: bool,
-        size: f32,
-    ) -> Element<'_, Message> {
-        // A region drawn with no panels (the bare Start screen) lays out
-        // nothing: a zero-width container does not clip its content.
-        if !has_panels {
-            return iced::widget::Space::new()
-                .width(0.0)
-                .height(Length::Fill)
-                .boxed();
-        }
-        let panel = self
-            .document_view
-            .dock
-            .view_region(
-                pos,
-                self.panel_ctx_for(window_id),
-                &self.library,
-                &self.extensions,
-                self.sheet_grid(),
-            )
-            .map(move |msg| self.scope_dock_message(window_id, Message::Dock(msg)));
-        let width = if collapsed { 28.0 } else { size };
-        container(panel)
-            .width(width)
-            .height(Length::Fill)
-            .style(crate::styles::panel_region(
-                &self.document_view.panel_ctx.tokens,
-            ))
-            .boxed()
-    }
+    let [top, bottom, left, right, nw, ne, sw, se] = edge_table();
+    let top = straight(top, true);
+    let bottom = straight(bottom, true);
+    let left = straight(left, false);
+    let right = straight(right, false);
+    let nw = corner(nw);
+    let ne = corner(ne);
+    let sw = corner(sw);
+    let se = corner(se);
 
-    pub(super) fn view_dock_panel_h(
-        &self,
-        window_id: iced::window::Id,
-        pos: PanelPosition,
-        has_panels: bool,
-        collapsed: bool,
-        size: f32,
-    ) -> Element<'_, Message> {
-        if !has_panels {
-            return iced::widget::Space::new()
-                .width(Length::Fill)
-                .height(0.0)
-                .boxed();
-        }
-        let panel = self
-            .document_view
-            .dock
-            .view_region(
-                pos,
-                self.panel_ctx_for(window_id),
-                &self.library,
-                &self.extensions,
-                self.sheet_grid(),
-            )
-            .map(move |msg| self.scope_dock_message(window_id, Message::Dock(msg)));
-        let height = if collapsed { 28.0 } else { size };
-        container(panel)
+    // Middle row: left/right edges frame a Fill/Fill empty Space so
+    // the whole overlay is window-sized and the centre passes
+    // clicks through.
+    let middle = row![
+        left,
+        Space::new().width(Length::Fill).height(Length::Fill),
+        right
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill);
+
+    column![
+        row![nw, top, ne]
             .width(Length::Fill)
-            .height(height)
-            .style(crate::styles::panel_region(
-                &self.document_view.panel_ctx.tokens,
-            ))
-            .boxed()
-    }
+            .height(Length::Fixed(EDGE)),
+        middle,
+        row![sw, bottom, se]
+            .width(Length::Fill)
+            .height(Length::Fixed(EDGE)),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
+}
 
-    pub(super) fn view_resize_handle(
-        &self,
-        target: DragTarget,
-        visible: bool,
-        horizontal: bool,
-    ) -> Element<'_, Message> {
-        let size = if visible { 5 } else { 0 };
-        let handle_container = if horizontal {
-            container(iced::widget::Space::new())
-                .width(size)
-                .height(Length::Fill)
-                .style(crate::styles::resize_handle_edge(
-                    &self.document_view.panel_ctx.tokens,
-                    true,
-                ))
-        } else {
-            container(iced::widget::Space::new())
-                .width(Length::Fill)
-                .height(size)
-                .style(crate::styles::resize_handle_edge(
-                    &self.document_view.panel_ctx.tokens,
-                    false,
-                ))
-        };
-        let interaction = if horizontal {
-            iced::mouse::Interaction::ResizingHorizontally
-        } else {
-            iced::mouse::Interaction::ResizingVertically
-        };
-        iced::widget::mouse_area(handle_container)
-            .interaction(interaction)
-            .on_press(Message::Ui(UiMsg::DragStart(target)))
-            .boxed()
+fn view_dock_panel(
+    app: &Signex,
+    window_id: iced::window::Id,
+    pos: PanelPosition,
+    has_panels: bool,
+    collapsed: bool,
+    size: f32,
+) -> Element<'_, Message> {
+    // A region drawn with no panels (the bare Start screen) lays out
+    // nothing: a zero-width container does not clip its content.
+    if !has_panels {
+        return iced::widget::Space::new()
+            .width(0.0)
+            .height(Length::Fill)
+            .boxed();
     }
+    let panel = app
+        .document_view
+        .dock
+        .view_region(
+            pos,
+            app.panel_ctx_for(window_id),
+            &app.library,
+            &app.extensions,
+            app.sheet_grid(),
+        )
+        .map(move |msg| app.scope_dock_message(window_id, Message::Dock(msg)));
+    let width = if collapsed { 28.0 } else { size };
+    container(panel)
+        .width(width)
+        .height(Length::Fill)
+        .style(crate::styles::panel_region(
+            &app.document_view.panel_ctx.tokens,
+        ))
+        .boxed()
+}
+
+fn view_dock_panel_h(
+    app: &Signex,
+    window_id: iced::window::Id,
+    pos: PanelPosition,
+    has_panels: bool,
+    collapsed: bool,
+    size: f32,
+) -> Element<'_, Message> {
+    if !has_panels {
+        return iced::widget::Space::new()
+            .width(Length::Fill)
+            .height(0.0)
+            .boxed();
+    }
+    let panel = app
+        .document_view
+        .dock
+        .view_region(
+            pos,
+            app.panel_ctx_for(window_id),
+            &app.library,
+            &app.extensions,
+            app.sheet_grid(),
+        )
+        .map(move |msg| app.scope_dock_message(window_id, Message::Dock(msg)));
+    let height = if collapsed { 28.0 } else { size };
+    container(panel)
+        .width(Length::Fill)
+        .height(height)
+        .style(crate::styles::panel_region(
+            &app.document_view.panel_ctx.tokens,
+        ))
+        .boxed()
+}
+
+fn view_resize_handle(
+    app: &Signex,
+    target: DragTarget,
+    visible: bool,
+    horizontal: bool,
+) -> Element<'_, Message> {
+    let size = if visible { 5 } else { 0 };
+    let handle_container = if horizontal {
+        container(iced::widget::Space::new())
+            .width(size)
+            .height(Length::Fill)
+            .style(crate::styles::resize_handle_edge(
+                &app.document_view.panel_ctx.tokens,
+                true,
+            ))
+    } else {
+        container(iced::widget::Space::new())
+            .width(Length::Fill)
+            .height(size)
+            .style(crate::styles::resize_handle_edge(
+                &app.document_view.panel_ctx.tokens,
+                false,
+            ))
+    };
+    let interaction = if horizontal {
+        iced::mouse::Interaction::ResizingHorizontally
+    } else {
+        iced::mouse::Interaction::ResizingVertically
+    };
+    iced::widget::mouse_area(handle_container)
+        .interaction(interaction)
+        .on_press(Message::Ui(UiMsg::DragStart(target)))
+        .boxed()
 }
 
 /// The eight resize hit zones in overlay order (N, S, W, E, NW, NE, SW,

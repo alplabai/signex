@@ -492,6 +492,7 @@ fn change_component_confirmed_for_an_undocked_windows_sheet_changes_that_sheet()
         footprint: String::new(),
         datasheet: String::new(),
         fields: Vec::new(),
+        field_anchors: Default::default(),
     };
     let target = PlacedPartTarget {
         sheet: f.a.clone(),

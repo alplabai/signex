@@ -246,81 +246,7 @@ impl Signex {
         &'a self,
         dialog: &'a ManageLayoutsDialog,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let naming = self.layout_naming();
-        let layouts = &self.ui_state.workspace_layouts.layouts;
-        let close = manage(ManageLayoutsMsg::Closed);
-        // The list and the detail split by the kit hairline.
-        let list = container(scrollable(layout_list(
-            layouts, dialog, &naming, i18n, tokens,
-        )))
-        .padding(SP.m)
-        .width(Length::Fixed(LIST_WIDTH))
-        .height(Length::Fill);
-        let detail = container(scrollable(self.layout_detail(dialog, &naming)))
-            .padding([SP.l, SP.xl])
-            .width(Length::Fill)
-            .height(Length::Fill);
-        let body = Row::<Element<'a, Message>>::new()
-            .push(list.boxed())
-            .push(crate::kit::divider::vertical(tokens))
-            .push(detail.boxed())
-            .height(Length::Fill);
-        let has_user = !layouts.user().is_empty();
-        let is_locked = self.ui_state.workspace_layouts.kept.list_unreadable();
-        let banner = if is_locked {
-            super::list_locked_banner(i18n, tokens)
-        } else {
-            Space::new().height(Length::Fixed(0.0)).boxed()
-        };
-        let width = super::super::widgets::modal_card_width(
-            self.ui_state.window_size,
-            super::MANAGE_LAYOUTS.0,
-        );
-        // The kit card at the mock's fixed size: its title bar with the
-        // subtitle, the panes as an own-scroll body, and the D5 footer
-        // (Import and Export at the left, Close at the right).
-        let spec = ModalSpec::new(
-            "manage-layouts",
-            t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_TITLE).into(),
-            ModalSize::Large,
-            close.clone(),
-        )
-        .sized(width, Some(super::MANAGE_LAYOUTS.1))
-        .subtitle(t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_SUBTITLE).into())
-        .own_scroll()
-        .action(
-            FooterKind::Secondary,
-            t!(i18n, ids::WORKSPACE_LAYOUTS_IMPORT).into(),
-            (!is_locked).then(|| manage(ManageLayoutsMsg::ImportRequested)),
-        )
-        .action(
-            FooterKind::Secondary,
-            t!(i18n, ids::WORKSPACE_LAYOUTS_EXPORT).into(),
-            has_user.then(|| manage(ManageLayoutsMsg::ExportRequested)),
-        )
-        .action(
-            FooterKind::Cancel,
-            t!(i18n, ids::WORKSPACE_LAYOUTS_CLOSE).into(),
-            Some(close),
-        );
-        let panes = column![banner, body].height(Length::Fill).boxed();
-        let card = crate::kit::modal::modal_card(tokens, spec, panes, None);
-        let Some(toast) = dialog.toast.as_ref() else {
-            return card;
-        };
-        let toast_layer = container(undo_toast(&toast.deleted.layout.name, i18n, tokens))
-            .width(Length::Fixed(width))
-            .height(Length::Fixed(super::MANAGE_LAYOUTS.1))
-            .padding(iced::Padding {
-                bottom: TOAST_INSET,
-                ..iced::Padding::ZERO
-            })
-            .align_x(iced::alignment::Horizontal::Center)
-            .align_y(iced::alignment::Vertical::Bottom)
-            .boxed();
-        stack(vec![card, toast_layer]).boxed()
+        view_manage_layouts_card(self, dialog)
     }
 
     /// The right pane: the selected layout's name, pill and actions, its
@@ -330,149 +256,261 @@ impl Signex {
         dialog: &'a ManageLayoutsDialog,
         naming: &Naming,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let layouts = &self.ui_state.workspace_layouts.layouts;
-        let id = &dialog.selected;
-        let Some(layout) = layouts.get(id) else {
-            return Space::new().boxed();
-        };
-        let name = layouts.name_of(id, naming).unwrap_or_default();
-        let mine = id.builtin().is_none();
-
-        let mut head = Row::<Element<'a, Message>>::new()
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center);
-        let mut rename_note = None;
-        match (&dialog.rename, mine) {
-            (Some(draft), true) => {
-                let taken = !draft.trim().is_empty()
-                    && layouts.name_clash(draft, naming, Some(id)) != NameClash::Free;
-                if taken {
-                    rename_note = Some(t!(
-                        i18n,
-                        ids::WORKSPACE_LAYOUTS_NAME_TAKEN,
-                        "name" => draft.trim()
-                    ));
-                }
-                head = head.push(
-                    text_input(t!(i18n, ids::WORKSPACE_LAYOUTS_NAME), draft)
-                        .id(RENAME_INPUT_ID.clone())
-                        .style(crate::panels::form_look::text_input_style)
-                        .on_input(|value| manage(ManageLayoutsMsg::RenameEdited(value)))
-                        .on_submit(manage(ManageLayoutsMsg::RenameCommitted))
-                        .size(TS.heading)
-                        .padding([SP.xs, SP.s])
-                        .width(Length::Fill)
-                        .boxed(),
-                );
-            }
-            _ => {
-                head = head
-                    .push(
-                        text(UserText::new(name.clone()))
-                            .size(TS.heading)
-                            .font(semibold())
-                            .color(ti(tokens.text))
-                            .boxed(),
-                    )
-                    .push(pill(
-                        t!(
-                            i18n,
-                            if mine {
-                                ids::WORKSPACE_LAYOUTS_PILL_YOURS
-                            } else {
-                                ids::WORKSPACE_LAYOUTS_PILL_BUILTIN
-                            }
-                        ),
-                        tokens,
-                    ))
-                    .push(Space::new().width(Length::Fill).boxed());
-            }
-        }
-        let (rename_hint, delete_hint) = if mine {
-            (
-                t!(i18n, ids::WORKSPACE_LAYOUTS_RENAME_TOOLTIP, "name" => name.as_str()),
-                t!(i18n, ids::WORKSPACE_LAYOUTS_DELETE_TOOLTIP, "name" => name.as_str()),
-            )
-        } else {
-            (
-                t!(i18n, ids::WORKSPACE_LAYOUTS_RENAME_BUILTIN),
-                t!(i18n, ids::WORKSPACE_LAYOUTS_DELETE_BUILTIN),
-            )
-        };
-        let renaming = dialog.rename.is_some();
-        head = head
-            .push(small_button(
-                t!(i18n, ids::WORKSPACE_LAYOUTS_RENAME),
-                Some(crate::icons::icon_layouts_edit(GLYPH_THEME)),
-                (mine && !renaming).then(|| manage(ManageLayoutsMsg::RenameStarted)),
-                rename_hint,
-                tokens,
-            ))
-            .push(small_button(
-                t!(i18n, ids::WORKSPACE_LAYOUTS_DUPLICATE),
-                None,
-                Some(manage(ManageLayoutsMsg::DuplicateRequested)),
-                t!(i18n, ids::WORKSPACE_LAYOUTS_DUPLICATE),
-                tokens,
-            ))
-            .push(small_button(
-                t!(i18n, ids::WORKSPACE_LAYOUTS_DELETE),
-                Some(crate::icons::icon_layouts_trash(GLYPH_THEME)),
-                mine.then(|| manage(ManageLayoutsMsg::DeleteRequested)),
-                delete_hint,
-                tokens,
-            ));
-
-        let mut pane = Column::<Element<'a, Message>>::new()
-            .spacing(SP.m + SP.xs)
-            .push(head.boxed());
-        if let Some(note) = rename_note {
-            pane = pane.push(
-                text(note)
-                    .size(TS.caption)
-                    .color(ti(tokens.warning))
-                    .boxed(),
-            );
-        }
-        pane = pane
-            .push(super::thumb::thumbnail(
-                layout.dock.as_ref(),
-                Length::Fill,
-                BIG_THUMB_H,
-                tokens,
-            ))
-            .push(layout_facts(&layout, layouts, i18n, tokens))
-            .push(
-                Row::<Element<'a, Message>>::new()
-                    .spacing(SP.m)
-                    .push(dialog_button(
-                        t!(i18n, ids::WORKSPACE_LAYOUTS_UPDATE_FROM_CURRENT),
-                        DialogButtonKind::Secondary,
-                        Some(manage(ManageLayoutsMsg::UpdateFromCurrentRequested)),
-                        tokens,
-                    ))
-                    .push(dialog_button(
-                        t!(i18n, ids::WORKSPACE_LAYOUTS_APPLY),
-                        DialogButtonKind::Primary,
-                        Some(manage(ManageLayoutsMsg::ApplyRequested)),
-                        tokens,
-                    ))
-                    // Mockup row 166 (#2930): Undo next to Apply, greyed
-                    // until a change was made in the dialog.
-                    .push(dialog_button(
-                        t!(i18n, ids::WORKSPACE_LAYOUTS_UNDO),
-                        DialogButtonKind::Ghost,
-                        dialog
-                            .can_undo()
-                            .then(|| manage(ManageLayoutsMsg::UndoRequested)),
-                        tokens,
-                    ))
-                    .boxed(),
-            );
-        pane.boxed()
+        layout_detail(self, dialog, naming)
     }
+}
+
+fn view_manage_layouts_card<'a>(
+    app: &'a Signex,
+    dialog: &'a ManageLayoutsDialog,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let naming = app.layout_naming();
+    let layouts = &app.ui_state.workspace_layouts.layouts;
+    let close = manage(ManageLayoutsMsg::Closed);
+    // The list and the detail split by the kit hairline.
+    let list = container(scrollable(layout_list(
+        layouts, dialog, &naming, i18n, tokens,
+    )))
+    .padding(SP.m)
+    .width(Length::Fixed(LIST_WIDTH))
+    .height(Length::Fill);
+    let detail = container(scrollable(app.layout_detail(dialog, &naming)))
+        .padding([SP.l, SP.xl])
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let body = Row::<Element<'a, Message>>::new()
+        .push(list.boxed())
+        .push(crate::kit::divider::vertical(tokens))
+        .push(detail.boxed())
+        .height(Length::Fill);
+    let has_user = !layouts.user().is_empty();
+    let is_locked = app.ui_state.workspace_layouts.kept.list_unreadable();
+    let banner = if is_locked {
+        super::list_locked_banner(i18n, tokens)
+    } else {
+        Space::new().height(Length::Fixed(0.0)).boxed()
+    };
+    let width =
+        super::super::widgets::modal_card_width(app.ui_state.window_size, super::MANAGE_LAYOUTS.0);
+    // The kit card at the mock's fixed size: its title bar with the
+    // subtitle, the panes as an own-scroll body, and the D5 footer.
+    let spec = ModalSpec::new(
+        "manage-layouts",
+        t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_TITLE).into(),
+        ModalSize::Large,
+        close.clone(),
+    )
+    .sized(width, Some(super::MANAGE_LAYOUTS.1))
+    .subtitle(t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_SUBTITLE).into())
+    .own_scroll()
+    .footer_element(footer(!is_locked, has_user, close, i18n, tokens));
+    let panes = column![banner, body].height(Length::Fill).boxed();
+    let card = crate::kit::modal::modal_card(tokens, spec, panes, None);
+    let Some(toast) = dialog.toast.as_ref() else {
+        return card;
+    };
+    let toast_layer = container(undo_toast(&toast.deleted.layout.name, i18n, tokens))
+        .width(Length::Fixed(width))
+        .height(Length::Fixed(super::MANAGE_LAYOUTS.1))
+        .padding(iced::Padding {
+            bottom: TOAST_INSET,
+            ..iced::Padding::ZERO
+        })
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Bottom)
+        .boxed();
+    stack(vec![card, toast_layer]).boxed()
+}
+
+fn layout_detail<'a>(
+    app: &'a Signex,
+    dialog: &'a ManageLayoutsDialog,
+    naming: &Naming,
+) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let layouts = &app.ui_state.workspace_layouts.layouts;
+    let id = &dialog.selected;
+    let Some(layout) = layouts.get(id) else {
+        return Space::new().boxed();
+    };
+    let name = layouts.name_of(id, naming).unwrap_or_default();
+    let mine = id.builtin().is_none();
+
+    let mut head = Row::<Element<'a, Message>>::new()
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center);
+    let mut rename_note = None;
+    match (&dialog.rename, mine) {
+        (Some(draft), true) => {
+            let taken = !draft.trim().is_empty()
+                && layouts.name_clash(draft, naming, Some(id)) != NameClash::Free;
+            if taken {
+                rename_note = Some(t!(
+                    i18n,
+                    ids::WORKSPACE_LAYOUTS_NAME_TAKEN,
+                    "name" => draft.trim()
+                ));
+            }
+            head = head.push(
+                text_input(t!(i18n, ids::WORKSPACE_LAYOUTS_NAME), draft)
+                    .id(RENAME_INPUT_ID.clone())
+                    .style(crate::panels::form_look::text_input_style)
+                    .on_input(|value| manage(ManageLayoutsMsg::RenameEdited(value)))
+                    .on_submit(manage(ManageLayoutsMsg::RenameCommitted))
+                    .size(TS.heading)
+                    .padding([SP.xs, SP.s])
+                    .width(Length::Fill)
+                    .boxed(),
+            );
+        }
+        _ => {
+            head = head
+                .push(
+                    text(UserText::new(name.clone()))
+                        .size(TS.heading)
+                        .font(semibold())
+                        .color(ti(tokens.text))
+                        .boxed(),
+                )
+                .push(pill(
+                    t!(
+                        i18n,
+                        if mine {
+                            ids::WORKSPACE_LAYOUTS_PILL_YOURS
+                        } else {
+                            ids::WORKSPACE_LAYOUTS_PILL_BUILTIN
+                        }
+                    ),
+                    tokens,
+                ))
+                .push(Space::new().width(Length::Fill).boxed());
+        }
+    }
+    let (rename_hint, delete_hint) = if mine {
+        (
+            t!(i18n, ids::WORKSPACE_LAYOUTS_RENAME_TOOLTIP, "name" => name.as_str()),
+            t!(i18n, ids::WORKSPACE_LAYOUTS_DELETE_TOOLTIP, "name" => name.as_str()),
+        )
+    } else {
+        (
+            t!(i18n, ids::WORKSPACE_LAYOUTS_RENAME_BUILTIN),
+            t!(i18n, ids::WORKSPACE_LAYOUTS_DELETE_BUILTIN),
+        )
+    };
+    let renaming = dialog.rename.is_some();
+    head = head
+        .push(small_button(
+            t!(i18n, ids::WORKSPACE_LAYOUTS_RENAME),
+            Some(crate::icons::icon_layouts_edit(GLYPH_THEME)),
+            (mine && !renaming).then(|| manage(ManageLayoutsMsg::RenameStarted)),
+            rename_hint,
+            tokens,
+        ))
+        .push(small_button(
+            t!(i18n, ids::WORKSPACE_LAYOUTS_DUPLICATE),
+            None,
+            Some(manage(ManageLayoutsMsg::DuplicateRequested)),
+            t!(i18n, ids::WORKSPACE_LAYOUTS_DUPLICATE),
+            tokens,
+        ))
+        .push(small_button(
+            t!(i18n, ids::WORKSPACE_LAYOUTS_DELETE),
+            Some(crate::icons::icon_layouts_trash(GLYPH_THEME)),
+            mine.then(|| manage(ManageLayoutsMsg::DeleteRequested)),
+            delete_hint,
+            tokens,
+        ));
+
+    let mut pane = Column::<Element<'a, Message>>::new()
+        .spacing(SP.m + SP.xs)
+        .push(head.boxed());
+    if let Some(note) = rename_note {
+        pane = pane.push(
+            text(note)
+                .size(TS.caption)
+                .color(ti(tokens.warning))
+                .boxed(),
+        );
+    }
+    pane = pane
+        .push(super::thumb::thumbnail(
+            layout.dock.as_ref(),
+            Length::Fill,
+            BIG_THUMB_H,
+            tokens,
+        ))
+        .push(layout_facts(&layout, layouts, i18n, tokens))
+        .push(detail_actions(dialog.can_undo(), i18n, tokens));
+    pane.boxed()
+}
+
+/// Update from current and Apply at their content width (mockup row 166),
+/// then Undo (#2930), greyed until a change was made in the dialog.
+pub(super) fn detail_actions<'a>(
+    can_undo: bool,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    use crate::kit::{GlyphButtonKind, glyph_button};
+    Row::<Element<'a, Message>>::new()
+        .spacing(SP.m)
+        .push(glyph_button(
+            tokens,
+            GlyphButtonKind::Regular,
+            None,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_UPDATE_FROM_CURRENT),
+            Some(manage(ManageLayoutsMsg::UpdateFromCurrentRequested)),
+        ))
+        .push(glyph_button(
+            tokens,
+            GlyphButtonKind::Primary,
+            None,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_APPLY),
+            Some(manage(ManageLayoutsMsg::ApplyRequested)),
+        ))
+        .push(dialog_button(
+            t!(i18n, ids::WORKSPACE_LAYOUTS_UNDO),
+            DialogButtonKind::Ghost,
+            can_undo.then(|| manage(ManageLayoutsMsg::UndoRequested)),
+            tokens,
+        ))
+        .boxed()
+}
+
+/// The footer (mockup row 166, `.btn.ghost`): Import… and Export… as accent
+/// links at the left, Close at the right.
+pub(super) fn footer<'a>(
+    can_import: bool,
+    can_export: bool,
+    close: Message,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    use crate::kit::{FooterAction, GlyphButtonKind, dialog_footer_with, glyph_button};
+    let link = |id: signex_i18n::MessageId, on_press: Option<Message>| -> Element<'a, Message> {
+        glyph_button(tokens, GlyphButtonKind::Link, None, t!(i18n, id), on_press)
+    };
+    let links = Row::<Element<'a, Message>>::new()
+        .spacing(crate::kit::metrics::DIALOG_FOOTER_GAP)
+        .push(link(
+            ids::WORKSPACE_LAYOUTS_IMPORT,
+            can_import.then(|| manage(ManageLayoutsMsg::ImportRequested)),
+        ))
+        .push(link(
+            ids::WORKSPACE_LAYOUTS_EXPORT,
+            can_export.then(|| manage(ManageLayoutsMsg::ExportRequested)),
+        ))
+        .boxed();
+    let close = FooterAction {
+        kind: FooterKind::Cancel,
+        label: t!(i18n, ids::WORKSPACE_LAYOUTS_CLOSE).into(),
+        on_press: Some(close),
+        icon: None,
+    };
+    dialog_footer_with(tokens, vec![close], Some(links), None)
 }
 
 /// The detail's form: Panels (chips), Windows, Shortcut (greyed) and Saved.

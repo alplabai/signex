@@ -7,7 +7,19 @@
 //! [`is_journaled`]; the golden table (`testdata/admission.golden.tsv`) and
 //! the monotonicity test pin the decision over its closed fact space.
 
+mod admitted;
+mod bind_completion;
+mod bound_roots;
+mod command_folder;
 mod consent;
+mod delete;
+mod journal_grant;
+mod journal_read_grant;
+mod loose_roots;
+mod picked_file;
+mod root_grants;
+mod stamp;
+mod standalone_read;
 mod tickets;
 
 use signex_commands::admission::{
@@ -19,7 +31,13 @@ use signex_commands::catalog::CommandMetadata;
 use signex_commands::permission::{AgentPermissionMode, PermissionVerdict, verdict};
 use signex_io::OriginClass;
 
+pub use admitted::Admitted;
+pub(crate) use admitted::{EffectTarget, Purpose};
+pub(crate) use bind_completion::{BindCompletion, BindHolder};
+pub(crate) use bound_roots::BoundRoots;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
+pub(crate) use root_grants::{BindRecorded, OwedRelease};
+pub(crate) use stamp::NotAdmitted;
 pub(crate) use tickets::ConsentTickets;
 
 /// What admission holds for one core instance.
@@ -33,6 +51,8 @@ pub(crate) struct Admission {
     /// Where each subject's reads may reach (N12): configurator input, only
     /// ever narrowed after construction.
     confine: ConfineRule,
+    /// The store roots bound so far, which scopes are stamped over.
+    roots: BoundRoots,
 }
 
 /// What admission reads of the command asked for (D7).
@@ -102,6 +122,7 @@ impl Admission {
             membership: Some(membership),
             service,
             confine,
+            roots: BoundRoots::default(),
         };
         (admission, handle)
     }
@@ -214,6 +235,14 @@ impl Admission {
         self.subject_step(subject).err()
     }
 
+    /// The bound roots `old` recorded, kept by this admission: a test's
+    /// policy change mid-session, which replaces the admission but not the
+    /// binds the store holds.
+    #[cfg(test)]
+    pub(crate) fn keep_binds_of(&mut self, old: Self) {
+        self.roots = old.roots;
+    }
+
     /// A core that never got its policy, or a restarted one before its
     /// first snapshot (D21).
     #[cfg(test)]
@@ -255,25 +284,37 @@ fn mode_decision(ceiling: &Ceiling, capability: Capability, facts: &ModeFacts) -
 /// capability `row` is refused when issued (`Effect::issue`). A read is
 /// within every row; any other group only within its own row, so a write
 /// from a `read` row, or a disk write from an `edit` row, is refused.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the first 5a effect issues through Effect::issue")
-)]
 pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleId> {
     (needs != Capability::Read && needs != row).then_some(RuleId::EffectExceedsCapability)
 }
 
 #[cfg(test)]
+mod command_folder_tests;
+#[cfg(test)]
 mod consent_tests;
 #[cfg(test)]
 mod decide_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod delete_tests;
 #[cfg(test)]
 mod fact_space_tests;
 #[cfg(test)]
 mod golden_tests;
 #[cfg(test)]
+mod holder_tests;
+#[cfg(test)]
+mod journal_grant_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod journal_read_grant_tests;
+#[cfg(test)]
 mod monotonicity_tests;
 #[cfg(test)]
+mod picked_file_tests;
+#[cfg(test)]
 mod refusal_table_tests;
+#[cfg(test)]
+mod stamp_tests;
 #[cfg(test)]
 mod tests;

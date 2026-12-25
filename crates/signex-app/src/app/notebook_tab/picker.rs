@@ -71,13 +71,17 @@ impl Signex {
     /// The design index of `id`'s last notebook read; empty while none is
     /// held for `id` (the read runs when the tab opens).
     pub(crate) fn notebook_design(&self, id: ProjectId) -> Arc<DesignIndex> {
-        let annotations = &self.ui_state.annotations;
-        annotations
-            .target
-            .as_ref()
-            .filter(|(project, _)| *project == id)
-            .and(annotations.scan.as_ref())
-            .and_then(|scan| scan.design.clone())
-            .unwrap_or_default()
+        notebook_design(self, id)
     }
+}
+
+fn notebook_design(app: &Signex, id: ProjectId) -> Arc<DesignIndex> {
+    let annotations = &app.ui_state.annotations;
+    annotations
+        .target
+        .as_ref()
+        .filter(|(project, _)| *project == id)
+        .and(annotations.scan.as_ref())
+        .and_then(|scan| scan.design.clone())
+        .unwrap_or_default()
 }

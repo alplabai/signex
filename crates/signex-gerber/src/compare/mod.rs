@@ -11,7 +11,7 @@ mod objects;
 mod overlay;
 mod reference;
 
-use pcb_geom::{PointNm, Shape};
+use pcb_geom::{FailedFill, PointNm, Shape};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::CopperLayer;
 
@@ -25,6 +25,19 @@ use crate::{FileFunction, SourceLine};
 pub struct CompareOptions {
     /// Per axis, in nm, for positions, extents and hole sizes.
     pub tolerance_nm: i64,
+}
+
+/// Why a board cannot be compared at all.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CompareRefusal {
+    /// Pours whose fill could not be computed (#4012), in board order: the
+    /// board's images would miss their copper.
+    #[error("the fill of {} pour(s) could not be computed", .0.len())]
+    PourFillsFailed(Vec<FailedFill>),
+    /// Solid zones whose outline the geometry cannot hold (#4211), in board
+    /// order: the board's images would miss their copper too.
+    #[error("the outline of {} copper zone(s) could not be converted", .0.len())]
+    ZoneOutlinesFailed(Vec<signex_output::fab::FailedZone>),
 }
 
 /// The default tolerance: 0.010 mm.
@@ -129,9 +142,11 @@ pub struct Comparison {
 /// The board layers a package layer may be compared with, as the exporter
 /// names them (copper L1..Ln, mask, paste, legend, the profile, each drill
 /// file), in the order of [`FileFunction`]; empty for a board the exporter
-/// refuses. The viewer's picker for a file with no match offers these.
+/// refuses (no outline, or a pour whose fill could not be computed, which
+/// [`compare_with_board`] refuses to compare). The viewer's picker for a
+/// file with no match offers these.
 pub fn board_layers(board: &PcbBoard) -> Vec<FileFunction> {
-    let mut layers: Vec<FileFunction> = reference::of_board(board)
+    let mut layers: Vec<FileFunction> = (reference::of_board(board).ok().flatten())
         .map(|reference| {
             reference
                 .layers
@@ -147,15 +162,16 @@ pub fn board_layers(board: &PcbBoard) -> Vec<FileFunction> {
 
 /// Compare `package` with `board`. `by_hand` overrides the match of a
 /// package layer: `Some` compares it with that board layer, `None` leaves
-/// it as a drawing; the last entry for a layer wins. A board the exporter
-/// refuses (no outline) gives every layer unmatched and no other
-/// difference.
+/// it as a drawing; the last entry for a layer wins. A board with no
+/// outline gives every layer unmatched and no other difference. A board
+/// with a pour whose fill could not be computed is refused (#4012): its
+/// images would miss that copper, so every difference there would be false.
 pub fn compare_with_board(
     package: &Package,
     board: &PcbBoard,
     options: &CompareOptions,
     by_hand: &[(usize, Option<FileFunction>)],
-) -> Comparison {
+) -> Result<Comparison, CompareRefusal> {
     let tolerance = options.tolerance_nm.max(0);
     let keepouts = overlay::keepouts(board);
     let mut overlay = BoardOverlay {
@@ -169,7 +185,7 @@ pub fn compare_with_board(
             .collect(),
         copper: Vec::new(),
     };
-    let Some(reference) = reference::of_board(board) else {
+    let Some(reference) = reference::of_board(board)? else {
         let matching: Vec<LayerMatch> = (0..package.layers.len())
             .map(|layer| LayerMatch {
                 layer,
@@ -181,11 +197,11 @@ pub fn compare_with_board(
             .iter()
             .map(|m| objects::unmatched(m.layer, &package.layers[m.layer].image))
             .collect();
-        return Comparison {
+        return Ok(Comparison {
             matching,
             differences,
             overlay,
-        };
+        });
     };
     let copper_count = reference::copper_count(&reference);
     let matching = matching::match_layers(package, &reference, copper_count, by_hand);
@@ -211,9 +227,9 @@ pub fn compare_with_board(
     }
     differences.sort_by_key(|d| (d.layer, d.kind, d.at));
     overlay.copper = reference::copper_shapes(&reference);
-    Comparison {
+    Ok(Comparison {
         matching,
         differences,
         overlay,
-    }
+    })
 }

@@ -30,4 +30,6 @@ pub use types::{
     DockArea, DockMenuRows, DockMessage, DockTabAction, DockTabMenu, EditorContext, FloatingPanel,
     PanelPosition, PanelSite, PanelTitleRow,
 };
-pub(crate) use view::{panel_body, title_actions};
+#[cfg(test)]
+pub(crate) use view::{has_own_header, panel_body};
+pub(crate) use view::{panel_body_with, title_actions};

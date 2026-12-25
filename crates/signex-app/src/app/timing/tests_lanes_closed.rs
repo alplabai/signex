@@ -22,8 +22,9 @@ use super::tests_lanes_scope::{
     Scope, binding, diagram_id, how_and_net, scope_with, settle, write,
 };
 use crate::app::command::CommandOutcome;
+use crate::app::handlers::document_files::save_async_tests::save_ended;
 use crate::app::handlers::menu::export::tests::sheet_with_net;
-use crate::app::{FileMsg, Message, Signex};
+use crate::app::{Message, Signex};
 
 fn read_sheet(path: &Path) -> SchematicSheet {
     let text = std::fs::read_to_string(path).expect("read sheet");
@@ -44,16 +45,19 @@ fn erc_unmatched(s: &Scope) -> Vec<String> {
 }
 
 /// A completed save of `path`, as the save task reports it.
-fn saved(path: &Path) -> Message {
-    Message::File(FileMsg::DocumentSaved(crate::persist::DocumentSaveDone {
-        path: path.to_path_buf(),
-        revision: 0,
-        save_as_from: None,
-        bytes: Arc::new(std::fs::read(path).expect("read the saved file")),
-        sequence: 0,
-        result: Ok(crate::persist::SaveOutcome::Written),
-        recovery_hold: None,
-    }))
+fn saved(app: &Signex, path: &Path) -> Message {
+    save_ended(
+        app,
+        crate::persist::DocumentSaveDone {
+            path: path.to_path_buf(),
+            revision: 0,
+            save_as_from: None,
+            bytes: Arc::new(std::fs::read(path).expect("read the saved file")),
+            sequence: 0,
+            result: Ok(crate::persist::SaveOutcome::Written),
+            recovery_hold: None,
+        },
+    )
 }
 
 /// With the child closed and read, its nets are in scope: CS stays bound
@@ -163,7 +167,7 @@ fn a_save_sends_a_closed_sheet_back_to_be_read() {
     let dir = s.child.parent().expect("dir").to_path_buf();
     let child = sheet_with_net("R2", "SPI_MISO", &[]);
     write(&dir, "child.snxsch", child);
-    let read = s.app.update(saved(&s.child));
+    let read = s.app.update(saved(&s.app, &s.child));
     let answer = s.query();
     assert_eq!(answer["closed_project_sheets"], 1, "dropped: {answer}");
     let sel = s.lane("SEL");
@@ -257,7 +261,7 @@ fn an_update_that_changes_no_input_keeps_the_walk() {
     s.read_scope();
     assert!(Arc::ptr_eq(&walk, &walk_of(&s.app)), "kept");
 
-    let task = s.app.update(saved(&s.child));
+    let task = s.app.update(saved(&s.app, &s.child));
     assert!(!Arc::ptr_eq(&walk, &walk_of(&s.app)), "made again");
     settle(&mut s.app, task);
 }

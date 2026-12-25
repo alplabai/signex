@@ -64,12 +64,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        let shown = self.ui_state.main_window_id == Some(window_id)
-            && self.has_active_pcb()
-            && !self.has_active_schematic()
-            && self.board_sketch_in_view().is_none()
-            && self.board_3d_in_view().is_none();
-        shown.then(|| self.pcb_active_bar())
+        pcb_active_bar_overlay(self, window_id)
     }
 
     /// The main window's PCB Active Bar in window coordinates: centred on
@@ -77,132 +72,155 @@ impl Signex {
     /// its open dropdown under its button and a click-outside layer that
     /// closes it.
     pub(in crate::app::view) fn pcb_active_bar(&self) -> Element<'_, Message> {
-        let strip = self.pcb_bar_strip();
-        let span = self.active_bar_span_in(None);
-        let at = (
-            span.bar_left(strip.bar_width),
-            self.canvas_bounds().y + crate::active_bar::bar_top_margin(),
-        );
-        // Translated, not centred in a `Fill` row, so a bar wider than the
-        // canvas keeps its last buttons.
-        let placed =
-            signex_widgets::Translate::new(super::overlays::scroll_guard(strip.element), at)
-                .boxed();
-        if !strip.open {
-            return placed;
-        }
-        let dismiss = Self::flyout_dismiss_layer(
-            bar_message(PcbBarMsg::MenuDismissed),
-            bar_message(PcbBarMsg::FlyoutRightPressed),
-            crate::app::view::menu_scrim(),
-        );
-        stack![dismiss, placed].boxed()
+        pcb_active_bar(self)
     }
 
     /// The bar and its open dropdown, its left edge at x = 0.
     pub(in crate::app::view) fn pcb_bar_strip(&self) -> PcbBarStrip<'_> {
-        let tid = self.ui_state.effective_theme_id();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let open = self.interaction_state.pcb_bar_menu;
-        let items = pcb_bar_items(
-            tid,
-            &self.ui_state.i18n,
-            open,
-            &self.ui_state.pcb_bar_last_tools,
-            self.main_window_board_tool(),
-            &self.extensions,
-        );
-        let size = self.ui_state.active_bar_size;
-        let metrics = size.metrics();
-        let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &metrics);
-        let anchor = open.and_then(|menu| {
-            let slot = items.iter().position(|item| opens(item, menu))?;
-            Some((menu, offsets[slot]))
-        });
-        let filter_x = items
-            .iter()
-            .position(|item| opens(item, PcbBarMenu::Filter))
-            .map(|slot| offsets[slot]);
-        let bar = badge::with_filter_badge(
-            signex_widgets::active_bar::view(holding_right_release(items), tokens, &metrics),
-            filter_x,
-            badge::off_count(&self.ui_state.pcb_pick_filter),
-            tokens,
-            &self.ui_state.i18n,
-            &self.document_view.panel_ctx.ui_font_name,
-            size,
-        );
-        // Buttons take their own right press first. The rest of the bar
-        // holds the release; with a dropdown open it counts as outside it.
-        let bar_right_press = if open.is_some() {
-            PcbBarMsg::FlyoutRightPressed
-        } else {
-            PcbBarMsg::RightPressTaken
-        };
-        let bar = iced::widget::mouse_area(bar)
-            .on_right_press(bar_message(bar_right_press))
-            .boxed();
-        let Some((menu, trigger_x)) = anchor else {
-            return PcbBarStrip {
-                element: bar,
-                bar_width,
-                open: false,
-            };
-        };
-        let ctx = self.command_context(None);
-        let sources = MenuSources {
-            ctx: &ctx,
-            filter: &self.ui_state.pcb_pick_filter,
-            presets: &self.ui_state.pcb_filter_presets,
-            editing: self.ui_state.pcb_filter_preset_editing,
-            last: &self.ui_state.pcb_bar_last_tools,
-            extensions: &self.extensions,
-        };
-        let entries = pcb_bar_menu_entries(menu, &self.ui_state.i18n, tokens, tid, &sources);
-        // The Selection Filter's chip grid sizes itself, as on the schematic.
-        let menu_metrics = size.menu_metrics();
-        let panel_width = (menu != PcbBarMenu::Filter).then(|| {
-            menu_metrics.fitted_width(
-                &entries,
-                bar_width,
-                &self.document_view.panel_ctx.ui_font_name,
-            )
-        });
-        let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view_sized(
-            entries,
-            tokens,
-            panel_width,
-            &menu_metrics,
-        ))
-        .on_right_press(bar_message(PcbBarMsg::RightPressTaken));
-        // The panel stays inside the bar's width, so the centred bar does not
-        // move while its dropdown is open.
-        let panel_x = trigger_x
-            .min(bar_width - panel_width.unwrap_or(0.0))
-            .max(0.0);
-        let bar_and_panel = column![
-            bar,
-            Space::new().height(size.px(crate::active_bar::BAR_DROPDOWN_GAP_PX)),
-            row![Space::new().width(panel_x), panel],
-        ]
-        .width(bar_width);
-        PcbBarStrip {
-            element: bar_and_panel.boxed(),
-            bar_width,
-            open: true,
-        }
+        pcb_bar_strip(self)
     }
 
     /// The tool armed on the board the main window shows, whose group button
     /// the bar draws selected.
     fn main_window_board_tool(&self) -> Option<BoardPlaceTool> {
-        let path = self.active_tab_path();
-        self.interaction_state
-            .pcb_tool
-            .as_ref()
-            .filter(|session| session.is_for(path.as_deref(), None))
-            .map(|session| session.tool)
+        main_window_board_tool(self)
     }
+}
+
+fn pcb_active_bar_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Element<'_, Message>> {
+    let shown = app.ui_state.main_window_id == Some(window_id)
+        && app.has_active_pcb()
+        && !app.has_active_schematic()
+        && app.board_sketch_in_view().is_none()
+        && app.board_3d_in_view().is_none();
+    shown.then(|| app.pcb_active_bar())
+}
+
+fn pcb_active_bar(app: &Signex) -> Element<'_, Message> {
+    let strip = app.pcb_bar_strip();
+    let span = app.active_bar_span_in(None);
+    let at = (
+        span.bar_left(strip.bar_width),
+        app.canvas_bounds().y + crate::active_bar::bar_top_margin(),
+    );
+    // Translated, not centred in a `Fill` row, so a bar wider than the
+    // canvas keeps its last buttons.
+    let placed =
+        signex_widgets::Translate::new(super::overlays::scroll_guard(strip.element), at).boxed();
+    if !strip.open {
+        return placed;
+    }
+    let dismiss = Signex::flyout_dismiss_layer(
+        bar_message(PcbBarMsg::MenuDismissed),
+        bar_message(PcbBarMsg::FlyoutRightPressed),
+        crate::app::view::menu_scrim(),
+    );
+    stack![dismiss, placed].boxed()
+}
+
+fn pcb_bar_strip(app: &Signex) -> PcbBarStrip<'_> {
+    let tid = app.ui_state.effective_theme_id();
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let open = app.interaction_state.pcb_bar_menu;
+    let items = pcb_bar_items(
+        tid,
+        &app.ui_state.i18n,
+        open,
+        &app.ui_state.pcb_bar_last_tools,
+        app.main_window_board_tool(),
+        &app.extensions,
+    );
+    let size = app.ui_state.active_bar_size;
+    let metrics = size.metrics();
+    let (offsets, bar_width) = signex_widgets::active_bar::slot_offsets(&items, &metrics);
+    let anchor = open.and_then(|menu| {
+        let slot = items.iter().position(|item| opens(item, menu))?;
+        Some((menu, offsets[slot]))
+    });
+    let filter_x = items
+        .iter()
+        .position(|item| opens(item, PcbBarMenu::Filter))
+        .map(|slot| offsets[slot]);
+    let bar = badge::with_filter_badge(
+        signex_widgets::active_bar::view(holding_right_release(items), tokens, &metrics),
+        filter_x,
+        badge::off_count(&app.ui_state.pcb_pick_filter),
+        tokens,
+        &app.ui_state.i18n,
+        &app.document_view.panel_ctx.ui_font_name,
+        size,
+    );
+    // Buttons take their own right press first. The rest of the bar
+    // holds the release; with a dropdown open it counts as outside it.
+    let bar_right_press = if open.is_some() {
+        PcbBarMsg::FlyoutRightPressed
+    } else {
+        PcbBarMsg::RightPressTaken
+    };
+    let bar = iced::widget::mouse_area(bar)
+        .on_right_press(bar_message(bar_right_press))
+        .boxed();
+    let Some((menu, trigger_x)) = anchor else {
+        return PcbBarStrip {
+            element: bar,
+            bar_width,
+            open: false,
+        };
+    };
+    let ctx = app.command_context(None);
+    let sources = MenuSources {
+        ctx: &ctx,
+        filter: &app.ui_state.pcb_pick_filter,
+        presets: &app.ui_state.pcb_filter_presets,
+        editing: app.ui_state.pcb_filter_preset_editing,
+        last: &app.ui_state.pcb_bar_last_tools,
+        extensions: &app.extensions,
+    };
+    let entries = pcb_bar_menu_entries(menu, &app.ui_state.i18n, tokens, tid, &sources);
+    // The Selection Filter's chip grid sizes itself, as on the schematic.
+    let menu_metrics = size.menu_metrics();
+    let panel_width = (menu != PcbBarMenu::Filter).then(|| {
+        menu_metrics.fitted_width(
+            &entries,
+            bar_width,
+            &app.document_view.panel_ctx.ui_font_name,
+        )
+    });
+    let panel = iced::widget::mouse_area(signex_widgets::active_bar_dropdown::view_sized(
+        entries,
+        tokens,
+        panel_width,
+        &menu_metrics,
+    ))
+    .on_right_press(bar_message(PcbBarMsg::RightPressTaken));
+    // The panel stays inside the bar's width, so the centred bar does not
+    // move while its dropdown is open.
+    let panel_x = trigger_x
+        .min(bar_width - panel_width.unwrap_or(0.0))
+        .max(0.0);
+    let bar_and_panel = column![
+        bar,
+        Space::new().height(size.px(crate::active_bar::BAR_DROPDOWN_GAP_PX)),
+        row![Space::new().width(panel_x), panel],
+    ]
+    .width(bar_width);
+    PcbBarStrip {
+        element: bar_and_panel.boxed(),
+        bar_width,
+        open: true,
+    }
+}
+
+fn main_window_board_tool(app: &Signex) -> Option<BoardPlaceTool> {
+    let path = app.active_tab_path();
+    app.interaction_state
+        .pcb_tool
+        .as_ref()
+        .filter(|session| session.is_for(path.as_deref(), None))
+        .map(|session| session.tool)
 }
 
 fn bar_message(event: PcbBarMsg) -> Message {

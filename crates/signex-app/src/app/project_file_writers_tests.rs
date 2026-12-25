@@ -30,6 +30,10 @@ const ON_BODIES: &str = "app/project_bodies.rs";
 const ON_RENAME: &[(&str, &str)] = &[(RENAME, "handle_rename_submit")];
 const ON_REMOVE: &[(&str, &str)] = &[(REMOVE, "refuse_remove")];
 const ON_SAVE_AS: &[(&str, &str)] = &[(SAVE_AS, "follow_save_as_in_project")];
+const ON_RENAME_OR_SAVE_AS: &[(&str, &str)] = &[
+    (RENAME, "handle_rename_submit"),
+    (SAVE_AS, "follow_save_as_in_project"),
+];
 const ON_RECOVERY: &[(&str, &str)] = &[(RECOVERY, "held_projects_listing")];
 const OTHER_MAP: Writer = Exempt("a map of its own named `projects`, not the loaded projects");
 const SAVE: Writer = Exempt("part of Save, which the hook is never asked about");
@@ -40,13 +44,15 @@ const ENCODE_ONLY: Writer = Exempt("encodes the project in memory and writes no 
 #[rustfmt::skip]
 const WRITERS: &[(&str, &str, Writer)] = &[
     ("app/agent/journal/queue.rs", "drained", OTHER_MAP),
+    ("app/agent/journal/queue.rs", "hold_until_started", OTHER_MAP),
+    ("app/agent/journal/queue.rs", "moved", OTHER_MAP),
+    ("app/agent/journal/queue.rs", "push", OTHER_MAP),
     ("app/agent/journal/queue.rs", "start_idle", OTHER_MAP),
     ("app/agent/journal/queue.rs", "take_for_quit", OTHER_MAP),
+    ("app/agent/journal/queue.rs", "take_pending", OTHER_MAP),
     ("app/board_reuse/store.rs", "answer_read_failure", OTHER_MAP),
     ("app/board_reuse/store.rs", "retry_answered_failure", OTHER_MAP),
     ("app/board_reuse/store.rs", "retry_failed_read", OTHER_MAP),
-    ("autosave/pending_move.rs", "clear", Exempt("`HashMap::remove_entry` of pending moves")),
-    ("autosave/pending_move.rs", "clear_if", Exempt("`HashMap::remove_entry` of pending moves")),
     ("app/design_reuse/store.rs", "apply_project_template_to",
         Exempt("a new project's first write: the template goes on the file just made, before it is loaded")),
     ("app/diff_pair_classes/update.rs", "apply_diff_pair_classes",
@@ -97,21 +103,25 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(ON_RENAME)),
     ("app/handlers/dock/project_navigation/rename_library.rs", "apply_library_rename",
         Asked(ON_RENAME)),
+    ("app/handlers/document_files/new_project.rs", "new_project_files",
+        Exempt("a new project's first content, made before the project is loaded")),
     ("app/handlers/document_files/new_project.rs", "seed_project_rules",
         Exempt("writes a new project's file before the project is loaded")),
     ("app/handlers/document_files/new_project.rs", "write_setup",
         Exempt("writes a new project's file before the project is loaded")),
     ("app/handlers/document_files/project_save.rs", "register_created_library", SAVE),
     ("app/handlers/document_files/project_save.rs", "settle_project_write", SAVE),
-    (SAVE_AS, "begin_project_entry_patch", Asked(ON_SAVE_AS)),
+        ("app/handlers/document_files/project_store_save.rs", "begin_project_store_write", SAVE),
+    ("app/handlers/document_files/store_create.rs", "list_sheet",
+        Asked(&[(ADD, "handle_add_new_schematic_picked")])),
     (SAVE_AS, "repoint_in_memory", Asked(ON_SAVE_AS)),
     ("app/handlers/document_files/save.rs", "attach_library_for_path",
         Asked(&[("app/handlers/document_files/save.rs", "attach_library_for_path")])),
     ("app/handlers/erc/rules_edit.rs", "replace_rule_state_of",
         Asked(&[("app/handlers/erc/rules_edit.rs", "replace_rule_state_of")])),
-    ("app/path_op_jobs.rs", "drop_entry", Asked(ON_REMOVE)),
-    ("app/path_op_jobs.rs", "move_and_patch", Asked(ON_RENAME)),
-    ("app/project_entry_disk.rs", "retarget_sheet_entry",
+    ("app/path_op_jobs/delete.rs", "entry_dropped", Asked(ON_REMOVE)),
+    ("app/path_op_jobs/retarget.rs", "patched_entry", Asked(ON_RENAME_OR_SAVE_AS)),
+    ("app/project_entry_disk.rs", "patch_entry",
         Exempt("the disk patch helpers themselves; their callers are listed")),
     ("app/project_entry_disk.rs", "write_patched",
         Exempt("the disk patch helpers themselves; their callers are listed")),
@@ -162,9 +172,6 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
-    // A library rename's re-point of the owning project file, and its undo
-    // (#3829): the rename was asked about that project before the job ran.
-    ("io_ports/saved_project.rs", "write", Asked(ON_RENAME)),
     ("persist/project_save.rs", "run_project_write", SAVE),
 ];
 
@@ -177,9 +184,9 @@ const WRITE_SITES: &[&str] = &[
     "projects.last_mut(",
     "write_project(",
     "add_sheet_entry(",
-    "remove_entry(",
-    "retarget_sheet_entry(",
+    "remove_entries(",
     "repoint_entries(",
+    "retarget_library_entries(",
     // A saved project file written by a patcher of its own.
     "encode_project(",
     // A checkout of the tree holding the open projects' files.

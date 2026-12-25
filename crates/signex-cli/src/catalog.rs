@@ -3,7 +3,8 @@
 
 use serde_json::{Value, json};
 use signex_app::command::catalog::{
-    CatalogTextExt, CommandMetadata, all_command_ids, metadata_for_str,
+    CatalogTextExt, CommandMetadata, all_command_ids, ids_take_designators, ids_take_item_refs,
+    metadata_for_str,
 };
 
 use signex_app::keymap::capability::capability_of;
@@ -13,12 +14,19 @@ fn entry(command: &CommandMetadata) -> Value {
         .operands
         .iter()
         .map(|operand| {
-            json!({
+            let mut listed = json!({
                 "name": operand.name,
                 "kind": operand.kind.name(),
                 "required": operand.required,
                 "unit": operand.kind.unit(),
-            })
+            });
+            // A board footprint list names each footprint by uuid or designator;
+            // an item list also takes pad references (#4107).
+            let named = ids_take_designators(command.id) || ids_take_item_refs(command.id);
+            if operand.name == "ids" && named {
+                listed["designators"] = json!(true);
+            }
+            listed
         })
         .collect();
     let mut entry = json!({
@@ -27,6 +35,8 @@ fn entry(command: &CommandMetadata) -> Value {
         "label": command.label_en_us(),
         "capability": capability_of(command),
         "headless": if command.headless_refusal().is_some() { "gui_only" } else { "runnable" },
+        // #3686: writes the person's own config; a run needs `save` for it.
+        "writes_user_config": command.flags.writes_user_config,
         "operands": operands,
     });
     if let Some(reason) = command.headless_refusal() {
@@ -66,7 +76,48 @@ mod tests {
         for command in listed {
             assert!(command["capability"].is_string(), "{command}");
             assert!(command["operands"].is_array(), "{command}");
+            assert!(command["writes_user_config"].is_boolean(), "{command}");
         }
+    }
+
+    /// #3686: a row that writes the person's own config says so, and keeps
+    /// its own capability; every other row says false.
+    #[test]
+    fn a_user_config_row_lists_the_flag_with_its_own_capability() {
+        let catalog = catalog_json();
+        let delete = find(&catalog, "delete_layer_set");
+        assert_eq!(delete["writes_user_config"], true);
+        assert_eq!(delete["capability"], "read");
+        assert_eq!(
+            find(&catalog, "project_save_checklist_template")["writes_user_config"],
+            true
+        );
+        assert_eq!(
+            find(&catalog, "save_layer_set")["writes_user_config"],
+            false
+        );
+        assert_eq!(find(&catalog, "route_options")["writes_user_config"], false);
+    }
+
+    /// A board footprint list says it takes designators; another `ids` does
+    /// not carry the flag.
+    #[test]
+    fn a_footprint_ids_list_is_listed_as_taking_designators() {
+        let catalog = catalog_json();
+        let ids_of = |id: &str| {
+            find(&catalog, id)["operands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|operand| operand["name"] == "ids")
+                .cloned()
+                .unwrap_or_else(|| panic!("{id} has no ids"))
+        };
+        for &id in signex_app::command::catalog::IDS_TAKE_DESIGNATORS {
+            assert_eq!(ids_of(id)["designators"], true, "{id}");
+            assert_eq!(ids_of(id)["kind"], "targets", "{id}");
+        }
+        assert!(ids_of("lock_board_items").get("designators").is_none());
     }
 
     #[test]

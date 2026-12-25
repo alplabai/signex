@@ -22,31 +22,35 @@ impl Signex {
     /// (decided by Caner 2026-12-06, #3320). Its answers are greyed while
     /// the last answer's guard is on.
     pub(in crate::app::view) fn agent_approval_overlay(&self) -> Option<Element<'_, Message>> {
-        let inert = self.agent.permission.answer_guard.is_some();
-        let pending = &self.agent.permission.pending;
-        let (ticket, oldest) = pending.iter().next()?;
-        let i18n = &self.ui_state.i18n;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let line = t!(
-            i18n,
-            ids::OVERLAY_AGENT_APPROVAL,
-            "client" => agent_peer_label(&oldest.peer, i18n),
-            "command" => oldest.request.command.as_str(),
-            "document" => oldest.document.as_str(),
-        );
-        let strip = approval_strip(*ticket, line, pending.len() - 1, inert, tokens, i18n);
-        let above_status_bar = crate::status_bar::status_bar_height(tokens) + SP.m;
-        Some(
-            column![
-                Space::new().height(Length::Fill),
-                container(scroll_guard(strip))
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Center),
-                Space::new().height(above_status_bar),
-            ]
-            .boxed(),
-        )
+        agent_approval_overlay(self)
     }
+}
+
+fn agent_approval_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let inert = app.agent.permission.answer_guard.on().is_some();
+    let pending = &app.agent.permission.pending;
+    let (ticket, oldest) = pending.iter().next()?;
+    let i18n = &app.ui_state.i18n;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let line = t!(
+        i18n,
+        ids::OVERLAY_AGENT_APPROVAL,
+        "client" => agent_peer_label(&oldest.peer, i18n),
+        "command" => oldest.request.command.as_str(),
+        "document" => oldest.document.as_str(),
+    );
+    let strip = approval_strip(*ticket, line, pending.len() - 1, inert, tokens, i18n);
+    let above_status_bar = crate::status_bar::status_bar_height(tokens) + SP.m;
+    Some(
+        column![
+            Space::new().height(Length::Fill),
+            container(scroll_guard(strip))
+                .width(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Center),
+            Space::new().height(above_status_bar),
+        ]
+        .boxed(),
+    )
 }
 
 /// The request, how many more wait, and the three answers, on one line;
@@ -194,7 +198,7 @@ mod tests {
         let (mut app, ..) = two_windows();
         crate::app::agent::tests::park_a_request(&mut app);
         assert!(allow_answers(&app), "live with no guard");
-        app.agent.permission.answer_guard = Some(1);
+        app.agent.permission.answer_guard.arm();
         assert!(!allow_answers(&app), "greyed while the guard is on");
     }
 

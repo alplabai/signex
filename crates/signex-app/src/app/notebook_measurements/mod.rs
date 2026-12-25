@@ -15,7 +15,7 @@ pub use job::NotebookRead;
 pub(crate) use job::{NotebookPlace, write_bytes};
 pub(crate) use operands::{
     QUERY_IDS, attach_notebook_file, export_notebook_timeline, mark_notebook_attachment_valid,
-    notebook_timing_svg, query,
+    notebook_files_written, notebook_timing_svg, query,
 };
 
 #[cfg(test)]

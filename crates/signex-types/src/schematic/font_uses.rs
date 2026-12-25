@@ -16,15 +16,19 @@ pub struct FontUses {
 }
 
 impl FontUses {
-    /// Add the texts of `sheet`: symbol designators and values, net labels
-    /// and text notes.
+    /// Add the texts of `sheet`: symbol designators, values and shown
+    /// parameter texts, net labels and text notes.
     pub fn add_sheet(&mut self, sheet: &SchematicSheet) {
         let default = sheet.font_family.as_deref();
         let symbol_fields = sheet
             .symbols
             .iter()
-            .flat_map(|symbol| [symbol.ref_text.as_ref(), symbol.val_text.as_ref()])
-            .flatten()
+            .flat_map(|symbol| {
+                [symbol.ref_text.as_ref(), symbol.val_text.as_ref()]
+                    .into_iter()
+                    .flatten()
+                    .chain(symbol.drawn_field_texts().map(|t| &t.text))
+            })
             .map(|prop| prop.font_family.as_deref());
         let labels = sheet
             .labels

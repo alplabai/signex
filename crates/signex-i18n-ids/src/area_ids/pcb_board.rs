@@ -117,6 +117,7 @@ define_ids! {
     PCB_BOARD_ANGLE_STEP_HINT = "pcb-board-angle-step-hint";
     PCB_BOARD_GRID_NO_SETUP = "pcb-board-grid-no-setup";
     PCB_BOARD_GRID_INVALID = "pcb-board-grid-invalid";
+    PCB_BOARD_GRID_STEP_INVALID = "pcb-board-grid-step-invalid";
     PCB_BOARD_GRID_REFUSED = "pcb-board-grid-refused";
     PCB_BOARD_GRID_UNDO = "pcb-board-grid-undo";
     PCB_BOARD_DELETE = "pcb-board-delete";

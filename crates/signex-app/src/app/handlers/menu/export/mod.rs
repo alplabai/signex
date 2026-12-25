@@ -13,11 +13,13 @@ use crate::app::state::UnreadableCause;
 
 mod bom;
 mod class_styles;
+pub(crate) mod command_file;
 #[cfg(test)]
 mod current_page_tests;
 mod erc_report;
 #[cfg(test)]
 mod filter_names_tests;
+pub(crate) mod folder_files;
 pub(crate) mod job_outputs;
 mod loose_bom;
 mod omitted;
@@ -241,17 +243,26 @@ impl Signex {
         ctx: &ExportContext,
         issues: &ExportIssues,
     ) {
-        log_stitch_issues(source, ctx, issues);
-        let Some(project) = self.document_state.document_project(source).map(|p| p.id) else {
-            return;
-        };
-        let reported = &mut self.document_view.net_nav.reported;
-        for issue in &issues.stitch {
-            reported.claim(
-                project,
-                &crate::app::project_sheets::stitch_issue_message(issue),
-            );
-        }
+        report_stitch_issues(self, source, ctx, issues)
+    }
+}
+
+fn report_stitch_issues(
+    app: &mut Signex,
+    source: &std::path::Path,
+    ctx: &ExportContext,
+    issues: &ExportIssues,
+) {
+    log_stitch_issues(source, ctx, issues);
+    let Some(project) = app.document_state.document_project(source).map(|p| p.id) else {
+        return;
+    };
+    let reported = &mut app.document_view.net_nav.reported;
+    for issue in &issues.stitch {
+        reported.claim(
+            project,
+            &crate::app::project_sheets::stitch_issue_message(issue),
+        );
     }
 }
 
@@ -435,22 +446,31 @@ impl Signex {
         source: &std::path::Path,
         range: &signex_output::PageRange,
     ) {
-        if !matches!(range, signex_output::PageRange::Current) {
-            return;
-        }
-        let Some(placement) = self.document_view.tab_placements.get(source) else {
-            return;
-        };
-        if issues.live.contains(source, placement) {
-            return;
-        }
-        crate::diagnostics::log_warning(format!(
-            "Export: {} was opened through sheet placement {placement}, which no longer \
-             exists; printing the first placement instead",
-            source.display()
-        ));
-        self.document_view.tab_placements.forget(source);
+        retire_dead_placement(self, issues, source, range)
     }
+}
+
+fn retire_dead_placement(
+    app: &mut Signex,
+    issues: &ExportIssues,
+    source: &std::path::Path,
+    range: &signex_output::PageRange,
+) {
+    if !matches!(range, signex_output::PageRange::Current) {
+        return;
+    }
+    let Some(placement) = app.document_view.tab_placements.get(source) else {
+        return;
+    };
+    if issues.live.contains(source, placement) {
+        return;
+    }
+    crate::diagnostics::log_warning(format!(
+        "Export: {} was opened through sheet placement {placement}, which no longer \
+             exists; printing the first placement instead",
+        source.display()
+    ));
+    app.document_view.tab_placements.forget(source);
 }
 
 /// A declared page placed several times prints one copy per placement, and

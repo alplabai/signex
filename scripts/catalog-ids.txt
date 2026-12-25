@@ -83,6 +83,7 @@ check_requirements
 clear_all_net_colors
 clear_net_color
 clear_net_highlighting
+clear_preview
 close_active_document
 close_all_documents
 close_pane
@@ -155,6 +156,7 @@ edit_value
 equalize_panes
 export_assembly_svg
 export_block_diagram
+export_board_glb
 export_board_pdf
 export_board_report
 export_board_step
@@ -385,6 +387,7 @@ placement_accept
 placement_properties
 polygon_manager
 prev_layer
+preview_edits
 previous_document_tab
 previous_grid
 previous_highlighted_net_item
@@ -432,6 +435,7 @@ query_block_diagram
 query_board_nets
 query_bom
 query_cross_references
+query_document_holders
 query_footprint_assignments
 query_library
 query_net_ties
@@ -441,6 +445,7 @@ query_power_tree
 query_provenance
 query_rail_budget
 query_timing_diagrams
+query_unrouted_connections
 read_document
 read_output_job
 reannotate_board
@@ -471,6 +476,7 @@ reset_layer_colors
 reset_local_coordinates
 reset_schematic_designators
 reset_workspace_layout
+resize_sheet_keepout
 resolve
 restore_pad_shapes
 restore_revisions
@@ -524,7 +530,9 @@ send_to_back_of
 set_active_layer
 set_board_graphic
 set_board_origin
+set_board_outline
 set_board_panel
+set_board_room
 set_diff_pair_width
 set_dock_panel
 set_footprint_position
@@ -559,6 +567,7 @@ set_object_visible
 set_pad_shape
 set_pad_teardrop
 set_pad_thermal_relief
+set_part_text
 set_pour_corners
 set_pour_fill
 set_pour_properties

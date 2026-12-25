@@ -7,16 +7,17 @@
 //! (mockup row 148). Restore defaults sets the open page's draft to its
 //! defaults, on the pages [`PrefNav::restores_defaults`] names (#2627).
 
+use super::file_banner::build_prefs_file_banner;
 use super::graphite_fields::{
     extension_nav_matches, group_messages, hardware_acceleration_matches, nav_matches, nav_search,
     page_name,
 };
 use super::setting_row::{hairline, medium};
-use super::{PrefMsg, PrefNav, PrefsView, SP, TS, build_content, build_prefs_file_banner};
+use super::{PrefMsg, PrefNav, PrefsView, build_content};
 use crate::app::view::dialogs::{PREFERENCES_HEADER_H, graphite_header_closing};
 use crate::kit::{inset, note_face, surface};
 use crate::styles::{
-    self, DialogButtonKind, PillTone, Radii, chrome_px, dialog_button, ti, tokens,
+    self, DialogButtonKind, PillTone, Radii, TextScale, dialog_button, ti, tokens,
 };
 use iced::widget::{Column, Space, column, container, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
@@ -24,14 +25,22 @@ use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, tooltip};
 
-/// Navigation width (216 px, the mock's `.pnav`).
-pub(super) const GRAPHITE_NAV_W: f32 = chrome_px(216.0 * 11.0 / 12.0);
-/// Height of a nav row (28 px).
-const NAV_ROW_H: f32 = chrome_px(28.0 * 11.0 / 12.0);
-/// Side of the unsaved-changes dot (6 px).
-const DIRTY_DOT: f32 = chrome_px(6.0 * 11.0 / 12.0);
-/// Height of the footer's Unsaved changes pill (20 px).
-const FOOTER_PILL_H: f32 = chrome_px(20.0 * 11.0 / 12.0);
+/// Navigation width (216 px at the default size, the mock's `.pnav`).
+fn nav_width(scale: TextScale) -> f32 {
+    scale.chrome_px(216.0 * 11.0 / 12.0)
+}
+/// Height of a nav row (28 px at the default size).
+fn nav_row_height(scale: TextScale) -> f32 {
+    scale.chrome_px(28.0 * 11.0 / 12.0)
+}
+/// Side of the unsaved-changes dot (6 px at the default size).
+fn dirty_dot_side(scale: TextScale) -> f32 {
+    scale.chrome_px(6.0 * 11.0 / 12.0)
+}
+/// Height of the footer's Unsaved changes pill (20 px at the default size).
+fn footer_pill_height(scale: TextScale) -> f32 {
+    scale.chrome_px(20.0 * 11.0 / 12.0)
+}
 /// Card size of the in-window dialog.
 pub(super) const GRAPHITE_DLG_W: f32 = 980.0;
 pub(super) const GRAPHITE_DLG_H: f32 = 680.0;
@@ -56,7 +65,9 @@ pub(super) fn graphite_dialog<'a>(v: PrefsView<'a>, with_header: bool) -> Elemen
         PREFERENCES_HEADER_H,
         t,
     ));
-    if let Some(banner) = build_prefs_file_banner(v.prefs_load_error, v.prefs_status, v.i18n, t) {
+    let banner =
+        build_prefs_file_banner(v.prefs_load_error, v.prefs_status, v.i18n, t, v.text_scale);
+    if let Some(banner) = banner {
         items.push(banner);
     }
     let divider = crate::kit::divider::vertical(t);
@@ -81,11 +92,12 @@ pub(super) fn graphite_dialog<'a>(v: PrefsView<'a>, with_header: bool) -> Elemen
 /// and its pages.
 fn graphite_nav<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     let (t, i18n, query) = (v.panel_tokens, v.i18n, v.nav_search);
-    let mut col = column![].padding(SP.m).width(Length::Fill);
+    let (scale, sp) = (v.text_scale, v.text_scale.spacing);
+    let mut col = column![].padding(sp.m).width(Length::Fill);
     col = col.push(
         container(nav_search(query, t, i18n))
             .padding(iced::Padding {
-                bottom: SP.xs,
+                bottom: sp.xs,
                 ..iced::Padding::ZERO
             })
             .boxed(),
@@ -115,22 +127,26 @@ fn graphite_nav<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
             col = col.push(
                 container(
                     text(t!(i18n, group_messages(item).1))
-                        .size(TS.section)
+                        .size(scale.type_scale.section)
                         .font(medium())
                         .style(styles::section_label(t)),
                 )
                 .padding(iced::Padding {
-                    top: SP.l,
-                    right: SP.m,
-                    bottom: SP.s,
-                    left: SP.m,
+                    top: sp.l,
+                    right: sp.m,
+                    bottom: sp.s,
+                    left: sp.m,
                 })
                 .boxed(),
             );
         }
         let dirty = v.dirty_pages.contains(&item);
         let name = page_name(i18n, item, v.extensions);
-        col = col.push(nav_row(item, name, item == v.nav, dirty, t, i18n));
+        let row_state = NavRowState {
+            active: item == v.nav,
+            dirty,
+        };
+        col = col.push(nav_row(item, name, row_state, t, i18n, scale));
     }
     let bg = ti(t.panel_bg);
     container(
@@ -139,23 +155,34 @@ fn graphite_nav<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
             .style(super::graphite_fields::scroll_style(t))
             .boxed(),
     )
-    .width(Length::Fixed(GRAPHITE_NAV_W))
+    .width(Length::Fixed(nav_width(scale)))
     .height(Length::Fill)
     .style(surface::fill(Some(bg)))
     .boxed()
 }
 
-/// One page row: 28 px, control radius; the selection fill and weight 500
-/// when open, the hover overlay otherwise; an accent dot at the right when
-/// the page holds unsaved changes.
+/// What a nav row shows of its page.
+#[derive(Clone, Copy)]
+struct NavRowState {
+    /// The row's page is open.
+    active: bool,
+    /// The row's page holds unsaved changes.
+    dirty: bool,
+}
+
+/// One page row: 28 px at the default size, control radius; the selection
+/// fill and weight 500 when open, the hover overlay otherwise; an accent
+/// dot at the right when the page holds unsaved changes.
 fn nav_row<'a>(
     item: PrefNav,
     name: signex_i18n::Localized,
-    active: bool,
-    dirty: bool,
+    state: NavRowState,
     t: &ThemeTokens,
     i18n: &I18n,
+    scale: TextScale,
 ) -> Element<'a, PrefMsg> {
+    let NavRowState { active, dirty } = state;
+    let sp = scale.spacing;
     // The active page's row is on the `selected` fill and ink (#3245).
     let r = tokens::resolve(t);
     let (selected, hover) = (r.selected, tokens::overlay(t, tokens::Overlay::Hover));
@@ -167,26 +194,26 @@ fn nav_row<'a>(
     };
     let mut line = row![
         text(name)
-            .size(TS.label)
+            .size(scale.type_scale.label)
             .font(font)
             .color(ink)
             .width(Length::Fill)
     ]
-    .spacing(SP.s + SP.xs)
+    .spacing(sp.s + sp.xs)
     .align_y(Alignment::Center);
     if dirty {
-        line = line.push(dirty_dot(t, i18n, active));
+        line = line.push(dirty_dot(t, i18n, active, scale));
     }
     button(
         container(line)
-            .padding(inset::horizontal(SP.m))
+            .padding(inset::horizontal(sp.m))
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center)
             .width(Length::Fill),
     )
     .padding(iced::Padding::ZERO)
     .width(Length::Fill)
-    .height(Length::Fixed(NAV_ROW_H))
+    .height(Length::Fixed(nav_row_height(scale)))
     .on_press(PrefMsg::Nav(item))
     .style(note_face::selectable_row(
         active,
@@ -201,20 +228,27 @@ fn nav_row<'a>(
 /// The 6 px accent dot of a page with unsaved changes, titled "Unsaved
 /// changes". A status dot stays copper on the active row, except on the
 /// accent fill of the Accent look, where it takes the row's ink (#3245).
-fn dirty_dot<'a>(t: &ThemeTokens, i18n: &I18n, on_selected: bool) -> Element<'a, PrefMsg> {
+fn dirty_dot<'a>(
+    t: &ThemeTokens,
+    i18n: &I18n,
+    on_selected: bool,
+    scale: TextScale,
+) -> Element<'a, PrefMsg> {
+    let sp = scale.spacing;
     let accent = if on_selected {
         tokens::mark_on_selected(t, ti(t.accent))
     } else {
         ti(t.accent)
     };
+    let side = dirty_dot_side(scale);
     let dot = container(Space::new())
-        .width(Length::Fixed(DIRTY_DOT))
-        .height(Length::Fixed(DIRTY_DOT))
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side))
         .style(surface::rounded_fill(Some(accent), Radii::GRAPHITE.pill));
     tooltip(
         dot,
-        container(text(t!(i18n, ids::PREFERENCES_UNSAVED)).size(TS.caption))
-            .padding([SP.xs, SP.s + SP.xs])
+        container(text(t!(i18n, ids::PREFERENCES_UNSAVED)).size(scale.type_scale.caption))
+            .padding([sp.xs, sp.s + sp.xs])
             .style(styles::context_menu(t)),
         tooltip::Position::Bottom,
     )
@@ -278,36 +312,8 @@ pub(super) fn dismiss_button(nav: PrefNav) -> (MessageId, PrefMsg) {
 /// there are none.
 fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
     let t = v.panel_tokens;
-    let ink3 = tokens::resolve(t).ink3;
-    let note: Element<'a, PrefMsg> = match footer_note(v.nav, v.dirty, v.keymap_saving) {
-        FooterNote::KeymapSaving => text(t!(v.i18n, ids::PREFERENCES_KEYMAP_SAVING))
-            .size(TS.body)
-            .color(ink3)
-            .boxed(),
-        FooterNote::LanguageApplies => text(t!(v.i18n, ids::PREFERENCES_LANGUAGE_FOOTER_NOTE))
-            .size(TS.body)
-            .color(ink3)
-            .boxed(),
-        FooterNote::Unsaved => {
-            container(text(t!(v.i18n, ids::PREFERENCES_UNSAVED)).size(TS.caption))
-                .padding(inset::horizontal(SP.m))
-                .height(Length::Fixed(FOOTER_PILL_H))
-                .align_y(iced::alignment::Vertical::Center)
-                .style(styles::pill(t, PillTone::Warn))
-                .boxed()
-        }
-        FooterNote::ThemePreviews => text(t!(v.i18n, ids::PREFERENCES_THEME_PREVIEW_HINT))
-            .size(TS.body)
-            .color(ink3)
-            .boxed(),
-        FooterNote::RuleProfilesSave => {
-            text(t!(v.i18n, ids::PREFERENCES_RULE_PROFILES_FOOTER_NOTE))
-                .size(TS.body)
-                .color(ink3)
-                .boxed()
-        }
-        FooterNote::Nothing => Space::new().boxed(),
-    };
+    let sp = v.text_scale.spacing;
+    let note = footer_note_view(v);
     // A pitch label holding refused text stays open: Save refuses it, and
     // the plain Close of a clean dialog would drop it.
     let ok_msg = if v.dirty {
@@ -354,13 +360,36 @@ fn graphite_footer<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
                 t
             ),
         ]
-        .spacing(SP.m)
+        .spacing(sp.m)
         .align_y(Alignment::Center),
     )
-    .padding([SP.m, SP.l])
+    .padding([sp.m, sp.l])
     .width(Length::Fill)
     .style(surface::fill(Some(chrome)))
     .boxed()
+}
+
+/// The footer's note, as [`footer_note`] picks it, at the dialog's scale.
+fn footer_note_view<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
+    let t = v.panel_tokens;
+    let (ts, sp) = (v.text_scale.type_scale, v.text_scale.spacing);
+    let ink3 = tokens::resolve(t).ink3;
+    let quiet = |id: MessageId| text(t!(v.i18n, id)).size(ts.body).color(ink3).boxed();
+    match footer_note(v.nav, v.dirty, v.keymap_saving) {
+        FooterNote::KeymapSaving => quiet(ids::PREFERENCES_KEYMAP_SAVING),
+        FooterNote::LanguageApplies => quiet(ids::PREFERENCES_LANGUAGE_FOOTER_NOTE),
+        FooterNote::Unsaved => {
+            container(text(t!(v.i18n, ids::PREFERENCES_UNSAVED)).size(ts.caption))
+                .padding(inset::horizontal(sp.m))
+                .height(Length::Fixed(footer_pill_height(v.text_scale)))
+                .align_y(iced::alignment::Vertical::Center)
+                .style(styles::pill(t, PillTone::Warn))
+                .boxed()
+        }
+        FooterNote::ThemePreviews => quiet(ids::PREFERENCES_THEME_PREVIEW_HINT),
+        FooterNote::RuleProfilesSave => quiet(ids::PREFERENCES_RULE_PROFILES_FOOTER_NOTE),
+        FooterNote::Nothing => Space::new().boxed(),
+    }
 }
 
 #[cfg(test)]
@@ -488,8 +517,23 @@ mod tests {
 
     #[test]
     fn the_nav_and_its_rows_match_the_mock() {
-        for (got, mock) in [(GRAPHITE_NAV_W, 216.0), (NAV_ROW_H, 28.0), (DIRTY_DOT, 6.0)] {
+        let scale = TextScale::DEFAULT;
+        let (nav_w, row_h, dot) = (
+            nav_width(scale),
+            nav_row_height(scale),
+            dirty_dot_side(scale),
+        );
+        for (got, mock) in [(nav_w, 216.0), (row_h, 28.0), (dot, 6.0)] {
             assert!((got - mock).abs() < 1e-3, "{got} != {mock}");
         }
+    }
+
+    /// #4084: the nav's lengths follow the text size.
+    #[test]
+    fn the_nav_grows_with_the_text_size() {
+        let (base, large) = (TextScale::DEFAULT, crate::text_size::scale_for_px(16));
+        assert!(nav_width(large) > nav_width(base));
+        assert!(nav_row_height(large) > nav_row_height(base));
+        assert!(footer_pill_height(large) > footer_pill_height(base));
     }
 }

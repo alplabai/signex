@@ -138,37 +138,44 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some(menu_ctx) = self.interaction_state.start_row_menu.as_ref() else {
-            return Vec::new();
-        };
-        // The menu belongs to the Start screen; it never paints over a
-        // project or tab opened while it was up.
-        if !self.start_screen_shown() {
-            return Vec::new();
-        }
-        if !self.overlay_belongs_to(None, window_id) {
-            return Vec::new();
-        }
-        let panel_ctx = &self.document_view.panel_ctx;
-        let (i18n, tid) = (&self.ui_state.i18n, self.ui_state.effective_theme_id());
-        let entries = match menu_ctx.kind {
-            StartRowKind::Project => start_row_menu_entries(
-                i18n,
-                tid,
-                &menu_ctx.path,
-                &self.ui_state.pinned_projects,
-                &self.ui_state.recent_projects,
-                &self.ui_state.start_screen.missing_recent,
-            ),
-            StartRowKind::Library => library_row_menu_entries(i18n, tid, &menu_ctx.path),
-        };
-        let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
-        Self::menu_overlay(
-            message(StartScreenMsg::RowMenuDismissed),
-            menu.element,
-            (menu_ctx.x, menu_ctx.y),
-        )
+        start_row_context_menu_overlay(self, window_id)
     }
+}
+
+fn start_row_context_menu_overlay(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Vec<Element<'_, Message>> {
+    let Some(menu_ctx) = app.interaction_state.start_row_menu.as_ref() else {
+        return Vec::new();
+    };
+    // The menu belongs to the Start screen; it never paints over a
+    // project or tab opened while it was up.
+    if !app.start_screen_shown() {
+        return Vec::new();
+    }
+    if !app.overlay_belongs_to(None, window_id) {
+        return Vec::new();
+    }
+    let panel_ctx = &app.document_view.panel_ctx;
+    let (i18n, tid) = (&app.ui_state.i18n, app.ui_state.effective_theme_id());
+    let entries = match menu_ctx.kind {
+        StartRowKind::Project => start_row_menu_entries(
+            i18n,
+            tid,
+            &menu_ctx.path,
+            &app.ui_state.pinned_projects,
+            &app.ui_state.recent_projects,
+            &app.ui_state.start_screen.missing_recent,
+        ),
+        StartRowKind::Library => library_row_menu_entries(i18n, tid, &menu_ctx.path),
+    };
+    let menu = super::placement::menu_card(entries, &panel_ctx.tokens, &panel_ctx.ui_font_name);
+    Signex::menu_overlay(
+        message(StartScreenMsg::RowMenuDismissed),
+        menu.element,
+        (menu_ctx.x, menu_ctx.y),
+    )
 }
 
 #[cfg(test)]

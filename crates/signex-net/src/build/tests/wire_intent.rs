@@ -79,9 +79,9 @@ fn a_wire_passing_under_a_referenced_pin_is_not_joined_silently() {
 }
 
 #[test]
-fn a_power_port_touching_a_referenced_pin_is_extra() {
+fn a_power_port_touching_a_referenced_pin_is_joined_and_named() {
     // A GND port butted on R1.1 pin to pin is no connection (ADR-0002 D5.1);
-    // the run to R1.1 would make it one.
+    // the run to R1.1 makes it one, and says so (#4088).
     let mut before = parts(&[("R1", (0.0, 0.0)), ("C1", (20.0, 0.0))]);
     place_power(&mut before, "#PWR1", "P", "GND", pt(0.0, 0.0));
     let after = run(&before, &[((0.0, 0.0), (20.0, 0.0))], &[]);
@@ -91,7 +91,14 @@ fn a_power_port_touching_a_referenced_pin_is_extra() {
         pin_ref(&before, "R1"),
         pin_ref(&before, "C1"),
     );
-    assert_eq!(identities(&got, ExtraKind::Pin), ["#PWR1.1"], "{got:?}");
+    assert!(got.extra.is_empty(), "{got:?}");
+    let joined = crate::build::JoinedPort {
+        port: "#PWR1".into(),
+        net: "GND".into(),
+        at: "R1.1".into(),
+    };
+    assert_eq!(got.joined_ports, [joined], "{got:?}");
+    assert_eq!(got.merged_names(), ["GND"], "{got:?}");
 
     // With a stub wire on the tip the port and R1.1 are already on one net,
     // which the run wanted: the port is no surprise.
@@ -104,6 +111,10 @@ fn a_power_port_touching_a_referenced_pin_is_extra() {
         pin_ref(&before, "C1"),
     );
     assert!(got.extra.is_empty(), "{got:?}");
+    assert!(
+        got.joined_ports.is_empty(),
+        "joined before the run: {got:?}"
+    );
 }
 
 #[test]

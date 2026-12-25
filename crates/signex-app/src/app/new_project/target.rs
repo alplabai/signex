@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::app::handlers::document_files::new_project::{NewProjectLayout, resolve_new_project};
+use crate::app::root_binding::folder_key;
 
 use super::state::{check_name, project_file_in};
 
@@ -54,6 +55,14 @@ pub(crate) fn check_target(name: &str, location: &str, make_folder: bool) -> Tar
     let location = Path::new(location);
     if !location.is_dir() {
         return TargetStatus::Problem(TargetProblem::LocationMissing);
+    }
+    // Not normalised: what `..` means after a linked folder only the disk
+    // tells, and the project must land in the folder the dialog names.
+    if folder_key(location).is_none() {
+        return TargetStatus::Problem(TargetProblem::Other(format!(
+            "{} is not a full path to a folder: type it from the root or drive, without \"..\"",
+            location.display()
+        )));
     }
     let file = project_file_in(location, name, make_folder);
     if file.exists() {

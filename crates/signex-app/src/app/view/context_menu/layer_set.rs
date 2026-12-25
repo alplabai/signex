@@ -202,54 +202,62 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Vec<Element<'_, Message>> {
-        let Some(menu) = self.interaction_state.pcb_layer_set_menu.as_ref() else {
-            return Vec::new();
-        };
-        if !self.overlay_belongs_to(menu.window, window_id) {
-            return Vec::new();
-        }
-        let i18n = &self.ui_state.i18n;
-        let prefs = &self.ui_state.layer_strip;
-        let panel_ctx = &self.document_view.panel_ctx;
-        let tokens = &panel_ctx.tokens;
-        let entries = match &menu.card {
-            LayerSetCard::Sets => {
-                let view = self.pcb_layer_view_of_window(menu.window);
-                layer_set_entries(
-                    i18n,
-                    prefs,
-                    view.layer_set().map(|set| &set.id),
-                    self.ui_state.effective_theme_id(),
-                )
-            }
-            LayerSetCard::Naming(name) => naming_entries(i18n, name, tokens),
-            LayerSetCard::Managing => managing_entries(i18n, prefs, tokens),
-        };
-        let card = super::placement::menu_card(entries, tokens, &panel_ctx.ui_font_name);
-        Self::anchored_layers(
-            set_msg(LayerSetMenuMsg::Dismissed),
-            super::anchored::AnchoredMenu::above(card.element, (menu.x, menu.y)),
-        )
+        layer_set_menu_overlay(self, window_id)
     }
 
     /// The layer sets column of the status bar's layer dropdown: the menu's
     /// own rows without a card, each sent through the dropdown so it first
     /// opens the layer set menu for `window`.
     pub(crate) fn layer_dropdown_sets(&self, window: iced::window::Id) -> Element<'_, Message> {
-        let view = self.pcb_layer_view_of_window(self.overlay_owner(window));
-        let entries = layer_set_entries(
-            &self.ui_state.i18n,
-            &self.ui_state.layer_strip,
-            view.layer_set().map(|set| &set.id),
-            self.ui_state.effective_theme_id(),
-        );
-        signex_widgets::active_bar_dropdown::rows(entries, &self.document_view.panel_ctx.tokens)
-            .map(|message| match message {
-                Message::Pcb(PcbMsg::LayerSetMenu(event)) => through_layer_dropdown(event),
-                other => other,
-            })
-            .boxed()
+        layer_dropdown_sets(self, window)
     }
+}
+
+fn layer_set_menu_overlay(app: &Signex, window_id: iced::window::Id) -> Vec<Element<'_, Message>> {
+    let Some(menu) = app.interaction_state.pcb_layer_set_menu.as_ref() else {
+        return Vec::new();
+    };
+    if !app.overlay_belongs_to(menu.window, window_id) {
+        return Vec::new();
+    }
+    let i18n = &app.ui_state.i18n;
+    let prefs = &app.ui_state.layer_strip;
+    let panel_ctx = &app.document_view.panel_ctx;
+    let tokens = &panel_ctx.tokens;
+    let entries = match &menu.card {
+        LayerSetCard::Sets => {
+            let view = app.pcb_layer_view_of_window(menu.window);
+            layer_set_entries(
+                i18n,
+                prefs,
+                view.layer_set().map(|set| &set.id),
+                app.ui_state.effective_theme_id(),
+            )
+        }
+        LayerSetCard::Naming(name) => naming_entries(i18n, name, tokens),
+        LayerSetCard::Managing => managing_entries(i18n, prefs, tokens),
+    };
+    let card = super::placement::menu_card(entries, tokens, &panel_ctx.ui_font_name);
+    Signex::anchored_layers(
+        set_msg(LayerSetMenuMsg::Dismissed),
+        super::anchored::AnchoredMenu::above(card.element, (menu.x, menu.y)),
+    )
+}
+
+fn layer_dropdown_sets(app: &Signex, window: iced::window::Id) -> Element<'_, Message> {
+    let view = app.pcb_layer_view_of_window(app.overlay_owner(window));
+    let entries = layer_set_entries(
+        &app.ui_state.i18n,
+        &app.ui_state.layer_strip,
+        view.layer_set().map(|set| &set.id),
+        app.ui_state.effective_theme_id(),
+    );
+    signex_widgets::active_bar_dropdown::rows(entries, &app.document_view.panel_ctx.tokens)
+        .map(|message| match message {
+            Message::Pcb(PcbMsg::LayerSetMenu(event)) => through_layer_dropdown(event),
+            other => other,
+        })
+        .boxed()
 }
 
 #[cfg(test)]

@@ -38,27 +38,32 @@ impl Located {
     }
 }
 
-/// The objects of a board that carry a uuid.
+/// The objects of a board that carry a uuid, their points in the edit
+/// frame (from the board origin, Y up; `docs/CLI.md`, "Board coordinates").
 fn pcb_elements(board: &PcbBoard) -> Vec<Element> {
+    let origin = board.options.origin;
     let mut out = Vec::new();
     for footprint in &board.footprints {
+        let at = origin.to_user(footprint.position);
         let mut element = Element::new(footprint.uuid, "footprint")
-            .at(footprint.position.x, footprint.position.y)
+            .at(at.x, at.y)
             .field("layer", footprint.layer.clone());
         element.designator = Some(footprint.reference.clone());
         element.value = Some(footprint.value.clone());
         out.push(element);
     }
     for segment in &board.segments {
+        let (start, end) = (origin.to_user(segment.start), origin.to_user(segment.end));
         out.push(
             Element::new(segment.uuid, "track")
-                .at(segment.start.x, segment.start.y)
-                .field("end", json!([segment.end.x, segment.end.y]))
+                .at(start.x, start.y)
+                .field("end", json!([end.x, end.y]))
                 .field("layer", segment.layer.clone()),
         );
     }
     for via in &board.vias {
-        out.push(Element::new(via.uuid, "via").at(via.position.x, via.position.y));
+        let at = origin.to_user(via.position);
+        out.push(Element::new(via.uuid, "via").at(at.x, at.y));
     }
     for zone in &board.zones {
         let mut element = Element::new(zone.uuid, "zone").field("layer", zone.layer.clone());
@@ -72,24 +77,14 @@ impl Signex {
     /// The placements of a sheet document within its project, as instance
     /// paths from the top-level page; empty for anything else.
     pub(super) fn placements_of(&self, entry: &DocumentEntry) -> Vec<String> {
-        self.instance_paths_of(entry)
-            .unwrap_or_default()
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        placements_of(self, entry)
     }
 
     /// [`Self::placements_of`] as instance paths.
     /// `None` when the sheet belongs to a project whose hierarchy has not
     /// been walked; empty for a sheet no project names.
     pub(super) fn instance_paths_of(&self, entry: &DocumentEntry) -> Option<Vec<InstancePath>> {
-        let docs = &self.document_state;
-        let (Some(path), Some(named)) = (entry.path.as_deref(), entry.project.as_ref()) else {
-            return Some(Vec::new());
-        };
-        let project = docs.projects.iter().find(|p| p.path == named.path)?;
-        let hierarchy = docs.project_fs.facts.hierarchy_of(project.id)?;
-        Some(hierarchy.placements_of(path))
+        instance_paths_of(self, entry)
     }
 
     /// Every element of every loaded sheet and board in `scope`, with its
@@ -99,29 +94,54 @@ impl Signex {
         &self,
         scope: impl Fn(&DocumentEntry) -> bool,
     ) -> (Vec<Located>, Vec<DocumentEntry>) {
-        let docs = &self.document_state;
-        let mut found = Vec::new();
-        let mut unloaded = Vec::new();
-        for entry in self.document_entries().into_iter().filter(|e| scope(e)) {
-            let elements = match (&entry.key, entry.kind) {
-                (Some(DocumentKey::Schematic(path)), _) => docs
-                    .engines
-                    .get(path)
-                    .map(|engine| sheet_elements(engine.document())),
-                (Some(DocumentKey::Pcb(path)), _) => docs.pcb_board(path).map(pcb_elements),
-                (None, DocumentKind::Schematic | DocumentKind::Pcb) => {
-                    unloaded.push(entry);
-                    continue;
-                }
-                _ => continue,
-            };
-            for element in elements.unwrap_or_default() {
-                found.push(Located {
-                    element,
-                    document: entry.clone(),
-                });
-            }
-        }
-        (found, unloaded)
+        located_elements(self, scope)
     }
+}
+
+fn placements_of(app: &Signex, entry: &DocumentEntry) -> Vec<String> {
+    app.instance_paths_of(entry)
+        .unwrap_or_default()
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn instance_paths_of(app: &Signex, entry: &DocumentEntry) -> Option<Vec<InstancePath>> {
+    let docs = &app.document_state;
+    let (Some(path), Some(named)) = (entry.path.as_deref(), entry.project.as_ref()) else {
+        return Some(Vec::new());
+    };
+    let project = docs.projects.iter().find(|p| p.path == named.path)?;
+    let hierarchy = docs.project_fs.facts.hierarchy_of(project.id)?;
+    Some(hierarchy.placements_of(path))
+}
+
+fn located_elements(
+    app: &Signex,
+    scope: impl Fn(&DocumentEntry) -> bool,
+) -> (Vec<Located>, Vec<DocumentEntry>) {
+    let docs = &app.document_state;
+    let mut found = Vec::new();
+    let mut unloaded = Vec::new();
+    for entry in app.document_entries().into_iter().filter(|e| scope(e)) {
+        let elements = match (&entry.key, entry.kind) {
+            (Some(DocumentKey::Schematic(path)), _) => docs
+                .engines
+                .get(path)
+                .map(|engine| sheet_elements(engine.document())),
+            (Some(DocumentKey::Pcb(path)), _) => docs.pcb_board(path).map(pcb_elements),
+            (None, DocumentKind::Schematic | DocumentKind::Pcb) => {
+                unloaded.push(entry);
+                continue;
+            }
+            _ => continue,
+        };
+        for element in elements.unwrap_or_default() {
+            found.push(Located {
+                element,
+                document: entry.clone(),
+            });
+        }
+    }
+    (found, unloaded)
 }

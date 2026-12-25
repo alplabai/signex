@@ -29,20 +29,24 @@ impl Signex {
     /// Align the board selection when the active tab is a PCB. Whether it
     /// was one (the sheet path is then skipped).
     pub(crate) fn align_pcb_selection(&mut self, action: &ActiveBarAction) -> bool {
-        if !self.has_active_pcb() {
-            return false;
-        }
-        let Some(to) = align_to(action) else {
-            return true;
-        };
-        let footprints = self.pcb_selected_footprints();
-        let Some(board) = self.active_pcb() else {
-            return true;
-        };
-        let built = align_commands(board, &footprints, to);
-        self.run_placement("Align", built);
-        true
+        align_pcb_selection(self, action)
     }
+}
+
+fn align_pcb_selection(app: &mut Signex, action: &ActiveBarAction) -> bool {
+    if !app.has_active_pcb() {
+        return false;
+    }
+    let Some(to) = align_to(action) else {
+        return true;
+    };
+    let footprints = app.pcb_selected_footprints();
+    let Some(board) = app.active_pcb() else {
+        return true;
+    };
+    let built = align_commands(board, &footprints, to);
+    app.run_placement("Align", built);
+    true
 }
 
 #[cfg(test)]

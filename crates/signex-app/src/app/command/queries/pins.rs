@@ -9,6 +9,7 @@
 //! unit that is not placed is not listed.
 
 use serde_json::{Value, json};
+use signex_types::net::Netlist;
 use signex_types::schematic::{InstancePath, Pin, Point, SchematicSheet, Symbol, pin_tips};
 
 use super::{Answer, text_operand};
@@ -60,14 +61,17 @@ fn part_units<'a>(
 /// The `pins` array for the placed units of `designator` on `sheet`: one
 /// entry per placed unit for each pin it shows, as the netlist emits a
 /// terminal at every placed unit's tip. A pin shared by all units (unit 0)
-/// is marked `shared`.
+/// is marked `shared`. Each pin's `net` is the sheet's netlist net it is a
+/// terminal of, `null` when it is on none.
 pub(super) fn pins_of(
     sheet: &SchematicSheet,
     designator: &str,
     paths: &[InstancePath],
 ) -> Result<Vec<Value>, String> {
+    let units = part_units(sheet, designator, paths)?;
+    let netlist = signex_net::build_netlist(sheet);
     let mut pins = Vec::new();
-    for sym in part_units(sheet, designator, paths)? {
+    for sym in units {
         let lib = sheet
             .resolve_lib_symbol(sym)
             .ok_or_else(|| format!("the library symbol `{}` is not in this sheet", sym.lib_id))?;
@@ -80,10 +84,18 @@ pub(super) fn pins_of(
                 "unit": sym.unit,
                 "shared": lp.unit == 0 && lib.unit_count() > 1,
                 "position": [tip.x, tip.y],
+                "net": net_of_pin(&netlist, sym.uuid, pin_id(&lp.pin)),
             }));
         }
     }
     Ok(pins)
+}
+
+/// The name of the net whose terminals hold pin `pin` of `symbol`.
+fn net_of_pin(netlist: &Netlist, symbol: uuid::Uuid, pin: &str) -> Option<String> {
+    (netlist.nets.iter())
+        .find(|net| (net.terminals.iter()).any(|t| t.symbol == symbol && t.pin == pin))
+        .map(|net| net.name.clone())
 }
 
 /// One pin of a placed unit, as a reference to it reads it.
@@ -283,6 +295,13 @@ pub(in crate::app::command) fn pin_id(pin: &Pin) -> &str {
     }
 }
 
+/// The refusal for a board, naming the reads that give its pads.
+const BOARD_HAS_PADS: &str = "`query_pins` reads a schematic sheet, and this is a board, \
+     whose parts have pads, not pins: they are listed inside `kinds=footprint` \
+     (`read_document kinds=footprint`: each footprint's `pads`, in the footprint's own \
+     frame about its `position`), and `measure_board ids=<designator>.<pad number>` (`U1.3`) reads one \
+     pad's place; a board command that takes a point takes that pad reference too";
+
 /// The refusal for a sheet hierarchy a re-read is replacing: a designator is
 /// only known per instance path, and the paths are about to change.
 const HIERARCHY_BEING_READ: &str = "the project's sheet hierarchy is being re-read; ask again";
@@ -291,27 +310,14 @@ impl Signex {
     /// Whether `entry`'s project has a hierarchy walk wanted that has not
     /// landed (or is out of date).
     fn hierarchy_being_read(&self, entry: &DocumentEntry) -> bool {
-        let docs = &self.document_state;
-        entry
-            .project
-            .as_ref()
-            .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
-            .is_some_and(|p| docs.project_fs.hierarchy_current(p.id) == Some(false))
+        hierarchy_being_read(self, entry)
     }
 
     /// The instance paths `entry`'s sheet is placed at, for naming its parts:
     /// refused while the project's hierarchy is unread. A sheet no walk
     /// reaches is named at the root, as its own netlist is.
     fn pin_instance_paths(&self, entry: &DocumentEntry) -> Result<Vec<InstancePath>, String> {
-        let mut paths = self.instance_paths_of(entry).ok_or_else(|| {
-            "the project's sheet hierarchy is not read yet, so the designators of this sheet \
-             are not known; ask again once the project has loaded"
-                .to_string()
-        })?;
-        if paths.is_empty() {
-            paths.push(InstancePath::root());
-        }
-        Ok(paths)
+        pin_instance_paths(self, entry)
     }
 
     /// The tip of `designator.pin` on the sheet an edit acts on (the agent's
@@ -321,7 +327,7 @@ impl Signex {
         designator: &str,
         pin: &str,
     ) -> Result<Point, String> {
-        self.pin_ref(designator, pin).map(|resolved| resolved.tip)
+        pin_ref_tip(self, designator, pin)
     }
 
     /// [`Self::pin_ref_tip`] with the pin as the netlist names it.
@@ -330,45 +336,78 @@ impl Signex {
         designator: &str,
         pin: &str,
     ) -> Result<PinRefTip, String> {
-        let docs = &self.document_state;
-        let (Some(path), Some(engine)) = (docs.edit_path(), docs.edit_engine()) else {
-            return Err("no schematic is open".to_string());
-        };
-        let entry = self
-            .document_entries()
-            .into_iter()
-            .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
-            .ok_or("the sheet is not one this session lists")?;
-        // Only a reference that is about to edit waits for a hierarchy re-read.
-        if self.hierarchy_being_read(&entry) {
-            return Err(HIERARCHY_BEING_READ.to_string());
-        }
-        let paths = self.pin_instance_paths(&entry)?;
-        ref_tip_of(engine.document(), designator, pin, &paths)
+        pin_ref(self, designator, pin)
     }
 
     /// `query_pins document=<doc> designator=<ref>`.
     pub(super) fn query_pins(&self, args: &CommandArgs) -> Answer {
-        let entry = self.document_operand(args)?;
-        let designator = text_operand(args, "designator").unwrap_or_default().trim();
-        let sheet = match &entry.key {
-            Some(DocumentKey::Schematic(path)) => self
-                .document_state
-                .engines
-                .get(path)
-                .ok_or("the sheet is not loaded")?
-                .document(),
-            None if entry.kind == DocumentKind::Schematic => {
-                return Err("the sheet is not loaded".into());
-            }
-            _ => {
-                return Err(
-                    "`query_pins` reads a schematic sheet; this document is not one".into(),
-                );
-            }
-        };
-        let paths = self.pin_instance_paths(&entry)?;
-        let pins = pins_of(sheet, designator, &paths)?;
-        Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }))
+        query_pins(self, args)
     }
+}
+
+fn hierarchy_being_read(app: &Signex, entry: &DocumentEntry) -> bool {
+    let docs = &app.document_state;
+    entry
+        .project
+        .as_ref()
+        .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
+        .is_some_and(|p| docs.project_fs.hierarchy_current(p.id) == Some(false))
+}
+
+fn pin_instance_paths(app: &Signex, entry: &DocumentEntry) -> Result<Vec<InstancePath>, String> {
+    let mut paths = app.instance_paths_of(entry).ok_or_else(|| {
+        "the project's sheet hierarchy is not read yet, so the designators of this sheet \
+             are not known; ask again once the project has loaded"
+            .to_string()
+    })?;
+    if paths.is_empty() {
+        paths.push(InstancePath::root());
+    }
+    Ok(paths)
+}
+
+fn pin_ref_tip(app: &Signex, designator: &str, pin: &str) -> Result<Point, String> {
+    app.pin_ref(designator, pin).map(|resolved| resolved.tip)
+}
+
+fn pin_ref(app: &Signex, designator: &str, pin: &str) -> Result<PinRefTip, String> {
+    let docs = &app.document_state;
+    let (Some(path), Some(engine)) = (docs.edit_path(), docs.edit_engine()) else {
+        return Err("no schematic is open".to_string());
+    };
+    let entry = app
+        .document_entries()
+        .into_iter()
+        .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
+        .ok_or("the sheet is not one this session lists")?;
+    // Only a reference that is about to edit waits for a hierarchy re-read.
+    if app.hierarchy_being_read(&entry) {
+        return Err(HIERARCHY_BEING_READ.to_string());
+    }
+    let paths = app.pin_instance_paths(&entry)?;
+    ref_tip_of(engine.document(), designator, pin, &paths)
+}
+
+fn query_pins(app: &Signex, args: &CommandArgs) -> Answer {
+    let entry = app.document_operand(args)?;
+    let designator = text_operand(args, "designator").unwrap_or_default().trim();
+    let sheet = match &entry.key {
+        Some(DocumentKey::Schematic(path)) => app
+            .document_state
+            .engines
+            .get(path)
+            .ok_or("the sheet is not loaded")?
+            .document(),
+        None if entry.kind == DocumentKind::Schematic => {
+            return Err("the sheet is not loaded".into());
+        }
+        // #4107, bench B1: on a board, say where a board's pads are read.
+        _ if entry.kind == DocumentKind::Pcb => return Err(BOARD_HAS_PADS.into()),
+        _ => {
+            return Err("`query_pins` reads a schematic sheet; this document is not one".into());
+        }
+    };
+    let paths = app.pin_instance_paths(&entry)?;
+    let pins = pins_of(sheet, designator, &paths)?;
+    Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }))
 }

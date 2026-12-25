@@ -38,9 +38,19 @@ impl SchematicCanvas<'_> {
                 cursor_pos
             };
 
-            self.draw_placement_x(&mut frame, cursor_pos);
+            // A one-point tool's ghost stands in for the cross; the cross
+            // stays where its click would place nothing (#4142).
+            let point_ghost = self.point_ghost(bounds, cursor_pos);
+            if point_ghost.is_none() {
+                self.draw_placement_x(&mut frame, cursor_pos);
+            }
             self.draw_net_color_pen(&mut frame, cursor_pos);
             self.draw_shape_preview(&mut frame, bounds, cursor_pos);
+            self.draw_shape_object_preview(&mut frame, bounds, cursor_pos);
+            self.draw_harness_connector_preview(&mut frame, bounds, cursor_pos);
+            if let Some(fragment) = point_ghost {
+                self.draw_object_preview(&mut frame, fragment);
+            }
             self.draw_polyline_preview(&mut frame, bounds, cursor_pos);
             self.draw_annotation_preview(&mut frame, bounds, cursor_pos);
             self.draw_arc_preview(&mut frame, bounds, cursor_pos);
@@ -64,6 +74,7 @@ impl SchematicCanvas<'_> {
         self.draw_image_handles(&mut frame, state, sheet, bounds);
         self.draw_image_drag(&mut frame, state, bounds);
         self.draw_timing_grips(&mut frame, state, sheet, bounds);
+        self.draw_grips(&mut frame, state, sheet, bounds);
 
         frame.into_geometry()
     }

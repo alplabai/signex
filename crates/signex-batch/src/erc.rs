@@ -20,6 +20,7 @@ use signex_erc_dsl::project_file;
 use signex_i18n::RenderTranslatable;
 use signex_net::assemble::{ChildReferenceRefusal, project_graph, project_roots, sheet_key_with};
 use signex_net::{ProjectGraph, ProjectRoot, naming_for_design};
+use signex_output::context::erc_unchecked_lines;
 use signex_output::{
     ErcReportExporter, ErcReportFormat, ErcReportOptions, ExportContext, Exporter, ProjectMetadata,
 };
@@ -29,6 +30,7 @@ use crate::args::{ErcArgs, ErcFormat, FailOn};
 use crate::erc_report;
 use crate::exit::ExitStatus;
 use crate::files::{FileError, MAX_FILE_BYTES, ProjectFiles};
+use crate::gaps::{ERC_NOT_WHOLE, erc_left_out, status_with_gaps};
 use crate::outcome::Outcome;
 use crate::project::{Project, ProjectRead, SheetSet};
 
@@ -49,7 +51,13 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles, read: ProjectRea
         return Outcome::usage_with(notes);
     }
 
-    let report = project_report(files, &project, &set, &mut notes);
+    let ErcRun {
+        report,
+        checks_left_out,
+    } = checked_project(files, &project, &set, &mut notes);
+    // In the words the Export Job's Validate says them.
+    notes.extend(erc_unchecked_lines(&[], &[], &report.stitch_issues));
+    let left_out = erc_left_out(&set, &report, checks_left_out);
     let sheets = &set.assembled.sheets;
     let dir = project.dir.as_path();
     let data = &project.data;
@@ -80,6 +88,8 @@ pub(crate) fn run_erc(args: &ErcArgs, files: &dyn ProjectFiles, read: ProjectRea
     } else {
         ExitStatus::Clean
     };
+    let gaps: &[&str] = if left_out { &[ERC_NOT_WHOLE] } else { &[] };
+    let status = status_with_gaps(status, gaps, "ERC", &mut notes);
     deliver(args.out.as_deref(), bytes, status, notes, files)
 }
 
@@ -92,6 +102,23 @@ pub(crate) fn project_report(
     set: &SheetSet,
     notes: &mut Vec<String>,
 ) -> signex_erc::ProjectErcReport {
+    checked_project(files, project, set, notes).report
+}
+
+/// An ERC run, and whether it left a check out (#4014): user rules that did
+/// not run, unreadable channel naming, or a sheet's frame checks skipped.
+struct ErcRun {
+    report: signex_erc::ProjectErcReport,
+    checks_left_out: bool,
+}
+
+/// [`project_report`], with whether the run left a check out.
+fn checked_project(
+    files: &dyn ProjectFiles,
+    project: &Project,
+    set: &SheetSet,
+    notes: &mut Vec<String>,
+) -> ErcRun {
     let sheets = &set.assembled.sheets;
     let dir = project.dir.as_path();
     let fold = project.fold;
@@ -119,6 +146,9 @@ pub(crate) fn project_report(
 
     let dsl_rules = load_dsl_rules(files, dir, notes);
     let (overrides, config, rule_notes) = rule_settings(project);
+    // Each rule note is a stored rule this run did not apply.
+    let rules_left_out = dsl_rules.is_none() || !rule_notes.is_empty();
+    let dsl_rules = dsl_rules.unwrap_or_default();
     notes.extend(rule_notes);
     let data = &project.data;
     let naming_unreadable = data.has_unreadable_schematic_design();
@@ -144,7 +174,11 @@ pub(crate) fn project_report(
         .map_or(&no_waivers, |r| &r.erc_net_waivers);
     let violation_waivers = data.rules.as_ref().map_or(&[][..], |r| &r.erc_waivers[..]);
     let missing_images = crate::images::missing_images_by_sheet(files, dir, sheets);
-    let layouts = erc_layouts(files, dir, sheets, notes);
+    let SheetLayouts {
+        layouts,
+        frames_incomplete,
+    } = erc_layouts(files, dir, sheets, notes);
+    let checks_left_out = rules_left_out || naming.is_none() || frames_incomplete;
     let report = signex_erc::run_project(signex_erc::ProjectErcInput {
         sheets,
         project_paths: &project_paths,
@@ -167,7 +201,17 @@ pub(crate) fn project_report(
     for refusal in &set.refusals {
         push_refusal(notes, refusal, "ERC");
     }
-    report
+    ErcRun {
+        report,
+        checks_left_out,
+    }
+}
+
+/// Each sheet's layout, and whether a sheet's frame checks were skipped or
+/// may be against the wrong frame (the run is then marked incomplete).
+struct SheetLayouts {
+    layouts: HashMap<PathBuf, signex_erc::SheetLayout>,
+    frames_incomplete: bool,
 }
 
 /// Each sheet's layout as drawn (#3665), by the helper Run ERC calls, its
@@ -175,20 +219,37 @@ pub(crate) fn project_report(
 /// built-ins. A template neither holds (an open library's in the app, a
 /// typo, a deleted file) is not guessed: that sheet has no border or title
 /// block to check, and a note names the sheet and the id, once each, in path
-/// order, so a CI run never skips those checks silently.
+/// order, so a CI run never skips those checks silently. The app finds a
+/// template by the id inside its file, and a project file can replace a
+/// built-in, so while any project template file cannot be read or the folder
+/// cannot be listed, a sheet that names a template may be checked on a frame
+/// that is not the design's: it is still checked, a note says so, and the run
+/// is marked incomplete (fail closed). A duplicate id with both files read
+/// (the first wins, as in the app) leaves every frame sure.
 fn erc_layouts(
     files: &dyn ProjectFiles,
     dir: &Path,
     sheets: &HashMap<PathBuf, SchematicSheet>,
     notes: &mut Vec<String>,
-) -> HashMap<PathBuf, signex_erc::SheetLayout> {
-    let frames = crate::frames::read_project_frames(files, dir, sheets, "ERC", notes);
+) -> SheetLayouts {
+    let read = crate::frames::read_frames_checked(files, dir, sheets, "ERC", notes);
+    let frames = &read.frames;
     let mut unfound: Vec<(&PathBuf, &str)> = sheets
         .iter()
         .filter(|(_, sheet)| frames.known_for_sheet(sheet).is_none())
         .filter_map(|(path, sheet)| Some((path, sheet.page_template.as_deref()?)))
         .collect();
     unfound.sort();
+    let mut unsure: Vec<(&PathBuf, &str)> = if read.is_unsure() {
+        (sheets.iter())
+            .filter(|(_, sheet)| frames.known_for_sheet(sheet).is_some())
+            .filter_map(|(path, sheet)| Some((path, sheet.page_template.as_deref()?)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    unsure.sort();
+    let frames_incomplete = !unfound.is_empty() || !unsure.is_empty();
     notes.extend(unfound.into_iter().map(|(path, id)| {
         format!(
             "ERC: sheet {} names frame template '{id}', which batch cannot find; \
@@ -196,8 +257,18 @@ fn erc_layouts(
             path.display()
         )
     }));
+    notes.extend(unsure.into_iter().map(|(path, id)| {
+        format!(
+            "ERC: sheet {} uses frame template '{id}'; batch could not read every project \
+             template, so its border and title-block findings may be against the wrong frame",
+            path.display()
+        )
+    }));
     let known = |sheet: &SchematicSheet| frames.known_for_sheet(sheet);
-    signex_output::erc_layout::sheet_layouts(sheets, &known)
+    SheetLayouts {
+        layouts: signex_output::erc_layout::sheet_layouts(sheets, &known),
+        frames_incomplete,
+    }
 }
 
 /// The context the ERC report writer is handed: it formats the rows it is
@@ -283,8 +354,8 @@ pub(crate) fn refused_page_notes(set: &SheetSet, label: &str) -> Vec<String> {
 
 /// Why the run cannot be trusted to have checked the whole project, when it
 /// cannot: a sheet that is there and cannot be used (a pass on it would be
-/// false), or no root sheet. A page or child that is merely absent is a
-/// finding of the run, not a reason to stop.
+/// false), or no root sheet. A page or child that is merely absent does not
+/// stop the run; it makes the result incomplete (exit 1, `gaps.rs`).
 pub(crate) fn unusable_sheets(project: &Project, set: &SheetSet) -> Option<String> {
     if !set.assembled.failed.is_empty() {
         return Some(format!(
@@ -301,13 +372,14 @@ pub(crate) fn unusable_sheets(project: &Project, set: &SheetSet) -> Option<Strin
     None
 }
 
-/// The project's `erc.dsl` rules, compiled; a file that cannot be read or
-/// compiled is a note and the run goes on without its rules.
+/// The project's `erc.dsl` rules, compiled, or none when there is no file. A
+/// file that cannot be read or compiled is a note and `None`: the run goes
+/// on without its rules.
 fn load_dsl_rules(
     files: &dyn ProjectFiles,
     dir: &Path,
     notes: &mut Vec<String>,
-) -> Vec<signex_erc::engine::EvalFn> {
+) -> Option<Vec<signex_erc::engine::EvalFn>> {
     // The first name that is there; a file that fails to read, or that is a
     // link leading out of the project (never followed, #3649), is a note, not
     // a reason to try the next name.
@@ -321,32 +393,32 @@ fn load_dsl_rules(
         }
     });
     let Some((path, read)) = found else {
-        return Vec::new();
+        return Some(Vec::new());
     };
     let Some(read) = read else {
         notes.push(format!(
             "ERC DSL: {} leads out of the project; not read",
             path.display()
         ));
-        return Vec::new();
+        return None;
     };
     let bytes = match read {
         Ok(bytes) => bytes,
         Err(why) => {
             notes.push(project_file::read_failure(&path, why));
-            return Vec::new();
+            return None;
         }
     };
     let Ok(source) = String::from_utf8(bytes) else {
         notes.push(format!("ERC DSL: {} is not UTF-8 text", path.display()));
-        return Vec::new();
+        return None;
     };
     match project_file::compile(&source) {
-        Ok(rules) => rules,
+        Ok(rules) => Some(rules),
         // The user's rules are not running: say so.
         Err(lines) => {
             notes.extend(lines);
-            Vec::new()
+            None
         }
     }
 }

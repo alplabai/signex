@@ -45,19 +45,7 @@ impl Signex {
         provenance: &Arc<StepProvenance>,
         run: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        // A CLI or socket request never joins the person's typing run, nor
-        // the person's next keystroke its step.
-        let apart = provenance.origin != StepOrigin::Window;
-        if apart {
-            self.end_typing_runs();
-        }
-        let mark = signex_engine::step_mark();
-        let result = run(self);
-        self.stamp_every_history(mark, provenance);
-        if apart {
-            self.end_typing_runs();
-        }
-        result
+        stamped(self, provenance, run)
     }
 
     /// Give `provenance` to the steps recorded after `mark` in every undo
@@ -69,18 +57,12 @@ impl Signex {
         mark: signex_engine::StepMark,
         provenance: &Arc<StepProvenance>,
     ) {
-        self.document_state.stamp_steps_after(mark, provenance);
-        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-            session.editor.stamp_steps_after(mark, provenance);
-        }
+        stamp_every_history(self, mark, provenance)
     }
 
     /// Close every open typing run, so the next edit is a step of its own.
     fn end_typing_runs(&mut self) {
-        self.document_state.end_typing_runs();
-        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-            session.editor.clear_edit_coalescing();
-        }
+        end_typing_runs(self)
     }
 
     /// [`Self::stamped`] for `command` run under the current origin: the
@@ -92,34 +74,20 @@ impl Signex {
         args: &CommandArgs,
         run: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let current = self.agent.origin.clone();
-        let origin = self.step_origin_of(&current);
-        let rule = self.row_decision(command, &self.subject_of(&current)).rule;
-        let peer = peer_of(&current);
-        self.stamped(&step_provenance(command, args, (origin, &peer), rule), run)
+        stamped_by_origin(self, command, args, run)
     }
 
     /// The connection a request from `surface` comes on, as its admission
     /// lines name it (none for the window; this process for a headless run,
     /// whose client is the run's name), and where its steps come from.
     pub(crate) fn request_source(&self, surface: RequestSurface) -> (AgentPeer, StepOrigin) {
-        match surface {
-            RequestSurface::Gui { .. } => ((None, None), StepOrigin::Window),
-            RequestSurface::Headless => ((Some(std::process::id()), None), StepOrigin::Cli),
-            RequestSurface::Agent(_) => {
-                let origin = &self.agent.origin;
-                (peer_of(origin), self.step_origin_of(origin))
-            }
-        }
+        request_source(self, surface)
     }
 
     /// Where a command run under `origin` comes from: the person is the
     /// window; an agent is whatever [`Self::agent_transport`] says.
     pub(crate) fn step_origin_of(&self, origin: &Origin) -> StepOrigin {
-        match origin {
-            Origin::Person => StepOrigin::Window,
-            Origin::Agent { .. } => self.agent_transport(),
-        }
+        step_origin_of(self, origin)
     }
 
     /// The transport this app's agents reach it by (#3685; ADR-0008 D3): a
@@ -127,10 +95,83 @@ impl Signex {
     /// a window's agents are clients of the agent socket (`Socket`). The
     /// name a client gives itself is a label and decides nothing.
     pub(crate) fn agent_transport(&self) -> StepOrigin {
-        if self.headless_answers().is_some() {
-            StepOrigin::Cli
-        } else {
-            StepOrigin::Socket
+        agent_transport(self)
+    }
+}
+
+fn stamped<R>(
+    app: &mut Signex,
+    provenance: &Arc<StepProvenance>,
+    run: impl FnOnce(&mut Signex) -> R,
+) -> R {
+    // A CLI or socket request never joins the person's typing run, nor
+    // the person's next keystroke its step.
+    let apart = provenance.origin != StepOrigin::Window;
+    if apart {
+        app.end_typing_runs();
+    }
+    let mark = signex_engine::step_mark();
+    let result = run(app);
+    app.stamp_every_history(mark, provenance);
+    if apart {
+        app.end_typing_runs();
+    }
+    result
+}
+
+fn stamp_every_history(
+    app: &mut Signex,
+    mark: signex_engine::StepMark,
+    provenance: &Arc<StepProvenance>,
+) {
+    app.document_state.stamp_steps_after(mark, provenance);
+    if let Some(session) = app.interaction_state.board_sketch.as_mut() {
+        session.editor.stamp_steps_after(mark, provenance);
+    }
+}
+
+fn end_typing_runs(app: &mut Signex) {
+    app.document_state.end_typing_runs();
+    if let Some(session) = app.interaction_state.board_sketch.as_mut() {
+        session.editor.clear_edit_coalescing();
+    }
+}
+
+fn stamped_by_origin<R>(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    run: impl FnOnce(&mut Signex) -> R,
+) -> R {
+    let current = app.agent.origin.clone();
+    let origin = app.step_origin_of(&current);
+    let rule = app.row_decision(command, &app.subject_of(&current)).rule;
+    let peer = peer_of(&current);
+    app.stamped(&step_provenance(command, args, (origin, &peer), rule), run)
+}
+
+fn request_source(app: &Signex, surface: RequestSurface) -> (AgentPeer, StepOrigin) {
+    match surface {
+        RequestSurface::Gui { .. } => ((None, None), StepOrigin::Window),
+        RequestSurface::Headless => ((Some(std::process::id()), None), StepOrigin::Cli),
+        RequestSurface::Agent(_) => {
+            let origin = &app.agent.origin;
+            (peer_of(origin), app.step_origin_of(origin))
         }
+    }
+}
+
+fn step_origin_of(app: &Signex, origin: &Origin) -> StepOrigin {
+    match origin {
+        Origin::Person => StepOrigin::Window,
+        Origin::Agent { .. } => app.agent_transport(),
+    }
+}
+
+fn agent_transport(app: &Signex) -> StepOrigin {
+    if app.headless_answers().is_some() {
+        StepOrigin::Cli
+    } else {
+        StepOrigin::Socket
     }
 }

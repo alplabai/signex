@@ -18,7 +18,7 @@ use signex_widgets::stat_tiles::{
 };
 use signex_widgets::{CheckboxLabel as _, checkbox};
 
-use super::drc::{layer_label, row_text};
+use super::drc::{layer_label, row_text, stale_stock_land_text};
 use super::drc_idle::{BaseRule, base_rules, default_clearance, idle_top, rules_button};
 use super::validation_kit::{Tone, banner, link, link_ink, notice, run_button};
 use super::waiver_form::WaiverReason;
@@ -453,8 +453,9 @@ fn see_messages<'a>(ctx: &'a PanelContext, words: Localized) -> Element<'a, Pane
 }
 
 /// The notices, stacked above the filters: rules not applied, rule text
-/// unparsed, keepouts, the board edge or items not checked, stale (with
-/// Run DRC), the default clearance, and a clean board.
+/// unparsed, keepouts, the board edge, old mirrored stock lands (#4244) or
+/// items not checked, stale (with Run DRC), the default clearance, and a
+/// clean board.
 fn notices<'a>(
     ctx: &'a PanelContext,
     drc: &DrcPanel,
@@ -480,6 +481,15 @@ fn notices<'a>(
         let words = t!(i18n, ids::DRC_PANEL_EDGE_NOT_CHECKED);
         col = col.push(see_messages(ctx, words));
     }
+    for stale in &drc.stale_stock_lands {
+        let words = stale_stock_land_text(i18n, stale);
+        col = col.push(banner(
+            Tone::Warn,
+            notice(words, None, tokens),
+            None,
+            tokens,
+        ));
+    }
     if drc.skipped > 0 {
         let words = t!(i18n, ids::DRC_SKIPPED, "count" => drc.skipped);
         col = col.push(banner(
@@ -493,7 +503,7 @@ fn notices<'a>(
         let again = dialog_button(
             t!(i18n, ids::DRC_RUN),
             DialogButtonKind::Primary,
-            (!drc.running).then_some(PanelMsg::RunDrc),
+            (!drc.run_drc_waits()).then_some(PanelMsg::RunDrc),
             tokens,
         );
         col = col.push(banner(
@@ -506,7 +516,12 @@ fn notices<'a>(
     if let Some(note) = default_clearance(ctx, drc) {
         col = col.push(note);
     }
-    if drc.rows.is_empty() && drc.skipped == 0 && drc.skipped_keepouts == 0 && !drc.edge_unchecked {
+    if drc.rows.is_empty()
+        && drc.skipped == 0
+        && drc.skipped_keepouts == 0
+        && !drc.edge_unchecked
+        && drc.stale_stock_lands.is_empty()
+    {
         col = col.push(banner(
             Tone::Ok,
             notice(t!(i18n, ids::DRC_CLEAN), None, tokens),
@@ -520,7 +535,7 @@ fn notices<'a>(
 /// The top of the panel after a run.
 fn results_top<'a>(ctx: &'a PanelContext, drc: &'a DrcPanel) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let (label, on_press) = if drc.running {
+    let (label, on_press) = if drc.run_drc_waits() {
         (t!(i18n, ids::DRC_RUNNING), None)
     } else {
         (t!(i18n, ids::DRC_RUN), Some(PanelMsg::RunDrc))

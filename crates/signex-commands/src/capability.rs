@@ -151,6 +151,16 @@ pub fn reaches_network(command: &CommandMetadata) -> bool {
     command.needs_network && !command.flags.gui_only
 }
 
+/// The group a run outside the agent channel (headless, attached, a script)
+/// must hold on top of `command`'s own when its row writes the person's own
+/// config (`writes_user_config`, #3686): `save`, as for any write, so a
+/// read-only or Plan run cannot change the person's settings. An attached
+/// run that holds it is still refused by the app's agent channel. Its row
+/// keeps its capability; `None` for every other row.
+pub fn user_config_grant(command: &CommandMetadata) -> Option<Capability> {
+    command.flags.writes_user_config.then_some(Capability::Save)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,6 +271,16 @@ mod tests {
         assert_eq!(cap("revert"), Capability::Edit);
     }
 
+    /// A preview changes no document: it is a read, whatever the edits it
+    /// shows would need.
+    #[test]
+    fn the_edit_preview_commands_are_reads() {
+        for id in ["preview_edits", "clear_preview"] {
+            assert_eq!(cap(id), Capability::Read, "{id}");
+            assert_eq!(cap(id).permission_class(), PermissionClass::Read, "{id}");
+        }
+    }
+
     /// #2936, #2937: the footprint edits change a document in memory as one
     /// undo step; the assignment query only reads.
     #[test]
@@ -286,9 +306,16 @@ mod tests {
             "create_rooms_from_sheets",
             "arrange_in_room",
             "auto_place",
+            "set_board_room",
         ] {
             assert_eq!(cap(id), Capability::Edit, "{id}");
         }
+    }
+
+    /// Listing the unrouted connections reads the board and changes nothing.
+    #[test]
+    fn the_unrouted_connections_are_read() {
+        assert_eq!(cap("query_unrouted_connections"), Capability::Read);
     }
 
     /// #2462, #2460: comparing the board with the schematic and reading the
@@ -452,6 +479,7 @@ mod tests {
             (Capability::Export, "export_schematic_pdf"),
             (Capability::Export, "export_assembly_svg"),
             (Capability::Export, "export_board_step"),
+            (Capability::Export, "export_board_glb"),
             // #2923: Tools ▸ Reports board rows.
             (Capability::Export, "board_print"),
             (Capability::Export, "export_net_lengths_csv"),

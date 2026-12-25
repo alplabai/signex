@@ -21,8 +21,7 @@ impl Signex {
     /// takes every board key, then `is_drawing_wire_run`); they resolve the
     /// window themselves, as a key is judged before the swap.
     pub(crate) fn has_open_run_in(&self, window: Option<iced::window::Id>) -> bool {
-        self.is_routing_board_track_in(window)
-            || (!self.window_shows_pcb(window) && self.is_drawing_wire_run())
+        has_open_run_in(self, window)
     }
 
     /// Rotate the selection 90 degrees on screen. The engine's
@@ -31,116 +30,21 @@ impl Signex {
     /// With the Bus Entry tool armed the turn applies to the entry about to
     /// be placed instead, and a part on the cursor turns before either.
     pub(crate) fn handle_selection_rotate_requested(&mut self, clockwise: bool) {
-        // On a board a part on the cursor turns, else the selected footprints
-        // (#2240, #2364). The board's y axis points down the screen, so a
-        // model turn of +90° is clockwise.
-        let quarter_turns = if clockwise { 1 } else { -1 };
-        // Mid track run the keys bend it as they bend a wire (#2373).
-        if self.bend_board_route(clockwise)
-            || self.rotate_pcb_part(clockwise)
-            || self.transform_pcb_selection(PlacementTransform::Rotate { quarter_turns })
-        {
-            return;
-        }
-        // Mid wire or bus run, the rotate keys bend the run instead (#2372):
-        // counter-clockwise (Space) flips the corner, clockwise
-        // (Shift+Space) steps the corner mode.
-        if self.is_drawing_wire_run() {
-            let rule = self.interaction_state.corner_rule;
-            self.set_corner_rule(if clockwise {
-                rule.with_next_mode()
-            } else {
-                rule.flipped()
-            });
-            return;
-        }
-        // A part on the cursor turns instead of the selection.
-        if self.rotate_placement(clockwise) {
-            return;
-        }
-        // Space flips the side of a dimension under way (mockup row 157).
-        if !clockwise && self.flip_dimension_side() {
-            return;
-        }
-        if self.interaction_state.current_tool == Tool::BusEntry {
-            let quarter_turns = if clockwise { -1 } else { 1 };
-            self.set_pending_bus_entry_size(|size| BusEntry::rotated_size(size, quarter_turns));
-            return;
-        }
-        let selected = self.interaction_state.active_canvas().selected.clone();
-        if let Some(item) = self
-            .lone_symbol(&selected)
-            .or_else(|| self.lone_bus_entry(&selected))
-        {
-            self.apply_engine_command(
-                Command::RotateSelection {
-                    items: item,
-                    angle_degrees: if clockwise { -90.0 } else { 90.0 },
-                    keep_wires: self.ui_state.move_keeps_wires,
-                },
-                true,
-                true,
-            );
-            return;
-        }
-        let transform = if clockwise {
-            SelectionTransform::RotateClockwise
-        } else {
-            SelectionTransform::RotateCounterclockwise
-        };
-        self.transform_selection_about_centre(selected, transform);
+        handle_selection_rotate_requested(self, clockwise)
     }
 
     /// Mirror top to bottom. On a board that is a flip and a half turn.
     pub(crate) fn handle_selection_mirror_x_requested(&mut self) {
-        if self.mirror_pcb_part_top_bottom()
-            || self.transform_pcb_selection(PlacementTransform::FlipTopBottom)
-        {
-            return;
-        }
-        if self.mirror_placement(MirrorAxis::Vertical) {
-            return;
-        }
-        if self.interaction_state.current_tool == Tool::BusEntry {
-            self.set_pending_bus_entry_size(BusEntry::flipped_vertical);
-            return;
-        }
-        self.mirror_selection(MirrorAxis::Vertical);
+        handle_selection_mirror_x_requested(self)
     }
 
     /// Mirror left to right. On a board that is the flip to the other side.
     pub(crate) fn handle_selection_mirror_y_requested(&mut self) {
-        if self.flip_pcb_part() || self.transform_pcb_selection(PlacementTransform::FlipLeftRight) {
-            return;
-        }
-        if self.mirror_placement(MirrorAxis::Horizontal) {
-            return;
-        }
-        if self.interaction_state.current_tool == Tool::BusEntry {
-            self.set_pending_bus_entry_size(BusEntry::flipped_horizontal);
-            return;
-        }
-        self.mirror_selection(MirrorAxis::Horizontal);
+        handle_selection_mirror_y_requested(self)
     }
 
     fn mirror_selection(&mut self, axis: MirrorAxis) {
-        let selected = self.interaction_state.active_canvas().selected.clone();
-        if let Some(item) = self
-            .lone_symbol(&selected)
-            .or_else(|| self.lone_bus_entry(&selected))
-        {
-            self.apply_engine_command(
-                Command::MirrorSelection {
-                    items: item,
-                    axis,
-                    keep_wires: self.ui_state.move_keeps_wires,
-                },
-                true,
-                true,
-            );
-            return;
-        }
-        self.transform_selection_about_centre(selected, SelectionTransform::Mirror(axis));
+        mirror_selection(self, axis)
     }
 
     /// The selection as one bus entry. An entry turns about its bus end, so
@@ -150,17 +54,12 @@ impl Signex {
         &self,
         selected: &[signex_types::schematic::SelectedItem],
     ) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-        let engine = self.document_state.active_engine()?;
-        engine
-            .selection_is_single_bus_entry(selected)
-            .then(|| selected.to_vec())
+        lone_bus_entry(self, selected)
     }
 
     /// Re-orient the bus entry about to be placed and refresh its ghost.
     fn set_pending_bus_entry_size(&mut self, turn: impl FnOnce((f64, f64)) -> (f64, f64)) {
-        let size = turn(self.interaction_state.bus_entry_size);
-        self.interaction_state.bus_entry_size = size;
-        self.interaction_state.active_canvas_mut().ghost_bus_entry = Some(size);
+        set_pending_bus_entry_size(self, turn)
     }
 
     /// The selection as a lone symbol, if that is what it is: one symbol,
@@ -172,21 +71,19 @@ impl Signex {
         &self,
         selected: &[signex_types::schematic::SelectedItem],
     ) -> Option<Vec<signex_types::schematic::SelectedItem>> {
-        use signex_types::schematic::SelectedKind;
-        let mut symbols = selected.iter().filter(|i| i.kind == SelectedKind::Symbol);
-        let symbol = *symbols.next()?;
-        if symbols.next().is_some() {
-            return None;
-        }
-        let only_own_fields = selected.iter().all(|i| {
-            i.kind == SelectedKind::Symbol
-                || (matches!(
-                    i.kind,
-                    SelectedKind::SymbolRefField | SelectedKind::SymbolValField
-                ) && i.uuid == symbol.uuid)
-        });
-        let engine = self.document_state.active_engine()?;
-        (only_own_fields && engine.selection_is_single_symbol(&[symbol])).then(|| vec![symbol])
+        lone_symbol(self, selected)
+    }
+
+    /// Turn or mirror the one part `item` about its own origin when its texts
+    /// stand where the user put them (#4070), so they go round with it as a
+    /// selection's do; false, with nothing done, for any other part, whose
+    /// texts the engine autoplaces. A power port's text is fixed to the port.
+    pub(crate) fn transform_part_with_placed_texts(
+        &mut self,
+        item: signex_types::schematic::SelectedItem,
+        transform: SelectionTransform,
+    ) -> bool {
+        transform_part_with_placed_texts(self, item, transform)
     }
 
     /// Turn `selected` about its bounding-box centre, moved to a pivot
@@ -199,44 +96,258 @@ impl Signex {
         selected: Vec<signex_types::schematic::SelectedItem>,
         transform: SelectionTransform,
     ) {
-        let Some(engine) = self.document_state.active_engine() else {
-            return;
-        };
-        let Some(centre) = engine.selection_centre(&selected) else {
-            // Nothing transformable is selected; let the engine name a
-            // sheet symbol / pin / field if that is what blocked it.
-            if !selected.is_empty() {
-                self.apply_engine_command(
-                    Command::TransformSelection {
-                        items: selected,
-                        centre: signex_types::schematic::Point::new(0.0, 0.0),
-                        transform,
-                        keep_wires: self.ui_state.move_keeps_wires,
-                    },
-                    true,
-                    true,
-                );
-            }
-            return;
-        };
-        let lone_anchor = engine.selection_anchor_count(&selected) == 1;
-        let centre = if lone_anchor {
-            // One anchor (a lone label, note, junction...): turn it in place.
-            centre
+        transform_selection_about_centre(self, selected, transform)
+    }
+}
+
+fn has_open_run_in(app: &Signex, window: Option<iced::window::Id>) -> bool {
+    app.is_routing_board_track_in(window)
+        || (!app.window_shows_pcb(window) && app.is_drawing_wire_run())
+}
+
+fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) {
+    // On a board a part on the cursor turns, else the selected footprints
+    // (#2240, #2364). The board's y axis points down the screen, so a
+    // model turn of +90° is clockwise.
+    let quarter_turns = if clockwise { 1 } else { -1 };
+    // Mid track run the keys bend it as they bend a wire (#2373).
+    if app.bend_board_route(clockwise)
+        || app.rotate_pcb_part(clockwise)
+        || app.transform_pcb_selection(PlacementTransform::Rotate { quarter_turns })
+    {
+        return;
+    }
+    // Mid wire or bus run, the rotate keys bend the run instead (#2372):
+    // counter-clockwise (Space) flips the corner, clockwise
+    // (Shift+Space) steps the corner mode.
+    if app.is_drawing_wire_run() {
+        let rule = app.interaction_state.corner_rule;
+        app.set_corner_rule(if clockwise {
+            rule.with_next_mode()
         } else {
-            grid_pivot(centre, transform, f64::from(self.ui_state.grid_size_mm))
-        };
-        self.apply_engine_command(
-            Command::TransformSelection {
-                items: selected,
-                centre,
-                transform,
-                keep_wires: self.ui_state.move_keeps_wires,
+            rule.flipped()
+        });
+        return;
+    }
+    // A part on the cursor turns instead of the selection.
+    if app.rotate_placement(clockwise) {
+        return;
+    }
+    // Space flips the side of a dimension under way (mockup row 157).
+    if !clockwise && app.flip_dimension_side() {
+        return;
+    }
+    if app.interaction_state.current_tool == Tool::BusEntry {
+        let quarter_turns = if clockwise { -1 } else { 1 };
+        app.set_pending_bus_entry_size(|size| BusEntry::rotated_size(size, quarter_turns));
+        return;
+    }
+    let selected = app.interaction_state.active_canvas().selected.clone();
+    let transform = if clockwise {
+        SelectionTransform::RotateClockwise
+    } else {
+        SelectionTransform::RotateCounterclockwise
+    };
+    if let Some([part]) = app.lone_symbol(&selected).as_deref()
+        && app.transform_part_with_placed_texts(*part, transform)
+    {
+        return;
+    }
+    if let Some(item) = app
+        .lone_symbol(&selected)
+        .or_else(|| app.lone_bus_entry(&selected))
+        .or_else(|| only_part_texts(app, &selected))
+    {
+        app.apply_engine_command(
+            Command::RotateSelection {
+                items: item,
+                angle_degrees: if clockwise { -90.0 } else { 90.0 },
+                keep_wires: app.ui_state.move_keeps_wires,
             },
             true,
             true,
         );
+        return;
     }
+    app.transform_selection_about_centre(selected, transform);
+}
+
+fn handle_selection_mirror_x_requested(app: &mut Signex) {
+    if app.mirror_pcb_part_top_bottom()
+        || app.transform_pcb_selection(PlacementTransform::FlipTopBottom)
+    {
+        return;
+    }
+    if app.mirror_placement(MirrorAxis::Vertical) {
+        return;
+    }
+    if app.interaction_state.current_tool == Tool::BusEntry {
+        app.set_pending_bus_entry_size(BusEntry::flipped_vertical);
+        return;
+    }
+    app.mirror_selection(MirrorAxis::Vertical);
+}
+
+fn handle_selection_mirror_y_requested(app: &mut Signex) {
+    if app.flip_pcb_part() || app.transform_pcb_selection(PlacementTransform::FlipLeftRight) {
+        return;
+    }
+    if app.mirror_placement(MirrorAxis::Horizontal) {
+        return;
+    }
+    if app.interaction_state.current_tool == Tool::BusEntry {
+        app.set_pending_bus_entry_size(BusEntry::flipped_horizontal);
+        return;
+    }
+    app.mirror_selection(MirrorAxis::Horizontal);
+}
+
+fn mirror_selection(app: &mut Signex, axis: MirrorAxis) {
+    let selected = app.interaction_state.active_canvas().selected.clone();
+    if let Some([part]) = app.lone_symbol(&selected).as_deref()
+        && app.transform_part_with_placed_texts(*part, SelectionTransform::Mirror(axis))
+    {
+        return;
+    }
+    if let Some(item) = app
+        .lone_symbol(&selected)
+        .or_else(|| app.lone_bus_entry(&selected))
+    {
+        app.apply_engine_command(
+            Command::MirrorSelection {
+                items: item,
+                axis,
+                keep_wires: app.ui_state.move_keeps_wires,
+            },
+            true,
+            true,
+        );
+        return;
+    }
+    app.transform_selection_about_centre(selected, SelectionTransform::Mirror(axis));
+}
+
+/// The selection when it is only part texts (designators, values, parameter
+/// texts, #4070): each turns on its own, in place, as the text's own turn,
+/// not about a centre (`TransformSelection` leaves a text alone). A power
+/// port's text is fixed to the port, so a selection holding one is not.
+fn only_part_texts(
+    app: &Signex,
+    selected: &[signex_types::schematic::SelectedItem],
+) -> Option<Vec<signex_types::schematic::SelectedItem>> {
+    use signex_types::schematic::SelectedKind;
+    let sheet = app.document_state.active_engine()?.document();
+    let is_port = |id: uuid::Uuid| (sheet.symbols.iter()).any(|s| s.uuid == id && s.is_power);
+    let texts = !selected.is_empty()
+        && selected.iter().all(|i| match i.kind {
+            SelectedKind::SymbolRefField | SelectedKind::SymbolValField => !is_port(i.uuid),
+            SelectedKind::SymbolParamField => true,
+            _ => false,
+        });
+    texts.then(|| selected.to_vec())
+}
+
+fn lone_bus_entry(
+    app: &Signex,
+    selected: &[signex_types::schematic::SelectedItem],
+) -> Option<Vec<signex_types::schematic::SelectedItem>> {
+    let engine = app.document_state.active_engine()?;
+    engine
+        .selection_is_single_bus_entry(selected)
+        .then(|| selected.to_vec())
+}
+
+fn set_pending_bus_entry_size(app: &mut Signex, turn: impl FnOnce((f64, f64)) -> (f64, f64)) {
+    let size = turn(app.interaction_state.bus_entry_size);
+    app.interaction_state.bus_entry_size = size;
+    app.interaction_state.active_canvas_mut().ghost_bus_entry = Some(size);
+}
+
+fn lone_symbol(
+    app: &Signex,
+    selected: &[signex_types::schematic::SelectedItem],
+) -> Option<Vec<signex_types::schematic::SelectedItem>> {
+    use signex_types::schematic::SelectedKind;
+    let mut symbols = selected.iter().filter(|i| i.kind == SelectedKind::Symbol);
+    let symbol = *symbols.next()?;
+    if symbols.next().is_some() {
+        return None;
+    }
+    let engine = app.document_state.active_engine()?;
+    // The part and its own designator, value and parameter texts (#4070).
+    let sheet = engine.document();
+    let only_own_fields = (selected.iter()).all(|i| sheet.part_of_item(i) == Some(symbol.uuid));
+    (only_own_fields && engine.selection_is_single_symbol(&[symbol])).then(|| vec![symbol])
+}
+
+fn transform_part_with_placed_texts(
+    app: &mut Signex,
+    item: signex_types::schematic::SelectedItem,
+    transform: SelectionTransform,
+) -> bool {
+    let Some(engine) = app.document_state.active_engine() else {
+        return false;
+    };
+    let part = (engine.document().symbols.iter())
+        .find(|s| s.uuid == item.uuid && s.fields_user_placed && !s.is_power);
+    let Some(centre) = part.map(|s| s.position) else {
+        return false;
+    };
+    app.apply_engine_command(
+        Command::TransformSelection {
+            items: vec![item],
+            centre,
+            transform,
+            keep_wires: app.ui_state.move_keeps_wires,
+        },
+        true,
+        true,
+    );
+    true
+}
+
+fn transform_selection_about_centre(
+    app: &mut Signex,
+    selected: Vec<signex_types::schematic::SelectedItem>,
+    transform: SelectionTransform,
+) {
+    let Some(engine) = app.document_state.active_engine() else {
+        return;
+    };
+    let Some(centre) = engine.selection_centre(&selected) else {
+        // Nothing transformable is selected; let the engine name a
+        // sheet symbol / pin / field if that is what blocked it.
+        if !selected.is_empty() {
+            app.apply_engine_command(
+                Command::TransformSelection {
+                    items: selected,
+                    centre: signex_types::schematic::Point::new(0.0, 0.0),
+                    transform,
+                    keep_wires: app.ui_state.move_keeps_wires,
+                },
+                true,
+                true,
+            );
+        }
+        return;
+    };
+    let lone_anchor = engine.selection_anchor_count(&selected) == 1;
+    let centre = if lone_anchor {
+        // One anchor (a lone label, note, junction...): turn it in place.
+        centre
+    } else {
+        grid_pivot(centre, transform, f64::from(app.ui_state.grid_size_mm))
+    };
+    app.apply_engine_command(
+        Command::TransformSelection {
+            items: selected,
+            centre,
+            transform,
+            keep_wires: app.ui_state.move_keeps_wires,
+        },
+        true,
+        true,
+    );
 }
 
 /// A pivot near `centre` about which `transform` maps grid points to grid
@@ -277,3 +388,7 @@ pub(crate) fn grid_pivot(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "selection_transform_text_tests.rs"]
+mod text_tests;

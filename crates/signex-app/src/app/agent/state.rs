@@ -2,7 +2,7 @@
 //! where the runtime directory is, and what the listener has reported. Nothing
 //! here opens a file or a socket; that happens in the listener's subscription.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use super::files;
@@ -52,6 +52,9 @@ pub(crate) struct AgentState {
     pub(crate) journals_on: bool,
     /// The name a headless run gave itself, for the lines of its commands.
     pub(crate) run_client: Option<String>,
+    /// The file a headless run was started on: the one project its library
+    /// names are read against (#4048). `None` in the window.
+    pub(crate) run_project: Option<PathBuf>,
     /// Whether the request being answered got as far as its command's
     /// handler; a refusal before that is an access event.
     pub(super) reached_handler: bool,
@@ -60,6 +63,30 @@ pub(crate) struct AgentState {
     /// The admission journal's lines (ADR-0008 D7), on a queue of their own
     /// that shares `journal`'s gate, so the quit path waits for both.
     pub(crate) admission_journal: JournalQueue,
+    /// The journal lines of projects whose bind has not answered yet, in
+    /// order: stamped when it lands, not written when it does not.
+    pub(crate) journal_waiting:
+        std::collections::HashMap<crate::app::ProjectId, super::journal::enqueue::Waiting>,
+    /// The projects whose bind is running.
+    pub(crate) journal_binds_running: std::collections::HashSet<crate::app::ProjectId>,
+    /// How long a folder rename waits for its project's journal writes in
+    /// flight before it is refused (a test shortens it).
+    pub(crate) rename_journal_wait: std::time::Duration,
+    /// How long a project's close waits for its journal writes and the
+    /// summary read it makes (a test shortens it).
+    pub(crate) close_journal_wait: std::time::Duration,
+    /// How long the quit waits for the journal in total, counted from when
+    /// its journal step runs (a test shortens it).
+    pub(crate) quit_journal_wait: std::time::Duration,
+    /// The read a project's close makes of its edit journal for the
+    /// commits that want a summary, by project: made for a commit running
+    /// or queued, dropped once none uses it.
+    pub(crate) closing_reads:
+        std::collections::HashMap<crate::app::ProjectId, super::journal::summary_read::ClosingRead>,
+    /// The lines not written since they were last said: the folder, the
+    /// project instance (none for a project not open), the lane and the
+    /// Messages line.
+    pub(crate) journal_refused: Vec<(PathBuf, Option<crate::app::ProjectId>, Lane, String)>,
     /// What each client process last said it may do on each project, so a
     /// change is recorded once and not at every request.
     pub(super) grants_seen: std::collections::BTreeMap<(Option<u32>, PathBuf), SeenGrants>,
@@ -111,6 +138,9 @@ pub(crate) struct AgentState {
     /// The sketch moves whose solve is still owed, admitted again at every
     /// update until it lands (ADR-0008 D9).
     pub(super) owed_solves: Vec<super::owed_solve::OwedSolve>,
+    /// The answers of edits that landed and wait for their DRC check, by
+    /// ticket (#4114).
+    pub(super) owed_copper: std::collections::HashMap<u64, super::owed_copper::OwedCopperCheck>,
     /// The notebook read a waiting reference command runs again on: the
     /// project it read and the read, `None` when it failed. Set only for
     /// the length of that run (#3022, `notebook_references`).
@@ -143,6 +173,16 @@ impl AgentState {
         }
     }
 
+    /// `project`'s folder was renamed to `to`: its journal lines in both
+    /// queues, and those waiting for a bind, are of `to` from now on.
+    pub(crate) fn journal_folder_moved(&mut self, project: crate::app::ProjectId, to: &Path) {
+        self.journal.moved(project, to);
+        self.admission_journal.moved(project, to);
+        if let Some(waiting) = self.journal_waiting.get_mut(&project) {
+            waiting.moved(to);
+        }
+    }
+
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
         let (runtime_dir, test_dir) = if cfg!(test) {
@@ -166,9 +206,17 @@ impl AgentState {
             origin: super::Origin::Person,
             journals_on: false,
             run_client: None,
+            run_project: None,
             reached_handler: false,
             journal,
             admission_journal,
+            journal_waiting: std::collections::HashMap::new(),
+            journal_binds_running: std::collections::HashSet::new(),
+            rename_journal_wait: super::journal::flush::CLOSE_WAIT,
+            close_journal_wait: super::journal::flush::CLOSE_WAIT,
+            quit_journal_wait: super::journal::flush::QUIT_WAIT,
+            closing_reads: std::collections::HashMap::new(),
+            journal_refused: Vec::new(),
             grants_seen: std::collections::BTreeMap::new(),
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),
@@ -186,19 +234,23 @@ impl AgentState {
             deferred: None,
             waiting: std::collections::HashMap::new(),
             owed_solves: Vec::new(),
+            owed_copper: std::collections::HashMap::new(),
             notebook_read: None,
             drafts_landed: None,
             permission: super::permission::PermissionState::default(),
         }
     }
 
-    /// [`Self::new`] with the person's permission mode per project, as
-    /// `prefs.json` keeps them (#2274).
-    pub(crate) fn with_permission_modes(
-        modes: std::collections::BTreeMap<PathBuf, crate::keymap::permission::AgentPermissionMode>,
-    ) -> Self {
+    /// [`Self::new`] with the person's permission mode per project (#2274)
+    /// and the projects they granted `network-read` (#3686), as `prefs.json`
+    /// keeps them.
+    pub(crate) fn with_person_grants(prefs: Option<&serde_json::Value>) -> Self {
+        let mut permission = super::permission::PermissionState::with_project_modes(
+            crate::fonts::read_agent_modes_from(prefs),
+        );
+        permission.network_read = crate::fonts::read_agent_network_read_from(prefs);
         Self {
-            permission: super::permission::PermissionState::with_project_modes(modes),
+            permission,
             ..Self::new()
         }
     }

@@ -21,7 +21,8 @@ pub struct EditSpec {
 
 /// The text of an operand given as JSON: a string, a number, a boolean,
 /// `[x, y]` for a point, a list of uuid strings for `ids`, or a list of
-/// objects (the `edits` of `apply_edits`) as compact JSON.
+/// strings (`documents`, `part`, `query`) or of objects (the `edits` of
+/// `apply_edits`) as compact JSON.
 pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
     if name.contains('=') {
         return Err(format!("operand name `{name}` must not contain `=`"));
@@ -33,7 +34,13 @@ pub fn operand_text(name: &str, value: &Value) -> Result<String, String> {
         Value::Array(items) if name == "edits" && items.iter().all(Value::is_object) => {
             Ok(value.to_string())
         }
-        Value::Array(items) if name == "documents" && items.iter().all(Value::is_string) => {
+        // `documents`, the `part` / `query` lists of the library lookups
+        // (#4089) and `revert`'s step ids (#4132) stay JSON: an item may
+        // hold a comma (`4,7k`).
+        Value::Array(items)
+            if matches!(name, "documents" | "part" | "query" | "edits")
+                && items.iter().all(Value::is_string) =>
+        {
             Ok(value.to_string())
         }
         // The targets `ids` (#2326) as a JSON list reads as its comma form.
@@ -275,6 +282,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("reset_layer_colors", BOARD_EDIT),
     ("reset_board_origin", BOARD_EDIT),
     ("board_shape_from_selection", BOARD_EDIT),
+    ("set_board_outline", BOARD_EDIT),
     ("keepout_from_selection", BOARD_EDIT),
     ("arrange_in_box", BOARD_EDIT),
     // #2506: it refills the board's unfilled pours as one board step.
@@ -362,6 +370,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("create_rooms_from_sheets", BOARD_EDIT),
     ("arrange_in_room", BOARD_EDIT),
     ("auto_place", BOARD_EDIT),
+    ("set_board_room", BOARD_EDIT),
     // #3013: a footprint's pads, on the footprint's own undo stack.
     ("footprint_move_pads", FOOTPRINT_EDIT),
     ("footprint_align_pads", FOOTPRINT_EDIT),
@@ -508,7 +517,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     // agent's.
     (
         "smart_paste",
-        "it pastes the person's copy in this window, which an agent did not make",
+        "it pastes the person's copy in this window, which a command client did not make",
     ),
     // #2795: the insert lands in the notebook tab's text, not on a sheet.
     (
@@ -538,6 +547,7 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("set_sheet_rule", LAYOUT_RULE_EDIT),
     ("add_sheet_keepout", LAYOUT_RULE_EDIT),
     ("remove_sheet_keepout", LAYOUT_RULE_EDIT),
+    ("resize_sheet_keepout", LAYOUT_RULE_EDIT),
     ("create_module", MODULE_EDIT),
     ("rename_module", MODULE_EDIT),
     ("set_module_core", MODULE_EDIT),
@@ -662,7 +672,7 @@ fn flag_refusal(meta: &CommandMetadata) -> Option<String> {
     }
     if !meta.flags.undoable {
         return Some(format!(
-            "`{id}` steps the history; an agent takes back its own step with `revert`"
+            "`{id}` steps the history; a command client takes back its own step with `revert`"
         ));
     }
     None
@@ -773,6 +783,21 @@ mod tests {
         assert_eq!(operand_text("ids", &json!([])).unwrap(), "");
         assert!(operand_text("ids", &json!(["a", 1])).is_err());
         assert!(operand_text("summary", &list).is_err());
+    }
+
+    /// The library lookups' `part` and `query` lists arrive as JSON string
+    /// lists and stay JSON text, so an item's comma is kept; a plain string
+    /// is its own text, commas included.
+    #[test]
+    fn part_and_query_lists_of_strings_stay_json_text() {
+        let list = json!(["R-1", "C-1"]);
+        assert_eq!(operand_text("part", &list).unwrap(), r#"["R-1","C-1"]"#);
+        assert_eq!(
+            operand_text("query", &json!(["4,7k", "LM317"])).unwrap(),
+            r#"["4,7k","LM317"]"#
+        );
+        assert_eq!(operand_text("part", &json!("4,7k")).unwrap(), "4,7k");
+        assert!(operand_text("part", &json!(["R-1", 2])).is_err());
     }
 
     #[test]
@@ -906,6 +931,8 @@ mod tests {
             "set_object_rotation",
             // #2953: a designator only on the sheet in view.
             "set_object_text",
+            // #4070: a part's designator, value or parameter text.
+            "set_part_text",
             "set_sheet_symbol_size",
             "set_sheet_variable",
             "set_symbol_parameter",

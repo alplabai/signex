@@ -50,7 +50,7 @@ impl crate::app::Signex {
     /// The open bake preview of the board sketch in view, for the
     /// Properties Bake panel (mockup row 179); `None` while it is closed.
     pub(crate) fn board_sketch_bake_preview(&self) -> Option<crate::panels::BoardBakePreview> {
-        self.board_sketch_in_view()?.preview.clone()
+        board_sketch_bake_preview(self)
     }
 
     /// The Board sections' values for `editor` with what the app holds: the
@@ -59,13 +59,7 @@ impl crate::app::Signex {
         &self,
         editor: &FootprintDocument,
     ) -> Option<BoardSketchProps> {
-        let fab_profile = self.board_sketch_fab_profile();
-        board_sketch_props(editor, fab_profile.as_deref()).map(|board| BoardSketchProps {
-            target: self.board_sketch_target(),
-            bake: self.board_sketch_bake_preview(),
-            fab_profile,
-            ..board
-        })
+        board_sketch_panel_props(self, editor)
     }
 
     /// The fab profile whose limits the board's project holds, for the Fab
@@ -73,16 +67,37 @@ impl crate::app::Signex {
     /// as a Presets tier leaves them (#2909), else the rule profile the
     /// rules were seeded from; `None` when the project names none.
     fn board_sketch_fab_profile(&self) -> Option<String> {
-        let path = &self.board_sketch_in_view()?.board_path;
-        let ds = &self.document_state;
-        let project = ds
-            .document_project(path)
-            .or_else(|| ds.project_for_path(path))?;
-        self.fab_profile_in_force(&project.data, || {
-            let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
-            (!name.is_empty()).then(|| name.clone())
-        })
+        board_sketch_fab_profile(self)
     }
+}
+
+fn board_sketch_bake_preview(app: &crate::app::Signex) -> Option<crate::panels::BoardBakePreview> {
+    app.board_sketch_in_view()?.preview.clone()
+}
+
+fn board_sketch_panel_props(
+    app: &crate::app::Signex,
+    editor: &FootprintDocument,
+) -> Option<BoardSketchProps> {
+    let fab_profile = app.board_sketch_fab_profile();
+    board_sketch_props(editor, fab_profile.as_deref()).map(|board| BoardSketchProps {
+        target: app.board_sketch_target(),
+        bake: app.board_sketch_bake_preview(),
+        fab_profile,
+        ..board
+    })
+}
+
+fn board_sketch_fab_profile(app: &crate::app::Signex) -> Option<String> {
+    let path = &app.board_sketch_in_view()?.board_path;
+    let ds = &app.document_state;
+    let project = ds
+        .document_project(path)
+        .or_else(|| ds.project_for_path(path))?;
+    app.fab_profile_in_force(&project.data, || {
+        let name = &project.data.rules.as_ref()?.profile.as_ref()?.name;
+        (!name.is_empty()).then(|| name.clone())
+    })
 }
 
 /// The Board sections' values for `editor`, or `None` when it edits a

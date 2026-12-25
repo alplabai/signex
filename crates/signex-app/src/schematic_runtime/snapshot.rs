@@ -385,6 +385,26 @@ pub fn build_renderer_snapshot(
         {
             reference_value_texts.push(text);
         }
+        // Shown parameter texts read as the value does (#4070).
+        if draws_body {
+            let color = to_rgba(focus_color(to_iced(value_rgb), focus_set, symbol.uuid));
+            let words = |field: &signex_types::schematic::SymbolFieldText| {
+                super::drawn_value::drawn_field_text(
+                    &snapshot.symbols,
+                    symbol,
+                    field,
+                    overrides.special_strings,
+                    overrides.designator_standard,
+                    overrides.variant_values,
+                )
+            };
+            reference_value_texts.extend(parameter_text_inputs(
+                symbol,
+                words,
+                color,
+                document_family,
+            ));
+        }
     }
 
     for sheet in &snapshot.child_sheets {
@@ -448,6 +468,36 @@ pub fn build_renderer_snapshot(
         });
 
         for pin in &sheet.pins {
+            // A plain entry is a tab with its name, as on paper (#4073); a
+            // harness-typed one is drawn by `harness::push`.
+            if snapshot.harness.entry_type(pin.uuid).is_none() {
+                let shape = signex_types::schematic::sheet_entry_shape(sheet, pin);
+                let ink = to_rgba(focus_color(color, focus_set, pin.uuid));
+                polygons.push(PolygonInput {
+                    vertices: shape
+                        .outline
+                        .iter()
+                        .map(|p| [p.x as f32, p.y as f32])
+                        .collect(),
+                    fill_color: [0.0, 0.0, 0.0, 0.0],
+                    stroke_color: Some(ink),
+                    stroke_width_mm: signex_types::schematic::SCHEMATIC_LABEL_MARKER_STROKE_MM
+                        as f32,
+                });
+                parameter_texts.push(TextInput {
+                    content: pin.name.clone(),
+                    position: [shape.name_at.x as f32, shape.name_at.y as f32],
+                    size_mm: signex_types::schematic::SCHEMATIC_TEXT_MM as f32,
+                    color: ink,
+                    bold: false,
+                    italic: false,
+                    family: resolve_family(None, document_family),
+                    rotation_rad: shape.name_rotation_deg.to_radians() as f32,
+                    h_align: shape.name_h_align,
+                    v_align: VAlign::Center,
+                });
+                continue;
+            }
             junctions.push(JunctionInput {
                 center: [pin.position.x as f32, pin.position.y as f32],
                 radius_mm: screen_px_to_world_mm(
@@ -509,7 +559,7 @@ pub fn build_renderer_snapshot(
             Some(WidthSources::of(snapshot)),
             label,
             color,
-            [0.0, 0.0, 0.0, 0.0],
+            label::flag_fill(colors),
             document_family,
         );
         polygons.extend(polygon);
@@ -628,6 +678,34 @@ pub(super) fn field_text_input(
         rotation_rad: symbol.rotation.to_radians() as f32,
         h_align: HAlign::Center,
         v_align,
+    })
+}
+
+/// Texts of `symbol`'s parameters (#4070): each at its stored point, size,
+/// font and style, resolved as the value's field is and as the export
+/// prints it; `words` gives the drawn text, `None` for one that draws none.
+pub(super) fn parameter_text_inputs<'s>(
+    symbol: &'s Symbol,
+    words: impl Fn(&signex_types::schematic::SymbolFieldText) -> Option<String> + 's,
+    color: [f32; 4],
+    document_family: Option<&'s str>,
+) -> impl Iterator<Item = TextInput> + 's {
+    symbol.field_texts.iter().filter_map(move |field| {
+        let content = words(field)?;
+        let prop = &field.text;
+        let (rot_deg, h_align, v_align) = field_effective_style(prop, symbol);
+        Some(TextInput {
+            content,
+            position: [prop.position.x as f32, prop.position.y as f32],
+            size_mm: prop.font_size as f32,
+            color,
+            bold: false,
+            italic: false,
+            family: resolve_family(prop.font_family.as_deref(), document_family),
+            rotation_rad: rot_deg.to_radians() as f32,
+            h_align,
+            v_align,
+        })
     })
 }
 

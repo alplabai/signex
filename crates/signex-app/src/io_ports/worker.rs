@@ -12,6 +12,9 @@
 pub(crate) async fn run_pure<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
+    // A unit test's own config root goes with the job (#4133).
+    #[cfg(test)]
+    let job = crate::config_root::scoped::carry(job);
     if tokio::runtime::Handle::try_current().is_err() {
         return run_on_thread(job).await;
     }
@@ -29,6 +32,75 @@ pub(crate) async fn run_job<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
     run_pure(job).await
+}
+
+/// Jobs started while [`with_side_jobs`] runs, each on a thread of its own,
+/// so one that waits long holds none of the others back (the quit's journal
+/// flush, #4223, #4229).
+pub(crate) struct SideJobs<'scope, 'env: 'scope> {
+    scope: &'scope std::thread::Scope<'scope, 'env>,
+}
+
+impl<'scope> SideJobs<'scope, '_> {
+    /// Start `job`; its answer goes to `answers`, a panic as text. `false`
+    /// when the system refused the thread: the job was dropped unrun and
+    /// gave no answer.
+    pub(crate) fn spawn<T: Send + 'scope>(
+        &self,
+        answers: &'scope std::sync::Mutex<Vec<Result<T, String>>>,
+        job: impl FnOnce() -> T + Send + 'scope,
+    ) -> bool {
+        std::thread::Builder::new()
+            .spawn_scoped(self.scope, move || {
+                let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+                    .map_err(|_| "the background task failed: it panicked".to_string());
+                (answers.lock())
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push(answer);
+            })
+            .is_ok()
+    }
+}
+
+/// Run `body`, which may start [`SideJobs`], and wait for every job it
+/// started: no thread outlives this call.
+pub(crate) fn with_side_jobs<'env, R>(
+    body: impl for<'scope> FnOnce(&SideJobs<'scope, 'env>) -> R,
+) -> R {
+    std::thread::scope(|scope| body(&SideJobs { scope }))
+}
+
+/// Why [`run_detached_within`] has no answer from its job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoAnswer {
+    /// The job was still running when the limit ran out.
+    TimedOut,
+    /// The job panicked.
+    Panicked,
+    /// The system refused the job's thread: it never ran.
+    NotStarted,
+}
+
+/// Run `job` on a thread of its own and wait for its answer within
+/// `limit`. A job still running then is left to end on its own and holds
+/// nothing: not the caller, and not the app's exit (a blocking-pool task
+/// would). For a read that may never return (ADR-0008 D4).
+pub(crate) fn run_detached_within<T: Send + 'static>(
+    limit: std::time::Duration,
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, NoAnswer> {
+    use crate::ignore::IgnoreResult as _;
+    let (answer, answered) = std::sync::mpsc::channel();
+    let started = std::thread::Builder::new().spawn(move || {
+        answer.send(job()).ignore("the caller stopped waiting");
+    });
+    if started.is_err() {
+        return Err(NoAnswer::NotStarted);
+    }
+    answered.recv_timeout(limit).map_err(|error| match error {
+        std::sync::mpsc::RecvTimeoutError::Timeout => NoAnswer::TimedOut,
+        std::sync::mpsc::RecvTimeoutError::Disconnected => NoAnswer::Panicked,
+    })
 }
 
 /// [`run_pure`] with no runtime: the job's thread sends its answer back.
@@ -58,6 +130,36 @@ mod tests {
             futures::executor::block_on(super::run_job(move || std::thread::current().id()));
         assert_ne!(ran_on, Ok(caller));
         assert!(ran_on.is_ok());
+    }
+
+    /// Jobs run side by side: the first waits for what the second sends,
+    /// which run one after the other would never end. A panic is text.
+    #[test]
+    fn jobs_side_by_side_do_not_wait_on_each_other() {
+        let (sent, received) = std::sync::mpsc::channel::<u8>();
+        let jobs: Vec<Box<dyn FnOnce() -> Option<u8> + Send>> = vec![
+            Box::new(move || {
+                received
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .ok()
+            }),
+            Box::new(move || sent.send(7).ok().map(|()| 0)),
+            Box::new(|| panic!("boom")),
+        ];
+
+        let answers = std::sync::Mutex::new(Vec::new());
+
+        super::with_side_jobs(|side| {
+            for job in jobs {
+                assert!(side.spawn(&answers, job), "the thread started");
+            }
+        });
+
+        let answers = answers.into_inner().unwrap();
+        assert_eq!(answers.len(), 3);
+        assert!(answers.contains(&Ok(Some(7))));
+        assert!(answers.contains(&Ok(Some(0))));
+        assert!(answers.iter().any(Result::is_err));
     }
 
     /// A job that panics comes back as text, as it does on the pool.

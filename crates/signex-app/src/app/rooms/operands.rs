@@ -56,7 +56,7 @@ fn point(args: &CommandArgs, name: &str) -> Option<Point> {
     }
 }
 
-fn flag(args: &CommandArgs, name: &str) -> Option<bool> {
+pub(super) fn flag(args: &CommandArgs, name: &str) -> Option<bool> {
     match args.operand(name) {
         Some(OperandValue::Bool(on)) => Some(*on),
         _ => None,
@@ -95,7 +95,7 @@ fn corners(text: &str) -> Option<Vec<Point>> {
 /// (its origin, Y up, #2985), as the model stores it. An outline the board
 /// file cannot store, a corner or a rectangle's width or height, is
 /// refused (#3044).
-fn outline(board: &PcbBoard, args: &CommandArgs) -> Result<RoomOutline, Translatable> {
+pub(super) fn outline(board: &PcbBoard, args: &CommandArgs) -> Result<RoomOutline, Translatable> {
     let origin = board.options.origin;
     let (start, end) = (point(args, "start"), point(args, "end"));
     let outline = match (start, end, text(args, "corners")) {

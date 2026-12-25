@@ -305,11 +305,13 @@ const LOOSE_BOARD_LINE: &str = "The board is in no open project: it was checked 
 fn without_rule_text_the_report_and_its_messages_are_unchanged() {
     // As trunk writes them; numbers read round since #2334. The board is in
     // no open project, which the run says first, as `check_drc` does (#2332).
+    // The place reads in the edit frame (#4104): this board counts from the
+    // model's zero, Y up, so the stored (0, 0.2) reads (0, -0.2).
     let pinned = [
         LOOSE_BOARD_LINE,
         "DRC: No clearance rule set on this board; checked with 0.2 mm. Set it in Board Setup.",
         "DRC: 1 clearance, 0 short, 0 unconnected, 0 keepout (minimum clearance 0.2 mm)",
-        "DRC: clearance 0.15 mm, needs 0.2 mm, net 1 / net 2 at (0, 0.2) mm",
+        "DRC: clearance 0.15 mm, needs 0.2 mm, net 1 / net 2 at (0, -0.2) mm",
     ];
     for dsl in [None, Some(""), Some("  \n")] {
         let (mut app, _tmp, path) = open_board();

@@ -186,58 +186,19 @@ fn default_main_placement(
 impl Signex {
     /// A window moved or resized: start its settle timer unless one runs.
     pub(crate) fn note_window_geometry_changed(&mut self, id: iced::window::Id) -> Task<Message> {
-        let tracker = &mut self.ui_state.window_geometry;
-        if tracker.pending.insert(id) {
-            settle_timer(id)
-        } else {
-            tracker.again.insert(id);
-            Task::none()
-        }
+        note_window_geometry_changed(self, id)
     }
 
     /// The settle timer of `id` fired: re-arm it if the window changed
     /// meanwhile, otherwise read the window.
     pub(crate) fn window_geometry_settled(&mut self, id: iced::window::Id) -> Task<Message> {
-        let tracker = &mut self.ui_state.window_geometry;
-        if tracker.again.remove(&id) {
-            return settle_timer(id);
-        }
-        tracker.pending.remove(&id);
-        read_window(id)
+        window_geometry_settled(self, id)
     }
 
     /// Store a reading; for the main window also correct a restored
     /// placement and persist the geometry.
     pub(crate) fn window_geometry_read(&mut self, readout: GeometryReadout) -> Task<Message> {
-        let GeometryReadout {
-            id,
-            reading,
-            monitors,
-        } = readout;
-        let is_main = self.ui_state.main_window_id == Some(id);
-        // A window that closed while its read was in flight must not come back.
-        if !is_main && !self.ui_state.windows.contains_key(&id) {
-            return Task::none();
-        }
-        let tracker = &mut self.ui_state.window_geometry;
-        tracker.monitors = monitors;
-        // Validate the restored record even when the platform reports no
-        // position: the check needs only the monitors.
-        let restore = if is_main {
-            tracker.restore_check.take()
-        } else {
-            None
-        };
-        if let Some(reading) = reading {
-            tracker.readings.insert(id, reading);
-        }
-        if let Some(saved) = restore {
-            return self.reconcile_restored_main(id, &saved, reading);
-        }
-        match reading {
-            Some(reading) if is_main => self.persist_main_geometry(reading),
-            _ => Task::none(),
-        }
+        window_geometry_read(self, readout)
     }
 
     /// The main window opened from a saved record before the monitor list was
@@ -250,81 +211,20 @@ impl Signex {
         saved: &SavedGeometry,
         reading: Option<WindowReading>,
     ) -> Task<Message> {
-        let monitors = self.ui_state.window_geometry.monitors.clone();
-        if monitors.is_empty() {
-            // The monitor list failed: nothing can be validated, so the
-            // record is left as it is and the window as it opened.
-            return Task::none();
-        }
-        match window_geometry::plan_restore(saved, &monitors) {
-            Some(plan) => {
-                if plan.maximized {
-                    return Task::none();
-                }
-                let already = reading.is_some_and(|reading| {
-                    reading.monitor_index == Some(plan.monitor_index)
-                        && reading.position == plan.position
-                        && reading.size == plan.size
-                });
-                if already {
-                    return Task::none();
-                }
-                Task::batch([
-                    iced::window::resize(id, iced::Size::new(plan.size.0, plan.size.1)),
-                    iced::window::move_to(
-                        id,
-                        iced::window::PositionOnMonitor {
-                            monitor_index: Some(iced::window::MonitorIndex(plan.monitor_index)),
-                            position: iced::Point::new(plan.position.0, plan.position.1),
-                        },
-                    ),
-                ])
-            }
-            None => {
-                // The record is stale: forget it and show the window as it
-                // was before geometry was remembered.
-                self.ui_state.window_geometry.saved = None;
-                default_main_placement(id, reading, &monitors)
-            }
-        }
+        reconcile_restored_main(self, id, saved, reading)
     }
 
     /// The record to write for `reading`, when remembering is on and it
     /// differs from what is stored.
     fn geometry_record_to_write(&self, reading: &WindowReading) -> Option<SavedGeometry> {
-        if !self.ui_state.remember_window_geometry {
-            return None;
-        }
-        let tracker = &self.ui_state.window_geometry;
-        let record =
-            SavedGeometry::from_reading(reading, &tracker.monitors, tracker.saved.as_ref())?;
-        (tracker.saved.as_ref() != Some(&record)).then_some(record)
+        geometry_record_to_write(self, reading)
     }
 
     /// Write the main window's geometry in the background when it differs
     /// from what is stored. A small file, written once per settled change,
     /// never per event; `saved` is updated when the write reports back.
     fn persist_main_geometry(&mut self, reading: WindowReading) -> Task<Message> {
-        if self.ui_state.window_geometry.writing {
-            // Picked up again when the running write reports back.
-            return Task::none();
-        }
-        let Some(record) = self.geometry_record_to_write(&reading) else {
-            return Task::none();
-        };
-        self.ui_state.window_geometry.writing = true;
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    window_geometry::save(&record)
-                        .map(|()| record)
-                        .map_err(|err| err.to_string())
-                })
-                .await
-                .unwrap_or_else(|err| Err(err.to_string()))
-            },
-            |result| Message::Window(WindowMsg::WindowGeometrySaved(result)),
-        )
+        persist_main_geometry(self, reading)
     }
 
     /// A background geometry write finished. Only a successful write becomes
@@ -334,23 +234,7 @@ impl Signex {
         &mut self,
         result: Result<SavedGeometry, String>,
     ) -> Task<Message> {
-        let tracker = &mut self.ui_state.window_geometry;
-        tracker.writing = false;
-        match result {
-            Ok(record) => tracker.saved = Some(record),
-            Err(err) => {
-                tracing::warn!(target: "signex::window", "window geometry not saved: {err}");
-                return Task::none();
-            }
-        }
-        let latest = self
-            .ui_state
-            .main_window_id
-            .and_then(|id| self.ui_state.window_geometry.readings.get(&id).copied());
-        match latest {
-            Some(reading) => self.persist_main_geometry(reading),
-            None => Task::none(),
-        }
+        window_geometry_saved(self, result)
     }
 
     /// The main window is asked to close: store the last settled geometry
@@ -364,29 +248,12 @@ impl Signex {
     /// background record can land after this one. The only effect is a
     /// slightly stale restored position.
     pub(crate) fn persist_main_geometry_on_close(&mut self) {
-        let Some(id) = self.ui_state.main_window_id else {
-            return;
-        };
-        let Some(reading) = self.ui_state.window_geometry.readings.get(&id).copied() else {
-            return;
-        };
-        let Some(record) = self.geometry_record_to_write(&reading) else {
-            return;
-        };
-        match window_geometry::save(&record) {
-            Ok(()) => self.ui_state.window_geometry.saved = Some(record),
-            Err(err) => {
-                tracing::warn!(target: "signex::window", "window geometry not saved: {err}");
-            }
-        }
+        persist_main_geometry_on_close(self)
     }
 
     /// Forget a closed window.
     pub(crate) fn forget_window_geometry(&mut self, id: iced::window::Id) {
-        let tracker = &mut self.ui_state.window_geometry;
-        tracker.pending.remove(&id);
-        tracker.again.remove(&id);
-        tracker.readings.remove(&id);
+        forget_window_geometry(self, id)
     }
 
     /// Where a new window of `size` opens: on the monitor of the window the
@@ -398,38 +265,228 @@ impl Signex {
         anchor: Anchor,
         fallback: iced::window::Position,
     ) -> iced::window::Position {
-        window_placement::position_for(
-            self.new_window_source().as_ref(),
-            (size.width, size.height),
-            &self.ui_state.window_geometry.monitors,
-            anchor,
-            fallback,
-        )
+        new_window_position(self, size, anchor, fallback)
     }
 
     /// The logical size of the monitor a new window opens on (the one
     /// [`Self::new_window_position`] picks), else of the main window's
     /// monitor; `None` before either has been read.
     pub(crate) fn new_window_monitor_size(&self) -> Option<iced::Size> {
-        let monitors = &self.ui_state.window_geometry.monitors;
-        window_placement::monitor_size_for(self.new_window_source().as_ref(), monitors)
-            .map(|(w, h)| iced::Size::new(w, h))
-            .or(self.ui_state.main_window_monitor_size)
+        new_window_monitor_size(self)
     }
 
     /// The window a new one is placed from: the focused one, else the main
     /// window, as last read.
     fn new_window_source(&self) -> Option<SourceWindow> {
-        let tracker = &self.ui_state.window_geometry;
-        self.ui_state
-            .focused_window
-            .and_then(|id| tracker.source(id))
-            .or_else(|| {
-                self.ui_state
-                    .main_window_id
-                    .and_then(|id| tracker.source(id))
-            })
+        new_window_source(self)
     }
+}
+
+fn note_window_geometry_changed(app: &mut Signex, id: iced::window::Id) -> Task<Message> {
+    let tracker = &mut app.ui_state.window_geometry;
+    if tracker.pending.insert(id) {
+        settle_timer(id)
+    } else {
+        tracker.again.insert(id);
+        Task::none()
+    }
+}
+
+fn window_geometry_settled(app: &mut Signex, id: iced::window::Id) -> Task<Message> {
+    let tracker = &mut app.ui_state.window_geometry;
+    if tracker.again.remove(&id) {
+        return settle_timer(id);
+    }
+    tracker.pending.remove(&id);
+    read_window(id)
+}
+
+fn window_geometry_read(app: &mut Signex, readout: GeometryReadout) -> Task<Message> {
+    let GeometryReadout {
+        id,
+        reading,
+        monitors,
+    } = readout;
+    let is_main = app.ui_state.main_window_id == Some(id);
+    // A window that closed while its read was in flight must not come back.
+    if !is_main && !app.ui_state.windows.contains_key(&id) {
+        return Task::none();
+    }
+    let tracker = &mut app.ui_state.window_geometry;
+    tracker.monitors = monitors;
+    // Validate the restored record even when the platform reports no
+    // position: the check needs only the monitors.
+    let restore = if is_main {
+        tracker.restore_check.take()
+    } else {
+        None
+    };
+    if let Some(reading) = reading {
+        tracker.readings.insert(id, reading);
+    }
+    if let Some(saved) = restore {
+        return app.reconcile_restored_main(id, &saved, reading);
+    }
+    match reading {
+        Some(reading) if is_main => app.persist_main_geometry(reading),
+        _ => Task::none(),
+    }
+}
+
+fn reconcile_restored_main(
+    app: &mut Signex,
+    id: iced::window::Id,
+    saved: &SavedGeometry,
+    reading: Option<WindowReading>,
+) -> Task<Message> {
+    let monitors = app.ui_state.window_geometry.monitors.clone();
+    if monitors.is_empty() {
+        // The monitor list failed: nothing can be validated, so the
+        // record is left as it is and the window as it opened.
+        return Task::none();
+    }
+    match window_geometry::plan_restore(saved, &monitors) {
+        Some(plan) => {
+            if plan.maximized {
+                return Task::none();
+            }
+            let already = reading.is_some_and(|reading| {
+                reading.monitor_index == Some(plan.monitor_index)
+                    && reading.position == plan.position
+                    && reading.size == plan.size
+            });
+            if already {
+                return Task::none();
+            }
+            Task::batch([
+                iced::window::resize(id, iced::Size::new(plan.size.0, plan.size.1)),
+                iced::window::move_to(
+                    id,
+                    iced::window::PositionOnMonitor {
+                        monitor_index: Some(iced::window::MonitorIndex(plan.monitor_index)),
+                        position: iced::Point::new(plan.position.0, plan.position.1),
+                    },
+                ),
+            ])
+        }
+        None => {
+            // The record is stale: forget it and show the window as it
+            // was before geometry was remembered.
+            app.ui_state.window_geometry.saved = None;
+            default_main_placement(id, reading, &monitors)
+        }
+    }
+}
+
+fn geometry_record_to_write(app: &Signex, reading: &WindowReading) -> Option<SavedGeometry> {
+    if !app.ui_state.remember_window_geometry {
+        return None;
+    }
+    let tracker = &app.ui_state.window_geometry;
+    let record = SavedGeometry::from_reading(reading, &tracker.monitors, tracker.saved.as_ref())?;
+    (tracker.saved.as_ref() != Some(&record)).then_some(record)
+}
+
+fn persist_main_geometry(app: &mut Signex, reading: WindowReading) -> Task<Message> {
+    if app.ui_state.window_geometry.writing {
+        // Picked up again when the running write reports back.
+        return Task::none();
+    }
+    let Some(record) = app.geometry_record_to_write(&reading) else {
+        return Task::none();
+    };
+    app.ui_state.window_geometry.writing = true;
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                window_geometry::save(&record)
+                    .map(|()| record)
+                    .map_err(|err| err.to_string())
+            })
+            .await
+            .unwrap_or_else(|err| Err(err.to_string()))
+        },
+        |result| Message::Window(WindowMsg::WindowGeometrySaved(result)),
+    )
+}
+
+fn window_geometry_saved(app: &mut Signex, result: Result<SavedGeometry, String>) -> Task<Message> {
+    let tracker = &mut app.ui_state.window_geometry;
+    tracker.writing = false;
+    match result {
+        Ok(record) => tracker.saved = Some(record),
+        Err(err) => {
+            tracing::warn!(target: "signex::window", "window geometry not saved: {err}");
+            return Task::none();
+        }
+    }
+    let latest = app
+        .ui_state
+        .main_window_id
+        .and_then(|id| app.ui_state.window_geometry.readings.get(&id).copied());
+    match latest {
+        Some(reading) => app.persist_main_geometry(reading),
+        None => Task::none(),
+    }
+}
+
+fn persist_main_geometry_on_close(app: &mut Signex) {
+    let Some(id) = app.ui_state.main_window_id else {
+        return;
+    };
+    let Some(reading) = app.ui_state.window_geometry.readings.get(&id).copied() else {
+        return;
+    };
+    let Some(record) = app.geometry_record_to_write(&reading) else {
+        return;
+    };
+    match window_geometry::save(&record) {
+        Ok(()) => app.ui_state.window_geometry.saved = Some(record),
+        Err(err) => {
+            tracing::warn!(target: "signex::window", "window geometry not saved: {err}");
+        }
+    }
+}
+
+fn forget_window_geometry(app: &mut Signex, id: iced::window::Id) {
+    let tracker = &mut app.ui_state.window_geometry;
+    tracker.pending.remove(&id);
+    tracker.again.remove(&id);
+    tracker.readings.remove(&id);
+}
+
+fn new_window_position(
+    app: &Signex,
+    size: iced::Size,
+    anchor: Anchor,
+    fallback: iced::window::Position,
+) -> iced::window::Position {
+    window_placement::position_for(
+        app.new_window_source().as_ref(),
+        (size.width, size.height),
+        &app.ui_state.window_geometry.monitors,
+        anchor,
+        fallback,
+    )
+}
+
+fn new_window_monitor_size(app: &Signex) -> Option<iced::Size> {
+    let monitors = &app.ui_state.window_geometry.monitors;
+    window_placement::monitor_size_for(app.new_window_source().as_ref(), monitors)
+        .map(|(w, h)| iced::Size::new(w, h))
+        .or(app.ui_state.main_window_monitor_size)
+}
+
+fn new_window_source(app: &Signex) -> Option<SourceWindow> {
+    let tracker = &app.ui_state.window_geometry;
+    app.ui_state
+        .focused_window
+        .and_then(|id| tracker.source(id))
+        .or_else(|| {
+            app.ui_state
+                .main_window_id
+                .and_then(|id| tracker.source(id))
+        })
 }
 
 #[cfg(test)]

@@ -58,4 +58,9 @@ pub enum RangeFilterMsg {
     EditingFinished {
         key: String,
     },
+    /// The "Add range filter…" chip was pressed: its column list opens, or
+    /// closes when open (mockup row 129).
+    AddMenuToggled,
+    /// A press outside the open column list closed it without a pick.
+    AddMenuDismissed,
 }

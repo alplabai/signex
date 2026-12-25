@@ -63,78 +63,11 @@ fn project_stem(name: &str) -> String {
 
 impl Signex {
     pub(in crate::app::view) fn view_update_pcb_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_update_pcb_card(), sizes::UPDATE_PCB)
+        view_update_pcb_dialog(self)
     }
 
     fn view_update_pcb_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let subtitle = t!(
-            i18n,
-            ids::UPDATE_PCB_SUBTITLE,
-            "project" => project_stem(&state.project_name),
-            "board" => state.board_name()
-        )
-        .into_string();
-        // Mockup row 81: the subtitle on a second line, in the taller header.
-        let header = super::header::graphite_header_stacked(
-            s(i18n, ids::UPDATE_PCB_TITLE),
-            subtitle,
-            Some(up(UpdatePcbMsg::CloseRequested)),
-            super::header::STACKED_HEADER_H,
-            tokens,
-        );
-        let mut body = Column::new().spacing(SP.m).height(Length::Fill);
-        let ready = state.ready_list().filter(|l| !l.rows.is_empty());
-        if let Some(list) = ready {
-            body = body.push(summary::bar(list, &state.table, i18n, tokens));
-        }
-        body = body.push(self.update_pcb_banner(state, i18n, tokens));
-        // #1489: the rules the schematic asks for, below the board's rows.
-        let rules = schematic_rules::section(&self.update_pcb_rule_rows(state), i18n, tokens);
-        // Exit criterion 3: the net classes from the schematic, one line.
-        let classes =
-            schematic_rules::classes_line(self.update_pcb_class_count(state), i18n, tokens);
-        let rules = match (rules, classes) {
-            (Some(rules), Some(classes)) => Some(column![rules, classes].boxed()),
-            (rules, classes) => rules.or(classes),
-        };
-        if let Some(list) = state.list.as_ref().filter(|l| !l.rows.is_empty()) {
-            if let Some(card) = problems::card(list, i18n, tokens) {
-                body = body.push(card);
-            }
-            let rows = table::body(state, list, i18n, tokens);
-            let framed = match rules {
-                Some(rules) => column![rows, rules].boxed(),
-                None => rows,
-            };
-            body = body.push(list_frame(framed, tokens));
-        } else if let Some(rules) = rules {
-            body = body.push(list_frame(rules, tokens));
-        } else {
-            body = body.push(Space::new().height(Length::Fill).boxed());
-        }
-        let footer = self.update_pcb_footer(state, i18n, tokens);
-        let (width, height) =
-            super::widgets::fit_modal_size(self.ui_state.window_size, sizes::UPDATE_PCB);
-        let card = Column::new()
-            .push(header)
-            .push(
-                container(body)
-                    .padding([SP.l, SP.xl])
-                    .height(Length::Fill)
-                    .boxed(),
-            )
-            .push(footer)
-            .width(Length::Fixed(width));
-        container(card)
-            .height(Length::Fixed(height))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        view_update_pcb_card(self)
     }
 
     /// What stands in the way of a list: no board, opening, reading, a
@@ -145,44 +78,7 @@ impl Signex {
         i18n: &I18n,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let muted = tokens::muted_text(tokens);
-        let danger = tokens::danger(tokens);
-        let board = state.board_name();
-        match &state.phase {
-            Phase::NoBoard => banner(
-                line(t!(i18n, ids::UPDATE_PCB_NO_BOARD), muted),
-                Some(link(
-                    t!(i18n, ids::UPDATE_PCB_CREATE_PCB),
-                    up(UpdatePcbMsg::CreatePcbRequested),
-                )),
-            ),
-            Phase::Opening => line(t!(i18n, ids::UPDATE_PCB_OPENING, "board" => board), muted),
-            Phase::Computing => line(t!(i18n, ids::UPDATE_PCB_COMPUTING), muted),
-            Phase::Failed(why) => line(
-                t!(i18n, ids::UPDATE_PCB_FAILED, "why" => why.as_str()),
-                danger,
-            ),
-            Phase::Ready => {
-                if state.list.as_ref().is_some_and(|l| l.rows.is_empty()) {
-                    return line(t!(i18n, ids::UPDATE_PCB_NOTHING), muted);
-                }
-                let Some(why) = self.update_pcb_execute_block() else {
-                    return Space::new().boxed();
-                };
-                let action = match self.update_pcb_board_status() {
-                    Some(BoardStatus::Parked) => Some(link(
-                        t!(i18n, ids::UPDATE_PCB_REOPEN),
-                        up(UpdatePcbMsg::ReopenRequested),
-                    )),
-                    Some(BoardStatus::Editable) => Some(link(
-                        t!(i18n, ids::UPDATE_PCB_REFRESH),
-                        up(UpdatePcbMsg::RefreshRequested),
-                    )),
-                    Some(BoardStatus::ReadOnly) | None => None,
-                };
-                banner(line(UserText::new(why), danger), action)
-            }
-        }
+        update_pcb_banner(self, state, i18n, tokens)
     }
 
     /// The kit footer: Report... and the last Validate's verdict at the left,
@@ -193,47 +89,176 @@ impl Signex {
         i18n: &I18n,
         tokens: &ThemeTokens,
     ) -> Element<'a, Message> {
-        let ready = state.ready_list();
-        let count = self.update_pcb_execute_count(state);
-        let can_execute = ready.is_some() && count > 0 && self.update_pcb_execute_block().is_none();
-        let execute = match ready {
-            Some(_) => t!(i18n, ids::UPDATE_PCB_EXECUTE_COUNT, "count" => count),
-            None => t!(i18n, ids::UPDATE_PCB_EXECUTE),
-        };
-        let action = |kind, label: Localized, on_press| FooterAction {
-            kind,
-            label: label.into(),
-            on_press,
-            icon: None,
-        };
-        crate::kit::dialog_footer_with(
-            tokens,
-            vec![
-                action(
-                    FooterKind::Secondary,
-                    t!(i18n, ids::UPDATE_PCB_REPORT),
-                    ready.map(|_| up(UpdatePcbMsg::ReportRequested)),
-                ),
-                action(
-                    FooterKind::Cancel,
-                    t!(i18n, ids::UPDATE_PCB_CLOSE),
-                    Some(up(UpdatePcbMsg::CloseRequested)),
-                ),
-                action(
-                    FooterKind::Apply,
-                    t!(i18n, ids::UPDATE_PCB_VALIDATE),
-                    ready.map(|_| up(UpdatePcbMsg::ValidateRequested)),
-                ),
-                action(
-                    FooterKind::Primary,
-                    execute,
-                    can_execute.then(|| up(UpdatePcbMsg::ExecuteRequested)),
-                ),
-            ],
-            validation_line(state, i18n, tokens),
-            None,
-        )
+        update_pcb_footer(self, state, i18n, tokens)
     }
+}
+
+fn view_update_pcb_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_update_pcb_card(), sizes::UPDATE_PCB)
+}
+
+fn view_update_pcb_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.update_pcb.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let subtitle = t!(
+        i18n,
+        ids::UPDATE_PCB_SUBTITLE,
+        "project" => project_stem(&state.project_name),
+        "board" => state.board_name()
+    )
+    .into_string();
+    // Mockup row 81: the subtitle on a second line, in the taller header.
+    let header = super::header::graphite_header_stacked(
+        s(i18n, ids::UPDATE_PCB_TITLE),
+        subtitle,
+        Some(up(UpdatePcbMsg::CloseRequested)),
+        super::header::STACKED_HEADER_H,
+        tokens,
+    );
+    let mut body = Column::new().spacing(SP.m).height(Length::Fill);
+    let ready = state.ready_list().filter(|l| !l.rows.is_empty());
+    if let Some(list) = ready {
+        body = body.push(summary::bar(list, &state.table, i18n, tokens));
+    }
+    body = body.push(app.update_pcb_banner(state, i18n, tokens));
+    // #1489: the rules the schematic asks for, below the board's rows.
+    let rules = schematic_rules::section(&app.update_pcb_rule_rows(state), i18n, tokens);
+    // Exit criterion 3: the net classes from the schematic, one line.
+    let classes = schematic_rules::classes_line(app.update_pcb_class_count(state), i18n, tokens);
+    let rules = match (rules, classes) {
+        (Some(rules), Some(classes)) => Some(column![rules, classes].boxed()),
+        (rules, classes) => rules.or(classes),
+    };
+    if let Some(list) = state.list.as_ref().filter(|l| !l.rows.is_empty()) {
+        if let Some(card) = problems::card(list, i18n, tokens) {
+            body = body.push(card);
+        }
+        let rows = table::body(state, list, i18n, tokens);
+        let framed = match rules {
+            Some(rules) => column![rows, rules].boxed(),
+            None => rows,
+        };
+        body = body.push(list_frame(framed, tokens));
+    } else if let Some(rules) = rules {
+        body = body.push(list_frame(rules, tokens));
+    } else {
+        body = body.push(Space::new().height(Length::Fill).boxed());
+    }
+    let footer = app.update_pcb_footer(state, i18n, tokens);
+    let (width, height) =
+        super::widgets::fit_modal_size(app.ui_state.window_size, sizes::UPDATE_PCB);
+    let card = Column::new()
+        .push(header)
+        .push(
+            container(body)
+                .padding([SP.l, SP.xl])
+                .height(Length::Fill)
+                .boxed(),
+        )
+        .push(footer)
+        .width(Length::Fixed(width));
+    container(card)
+        .height(Length::Fixed(height))
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed()
+}
+
+fn update_pcb_banner<'a>(
+    app: &Signex,
+    state: &UpdatePcbState,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let muted = tokens::muted_text(tokens);
+    let danger = tokens::danger(tokens);
+    let board = state.board_name();
+    match &state.phase {
+        Phase::NoBoard => banner(
+            line(t!(i18n, ids::UPDATE_PCB_NO_BOARD), muted),
+            Some(link(
+                t!(i18n, ids::UPDATE_PCB_CREATE_PCB),
+                up(UpdatePcbMsg::CreatePcbRequested),
+            )),
+        ),
+        Phase::Opening => line(t!(i18n, ids::UPDATE_PCB_OPENING, "board" => board), muted),
+        Phase::Computing => line(t!(i18n, ids::UPDATE_PCB_COMPUTING), muted),
+        Phase::Failed(why) => line(
+            t!(i18n, ids::UPDATE_PCB_FAILED, "why" => why.as_str()),
+            danger,
+        ),
+        Phase::Ready => {
+            if state.list.as_ref().is_some_and(|l| l.rows.is_empty()) {
+                return line(t!(i18n, ids::UPDATE_PCB_NOTHING), muted);
+            }
+            let Some(why) = app.update_pcb_execute_block() else {
+                return Space::new().boxed();
+            };
+            let action = match app.update_pcb_board_status() {
+                Some(BoardStatus::Parked) => Some(link(
+                    t!(i18n, ids::UPDATE_PCB_REOPEN),
+                    up(UpdatePcbMsg::ReopenRequested),
+                )),
+                Some(BoardStatus::Editable) => Some(link(
+                    t!(i18n, ids::UPDATE_PCB_REFRESH),
+                    up(UpdatePcbMsg::RefreshRequested),
+                )),
+                Some(BoardStatus::ReadOnly) | None => None,
+            };
+            banner(line(UserText::new(why), danger), action)
+        }
+    }
+}
+
+fn update_pcb_footer<'a>(
+    app: &Signex,
+    state: &UpdatePcbState,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let ready = state.ready_list();
+    let count = app.update_pcb_execute_count(state);
+    let can_execute = ready.is_some() && count > 0 && app.update_pcb_execute_block().is_none();
+    let execute = match ready {
+        Some(_) => t!(i18n, ids::UPDATE_PCB_EXECUTE_COUNT, "count" => count),
+        None => t!(i18n, ids::UPDATE_PCB_EXECUTE),
+    };
+    let action = |kind, label: Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    };
+    crate::kit::dialog_footer_with(
+        tokens,
+        vec![
+            action(
+                FooterKind::Secondary,
+                t!(i18n, ids::UPDATE_PCB_REPORT),
+                ready.map(|_| up(UpdatePcbMsg::ReportRequested)),
+            ),
+            action(
+                FooterKind::Cancel,
+                t!(i18n, ids::UPDATE_PCB_CLOSE),
+                Some(up(UpdatePcbMsg::CloseRequested)),
+            ),
+            action(
+                FooterKind::Apply,
+                t!(i18n, ids::UPDATE_PCB_VALIDATE),
+                ready.map(|_| up(UpdatePcbMsg::ValidateRequested)),
+            ),
+            action(
+                FooterKind::Primary,
+                execute,
+                can_execute.then(|| up(UpdatePcbMsg::ExecuteRequested)),
+            ),
+        ],
+        validation_line(state, i18n, tokens),
+        None,
+    )
 }
 
 /// The list in its hairline frame, scrolling inside the remaining height.

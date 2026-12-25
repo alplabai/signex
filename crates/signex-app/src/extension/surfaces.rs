@@ -12,7 +12,9 @@ use super::points::{
     ActiveBarRow, ExtensionPanelKind, FullWindowSurfaceKind, MenuRow, PcbBarGroup, Preferences,
     StartScreenSlot,
 };
-use super::{ExtensionHost, ExtensionMsg, PreferenceValues, ViewContext};
+use super::{
+    ExtensionHost, ExtensionMsg, PanelHeader, PreferenceValues, StatusReadout, ViewContext,
+};
 use crate::keymap::{AppCommandId, ExtensionCommandName, ExtensionCommandNames};
 use signex_i18n::MessageId;
 
@@ -70,9 +72,31 @@ impl ExtensionHost {
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
         let cx = cx.with_context(self.context());
-        self.points()
-            .find_map(|points| points.panels.view(kind.key()))
-            .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
+        self.installed
+            .iter()
+            .find_map(|entry| {
+                let view = entry.points.panels.view(kind.key())?;
+                Some(view.view(cx.with_shown(&self.shown, &entry.id)))
+            })
+            .unwrap_or_else(|| Space::new().boxed())
+    }
+
+    /// Draw a panel registered with `PanelChrome::OwnHeader`: its header,
+    /// if its view gave one, and its body. A kind no installed extension
+    /// registered draws as empty space with no header.
+    pub(crate) fn view_panel_header<'a>(
+        &'a self,
+        kind: ExtensionPanelKind,
+        cx: ViewContext<'a>,
+    ) -> (Option<PanelHeader<'a>>, Element<'a, ExtensionMsg>) {
+        let cx = cx.with_context(self.context());
+        self.installed
+            .iter()
+            .find_map(|entry| {
+                let view = entry.points.panels.view(kind.key())?;
+                Some(view.view_with_header(cx.with_shown(&self.shown, &entry.id)))
+            })
+            .unwrap_or_else(|| (None, Space::new().boxed()))
     }
 
     /// The full-window surface `key`, if an installed extension added one
@@ -90,9 +114,28 @@ impl ExtensionHost {
         cx: ViewContext<'a>,
     ) -> Element<'a, ExtensionMsg> {
         let cx = cx.with_context(self.context());
-        self.points()
-            .find_map(|points| points.full_window.view(kind.key()))
-            .map_or_else(|| Space::new().boxed(), |view| view.view(cx))
+        self.installed
+            .iter()
+            .find_map(|entry| {
+                let view = entry.points.full_window.view(kind.key())?;
+                Some(view.view(cx.with_shown(&self.shown, &entry.id)))
+            })
+            .unwrap_or_else(|| Space::new().boxed())
+    }
+
+    /// What the full-window surface `kind` says of its own view for the
+    /// status bar (#4109); `None` when it says nothing or no installed
+    /// extension registered the kind.
+    pub(crate) fn status_readout_full_window<'a>(
+        &'a self,
+        kind: FullWindowSurfaceKind,
+        cx: ViewContext<'a>,
+    ) -> Option<StatusReadout> {
+        let cx = cx.with_context(self.context());
+        self.installed.iter().find_map(|entry| {
+            let view = entry.points.full_window.view(kind.key())?;
+            view.status_readout(cx.with_shown(&self.shown, &entry.id))
+        })
     }
 
     /// Every menu bar row the extensions added. Owned: the menu context and
@@ -130,12 +173,19 @@ impl ExtensionHost {
         cx: ViewContext<'a>,
     ) -> Vec<DrawnSection<'a>> {
         let cx = cx.with_context(self.context());
-        self.points()
-            .flat_map(|points| points.start_screen.in_slot(slot))
-            .filter(|(_, _, view)| !view.is_hidden(cx))
-            .map(|(_, title, view)| DrawnSection {
-                title,
-                body: view.view(cx),
+        self.installed
+            .iter()
+            .flat_map(|entry| {
+                let cx = cx.with_shown(&self.shown, &entry.id);
+                entry
+                    .points
+                    .start_screen
+                    .in_slot(slot)
+                    .filter(move |(_, _, view)| !view.is_hidden(cx))
+                    .map(move |(_, title, view)| DrawnSection {
+                        title,
+                        body: view.view(cx),
+                    })
             })
             .collect()
     }

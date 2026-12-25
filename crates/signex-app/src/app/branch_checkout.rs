@@ -18,7 +18,11 @@ use crate::app::agent::AgentMsg;
 use crate::app::project_git::ProjectGitMsg;
 use crate::app::{FileMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
 use crate::library::LibraryMessage;
+use crate::panels::command_log::CommandLogMsg;
 use crate::panels::history::HistoryRepoEvent;
+
+#[path = "branch_checkout_edits.rs"]
+mod edits;
 
 /// A checkout that is running: the branch it moves to, for the overlay, the
 /// messages held until it reports back, and whether a refusal was said.
@@ -62,9 +66,21 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         Message::BlockDiagram(diagram) => block_diagram_during_checkout(diagram),
         Message::Export(export) => export_during_checkout(export),
         Message::Preferences(preferences) => preferences_during_checkout(preferences),
-        Message::Edit(crate::app::EditMsg::Timing(timing)) => timing.during_checkout(),
-        // A person's actions: edits, tools, menus, the palette, keys, the
-        // pointer, drags, renames, removals and in-place text.
+        Message::Edit(edit) => edits::edit_during_checkout(edit),
+        Message::TextEdit(text) => edits::text_edit_during_checkout(text),
+        // The pointer crossing an extension panel's body writes nothing
+        // (#4151).
+        Message::Dock(
+            crate::dock::DockMessage::ExtensionPanelPointerEntered(_)
+            | crate::dock::DockMessage::ExtensionPanelPointerLeft(_),
+        ) => DuringCheckout::Run,
+        // The command log's save dialog answered, or its write finished.
+        Message::Dock(crate::dock::DockMessage::Panel(crate::panels::PanelMsg::CommandLog(
+            CommandLogMsg::SavePicked { .. } | CommandLogMsg::Saved(_),
+        ))) => Hold,
+        // A person's actions: tools, menus, the palette, keys, the pointer,
+        // drags, renames and removals. Edits and in-place text, which also
+        // carry task results, are sorted in `edits`.
         Message::Menu(_)
         | Message::PassiveCalculator(_)
         | Message::Tool(_)
@@ -74,12 +90,10 @@ pub(crate) fn during_checkout(message: &Message) -> DuringCheckout {
         | Message::CanvasEventInWindow { .. }
         | Message::GridProperties(_)
         | Message::SelectionFilter(_)
-        | Message::Edit(_)
         | Message::Selection(_)
         | Message::Input(_)
         | Message::Overlay(_)
         | Message::ActiveBar(_)
-        | Message::TextEdit(_)
         | Message::ContextMenu(_)
         | Message::Rename(_)
         | Message::Remove(_)
@@ -212,7 +226,7 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
             | CompareBoardMsg::Exported(_)
             | CompareBoardMsg::DiskChecked { .. },
         )
-        | M::Output(BoardOutputMsg::StepBuilt { .. } | BoardOutputMsg::CommandWritten(_))
+        | M::Output(BoardOutputMsg::StepBuilt { .. })
         | M::FootprintSwap(FootprintSwapMsg::Resolved { .. })
         | M::LayerSet(LayerSetMsg::Saved { .. })
         | M::DxfImport(DxfImportMsg::Read { .. } | DxfImportMsg::SketchRead { .. })
@@ -286,12 +300,14 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         ProjectMsg::SetupProfilesWritten { .. }
         | ProjectMsg::Thumbnail { .. }
         | ProjectMsg::CloseRefsResolved { .. }
+        | ProjectMsg::UnreviewedWorkAnswered(_)
         | ProjectMsg::CaseProbed { .. }
+        | ProjectMsg::RootBound { .. }
+        | ProjectMsg::RootReleased { .. } | ProjectMsg::LooseFolderBound { .. }
         | ProjectMsg::DocumentHeadersRead { .. }
         | ProjectMsg::FsFactsProbed { .. }
         | ProjectMsg::NavigatorAssembled { .. }
         | ProjectMsg::WindowHierarchyAssembled { .. }
-        | ProjectMsg::FileSaved { .. }
         | ProjectMsg::AddExistingFilesCopied { .. }
         | ProjectMsg::AddNewSchematicWritten { .. }
         | ProjectMsg::CreateChildSheetBrowsed { .. }
@@ -438,6 +454,7 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
         | M::NetlistFinished { .. }
         | M::BomFinished { .. }
         | M::FileWritten { .. }
+        | M::CommandWritten(_)
         | M::BomWritten { .. }
         | M::OutputJob(
             J::JobRead(_)
@@ -467,8 +484,8 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
     }
 }
 
-/// The write of saved preferences and the file probes' results are held;
-/// opening, closing, navigating and every change to the preferences are
+/// The write of saved preferences, the file probes' results and a picked
+/// shortcut export are held; opening, closing, navigating and every change to the preferences are
 /// refused (the change sub-enum is large, so it defaults to refuse).
 fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCheckout {
     use crate::app::PreferencesMsg as M;
@@ -477,11 +494,21 @@ fn preferences_during_checkout(message: &crate::app::PreferencesMsg) -> DuringCh
         M::Inner(
             PrefMsg::SaveWritesFinished
             | PrefMsg::PrefsFileProbed(_)
-            | PrefMsg::KeymapBackupProbed(_),
+            | PrefMsg::KeymapBackupProbed(_)
+            | PrefMsg::KeymapExportPicked { .. }
+            | PrefMsg::KeymapExportFinished(_),
         )
         | M::KeymapWriteNotSavedAtQuit
-        | M::KeymapWriteSavedAtQuit => DuringCheckout::Hold,
-        M::Open | M::Close | M::Nav(_) | M::Inner(_) => DuringCheckout::Refuse,
+        | M::KeymapWriteSavedAtQuit
+        // An extension's ask (#4039), held like every extension message.
+        | M::AgentConnectionsRequested { .. }
+        // The confirm's guard timer: it only lets Turn on take a click.
+        | M::AgentConnectionsAskGuardEnded { .. } => DuringCheckout::Hold,
+        M::Open
+        | M::Close
+        | M::Nav(_)
+        | M::Inner(_)
+        | M::AgentConnectionsAnswered(_) => DuringCheckout::Refuse,
     }
 }
 
@@ -515,7 +542,10 @@ fn ui_during_checkout(message: &UiMsg) -> DuringCheckout {
 /// results of queries are held. An edit's reads or a check's run landing is
 /// refused: a switch does not start while one is in flight, so one that
 /// lands now is stale, and applying it after the checkout would put the old
-/// branch's content into a reloaded document. Every variant is named.
+/// branch's content into a reloaded document. The check a landed edit's
+/// answer waits for (#4114) is in flight too, so no checkout starts before
+/// it lands; holding it is only a guard, as it changes nothing. Every
+/// variant is named.
 fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
     match message {
         AgentMsg::Request(_) => DuringCheckout::Run,
@@ -529,11 +559,14 @@ fn agent_during_checkout(message: &AgentMsg) -> DuringCheckout {
         | AgentMsg::AnnotationsListed(_)
         | AgentMsg::NotebookRead(_)
         | AgentMsg::QueryAnswered(_)
+        | AgentMsg::SaveSettled(_)
+        | AgentMsg::CopperChecked(_)
         | AgentMsg::ConnectionOpened { .. }
         | AgentMsg::ConnectionClosed { .. }
         | AgentMsg::ApprovalTimedOut { .. }
         | AgentMsg::AnswerGuardEnded { .. }
-        | AgentMsg::JournalDrained { .. } => DuringCheckout::Hold,
+        | AgentMsg::JournalDrained { .. }
+        | AgentMsg::AdmissionJournalFlushedAtClose { .. } => DuringCheckout::Hold,
         // An approval runs the waiting request; the person answers again
         // once the checkout is done.
         AgentMsg::EditReadsLoaded(_)
@@ -565,14 +598,15 @@ fn version_control_during_checkout(
     }
 }
 
-/// The Parameter Manager: the read of the closed sheets and an import's or
-/// an export's result are held; every edit, column add, removal and request
+/// The Parameter Manager: the read of the closed sheets, an export's picked
+/// file and an import's or an export's result are held; every edit, column add, removal and request
 /// is refused (defaults to refuse).
 fn parameter_manager_during_checkout(message: &crate::app::ParameterManagerMsg) -> DuringCheckout {
     use crate::app::ParameterManagerMsg as M;
     use crate::app::parameter_io::ParameterIoMsg as Io;
     match message {
-        M::ClosedSheetsRead { .. } | M::Io(Io::Exported { .. } | Io::ImportRead { .. }) => {
+        M::ClosedSheetsRead { .. }
+        | M::Io(Io::ExportPicked { .. } | Io::Exported { .. } | Io::ImportRead { .. }) => {
             DuringCheckout::Hold
         }
         _ => DuringCheckout::Refuse,
@@ -624,7 +658,7 @@ fn window_during_checkout(message: &WindowMsg) -> DuringCheckout {
         | WindowMsg::DetachedPanelOpened { .. }
         | WindowMsg::NativeMenuFailed(_)
         | WindowMsg::ControlsLayoutDetected(_)
-        | WindowMsg::MainWindowModeRead(_)
+        | WindowMsg::WindowFullscreenChanged(..)
         | WindowMsg::MainWindowMonitorSizeRead(_)
         | WindowMsg::GraphicsReported(_)
         | WindowMsg::PipelinesChecked(_) => DuringCheckout::Hold,
@@ -647,7 +681,7 @@ fn file_during_checkout(message: &FileMsg) -> DuringCheckout {
         | FileMsg::HistoryRestoreFinished { .. }
         | FileMsg::DiskReloadFinished { .. }
         | FileMsg::DocumentDiskPolled(_)
-        | FileMsg::DocumentSaved(_)
+        | FileMsg::PortSave(_)
         | FileMsg::PrimitiveSaved(_)
         | FileMsg::SaveAllProbed(_)
         | FileMsg::DirCaseProbed { .. }
@@ -767,10 +801,18 @@ impl Signex {
             Message::Agent(AgentMsg::EditReadsLoaded(loaded)) => {
                 (loaded.ticket, loaded.command.as_str().to_string())
             }
-            Message::Agent(AgentMsg::CheckFinished(finished)) => (
-                finished.request.ticket,
-                finished.request.command.as_str().to_string(),
-            ),
+            Message::Agent(AgentMsg::CheckFinished(finished)) => {
+                // A refused check keeps no DRC run either (#4093).
+                if let Some(generation) = finished.request.drc_run
+                    && self.document_state.abandon_pcb_drc(generation)
+                {
+                    self.refresh_panel_ctx();
+                }
+                (
+                    finished.request.ticket,
+                    finished.request.command.as_str().to_string(),
+                )
+            }
             _ => return,
         };
         self.document_state.agent_edit_landed();

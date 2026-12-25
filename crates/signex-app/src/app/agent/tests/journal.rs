@@ -6,7 +6,8 @@
 use serde_json::{Value, json};
 
 use super::{AgentMsg, Input, app_in, ask_with_task, connection, line};
-use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report};
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
 
@@ -19,7 +20,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     Fixture {
         dir,
         app,
@@ -55,7 +56,7 @@ impl Fixture {
             .path()
             .join(".signex")
             .join(Journal::Edits.file_name());
-        read_journal(&path).unwrap()
+        sink_read(&path).unwrap()
     }
 
     fn access(&self) -> Report<AccessEntry> {
@@ -64,7 +65,7 @@ impl Fixture {
             .path()
             .join(".signex")
             .join(Journal::Access.file_name());
-        read_journal(&path).unwrap()
+        sink_read(&path).unwrap()
     }
 
     fn revision(&self, file: &str) -> u64 {
@@ -187,6 +188,45 @@ fn an_apply_edits_line_carries_the_edit_list_and_its_group() {
     assert!(entry.operands["edits"].contains("place_junction"));
     assert_eq!(entry.operands["summary"], "add a junction");
     assert!(entry.replayable);
+}
+
+/// #4132: the call's line lists its edits as sub-steps, each with the
+/// objects it touched on the line's sheet.
+#[test]
+fn the_groups_journal_line_carries_its_sub_steps() {
+    let mut f = fixture();
+    let doc = f.doc("b.snxsch");
+    let revision = f.revision("b.snxsch");
+    let edits = json!([
+        {"id": "place_junction", "args": {"at": [20, 20]}},
+        {"id": "place_junction", "args": {"at": [30, 30]}}
+    ]);
+    let args = json!({"document": doc, "expect_revision": revision.to_string(), "edits": edits});
+    let reply = f.ask("apply_edits", args);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let entry = f.edits().entries.remove(0);
+    let answered = reply["data"]["edit_steps"].as_array().expect("edit_steps");
+    assert_eq!(entry.sub_steps.len(), 2, "{entry:?}");
+    for (sub, edit) in entry.sub_steps.iter().zip(answered) {
+        assert_eq!(sub.step_id, edit["step_id"].as_str().expect("a step id"));
+        assert_eq!(sub.command, "place_junction");
+        assert_eq!(json!(sub.added), edit["added"]);
+        assert!(sub.changed.is_empty() && sub.removed.is_empty());
+    }
+}
+
+/// A line written before #4132 has no `sub_steps`: it still reads, with none.
+#[test]
+fn a_journal_line_without_sub_steps_still_reads() {
+    let line = json!({
+        "v": 1, "ts": "2026-12-01T00:00:00.000Z", "session": "s", "pid": 1,
+        "client": null, "document": null, "path": null, "command": "apply_edits",
+        "operands": {}, "revision_before": 1, "revision_after": 2, "group": 3,
+        "outcome": "ran", "reason": null, "truncated": false, "replayable": true
+    });
+    let entry: EditEntry = serde_json::from_value(line).expect("an older line reads");
+    assert!(entry.sub_steps.is_empty());
+    assert_eq!(entry.group, Some(3));
 }
 
 /// #2178: a call across sheets is one line per sheet it touched, each with its
@@ -566,6 +606,8 @@ fn open_second_project(f: &mut Fixture) -> tempfile::TempDir {
             case_probed: false,
             case_decided: false,
         });
+    // Opened as the window opens a project: its folder bound.
+    crate::app::agent::journal::tests_support::journals_on(&mut f.app);
     dir
 }
 
@@ -705,7 +747,7 @@ fn one_projects_journal_never_names_another_projects_place() {
         );
     }
     let b_access: Report<AccessEntry> =
-        read_journal(&b.path().join(".signex").join(Journal::Access.file_name())).unwrap();
+        sink_read(&b.path().join(".signex").join(Journal::Access.file_name())).unwrap();
     assert!(
         b_access.entries.iter().all(|e| {
             let texts = e

@@ -10,6 +10,8 @@ members = [
     "crates/signex-cli",
     "crates/signex-batch",
     "crates/signex-io-fs",
+    "crates/signex-io-native",
+    "crates/signex-io-platform-fs",
     "crates/signex-engine",
     "crates/signex-bom",
     "crates/signex-types",
@@ -22,6 +24,7 @@ members = [
     "crates/signex-history",
     "crates/signex-commands",
     "crates/signex-io",
+    "crates/signex-vcs",
     "crates/signex-output",
     "crates/chrome-catalog",
     "crates/signex-library",
@@ -55,6 +58,7 @@ default-members = [
     "crates/signex-history",
     "crates/signex-commands",
     "crates/signex-io",
+    "crates/signex-vcs",
     "crates/signex-output",
     "crates/signex-library",
     "crates/signex-expr",
@@ -79,7 +83,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "26.12.1"
+version = "26.12.2"
 edition = "2024"
 # MSRV tracks the pinned toolchain (`rust-toolchain.toml` channel). We build,
 # test, and support exactly one toolchain — the pinned stable — so the declared
@@ -123,7 +127,7 @@ anyhow = "1"
 rfd = "0.17.2"
 
 # The OS Recycle Bin / Trash: every Delete moves files there, never removes
-# them permanently (#2652). MIT. Named only in signex-app's io_ports/native.rs.
+# them permanently (#2652). MIT. Named only in signex-io-native's bin.rs.
 trash = "5"
 
 # DSL parser
@@ -157,6 +161,7 @@ signex-net = { path = "crates/signex-net" }
 signex-history = { path = "crates/signex-history" }
 signex-commands = { path = "crates/signex-commands" }
 signex-io = { path = "crates/signex-io" }
+signex-vcs = { path = "crates/signex-vcs" }
 signex-output = { path = "crates/signex-output" }
 signex-3d-model-importer = { path = "crates/signex-3d-model-importer" }
 signex-mcad = { path = "crates/signex-mcad" }
@@ -167,6 +172,12 @@ signex-cell-runtime = { path = "crates/signex-cell-runtime" }
 # The file-system adapter (ADR-0006): only a configurator file listed in
 # scripts/io-census/adapter-users.txt may name it.
 signex-io-fs = { path = "crates/signex-io-fs" }
+# The io-block the adapters share (ADR-0006, decided 2026-12-17, Hakan): only
+# an adapter crate may depend on it (scripts/check_arch_guard.sh rule 8).
+signex-io-platform-fs = { path = "crates/signex-io-platform-fs" }
+# The native adapter (desktop and CLI); only a configurator file in
+# scripts/io-census/adapter-users.txt may name it.
+signex-io-native = { path = "crates/signex-io-native" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature

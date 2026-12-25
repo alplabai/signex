@@ -14,105 +14,135 @@ impl Signex {
     /// size the status bar shows) steps; the visible grid follows it unless
     /// the user set the two apart.
     pub(crate) fn cycle_grid_size(&mut self, forward: bool) -> Task<Message> {
-        let current = self.snap_grid_in_view();
-        if self.has_active_pcb() {
-            let next = crate::status_bar::board_stepped_pitch(current, forward);
-            return self.set_snap_grid(next);
-        }
-        let sizes = crate::canvas::grid::GRID_SIZES_MM;
-        let i = sizes
-            .iter()
-            .position(|s| (s - current).abs() < f32::EPSILON)
-            .unwrap_or(sizes.len() - 1);
-        let next = if forward {
-            sizes[(i + 1) % sizes.len()]
-        } else {
-            sizes[(i + sizes.len() - 1) % sizes.len()]
-        };
-        self.set_snap_grid(next)
+        cycle_grid_size(self, forward)
     }
 
     /// Snap to the user's fast grid `index` (`fast_grid_1` / `fast_grid_2`),
     /// set in Preferences (#1672).
     pub(crate) fn pick_fast_grid(&mut self, index: usize) -> Task<Message> {
-        match self.ui_state.fast_grids_mm.get(index) {
-            Some(&size) => self.set_snap_grid(size),
-            None => Task::none(),
-        }
+        pick_fast_grid(self, index)
     }
 
     /// `cycle_fast_grid`: step to the next fast grid, wrapping; from a grid
-    /// that is not a fast grid, land on fast grid 1.
+    /// that is not a fast grid, land on fast grid 1. A fast grid finer than
+    /// a board takes is passed over there.
     pub(crate) fn cycle_fast_grid(&mut self) -> Task<Message> {
-        let fast = self.ui_state.fast_grids_mm;
-        let current = self.snap_grid_in_view();
-        let next = fast
-            .iter()
-            .position(|s| (s - current).abs() < f32::EPSILON)
-            .map_or(0, |i| (i + 1) % fast.len());
-        self.set_snap_grid(fast[next])
+        cycle_fast_grid(self)
     }
 
     /// The snap grid of the document in view: a board's grid in effect, else
     /// the app-wide one.
     fn snap_grid_in_view(&self) -> f32 {
-        let owner = self.interaction_state.acting_window;
-        match self.active_tab_path().zip(self.active_pcb()) {
-            Some((path, board)) => {
-                let what = self.pcb_grid_use(&path, owner);
-                signex_engine::pcb::placement::grid_for(board, what).step_mm as f32
-            }
-            None => self.ui_state.grid_size_mm,
-        }
+        snap_grid_in_view(self)
     }
 
     /// Set the snap grid. On a board it is the grid in effect, one undo
     /// step. Elsewhere the visible grid follows unless the user set the two
     /// apart. The board's Grid popover picks through it too (#2460).
     pub(crate) fn set_snap_grid(&mut self, next: f32) -> Task<Message> {
-        if self.has_active_pcb() {
-            self.set_pcb_grid_in_effect(next);
-            return Task::none();
-        }
-        let current = self.ui_state.grid_size_mm;
-        let linked = (self.ui_state.visible_grid_mm - current).abs() < f32::EPSILON;
-        let mut tasks =
-            vec![
-                self.update(Message::Dock(DockMessage::Panel(PanelMsg::SetGridSize(
-                    next,
-                )))),
-            ];
-        if linked {
-            tasks.push(self.update(Message::Dock(DockMessage::Panel(
-                PanelMsg::SetVisibleGridSize(next),
-            ))));
-        }
-        self.interaction_state.pcb_canvas.visible_grid_mm = self.ui_state.visible_grid_mm as f64;
-        Task::batch(tasks)
+        set_snap_grid(self, next)
     }
 
     pub(super) fn handle_menu_view_command(&mut self, msg: &MenuMessage) -> Option<Task<Message>> {
-        match msg {
-            MenuMessage::ZoomIn | MenuMessage::ZoomOut => {
-                let zoom_in = matches!(msg, MenuMessage::ZoomIn);
-                let step = self.ui_state.effective_zoom_step();
-                if self.has_active_schematic() {
-                    let canvas = self.interaction_state.active_canvas_mut();
-                    if canvas.zoom_about_centre(zoom_in, step) {
-                        canvas.clear_bg_cache();
-                        canvas.clear_content_cache();
-                    }
-                } else if self.has_active_pcb() {
-                    let canvas = &mut self.interaction_state.pcb_canvas;
-                    if canvas.zoom_about_centre(zoom_in, step) {
-                        canvas.clear_bg_cache();
-                        canvas.clear_content_cache();
-                    }
-                }
-                Some(Task::none())
-            }
-            _ => None,
+        handle_menu_view_command(self, msg)
+    }
+}
+
+fn cycle_grid_size(app: &mut Signex, forward: bool) -> Task<Message> {
+    let current = app.snap_grid_in_view();
+    if app.has_active_pcb() {
+        let next = crate::status_bar::board_stepped_pitch(current, forward);
+        return app.set_snap_grid(next);
+    }
+    let sizes = crate::canvas::grid::GRID_SIZES_MM;
+    let i = sizes
+        .iter()
+        .position(|s| (s - current).abs() < f32::EPSILON)
+        .unwrap_or(sizes.len() - 1);
+    let next = if forward {
+        sizes[(i + 1) % sizes.len()]
+    } else {
+        sizes[(i + sizes.len() - 1) % sizes.len()]
+    };
+    app.set_snap_grid(next)
+}
+
+fn pick_fast_grid(app: &mut Signex, index: usize) -> Task<Message> {
+    match app.ui_state.fast_grids_mm.get(index) {
+        Some(&size) => app.set_snap_grid(size),
+        None => Task::none(),
+    }
+}
+
+fn cycle_fast_grid(app: &mut Signex) -> Task<Message> {
+    let fast = app.ui_state.fast_grids_mm;
+    let current = app.snap_grid_in_view();
+    let on_board = app.has_active_pcb();
+    let taken: Vec<f32> = fast
+        .into_iter()
+        .filter(|mm| !on_board || Signex::board_grid_step(f64::from(*mm)).is_some())
+        .collect();
+    let next = taken
+        .iter()
+        .position(|s| (s - current).abs() < f32::EPSILON)
+        .map_or(0, |i| (i + 1) % taken.len());
+    // With no grid the board takes, fast grid 1 has its refusal said.
+    app.set_snap_grid(taken.get(next).copied().unwrap_or(fast[0]))
+}
+
+fn snap_grid_in_view(app: &Signex) -> f32 {
+    let owner = app.interaction_state.acting_window;
+    match app.active_tab_path().zip(app.active_pcb()) {
+        Some((path, board)) => {
+            let what = app.pcb_grid_use(&path, owner);
+            signex_engine::pcb::placement::grid_for(board, what).step_mm as f32
         }
+        None => app.ui_state.grid_size_mm,
+    }
+}
+
+fn set_snap_grid(app: &mut Signex, next: f32) -> Task<Message> {
+    if app.has_active_pcb() {
+        app.set_pcb_grid_in_effect(next);
+        return Task::none();
+    }
+    let current = app.ui_state.grid_size_mm;
+    let linked = (app.ui_state.visible_grid_mm - current).abs() < f32::EPSILON;
+    let mut tasks = vec![
+        app.update(Message::Dock(DockMessage::Panel(PanelMsg::SetGridSize(
+            next,
+        )))),
+    ];
+    if linked {
+        tasks.push(app.update(Message::Dock(DockMessage::Panel(
+            PanelMsg::SetVisibleGridSize(next),
+        ))));
+    }
+    app.interaction_state.pcb_canvas.visible_grid_mm = app.ui_state.visible_grid_mm as f64;
+    Task::batch(tasks)
+}
+
+fn handle_menu_view_command(app: &mut Signex, msg: &MenuMessage) -> Option<Task<Message>> {
+    match msg {
+        MenuMessage::ZoomIn | MenuMessage::ZoomOut => {
+            let zoom_in = matches!(msg, MenuMessage::ZoomIn);
+            let step = app.ui_state.effective_zoom_step();
+            if app.has_active_schematic() {
+                let canvas = app.interaction_state.active_canvas_mut();
+                if canvas.zoom_about_centre(zoom_in, step) {
+                    canvas.clear_bg_cache();
+                    canvas.clear_content_cache();
+                }
+            } else if app.has_active_pcb() {
+                let canvas = &mut app.interaction_state.pcb_canvas;
+                if canvas.zoom_about_centre(zoom_in, step) {
+                    canvas.clear_bg_cache();
+                    canvas.clear_content_cache();
+                }
+            }
+            Some(Task::none())
+        }
+        _ => None,
     }
 }
 

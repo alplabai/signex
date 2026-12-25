@@ -37,6 +37,7 @@ pub(super) fn three_sheets(dir: &Path) -> Signex {
         open_with(&mut app.document_state, &dir.join(name), sheet);
     }
     app.document_state.active_path = Some(dir.join(SHEETS[0]));
+    super::bind_projects(&mut app);
     app
 }
 

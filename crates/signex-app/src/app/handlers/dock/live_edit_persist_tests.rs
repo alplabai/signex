@@ -15,13 +15,13 @@ use crate::app::{EditMsg, ExportMsg, Message, ProjectId, Signex, TabInfo, TabKin
 use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{DrawingFieldId as F, PanelMsg};
-use crate::persist::{DocumentSaves, DocumentSink};
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 /// Every `.snxsch` write, in order.
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         if path.extension().is_some_and(|ext| ext == "snxsch") {
             let text = String::from_utf8_lossy(bytes).into_owned();
@@ -79,7 +79,7 @@ fn typing_in_project() -> (Signex, PathBuf, ProjectId, Arc<Recorder>) {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     app.interaction_state.active_canvas_mut().selected =
         vec![SelectedItem::new(rect_id, SelectedKind::Drawing)];
     app.update_selection_info();

@@ -1854,3 +1854,7 @@ panels-status-bar-keepout-second = Draw Keepout: click the opposite corner
 # The status bar while a part on the cursor or a drag is partly or wholly
 # outside the sheet's inner border (#3845).
 panels-status-bar-outside-sheet = Outside the sheet
+# The eye of a part's Parameters row: the parameter's text on the sheet
+# (#4070).
+panels-placed-parameter-shown = Shown on the sheet; click to hide
+panels-placed-parameter-hidden = Hidden on the sheet; click to show

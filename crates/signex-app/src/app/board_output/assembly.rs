@@ -17,11 +17,16 @@ use signex_types::pcb_layer::BoardSide;
 use super::operands::{Ran, file, flag, refused, text};
 use super::{BoardOutputDialog, BoardOutputMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::folder_export::FolderFile;
+use crate::app::handlers::menu::export::folder_files::ExportedFile;
+use crate::app::notebook_project::reserved_target;
 use crate::app::{Message, Signex};
+use crate::io_ports::FolderPick;
 
 /// One drawing made for a file: its side, where it goes and the SVG.
 pub(super) struct AssemblySvgFile {
     pub side: BoardSide,
+    pub name: String,
     pub path: PathBuf,
     pub mirrored: bool,
     pub svg: String,
@@ -111,9 +116,11 @@ impl Signex {
                     mirrored,
                     ..options
                 };
+                let name = svg_file_name(&stem, side);
                 AssemblySvgFile {
                     side,
-                    path: folder.join(svg_file_name(&stem, side)),
+                    path: folder.join(&name),
+                    name,
                     mirrored,
                     svg: assembly_svg(&drawing, &look),
                 }
@@ -180,45 +187,35 @@ impl Signex {
         &mut self,
         board: &Path,
         options: &BoardPrintOptions,
-        folder: &Path,
+        folder: FolderPick,
         replaced: &[PathBuf],
     ) -> Task<Message> {
         let look = AssemblySvgOptions {
             mirrored: options.mirror_bottom,
             monochrome: options.monochrome,
         };
-        match self.assembly_svgs_of(board, &svg_sides(options), look, folder) {
-            Some(files) => self.write_svg_files(files, replaced),
-            None => {
-                self.refuse_board_gone(board);
-                Task::none()
-            }
-        }
+        let Some(files) = self.assembly_svgs_of(board, &svg_sides(options), look, &folder) else {
+            self.refuse_board_gone(board);
+            return Task::none();
+        };
+        let target = self.admit_picked_folder(folder);
+        self.write_folder_files(target, "SVG", exported(files, replaced))
     }
+}
 
-    /// Write made drawings off the UI thread, each crash-safe; the Messages
-    /// line of a file in `replaced` says it was replaced.
-    pub(super) fn write_svg_files(
-        &mut self,
-        files: Vec<AssemblySvgFile>,
-        replaced: &[PathBuf],
-    ) -> Task<Message> {
-        let tasks: Vec<Task<Message>> = files
-            .into_iter()
-            .map(|file| {
-                let log = svg_written_log(&file, replaced.contains(&file.path));
-                self.write_export(
-                    file.path,
-                    file.svg.into_bytes(),
-                    "SVG",
-                    log,
-                    None,
-                    Vec::new(),
-                )
-            })
-            .collect();
-        Task::batch(tasks)
-    }
+/// Made drawings as the files of one export; the Messages line of a file in
+/// `replaced` says it was replaced.
+fn exported(files: Vec<AssemblySvgFile>, replaced: &[PathBuf]) -> Vec<ExportedFile> {
+    files
+        .into_iter()
+        .map(|made| ExportedFile {
+            success_log: svg_written_log(&made, replaced.contains(&made.path)),
+            file: FolderFile {
+                name: made.name,
+                bytes: made.svg.into_bytes(),
+            },
+        })
+        .collect()
 }
 
 /// The SVG look the operands ask for: the bottom mirrored unless
@@ -231,7 +228,8 @@ fn look(args: &CommandArgs) -> AssemblySvgOptions {
 }
 
 /// `export_assembly_svg document=<board> path=<folder> [sides] [...]`: the
-/// drawings written off the UI thread; the answer lists the files.
+/// drawings written off the UI thread; answered with the files once they are
+/// written, or refused with why they were not.
 pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -240,6 +238,9 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = file(args) else {
         return refused("needs the operand `path`");
     };
+    if let Err(reason) = reserved_target(&folder) {
+        return (CommandOutcome::Disabled { reason }, Task::none());
+    }
     let sides = match text(args, "sides") {
         None => vec![BoardSide::Top, BoardSide::Bottom],
         Some(list) => {
@@ -275,8 +276,13 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
         "document": board.display().to_string(),
         "files": listed,
     });
-    let task = app.write_svg_files(files, &[]);
-    (CommandOutcome::Answered(answer), task)
+    if let Err(why) = app.refuse_while_project_moves(&folder, "export to") {
+        return refused(why.to_string());
+    }
+    let (owed, outcome) = app.owe_export("export_assembly_svg", args, &board, answer);
+    let target = app.admit_command_folder(owed.waiting(), folder, None);
+    let task = app.write_owed_folder(owed, target, "SVG", exported(files, &[]));
+    (outcome, task)
 }
 
 /// `board_assembly_drawing document=<board> side=<top|bottom>`: the drawing

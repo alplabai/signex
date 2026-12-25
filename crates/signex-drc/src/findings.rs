@@ -6,19 +6,20 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{GeomError, ItemRef, NM_PER_MM, Rejected, copper_layers};
+use pcb_geom::{FailedFill, GeomError, ItemRef, NM_PER_MM, PointNm, Rejected, copper_layers};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use signex_i18n_ids::{MessageId, MessageRenderer, Translatable, ids};
-use signex_types::check::{CheckReport, Finding, WaivedFinding};
+use signex_types::check::{CheckReport, CoverageGap, Finding, UNCLASSIFIED_GAP, WaivedFinding};
 use signex_types::format::pcb_layer_token;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_origin::BoardOrigin;
 
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
-use crate::{DrcReport, DrcRules, SkippedKeepout, Violation, ViolationKind};
+use crate::{DrcReport, DrcRules, SkippedKeepout, StaleStockLand, Violation, ViolationKind};
 
 /// The id a report names its check by.
 pub const DRC_CHECK: &str = "drc";
@@ -28,7 +29,8 @@ pub const DRC_CHECK: &str = "drc";
 /// `warnings`, then what the rule text and the setup said, then one per item
 /// the run could not check (keepouts, then items), the run's own rendered
 /// by `i18n` (#3675); a remark is not a warning, and the cautions are also
-/// in `cautions` ([`NoteLevel`], #3919). `rule_set` gets the clearance the
+/// in `cautions` ([`NoteLevel`], #3919). Each warning that is not a caution
+/// is also a typed gap (`gaps`, #4141). `rule_set` gets the clearance the
 /// run used.
 /// The board's own waivers (`options.drc_waivers`, #2307) move a waived
 /// finding to `waived`; a lapsed one stays a finding and its waiver goes to
@@ -76,6 +78,17 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
             .collect()
     };
     let cautions = rendered(|level| level == NoteLevel::Caution);
+    let unclassified = (warnings.iter()).map(|warning| CoverageGap {
+        code: UNCLASSIFIED_GAP.to_string(),
+        message: warning.clone(),
+    });
+    let gaps = unclassified
+        .chain(
+            (said.iter())
+                .filter(|(level, _)| *level == NoteLevel::Incomplete)
+                .map(|(_, note)| coverage_gap(note, i18n)),
+        )
+        .collect();
     let warnings = warnings
         .into_iter()
         .chain(rendered(|level| level != NoteLevel::Remark))
@@ -85,13 +98,25 @@ pub fn check_report<R: MessageRenderer + ?Sized>(
     rule_set.insert("from_default".into(), json!(report.rules.from_default));
     CheckReport::new(DRC_CHECK, findings, waived, lapsed, warnings)
         .with_cautions(cautions)
+        .with_gaps(gaps)
         .with_rule_set(Value::Object(rule_set))
+}
+
+/// `note`, one the run could not check, as a gap: coded by its catalog id.
+fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> CoverageGap {
+    let code = note.id().map_or(UNCLASSIFIED_GAP, MessageId::as_str);
+    CoverageGap {
+        code: code.to_string(),
+        message: note.render(i18n),
+    }
 }
 
 /// What `report`'s run says beside its findings, in Run DRC's order:
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
-/// board-edge check when it was skipped (#3764). The remarks included:
+/// board-edge check when it was skipped (#3764), then each pour whose fill
+/// could not be computed (#4013), then each footprint that still has a
+/// mirrored stock land (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -100,7 +125,7 @@ pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
 }
 
 /// [`run_notes`], each with its [`NoteLevel`]: what the run could not
-/// check is incomplete.
+/// check is incomplete; a mirrored stock land is a caution.
 pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> {
     let incomplete = |note| (NoteLevel::Incomplete, note);
     let mut out = rule_notes(&report.rules);
@@ -120,7 +145,29 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(edge_skipped_warning)
             .map(incomplete),
     );
+    out.extend(
+        (report.failed_fills.iter())
+            .map(failed_fill_warning)
+            .map(incomplete),
+    );
+    out.extend(
+        (report.stale_stock_lands.iter())
+            .map(stale_stock_land_caution)
+            .map(|note| (NoteLevel::Caution, note)),
+    );
     out
+}
+
+/// A footprint that still has a stock land drawn mirrored before 0.0.2
+/// (#4244); shared with Run DRC's Messages.
+pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
+    notes::stale_stock_land(&stale.designator, stale.land)
+}
+
+/// A pour whose fill could not be computed (#4013); shared with Run DRC's
+/// Messages.
+pub fn failed_fill_warning(failed: &FailedFill) -> Translatable {
+    notes::pour_not_filled(&failed.zone.to_string(), failed.why.as_str())
 }
 
 /// The board-edge check skipped for an outline point that did not convert
@@ -140,7 +187,7 @@ fn finding(
     let severity = report.severity_of(v)?;
     let (a, b) = (net_name(net_names, v.nets.0), net_name(net_names, v.nets.1));
     let message = worded(Some(pcb), v, net_names, "");
-    let mut evidence = evidence(&report.rules, v, &a, &b);
+    let mut evidence = evidence(&report.rules, v, &a, &b, pcb.options.origin);
     if matches!(
         v.kind,
         ViolationKind::ComponentHeight | ViolationKind::BodyClearance
@@ -214,6 +261,14 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::BodyClearance => gap_text("3D body clearance", v),
         ViolationKind::PocketOverlap => "pocket overlaps another cutout or pocket".to_string(),
         ViolationKind::PocketCopper => "pocket cuts copper on its face".to_string(),
+        // With the board at hand, `outside_board::describe_on` names the part.
+        // At 0 no corner is out: only an edge crosses a notch.
+        ViolationKind::PartOutsideBoard if v.measured_nm == 0 => {
+            "part crosses the board outline".to_string()
+        }
+        ViolationKind::PartOutsideBoard => {
+            format!("part {} mm outside the board outline", mm(v.measured_nm))
+        }
     }
 }
 
@@ -228,7 +283,9 @@ fn gap_text(what: &str, v: &Violation) -> String {
 
 /// What broke and what it involves, followed by `rule`: a part outside its
 /// room names the part and the room (#2457, #3058), a height or 3D
-/// clearance finding its parts (#2939), any other finding its two nets.
+/// clearance finding its parts (#2939), a part outside the board the part,
+/// a courtyard finding its two parts and the overlap (#4116), any other
+/// finding its two nets.
 /// Without `pcb` every finding is named by its nets.
 fn worded(
     pcb: Option<&PcbBoard>,
@@ -237,7 +294,10 @@ fn worded(
     rule: &str,
 ) -> String {
     pcb.and_then(|pcb| {
-        crate::rooms::describe_on(pcb, v).or_else(|| crate::bodies::describe_on(pcb, v))
+        crate::rooms::describe_on(pcb, v)
+            .or_else(|| crate::bodies::describe_on(pcb, v))
+            .or_else(|| crate::outside_board::describe_on(pcb, v))
+            .or_else(|| crate::courtyard::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
@@ -252,7 +312,9 @@ fn worded(
 
 /// Run DRC's Messages line for `v`, a finding on `pcb`: what broke, the
 /// written rule, the nets (or the part and its room) and where, as
-/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`.
+/// `DRC: <describe> (<rule>), <a> / <b> at (x, y) mm`. The place is in the
+/// edit frame, as the status bar shows the cursor (#4104): from `pcb`'s
+/// origin, else the model's zero, with Y up.
 pub fn messages_line(
     v: &Violation,
     pcb: Option<&PcbBoard>,
@@ -262,12 +324,23 @@ pub fn messages_line(
         .rule
         .as_ref()
         .map_or_else(String::new, |id| format!(" ({id})"));
+    let origin = pcb.map_or_else(BoardOrigin::default, |pcb| pcb.options.origin);
+    let (x, y) = edit_frame_nm(v.at, origin);
     format!(
         "DRC: {} at ({}, {}) mm",
         worded(pcb, v, net_names, &rule),
-        mm(v.at.x),
-        mm(v.at.y)
+        mm(x),
+        mm(y)
     )
+}
+
+/// The stored point `at` in the edit frame, in nm: from `origin`, Y up
+/// (#4104). Counted in whole nm, so a round place reads round whatever the
+/// origin.
+pub fn edit_frame_nm(at: PointNm, origin: BoardOrigin) -> (i64, i64) {
+    let nm = |mm: f64| (mm * NM_PER_MM as f64).round() as i64;
+    let (ox, oy) = (nm(origin.at.x), nm(origin.at.y));
+    (at.x.saturating_sub(ox), oy.saturating_sub(at.y))
 }
 
 fn size_text(what: &str, v: &Violation) -> String {
@@ -289,8 +362,17 @@ pub fn mm(nm: i64) -> f64 {
     nm as f64 / NM_PER_MM as f64
 }
 
-/// What DRC knows beyond the shared fields; `at` in mm, as ERC's.
-fn evidence(rules: &DrcRules, v: &Violation, a: &str, b: &str) -> Value {
+/// The stored point `at` as `[x, y]` mm in the edit frame: from `origin`,
+/// Y up, as `check_drc`, `show_drc_violation`, `filter_drc_results` and
+/// `fix_drc` answer a finding's place.
+pub fn edit_frame_mm(at: PointNm, origin: BoardOrigin) -> [f64; 2] {
+    let shown = origin.to_user(Point::new(mm(at.x), mm(at.y)));
+    [shown.x, shown.y]
+}
+
+/// What DRC knows beyond the shared fields; `at` in mm in the edit frame
+/// (from `origin`, Y up), as a command client places parts.
+fn evidence(rules: &DrcRules, v: &Violation, a: &str, b: &str, origin: BoardOrigin) -> Value {
     let layers: Vec<String> = copper_layers(v.layers)
         .into_iter()
         .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
@@ -298,7 +380,7 @@ fn evidence(rules: &DrcRules, v: &Violation, a: &str, b: &str) -> Value {
     let mut out = Map::new();
     out.insert("nets".into(), json!([a, b]));
     out.insert("layers".into(), json!(layers));
-    out.insert("at".into(), json!([mm(v.at.x), mm(v.at.y)]));
+    out.insert("at".into(), json!(edit_frame_mm(v.at, origin)));
     out.insert("measured_nm".into(), json!(v.measured_nm));
     out.insert("required_nm".into(), json!(v.required_nm));
     // What `waive_drc_violation id=` takes (#2307).
@@ -397,7 +479,9 @@ pub enum NoteLevel {
     /// entry, a skipped item, any other note): an error.
     Incomplete,
     /// A warning about the rules chosen (a rule that lowers a class or the
-    /// setup clearance, one below the fab floor): listed, not an error.
+    /// setup clearance, one below the fab floor), or a footprint that still
+    /// has a stock land drawn mirrored before 0.0.2 (#4244): listed, not an
+    /// error.
     Caution,
     /// Information (a rule scoped to a net the board lacks, or to a class
     /// with no net on it): Messages info only, never in `warnings`.

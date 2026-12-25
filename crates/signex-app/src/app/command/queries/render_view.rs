@@ -23,7 +23,8 @@ use signex_output::view_raster::{MAX_VIEW_EDGE_PX, ViewRect, check_size, image_b
 use signex_renderer::pcb::{PcbSnapshot, still_scene};
 use signex_renderer::scene_svg::{SceneSvgOptions, scene_extent_mm};
 use signex_renderer::theme::ResolvedTheme;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PcbBoard, Point};
+use signex_types::pcb_origin::BoardOrigin;
 use signex_types::theme::{CanvasColors, ThemeId, canvas_colors};
 
 use super::read::Region;
@@ -38,8 +39,8 @@ use crate::keymap::AppCommandId;
 use crate::schematic_runtime::{SceneOverrides, ScreenTransform, build_schematic_scene};
 
 /// The size a render has when the call names none.
-pub(super) const DEFAULT_WIDTH: u32 = 1600;
-pub(super) const DEFAULT_HEIGHT: u32 = 1200;
+pub(super) const DEFAULT_WIDTH: u32 = 1024;
+pub(super) const DEFAULT_HEIGHT: u32 = 768;
 /// The margin round a whole document, a share of its longer side, and the
 /// smallest side the drawn rectangle has, mm.
 const MARGIN: f64 = 0.03;
@@ -139,6 +140,10 @@ struct RenderJob {
     ground: [f32; 4],
     theme: Theme,
     document: Value,
+    /// A board's origin: `region` and `bounds` answer in its edit frame,
+    /// which the answer names (#4103, `docs/CLI.md`, "Board coordinates").
+    /// The job itself draws in the stored frame.
+    origin: Option<BoardOrigin>,
 }
 
 impl RenderJob {
@@ -151,21 +156,59 @@ impl RenderJob {
         let scene = self.drawing.into_scene();
         let png = scene_png(&scene, shown, self.width, self.height, self.ground)?;
         fits_reply(base64_len(png.len()), MAX_REPLY_BYTES)?;
-        Ok(json!({
+        let answered = |rect: ViewRect| match self.origin {
+            Some(origin) => rect_json(edit_rect(rect, origin)),
+            None => rect_json(rect),
+        };
+        let mut answer = json!({
             "document": self.document,
             "media_type": MEDIA_TYPE,
             "png_base64": BASE64.encode(&png),
             "width": self.width,
             "height": self.height,
             "theme": self.theme.name(),
-            "bounds": rect_json(shown),
-            "region": rect_json(self.region),
-        }))
+            "bounds": answered(shown),
+            "region": answered(self.region),
+        });
+        if self.origin.is_some() {
+            answer["frame"] = json!("edit");
+        }
+        Ok(answer)
     }
 }
 
 fn rect_json(rect: ViewRect) -> Value {
     json!({ "min": rect.min, "max": rect.max })
+}
+
+/// The stored rectangle `rect` in the edit frame from `origin`, Y up: its
+/// y corners swap on the way (#4103).
+pub(super) fn edit_rect(rect: ViewRect, origin: BoardOrigin) -> ViewRect {
+    let corner = |[x, y]: [f64; 2]| {
+        let p = origin.to_user(Point::new(x, y));
+        [p.x, p.y]
+    };
+    ViewRect::from_corners(corner(rect.min), corner(rect.max))
+}
+
+/// The edit-frame rectangle `rect` (from `origin`, Y up) in the stored
+/// frame the board is drawn in (#4103).
+pub(super) fn stored_rect(rect: ViewRect, origin: BoardOrigin) -> ViewRect {
+    let corner = |[x, y]: [f64; 2]| {
+        let p = origin.from_user(Point::new(x, y));
+        [p.x, p.y]
+    };
+    ViewRect::from_corners(corner(rect.min), corner(rect.max))
+}
+
+/// The origin of the board `entry` names; `None` for a sheet.
+fn board_origin(app: &Signex, entry: &DocumentEntry) -> Option<BoardOrigin> {
+    match &entry.key {
+        Some(DocumentKey::Pcb(path)) => {
+            (app.document_state.pcb_board(path)).map(|board| board.options.origin)
+        }
+        _ => None,
+    }
 }
 
 fn refusal(reason: Translatable) -> (CommandOutcome, Task<Message>) {
@@ -238,103 +281,17 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        let (job, document) = match self.render_job(args) {
-            Ok(ready) => ready,
-            Err(reason) => return refusal(reason),
-        };
-        let waiting = self.wait_for_command(command, args);
-        let ticket = waiting.ticket;
-        let task = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || job.run())
-                    .await
-                    .map_err(|error| format!("the render did not finish: {error}"))
-                    .and_then(|answer| answer)
-            },
-            move |answer| {
-                let answered = QueryAnswered {
-                    waiting: waiting.clone(),
-                    document: document.clone(),
-                    answer: answer.map_err(refused_because),
-                };
-                Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)))
-            },
-        );
-        (CommandOutcome::Deferred { ticket }, task)
+        render_view(self, command, args)
     }
 
     /// The render `args` names and the path of its document.
     fn render_job(&self, args: &CommandArgs) -> Result<(RenderJob, PathBuf), Translatable> {
-        let width = pixels(args, "width", DEFAULT_WIDTH)?;
-        let height = pixels(args, "height", DEFAULT_HEIGHT)?;
-        check_size(width, height).map_err(|_| {
-            Translatable::new(ids::RENDER_VIEW_TOO_LARGE)
-                .arg("width", width)
-                .arg("height", height)
-                .arg("max", MAX_VIEW_EDGE_PX)
-        })?;
-        let theme = match text_operand(args, "theme") {
-            None => Theme::Light,
-            Some(text) => Theme::parse(text).ok_or_else(|| {
-                Translatable::new(ids::RENDER_VIEW_BAD_THEME).arg("text", text.to_string())
-            })?,
-        };
-        let entry = self.render_target(args)?;
-        let named = match text_operand(args, "region") {
-            Some(text) => {
-                let region = Region::parse(text).map_err(refused_because)?;
-                Some(ViewRect::from_corners(
-                    [region.min.0, region.min.1],
-                    [region.max.0, region.max.1],
-                ))
-            }
-            None => None,
-        };
-        let (drawing, ground) = self.render_drawing(&entry, theme, named, (width, height))?;
-        let region = match (named, &drawing) {
-            (Some(region), _) => region,
-            (None, Some(drawing)) => drawing
-                .extent_mm(&SceneSvgOptions::new(ground))
-                .map(|[x0, y0, x1, y1]| {
-                    ViewRect::from_corners(
-                        [f64::from(x0), f64::from(y0)],
-                        [f64::from(x1), f64::from(y1)],
-                    )
-                    .padded(MARGIN, MIN_SIDE_MM)
-                })
-                .ok_or_else(|| Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW))?,
-            (None, None) => {
-                return Err(Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW));
-            }
-        };
-        if !region.has_area() {
-            return Err(Translatable::new(ids::RENDER_VIEW_EMPTY_REGION));
-        }
-        let job = RenderJob {
-            drawing: drawing.unwrap_or_else(|| Drawing::Sheet(Box::default())),
-            region,
-            width,
-            height,
-            ground,
-            theme,
-            document: entry.to_json(),
-        };
-        Ok((job, entry.path.unwrap_or_default()))
+        render_job(self, args)
     }
 
     /// The document `document` names, else the active one.
     fn render_target(&self, args: &CommandArgs) -> Result<DocumentEntry, Translatable> {
-        let target = match args.operand("document") {
-            Some(OperandValue::Document(target)) => target.clone(),
-            _ => {
-                let path = self
-                    .active_tab_path()
-                    .ok_or_else(|| Translatable::new(ids::RENDER_VIEW_NO_DOCUMENT))?;
-                DocumentTarget::Path(path.display().to_string())
-            }
-        };
-        self.resolve_document_target(&target)
-            .map_err(refused_because)
+        render_target(self, args)
     }
 
     /// What `entry` draws, as the window builds it (`None` when nothing is
@@ -349,60 +306,174 @@ impl Signex {
         named: Option<ViewRect>,
         size: (u32, u32),
     ) -> Result<(Option<Drawing>, [f32; 4]), Translatable> {
-        let not_loaded =
-            || Translatable::new(ids::RENDER_VIEW_NOT_LOADED).arg("name", entry.name.clone());
-        if !matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) {
-            return Err(
-                Translatable::new(ids::RENDER_VIEW_NOT_DRAWABLE).arg("kind", entry.kind.as_str())
+        render_drawing(self, entry, theme, named, size)
+    }
+}
+
+fn render_view(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    let (job, document) = match app.render_job(args) {
+        Ok(ready) => ready,
+        Err(reason) => return refusal(reason),
+    };
+    let waiting = app.wait_for_command(command, args);
+    let ticket = waiting.ticket;
+    let task = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || job.run())
+                .await
+                .map_err(|error| format!("the render did not finish: {error}"))
+                .and_then(|answer| answer)
+        },
+        move |answer| {
+            let answered = QueryAnswered {
+                waiting: waiting.clone(),
+                document: document.clone(),
+                answer: answer.map_err(refused_because),
+            };
+            Message::Agent(AgentMsg::QueryAnswered(Box::new(answered)))
+        },
+    );
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+fn render_job(app: &Signex, args: &CommandArgs) -> Result<(RenderJob, PathBuf), Translatable> {
+    let width = pixels(args, "width", DEFAULT_WIDTH)?;
+    let height = pixels(args, "height", DEFAULT_HEIGHT)?;
+    check_size(width, height).map_err(|_| {
+        Translatable::new(ids::RENDER_VIEW_TOO_LARGE)
+            .arg("width", width)
+            .arg("height", height)
+            .arg("max", MAX_VIEW_EDGE_PX)
+    })?;
+    let theme = match text_operand(args, "theme") {
+        None => Theme::Light,
+        Some(text) => Theme::parse(text).ok_or_else(|| {
+            Translatable::new(ids::RENDER_VIEW_BAD_THEME).arg("text", text.to_string())
+        })?,
+    };
+    let entry = app.render_target(args)?;
+    let origin = board_origin(app, &entry);
+    // A board's `region` is in its edit frame (#4103); it is drawn stored.
+    let named = match text_operand(args, "region") {
+        Some(text) => {
+            let region = Region::parse(text).map_err(refused_because)?;
+            let named =
+                ViewRect::from_corners([region.min.0, region.min.1], [region.max.0, region.max.1]);
+            Some(origin.map_or(named, |origin| stored_rect(named, origin)))
+        }
+        None => None,
+    };
+    let (drawing, ground) = app.render_drawing(&entry, theme, named, (width, height))?;
+    let region = match (named, &drawing) {
+        (Some(region), _) => region,
+        (None, Some(drawing)) => drawing
+            .extent_mm(&SceneSvgOptions::new(ground))
+            .map(|[x0, y0, x1, y1]| {
+                ViewRect::from_corners(
+                    [f64::from(x0), f64::from(y0)],
+                    [f64::from(x1), f64::from(y1)],
+                )
+                .padded(MARGIN, MIN_SIDE_MM)
+            })
+            .ok_or_else(|| Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW))?,
+        (None, None) => {
+            return Err(Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW));
+        }
+    };
+    if !region.has_area() {
+        return Err(Translatable::new(ids::RENDER_VIEW_EMPTY_REGION));
+    }
+    let job = RenderJob {
+        drawing: drawing.unwrap_or_else(|| Drawing::Sheet(Box::default())),
+        region,
+        width,
+        height,
+        ground,
+        theme,
+        document: entry.to_json(),
+        origin,
+    };
+    Ok((job, entry.path.unwrap_or_default()))
+}
+
+fn render_target(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, Translatable> {
+    let target = match args.operand("document") {
+        Some(OperandValue::Document(target)) => target.clone(),
+        _ => {
+            let path = app
+                .active_tab_path()
+                .ok_or_else(|| Translatable::new(ids::RENDER_VIEW_NO_DOCUMENT))?;
+            DocumentTarget::Path(path.display().to_string())
+        }
+    };
+    app.resolve_document_target(&target)
+        .map_err(refused_because)
+}
+
+fn render_drawing(
+    app: &Signex,
+    entry: &DocumentEntry,
+    theme: Theme,
+    named: Option<ViewRect>,
+    size: (u32, u32),
+) -> Result<(Option<Drawing>, [f32; 4]), Translatable> {
+    let not_loaded =
+        || Translatable::new(ids::RENDER_VIEW_NOT_LOADED).arg("name", entry.name.clone());
+    if !matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) {
+        return Err(
+            Translatable::new(ids::RENDER_VIEW_NOT_DRAWABLE).arg("kind", entry.kind.as_str())
+        );
+    }
+    let docs = &app.document_state;
+    match &entry.key {
+        Some(DocumentKey::Schematic(path)) => {
+            let engine = docs.engines.get(path).ok_or_else(not_loaded)?;
+            let colors = canvas_colors(theme.id());
+            let sheet = engine.document();
+            let (paper_w, paper_h) = sheet.paper_mm();
+            let fitted =
+                named.unwrap_or_else(|| ViewRect::from_corners([0.0, 0.0], [paper_w, paper_h]));
+            let transform = ScreenTransform {
+                offset_x: 0.0,
+                offset_y: 0.0,
+                scale: fit_scale(fitted, size.0, size.1),
+                device_px_per_logical_px: 1.0,
+            };
+            // Nothing is culled: the SVG frame clips to the region.
+            let everything = iced::Rectangle::new(
+                iced::Point::new(-WORLD_PX, -WORLD_PX),
+                iced::Size::new(2.0 * WORLD_PX, 2.0 * WORLD_PX),
             );
+            let scene = build_schematic_scene(
+                sheet,
+                &transform,
+                &colors,
+                everything,
+                None,
+                SceneOverrides::default(),
+            );
+            let drawing = scene.map(|scene| Drawing::Sheet(Box::new(scene)));
+            Ok((drawing, rgba(&colors.paper)))
         }
-        let docs = &self.document_state;
-        match &entry.key {
-            Some(DocumentKey::Schematic(path)) => {
-                let engine = docs.engines.get(path).ok_or_else(not_loaded)?;
-                let colors = canvas_colors(theme.id());
-                let sheet = engine.document();
-                let (paper_w, paper_h) = sheet.paper_mm();
-                let fitted =
-                    named.unwrap_or_else(|| ViewRect::from_corners([0.0, 0.0], [paper_w, paper_h]));
-                let transform = ScreenTransform {
-                    offset_x: 0.0,
-                    offset_y: 0.0,
-                    scale: fit_scale(fitted, size.0, size.1),
-                    device_px_per_logical_px: 1.0,
-                };
-                // Nothing is culled: the SVG frame clips to the region.
-                let everything = iced::Rectangle::new(
-                    iced::Point::new(-WORLD_PX, -WORLD_PX),
-                    iced::Size::new(2.0 * WORLD_PX, 2.0 * WORLD_PX),
-                );
-                let scene = build_schematic_scene(
-                    sheet,
-                    &transform,
-                    &colors,
-                    everything,
-                    None,
-                    SceneOverrides::default(),
-                );
-                let drawing = scene.map(|scene| Drawing::Sheet(Box::new(scene)));
-                Ok((drawing, rgba(&colors.paper)))
-            }
-            Some(DocumentKey::Pcb(path)) => {
-                let board = docs.pcb_board(path).ok_or_else(not_loaded)?;
-                let colors = crate::styles::board_canvas_colors();
-                // The document alone, not the window's view (ADR-0006).
-                let drawing = BoardDrawing {
-                    snapshot: self.pcb_document_snapshot_for(path, board),
-                    board: board.clone(),
-                    colors,
-                };
-                Ok((
-                    Some(Drawing::Board(Box::new(drawing))),
-                    rgba(&colors.background),
-                ))
-            }
-            _ => Err(not_loaded()),
+        Some(DocumentKey::Pcb(path)) => {
+            let board = docs.pcb_board(path).ok_or_else(not_loaded)?;
+            let colors = crate::styles::board_canvas_colors();
+            // The document alone, not the window's view (ADR-0006).
+            let drawing = BoardDrawing {
+                snapshot: app.pcb_document_snapshot_for(path, board),
+                board: board.clone(),
+                colors,
+            };
+            Ok((
+                Some(Drawing::Board(Box::new(drawing))),
+                rgba(&colors.background),
+            ))
         }
+        _ => Err(not_loaded()),
     }
 }
 

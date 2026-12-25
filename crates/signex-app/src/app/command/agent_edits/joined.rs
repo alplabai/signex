@@ -25,53 +25,62 @@ impl Signex {
         listed: &Path,
         loaded: Option<&SchematicSheet>,
     ) -> Result<PathBuf, String> {
-        let resolved = self.resolve_held_spelling(listed.to_path_buf());
-        let path = resolved.as_path();
-        let edits = &self.document_state.agent_edits;
-        let held = edits.target.as_deref() == Some(path)
-            || edits.touched.iter().any(|sheet| sheet == path)
-            || edits.joined.iter().any(|sheet| sheet.path == path);
-        if held {
-            return Ok(resolved);
-        }
-        let tabless = !self.document_state.engines.contains_key(path);
-        if tabless
-            && (self.document_state.document_saves.is_saving(path)
-                || self.refuse_while_path_op(path, "synced").is_err())
-        {
-            return Err(format!("{} is being saved or moved", path.display()));
-        }
-        let read_only = match self.document_state.engines.get(path) {
-            Some(engine) => engine.document().is_read_only(),
-            None => loaded.is_some_and(SchematicSheet::is_read_only),
-        };
-        if read_only {
-            return Err(format!("{} opens read-only", path.display()));
-        }
-        // The edit did not name this sheet, so the up-front lease check
-        // (`apply.rs`) never saw it: ask here (#3076).
-        if let Some(why) = self.refuse_if_leased(path, crate::extension::EditKind::Edit) {
-            return Err(why);
-        }
-        if tabless && !self.install_tabless_engine(label, path, loaded) {
-            return Err(format!("{} could not be loaded", path.display()));
-        }
-        let clean_before = !self.document_state.is_document_dirty(path);
-        let begun = match self.document_state.engines.get_mut(path) {
-            Some(engine) => engine.begin_transaction().map_err(|e| e.to_string()),
-            None => Err(format!("{} could not be loaded", path.display())),
-        };
-        if let Err(why) = begun {
-            self.drop_unchanged_tabless(path, tabless);
-            return Err(why);
-        }
-        self.document_state.agent_edits.joined.push(JoinedSheet {
-            path: path.to_path_buf(),
-            tabless,
-            clean_before,
-        });
-        Ok(resolved)
+        join_agent_step(self, label, listed, loaded)
     }
+}
+
+fn join_agent_step(
+    app: &mut Signex,
+    label: &str,
+    listed: &Path,
+    loaded: Option<&SchematicSheet>,
+) -> Result<PathBuf, String> {
+    let resolved = app.resolve_held_spelling(listed.to_path_buf());
+    let path = resolved.as_path();
+    let edits = &app.document_state.agent_edits;
+    let held = edits.target.as_deref() == Some(path)
+        || edits.touched.iter().any(|sheet| sheet == path)
+        || edits.joined.iter().any(|sheet| sheet.path == path);
+    if held {
+        return Ok(resolved);
+    }
+    let tabless = !app.document_state.engines.contains_key(path);
+    if tabless
+        && (app.document_state.document_saves.is_saving(path)
+            || app.refuse_while_path_op(path, "synced").is_err())
+    {
+        return Err(format!("{} is being saved or moved", path.display()));
+    }
+    let read_only = match app.document_state.engines.get(path) {
+        Some(engine) => engine.document().is_read_only(),
+        None => loaded.is_some_and(SchematicSheet::is_read_only),
+    };
+    if read_only {
+        return Err(format!("{} opens read-only", path.display()));
+    }
+    // The edit did not name this sheet, so the up-front lease check
+    // (`apply.rs`) never saw it: ask here (#3076).
+    if let Some(why) = app.refuse_if_leased(path, crate::extension::EditKind::Edit) {
+        return Err(why);
+    }
+    if tabless && !app.install_tabless_engine(label, path, loaded) {
+        return Err(format!("{} could not be loaded", path.display()));
+    }
+    let clean_before = !app.document_state.is_document_dirty(path);
+    let begun = match app.document_state.engines.get_mut(path) {
+        Some(engine) => engine.begin_transaction().map_err(|e| e.to_string()),
+        None => Err(format!("{} could not be loaded", path.display())),
+    };
+    if let Err(why) = begun {
+        app.drop_unchanged_tabless(path, tabless);
+        return Err(why);
+    }
+    app.document_state.agent_edits.joined.push(JoinedSheet {
+        path: path.to_path_buf(),
+        tabless,
+        clean_before,
+    });
+    Ok(resolved)
 }
 
 /// The sheets the running step's edits brought in, taken out of the state.

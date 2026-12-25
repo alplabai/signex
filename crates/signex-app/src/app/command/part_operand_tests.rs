@@ -27,10 +27,10 @@ use crate::library::LibraryMessage;
 /// A library on disk with one two-unit symbol (`U?`; pin 1 on unit 1, pin 2
 /// on unit 2, pin 3 shared) and two rows bound to it that share the
 /// manufacturer part number `TWO-1`.
-pub(super) struct Library {
+pub(in crate::app) struct Library {
     _dir: tempfile::TempDir,
-    pub(super) snxlib: PathBuf,
-    pub(super) id: Uuid,
+    pub(in crate::app) snxlib: PathBuf,
+    pub(in crate::app) id: Uuid,
     row: Uuid,
     /// The symbol both rows bind, as written to `symbol_file`.
     pub(super) symbol: LibrarySymbol,
@@ -63,7 +63,7 @@ fn two_unit_symbol() -> LibrarySymbol {
     symbol
 }
 
-pub(super) fn library() -> Library {
+pub(in crate::app) fn library() -> Library {
     build(WorkflowConfig::default(), None)
 }
 
@@ -168,7 +168,12 @@ fn run(app: &mut Signex, id: &str, operands: &[String]) -> CommandOutcome {
 }
 
 /// `place_component` of `lib`'s first row at `at`, plus `extra`.
-pub(super) fn place(app: &mut Signex, lib: &Library, at: Point, extra: &[&str]) -> CommandOutcome {
+pub(in crate::app) fn place(
+    app: &mut Signex,
+    lib: &Library,
+    at: Point,
+    extra: &[&str],
+) -> CommandOutcome {
     let mut operands = vec![
         format!("library={}", lib.id),
         "part=SNX-TWO".to_string(),
@@ -549,10 +554,15 @@ fn a_library_named_by_a_relative_or_dotted_path_is_found() {
         "lib".to_string(),
         format!("{}/../lib/lib.snxlib", base.join("lib").display()),
     ] {
-        let found = app.open_library_named(&named).map(|l| l.library_id);
+        let found = app
+            .open_library_named(&named, &CommandArgs::none())
+            .map(|l| l.library_id);
         assert_eq!(found, Ok(lib.id), "{named}");
     }
-    assert!(app.open_library_named("other/lib.snxlib").is_err());
+    assert!(
+        app.open_library_named("other/lib.snxlib", &CommandArgs::none())
+            .is_err()
+    );
 }
 
 /// #1416: in a project on EN IEC 81346-2 full class codes, `designator=-U7`,

@@ -93,17 +93,22 @@ struct WireReply<'a> {
     status: Status,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<&'a str>,
+    /// The name of a refusal that has one (#4132).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     data: Option<&'a Value>,
     messages: &'a [MessageLine],
     changed: &'a [String],
 }
 
-/// One reply line, without its newline.
+/// One reply line, without its newline. `code` is the name of a refusal
+/// that has one.
 pub(super) fn reply_line(
     id: Option<&str>,
     status: Status,
     reason: Option<&str>,
+    code: Option<&str>,
     data: Option<&Value>,
     messages: &[MessageLine],
     changed: &[String],
@@ -112,6 +117,7 @@ pub(super) fn reply_line(
         id,
         status,
         reason,
+        code,
         data,
         messages,
         changed,

@@ -584,6 +584,7 @@ fn the_commands_with_no_proof_are_off_the_list() {
         "project_add_variant",
         "set_via_span",
         "set_layer_sizes",
+        "set_board_outline",
         "reset_board_origin",
         "waive_drc_violation",
     ] {

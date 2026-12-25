@@ -636,3 +636,103 @@ fn a_pair_bends_alike_at_45_degrees_by_click_and_operands() {
     let (app, path) = route_off_layer_pair_by_operands(dir.path());
     assert_eq!(copper(&app, &path), copper(&clicked, &clicked_path));
 }
+
+/// #4117: a copper layer name the board does not have is refused with the
+/// board's copper layers in stack order, by every command that takes one.
+#[test]
+fn a_refused_copper_layer_lists_the_boards_copper_layers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), around_board(vec![], vec![]));
+    let before = live(&app, &path);
+    let listed = "its copper layers are TopCopper, BottomCopper";
+    let cases: Vec<(&str, Vec<&str>)> = vec![
+        ("place_board_track", across(&["layer=Top"])),
+        ("place_board_quick_route", across(&["layer=Inner2Copper"])),
+        ("place_board_route", across(&["layer=TopSilkscreen"])),
+        (
+            "place_board_diff_pair",
+            across(&["net=A", "layer=Inner2Copper"]),
+        ),
+        (
+            "place_board_multi_route",
+            across(&["nets=A,B", "layer=Inner2Copper"]),
+        ),
+        (
+            "place_board_via",
+            vec!["at=1,1", "layers=TopCopper,Inner2Copper"],
+        ),
+    ];
+    for (command, operands) in cases {
+        let mut all = vec![document(&path)];
+        all.extend(operands.iter().map(|s| s.to_string()));
+        let reason = refusal(headless(&mut app, command, &all));
+        assert!(reason.contains(listed), "{command} {operands:?}: {reason}");
+        assert_eq!(live(&app, &path), before, "{command} changed nothing");
+    }
+    let named = refusal(headless(
+        &mut app,
+        "place_board_route",
+        &[
+            document(&path),
+            "start=P1.1".into(),
+            "end=P2.1".into(),
+            "layer=Inner2Copper".into(),
+        ],
+    ));
+    assert!(
+        named.contains("Inner2Copper is not a copper layer of this board"),
+        "{named}"
+    );
+}
+
+/// #4105: `corner=any_angle` lands the same copper as the older `free`, one
+/// straight leg, where `90` bends; a corner the route commands do not take
+/// is refused through the command with the `route_options` names.
+#[test]
+fn any_angle_lands_the_copper_free_does_and_a_bad_corner_is_refused() {
+    let landed = |corner: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = open(dir.path(), around_board(vec![], vec![]));
+        let operands = [
+            document(&path),
+            "start=P1.1".into(),
+            point(&app, &path, "end", 5.0, 4.0),
+            format!("corner={corner}"),
+        ];
+        answered(headless(&mut app, "place_board_track", &operands));
+        copper(&app, &path)
+    };
+    let any_angle = landed("any_angle");
+    assert_eq!(any_angle, landed("free"), "free is any_angle");
+    assert_eq!(any_angle.len(), 1, "one straight leg: {any_angle:?}");
+    assert_ne!(any_angle, landed("90"), "90 bends");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), around_board(vec![], vec![]));
+    let mut operands = vec![document(&path)];
+    operands.extend(across(&["corner=30"]).iter().map(|s| s.to_string()));
+    let reason = refusal(headless(&mut app, "place_board_track", &operands));
+    assert!(
+        reason.contains("90, 45_start, 45_end or any_angle"),
+        "{reason}"
+    );
+}
+
+/// #4106: a route from a pad of its net to a pad of no net lists both in
+/// `joined_pads`, the pad of no net with the net it took.
+#[test]
+fn a_route_to_a_pad_of_no_net_lists_it_with_the_net_it_took() {
+    let free = vec![pad(3, 10.0, 6.0, (0, ""))];
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), around_board(free, vec![]));
+    let operands = [document(&path), "start=P2.1".into(), "end=P3.1".into()];
+    let answer = answered(headless(&mut app, "place_board_route", &operands));
+    assert_eq!(
+        answer["joined_pads"],
+        json!([
+            {"pad": "P2.1", "net": "A"},
+            {"pad": "P3.1", "net": "A"}
+        ]),
+        "{answer}"
+    );
+}

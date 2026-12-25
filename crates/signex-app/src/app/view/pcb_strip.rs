@@ -130,7 +130,7 @@ fn describe(
 impl Signex {
     /// Whether boards show the layer strip: the Strip layer switcher.
     pub(crate) fn shows_pcb_layer_strip(&self) -> bool {
-        self.ui_state.layer_switcher == crate::layer_strip_prefs::LayerSwitcher::Strip
+        shows_pcb_layer_strip(self)
     }
 
     /// The layers `board`, the board at `path`, uses while `view` has Used
@@ -142,18 +142,31 @@ impl Signex {
         board: &PcbBoard,
         view: &PcbLayerView,
     ) -> Option<Arc<HashSet<PcbLayer>>> {
-        if !view.used_only() {
-            return None;
-        }
-        let docs = &self.document_state;
-        Some(match docs.board_engine(path) {
-            // Only the engine's own board is named by its revision.
-            Some(engine) if std::ptr::eq(engine.board(), board) => {
-                (self.ui_state.document_memos).used_layers(path, engine.revision(), board)
-            }
-            _ => Arc::new(used_layers(board)),
-        })
+        used_layers_for(self, path, board, view)
     }
+}
+
+fn shows_pcb_layer_strip(app: &Signex) -> bool {
+    app.ui_state.layer_switcher == crate::layer_strip_prefs::LayerSwitcher::Strip
+}
+
+fn used_layers_for(
+    app: &Signex,
+    path: &Path,
+    board: &PcbBoard,
+    view: &PcbLayerView,
+) -> Option<Arc<HashSet<PcbLayer>>> {
+    if !view.used_only() {
+        return None;
+    }
+    let docs = &app.document_state;
+    Some(match docs.board_engine(path) {
+        // Only the engine's own board is named by its revision.
+        Some(engine) if std::ptr::eq(engine.board(), board) => {
+            (app.ui_state.document_memos).used_layers(path, engine.revision(), board)
+        }
+        _ => Arc::new(used_layers(board)),
+    })
 }
 
 /// The board the strip belongs to and how its view stands.

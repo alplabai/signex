@@ -118,169 +118,49 @@ fn read_project_rows(read: ProjectRead) -> Vec<ObjectRow> {
 
 impl Signex {
     pub(crate) fn handle_object_list_message(&mut self, msg: ObjectListMsg) -> Task<Message> {
-        let state = &mut self.ui_state.object_list;
-        match msg {
-            ObjectListMsg::FilterChanged(filter) => {
-                state.filter = filter;
-                state.shown = ROW_PAGE;
-            }
-            ObjectListMsg::ScopePicked(scope) => {
-                state.scope = scope;
-                state.shown = ROW_PAGE;
-            }
-            ObjectListMsg::KindChipToggled(KindChip::All) => state.kinds.clear(),
-            ObjectListMsg::KindChipToggled(KindChip::Kind(kind)) => {
-                state.kinds.toggle(kind);
-            }
-            ObjectListMsg::MoreToggled => state.more_open = !state.more_open,
-            ObjectListMsg::MoreRowsShown => state.shown = state.row_limit() + ROW_PAGE,
-            ObjectListMsg::RowClicked(target) => return self.go_to_object(&target, false),
-            ObjectListMsg::RowDoubleClicked(target) => return self.go_to_object(&target, true),
-            ObjectListMsg::CellEdit(edit) => return self.handle_object_list_cell_edit(edit),
-            ObjectListMsg::ProjectRowsRead {
-                window,
-                generation,
-                rows,
-            } => {
-                // A window that has closed since has no rows to land in.
-                let source = match window {
-                    None => Some(&mut state.source),
-                    Some(window) => state.windows.get_mut(&window),
-                };
-                let Some(source) = source.filter(|s| s.generation == generation) else {
-                    return Task::none();
-                };
-                source.reading = false;
-                match rows {
-                    Ok(rows) => {
-                        source.rows = rows;
-                        source.failed = false;
-                    }
-                    Err(why) => {
-                        // The stamp stays: a read that fails every time is
-                        // tried again when its source changes, not on every
-                        // update.
-                        source.failed = true;
-                        crate::diagnostics::log_warning(why);
-                    }
-                }
-            }
-        }
-        Task::none()
+        handle_object_list_message(self, msg)
     }
 
     /// Select `target` on the canvas; `zoom` also frames it. An object on
     /// another sheet opens that sheet and lands on it once it shows.
     fn go_to_object(&mut self, target: &ObjectRef, zoom: bool) -> Task<Message> {
-        let held = self.resolve_held_spelling(target.sheet.clone());
-        if self.document_state.active_path.as_deref() == Some(held.as_path()) {
-            if zoom {
-                return self.handle_focus_at(target.at.x, target.at.y, Some(target.item));
-            }
-            self.replace_selection(vec![target.item]);
-            return Task::none();
-        }
-        let placement = self
-            .document_view
-            .panel_ctx
-            .navigator
-            .hierarchy
-            .as_ref()
-            .and_then(|h| crate::app::state::default_placement(h.placements_of(&held)));
-        let then = AfterOpen::FocusAt {
-            x: target.at.x,
-            y: target.at.y,
-            item: Some(target.item),
-        };
-        let open = SheetOpen::at(placement).then(then);
-        // A window cannot switch sheets inside its swap: the open is queued
-        // to the main window, as Find's is.
-        if self.interaction_state.acting_window.is_some() {
-            return Task::done(Message::Project(ProjectMsg::SheetOpenRequested {
-                path: target.sheet.clone(),
-                open: Box::new(open),
-            }));
-        }
-        self.open_sheet(target.sheet.clone(), open)
+        go_to_object(self, target, zoom)
     }
 
     /// Whether a listed text of an open sheet `scope` reads from `active`
     /// could resolve a token, so the clock or a modified date may change
     /// it. A sheet with no open document is read with no special strings.
     fn object_texts_use_tokens(&self, active: &Path, scope: ObjectScope) -> bool {
-        let engines = &self.document_state.engines;
-        match scope {
-            ObjectScope::ThisSheet => engines
-                .get(active)
-                .is_some_and(|engine| lists_a_token(engine.document())),
-            ObjectScope::Project => engines
-                .values()
-                .any(|engine| lists_a_token(engine.document())),
-        }
+        object_texts_use_tokens(self, active, scope)
     }
 
     /// The cached net index of the project that owns `path`, if one is built.
     fn object_list_nets(&self, path: &Path) -> Option<Arc<ProjectNetData>> {
-        let project = self.document_state.document_project(path)?.id;
-        self.document_view.net_nav.index.latest(project)
+        object_list_nets(self, path)
     }
 
     /// The window whose rows `slot` lists; `None` for the main window's.
     fn list_owner(&self, slot: ListSlot) -> Option<iced::window::Id> {
-        match slot {
-            ListSlot::Main => self.interaction_state.acting_window,
-            ListSlot::Window(window) => Some(window),
-        }
+        list_owner(self, slot)
     }
 
     /// The canvas the sheet of `slot` is drawn on.
     fn list_canvas(&self, slot: ListSlot) -> Option<&CanvasSlot> {
-        match slot {
-            ListSlot::Main => Some(self.interaction_state.active_canvas()),
-            ListSlot::Window(window) => self.interaction_state.canvases.get(&window),
-        }
+        list_canvas(self, slot)
     }
 
     /// The schematic `slot` lists; `None` for a board or no document.
     fn list_sheet(&self, slot: ListSlot) -> Option<PathBuf> {
-        match slot {
-            ListSlot::Main => self
-                .document_state
-                .active_path
-                .clone()
-                .filter(|_| self.has_active_schematic() && !self.has_active_pcb()),
-            ListSlot::Window(window) => match self.ui_state.windows.get(&window) {
-                Some(WindowKind::UndockedTab { path, .. })
-                    if self.document_state.engines.contains_key(path) =>
-                {
-                    Some(path.clone())
-                }
-                _ => None,
-            },
-        }
+        list_sheet(self, slot)
     }
 
     /// The panel view `slot` draws.
     fn list_view(&self, slot: ListSlot) -> Option<&ObjectListView> {
-        match slot {
-            ListSlot::Main => Some(&self.document_view.panel_ctx.object_list),
-            ListSlot::Window(window) => self
-                .document_view
-                .window_panel_ctx
-                .get(&window)
-                .map(|ctx| &ctx.object_list),
-        }
+        list_view(self, slot)
     }
 
     fn list_view_mut(&mut self, slot: ListSlot) -> Option<&mut ObjectListView> {
-        match slot {
-            ListSlot::Main => Some(&mut self.document_view.panel_ctx.object_list),
-            ListSlot::Window(window) => self
-                .document_view
-                .window_panel_ctx
-                .get_mut(&window)
-                .map(|ctx| &mut ctx.object_list),
-        }
+        list_view_mut(self, slot)
     }
 
     /// How the canvas draws the sheet at `path`, with `special` as what its
@@ -290,13 +170,7 @@ impl Signex {
         path: &Path,
         special: Option<crate::canvas::SpecialStrings>,
     ) -> SheetLook {
-        let variant_values = self.variant_values_for_path(path);
-        SheetLook {
-            placement: self.shown_placement(path),
-            special,
-            standard: self.document_state.designator_standard_for(path),
-            variant_values: (!variant_values.is_empty()).then_some(variant_values),
-        }
+        sheet_look(self, path, special)
     }
 
     /// The looks of a Project read of `active`'s project: every page, every
@@ -308,77 +182,14 @@ impl Signex {
         pages: &[PathBuf],
         active_special: Option<crate::canvas::SpecialStrings>,
     ) -> SheetLooks {
-        let mut paths: Vec<PathBuf> = pages.to_vec();
-        if let Some((hierarchy, _)) = self.hierarchy_describing(active) {
-            paths.extend(hierarchy.node_paths().into_iter().map(Path::to_path_buf));
-        }
-        let mut by_path = std::collections::HashMap::new();
-        for path in paths {
-            if path == active || by_path.contains_key(&path) {
-                continue;
-            }
-            let special = self.special_strings_for_path(&path);
-            let look = self.sheet_look(&path, special);
-            by_path.insert(path, look);
-        }
-        let look = self.sheet_look(active, active_special);
-        by_path.insert(active.to_path_buf(), look);
-        SheetLooks {
-            by_path,
-            fallback: SheetLook {
-                standard: self.document_state.designator_standard_for(active),
-                ..SheetLook::default()
-            },
-        }
+        project_looks(self, active, pages, active_special)
     }
 
     /// Stamp of what the rows of `scope` are read from, listed for the sheet
     /// at `active`. The net index is not in it: the source holds the index
     /// it read with and compares it by identity.
     fn object_rows_stamp(&self, active: &Path, scope: ObjectScope) -> u64 {
-        let ds = &self.document_state;
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        scope.hash(&mut h);
-        active.hash(&mut h);
-        // What the names and values are drawn with (#2630).
-        self.shown_placement(active).hash(&mut h);
-        ds.designator_standard_for(active).hash(&mut h);
-        let project = ds.document_project(active);
-        project.map(|p| &p.data.parameters).hash(&mut h);
-        // The active variant's own values (#2948).
-        if let Some(data) = project.map(|p| &p.data) {
-            data.active_variant_name().hash(&mut h);
-            for part in &data.variant_settings.parts {
-                (
-                    &part.variant,
-                    &part.designator,
-                    &part.part,
-                    &part.parameters,
-                )
-                    .hash(&mut h);
-            }
-        }
-        let engine_stamp = |path: &Path, h: &mut std::collections::hash_map::DefaultHasher| {
-            if let Some(engine) = ds.engines.get(path) {
-                (path, engine.instance_id(), engine.revision()).hash(h);
-            }
-        };
-        match scope {
-            ObjectScope::ThisSheet => engine_stamp(active, &mut h),
-            ObjectScope::Project => {
-                let mut open: Vec<&PathBuf> = ds.engines.keys().collect();
-                open.sort();
-                for path in open {
-                    engine_stamp(path, &mut h);
-                }
-                project_sheets::project_pages(project).hash(&mut h);
-                // The other sheets' placements come with their hierarchy.
-                let hierarchy = self.hierarchy_describing(active);
-                let placed = hierarchy.map(|(tree, settled)| (tree.node_paths(), settled));
-                placed.hash(&mut h);
-            }
-        }
-        h.finish()
+        object_rows_stamp(self, active, scope)
     }
 
     /// Keep every Object List's rows in step with the documents, and its view
@@ -387,211 +198,479 @@ impl Signex {
     /// every `finish_update`; does nothing while the panel is closed or
     /// nothing a list reads changed.
     pub(crate) fn sync_object_list(&mut self) -> Task<Message> {
-        let main = self.sync_object_list_in(ListSlot::Main);
-        // Inside a window's swap the main slots hold that window's list.
-        if self.interaction_state.acting_window.is_some() {
-            return main;
-        }
-        let ui = &mut self.ui_state;
-        ui.object_list
-            .windows
-            .retain(|window, _| ui.windows.contains_key(window));
-        let windows: Vec<iced::window::Id> = self
-            .document_view
-            .window_panel_ctx
-            .keys()
-            .copied()
-            .filter(|window| self.is_document_window(*window))
-            .collect();
-        let mut tasks = vec![main];
-        for window in windows {
-            tasks.push(self.sync_object_list_in(ListSlot::Window(window)));
-        }
-        Task::batch(tasks)
+        sync_object_list(self)
     }
 
     /// [`Self::sync_object_list`] for the list of `slot`.
     fn sync_object_list_in(&mut self, slot: ListSlot) -> Task<Message> {
-        let owner = self.list_owner(slot);
-        if !self.is_panel_open(PanelKind::ObjectList) {
-            let source = self.ui_state.object_list.source_of_mut(owner);
-            if source.stamp.is_some() {
-                source.reset();
-                if let Some(view) = self.list_view_mut(slot) {
-                    *view = ObjectListView::default();
-                }
-            }
-            return Task::none();
-        }
-        let Some(active) = self.list_sheet(slot) else {
-            let source = self.ui_state.object_list.source_of_mut(owner);
-            if source.stamp.is_some() {
-                source.reset();
-            }
-            if let Some(view) = self.list_view_mut(slot)
-                && view.status != ObjectListStatus::NoSchematic
-            {
-                *view = ObjectListView::default();
-            }
-            return Task::none();
-        };
-        let task = self.refresh_object_rows(slot, &active);
-        self.refresh_object_list_view(slot, active);
-        task
+        sync_object_list_in(self, slot)
     }
 
     /// Read the rows of `slot` again when their source changed: at once for
     /// the sheet in view, on a blocking thread for the project.
     fn refresh_object_rows(&mut self, slot: ListSlot, active: &Path) -> Task<Message> {
-        let owner = self.list_owner(slot);
-        let ds = &self.document_state;
-        // A loose sheet has no project: Project lists the sheet itself.
-        let root = ds
-            .document_project(active)
-            .map(|_| project_sheets::resolve_netlist_root_for(ds, active));
-        let scope = match root {
-            Some(_) => self.ui_state.object_list.scope,
-            None => ObjectScope::ThisSheet,
-        };
-        let stamp = self.object_rows_stamp(active, scope);
-        let canvas_special = self
-            .list_canvas(slot)
-            .and_then(|canvas| canvas.special_strings.as_ref());
-        let nets = self.object_list_nets(active);
-        let source = self.ui_state.object_list.source_of(owner);
-        let read_from = source.filter(|s| s.stamp == Some(stamp) && same_nets(&s.nets, &nets));
-        if read_from.is_some_and(|s| s.special.as_ref() == canvas_special) {
-            return Task::none();
-        }
-        let special = canvas_special.cloned();
-        // The clock ticks and every save moves a modified date: rows no
-        // listed text of which uses a token read the same (#2630).
-        // A first read before the canvas had its strings reads the same too.
-        if let Some(read) = read_from
-            && match (read.special.as_ref(), special.as_ref()) {
-                (Some(read), Some(now)) => same_but_document_facts(read, now),
-                (None, _) => true,
-                (Some(_), None) => false,
-            }
-            && !self.object_texts_use_tokens(active, scope)
-        {
-            self.ui_state.object_list.source_of_mut(owner).special = special;
-            return Task::none();
-        }
-        // Wire rows name their net from the project index (#3039): build one
-        // when none is current; when it lands, `same_nets` no longer matches
-        // the held index, so the rows are read again.
-        let warm = self.warm_net_index_of(active);
-        if scope == ObjectScope::ThisSheet {
-            let look = self.sheet_look(active, special.clone());
-            let rows = match self.document_state.engines.get(active) {
-                Some(engine) => model::sheet_rows(engine.document(), active, &look, &|id: Uuid| {
-                    wire_net_of(nets.as_deref(), active, id)
-                }),
-                None => Vec::new(),
-            };
-            let source = self.ui_state.object_list.source_of_mut(owner);
-            source.stamp = Some(stamp);
-            source.nets = nets;
-            source.special = special;
-            source.generation += 1;
-            source.rows = Arc::new(rows);
-            source.reading = false;
-            source.failed = false;
-            return warm;
-        }
-        let Some(root) = root else {
-            return warm;
-        };
-        let ds = &self.document_state;
-        let project = ds.document_project(active);
-        let pages = project_sheets::project_pages(project);
-        let read = ProjectRead {
-            open: project_sheets::open_sheets_snapshot(ds),
-            looks: self.project_looks(active, &pages, special.clone()),
-            pages,
-            root,
-            fold: crate::app::state::project_case::fold_of(project),
-            active: Some(active.to_path_buf()),
-            nets: nets.clone(),
-        };
-        let source = self.ui_state.object_list.source_of_mut(owner);
-        source.stamp = Some(stamp);
-        source.nets = nets;
-        source.special = special;
-        source.generation += 1;
-        source.reading = true;
-        let generation = source.generation;
-        let read = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || read_project_rows(read))
-                    .await
-                    .map(Arc::new)
-                    .map_err(|e| format!("Object List: the project read failed: {e}"))
-            },
-            move |rows| {
-                Message::Dock(crate::dock::DockMessage::Panel(PanelMsg::ObjectList(
-                    ObjectListMsg::ProjectRowsRead {
-                        window: owner,
-                        generation,
-                        rows,
-                    },
-                )))
-            },
-        );
-        Task::batch([warm, read])
+        refresh_object_rows(self, slot, active)
     }
 
     /// Build the view of `slot` again when its rows, the picks, the sheet in
     /// view or its canvas's selection changed.
     fn refresh_object_list_view(&mut self, slot: ListSlot, active: PathBuf) {
-        let owner = self.list_owner(slot);
-        let state = &self.ui_state.object_list;
-        let (Some(canvas), Some(source), Some(shown)) = (
-            self.list_canvas(slot),
-            state.source_of(owner),
-            self.list_view(slot),
-        ) else {
-            return;
-        };
-        let selected = &canvas.selected;
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        state.picks_stamp().hash(&mut h);
-        // The filter folds by the language's rules.
-        self.ui_state.i18n.locale().hash(&mut h);
-        let listing = h.finish();
-        (source.reading, &active, selected).hash(&mut h);
-        let stamp = h.finish();
-        // The rows are compared by the Arc the view holds, never by an
-        // address hashed into a stamp: a freed address can come back.
-        let listed = shown.lists(&source.rows, listing);
-        if listed && source.view_stamp == Some(stamp) {
-            return;
+        refresh_object_list_view(self, slot, active)
+    }
+}
+
+fn handle_object_list_message(app: &mut Signex, msg: ObjectListMsg) -> Task<Message> {
+    let state = &mut app.ui_state.object_list;
+    match msg {
+        ObjectListMsg::FilterChanged(filter) => {
+            state.filter = filter;
+            state.shown = ROW_PAGE;
         }
-        let status = if source.reading && source.rows.is_empty() {
-            ObjectListStatus::Reading
-        } else {
-            ObjectListStatus::Ready
-        };
-        let view = if listed {
-            None
-        } else {
-            let i18n = &self.ui_state.i18n;
-            let mut view =
-                ObjectListView::build(state, source, status, Some(active.clone()), selected, i18n);
-            view.listing_stamp = Some(listing);
-            Some(view)
-        };
-        let (rows, reading) = (Arc::clone(&source.rows), source.reading);
-        let selected = selected.clone();
-        self.ui_state.object_list.source_of_mut(owner).view_stamp = Some(stamp);
-        let Some(slot_view) = self.list_view_mut(slot) else {
-            return;
-        };
-        match view {
-            Some(view) => *slot_view = view,
-            None => slot_view.select(&rows, reading, status, Some(active), &selected),
+        ObjectListMsg::ScopePicked(scope) => {
+            state.scope = scope;
+            state.shown = ROW_PAGE;
         }
+        ObjectListMsg::KindChipToggled(KindChip::All) => state.kinds.clear(),
+        ObjectListMsg::KindChipToggled(KindChip::Kind(kind)) => {
+            state.kinds.toggle(kind);
+        }
+        ObjectListMsg::MoreToggled => state.more_open = !state.more_open,
+        ObjectListMsg::MoreRowsShown => state.shown = state.row_limit() + ROW_PAGE,
+        ObjectListMsg::RowClicked(target) => return app.go_to_object(&target, false),
+        ObjectListMsg::RowDoubleClicked(target) => return app.go_to_object(&target, true),
+        ObjectListMsg::CellEdit(edit) => return app.handle_object_list_cell_edit(edit),
+        ObjectListMsg::ProjectRowsRead {
+            window,
+            generation,
+            rows,
+        } => {
+            // A window that has closed since has no rows to land in.
+            let source = match window {
+                None => Some(&mut state.source),
+                Some(window) => state.windows.get_mut(&window),
+            };
+            let Some(source) = source.filter(|s| s.generation == generation) else {
+                return Task::none();
+            };
+            source.reading = false;
+            match rows {
+                Ok(rows) => {
+                    source.rows = rows;
+                    source.failed = false;
+                }
+                Err(why) => {
+                    // The stamp stays: a read that fails every time is
+                    // tried again when its source changes, not on every
+                    // update.
+                    source.failed = true;
+                    crate::diagnostics::log_warning(why);
+                }
+            }
+        }
+    }
+    Task::none()
+}
+
+fn go_to_object(app: &mut Signex, target: &ObjectRef, zoom: bool) -> Task<Message> {
+    let held = app.resolve_held_spelling(target.sheet.clone());
+    if app.document_state.active_path.as_deref() == Some(held.as_path()) {
+        if zoom {
+            return app.handle_focus_at(target.at.x, target.at.y, Some(target.item));
+        }
+        app.replace_selection(vec![target.item]);
+        return Task::none();
+    }
+    let placement = app
+        .document_view
+        .panel_ctx
+        .navigator
+        .hierarchy
+        .as_ref()
+        .and_then(|h| crate::app::state::default_placement(h.placements_of(&held)));
+    let then = AfterOpen::FocusAt {
+        x: target.at.x,
+        y: target.at.y,
+        item: Some(target.item),
+    };
+    let open = SheetOpen::at(placement).then(then);
+    // A window cannot switch sheets inside its swap: the open is queued
+    // to the main window, as Find's is.
+    if app.interaction_state.acting_window.is_some() {
+        return Task::done(Message::Project(ProjectMsg::SheetOpenRequested {
+            path: target.sheet.clone(),
+            open: Box::new(open),
+        }));
+    }
+    app.open_sheet(target.sheet.clone(), open)
+}
+
+fn object_texts_use_tokens(app: &Signex, active: &Path, scope: ObjectScope) -> bool {
+    let engines = &app.document_state.engines;
+    match scope {
+        ObjectScope::ThisSheet => engines
+            .get(active)
+            .is_some_and(|engine| lists_a_token(engine.document())),
+        ObjectScope::Project => engines
+            .values()
+            .any(|engine| lists_a_token(engine.document())),
+    }
+}
+
+fn object_list_nets(app: &Signex, path: &Path) -> Option<Arc<ProjectNetData>> {
+    let project = app.document_state.document_project(path)?.id;
+    app.document_view.net_nav.index.latest(project)
+}
+
+fn list_owner(app: &Signex, slot: ListSlot) -> Option<iced::window::Id> {
+    match slot {
+        ListSlot::Main => app.interaction_state.acting_window,
+        ListSlot::Window(window) => Some(window),
+    }
+}
+
+fn list_canvas(app: &Signex, slot: ListSlot) -> Option<&CanvasSlot> {
+    match slot {
+        ListSlot::Main => Some(app.interaction_state.active_canvas()),
+        ListSlot::Window(window) => app.interaction_state.canvases.get(&window),
+    }
+}
+
+fn list_sheet(app: &Signex, slot: ListSlot) -> Option<PathBuf> {
+    match slot {
+        ListSlot::Main => app
+            .document_state
+            .active_path
+            .clone()
+            .filter(|_| app.has_active_schematic() && !app.has_active_pcb()),
+        ListSlot::Window(window) => match app.ui_state.windows.get(&window) {
+            Some(WindowKind::UndockedTab { path, .. })
+                if app.document_state.engines.contains_key(path) =>
+            {
+                Some(path.clone())
+            }
+            _ => None,
+        },
+    }
+}
+
+fn list_view(app: &Signex, slot: ListSlot) -> Option<&ObjectListView> {
+    match slot {
+        ListSlot::Main => Some(&app.document_view.panel_ctx.object_list),
+        ListSlot::Window(window) => app
+            .document_view
+            .window_panel_ctx
+            .get(&window)
+            .map(|ctx| &ctx.object_list),
+    }
+}
+
+fn list_view_mut(app: &mut Signex, slot: ListSlot) -> Option<&mut ObjectListView> {
+    match slot {
+        ListSlot::Main => Some(&mut app.document_view.panel_ctx.object_list),
+        ListSlot::Window(window) => app
+            .document_view
+            .window_panel_ctx
+            .get_mut(&window)
+            .map(|ctx| &mut ctx.object_list),
+    }
+}
+
+fn sheet_look(
+    app: &Signex,
+    path: &Path,
+    special: Option<crate::canvas::SpecialStrings>,
+) -> SheetLook {
+    let variant_values = app.variant_values_for_path(path);
+    SheetLook {
+        placement: app.shown_placement(path),
+        special,
+        standard: app.document_state.designator_standard_for(path),
+        variant_values: (!variant_values.is_empty()).then_some(variant_values),
+    }
+}
+
+fn project_looks(
+    app: &Signex,
+    active: &Path,
+    pages: &[PathBuf],
+    active_special: Option<crate::canvas::SpecialStrings>,
+) -> SheetLooks {
+    let mut paths: Vec<PathBuf> = pages.to_vec();
+    if let Some((hierarchy, _)) = app.hierarchy_describing(active) {
+        paths.extend(hierarchy.node_paths().into_iter().map(Path::to_path_buf));
+    }
+    let mut by_path = std::collections::HashMap::new();
+    for path in paths {
+        if path == active || by_path.contains_key(&path) {
+            continue;
+        }
+        let special = app.special_strings_for_path(&path);
+        let look = app.sheet_look(&path, special);
+        by_path.insert(path, look);
+    }
+    let look = app.sheet_look(active, active_special);
+    by_path.insert(active.to_path_buf(), look);
+    SheetLooks {
+        by_path,
+        fallback: SheetLook {
+            standard: app.document_state.designator_standard_for(active),
+            ..SheetLook::default()
+        },
+    }
+}
+
+fn object_rows_stamp(app: &Signex, active: &Path, scope: ObjectScope) -> u64 {
+    let ds = &app.document_state;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    scope.hash(&mut h);
+    active.hash(&mut h);
+    // What the names and values are drawn with (#2630).
+    app.shown_placement(active).hash(&mut h);
+    ds.designator_standard_for(active).hash(&mut h);
+    let project = ds.document_project(active);
+    project.map(|p| &p.data.parameters).hash(&mut h);
+    // The active variant's own values (#2948).
+    if let Some(data) = project.map(|p| &p.data) {
+        data.active_variant_name().hash(&mut h);
+        for part in &data.variant_settings.parts {
+            (
+                &part.variant,
+                &part.designator,
+                &part.part,
+                &part.parameters,
+            )
+                .hash(&mut h);
+        }
+    }
+    let engine_stamp = |path: &Path, h: &mut std::collections::hash_map::DefaultHasher| {
+        if let Some(engine) = ds.engines.get(path) {
+            (path, engine.instance_id(), engine.revision()).hash(h);
+        }
+    };
+    match scope {
+        ObjectScope::ThisSheet => engine_stamp(active, &mut h),
+        ObjectScope::Project => {
+            let mut open: Vec<&PathBuf> = ds.engines.keys().collect();
+            open.sort();
+            for path in open {
+                engine_stamp(path, &mut h);
+            }
+            project_sheets::project_pages(project).hash(&mut h);
+            // The other sheets' placements come with their hierarchy.
+            let hierarchy = app.hierarchy_describing(active);
+            let placed = hierarchy.map(|(tree, settled)| (tree.node_paths(), settled));
+            placed.hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+fn sync_object_list(app: &mut Signex) -> Task<Message> {
+    let main = app.sync_object_list_in(ListSlot::Main);
+    // Inside a window's swap the main slots hold that window's list.
+    if app.interaction_state.acting_window.is_some() {
+        return main;
+    }
+    let ui = &mut app.ui_state;
+    ui.object_list
+        .windows
+        .retain(|window, _| ui.windows.contains_key(window));
+    let windows: Vec<iced::window::Id> = app
+        .document_view
+        .window_panel_ctx
+        .keys()
+        .copied()
+        .filter(|window| app.is_document_window(*window))
+        .collect();
+    let mut tasks = vec![main];
+    for window in windows {
+        tasks.push(app.sync_object_list_in(ListSlot::Window(window)));
+    }
+    Task::batch(tasks)
+}
+
+fn sync_object_list_in(app: &mut Signex, slot: ListSlot) -> Task<Message> {
+    let owner = app.list_owner(slot);
+    if !app.is_panel_open(PanelKind::ObjectList) {
+        let source = app.ui_state.object_list.source_of_mut(owner);
+        if source.stamp.is_some() {
+            source.reset();
+            if let Some(view) = app.list_view_mut(slot) {
+                *view = ObjectListView::default();
+            }
+        }
+        return Task::none();
+    }
+    let Some(active) = app.list_sheet(slot) else {
+        let source = app.ui_state.object_list.source_of_mut(owner);
+        if source.stamp.is_some() {
+            source.reset();
+        }
+        if let Some(view) = app.list_view_mut(slot)
+            && view.status != ObjectListStatus::NoSchematic
+        {
+            *view = ObjectListView::default();
+        }
+        return Task::none();
+    };
+    let task = app.refresh_object_rows(slot, &active);
+    app.refresh_object_list_view(slot, active);
+    task
+}
+
+fn refresh_object_rows(app: &mut Signex, slot: ListSlot, active: &Path) -> Task<Message> {
+    let owner = app.list_owner(slot);
+    let ds = &app.document_state;
+    // A loose sheet has no project: Project lists the sheet itself.
+    let root = ds
+        .document_project(active)
+        .map(|_| project_sheets::resolve_netlist_root_for(ds, active));
+    let scope = match root {
+        Some(_) => app.ui_state.object_list.scope,
+        None => ObjectScope::ThisSheet,
+    };
+    let stamp = app.object_rows_stamp(active, scope);
+    let canvas_special = app
+        .list_canvas(slot)
+        .and_then(|canvas| canvas.special_strings.as_ref());
+    let nets = app.object_list_nets(active);
+    let source = app.ui_state.object_list.source_of(owner);
+    let read_from = source.filter(|s| s.stamp == Some(stamp) && same_nets(&s.nets, &nets));
+    if read_from.is_some_and(|s| s.special.as_ref() == canvas_special) {
+        return Task::none();
+    }
+    let special = canvas_special.cloned();
+    // The clock ticks and every save moves a modified date: rows no
+    // listed text of which uses a token read the same (#2630).
+    // A first read before the canvas had its strings reads the same too.
+    if let Some(read) = read_from
+        && match (read.special.as_ref(), special.as_ref()) {
+            (Some(read), Some(now)) => same_but_document_facts(read, now),
+            (None, _) => true,
+            (Some(_), None) => false,
+        }
+        && !app.object_texts_use_tokens(active, scope)
+    {
+        app.ui_state.object_list.source_of_mut(owner).special = special;
+        return Task::none();
+    }
+    // Wire rows name their net from the project index (#3039): build one
+    // when none is current; when it lands, `same_nets` no longer matches
+    // the held index, so the rows are read again.
+    let warm = app.warm_net_index_of(active);
+    if scope == ObjectScope::ThisSheet {
+        let look = app.sheet_look(active, special.clone());
+        let rows = match app.document_state.engines.get(active) {
+            Some(engine) => model::sheet_rows(engine.document(), active, &look, &|id: Uuid| {
+                wire_net_of(nets.as_deref(), active, id)
+            }),
+            None => Vec::new(),
+        };
+        let source = app.ui_state.object_list.source_of_mut(owner);
+        source.stamp = Some(stamp);
+        source.nets = nets;
+        source.special = special;
+        source.generation += 1;
+        source.rows = Arc::new(rows);
+        source.reading = false;
+        source.failed = false;
+        return warm;
+    }
+    let Some(root) = root else {
+        return warm;
+    };
+    let ds = &app.document_state;
+    let project = ds.document_project(active);
+    let pages = project_sheets::project_pages(project);
+    let read = ProjectRead {
+        open: project_sheets::open_sheets_snapshot(ds),
+        looks: app.project_looks(active, &pages, special.clone()),
+        pages,
+        root,
+        fold: crate::app::state::project_case::fold_of(project),
+        active: Some(active.to_path_buf()),
+        nets: nets.clone(),
+    };
+    let source = app.ui_state.object_list.source_of_mut(owner);
+    source.stamp = Some(stamp);
+    source.nets = nets;
+    source.special = special;
+    source.generation += 1;
+    source.reading = true;
+    let generation = source.generation;
+    let read = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || read_project_rows(read))
+                .await
+                .map(Arc::new)
+                .map_err(|e| format!("Object List: the project read failed: {e}"))
+        },
+        move |rows| {
+            Message::Dock(crate::dock::DockMessage::Panel(PanelMsg::ObjectList(
+                ObjectListMsg::ProjectRowsRead {
+                    window: owner,
+                    generation,
+                    rows,
+                },
+            )))
+        },
+    );
+    Task::batch([warm, read])
+}
+
+fn refresh_object_list_view(app: &mut Signex, slot: ListSlot, active: PathBuf) {
+    let owner = app.list_owner(slot);
+    let state = &app.ui_state.object_list;
+    let (Some(canvas), Some(source), Some(shown)) = (
+        app.list_canvas(slot),
+        state.source_of(owner),
+        app.list_view(slot),
+    ) else {
+        return;
+    };
+    // A parameter text stands as its part (#4070): it is no row of its own,
+    // so it never counts as selected but not listed.
+    let by_part = match canvas.active_snapshot() {
+        Some(sheet) => sheet.texts_with_their_parts(&canvas.selected),
+        None => canvas.selected.clone(),
+    };
+    let selected = &by_part;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    state.picks_stamp().hash(&mut h);
+    // The filter folds by the language's rules.
+    app.ui_state.i18n.locale().hash(&mut h);
+    let listing = h.finish();
+    (source.reading, &active, selected).hash(&mut h);
+    let stamp = h.finish();
+    // The rows are compared by the Arc the view holds, never by an
+    // address hashed into a stamp: a freed address can come back.
+    let listed = shown.lists(&source.rows, listing);
+    if listed && source.view_stamp == Some(stamp) {
+        return;
+    }
+    let status = if source.reading && source.rows.is_empty() {
+        ObjectListStatus::Reading
+    } else {
+        ObjectListStatus::Ready
+    };
+    let view = if listed {
+        None
+    } else {
+        let i18n = &app.ui_state.i18n;
+        let mut view =
+            ObjectListView::build(state, source, status, Some(active.clone()), selected, i18n);
+        view.listing_stamp = Some(listing);
+        Some(view)
+    };
+    let (rows, reading) = (Arc::clone(&source.rows), source.reading);
+    let selected = selected.clone();
+    app.ui_state.object_list.source_of_mut(owner).view_stamp = Some(stamp);
+    let Some(slot_view) = app.list_view_mut(slot) else {
+        return;
+    };
+    match view {
+        Some(view) => *slot_view = view,
+        None => slot_view.select(&rows, reading, status, Some(active), &selected),
     }
 }
 

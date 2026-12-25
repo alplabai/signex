@@ -5,7 +5,8 @@
 //! with the row it left. See docs/CLI.md, "Library rows".
 
 use signex_i18n::{Translatable, ids};
-use signex_library::{LifecycleState, RowId};
+use signex_library::{LifecycleState, PrimitiveKind, PrimitiveRef, PrimitiveSummary, RowId};
+use uuid::Uuid;
 
 use super::CommandArgs;
 use super::library_dialog_operands::{needs, refuse};
@@ -15,6 +16,7 @@ use super::part_operands::library_row;
 use crate::app::Signex;
 use crate::app::dispatch::library::row_command::{RowCommand, RowRequest};
 use crate::keymap::AppCommandId;
+use crate::library::state::OpenLibrary;
 
 use super::Ran;
 
@@ -40,22 +42,32 @@ fn revision(args: &CommandArgs) -> Result<Option<u64>, Ran> {
 
 /// The open library `library` names, and the row `part` names in it.
 fn target(app: &Signex, command: &'static str, args: &CommandArgs) -> Result<Target, Ran> {
+    target_in(app, command, args).map(|(target, _)| target)
+}
+
+/// [`target`], with the open library it was resolved in.
+fn target_in<'a>(
+    app: &'a Signex,
+    command: &'static str,
+    args: &CommandArgs,
+) -> Result<(Target, &'a OpenLibrary), Ran> {
     let Some(named) = operand_str(args, "library") else {
         return Err(needs(command, "library"));
     };
     let Some(part) = operand_str(args, "part") else {
         return Err(needs(command, "part"));
     };
-    let library = app.open_library_named(named).map_err(refused)?;
+    let library = app.open_library_named(named, args).map_err(refused)?;
     let (table, row) = library_row(library, part).map_err(refused)?;
-    Ok(Target {
+    let target = Target {
         command,
         library: library.root.clone(),
         table,
         row_id: RowId::from_uuid(row),
         part: part.trim().to_string(),
         revision: revision(args)?,
-    })
+    };
+    Ok((target, library))
 }
 
 /// Run `request` on `target`: refused with data, or written and answered
@@ -102,10 +114,15 @@ pub(super) fn library_add_row(app: &mut Signex, args: &CommandArgs) -> Ran {
             .unwrap_or("library");
         return needs(ID, missing);
     };
-    let library = match app.open_library_named(named) {
-        Ok(library) => library.root.clone(),
+    let open = match app.open_library_named(named, args) {
+        Ok(open) => open,
         Err(reason) => return refused(reason),
     };
+    let (symbol, footprint) = match links(open, args) {
+        Ok(links) => links,
+        Err(reason) => return refused(reason),
+    };
+    let library = open.root.clone();
     let given = |name: &str| operand_str(args, name).map(str::to_string);
     let target = Target {
         command: ID,
@@ -121,27 +138,107 @@ pub(super) fn library_add_row(app: &mut Signex, args: &CommandArgs) -> Ran {
         description: given("description"),
         manufacturer: given("manufacturer"),
         mpn: given("mpn"),
+        symbol,
+        footprint,
     };
     run(app, args, target, request)
 }
 
-/// `library_set_row library= part= field= [value=] [revision=]`: one
-/// field as a cell commit sets it: `internal_pn`, `class`, `description`,
-/// `manufacturer`, `mpn` or `parameters.<name>`.
+/// `library_set_row library= part= [field= [value=]] [symbol=] [footprint=]
+/// [revision=]`: one field as a cell commit sets it: `internal_pn`, `class`,
+/// `description`, `manufacturer`, `mpn` or `parameters.<name>`; and the
+/// symbol or footprint the row links (#4044). One of `field`, `symbol` and
+/// `footprint` is needed; a `value` without `field` is refused.
 pub(super) fn library_set_row(app: &mut Signex, args: &CommandArgs) -> Ran {
     const ID: &str = "library_set_row";
-    let target = match target(app, ID, args) {
-        Ok(target) => target,
+    let (target, open) = match target_in(app, ID, args) {
+        Ok(resolved) => resolved,
         Err(refusal) => return refusal,
     };
-    let Some(field) = operand_str(args, "field") else {
+    let field = operand_str(args, "field").map(|field| {
+        let value = operand_str(args, "value").unwrap_or_default();
+        (field.trim().to_string(), value.to_string())
+    });
+    if field.is_none() && operand_str(args, "value").is_some() {
         return needs(ID, "field");
+    }
+    let (symbol, footprint) = match links(open, args) {
+        Ok(links) => links,
+        Err(reason) => return refused(reason),
     };
+    if field.is_none() && symbol.is_none() && footprint.is_none() {
+        return needs(ID, "field");
+    }
     let request = RowRequest::SetField {
-        field: field.trim().to_string(),
-        value: operand_str(args, "value").unwrap_or_default().to_string(),
+        field,
+        symbol,
+        footprint,
     };
     run(app, args, target, request)
+}
+
+/// The `symbol` and `footprint` operands, each read in `open` (#4044).
+fn links(
+    open: &OpenLibrary,
+    args: &CommandArgs,
+) -> Result<(Option<PrimitiveRef>, Option<PrimitiveRef>), String> {
+    let link = |kind: PrimitiveKind| {
+        let operand = if kind == PrimitiveKind::Symbol {
+            "symbol"
+        } else {
+            "footprint"
+        };
+        operand_str(args, operand)
+            .map(|given| primitive_named(open, kind, given))
+            .transpose()
+    };
+    Ok((
+        link(PrimitiveKind::Symbol)?,
+        link(PrimitiveKind::Footprint)?,
+    ))
+}
+
+/// The symbol or footprint of `open` that `given` names: its id, or the name
+/// exactly one carries. A name no primitive carries, or several do, is
+/// refused naming what the library has.
+fn primitive_named(
+    open: &OpenLibrary,
+    kind: PrimitiveKind,
+    given: &str,
+) -> Result<PrimitiveRef, String> {
+    let (listed, noun) = match kind {
+        PrimitiveKind::Symbol => (&open.cached_symbols, "symbol"),
+        _ => (&open.cached_footprints, "footprint"),
+    };
+    let given = given.trim();
+    let library = &open.display_name;
+    let by_id = Uuid::parse_str(given).ok();
+    let found: Vec<&PrimitiveSummary> = match by_id {
+        Some(id) => listed.iter().filter(|p| p.uuid == id).collect(),
+        None => listed.iter().filter(|p| p.name == given).collect(),
+    };
+    match found.as_slice() {
+        [one] => Ok(PrimitiveRef::new(open.library_id, one.uuid)),
+        [] => {
+            let mut names: Vec<&str> = listed.iter().map(|p| p.name.as_str()).collect();
+            names.sort_unstable();
+            let has = if names.is_empty() {
+                format!("it has no {noun}s")
+            } else {
+                format!("its {noun}s are {}", names.join(", "))
+            };
+            Err(format!("library {library} has no {noun} `{given}`: {has}"))
+        }
+        many => {
+            let mut ids: Vec<String> = many.iter().map(|p| p.uuid.to_string()).collect();
+            ids.sort_unstable();
+            Err(format!(
+                "{noun} name `{given}` matches {} {noun}s of library {library} ({}); give the id",
+                many.len(),
+                ids.join(", ")
+            ))
+        }
+    }
 }
 
 /// `library_remove_row library= part= [revision=]`: the browser's confirmed

@@ -51,6 +51,7 @@ pub(super) fn app_with_diagram(dir: &Path) -> (Signex, PathBuf) {
     let path = dir.join("main.snxsch");
     add_sheet_with(&mut app, &path, sheet_with_diagram());
     select_diagram(&mut app);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path)
 }
 

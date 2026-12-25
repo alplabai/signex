@@ -22,10 +22,7 @@ impl Signex {
     /// selection change does not always rebuild the whole panel context, so
     /// every update ends here; it clones nothing unless a label is selected.
     pub(crate) fn sync_label_class_pick(&mut self) {
-        let pick = self.selected_label_class_pick();
-        if self.document_view.panel_ctx.net_classes.label != pick {
-            self.document_view.panel_ctx.net_classes.label = pick;
-        }
+        sync_label_class_pick(self)
     }
 
     /// The picker for the single selected label, or `None` when no label is
@@ -33,31 +30,41 @@ impl Signex {
     /// table to pick from, or the style job has not resolved the label's net
     /// yet (the picker then appears once it has).
     pub(crate) fn selected_label_class_pick(&self) -> Option<LabelClassPick> {
-        let document = &self.document_state;
-        let ctx = &self.document_view.panel_ctx;
-        if ctx.selected_kind != Some(SelectedKind::Label) {
-            return None;
-        }
-        let label_id = ctx.selected_uuid?;
-        let path = document.active_path.as_deref()?;
-        let project = document.document_project(path)?;
-        if project.data.net_classes.is_empty() {
-            return None;
-        }
-        let sheet = document.engines.get(path)?.document();
-        if !sheet.labels.iter().any(|l| l.uuid == label_id) {
-            return None;
-        }
-        let placement = self.shown_placement(path);
-        let net = self.ui_state.net_class_styles.label_net_in(
-            project.id,
-            label_id,
-            placement.as_ref(),
-        )?;
-        Some(LabelClassPick {
-            project: project.id,
-            net: net.to_string(),
-            classes: project.data.net_classes.clone(),
-        })
+        selected_label_class_pick(self)
     }
+}
+
+fn sync_label_class_pick(app: &mut Signex) {
+    let pick = app.selected_label_class_pick();
+    if app.document_view.panel_ctx.net_classes.label != pick {
+        app.document_view.panel_ctx.net_classes.label = pick;
+    }
+}
+
+fn selected_label_class_pick(app: &Signex) -> Option<LabelClassPick> {
+    let document = &app.document_state;
+    let ctx = &app.document_view.panel_ctx;
+    if ctx.selected_kind != Some(SelectedKind::Label) {
+        return None;
+    }
+    let label_id = ctx.selected_uuid?;
+    let path = document.active_path.as_deref()?;
+    let project = document.document_project(path)?;
+    if project.data.net_classes.is_empty() {
+        return None;
+    }
+    let sheet = document.engines.get(path)?.document();
+    if !sheet.labels.iter().any(|l| l.uuid == label_id) {
+        return None;
+    }
+    let placement = app.shown_placement(path);
+    let net =
+        app.ui_state
+            .net_class_styles
+            .label_net_in(project.id, label_id, placement.as_ref())?;
+    Some(LabelClassPick {
+        project: project.id,
+        net: net.to_string(),
+        classes: project.data.net_classes.clone(),
+    })
 }

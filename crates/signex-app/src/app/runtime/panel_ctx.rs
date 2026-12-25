@@ -12,62 +12,18 @@ impl Signex {
     /// The library row selected in the active Library Browser tab:
     /// `(library path, table, row)`.
     fn selected_library_row(&self) -> Option<(PathBuf, String, &signex_library::ComponentRow)> {
-        let active_tab = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)?;
-        let library_path = match &active_tab.kind {
-            crate::app::TabKind::LibraryBrowser(p) => p.clone(),
-            _ => return None,
-        };
-        let browser = self.library.library_browsers.get(&library_path)?;
-        let table = browser.active_table.clone()?;
-        let row_id = browser.selected_row?;
-        let lib = self.library.library_at(&library_path)?;
-        let row = lib
-            .tables
-            .get(&table)?
-            .iter()
-            .find(|r| signex_library::RowId::from_uuid(r.row_id) == row_id)?;
-        Some((library_path, table, row))
+        selected_library_row(self)
     }
 
     /// The active Component editor tab's row, for the Graphite Properties dock.
     fn compute_component_sheet(&self) -> Option<crate::panels::ComponentSheet> {
-        let tab = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)?;
-        let editor = tab.kind.as_component_editor()?;
-        let lib = self.library.library_at(&editor.library_path)?;
-        let row = lib
-            .tables
-            .get(&editor.table)?
-            .iter()
-            .find(|r| signex_library::RowId::from_uuid(r.row_id) == editor.row_id)?;
-        Some(crate::panels::ComponentSheet {
-            internal_pn: row.internal_pn.as_str().to_string(),
-            manufacturer: row.primary_mpn.manufacturer.clone(),
-            mpn: row.primary_mpn.mpn.clone(),
-            lifecycle: crate::library::editor::kit::lifecycle_label(row.state).to_string(),
-            version: row.version.clone(),
-            library: editor
-                .library_path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            table: editor.table.clone(),
-            updated: row.updated.format("%Y-%m-%d").to_string(),
-        })
+        compute_component_sheet(self)
     }
 
     /// Record which row's bindings the Properties panel needs summarised;
     /// `start_row_summary_read` fetches them. Never reads the disk.
     pub(super) fn want_row_summaries(&mut self) {
-        let request = self
-            .selected_library_row()
-            .map(|(path, _, row)| RowSummaryRequest::for_row(row, path, self.library.data_version));
-        self.library.row_summary_job.want(request);
+        want_row_summaries(self)
     }
 
     /// F15 — When the active tab is a Library Browser AND a row is
@@ -76,218 +32,25 @@ impl Signex {
     /// renders. Returns `None` for any other active tab kind, or
     /// when the browser tab has no row selected.
     fn compute_library_row_detail(&self) -> Option<crate::panels::LibraryRowDetail> {
-        let (library_path, table, row) = self.selected_library_row()?;
-        let summaries = self.library.row_summary_job.summaries_for(row);
-        // A read failure and an absent UUID are different diagnoses.
-        // Reporting "UUID not in mounted libraries" for a corrupt
-        // `.snxsym` or a library server returning 500 sends the user
-        // off to re-bind a perfectly good UUID, so the error arm gets
-        // its own wording (and a Messages-panel record, once per read).
-        use signex_i18n::{ids, t};
-        let i18n = &self.ui_state.i18n;
-        let symbol_summary = if row.is_symbol_unbound() {
-            t!(i18n, ids::LIBRARY_ROW_NO_SYMBOL)
-        } else {
-            match summaries.and_then(|s| s.symbol.as_ref()) {
-                Some(SymbolOutcome::Pins(pins)) => {
-                    t!(i18n, ids::LIBRARY_ROW_SYMBOL_PINS, "pins" => *pins)
-                }
-                Some(SymbolOutcome::Absent) => t!(i18n, ids::LIBRARY_ROW_SYMBOL_ABSENT),
-                Some(SymbolOutcome::Failed(e)) => {
-                    t!(i18n, ids::LIBRARY_ROW_SYMBOL_FAILED, "error" => e.as_str())
-                }
-                None => t!(i18n, ids::LIBRARY_ROW_SYMBOL_READING),
-            }
-        };
-        let symbol_summary = match row.alternate_symbols.len() {
-            0 => symbol_summary,
-            n => t!(
-                i18n,
-                ids::LIBRARY_ROW_ALTERNATE_SYMBOLS,
-                "summary" => symbol_summary.into_string(),
-                "count" => n
-            ),
-        };
-        let footprint_summary = match &row.footprint_ref {
-            Some(_) if row.is_footprint_unbound() => t!(i18n, ids::LIBRARY_ROW_NO_FOOTPRINT),
-            Some(_) => match summaries.and_then(|s| s.footprint.as_ref()) {
-                Some(FootprintOutcome::Found) => t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_BOUND),
-                Some(FootprintOutcome::Absent) => t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_ABSENT),
-                Some(FootprintOutcome::Failed(e)) => {
-                    t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_FAILED, "error" => e.as_str())
-                }
-                None => t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_READING),
-            },
-            None => t!(i18n, ids::LIBRARY_ROW_NO_FOOTPRINT),
-        };
-
-        // An unbound, unresolved or unreadable binding turns its card amber
-        // (mockup row 127); one still being read does not.
-        let symbol_warn = row.is_symbol_unbound()
-            || matches!(
-                summaries.and_then(|s| s.symbol.as_ref()),
-                Some(SymbolOutcome::Absent | SymbolOutcome::Failed(_))
-            );
-        let footprint_warn = row.footprint_ref.is_none()
-            || row.is_footprint_unbound()
-            || matches!(
-                summaries.and_then(|s| s.footprint.as_ref()),
-                Some(FootprintOutcome::Absent | FootprintOutcome::Failed(_))
-            );
-        let open = self.library.library_at(&library_path);
-        let position = open
-            .and_then(|lib| lib.tables.get(&table))
-            .and_then(|rows| rows.iter().position(|r| r.row_id == row.row_id))
-            .map(|index| index + 1);
-        let library = open.map(|lib| lib.display_name.clone()).unwrap_or_default();
-        let read_only = self.library.is_read_only(&library_path);
-        Some(crate::panels::LibraryRowDetail {
-            library_path,
-            library,
-            table,
-            row_id: row.row_id,
-            position,
-            internal_pn: row.internal_pn.as_str().to_string(),
-            class: row.class.as_str().to_string(),
-            lifecycle: crate::library::editor::kit::lifecycle_label(row.state).to_string(),
-            lifecycle_tone: crate::library::editor::kit::lifecycle_tone(row.state),
-            version: row.version.clone(),
-            mpn: row.primary_mpn.mpn.clone(),
-            manufacturer: row.primary_mpn.manufacturer.clone(),
-            updated: row.updated.format("%Y-%m-%d %H:%M").to_string(),
-            symbol_warn,
-            footprint_warn,
-            symbol_summary,
-            footprint_summary,
-            read_only,
-        })
+        compute_library_row_detail(self)
     }
 
     /// Every path and directory the project tree reads from the disk. Pure:
     /// the paths come from project data, so building it does no IO.
     fn project_fs_request(&self) -> crate::app::state::project_fs::ProjectFsRequest {
-        use crate::app::notebook_project::notebook_file;
-        use crate::app::state::project_fs::git_marker;
-        let mut request = crate::app::state::project_fs::ProjectFsRequest::default();
-        for p in &self.document_state.projects {
-            let dir = std::path::Path::new(&p.data.dir);
-            let files = p
-                .data
-                .schematic_root
-                .iter()
-                .chain(p.data.pcb_file.iter())
-                .chain(p.data.sheets.iter().map(|s| &s.filename));
-            request.exists.extend(files.map(|f| dir.join(f)));
-            request.exists.push(notebook_file(p));
-            if let Some(project_dir) = p.path.parent() {
-                request.exists.push(git_marker(project_dir));
-                request.diagram_dirs.push(p.dir().to_path_buf());
-            }
-            for entry in &p.data.libraries {
-                let resolved = p.data.resolve_library_path(entry);
-                if let Some(lib_dir) = resolved.parent() {
-                    request.exists.push(git_marker(lib_dir));
-                }
-                request.exists.push(resolved);
-            }
-        }
-        request.hierarchy = self.hierarchy_request();
-        request.boards = super::sheet_tree::closed_project_boards(&self.document_state);
-        request.exists.extend(self.hierarchy_exists_paths());
-        request.exists.sort();
-        request.exists.dedup();
-        request
+        project_fs_request(self)
     }
 
     /// The Net Classes section's state: the panel's own selection and drafts
     /// carried over, the table and history flags read from the active project.
     fn net_class_panel_state(&self) -> crate::panels::NetClassPanel {
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let mut panel = document_view.panel_ctx.net_classes.clone();
-        let project = document
-            .active_project
-            .and_then(|id| document.projects.iter().find(|p| p.id == id));
-        match project {
-            Some(p) => {
-                let history = document.net_class_history.get(&p.id);
-                if panel.project != Some(p.id) {
-                    panel.project = Some(p.id);
-                    panel.selected = 0;
-                    panel.draft = p
-                        .data
-                        .net_classes
-                        .first()
-                        .map(crate::panels::NetClassDraft::from_class)
-                        .unwrap_or_default();
-                    panel.notice = None;
-                }
-                panel.available = true;
-                panel.classes = p.data.net_classes.clone();
-                panel.can_undo = history.is_some_and(|h| h.can_undo());
-                panel.can_redo = history.is_some_and(|h| h.can_redo());
-                let selected = panel.selected.min(panel.classes.len().saturating_sub(1));
-                if selected != panel.selected {
-                    panel.selected = selected;
-                    panel.draft = panel
-                        .classes
-                        .get(selected)
-                        .map(crate::panels::NetClassDraft::from_class)
-                        .unwrap_or_default();
-                }
-            }
-            None => panel = Default::default(),
-        }
-        panel.label = self.selected_label_class_pick();
-        panel
+        net_class_panel_state(self)
     }
 
     /// Fill `lib_symbol_names` / `placed_symbols`: the lists kept from the
     /// previous refresh when the engine is unchanged, else rebuilt (#1383).
     pub(in crate::app) fn fill_symbol_lists(&mut self, kept: Option<SymbolLists>) {
-        let (names, placed) = match kept {
-            Some(lists) => lists,
-            None => {
-                if let Some(snapshot) = self.active_render_snapshot() {
-                    (
-                        snapshot.lib_symbols.keys().cloned().collect(),
-                        snapshot
-                            .symbols
-                            .iter()
-                            .map(|s| {
-                                (
-                                    s.reference.clone(),
-                                    s.value.clone(),
-                                    s.footprint.clone(),
-                                    s.lib_id.clone(),
-                                )
-                            })
-                            .collect(),
-                    )
-                } else {
-                    let placed = self
-                        .active_pcb_snapshot()
-                        .map(|pcb| {
-                            pcb.footprints
-                                .iter()
-                                .map(|f| {
-                                    (
-                                        f.reference.clone(),
-                                        f.value.clone(),
-                                        f.footprint_id.clone(),
-                                        f.layer.clone(),
-                                    )
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    (Vec::new(), placed)
-                }
-            }
-        };
-        let ctx = &mut self.document_view.panel_ctx;
-        ctx.lib_symbol_names = names;
-        ctx.placed_symbols = placed;
+        fill_symbol_lists(self, kept)
     }
 
     /// Who owns the numeric box `key` and the value it stores now, from the
@@ -297,30 +60,19 @@ impl Signex {
         &self,
         key: crate::panels::NumericFieldKey,
     ) -> Option<(crate::panels::NumericOwner, f64)> {
-        let active_tab = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .map(|tab| &tab.path);
-        crate::panels::numeric_field_state(
-            key,
-            active_tab,
-            build_symbol_editor_panel_ctx(self).as_ref(),
-            self.document_view.panel_ctx.pre_placement.as_ref(),
-        )
+        numeric_field_state(self, key)
     }
 
     /// The rows of the empty Projects panel's Recent projects list: the
     /// Start screen's cap over `UiState::recent_projects`, newest first.
     pub(crate) fn recent_projects_panel_rows(&self) -> Vec<PathBuf> {
-        crate::start_screen::visible_recent(self.ui_state.recent_projects.entries()).to_vec()
+        recent_projects_panel_rows(self)
     }
 
     /// Rebuild the panel contexts: the main window's, then those of the
     /// undocked windows, each from the sheet its window shows.
     pub(crate) fn refresh_panel_ctx(&mut self) {
-        self.refresh_main_panel_ctx();
-        self.refresh_window_panel_ctxs(None);
+        refresh_panel_ctx(self)
     }
 
     /// Stamp the clock port's time into state (`document_state.times`), which
@@ -328,7 +80,7 @@ impl Signex {
     /// and every export action call it first, so a printed date is the
     /// time of the action, not of the last refresh.
     pub(crate) fn read_clock(&mut self) {
-        self.document_state.times.now = Some(self.ui_state.io.clock.now());
+        read_clock(self)
     }
 
     /// Rebuild the context in the main slot from the active document.
@@ -745,6 +497,7 @@ impl Signex {
             // goes through the Preferences handler.
             symbol_grid_style: self.document_view.panel_ctx.symbol_grid_style,
             snap_hotspots: self.ui_state.snap_hotspots,
+            text_scale: self.ui_state.text_scale,
             ui_font_name: self.ui_state.ui_font_name.clone(),
             component_classes: self.ui_state.component_classes.clone(),
             properties_tab,
@@ -895,6 +648,295 @@ impl Signex {
         self.refresh_all_not_fitted();
         self.refresh_all_variant_values();
     }
+}
+
+fn selected_library_row(app: &Signex) -> Option<(PathBuf, String, &signex_library::ComponentRow)> {
+    let active_tab = app.document_state.tabs.get(app.document_state.active_tab)?;
+    let library_path = match &active_tab.kind {
+        crate::app::TabKind::LibraryBrowser(p) => p.clone(),
+        _ => return None,
+    };
+    let browser = app.library.library_browsers.get(&library_path)?;
+    let table = browser.active_table.clone()?;
+    let row_id = browser.selected_row?;
+    let lib = app.library.library_at(&library_path)?;
+    let row = lib
+        .tables
+        .get(&table)?
+        .iter()
+        .find(|r| signex_library::RowId::from_uuid(r.row_id) == row_id)?;
+    Some((library_path, table, row))
+}
+
+fn compute_component_sheet(app: &Signex) -> Option<crate::panels::ComponentSheet> {
+    let tab = app.document_state.tabs.get(app.document_state.active_tab)?;
+    let editor = tab.kind.as_component_editor()?;
+    let lib = app.library.library_at(&editor.library_path)?;
+    let row = lib
+        .tables
+        .get(&editor.table)?
+        .iter()
+        .find(|r| signex_library::RowId::from_uuid(r.row_id) == editor.row_id)?;
+    Some(crate::panels::ComponentSheet {
+        internal_pn: row.internal_pn.as_str().to_string(),
+        manufacturer: row.primary_mpn.manufacturer.clone(),
+        mpn: row.primary_mpn.mpn.clone(),
+        lifecycle: crate::library::editor::kit::lifecycle_label(row.state).to_string(),
+        version: row.version.clone(),
+        library: editor
+            .library_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        table: editor.table.clone(),
+        updated: row.updated.format("%Y-%m-%d").to_string(),
+    })
+}
+
+fn want_row_summaries(app: &mut Signex) {
+    let request = app
+        .selected_library_row()
+        .map(|(path, _, row)| RowSummaryRequest::for_row(row, path, app.library.data_version));
+    app.library.row_summary_job.want(request);
+}
+
+fn compute_library_row_detail(app: &Signex) -> Option<crate::panels::LibraryRowDetail> {
+    let (library_path, table, row) = app.selected_library_row()?;
+    let summaries = app.library.row_summary_job.summaries_for(row);
+    // A read failure and an absent UUID are different diagnoses.
+    // Reporting "UUID not in mounted libraries" for a corrupt
+    // `.snxsym` or a library server returning 500 sends the user
+    // off to re-bind a perfectly good UUID, so the error arm gets
+    // its own wording (and a Messages-panel record, once per read).
+    use signex_i18n::{ids, t};
+    let i18n = &app.ui_state.i18n;
+    let symbol_summary = if row.is_symbol_unbound() {
+        t!(i18n, ids::LIBRARY_ROW_NO_SYMBOL)
+    } else {
+        match summaries.and_then(|s| s.symbol.as_ref()) {
+            Some(SymbolOutcome::Pins(pins)) => {
+                t!(i18n, ids::LIBRARY_ROW_SYMBOL_PINS, "pins" => *pins)
+            }
+            Some(SymbolOutcome::Absent) => t!(i18n, ids::LIBRARY_ROW_SYMBOL_ABSENT),
+            Some(SymbolOutcome::Failed(e)) => {
+                t!(i18n, ids::LIBRARY_ROW_SYMBOL_FAILED, "error" => e.as_str())
+            }
+            None => t!(i18n, ids::LIBRARY_ROW_SYMBOL_READING),
+        }
+    };
+    let symbol_summary = match row.alternate_symbols.len() {
+        0 => symbol_summary,
+        n => t!(
+            i18n,
+            ids::LIBRARY_ROW_ALTERNATE_SYMBOLS,
+            "summary" => symbol_summary.into_string(),
+            "count" => n
+        ),
+    };
+    let footprint_summary = match &row.footprint_ref {
+        Some(_) if row.is_footprint_unbound() => t!(i18n, ids::LIBRARY_ROW_NO_FOOTPRINT),
+        Some(_) => match summaries.and_then(|s| s.footprint.as_ref()) {
+            Some(FootprintOutcome::Found) => t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_BOUND),
+            Some(FootprintOutcome::Absent) => t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_ABSENT),
+            Some(FootprintOutcome::Failed(e)) => {
+                t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_FAILED, "error" => e.as_str())
+            }
+            None => t!(i18n, ids::LIBRARY_ROW_FOOTPRINT_READING),
+        },
+        None => t!(i18n, ids::LIBRARY_ROW_NO_FOOTPRINT),
+    };
+
+    // An unbound, unresolved or unreadable binding turns its card amber
+    // (mockup row 127); one still being read does not.
+    let symbol_warn = row.is_symbol_unbound()
+        || matches!(
+            summaries.and_then(|s| s.symbol.as_ref()),
+            Some(SymbolOutcome::Absent | SymbolOutcome::Failed(_))
+        );
+    let footprint_warn = row.footprint_ref.is_none()
+        || row.is_footprint_unbound()
+        || matches!(
+            summaries.and_then(|s| s.footprint.as_ref()),
+            Some(FootprintOutcome::Absent | FootprintOutcome::Failed(_))
+        );
+    let open = app.library.library_at(&library_path);
+    let position = open
+        .and_then(|lib| lib.tables.get(&table))
+        .and_then(|rows| rows.iter().position(|r| r.row_id == row.row_id))
+        .map(|index| index + 1);
+    let library = open.map(|lib| lib.display_name.clone()).unwrap_or_default();
+    let read_only = app.library.is_read_only(&library_path);
+    Some(crate::panels::LibraryRowDetail {
+        library_path,
+        library,
+        table,
+        row_id: row.row_id,
+        position,
+        internal_pn: row.internal_pn.as_str().to_string(),
+        class: row.class.as_str().to_string(),
+        lifecycle: crate::library::editor::kit::lifecycle_label(row.state).to_string(),
+        lifecycle_tone: crate::library::editor::kit::lifecycle_tone(row.state),
+        version: row.version.clone(),
+        mpn: row.primary_mpn.mpn.clone(),
+        manufacturer: row.primary_mpn.manufacturer.clone(),
+        updated: row.updated.format("%Y-%m-%d %H:%M").to_string(),
+        symbol_warn,
+        footprint_warn,
+        symbol_summary,
+        footprint_summary,
+        read_only,
+    })
+}
+
+fn project_fs_request(app: &Signex) -> crate::app::state::project_fs::ProjectFsRequest {
+    use crate::app::notebook_project::notebook_file;
+    use crate::app::state::project_fs::git_marker;
+    let mut request = crate::app::state::project_fs::ProjectFsRequest::default();
+    for p in &app.document_state.projects {
+        let dir = std::path::Path::new(&p.data.dir);
+        let files = p
+            .data
+            .schematic_root
+            .iter()
+            .chain(p.data.pcb_file.iter())
+            .chain(p.data.sheets.iter().map(|s| &s.filename));
+        request.exists.extend(files.map(|f| dir.join(f)));
+        request.exists.push(notebook_file(p));
+        if let Some(project_dir) = p.path.parent() {
+            request.exists.push(git_marker(project_dir));
+            request.diagram_dirs.push(p.dir().to_path_buf());
+        }
+        for entry in &p.data.libraries {
+            let resolved = p.data.resolve_library_path(entry);
+            if let Some(lib_dir) = resolved.parent() {
+                request.exists.push(git_marker(lib_dir));
+            }
+            request.exists.push(resolved);
+        }
+    }
+    request.hierarchy = app.hierarchy_request();
+    request.boards = super::sheet_tree::closed_project_boards(&app.document_state);
+    request.exists.extend(app.hierarchy_exists_paths());
+    request.exists.sort();
+    request.exists.dedup();
+    request
+}
+
+fn net_class_panel_state(app: &Signex) -> crate::panels::NetClassPanel {
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    let mut panel = document_view.panel_ctx.net_classes.clone();
+    let project = document
+        .active_project
+        .and_then(|id| document.projects.iter().find(|p| p.id == id));
+    match project {
+        Some(p) => {
+            let history = document.net_class_history.get(&p.id);
+            if panel.project != Some(p.id) {
+                panel.project = Some(p.id);
+                panel.selected = 0;
+                panel.draft = p
+                    .data
+                    .net_classes
+                    .first()
+                    .map(crate::panels::NetClassDraft::from_class)
+                    .unwrap_or_default();
+                panel.notice = None;
+            }
+            panel.available = true;
+            panel.classes = p.data.net_classes.clone();
+            panel.can_undo = history.is_some_and(|h| h.can_undo());
+            panel.can_redo = history.is_some_and(|h| h.can_redo());
+            let selected = panel.selected.min(panel.classes.len().saturating_sub(1));
+            if selected != panel.selected {
+                panel.selected = selected;
+                panel.draft = panel
+                    .classes
+                    .get(selected)
+                    .map(crate::panels::NetClassDraft::from_class)
+                    .unwrap_or_default();
+            }
+        }
+        None => panel = Default::default(),
+    }
+    panel.label = app.selected_label_class_pick();
+    panel
+}
+
+fn fill_symbol_lists(app: &mut Signex, kept: Option<SymbolLists>) {
+    let (names, placed) = match kept {
+        Some(lists) => lists,
+        None => {
+            if let Some(snapshot) = app.active_render_snapshot() {
+                (
+                    snapshot.lib_symbols.keys().cloned().collect(),
+                    snapshot
+                        .symbols
+                        .iter()
+                        .map(|s| {
+                            (
+                                s.reference.clone(),
+                                s.value.clone(),
+                                s.footprint.clone(),
+                                s.lib_id.clone(),
+                            )
+                        })
+                        .collect(),
+                )
+            } else {
+                let placed = app
+                    .active_pcb_snapshot()
+                    .map(|pcb| {
+                        pcb.footprints
+                            .iter()
+                            .map(|f| {
+                                (
+                                    f.reference.clone(),
+                                    f.value.clone(),
+                                    f.footprint_id.clone(),
+                                    f.layer.clone(),
+                                )
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                (Vec::new(), placed)
+            }
+        }
+    };
+    let ctx = &mut app.document_view.panel_ctx;
+    ctx.lib_symbol_names = names;
+    ctx.placed_symbols = placed;
+}
+
+fn numeric_field_state(
+    app: &Signex,
+    key: crate::panels::NumericFieldKey,
+) -> Option<(crate::panels::NumericOwner, f64)> {
+    let active_tab = app
+        .document_state
+        .tabs
+        .get(app.document_state.active_tab)
+        .map(|tab| &tab.path);
+    crate::panels::numeric_field_state(
+        key,
+        active_tab,
+        build_symbol_editor_panel_ctx(app).as_ref(),
+        app.document_view.panel_ctx.pre_placement.as_ref(),
+    )
+}
+
+fn recent_projects_panel_rows(app: &Signex) -> Vec<PathBuf> {
+    crate::start_screen::visible_recent(app.ui_state.recent_projects.entries()).to_vec()
+}
+
+fn refresh_panel_ctx(app: &mut Signex) {
+    app.refresh_main_panel_ctx();
+    app.refresh_window_panel_ctxs(None);
+}
+
+fn read_clock(app: &mut Signex) {
+    app.document_state.times.now = Some(app.ui_state.io.clock.now());
 }
 
 #[cfg(test)]

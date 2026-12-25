@@ -19,6 +19,7 @@ use super::tests::{answer, app_with_notebook, body, notebook_file, send};
 use super::view::{Mark, marks};
 use super::{NotebookMsg, TimingMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::menu::export::tests::bind_projects;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::keymap::AppCommandId;
@@ -508,7 +509,7 @@ fn a_timing_figure_right_click_copies_saves_and_shows_its_source() {
         TimingMsg::SvgPathPicked {
             project_id: id,
             label: "rd".to_string(),
-            path: Some(out.clone()),
+            path: Some(crate::io_ports::SavePick::for_test(out.clone())),
         },
     );
     let saved = std::fs::read_to_string(&out).expect("Save SVG wrote it");
@@ -526,6 +527,7 @@ fn a_timing_figure_right_click_copies_saves_and_shows_its_source() {
 fn notebook_timing_svg_answers_with_the_svg_or_writes_it_to_path() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _id) = app_with_notebook(dir.path(), &notebook("label: \"rd\"", GOOD));
+    bind_projects(&mut app);
     let value = answer(&mut app, "notebook_timing_svg", &["label=rd"]);
     let svg = value["svg"].as_str().expect("the SVG text").to_string();
     assert!(svg.contains("<svg"), "{value}");
@@ -580,6 +582,7 @@ fn notebook_timing_svg_answers_with_the_svg_or_writes_it_to_path() {
 fn the_export_takes_the_tabs_drawings_and_lists_a_broken_block() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id) = app_with_notebook(dir.path(), &notebook("label: \"rd\"", GOOD));
+    bind_projects(&mut app);
     let cache = app.notebook_timing_cache(id).expect("the tab's drawings");
     assert!(cache.renders() >= 1, "the compile drew the block");
     std::fs::write(notebook_file(dir.path()), notebook("label: \"rd\"", BROKEN))

@@ -5,6 +5,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 
 use super::ExtensionId;
+use super::requester::Requester;
 
 /// A message an extension sent to itself, carried by `Message::Extension`.
 ///
@@ -20,6 +21,10 @@ pub struct ExtensionMsg {
     /// message is for; `None` for the extension itself.
     view: Option<&'static str>,
     payload: Arc<dyn Payload>,
+    /// Who started the request this message belongs to (#4045): the person
+    /// for a message an extension makes; the host stamps it on what an
+    /// `update` sends and on its own replies.
+    requester: Requester,
 }
 
 /// What a payload must be to travel through the update loop: printable for
@@ -37,6 +42,7 @@ impl ExtensionMsg {
             extension,
             view: None,
             payload: Arc::new(payload),
+            requester: Requester::Person,
         }
     }
 
@@ -68,5 +74,18 @@ impl ExtensionMsg {
     pub fn payload<T: Any>(&self) -> Option<&T> {
         let any: &dyn Any = &*self.payload;
         any.downcast_ref()
+    }
+
+    /// Who started the request this message belongs to (#4045). A message
+    /// an extension's `update` sends carries the requester that `update`
+    /// ran for, so a request passed on through its own messages keeps the
+    /// original requester and its permissions.
+    pub fn requester(&self) -> Requester {
+        self.requester
+    }
+
+    /// This message, carrying `requester`. Only the host sets it.
+    pub(crate) fn with_requester(self, requester: Requester) -> Self {
+        Self { requester, ..self }
     }
 }

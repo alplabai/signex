@@ -74,6 +74,10 @@ pub enum ParameterManagerMsg {
     /// Delete the parameter `key` from every listed symbol, as one undo
     /// step across the listed sheets.
     ParameterRemoved { key: String },
+    /// Rename the parameter `from` to `to` on every listed symbol that has
+    /// it and not `to`, its text on the sheet with it (#4070), as one undo
+    /// step across the listed sheets.
+    ParameterRenamed { from: String, to: String },
     /// The "new parameter" name box changed.
     NewKeyChanged(String),
     /// Add the typed parameter as a column on every listed symbol, empty,
@@ -290,8 +294,8 @@ pub enum ErcMsg {
     /// A queued profile file write finished; the next one may start. Carries
     /// the profile the file now holds, for an edit of a library profile.
     ProfileWriteFinished(std::sync::Arc<Result<crate::app::rule_profile_ui::WriteOutcome, String>>),
-    /// The quit path ran the writes still queued.
-    ProfileWritesFlushed(std::sync::Arc<Result<(), String>>),
+    /// The quit path ran the writes still queued; every one that failed.
+    ProfileWritesFlushed(std::sync::Arc<Result<(), crate::app::rule_profile_ui::FailedWrites>>),
     /// "Update from profile": look up the profile the project was seeded
     /// from and show what applying it would change.
     ProfileUpdateRequested,
@@ -389,6 +393,18 @@ pub enum PreferencesMsg {
     /// A quit waited for the keyboard shortcuts write before its teardown,
     /// and the write saved (#3325): the quit goes on.
     KeymapWriteSavedAtQuit,
+    /// An extension asked the person to turn agent connections on (#4039),
+    /// through `extension::requests::agent_connections_request`. The host
+    /// sets `from_agent` when the extension's `update` ran for an agent; such
+    /// a request is refused.
+    AgentConnectionsRequested { from_agent: bool },
+    /// The person answered the "Allow agent connections?" confirm: `true` is
+    /// Turn on, `false` is Cancel or Esc. Only the confirm sends it; an
+    /// extension's task cannot (#4039).
+    AgentConnectionsAnswered(bool),
+    /// The confirm's answer guard `guard` ran its time (#4039, as #3320):
+    /// Turn on takes a click again. Only its subscription sends it.
+    AgentConnectionsAskGuardEnded { guard: u64 },
 }
 
 /// Enable Version Control modal message family (ADR-0001 D3).
@@ -566,14 +582,14 @@ pub enum ExportMsg {
     PdfFinished {
         // Boxed: the options make this the largest `Message` variant.
         request: Box<crate::app::state::PdfExportRequest>,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// Completion of netlist export — carries the document the export was
     /// started from (captured when the dialog opened, #852) plus either the
     /// saved path or error.
     NetlistFinished {
         source: std::path::PathBuf,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// User invoked File → Export → Bill of Materials… — open the
     /// BOM preview modal instead of going straight to the file
@@ -584,10 +600,10 @@ pub enum ExportMsg {
     BomFinished {
         source: std::path::PathBuf,
         options: Box<signex_output::BomOptions>,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// User picked a path for File → Export → ERC Report — format and write.
-    ErcReportPathChosen(Result<std::path::PathBuf, String>),
+    ErcReportPathChosen(Result<crate::io_ports::SavePick, String>),
     /// #431 — user clicked "Export anyway (incomplete)" on the
     /// netlist-incomplete prompt. Writes the partial `.net` (a clean file, no
     /// header) and logs the omitted pages as a warning, then clears the prompt.
@@ -597,6 +613,9 @@ pub enum ExportMsg {
     NetlistCancelIncomplete,
     /// An export deliverable's off-thread write finished (#859).
     FileWritten(Box<ExportWriteOutcome>),
+    /// The file of a command's export was written, or not (#2470): the
+    /// export's Messages lines, then the command answered or refused.
+    CommandWritten(Box<crate::app::handlers::menu::export::command_file::CommandWritten>),
     /// A BOM's off-thread write finished; `source` is the document its dialog
     /// was opened for, which closes when the file was written.
     BomWritten {
@@ -771,6 +790,8 @@ pub enum EditMsg {
     Images(crate::app::ImagesMsg),
     /// Timing diagrams on a sheet (#3522): drawings landed, the scale grip.
     Timing(crate::app::TimingMsg),
+    /// A resize grip of a selected object was dropped (#4142).
+    GripDropped(crate::canvas::GripDrop),
     /// Named unions (mockup row 158): the canvas menu rows, the keymap and the Create
     /// Union popover.
     Unions(crate::app::unions::UnionsMsg),

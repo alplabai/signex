@@ -6,6 +6,7 @@ use super::*;
 fn dirty_app_in(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
     let path = dir.join("s.snxsch");
     let mut app = app_with_at(sheet_of(vec![symbol(1, "R1", 10.0, 10.0)]), path.clone());
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.mark_document_dirty(&path);
     (app, path)
 }

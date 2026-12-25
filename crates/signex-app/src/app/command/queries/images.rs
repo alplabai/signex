@@ -14,19 +14,23 @@ impl Signex {
     /// The sheet `list_image_assets` names: its project's assets are listed,
     /// or its folder's for a sheet in no project.
     pub(super) fn image_assets_sheet(&self, args: &CommandArgs) -> Result<PathBuf, String> {
-        let Some(OperandValue::Document(target)) = args.operand("document") else {
-            return Err("`list_image_assets` needs the operand `document`".to_string());
-        };
-        let entry = self.resolve_document_target(target)?;
-        if entry.kind != DocumentKind::Schematic {
-            return Err(format!(
-                "`list_image_assets` lists the images of a sheet's project, and {} is a {}",
-                entry.name,
-                entry.kind.as_str()
-            ));
-        }
-        entry
-            .path
-            .ok_or_else(|| format!("{} has no file", entry.name))
+        image_assets_sheet(self, args)
     }
+}
+
+fn image_assets_sheet(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    let Some(OperandValue::Document(target)) = args.operand("document") else {
+        return Err("`list_image_assets` needs the operand `document`".to_string());
+    };
+    let entry = app.resolve_document_target(target)?;
+    if entry.kind != DocumentKind::Schematic {
+        return Err(format!(
+            "`list_image_assets` lists the images of a sheet's project, and {} is a {}",
+            entry.name,
+            entry.kind.as_str()
+        ));
+    }
+    entry
+        .path
+        .ok_or_else(|| format!("{} has no file", entry.name))
 }

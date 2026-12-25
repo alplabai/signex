@@ -152,6 +152,17 @@ impl LibraryAdapter for ReadOnlyAdapter {
         self.refuse()
     }
 
+    fn insert_part(
+        &self,
+        _table: &str,
+        _row: ComponentRow,
+        _symbol: &crate::primitive::SymbolFile,
+        _footprint: &crate::primitive::FootprintFile,
+        _msg: &str,
+    ) -> Result<(), LibraryError> {
+        self.refuse()
+    }
+
     fn get_symbol(&self, uuid: Uuid) -> Result<Symbol, LibraryError> {
         self.inner.get_symbol(uuid)
     }

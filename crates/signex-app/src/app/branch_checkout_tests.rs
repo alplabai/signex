@@ -356,7 +356,7 @@ fn an_export_started_during_the_checkout_is_refused_and_not_replayed() {
     let mut fx = checking_out();
     let report = fx.root.join("erc-report.txt");
     let start = Message::Export(crate::app::ExportMsg::ErcReportPathChosen(Ok(
-        report.clone()
+        crate::io_ports::SavePick::for_test(report.clone()),
     )));
     assert_refused(&mut fx, start, "an export start");
 
@@ -375,7 +375,8 @@ fn during_the_checkout_only_window_events_and_the_agent_listener_subscribe() {
     let fx = checking_out();
     let agent = fx.app.agent_listener_subscription().units();
     // window focus, quit requests, close requests, closed windows, resizes,
-    // moves and rescales (`window_subscriptions::during_checkout`).
+    // window events: moves, rescales, fullscreen changes
+    // (`window_subscriptions::during_checkout`).
     const WINDOW_AND_QUIT: usize = 6;
     assert_eq!(fx.app.subscription().units(), agent + WINDOW_AND_QUIT);
 }
@@ -546,8 +547,9 @@ fn window_reads_are_held_and_agent_edit_results_are_refused() {
         DuringCheckout::Hold
     );
     assert_eq!(
-        during_checkout(&Message::Window(WindowMsg::MainWindowModeRead(
-            iced::window::Mode::Windowed
+        during_checkout(&Message::Window(WindowMsg::WindowFullscreenChanged(
+            iced::window::Id::unique(),
+            false
         ))),
         DuringCheckout::Hold
     );
@@ -925,6 +927,7 @@ fn an_export_jobs_results_are_held_and_its_starts_are_refused() {
         })),
         job(J::Auto(AutoMsg::JobsScanned {
             saved: PathBuf::from("/p/a.snxsch"),
+            asked_by: None,
             jobs: Vec::new(),
         })),
     ];
@@ -949,4 +952,203 @@ fn an_export_jobs_results_are_held_and_its_starts_are_refused() {
             "{message:?}"
         );
     }
+}
+
+/// #4151: the pointer crossing an extension panel's body writes nothing, so
+/// it runs during a checkout; the dock's own actions stay refused.
+#[test]
+fn the_pointer_over_an_extension_panel_runs_during_the_checkout() {
+    use crate::dock::{DockMessage, PanelPosition};
+    for pointer in [
+        DockMessage::ExtensionPanelPointerEntered("ext.sample.notes"),
+        DockMessage::ExtensionPanelPointerLeft("ext.sample.notes"),
+    ] {
+        let message = Message::Dock(pointer);
+        assert_eq!(
+            during_checkout(&message),
+            DuringCheckout::Run,
+            "{message:?}"
+        );
+    }
+    let close = Message::Dock(DockMessage::ClosePanel(PanelPosition::Right, 0));
+    assert_eq!(during_checkout(&close), DuringCheckout::Refuse);
+}
+
+/// #4080, #4081: an edit's task result started before the switch (a file
+/// dialog's answer, a read, a finished write, a listing a dialog or a
+/// command client waits for) is held; the person's actions of the same
+/// families stay refused.
+#[test]
+fn edit_task_results_are_held_and_edit_actions_refused() {
+    use std::sync::Arc;
+
+    use crate::app::images::PlaceDialogMsg;
+    use crate::app::rich_note::RichNoteMsg;
+    use crate::app::{
+        DeviceSheetMsg, EditMsg, ImagesMsg, PlacementExtrasMsg, SheetSyncMsg, TablesMsg,
+    };
+    let edit = Message::Edit;
+    let sheet = PathBuf::from("/p/a.snxsch");
+    let held = [
+        edit(EditMsg::Extras(PlacementExtrasMsg::DesignBlockPicked(None))),
+        edit(EditMsg::Extras(PlacementExtrasMsg::ImportGraphicsPicked(
+            None,
+        ))),
+        edit(EditMsg::SheetSync(SheetSyncMsg::CreateSymbolPicked {
+            target: sheet.clone(),
+            file: None,
+        })),
+        edit(EditMsg::SheetSync(SheetSyncMsg::ChildRead {
+            generation: 1,
+            result: Err("gone".into()),
+        })),
+        edit(EditMsg::SheetSync(SheetSyncMsg::DiskChecked {
+            generation: 1,
+            result: Ok(Vec::new()),
+        })),
+        edit(EditMsg::DeviceSheet(DeviceSheetMsg::Listed {
+            generation: 1,
+            result: Err("gone".into()),
+        })),
+        edit(EditMsg::DeviceSheet(DeviceSheetMsg::LibrarySheetsRead {
+            epoch: 0,
+            reads: Arc::new(Vec::new()),
+        })),
+        edit(EditMsg::Tables(TablesMsg::TableOfContentsWritten {
+            project_id: ProjectId::test_id(1),
+            path: sheet.clone(),
+            result: Ok(()),
+        })),
+        edit(EditMsg::Tables(TablesMsg::CsvImportRead {
+            sheet: sheet.clone(),
+            table: uuid::Uuid::nil(),
+            picked: None,
+        })),
+        edit(EditMsg::Tables(TablesMsg::CsvExportPicked {
+            path: crate::io_ports::SavePick::for_test("/p/table.csv"),
+            text: String::new(),
+        })),
+        edit(EditMsg::Tables(TablesMsg::CsvExported {
+            path: PathBuf::from("/p/table.csv"),
+            result: Ok(()),
+        })),
+        edit(EditMsg::Images(ImagesMsg::FilePicked(None))),
+        edit(EditMsg::Images(ImagesMsg::FolderShown(Ok(())))),
+        edit(EditMsg::Images(ImagesMsg::Dialog(PlaceDialogMsg::Listed {
+            target: sheet.clone(),
+            files: Vec::new(),
+        }))),
+        Message::TextEdit(TextEditMsg::RichNote(RichNoteMsg::Compiled {
+            outcomes: Arc::new(Vec::new()),
+        })),
+    ];
+    for message in &held {
+        assert_eq!(
+            during_checkout(message),
+            DuringCheckout::Hold,
+            "{message:?}"
+        );
+    }
+    let refused = [
+        edit(EditMsg::Undo),
+        edit(EditMsg::DeleteSelected),
+        edit(EditMsg::Paste),
+        edit(EditMsg::Extras(PlacementExtrasMsg::DesignBlockRequested)),
+        edit(EditMsg::SheetSync(SheetSyncMsg::ApplyRequested)),
+        edit(EditMsg::DeviceSheet(DeviceSheetMsg::PlaceRequested)),
+        edit(EditMsg::Tables(TablesMsg::CsvExportRequested(
+            uuid::Uuid::nil(),
+        ))),
+        edit(EditMsg::Images(ImagesMsg::PlaceRequested)),
+        edit(EditMsg::Images(ImagesMsg::Dialog(
+            PlaceDialogMsg::PlacePressed,
+        ))),
+        Message::TextEdit(TextEditMsg::Submit),
+        Message::TextEdit(TextEditMsg::RichNote(RichNoteMsg::ApplyPressed)),
+    ];
+    for message in &refused {
+        assert_eq!(
+            during_checkout(message),
+            DuringCheckout::Refuse,
+            "{message:?}"
+        );
+    }
+}
+
+/// A running power port rename with job `job` on the fixture's sheet, read
+/// at the current documents epoch.
+fn running_rail_rename(fx: &mut Fixture, job: u64) {
+    use crate::app::rail_rename::{RailRename, RunningRename};
+    let rename = RailRename::new(
+        fx.root.join("a.snxsch"),
+        uuid::Uuid::nil(),
+        "VCC".to_string(),
+        "VDD".to_string(),
+    );
+    fx.app.document_state.rail_rename.running = Some(RunningRename {
+        job,
+        rename,
+        epoch: fx.app.document_state.documents_epoch,
+        project: fx.id,
+        read: None,
+    });
+}
+
+/// #4079: a power port rename's read that lands during the checkout is
+/// held, not dropped: the rename stays running until it lands after the
+/// checkout, then finishes (here refused with its reason), so the next
+/// rename is free to start.
+#[test]
+fn a_power_port_rename_read_is_held_and_finishes_after_the_checkout() {
+    use crate::app::RailRenameMsg;
+    let mut fx = checking_out();
+    running_rail_rename(&mut fx, 7);
+    let read = Message::from(RailRenameMsg::Read {
+        job: 7,
+        result: Err("the read failed".into()),
+    });
+    assert_eq!(during_checkout(&read), DuringCheckout::Hold);
+
+    let _ = fx.app.update(read);
+    assert_eq!(held(&fx.app), 1, "held");
+    assert!(
+        fx.app.document_state.rail_rename.running.is_some(),
+        "still running during the checkout"
+    );
+
+    release_held(&mut fx.app);
+
+    assert!(
+        fx.app.document_state.rail_rename.running.is_none(),
+        "the rename finished, so the next one can start"
+    );
+}
+
+/// #4079: a disk check held through a checkout that moved the files is
+/// stale once it lands, so the rename reads the sheets again instead of
+/// writing what it read from the other branch.
+#[test]
+fn a_held_power_port_rename_disk_check_reads_again_after_files_moved() {
+    use crate::app::RailRenameMsg;
+    let mut fx = checking_out();
+    running_rail_rename(&mut fx, 7);
+    let checked = Message::from(RailRenameMsg::DiskChecked {
+        job: 7,
+        result: Ok(Vec::new()),
+    });
+    assert_eq!(during_checkout(&checked), DuringCheckout::Hold);
+    let _ = fx.app.update(checked);
+    assert_eq!(held(&fx.app), 1, "held");
+
+    // The landing moved the files under the read.
+    fx.app.document_state.note_documents_changed();
+    release_held(&mut fx.app);
+
+    let state = &fx.app.document_state.rail_rename;
+    let again = (state.running.as_ref())
+        .map(|running| (running.job, running.rename.attempts))
+        .or_else(|| state.queue.front().map(|rename| (0, rename.attempts)));
+    let (job, attempts) = again.expect("the rename is read again");
+    assert_ne!(job, 7, "not written from the held read");
+    assert_eq!(attempts, 1, "one more read");
 }

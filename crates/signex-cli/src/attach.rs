@@ -77,6 +77,7 @@ impl Attached {
             Ok(reply) => ResultLine {
                 id: Some(request.id.clone()),
                 reason: reply.reason,
+                code: reply.code,
                 data: reply.data,
                 messages: reply.messages,
                 changed: reply.changed,
@@ -180,6 +181,7 @@ impl Attached {
             id: None,
             status,
             reason: None,
+            code: None,
             data: None,
             messages: Vec::new(),
             changed: Vec::new(),

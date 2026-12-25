@@ -25,6 +25,8 @@ mod border_objects;
 pub use border_objects::{BorderObject, border_objects};
 
 #[cfg(test)]
+mod parameter_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod transform_tests;
@@ -43,6 +45,13 @@ pub fn sheet_layout(sheet: &SchematicSheet, template: Option<&Template>) -> Shee
         ];
         for (which, text) in fields {
             if let Some(text) = text {
+                layout.text_boxes.insert((sym.uuid, which), text);
+            }
+        }
+        // Shown parameter texts are measured as the value is (#4070).
+        for field in &sym.field_texts {
+            if let Some(text) = crate::svg::parameter_box(sheet, sym, field) {
+                let which = LayoutText::Parameter(field.uuid);
                 layout.text_boxes.insert((sym.uuid, which), text);
             }
         }

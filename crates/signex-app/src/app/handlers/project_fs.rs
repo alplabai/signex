@@ -9,18 +9,7 @@ impl Signex {
     /// Start a probe when the tree's inputs changed (`force` false) or the
     /// poll ticked (`force` true), unless one is already running.
     pub(crate) fn start_project_fs_probe(&mut self, force: bool) -> Option<Task<Message>> {
-        let (generation, request) = self.document_state.project_fs.begin_probe(force)?;
-        Some(Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (project_fs::probe does file IO itself; census edit rule)
-                tokio::task::spawn_blocking(move || probe(&request))
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |facts| {
-                Message::Project(ProjectMsg::FsFactsProbed(generation, facts.map(Box::new)))
-            },
-        ))
+        start_project_fs_probe(self, force)
     }
 
     /// A probe landed: swap the facts in and rebuild the tree if they differ.
@@ -29,33 +18,54 @@ impl Signex {
         generation: u64,
         facts: Result<Box<ProjectFsFacts>, String>,
     ) -> Task<Message> {
-        let finish = self
-            .document_state
-            .project_fs
-            .finish_probe(generation, facts.map(|f| *f));
-        if let Some(reason) = finish.warning {
-            crate::diagnostics::log_warning(format!(
-                "Project tree: the file-status check failed ({reason}); \
-                 (missing) marks may be out of date until it succeeds"
-            ));
-        }
-        for line in finish.repaired {
-            crate::diagnostics::log_warning(line);
-        }
-        // A closed sheet changed outside Signex (a `git pull`, a copy): the
-        // id read from its head before no longer describes it (#2172).
-        let probe = &self.document_state.project_fs.facts;
-        self.document_state
-            .document_ids
-            .forget_changed_headers(|path| probe.modified(path));
-        if !finish.changed {
-            return Task::none();
-        }
-        self.refresh_panel_ctx();
-        // A sheet saved, or changed on disk, may change what an open block
-        // diagram should hold: each one shown is checked again (#3179).
-        self.check_open_block_diagrams()
+        handle_project_fs_probed(self, generation, facts)
     }
+}
+
+fn start_project_fs_probe(app: &mut Signex, force: bool) -> Option<Task<Message>> {
+    let (generation, request) = app.document_state.project_fs.begin_probe(force)?;
+    Some(Task::perform(
+        async move {
+            // ast-grep-ignore: no-raw-blocking-spawn (project_fs::probe does file IO itself; census edit rule)
+            tokio::task::spawn_blocking(move || probe(&request))
+                .await
+                .map_err(|error| error.to_string())
+        },
+        move |facts| Message::Project(ProjectMsg::FsFactsProbed(generation, facts.map(Box::new))),
+    ))
+}
+
+fn handle_project_fs_probed(
+    app: &mut Signex,
+    generation: u64,
+    facts: Result<Box<ProjectFsFacts>, String>,
+) -> Task<Message> {
+    let finish = app
+        .document_state
+        .project_fs
+        .finish_probe(generation, facts.map(|f| *f));
+    if let Some(reason) = finish.warning {
+        crate::diagnostics::log_warning(format!(
+            "Project tree: the file-status check failed ({reason}); \
+                 (missing) marks may be out of date until it succeeds"
+        ));
+    }
+    for line in finish.repaired {
+        crate::diagnostics::log_warning(line);
+    }
+    // A closed sheet changed outside Signex (a `git pull`, a copy): the
+    // id read from its head before no longer describes it (#2172).
+    let probe = &app.document_state.project_fs.facts;
+    app.document_state
+        .document_ids
+        .forget_changed_headers(|path| probe.modified(path));
+    if !finish.changed {
+        return Task::none();
+    }
+    app.refresh_panel_ctx();
+    // A sheet saved, or changed on disk, may change what an open block
+    // diagram should hold: each one shown is checked again (#3179).
+    app.check_open_block_diagrams()
 }
 
 #[cfg(test)]
@@ -185,7 +195,8 @@ mod tests {
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
         };
-        let _ = app.update(Message::File(crate::app::FileMsg::DocumentSaved(done)));
+        let _ = app
+            .update(crate::app::handlers::document_files::save_async_tests::save_ended(&app, done));
         assert!(
             app.document_state.project_fs.probe_running(),
             "the update started a probe"

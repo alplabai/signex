@@ -5,9 +5,9 @@
 //! stacks its two branches between two rails. A resistor is a zigzag, a
 //! capacitor a plate pair and an inductor four bumps, each labelled with
 //! its designator (`R1`, `C2`, ...) in the order the expression and the
-//! cards number them. Every symbol is linked to its part, so hovering it
-//! lights up the symbol and its card. Coordinates are view units; the
-//! widget fits them into its box.
+//! cards number them. Each symbol carries its part's id; the drawing follows
+//! no pointer, so nothing lights up. Coordinates are view units; the widget
+//! fits them into its box.
 
 use std::f32::consts::PI;
 
@@ -49,7 +49,7 @@ const MARGIN: f32 = 2.0;
 const MIN_HEIGHT_EM: f32 = 3.0;
 const MAX_HEIGHT_EM: f32 = 12.0;
 
-/// The id that links the drawing of part `index` (from 0) to its card.
+/// The id of the drawing of part `index` (from 0), numbered as its card.
 pub fn part_field(index: usize) -> FieldId {
     FieldId::owned(format!("part-{index}"))
 }

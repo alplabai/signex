@@ -160,3 +160,34 @@ fn a_room_too_narrow_scrolls_the_matrix_and_cuts_no_cell() {
     assert_whole(lite, TS.section, medium());
     assert!(base.bounds.x + base.bounds.width < lite.bounds.x);
 }
+
+/// #3479 S28, mockup row 32: the Only rows that differ chip leads with the
+/// filter glyph: between the chip's edge and its label there is ink, where
+/// a bare chip has only its fill.
+#[test]
+fn the_only_rows_that_differ_chip_leads_with_the_filter_glyph() {
+    use crate::layout_probe::{draw_pixels, find, frame_around, lay_out_frames};
+    let (app, id, _dir) = opened();
+    let label = find(&laid_out(&app, id, ROOM), "Only rows that differ").bounds;
+    let chip = frame_around(
+        &lay_out_frames(app.view_variant_manager_tab(id), ROOM),
+        label,
+    );
+    let pixels = draw_pixels(app.view_variant_manager_tab(id), ROOM);
+    let w = ROOM.width as usize;
+    let at = |x: f32, y: f32| {
+        let i = (y as usize * w + x as usize) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let ground = at(chip.x + 3.0, chip.center_y());
+    let inked = (chip.x as usize + 3..label.x as usize).any(|x| {
+        (label.y as usize..(label.y + label.height) as usize).any(|y| {
+            let p = at(x as f32, y as f32);
+            (0..3).any(|c| p[c].abs_diff(ground[c]) > 40)
+        })
+    });
+    assert!(
+        inked,
+        "no glyph between the chip {chip:?} and its label {label:?}"
+    );
+}

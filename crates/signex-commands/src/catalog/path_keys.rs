@@ -18,6 +18,10 @@ pub enum PathShape {
     Elements,
     /// A list of path strings.
     Files,
+    /// A list of library objects, each naming its library by `path` as the
+    /// project stores it: judged where it resolves against the folder of the
+    /// answer's `project` file, the text left as stored.
+    Libraries,
 }
 
 /// One answer key and what it holds.
@@ -69,16 +73,25 @@ impl PathKey {
             shape: PathShape::Files,
         }
     }
+
+    pub const fn libraries(key: &'static str) -> Self {
+        Self {
+            key,
+            shape: PathShape::Libraries,
+        }
+    }
 }
 
 /// The path keys of `list_documents`.
 pub(super) const DOCUMENT_LIST: &[PathKey] = &[PathKey::documents("documents")];
-/// `document_info`: the document's project, a project's sheets and the files
-/// its save would write.
+/// `document_info`: the document's project, a project's sheets, the files
+/// its save would write and the libraries it declares (each named by its
+/// `path`, a `.snxlib` or a library folder, judged like a sheet's).
 pub(super) const DOCUMENT_INFO: &[PathKey] = &[
     PathKey::document("project"),
     PathKey::sheets("sheets"),
     PathKey::files("save_writes"),
+    PathKey::sheets("libraries"),
 ];
 /// `resolve`: the document or the element the id points to.
 pub(super) const RESOLVE: &[PathKey] =
@@ -98,6 +111,11 @@ pub(super) const ANSWERED_DOCUMENT: &[PathKey] = &[PathKey::document("document")
 /// The sheets an answer says it changed: an edit list, a revert, an image
 /// relink, a project section.
 pub(super) const SHEETS: &[PathKey] = &[PathKey::sheets("sheets")];
+/// `project_settings`: its sections' sheets and the libraries the project
+/// declares, each answered by its `path` as stored and judged where that
+/// resolves against the project's folder.
+pub(super) const PROJECT_SETTINGS: &[PathKey] =
+    &[PathKey::sheets("sheets"), PathKey::libraries("libraries")];
 /// The library rows (`query_library` and the five row writes): the answer
 /// names its library as `{id, name, path}`, and the `.snxlib` path is judged
 /// like a document's, so a library outside the run's folders drops the answer

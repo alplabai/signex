@@ -75,7 +75,7 @@ impl Shot {
     /// The whole mount, as the app stacks it.
     fn stack(self, gpu: &mut Gpu, slot: &CanvasSlot) -> Frame {
         self.with_prefs(|prefs| {
-            let stack = gpu_mount::view(slot, prefs, None);
+            let stack = gpu_mount::view(slot, prefs, None, None);
             render_at(gpu, self.padded(stack), self.dpi)
         })
     }

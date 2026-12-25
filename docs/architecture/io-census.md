@@ -73,7 +73,9 @@ counts callers). A production fn whose body holds a direct hit (any kind but
 `helper` hit. A helper hit does not make its caller an IO function, so a
 caller of a caller is not counted and the baseline keeps measuring direct IO
 and its first callers. The set is derived, not hand-picked, because a
-hand-picked list misses the functions nobody thought of.
+hand-picked list misses the functions nobody thought of. One exception: a
+pure forwarder's own call is a `link`, watched but not counted, and calls of
+the forwarder count instead (see "Pure forwarders").
 
 The calls are resolved by type (*decided 2026-12-04*, #3484), not matched by
 name: a call counts when the fn it resolves to is an IO function, so a fn
@@ -163,7 +165,11 @@ out of the census:
 - An honest deletion or rename of a crate in the same change that declares
   a new adapter fails by design: split it into two changes.
 
-One adapter crate exists: `signex-io-fs` (#1304), used by the batch CLI. What
+Two adapter crates exist: `signex-io-fs` (#1304), used by the batch CLI, and
+`signex-io-native`, the home of the native `signex-io` ports, which so far
+holds only their confine roots (`ScopedFs`) and no configurator installs. One io-block crate exists: `signex-io-platform-fs`, the
+handle-based confined file access `signex-io-native` builds on (decided
+2026-12-17, Hakan; `docs/architecture/confine-freeze.md`). What
 keeps adapter IO from being called around a port are the adapter checks
 instead (ADR-0006, "Where the adapters live": only configurators name an
 adapter crate; GUI and CLI adapter code never do).
@@ -294,7 +300,15 @@ holds.
   outside string, raw string, byte string and char literals and comments.
   The reading goes one way: the added text is never rewritten, so
   `copy(app, self)` to `copy(self, app)` or `read(app)` to `read(self)` is
-  an edit (#3969). Whitespace inside a literal is kept.
+  an edit (#3969). Whitespace inside a literal is kept. A line whose
+  outermost fn is a free fn `name` of the file module, `name` also a base
+  method of that file and a forwarder candidate here (the forwarder rule
+  below), first pairs with a line, then with a run (below), of that base
+  method, before any other pairing. So two moved methods that share a line
+  or a run each pair in their own, and an identical line elsewhere cannot
+  take a line whose own partner is a run (controls
+  `forwarders_with_shared_line_*`, `forwarders_with_shared_run_*`,
+  `forwarder_run_before_other_line_passes`). Other fns pair as before.
 - Multi-line literals and block comments are found with ast-grep, on this
   tree and on the base's. A line after the first line of a multi-line
   string or raw string pairs only with a removed line that is the same
@@ -346,12 +360,15 @@ holds.
   and without the base's helper count the cap could not hold slack
   (`resolution_change_into_slack_with_base_facts_fails`). CI produces the
   base's facts cheaply (see "CI"). A local `--no-growth` run needs them too,
-  collected on the base's tree with this change's lint and rules:
+  collected on the base's tree with this change's lint, rules and shell-own
+  list, and the head's under the base's list as well:
 
   ```
-  bash scripts/io-census/collect_facts.sh -o head.jsonl
+  git show <base>:scripts/io-census/shell-own.txt > /tmp/base-shell-own.txt
+  IO_CENSUS_SHELL_OWN=/tmp/base-shell-own.txt bash scripts/io-census/collect_facts.sh -o head.jsonl
   git worktree add /tmp/census-base <base>
-  IO_CENSUS_ROOT=/tmp/census-base bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
+  IO_CENSUS_ROOT=/tmp/census-base IO_CENSUS_SHELL_OWN="$PWD/scripts/io-census/shell-own.txt" \
+    bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
   git worktree remove /tmp/census-base
   IO_CENSUS_FACTS=head.jsonl IO_CENSUS_BASE_FACTS=base.jsonl \
     IO_CENSUS_REQUIRED_RUNS="<this OS>/workspace" bash scripts/check_io_census.sh --no-growth <base>
@@ -379,6 +396,58 @@ holds.
   printed as a notice, with the shell-own paths added or removed, so review
   sees a scope change that lowers totals (CODEOWNERS covers these files; an
   admin merge does not).
+- With `--no-growth`, the base is counted with this change's
+  `shell-own.txt`, like with like (#3999), and its lines and caps move by
+  the scope delta (see "The scope delta" below). A path that leaves the list
+  brings the IO the base already had there into the count: the base's line
+  and cap rise by exactly that IO, so the change may raise its baseline line
+  by that much and no more; a new IO line beside it is growth and is named.
+  A path that joins the list drops out of the count and lowers the cap; that is the
+  direction that hides IO, so the notice above prints, for each joined path,
+  the sites it takes out of the count (`<file>:<line>  <fn>  <kind>`) with
+  the counts per kind, on both sides: of the base (`--sites` on the base
+  tree under the base's list, less under this change's) and of this change
+  (`--sites` on this tree under the base's list, less this run's own
+  sites), so IO a change adds inside a joined path, or in a new file it
+  lists, shows on this change's side. Then the calls into the joined paths
+  from elsewhere, on both sides. `none` is said only of a side that was
+  counted. For example (controls `no_growth_scope_join_names_io`,
+  `no_growth_scope_join_new_io_named`, `no_growth_scope_join_new_file_named`):
+
+  ```
+  shell-own path joined: crates/signex-app/src/io_ports/project.rs, out of the count:
+    of HEAD: 1 site(s) (file 1):
+      crates/signex-app/src/io_ports/project.rs:1  load  file
+    of this change: 2 site(s) (file 2):
+      crates/signex-app/src/io_ports/project.rs:1  load  file
+      crates/signex-app/src/io_ports/project.rs:2  save  file
+  calls into the joined paths from elsewhere, also out of the count:
+    of HEAD: 1 site(s) (helper 1):
+      crates/signex-app/src/app.rs:2  g  helper
+    of this change: 1 site(s) (helper 1):
+      crates/signex-app/src/app.rs:2  g  helper
+  ```
+
+  A side it cannot list fails the gate (control
+  `no_growth_scope_join_unlisted_fails`). The base run reads the list through
+  `IO_CENSUS_SHELL_OWN=<file>`, and a listed path the tree lacks is no
+  error there. The list also decides the IO function names the lint reports
+  calls of (`--io-names`), so each side's facts carry the names under both
+  lists: `collect_facts.sh` with `IO_CENSUS_SHELL_OWN` set to the other
+  side's list takes the names under that list and under the tree's own. CI
+  collects the base's facts with the head's list and the head's facts with
+  the base's (`git show <base>:scripts/io-census/shell-own.txt`), and
+  trunk's facts stand in for the base's only when the census files, the
+  list among them, are the head's.
+  Base facts collected under the base's own list alone lack the newly
+  counted functions and stop the census (exit 2) rather than undercount the
+  base (control
+  `no_growth_scope_move_base_names_stale`; the local run above collects
+  them so). The tree key leaves
+  `scripts/` out, so the list does not change it. `shell-own.txt` is the one
+  scope file this applies to: `adapter-users.txt` decides no count, and the
+  adapter and io-block crates of `dylint.toml` are fact inputs with their
+  own rule (declaring a crate the base has fails).
 - ast-grep honours many suppression spellings (`//ast-grep-ignore`,
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
@@ -426,7 +495,7 @@ counts once (the census counts a call once per site and callee, whichever
 runs saw it), and a site only macOS or only Windows compiles counts too, so
 the reset needs every run's facts, not the Linux ones a PR collects. A
 manual run of the CI workflow (`workflow_dispatch`) collects them on every
-OS, as the nightly does. The steps, on the PR's branch:
+OS, as the weekly run does. The steps, on the PR's branch:
 
 0. Merge current `origin/trunk` into the branch first; the facts run and
    the regeneration happen after the last trunk merge. If `origin/trunk`
@@ -461,10 +530,10 @@ OS, as the nightly does. The steps, on the PR's branch:
    changed" exception); it merges on the maintainer's signed-off decision.
 
 **A tightened check against an offending base.** The `--no-growth` base run
-uses this change's script, so it runs this change's shell-own and
-suppression checks on the base tree. A PR that tightens one of those checks
-while it fixes the offender on trunk (a suppression comment, a shell-own
-path that no longer exists) therefore stops with exit 2: the base still
+uses this change's script and `shell-own.txt` (a listed path the base lacks
+is no error there), so it runs this change's suppression check on the base
+tree. A PR that tightens that check while it fixes the offender on trunk (a
+suppression comment) therefore stops with exit 2: the base still
 holds the offender and fails the new check. Recover by splitting it: land
 the fix to the offending code first, with the old check, then the stricter
 check on a base that passes it.
@@ -473,14 +542,49 @@ check on a base that passes it.
 baseline line; git merges the identical edit cleanly, and the tree then holds
 fewer sites than the line (each PR removed one). The gate fails only on
 growth, against the base's baseline and above this baseline, so that is a
-notice, not a failure, and the merge queue does not eject the second PR. The
+notice, not a failure, and the second PR still passes the gate. The
 next PR that runs `--generate` (or a scheduled one) lowers the line. The
 slack is no room for new calls: with `--no-growth`, each total is also
 capped at the lower of the base's baseline line and the total the census
-finds on the base's tree (`--base-run`, with this change's rules),
+finds on the base's tree (with this change's rules, under the base's own
+shell-own list, moved by the scope delta below),
 so a PR that adds a call where an earlier PR left slack fails, with the
-function named. Each queued PR's base is its own merge-group base, so two
-PRs that each lower a total still pass.
+function named. The second PR is brought up to date with `trunk` before it
+merges (the strict check), so its base already holds the identical lowered
+line, and two PRs that each lower a total still pass.
+
+**The scope delta** (#3999, ruling of 2026-12-18). When a change edits
+`shell-own.txt`, the base is counted twice per total (crate and kind,
+`helper` included): under this change's list (the base run) and under its
+own (`--sites` on the base tree). The difference is the scope delta, and the
+base moves by exactly it:
+
+- cap = max(0, min(base's baseline line, base tree under its own list) +
+  delta): the cap is min(line, own count) + delta, and slack between the
+  line and the tree is never added (control
+  `scope_delta_slack_not_handed_out`, which rules out line + delta). Where
+  the line is at or over the own count this equals the recount under this
+  change's list; where it is below, the cap stays under the recount
+  (`scope_delta_recount_not_the_cap`: line 1, own count 2, delta +1, cap 2
+  against a recount of 3). A base the census cannot count under its own
+  list fails the gate (`scope_delta_own_count_fails_closed`).
+- A positive delta (existing IO newly counted) also raises the base's line
+  for the "baseline grew" check: the change may raise its own line by
+  exactly the delta (`scope_delta_line_raised_passes`), not one more
+  (`scope_delta_line_past_delta_fails`), and new IO beside it still fails
+  (`scope_delta_with_new_io_fails`).
+- A negative delta (a path joins the list) lowers the cap the same way, so
+  new IO up to the old cap fails (`scope_delta_negative_lowers_cap`). Only
+  the cap moves: the baseline line stays (ruling of 2026-12-18), and a line
+  left above this tree's count is a notice naming both numbers, e.g.
+  `signex-app file: baseline line 650, could drop to 647`, for a later
+  `--generate`. The leftover is no room one change later either: with no
+  scope edit the cap is min(line, tree) = the tree's count
+  (`no_growth_leftover_line_not_spent`).
+- With no change to `shell-own.txt`, nothing moves. The delta is printed as
+  a notice; a base the census cannot count under its own list fails the gate
+  and moves nothing. The base's facts carry the names under both lists for
+  this (see "Rules").
 
 ## CI
 
@@ -488,7 +592,7 @@ CI installs ast-grep 0.51.3 (`.github/workflows/ci.yml`); another grammar
 version can change the counts, so the script warns when `ast-grep --version`
 differs, and a local run should use the same version.
 
-**On every run (PRs, the merge queue, trunk pushes): Linux** (*decided
+**On every run (PRs and trunk pushes): Linux** (*decided
 2026-12-05*, Hakan: the per-PR cost of three OSes and a base run was too
 high). `check · ubuntu-latest` collects the Linux facts (the workspace and
 the cell worker) of the base and of the head, uploads the head's as
@@ -500,9 +604,9 @@ part of `check`, so `ci · required` stands for it.
   the base's tree and trunk's commit has the head's census rules, lint and
   `dylint.toml` (`verify_facts.sh --same-rules-as`; no lint run at all, the
   common case for a PR). Otherwise (a change to the rules, the lint or its
-  config; a merge-queue entry after the first; a base whose trunk run is not
-  done or not green) the base is checked out in place and linted with
-  the head's tools and `--reuse`
+  config; a base whose trunk run is not done or not green, as when a PR's
+  run starts right after another PR merged) the base is checked out in place and linted with
+  the head's tools and shell-own list (`IO_CENSUS_SHELL_OWN`) and `--reuse`
   of trunk's facts, so only the crates that differ between trunk's facts
   and the base are linted. Without usable trunk facts that is a full run.
   The census never runs without them (exit 2).
@@ -534,15 +638,15 @@ refused (controls `forged_*`).
   `--workspace` and rebuilds some dependencies (on a 10-core Mac: 97 s
   against 38 s for a warm full run after a change to one crate); hence the
   head uses it on a cold build directory only.
-- **macOS and Windows: nightly, totals only.** The scheduled run (and a
+- **macOS and Windows: weekly, totals only.** The scheduled run (and a
   manual one) collects every OS's facts in its `check` jobs, and `io census
-  · every OS (nightly)` merges them and runs the plain census with all four
+  · every OS (weekly)` merges them and runs the plain census with all four
   runs: it fails when the totals exceed the baseline, and then opens, or
   comments on, one issue. An IO call in code that only macOS or Windows
-  compiles is caught up to a day after it lands, not on its PR, and an
+  compiles is caught up to a week after it lands, not on its PR, and an
   edited OS-only IO line is not edit-checked at all (only the totals are).
-  A PR prints a notice when the newest successful nightly run is over two
-  days old. The nightly job is not part of `ci · required`.
+  A PR prints a notice when the newest successful weekly run is over eight
+  days old. The weekly job is not part of `ci · required`.
 
 `lint · repo gates` runs the controls on canned facts. ast-grep reads source
 text whatever the `cfg`, so the direct hits are the same on every OS; only
@@ -559,8 +663,9 @@ the census's name listing), cold about 100 s plus dependencies. On a CI
 runner (4 cores) expect per PR, Linux only: warm cache about 2 to 4 min
 (the nightly download, the base's facts from trunk with no lint run, the
 head's lint run, the census's head and base runs), plus about 1 to 2 min
-when the base's facts must be linted (a merge-queue entry after the first;
-only the crates that differ from trunk's facts), cold about 10 to 15 min
+when the base's facts must be linted (a change to the rules, the lint or its
+config, or a base whose trunk run is not done or not green; only the crates
+that differ from trunk's facts), cold about 10 to 15 min
 (the nightly download, every dependency checked once with the nightly).
 Every run also rebuilds the dylint driver (`~/.dylint_drivers` is not
 cached); it builds into the cached target directory, so a warm run redoes
@@ -667,7 +772,7 @@ expands its argument twice, report one call more than once; the census
 counts each call once (file, line, column, callee).
 
 **Coverage.** Each OS compiles its own `cfg(target_os)` code, so CI collects
-facts on Linux on every run and on macOS and Windows nightly, and merges them there (see "CI"). Each facts file also keys every crate (`crate-key` lines, `check_io_census.sh --crate-keys`), which `--reuse` compares. The cell worker is a
+facts on Linux on every run and on macOS and Windows weekly, and merges them there (see "CI"). Each facts file also keys every crate (`crate-key` lines, `check_io_census.sh --crate-keys`), which `--reuse` compares. The cell worker is a
 workspace of its own; Linux lints it too (`--cell-worker`, pyo3 against
 CPython 3.12), as only Linux checks it. `--all-features` reaches
 feature-gated code; cargo's default targets (libraries and binaries; a crate with only a binary, as the cell worker, works too) leave tests, benches and examples out
@@ -701,6 +806,28 @@ runs it lacks, and `--generate` refuses (see "Shrinking the baseline").
 them instead of a clippy run. The adapter-name check reads `signex_io_<x>`
 tokens as syntax; a role rule on the facts (`callee_role = "adapter"` from a
 non-configurator module) states it by type (#3531).
+
+## Pure forwarders
+
+**Counting rule** (*decided 2026-12-18*, Hakan, #4050). A pure forwarder is
+transparent. It is a method of an inherent `impl Signex` whose whole body is
+`name(self, ..)`, `name` being its own name, in the forwarder shape of
+`scripts/check_signex_impl_bodies.sh`. Its one call site must land by type
+on IO functions other than itself (more than one when the fn is split by
+`cfg` and the OS runs merge). A call of such a method then counts as a
+`helper` call of each of them, as a direct call would. Its own call is a `link`: the edit rule
+watches it (see "Rules"), but no total counts it. So moving an IO method's
+body into a free fn behind a forwarder (#3969) keeps the totals and every
+watched call. A new caller of the method still grows the total and is an
+edited line. A forwarder whose fn holds no IO adds nothing. Calls are keyed
+by the callee's place, never its name, so two fns of one name stay apart.
+
+**Limits.** A method that forwards under another name, to another
+forwarder, or with more than one call site is not transparent; its callers are
+not counted. A new forwarder line under another name is still an edit
+(`forwarder_new_method_name_fails`).
+Controls: `pure_forwarder_*`, `forwarder_to_plain_fn_passes`,
+`forwarder_two_sites_not_transparent`.
 
 ## The UI-free state ratchet
 

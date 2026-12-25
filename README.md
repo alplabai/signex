@@ -75,7 +75,7 @@ board.
 Nothing in Community is locked or gated, and Community shows no upgrade
 prompts. Pro is planned separately; this repository holds Community only.
 
-> **Status:** **26.12.1** (2026-12-15), an update to the Design Data release
+> **Status:** **26.12.2** (2026-12-24), an update to the Design Data release
 > **26.12.0** (2026-12-09), is the latest release; **26.11.0** (2026-11-17) was
 > the **Community Preview** release. The
 > **schematic and PCB editors** are
@@ -264,6 +264,21 @@ signex/
 - **Multi-window by default.** Built on `iced::daemon`; every undocked tab gets its own engine + canvas keyed by window id, so two schematics can be edited in parallel without cross-talk.
 - **Nanometer coordinates on disk.** Files store integer nanometres, exact in both metric and imperial; board geometry (`pcb-geom`) computes in integer nanometres, and "same point" is one shared bucket, never a float `EPS`.
 - **GPU rendering.** wgpu 27 through iced: canvas tessellation for sheets and boards, and instanced pipelines in `signex-gfx`.
+
+## Engineering Reliability
+
+> An engineer must be able to trust both the results Signex produces and its ability to recognize when those results cannot be trusted.
+
+A board check can find zero violations while leaving one copper pour unchecked.
+An engineer deciding whether to release that board needs both facts.
+
+**Signex must never silently present an incorrect, incomplete, stale or unverified engineering result as valid and complete.**
+
+The [Engineering Reliability Doctrine](docs/ENGINEERING_RELIABILITY.md)
+sets out the principles behind that commitment. The
+[engineering guide](docs/ENGINEERING_RELIABILITY_GUIDE.md) explains how
+we apply them in Signex and [where the product still falls short](docs/ENGINEERING_RELIABILITY_GUIDE.md#where-trunk-stands).
+Follow the implementation work in [#4001](https://github.com/alplabai/signex/issues/4001).
 
 ## Download
 

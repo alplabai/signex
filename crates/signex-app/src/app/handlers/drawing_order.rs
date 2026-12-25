@@ -24,37 +24,45 @@ impl Signex {
         &mut self,
         arrange: DrawingArrange,
     ) -> Task<Message> {
-        let ids = self.selected_drawing_ids();
-        if ids.is_empty() || !self.has_active_schematic() {
-            return Task::none();
-        }
-        let (Some(path), Some(engine)) = (
-            self.document_state.active_path.clone(),
-            self.document_state.active_engine(),
-        ) else {
-            return Task::none();
-        };
-        // Only drawings the sheet holds: the engine skipped any other, the
-        // handler refuses a list naming one.
-        let drawings = &engine.document().drawings;
-        let ids: Vec<uuid::Uuid> = (ids.into_iter())
-            .filter(|id| drawings.iter().any(|d| d.uuid() == *id))
-            .collect();
-        if ids.is_empty() {
-            return Task::none();
-        }
-        let operands = vec![("ids", OperandValue::Targets(ids))];
-        translator::run(self, arrange_command(arrange), &path, operands).1
+        handle_drawings_arrange_requested(self, arrange)
     }
 
     /// The uuids of the drawings in the active canvas selection.
     pub(crate) fn selected_drawing_ids(&self) -> Vec<uuid::Uuid> {
-        self.interaction_state
-            .active_canvas()
-            .selected
-            .iter()
-            .filter(|item| item.kind == SelectedKind::Drawing)
-            .map(|item| item.uuid)
-            .collect()
+        selected_drawing_ids(self)
     }
+}
+
+fn handle_drawings_arrange_requested(app: &mut Signex, arrange: DrawingArrange) -> Task<Message> {
+    let ids = app.selected_drawing_ids();
+    if ids.is_empty() || !app.has_active_schematic() {
+        return Task::none();
+    }
+    let (Some(path), Some(engine)) = (
+        app.document_state.active_path.clone(),
+        app.document_state.active_engine(),
+    ) else {
+        return Task::none();
+    };
+    // Only drawings the sheet holds: the engine skipped any other, the
+    // handler refuses a list naming one.
+    let drawings = &engine.document().drawings;
+    let ids: Vec<uuid::Uuid> = (ids.into_iter())
+        .filter(|id| drawings.iter().any(|d| d.uuid() == *id))
+        .collect();
+    if ids.is_empty() {
+        return Task::none();
+    }
+    let operands = vec![("ids", OperandValue::Targets(ids))];
+    translator::run(app, arrange_command(arrange), &path, operands).1
+}
+
+fn selected_drawing_ids(app: &Signex) -> Vec<uuid::Uuid> {
+    app.interaction_state
+        .active_canvas()
+        .selected
+        .iter()
+        .filter(|item| item.kind == SelectedKind::Drawing)
+        .map(|item| item.uuid)
+        .collect()
 }

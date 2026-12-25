@@ -28,6 +28,9 @@ enum Surface<'a> {
     /// A Component Preview, Library Browser or Project tab: it has no camera
     /// of its own, so it has no zoom or cursor to report (#1818).
     NoCamera,
+    /// A full-window surface covers the window (#4109): the zoom and cursor
+    /// are the ones it says of its own view, else the no-camera values.
+    Extension(Option<crate::extension::StatusReadout>),
     Pcb,
     Schematic,
 }
@@ -40,37 +43,7 @@ impl Signex {
     /// tab, or an undocked window's own tab. A schematic or PCB tab, or a
     /// window with no tab, reads its own schematic or PCB canvas.
     fn status_surface(&self, window_id: iced::window::Id) -> Surface<'_> {
-        let docs = &self.document_state;
-        if let Some(tab) = docs.tab_shown_in_window(window_id, &self.ui_state) {
-            if tab.kind.as_component_editor().is_some()
-                || tab.kind.as_library_browser().is_some()
-                || tab.kind.is_project_page()
-                || tab.kind.is_gerber_viewer()
-                || tab.kind.is_output_job()
-                || tab.kind.is_block_diagram()
-            {
-                return Surface::NoCamera;
-            }
-            if let Some(editor) = tab
-                .kind
-                .as_symbol_editor()
-                .and_then(|path| docs.symbol_editors.get(path))
-            {
-                return Surface::SymbolEditor(editor);
-            }
-            if let Some(editor) = tab
-                .kind
-                .as_footprint_editor()
-                .and_then(|path| docs.footprint_editors.get(path))
-            {
-                return Surface::FootprintEditor(editor);
-            }
-        }
-        if self.pcb_for_window(window_id).is_some() {
-            Surface::Pcb
-        } else {
-            Surface::Schematic
-        }
+        status_surface(self, window_id)
     }
 
     /// The symbol editor `window_id` is showing, if it shows one.
@@ -78,10 +51,7 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<&SymbolDocument> {
-        match self.status_surface(window_id) {
-            Surface::SymbolEditor(editor) => Some(editor),
-            _ => None,
-        }
+        status_symbol_editor(self, window_id)
     }
 
     /// The footprint editor `window_id` is showing, if it shows one.
@@ -89,57 +59,39 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<&FootprintDocument> {
-        match self.status_surface(window_id) {
-            Surface::FootprintEditor(editor) => Some(editor),
-            _ => None,
-        }
+        status_footprint_editor(self, window_id)
     }
 
     /// Whether the footprint tab in `window_id` draws its own layer strip:
     /// where the Layers panel cannot reach it, in an undocked window (the
     /// panel follows the main window's tab) or a layout without the panel.
     pub(crate) fn shows_footprint_layer_strip(&self, window_id: iced::window::Id) -> bool {
-        self.ui_state.main_window_id != Some(window_id)
-            || self
-                .document_view
-                .dock
-                .locate(crate::panels::PanelKind::Layers)
-                .is_none()
+        shows_footprint_layer_strip(self, window_id)
     }
 
     /// The file of the symbol tab `window_id` is showing: its status bar's
     /// Grid and unit buttons drive that symbol's library.
     pub fn status_symbol_path(&self, window_id: iced::window::Id) -> Option<PathBuf> {
-        self.status_symbol_editor(window_id)
-            .map(|editor| editor.path.clone())
+        status_symbol_path(self, window_id)
     }
 
     /// Whether `window_id` shows a footprint tab: its Grid read-out opens
     /// the grid step list (mockup row 63).
     pub(crate) fn status_shows_footprint(&self, window_id: iced::window::Id) -> bool {
-        matches!(self.status_surface(window_id), Surface::FootprintEditor(_))
+        status_shows_footprint(self, window_id)
     }
 
     /// Where the step list opened from the Grid caret of `window`'s bar
     /// goes (the main window's when `None`): its left edge at the Grid
     /// read-out, its bottom just above the status bar (mockup row 63).
     pub(crate) fn grid_caret_anchor(&self, window: Option<iced::window::Id>) -> (f32, f32) {
-        let ui = &self.ui_state;
-        let (_, height) = window.map_or(ui.window_size, |window| ui.size_of_window(window));
-        let status_h = crate::status_bar::status_bar_height(&self.document_view.panel_ctx.tokens);
-        (
-            crate::status_bar::grid_readout_x(),
-            height - status_h - crate::status_bar::POPUP_GAP,
-        )
+        grid_caret_anchor(self, window)
     }
 
     /// The Document Options of the library holding the symbol at `path`;
     /// a lone file, outside any open library, gets the defaults.
     pub(crate) fn symbol_display(&self, path: &Path) -> LibraryDisplaySettings {
-        self.library
-            .containing_library_with(path, self.identity_fold_for(path))
-            .map(|lib| lib.display)
-            .unwrap_or_default()
+        symbol_display(self, path)
     }
 
     /// The grid and unit the status bar of `window_id` shows: a symbol
@@ -147,43 +99,7 @@ impl Signex {
     /// picker marks, mockup row 63), the grid in effect on a board, or the
     /// app-wide ones.
     pub fn status_grid(&self, window_id: iced::window::Id) -> StatusGrid {
-        let ui = &self.ui_state;
-        match self.status_surface(window_id) {
-            Surface::SymbolEditor(editor) => {
-                let display = self.symbol_display(&editor.path);
-                return StatusGrid {
-                    visible: display.grid_visible,
-                    size_mm: display.grid_size_mm,
-                    unit: display.unit,
-                    extra: false,
-                };
-            }
-            Surface::FootprintEditor(editor) => {
-                return StatusGrid {
-                    visible: ui.grid_visible,
-                    size_mm: editor.gui.state.snap_options.grid_step_mm as f32,
-                    unit: ui.unit,
-                    extra: false,
-                };
-            }
-            Surface::NoCamera | Surface::Pcb | Surface::Schematic => {}
-        }
-        let owner = (ui.main_window_id != Some(window_id)).then_some(window_id);
-        let (size_mm, extra) = self.status_board_target(window_id).map_or(
-            (ui.grid_size_mm, false),
-            |(path, board)| {
-                let what = self.pcb_grid_use(&path, owner);
-                let extra = board.options.grids.iter().any(|g| g.applies_to(what));
-                let step = signex_engine::pcb::placement::grid_for(board, what).step_mm;
-                (step as f32, extra)
-            },
-        );
-        StatusGrid {
-            visible: ui.grid_visible,
-            size_mm,
-            unit: ui.unit,
-            extra,
-        }
+        status_grid(self, window_id)
     }
 
     /// The grid was shown or hidden: every footprint canvas, the board
@@ -191,37 +107,26 @@ impl Signex {
     /// the Grid read-out (#2801). Clearing a canvas cache writes no
     /// document, so the editors are only read.
     pub(crate) fn repaint_footprint_backdrops(&self) {
-        for editor in self.document_state.footprint_editors.values() {
-            editor.gui.canvas_cache.clear();
-        }
-        if let Some(session) = self.interaction_state.board_sketch.as_ref() {
-            session.editor.gui.canvas_cache.clear();
-        }
+        repaint_footprint_backdrops(self)
     }
 
     /// The tool the status bar of `window_id` names.
     pub fn status_tool(&self, window_id: iced::window::Id) -> String {
-        match self.status_surface(window_id) {
-            Surface::SymbolEditor(editor) => editor.gui.tool.label().to_string(),
-            _ => self.interaction_state.current_tool.to_string(),
-        }
+        status_tool(self, window_id)
+    }
+
+    /// What a full-window surface covering `window_id` puts on its status
+    /// bar, written out (#4109); `None` while no surface covers it.
+    pub(crate) fn status_extension(
+        &self,
+        window_id: iced::window::Id,
+    ) -> Option<crate::status_bar::ExtensionReadout> {
+        status_extension(self, window_id)
     }
 
     /// The zoom, in percent, of the canvas `window_id` is showing.
     pub(crate) fn status_zoom(&self, window_id: iced::window::Id) -> f64 {
-        match self.status_surface(window_id) {
-            Surface::SymbolEditor(editor) => editor.gui.camera.zoom_percent(),
-            Surface::FootprintEditor(editor) => editor.gui.state.zoom_percent(),
-            Surface::NoCamera => NO_CAMERA_ZOOM_PERCENT,
-            Surface::Pcb => self
-                .interaction_state
-                .pcb_canvas_for_window(window_id)
-                .zoom_percent(),
-            Surface::Schematic => self
-                .interaction_state
-                .canvas_for_window(window_id)
-                .zoom_percent(),
-        }
+        status_zoom(self, window_id)
     }
 
     /// The cursor's position in mm over the canvas `window_id` is showing.
@@ -230,32 +135,237 @@ impl Signex {
     /// A library editor that has not seen the cursor reads the origin, as the
     /// app does before the first hover.
     pub(crate) fn status_cursor(&self, window_id: iced::window::Id) -> (f64, f64) {
-        let (x, y) = (self.ui_state.cursor_x, self.ui_state.cursor_y);
-        match self.status_surface(window_id) {
-            Surface::SymbolEditor(editor) => editor.gui.cursor_mm.unwrap_or_default(),
-            Surface::FootprintEditor(editor) => editor.gui.state.cursor_mm.unwrap_or_default(),
-            Surface::NoCamera => (0.0, 0.0),
-            // On a board, from its origin with Y up (#2384).
-            Surface::Pcb => self.pcb_for_window(window_id).map_or((x, y), |board| {
-                // The sketch canvas keeps its own cursor (main window only).
-                let (x, y) = self
-                    .board_sketch_in_view()
-                    .filter(|_| self.ui_state.main_window_id == Some(window_id))
-                    .and_then(|session| session.editor.gui.state.cursor_mm)
-                    .unwrap_or((x, y));
-                let shown = board
-                    .options
-                    .origin
-                    .to_user(signex_types::pcb::Point::new(x, y));
-                (shown.x, shown.y)
-            }),
-            Surface::Schematic => {
-                let sheet = self
-                    .interaction_state
-                    .canvas_for_window(window_id)
-                    .active_snapshot();
-                (x, sheet.map_or(y, |sheet| sheet.page_y(y)))
-            }
+        status_cursor(self, window_id)
+    }
+}
+
+/// What the full-window surface on screen says of its own view, if one
+/// covers `window_id` (the main window): `Some(None)` is a surface that says
+/// nothing; `None` is no surface.
+fn surface_status_readout(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<Option<crate::extension::StatusReadout>> {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return None;
+    }
+    let kind = app.full_window_surface()?;
+    let ctx = &app.document_view.panel_ctx;
+    let cx = crate::extension::ViewContext::new(&ctx.tokens, &ctx.i18n)
+        .with_documents(crate::extension::DocumentReader::of(app))
+        .with_text_scale(ctx.text_scale);
+    Some(app.extensions.status_readout_full_window(kind, cx))
+}
+
+fn status_surface(app: &Signex, window_id: iced::window::Id) -> Surface<'_> {
+    if let Some(readout) = surface_status_readout(app, window_id) {
+        return Surface::Extension(readout);
+    }
+    let docs = &app.document_state;
+    if let Some(tab) = docs.tab_shown_in_window(window_id, &app.ui_state) {
+        if tab.kind.as_component_editor().is_some()
+            || tab.kind.as_library_browser().is_some()
+            || tab.kind.is_project_page()
+            || tab.kind.is_gerber_viewer()
+            || tab.kind.is_output_job()
+            || tab.kind.is_block_diagram()
+        {
+            return Surface::NoCamera;
+        }
+        if let Some(editor) = tab
+            .kind
+            .as_symbol_editor()
+            .and_then(|path| docs.symbol_editors.get(path))
+        {
+            return Surface::SymbolEditor(editor);
+        }
+        if let Some(editor) = tab
+            .kind
+            .as_footprint_editor()
+            .and_then(|path| docs.footprint_editors.get(path))
+        {
+            return Surface::FootprintEditor(editor);
+        }
+    }
+    if app.pcb_for_window(window_id).is_some() {
+        Surface::Pcb
+    } else {
+        Surface::Schematic
+    }
+}
+
+fn status_extension(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<crate::status_bar::ExtensionReadout> {
+    let Surface::Extension(readout) = app.status_surface(window_id) else {
+        return None;
+    };
+    let readout = readout.unwrap_or_default();
+    let i18n = &app.ui_state.i18n;
+    Some(crate::status_bar::ExtensionReadout {
+        left: readout.left.as_ref().map(|text| text.render(i18n)),
+        right: readout.right.as_ref().map(|text| text.render(i18n)),
+        has_cursor: readout.cursor_mm.is_some(),
+        has_zoom: readout.zoom_percent.is_some(),
+    })
+}
+
+fn status_symbol_editor(app: &Signex, window_id: iced::window::Id) -> Option<&SymbolDocument> {
+    match app.status_surface(window_id) {
+        Surface::SymbolEditor(editor) => Some(editor),
+        _ => None,
+    }
+}
+
+fn status_footprint_editor(
+    app: &Signex,
+    window_id: iced::window::Id,
+) -> Option<&FootprintDocument> {
+    match app.status_surface(window_id) {
+        Surface::FootprintEditor(editor) => Some(editor),
+        _ => None,
+    }
+}
+
+fn shows_footprint_layer_strip(app: &Signex, window_id: iced::window::Id) -> bool {
+    app.ui_state.main_window_id != Some(window_id)
+        || app
+            .document_view
+            .dock
+            .locate(crate::panels::PanelKind::Layers)
+            .is_none()
+}
+
+fn status_symbol_path(app: &Signex, window_id: iced::window::Id) -> Option<PathBuf> {
+    app.status_symbol_editor(window_id)
+        .map(|editor| editor.path.clone())
+}
+
+fn status_shows_footprint(app: &Signex, window_id: iced::window::Id) -> bool {
+    matches!(app.status_surface(window_id), Surface::FootprintEditor(_))
+}
+
+fn grid_caret_anchor(app: &Signex, window: Option<iced::window::Id>) -> (f32, f32) {
+    let ui = &app.ui_state;
+    let (_, height) = window.map_or(ui.window_size, |window| ui.size_of_window(window));
+    let status_h = crate::status_bar::status_bar_height(&app.document_view.panel_ctx.tokens);
+    (
+        crate::status_bar::grid_readout_x(),
+        height - status_h - crate::status_bar::POPUP_GAP,
+    )
+}
+
+fn symbol_display(app: &Signex, path: &Path) -> LibraryDisplaySettings {
+    app.library
+        .containing_library_with(path, app.identity_fold_for(path))
+        .map(|lib| lib.display)
+        .unwrap_or_default()
+}
+
+fn status_grid(app: &Signex, window_id: iced::window::Id) -> StatusGrid {
+    let ui = &app.ui_state;
+    match app.status_surface(window_id) {
+        Surface::SymbolEditor(editor) => {
+            let display = app.symbol_display(&editor.path);
+            return StatusGrid {
+                visible: display.grid_visible,
+                size_mm: display.grid_size_mm,
+                unit: display.unit,
+                extra: false,
+            };
+        }
+        Surface::FootprintEditor(editor) => {
+            return StatusGrid {
+                visible: ui.grid_visible,
+                size_mm: editor.gui.state.snap_options.grid_step_mm as f32,
+                unit: ui.unit,
+                extra: false,
+            };
+        }
+        Surface::NoCamera | Surface::Extension(_) | Surface::Pcb | Surface::Schematic => {}
+    }
+    let owner = (ui.main_window_id != Some(window_id)).then_some(window_id);
+    let (size_mm, extra) =
+        app.status_board_target(window_id)
+            .map_or((ui.grid_size_mm, false), |(path, board)| {
+                let what = app.pcb_grid_use(&path, owner);
+                let extra = board.options.grids.iter().any(|g| g.applies_to(what));
+                let step = signex_engine::pcb::placement::grid_for(board, what).step_mm;
+                (step as f32, extra)
+            });
+    StatusGrid {
+        visible: ui.grid_visible,
+        size_mm,
+        unit: ui.unit,
+        extra,
+    }
+}
+
+fn repaint_footprint_backdrops(app: &Signex) {
+    for editor in app.document_state.footprint_editors.values() {
+        editor.gui.canvas_cache.clear();
+    }
+    if let Some(session) = app.interaction_state.board_sketch.as_ref() {
+        session.editor.gui.canvas_cache.clear();
+    }
+}
+
+fn status_tool(app: &Signex, window_id: iced::window::Id) -> String {
+    match app.status_surface(window_id) {
+        Surface::SymbolEditor(editor) => editor.gui.tool.label().to_string(),
+        _ => app.interaction_state.current_tool.to_string(),
+    }
+}
+
+fn status_zoom(app: &Signex, window_id: iced::window::Id) -> f64 {
+    match app.status_surface(window_id) {
+        Surface::SymbolEditor(editor) => editor.gui.camera.zoom_percent(),
+        Surface::FootprintEditor(editor) => editor.gui.state.zoom_percent(),
+        Surface::NoCamera => NO_CAMERA_ZOOM_PERCENT,
+        Surface::Extension(readout) => readout
+            .and_then(|readout| readout.zoom_percent)
+            .unwrap_or(NO_CAMERA_ZOOM_PERCENT),
+        Surface::Pcb => app
+            .interaction_state
+            .pcb_canvas_for_window(window_id)
+            .zoom_percent(),
+        Surface::Schematic => app
+            .interaction_state
+            .canvas_for_window(window_id)
+            .zoom_percent(),
+    }
+}
+
+fn status_cursor(app: &Signex, window_id: iced::window::Id) -> (f64, f64) {
+    let (x, y) = (app.ui_state.cursor_x, app.ui_state.cursor_y);
+    match app.status_surface(window_id) {
+        Surface::SymbolEditor(editor) => editor.gui.cursor_mm.unwrap_or_default(),
+        Surface::FootprintEditor(editor) => editor.gui.state.cursor_mm.unwrap_or_default(),
+        Surface::NoCamera => (0.0, 0.0),
+        Surface::Extension(readout) => readout
+            .and_then(|readout| readout.cursor_mm)
+            .unwrap_or((0.0, 0.0)),
+        // On a board, from its origin with Y up (#2384).
+        Surface::Pcb => app.pcb_for_window(window_id).map_or((x, y), |board| {
+            // The sketch canvas keeps its own cursor (main window only).
+            let (x, y) = app
+                .board_sketch_in_view()
+                .filter(|_| app.ui_state.main_window_id == Some(window_id))
+                .and_then(|session| session.editor.gui.state.cursor_mm)
+                .unwrap_or((x, y));
+            let shown = board
+                .options
+                .origin
+                .to_user(signex_types::pcb::Point::new(x, y));
+            (shown.x, shown.y)
+        }),
+        Surface::Schematic => {
+            let sheet = app
+                .interaction_state
+                .canvas_for_window(window_id)
+                .active_snapshot();
+            (x, sheet.map_or(y, |sheet| sheet.page_y(y)))
         }
     }
 }

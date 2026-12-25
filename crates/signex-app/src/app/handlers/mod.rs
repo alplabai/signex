@@ -14,7 +14,7 @@ mod autosave_repair_tests;
 pub mod autosave_row;
 pub(crate) mod board_3d;
 #[cfg(test)]
-mod board_3d_model_tests;
+pub(crate) mod board_3d_model_tests;
 mod board_3d_screenshot;
 pub(crate) mod board_net_classes;
 mod board_sketch;
@@ -82,6 +82,7 @@ pub(crate) mod pane_views;
 mod pane_views_tests;
 mod parameter_closed_sheets;
 pub mod parameter_manager;
+mod parameter_rename;
 pub mod paste;
 mod pcb_board_job;
 #[cfg(test)]
@@ -111,6 +112,7 @@ mod pcb_drc_run_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
+pub(crate) use pcb_drc_check::DrcRunOutput;
 pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
 pub(crate) use pcb_drc_results::DrcWaiverText;
 #[cfg(test)]

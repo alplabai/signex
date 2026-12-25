@@ -373,6 +373,7 @@ fn resolved() -> ResolvedPlacement {
         footprint: r.footprint,
         datasheet: String::new(),
         fields: r.fields,
+        field_anchors: Default::default(),
     }
 }
 

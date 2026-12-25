@@ -42,7 +42,6 @@ mod tests;
 #[cfg(test)]
 mod transfer_tests;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
@@ -152,7 +151,7 @@ pub enum ChecklistMsg {
     ResetPressed,
     /// More ▸ Export CSV…: the save dialog opens.
     ExportPressed,
-    ExportPicked(Option<PathBuf>),
+    ExportPicked(Option<crate::io_ports::SavePick>),
     /// Import from another project…: the open dialog opens.
     ImportPressed,
     /// The picked project was read (`None`: the dialog was cancelled).
@@ -192,14 +191,12 @@ impl Signex {
     /// The day and the editor an edit is stamped with: today by the host
     /// clock (`IoPorts::clock`), and the git identity once it is known.
     pub(super) fn checklist_stamp(&self) -> EditStamp {
-        let day = self.ui_state.io.clock.now().date_naive().to_string();
-        let by = self.checklist_user();
-        EditStamp::new(Some(day.as_str()), Some(by.as_str()))
+        checklist_stamp(self)
     }
 
     /// Who "Mine" is: the git identity, empty until it is known.
     pub(super) fn checklist_user(&self) -> String {
-        self.ui_state.validation_panels.identity.author()
+        checklist_user(self)
     }
 
     pub(super) fn dispatch_checklist(
@@ -207,82 +204,7 @@ impl Signex {
         project_id: ProjectId,
         msg: ChecklistMsg,
     ) -> Task<Message> {
-        // A late message for a closed project must not recreate its state.
-        if self.document_state.project_by_id(project_id).is_none() {
-            return self.answer_closed_checklist_wait(msg);
-        }
-        match msg {
-            ChecklistMsg::TemplatePicked(template) => {
-                self.checklist_tab(project_id).template = Some(template);
-            }
-            ChecklistMsg::StartPressed => self.start_from_tab(project_id),
-            ChecklistMsg::AddPressed => self.add_item_from_tab(project_id),
-            ChecklistMsg::FilterPicked(filter) => self.checklist_tab(project_id).filter = filter,
-            ChecklistMsg::SearchEdited(text) => self.checklist_tab(project_id).search = text,
-            ChecklistMsg::ItemSelected(item) => {
-                let tab = self.checklist_tab(project_id);
-                tab.selected = Some(item);
-                tab.waiving = None;
-                tab.link_picker = None;
-                tab.problem = None;
-            }
-            ChecklistMsg::DetailClosed => {
-                let tab = self.checklist_tab(project_id);
-                tab.selected = None;
-                tab.waiving = None;
-                tab.link_picker = None;
-            }
-            ChecklistMsg::FieldEdited { item, field, text } => {
-                let tab = self.checklist_tab(project_id);
-                tab.drafts.insert((item, field), text);
-                tab.problem = None;
-            }
-            ChecklistMsg::FieldSubmitted { item, field } => {
-                let key = (item, field);
-                let Some(text) = self.checklist_tab(project_id).drafts.get(&key).cloned() else {
-                    return Task::none();
-                };
-                let (item, field) = key;
-                self.commit_checklist_field(project_id, item, field, text);
-            }
-            ChecklistMsg::StagePicked { item, stage } => {
-                let text = stage.key().to_string();
-                self.commit_checklist_field(project_id, item, ChecklistField::Stage, text);
-            }
-            ChecklistMsg::StatePicked { item, state } => {
-                let command = ProjectChecklistCommand::SetState {
-                    item,
-                    state,
-                    reason: None,
-                    stamp: self.checklist_stamp(),
-                };
-                self.checklist_tab(project_id).waiving = None;
-                self.edit_checklist_from_tab(project_id, &command)
-                    .ignore("the refusal is kept in the tab and shown there");
-            }
-            ChecklistMsg::WaiveStarted { item } => {
-                self.checklist_tab(project_id).waiving = Some((item, String::new()));
-            }
-            ChecklistMsg::ReasonEdited(text) => {
-                let tab = self.checklist_tab(project_id);
-                if let Some((_, reason)) = tab.waiving.as_mut() {
-                    *reason = text;
-                }
-                tab.problem = None;
-            }
-            ChecklistMsg::WaiveSubmitted => self.waive_from_tab(project_id),
-            ChecklistMsg::Removed { item } => {
-                let command = ProjectChecklistCommand::RemoveItem { item };
-                if self.edit_checklist_from_tab(project_id, &command).is_ok() {
-                    let tab = self.checklist_tab(project_id);
-                    tab.selected = None;
-                    tab.waiving = None;
-                    tab.link_picker = None;
-                }
-            }
-            other => return self.dispatch_checklist_more(project_id, other),
-        }
-        Task::none()
+        dispatch_checklist(self, project_id, msg)
     }
 
     /// The tab's runs, menus, files and links.
@@ -291,194 +213,43 @@ impl Signex {
         project_id: ProjectId,
         msg: ChecklistMsg,
     ) -> Task<Message> {
-        match msg {
-            ChecklistMsg::RunPressed => self.run_checklist_in_tab(project_id, None),
-            ChecklistMsg::ItemRunPressed { item } => {
-                self.run_checklist_in_tab(project_id, Some(item))
-            }
-            ChecklistMsg::RunFinished { run, only } => {
-                self.checklist_run_finished(project_id, run, only);
-                Task::none()
-            }
-            ChecklistMsg::MoreToggled => {
-                let tab = self.checklist_tab(project_id);
-                tab.more_open = !tab.more_open;
-                Task::none()
-            }
-            ChecklistMsg::SaveTemplateStarted => {
-                self.start_template_name(project_id);
-                Task::none()
-            }
-            ChecklistMsg::TemplateNameEdited(text) => {
-                if let Some(name) = self.checklist_tab(project_id).template_name.as_mut() {
-                    *name = text;
-                }
-                Task::none()
-            }
-            ChecklistMsg::SaveTemplateCancelled => {
-                self.checklist_tab(project_id).template_name = None;
-                Task::none()
-            }
-            ChecklistMsg::SaveTemplateSubmitted => self.save_template_from_tab(project_id),
-            ChecklistMsg::TemplateSaved {
-                saved,
-                name,
-                waiting,
-            } => self.checklist_template_saved(project_id, saved, name, waiting),
-            ChecklistMsg::LibraryRead {
-                read,
-                then,
-                waiting,
-            } => self.checklist_library_read(project_id, read, then, waiting),
-            ChecklistMsg::ResetPressed => {
-                self.reset_from_tab(project_id);
-                Task::none()
-            }
-            ChecklistMsg::ExportPressed => self.export_csv_dialog(project_id),
-            ChecklistMsg::ExportPicked(path) => match path {
-                Some(path) => self.write_checklist_csv(project_id, path),
-                None => Task::none(),
-            },
-            ChecklistMsg::ImportPressed => self.import_dialog(project_id),
-            ChecklistMsg::ImportRead { read, waiting } => match read {
-                Some(read) => self.checklist_import_read(project_id, read, waiting),
-                None => Task::none(),
-            },
-            ChecklistMsg::LinkOpenPressed { item } => {
-                self.open_checklist_link(project_id, &item).task
-            }
-            ChecklistMsg::LinkOpenLanded(landed) => self.checklist_link_landed(*landed),
-            ChecklistMsg::LinkPickerToggled { item } => {
-                let tab = self.checklist_tab(project_id);
-                let open = tab.link_picker.as_deref() == Some(item.as_str());
-                tab.link_picker = (!open).then_some(item);
-                tab.link_query.clear();
-                Task::none()
-            }
-            ChecklistMsg::LinkQueryEdited(text) => {
-                self.checklist_tab(project_id).link_query = text;
-                Task::none()
-            }
-            ChecklistMsg::LinkPicked { item, link } => {
-                self.checklist_tab(project_id).link_picker = None;
-                self.commit_checklist_field(project_id, item, ChecklistField::Link, link);
-                Task::none()
-            }
-            // The edits above route here only by a router mistake.
-            ChecklistMsg::TemplatePicked(_)
-            | ChecklistMsg::StartPressed
-            | ChecklistMsg::AddPressed
-            | ChecklistMsg::FilterPicked(_)
-            | ChecklistMsg::SearchEdited(_)
-            | ChecklistMsg::ItemSelected(_)
-            | ChecklistMsg::DetailClosed
-            | ChecklistMsg::FieldEdited { .. }
-            | ChecklistMsg::FieldSubmitted { .. }
-            | ChecklistMsg::StagePicked { .. }
-            | ChecklistMsg::StatePicked { .. }
-            | ChecklistMsg::WaiveStarted { .. }
-            | ChecklistMsg::ReasonEdited(_)
-            | ChecklistMsg::WaiveSubmitted
-            | ChecklistMsg::Removed { .. } => Task::none(),
-        }
+        dispatch_checklist_more(self, project_id, msg)
     }
 
     pub(super) fn checklist_tab(&mut self, project_id: ProjectId) -> &mut ChecklistTabState {
-        &mut self
-            .document_view
-            .project_tabs
-            .entry(project_id)
-            .or_default()
-            .checklist
+        checklist_tab(self, project_id)
     }
 
     /// The tab's state of `project_id`, when it has any.
     pub(super) fn checklist_tab_ref(&self, project_id: ProjectId) -> Option<&ChecklistTabState> {
-        self.document_view
-            .project_tabs
-            .get(&project_id)
-            .map(|tab| &tab.checklist)
+        checklist_tab_ref(self, project_id)
     }
 
     /// The start of `template`, its items worded in the current language.
     pub(super) fn start_command(&self, template: ChecklistTemplate) -> ProjectChecklistCommand {
-        ProjectChecklistCommand::Start {
-            template: Some(template.key().to_string()),
-            items: self.template_items(template),
-            stamp: self.checklist_stamp(),
-        }
+        start_command(self, template)
     }
 
     /// The items of the built-in `template`, worded in the current language.
     pub(super) fn template_items(&self, template: ChecklistTemplate) -> Vec<NewChecklistItem> {
-        let i18n = &self.ui_state.i18n;
-        template
-            .items()
-            .iter()
-            .map(|item| NewChecklistItem {
-                stage: item.stage,
-                title: signex_i18n::t!(i18n, words::template_item_words(item.key)).to_string(),
-                link: item.link.map(|link| link.to_link()),
-            })
-            .collect()
+        template_items(self, template)
     }
 
     /// Start from template: the picked one, Release review by default. A
     /// saved template is started from the list the tab read.
     fn start_from_tab(&mut self, project_id: ProjectId) {
-        let picked = self
-            .checklist_tab(project_id)
-            .template
-            .clone()
-            .unwrap_or(TemplateRef::Builtin(ChecklistTemplate::ReleaseReview));
-        let command = match picked {
-            TemplateRef::Builtin(template) => self.start_command(template),
-            TemplateRef::Saved(name) => {
-                let tab = self.checklist_tab(project_id);
-                let Some(saved) = tab.saved.list().iter().find(|t| t.name == name).cloned() else {
-                    tab.problem = Some(ChecklistProblem::UnknownSavedTemplate(name));
-                    return;
-                };
-                self.saved_start_command(&saved)
-            }
-        };
-        self.edit_checklist_from_tab(project_id, &command)
-            .ignore("the refusal is kept in the tab and shown there");
+        start_from_tab(self, project_id)
     }
 
     /// Add item: a new open item in the selected item's stage (else
     /// Schematic), titled "New item" and selected, so its title is typed next.
     fn add_item_from_tab(&mut self, project_id: ProjectId) {
-        let stage = self.selected_item_stage(project_id);
-        let title = signex_i18n::t!(self.ui_state.i18n, signex_i18n::ids::CHECKLIST_NEW_ITEM);
-        let command = ProjectChecklistCommand::AddItem {
-            stage: stage.key().to_string(),
-            title: title.to_string(),
-            stamp: self.checklist_stamp(),
-        };
-        if self.edit_checklist_from_tab(project_id, &command).is_ok() {
-            let added = self
-                .document_state
-                .project_by_id(project_id)
-                .and_then(|project| project.data.design_checklist().ok().flatten())
-                .and_then(|checklist| checklist.items.last().map(|item| item.id.clone()));
-            let tab = self.checklist_tab(project_id);
-            tab.selected = added;
-            tab.waiving = None;
-        }
+        add_item_from_tab(self, project_id)
     }
 
     /// The stage of the selected item, else Schematic.
     fn selected_item_stage(&self, project_id: ProjectId) -> ChecklistStage {
-        let selected = self
-            .checklist_tab_ref(project_id)
-            .and_then(|tab| tab.selected.clone());
-        self.document_state
-            .project_by_id(project_id)
-            .and_then(|project| project.data.design_checklist().ok().flatten())
-            .zip(selected)
-            .and_then(|(checklist, id)| checklist.item(&id).map(|item| item.stage))
-            .unwrap_or(ChecklistStage::Schematic)
+        selected_item_stage(self, project_id)
     }
 
     fn commit_checklist_field(
@@ -488,32 +259,13 @@ impl Signex {
         field: ChecklistField,
         text: String,
     ) {
-        let command = ProjectChecklistCommand::SetField {
-            item: item.clone(),
-            field,
-            text,
-            stamp: self.checklist_stamp(),
-        };
-        if self.edit_checklist_from_tab(project_id, &command).is_ok() {
-            self.checklist_tab(project_id).drafts.remove(&(item, field));
-        }
+        commit_checklist_field(self, project_id, item, field, text)
     }
 
     /// Waive the item the reason box is for, with the typed reason. A blank
     /// reason is refused and the box stays.
     fn waive_from_tab(&mut self, project_id: ProjectId) {
-        let Some((item, reason)) = self.checklist_tab(project_id).waiving.clone() else {
-            return;
-        };
-        let command = ProjectChecklistCommand::SetState {
-            item,
-            state: ItemState::Waived,
-            reason: Some(reason),
-            stamp: self.checklist_stamp(),
-        };
-        if self.edit_checklist_from_tab(project_id, &command).is_ok() {
-            self.checklist_tab(project_id).waiving = None;
-        }
+        waive_from_tab(self, project_id)
     }
 
     /// Apply `command` from the tab and keep its refusal for the tab.
@@ -522,11 +274,7 @@ impl Signex {
         project_id: ProjectId,
         command: &ProjectChecklistCommand,
     ) -> Result<bool, ChecklistProblem> {
-        let outcome = self.apply_project_checklist(project_id, command);
-        let tab = self.checklist_tab(project_id);
-        tab.problem = outcome.as_ref().err().cloned();
-        tab.notice = None;
-        outcome
+        edit_checklist_from_tab(self, project_id, command)
     }
 
     /// Apply one checklist edit to the project's data as one step of its
@@ -560,4 +308,321 @@ impl Signex {
         self.after_project_general_change(false);
         Ok(true)
     }
+}
+
+fn checklist_stamp(app: &Signex) -> EditStamp {
+    let day = app.ui_state.io.clock.now().date_naive().to_string();
+    let by = app.checklist_user();
+    EditStamp::new(Some(day.as_str()), Some(by.as_str()))
+}
+
+fn checklist_user(app: &Signex) -> String {
+    app.ui_state.validation_panels.identity.author()
+}
+
+fn dispatch_checklist(app: &mut Signex, project_id: ProjectId, msg: ChecklistMsg) -> Task<Message> {
+    // A late message for a closed project must not recreate its state.
+    if app.document_state.project_by_id(project_id).is_none() {
+        return app.answer_closed_checklist_wait(msg);
+    }
+    match msg {
+        ChecklistMsg::TemplatePicked(template) => {
+            app.checklist_tab(project_id).template = Some(template);
+        }
+        ChecklistMsg::StartPressed => app.start_from_tab(project_id),
+        ChecklistMsg::AddPressed => app.add_item_from_tab(project_id),
+        ChecklistMsg::FilterPicked(filter) => app.checklist_tab(project_id).filter = filter,
+        ChecklistMsg::SearchEdited(text) => app.checklist_tab(project_id).search = text,
+        ChecklistMsg::ItemSelected(item) => {
+            let tab = app.checklist_tab(project_id);
+            tab.selected = Some(item);
+            tab.waiving = None;
+            tab.link_picker = None;
+            tab.problem = None;
+        }
+        ChecklistMsg::DetailClosed => {
+            let tab = app.checklist_tab(project_id);
+            tab.selected = None;
+            tab.waiving = None;
+            tab.link_picker = None;
+        }
+        ChecklistMsg::FieldEdited { item, field, text } => {
+            let tab = app.checklist_tab(project_id);
+            tab.drafts.insert((item, field), text);
+            tab.problem = None;
+        }
+        ChecklistMsg::FieldSubmitted { item, field } => {
+            let key = (item, field);
+            let Some(text) = app.checklist_tab(project_id).drafts.get(&key).cloned() else {
+                return Task::none();
+            };
+            let (item, field) = key;
+            app.commit_checklist_field(project_id, item, field, text);
+        }
+        ChecklistMsg::StagePicked { item, stage } => {
+            let text = stage.key().to_string();
+            app.commit_checklist_field(project_id, item, ChecklistField::Stage, text);
+        }
+        ChecklistMsg::StatePicked { item, state } => {
+            let command = ProjectChecklistCommand::SetState {
+                item,
+                state,
+                reason: None,
+                stamp: app.checklist_stamp(),
+            };
+            app.checklist_tab(project_id).waiving = None;
+            app.edit_checklist_from_tab(project_id, &command)
+                .ignore("the refusal is kept in the tab and shown there");
+        }
+        ChecklistMsg::WaiveStarted { item } => {
+            app.checklist_tab(project_id).waiving = Some((item, String::new()));
+        }
+        ChecklistMsg::ReasonEdited(text) => {
+            let tab = app.checklist_tab(project_id);
+            if let Some((_, reason)) = tab.waiving.as_mut() {
+                *reason = text;
+            }
+            tab.problem = None;
+        }
+        ChecklistMsg::WaiveSubmitted => app.waive_from_tab(project_id),
+        ChecklistMsg::Removed { item } => {
+            let command = ProjectChecklistCommand::RemoveItem { item };
+            if app.edit_checklist_from_tab(project_id, &command).is_ok() {
+                let tab = app.checklist_tab(project_id);
+                tab.selected = None;
+                tab.waiving = None;
+                tab.link_picker = None;
+            }
+        }
+        other => return app.dispatch_checklist_more(project_id, other),
+    }
+    Task::none()
+}
+
+fn dispatch_checklist_more(
+    app: &mut Signex,
+    project_id: ProjectId,
+    msg: ChecklistMsg,
+) -> Task<Message> {
+    match msg {
+        ChecklistMsg::RunPressed => app.run_checklist_in_tab(project_id, None),
+        ChecklistMsg::ItemRunPressed { item } => app.run_checklist_in_tab(project_id, Some(item)),
+        ChecklistMsg::RunFinished { run, only } => {
+            app.checklist_run_finished(project_id, run, only);
+            Task::none()
+        }
+        ChecklistMsg::MoreToggled => {
+            let tab = app.checklist_tab(project_id);
+            tab.more_open = !tab.more_open;
+            Task::none()
+        }
+        ChecklistMsg::SaveTemplateStarted => {
+            app.start_template_name(project_id);
+            Task::none()
+        }
+        ChecklistMsg::TemplateNameEdited(text) => {
+            if let Some(name) = app.checklist_tab(project_id).template_name.as_mut() {
+                *name = text;
+            }
+            Task::none()
+        }
+        ChecklistMsg::SaveTemplateCancelled => {
+            app.checklist_tab(project_id).template_name = None;
+            Task::none()
+        }
+        ChecklistMsg::SaveTemplateSubmitted => app.save_template_from_tab(project_id),
+        ChecklistMsg::TemplateSaved {
+            saved,
+            name,
+            waiting,
+        } => app.checklist_template_saved(project_id, saved, name, waiting),
+        ChecklistMsg::LibraryRead {
+            read,
+            then,
+            waiting,
+        } => app.checklist_library_read(project_id, read, then, waiting),
+        ChecklistMsg::ResetPressed => {
+            app.reset_from_tab(project_id);
+            Task::none()
+        }
+        ChecklistMsg::ExportPressed => app.export_csv_dialog(project_id),
+        ChecklistMsg::ExportPicked(path) => match path {
+            Some(path) => app.write_checklist_csv(project_id, path),
+            None => Task::none(),
+        },
+        ChecklistMsg::ImportPressed => app.import_dialog(project_id),
+        ChecklistMsg::ImportRead { read, waiting } => match read {
+            Some(read) => app.checklist_import_read(project_id, read, waiting),
+            None => Task::none(),
+        },
+        ChecklistMsg::LinkOpenPressed { item } => app.open_checklist_link(project_id, &item).task,
+        ChecklistMsg::LinkOpenLanded(landed) => app.checklist_link_landed(*landed),
+        ChecklistMsg::LinkPickerToggled { item } => {
+            let tab = app.checklist_tab(project_id);
+            let open = tab.link_picker.as_deref() == Some(item.as_str());
+            tab.link_picker = (!open).then_some(item);
+            tab.link_query.clear();
+            Task::none()
+        }
+        ChecklistMsg::LinkQueryEdited(text) => {
+            app.checklist_tab(project_id).link_query = text;
+            Task::none()
+        }
+        ChecklistMsg::LinkPicked { item, link } => {
+            app.checklist_tab(project_id).link_picker = None;
+            app.commit_checklist_field(project_id, item, ChecklistField::Link, link);
+            Task::none()
+        }
+        // The edits above route here only by a router mistake.
+        ChecklistMsg::TemplatePicked(_)
+        | ChecklistMsg::StartPressed
+        | ChecklistMsg::AddPressed
+        | ChecklistMsg::FilterPicked(_)
+        | ChecklistMsg::SearchEdited(_)
+        | ChecklistMsg::ItemSelected(_)
+        | ChecklistMsg::DetailClosed
+        | ChecklistMsg::FieldEdited { .. }
+        | ChecklistMsg::FieldSubmitted { .. }
+        | ChecklistMsg::StagePicked { .. }
+        | ChecklistMsg::StatePicked { .. }
+        | ChecklistMsg::WaiveStarted { .. }
+        | ChecklistMsg::ReasonEdited(_)
+        | ChecklistMsg::WaiveSubmitted
+        | ChecklistMsg::Removed { .. } => Task::none(),
+    }
+}
+
+fn checklist_tab(app: &mut Signex, project_id: ProjectId) -> &mut ChecklistTabState {
+    &mut app
+        .document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default()
+        .checklist
+}
+
+fn checklist_tab_ref(app: &Signex, project_id: ProjectId) -> Option<&ChecklistTabState> {
+    app.document_view
+        .project_tabs
+        .get(&project_id)
+        .map(|tab| &tab.checklist)
+}
+
+fn start_command(app: &Signex, template: ChecklistTemplate) -> ProjectChecklistCommand {
+    ProjectChecklistCommand::Start {
+        template: Some(template.key().to_string()),
+        items: app.template_items(template),
+        stamp: app.checklist_stamp(),
+    }
+}
+
+fn template_items(app: &Signex, template: ChecklistTemplate) -> Vec<NewChecklistItem> {
+    let i18n = &app.ui_state.i18n;
+    template
+        .items()
+        .iter()
+        .map(|item| NewChecklistItem {
+            stage: item.stage,
+            title: signex_i18n::t!(i18n, words::template_item_words(item.key)).to_string(),
+            link: item.link.map(|link| link.to_link()),
+        })
+        .collect()
+}
+
+fn start_from_tab(app: &mut Signex, project_id: ProjectId) {
+    let picked = app
+        .checklist_tab(project_id)
+        .template
+        .clone()
+        .unwrap_or(TemplateRef::Builtin(ChecklistTemplate::ReleaseReview));
+    let command = match picked {
+        TemplateRef::Builtin(template) => app.start_command(template),
+        TemplateRef::Saved(name) => {
+            let tab = app.checklist_tab(project_id);
+            let Some(saved) = tab.saved.list().iter().find(|t| t.name == name).cloned() else {
+                tab.problem = Some(ChecklistProblem::UnknownSavedTemplate(name));
+                return;
+            };
+            app.saved_start_command(&saved)
+        }
+    };
+    app.edit_checklist_from_tab(project_id, &command)
+        .ignore("the refusal is kept in the tab and shown there");
+}
+
+fn add_item_from_tab(app: &mut Signex, project_id: ProjectId) {
+    let stage = app.selected_item_stage(project_id);
+    let title = signex_i18n::t!(app.ui_state.i18n, signex_i18n::ids::CHECKLIST_NEW_ITEM);
+    let command = ProjectChecklistCommand::AddItem {
+        stage: stage.key().to_string(),
+        title: title.to_string(),
+        stamp: app.checklist_stamp(),
+    };
+    if app.edit_checklist_from_tab(project_id, &command).is_ok() {
+        let added = app
+            .document_state
+            .project_by_id(project_id)
+            .and_then(|project| project.data.design_checklist().ok().flatten())
+            .and_then(|checklist| checklist.items.last().map(|item| item.id.clone()));
+        let tab = app.checklist_tab(project_id);
+        tab.selected = added;
+        tab.waiving = None;
+    }
+}
+
+fn selected_item_stage(app: &Signex, project_id: ProjectId) -> ChecklistStage {
+    let selected = app
+        .checklist_tab_ref(project_id)
+        .and_then(|tab| tab.selected.clone());
+    app.document_state
+        .project_by_id(project_id)
+        .and_then(|project| project.data.design_checklist().ok().flatten())
+        .zip(selected)
+        .and_then(|(checklist, id)| checklist.item(&id).map(|item| item.stage))
+        .unwrap_or(ChecklistStage::Schematic)
+}
+
+fn commit_checklist_field(
+    app: &mut Signex,
+    project_id: ProjectId,
+    item: String,
+    field: ChecklistField,
+    text: String,
+) {
+    let command = ProjectChecklistCommand::SetField {
+        item: item.clone(),
+        field,
+        text,
+        stamp: app.checklist_stamp(),
+    };
+    if app.edit_checklist_from_tab(project_id, &command).is_ok() {
+        app.checklist_tab(project_id).drafts.remove(&(item, field));
+    }
+}
+
+fn waive_from_tab(app: &mut Signex, project_id: ProjectId) {
+    let Some((item, reason)) = app.checklist_tab(project_id).waiving.clone() else {
+        return;
+    };
+    let command = ProjectChecklistCommand::SetState {
+        item,
+        state: ItemState::Waived,
+        reason: Some(reason),
+        stamp: app.checklist_stamp(),
+    };
+    if app.edit_checklist_from_tab(project_id, &command).is_ok() {
+        app.checklist_tab(project_id).waiving = None;
+    }
+}
+
+fn edit_checklist_from_tab(
+    app: &mut Signex,
+    project_id: ProjectId,
+    command: &ProjectChecklistCommand,
+) -> Result<bool, ChecklistProblem> {
+    let outcome = app.apply_project_checklist(project_id, command);
+    let tab = app.checklist_tab(project_id);
+    tab.problem = outcome.as_ref().err().cloned();
+    tab.notice = None;
+    outcome
 }

@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use super::pcb_board_job_slot::{JobTicket, Slot};
 use super::pcb_ratsnest::{PcbRatsnest, RatsnestKey};
+use crate::app::agent::WaitingCommand;
 
 /// One job's input: a copy of the board and the refill base (the board
 /// and fills last installed), both plain data.
@@ -38,10 +39,12 @@ impl BoardJob {
     }
 
     /// The work: refill from the base or fill whole, then the ratsnest
-    /// through those fills, then the counts (`pcb_geom::fills_and_rats`).
+    /// through those fills, then the counts (`pcb_geom::fills_and_rats_on`),
+    /// on the helper threads the checks use (#4139).
     pub(crate) fn run(self) -> BoardWorked {
         let base = (self.base.as_ref()).map(|(board, fills)| (&**board, &**fills));
-        let found = pcb_geom::fills_and_rats(&self.board, base);
+        let workers = crate::io_ports::cores::checks();
+        let found = pcb_geom::fills_and_rats_on(&self.board, base, workers);
         BoardWorked {
             fills: Arc::new(found.fills),
             lines: found.lines,
@@ -49,6 +52,14 @@ impl BoardJob {
             board: Arc::new(self.board),
         }
     }
+}
+
+/// A query waiting for the connection counts of `key` (a board and the
+/// revision it was asked at), and the request it answers.
+#[derive(Debug)]
+pub(crate) struct WaitingCounts {
+    pub(crate) key: RatsnestKey,
+    pub(crate) waiting: WaitingCommand,
 }
 
 /// What a job worked out, with the board it was of (the next refill base).
@@ -113,6 +124,9 @@ pub(crate) struct BoardJobs {
     /// Boards a Repour owes a whole fill: their next fill takes no refill
     /// base, whichever board's copper is held.
     whole: BTreeSet<PathBuf>,
+    /// The queries waiting for a board revision's connection counts,
+    /// answered when a job of that board lands or its tab closes.
+    waiting: Vec<WaitingCounts>,
     /// Run the work inline in the canvas sync, as before #3971: a headless
     /// run ([`PcbRatsnest::run_inline`]).
     inline: bool,
@@ -244,11 +258,39 @@ impl PcbRatsnest {
             return Landed::Installed;
         }
         // The counts of a board out of view are its status bar's.
-        let newer = (self.counts.get(path)).is_some_and(|(at, _)| at > revision);
-        if !newer {
-            self.counts.insert(path.clone(), (*revision, worked.counts));
-        }
+        self.keep_counts(key, worked.counts);
         Landed::Dropped
+    }
+
+    /// Keep `counts` as those of `key`'s board at that revision, unless a
+    /// later revision's are kept already.
+    pub(crate) fn keep_counts(&mut self, key: RatsnestKey, counts: ConnectionCounts) {
+        let (path, revision) = key;
+        let newer = (self.counts.get(&path)).is_some_and(|(at, _)| *at > revision);
+        if !newer {
+            self.counts.insert(path, (revision, counts));
+        }
+    }
+
+    /// Hold `waiting` until the connection counts of `key` are known, a job
+    /// of that board fails or its tab closes.
+    pub(crate) fn wait_for_counts(&mut self, key: RatsnestKey, waiting: WaitingCommand) {
+        self.jobs.waiting.push(WaitingCounts { key, waiting });
+    }
+
+    /// The queries waiting on the board at `path`, now taken.
+    pub(crate) fn take_waiting_counts(&mut self, path: &Path) -> Vec<WaitingCounts> {
+        let (mine, others) = std::mem::take(&mut self.jobs.waiting)
+            .into_iter()
+            .partition(|w| w.key.0 == path);
+        self.jobs.waiting = others;
+        mine
+    }
+
+    /// How many queries wait for counts.
+    #[cfg(test)]
+    pub(crate) fn waiting_counts(&self) -> usize {
+        self.jobs.waiting.len()
     }
 
     /// Whether the fills of `key` are owed: not held, and a job for them

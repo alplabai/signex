@@ -39,141 +39,26 @@ impl From<&str> for DrcWaiverText {
 impl Signex {
     /// A DRC panel event, on the board in view.
     pub(crate) fn handle_drc_panel(&mut self, msg: DrcPanelMsg) -> Task<Message> {
-        let Some(path) = self.active_tab_path() else {
-            return Task::none();
-        };
-        let mut follow = Task::none();
-        let refused = match msg {
-            DrcPanelMsg::RowPicked(key) => {
-                self.ui_state.validation_panels.drc.selected = Some(key.clone());
-                if let Err(why) = self.show_drc_violation(&path, &key) {
-                    let line = t!(self.ui_state.i18n, ids::DRC_PANEL_SHOW_REFUSED, "why" => why);
-                    crate::diagnostics::log_warning(line.into_string());
-                }
-                None
-            }
-            DrcPanelMsg::FilterPicked(choice) => {
-                let filter = &mut self.interaction_state.pcb_drc_filter;
-                match choice {
-                    DrcFilterChoice::Rule(rule) => filter.rule = rule,
-                    DrcFilterChoice::Layer(layer) => filter.layer = layer,
-                    DrcFilterChoice::Severity(severity) => filter.severity = severity,
-                }
-                None
-            }
-            DrcPanelMsg::WaivedShownToggled(on) => {
-                self.interaction_state.pcb_drc_filter.show_waived = on;
-                None
-            }
-            DrcPanelMsg::RuleOpened(rule) => {
-                follow = self.open_drc_rule(&rule);
-                None
-            }
-            DrcPanelMsg::BaseRuleOpened(rule) => {
-                follow = self.open_rules_at(rule.domain(), None);
-                None
-            }
-            DrcPanelMsg::MessagesShown => {
-                follow = self.show_panel(crate::panels::PanelKind::Messages);
-                None
-            }
-            DrcPanelMsg::WaiveStarted(key) => {
-                follow = self.start_drc_waiver(key);
-                None
-            }
-            DrcPanelMsg::ReasonActed(action) => {
-                if let Some(draft) = self.interaction_state.pcb_drc_waive_draft.as_mut() {
-                    draft.blank &= !action.is_edit();
-                    draft.reason.perform(action);
-                }
-                None
-            }
-            DrcPanelMsg::WaiveConfirmed => self.confirm_drc_waiver(&path),
-            DrcPanelMsg::WaiveCancelled => {
-                self.interaction_state.pcb_drc_waive_draft = None;
-                None
-            }
-            DrcPanelMsg::Unwaived(key) => self.set_drc_waiver(&path, &key, None).err(),
-            view_event @ (DrcPanelMsg::TileToggled(_)
-            | DrcPanelMsg::TileCleared
-            | DrcPanelMsg::GroupToggled(_)
-            | DrcPanelMsg::BaseRulesToggled
-            | DrcPanelMsg::RowEntered(_)
-            | DrcPanelMsg::RowLeft(_)) => {
-                apply_drc_view(&mut self.ui_state.validation_panels.drc, view_event);
-                None
-            }
-        };
-        if let Some(why) = refused {
-            let line = t!(self.ui_state.i18n, ids::DRC_PANEL_REFUSED, "why" => why);
-            crate::diagnostics::log_warning(line.into_string());
-        }
-        self.refresh_panel_ctx();
-        follow
+        handle_drc_panel(self, msg)
     }
 
     /// Open the Reason form for `key`, its row selected; the author is the
     /// cached git identity (asked for once). Waive on the row whose form is
     /// already open keeps what was typed.
     fn start_drc_waiver(&mut self, key: String) -> Task<Message> {
-        self.ui_state.validation_panels.drc.selected = Some(key.clone());
-        let drafts = &self.interaction_state.pcb_drc_waive_draft;
-        if drafts.as_ref().is_some_and(|d| d.key == key) {
-            return Task::none();
-        }
-        let ask = self.ask_user_identity();
-        let identity = &self.ui_state.validation_panels.identity;
-        self.interaction_state.pcb_drc_waive_draft = Some(DrcWaiveDraft {
-            key,
-            author: identity.author(),
-            awaits_identity: matches!(identity, UserIdentity::Asking),
-            ..DrcWaiveDraft::default()
-        });
-        ask
+        start_drc_waiver(self, key)
     }
 
     /// Store the form's waiver; the reason is required (mockup row 88).
     /// The form stays open until the waiver is stored.
     fn confirm_drc_waiver(&mut self, path: &Path) -> Option<String> {
-        let draft = self.interaction_state.pcb_drc_waive_draft.clone()?;
-        if draft.awaits_identity {
-            return None;
-        }
-        if draft.reason.is_empty() {
-            if let Some(open) = self.interaction_state.pcb_drc_waive_draft.as_mut() {
-                open.blank = true;
-            }
-            return None;
-        }
-        let text = DrcWaiverText {
-            note: draft.reason.text(),
-            author: draft.author.clone(),
-        };
-        let refused = self.set_drc_waiver(path, &draft.key, Some(text)).err();
-        if refused.is_none() {
-            self.interaction_state.pcb_drc_waive_draft = None;
-        }
-        refused
+        confirm_drc_waiver(self, path)
     }
 
     /// Open the Rules tab of the board's project on `domain`, with `rule`
     /// (a written rule's name) selected.
     pub(crate) fn open_rules_at(&mut self, domain: Domain, rule: Option<String>) -> Task<Message> {
-        let Some(project_id) = self.rules_project_for(None) else {
-            crate::diagnostics::log_info("Rules: no project is open");
-            return Task::none();
-        };
-        // A window cannot open a tab inside its swap: its board named the
-        // project, and the tab opens on the main window.
-        if self.interaction_state.acting_window.is_some() {
-            let open = crate::app::RulesTabMsg::OpenedAt {
-                project_id,
-                domain,
-                rule,
-            };
-            return Task::done(Message::Project(crate::app::ProjectMsg::Rules(open)));
-        }
-        self.open_rules_on(project_id, domain, rule)
+        open_rules_at(self, domain, rule)
     }
 
     /// [`Self::open_rules_at`] for a known project. One closed meanwhile
@@ -184,33 +69,13 @@ impl Signex {
         domain: Domain,
         rule: Option<String>,
     ) -> Task<Message> {
-        if self.document_state.project_by_id(project_id).is_none() {
-            crate::diagnostics::log_info("Rules: that project is no longer open");
-            return Task::none();
-        }
-        self.open_rules_tab(project_id);
-        let task = self.dispatch_rules_tab_message(crate::app::RulesTabMsg::DomainPicked {
-            project_id,
-            domain,
-        });
-        match rule {
-            Some(rule) => Task::batch([task, self.select_rules_rule(project_id, rule)]),
-            None => task,
-        }
+        open_rules_on(self, project_id, domain, rule)
     }
 
     /// A group's Rule link: the domain of what its rows break, and the rule
     /// itself selected when it is a written one.
     fn open_drc_rule(&mut self, rule: &str) -> Task<Message> {
-        let kind = self
-            .pcb_drc_panel()
-            .and_then(|panel| panel.rows.into_iter().find(|row| row.rule == rule))
-            .map(|row| row.kind);
-        let domain = kind.map_or(Domain::Clearance, rules_domain_of);
-        let name = rule
-            .strip_prefix(signex_drc_dsl::table::RULE_ID_PREFIX)
-            .map(str::to_string);
-        self.open_rules_at(domain, name)
+        open_drc_rule(self, rule)
     }
 
     /// Before the first run: which base rules the project's rule text
@@ -221,76 +86,19 @@ impl Signex {
         panel: &mut crate::panels::DrcPanel,
         pcb: &signex_types::pcb::PcbBoard,
     ) {
-        panel.checked_clearance_mm = signex_drc::DrcRules::for_board(pcb, &[])
-            .ok()
-            .map(|rules| signex_drc::findings::mm(rules.clearance).to_string());
-        if let Some((text, _)) = self
-            .rules_project_for(None)
-            .and_then(|id| self.rules_text_of(id))
-        {
-            let table = signex_drc_dsl::table::table(&text);
-            panel.written_base_rules = crate::panels::BaseRule::ALL
-                .into_iter()
-                .filter(|rule| rule.is_written_in(&table))
-                .collect();
-        }
-        let set = pcb.setup.as_ref().map_or(0.0, |setup| setup.clearance);
-        if !set.is_finite() || set <= 0.0 {
-            panel.default_clearance_mm = Some(format!("{:.1}", signex_drc::DEFAULT_CLEARANCE_MM));
-            panel.written_clearance = panel
-                .written_base_rules
-                .contains(&crate::panels::BaseRule::Clearance);
-        }
+        fill_drc_idle(self, panel, pcb)
     }
 
     /// Why `board` cannot be acted on from the DRC results: it must be the
     /// board in view, whose last run the panel lists.
     fn drc_results_board(&self, board: &Path) -> Result<(), String> {
-        if self.active_tab_path().as_deref() == Some(board) && self.active_pcb().is_some() {
-            Ok(())
-        } else {
-            Err(format!(
-                "{} is not the board in view; the DRC results are the board in view's",
-                board.display()
-            ))
-        }
+        drc_results_board(self, board)
     }
 
     /// Select the objects of the last run's violation `key` on `board` and
     /// centre the view on it. The answer names what was selected.
     pub(crate) fn show_drc_violation(&mut self, board: &Path, key: &str) -> Result<Value, String> {
-        self.drc_results_board(board)?;
-        let done = self
-            .document_state
-            .pcb_drc
-            .done_for(board)
-            .ok_or("the board has no DRC run yet; run `run_drc` first")?;
-        let violation = done
-            .report
-            .violations
-            .iter()
-            .find(|v| signex_drc::waiver_key(v) == key)
-            .ok_or_else(|| format!("the last DRC run has no violation `{key}`"))?;
-        let items = violation.items.clone();
-        let rule = signex_drc::rule_id(violation).to_string();
-        let (x, y) = (
-            pcb_geom::nm_to_mm(violation.at.x),
-            pcb_geom::nm_to_mm(violation.at.y),
-        );
-        self.select_pcb_items(&items);
-        let canvas = &mut self.interaction_state.pcb_canvas;
-        // A queued fit would land afterwards and undo the centring.
-        canvas.pending_fit.set(None);
-        canvas.center_on_world(x as f32, y as f32);
-        canvas.clear_bg_cache();
-        canvas.clear_content_cache();
-        Ok(json!({
-            "board": board.display().to_string(),
-            "id": key,
-            "rule": rule,
-            "items": items.iter().map(signex_drc::findings::item_id).collect::<Vec<_>>(),
-            "at_mm": [x, y],
-        }))
+        show_drc_violation(self, board, key)
     }
 
     /// Waive the last run's violation `key` on `board` with `waiver`'s note
@@ -304,105 +112,13 @@ impl Signex {
         key: &str,
         waiver: Option<DrcWaiverText>,
     ) -> Result<Value, String> {
-        let author = waiver
-            .as_ref()
-            .map(|w| w.author.trim().to_string())
-            .unwrap_or_default();
-        let note = waiver.map(|w| w.note);
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(board)
-            .copied()
-            .unwrap_or(0);
-        let stale = self
-            .document_state
-            .pcb_drc
-            .done_for(board)
-            .is_some_and(|done| done.is_stale(revision, self.board_net_classes(board)));
-        if note.is_some() && stale {
-            return Err(
-                "the board changed since the last DRC run; run DRC again before waiving".into(),
-            );
-        }
-        let violation = self
-            .document_state
-            .pcb_drc
-            .done_for(board)
-            .and_then(|done| {
-                done.report
-                    .violations
-                    .iter()
-                    .find(|v| signex_drc::waiver_key(v) == key)
-            });
-        let engine = self
-            .document_state
-            .board_engine(board)
-            .ok_or_else(|| format!("{} is not open", board.display()))?;
-        let expected_revision = engine.revision();
-        let mut options = engine.board().options.clone();
-        let had = options.drc_waivers.len();
-        options.drc_waivers.retain(|w| w.key != key);
-        let note = note.map(|n| n.trim().to_string());
-        match &note {
-            Some(note) => {
-                let v = violation.ok_or_else(|| {
-                    format!("the last DRC run of this board has no violation `{key}`")
-                })?;
-                // Its objects as they are now: a later change lapses it (#2307).
-                options.drc_waivers.push(DrcWaiver {
-                    key: key.to_string(),
-                    rule: signex_drc::rule_id(v).to_string(),
-                    note: note.clone(),
-                    fingerprint: signex_drc::fingerprint(v, engine.board()),
-                    author: author.clone(),
-                });
-            }
-            None if options.drc_waivers.len() == had => {
-                return Err(format!("violation `{key}` is not waived"));
-            }
-            None => {}
-        }
-        let label = match note {
-            Some(_) => t!(self.ui_state.i18n, ids::DRC_PANEL_WAIVE_UNDO),
-            None => t!(self.ui_state.i18n, ids::DRC_PANEL_UNWAIVE_UNDO),
-        }
-        .into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision,
-        };
-        let from = self.document_state.pcb_revisions.get(board).copied();
-        let command = BoardCommand::SetBoardOptions {
-            options: Box::new(options),
-        };
-        self.execute_board_commands(board, vec![command], Some(step))
-            .map_err(|e| e.to_string())?;
-        let to = self.document_state.pcb_revisions.get(board).copied();
-        if let (Some(from), Some(to)) = (from, to) {
-            self.document_state.carry_pcb_drc_revision(board, from, to);
-        }
-        self.refresh_panel_ctx();
-        Ok(json!({
-            "board": board.display().to_string(),
-            "id": key,
-            "waived": note.is_some(),
-            "note": note,
-            "author": note.as_ref().map(|_| author),
-        }))
+        set_drc_waiver(self, board, key, waiver)
     }
 
     /// What [`Self::carry_drc_over_waiver_step`] needs from before an undo
     /// or redo of `board`: its revision and options.
     pub(crate) fn drc_waiver_step_start(&self, board: &Path) -> Option<(u64, BoardOptions)> {
-        let from = self.document_state.pcb_revisions.get(board).copied()?;
-        let options = self
-            .document_state
-            .board_engine(board)?
-            .board()
-            .options
-            .clone();
-        Some((from, options))
+        drc_waiver_step_start(self, board)
     }
 
     /// An undo or redo of `board` that changed its waivers or its layout
@@ -414,64 +130,448 @@ impl Signex {
         board: &Path,
         before: Option<(u64, BoardOptions)>,
     ) {
-        let Some((from, options)) = before else {
-            return;
-        };
-        let Some(now) = self
-            .document_state
-            .board_engine(board)
-            .map(|e| &e.board().options)
-        else {
-            return;
-        };
-        let unchecked =
-            now.drc_waivers != options.drc_waivers || now.layout_plan != options.layout_plan;
-        let unchecked_only = unchecked
-            && BoardOptions {
-                drc_waivers: now.drc_waivers.clone(),
-                layout_plan: now.layout_plan.clone(),
-                ..options
-            } == *now;
-        let to = self.document_state.pcb_revisions.get(board).copied();
-        if let (true, Some(to)) = (unchecked_only, to) {
-            self.document_state.carry_pcb_drc_revision(board, from, to);
-        }
+        carry_drc_over_waiver_step(self, board, before)
     }
 
-    /// Set what the DRC results show of the board in view and answer with
-    /// the rows shown.
+    /// Set what the DRC results show and answer with the rows shown of
+    /// `board`, an open board in view or not (#4119).
     pub(crate) fn filter_drc_results(
         &mut self,
         board: &Path,
         filter: DrcFilter,
     ) -> Result<Value, String> {
-        self.drc_results_board(board)?;
-        self.interaction_state.pcb_drc_filter = filter;
-        self.refresh_panel_ctx();
-        Ok(self.drc_results_json())
+        filter_drc_results(self, board, filter)
     }
 
     /// The board in view's DRC results, filtered. Every finding of the run
-    /// is counted and filtered, not only the rows the panel lists.
+    /// is counted and filtered, not only the rows the panel lists. Only
+    /// tests read it since #4119 (a command names its board).
+    #[cfg(test)]
     pub(crate) fn drc_results_json(&self) -> Value {
-        let Some(panel) = self.pcb_drc_panel_all() else {
-            return json!({ "ran": false });
-        };
-        let rows: Vec<Value> = panel
-            .rows
-            .iter()
-            .filter(|row| panel.filter.shows(row))
-            .map(row_json)
-            .collect();
-        json!({
-            "ran": panel.ran,
-            "running": panel.running,
-            "stale": panel.stale,
-            "violations": panel.rows.len(),
-            "waived": panel.rows.iter().filter(|r| r.waiver.is_some()).count(),
-            "rows": rows,
-        })
+        drc_results_json(self)
     }
+}
+
+fn handle_drc_panel(app: &mut Signex, msg: DrcPanelMsg) -> Task<Message> {
+    let Some(path) = app.active_tab_path() else {
+        return Task::none();
+    };
+    let mut follow = Task::none();
+    let refused = match msg {
+        DrcPanelMsg::RowPicked(key) => {
+            app.ui_state.validation_panels.drc.selected = Some(key.clone());
+            if let Err(why) = app.show_drc_violation(&path, &key) {
+                let line = t!(app.ui_state.i18n, ids::DRC_PANEL_SHOW_REFUSED, "why" => why);
+                crate::diagnostics::log_warning(line.into_string());
+            }
+            None
+        }
+        DrcPanelMsg::FilterPicked(choice) => {
+            let filter = &mut app.interaction_state.pcb_drc_filter;
+            match choice {
+                DrcFilterChoice::Rule(rule) => filter.rule = rule,
+                DrcFilterChoice::Layer(layer) => filter.layer = layer,
+                DrcFilterChoice::Severity(severity) => filter.severity = severity,
+            }
+            None
+        }
+        DrcPanelMsg::WaivedShownToggled(on) => {
+            app.interaction_state.pcb_drc_filter.show_waived = on;
+            None
+        }
+        DrcPanelMsg::RuleOpened(rule) => {
+            follow = app.open_drc_rule(&rule);
+            None
+        }
+        DrcPanelMsg::BaseRuleOpened(rule) => {
+            follow = app.open_rules_at(rule.domain(), None);
+            None
+        }
+        DrcPanelMsg::MessagesShown => {
+            follow = app.show_panel(crate::panels::PanelKind::Messages);
+            None
+        }
+        DrcPanelMsg::WaiveStarted(key) => {
+            follow = app.start_drc_waiver(key);
+            None
+        }
+        DrcPanelMsg::ReasonActed(action) => {
+            if let Some(draft) = app.interaction_state.pcb_drc_waive_draft.as_mut() {
+                draft.blank &= !action.is_edit();
+                draft.reason.perform(action);
+            }
+            None
+        }
+        DrcPanelMsg::WaiveConfirmed => app.confirm_drc_waiver(&path),
+        DrcPanelMsg::WaiveCancelled => {
+            app.interaction_state.pcb_drc_waive_draft = None;
+            None
+        }
+        DrcPanelMsg::Unwaived(key) => app.set_drc_waiver(&path, &key, None).err(),
+        view_event @ (DrcPanelMsg::TileToggled(_)
+        | DrcPanelMsg::TileCleared
+        | DrcPanelMsg::GroupToggled(_)
+        | DrcPanelMsg::BaseRulesToggled
+        | DrcPanelMsg::RowEntered(_)
+        | DrcPanelMsg::RowLeft(_)) => {
+            apply_drc_view(&mut app.ui_state.validation_panels.drc, view_event);
+            None
+        }
+    };
+    if let Some(why) = refused {
+        let line = t!(app.ui_state.i18n, ids::DRC_PANEL_REFUSED, "why" => why);
+        crate::diagnostics::log_warning(line.into_string());
+    }
+    app.refresh_panel_ctx();
+    follow
+}
+
+fn start_drc_waiver(app: &mut Signex, key: String) -> Task<Message> {
+    app.ui_state.validation_panels.drc.selected = Some(key.clone());
+    let drafts = &app.interaction_state.pcb_drc_waive_draft;
+    if drafts.as_ref().is_some_and(|d| d.key == key) {
+        return Task::none();
+    }
+    let ask = app.ask_user_identity();
+    let identity = &app.ui_state.validation_panels.identity;
+    app.interaction_state.pcb_drc_waive_draft = Some(DrcWaiveDraft {
+        key,
+        author: identity.author(),
+        awaits_identity: matches!(identity, UserIdentity::Asking),
+        ..DrcWaiveDraft::default()
+    });
+    ask
+}
+
+fn confirm_drc_waiver(app: &mut Signex, path: &Path) -> Option<String> {
+    let draft = app.interaction_state.pcb_drc_waive_draft.clone()?;
+    if draft.awaits_identity {
+        return None;
+    }
+    if draft.reason.is_empty() {
+        if let Some(open) = app.interaction_state.pcb_drc_waive_draft.as_mut() {
+            open.blank = true;
+        }
+        return None;
+    }
+    let text = DrcWaiverText {
+        note: draft.reason.text(),
+        author: draft.author.clone(),
+    };
+    let refused = app.set_drc_waiver(path, &draft.key, Some(text)).err();
+    if refused.is_none() {
+        app.interaction_state.pcb_drc_waive_draft = None;
+    }
+    refused
+}
+
+fn open_rules_at(app: &mut Signex, domain: Domain, rule: Option<String>) -> Task<Message> {
+    let Some(project_id) = app.rules_project_for(None) else {
+        crate::diagnostics::log_info("Rules: no project is open");
+        return Task::none();
+    };
+    // A window cannot open a tab inside its swap: its board named the
+    // project, and the tab opens on the main window.
+    if app.interaction_state.acting_window.is_some() {
+        let open = crate::app::RulesTabMsg::OpenedAt {
+            project_id,
+            domain,
+            rule,
+        };
+        return Task::done(Message::Project(crate::app::ProjectMsg::Rules(open)));
+    }
+    app.open_rules_on(project_id, domain, rule)
+}
+
+fn open_rules_on(
+    app: &mut Signex,
+    project_id: crate::app::state::ProjectId,
+    domain: Domain,
+    rule: Option<String>,
+) -> Task<Message> {
+    if app.document_state.project_by_id(project_id).is_none() {
+        crate::diagnostics::log_info("Rules: that project is no longer open");
+        return Task::none();
+    }
+    app.open_rules_tab(project_id);
+    let task = app
+        .dispatch_rules_tab_message(crate::app::RulesTabMsg::DomainPicked { project_id, domain });
+    match rule {
+        Some(rule) => Task::batch([task, app.select_rules_rule(project_id, rule)]),
+        None => task,
+    }
+}
+
+fn open_drc_rule(app: &mut Signex, rule: &str) -> Task<Message> {
+    let kind = app
+        .pcb_drc_panel()
+        .and_then(|panel| panel.rows.into_iter().find(|row| row.rule == rule))
+        .map(|row| row.kind);
+    let domain = kind.map_or(Domain::Clearance, rules_domain_of);
+    let name = rule
+        .strip_prefix(signex_drc_dsl::table::RULE_ID_PREFIX)
+        .map(str::to_string);
+    app.open_rules_at(domain, name)
+}
+
+fn fill_drc_idle(
+    app: &Signex,
+    panel: &mut crate::panels::DrcPanel,
+    pcb: &signex_types::pcb::PcbBoard,
+) {
+    panel.checked_clearance_mm = signex_drc::DrcRules::for_board(pcb, &[])
+        .ok()
+        .map(|rules| signex_drc::findings::mm(rules.clearance).to_string());
+    if let Some((text, _)) = app
+        .rules_project_for(None)
+        .and_then(|id| app.rules_text_of(id))
+    {
+        let table = signex_drc_dsl::table::table(&text);
+        panel.written_base_rules = crate::panels::BaseRule::ALL
+            .into_iter()
+            .filter(|rule| rule.is_written_in(&table))
+            .collect();
+    }
+    let set = pcb.setup.as_ref().map_or(0.0, |setup| setup.clearance);
+    if !set.is_finite() || set <= 0.0 {
+        panel.default_clearance_mm = Some(format!("{:.1}", signex_drc::DEFAULT_CLEARANCE_MM));
+        panel.written_clearance = panel
+            .written_base_rules
+            .contains(&crate::panels::BaseRule::Clearance);
+    }
+}
+
+fn drc_results_board(app: &Signex, board: &Path) -> Result<(), String> {
+    if app.active_tab_path().as_deref() == Some(board) && app.active_pcb().is_some() {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} is not the board in view; the DRC results are the board in view's",
+            board.display()
+        ))
+    }
+}
+
+fn show_drc_violation(app: &mut Signex, board: &Path, key: &str) -> Result<Value, String> {
+    app.drc_results_board(board)?;
+    let done = app
+        .document_state
+        .pcb_drc
+        .done_for(board)
+        .ok_or("the board has no DRC run yet; run `check_drc` or `run_drc` first")?;
+    let violation = done
+        .report
+        .violations
+        .iter()
+        .find(|v| signex_drc::waiver_key(v) == key)
+        .ok_or_else(|| format!("the last DRC run has no violation `{key}`"))?;
+    let items = violation.items.clone();
+    let rule = signex_drc::rule_id(violation).to_string();
+    let (x, y) = (
+        pcb_geom::nm_to_mm(violation.at.x),
+        pcb_geom::nm_to_mm(violation.at.y),
+    );
+    // The answer's place is in the edit frame; the view centres on the
+    // stored point.
+    let origin = app.active_pcb().map(|pcb| pcb.options.origin);
+    let at = origin.map(|origin| signex_drc::findings::edit_frame_mm(violation.at, origin));
+    app.select_pcb_items(&items);
+    let canvas = &mut app.interaction_state.pcb_canvas;
+    // A queued fit would land afterwards and undo the centring.
+    canvas.pending_fit.set(None);
+    canvas.center_on_world(x as f32, y as f32);
+    canvas.clear_bg_cache();
+    canvas.clear_content_cache();
+    Ok(json!({
+        "board": board.display().to_string(),
+        "id": key,
+        "rule": rule,
+        "items": items.iter().map(signex_drc::findings::item_id).collect::<Vec<_>>(),
+        "at_mm": at,
+    }))
+}
+
+fn set_drc_waiver(
+    app: &mut Signex,
+    board: &Path,
+    key: &str,
+    waiver: Option<DrcWaiverText>,
+) -> Result<Value, String> {
+    let author = waiver
+        .as_ref()
+        .map(|w| w.author.trim().to_string())
+        .unwrap_or_default();
+    let note = waiver.map(|w| w.note);
+    let revision = app
+        .document_state
+        .pcb_revisions
+        .get(board)
+        .copied()
+        .unwrap_or(0);
+    let stale = app
+        .document_state
+        .pcb_drc
+        .done_for(board)
+        .is_some_and(|done| done.is_stale(revision, app.board_net_classes(board)));
+    if note.is_some() && stale {
+        return Err(
+            "the board changed since the last DRC run; run DRC again before waiving".into(),
+        );
+    }
+    let violation = app.document_state.pcb_drc.done_for(board).and_then(|done| {
+        done.report
+            .violations
+            .iter()
+            .find(|v| signex_drc::waiver_key(v) == key)
+    });
+    let engine = app
+        .document_state
+        .board_engine(board)
+        .ok_or_else(|| format!("{} is not open", board.display()))?;
+    let expected_revision = engine.revision();
+    let mut options = engine.board().options.clone();
+    let had = options.drc_waivers.len();
+    options.drc_waivers.retain(|w| w.key != key);
+    let note = note.map(|n| n.trim().to_string());
+    match &note {
+        Some(note) => {
+            let v = violation.ok_or_else(|| {
+                format!("the last DRC run of this board has no violation `{key}`")
+            })?;
+            // Its objects as they are now: a later change lapses it (#2307).
+            options.drc_waivers.push(DrcWaiver {
+                key: key.to_string(),
+                rule: signex_drc::rule_id(v).to_string(),
+                note: note.clone(),
+                fingerprint: signex_drc::fingerprint(v, engine.board()),
+                author: author.clone(),
+            });
+        }
+        None if options.drc_waivers.len() == had => {
+            return Err(format!("violation `{key}` is not waived"));
+        }
+        None => {}
+    }
+    let label = match note {
+        Some(_) => t!(app.ui_state.i18n, ids::DRC_PANEL_WAIVE_UNDO),
+        None => t!(app.ui_state.i18n, ids::DRC_PANEL_UNWAIVE_UNDO),
+    }
+    .into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision,
+    };
+    let from = app.document_state.pcb_revisions.get(board).copied();
+    let command = BoardCommand::SetBoardOptions {
+        options: Box::new(options),
+    };
+    app.execute_board_commands(board, vec![command], Some(step))
+        .map_err(|e| e.to_string())?;
+    let to = app.document_state.pcb_revisions.get(board).copied();
+    if let (Some(from), Some(to)) = (from, to) {
+        app.document_state.carry_pcb_drc_revision(board, from, to);
+    }
+    app.refresh_panel_ctx();
+    Ok(json!({
+        "board": board.display().to_string(),
+        "id": key,
+        "waived": note.is_some(),
+        "note": note,
+        "author": note.as_ref().map(|_| author),
+    }))
+}
+
+fn drc_waiver_step_start(app: &Signex, board: &Path) -> Option<(u64, BoardOptions)> {
+    let from = app.document_state.pcb_revisions.get(board).copied()?;
+    let options = app
+        .document_state
+        .board_engine(board)?
+        .board()
+        .options
+        .clone();
+    Some((from, options))
+}
+
+fn carry_drc_over_waiver_step(app: &mut Signex, board: &Path, before: Option<(u64, BoardOptions)>) {
+    let Some((from, options)) = before else {
+        return;
+    };
+    let Some(now) = app
+        .document_state
+        .board_engine(board)
+        .map(|e| &e.board().options)
+    else {
+        return;
+    };
+    let unchecked =
+        now.drc_waivers != options.drc_waivers || now.layout_plan != options.layout_plan;
+    let unchecked_only = unchecked
+        && BoardOptions {
+            drc_waivers: now.drc_waivers.clone(),
+            layout_plan: now.layout_plan.clone(),
+            ..options
+        } == *now;
+    let to = app.document_state.pcb_revisions.get(board).copied();
+    if let (true, Some(to)) = (unchecked_only, to) {
+        app.document_state.carry_pcb_drc_revision(board, from, to);
+    }
+}
+
+/// Why the DRC results of `board` cannot be filtered: it is not open, or
+/// it has no results yet. In view or not does not matter (#4119).
+fn drc_results_of_open_board(app: &Signex, board: &Path) -> Result<(), String> {
+    if app.document_state.pcb_board(board).is_none() {
+        return Err(format!("{} is not open; open it first", board.display()));
+    }
+    if app.document_state.pcb_drc.done_for(board).is_none() {
+        return Err(format!(
+            "{} has no DRC results yet; run `run_drc` on it, or read its findings with `check_drc`",
+            board.display()
+        ));
+    }
+    Ok(())
+}
+
+fn filter_drc_results(app: &mut Signex, board: &Path, filter: DrcFilter) -> Result<Value, String> {
+    drc_results_of_open_board(app, board)?;
+    app.interaction_state.pcb_drc_filter = filter;
+    app.refresh_panel_ctx();
+    Ok(drc_results_json_for(app, board))
+}
+
+#[cfg(test)]
+fn drc_results_json(app: &Signex) -> Value {
+    match (app.active_tab_path(), app.pcb_drc_panel_all()) {
+        (Some(path), Some(panel)) => results_json(app, &path, &panel),
+        _ => json!({ "ran": false }),
+    }
+}
+
+/// The DRC results of the open board at `board`, in view or not, filtered.
+fn drc_results_json_for(app: &Signex, board: &Path) -> Value {
+    match app.document_state.pcb_board(board) {
+        Some(pcb) => results_json(app, board, &app.pcb_drc_panel_all_for(board, pcb)),
+        None => json!({ "ran": false }),
+    }
+}
+
+/// `panel`'s rows for `board`, filtered; every finding counted, not only
+/// the rows the panel lists.
+fn results_json(app: &Signex, board: &Path, panel: &crate::panels::DrcPanel) -> Value {
+    let rows: Vec<Value> = panel
+        .rows
+        .iter()
+        .filter(|row| panel.filter.shows(row))
+        .map(|row| row_json(row, row_at(app, board, row)))
+        .collect();
+    json!({
+        "ran": panel.ran,
+        "running": panel.running,
+        "stale": panel.stale,
+        "violations": panel.rows.len(),
+        "waived": panel.rows.iter().filter(|r| r.waiver.is_some()).count(),
+        "rows": rows,
+    })
 }
 
 /// A tile, group heading, base-rule heading or row hover of the DRC panel:
@@ -521,8 +621,29 @@ pub(crate) fn rules_domain_of(kind: signex_drc::ViolationKind) -> Domain {
     signex_drc_dsl::table::catalog::domain_of_limits(kind.limits()).unwrap_or(Domain::Clearance)
 }
 
-/// One shown row: its key, rule, severity, nets, place, layers and waiver.
-fn row_json(row: &DrcRow) -> Value {
+/// Where `row`'s finding is, `[x, y]` mm text as the panel words it, in the
+/// edit frame of `board` (`docs/CLI.md`, "Board coordinates"); the row
+/// itself keeps the stored point the canvas zooms to.
+fn row_at(app: &Signex, board: &Path, row: &DrcRow) -> Value {
+    row_at_mm(app, board, row).map_or(Value::Null, |[x, y]| {
+        json!([format!("{x:.3}"), format!("{y:.3}")])
+    })
+}
+
+/// [`row_at`] as numbers; `None` when the board or its run is gone.
+fn row_at_mm(app: &Signex, board: &Path, row: &DrcRow) -> Option<[f64; 2]> {
+    let pcb = app.document_state.pcb_board(board)?;
+    let done = app.document_state.pcb_drc.done_for(board)?;
+    let v = done.report.violations.get(row.index)?;
+    Some(signex_drc::findings::edit_frame_mm(
+        v.at,
+        pcb.options.origin,
+    ))
+}
+
+/// One shown row: its key, rule, severity, nets, place `at`, layers and
+/// waiver.
+fn row_json(row: &DrcRow, at: Value) -> Value {
     let layers: Vec<String> = row
         .layers
         .iter()
@@ -535,7 +656,7 @@ fn row_json(row: &DrcRow) -> Value {
         "nets": [row.a, row.b],
         "measured_mm": row.measured_mm,
         "required_mm": row.required_mm,
-        "at_mm": [row.x_mm, row.y_mm],
+        "at_mm": at,
         "layers": layers,
         "objects": row.objects,
         "waiver": row.waiver,

@@ -25,19 +25,13 @@ impl Signex {
     /// Apply. Apply writes the draft into `editor.gui.state.selection_filter`
     /// and saves it as a preset under the typed name.
     pub(in crate::app::view) fn view_selection_filter_custom_dialog(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.selection_filter_custom_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_selection_filter_custom_dialog(self)
     }
 
     /// The card in the main window, or the content of its own window (no
     /// title bar; the native one has the title).
     pub(in crate::app::view) fn view_selection_filter_custom_body(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.selection_filter_custom_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_selection_filter_custom_body(self)
     }
 
     /// The dialog's kit spec (title and subtitle, drag, the selectable count
@@ -49,117 +43,140 @@ impl Signex {
         crate::kit::modal::ModalSpec<'_, Message>,
         Element<'_, Message>,
     )> {
-        let st = self.ui_state.selection_filter_custom.as_ref()?;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let r = crate::styles::tokens::resolve(tokens);
-        let msg = Message::SelectionFilter;
-
-        // "Selectable kinds" with All / None beside it: the kit's small
-        // bordered buttons.
-        let heading = row![
-            text(t!(i18n, ids::DIALOG_SELECTION_FILTER_INTRO))
-                .size(TS.section)
-                .style(crate::styles::section_label(tokens))
-                .width(Length::Fill),
-            crate::kit::button::small_labelled(
-                t!(i18n, ids::DIALOG_SELECTION_FILTER_ALL).into(),
-                crate::kit::small(tokens),
-                Some(msg(SelectionFilterMsg::CustomKindsAllSet(true))),
-            ),
-            crate::kit::button::small_labelled(
-                t!(i18n, ids::DIALOG_SELECTION_FILTER_NONE).into(),
-                crate::kit::small(tokens),
-                Some(msg(SelectionFilterMsg::CustomKindsAllSet(false))),
-            ),
-        ]
-        .spacing(SP.xs)
-        .align_y(iced::Alignment::Center);
-
-        // Two columns of toggle tiles, in the dialog's kind order.
-        let tiles: Vec<Element<'_, Message>> = crate::app::SelectionFilterCustomState::SHOWN
-            .iter()
-            .filter_map(|&kind| {
-                kind_label(kind).map(|label| kind_tile(kind, label, st.is_on(kind), tokens, i18n))
-            })
-            .collect();
-        let mut grid = column![].spacing(SP.s);
-        let mut tiles = tiles.into_iter();
-        while let Some(left) = tiles.next() {
-            let right = tiles
-                .next()
-                .unwrap_or_else(|| Space::new().width(Length::Fill).boxed());
-            grid = grid.push(row![left, right].spacing(SP.s).boxed());
-        }
-
-        let preset = row![
-            text(t!(i18n, ids::DIALOG_SELECTION_FILTER_PRESET_NAME))
-                .size(TS.label)
-                .color(r.ink3)
-                .width(Length::Fixed(TS.label * PRESET_LABEL_EM)),
-            signex_widgets::text_input(
-                t!(i18n, ids::DIALOG_SELECTION_FILTER_PRESET_NAME),
-                st.preset_name.as_str(),
-            )
-            .style(crate::panels::form_look::text_input_style)
-            .size(TS.label)
-            .padding([SP.xs, SP.s])
-            .width(Length::Fill)
-            .on_input(move |name| msg(SelectionFilterMsg::CustomPresetNameEdited(name)))
-            .on_submit(msg(SelectionFilterMsg::ApplyCustom)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center);
-
-        let body = column![
-            heading,
-            grid,
-            preset,
-            text(t!(i18n, ids::DIALOG_SELECTION_FILTER_HELP))
-                .size(TS.caption)
-                .color(r.ink3),
-        ]
-        .spacing(SP.m);
-
-        let count = st.shown_on_count();
-        let total = crate::app::SelectionFilterCustomState::SHOWN.len();
-        let selectable = t!(
-            i18n,
-            ids::DIALOG_SELECTION_FILTER_SELECTABLE,
-            "count" => count,
-            "total" => total
-        );
-        let action = |kind, label: signex_i18n::Localized, message| FooterAction {
-            kind,
-            label: label.into(),
-            on_press: Some(message),
-            icon: None,
-        };
-
-        let mut spec = self
-            .kit_dialog_spec(
-                "selection-filter-custom",
-                crate::app::state::ModalId::SelectionFilterCustom,
-                t!(i18n, ids::DIALOG_SELECTION_FILTER_TITLE).into(),
-                msg(SelectionFilterMsg::CloseCustom),
-                super::sizes::SELECTION_FILTER_CUSTOM,
-            )
-            .subtitle(t!(i18n, ids::DIALOG_SELECTION_FILTER_SUBTITLE).into())
-            .hint(selectable.into());
-        spec.actions = vec![
-            action(
-                FooterKind::Cancel,
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                msg(SelectionFilterMsg::CloseCustom),
-            ),
-            action(
-                FooterKind::Primary,
-                t!(i18n, ids::DIALOG_BUTTON_APPLY),
-                msg(SelectionFilterMsg::ApplyCustom),
-            ),
-        ];
-        Some((spec, dialog_body(body)))
+        selection_filter_custom_parts(self)
     }
+}
+
+fn view_selection_filter_custom_dialog(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.selection_filter_custom_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn view_selection_filter_custom_body(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.selection_filter_custom_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal_card(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn selection_filter_custom_parts(
+    app: &Signex,
+) -> Option<(
+    crate::kit::modal::ModalSpec<'_, Message>,
+    Element<'_, Message>,
+)> {
+    let st = app.ui_state.selection_filter_custom.as_ref()?;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let r = crate::styles::tokens::resolve(tokens);
+    let msg = Message::SelectionFilter;
+
+    // "Selectable kinds" with All / None beside it: the kit's small
+    // bordered buttons.
+    let heading = row![
+        text(t!(i18n, ids::DIALOG_SELECTION_FILTER_INTRO))
+            .size(TS.section)
+            .style(crate::styles::section_label(tokens))
+            .width(Length::Fill),
+        crate::kit::button::small_labelled(
+            t!(i18n, ids::DIALOG_SELECTION_FILTER_ALL).into(),
+            crate::kit::small(tokens),
+            Some(msg(SelectionFilterMsg::CustomKindsAllSet(true))),
+        ),
+        crate::kit::button::small_labelled(
+            t!(i18n, ids::DIALOG_SELECTION_FILTER_NONE).into(),
+            crate::kit::small(tokens),
+            Some(msg(SelectionFilterMsg::CustomKindsAllSet(false))),
+        ),
+    ]
+    .spacing(SP.xs)
+    .align_y(iced::Alignment::Center);
+
+    // Two columns of toggle tiles, in the dialog's kind order.
+    let tiles: Vec<Element<'_, Message>> = crate::app::SelectionFilterCustomState::SHOWN
+        .iter()
+        .filter_map(|&kind| {
+            kind_label(kind).map(|label| kind_tile(kind, label, st.is_on(kind), tokens, i18n))
+        })
+        .collect();
+    let mut grid = column![].spacing(SP.s);
+    let mut tiles = tiles.into_iter();
+    while let Some(left) = tiles.next() {
+        let right = tiles
+            .next()
+            .unwrap_or_else(|| Space::new().width(Length::Fill).boxed());
+        grid = grid.push(row![left, right].spacing(SP.s).boxed());
+    }
+
+    let preset = row![
+        text(t!(i18n, ids::DIALOG_SELECTION_FILTER_PRESET_NAME))
+            .size(TS.label)
+            .color(r.ink3)
+            .width(Length::Fixed(TS.label * PRESET_LABEL_EM)),
+        signex_widgets::text_input(
+            t!(i18n, ids::DIALOG_SELECTION_FILTER_PRESET_NAME),
+            st.preset_name.as_str(),
+        )
+        .style(crate::panels::form_look::text_input_style)
+        .size(TS.label)
+        .padding([SP.xs, SP.s])
+        .width(Length::Fill)
+        .on_input(move |name| msg(SelectionFilterMsg::CustomPresetNameEdited(name)))
+        .on_submit(msg(SelectionFilterMsg::ApplyCustom)),
+    ]
+    .spacing(SP.m)
+    .align_y(iced::Alignment::Center);
+
+    let body = column![
+        heading,
+        grid,
+        preset,
+        text(t!(i18n, ids::DIALOG_SELECTION_FILTER_HELP))
+            .size(TS.caption)
+            .color(r.ink3),
+    ]
+    .spacing(SP.m);
+
+    let count = st.shown_on_count();
+    let total = crate::app::SelectionFilterCustomState::SHOWN.len();
+    let selectable = t!(
+        i18n,
+        ids::DIALOG_SELECTION_FILTER_SELECTABLE,
+        "count" => count,
+        "total" => total
+    );
+    let action = |kind, label: signex_i18n::Localized, message| FooterAction {
+        kind,
+        label: label.into(),
+        on_press: Some(message),
+        icon: None,
+    };
+
+    let mut spec = app
+        .kit_dialog_spec(
+            "selection-filter-custom",
+            crate::app::state::ModalId::SelectionFilterCustom,
+            t!(i18n, ids::DIALOG_SELECTION_FILTER_TITLE).into(),
+            msg(SelectionFilterMsg::CloseCustom),
+            super::sizes::SELECTION_FILTER_CUSTOM,
+        )
+        .subtitle(t!(i18n, ids::DIALOG_SELECTION_FILTER_SUBTITLE).into())
+        .hint(selectable.into());
+    spec.actions = vec![
+        action(
+            FooterKind::Cancel,
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+            msg(SelectionFilterMsg::CloseCustom),
+        ),
+        action(
+            FooterKind::Primary,
+            t!(i18n, ids::DIALOG_BUTTON_APPLY),
+            msg(SelectionFilterMsg::ApplyCustom),
+        ),
+    ];
+    Some((spec, dialog_body(body)))
 }
 
 /// Width of the "Preset name" label, in label-size ems.

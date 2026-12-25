@@ -222,6 +222,14 @@ impl Signex {
         self.ui_state.todo.editing.take().is_some()
     }
 
+    /// Store the task being edited, as Enter does, when its box is shown in
+    /// the main window's dock, before a full-window surface hides it
+    /// (#4039). `false` when the text was refused: the box keeps it and the
+    /// reason is in Messages.
+    pub(crate) fn settle_todo_edit(&mut self) -> bool {
+        settle_todo_edit(self)
+    }
+
     /// Apply `command` to the project in view and say a refusal in the
     /// Messages panel. Whether the edit went through (changed or not).
     fn edit_todo(&mut self, command: &ProjectTaskCommand) -> bool {
@@ -321,4 +329,15 @@ impl Signex {
             self.ui_state.todo.editing = None;
         }
     }
+}
+
+fn settle_todo_edit(app: &mut Signex) -> bool {
+    // A box not shown in the main window's dock is not hidden by a surface.
+    let shown =
+        app.todo_edit_in_view().is_some() && app.document_view.dock.is_frontmost(PanelKind::Todo);
+    if !shown {
+        return true;
+    }
+    app.submit_todo_edit();
+    app.ui_state.todo.editing.is_none()
 }

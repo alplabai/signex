@@ -1,0 +1,78 @@
+# Wrapper call-site count (scripts/check_wrapper_call_sites.sh, ADR-0006
+# "Consequences", #2704). Production call sites of the edit-tail wrappers and
+# of the load wrappers that end in slice 6, a public form or forwarding method
+# counted toward the wrapper it ends in; calls inside the 28 functions of the
+# slice 6 inventory (and in apply_engine_commands_noticing, not defined yet)
+# are not counted. Exact, and only lowered: the PR that
+# removes a call lowers its line; nothing raises it. The three load wrappers
+# of slices 5b and 5c are counted apart, in
+# scripts/wrapper-call-sites-io-baseline.txt. Every line has a comment block
+# right above it with what:, evidence: and principle:. The rows behind each
+# count are section 1.3 of docs/architecture/adr-0006-command-inventory.md.
+
+# what: calls of apply_engine_commands_reporting, of apply_engine_commands and
+# of apply_engine_commands_noticing (0: no such function yet).
+# evidence: 21 + 24 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+apply_engine_commands_reporting 45
+
+# what: calls of apply_engine_command (77), apply_engine_command_reporting (14),
+# apply_engine_command_unrecorded (1) and apply_engine_command_noticing (1).
+# evidence: 93 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+apply_engine_command_recording 93
+
+# what: calls of finish_schematic_mutation.
+# evidence: 5 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+finish_schematic_mutation 5
+
+# what: calls of apply_engine_undo (2) and apply_engine_redo (1).
+# evidence: 3 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+apply_engine_step 3
+
+# what: calls of mark_active_document_dirty.
+# evidence: 2 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+mark_active_document_dirty 2
+
+# what: calls of execute_on_sheet.
+# evidence: 6 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+execute_on_sheet 6
+
+# what: calls of step_sheet_on.
+# evidence: 2 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+step_sheet_on 2
+
+# what: calls of after_sheet_change.
+# evidence: 7 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+after_sheet_change 7
+
+# what: calls of refuse_if_read_only_at (7) and refuse_if_active_read_only (10).
+# evidence: 17 on trunk e33264217 (inventory 1.2).
+# principle: each goes with its area's handlers in slice 6.
+refuse_if_read_only_at 17
+
+# what: calls of apply_loaded_schematic outside the load wrappers.
+# evidence: 0 on trunk e33264217 (inventory 1.2): its callers are load wrappers.
+# principle: removed in slice 6.
+apply_loaded_schematic 0
+
+# what: calls of attach_parked_schematic_tab (6) and of its behind form (2).
+# evidence: 8 on trunk e33264217 (inventory 1.2).
+# principle: removed in slice 6.
+attach_parked_schematic_tab 8
+
+# what: calls of sync_visible_document_from_active_tab.
+# evidence: 1 on trunk e33264217 (inventory 1.2): runtime/mod.rs, sync_active_tab.
+# principle: goes when the active document becomes a front-end operand (slice 6).
+sync_visible_document_from_active_tab 1
+
+# what: calls of clear_schematic_ui_state.
+# evidence: 2 on trunk e33264217 (inventory 1.2): load_gateway.rs, the PCB and empty views.
+# principle: removed in slice 6.
+clear_schematic_ui_state 2

@@ -716,3 +716,26 @@ fn rows_and_launchers_lay_out_at_the_metrics_row_height() {
         }
     }
 }
+
+/// A card with its own minimum (a mockup width) is that wide for short
+/// labels and still grows to fit a long one; the default card keeps the
+/// Graphite minimum.
+#[test]
+fn a_card_with_a_minimum_width_is_never_narrower_and_still_fits_long_labels() {
+    let short = vec![DropdownEntry::Item(DropdownItem::new(
+        "Fit",
+        Message::Ui(UiMsg::Noop),
+    ))];
+    assert_eq!(card_width(&short, "", 170.0), 170.0);
+    assert_eq!(card_width(&short, "", 220.0), 220.0);
+    assert_eq!(
+        card_width(&short, "", MenuMetrics::GRAPHITE.min_width),
+        MenuMetrics::GRAPHITE.fitted_width(&short, f32::MAX, "")
+    );
+    let long = vec![DropdownEntry::Item(DropdownItem::new(
+        "A label far longer than any mockup menu width allows for",
+        Message::Ui(UiMsg::Noop),
+    ))];
+    assert!(card_width(&long, "", 170.0) > 170.0);
+    assert_eq!(card_width(&long, "", 170.0), card_width(&long, "", 200.0));
+}

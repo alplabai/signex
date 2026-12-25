@@ -123,6 +123,7 @@ pub(crate) fn setting_labels(item: PrefNav) -> &'static [MessageId] {
         PrefNav::Appearance => &[
             ids::PREFERENCES_APPEARANCE_UI_FONT,
             ids::PREFERENCES_APPEARANCE_UI_SCALE,
+            ids::PREFERENCES_APPEARANCE_TEXT_SIZE,
             ids::PREFERENCES_SELECTED_SEGMENT_LABEL,
             ids::PREFERENCES_ACTIVE_BAR_SIZE_LABEL,
             ids::PREFERENCES_APPEARANCE_GRID_STYLE_LABEL,
@@ -141,6 +142,7 @@ pub(crate) fn setting_labels(item: PrefNav) -> &'static [MessageId] {
         PrefNav::General => &[
             ids::PREFERENCES_AUTOSAVE,
             ids::PREFERENCES_AGENT_CONNECTIONS_LABEL,
+            ids::PREFERENCES_CHECK_CORES_LABEL,
         ],
         PrefNav::Annotation => &[ids::PREFERENCES_ANNOTATE_UNDO],
         PrefNav::Editing => &[

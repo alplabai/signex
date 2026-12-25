@@ -2,6 +2,7 @@ pub mod cache;
 pub mod error;
 pub mod glb;
 pub mod gltf;
+pub mod model_text;
 pub mod normalize;
 pub mod placement;
 pub mod read;
@@ -237,11 +238,20 @@ fn detect_format(path: &Path) -> Result<SourceFormat, ModelImportError> {
         .map(|e| e.to_ascii_lowercase())
         .unwrap_or_default();
 
-    match ext.as_str() {
-        "wrl" | "vrml" => Ok(SourceFormat::Vrml),
-        "stp" | "step" => Ok(SourceFormat::Step),
-        "gltf" => Ok(SourceFormat::Gltf),
-        "glb" => Ok(SourceFormat::Glb),
-        _ => Err(ModelImportError::UnsupportedFormat { extension: ext }),
+    SourceFormat::of_name(path).ok_or(ModelImportError::UnsupportedFormat { extension: ext })
+}
+
+impl SourceFormat {
+    /// The format of a model file named `name`, by its extension in any
+    /// case; `None` for one the importer does not read.
+    pub fn of_name(name: &Path) -> Option<Self> {
+        let ext = name.extension()?.to_str()?.to_ascii_lowercase();
+        match ext.as_str() {
+            "wrl" | "vrml" => Some(Self::Vrml),
+            "stp" | "step" => Some(Self::Step),
+            "gltf" => Some(Self::Gltf),
+            "glb" => Some(Self::Glb),
+            _ => None,
+        }
     }
 }

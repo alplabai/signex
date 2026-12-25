@@ -53,213 +53,16 @@ impl Signex {
     /// Route one agent message. The Command Log's footer follows the
     /// listener's endpoint (#2458).
     pub(crate) fn dispatch_agent_message(&mut self, message: AgentMsg) -> Task<Message> {
-        let task = self.route_agent_message(message);
-        self.sync_command_log_endpoint();
-        task
+        dispatch_agent_message(self, message)
     }
 
     /// Where the agent socket listens, while it does.
     pub(crate) fn agent_listening_endpoint(&self) -> Option<String> {
-        self.agent
-            .endpoint
-            .clone()
-            .filter(|_| self.ui_state.agent_connections_enabled)
+        agent_listening_endpoint(self)
     }
 
     fn route_agent_message(&mut self, message: AgentMsg) -> Task<Message> {
-        match message {
-            AgentMsg::Request(call) => self.handle_agent_request(call),
-            AgentMsg::EditReadsLoaded(loaded) => {
-                self.document_state.agent_edit_landed();
-                self.handle_edit_reads_loaded(*loaded)
-            }
-            AgentMsg::CheckFinished(finished) => {
-                self.document_state.agent_edit_landed();
-                self.handle_check_finished(&finished)
-            }
-            AgentMsg::AnnotationsListed(listed) => self.handle_annotations_listed(*listed),
-            AgentMsg::NotebookRead(read) => self.handle_notebook_read(*read),
-            AgentMsg::QueryAnswered(answered) => self.handle_query_answered(*answered),
-            AgentMsg::ApprovalAnswered { ticket, answer } => {
-                self.handle_approval_answered(ticket, answer)
-            }
-            AgentMsg::ApprovalTimedOut { ticket } => self.handle_approval_timed_out(ticket),
-            AgentMsg::AnswerGuardEnded { guard } => {
-                self.handle_answer_guard_ended(guard);
-                Task::none()
-            }
-            AgentMsg::PeerRefused { pid, reason } => {
-                let reason = printable(&reason);
-                crate::diagnostics::log_warning(format!(
-                    "Agent connection refused ({}): {reason}",
-                    pid_text(pid)
-                ));
-                // A connection turned away names no project: every open one
-                // records it, with no path in the line.
-                let open = self.open_project_files();
-                self.journal_access_to(&open, |ts, _| {
-                    AccessEntry::new(ts, "refused", "socket")
-                        .with_peer(pid, None)
-                        .with_reason(reason.clone())
-                })
-            }
-            AgentMsg::ConnectionOpened { pid } => {
-                // Every open project records the connection, with no path; a
-                // project opened while it lasts has no `accepted` and so gets
-                // no `closed`.
-                let open = self.open_project_files();
-                self.agent
-                    .connections
-                    .entry(pid)
-                    .or_default()
-                    .push_back(open.clone());
-                self.journal_access_to(&open, |ts, _| {
-                    AccessEntry::new(ts, "accepted", "socket").with_peer(pid, None)
-                })
-            }
-            AgentMsg::ConnectionClosed { pid, connection } => {
-                self.close_agent_connection(&connection);
-                // Only the projects that saw it open, and are still open (one
-                // closed meanwhile has nowhere to write it), get the line.
-                let opened_with = self
-                    .agent
-                    .connections
-                    .get_mut(&pid)
-                    .and_then(std::collections::VecDeque::pop_front)
-                    .unwrap_or_default();
-                if self
-                    .agent
-                    .connections
-                    .get(&pid)
-                    .is_some_and(|left| left.is_empty())
-                {
-                    self.agent.connections.remove(&pid);
-                    self.agent.grants_seen.retain(|(who, _), _| *who != pid);
-                    // Its session allowances and own modes end with it (#2274).
-                    self.forget_agent_pid(pid);
-                }
-                let still_open: Vec<_> = self
-                    .open_project_files()
-                    .into_iter()
-                    .filter(|project| opened_with.contains(project))
-                    .collect();
-                self.journal_access_to(&still_open, |ts, _| {
-                    AccessEntry::new(ts, "closed", "socket").with_peer(pid, None)
-                })
-            }
-            AgentMsg::JournalDrained {
-                project,
-                lane,
-                mut failures,
-            } => {
-                // The admission journal writes at every agent request, so the
-                // window says its failure once per project until it writes
-                // again (#3809 review); a headless run's reply says what its
-                // own request met. The edit and access journals say each one.
-                if lane == Lane::Admission {
-                    failures.dedup();
-                    let queue = &mut self.agent.admission_journal;
-                    let newly = queue.newly_failing(&project, !failures.is_empty());
-                    if !newly && self.headless_answers().is_none() {
-                        failures.clear();
-                    }
-                }
-                for failure in failures {
-                    crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
-                }
-                self.agent.queue_of(lane).drained(&project)
-            }
-            AgentMsg::ListenerStarted { boot_id, endpoint } => {
-                // A start that lands after the setting went off, or from a
-                // listener the app has since replaced, is ignored; that
-                // subscription is already being dropped.
-                if !self.ui_state.agent_connections_enabled
-                    || self.agent.boot_id() != Some(boot_id.as_str())
-                {
-                    return Task::none();
-                }
-                crate::diagnostics::log_info(format!("Agent connections: listening on {endpoint}"));
-                self.agent.endpoint = Some(endpoint);
-                self.agent.registered = None;
-                // The last listener's registry trouble is not this one's.
-                self.agent.registry_retry = false;
-                self.agent.registry_in_flight = false;
-                self.agent.note_touched(boot_id);
-                self.sync_agent_registry().unwrap_or_else(Task::none)
-            }
-            AgentMsg::ListenerHealthy { boot_id } => {
-                // Only a listener that has served a connection earns back its
-                // restarts; one that binds and then fails does not.
-                if self.agent.boot_id() == Some(boot_id.as_str()) {
-                    self.agent.restarts = 0;
-                }
-                Task::none()
-            }
-            AgentMsg::ListenerFailed { boot_id, reason } => {
-                if self.agent.boot_id() != Some(boot_id.as_str()) {
-                    return Task::none();
-                }
-                self.agent.listener_closed();
-                let Some(delay) = restart_delay(self.agent.restarts) else {
-                    crate::diagnostics::log_warning(format!(
-                        "Agent connections: stopped: {reason}; it failed {MAX_RESTARTS} times, so it stays off. Turn \"Allow agent connections\" off and on in Preferences to try again"
-                    ));
-                    return Task::none();
-                };
-                self.agent.restarts += 1;
-                crate::diagnostics::log_warning(format!(
-                    "Agent connections: stopped: {reason}; trying again in {} s",
-                    delay.as_secs()
-                ));
-                Task::perform(crate::io_ports::sleep(delay), move |()| {
-                    Message::Agent(AgentMsg::RestartListener {
-                        boot_id: boot_id.clone(),
-                    })
-                })
-            }
-            AgentMsg::RestartListener { boot_id } => {
-                // New ids make a new subscription identity, which iced starts.
-                if self.ui_state.agent_connections_enabled
-                    && self.agent.boot_id() == Some(boot_id.as_str())
-                {
-                    self.agent.rotate_ids();
-                }
-                Task::none()
-            }
-            AgentMsg::RegistrySynced { boot_id, result } => {
-                // The result of a listener that is gone is not this one's.
-                if self.agent.boot_id() != Some(boot_id.as_str()) {
-                    return Task::none();
-                }
-                self.agent.registry_in_flight = false;
-                match result {
-                    Ok(()) => self.agent.registry_retry = false,
-                    Err(why) => {
-                        // Said once per run of failures, not at every retry.
-                        if !self.agent.registry_retry {
-                            crate::diagnostics::log_warning(format!(
-                                "Agent connections: registry: {why}; trying again every {} s",
-                                REGISTRY_RETRY.as_secs()
-                            ));
-                        }
-                        self.agent.registry_retry = true;
-                    }
-                }
-                Task::none()
-            }
-            AgentMsg::RegistryRetryTick => {
-                // A write that has not finished (a peer that does not answer)
-                // is not piled on.
-                if self.agent.registry_in_flight {
-                    return Task::none();
-                }
-                // The locks that could not be made are tried again with it.
-                self.agent.lock_failed.clear();
-                self.agent.unresolved.clear();
-                self.agent.registered = None;
-                self.sync_agent_registry().unwrap_or_else(Task::none)
-            }
-        }
+        route_agent_message(self, message)
     }
 
     /// The subscription that listens for agents; none while the "Allow agent
@@ -268,16 +71,7 @@ impl Signex {
     /// While a listener is up and the last registry write left a project
     /// unregistered, a timer asks for another try every [`REGISTRY_RETRY`].
     pub(crate) fn agent_listener_subscription(&self) -> Subscription<Message> {
-        let listening = listener::subscription(
-            self.agent
-                .listener_config(self.ui_state.agent_connections_enabled),
-        );
-        let retry = if self.agent.registry_retry || !self.agent.lock_failed.is_empty() {
-            iced::time::every(REGISTRY_RETRY).map(|_| Message::Agent(AgentMsg::RegistryRetryTick))
-        } else {
-            Subscription::none()
-        };
-        Subscription::batch([listening, retry, self.approval_timers()])
+        agent_listener_subscription(self)
     }
 
     /// The Save of Preferences committed the draft of "Allow agent
@@ -285,23 +79,7 @@ impl Signex {
     /// subscription ends with the next `subscription()` and closes the socket
     /// and every connection.
     pub(crate) fn commit_agent_connections_pref(&mut self) {
-        let wanted = self.ui_state.preferences_draft_agent_connections_enabled;
-        if wanted == self.ui_state.agent_connections_enabled {
-            return;
-        }
-        self.ui_state.agent_connections_enabled = wanted;
-        if wanted {
-            self.agent.restarts = 0;
-            crate::diagnostics::log_info(
-                "Agent connections: on; an agent running as you can now connect",
-            );
-        } else {
-            self.agent.listener_closed();
-            self.agent.rotate_ids();
-            crate::diagnostics::log_info(
-                "Agent connections: off; the socket is closed and connections are dropped",
-            );
-        }
+        commit_agent_connections_pref(self)
     }
 
     /// Write the registry for the projects open now, if they changed since it
@@ -311,95 +89,7 @@ impl Signex {
     /// app lists nothing: it is the run. Called at the end of every update; the
     /// write runs on a worker.
     pub(crate) fn sync_agent_registry(&mut self) -> Option<Task<Message>> {
-        if !self.agent.lists_projects {
-            return None;
-        }
-        let owner = self.agent.owner()?;
-        let dir = self.agent.runtime_dir().ok().cloned()?;
-        let mut projects: Vec<_> = self
-            .document_state
-            .projects
-            .iter()
-            .map(|project| project.path.clone())
-            .collect();
-        projects.sort();
-        // A project that got open some way that did not claim it (the open
-        // handler does) is claimed now; a claim that failed is not tried again
-        // here before the retry tick, nor a path that did not resolve before
-        // the retry time has passed (a clock set back makes it due).
-        let now = self.ui_state.io.clock.now();
-        for project in &projects {
-            if self.agent.project_locks.contains_key(project)
-                || self.agent.lock_failed.contains(project)
-                || self.agent.unresolved.get(project).is_some_and(|tried| {
-                    (now - *tried)
-                        .to_std()
-                        .is_ok_and(|waited| waited < REGISTRY_RETRY)
-                })
-            {
-                continue;
-            }
-            if let Err((pid, _)) = self.claim_project(project) {
-                // A run took the project after the window's claim failed to be
-                // made: said once, as its own warning.
-                if self.agent.lock_warned.insert(project.clone()) {
-                    // A run that has not written its entry yet has no pid.
-                    let run = if pid == 0 {
-                        "another signex-cli run".to_string()
-                    } else {
-                        format!("a signex-cli run (pid {pid})")
-                    };
-                    crate::diagnostics::log_warning(format!(
-                        "Agent registry: {run} now holds {}, which is open here. Save your work \
-                         and reopen the project after the run ends.",
-                        project.display()
-                    ));
-                }
-                self.agent.lock_failed.insert(project.clone());
-            }
-        }
-        // A project that closed lets go of its lock, unless a save of it is
-        // still being written: a run that took the lock then would read the
-        // old file and write over the save. The lock goes with the update that
-        // reports the save done.
-        let saving = self.document_state.document_saves.is_any_saving()
-            || !self.library.writes.busy_roots().is_empty();
-        self.agent
-            .project_locks
-            .retain(|path, _| saving || projects.contains(path));
-        self.agent
-            .lock_failed
-            .retain(|path| projects.contains(path));
-        self.agent
-            .lock_warned
-            .retain(|path| projects.contains(path));
-        self.agent
-            .unresolved
-            .retain(|path, _| projects.contains(path));
-        if self.agent.registered.as_ref() == Some(&projects) {
-            return None;
-        }
-        self.agent.registered = Some(projects.clone());
-        self.agent.registry_in_flight = true;
-        self.agent.registry_seq += 1;
-        let seq = self.agent.registry_seq;
-        let lock = self.agent.registry_lock.clone();
-        let boot_id = owner.boot_id.clone();
-        Some(Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    registry::sync_in_order(&dir, &owner, &projects, seq, &lock)
-                })
-                .await
-                .unwrap_or_else(|error| Err(format!("the registry write did not finish: {error}")))
-            },
-            move |result| {
-                Message::Agent(AgentMsg::RegistrySynced {
-                    boot_id: boot_id.clone(),
-                    result,
-                })
-            },
-        ))
+        sync_agent_registry(self)
     }
 
     /// The quit path: close the listener and remove its files before `next`,
@@ -410,44 +100,7 @@ impl Signex {
     /// are closing with it) and releases its locks. A headless app, which
     /// listed nothing, adds no task.
     pub(crate) fn agent_cleanup_then(&mut self, next: Task<Message>) -> Task<Message> {
-        if !self.agent.lists_projects {
-            return next;
-        }
-        let mut ids = std::mem::take(&mut self.agent.touched);
-        if let Some(current) = self.agent.boot_id()
-            && !ids.iter().any(|id| id == current)
-        {
-            ids.push(current.to_string());
-        }
-        let Ok(dir) = self.agent.runtime_dir().cloned() else {
-            return next;
-        };
-        if ids.is_empty() {
-            return next;
-        }
-        self.agent.listener_closed();
-        // Nothing is listed again after the exit path: an update that runs
-        // before the process ends must not write the entries back.
-        self.agent.lists_projects = false;
-        // The locks go with this task, which runs after the document, autosave
-        // and library writes of the quit path: dropping them here would let a
-        // run read a project whose last save is still being written.
-        let locks = std::mem::take(&mut self.agent.project_locks);
-        let lock = self.agent.registry_lock.clone();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || {
-                    for id in &ids {
-                        listener::cleanup(&dir, id, &lock, true);
-                    }
-                    drop(locks);
-                })
-                .await
-                .ok();
-            },
-            |()| Message::noop(),
-        )
-        .chain(next)
+        agent_cleanup_then(self, next)
     }
 
     /// The window claims the project it is about to open: it takes the shared
@@ -466,117 +119,11 @@ impl Signex {
         &mut self,
         project: &std::path::Path,
     ) -> Result<(), (u32, std::path::PathBuf)> {
-        if !self.agent.lists_projects || self.agent.project_locks.contains_key(project) {
-            return Ok(());
-        }
-        let (Ok(dir), canonical) = (
-            self.agent.runtime_dir().cloned(),
-            std::fs::canonicalize(project),
-        ) else {
-            return Ok(());
-        };
-        // Not asked again at every update: see `sync_agent_registry`.
-        let Ok(canonical) = canonical else {
-            self.agent
-                .unresolved
-                .insert(project.to_path_buf(), self.ui_state.io.clock.now());
-            return Ok(());
-        };
-        self.agent.unresolved.remove(project);
-        // The lock here first, then a look at the user's other runtime folders
-        // for a headless run holding the project (another environment): a run
-        // that locks its own folder meanwhile is then seen by one of the two.
-        let alternates = self.agent.alternate_dirs(&dir);
-        let claimed = registry::claim_checked(
-            &dir,
-            &canonical,
-            &alternates,
-            || registry::claim_shared(&dir, &canonical),
-            || {},
-        );
-        match claimed {
-            Ok(lock) => {
-                self.agent.lock_failed.remove(project);
-                self.agent.lock_warned.remove(project);
-                self.agent.project_locks.insert(project.to_path_buf(), lock);
-                Ok(())
-            }
-            Err(registry::ClaimFailure::Run(pid, entry)) => Err((pid, entry)),
-            Err(registry::ClaimFailure::Other(why)) => {
-                // Said once, and not tried again before the retry tick.
-                if self.agent.lock_warned.insert(project.to_path_buf()) {
-                    crate::diagnostics::log_warning(format!(
-                        "Agent registry: {} could not be locked: {why}; trying again every {} s",
-                        project.display(),
-                        REGISTRY_RETRY.as_secs()
-                    ));
-                }
-                self.agent.lock_failed.insert(project.to_path_buf());
-                Ok(())
-            }
-        }
+        claim_project(self, project)
     }
 
     fn handle_agent_request(&mut self, call: AgentCall) -> Task<Message> {
-        // One Command Log row per request, whatever it runs inside (#2458).
-        let ticket = self.command_log_enter();
-        let caught = RequestMessages::begin();
-        let before = self.change_snapshot();
-        let origin = super::Origin::agent(call.pid);
-        self.agent.reached_handler = false;
-        // The peer as the request named itself, for a re-check of its mode.
-        let (id, verdict, task, peer, read) = self.with_origin(origin, |app| {
-            let (id, verdict, task, read) = app.agent_verdict(&call.input);
-            (id, verdict, task, app.agent_peer(), read)
-        });
-        let (status, reason, _) = &verdict;
-        let (status, reason) = (*status, reason.clone());
-        // A request turned away before its command was looked at is an access
-        // event; one the command's own handler refused is in the edit journal.
-        let turned_away = if status == Status::Refused && !self.agent.reached_handler {
-            let named = read.and_then(|request| self.project_named_by(&request.operands));
-            self.journal_turned_away(call.pid, reason.as_deref(), named)
-        } else {
-            Task::none()
-        };
-        let waits = self.agent.deferred.is_some();
-        let input = &call.input;
-        self.log_agent_request(
-            ticket,
-            call.pid,
-            input,
-            id.as_deref(),
-            (status, reason, verdict.2.as_ref()),
-            waits,
-        );
-        // A command waiting for its reads answers when they land (#2199), with
-        // what its run then changed and logged.
-        if let Some(deferred) = self.agent.deferred.take() {
-            // The token matched: the request was let in with this one.
-            let waiting = super::deferred::WaitingReply {
-                id,
-                pid: call.pid,
-                peer,
-                // The socket's stamp; its owed work meets admission again
-                // under it (ADR-0008 D3, D9).
-                subject: self.agent_subject(),
-                reply: call.reply,
-                token: self.agent.token().map(|t| t.as_str().to_string()),
-                if_revision: deferred.if_revision,
-                closed: false,
-            };
-            self.agent.waiting.insert(deferred.ticket, waiting);
-            return Task::batch([task, turned_away]);
-        }
-        self.answer_agent(
-            id.as_deref(),
-            call.pid,
-            caught,
-            &before,
-            verdict,
-            &call.reply,
-        );
-        Task::batch([task, turned_away])
+        handle_agent_request(self, call)
     }
 
     /// Record a request turned away at the gate in the access journal. The
@@ -589,15 +136,7 @@ impl Signex {
         reason: Option<&str>,
         named: Option<std::path::PathBuf>,
     ) -> Task<Message> {
-        let why = reason.map(printable);
-        let to = named.map_or_else(|| self.open_project_files(), |project| vec![project]);
-        self.journal_access_to(&to, |ts, _| {
-            let entry = AccessEntry::new(ts, "refused", "socket").with_peer(pid, None);
-            match &why {
-                Some(why) => entry.with_reason(why.clone()),
-                None => entry,
-            }
-        })
+        journal_turned_away(self, pid, reason, named)
     }
 
     /// Answer a request that waited for its reads; its Command Log row takes
@@ -611,10 +150,7 @@ impl Signex {
         verdict: Verdict,
         reply: &super::AgentReply,
     ) {
-        if let Some(id) = id {
-            self.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
-        }
-        self.answer_agent(id, pid, caught, before, verdict, reply);
+        send_agent_reply(self, id, pid, caught, before, verdict, reply)
     }
 
     /// Log one request and answer it on its connection with what it did.
@@ -627,35 +163,7 @@ impl Signex {
         (status, reason, data): Verdict,
         reply: &super::AgentReply,
     ) {
-        let changed = changed_between(before, &self.change_snapshot());
-        // What the command logged, before this request's own line.
-        let messages = caught.finish();
-        let named = id.map_or_else(
-            || "(no command)".to_string(),
-            |id| format!("`{}`", printable(id)),
-        );
-        let why = reason
-            .as_deref()
-            .map(|why| format!(": {}", printable(why)))
-            .unwrap_or_default();
-        let line = format!(
-            "Agent request ({}): {named} -> {}{why}",
-            pid_text(pid),
-            status_text(status)
-        );
-        if status.is_ok() {
-            crate::diagnostics::log_info(line);
-        } else {
-            crate::diagnostics::log_warning(line);
-        }
-        reply.send(wire::reply_line(
-            id,
-            status,
-            reason.as_deref(),
-            data.as_ref(),
-            &messages,
-            &changed,
-        ));
+        answer_agent(self, id, pid, caught, before, (status, reason, data), reply)
     }
 
     /// Read, check and run one request. The id is returned only once the
@@ -666,145 +174,799 @@ impl Signex {
         &mut self,
         input: &Input,
     ) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
-        let line = match input {
-            Input::Line(line) => line,
-            Input::Oversized => {
-                let why = format!(
-                    "the request is larger than {} bytes",
-                    wire::MAX_REQUEST_BYTES
-                );
-                return (None, refused(why), Task::none(), None);
-            }
-            Input::NotUtf8 => {
-                let why = refused("the request is not UTF-8 text");
-                return (None, why, Task::none(), None);
-            }
-        };
-        let read = wire::parse_request(line);
-        // A connection that outlived the setting is not served.
-        if !self.ui_state.agent_connections_enabled || self.agent.endpoint.is_none() {
-            let off = refused("agent connections are off");
-            return (None, off, Task::none(), read.ok());
-        }
-        let request = match read {
-            Ok(request) => request,
-            Err(why) => return (None, refused(why), Task::none(), None),
-        };
-        if !self
-            .agent
-            .token()
-            .is_some_and(|token| token.matches(&request.token))
-        {
-            let why = refused("the session token is missing or wrong");
-            return (None, why, Task::none(), Some(request));
-        }
-        let id = request.id.clone();
-        // The app is modal while a branch switch's checkout runs (#3076):
-        // every command is refused until it reports back.
-        if let Some(branch) = self.checkout_branch() {
-            let why =
-                format!("a branch switch is running (to {branch}); try again once it has finished");
-            return (Some(id), refused(why), Task::none(), Some(request));
-        }
-        let identity = self.note_agent_identity(&request);
-        let (verdict, task) = self.run_agent_command(&request);
-        let task = Task::batch([task, identity]);
-        (Some(id), verdict, task, Some(request))
+        agent_verdict(self, input)
     }
 
     /// The client's name goes on the origin of this request, the one its
     /// process gave first (#3301); what it says it may do is recorded when it
     /// first says it or changes it.
     fn note_agent_identity(&mut self, request: &Request) -> Task<Message> {
-        let super::Origin::Agent { pid, .. } = self.agent.origin else {
-            return Task::none();
-        };
-        let named = self
-            .agent
-            .permission
-            .client_name(pid, request.client.as_deref());
-        if let super::Origin::Agent { client, .. } = &mut self.agent.origin {
-            *client = named.clone();
-        }
-        let client = named;
-        self.note_agent_peer((pid, client.clone()));
-        if request.grants.is_empty() {
-            return Task::none();
-        }
-        // The rights go only to the project the request names, and only the
-        // paths inside it.
-        let Some(project) = self.project_named_by(&request.operands) else {
-            return Task::none();
-        };
-        let seen = (client.clone(), request.grants.clone());
-        let key = (pid, project.clone());
-        if self.agent.grants_seen.get(&key) == Some(&seen) {
-            return Task::none();
-        }
-        self.agent.grants_seen.insert(key, seen);
-        let grants = request.grants.clone();
-        self.journal_access_to(&[project], |ts, folder| {
-            AccessEntry::new(ts, "grants", "socket")
-                .with_peer(pid, client.clone())
-                .with_capabilities(rights_within(&grants, folder))
-        })
+        note_agent_identity(self, request)
     }
 
     fn run_agent_command(&mut self, request: &Request) -> (Verdict, Task<Message>) {
-        let none = Task::none;
-        let Ok(command) = AppCommandId::new(request.id.as_str()) else {
-            return (refused("not a command id"), none());
-        };
-        if let Some(why) = allow::refusal(&command) {
-            return (refused(why), none());
+        run_agent_command(self, request)
+    }
+}
+
+fn dispatch_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
+    let task = app.route_agent_message(message);
+    app.sync_command_log_endpoint();
+    task
+}
+
+fn agent_listening_endpoint(app: &Signex) -> Option<String> {
+    app.agent
+        .endpoint
+        .clone()
+        .filter(|_| app.ui_state.agent_connections_enabled)
+}
+
+fn route_agent_message(app: &mut Signex, message: AgentMsg) -> Task<Message> {
+    match message {
+        AgentMsg::Request(call) => app.handle_agent_request(call),
+        AgentMsg::EditReadsLoaded(loaded) => {
+            app.document_state.agent_edit_landed();
+            app.handle_edit_reads_loaded(*loaded)
         }
-        if let Some(why) = crate::command::catalog::metadata_for(&command)
-            .and_then(|meta| allow::network_refusal(meta, &request.grants))
-        {
-            return (refused(why), none());
+        AgentMsg::CheckFinished(finished) => {
+            app.document_state.agent_edit_landed();
+            app.handle_check_finished(&finished)
         }
-        let texts: Vec<String> = request
-            .operands
-            .iter()
-            .map(|(name, text)| format!("{name}={text}"))
-            .collect();
-        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let args = match CommandArgs::parse_operands(&command, &refs) {
-            Ok(args) => args,
-            Err(error) => return (refused(error.render_en_us()), none()),
-        };
-        // The window layout names no document (#2249), but for `view_rotate`,
-        // which names the board whose view turns (#2550): the request path
-        // refuses its `if_revision`, and its runner marks the handler reached.
-        let window_layout = allow::is_window_layout(&command);
-        if (!window_layout || allow::names_its_view(&command))
-            && let Err(why) = self.check_agent_document(&command, &args)
-        {
-            return (refused(why), none());
+        AgentMsg::CopperChecked(checked) => app.copper_check_landed(&checked),
+        AgentMsg::AnnotationsListed(listed) => app.handle_annotations_listed(*listed),
+        AgentMsg::NotebookRead(read) => app.handle_notebook_read(*read),
+        AgentMsg::QueryAnswered(answered) => app.handle_query_answered(*answered),
+        AgentMsg::SaveSettled(settled) => app.handle_save_settled(*settled),
+        AgentMsg::ApprovalAnswered { ticket, answer } => {
+            app.handle_approval_answered(ticket, answer)
         }
-        let (if_revision, asked) = (request.if_revision, request.mode);
-        let request = CommandRequest::new(command, args).with_if_revision(if_revision);
-        // The person's permission mode (#2274); a refusal here is an access
-        // event, like the gates above.
-        if let Some(gated) = self.permission_gate(&request, asked) {
-            return gated;
+        AgentMsg::ApprovalTimedOut { ticket } => app.handle_approval_timed_out(ticket),
+        AgentMsg::AnswerGuardEnded { guard } => {
+            app.handle_answer_guard_ended(guard);
+            Task::none()
         }
-        if !window_layout {
-            self.agent.reached_handler = true;
+        AgentMsg::PeerRefused { pid, reason } => {
+            let reason = printable(&reason);
+            crate::diagnostics::log_warning(format!(
+                "Agent connection refused ({}): {reason}",
+                pid_text(pid)
+            ));
+            // A connection turned away names no project: every open one
+            // records it, with no path in the line.
+            let open = app.open_project_files();
+            app.journal_access_to(&open, |ts, _| {
+                AccessEntry::new(ts, "refused", "socket")
+                    .with_peer(pid, None)
+                    .with_reason(reason.clone())
+            })
         }
-        let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
-        let subject = self.agent_subject();
-        match self.run_command_request(surface, subject, request) {
-            (RequestOutcome::Waiting { ticket }, task) => {
-                self.agent.deferred = Some(super::deferred::DeferredRequest {
-                    ticket,
-                    if_revision,
-                });
-                (refused("waiting for its reads"), task)
+        AgentMsg::ConnectionOpened { pid } => {
+            // Every open project records the connection, with no path; a
+            // project opened while it lasts has no `accepted` and so gets
+            // no `closed`.
+            let open = app.open_project_files();
+            app.agent
+                .connections
+                .entry(pid)
+                .or_default()
+                .push_back(open.clone());
+            app.journal_access_to(&open, |ts, _| {
+                AccessEntry::new(ts, "accepted", "socket").with_peer(pid, None)
+            })
+        }
+        AgentMsg::ConnectionClosed { pid, connection } => {
+            app.close_agent_connection(&connection);
+            // Only the projects that saw it open, and are still open (one
+            // closed meanwhile has nowhere to write it), get the line.
+            let opened_with = app
+                .agent
+                .connections
+                .get_mut(&pid)
+                .and_then(std::collections::VecDeque::pop_front)
+                .unwrap_or_default();
+            if app
+                .agent
+                .connections
+                .get(&pid)
+                .is_some_and(|left| left.is_empty())
+            {
+                app.agent.connections.remove(&pid);
+                app.agent.grants_seen.retain(|(who, _), _| *who != pid);
+                // Its session allowances and own modes end with it (#2274).
+                app.forget_agent_pid(pid);
             }
-            (outcome, task) => (outcome.into_verdict(), task),
+            let still_open: Vec<_> = app
+                .open_project_files()
+                .into_iter()
+                .filter(|project| opened_with.contains(project))
+                .collect();
+            app.journal_access_to(&still_open, |ts, _| {
+                AccessEntry::new(ts, "closed", "socket").with_peer(pid, None)
+            })
+        }
+        AgentMsg::JournalDrained {
+            project,
+            queue,
+            owner,
+            lane,
+            mut failures,
+            kept,
+        } => {
+            if let Some(ticket) = kept
+                && !app.agent.journal.claim_kept(ticket, lane)
+            {
+                failures.clear();
+            }
+            // The admission journal writes at every agent request, so the
+            // window says its failure once per project instance until it
+            // writes again (#3809 review); a headless run's reply says what
+            // its own request met. The edit and access journals say each one.
+            if lane == Lane::Admission {
+                failures.dedup();
+                let queue = &mut app.agent.admission_journal;
+                let newly = queue.newly_failing(owner, &project, &failures);
+                if !newly && app.headless_answers().is_none() {
+                    failures.clear();
+                }
+            }
+            for failure in failures {
+                crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+            }
+            match queue {
+                Some(drained) => app.agent.queue_of(lane).drained(drained),
+                None => Task::none(),
+            }
+        }
+        AgentMsg::AdmissionJournalFlushedAtClose {
+            project,
+            owner,
+            mut failures,
+            kept,
+        } => {
+            if let Some(ticket) = kept
+                && !app.agent.journal.claim_kept(ticket, Lane::Admission)
+            {
+                failures.clear();
+            }
+            // A headless run's reply says what its own request met.
+            if app.headless_answers().is_none() {
+                let queue = &mut app.agent.admission_journal;
+                failures = queue.unsaid_at_close(Some(owner), &project, failures);
+            }
+            for failure in failures {
+                crate::diagnostics::log_warning(format!("Agent journal: {failure}"));
+            }
+            Task::none()
+        }
+        AgentMsg::ListenerStarted { boot_id, endpoint } => {
+            // A start that lands after the setting went off, or from a
+            // listener the app has since replaced, is ignored; that
+            // subscription is already being dropped.
+            if !app.ui_state.agent_connections_enabled
+                || app.agent.boot_id() != Some(boot_id.as_str())
+            {
+                return Task::none();
+            }
+            crate::diagnostics::log_info(format!("Agent connections: listening on {endpoint}"));
+            app.agent.endpoint = Some(endpoint);
+            app.agent.registered = None;
+            // The last listener's registry trouble is not this one's.
+            app.agent.registry_retry = false;
+            app.agent.registry_in_flight = false;
+            app.agent.note_touched(boot_id);
+            app.sync_agent_registry().unwrap_or_else(Task::none)
+        }
+        AgentMsg::ListenerHealthy { boot_id } => {
+            // Only a listener that has served a connection earns back its
+            // restarts; one that binds and then fails does not.
+            if app.agent.boot_id() == Some(boot_id.as_str()) {
+                app.agent.restarts = 0;
+            }
+            Task::none()
+        }
+        AgentMsg::ListenerFailed { boot_id, reason } => {
+            if app.agent.boot_id() != Some(boot_id.as_str()) {
+                return Task::none();
+            }
+            app.agent.listener_closed();
+            let Some(delay) = restart_delay(app.agent.restarts) else {
+                crate::diagnostics::log_warning(format!(
+                    "Agent connections: stopped: {reason}; it failed {MAX_RESTARTS} times, so it stays off. Turn \"Allow agent connections\" off and on in Preferences to try again"
+                ));
+                return Task::none();
+            };
+            app.agent.restarts += 1;
+            crate::diagnostics::log_warning(format!(
+                "Agent connections: stopped: {reason}; trying again in {} s",
+                delay.as_secs()
+            ));
+            Task::perform(crate::io_ports::sleep(delay), move |()| {
+                Message::Agent(AgentMsg::RestartListener {
+                    boot_id: boot_id.clone(),
+                })
+            })
+        }
+        AgentMsg::RestartListener { boot_id } => {
+            // New ids make a new subscription identity, which iced starts.
+            if app.ui_state.agent_connections_enabled
+                && app.agent.boot_id() == Some(boot_id.as_str())
+            {
+                app.agent.rotate_ids();
+            }
+            Task::none()
+        }
+        AgentMsg::RegistrySynced { boot_id, result } => {
+            // The result of a listener that is gone is not this one's.
+            if app.agent.boot_id() != Some(boot_id.as_str()) {
+                return Task::none();
+            }
+            app.agent.registry_in_flight = false;
+            match result {
+                Ok(()) => app.agent.registry_retry = false,
+                Err(why) => {
+                    // Said once per run of failures, not at every retry.
+                    if !app.agent.registry_retry {
+                        crate::diagnostics::log_warning(format!(
+                            "Agent connections: registry: {why}; trying again every {} s",
+                            REGISTRY_RETRY.as_secs()
+                        ));
+                    }
+                    app.agent.registry_retry = true;
+                }
+            }
+            Task::none()
+        }
+        AgentMsg::RegistryRetryTick => {
+            // A write that has not finished (a peer that does not answer)
+            // is not piled on.
+            if app.agent.registry_in_flight {
+                return Task::none();
+            }
+            // The locks that could not be made are tried again with it.
+            app.agent.lock_failed.clear();
+            app.agent.unresolved.clear();
+            app.agent.registered = None;
+            app.sync_agent_registry().unwrap_or_else(Task::none)
         }
     }
+}
+
+fn agent_listener_subscription(app: &Signex) -> Subscription<Message> {
+    let listening = listener::subscription(
+        app.agent
+            .listener_config(app.ui_state.agent_connections_enabled),
+    );
+    let retry = if app.agent.registry_retry || !app.agent.lock_failed.is_empty() {
+        iced::time::every(REGISTRY_RETRY).map(|_| Message::Agent(AgentMsg::RegistryRetryTick))
+    } else {
+        Subscription::none()
+    };
+    Subscription::batch([listening, retry, app.approval_timers()])
+}
+
+fn commit_agent_connections_pref(app: &mut Signex) {
+    let wanted = app.ui_state.preferences_draft_agent_connections_enabled;
+    if wanted == app.ui_state.agent_connections_enabled {
+        return;
+    }
+    app.ui_state.agent_connections_enabled = wanted;
+    if wanted {
+        app.agent.restarts = 0;
+        // On by the person's choice: an extension may ask again once it
+        // is off (#4039).
+        app.ui_state
+            .preferences_pages
+            .agent_connections_ask_cancelled = false;
+        crate::diagnostics::log_info(
+            "Agent connections: on; an agent running as you can now connect",
+        );
+    } else {
+        app.agent.listener_closed();
+        app.agent.rotate_ids();
+        crate::diagnostics::log_info(
+            "Agent connections: off; the socket is closed and connections are dropped",
+        );
+    }
+}
+
+fn sync_agent_registry(app: &mut Signex) -> Option<Task<Message>> {
+    if !app.agent.lists_projects {
+        return None;
+    }
+    let owner = app.agent.owner()?;
+    let dir = app.agent.runtime_dir().ok().cloned()?;
+    let mut projects: Vec<_> = app
+        .document_state
+        .projects
+        .iter()
+        .map(|project| project.path.clone())
+        .collect();
+    projects.sort();
+    // A project that got open some way that did not claim it (the open
+    // handler does) is claimed now; a claim that failed is not tried again
+    // here before the retry tick, nor a path that did not resolve before
+    // the retry time has passed (a clock set back makes it due).
+    let now = app.ui_state.io.clock.now();
+    for project in &projects {
+        if app.agent.project_locks.contains_key(project)
+            || app.agent.lock_failed.contains(project)
+            || app.agent.unresolved.get(project).is_some_and(|tried| {
+                (now - *tried)
+                    .to_std()
+                    .is_ok_and(|waited| waited < REGISTRY_RETRY)
+            })
+        {
+            continue;
+        }
+        if let Err((pid, _)) = app.claim_project(project) {
+            // A run took the project after the window's claim failed to be
+            // made: said once, as its own warning.
+            if app.agent.lock_warned.insert(project.clone()) {
+                // A run that has not written its entry yet has no pid.
+                let run = if pid == 0 {
+                    "another signex-cli run".to_string()
+                } else {
+                    format!("a signex-cli run (pid {pid})")
+                };
+                crate::diagnostics::log_warning(format!(
+                    "Agent registry: {run} now holds {}, which is open here. Save your work \
+                         and reopen the project after the run ends.",
+                    project.display()
+                ));
+            }
+            app.agent.lock_failed.insert(project.clone());
+        }
+    }
+    // A project that closed lets go of its lock, unless a save of it is
+    // still being written: a run that took the lock then would read the
+    // old file and write over the save. The lock goes with the update that
+    // reports the save done.
+    let saving = app.document_state.document_saves.is_any_saving()
+        || !app.library.writes.busy_roots().is_empty();
+    app.agent
+        .project_locks
+        .retain(|path, _| saving || projects.contains(path));
+    app.agent.lock_failed.retain(|path| projects.contains(path));
+    app.agent.lock_warned.retain(|path| projects.contains(path));
+    app.agent
+        .unresolved
+        .retain(|path, _| projects.contains(path));
+    if app.agent.registered.as_ref() == Some(&projects) {
+        return None;
+    }
+    app.agent.registered = Some(projects.clone());
+    app.agent.registry_in_flight = true;
+    app.agent.registry_seq += 1;
+    let seq = app.agent.registry_seq;
+    let lock = app.agent.registry_lock.clone();
+    let boot_id = owner.boot_id.clone();
+    Some(Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                registry::sync_in_order(&dir, &owner, &projects, seq, &lock)
+            })
+            .await
+            .unwrap_or_else(|error| Err(format!("the registry write did not finish: {error}")))
+        },
+        move |result| {
+            Message::Agent(AgentMsg::RegistrySynced {
+                boot_id: boot_id.clone(),
+                result,
+            })
+        },
+    ))
+}
+
+fn agent_cleanup_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
+    if !app.agent.lists_projects {
+        return next;
+    }
+    let mut ids = std::mem::take(&mut app.agent.touched);
+    if let Some(current) = app.agent.boot_id()
+        && !ids.iter().any(|id| id == current)
+    {
+        ids.push(current.to_string());
+    }
+    let Ok(dir) = app.agent.runtime_dir().cloned() else {
+        return next;
+    };
+    if ids.is_empty() {
+        return next;
+    }
+    app.agent.listener_closed();
+    // Nothing is listed again after the exit path: an update that runs
+    // before the process ends must not write the entries back.
+    app.agent.lists_projects = false;
+    // The locks go with this task, which runs after the document, autosave
+    // and library writes of the quit path: dropping them here would let a
+    // run read a project whose last save is still being written.
+    let locks = std::mem::take(&mut app.agent.project_locks);
+    let lock = app.agent.registry_lock.clone();
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || {
+                for id in &ids {
+                    listener::cleanup(&dir, id, &lock, true);
+                }
+                drop(locks);
+            })
+            .await
+            .ok();
+        },
+        |()| Message::noop(),
+    )
+    .chain(next)
+}
+
+fn claim_project(
+    app: &mut Signex,
+    project: &std::path::Path,
+) -> Result<(), (u32, std::path::PathBuf)> {
+    if !app.agent.lists_projects || app.agent.project_locks.contains_key(project) {
+        return Ok(());
+    }
+    let (Ok(dir), canonical) = (
+        app.agent.runtime_dir().cloned(),
+        std::fs::canonicalize(project),
+    ) else {
+        return Ok(());
+    };
+    // Not asked again at every update: see `sync_agent_registry`.
+    let Ok(canonical) = canonical else {
+        app.agent
+            .unresolved
+            .insert(project.to_path_buf(), app.ui_state.io.clock.now());
+        return Ok(());
+    };
+    app.agent.unresolved.remove(project);
+    // The lock here first, then a look at the user's other runtime folders
+    // for a headless run holding the project (another environment): a run
+    // that locks its own folder meanwhile is then seen by one of the two.
+    let alternates = app.agent.alternate_dirs(&dir);
+    let claimed = registry::claim_checked(
+        &dir,
+        &canonical,
+        &alternates,
+        || registry::claim_shared(&dir, &canonical),
+        || {},
+    );
+    match claimed {
+        Ok(lock) => {
+            app.agent.lock_failed.remove(project);
+            app.agent.lock_warned.remove(project);
+            app.agent.project_locks.insert(project.to_path_buf(), lock);
+            Ok(())
+        }
+        Err(registry::ClaimFailure::Run(pid, entry)) => Err((pid, entry)),
+        Err(registry::ClaimFailure::Other(why)) => {
+            // Said once, and not tried again before the retry tick.
+            if app.agent.lock_warned.insert(project.to_path_buf()) {
+                crate::diagnostics::log_warning(format!(
+                    "Agent registry: {} could not be locked: {why}; trying again every {} s",
+                    project.display(),
+                    REGISTRY_RETRY.as_secs()
+                ));
+            }
+            app.agent.lock_failed.insert(project.to_path_buf());
+            Ok(())
+        }
+    }
+}
+
+fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
+    // One Command Log row per request, whatever it runs inside (#2458).
+    let ticket = app.command_log_enter();
+    let caught = RequestMessages::begin();
+    let before = app.change_snapshot();
+    let origin = super::Origin::agent(call.pid);
+    app.agent.reached_handler = false;
+    // The peer as the request named itself, for a re-check of its mode.
+    let (id, verdict, task, peer, read) = app.with_origin(origin, |app| {
+        let (id, verdict, task, read) = app.agent_verdict(&call.input);
+        (id, verdict, task, app.agent_peer(), read)
+    });
+    let (status, reason, _) = &verdict;
+    let (status, reason) = (*status, reason.clone());
+    // A request turned away before its command was looked at is an access
+    // event; one the command's own handler refused is in the edit journal.
+    let turned_away = if status == Status::Refused && !app.agent.reached_handler {
+        let named = read.and_then(|request| app.project_named_by(&request.operands));
+        app.journal_turned_away(call.pid, reason.as_deref(), named)
+    } else {
+        Task::none()
+    };
+    let waits = app.agent.deferred.is_some();
+    let input = &call.input;
+    app.log_agent_request(
+        ticket,
+        call.pid,
+        input,
+        id.as_deref(),
+        (status, reason, verdict.2.as_ref()),
+        waits,
+    );
+    // A command waiting for its reads answers when they land (#2199), with
+    // what its run then changed and logged.
+    if let Some(deferred) = app.agent.deferred.take() {
+        // The token matched: the request was let in with this one.
+        let waiting = super::deferred::WaitingReply {
+            id,
+            pid: call.pid,
+            peer,
+            // The socket's stamp; its owed work meets admission again
+            // under it (ADR-0008 D3, D9).
+            subject: app.agent_subject(),
+            reply: call.reply,
+            token: app.agent.token().map(|t| t.as_str().to_string()),
+            if_revision: deferred.if_revision,
+            closed: false,
+        };
+        app.agent.waiting.insert(deferred.ticket, waiting);
+        // A landed edit that waits for its check replies with this run's lines (#4114).
+        app.keep_copper_check_reply(deferred.ticket, caught, before);
+        return Task::batch([task, turned_away]);
+    }
+    app.answer_agent(
+        id.as_deref(),
+        call.pid,
+        caught,
+        &before,
+        verdict,
+        &call.reply,
+    );
+    Task::batch([task, turned_away])
+}
+
+fn journal_turned_away(
+    app: &mut Signex,
+    pid: Option<u32>,
+    reason: Option<&str>,
+    named: Option<std::path::PathBuf>,
+) -> Task<Message> {
+    let why = reason.map(printable);
+    let to = named.map_or_else(|| app.open_project_files(), |project| vec![project]);
+    app.journal_access_to(&to, |ts, _| {
+        let entry = AccessEntry::new(ts, "refused", "socket").with_peer(pid, None);
+        match &why {
+            Some(why) => entry.with_reason(why.clone()),
+            None => entry,
+        }
+    })
+}
+
+fn send_agent_reply(
+    app: &mut Signex,
+    id: Option<&str>,
+    pid: Option<u32>,
+    caught: RequestMessages,
+    before: &super::ChangeSnapshot,
+    verdict: Verdict,
+    reply: &super::AgentReply,
+) {
+    if let Some(id) = id {
+        app.settle_agent_log_row(pid, id, verdict.0, verdict.1.as_deref(), verdict.2.as_ref());
+    }
+    app.answer_agent(id, pid, caught, before, verdict, reply);
+}
+
+fn answer_agent(
+    app: &Signex,
+    id: Option<&str>,
+    pid: Option<u32>,
+    caught: RequestMessages,
+    before: &super::ChangeSnapshot,
+    (status, reason, data): Verdict,
+    reply: &super::AgentReply,
+) {
+    let changed = changed_between(before, &app.change_snapshot());
+    // What the command logged, before this request's own line.
+    let messages = caught.finish();
+    let named = id.map_or_else(
+        || "(no command)".to_string(),
+        |id| format!("`{}`", printable(id)),
+    );
+    let why = reason
+        .as_deref()
+        .map(|why| format!(": {}", printable(why)))
+        .unwrap_or_default();
+    let line = format!(
+        "Agent request ({}): {named} -> {}{why}",
+        pid_text(pid),
+        status_text(status)
+    );
+    if status.is_ok() {
+        crate::diagnostics::log_info(line);
+    } else {
+        crate::diagnostics::log_warning(line);
+    }
+    // #4132: a refusal with a name carries it.
+    let code = app
+        .document_state
+        .refusal_code()
+        .filter(|_| status == Status::Refused);
+    reply.send(wire::reply_line(
+        id,
+        status,
+        reason.as_deref(),
+        code,
+        data.as_ref(),
+        &messages,
+        &changed,
+    ));
+}
+
+fn agent_verdict(
+    app: &mut Signex,
+    input: &Input,
+) -> (Option<String>, Verdict, Task<Message>, Option<Request>) {
+    // A refusal's name belongs to the request that gave it (#4132).
+    app.document_state.clear_refusal_code();
+    let line = match input {
+        Input::Line(line) => line,
+        Input::Oversized => {
+            let why = format!(
+                "the request is larger than {} bytes",
+                wire::MAX_REQUEST_BYTES
+            );
+            return (None, refused(why), Task::none(), None);
+        }
+        Input::NotUtf8 => {
+            let why = refused("the request is not UTF-8 text");
+            return (None, why, Task::none(), None);
+        }
+    };
+    let read = wire::parse_request(line);
+    // A connection that outlived the setting is not served.
+    if !app.ui_state.agent_connections_enabled || app.agent.endpoint.is_none() {
+        let off = refused("agent connections are off");
+        return (None, off, Task::none(), read.ok());
+    }
+    let request = match read {
+        Ok(request) => request,
+        Err(why) => return (None, refused(why), Task::none(), None),
+    };
+    if !app
+        .agent
+        .token()
+        .is_some_and(|token| token.matches(&request.token))
+    {
+        let why = refused("the session token is missing or wrong");
+        return (None, why, Task::none(), Some(request));
+    }
+    let id = request.id.clone();
+    // The app is modal while a branch switch's checkout runs (#3076):
+    // every command is refused until it reports back.
+    if let Some(branch) = app.checkout_branch() {
+        let why =
+            format!("a branch switch is running (to {branch}); try again once it has finished");
+        return (Some(id), refused(why), Task::none(), Some(request));
+    }
+    let identity = app.note_agent_identity(&request);
+    let (verdict, task) = app.run_agent_command(&request);
+    let task = Task::batch([task, identity]);
+    (Some(id), verdict, task, Some(request))
+}
+
+fn note_agent_identity(app: &mut Signex, request: &Request) -> Task<Message> {
+    let super::Origin::Agent { pid, .. } = app.agent.origin else {
+        return Task::none();
+    };
+    let named = app
+        .agent
+        .permission
+        .client_name(pid, request.client.as_deref());
+    if let super::Origin::Agent { client, .. } = &mut app.agent.origin {
+        *client = named.clone();
+    }
+    let client = named;
+    app.note_agent_peer((pid, client.clone()));
+    if request.grants.is_empty() {
+        return Task::none();
+    }
+    // The rights go only to the project the request names, and only the
+    // paths inside it.
+    let Some(project) = app.project_named_by(&request.operands) else {
+        return Task::none();
+    };
+    let seen = (client.clone(), request.grants.clone());
+    let key = (pid, project.clone());
+    if app.agent.grants_seen.get(&key) == Some(&seen) {
+        return Task::none();
+    }
+    app.agent.grants_seen.insert(key, seen);
+    let grants = request.grants.clone();
+    app.journal_access_to(&[project], |ts, folder| {
+        AccessEntry::new(ts, "grants", "socket")
+            .with_peer(pid, client.clone())
+            .with_capabilities(rights_within(&grants, folder))
+    })
+}
+
+fn run_agent_command(app: &mut Signex, request: &Request) -> (Verdict, Task<Message>) {
+    let none = Task::none;
+    let Ok(command) = AppCommandId::new(request.id.as_str()) else {
+        return (refused("not a command id"), none());
+    };
+    if let Some(why) = allow::refusal(&command) {
+        return (refused(why), none());
+    }
+    if let Some(why) = crate::command::catalog::metadata_for(&command)
+        .and_then(|meta| agent_network_refusal(app, meta, &request.operands, &request.grants))
+    {
+        return (refused(why), none());
+    }
+    let mut texts: Vec<String> = request
+        .operands
+        .iter()
+        .map(|(name, text)| format!("{name}={text}"))
+        .collect();
+    // A command client's open leaves the person's tab in front unless it
+    // asks for `behind=false` (#4147); the handler reads only the operand.
+    if allow::opens_in_project(command.as_str())
+        && !request.operands.iter().any(|(name, _)| name == "behind")
+    {
+        texts.push("behind=true".to_string());
+    }
+    let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let mut args = match CommandArgs::parse_operands(&command, &refs) {
+        Ok(args) => args,
+        Err(error) => return (refused(error.render_en_us()), none()),
+    };
+    if allow::opens_in_project(command.as_str()) {
+        args = match super::document_gate::open_by_resolved_path(app, &command, &args, &texts) {
+            Ok(args) => args,
+            Err(why) => return (refused(why), none()),
+        };
+    }
+    // The window layout names no document (#2249), but for `view_rotate`,
+    // which names the board whose view turns (#2550): the request path
+    // refuses its `if_revision`, and its runner marks the handler reached.
+    let window_layout = allow::is_window_layout(&command);
+    if (!window_layout || allow::names_its_view(&command))
+        && let Err(why) = app.check_agent_document(&command, &args)
+    {
+        return (refused(why), none());
+    }
+    let (if_revision, asked) = (request.if_revision, request.mode);
+    let request = CommandRequest::new(command, args).with_if_revision(if_revision);
+    // The person's permission mode (#2274); a refusal here is an access
+    // event, like the gates above.
+    if let Some(gated) = app.permission_gate(&request, asked) {
+        return gated;
+    }
+    if !window_layout {
+        app.agent.reached_handler = true;
+    }
+    let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
+    let subject = app.agent_subject();
+    match app.run_command_request(surface, subject, request) {
+        (RequestOutcome::Waiting { ticket }, task) => {
+            app.agent.deferred = Some(super::deferred::DeferredRequest {
+                ticket,
+                if_revision,
+            });
+            (refused("waiting for its reads"), task)
+        }
+        // #4075: an edit's reply names the undo group it made.
+        (outcome, task) => (outcome.into_channel_verdict(), task),
+    }
+}
+
+/// Why `meta` is refused for reaching the network: `network-read` is the
+/// person's grant on the project `operands` name, and the request's `grants`
+/// only narrow it (#3686). `None` when it may run.
+pub(super) fn agent_network_refusal(
+    app: &Signex,
+    meta: &crate::command::catalog::CommandMetadata,
+    operands: &[(String, String)],
+    grants: &[String],
+) -> Option<String> {
+    let person_grants = || {
+        app.project_named_by(operands)
+            .is_some_and(|project| app.agent.permission.grants_network_read(&project))
+    };
+    allow::network_refusal(meta, person_grants, grants)
 }
 
 fn pid_text(pid: Option<u32>) -> String {

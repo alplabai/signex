@@ -109,6 +109,8 @@ define_ids! {
     COMPARE_BOARD_REFUSED = "compare-board-refused";
     COMPARE_BOARD_DISK_CHANGED = "compare-board-disk-changed";
     COMPARE_BOARD_SCHEMATIC_REFUSED = "compare-board-schematic-refused";
+    COMPARE_BOARD_SCHEMATIC_REFUSED_KEPT = "compare-board-schematic-refused-kept";
+    COMPARE_BOARD_LINKS_REFUSED_KEPT = "compare-board-links-refused-kept";
     COMPARE_BOARD_DONE = "compare-board-done";
     COMPARE_BOARD_LIBRARY_NOT_OPENED = "compare-board-library-not-opened";
     COMPARE_BOARD_REPORT_SAVED = "compare-board-report-saved";

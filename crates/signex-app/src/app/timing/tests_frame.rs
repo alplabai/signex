@@ -203,6 +203,7 @@ fn a_save_in_flight_lands_clean_across_a_text_size_change() {
     use crate::app::handlers::document_files::save_async_tests::begin_save;
     let mut p = project(GOOD, frame(10.0));
     p.app.document_state.mark_document_dirty(&p.top);
+    crate::test_adapter::saves_to_disk(&mut p.app);
     let landed = begin_save(&mut p.app);
     assert!(!landed.is_empty(), "the write ran");
     set_text_size(&mut p.app, "20");

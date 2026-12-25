@@ -57,26 +57,34 @@ impl Signex {
         &mut self,
         target: &crate::panels::ErcDiagnosticEntry,
     ) -> Task<Message> {
-        match &target.net {
-            Some(net) => self.handle_focus_net(net),
-            None => self.handle_focus_at(target.world_x, target.world_y, target.select),
-        }
+        focus_erc_entry(self, target)
     }
 
     /// Select the net's items on the active sheet and stage a viewport fit
     /// around all of them.
     fn handle_focus_net(&mut self, net: &signex_erc::NetFinding) -> Task<Message> {
-        let Some((selected, bounds)) = self
-            .active_render_snapshot()
-            .and_then(|sheet| plan(sheet, net))
-        else {
-            return Task::none();
-        };
-        self.replace_selection(selected);
-        self.interaction_state
-            .canvas
-            .pending_fit
-            .set(Some(fit_rect(bounds)));
-        Task::none()
+        handle_focus_net(self, net)
     }
+}
+
+fn focus_erc_entry(app: &mut Signex, target: &crate::panels::ErcDiagnosticEntry) -> Task<Message> {
+    match &target.net {
+        Some(net) => app.handle_focus_net(net),
+        None => app.handle_focus_at(target.world_x, target.world_y, target.select),
+    }
+}
+
+fn handle_focus_net(app: &mut Signex, net: &signex_erc::NetFinding) -> Task<Message> {
+    let Some((selected, bounds)) = app
+        .active_render_snapshot()
+        .and_then(|sheet| plan(sheet, net))
+    else {
+        return Task::none();
+    };
+    app.replace_selection(selected);
+    app.interaction_state
+        .canvas
+        .pending_fit
+        .set(Some(fit_rect(bounds)));
+    Task::none()
 }

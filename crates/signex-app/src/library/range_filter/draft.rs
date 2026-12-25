@@ -139,6 +139,8 @@ pub struct RangeFilters {
     editing: Option<String>,
     /// The bound whose prefix menu is open, by column key (mockup row 139).
     prefix_menu: Option<(String, RangeBound)>,
+    /// Whether the "Add range filter…" chip has its column list open.
+    add_menu_open: bool,
 }
 
 impl RangeFilters {
@@ -226,10 +228,18 @@ impl RangeFilters {
         self.prefix_menu.take().is_some()
     }
 
+    /// Whether the "Add range filter…" chip has its column list open.
+    pub fn is_add_menu_open(&self) -> bool {
+        self.add_menu_open
+    }
+
     /// Apply one user action.
     pub fn apply(&mut self, msg: RangeFilterMsg) {
         match msg {
+            RangeFilterMsg::AddMenuToggled => self.add_menu_open = !self.add_menu_open,
+            RangeFilterMsg::AddMenuDismissed => self.add_menu_open = false,
             RangeFilterMsg::ColumnPicked { key, unit } => {
+                self.add_menu_open = false;
                 self.drafts
                     .entry(key.clone())
                     .or_insert_with(|| RangeFilterDraft::new(unit));

@@ -102,6 +102,9 @@ pub(in crate::panels) fn view_selected_element_properties<'a>(
         Some(SelectedKind::SymbolRefField) | Some(SelectedKind::SymbolValField) => {
             col = super::symbol_field::push_symbol_field_sections(col, ctx, uuid, st);
         }
+        Some(SelectedKind::SymbolParamField) => {
+            col = super::parameter_field::push_parameter_field_sections(col, ctx, uuid, st);
+        }
         Some(SelectedKind::Label) => {
             col = super::label::push_label_sections(col, ctx, uuid, st);
         }

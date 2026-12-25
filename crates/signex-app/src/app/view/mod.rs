@@ -12,7 +12,9 @@ pub(crate) mod overlay_id;
 mod board_3d;
 mod board_sketch;
 mod board_sketch_dxf;
+mod canvas_legend;
 mod canvas_marks;
+mod canvas_overlays;
 pub(in crate::app) mod canvas_region;
 mod checkout_overlay;
 mod chrome;
@@ -44,9 +46,6 @@ use super::*;
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
-/// Narrowest the chrome search bar shrinks to before it starts
-/// overlapping the menu row. Still wide enough for a few query words.
-pub(crate) const CHROME_SEARCH_BAR_MIN_WIDTH: f32 = 160.0;
 /// Minimum left padding between the menu bar's right edge and the
 /// chrome search bar's left edge.
 pub(crate) const CHROME_SEARCH_LEFT_GAP: f32 = 16.0;
@@ -62,70 +61,11 @@ impl Signex {
     /// Every window's content; covered by the busy overlay while a branch
     /// switch's checkout runs (#3076).
     pub fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
-        self.with_checkout_overlay(self.view_window(window_id))
+        view(self, window_id)
     }
 
     fn view_window(&self, window_id: iced::window::Id) -> Element<'_, Message> {
-        let _probe = crate::frame_probe::span("view");
-        // Secondary windows (detached modals, future undocked tabs) render
-        // just their own content — no menu / dock / canvas. The main
-        // window's view_main drops any overlay whose modal is currently
-        // detached so we don't double-render.
-        if let Some(kind) = self.ui_state.windows.get(&window_id) {
-            return match kind {
-                super::state::WindowKind::DetachedModal(modal) => {
-                    self.view_dialog_window(window_id, *modal)
-                }
-                // Undocked tab = full duplicate of the main app view.
-                // Shared Signex state means edits sync automatically; the
-                // only difference between main and undocked is the OS
-                // window id they render into.
-                super::state::WindowKind::UndockedTab { .. } => self.view_main_for(window_id),
-                super::state::WindowKind::DetachedPanel(kind) => self.with_detached_panel_menus(
-                    window_id,
-                    self.view_detached_panel_window(window_id, *kind),
-                ),
-                // Detached Component Preview window — render the same
-                // editor surface as the inline tab. The editor state
-                // is keyed by `EditorAddress(library_path, table,
-                // row_id)` so the inline + detached cases share a
-                // single state owner.
-                super::state::WindowKind::ComponentEditor {
-                    library_path,
-                    table,
-                    row_id,
-                } => {
-                    let tokens = &self.document_view.panel_ctx.tokens;
-                    let address = crate::library::state::EditorAddress::new(
-                        library_path.clone(),
-                        table.clone(),
-                        *row_id,
-                    );
-                    if let Some(editor) = self.row_editor(&address) {
-                        crate::library::editor::view(
-                            editor,
-                            &self.library,
-                            tokens,
-                            &self.document_view.panel_ctx.canvas_colors,
-                            self.sheet_grid(),
-                            self.ui_state.device_px_per_logical_px(window_id),
-                            address,
-                            &self.ui_state.i18n,
-                        )
-                        .map(Message::Library)
-                        .boxed()
-                    } else {
-                        // Window mapping exists but the editor state
-                        // has been dropped (rare race during teardown
-                        // — the tab close path can run ahead of the
-                        // OS window close). Render an empty container
-                        // so the daemon doesn't panic.
-                        iced::widget::container(iced::widget::Space::new()).boxed()
-                    }
-                }
-            };
-        }
-        self.view_main_for(window_id)
+        view_window(self, window_id)
     }
 
     /// Cursor-following translucent preview of a tab being dragged.
@@ -134,562 +74,21 @@ impl Signex {
     /// so it reads as "the tab itself is moving". The ghost is
     /// non-interactive; it just shows what the user is carrying.
     fn view_tab_drag_ghost(&self, title: &str) -> Element<'_, Message> {
-        use iced::widget::{container, row};
-        use signex_widgets::tab_pill::{AccentPosition, TabPill, TabPillStyle};
-        use signex_widgets::text;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let text_c = crate::styles::ti(tokens.text);
-        let active_bg = crate::styles::ti(tokens.hover);
-        let accent = crate::styles::ti(tokens.accent);
-        // Match the live tab look: same TabPill widget, accent
-        // stripe at the bottom, top-rounded corners. The previous
-        // ghost showed an old style with inline ↗ undock + × close
-        // glyphs that were removed when the tab right-click menu
-        // landed.
-        let pill_style = TabPillStyle {
-            fill: iced::Color {
-                a: 0.88,
-                ..active_bg
-            },
-            border: crate::styles::ti(tokens.border),
-            accent,
-            is_active: true,
-            is_last: true,
-            accent_position: AccentPosition::Bottom,
-        };
-        let inner = container(row![
-            // The tab's title, as the tab strip shows it.
-            text(signex_i18n::UserText::new(title))
-                .size(TS.body)
-                .color(text_c)
-        ])
-        .padding(crate::kit::inset::xy(
-            crate::kit::view_faces::TAB_TIP_PAD_X,
-            SP.s,
-        ))
-        .boxed();
-        let pill = TabPill::new(inner, pill_style).boxed();
-        // Anchor near the cursor (right + below) so the pointer
-        // remains visible while the ghost trails it.
-        let (cx, cy) = self.interaction_state.last_mouse_pos;
-        signex_widgets::Translate::new(pill, (cx + 10.0, cy + 6.0)).boxed()
+        view_tab_drag_ghost(self, title)
     }
 
     fn view_main_for(&self, window_id: iced::window::Id) -> Element<'_, Message> {
-        let ui = &self.ui_state;
-        let document = &self.document_state;
-        let document_view = &self.document_view;
-        let interaction = &self.interaction_state;
-        // Context-aware menu: rows keyed on a command id grey through
-        // `command::is_enabled`, from this window's `CommandContext` —
-        // the same predicate the keyboard path dispatches by (#368).
-        let menu_ctx = crate::menu_bar::MenuContext {
-            commands: self.command_context(Some(window_id)),
-            has_project: document.active_project.is_some(),
-            active_keymap: Some(std::sync::Arc::clone(&ui.active_keymap)),
-            recent_projects: ui.recent_projects.entries(),
-            open_panels: self.open_panels(),
-            i18n: std::sync::Arc::clone(&ui.i18n),
-            cross_select: interaction.cross_select.enabled,
-            notebook_badges: !ui.annotations.badges_hidden,
-            sheet_keepouts: ui.schematic_layout.keepouts_shown,
-            pcb_sync: self.pcb_sync_label(Some(window_id)),
-            layouts: self.layouts_menu(),
-            tile_previews: self.tile_previews(),
-            extension_rows: self.extensions.menu_rows(),
-            extension_panels: self.extensions.panels(),
-        };
-        let undocked = ui.main_window_id != Some(window_id);
-        let menu_row = || {
-            menu_bar::view(
-                &document_view.panel_ctx.tokens,
-                &document_view.panel_ctx.ui_font_name,
-                menu_ctx,
-            )
-            .map(move |msg| match msg {
-                msg if undocked && msg.window_command().is_some() => {
-                    Message::Ui(UiMsg::MenuInWindow {
-                        window: window_id,
-                        msg,
-                    })
-                }
-                msg => Message::Menu(msg),
-            })
-            .boxed()
-        };
-
-        // Start screen: full width, no docks, no empty tab band.
-        // The docks come back as soon as a document or project opens.
-        let bare_start = ui.main_window_id == Some(window_id)
-            && document.tabs.is_empty()
-            && document.active_project.is_none();
-        let left_has_panels = !bare_start && document_view.dock.has_panels(PanelPosition::Left);
-        let right_has_panels = !bare_start && document_view.dock.has_panels(PanelPosition::Right);
-        let bottom_has_panels = !bare_start && document_view.dock.has_panels(PanelPosition::Bottom);
-        let left_collapsed = document_view.dock.is_collapsed(PanelPosition::Left);
-        let right_collapsed = document_view.dock.is_collapsed(PanelPosition::Right);
-        let bottom_collapsed = document_view.dock.is_collapsed(PanelPosition::Bottom);
-
-        let left = self.view_dock_panel(
-            window_id,
-            PanelPosition::Left,
-            left_has_panels,
-            left_collapsed,
-            ui.left_width,
-        );
-        let left_handle = self.view_resize_handle(
-            DragTarget::LeftPanel,
-            left_has_panels && !left_collapsed,
-            true,
-        );
-        let center = self.view_documents(window_id);
-        let right_handle = self.view_resize_handle(
-            DragTarget::RightPanel,
-            right_has_panels && !right_collapsed,
-            true,
-        );
-        let right = self.view_dock_panel(
-            window_id,
-            PanelPosition::Right,
-            right_has_panels,
-            right_collapsed,
-            ui.right_width,
-        );
-
-        let bottom_handle = self.view_resize_handle(
-            DragTarget::BottomPanel,
-            bottom_has_panels && !bottom_collapsed,
-            false,
-        );
-        let bottom = self.view_dock_panel_h(
-            window_id,
-            PanelPosition::Bottom,
-            bottom_has_panels,
-            bottom_collapsed,
-            ui.bottom_height,
-        );
-        // The bottom dock sits under the canvas only; the side docks run
-        // the full height between the tab strip and the status bar.
-        let center_column = iced::widget::column![center, bottom_handle, bottom]
-            .width(Length::Fill)
-            .height(Length::Fill);
-        let center_row = row![left, left_handle, center_column, right_handle, right].boxed();
-
-        let status = self.view_status_bar(window_id).boxed();
-
-        // Partition tabs across windows: main owns every tab that isn't
-        // currently rendered by an undocked-tab window; each undocked
-        // window owns exactly its one tab. Closing a tab in one window
-        // can no longer reach tabs that belong to the other.
-        let all_undocked_paths: std::collections::HashSet<std::path::PathBuf> = ui
-            .windows
-            .values()
-            .filter_map(|kind| match kind {
-                super::state::WindowKind::UndockedTab { path, .. } => Some(path.clone()),
-                _ => None,
-            })
-            .collect();
-        let is_main_window = ui.main_window_id == Some(window_id);
-
-        // Main window is borderless: wordmark + menus + drag + search +
-        // min/max/close in a single 36 px row. Undocked tab windows keep
-        // their OS chrome and use the plain styled strip.
-        let top_chrome: Element<'_, Message> = if is_main_window {
-            // The system menu bar replaces the in-window row on macOS.
-            let row = (!self.native_menu.hides_in_window_menu()).then(menu_row);
-            self.view_main_window_chrome(row, &document_view.panel_ctx.tokens)
-        } else {
-            menu_bar::wrap_plain(menu_row(), &document_view.panel_ctx.tokens)
-        };
-        // Native macOS decorations resize the window themselves.
-        let has_resize_edges = is_main_window && !self.window_controls_layout().is_native();
-        let mut main = column![top_chrome];
-        let visible_paths: std::collections::HashSet<std::path::PathBuf> = if is_main_window {
-            document
-                .tabs
-                .iter()
-                .map(|t| t.path.clone())
-                .filter(|p| !all_undocked_paths.contains(p))
-                .collect()
-        } else {
-            match ui.windows.get(&window_id) {
-                Some(super::state::WindowKind::UndockedTab { path, .. }) => {
-                    std::iter::once(path.clone()).collect()
-                }
-                _ => std::collections::HashSet::new(),
-            }
-        };
-        // Reserve the tab strip's vertical footprint regardless of
-        // whether any document is open — opening the first document
-        // would otherwise shift the entire chrome down by ~24 px,
-        // which feels jarring. The 1 px chrome separator stays
-        // visible too so the menu row always reads as a distinct
-        // band above the tab strip.
-        main = main.push(
-            container(iced::widget::Space::new())
-                .width(Length::Fill)
-                .height(1)
-                .style(crate::styles::chrome_separator(
-                    &document_view.panel_ctx.tokens,
-                ))
-                .boxed(),
-        );
-        // A full-window extension surface takes the tab strip, the docks and
-        // the documents (#3070).
-        let surface = is_main_window
-            .then(|| self.view_full_window_surface())
-            .flatten();
-        let shows_tabs = surface.is_none();
-        // A document page tab stays on the main strip while its owner is
-        // undocked, so it can be the strip's only tab.
-        let shows_page = is_main_window && document.tabs.iter().any(|t| t.kind.is_document_page());
-        // "Really dragging": Some only once the cursor is past the 6 px
-        // threshold from the press origin, so a click-to-switch does not
-        // flip the cursor to Grabbing or flash the drag ghost.
-        let dragging = ui.tab_dragging.and_then(|(idx, ox, oy)| {
-            let (mx, my) = interaction.last_mouse_pos;
-            let dx = mx - ox;
-            let dy = my - oy;
-            (dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX).then_some(idx)
-        });
-        if shows_tabs && !document.tabs.is_empty() && (!visible_paths.is_empty() || shows_page) {
-            let dirty_paths = tab_bar::dirty_tab_paths(self, &document.tabs);
-            let read_only_paths = tab_bar::read_only_tab_paths(&document.tabs, &document.engines);
-            main = main.push(
-                tab_bar::view(
-                    &document.tabs,
-                    document.active_tab,
-                    dragging,
-                    &visible_paths,
-                    is_main_window,
-                    &self.tab_strip_marks(window_id, &dirty_paths, &read_only_paths),
-                    &document_view.panel_ctx.tokens,
-                )
-                .map(move |msg| Message::Tab { window_id, msg })
-                .boxed(),
-            );
-        } else if shows_tabs && !bare_start {
-            // Same height as the tab strip (`tab_bar::TAB_STRIP_HEIGHT`), so
-            // the chrome does not jump when the first tab opens.
-            main = main.push(tab_bar::placeholder(&document_view.panel_ctx.tokens));
-        }
-        let main = main.push(surface.unwrap_or(center_row)).push(status);
-
-        // Borderless window needs its own edge-resize hit zones — the OS
-        // frame would normally handle this, but `decorations: false`
-        // removes WS_THICKFRAME on Windows. Tab windows keep OS
-        // decorations so they skip the overlay entirely. The overlay is
-        // applied later as a Stack layer over `main` so the content
-        // keeps its natural origin and overlay y-coordinates stay
-        // correct.
-        let main: Element<'_, Message> = main.boxed();
-
-        // No open-predicate here on purpose. Every overlay builder owns
-        // its own "am I open?" guard and returns no layers when closed
-        // (see `overlay_id::extend_overlay`), so the layer list is the
-        // single answer to "is anything painted". A hand-written copy of
-        // those guards drifted — ErrorNotice, NetlistIncompletePrompt and
-        // PrintPreview were missing, so they only painted on an editor tab
-        // (#114). A new overlay needs a builder guard and an `OverlayId`,
-        // nothing else.
-        // A confirm dialog in its own window locks this one: a layer eats the
-        // pointer and a click raises that dialog. It sits above the non-modal
-        // chrome (menus, Active Bar, text edit, panels) and below the dialogs,
-        // so nothing can be edited through it and an in-window dialog that
-        // opens meanwhile (quit confirm, a notice) can still be answered.
-        let lock = self
-            .locking_confirm_window()
-            .is_some()
-            .then(|| self.locked_window_layer());
-        let mut overlays = self.collect_overlays(lock, window_id);
-        // Mockup row 207: the half a dropped tab would split into, under
-        // the ghost.
-        if is_main_window && let Some(target) = self.pane_drop_overlay() {
-            overlays.push(target);
-        }
-        // Tab drag ghost: only once past the drag threshold (`dragging`).
-        if let Some(tab) = dragging.and_then(|idx| document.tabs.get(idx)) {
-            overlays.push(self.view_tab_drag_ghost(&tab.title));
-        }
-        if !overlays.is_empty() {
-            let mut stack = iced::widget::Stack::new().push(main);
-            // Resize edges sit above the content but below functional
-            // overlays (Active Bar, menus, modals) so the 6 px border
-            // strip doesn't eat clicks on those.
-            if has_resize_edges {
-                stack = stack.push(Self::resize_edges_overlay());
-            }
-            for overlay in overlays {
-                stack = stack.push(overlay);
-            }
-            stack.boxed()
-        } else if has_resize_edges {
-            iced::widget::Stack::new()
-                .push(main)
-                .push(Self::resize_edges_overlay())
-                .boxed()
-        } else {
-            main
-        }
+        view_main_for(self, window_id)
     }
 
     /// Full-window layer that takes every pointer event while a detached
     /// confirm dialog locks the window; pressing it raises that dialog.
     fn locked_window_layer(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let hint = iced::widget::container(
-            signex_widgets::text(signex_i18n::t!(
-                self.ui_state.i18n,
-                signex_i18n::ids::OVERLAY_LOCKED_WINDOW_HINT
-            ))
-            .size(TS.label)
-            .color(crate::styles::ti(tokens.text_secondary)),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        // The modal scrim, so a locked window reads as locked at a glance.
-        .style(crate::kit::modal::scrim_style(tokens));
-        iced::widget::opaque(
-            iced::widget::mouse_area(hint)
-                .on_press(Message::Window(WindowMsg::LockedWindowClicked)),
-        )
-        .capture_scroll(true)
-        .boxed()
+        locked_window_layer(self)
     }
 
     fn view_center(&self, window_id: iced::window::Id) -> Element<'_, Message> {
-        let is_main = self.ui_state.main_window_id == Some(window_id);
-        // The page tabs (Gerber Viewer, Export Job, the project pages, ...)
-        // show in the main window only, through the one dispatch the tiled
-        // panes share (#3739).
-        let docs = &self.document_state;
-        if is_main
-            && let Some(tab) = docs.tabs.get(docs.active_tab)
-            && let Some(body) = self.view_tab_body(tab)
-        {
-            return body;
-        }
-
-        // Component Preview, symbol / footprint editor and Library Browser
-        // tabs, in the main window or the undocked window of that tab.
-        if let Some(tab) = self
-            .document_state
-            .tab_shown_in_window(window_id, &self.ui_state)
-            && let Some(view) = self.view_library_tab(tab, window_id, is_main)
-        {
-            return view;
-        }
-
-        // The canvas choice; `window_shows_sheet` is the one query for it.
-        if self.window_shows_sheet(window_id) {
-            // Canvas events from non-main windows need to carry the
-            // window_id through to the dispatch layer so the right
-            // per-window canvas receives the mutation. Keyboard
-            // shortcuts that synthesize `Message::CanvasEvent` keep
-            // targeting the main canvas unchanged.
-            // #631 — the canvas Program is built here, per frame, from a
-            // borrow of the window's `CanvasSlot` plus settings read
-            // straight off `UiState`. It no longer owns copies of them.
-            let slot = self.interaction_state.canvas_for_window(window_id);
-            let prefs = crate::canvas::CanvasViewPrefs {
-                placement: self.placement_ghost_for_window(window_id),
-                ..self.canvas_view_prefs(window_id)
-            };
-            let marks = self.sheet_mark_layer(window_id);
-            let base: Element<'_, Message> = if self.schematic_on_gpu() {
-                crate::canvas::gpu_mount::view(slot, prefs, marks)
-            } else {
-                crate::canvas::SchematicSurface::new(
-                    crate::canvas::SchematicCanvas::new(slot, prefs).with_marks(marks),
-                )
-                .boxed()
-            };
-            let base = if is_main {
-                base
-            } else {
-                base.map(move |msg| overlay_id::scope_canvas_message(window_id, msg))
-                    .boxed()
-            };
-            // A read-only sheet says so on the canvas (#1402), in the main and
-            // in undocked windows alike; a library device sheet names its
-            // library (#3511).
-            let shown = self
-                .document_state
-                .engine_for_window(window_id, &self.ui_state)
-                .map(|engine| engine.document());
-            // Always a four-layer stack, so the widget tree keeps its shape
-            // when a tab switch changes the read-only state. The top layer
-            // marks the parts the active variant changes (mockup rows 208, 209).
-            let badge: Element<'_, Message> = match shown.filter(|sheet| sheet.is_read_only()) {
-                Some(sheet) => overlays::read_only_badge::read_only_badge(
-                    &self.document_view.panel_ctx.tokens,
-                    &self.ui_state.i18n,
-                    self.ui_state.active_bar_size,
-                    sheet.unknown.library_device.as_deref(),
-                ),
-                None => iced::widget::Space::new().boxed(),
-            };
-            // A cross-probe from the notebook names where it came from (#3092).
-            let probe = self
-                .view_notebook_probe_strip(is_main)
-                .unwrap_or_else(|| iced::widget::Space::new().boxed());
-            // A repeated sheet gets its channel tabs under the canvas (#1279).
-            let marks = self.variant_marks_layer(window_id);
-            // The active variant's corner tag, when it is not Base (#3152).
-            let tag = self.variant_corner_tag(window_id);
-            // The probe strip stays on top so its Back to notebook takes the click.
-            let mut layers = stack![base, badge, marks, tag, probe];
-            // Last, so the layers above keep their state when it goes (#199).
-            // In every window: a sheet may first appear in an undocked one.
-            if self.ui_state.schematic_gpu.needs_preflight() {
-                let check = self.ui_state.schematic_gpu.pipeline_check();
-                layers = layers.push(crate::gpu_check::preflight(check));
-            }
-            self.with_channel_strip(is_main, layers.boxed())
-        } else if let Some(sketch) = self.board_sketch_view(window_id) {
-            // The board in sketch mode: the sketch over the board (#2234).
-            sketch
-        } else if let Some(board_3d) = self.board_3d_view(window_id) {
-            // The board in 3D (#2390).
-            board_3d
-        } else if self.pcb_for_window(window_id).is_some() {
-            // Each window reads its own PCB canvas, and an undocked
-            // window's events carry its id, as for the schematic (#494).
-            let pcb_canvas = self.interaction_state.pcb_canvas_for_window(window_id);
-            let base: Element<'_, Message> = canvas(pcb_canvas)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .boxed();
-            let base = if is_main {
-                base
-            } else {
-                base.map(move |msg| overlay_id::scope_pcb_canvas_message(window_id, msg))
-                    .boxed()
-            };
-            // The board's layers as tabs under the canvas; a tab click acts
-            // on this window's board (#2357). The Dropdown layer switcher
-            // has none.
-            let shown = self
-                .pcb_for_window(window_id)
-                .filter(|_| self.shows_pcb_layer_strip());
-            let strip = shown.and_then(|board| {
-                let undocked = self.undocked_pcb_path(window_id);
-                let path = undocked.clone().or_else(|| self.active_tab_path())?;
-                let view = self.pcb_layer_view(&path);
-                let used = self.used_layers_for(&path, board, &view);
-                pcb_strip::layer_strip(
-                    pcb_strip::StripBoard {
-                        board,
-                        view: &view,
-                        used: used.as_deref(),
-                        window: undocked.map(|_| window_id),
-                        prefs: &self.ui_state.layer_strip,
-                        set_menu_open: self
-                            .interaction_state
-                            .pcb_layer_set_menu
-                            .as_ref()
-                            .is_some_and(|m| self.overlay_belongs_to(m.window, window_id)),
-                        theme: self.ui_state.effective_theme_id(),
-                    },
-                    &self.ui_state.i18n,
-                    &self.document_view.panel_ctx.tokens,
-                )
-            });
-            // Selection, hover and marquee paint above the board and take no input.
-            let highlight = canvas(pcb_canvas.highlight_layer())
-                .width(Length::Fill)
-                .height(Length::Fill);
-            // Extension marks above the board and its texts, under the
-            // selection (#3068).
-            let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
-                pcb_canvas,
-                self.pcb_for_window(window_id),
-                self.board_mark_layer(window_id),
-            ))
-            .width(Length::Fill)
-            .height(Length::Fill);
-            // Footprint texts above the board on both mounts (#2368), kept
-            // across a pan (#3946).
-            let texts = crate::pcb_canvas::BoardTextLayer::new(
-                pcb_canvas,
-                self.ui_state.device_px_per_logical_px(window_id),
-            );
-            if self.pcb_on_gpu(pcb_canvas) {
-                // Stack the GPU shader ABOVE the CPU canvas: the canvas paints
-                // the opaque background + grid and owns pan/zoom/cursor/fit;
-                // the shader draws the board content on top, compositing over
-                // the grid. The shader's `update` is a no-op that never
-                // captures, so pointer events fall through to the canvas below.
-                let scene = pcb_canvas.gpu_scene().unwrap_or_default();
-                // Read the generation after `gpu_scene()` so it matches the
-                // geometry just returned; it lets the shader skip re-uploading
-                // unchanged geometry on pan/zoom.
-                let generation = pcb_canvas.scene_generation();
-                let (offset_x, offset_y, scale) = pcb_canvas.live_camera();
-                // `PcbSurface` selects this surface's pipeline slot — iced keys
-                // a stored pipeline by the primitive's TypeId, process-wide, so
-                // every surface needs its own marker (see `scene_shader`).
-                let content_shader = shader(crate::scene_shader::SceneShaderProgram::<
-                    crate::scene_shader::PcbSurface,
-                >::new(
-                    scene, Some(generation), [offset_x, offset_y], scale
-                )
-                .with_rotation(pcb_canvas.view_rotation())
-                .checked_by(self.ui_state.schematic_gpu.pipeline_check()))
-                .width(Length::Fill)
-                .height(Length::Fill);
-                // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
-                let tag = self.variant_corner_tag(window_id);
-                let layers = stack![base, content_shader, texts, marks, highlight, tag];
-                pcb_strip::with_strip(layers.boxed(), strip)
-            } else {
-                // The CPU mount: the board as its own layer where the GPU
-                // mount has its shader, retained across pans (#2321).
-                let content = crate::pcb_canvas::BoardContentLayer::new(
-                    pcb_canvas,
-                    self.ui_state.device_px_per_logical_px(window_id),
-                );
-                let tag = self.variant_corner_tag(window_id);
-                let layers = stack![base, content, texts, marks, highlight, tag];
-                pcb_strip::with_strip(layers.boxed(), strip)
-            }
-        } else {
-            // "Nothing loaded" gets the actionable start screen; "project
-            // loaded, no document picked" keeps its own quieter hint.
-            use crate::start_screen::{self, HintFacts, StartScreenData, Surface};
-            let tokens = &self.document_view.panel_ctx.tokens;
-            let i18n = &self.ui_state.i18n;
-            match Surface::select(self.document_state.active_project.is_some()) {
-                Surface::ProjectHint => start_screen::hint_view_with_recent(
-                    tokens,
-                    i18n,
-                    HintFacts::of(self.document_state.active_loaded_project()),
-                    self.hint_recent(),
-                ),
-                Surface::Start => start_screen::view(
-                    tokens,
-                    i18n,
-                    StartScreenData {
-                        open_shortcut: self.keymap_shortcut_label("open_document"),
-                        shortcuts_shortcut: self
-                            .keymap_shortcut_label("show_current_command_hotkeys"),
-                        recent: &self.ui_state.recent_projects,
-                        pinned: &self.ui_state.pinned_projects,
-                        libraries: start_screen::loaded_libraries(
-                            &self.library,
-                            &self.ui_state.start_screen,
-                        ),
-                        thumbnails: &self.ui_state.project_thumbnails,
-                        state: &self.ui_state.start_screen,
-                        // `update` stamps it whenever the screen shows.
-                        now: self.ui_state.start_screen.now.unwrap_or_default(),
-                        extensions: &self.extensions,
-                    },
-                ),
-            }
-        }
+        view_center(self, window_id)
     }
 
     /// Assemble the floating overlay stack painted over the main view.
@@ -710,56 +109,714 @@ impl Signex {
     /// is why this loop has no early return of its own.
     fn collect_overlays<'a>(
         &'a self,
-        mut lock: Option<Element<'a, Message>>,
+        lock: Option<Element<'a, Message>>,
         window_id: iced::window::Id,
     ) -> Vec<Element<'a, Message>> {
-        let mut layers = Vec::new();
-        let mut covered = false;
-        for id in overlay_id::visible(self.has_blocking_modal()) {
-            // The lock layer goes in where the dialogs start.
-            if *id == overlay_id::OverlayId::Preferences
-                && let Some(layer) = lock.take()
-            {
-                layers.push(layer);
+        collect_overlays(self, lock, window_id)
+    }
+}
+
+fn view(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    app.with_checkout_overlay(app.view_window(window_id))
+}
+
+fn view_window(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    let _probe = crate::frame_probe::span("view");
+    // Secondary windows (detached modals, future undocked tabs) render
+    // just their own content — no menu / dock / canvas. The main
+    // window's view_main drops any overlay whose modal is currently
+    // detached so we don't double-render.
+    if let Some(kind) = app.ui_state.windows.get(&window_id) {
+        return match kind {
+            super::state::WindowKind::DetachedModal(modal) => {
+                app.view_dialog_window(window_id, *modal)
             }
-            // The card follows the canvas hover; an overlay over the canvas
-            // takes the cursor, so none is shown while one is up.
-            if *id == overlay_id::OverlayId::HoverTooltip && covered {
-                continue;
-            }
-            let first_new = layers.len();
-            self.extend_overlay(&mut layers, *id, window_id);
-            covered |= layers.len() > first_new && overlay_id::covers_canvas_hover(*id);
-            // #562 — stop the wheel here rather than let it reach the
-            // canvas. Applied per overlay id, not per builder: most
-            // builders wrap their card in neither `wrap_modal` nor
-            // `dismiss_layer` (Preferences renders its body directly), so
-            // a guard placed in those two helpers alone missed them.
-            // Every overlay passes through this loop exactly once, except the
-            // three Active Bar ids, which guard their own bar inside their
-            // builders (`swallows_scroll` is false for them).
-            //
-            // `mouse_area` captures the wheel only where the cursor is
-            // over the wrapped element, and only wheel events — clicks
-            // still fall through exactly as before, which matters for the
-            // overlays that deliberately leave the canvas its right-press
-            // pan (see `dismiss_layer`).
-            // A right-click menu's backdrop stops the wheel itself; the guard
-            // would hide the cursor from it (#2349).
-            if overlay_id::swallows_scroll(*id) && !overlay_id::has_menu_backdrop(*id) {
-                for layer in &mut layers[first_new..] {
-                    let inner = std::mem::replace(layer, iced::widget::Space::new().boxed());
-                    *layer = overlays::scroll_guard(inner);
+            // Undocked tab = full duplicate of the main app view.
+            // Shared Signex state means edits sync automatically; the
+            // only difference between main and undocked is the OS
+            // window id they render into.
+            super::state::WindowKind::UndockedTab { .. } => app.view_main_for(window_id),
+            super::state::WindowKind::DetachedPanel(kind) => app.with_detached_panel_menus(
+                window_id,
+                app.view_detached_panel_window(window_id, *kind),
+            ),
+            // Detached Component Preview window — render the same
+            // editor surface as the inline tab. The editor state
+            // is keyed by `EditorAddress(library_path, table,
+            // row_id)` so the inline + detached cases share a
+            // single state owner.
+            super::state::WindowKind::ComponentEditor {
+                library_path,
+                table,
+                row_id,
+            } => {
+                let tokens = &app.document_view.panel_ctx.tokens;
+                let address = crate::library::state::EditorAddress::new(
+                    library_path.clone(),
+                    table.clone(),
+                    *row_id,
+                );
+                if let Some(editor) = app.row_editor(&address) {
+                    crate::library::editor::view(
+                        editor,
+                        &app.library,
+                        tokens,
+                        &app.document_view.panel_ctx.canvas_colors,
+                        app.sheet_grid(),
+                        app.ui_state.device_px_per_logical_px(window_id),
+                        address,
+                        &app.ui_state.i18n,
+                    )
+                    .map(Message::Library)
+                    .boxed()
+                } else {
+                    // Window mapping exists but the editor state
+                    // has been dropped (rare race during teardown
+                    // — the tab close path can run ahead of the
+                    // OS window close). Render an empty container
+                    // so the daemon doesn't panic.
+                    iced::widget::container(iced::widget::Space::new()).boxed()
                 }
             }
-        }
-        // A blocking modal cut the walk short before the dialogs: the lock
-        // goes under what is left.
-        if let Some(layer) = lock {
-            layers.insert(0, layer);
-        }
-        layers
+        };
     }
+    app.view_main_for(window_id)
+}
+
+fn view_tab_drag_ghost<'app>(app: &'app Signex, title: &str) -> Element<'app, Message> {
+    use iced::widget::{container, row};
+    use signex_widgets::tab_pill::{AccentPosition, TabPill, TabPillStyle};
+    use signex_widgets::text;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let text_c = crate::styles::ti(tokens.text);
+    let active_bg = crate::styles::ti(tokens.hover);
+    let accent = crate::styles::ti(tokens.accent);
+    // Match the live tab look: same TabPill widget, accent
+    // stripe at the bottom, top-rounded corners. The previous
+    // ghost showed an old style with inline ↗ undock + × close
+    // glyphs that were removed when the tab right-click menu
+    // landed.
+    let pill_style = TabPillStyle {
+        fill: iced::Color {
+            a: 0.88,
+            ..active_bg
+        },
+        border: crate::styles::ti(tokens.border),
+        accent,
+        is_active: true,
+        is_last: true,
+        accent_position: AccentPosition::Bottom,
+    };
+    let inner = container(row![
+        // The tab's title, as the tab strip shows it.
+        text(signex_i18n::UserText::new(title))
+            .size(TS.body)
+            .color(text_c)
+    ])
+    .padding(crate::kit::inset::xy(
+        crate::kit::view_faces::TAB_TIP_PAD_X,
+        SP.s,
+    ))
+    .boxed();
+    let pill = TabPill::new(inner, pill_style).boxed();
+    // Anchor near the cursor (right + below) so the pointer
+    // remains visible while the ghost trails it.
+    let (cx, cy) = app.interaction_state.last_mouse_pos;
+    signex_widgets::Translate::new(pill, (cx + 10.0, cy + 6.0)).boxed()
+}
+
+fn view_main_for(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    let ui = &app.ui_state;
+    let document = &app.document_state;
+    let document_view = &app.document_view;
+    let interaction = &app.interaction_state;
+    // Context-aware menu: rows keyed on a command id grey through
+    // `command::is_enabled`, from this window's `CommandContext` —
+    // the same predicate the keyboard path dispatches by (#368).
+    let menu_ctx = crate::menu_bar::MenuContext {
+        commands: app.command_context(Some(window_id)),
+        has_project: document.active_project.is_some(),
+        active_keymap: Some(std::sync::Arc::clone(&ui.active_keymap)),
+        recent_projects: ui.recent_projects.entries(),
+        open_panels: app.open_panels(),
+        i18n: std::sync::Arc::clone(&ui.i18n),
+        cross_select: interaction.cross_select.enabled,
+        notebook_badges: !ui.annotations.badges_hidden,
+        sheet_keepouts: ui.schematic_layout.keepouts_shown,
+        pcb_sync: app.pcb_sync_label(Some(window_id)),
+        layouts: app.layouts_menu(),
+        tile_previews: app.tile_previews(),
+        extension_rows: app.extensions.menu_rows(),
+        extension_panels: app.extensions.panels(),
+    };
+    let undocked = ui.main_window_id != Some(window_id);
+    let menu_row = || {
+        menu_bar::view_with_edition(
+            &document_view.panel_ctx.tokens,
+            &document_view.panel_ctx.ui_font_name,
+            menu_ctx,
+            ui.branding.edition(),
+        )
+        .map(move |msg| match msg {
+            msg if undocked && msg.window_command().is_some() => Message::Ui(UiMsg::MenuInWindow {
+                window: window_id,
+                msg,
+            }),
+            msg => Message::Menu(msg),
+        })
+        .boxed()
+    };
+
+    // Start screen: full width, no docks, no empty tab band.
+    // The docks come back as soon as a document or project opens.
+    let bare_start = ui.main_window_id == Some(window_id)
+        && document.tabs.is_empty()
+        && document.active_project.is_none();
+    let left_has_panels = !bare_start && document_view.dock.has_panels(PanelPosition::Left);
+    let right_has_panels = !bare_start && document_view.dock.has_panels(PanelPosition::Right);
+    let bottom_has_panels = !bare_start && document_view.dock.has_panels(PanelPosition::Bottom);
+    let left_collapsed = document_view.dock.is_collapsed(PanelPosition::Left);
+    let right_collapsed = document_view.dock.is_collapsed(PanelPosition::Right);
+    let bottom_collapsed = document_view.dock.is_collapsed(PanelPosition::Bottom);
+
+    let left = app.view_dock_panel(
+        window_id,
+        PanelPosition::Left,
+        left_has_panels,
+        left_collapsed,
+        ui.left_width,
+    );
+    let left_handle = app.view_resize_handle(
+        DragTarget::LeftPanel,
+        left_has_panels && !left_collapsed,
+        true,
+    );
+    let center = app.view_documents(window_id);
+    let right_handle = app.view_resize_handle(
+        DragTarget::RightPanel,
+        right_has_panels && !right_collapsed,
+        true,
+    );
+    let right = app.view_dock_panel(
+        window_id,
+        PanelPosition::Right,
+        right_has_panels,
+        right_collapsed,
+        ui.right_width,
+    );
+
+    let bottom_handle = app.view_resize_handle(
+        DragTarget::BottomPanel,
+        bottom_has_panels && !bottom_collapsed,
+        false,
+    );
+    let bottom = app.view_dock_panel_h(
+        window_id,
+        PanelPosition::Bottom,
+        bottom_has_panels,
+        bottom_collapsed,
+        ui.bottom_height,
+    );
+    // The bottom dock sits under the canvas only; the side docks run
+    // the full height between the tab strip and the status bar.
+    let center_column = iced::widget::column![center, bottom_handle, bottom]
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let center_row = row![left, left_handle, center_column, right_handle, right].boxed();
+
+    let status = app.view_status_bar(window_id).boxed();
+
+    // Partition tabs across windows: main owns every tab that isn't
+    // currently rendered by an undocked-tab window; each undocked
+    // window owns exactly its one tab. Closing a tab in one window
+    // can no longer reach tabs that belong to the other.
+    let all_undocked_paths: std::collections::HashSet<std::path::PathBuf> = ui
+        .windows
+        .values()
+        .filter_map(|kind| match kind {
+            super::state::WindowKind::UndockedTab { path, .. } => Some(path.clone()),
+            _ => None,
+        })
+        .collect();
+    let is_main_window = ui.main_window_id == Some(window_id);
+
+    // Main window is borderless: wordmark + menus + drag + search +
+    // min/max/close in a single 36 px row. Undocked tab windows keep
+    // their OS chrome and use the plain styled strip.
+    let top_chrome: Element<'_, Message> = if is_main_window {
+        // The system menu bar replaces the in-window row on macOS.
+        let row = (!app.native_menu.hides_in_window_menu()).then(menu_row);
+        app.view_main_window_chrome(row, &document_view.panel_ctx.tokens)
+    } else {
+        menu_bar::wrap_plain(menu_row(), &document_view.panel_ctx.tokens)
+    };
+    // Native macOS decorations resize the window themselves.
+    let has_resize_edges = is_main_window && !app.window_controls_layout().is_native();
+    let mut main = column![top_chrome];
+    let visible_paths: std::collections::HashSet<std::path::PathBuf> = if is_main_window {
+        document
+            .tabs
+            .iter()
+            .map(|t| t.path.clone())
+            .filter(|p| !all_undocked_paths.contains(p))
+            .collect()
+    } else {
+        match ui.windows.get(&window_id) {
+            Some(super::state::WindowKind::UndockedTab { path, .. }) => {
+                std::iter::once(path.clone()).collect()
+            }
+            _ => std::collections::HashSet::new(),
+        }
+    };
+    // Reserve the tab strip's vertical footprint regardless of
+    // whether any document is open — opening the first document
+    // would otherwise shift the entire chrome down by ~24 px,
+    // which feels jarring. The 1 px chrome separator stays
+    // visible too so the menu row always reads as a distinct
+    // band above the tab strip.
+    main = main.push(
+        container(iced::widget::Space::new())
+            .width(Length::Fill)
+            .height(1)
+            .style(crate::styles::chrome_separator(
+                &document_view.panel_ctx.tokens,
+            ))
+            .boxed(),
+    );
+    // A full-window extension surface takes the tab strip, the docks and
+    // the documents (#3070).
+    let surface = is_main_window
+        .then(|| app.view_full_window_surface())
+        .flatten();
+    let shows_tabs = surface.is_none();
+    // A document page tab stays on the main strip while its owner is
+    // undocked, so it can be the strip's only tab.
+    let shows_page = is_main_window && document.tabs.iter().any(|t| t.kind.is_document_page());
+    // "Really dragging": Some only once the cursor is past the 6 px
+    // threshold from the press origin, so a click-to-switch does not
+    // flip the cursor to Grabbing or flash the drag ghost.
+    let dragging = ui.tab_dragging.and_then(|(idx, ox, oy)| {
+        let (mx, my) = interaction.last_mouse_pos;
+        let dx = mx - ox;
+        let dy = my - oy;
+        (dx * dx + dy * dy > TAB_DRAG_THRESHOLD_PX * TAB_DRAG_THRESHOLD_PX).then_some(idx)
+    });
+    if shows_tabs && !document.tabs.is_empty() && (!visible_paths.is_empty() || shows_page) {
+        let dirty_paths = tab_bar::dirty_tab_paths(app, &document.tabs);
+        let read_only_paths = tab_bar::read_only_tab_paths(&document.tabs, &document.engines);
+        main = main.push(
+            tab_bar::view(
+                &document.tabs,
+                document.active_tab,
+                dragging,
+                &visible_paths,
+                is_main_window,
+                &app.tab_strip_marks(window_id, &dirty_paths, &read_only_paths),
+                &document_view.panel_ctx.tokens,
+            )
+            .map(move |msg| Message::Tab { window_id, msg })
+            .boxed(),
+        );
+    } else if shows_tabs && !bare_start {
+        // Same height as the tab strip (`tab_bar::TAB_STRIP_HEIGHT`), so
+        // the chrome does not jump when the first tab opens.
+        main = main.push(tab_bar::placeholder(&document_view.panel_ctx.tokens));
+    }
+    let main = main.push(surface.unwrap_or(center_row)).push(status);
+
+    // Borderless window needs its own edge-resize hit zones — the OS
+    // frame would normally handle this, but `decorations: false`
+    // removes WS_THICKFRAME on Windows. Tab windows keep OS
+    // decorations so they skip the overlay entirely. The overlay is
+    // applied later as a Stack layer over `main` so the content
+    // keeps its natural origin and overlay y-coordinates stay
+    // correct.
+    let main: Element<'_, Message> = main.boxed();
+
+    // No open-predicate here on purpose. Every overlay builder owns
+    // its own "am I open?" guard and returns no layers when closed
+    // (see `overlay_id::extend_overlay`), so the layer list is the
+    // single answer to "is anything painted". A hand-written copy of
+    // those guards drifted — ErrorNotice, NetlistIncompletePrompt and
+    // PrintPreview were missing, so they only painted on an editor tab
+    // (#114). A new overlay needs a builder guard and an `OverlayId`,
+    // nothing else.
+    // A confirm dialog in its own window locks this one: a layer eats the
+    // pointer and a click raises that dialog. It sits above the non-modal
+    // chrome (menus, Active Bar, text edit, panels) and below the dialogs,
+    // so nothing can be edited through it and an in-window dialog that
+    // opens meanwhile (quit confirm, a notice) can still be answered.
+    let lock = app
+        .locking_confirm_window()
+        .is_some()
+        .then(|| app.locked_window_layer());
+    let mut overlays = app.collect_overlays(lock, window_id);
+    // Mockup row 207: the half a dropped tab would split into, under
+    // the ghost.
+    if is_main_window && let Some(target) = app.pane_drop_overlay() {
+        overlays.push(target);
+    }
+    // Tab drag ghost: only once past the drag threshold (`dragging`).
+    if let Some(tab) = dragging.and_then(|idx| document.tabs.get(idx)) {
+        overlays.push(app.view_tab_drag_ghost(&tab.title));
+    }
+    if !overlays.is_empty() {
+        let mut stack = iced::widget::Stack::new().push(main);
+        // Resize edges sit above the content but below functional
+        // overlays (Active Bar, menus, modals) so the 6 px border
+        // strip doesn't eat clicks on those.
+        if has_resize_edges {
+            stack = stack.push(Signex::resize_edges_overlay());
+        }
+        for overlay in overlays {
+            stack = stack.push(overlay);
+        }
+        stack.boxed()
+    } else if has_resize_edges {
+        iced::widget::Stack::new()
+            .push(main)
+            .push(Signex::resize_edges_overlay())
+            .boxed()
+    } else {
+        main
+    }
+}
+
+fn locked_window_layer(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let hint = iced::widget::container(
+        signex_widgets::text(signex_i18n::t!(
+            app.ui_state.i18n,
+            signex_i18n::ids::OVERLAY_LOCKED_WINDOW_HINT
+        ))
+        .size(TS.label)
+        .color(crate::styles::ti(tokens.text_secondary)),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .center_x(Length::Fill)
+    .center_y(Length::Fill)
+    // The modal scrim, so a locked window reads as locked at a glance.
+    .style(crate::kit::modal::scrim_style(tokens));
+    iced::widget::opaque(
+        iced::widget::mouse_area(hint).on_press(Message::Window(WindowMsg::LockedWindowClicked)),
+    )
+    .capture_scroll(true)
+    .boxed()
+}
+
+fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
+    let is_main = app.ui_state.main_window_id == Some(window_id);
+    // The page tabs (Gerber Viewer, Export Job, the project pages, ...)
+    // show in the main window only, through the one dispatch the tiled
+    // panes share (#3739).
+    let docs = &app.document_state;
+    if is_main
+        && let Some(tab) = docs.tabs.get(docs.active_tab)
+        && let Some(body) = app.view_tab_body(tab)
+    {
+        return body;
+    }
+
+    // Component Preview, symbol / footprint editor and Library Browser
+    // tabs, in the main window or the undocked window of that tab.
+    if let Some(tab) = app
+        .document_state
+        .tab_shown_in_window(window_id, &app.ui_state)
+        && let Some(view) = app.view_library_tab(tab, window_id, is_main)
+    {
+        return view;
+    }
+
+    // The canvas choice; `window_shows_sheet` is the one query for it.
+    if app.window_shows_sheet(window_id) {
+        // Canvas events from non-main windows need to carry the
+        // window_id through to the dispatch layer so the right
+        // per-window canvas receives the mutation. Keyboard
+        // shortcuts that synthesize `Message::CanvasEvent` keep
+        // targeting the main canvas unchanged.
+        // #631 — the canvas Program is built here, per frame, from a
+        // borrow of the window's `CanvasSlot` plus settings read
+        // straight off `UiState`. It no longer owns copies of them.
+        let slot = app.interaction_state.canvas_for_window(window_id);
+        let prefs = crate::canvas::CanvasViewPrefs {
+            placement: app.placement_ghost_for_window(window_id),
+            ..app.canvas_view_prefs(window_id)
+        };
+        let marks = app.sheet_mark_layer(window_id);
+        let overlays = app.sheet_overlay_layer(window_id);
+        let base: Element<'_, Message> = if app.schematic_on_gpu() {
+            crate::canvas::gpu_mount::view(slot, prefs, marks, overlays)
+        } else {
+            crate::canvas::SchematicSurface::new(
+                crate::canvas::SchematicCanvas::new(slot, prefs)
+                    .with_marks(marks)
+                    .with_overlays(overlays),
+            )
+            .boxed()
+        };
+        let base = if is_main {
+            base
+        } else {
+            base.map(move |msg| overlay_id::scope_canvas_message(window_id, msg))
+                .boxed()
+        };
+        // A read-only sheet says so on the canvas (#1402), in the main and
+        // in undocked windows alike; a library device sheet names its
+        // library (#3511).
+        let shown = app
+            .document_state
+            .engine_for_window(window_id, &app.ui_state)
+            .map(|engine| engine.document());
+        // Always a four-layer stack, so the widget tree keeps its shape
+        // when a tab switch changes the read-only state. The top layer
+        // marks the parts the active variant changes (mockup rows 208, 209).
+        let badge: Element<'_, Message> = match shown.filter(|sheet| sheet.is_read_only()) {
+            Some(sheet) => overlays::read_only_badge::read_only_badge(
+                &app.document_view.panel_ctx.tokens,
+                &app.ui_state.i18n,
+                app.ui_state.active_bar_size,
+                sheet.unknown.library_device.as_deref(),
+            ),
+            None => iced::widget::Space::new().boxed(),
+        };
+        // A cross-probe from the notebook names where it came from (#3092).
+        let probe = app
+            .view_notebook_probe_strip(is_main)
+            .unwrap_or_else(|| iced::widget::Space::new().boxed());
+        // A repeated sheet gets its channel tabs under the canvas (#1279).
+        let marks = app.variant_marks_layer(window_id);
+        // The active variant's corner tag, when it is not Base (#3152).
+        let tag = app.variant_corner_tag(window_id);
+        // An extension's legend in the bottom-left corner (#4150).
+        let legend = app.sheet_canvas_legend(window_id);
+        // The probe strip stays on top so its Back to notebook takes the click.
+        let mut layers = stack![base, badge, marks, tag, legend, probe];
+        // Last, so the layers above keep their state when it goes (#199).
+        // In every window: a sheet may first appear in an undocked one.
+        if app.ui_state.schematic_gpu.needs_preflight() {
+            let check = app.ui_state.schematic_gpu.pipeline_check();
+            layers = layers.push(crate::gpu_check::preflight(check));
+        }
+        app.with_channel_strip(is_main, layers.boxed())
+    } else if let Some(sketch) = app.board_sketch_view(window_id) {
+        // The board in sketch mode: the sketch over the board (#2234).
+        sketch
+    } else if let Some(board_3d) = app.board_3d_view(window_id) {
+        // The board in 3D (#2390).
+        board_3d
+    } else if app.pcb_for_window(window_id).is_some() {
+        // Each window reads its own PCB canvas, and an undocked
+        // window's events carry its id, as for the schematic (#494).
+        let pcb_canvas = app.interaction_state.pcb_canvas_for_window(window_id);
+        let base: Element<'_, Message> = canvas(pcb_canvas)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .boxed();
+        let base = if is_main {
+            base
+        } else {
+            base.map(move |msg| overlay_id::scope_pcb_canvas_message(window_id, msg))
+                .boxed()
+        };
+        // The board's layers as tabs under the canvas; a tab click acts
+        // on this window's board (#2357). The Dropdown layer switcher
+        // has none.
+        let shown = app
+            .pcb_for_window(window_id)
+            .filter(|_| app.shows_pcb_layer_strip());
+        let strip = shown.and_then(|board| {
+            let undocked = app.undocked_pcb_path(window_id);
+            let path = undocked.clone().or_else(|| app.active_tab_path())?;
+            let view = app.pcb_layer_view(&path);
+            let used = app.used_layers_for(&path, board, &view);
+            pcb_strip::layer_strip(
+                pcb_strip::StripBoard {
+                    board,
+                    view: &view,
+                    used: used.as_deref(),
+                    window: undocked.map(|_| window_id),
+                    prefs: &app.ui_state.layer_strip,
+                    set_menu_open: app
+                        .interaction_state
+                        .pcb_layer_set_menu
+                        .as_ref()
+                        .is_some_and(|m| app.overlay_belongs_to(m.window, window_id)),
+                    theme: app.ui_state.effective_theme_id(),
+                },
+                &app.ui_state.i18n,
+                &app.document_view.panel_ctx.tokens,
+            )
+        });
+        // Selection, hover and marquee paint above the board and take no input.
+        let highlight = canvas(pcb_canvas.highlight_layer())
+            .width(Length::Fill)
+            .height(Length::Fill);
+        // Extension marks above the board and its texts, under the
+        // selection (#3068).
+        let marks = canvas(crate::pcb_canvas::BoardMarksLayer::new(
+            pcb_canvas,
+            app.pcb_for_window(window_id),
+            app.board_mark_layer(window_id),
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill);
+        // Extension overlays above the marks, under the selection.
+        let overlays = canvas(crate::pcb_canvas::BoardOverlaysLayer::new(
+            pcb_canvas,
+            app.pcb_for_window(window_id),
+            app.board_overlay_layer(window_id),
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill);
+        // Footprint texts above the board on both mounts (#2368), kept
+        // across a pan (#3946).
+        let texts = crate::pcb_canvas::BoardTextLayer::new(
+            pcb_canvas,
+            app.ui_state.device_px_per_logical_px(window_id),
+        );
+        if app.pcb_on_gpu(pcb_canvas) {
+            // Stack the GPU shader ABOVE the CPU canvas: the canvas paints
+            // the opaque background + grid and owns pan/zoom/cursor/fit;
+            // the shader draws the board content on top, compositing over
+            // the grid. The shader's `update` is a no-op that never
+            // captures, so pointer events fall through to the canvas below.
+            let scene = pcb_canvas.gpu_scene().unwrap_or_default();
+            // Read the generation after `gpu_scene()` so it matches the
+            // geometry just returned; it lets the shader skip re-uploading
+            // unchanged geometry on pan/zoom.
+            let generation = pcb_canvas.scene_generation();
+            let (offset_x, offset_y, scale) = pcb_canvas.live_camera();
+            // `PcbSurface` selects this surface's pipeline slot — iced keys
+            // a stored pipeline by the primitive's TypeId, process-wide, so
+            // every surface needs its own marker (see `scene_shader`).
+            let content_shader = shader(
+                crate::scene_shader::SceneShaderProgram::<crate::scene_shader::PcbSurface>::new(
+                    scene,
+                    Some(generation),
+                    [offset_x, offset_y],
+                    scale,
+                )
+                .with_rotation(pcb_canvas.view_rotation())
+                .checked_by(app.ui_state.schematic_gpu.pipeline_check()),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill);
+            // The Active Bar is an overlay (`OverlayId::PcbActiveBar`).
+            let tag = app.variant_corner_tag(window_id);
+            let legend = app.board_canvas_legend(window_id);
+            let layers = stack![
+                base,
+                content_shader,
+                texts,
+                marks,
+                overlays,
+                highlight,
+                tag,
+                legend
+            ];
+            pcb_strip::with_strip(layers.boxed(), strip)
+        } else {
+            // The CPU mount: the board as its own layer where the GPU
+            // mount has its shader, retained across pans (#2321).
+            let content = crate::pcb_canvas::BoardContentLayer::new(
+                pcb_canvas,
+                app.ui_state.device_px_per_logical_px(window_id),
+            );
+            let tag = app.variant_corner_tag(window_id);
+            let legend = app.board_canvas_legend(window_id);
+            let layers = stack![
+                base, content, texts, marks, overlays, highlight, tag, legend
+            ];
+            pcb_strip::with_strip(layers.boxed(), strip)
+        }
+    } else {
+        // "Nothing loaded" gets the actionable start screen; "project
+        // loaded, no document picked" keeps its own quieter hint.
+        use crate::start_screen::{self, HintFacts, StartScreenData, Surface};
+        let tokens = &app.document_view.panel_ctx.tokens;
+        let i18n = &app.ui_state.i18n;
+        match Surface::select(app.document_state.active_project.is_some()) {
+            Surface::ProjectHint => start_screen::hint_view_with_recent(
+                tokens,
+                i18n,
+                HintFacts::of(app.document_state.active_loaded_project()),
+                app.hint_recent(),
+            ),
+            Surface::Start => start_screen::view(
+                tokens,
+                i18n,
+                StartScreenData {
+                    open_shortcut: app.keymap_shortcut_label("open_document"),
+                    shortcuts_shortcut: app.keymap_shortcut_label("show_current_command_hotkeys"),
+                    recent: &app.ui_state.recent_projects,
+                    pinned: &app.ui_state.pinned_projects,
+                    libraries: start_screen::loaded_libraries(
+                        &app.library,
+                        &app.ui_state.start_screen,
+                    ),
+                    thumbnails: &app.ui_state.project_thumbnails,
+                    state: &app.ui_state.start_screen,
+                    // `update` stamps it whenever the screen shows.
+                    now: app.ui_state.start_screen.now.unwrap_or_default(),
+                    extensions: &app.extensions,
+                },
+            ),
+        }
+    }
+}
+
+fn collect_overlays<'a>(
+    app: &'a Signex,
+    mut lock: Option<Element<'a, Message>>,
+    window_id: iced::window::Id,
+) -> Vec<Element<'a, Message>> {
+    let mut layers = Vec::new();
+    let mut covered = false;
+    for id in overlay_id::visible(app.has_blocking_modal()) {
+        // The lock layer goes in where the dialogs start.
+        if *id == overlay_id::OverlayId::Preferences
+            && let Some(layer) = lock.take()
+        {
+            layers.push(layer);
+        }
+        // The card follows the canvas hover; an overlay over the canvas
+        // takes the cursor, so none is shown while one is up.
+        if *id == overlay_id::OverlayId::HoverTooltip && covered {
+            continue;
+        }
+        let first_new = layers.len();
+        app.extend_overlay(&mut layers, *id, window_id);
+        covered |= layers.len() > first_new && overlay_id::covers_canvas_hover(*id);
+        // #562 — stop the wheel here rather than let it reach the
+        // canvas. Applied per overlay id, not per builder: most
+        // builders wrap their card in neither `wrap_modal` nor
+        // `dismiss_layer` (Preferences renders its body directly), so
+        // a guard placed in those two helpers alone missed them.
+        // Every overlay passes through this loop exactly once, except the
+        // three Active Bar ids, which guard their own bar inside their
+        // builders (`swallows_scroll` is false for them).
+        //
+        // `mouse_area` captures the wheel only where the cursor is
+        // over the wrapped element, and only wheel events — clicks
+        // still fall through exactly as before, which matters for the
+        // overlays that deliberately leave the canvas its right-press
+        // pan (see `dismiss_layer`).
+        // A right-click menu's backdrop stops the wheel itself; the guard
+        // would hide the cursor from it (#2349).
+        if overlay_id::swallows_scroll(*id) && !overlay_id::has_menu_backdrop(*id) {
+            for layer in &mut layers[first_new..] {
+                let inner = std::mem::replace(layer, iced::widget::Space::new().boxed());
+                *layer = overlays::scroll_guard(inner);
+            }
+        }
+    }
+    // A blocking modal cut the walk short before the dialogs: the lock
+    // goes under what is left.
+    if let Some(layer) = lock {
+        layers.insert(0, layer);
+    }
+    layers
 }
 
 #[cfg(test)]
@@ -769,7 +826,11 @@ mod active_bar_span_tests;
 #[cfg(test)]
 mod board_hover_tests;
 #[cfg(test)]
+mod canvas_legend_tests;
+#[cfg(test)]
 mod canvas_marks_tests;
+#[cfg(test)]
+mod canvas_overlays_tests;
 #[cfg(test)]
 mod canvas_wheel_tests;
 #[cfg(test)]

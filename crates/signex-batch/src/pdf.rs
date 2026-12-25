@@ -39,12 +39,15 @@ use crate::clock::document_facts;
 use crate::erc::deliver;
 use crate::exit::ExitStatus;
 use crate::files::ProjectFiles;
+use crate::gaps::{has_unread_sheet, page_gaps, status_with_gaps, unread_sheet_names};
 use crate::images::{read_job_images, read_placed_images};
 use crate::outcome::Outcome;
-use crate::project::{Project, ProjectRead};
+use crate::project::{Project, ProjectRead, SheetSet};
 use crate::scope::{Scope, channel_naming_refusal, refused, scope_from, stitch_notes};
 use crate::variant::resolve_variant;
 
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod tests;
 
@@ -77,9 +80,21 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRea
     if let Some(reason) = channel_naming_refusal(&scope) {
         return refused(notes, format!("PDF export refused: {reason}"));
     }
-    // Human-consumed: a partial PDF beats a refusal, so a hole is said and
-    // the pages that exist are printed.
+    // Human-consumed: a partial PDF beats a refusal, so for `all` a hole is
+    // said, the pages that exist are printed, and the run exits 1 (#4014).
+    // `current` prints the root alone, which an unread sheet cannot be. A
+    // page number may have moved with an unread sheet, so a numbered
+    // selection is refused: a PDF of the wrong page is worse than none.
     notes.extend(stitch_notes(&scope));
+    let numbered = matches!(range, PageRange::Specific(_) | PageRange::Range(..));
+    if numbered && has_unread_sheet(&scope.sheets) {
+        return refused(notes, numbered_selection_refusal(&scope.sheets));
+    }
+    let gaps = if matches!(range, PageRange::All) {
+        page_gaps(&scope.sheets)
+    } else {
+        Vec::new()
+    };
     let Scope {
         project,
         mut ctx,
@@ -102,7 +117,20 @@ pub(crate) fn run_pdf(args: &PdfArgs, files: &dyn ProjectFiles, read: ProjectRea
         Err(error) => return refused(notes, format!("PDF export failed: {error}")),
     };
     notes.extend(output_notes(&output));
-    deliver(Some(out), output.bytes, ExitStatus::Clean, notes, files)
+    let status = status_with_gaps(ExitStatus::Clean, &gaps, "PDF", &mut notes);
+    deliver(Some(out), output.bytes, status, notes, files)
+}
+
+/// Why a numbered `--pages` selection is refused while `set` left a sheet
+/// unread: the numbers count placements in walk order, so a missing sheet can
+/// move every later number (Hakan, 2026-12-18, #4014).
+fn numbered_selection_refusal(set: &SheetSet) -> String {
+    format!(
+        "PDF export refused: page numbers cannot be verified because a sheet of the project \
+         was not read ({}); nothing was written. Print `--pages all` or `--pages current`, \
+         or restore the sheet",
+        unread_sheet_names(set).join(", ")
+    )
 }
 
 /// `--pages` as the Pages field takes it: `all`, `current`, or sheet numbers

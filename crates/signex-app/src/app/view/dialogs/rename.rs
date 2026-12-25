@@ -78,109 +78,11 @@ fn current_name(target: &std::path::Path, is_project_rename: bool) -> String {
 
 impl Signex {
     pub(in crate::app::view) fn view_rename_dialog(&self) -> Element<'_, Message> {
-        let dialog = self.view_rename_dialog_body();
-        self.wrap_dialog(
-            crate::app::state::ModalId::RenameDialog,
-            dialog,
-            super::sizes::RENAME,
-        )
+        view_rename_dialog(self)
     }
 
     pub(in crate::app::view) fn view_rename_dialog_body(&self) -> Element<'_, Message> {
-        let Some(ref st) = self.ui_state.rename_dialog else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let modal = crate::app::state::ModalId::RenameDialog;
-
-        let title = t!(
-            i18n,
-            if st.is_project_rename {
-                ids::DIALOG_RENAME_PROJECT_TITLE
-            } else {
-                ids::DIALOG_RENAME_FILE_TITLE
-            }
-        );
-        let header = self.modal_header(
-            modal_title_header(
-                title.into_string(),
-                Message::Rename(RenameMsg::Close),
-                tokens,
-            ),
-            modal,
-        );
-
-        let current = current_name(&st.target_path, st.is_project_rename);
-        let prompt = t!(
-            i18n,
-            if st.is_project_rename {
-                ids::DIALOG_RENAME_PROJECT_PROMPT
-            } else {
-                ids::DIALOG_RENAME_FILE_PROMPT
-            },
-            "name" => current
-        );
-        let is_sheet = !st.is_project_rename
-            && crate::app::file_extension::has_extension(&st.target_path, "snxsch");
-        let icon = if is_sheet {
-            DialogIcon::Sheet
-        } else {
-            DialogIcon::File
-        };
-        let ink3 = crate::styles::tokens::resolve(tokens).ink3;
-        let path_line = text(UserText::new(st.target_path.display().to_string()))
-            .size(TS.caption)
-            .font(super::graphite::mono())
-            .color(ink3)
-            .boxed();
-
-        let mut body = column![
-            dialog_intro_with(icon, prompt.into_string(), Some(path_line), tokens),
-            column![
-                dialog_field_label(t!(i18n, ids::DIALOG_RENAME_NEW_NAME), tokens),
-                name_field(st, i18n, tokens),
-            ],
-        ]
-        .spacing(SP.l);
-        for note in self.rename_info_notes(st, i18n) {
-            body = body.push(dialog_callout(
-                CalloutTone::Info,
-                text(note).size(TS.body).boxed(),
-                tokens,
-            ));
-        }
-        if let Some(name) = st.name_clash.as_deref() {
-            let taken = t!(i18n, ids::DIALOG_RENAME_NAME_TAKEN, "name" => name);
-            body = body.push(dialog_inline_error(
-                text(taken).size(TS.body).boxed(),
-                tokens,
-            ));
-        }
-        if let Some(ref err) = st.error {
-            // raw: the Rename error is set by its handler (#2061: handler-worded state text).
-            let err = text(raw(err.clone())).size(TS.body).boxed();
-            body = body.push(dialog_inline_error(err, tokens));
-        }
-
-        // A name another known file has: Rename waits for a new one.
-        let submit = st
-            .name_clash
-            .is_none()
-            .then_some(Message::Rename(RenameMsg::Submit));
-        // The footer is a band under a hairline, so the body keeps its own
-        // bottom padding.
-        let dialog = container(
-            column![
-                header,
-                dialog_section(body),
-                rename_footer(i18n, submit, tokens)
-            ]
-            .width(self.dialog_width(modal, super::sizes::RENAME)),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        dialog.boxed()
+        view_rename_dialog_body(self)
     }
 
     /// The info callouts under the field: a project rename whose folder keeps
@@ -191,17 +93,131 @@ impl Signex {
         st: &crate::app::RenameDialogState,
         i18n: &signex_i18n::I18n,
     ) -> Vec<signex_i18n::Localized> {
-        let mut notes = Vec::new();
-        if self.rename_keeps_folder(st) {
-            notes.push(t!(i18n, ids::DIALOG_RENAME_PROJECT_FOLDER_KEPT));
-        }
-        if !st.placing_symbols.is_empty() {
-            notes.push(placed_by_line(i18n, &st.placing_symbols));
-        } else if st.says_no_symbols_place_it() {
-            notes.push(t!(i18n, ids::DIALOG_RENAME_PLACED_BY_NONE));
-        }
-        notes
+        rename_info_notes(self, st, i18n)
     }
+}
+
+fn view_rename_dialog(app: &Signex) -> Element<'_, Message> {
+    let dialog = app.view_rename_dialog_body();
+    app.wrap_dialog(
+        crate::app::state::ModalId::RenameDialog,
+        dialog,
+        super::sizes::RENAME,
+    )
+}
+
+fn view_rename_dialog_body(app: &Signex) -> Element<'_, Message> {
+    let Some(ref st) = app.ui_state.rename_dialog else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let modal = crate::app::state::ModalId::RenameDialog;
+
+    let title = t!(
+        i18n,
+        if st.is_project_rename {
+            ids::DIALOG_RENAME_PROJECT_TITLE
+        } else {
+            ids::DIALOG_RENAME_FILE_TITLE
+        }
+    );
+    let header = app.modal_header(
+        modal_title_header(
+            title.into_string(),
+            Message::Rename(RenameMsg::Close),
+            tokens,
+        ),
+        modal,
+    );
+
+    let current = current_name(&st.target_path, st.is_project_rename);
+    let prompt = t!(
+        i18n,
+        if st.is_project_rename {
+            ids::DIALOG_RENAME_PROJECT_PROMPT
+        } else {
+            ids::DIALOG_RENAME_FILE_PROMPT
+        },
+        "name" => current
+    );
+    let is_sheet = !st.is_project_rename
+        && crate::app::file_extension::has_extension(&st.target_path, "snxsch");
+    let icon = if is_sheet {
+        DialogIcon::Sheet
+    } else {
+        DialogIcon::File
+    };
+    let ink3 = crate::styles::tokens::resolve(tokens).ink3;
+    let path_line = text(UserText::new(st.target_path.display().to_string()))
+        .size(TS.caption)
+        .font(super::graphite::mono())
+        .color(ink3)
+        .boxed();
+
+    let mut body = column![
+        dialog_intro_with(icon, prompt.into_string(), Some(path_line), tokens),
+        column![
+            dialog_field_label(t!(i18n, ids::DIALOG_RENAME_NEW_NAME), tokens),
+            name_field(st, i18n, tokens),
+        ],
+    ]
+    .spacing(SP.l);
+    for note in app.rename_info_notes(st, i18n) {
+        body = body.push(dialog_callout(
+            CalloutTone::Info,
+            text(note).size(TS.body).boxed(),
+            tokens,
+        ));
+    }
+    if let Some(name) = st.name_clash.as_deref() {
+        let taken = t!(i18n, ids::DIALOG_RENAME_NAME_TAKEN, "name" => name);
+        body = body.push(dialog_inline_error(
+            text(taken).size(TS.body).boxed(),
+            tokens,
+        ));
+    }
+    if let Some(ref err) = st.error {
+        // raw: the Rename error is set by its handler (#2061: handler-worded state text).
+        let err = text(raw(err.clone())).size(TS.body).boxed();
+        body = body.push(dialog_inline_error(err, tokens));
+    }
+
+    // A name another known file has: Rename waits for a new one.
+    let submit = st
+        .name_clash
+        .is_none()
+        .then_some(Message::Rename(RenameMsg::Submit));
+    // The footer is a band under a hairline, so the body keeps its own
+    // bottom padding.
+    let dialog = container(
+        column![
+            header,
+            dialog_section(body),
+            rename_footer(i18n, submit, tokens)
+        ]
+        .width(app.dialog_width(modal, super::sizes::RENAME)),
+    )
+    .style(crate::styles::modal_card(tokens))
+    .clip(true);
+    dialog.boxed()
+}
+
+fn rename_info_notes(
+    app: &Signex,
+    st: &crate::app::RenameDialogState,
+    i18n: &signex_i18n::I18n,
+) -> Vec<signex_i18n::Localized> {
+    let mut notes = Vec::new();
+    if app.rename_keeps_folder(st) {
+        notes.push(t!(i18n, ids::DIALOG_RENAME_PROJECT_FOLDER_KEPT));
+    }
+    if !st.placing_symbols.is_empty() {
+        notes.push(placed_by_line(i18n, &st.placing_symbols));
+    } else if st.says_no_symbols_place_it() {
+        notes.push(t!(i18n, ids::DIALOG_RENAME_PLACED_BY_NONE));
+    }
+    notes
 }
 
 /// The name field: mono, the stem editable, the extension a fixed suffix at

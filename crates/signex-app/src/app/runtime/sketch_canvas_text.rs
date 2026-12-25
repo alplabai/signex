@@ -155,15 +155,19 @@ impl Signex {
     /// `sync_panel_ctx_mirrors`), so an editor opened or a language picked
     /// since the last update draws in the right words.
     pub(in crate::app) fn sync_sketch_canvas_text(&mut self) {
-        let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
-        for editor in self.document_state.footprint_editors.values_mut() {
-            refresh_canvas_text(editor, &i18n);
-            editor.gui.language = std::sync::Arc::clone(&i18n);
-        }
-        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
-            refresh_canvas_text(&mut session.editor, &i18n);
-            session.editor.gui.language = std::sync::Arc::clone(&i18n);
-        }
+        sync_sketch_canvas_text(self)
+    }
+}
+
+fn sync_sketch_canvas_text(app: &mut Signex) {
+    let i18n = std::sync::Arc::clone(&app.ui_state.i18n);
+    for editor in app.document_state.footprint_editors.values_mut() {
+        refresh_canvas_text(editor, &i18n);
+        editor.gui.language = std::sync::Arc::clone(&i18n);
+    }
+    if let Some(session) = app.interaction_state.board_sketch.as_mut() {
+        refresh_canvas_text(&mut session.editor, &i18n);
+        session.editor.gui.language = std::sync::Arc::clone(&i18n);
     }
 }
 

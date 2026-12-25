@@ -17,105 +17,122 @@ use super::super::board_output::kit;
 use super::super::widgets::{draggable_header, modal_title_header, os_title_bar_slot};
 use super::{SP, TS};
 use crate::kit::{FooterAction, FooterKind};
-use crate::styles::{PillTone, dialog_body};
+use crate::styles::{PillTone, dialog_section};
 
 impl Signex {
     pub(in crate::app::view) fn view_annotate_reset_confirm(&self) -> Element<'_, Message> {
-        let dialog = self.view_annotate_reset_confirm_body_inner(true);
-        self.wrap_dialog(
-            crate::app::state::ModalId::AnnotateResetConfirm,
-            dialog,
-            super::super::sizes::ANNOTATE_RESET_CONFIRM,
-        )
+        view_annotate_reset_confirm(self)
     }
 
     pub(in crate::app::view) fn view_annotate_reset_confirm_body(&self) -> Element<'_, Message> {
-        self.view_annotate_reset_confirm_body_inner(false)
+        view_annotate_reset_confirm_body(self)
     }
 
     fn view_annotate_reset_confirm_body_inner(&self, draggable: bool) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let ink = crate::styles::ti(tokens.text);
-        let session = &self.ui_state.annotate_session;
-        let mode = session.reset_mode;
-        let renumber = session.resets_and_renumbers();
-        let (title, action) = (session.reset_title(), session.reset_action());
-
-        let header_content: Element<'_, Message> = modal_title_header(
-            t!(i18n, title).into_string(),
-            Message::Annotate(AnnotateMsg::CloseResetConfirm),
-            tokens,
-        );
-        let header = if draggable {
-            draggable_header(
-                header_content,
-                crate::app::state::ModalId::AnnotateResetConfirm,
-                self.interaction_state.last_mouse_pos,
-            )
-        } else {
-            os_title_bar_slot()
-        };
-
-        let yes_no = if renumber { "yes" } else { "no" };
-        let scope = self.ui_state.annotate_preview.reset_scope(
-            &self.ui_state.annotate_session.unticked,
-            &self.ui_state.annotate_locked,
-        );
-        let detail = match scope {
-            Some(scope) => t!(
-                i18n,
-                ids::DIALOG_ANNOTATE_RESET_DETAIL,
-                "sheets" => scope.sheets,
-                "symbols" => scope.symbols,
-                "renumber" => yes_no
-            ),
-            None => t!(i18n, ids::DIALOG_ANNOTATE_RESET_DETAIL_LOADING, "renumber" => yes_no),
-        };
-        // AV-05: one statement of undo, the same as the dialog footer's.
-        let undo_id = if self.annotate_undo_is_one_step() {
-            ids::DIALOG_ANNOTATE_RESET_ONE_STEP
-        } else {
-            ids::DIALOG_ANNOTATE_RESET_PER_SHEET
-        };
-        let shortcut = crate::keymap::shown_in("Mod+Z", i18n);
-        let undo = t!(i18n, undo_id, "undo" => shortcut.clone());
-        let banner = kit::banner(
-            PillTone::Warn,
-            undo_caveat(undo, &shortcut, (ink, TS.caption), tokens),
-            None,
-            tokens,
-        );
-
-        let body = column![
-            crate::styles::dialog_intro(
-                crate::styles::DialogIcon::Warn,
-                t!(i18n, ids::DIALOG_ANNOTATE_RESET_QUESTION).into_string(),
-                Some(detail.into_string()),
-                tokens,
-            ),
-            // Under the text, clear of the icon tile, as in the mock.
-            container(banner).padding(iced::Padding {
-                left: crate::styles::DIALOG_ICON_TILE + SP.m + SP.xs,
-                ..iced::Padding::ZERO
-            }),
-        ]
-        .spacing(SP.m);
-
-        let run = (!self.ui_state.annotate_runs.is_running())
-            .then_some(Message::Annotate(AnnotateMsg::Run(mode)));
-        let dialog = container(
-            column![header, dialog_body(body), footer(action, run, i18n, tokens),].width(
-                self.dialog_width(
-                    crate::app::state::ModalId::AnnotateResetConfirm,
-                    super::super::sizes::ANNOTATE_RESET_CONFIRM,
-                ),
-            ),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        dialog.boxed()
+        view_annotate_reset_confirm_body_inner(self, draggable)
     }
+}
+
+fn view_annotate_reset_confirm(app: &Signex) -> Element<'_, Message> {
+    let dialog = app.view_annotate_reset_confirm_body_inner(true);
+    app.wrap_dialog(
+        crate::app::state::ModalId::AnnotateResetConfirm,
+        dialog,
+        super::super::sizes::ANNOTATE_RESET_CONFIRM,
+    )
+}
+
+fn view_annotate_reset_confirm_body(app: &Signex) -> Element<'_, Message> {
+    app.view_annotate_reset_confirm_body_inner(false)
+}
+
+fn view_annotate_reset_confirm_body_inner(app: &Signex, draggable: bool) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let ink = crate::styles::ti(tokens.text);
+    let session = &app.ui_state.annotate_session;
+    let mode = session.reset_mode;
+    let renumber = session.resets_and_renumbers();
+    let (title, action) = (session.reset_title(), session.reset_action());
+
+    let header_content: Element<'_, Message> = modal_title_header(
+        t!(i18n, title).into_string(),
+        Message::Annotate(AnnotateMsg::CloseResetConfirm),
+        tokens,
+    );
+    let header = if draggable {
+        draggable_header(
+            header_content,
+            crate::app::state::ModalId::AnnotateResetConfirm,
+            app.interaction_state.last_mouse_pos,
+        )
+    } else {
+        os_title_bar_slot()
+    };
+
+    let yes_no = if renumber { "yes" } else { "no" };
+    let scope = app.ui_state.annotate_preview.reset_scope(
+        &app.ui_state.annotate_session.unticked,
+        &app.ui_state.annotate_locked,
+    );
+    let detail = match scope {
+        Some(scope) => t!(
+            i18n,
+            ids::DIALOG_ANNOTATE_RESET_DETAIL,
+            "sheets" => scope.sheets,
+            "symbols" => scope.symbols,
+            "renumber" => yes_no
+        ),
+        None => t!(i18n, ids::DIALOG_ANNOTATE_RESET_DETAIL_LOADING, "renumber" => yes_no),
+    };
+    // AV-05: one statement of undo, the same as the dialog footer's.
+    let undo_id = if app.annotate_undo_is_one_step() {
+        ids::DIALOG_ANNOTATE_RESET_ONE_STEP
+    } else {
+        ids::DIALOG_ANNOTATE_RESET_PER_SHEET
+    };
+    let shortcut = crate::keymap::shown_in("Mod+Z", i18n);
+    let undo = t!(i18n, undo_id, "undo" => shortcut.clone());
+    let banner = kit::banner(
+        PillTone::Warn,
+        undo_caveat(undo, &shortcut, (ink, TS.caption), tokens),
+        None,
+        tokens,
+    );
+
+    let body = column![
+        crate::styles::dialog_intro(
+            crate::styles::DialogIcon::Warn,
+            t!(i18n, ids::DIALOG_ANNOTATE_RESET_QUESTION).into_string(),
+            Some(detail.into_string()),
+            tokens,
+        ),
+        // Under the text, clear of the icon tile, as in the mock.
+        container(banner).padding(iced::Padding {
+            left: crate::styles::DIALOG_ICON_TILE + SP.m + SP.xs,
+            ..iced::Padding::ZERO
+        }),
+    ]
+    .spacing(SP.m);
+
+    let run = (!app.ui_state.annotate_runs.is_running())
+        .then_some(Message::Annotate(AnnotateMsg::Run(mode)));
+    let dialog = container(
+        // Padded on every side: the banner keeps the body padding above the
+        // footer divider (mockup row 76).
+        column![
+            header,
+            dialog_section(body),
+            footer(action, run, i18n, tokens),
+        ]
+        .width(app.dialog_width(
+            crate::app::state::ModalId::AnnotateResetConfirm,
+            super::super::sizes::ANNOTATE_RESET_CONFIRM,
+        )),
+    )
+    .style(crate::styles::modal_card(tokens))
+    .clip(true);
+    dialog.boxed()
 }
 
 /// The confirm's footer: Cancel, then the reset asked for. There is no
@@ -350,6 +367,36 @@ mod tests {
                     .any(|x| near(pixel(&pixels, x as f32, y as f32), ink, 24))
             });
             assert!(found, "{id:?}: no warn glyph left of the caveat");
+        }
+    }
+
+    /// Mockup row 76 (S47): the warn banner sits inside the body padding,
+    /// so the body's own fill shows between it and the footer's divider.
+    #[test]
+    fn the_banner_keeps_the_body_padding_above_the_footer() {
+        for id in THEMES {
+            let (app, texts, pixels) = drawn(id);
+            let i18n = app.ui_state.i18n.as_ref();
+            let question = t!(i18n, ids::DIALOG_ANNOTATE_RESET_QUESTION).to_string();
+            let at = texts
+                .iter()
+                .position(|t| t.text == question)
+                .expect("the question");
+            let detail = texts[at + 1].bounds;
+            let cancel = find(&texts, "Cancel").bounds;
+            // The body fill, left of the text column, beside the detail.
+            let body = pixel(&pixels, SP.l / 2.0, detail.center_y());
+            let footer_top = cancel.center_y() - crate::kit::dialog_footer::footer_height() / 2.0;
+            let x = detail.x + detail.width / 2.0;
+            let gap = (0..footer_top as usize - 1)
+                .rev()
+                .skip(1)
+                .take_while(|&y| pixel(&pixels, x, y as f32) == body)
+                .count();
+            assert!(
+                gap as f32 >= SP.l - 3.0,
+                "{id:?}: {gap} px of body between the banner and the footer"
+            );
         }
     }
 }

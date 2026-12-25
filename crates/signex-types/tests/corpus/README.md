@@ -73,9 +73,9 @@ twice, non-empty `instances`, non-default `stroke_color`/`fill_color`).
 
 `project/*.snxprj` are walked by `../round_trip_project_corpus.rs`, which
 loads each with `parse_project`, saves with `write_project`, and requires
-the exact same bytes. `parse_project` rewrites `dir` to the file's real
-location, so fixtures store `"dir": ""` and the harness restores that
-placeholder before comparing. Coverage: `minimal-empty`,
+the exact same bytes. `parse_project` sets `dir` to the file's real
+location in memory and a save writes it as `""` (#4049), so fixtures store
+`"dir": ""` and compare byte for byte. Coverage: `minimal-empty`,
 `two-flat-sheets`, `hierarchical-three-sheets` (the sheet list for the
 hierarchy fixtures: root -> middle -> leaf all resolve in the corpus),
 `full-with-libraries-and-variants`, `unknown-keys-preserved` (unknown keys
@@ -109,16 +109,30 @@ criterion "five real `.snxpcb` fixtures render". Each is a `.snxpcb` plus a
 
 | Board | What it is | Covers |
 |---|---|---|
-| `linear-regulator` | 5 V to 3.3 V LDO, the sample project's schematic (`crates/signex-app/assets/sample-project/linear-regulator.snxsch`) laid out: 2 headers, SOT-223, 0805 caps, 0603 R and LED, footprint names and values as the schematic gives them. 2 layers, 36 x 20 mm | every footprint linked to its schematic symbol (`sch_link`); locked connectors; GND vias into a bottom pour |
+| `linear-regulator` | 5 V to 3.3 V LDO, the sample project's schematic (`crates/signex-app/assets/sample-project/linear-regulator.snxsch`) laid out: 2 headers, SOT-223, 0805 caps, 0603 R and LED, footprint names and values as the schematic gives them. 2 layers, 36 x 20 mm | every footprint linked to its schematic symbol (`sch_link`); locked connectors; GND vias into a bottom solid copper zone |
 | `usb-c-power-input` | USB-C power-only receptacle, 1206 polyfuse, SOD-123 TVS, bulk cap, power LED, output header. 2 layers, 30 x 22 mm, rounded corners | plated shell slots (oval drills); CC escapes through vias to bottom-side 5.1 k pull-downs; a footprint turned 270 degrees |
 | `mcu-breakout-tqfp32` | ATmega328P-AU pin-out on a TQFP-32, each side fanned out to its own 1x8 header; decoupling, AVCC / AREF caps, 16 MHz crystal and load caps on the bottom. 2 layers, 40 x 44 mm | 0.8 mm pitch fan-out (96 track segments), seven bottom-side parts, a net per pin |
 | `sensor-4layer` | BME280-style LGA-8 sensor, SOT-23-5 LDO, I2C pull-ups, 1x4 header. 4 layers, 26 x 18 mm, chamfered | inner GND and +3V3 planes as zones with 22 antipad holes; plane layer types and display names in the stackup; supply vias |
 | `mixed-tht-smd` | 12 V to 5 V supply: barrel jack, SOD-123 diode, TO-220 7805, radial electrolytics, screw terminal, 45-degree LED and resistor, bottom-side 0805 decoupling. 2 layers, 50 x 40 mm | outline with a 10 mm arc corner (an `arc` on `EdgeCuts`); oval slot drills; `[board_sketch]` with four M3 mounting holes (two plated to GND), a top-copper keepout and a routed 8 x 3 mm cable-tie slot (a through cutout) |
 
 Between them the five cover two- and four-layer stack-ups, SMD and
-through-hole parts, vias, pours with thermal relief (every zone is written
-with `thermal_relief = true`), a keepout, a cutout, top and bottom
-placement, footprint silkscreen and board text on both silkscreen layers.
+through-hole parts, vias, solid copper zones (every zone is written with
+`fill_type = "solid"`, so it is copper as drawn, not a pour; its
+`thermal_relief = true` has no effect), a keepout, a cutout, top and
+bottom placement, footprint silkscreen and board text on both silkscreen
+layers.
+
+Four of the boards are shorted, and must not be ordered as they are. Each
+draws GND as one solid zone over nearly all of the bottom layer, and that
+zone is copper over the bottom copper of every other net under it:
+`linear-regulator` has 2 shorts (the power header pins J1.1, +5V, and
+J2.1, +3V3), `usb-c-power-input` 13, `mcu-breakout-tqfp32` 56 and
+`mixed-tht-smd` 12 (other nets' pads, tracks and vias).
+The design rule check finds these shorts since #4155, and
+`signex-drc`'s `real_boards` test pins their counts; the boards are kept
+as they are. `sensor-4layer`'s inner planes are solid zones too, but each
+has an antipad around every via and through-hole pad of another net, so
+that board has no short.
 
 Origin and licence: all five are original work of the Signex project,
 designed for this corpus with Signex's own types and writer (the builders

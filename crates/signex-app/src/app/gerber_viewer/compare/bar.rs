@@ -156,6 +156,12 @@ fn failure_words(look: Look<'_>, failure: &CompareFailure) -> String {
         CompareFailure::NotABoard { path, why } => (ids::GERBER_COMPARE_FAILED_PARSE, path, why),
         CompareFailure::Worker(why) => return why.clone(),
         CompareFailure::NotFound(_) => return String::new(),
+        CompareFailure::PourFillsFailed { path, failed } => {
+            return super::run::pours_failure(path, failed).render(look.i18n);
+        }
+        CompareFailure::ZoneOutlinesFailed { path, failed } => {
+            return super::run::zones_failure(path, failed).render(look.i18n);
+        }
     };
     t!(look.i18n, id, "board" => file_name(path), "why" => why.as_str()).into_string()
 }

@@ -719,4 +719,6 @@ define_ids! {
     PANELS_STATUS_BAR_KEEPOUT_FIRST = "panels-status-bar-keepout-first";
     PANELS_STATUS_BAR_KEEPOUT_SECOND = "panels-status-bar-keepout-second";
     PANELS_STATUS_BAR_OUTSIDE_SHEET = "panels-status-bar-outside-sheet";
+    PANELS_PLACED_PARAMETER_SHOWN = "panels-placed-parameter-shown";
+    PANELS_PLACED_PARAMETER_HIDDEN = "panels-placed-parameter-hidden";
 }

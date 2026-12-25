@@ -7,7 +7,10 @@ use crate::app::Signex;
 use crate::recent_projects::RecentProjects;
 use crate::start_screen::{StartRowKind, StartRowMenu, StartScreenMsg, message};
 use crate::task_driver::TaskDriver;
+use crate::test_scope::TestScope;
 
+/// An app booted from the prefs of this thread's config root, so a test
+/// that begins a [`TestScope`] first sees no other test's pins (#4133).
 fn app_with(recent: &[PathBuf], pinned: &[PathBuf]) -> Signex {
     let (mut app, _task) = Signex::new();
     app.configure_headless(Default::default());
@@ -68,6 +71,7 @@ fn a_failed_show_in_folder_is_said_in_messages() {
 /// listed.
 #[test]
 fn remove_from_recent_keeps_the_pin_and_the_other_entries() {
+    let _scope = TestScope::begin();
     let (a, b) = (
         PathBuf::from("/work/a.snxprj"),
         PathBuf::from("/work/b.snxprj"),
@@ -82,6 +86,7 @@ fn remove_from_recent_keeps_the_pin_and_the_other_entries() {
 /// no longer listed is dropped.
 #[test]
 fn a_cancelled_or_stale_locate_changes_nothing() {
+    let _scope = TestScope::begin();
     let gone = PathBuf::from("/work/gone.snxprj");
     let mut app = app_with(&[], std::slice::from_ref(&gone));
     app.ui_state.pinned_projects.set_missing(&gone, true);
@@ -106,6 +111,7 @@ fn a_cancelled_or_stale_locate_changes_nothing() {
 /// path.
 #[test]
 fn a_located_project_keeps_its_preview_this_session() {
+    let _scope = TestScope::begin();
     let dir = tempfile::tempdir().expect("tempdir");
     let gone = dir.path().join("gone.snxprj");
     let mut app = app_with(&[], std::slice::from_ref(&gone));
@@ -238,14 +244,52 @@ fn a_late_recent_check_marks_only_what_is_still_listed() {
 /// picked, and changes nothing.
 #[test]
 fn a_failed_locate_check_is_said_in_messages() {
+    let scope = TestScope::begin();
     let gone = PathBuf::from("/work/zq2696-locate/gone.snxprj");
     let mut app = app_with(&[], std::slice::from_ref(&gone));
     let needle = "zq2696-locate";
-    let before = crate::diagnostics::logged_count(needle);
+    let before = scope.count(needle);
     let _task = app.update(message(StartScreenMsg::LocateCheckFailed {
         picked: gone.clone(),
         reason: "the worker panicked".to_string(),
     }));
-    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    assert_eq!(scope.count(needle), before + 1);
     assert_eq!(app.ui_state.pinned_projects.entries(), [gone]);
+}
+
+/// Pin `pin` through the Start screen and run its write to the prefs file,
+/// as the app does.
+fn pin_and_persist(app: &mut Signex, pin: &Path) {
+    settle(app, StartScreenMsg::ProjectPinned(pin.to_path_buf()));
+    assert!(app.ui_state.pinned_projects.contains(pin));
+}
+
+/// #4133 proof: a pin persisted under a scope is in the prefs file of that
+/// scope's root, and an app booted again under the same scope reads it, so
+/// a boot does read the prefs a test persisted.
+#[test]
+fn a_pin_persisted_under_a_scope_seeds_a_boot_under_that_scope_plant() {
+    let scope = TestScope::begin();
+    let pin = PathBuf::from("/work/zq4133-same-scope.snxprj");
+    pin_and_persist(&mut app_with(&[], &[]), &pin);
+    let prefs_file = scope.config_root().join("prefs.json");
+    let prefs = std::fs::read_to_string(&prefs_file).expect("prefs");
+    assert!(prefs.contains("zq4133-same-scope"), "{prefs}");
+
+    let (again, _task) = Signex::new();
+    assert!(again.ui_state.pinned_projects.contains(&pin));
+}
+
+/// #4133: the same pin persisted under one scope is not in an app booted
+/// under a fresh one: the scope is what keeps tests apart.
+#[test]
+fn a_pin_persisted_under_one_scope_is_not_in_a_boot_under_another() {
+    let first = TestScope::begin();
+    let pin = PathBuf::from("/work/zq4133-other-scope.snxprj");
+    pin_and_persist(&mut app_with(&[], &[]), &pin);
+
+    let fresh = TestScope::begin();
+    assert_ne!(fresh.config_root(), first.config_root());
+    let (other, _task) = Signex::new();
+    assert!(!other.ui_state.pinned_projects.contains(&pin));
 }

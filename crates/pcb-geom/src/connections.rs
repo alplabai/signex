@@ -7,7 +7,9 @@
 //! unrouted connections are the ratsnest lines, which already join copper
 //! through tracks, vias and pour fills, so `routed = total - unrouted` never
 //! goes below zero. A connection a same-net pour will make once it reaches
-//! the pads is still unrouted; the net says so with `pour_will_connect`.
+//! the pads is still unrouted; the net says so with `pour_will_connect`. A
+//! same-net pour whose fill failed (#4012) predicts nothing: the net names
+//! it in `failed_pours`, as the lines' coverage is incomplete.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -19,6 +21,7 @@ use crate::index::{BoardIndex, ItemRef, RectSelect};
 use crate::ratsnest::RatLine;
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
+use crate::zone_fill::{FailedFill, ZoneFills};
 
 /// A pad as a person names it: its part's designator and its number. A pad
 /// with no part has an empty designator.
@@ -35,9 +38,14 @@ pub struct NetUnrouted {
     pub lines: Vec<RatLine>,
     /// The pads each line joins, in the same order.
     pub pads: Vec<(PadName, PadName)>,
-    /// A pour of the same net is on the board: once it reaches these pads
-    /// it makes the connection.
+    /// A pour of the same net whose fill computed is on the board: once it
+    /// reaches these pads it makes the connection.
     pub pour_will_connect: bool,
+    /// The pours of the same net whose fill could not be computed, in
+    /// board order: their copper is unknown, so they connect nothing, and
+    /// these lines may include connections such a pour would make once it
+    /// fills.
+    pub failed_pours: Vec<FailedFill>,
 }
 
 /// The connections of a board: how many its nets need, how many are still
@@ -48,6 +56,9 @@ pub struct ConnectionCounts {
     pub unrouted: usize,
     /// Only the nets with an unrouted connection.
     pub per_net: BTreeMap<u32, NetUnrouted>,
+    /// Every net's pours whose fill failed, in board order, whether the
+    /// net has an unrouted connection or not: its coverage is incomplete.
+    pub failed_pours: BTreeMap<u32, Vec<FailedFill>>,
 }
 
 impl ConnectionCounts {
@@ -69,9 +80,14 @@ impl ConnectionCounts {
     }
 }
 
-/// The connection counts of `board`, whose ratsnest is `lines` (from
-/// [`crate::ratsnest_with_fills`] of this board).
-pub fn connection_counts(board: &PcbBoard, lines: &[RatLine]) -> ConnectionCounts {
+/// The connection counts of `board`, whose pour fills are `fills` and whose
+/// ratsnest is `lines` (from [`crate::ratsnest_with_fills`] of this board
+/// and these fills).
+pub fn connection_counts(
+    board: &PcbBoard,
+    fills: &ZoneFills,
+    lines: &[RatLine],
+) -> ConnectionCounts {
     let names = pad_names(board);
     // Every piece of every pad (its size on each layer, a removed ring's
     // barrel), joined as one copper, as the ratsnest joins them (#3499);
@@ -137,16 +153,37 @@ pub fn connection_counts(board: &PcbBoard, lines: &[RatLine]) -> ConnectionCount
         net.pads
             .push((name_at(line.net, line.from), name_at(line.net, line.to)));
     }
-    // A shelved or unfilled pour holds no copper, so it will connect nothing.
-    for zone in board.zones.iter().filter(|z| z.is_filling_pour()) {
-        if let Some(net) = per_net.get_mut(&zone.net) {
-            net.pour_will_connect = true;
+    // A shelved or unfilled pour holds no copper, so it will connect
+    // nothing; nor will one whose fill failed, which its net names, routed
+    // or not. A pour with no net joins no pads, as in the ratsnest.
+    let failed: HashMap<Uuid, FailedFill> = (fills.failed_fills().into_iter())
+        .map(|f| (f.zone, f))
+        .collect();
+    let mut failed_pours: BTreeMap<u32, Vec<FailedFill>> = BTreeMap::new();
+    for zone in board
+        .zones
+        .iter()
+        .filter(|z| z.is_filling_pour() && z.net != 0)
+    {
+        match failed.get(&zone.uuid) {
+            Some(fill) => failed_pours.entry(zone.net).or_default().push(*fill),
+            None => {
+                if let Some(net) = per_net.get_mut(&zone.net) {
+                    net.pour_will_connect = true;
+                }
+            }
+        }
+    }
+    for (number, fills) in &failed_pours {
+        if let Some(net) = per_net.get_mut(number) {
+            net.failed_pours.clone_from(fills);
         }
     }
     ConnectionCounts {
         total,
         unrouted: lines.len(),
         per_net,
+        failed_pours,
     }
 }
 

@@ -35,15 +35,19 @@ impl crate::app::Signex {
     /// highlight another canvas still shows: only the selection a pin click
     /// made keeps one (#2086).
     pub(super) fn sync_focused_pin(&mut self, clicked: Option<(Uuid, String)>) {
-        let state = &mut self.interaction_state;
-        if state.canvas.focused_pin != clicked {
-            state.canvas.focused_pin = clicked;
-            state.canvas.clear_overlay_cache();
-        }
-        for slot in state.canvases.values_mut() {
-            if slot.focused_pin.take().is_some() {
-                slot.clear_overlay_cache();
-            }
+        sync_focused_pin(self, clicked)
+    }
+}
+
+fn sync_focused_pin(app: &mut crate::app::Signex, clicked: Option<(Uuid, String)>) {
+    let state = &mut app.interaction_state;
+    if state.canvas.focused_pin != clicked {
+        state.canvas.focused_pin = clicked;
+        state.canvas.clear_overlay_cache();
+    }
+    for slot in state.canvases.values_mut() {
+        if slot.focused_pin.take().is_some() {
+            slot.clear_overlay_cache();
         }
     }
 }

@@ -2,20 +2,28 @@
 //! document fitted to its box under the state's zoom and pan, the
 //! highlighted objects outlined on top. Nothing here writes the document.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
-use iced::widget::canvas::{self, Action, Frame, Geometry, Path, Stroke};
+use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
+use iced::widget::canvas::{self, Action, Frame, Geometry};
 use iced::{Color, Point, Rectangle, Renderer, Size, Theme, mouse};
 use signex_gfx::primitive::text::TextSizePolicy;
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
+use signex_types::schematic::SchematicSheet;
 use signex_types::theme::CanvasColors;
 
-use super::highlight::{highlight_boxes, union};
+use super::highlight::{framed_boxes, highlight_boxes, union};
+use super::sheet_frame::sheet_frame;
+use super::style::{
+    HighlightMark, HighlightStyle, SheetStyle, highlight_marks_tinted, paint_highlights,
+};
 use super::{ViewedDocument, ViewerMsg, ViewerState};
-use crate::canvas::WheelMode;
+use crate::canvas::grid::GRID_SIZES_MM;
+use crate::canvas::paper::{FrameInk, PaperLook, paint_paper_and_grid, paint_sheet_frame};
+use crate::canvas::{Camera, WheelMode};
 use crate::preview_gesture::{GestureInput, PreviewView};
 use crate::renderer_scene_canvas::{SceneDrawOptions, draw_scene_with_world_to_screen};
 use crate::schematic_runtime::{
@@ -26,9 +34,7 @@ use crate::styles::Spacing;
 /// Clear space kept around the fitted extent, px.
 const FIT_MARGIN: f32 = Spacing::DEFAULT.l;
 /// How far a highlight's outline stands off its object, px.
-const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
-/// The highlight outline's width, px.
-const HIGHLIGHT_STROKE: f32 = 2.0;
+pub(super) const HIGHLIGHT_PAD: f32 = Spacing::DEFAULT.xs;
 /// The extent a document with nothing to fit is shown at, mm.
 const EMPTY_EXTENT_MM: [f64; 4] = [0.0, 0.0, 100.0, 100.0];
 
@@ -49,10 +55,17 @@ pub(super) struct DrawnAt {
     size: Size,
     view: PreviewView,
     follows: bool,
+    centred_on: Option<([f64; 4], f32)>,
     colors: CanvasColors,
     document: usize,
+    /// The sheet's file, so a Save As or a rename redraws the title block.
+    path: u64,
     revision: u64,
     highlights: u64,
+    highlight_style: HighlightStyle,
+    highlight_tint_alpha: f32,
+    sheet_style: SheetStyle,
+    overlays: u64,
 }
 
 /// A key of the highlighted uuids, so a new highlight redraws.
@@ -63,12 +76,36 @@ fn highlight_key(ids: &[uuid::Uuid]) -> u64 {
     hasher.finish()
 }
 
-/// The widget's own state: the gesture being read and the drawing cache.
+/// A key of the document's file path, so a new path redraws.
+fn path_key(path: Option<&std::path::Path>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// What a framed box was worked out from: the document, its revision and the
+/// followed uuids.
+type FramedKey = (usize, u64, u64);
+
+/// The box a followed change is framed in, kept per change: the nets it
+/// touches are walked once, not on every redraw of a pan or a zoom. Part of
+/// the widget's own state, like the drawing cache.
+#[derive(Default)]
+pub(super) struct FramedCache {
+    slot: RefCell<Option<(FramedKey, Option<[f64; 4]>)>>,
+    /// How many times the box was worked out.
+    #[cfg(test)]
+    pub(super) computed: Cell<usize>,
+}
+
+/// The widget's own state: the gesture being read and the drawing caches.
 #[derive(Default)]
 pub(super) struct ViewerInput {
     input: GestureInput,
     cache: canvas::Cache,
     drawn: Cell<Option<DrawnAt>>,
+    framed: FramedCache,
 }
 
 /// Pixels per mm and the screen point of the world origin.
@@ -79,7 +116,7 @@ pub(super) struct ViewCamera {
 }
 
 impl ViewCamera {
-    fn to_screen(self, x: f64, y: f64) -> Point {
+    pub(super) fn to_screen(self, x: f64, y: f64) -> Point {
         Point::new(
             x as f32 * self.scale + self.offset.x,
             y as f32 * self.scale + self.offset.y,
@@ -107,22 +144,68 @@ pub(super) fn fit(extent: [f64; 4], size: Size) -> ViewCamera {
     }
 }
 
+/// The camera that frames a followed `selection` (mm), the change with the
+/// items it touches, in a box of `size`: the box the editor's
+/// zoom-to-selection frames (`fit_rect`, so a lone item is not a dot), never
+/// zoomed in past `most` px/mm, the closer of the editor's opening zoom and
+/// the document's own fit.
+pub(super) fn framed_selection(selection: [f64; 4], size: Size, most: f32) -> ViewCamera {
+    let framed = crate::app::fit_rect(selection);
+    let extent = [
+        f64::from(framed.x),
+        f64::from(framed.y),
+        f64::from(framed.x + framed.width),
+        f64::from(framed.y + framed.height),
+    ];
+    let fitted = fit(extent, size);
+    if fitted.scale > most {
+        centred(extent, size, most)
+    } else {
+        fitted
+    }
+}
+
+/// The camera that centres `bounds` (mm) in a box of `size` at `zoom` px
+/// per mm. The zoom is the caller's: what lies past the box is cut off.
+pub(super) fn centred(bounds: [f64; 4], size: Size, zoom: f32) -> ViewCamera {
+    let centre = (
+        (bounds[0] + bounds[2]) as f32 / 2.0,
+        (bounds[1] + bounds[3]) as f32 / 2.0,
+    );
+    ViewCamera {
+        scale: zoom,
+        offset: Point::new(
+            size.width / 2.0 - centre.0 * zoom,
+            size.height / 2.0 - centre.1 * zoom,
+        ),
+    }
+}
+
 impl DocumentViewer<'_> {
     /// A board's render snapshot, built once per drawing; `None` for a sheet.
     fn board_snapshot(&self) -> Option<PcbSnapshot> {
         match self.document {
-            ViewedDocument::Schematic(_) => None,
+            ViewedDocument::Schematic(_)
+            | ViewedDocument::SchematicAt(..)
+            | ViewedDocument::Symbol(_)
+            | ViewedDocument::Footprint(_) => None,
             ViewedDocument::Board(board) => Some(PcbSnapshot::from_board(board)),
         }
     }
 
-    /// The whole document's extent, mm: the sheet's paper or the drawn
-    /// extent of `board`, the board's snapshot.
+    /// The whole document's extent, mm: for a sheet, what the editor's Fit
+    /// frames (`SchematicSheet::content_bounds`, its paper when nothing is
+    /// drawn); for a board, the drawn extent of `board`, the board's snapshot;
+    /// for a symbol, its body with its pins; for a footprint, its pads,
+    /// courtyard, silk and fab.
     fn document_extent(&self, board: Option<&PcbSnapshot>) -> Option<[f64; 4]> {
         match self.document {
-            ViewedDocument::Schematic(sheet) => {
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                let content = sheet
+                    .content_bounds()
+                    .map(|b| [b.min_x, b.min_y, b.max_x, b.max_y]);
                 let (w, h) = sheet.paper_mm();
-                Some([0.0, 0.0, w, h])
+                Some(content.unwrap_or([0.0, 0.0, w, h]))
             }
             ViewedDocument::Board(_) => {
                 let bounds = crate::pcb_canvas::renderer_snapshot_bounds(board?)?;
@@ -133,30 +216,96 @@ impl DocumentViewer<'_> {
                     f64::from(bounds.y + bounds.height),
                 ])
             }
+            ViewedDocument::Symbol(lib) => Some(super::parts::symbol_extent(lib)),
+            ViewedDocument::Footprint(model) => super::parts::footprint_extent(model),
         }
+    }
+
+    /// The fit of the whole document in a box of `size`: what the viewer opens
+    /// at, and what the Changes-tab preview shows the same content at.
+    pub(super) fn content_fit(
+        &self,
+        size: Size,
+        highlights: &[[f64; 4]],
+        board: Option<&PcbSnapshot>,
+    ) -> ViewCamera {
+        let extent = self
+            .document_extent(board)
+            .or_else(|| union(highlights))
+            .unwrap_or(EMPTY_EXTENT_MM);
+        fit(extent, size)
+    }
+
+    /// The box a followed change is framed in: the change with the items it
+    /// touches; `None` when not following or when nothing is highlighted.
+    fn followed_extent(&self, highlights: &[[f64; 4]], cache: &FramedCache) -> Option<[f64; 4]> {
+        if !self.state.follows || union(highlights).is_none() {
+            return None;
+        }
+        let key = (
+            self.document_key(),
+            self.revision,
+            highlight_key(&self.state.highlighted),
+        );
+        let kept = cache
+            .slot
+            .borrow()
+            .as_ref()
+            .filter(|(kept_key, _)| *kept_key == key)
+            .map(|(_, framed)| *framed);
+        if let Some(framed) = kept {
+            return framed;
+        }
+        #[cfg(test)]
+        cache.computed.set(cache.computed.get() + 1);
+        let framed = union(&framed_boxes(self.document, &self.state.highlighted));
+        *cache.slot.borrow_mut() = Some((key, framed));
+        framed
+    }
+
+    /// [`Self::camera_cached`] with a cache of its own.
+    #[cfg(test)]
+    pub(super) fn camera(&self, size: Size, highlights: &[[f64; 4]]) -> ViewCamera {
+        self.camera_cached(size, highlights, &FramedCache::default())
     }
 
     /// [`Self::camera_over`] with a board snapshot of its own.
     #[cfg(test)]
-    pub(super) fn camera(&self, size: Size, highlights: &[[f64; 4]]) -> ViewCamera {
-        self.camera_over(size, highlights, self.board_snapshot().as_ref())
+    pub(super) fn camera_cached(
+        &self,
+        size: Size,
+        highlights: &[[f64; 4]],
+        cache: &FramedCache,
+    ) -> ViewCamera {
+        self.camera_over(size, highlights, self.board_snapshot().as_ref(), cache)
     }
 
     /// The camera the view draws with in a box of `size`: the fit (of the
-    /// highlighted objects while following, else of the document) under the
+    /// highlighted objects while following, else of the drawn content) under the
     /// state's zoom and pan. `board` is the board's snapshot.
     fn camera_over(
         &self,
         size: Size,
         highlights: &[[f64; 4]],
         board: Option<&PcbSnapshot>,
+        cache: &FramedCache,
     ) -> ViewCamera {
-        let followed = self.state.follows.then(|| union(highlights)).flatten();
-        let extent = followed
-            .or_else(|| self.document_extent(board))
-            .or_else(|| union(highlights))
-            .unwrap_or(EMPTY_EXTENT_MM);
-        let fitted = fit(extent, size);
+        let fitted = match self.state.centred_on {
+            Some((bounds, zoom)) => centred(bounds, size, zoom),
+            None => match self.followed_extent(highlights, cache) {
+                Some(selection) => {
+                    // Never closer than the closer of the editor's opening zoom
+                    // and the document's own fit: a small drawing is held to
+                    // its fit, a big sheet to the opening zoom.
+                    let most = self
+                        .content_fit(size, highlights, board)
+                        .scale
+                        .max(super::default_zoom());
+                    framed_selection(selection, size, most)
+                }
+                None => self.content_fit(size, highlights, board),
+            },
+        };
         let (scale, offset) = self.state.view().place(fitted.scale, fitted.offset);
         ViewCamera { scale, offset }
     }
@@ -167,17 +316,27 @@ impl DocumentViewer<'_> {
             size,
             view: self.state.view(),
             follows: self.state.follows,
+            centred_on: self.state.centred_on,
             colors: self.colors,
             document: self.document_key(),
+            path: path_key(self.document.path()),
             revision: self.revision,
             highlights: highlight_key(&self.state.highlighted),
+            highlight_style: self.state.highlight_style,
+            highlight_tint_alpha: self.state.highlight_tint_alpha(),
+            sheet_style: self.state.sheet_style,
+            overlays: self.state.overlay_revision,
         }
     }
 
     fn document_key(&self) -> usize {
         match self.document {
-            ViewedDocument::Schematic(sheet) => std::ptr::from_ref(sheet) as usize,
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                std::ptr::from_ref(sheet) as usize
+            }
             ViewedDocument::Board(board) => std::ptr::from_ref(board) as usize,
+            ViewedDocument::Symbol(lib) => std::ptr::from_ref(lib) as usize,
+            ViewedDocument::Footprint(model) => std::ptr::from_ref(model) as usize,
         }
     }
 
@@ -195,14 +354,16 @@ impl DocumentViewer<'_> {
         board: Option<&PcbSnapshot>,
     ) -> Option<Scene> {
         match self.document {
-            ViewedDocument::Schematic(sheet) => build_schematic_scene(
-                sheet,
-                &transform(camera),
-                &self.colors,
-                Rectangle::new(Point::ORIGIN, size),
-                None,
-                SceneOverrides::default(),
-            ),
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                build_schematic_scene(
+                    sheet,
+                    &transform(camera),
+                    &self.colors,
+                    Rectangle::new(Point::ORIGIN, size),
+                    None,
+                    SceneOverrides::default(),
+                )
+            }
             ViewedDocument::Board(_) => {
                 let mut scene = Scene::default();
                 PcbRenderer::build_scene(
@@ -216,61 +377,132 @@ impl DocumentViewer<'_> {
                 );
                 Some(scene)
             }
+            ViewedDocument::Symbol(lib) => {
+                crate::library::primitive_scene::symbol_scene(lib, &self.colors)
+            }
+            ViewedDocument::Footprint(model) => Some(model.scene()),
         }
     }
 
     /// Draw the document and its highlights: run only when the cache is
     /// empty, so the board snapshot is built once per drawing.
-    fn paint(&self, frame: &mut Frame) {
+    fn paint(&self, frame: &mut Frame, framed: &FramedCache) {
         let size = frame.size();
         let boxes = highlight_boxes(self.document, &self.state.highlighted);
         let board = self.board_snapshot();
-        let camera = self.camera_over(size, &boxes, board.as_ref());
-        frame.fill_rectangle(Point::ORIGIN, size, color(self.colors.background));
-        let scene = self.scene_over(camera, size, board.as_ref());
+        let camera = self.camera_over(size, &boxes, board.as_ref(), framed);
         match self.document {
-            ViewedDocument::Schematic(sheet) => {
-                let (w, h) = sheet.paper_mm();
-                let top_left = camera.to_screen(0.0, 0.0);
-                let paper = Size::new(w as f32 * camera.scale, h as f32 * camera.scale);
-                frame.fill_rectangle(top_left, paper, color(self.colors.paper));
+            ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+                let scene = self.scene_over(camera, size, board.as_ref());
+                let path = self.document.path();
+                let style = self.state.sheet_style;
+                paint_sheet_backdrop(frame, sheet, path, camera, &self.colors, style);
                 if let Some(scene) = &scene {
                     draw_built_scene(frame, scene, &transform(camera), Point::ORIGIN);
                 }
             }
             ViewedDocument::Board(_) => {
-                if let Some(scene) = &scene {
-                    let text = TextSizePolicy::UNCLAMPED;
-                    let options = SceneDrawOptions {
-                        scale_px_per_mm: camera.scale,
-                        device_px_per_logical_px: 1.0,
-                        text_min_px: text.min_px,
-                        text_max_px: text.max_px,
-                        frame_origin: Point::ORIGIN,
-                    };
-                    draw_scene_with_world_to_screen(
-                        frame,
-                        scene,
-                        |p| camera.to_screen(f64::from(p[0]), f64::from(p[1])),
-                        options,
-                    );
-                }
+                let scene = self.scene_over(camera, size, board.as_ref());
+                paint_board(frame, scene.as_ref(), camera, &self.colors);
+            }
+            ViewedDocument::Symbol(lib) => {
+                let style = self.state.sheet_style;
+                super::parts::paint_viewed_symbol(frame, lib, &self.colors, style, camera);
+            }
+            ViewedDocument::Footprint(model) => {
+                super::parts::paint_viewed_footprint(frame, model, &self.colors, camera);
             }
         }
-        let outline = Stroke::default()
-            .with_width(HIGHLIGHT_STROKE)
-            .with_color(color(self.colors.selection));
-        for b in &boxes {
-            let min = camera.to_screen(b[0], b[1]);
-            let max = camera.to_screen(b[2], b[3]);
-            let corner = Point::new(min.x - HIGHLIGHT_PAD, min.y - HIGHLIGHT_PAD);
-            let size = Size::new(
-                max.x - min.x + 2.0 * HIGHLIGHT_PAD,
-                max.y - min.y + 2.0 * HIGHLIGHT_PAD,
-            );
-            frame.stroke(&Path::rectangle(corner, size), outline);
-        }
+        paint_highlights(frame, &self.marks(camera, &boxes));
+        let overlays =
+            super::overlays::placed(self.document, &self.state.overlays, camera, &self.colors);
+        crate::canvas_overlays::draw(frame, &overlays);
     }
+
+    /// The highlights of `boxes` (mm) as the state's style draws them.
+    pub(super) fn marks(&self, camera: ViewCamera, boxes: &[[f64; 4]]) -> Vec<HighlightMark> {
+        let ink = color(self.colors.selection);
+        let (style, alpha) = (
+            self.state.highlight_style,
+            self.state.highlight_tint_alpha(),
+        );
+        highlight_marks_tinted(boxes, camera, style, ink, alpha)
+    }
+}
+
+/// A board: its backdrop, then its `scene` through `camera`.
+fn paint_board(
+    frame: &mut Frame,
+    scene: Option<&Scene>,
+    camera: ViewCamera,
+    colors: &CanvasColors,
+) {
+    let size = frame.size();
+    frame.fill_rectangle(Point::ORIGIN, size, color(colors.background));
+    let Some(scene) = scene else {
+        return;
+    };
+    let text = TextSizePolicy::UNCLAMPED;
+    let options = SceneDrawOptions {
+        scale_px_per_mm: camera.scale,
+        device_px_per_logical_px: 1.0,
+        text_min_px: text.min_px,
+        text_max_px: text.max_px,
+        frame_origin: Point::ORIGIN,
+    };
+    draw_scene_with_world_to_screen(
+        frame,
+        scene,
+        |p| camera.to_screen(f64::from(p[0]), f64::from(p[1])),
+        options,
+    );
+}
+
+/// The sheet under its objects, as the schematic editor paints it: backdrop,
+/// paper, border, grid, then the sheet frame and title block, unless the
+/// `style` leaves them out.
+pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
+    frame: &mut canvas::Frame<R>,
+    sheet: &SchematicSheet,
+    path: Option<&std::path::Path>,
+    camera: ViewCamera,
+    colors: &CanvasColors,
+    style: SheetStyle,
+) {
+    let size = frame.size();
+    let bounds = Rectangle::new(Point::ORIGIN, size);
+    let editor_camera = Camera {
+        offset: camera.offset,
+        scale: camera.scale,
+    };
+    let (w, h) = sheet.paper_mm();
+    let (backdrop, paper) = (color(colors.background), color(colors.paper));
+    let look = PaperLook {
+        backdrop,
+        paper,
+        grid: color(colors.grid),
+        grid_visible: true,
+        grid_mm: GRID_SIZES_MM[1],
+        grid_style: style.grid_style(),
+        device_px_per_logical_px: 1.0,
+        border: paper != backdrop,
+        fine_dots: true,
+    };
+    paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
+    if !style.shows_frame() {
+        return;
+    }
+    let ink = FrameInk {
+        line: frame_line_ink(colors),
+        text: color(colors.body),
+    };
+    let primitives = sheet_frame(sheet, path);
+    paint_sheet_frame(frame, &editor_camera, bounds, &primitives, ink, 1.0);
+}
+
+/// The frame's line ink: the canvas colours' `frame_line`, else the body ink.
+pub(super) fn frame_line_ink(colors: &CanvasColors) -> Color {
+    colors.frame_line.map_or_else(|| color(colors.body), color)
 }
 
 fn transform(camera: ViewCamera) -> ScreenTransform {
@@ -320,11 +552,9 @@ impl canvas::Program<ViewerMsg> for DocumentViewer<'_> {
         if state.drawn.replace(Some(drawn)) != Some(drawn) {
             state.cache.clear();
         }
-        vec![
-            state
-                .cache
-                .draw(renderer, bounds.size(), |frame| self.paint(frame)),
-        ]
+        vec![state.cache.draw(renderer, bounds.size(), |frame| {
+            self.paint(frame, &state.framed)
+        })]
     }
 
     fn mouse_interaction(

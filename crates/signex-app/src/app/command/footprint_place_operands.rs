@@ -10,7 +10,8 @@
 //! are what the
 //! Component view's Rotation and Layer rows set. A locked footprint refuses
 //! the whole edit with the reason, and nothing changes. The answer is each
-//! footprint as it is after the edit.
+//! footprint as it is after the edit; a move's also lists the tracks and
+//! arcs it dragged (`dragged_tracks`).
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -20,7 +21,6 @@ use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::component::{self, LocationField, RotationSnap};
 use signex_engine::pcb::footprint_place::{self, FootprintPlace};
-use signex_engine::pcb::placement;
 use signex_i18n::{MessageId, RenderTranslatable, ids, t};
 use signex_types::corner::CornerRule;
 use signex_types::format::mm_as_stored_nm;
@@ -77,8 +77,8 @@ pub(super) fn footprint_answer(board: &PcbBoard, id: Uuid) -> Value {
     })
 }
 
-/// The footprints the edit names: `ids`, `id` (a uuid) or `designator`,
-/// exactly one of them.
+/// The footprints the edit names: `ids` (uuids or designators), `id` (a
+/// uuid) or `designator`, exactly one of them.
 pub(super) fn named_footprints(
     app: &Signex,
     path: &Path,
@@ -91,21 +91,15 @@ pub(super) fn named_footprints(
     if given != 1 {
         return Err("name the footprints once: `id`, `designator` or `ids`".into());
     }
-    if let Some(list) = args.targets("ids") {
-        return Ok(list.to_vec());
+    if let Some(listed) = super::footprint_ids(app, path, args) {
+        return listed;
     }
     if let Some(id) = text(args, "id") {
         let id = Uuid::parse_str(id.trim()).map_err(|_| format!("`id` {id} is not a uuid"))?;
         return Ok(vec![id]);
     }
     let typed = text(args, "designator").unwrap_or_default();
-    // `-QAC1`, as the designator is shown, names the stored `QAC1` (#1416).
-    let designator = app.document_state.stored_reference_for(path, typed);
-    let board = app
-        .document_state
-        .pcb_board(path)
-        .ok_or("the board is not open")?;
-    placement::by_designator(board, designator).map(|id| vec![id])
+    super::footprint_by_designator(app, path, typed).map(|id| vec![id])
 }
 
 /// The board point `x,y` of the board's frame stands for, in the model's.
@@ -176,31 +170,50 @@ impl Signex {
         label: MessageId,
         commands: Vec<BoardCommand>,
     ) -> Result<bool, String> {
-        if commands.is_empty() {
-            return Ok(false);
-        }
-        let revision = self
-            .document_state
-            .board_engine(path)
-            .map(|engine| engine.revision())
-            .ok_or("the board is not open")?;
-        let label = t!(self.ui_state.i18n, label).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: revision,
-        };
-        self.execute_board_commands(path, commands, Some(step))
-            .map(|patches| !patches.is_empty())
-            .map_err(|error| error.to_string())
+        run_footprint_step(self, path, label, commands)
     }
 }
 
+fn run_footprint_step(
+    app: &mut Signex,
+    path: &Path,
+    label: MessageId,
+    commands: Vec<BoardCommand>,
+) -> Result<bool, String> {
+    if commands.is_empty() {
+        return Ok(false);
+    }
+    let revision = app
+        .document_state
+        .board_engine(path)
+        .map(|engine| engine.revision())
+        .ok_or("the board is not open")?;
+    let label = t!(app.ui_state.i18n, label).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: revision,
+    };
+    app.execute_board_commands(path, commands, Some(step))
+        .map(|patches| !patches.is_empty())
+        .map_err(|error| error.to_string())
+}
+
+/// Whether an edit's answer lists the copper it dragged
+/// (`dragged_tracks`): only a move takes tracks and arcs along.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Drags {
+    Listed,
+    Unlisted,
+}
+
 /// The edit the operands name, run: the board, the footprints and whether
-/// it changed, or why not.
+/// it changed, or why not; with `drags` listed, the tracks it dragged
+/// (`dragged_tracks`).
 fn run(
     app: &mut Signex,
     args: &CommandArgs,
     label: MessageId,
+    drags: Drags,
     build: impl FnOnce(&Signex, &PcbBoard, &[Uuid]) -> Result<Vec<BoardCommand>, String>,
 ) -> Ran {
     let path = match app.editable_named_board(args) {
@@ -218,6 +231,11 @@ fn run(
         Ok(commands) => commands,
         Err(reason) => return refused(reason),
     };
+    let listed = (drags == Drags::Listed).then(|| super::dragged_tracks::drag_start(board));
+    let before = match listed.transpose() {
+        Ok(before) => before,
+        Err(refusal) => return refusal,
+    };
     let changed = match app.run_footprint_step(&path, label, commands) {
         Ok(changed) => changed,
         Err(reason) => return refused(reason),
@@ -233,7 +251,10 @@ fn run(
     };
     answer["document"] = json!(path.display().to_string());
     answer["changed"] = json!(changed);
-    (CommandOutcome::Answered(answer), Task::none())
+    match before {
+        Some(before) => super::dragged_tracks::answer_drag(app, (args, &path), before, answer),
+        None => (CommandOutcome::Answered(answer), Task::none()),
+    }
 }
 
 fn id_set(ids: &[Uuid]) -> BTreeSet<Uuid> {
@@ -257,6 +278,7 @@ pub(super) fn set_footprint_position(app: &mut Signex, args: &CommandArgs) -> Ra
         app,
         args,
         ids::PCB_COMPONENT_POSITION,
+        Drags::Listed,
         move |_, board, ids| {
             let corner = pcb_geom::stretch_rule(rule);
             let places = places(board, ids, args)?;
@@ -285,6 +307,7 @@ pub(super) fn set_footprint_rotation(app: &mut Signex, args: &CommandArgs) -> Ra
         app,
         args,
         ids::PCB_COMPONENT_ROTATION,
+        Drags::Unlisted,
         move |_, board, ids| {
             let field = LocationField::Rotation;
             component::location_commands_snapped(board, &id_set(ids), field, degrees, snap)
@@ -299,11 +322,22 @@ pub(super) fn set_footprint_side(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(side) = text(args, "side").and_then(side_of_id) else {
         return refused("`side` is `top` or `bottom`");
     };
-    run(app, args, ids::PCB_COMPONENT_LAYER, |_, board, ids| {
-        component::side_commands(board, &id_set(ids), side).map_err(|refusal| refusal.to_string())
-    })
+    run(
+        app,
+        args,
+        ids::PCB_COMPONENT_LAYER,
+        Drags::Unlisted,
+        |_, board, ids| {
+            component::side_commands(board, &id_set(ids), side)
+                .map_err(|refusal| refusal.to_string())
+        },
+    )
 }
 
 #[cfg(test)]
 #[path = "footprint_rotation_snap_tests.rs"]
 mod rotation_snap_tests;
+
+#[cfg(test)]
+#[path = "footprint_drag_answer_tests.rs"]
+mod drag_answer_tests;

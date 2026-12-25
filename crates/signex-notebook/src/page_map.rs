@@ -11,8 +11,8 @@ use std::num::NonZeroUsize;
 
 use typst::World;
 use typst::WorldExt as _;
-use typst::foundations::{Content, NativeElement as _, Smart, StyleChain};
-use typst::introspection::{Introspector as _, PagedPosition};
+use typst::foundations::{Content, NativeElement as _, Smart, StyleChain, Value};
+use typst::introspection::{Introspector as _, MetadataElem, PagedPosition};
 use typst::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
 use typst::model::{Destination, FigureElem, FigureKind};
 use typst::syntax::{FileId, LinkedNode, Side, SyntaxKind, VirtualRoot};
@@ -30,6 +30,10 @@ pub const REFERENCE_LINK_PREFIX: &str = "signex-ref:";
 /// The link target the preview style gives a timing block's drawing:
 /// `signex-timing:<label>`.
 pub const TIMING_LINK_PREFIX: &str = "signex-timing:";
+
+/// The prefix of the `metadata` value the bundled package's `attachment`
+/// puts in its figure (`typst/notebook/measure.typ`), then the file.
+const ATTACHMENT_MARKER: &str = "signex-attachment:";
 
 /// How many source leaves [`CompiledNotebook::page_of`] looks at on each
 /// side of the line for printed text.
@@ -219,6 +223,25 @@ impl CompiledNotebook {
         Some(page.get() - 1)
     }
 
+    /// The page (0-based) the `ordinal`-th `#attachment` (0-based, in
+    /// document order) prints on, found by the marker the bundled package
+    /// puts in each attachment's figure, so a plot or another figure the
+    /// Outline does not count never shifts it (#4016). `None` when there
+    /// is no such attachment or it names a file other than `file`.
+    pub fn page_of_attachment(&self, ordinal: usize, file: &str) -> Option<usize> {
+        let introspector = self.document.introspector();
+        let markers = introspector.query(&MetadataElem::ELEM.select());
+        let content = markers
+            .iter()
+            .filter(|content| attachment_marker(content).is_some())
+            .nth(ordinal)?;
+        if attachment_marker(content)?.trim() != file.trim() {
+            return None;
+        }
+        let page = introspector.page(content.location()?)?;
+        Some(page.get() - 1)
+    }
+
     /// Every reference printed on page `page` (0-based), in drawing order.
     /// Empty for a compile without the preview style, which draws no
     /// reference links.
@@ -364,6 +387,15 @@ pub fn reference_of_link(url: &str) -> Option<Reference> {
         "pin" => Reference::dotted_pin(name),
         _ => None,
     }
+}
+
+/// The file an attachment marker names, when `content` is one.
+fn attachment_marker(content: &Content) -> Option<&str> {
+    let marker = content.to_packed::<MetadataElem>()?;
+    let Value::Str(text) = &marker.value else {
+        return None;
+    };
+    text.as_str().strip_prefix(ATTACHMENT_MARKER)
 }
 
 /// A caption's letters and digits: the source text and the printed text

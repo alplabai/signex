@@ -154,8 +154,13 @@ pub fn canvas_iced_font(name: &str) -> iced::Font {
 /// `legacy_posix_prefs_path()` at all — so the legacy migration never
 /// runs and never reads/writes the developer's real config directory.
 /// Issue #437, hoisted in #440. A headless config root skips it the same
-/// way (#1926).
+/// way (#1926). A unit test's per-thread root (`config_root::scoped`) is
+/// answered first and never cached (#4133).
 fn prefs_path() -> PathBuf {
+    #[cfg(test)]
+    if let Some(root) = crate::config_root::scoped::current() {
+        return root.join("prefs.json");
+    }
     use std::sync::OnceLock;
     static PATH: OnceLock<PathBuf> = OnceLock::new();
     PATH.get_or_init(|| {
@@ -753,6 +758,7 @@ mod board_corner;
 mod board_views;
 pub mod bundled;
 pub mod catalog;
+mod check_cores;
 mod component_class;
 mod components_views;
 mod dock_layout;
@@ -781,6 +787,7 @@ mod recent;
 pub mod resolve;
 mod routing;
 mod setup_profiles;
+mod text_size;
 
 #[cfg(test)]
 pub(crate) use prefs_file::PrefsIoHold;
@@ -808,6 +815,7 @@ pub use prefs_file::{
 pub use agent_modes::*;
 pub use board_corner::*;
 pub use board_views::*;
+pub use check_cores::*;
 pub use components_views::*;
 pub use dock_layout::*;
 pub use erc::*;
@@ -834,6 +842,7 @@ pub use setup_profiles::{
     SETUP_PROFILES_KEY, SetupProfileEdit, apply_setup_profile_edit, read_setup_profiles_from,
     unusable_setup_profiles,
 };
+pub use text_size::*;
 
 #[cfg(test)]
 mod tests {

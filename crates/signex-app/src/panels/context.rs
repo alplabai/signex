@@ -74,6 +74,9 @@ pub struct PanelContext {
     /// path used to read directly.
     pub symbol_grid_style: crate::render_config::GridStyle,
     pub snap_hotspots: bool,
+    /// The text scale threaded panels draw with (#4084), mirrored from
+    /// `UiState::text_scale`: the Preferences draft while it previews.
+    pub text_scale: crate::styles::TextScale,
     /// UI font family name (shown in settings; applies on restart).
     pub ui_font_name: String,
     /// User-editable component-class registry mirrored from

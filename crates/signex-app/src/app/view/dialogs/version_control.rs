@@ -99,129 +99,137 @@ fn author_fields<'a>(
 
 impl Signex {
     pub(in crate::app::view) fn view_enable_version_control_dialog(&self) -> Element<'_, Message> {
-        let dialog = self.view_enable_version_control_dialog_body();
-        self.wrap_dialog(
-            crate::app::state::ModalId::EnableVersionControl,
-            dialog,
-            super::sizes::ENABLE_VERSION_CONTROL,
-        )
+        view_enable_version_control_dialog(self)
     }
 
     pub(in crate::app::view) fn view_enable_version_control_dialog_body(
         &self,
     ) -> Element<'_, Message> {
-        let Some(ref st) = self.ui_state.enable_version_control else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let modal = crate::app::state::ModalId::EnableVersionControl;
-        let vc = |m: EnableVersionControlMsg| Message::EnableVersionControl(m);
+        view_enable_version_control_dialog_body(self)
+    }
+}
 
-        let header = self.modal_header(
-            modal_title_header(
-                t!(i18n, ids::DIALOG_TITLE_ENABLE_VERSION_CONTROL).into_string(),
-                vc(EnableVersionControlMsg::Close),
-                tokens,
-            ),
-            modal,
-        );
+fn view_enable_version_control_dialog(app: &Signex) -> Element<'_, Message> {
+    let dialog = app.view_enable_version_control_dialog_body();
+    app.wrap_dialog(
+        crate::app::state::ModalId::EnableVersionControl,
+        dialog,
+        super::sizes::ENABLE_VERSION_CONTROL,
+    )
+}
 
-        let mut body = column![intro(st, i18n, tokens)].spacing(SP.l);
-        if st.scanning {
-            body = body.push(dialog_caption(
-                t!(i18n, ids::DIALOG_VERSION_CONTROL_SCANNING),
-                tokens,
-            ));
-        } else if !st.items.is_empty() {
-            body = body.push(track_list(st, i18n, tokens));
-        }
-        let mut message = text_input(UserText::new(String::new()), st.commit_message.as_str())
-            .style(crate::panels::form_look::text_input_style)
-            .size(TS.body)
-            .padding([SP.s, SP.m])
-            .width(Length::Fill);
-        if !st.working {
-            message = message
-                .on_input(move |s| vc(EnableVersionControlMsg::CommitMessageChanged(s)))
-                .on_submit(vc(EnableVersionControlMsg::Confirm));
-        }
-        body = body.push(
-            column![
-                dialog_field_label(t!(i18n, ids::DIALOG_VERSION_CONTROL_COMMIT_MESSAGE), tokens),
-                message,
-            ]
-            .boxed(),
-        );
-        if let Some(fields) = author_fields(st, i18n, tokens) {
-            body = body.push(fields);
-        }
-        let lfs = checkbox(st.use_lfs)
-            .style(crate::panels::form_look::checkbox_style)
-            .size(ROW_CHECKBOX)
-            .on_toggle(move |_| vc(EnableVersionControlMsg::ToggleLfs))
-            .boxed();
-        body = body.push(option_row(
-            lfs,
-            t!(i18n, ids::DIALOG_VERSION_CONTROL_LFS),
-            t!(i18n, ids::DIALOG_VERSION_CONTROL_LFS_HELP),
+fn view_enable_version_control_dialog_body(app: &Signex) -> Element<'_, Message> {
+    let Some(ref st) = app.ui_state.enable_version_control else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let modal = crate::app::state::ModalId::EnableVersionControl;
+    let vc = |m: EnableVersionControlMsg| Message::EnableVersionControl(m);
+
+    let header = app.modal_header(
+        modal_title_header(
+            t!(i18n, ids::DIALOG_TITLE_ENABLE_VERSION_CONTROL).into_string(),
+            vc(EnableVersionControlMsg::Close),
+            tokens,
+        ),
+        modal,
+    );
+
+    let mut body = column![intro(st, i18n, tokens)].spacing(SP.l);
+    if st.scanning {
+        body = body.push(dialog_caption(
+            t!(i18n, ids::DIALOG_VERSION_CONTROL_SCANNING),
             tokens,
         ));
-        if st.scope == VersionControlScope::Project {
-            let r = crate::styles::tokens::resolve(tokens);
-            let look = ToggleSwitchStyle::new(
-                crate::styles::tokens::accent(tokens),
-                r.line_strong,
-                crate::styles::tokens::on_accent(tokens),
-            );
-            let switch = toggle_switch(
-                st.commit_every_save,
-                look,
-                Some(vc(EnableVersionControlMsg::CommitEverySaveToggled)),
-            );
-            body = body.push(option_row(
-                switch,
-                t!(i18n, ids::DIALOG_VERSION_CONTROL_COMMIT_EVERY_SAVE),
-                t!(i18n, ids::DIALOG_VERSION_CONTROL_COMMIT_EVERY_SAVE_HELP),
-                tokens,
-            ));
-        }
-        if let Some(err) = st.error.as_ref() {
-            // raw: the setup error is worded by the version-control job (#2061).
-            let err = text(raw(err.clone())).size(TS.body).boxed();
-            body = body.push(dialog_inline_error(err, tokens));
-        }
-
-        let enable_label = if st.working {
-            ids::DIALOG_VERSION_CONTROL_ENABLING
-        } else {
-            ids::DIALOG_VERSION_CONTROL_ENABLE
-        };
-        let dialog = container(
-            column![
-                header,
-                dialog_body(body),
-                dialog_footer(vec![
-                    dialog_button(
-                        t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                        DialogButtonKind::Cancel,
-                        Some(vc(EnableVersionControlMsg::Close)),
-                        tokens
-                    ),
-                    dialog_button(
-                        t!(i18n, enable_label),
-                        DialogButtonKind::Primary,
-                        can_enable(st).then_some(vc(EnableVersionControlMsg::Confirm)),
-                        tokens
-                    ),
-                ]),
-            ]
-            .width(self.dialog_width(modal, super::sizes::ENABLE_VERSION_CONTROL)),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        dialog.boxed()
+    } else if !st.items.is_empty() {
+        body = body.push(track_list(st, i18n, tokens));
     }
+    let mut message = text_input(UserText::new(String::new()), st.commit_message.as_str())
+        .style(crate::panels::form_look::text_input_style)
+        .size(TS.body)
+        .padding([SP.s, SP.m])
+        .width(Length::Fill);
+    if !st.working {
+        message = message
+            .on_input(move |s| vc(EnableVersionControlMsg::CommitMessageChanged(s)))
+            .on_submit(vc(EnableVersionControlMsg::Confirm));
+    }
+    body = body.push(
+        column![
+            dialog_field_label(t!(i18n, ids::DIALOG_VERSION_CONTROL_COMMIT_MESSAGE), tokens),
+            message,
+        ]
+        .boxed(),
+    );
+    if let Some(fields) = author_fields(st, i18n, tokens) {
+        body = body.push(fields);
+    }
+    let lfs = checkbox(st.use_lfs)
+        .style(crate::panels::form_look::checkbox_style)
+        .size(ROW_CHECKBOX)
+        .on_toggle(move |_| vc(EnableVersionControlMsg::ToggleLfs))
+        .boxed();
+    body = body.push(option_row(
+        lfs,
+        t!(i18n, ids::DIALOG_VERSION_CONTROL_LFS),
+        t!(i18n, ids::DIALOG_VERSION_CONTROL_LFS_HELP),
+        tokens,
+    ));
+    if st.scope == VersionControlScope::Project {
+        let r = crate::styles::tokens::resolve(tokens);
+        let look = ToggleSwitchStyle::new(
+            crate::styles::tokens::accent(tokens),
+            r.line_strong,
+            crate::styles::tokens::on_accent(tokens),
+        );
+        let switch = toggle_switch(
+            st.commit_every_save,
+            look,
+            Some(vc(EnableVersionControlMsg::CommitEverySaveToggled)),
+        );
+        body = body.push(option_row(
+            switch,
+            t!(i18n, ids::DIALOG_VERSION_CONTROL_COMMIT_EVERY_SAVE),
+            t!(i18n, ids::DIALOG_VERSION_CONTROL_COMMIT_EVERY_SAVE_HELP),
+            tokens,
+        ));
+    }
+    if let Some(err) = st.error.as_ref() {
+        // raw: the setup error is worded by the version-control job (#2061).
+        let err = text(raw(err.clone())).size(TS.body).boxed();
+        body = body.push(dialog_inline_error(err, tokens));
+    }
+
+    let enable_label = if st.working {
+        ids::DIALOG_VERSION_CONTROL_ENABLING
+    } else {
+        ids::DIALOG_VERSION_CONTROL_ENABLE
+    };
+    let dialog = container(
+        column![
+            header,
+            dialog_body(body),
+            dialog_footer(vec![
+                dialog_button(
+                    t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+                    DialogButtonKind::Cancel,
+                    Some(vc(EnableVersionControlMsg::Close)),
+                    tokens
+                ),
+                dialog_button(
+                    t!(i18n, enable_label),
+                    DialogButtonKind::Primary,
+                    can_enable(st).then_some(vc(EnableVersionControlMsg::Confirm)),
+                    tokens
+                ),
+            ]),
+        ]
+        .width(app.dialog_width(modal, super::sizes::ENABLE_VERSION_CONTROL)),
+    )
+    .style(crate::styles::modal_card(tokens))
+    .clip(true);
+    dialog.boxed()
 }
 
 /// The intro: the folder that gets a repository (in the mono face, as in

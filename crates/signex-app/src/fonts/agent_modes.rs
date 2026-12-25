@@ -1,9 +1,10 @@
 //! The agent permission mode per project (#2274): the `prefs.json` key
 //! `agent_permission_modes`, an object from a project file's path to a mode
 //! name. A person's trust choice, so it lives in their preferences and never
-//! in the project's files (which may be shared through git).
+//! in the project's files (which may be shared through git). The projects
+//! whose person granted agents `network-read` (#3686) sit beside them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use signex_commands::permission::AgentPermissionMode;
 
@@ -29,8 +30,24 @@ pub fn read_agent_modes_from(
         .collect()
 }
 
-/// Write the mode of `project` into the user's `prefs.json`.
-pub fn write_agent_mode_pref(project: &Path, mode: AgentPermissionMode) {
+/// The `prefs.json` key of the projects whose person granted agents
+/// `network-read` (#3686): a list of project file paths.
+pub const AGENT_NETWORK_READ_PREF_KEY: &str = "agent_network_read";
+
+/// The projects the person granted agents `network-read`. An entry that is
+/// not a path is left out, so a missing or broken key grants nothing.
+pub fn read_agent_network_read_from(json: Option<&serde_json::Value>) -> BTreeSet<PathBuf> {
+    let Some(list) = json.and_then(|json| json[AGENT_NETWORK_READ_PREF_KEY].as_array()) else {
+        return BTreeSet::new();
+    };
+    list.iter()
+        .filter_map(|path| path.as_str().map(PathBuf::from))
+        .collect()
+}
+
+/// Write the mode of `project` into the user's `prefs.json`. Crate-only: an
+/// extension must not change a project's agent mode (#4039).
+pub(crate) fn write_agent_mode_pref(project: &Path, mode: AgentPermissionMode) {
     write_agent_mode_pref_at(&prefs_path(), project, mode);
 }
 
@@ -87,5 +104,19 @@ mod tests {
             AGENT_MODES_PREF_KEY: { "/w/A.snxprj": "yolo", "/w/B.snxprj": 3 }
         });
         assert!(read_agent_modes_from(Some(&json)).is_empty());
+    }
+
+    /// #3686: the person's `network-read` grant is off unless the key lists
+    /// the project; an entry that is no path grants nothing.
+    #[test]
+    fn the_network_read_grant_lists_projects_and_is_off_by_default() {
+        assert!(read_agent_network_read_from(None).is_empty());
+        let json = serde_json::json!({
+            AGENT_NETWORK_READ_PREF_KEY: ["/w/A.snxprj", 3, null]
+        });
+        let granted = read_agent_network_read_from(Some(&json));
+        assert_eq!(granted, BTreeSet::from([PathBuf::from("/w/A.snxprj")]));
+        let broken = serde_json::json!({ AGENT_NETWORK_READ_PREF_KEY: "/w/A.snxprj" });
+        assert!(read_agent_network_read_from(Some(&broken)).is_empty());
     }
 }

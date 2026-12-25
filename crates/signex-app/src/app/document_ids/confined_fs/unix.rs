@@ -3,6 +3,9 @@
 //! top of the tree (outside); the file is opened relative to the folder
 //! handle with `O_NOFOLLOW | O_NONBLOCK`, so a link swapped in at its name
 //! is refused and a FIFO cannot hang the open.
+//!
+//! FROZEN (decided 2026-12-17, Hakan): never widened in place; retired by
+//! moving its callers behind ports. See `docs/architecture/confine-freeze.md`.
 
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::File;

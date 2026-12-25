@@ -5,7 +5,7 @@
 //! copy or the write runs as a Task; Messages says how it went. See
 //! `docs/RENDERING_RULES.md`, "board-3d".
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use iced::clipboard::Error as ClipboardError;
@@ -19,32 +19,7 @@ use crate::app::{Board3dMsg, Board3dShot, Message, Signex};
 impl Signex {
     /// Save PNG…: ask where, off the update thread. The menu closes.
     pub(super) fn ask_board_3d_png(&mut self) -> Task<Message> {
-        let Some(session) = self.board_3d_in_view_mut() else {
-            return Task::none();
-        };
-        session.shot_menu_open = false;
-        let stem = session
-            .board_path
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let folder = session.board_path.parent().map(Path::to_path_buf);
-        let picker = self.ui_state.io.picker.clone();
-        let i18n = self.ui_state.i18n.clone();
-        Task::perform(
-            async move {
-                let mut dialog = picker
-                    .dialog()
-                    .title_in(&i18n, ids::PCB_3D_SHOT_SAVE_TITLE)
-                    .filter_in(&i18n, ids::PCB_3D_SHOT_FILTER, &["png"])
-                    .set_file_name(format!("{stem}-3d.png"));
-                if let Some(folder) = folder {
-                    dialog = dialog.set_directory(folder);
-                }
-                dialog.save_file().await
-            },
-            |path| board_3d_message(Board3dMsg::ScreenshotSavePicked(path)),
-        )
+        ask_board_3d_png(self)
     }
 
     /// Start a screenshot of the 3D view in view: copied when `save_to` is
@@ -53,74 +28,25 @@ impl Signex {
     /// its end; a save asked for meanwhile is not written, and Messages
     /// says why. Without a graphics card the view shows only the card that
     /// says so, so nothing is captured and Messages says why (#3724).
-    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<PathBuf>) {
-        if self.board_3d_is_capturing() {
-            if let Some(path) = save_to.as_deref() {
-                let why = t!(self.ui_state.i18n, ids::PCB_3D_SHOT_BUSY).into_string();
-                self.report_board_3d_save(path, Some(why.as_str()));
-            }
-            return;
-        }
-        let is_in_view = self.board_3d_in_view().is_some();
-        if is_in_view && !self.ui_state.schematic_gpu.draws_3d() {
-            let why = ids::PCB_3D_SHOT_NO_GRAPHICS_CARD;
-            self.report_board_3d_not_taken(save_to.as_deref(), why);
-            return;
-        }
-        let Some(session) = self.board_3d_in_view_mut() else {
-            return;
-        };
-        if session.shot_transparent {
-            session.begin_transparent_capture(save_to);
-        } else {
-            session.begin_capture(save_to);
-        }
+    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<crate::io_ports::SavePick>) {
+        start_board_3d_capture(self, save_to)
     }
 
     /// A screenshot of the 3D view is under way.
     pub(super) fn board_3d_is_capturing(&self) -> bool {
-        self.interaction_state
-            .board_3d
-            .as_ref()
-            .is_some_and(Board3dSession::is_capturing)
+        board_3d_is_capturing(self)
     }
 
     /// No screenshot is copied, or written to `save_to`, for the reason
     /// `why` names: Messages says so.
     fn report_board_3d_not_taken(&self, save_to: Option<&Path>, why: MessageId) {
-        let i18n = &self.ui_state.i18n;
-        let why = t!(i18n, why).into_string();
-        match save_to {
-            Some(path) => self.report_board_3d_save(path, Some(why.as_str())),
-            None => crate::diagnostics::log_warning(
-                t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
-            ),
-        }
+        report_board_3d_not_taken(self, save_to, why)
     }
 
     /// A frame was drawn: the screenshot waiting for it, if any, is taken
     /// now, from the main window, and cropped to the view.
     pub(super) fn capture_board_3d(&mut self) -> Task<Message> {
-        let window = self.ui_state.main_window_id;
-        let in_view = self.board_3d_in_view().is_some();
-        let Some(session) = self.interaction_state.board_3d.as_mut() else {
-            return Task::none();
-        };
-        let Some(save_to) = session.take_capture() else {
-            return Task::none();
-        };
-        let Some(window) = window.filter(|_| in_view) else {
-            session.end_capture();
-            self.report_board_3d_empty();
-            return Task::none();
-        };
-        let (origin, viewport) = (session.origin, session.viewport);
-        iced::window::screenshot(window).map(move |shot| {
-            board_3d_message(Board3dMsg::ScreenshotTaken {
-                save_to: save_to.clone(),
-                shot: crop_shot(&shot, origin, viewport).map(Arc::new),
-            })
-        })
+        capture_board_3d(self)
     }
 
     /// The capture came back: the overlays show again, and the shot is
@@ -128,97 +54,216 @@ impl Signex {
     /// for the second, and the two are matted into one.
     pub(super) fn take_board_3d_shot(
         &mut self,
-        save_to: Option<PathBuf>,
+        save_to: Option<crate::io_ports::SavePick>,
         shot: Option<Arc<Board3dShot>>,
     ) -> Task<Message> {
-        let awaited = self
-            .interaction_state
-            .board_3d
-            .as_ref()
-            .is_some_and(|session| session.awaits_pass(save_to.as_deref()));
-        let Some(session) = self.interaction_state.board_3d.as_mut().filter(|_| awaited) else {
-            // A pass came back for a capture that ended, as when the view
-            // was left between its frames.
-            let why = ids::PCB_3D_SHOT_INTERRUPTED;
-            self.report_board_3d_not_taken(save_to.as_deref(), why);
-            return Task::none();
-        };
-        let shot = match session.finish_pass(shot) {
-            CaptureResult::Pending => return Task::none(),
-            CaptureResult::Plain(shot) => shot,
-            CaptureResult::Matte { black, white } => match matte(&black, &white) {
-                Some(matted) => Some(Arc::new(matted)),
-                None => {
-                    let i18n = &self.ui_state.i18n;
-                    let why = t!(i18n, ids::PCB_3D_SHOT_MATTE_RESIZED).into_string();
-                    match save_to.as_deref() {
-                        Some(path) => self.report_board_3d_save(path, Some(why.as_str())),
-                        None => crate::diagnostics::log_warning(
-                            t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
-                        ),
-                    }
-                    return Task::none();
-                }
-            },
-        };
-        let Some(shot) = shot else {
-            self.report_board_3d_empty();
-            return Task::none();
-        };
-        match save_to {
-            None => iced::clipboard::write(iced::clipboard::Image {
-                rgba: shot.rgba.clone().into(),
-                size: iced::Size::new(shot.size[0], shot.size[1]),
-            })
-            .map(|written| board_3d_message(Board3dMsg::ScreenshotCopied(written))),
-            Some(path) => Task::perform(
-                async move {
-                    let to = path.clone();
-                    let error = crate::io_ports::worker::run_job(move || write_png(&to, &shot))
-                        .await
-                        .unwrap_or_else(|e| Err(e.to_string()))
-                        .err();
-                    (path, error)
-                },
-                |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
-            ),
-        }
+        take_board_3d_shot(self, save_to, shot)
     }
 
     /// Messages says whether the clipboard took the screenshot, or why not.
     pub(super) fn report_board_3d_copy(&self, copied: Result<&(), &ClipboardError>) {
-        let i18n = &self.ui_state.i18n;
-        match copied {
-            Ok(()) => {
-                crate::diagnostics::log_info(t!(i18n, ids::PCB_3D_SHOT_COPIED).into_string());
-            }
-            Err(error) => {
-                let why = clipboard_reason(i18n, error);
-                crate::diagnostics::log_warning(
-                    t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
-                );
-            }
-        }
+        report_board_3d_copy(self, copied)
     }
 
     /// Messages says where the PNG went, or why it was not written.
     pub(super) fn report_board_3d_save(&self, path: &Path, error: Option<&str>) {
-        let i18n = &self.ui_state.i18n;
-        let shown = path.display().to_string();
-        match error {
-            None => crate::diagnostics::log_info(
-                t!(i18n, ids::PCB_3D_SHOT_SAVED, "path" => shown).into_string(),
-            ),
-            Some(why) => crate::diagnostics::log_warning(
-                t!(i18n, ids::PCB_3D_SHOT_SAVE_FAILED, "path" => shown, "why" => why).into_string(),
-            ),
-        }
+        report_board_3d_save(self, path, error)
     }
 
     fn report_board_3d_empty(&self) {
-        let line = t!(self.ui_state.i18n, ids::PCB_3D_SHOT_EMPTY);
-        crate::diagnostics::log_warning(line.into_string());
+        report_board_3d_empty(self)
     }
+}
+
+fn ask_board_3d_png(app: &mut Signex) -> Task<Message> {
+    let Some(session) = app.board_3d_in_view_mut() else {
+        return Task::none();
+    };
+    session.shot_menu_open = false;
+    let stem = session
+        .board_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let folder = session.board_path.parent().map(Path::to_path_buf);
+    let picker = app.ui_state.io.picker.clone();
+    let i18n = app.ui_state.i18n.clone();
+    Task::perform(
+        async move {
+            let mut dialog = picker
+                .dialog()
+                .title_in(&i18n, ids::PCB_3D_SHOT_SAVE_TITLE)
+                .filter_in(&i18n, ids::PCB_3D_SHOT_FILTER, &["png"])
+                .set_file_name(format!("{stem}-3d.png"));
+            if let Some(folder) = folder {
+                dialog = dialog.set_directory(folder);
+            }
+            dialog.save_file().await
+        },
+        |path| board_3d_message(Board3dMsg::ScreenshotSavePicked(path)),
+    )
+}
+
+fn start_board_3d_capture(app: &mut Signex, save_to: Option<crate::io_ports::SavePick>) {
+    if app.board_3d_is_capturing() {
+        if let Some(path) = save_to.as_deref() {
+            let why = t!(app.ui_state.i18n, ids::PCB_3D_SHOT_BUSY).into_string();
+            app.report_board_3d_save(path, Some(why.as_str()));
+        }
+        return;
+    }
+    let is_in_view = app.board_3d_in_view().is_some();
+    if is_in_view && !app.ui_state.schematic_gpu.draws_3d() {
+        let why = ids::PCB_3D_SHOT_NO_GRAPHICS_CARD;
+        app.report_board_3d_not_taken(save_to.as_deref(), why);
+        return;
+    }
+    let Some(session) = app.board_3d_in_view_mut() else {
+        return;
+    };
+    if session.shot_transparent {
+        session.begin_transparent_capture(save_to);
+    } else {
+        session.begin_capture(save_to);
+    }
+}
+
+fn board_3d_is_capturing(app: &Signex) -> bool {
+    app.interaction_state
+        .board_3d
+        .as_ref()
+        .is_some_and(Board3dSession::is_capturing)
+}
+
+fn report_board_3d_not_taken(app: &Signex, save_to: Option<&Path>, why: MessageId) {
+    let i18n = &app.ui_state.i18n;
+    let why = t!(i18n, why).into_string();
+    match save_to {
+        Some(path) => app.report_board_3d_save(path, Some(why.as_str())),
+        None => crate::diagnostics::log_warning(
+            t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
+        ),
+    }
+}
+
+fn capture_board_3d(app: &mut Signex) -> Task<Message> {
+    let window = app.ui_state.main_window_id;
+    let in_view = app.board_3d_in_view().is_some();
+    let Some(session) = app.interaction_state.board_3d.as_mut() else {
+        return Task::none();
+    };
+    let Some(save_to) = session.take_capture() else {
+        return Task::none();
+    };
+    let Some(window) = window.filter(|_| in_view) else {
+        session.end_capture();
+        app.report_board_3d_empty();
+        return Task::none();
+    };
+    let (origin, viewport) = (session.origin, session.viewport);
+    iced::window::screenshot(window).map(move |shot| {
+        board_3d_message(Board3dMsg::ScreenshotTaken {
+            save_to: save_to.clone(),
+            shot: crop_shot(&shot, origin, viewport).map(Arc::new),
+        })
+    })
+}
+
+fn take_board_3d_shot(
+    app: &mut Signex,
+    save_to: Option<crate::io_ports::SavePick>,
+    shot: Option<Arc<Board3dShot>>,
+) -> Task<Message> {
+    let awaited = app
+        .interaction_state
+        .board_3d
+        .as_ref()
+        .is_some_and(|session| session.awaits_pass(save_to.as_deref()));
+    let Some(session) = app.interaction_state.board_3d.as_mut().filter(|_| awaited) else {
+        // A pass came back for a capture that ended, as when the view
+        // was left between its frames.
+        let why = ids::PCB_3D_SHOT_INTERRUPTED;
+        app.report_board_3d_not_taken(save_to.as_deref(), why);
+        return Task::none();
+    };
+    let shot = match session.finish_pass(shot) {
+        CaptureResult::Pending => return Task::none(),
+        CaptureResult::Plain(shot) => shot,
+        CaptureResult::Matte { black, white } => match matte(&black, &white) {
+            Some(matted) => Some(Arc::new(matted)),
+            None => {
+                let i18n = &app.ui_state.i18n;
+                let why = t!(i18n, ids::PCB_3D_SHOT_MATTE_RESIZED).into_string();
+                match save_to.as_deref() {
+                    Some(path) => app.report_board_3d_save(path, Some(why.as_str())),
+                    None => crate::diagnostics::log_warning(
+                        t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
+                    ),
+                }
+                return Task::none();
+            }
+        },
+    };
+    let Some(shot) = shot else {
+        app.report_board_3d_empty();
+        return Task::none();
+    };
+    match save_to {
+        None => iced::clipboard::write(iced::clipboard::Image {
+            rgba: shot.rgba.clone().into(),
+            size: iced::Size::new(shot.size[0], shot.size[1]),
+        })
+        .map(|written| board_3d_message(Board3dMsg::ScreenshotCopied(written))),
+        Some(path) => {
+            let file = app.admit_picked_file(&path);
+            let path = path.into_path();
+            Task::perform(
+                async move {
+                    let error = crate::io_ports::worker::run_job(move || {
+                        encode_png(&shot).and_then(|bytes| file.write(&bytes))
+                    })
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()))
+                    .err();
+                    (path, error)
+                },
+                |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
+            )
+        }
+    }
+}
+
+fn report_board_3d_copy(app: &Signex, copied: Result<&(), &ClipboardError>) {
+    let i18n = &app.ui_state.i18n;
+    match copied {
+        Ok(()) => {
+            crate::diagnostics::log_info(t!(i18n, ids::PCB_3D_SHOT_COPIED).into_string());
+        }
+        Err(error) => {
+            let why = clipboard_reason(i18n, error);
+            crate::diagnostics::log_warning(
+                t!(i18n, ids::PCB_3D_SHOT_COPY_FAILED, "why" => why).into_string(),
+            );
+        }
+    }
+}
+
+fn report_board_3d_save(app: &Signex, path: &Path, error: Option<&str>) {
+    let i18n = &app.ui_state.i18n;
+    let shown = path.display().to_string();
+    match error {
+        None => crate::diagnostics::log_info(
+            t!(i18n, ids::PCB_3D_SHOT_SAVED, "path" => shown).into_string(),
+        ),
+        Some(why) => crate::diagnostics::log_warning(
+            t!(i18n, ids::PCB_3D_SHOT_SAVE_FAILED, "path" => shown, "why" => why).into_string(),
+        ),
+    }
+}
+
+fn report_board_3d_empty(app: &Signex) {
+    let line = t!(app.ui_state.i18n, ids::PCB_3D_SHOT_EMPTY);
+    crate::diagnostics::log_warning(line.into_string());
 }
 
 /// Why the clipboard refused a screenshot, in words for Messages. An
@@ -338,13 +383,6 @@ pub(crate) fn encode_png(shot: &Board3dShot) -> Result<Vec<u8>, String> {
         )
         .map_err(|e| e.to_string())?;
     Ok(bytes)
-}
-
-/// Write `shot` to `path` as a PNG, atomically (a temporary file renamed
-/// over it). Blocking IO.
-fn write_png(path: &Path, shot: &Board3dShot) -> Result<(), String> {
-    let bytes = encode_png(shot)?;
-    signex_types::atomic_io::atomic_write(path, &bytes).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -499,7 +537,7 @@ mod tests {
     fn a_transparent_save_captures_over_black_then_over_white() {
         use crate::app::state::MatteBackdrop;
 
-        let target = PathBuf::from("board-3d.png");
+        let target = crate::io_ports::SavePick::for_test("board-3d.png");
         let mut session = Board3dSession::open(Path::new("board.snxpcb"));
         session.begin_transparent_capture(Some(target.clone()));
         assert_eq!(session.matte_backdrop(), Some(MatteBackdrop::Black));
@@ -538,7 +576,8 @@ mod tests {
         );
         assert!(!session.is_capturing());
 
-        session.begin_transparent_capture(Some(PathBuf::from("board-3d.png")));
+        session
+            .begin_transparent_capture(Some(crate::io_ports::SavePick::for_test("board-3d.png")));
         assert_eq!(session.finish_pass(None), CaptureResult::Plain(None));
         assert!(!session.is_capturing());
     }
@@ -600,7 +639,7 @@ mod tests {
         let task = view_3d(
             app,
             Board3dMsg::ScreenshotTaken {
-                save_to: Some(save_to.to_path_buf()),
+                save_to: Some(crate::io_ports::SavePick::for_test(save_to.to_path_buf())),
                 shot: Some(Arc::new(row_shot(pixels))),
             },
         );
@@ -625,7 +664,9 @@ mod tests {
         let _ = view_3d(app, Board3dMsg::ScreenshotTransparentToggled(true));
         let _ = view_3d(
             app,
-            Board3dMsg::ScreenshotSavePicked(Some(target.to_path_buf())),
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(
+                target.to_path_buf(),
+            ))),
         );
     }
 
@@ -706,7 +747,7 @@ mod tests {
     fn a_failed_save_keeps_its_reason_in_messages_with_a_long_path() {
         let (app, _boot) = Signex::new();
         let why = "a reason only this test gives";
-        let long = PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
+        let long = std::path::PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
         let before = crate::diagnostics::logged_count(why);
         app.report_board_3d_save(&long, Some(why));
         assert_eq!(crate::diagnostics::logged_count(why), before + 1);
@@ -762,7 +803,10 @@ mod tests {
 
         let other = dir.path().join("other.png");
         let refused = crate::diagnostics::logged_count(&busy);
-        let _ = view_3d(&mut app, Board3dMsg::ScreenshotSavePicked(Some(other)));
+        let _ = view_3d(
+            &mut app,
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(other))),
+        );
         assert_eq!(crate::diagnostics::logged_count(&busy), refused + 1);
         assert!(
             session(&app).awaits_pass(Some(&target)),
@@ -797,7 +841,9 @@ mod tests {
         let target = dir.path().join("board-3d.png");
         let _ = view_3d(
             &mut app,
-            Board3dMsg::ScreenshotSavePicked(Some(target.clone())),
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(
+                target.clone(),
+            ))),
         );
         assert!(!session(&app).is_capturing(), "no save is captured");
         frame(&mut app);

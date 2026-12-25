@@ -5,7 +5,7 @@
 use iced::alignment::Horizontal;
 use iced::widget::Row;
 use iced::widget::text::Wrapping;
-use iced::{Alignment, Element, Font, Length, Padding, Widget};
+use iced::{Alignment, Element, Font, Length, Padding, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 
 use super::{
@@ -111,9 +111,14 @@ pub(super) fn command_look() -> (Font, Wrapping, Length) {
     (ui_font::mono(), Wrapping::WordOrGlyph, Length::Fill)
 }
 
-/// The command box: the lead in the caption ink, then the command in mono,
-/// wrapping anywhere it must and never cut.
-fn command_box<'a, M: 'a>(
+/// The command box an approval card draws: `lead` ("Would run") in the
+/// caption ink, then `command` whole in the chrome's mono, wrapping at a
+/// word or inside a long word at any glyph and never cut, in an inset box
+/// (the field fill, the border edge, the small radius). Colours come from
+/// `style` ([`CardStyle::from_tokens`]) and sizes from `metrics`
+/// ([`CardMetrics::from_text_size`]), so a card of the caller's own shows
+/// a command exactly as [`approval_card`] does.
+pub fn command_box<'a, M: 'a>(
     lead: Label<'a>,
     command: Label<'a>,
     style: CardStyle,
@@ -148,16 +153,29 @@ fn command_box<'a, M: 'a>(
 }
 
 /// An approval card in the warning tone. Sizes derive from `body`, the
-/// body text size; `faces` are the app's button faces.
+/// body text size; `faces` are the app's button faces. The card is
+/// [`approval_card_framed`] around [`approval_card_body`] and
+/// [`approval_answer_row`].
 pub fn approval_card<'a, M: Clone + 'a>(
     card: ApprovalCard<'a, M>,
     faces: &ButtonFaces,
     tokens: &ThemeTokens,
     body: f32,
 ) -> Element<'a, M> {
-    let style = CardStyle::from_tokens(tokens);
+    let row = approval_answer_row(&card, faces, body);
+    let content = approval_card_body(card, tokens, body);
+    approval_card_framed(content, row, tokens, body)
+}
+
+/// The answer buttons of `card`, in one row that wraps, as the card draws
+/// them at its foot. Take the row before [`approval_card_body`], which
+/// consumes the card.
+pub fn approval_answer_row<'a, M: Clone + 'a>(
+    card: &ApprovalCard<'a, M>,
+    faces: &ButtonFaces,
+    body: f32,
+) -> Element<'a, M> {
     let metrics = CardMetrics::from_text_size(body);
-    let tone = CardTone::Warn;
     let buttons = card
         .answers()
         .into_iter()
@@ -169,7 +187,39 @@ pub fn approval_card<'a, M: Clone + 'a>(
             label_button(answer.label, face, answer.message, metrics)
         })
         .collect();
+    answer_row(buttons, metrics.gap).boxed()
+}
 
+/// The card's frame in the warning tone around `content` with `row` at its
+/// foot. An extension that scrolls a tall card's content passes that
+/// scrollable as `content`, so the answers stay in view.
+pub fn approval_card_framed<'a, M: 'a, R: iced::advanced::Renderer + 'a>(
+    content: Element<'a, M, Theme, R>,
+    row: Element<'a, M, Theme, R>,
+    tokens: &ThemeTokens,
+    body: f32,
+) -> Element<'a, M, Theme, R> {
+    let style = CardStyle::from_tokens(tokens);
+    let metrics = CardMetrics::from_text_size(body);
+    framed(
+        lines(vec![content, row], metrics),
+        style.surface(CardTone::Warn),
+        metrics.card_padding(),
+        metrics.radius,
+    )
+}
+
+/// The card's content above its answers: the title with its glyph, the
+/// note and the command box, unframed. It consumes `card`: take
+/// [`approval_answer_row`] first.
+pub fn approval_card_body<'a, M: 'a>(
+    card: ApprovalCard<'a, M>,
+    tokens: &ThemeTokens,
+    body: f32,
+) -> Element<'a, M> {
+    let style = CardStyle::from_tokens(tokens);
+    let metrics = CardMetrics::from_text_size(body);
+    let tone = CardTone::Warn;
     let mut head: Row<Element<'a, M>> = Row::new().spacing(metrics.gap).align_y(Alignment::Center);
     if let Some(glyph) = card.glyph {
         head = head.push(glyph);
@@ -192,12 +242,5 @@ pub fn approval_card<'a, M: Clone + 'a>(
         );
     }
     items.push(command_box(card.command_lead, card.command, style, metrics));
-    items.push(answer_row(buttons, metrics.gap).boxed());
-
-    framed(
-        lines(items, metrics),
-        style.surface(tone),
-        metrics.card_padding(),
-        metrics.radius,
-    )
+    lines(items, metrics)
 }

@@ -30,36 +30,13 @@ impl Signex {
         &'a self,
         preview: &'a PreviewState,
     ) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        row![
-            self.view_pdf_rail(preview),
-            crate::kit::divider::vertical(tokens),
-            self.view_pdf_viewer(preview),
-            crate::kit::divider::vertical(tokens),
-            self.view_pdf_settings_column(preview),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+        view_pdf_dialog_body(self, preview)
     }
 
     /// The header's second line: the project (or document) file and how
     /// many sheets it has.
     pub(in crate::app::view) fn pdf_dialog_subtitle(&self, preview: &PreviewState) -> String {
-        let file = self
-            .document_state
-            .document_project(&preview.source)
-            .map_or(preview.source.as_path(), |project| project.path.as_path())
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        self.ui_state.i18n.message_plain(
-            ids::PDF_DIALOG_SUBTITLE,
-            &[
-                ("file", file.into()),
-                ("count", preview.sheet_files.len().into()),
-            ],
-        )
+        pdf_dialog_subtitle(self, preview)
     }
 
     /// The footer caption: the last export's outcome while it is current,
@@ -68,19 +45,54 @@ impl Signex {
         &self,
         preview: &'a PreviewState,
     ) -> signex_widgets::Label<'a> {
-        let i18n = self.ui_state.i18n.as_ref();
-        match (&preview.export_status, preview.pages.is_empty()) {
-            // raw: the export status is worded by the export handler (#2061).
-            (Some(status), _) => signex_widgets::raw(status.clone()),
-            (None, true) => t!(i18n, ids::DIALOG_PRINT_PREVIEW_NO_FILES).into(),
-            (None, false) => t!(
-                i18n,
-                ids::PDF_FOOTER_STATUS,
-                "count" => preview.pages.len(),
-                "paper" => viewer::paper_name(&preview.pdf_options, i18n),
-                "quality" => signex_i18n::Translatable::new(preview.quality.label())
-            )
-            .into(),
-        }
+        pdf_footer_caption(self, preview)
+    }
+}
+
+fn view_pdf_dialog_body<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    row![
+        app.view_pdf_rail(preview),
+        crate::kit::divider::vertical(tokens),
+        app.view_pdf_viewer(preview),
+        crate::kit::divider::vertical(tokens),
+        app.view_pdf_settings_column(preview),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
+}
+
+fn pdf_dialog_subtitle(app: &Signex, preview: &PreviewState) -> String {
+    let file = app
+        .document_state
+        .document_project(&preview.source)
+        .map_or(preview.source.as_path(), |project| project.path.as_path())
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    app.ui_state.i18n.message_plain(
+        ids::PDF_DIALOG_SUBTITLE,
+        &[
+            ("file", file.into()),
+            ("count", preview.sheet_files.len().into()),
+        ],
+    )
+}
+
+fn pdf_footer_caption<'a>(app: &Signex, preview: &'a PreviewState) -> signex_widgets::Label<'a> {
+    let i18n = app.ui_state.i18n.as_ref();
+    match (&preview.export_status, preview.pages.is_empty()) {
+        // raw: the export status is worded by the export handler (#2061).
+        (Some(status), _) => signex_widgets::raw(status.clone()),
+        (None, true) => t!(i18n, ids::DIALOG_PRINT_PREVIEW_NO_FILES).into(),
+        (None, false) => t!(
+            i18n,
+            ids::PDF_FOOTER_STATUS,
+            "count" => preview.pages.len(),
+            "paper" => viewer::paper_name(&preview.pdf_options, i18n),
+            "quality" => signex_i18n::Translatable::new(preview.quality.label())
+        )
+        .into(),
     }
 }

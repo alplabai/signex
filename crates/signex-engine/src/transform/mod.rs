@@ -21,6 +21,7 @@ impl Engine {
                 .symbols
                 .iter()
                 .any(|symbol| symbol.uuid == item.uuid),
+            SelectedKind::SymbolParamField => self.document.field_text_by_id(item.uuid).is_some(),
             _ => self.contains_selected_item(item),
         }
     }
@@ -456,13 +457,9 @@ impl Engine {
                 .map(|symbol| {
                     symbol.position.x += dx;
                     symbol.position.y += dy;
-                    if let Some(ref mut ref_text) = symbol.ref_text {
-                        ref_text.position.x += dx;
-                        ref_text.position.y += dy;
-                    }
-                    if let Some(ref mut val_text) = symbol.val_text {
-                        val_text.position.x += dx;
-                        val_text.position.y += dy;
+                    for text in symbol.part_texts_mut() {
+                        text.position.x += dx;
+                        text.position.y += dy;
                     }
                     true
                 })
@@ -593,36 +590,9 @@ impl Engine {
                     true
                 })
                 .unwrap_or(false),
-            SelectedKind::SymbolRefField => self
-                .document
-                .symbols
-                .iter_mut()
-                .find(|symbol| symbol.uuid == item.uuid)
-                .map(|symbol| {
-                    if let Some(ref mut ref_text) = symbol.ref_text {
-                        ref_text.position.x += dx;
-                        ref_text.position.y += dy;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .unwrap_or(false),
-            SelectedKind::SymbolValField => self
-                .document
-                .symbols
-                .iter_mut()
-                .find(|symbol| symbol.uuid == item.uuid)
-                .map(|symbol| {
-                    if let Some(ref mut val_text) = symbol.val_text {
-                        val_text.position.x += dx;
-                        val_text.position.y += dy;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .unwrap_or(false),
+            SelectedKind::SymbolRefField
+            | SelectedKind::SymbolValField
+            | SelectedKind::SymbolParamField => self.move_part_text(item, dx, dy),
             SelectedKind::HarnessConnector => self
                 .document
                 .harness
@@ -715,6 +685,32 @@ impl Engine {
         }
     }
 
+    /// Move a part's designator, value or parameter text (#4070) on its own.
+    /// The part is then user placed, as a turn of the text makes it, so a
+    /// later turn or mirror of the part keeps the text where it was dragged.
+    fn move_part_text(&mut self, item: &SelectedItem, dx: f64, dy: f64) -> bool {
+        let symbol = match item.kind {
+            SelectedKind::SymbolParamField => self.document.field_text_owner_mut(item.uuid),
+            _ => (self.document.symbols.iter_mut()).find(|s| s.uuid == item.uuid),
+        };
+        let Some(symbol) = symbol else {
+            return false;
+        };
+        let text = match item.kind {
+            SelectedKind::SymbolRefField => symbol.ref_text.as_mut(),
+            SelectedKind::SymbolValField => symbol.val_text.as_mut(),
+            _ => symbol.field_text_by_id_mut(item.uuid).map(|t| &mut t.text),
+        };
+        let Some(text) = text else {
+            return false;
+        };
+        text.position.x += dx;
+        text.position.y += dy;
+        symbol.fields_autoplaced = false;
+        symbol.fields_user_placed = true;
+        true
+    }
+
     /// Apply `edit` to one symbol, then re-run field autoplace against the
     /// pre-edit document. Only that symbol is cloned (not the whole sheet).
     fn edit_symbol_and_autoplace(
@@ -783,6 +779,18 @@ impl Engine {
                     }
                 })
                 .unwrap_or(false),
+            SelectedKind::SymbolParamField => self
+                .document
+                .field_text_owner_mut(item.uuid)
+                .is_some_and(|symbol| {
+                    let Some(field) = symbol.field_text_by_id_mut(item.uuid) else {
+                        return false;
+                    };
+                    field.text.rotation = normalize_degrees(field.text.rotation + angle_degrees);
+                    symbol.fields_autoplaced = false;
+                    symbol.fields_user_placed = true;
+                    true
+                }),
             SelectedKind::BusEntry => self.rotate_bus_entry(item, angle_degrees),
             SelectedKind::HarnessConnector | SelectedKind::HarnessWire => {
                 self.turn_harness_item(item, |(dx, dy)| {
@@ -859,6 +867,7 @@ mod autoplace_request;
 mod bus_entry;
 mod corner_dots;
 mod dot_verdicts;
+mod library_spots;
 mod merge;
 mod pin_junctions;
 mod region_wires;
@@ -869,6 +878,7 @@ mod wire_lines;
 use autoplace::autoplace_fields;
 pub use autoplace::place_fields_for_new_symbol;
 pub(crate) use dot_verdicts::DotVerdicts;
+pub use library_spots::place_fields_at_library_spots;
 pub(crate) use merge::{PreWires, TouchingPairs};
 pub(crate) use pin_junctions::{bare_t_keys, bare_tap_owners};
 
@@ -880,6 +890,7 @@ pub(crate) struct Frozen<'f> {
     /// Dotless T points the plain move leaves bare: no wire dot goes there.
     pub(crate) bare: &'f std::collections::HashSet<signex_net::uf::Key>,
 }
+pub(crate) use pin_junctions::symbol_pin_tips;
 pub(crate) use pin_junctions::{
     CrossedTap, crossed_taps_notice, left_bare_notice, new_pin_dots, pin_owners,
 };

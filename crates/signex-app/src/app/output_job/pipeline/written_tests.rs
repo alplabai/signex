@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use super::super::Layout;
-use super::super::package::write_package;
+use super::super::package_for_parity;
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 
 /// A project with a job file, its output folder `out` cleared on every run,
@@ -33,7 +33,7 @@ fn run(layout: &Layout, files: &[&str]) -> Vec<String> {
             bytes: b"%PDF".to_vec(),
         })
         .collect();
-    let packaged = write_package(layout, files).expect("written");
+    let packaged = package_for_parity(layout, files).expect("written");
     assert!(packaged.warnings.is_empty(), "{:?}", packaged.warnings);
     packaged.removed
 }

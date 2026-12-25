@@ -351,6 +351,7 @@ pub(in crate::format) fn row_to_symbol(row: SchComponentRow, extras: SymbolExtra
             prop.font_family = extras.val_font_family.or(prop.font_family);
             prop
         }),
+        field_texts: extras.field_texts,
         fields_autoplaced: extras.fields_autoplaced,
         fields_user_placed: extras.fields_user_placed,
         dnp: extras.dnp,

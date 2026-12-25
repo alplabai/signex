@@ -105,24 +105,13 @@ fn preview_caption(i18n: &I18n, step_mm: f64, active_mm: f64) -> Localized {
 impl Signex {
     /// The grid step of the footprint editor the open picker targets.
     fn grid_picker_active_step(&self) -> Option<f64> {
-        let picker = self.interaction_state.grid_picker.as_ref()?;
-        self.document_state
-            .footprint_editors
-            .get(&picker.target)
-            .map(|e| e.gui.state.snap_options.grid_step_mm)
+        grid_picker_active_step(self)
     }
 
     /// The step the picker's preview draws, with its caption: the hovered
     /// row's step, else the active one; `None` when no editor is targeted.
     fn grid_preview_of(&self) -> Option<(f64, Localized)> {
-        let active = self.grid_picker_active_step()?;
-        let hovered = self
-            .interaction_state
-            .grid_picker
-            .as_ref()
-            .and_then(|picker| picker.hovered_step_mm);
-        let step = previewed_step(hovered, active);
-        Some((step, preview_caption(&self.ui_state.i18n, step, active)))
+        grid_preview_of(self)
     }
 
     /// The grid picker popup: the ladder card and, beside it, the preview of
@@ -130,35 +119,63 @@ impl Signex {
     /// row 63). Clicking a step sends
     /// `Message::Ui(UiMsg::GridPickerSelect(step_mm))` and closes the popup.
     pub(in crate::app::view) fn view_grid_picker_menu(&self) -> Element<'_, Message> {
-        use iced::widget::Widget as _;
-        let panel_ctx = &self.document_view.panel_ctx;
-        let i18n = &self.ui_state.i18n;
-        let ladder = super::placement::menu_card(
-            grid_picker_entries(i18n, self.grid_picker_active_step()),
-            &panel_ctx.tokens,
-            &panel_ctx.ui_font_name,
-        )
-        .element;
-        let Some((step, caption)) = self.grid_preview_of() else {
-            return ladder;
-        };
-        let preview = super::grid_preview::grid_preview_card(
-            i18n,
-            &panel_ctx.tokens,
-            self.ui_state.effective_theme_id(),
-            step,
-            caption,
-        );
-        iced::widget::row![ladder, preview]
-            .spacing(crate::styles::Spacing::DEFAULT.m)
-            .align_y(iced::Alignment::End)
-            .boxed()
+        view_grid_picker_menu(self)
     }
 }
 
+fn grid_picker_active_step(app: &Signex) -> Option<f64> {
+    let picker = app.interaction_state.grid_picker.as_ref()?;
+    app.document_state
+        .footprint_editors
+        .get(&picker.target)
+        .map(|e| e.gui.state.snap_options.grid_step_mm)
+}
+
+fn grid_preview_of(app: &Signex) -> Option<(f64, Localized)> {
+    let active = app.grid_picker_active_step()?;
+    let hovered = app
+        .interaction_state
+        .grid_picker
+        .as_ref()
+        .and_then(|picker| picker.hovered_step_mm);
+    let step = previewed_step(hovered, active);
+    Some((step, preview_caption(&app.ui_state.i18n, step, active)))
+}
+
+fn view_grid_picker_menu(app: &Signex) -> Element<'_, Message> {
+    use iced::widget::Widget as _;
+    let panel_ctx = &app.document_view.panel_ctx;
+    let i18n = &app.ui_state.i18n;
+    let ladder = super::placement::menu_card_at_least(
+        grid_picker_entries(i18n, app.grid_picker_active_step()),
+        &panel_ctx.tokens,
+        &panel_ctx.ui_font_name,
+        GRID_PICKER_WIDTH,
+    )
+    .element;
+    let Some((step, caption)) = app.grid_preview_of() else {
+        return ladder;
+    };
+    let preview = super::grid_preview::grid_preview_card(
+        i18n,
+        &panel_ctx.tokens,
+        app.ui_state.effective_theme_id(),
+        step,
+        caption,
+    );
+    iced::widget::row![ladder, preview]
+        .spacing(crate::styles::Spacing::DEFAULT.m)
+        .align_y(iced::Alignment::End)
+        .boxed()
+}
+
+/// Width of the ladder card (mockup row 63); longer labels widen it.
+const GRID_PICKER_WIDTH: f32 = 220.0;
+
 /// One ladder row: picks its step, and hovering it shows the step in the
-/// preview; the active one is checked on the `selected` fill; a mil row
-/// shows its mm value as a caption.
+/// preview; the active one is checked in the left gutter on the `selected`
+/// fill, so the mm caption keeps the right edge; a mil row shows its mm
+/// value as a caption.
 fn rung_row(i18n: &I18n, rung: &Rung, active_step: Option<f64>) -> DropdownEntry<Message> {
     let is_active = active_step.is_some_and(|s| is_step(s, rung.step_mm));
     let mut item = DropdownItem::new(
@@ -170,7 +187,8 @@ fn rung_row(i18n: &I18n, rung: &Rung, active_step: Option<f64>) -> DropdownEntry
         Message::Ui(UiMsg::GridPickerStepLeft(rung.step_mm)),
     )
     .checked(is_active)
-    .selected(is_active);
+    .selected(is_active)
+    .lead_check(is_active);
     if rung.captioned {
         item = item.caption(mm_caption(i18n, rung.step_mm));
     }
@@ -192,10 +210,13 @@ fn grid_picker_entries(i18n: &I18n, active_step: Option<f64>) -> Vec<DropdownEnt
     v.push(DropdownEntry::Header(text(i18n, menu_ids::CTX_GRID_METRIC)));
     v.extend(METRIC.iter().map(|rung| rung_row(i18n, rung, active_step)));
     v.push(DropdownEntry::Separator);
-    v.push(DropdownEntry::Item(DropdownItem::new(
-        text(i18n, menu_ids::CTX_GRID_PROPERTIES),
-        Message::GridProperties(GridPropertiesMsg::OpenFromPicker),
-    )));
+    v.push(DropdownEntry::Item(
+        DropdownItem::new(
+            text(i18n, menu_ids::CTX_GRID_PROPERTIES),
+            Message::GridProperties(GridPropertiesMsg::OpenFromPicker),
+        )
+        .lead_check(false),
+    ));
     v
 }
 
@@ -230,6 +251,27 @@ mod tests {
             assert_eq!(item.checked, active, "{}", item.label);
             assert_eq!(item.selected, active, "{}", item.label);
         }
+    }
+
+    /// Mockup row 63: the active step's check sits in a left gutter that
+    /// every row keeps (Grid Properties… too), so the mm captions keep the
+    /// right edge, and the card is 220 px wide.
+    #[test]
+    fn the_check_sits_in_a_left_gutter_and_the_card_is_220_px() {
+        let rows = grid_picker_entries(I18n::en_us_ref(), Some(1.27));
+        for item in items(&rows) {
+            assert_eq!(item.lead_check, Some(item.checked), "{}", item.label);
+        }
+        let checked: Vec<_> = items(&rows)
+            .into_iter()
+            .filter(|item| item.lead_check == Some(true))
+            .map(|item| item.label.as_str())
+            .collect();
+        assert_eq!(checked, ["50 Mil"]);
+        assert_eq!(
+            super::super::placement::card_width(&rows, "", GRID_PICKER_WIDTH),
+            220.0
+        );
     }
 
     /// The ladder sits under the Imperial and Metric subheads, the mil rows

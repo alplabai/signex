@@ -749,6 +749,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "change_component",
     "change_footprint",
     "clear_all_net_colors",
+    "clear_preview",
     "close_active_document",
     "color_net",
     "copy_stock_to_library",
@@ -769,6 +770,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "edit_symbol_pins",
     "export_assembly_svg",
     "export_block_diagram",
+    "export_board_glb",
     "export_board_pdf",
     "export_board_report",
     "export_board_step",
@@ -855,6 +857,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     // #3522 W5: a timing diagram from its operands, and its Properties.
     "place_timing_diagram",
     "place_wire",
+    "preview_edits",
     "project_add_checklist_item",
     "project_add_font",
     "project_add_requirement",
@@ -913,6 +916,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "rules_set_apply",
     "rules_set_create",
     "rules_set_edit",
+    // #4123: the named board's last DRC run, check results.
+    "run_drc",
     // #2977: a run writes a label into an unlabelled cell (Q71) and the
     // project's cell results.
     "run_notebook_cells",
@@ -924,7 +929,9 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "send_drawings_backward",
     "send_drawings_to_back",
     "set_board_graphic",
+    "set_board_outline",
     "set_board_panel",
+    "set_board_room",
     "set_diff_pair_width",
     "set_footprint_position",
     "set_footprint_rotation",
@@ -951,6 +958,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_pad_shape",
     "set_pad_teardrop",
     "set_pad_thermal_relief",
+    "set_part_text",
     "set_pour_corners",
     "set_pour_fill",
     "set_pour_properties",
@@ -988,6 +996,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_sheet_rule",
     "add_sheet_keepout",
     "remove_sheet_keepout",
+    "resize_sheet_keepout",
     "create_module",
     "rename_module",
     "set_module_core",

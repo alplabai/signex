@@ -39,14 +39,17 @@ mod net_graph;
 mod net_length;
 mod net_report;
 mod obstacle;
+mod off_board;
 pub mod panel;
 mod pick_filter;
+mod piece_index;
 mod pocket_copper;
 mod pour_edit;
 mod progress;
 mod ratsnest;
 mod rect;
 mod region;
+mod ring_cross;
 pub mod route;
 mod route_rats;
 mod selection;
@@ -69,6 +72,7 @@ mod turned_marquee;
 mod union_find;
 mod units;
 mod via_barrel;
+mod workers;
 mod zone_fill;
 
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
@@ -85,7 +89,7 @@ pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
 pub use fill_index::{FillGap, FillIndex};
-pub use fills_and_rats::{FillsAndRats, fills_and_rats};
+pub use fills_and_rats::{FillsAndRats, fills_and_rats, fills_and_rats_on};
 pub use flip::flip_footprint;
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
@@ -106,7 +110,7 @@ pub use index::{
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
 pub use item_box::item_box;
-pub use measure::{Span, edge_gap, shape_gap};
+pub use measure::{Span, edge_gap, outline_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
     IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph,
@@ -117,15 +121,20 @@ pub use net_length::{
     tracks_length_mm, via_span,
 };
 pub use net_report::{NetReport, net_named, net_reports};
+pub use off_board::{
+    OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
+    off_board_footprints, parts_off_board,
+};
 pub use pick_filter::{PickFilter, PickKind};
+pub use piece_index::PieceIndex;
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
-pub use progress::{off_board_footprints, total_routed_length_mm};
+pub use progress::total_routed_length_mm;
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
-    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, intersection, offset, twice_signed_area,
-    union,
+    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, intersection, normalised, offset,
+    twice_signed_area, union,
 };
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
@@ -162,7 +171,9 @@ pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_mar
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
+pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
-    Unfilled, ZoneFill, ZoneFills, pour_fill_order, shaped_outline_mm, zone_area, zone_fills,
-    zone_fills_after, zone_fills_of_nets, zones_affected_by,
+    FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
+    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
+    zone_fills_for_output, zone_fills_of_nets, zones_affected_by,
 };

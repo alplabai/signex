@@ -21,6 +21,7 @@ use std::path::Path;
 use signex_types::project::encode_project;
 
 use super::super::{DocumentState, ProjectId};
+use crate::persist::ContentHash;
 
 impl DocumentState {
     /// Call before a history-recorded edit to project `id`: if the project is
@@ -82,6 +83,40 @@ impl DocumentState {
                 .insert(path.to_path_buf(), bytes);
         } else {
             self.dirty_docs.project_saved.remove(path);
+        }
+    }
+
+    /// A path operation patched the project file on disk outside the save
+    /// ledger: it held `read` and holds `bytes` now.
+    pub(crate) fn note_project_patched(
+        &mut self,
+        path: &Path,
+        bytes: &crate::persist::SharedBytes,
+        read: ContentHash,
+    ) {
+        self.note_project_rewritten(path, read, ContentHash::of(bytes));
+        self.note_project_bytes_on_disk(path, bytes.to_vec(), true);
+    }
+
+    /// The project file held `read` when it was rewritten outside the save
+    /// ledger, and holds `written` now: later saves compare with that. When
+    /// `read` is not what the project knew, another program changed the file
+    /// first: the old baseline stays, so the next save asks.
+    pub(crate) fn note_project_rewritten(
+        &mut self,
+        path: &Path,
+        read: ContentHash,
+        written: ContentHash,
+    ) {
+        if self.document_saves.knows(path, read) {
+            self.document_saves
+                .set_baseline_from_read(path.to_path_buf(), written);
+        } else if self.document_saves.baseline(path).is_some() {
+            crate::diagnostics::log_warning(format!(
+                "[save] {} was changed on disk by another program before its entry was \
+                 updated; saving it will ask first",
+                path.display()
+            ));
         }
     }
 

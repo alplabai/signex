@@ -40,6 +40,7 @@ pub(crate) use commands::{
     wrap_rich_note_selection,
 };
 pub use compile::{NoteJob, run_jobs};
+pub(crate) use editor::typed_text_compiles;
 pub use link::{LinkFailure, LinkRefusal, LinkTarget, checked_project_file, resolve_link};
 pub use state::{NoteOutcome, RichNoteEditor, RichNotes, Wrap, line_and_index};
 

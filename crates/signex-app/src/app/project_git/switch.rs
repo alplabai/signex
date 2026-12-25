@@ -87,36 +87,7 @@ impl Signex {
     /// Why a switch of the repository at `root` cannot start now. Unsaved
     /// edits come first: they are what the user can act on.
     pub(crate) fn branch_switch_block(&self, root: &Path) -> Option<SwitchBlock> {
-        let d = &self.document_state;
-        if let Some(path) = self.unsaved_paths_for_switch(root).into_iter().next() {
-            let name = path.file_name().map_or_else(
-                || path.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            );
-            return Some(SwitchBlock::UnsavedEdits(name));
-        }
-        let overlaps = |repo: &PathBuf| repo.starts_with(root) || root.starts_with(repo);
-        let committing = d.active_git_repos.iter().any(overlaps)
-            || d.inflight_git_commits
-                .iter()
-                .any(|(repo, _)| overlaps(repo));
-        let mut projects = d.projects.iter().filter(|p| p.dir().starts_with(root));
-        let project_busy = projects.any(|project| {
-            d.deferred_git_commits
-                .iter()
-                .any(|commit| commit.project == project.id)
-                || d.project_folder_renames.contains(&project.id)
-                || d.inflight_git_commits
-                    .iter()
-                    .any(|(repo, _)| repo.as_path() == Path::new(&project.data.dir))
-        });
-        let busy = committing
-            || project_busy
-            || d.document_saves.is_any_saving()
-            || !d.pending_restores.is_empty()
-            || d.branch_switch.is_some()
-            || self.a_write_is_running();
-        busy.then_some(SwitchBlock::WorkRunning)
+        branch_switch_block(self, root)
     }
 
     /// Whether a job that writes files is still running anywhere: a switch
@@ -126,96 +97,25 @@ impl Signex {
     /// recovery copy's Restore whose read still runs is counted here, since
     /// the checkout would refuse its result and leave autosave paused.
     pub(crate) fn a_write_is_running(&self) -> bool {
-        let d = &self.document_state;
-        !d.pending_path_ops.is_empty()
-            || !d.project_writes.is_empty()
-            || !d.new_project_writes.is_empty()
-            || !d.block_diagrams.saving.is_empty()
-            || d.notebooks.values().any(|notebook| notebook.saving)
-            || d.altium_import_running.is_some()
-            || !self.library.writes.busy_roots().is_empty()
-            || !self.library.stock_copies_in_flight.is_empty()
-            || d.save_all_probes > 0
-            || d.agent_edits.in_flight > 0
-            || self.library.import.running.is_some()
-            || d.autosave.is_restoring()
-            || (self.document_view.project_tabs.values()).any(|tab| tab.fonts.is_writing())
+        a_write_is_running(self)
     }
 
     /// The unsaved documents a switch of `root` puts at risk, sorted: those in
     /// the repository, and those a project in it reaches from outside (a
     /// `../` child sheet), which its reopen would close.
     fn unsaved_paths_for_switch(&self, root: &Path) -> Vec<PathBuf> {
-        let d = &self.document_state;
-        // Under the identity rule, so another spelling of the repository's
-        // folder still finds the document (#3743).
-        let root_key = d.document_path_key(root);
-        let in_root =
-            |path: &Path| Path::new(&d.document_path_key(path)).starts_with(Path::new(&root_key));
-        let (mut paths, outside): (Vec<PathBuf>, Vec<PathBuf>) = d
-            .dirty_document_paths()
-            .into_iter()
-            .partition(|path| in_root(path));
-        if !outside.is_empty() {
-            for (index, project) in d.projects.iter().enumerate() {
-                if !in_root(project.dir()) {
-                    continue;
-                }
-                let reach = d.lexical_reach_sets(project.case_fold);
-                let reached = outside.iter().filter(|path| reach.reached_by(index, path));
-                paths.extend(reached.cloned());
-            }
-        }
-        paths.sort();
-        paths.dedup();
-        paths
+        unsaved_paths_for_switch(self, root)
     }
 
     /// A project closed: a waiting switch or Save and switch offer that only
     /// it could answer goes with it, so its repository is not checked out.
     pub(crate) fn forget_switch_requests_of(&mut self, closed: ProjectId) {
-        let docs = &self.document_state;
-        let Some(dir) = docs.project_by_id(closed).map(|p| p.dir().to_path_buf()) else {
-            return;
-        };
-        let is_orphaned = |request: &SwitchRequest| match request.surface {
-            SwitchSurface::ProjectTab(id) => id == closed,
-            SwitchSurface::History => {
-                dir.starts_with(&request.root)
-                    && !docs
-                        .projects
-                        .iter()
-                        .any(|p| p.id != closed && p.dir().starts_with(&request.root))
-            }
-        };
-        let git = &self.ui_state.project_git;
-        let drops_parked = git.parked.as_ref().is_some_and(is_orphaned);
-        let drops_offer = git.save_offer.as_ref().is_some_and(is_orphaned);
-        if drops_parked {
-            self.ui_state.project_git.parked = None;
-        }
-        if drops_offer {
-            self.clear_save_offer();
-        }
+        forget_switch_requests_of(self, closed)
     }
 
     /// Keep the History switcher's open notice true as saves start and finish.
     pub(in crate::app) fn sync_switch_block(&mut self) {
-        if !self.document_view.history.ui.switcher_open {
-            return;
-        }
-        let block = self
-            .document_view
-            .history
-            .repo
-            .as_ref()
-            .map(|repo| repo.root.clone())
-            .and_then(|root| self.branch_switch_block(&root));
-        let ui = &mut self.document_view.history.ui;
-        if !matches!(block, Some(SwitchBlock::UnsavedEdits(_))) {
-            ui.save_offered = false;
-        }
-        ui.switch_block = block;
+        sync_switch_block(self)
     }
 
     /// Paths under `root`, relative to it, that the app holds in memory with
@@ -225,87 +125,23 @@ impl Signex {
     /// which holds every file. A Layer Stack tab holds no document: its path
     /// is its board's.
     pub(crate) fn branch_switch_held_paths(&self, root: &Path) -> Vec<PathBuf> {
-        let d = &self.document_state;
-        let projects = d.projects.iter().map(|project| project.path.as_path());
-        let tabs = d
-            .tabs
-            .iter()
-            .filter(|tab| {
-                !matches!(
-                    tab.kind,
-                    TabKind::Schematic
-                        | TabKind::Pcb
-                        | TabKind::LayerStack
-                        | TabKind::PolygonManager
-                        | TabKind::LengthMatching
-                )
-            })
-            .map(|tab| tab.path.as_path());
-        let editors = d
-            .footprint_editors
-            .keys()
-            .chain(d.symbol_editors.keys())
-            .chain(d.block_diagrams.editors.keys())
-            .map(PathBuf::as_path);
-        let libraries = self.library.open_libraries.iter().filter_map(|library| {
-            // A library-server library holds its library file only: its
-            // rows are on the server, whatever the branch checks out
-            // beside it.
-            if self
-                .library
-                .database
-                .is_database(&self.library.set, library.library_id)
-            {
-                Some(library.root.as_path())
-            } else {
-                library.root_dir()
-            }
-        });
-        projects
-            .chain(tabs)
-            .chain(editors)
-            .chain(libraries)
-            .filter_map(|path| path.strip_prefix(root).ok())
-            .map(Path::to_path_buf)
-            .collect()
+        branch_switch_held_paths(self, root)
     }
 
     /// A save or restore of a file in the repository being switched would
     /// race the checkout. Compared under the identity rule, so another
     /// spelling of the repository's folder is refused too.
     pub(crate) fn refuse_during_branch_switch(&self, path: &Path) -> anyhow::Result<()> {
-        let d = &self.document_state;
-        let under = |root: &Path| {
-            let key = d.document_path_key(path);
-            Path::new(&key).starts_with(Path::new(&d.document_path_key(root)))
-        };
-        match &d.branch_switch {
-            Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-                "A branch switch of {} is still running, so {} was left alone",
-                root.display(),
-                path.display()
-            ),
-            _ => Ok(()),
-        }
+        refuse_during_branch_switch(self, path)
     }
 
     fn project_files_under(&self, root: &Path) -> Vec<PathBuf> {
-        self.document_state
-            .projects
-            .iter()
-            .filter_map(|project| project.path.strip_prefix(root).ok())
-            .map(Path::to_path_buf)
-            .collect()
+        project_files_under(self, root)
     }
 
     /// Every open project under `root`, by its `.snxprj` relative to it.
     fn projects_by_file_under(&self, root: &Path) -> Vec<(PathBuf, ProjectId)> {
-        (self.document_state.projects.iter())
-            .filter_map(|project| {
-                let rel = project.path.strip_prefix(root).ok()?;
-                Some((rel.to_path_buf(), project.id))
-            })
-            .collect()
+        projects_by_file_under(self, root)
     }
 
     /// Default-deny (#3076): when a switch lands, every open project whose
@@ -315,22 +151,7 @@ impl Signex {
     /// saved over the new file. The projects are those open when the switch
     /// started (by id) and any open now whose file the switch changed.
     pub(super) fn mark_projects_behind_switch(&mut self, done: &SwitchDone) {
-        let d = &self.document_state;
-        let changed: std::collections::HashSet<String> = (done.changed.iter())
-            .map(|rel| d.document_path_key(&done.root.join(rel)))
-            .collect();
-        let rewritten = |path: &Path| changed.contains(&d.document_path_key(path));
-        let started = (done.projects.iter())
-            .filter(|(rel, _)| rewritten(&done.root.join(rel)))
-            .map(|(_, id)| *id);
-        let open_now = (d.projects.iter())
-            .filter(|project| rewritten(&project.path))
-            .map(|project| project.id);
-        let marked: Vec<ProjectId> = started
-            .chain(open_now)
-            .filter(|id| d.project_by_id(*id).is_some())
-            .collect();
-        self.document_state.mark_projects_behind_disk(marked);
+        mark_projects_behind_switch(self, done)
     }
 
     /// The open projects' files under `root` and the paths the switch may
@@ -378,93 +199,34 @@ impl Signex {
 
     /// The lease line of a held document the switch was refused for.
     fn log_leased_switch_refusal(&self, refusal: &SwitchRefusal) {
-        let (SwitchRefusal::HeldFileDiffers(file), Some(root)) =
-            (refusal, self.document_state.branch_switch.as_ref())
-        else {
-            return;
-        };
-        let path = root.join(file);
-        let edit = crate::extension::EditKind::Edit;
-        if let Some((owner, line)) = self.lease_refusal_line(&path, edit) {
-            crate::diagnostics::log_warning(format!("{line} (extension '{owner}')"));
-        }
+        log_leased_switch_refusal(self, refusal)
     }
 
     pub(super) fn projects_under(&self, root: &Path) -> Vec<ProjectId> {
-        self.document_state
-            .projects
-            .iter()
-            .filter(|project| project.dir().starts_with(root))
-            .map(|project| project.id)
-            .collect()
+        projects_under(self, root)
     }
 
     fn show_switch_block(&mut self, surface: SwitchSurface, block: SwitchBlock) {
-        match surface {
-            SwitchSurface::ProjectTab(id) => {
-                self.ui_state.project_git.repo_mut(id).block = Some(block);
-            }
-            SwitchSurface::History => {
-                self.document_view.history.ui.switch_block = Some(block);
-            }
-        }
+        show_switch_block(self, surface, block)
     }
 
     /// Drop a Save and switch offer: it names no branch, so it must not
     /// outlive the pick it answers.
     pub(in crate::app) fn clear_save_offer(&mut self) {
-        let git = &mut self.ui_state.project_git;
-        git.save_offer = None;
-        git.pick += 1;
-        self.document_view.history.ui.save_offered = false;
+        clear_save_offer(self)
     }
 
     /// A branch was picked on either surface: it replaces a switch still
     /// waiting. Pending drafts become edits first, so the block below sees
     /// them.
     pub(crate) fn request_branch_switch(&mut self, request: SwitchRequest) -> Task<Message> {
-        // The latest pick wins: a Save and switch still writing loses its
-        // switch, and its Save All lands without one. The new pick is
-        // checked below by the usual rule (work running / unsaved edits).
-        self.ui_state.project_git.parked = None;
-        self.ui_state.project_git.saving.clear();
-        self.commit_pending_title_block_drafts();
-        if !self.settle_board_sketch_of(None) {
-            return Task::none();
-        }
-        self.clear_save_offer();
-        match self.branch_switch_block(&request.root) {
-            None => self.start_branch_switch(request),
-            Some(block @ SwitchBlock::UnsavedEdits(_)) => {
-                self.show_switch_block(request.surface, block);
-                self.check_project_file_task(request)
-            }
-            Some(block) => {
-                self.show_switch_block(request.surface, block);
-                Task::none()
-            }
-        }
+        request_branch_switch(self, request)
     }
 
     /// With unsaved edits, read whether the branch has another project file:
     /// that switch offers Save and switch.
     fn check_project_file_task(&self, request: SwitchRequest) -> Task<Message> {
-        let files = self.project_files_under(&request.root);
-        if files.is_empty() {
-            return Task::none();
-        }
-        let (root, target) = (request.root.clone(), request.target.clone());
-        let pick = self.ui_state.project_git.pick;
-        Task::perform(
-            on_blocking_pool(move || Ok(project_file_differs(&root, &target, &files))),
-            move |result| {
-                Message::from(ProjectGitMsg::SwitchChecked {
-                    request: Box::new(request),
-                    pick,
-                    result: result.unwrap_or_else(|why| Err(SwitchRefusal::Failed(why))),
-                })
-            },
-        )
+        check_project_file_task(self, request)
     }
 
     /// The read came back. A failed read keeps the plain unsaved-edits notice;
@@ -475,58 +237,24 @@ impl Signex {
         pick: u64,
         result: Result<bool, SwitchRefusal>,
     ) {
-        if pick != self.ui_state.project_git.pick {
-            return;
-        }
-        let is_still_unsaved = matches!(
-            self.branch_switch_block(&request.root),
-            Some(SwitchBlock::UnsavedEdits(_))
-        );
-        if result != Ok(true) || !is_still_unsaved {
-            return;
-        }
-        if request.surface == SwitchSurface::History {
-            self.document_view.history.ui.save_offered = true;
-            self.publish_history();
-        }
-        self.ui_state.project_git.save_offer = Some(request);
+        finish_switch_check(self, request, pick, result)
     }
 
     /// Save and switch was pressed: the user's own save of the repository's
     /// edits, through Save All, then the switch.
     pub(crate) fn save_then_switch(&mut self) -> Task<Message> {
-        let Some(request) = self.ui_state.project_git.save_offer.take() else {
-            return Task::none();
-        };
-        self.clear_save_offer();
-        self.commit_pending_title_block_drafts();
-        let paths = self.unsaved_paths_for_switch(&request.root);
-        if paths.is_empty() {
-            return self.request_branch_switch(request);
-        }
-        let next = SaveAllNext::SwitchBranch(self.ui_state.project_git.hold_while_saving(request));
-        self.begin_save_all("Switch branch", &paths, &[], next)
+        save_then_switch(self)
     }
 
     /// The save landed. Its commit may still be running: then the switch
     /// waits for the poll tick.
     pub(crate) fn resume_branch_switch(&mut self, request: SwitchRequest) -> Task<Message> {
-        match self.branch_switch_block(&request.root) {
-            None => self.start_branch_switch(request),
-            Some(SwitchBlock::WorkRunning) => {
-                self.ui_state.project_git.parked = Some(request);
-                Task::none()
-            }
-            Some(_) => self.request_branch_switch(request),
-        }
+        resume_branch_switch(self, request)
     }
 
     /// Poll tick: run a switch that was waiting for its save's commit.
     pub(crate) fn resume_parked_branch_switch(&mut self) -> Task<Message> {
-        match self.ui_state.project_git.parked.take() {
-            Some(request) => self.resume_branch_switch(request),
-            None => Task::none(),
-        }
+        resume_parked_branch_switch(self)
     }
 
     fn start_branch_switch(&mut self, request: SwitchRequest) -> Task<Message> {
@@ -591,23 +319,7 @@ impl Signex {
         surface: SwitchSurface,
         result: Result<SwitchDone, SwitchRefusal>,
     ) -> Task<Message> {
-        // The checkout reported back: the app is no longer modal, and what
-        // arrived meanwhile runs after this, in order.
-        let held = self.end_checkout();
-        if let SwitchSurface::ProjectTab(id) = surface
-            && self.document_state.project_by_id(id).is_none()
-        {
-            self.ui_state.project_git.repos.remove(&id);
-        }
-        let reported = match result {
-            Err(refusal) => self.report_switch_refusal(surface, refusal),
-            Ok(done) => {
-                // The branch moved under a sheet of this repository.
-                let ended = self.end_pause_on_sheet(|sheet| sheet.starts_with(&done.root));
-                Task::batch([ended, self.land_branch_switch(done)])
-            }
-        };
-        Task::batch([reported, held])
+        finish_branch_switch(self, surface, result)
     }
 
     /// Release the guard and say why, where the user asked. Nothing moved,
@@ -617,110 +329,527 @@ impl Signex {
         surface: SwitchSurface,
         refusal: SwitchRefusal,
     ) -> Task<Message> {
-        self.log_leased_switch_refusal(&refusal);
-        // A failed rollback may leave the other branch's bytes in the files
-        // it names: an open project whose file is among them is behind it,
-        // by the same default-deny rule as a landing (#3076).
-        if let (SwitchRefusal::NotRestored(lost), Some(root)) =
-            (&refusal, self.document_state.branch_switch.clone())
-        {
-            let unrestored = SwitchDone {
-                root,
-                branch: String::new(),
-                changed: lost.iter().map(PathBuf::from).collect(),
-                reopen: Vec::new(),
-                projects: Vec::new(),
-            };
-            self.mark_projects_behind_switch(&unrestored);
-        }
-        self.document_state.branch_switch = None;
-        crate::diagnostics::log_warning(format!("[git] branch switch: {refusal:?}"));
-        match surface {
-            SwitchSurface::ProjectTab(id) => {
-                if self.document_state.project_by_id(id).is_some() {
-                    let repo = self.ui_state.project_git.repo_mut(id);
-                    repo.switching = None;
-                    repo.block = Some(SwitchBlock::Refused(refusal));
-                }
-            }
-            SwitchSurface::History => {
-                self.document_view.error_notice = Some(ErrorNotice::new(
-                    ids::PANELS_HISTORY_SWITCH_FAILED,
-                    refusal_detail(&refusal),
-                ));
-            }
-        }
-        let poll = self.start_document_disk_poll();
-        Task::batch([self.reload_all_histories(), poll])
+        report_switch_refusal(self, surface, refusal)
     }
 
     fn land_branch_switch(&mut self, done: SwitchDone) -> Task<Message> {
-        self.mark_projects_behind_switch(&done);
-        let git = &mut self.ui_state.project_git;
-        git.switcher = None;
-        for id in self.projects_under(&done.root) {
-            let repo = self.ui_state.project_git.repo_mut(id);
-            repo.switching = None;
-            repo.block = None;
-            // Any read still running saw the old branch.
-            repo.is_reading = false;
-        }
-        crate::diagnostics::log_info(
-            t!(self.ui_state.i18n, ids::PROJECT_VCS_SWITCHED, "branch" => done.branch.as_str())
-                .into_string(),
-        );
-        if done.reopen.is_empty() {
-            self.document_state.branch_switch = None;
-            return self.refresh_after_switch(&done);
-        }
-        // The guard stays until the project has reopened.
-        self.reopen_refs_task(Box::new(done))
+        land_branch_switch(self, done)
     }
 
     /// Read everything again. A clean document takes the branch's file; one
     /// with edits keeps them and gets the File Changed card from the poll.
     pub(super) fn refresh_after_switch(&mut self, done: &SwitchDone) -> Task<Message> {
-        let reloads = self.reload_clean_documents(&done.root, &done.changed);
-        let probe = self.start_project_fs_probe(true).unwrap_or_else(Task::none);
-        let ids = self.projects_under(&done.root);
-        let repos = Task::batch(ids.into_iter().map(|id| self.read_project_repo(id)));
-        let poll = self.start_document_disk_poll();
-        Task::batch([reloads, repos, probe, poll, self.reload_all_histories()])
+        refresh_after_switch(self, done)
     }
 
     /// Reload the open clean sheets and boards the switch changed. A clean
     /// engine with no tab is dropped: the next open reads the file.
-    fn reload_clean_documents(&mut self, root: &Path, changed: &[PathBuf]) -> Task<Message> {
-        let d = &self.document_state;
-        // Dirty by identity, not by spelling: a document reached through
-        // another spelling of the folder is not reloaded over its edits.
-        let dirty: std::collections::HashSet<String> = (d.dirty_document_paths().iter())
-            .map(|path| d.document_path_key(path))
-            .collect();
-        let stale: Vec<PathBuf> = changed
+    pub(super) fn reload_clean_documents(
+        &mut self,
+        root: &Path,
+        changed: &[PathBuf],
+    ) -> Task<Message> {
+        reload_clean_documents(self, root, changed)
+    }
+}
+
+fn branch_switch_block(app: &Signex, root: &Path) -> Option<SwitchBlock> {
+    let d = &app.document_state;
+    if let Some(path) = app.unsaved_paths_for_switch(root).into_iter().next() {
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        return Some(SwitchBlock::UnsavedEdits(name));
+    }
+    let overlaps = |repo: &PathBuf| repo.starts_with(root) || root.starts_with(repo);
+    let committing = d.active_git_repos.iter().any(overlaps)
+        || d.inflight_git_commits
             .iter()
-            .map(|rel| root.join(rel))
-            .filter(|path| !dirty.contains(&d.document_path_key(path)))
-            .collect();
-        let mut reloads = Vec::new();
-        for path in stale {
-            // A clean held Design Notebook is read again (#3019).
-            if let Some(reread) = self.reread_clean_notebook(&path) {
-                reloads.push(reread);
+            .any(|(repo, _)| overlaps(repo));
+    let mut projects = d.projects.iter().filter(|p| p.dir().starts_with(root));
+    let project_busy = projects.any(|project| {
+        d.deferred_git_commits
+            .iter()
+            .any(|commit| commit.project == project.id)
+            || d.project_folder_renames.contains(&project.id)
+            || d.inflight_git_commits
+                .iter()
+                .any(|(repo, _)| repo.as_path() == Path::new(&project.data.dir))
+    });
+    let busy = committing
+        || project_busy
+        || d.document_saves.is_any_saving()
+        || !d.pending_restores.is_empty()
+        || d.branch_switch.is_some()
+        || app.a_write_is_running();
+    busy.then_some(SwitchBlock::WorkRunning)
+}
+
+fn a_write_is_running(app: &Signex) -> bool {
+    let d = &app.document_state;
+    !d.pending_path_ops.is_empty()
+        || !d.project_writes.is_empty()
+        || !d.new_project_writes.is_empty()
+        || !d.block_diagrams.saving.is_empty()
+        || d.notebooks.values().any(|notebook| notebook.saving)
+        || d.altium_import_running.is_some()
+        || !app.library.writes.busy_roots().is_empty()
+        || !app.library.stock_copies_in_flight.is_empty()
+        || d.save_all_probes > 0
+        || d.agent_edits.in_flight > 0
+        || app.library.import.running.is_some()
+        || d.autosave.is_restoring()
+        || (app.document_view.project_tabs.values()).any(|tab| tab.fonts.is_writing())
+}
+
+fn unsaved_paths_for_switch(app: &Signex, root: &Path) -> Vec<PathBuf> {
+    let d = &app.document_state;
+    // Under the identity rule, so another spelling of the repository's
+    // folder still finds the document (#3743).
+    let root_key = d.document_path_key(root);
+    let in_root =
+        |path: &Path| Path::new(&d.document_path_key(path)).starts_with(Path::new(&root_key));
+    let (mut paths, outside): (Vec<PathBuf>, Vec<PathBuf>) = d
+        .dirty_document_paths()
+        .into_iter()
+        .partition(|path| in_root(path));
+    if !outside.is_empty() {
+        for (index, project) in d.projects.iter().enumerate() {
+            if !in_root(project.dir()) {
                 continue;
             }
-            let has_tab = self.document_state.tabs.iter().any(|tab| {
-                tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
-            });
-            if has_tab {
-                reloads.push(self.start_disk_reload(path));
-            } else if self.document_state.engines.contains_key(&path) {
-                self.document_state.remove_engine(&path);
-                self.document_state
-                    .document_saves
-                    .forget_disk_records(&path);
+            let reach = d.lexical_reach_sets(project.case_fold);
+            let reached = outside.iter().filter(|path| reach.reached_by(index, path));
+            paths.extend(reached.cloned());
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+fn forget_switch_requests_of(app: &mut Signex, closed: ProjectId) {
+    let docs = &app.document_state;
+    let Some(dir) = docs.project_by_id(closed).map(|p| p.dir().to_path_buf()) else {
+        return;
+    };
+    let is_orphaned = |request: &SwitchRequest| match request.surface {
+        SwitchSurface::ProjectTab(id) => id == closed,
+        SwitchSurface::History => {
+            dir.starts_with(&request.root)
+                && !docs
+                    .projects
+                    .iter()
+                    .any(|p| p.id != closed && p.dir().starts_with(&request.root))
+        }
+    };
+    let git = &app.ui_state.project_git;
+    let drops_parked = git.parked.as_ref().is_some_and(is_orphaned);
+    let drops_offer = git.save_offer.as_ref().is_some_and(is_orphaned);
+    if drops_parked {
+        app.ui_state.project_git.parked = None;
+    }
+    if drops_offer {
+        app.clear_save_offer();
+    }
+}
+
+fn sync_switch_block(app: &mut Signex) {
+    if !app.document_view.history.ui.switcher_open {
+        return;
+    }
+    let block = app
+        .document_view
+        .history
+        .repo
+        .as_ref()
+        .map(|repo| repo.root.clone())
+        .and_then(|root| app.branch_switch_block(&root));
+    let ui = &mut app.document_view.history.ui;
+    if !matches!(block, Some(SwitchBlock::UnsavedEdits(_))) {
+        ui.save_offered = false;
+    }
+    ui.switch_block = block;
+}
+
+fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
+    let d = &app.document_state;
+    let projects = d.projects.iter().map(|project| project.path.as_path());
+    let tabs = d
+        .tabs
+        .iter()
+        .filter(|tab| {
+            !matches!(
+                tab.kind,
+                TabKind::Schematic
+                    | TabKind::Pcb
+                    | TabKind::LayerStack
+                    | TabKind::PolygonManager
+                    | TabKind::LengthMatching
+            )
+        })
+        .map(|tab| tab.path.as_path());
+    let editors = d
+        .footprint_editors
+        .keys()
+        .chain(d.symbol_editors.keys())
+        .chain(d.block_diagrams.editors.keys())
+        .map(PathBuf::as_path);
+    let libraries = app.library.open_libraries.iter().filter_map(|library| {
+        // A library-server library holds its library file only: its
+        // rows are on the server, whatever the branch checks out
+        // beside it.
+        if app
+            .library
+            .database
+            .is_database(&app.library.set, library.library_id)
+        {
+            Some(library.root.as_path())
+        } else {
+            library.root_dir()
+        }
+    });
+    projects
+        .chain(tabs)
+        .chain(editors)
+        .chain(libraries)
+        .filter_map(|path| path.strip_prefix(root).ok())
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+fn refuse_during_branch_switch(app: &Signex, path: &Path) -> anyhow::Result<()> {
+    let d = &app.document_state;
+    let under = |root: &Path| {
+        let key = d.document_path_key(path);
+        Path::new(&key).starts_with(Path::new(&d.document_path_key(root)))
+    };
+    match &d.branch_switch {
+        Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
+            "A branch switch of {} is still running, so {} was left alone",
+            root.display(),
+            path.display()
+        ),
+        _ => Ok(()),
+    }
+}
+
+fn project_files_under(app: &Signex, root: &Path) -> Vec<PathBuf> {
+    app.document_state
+        .projects
+        .iter()
+        .filter_map(|project| project.path.strip_prefix(root).ok())
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+fn projects_by_file_under(app: &Signex, root: &Path) -> Vec<(PathBuf, ProjectId)> {
+    (app.document_state.projects.iter())
+        .filter_map(|project| {
+            let rel = project.path.strip_prefix(root).ok()?;
+            Some((rel.to_path_buf(), project.id))
+        })
+        .collect()
+}
+
+fn mark_projects_behind_switch(app: &mut Signex, done: &SwitchDone) {
+    let d = &app.document_state;
+    let changed: std::collections::HashSet<String> = (done.changed.iter())
+        .map(|rel| d.document_path_key(&done.root.join(rel)))
+        .collect();
+    let rewritten = |path: &Path| changed.contains(&d.document_path_key(path));
+    let started = (done.projects.iter())
+        .filter(|(rel, _)| rewritten(&done.root.join(rel)))
+        .map(|(_, id)| *id);
+    let open_now = (d.projects.iter())
+        .filter(|project| rewritten(&project.path))
+        .map(|project| project.id);
+    let marked: Vec<ProjectId> = started
+        .chain(open_now)
+        .filter(|id| d.project_by_id(*id).is_some())
+        .collect();
+    app.document_state.mark_projects_behind_disk(marked);
+}
+
+fn log_leased_switch_refusal(app: &Signex, refusal: &SwitchRefusal) {
+    let (SwitchRefusal::HeldFileDiffers(file), Some(root)) =
+        (refusal, app.document_state.branch_switch.as_ref())
+    else {
+        return;
+    };
+    let path = root.join(file);
+    let edit = crate::extension::EditKind::Edit;
+    if let Some((owner, line)) = app.lease_refusal_line(&path, edit) {
+        crate::diagnostics::log_warning(format!("{line} (extension '{owner}')"));
+    }
+}
+
+fn projects_under(app: &Signex, root: &Path) -> Vec<ProjectId> {
+    app.document_state
+        .projects
+        .iter()
+        .filter(|project| project.dir().starts_with(root))
+        .map(|project| project.id)
+        .collect()
+}
+
+fn show_switch_block(app: &mut Signex, surface: SwitchSurface, block: SwitchBlock) {
+    match surface {
+        SwitchSurface::ProjectTab(id) => {
+            app.ui_state.project_git.repo_mut(id).block = Some(block);
+        }
+        SwitchSurface::History => {
+            app.document_view.history.ui.switch_block = Some(block);
+        }
+    }
+}
+
+fn clear_save_offer(app: &mut Signex) {
+    let git = &mut app.ui_state.project_git;
+    git.save_offer = None;
+    git.pick += 1;
+    app.document_view.history.ui.save_offered = false;
+}
+
+fn request_branch_switch(app: &mut Signex, request: SwitchRequest) -> Task<Message> {
+    // The latest pick wins: a Save and switch still writing loses its
+    // switch, and its Save All lands without one. The new pick is
+    // checked below by the usual rule (work running / unsaved edits).
+    app.ui_state.project_git.parked = None;
+    app.ui_state.project_git.saving.clear();
+    app.commit_pending_title_block_drafts();
+    if !app.settle_board_sketch_of(None) {
+        return Task::none();
+    }
+    app.clear_save_offer();
+    match app.branch_switch_block(&request.root) {
+        None => app.start_branch_switch(request),
+        Some(block @ SwitchBlock::UnsavedEdits(_)) => {
+            app.show_switch_block(request.surface, block);
+            app.check_project_file_task(request)
+        }
+        Some(block) => {
+            app.show_switch_block(request.surface, block);
+            Task::none()
+        }
+    }
+}
+
+fn check_project_file_task(app: &Signex, request: SwitchRequest) -> Task<Message> {
+    let files = app.project_files_under(&request.root);
+    if files.is_empty() {
+        return Task::none();
+    }
+    let (root, target) = (request.root.clone(), request.target.clone());
+    let pick = app.ui_state.project_git.pick;
+    Task::perform(
+        on_blocking_pool(move || Ok(project_file_differs(&root, &target, &files))),
+        move |result| {
+            Message::from(ProjectGitMsg::SwitchChecked {
+                request: Box::new(request),
+                pick,
+                result: result.unwrap_or_else(|why| Err(SwitchRefusal::Failed(why))),
+            })
+        },
+    )
+}
+
+fn finish_switch_check(
+    app: &mut Signex,
+    request: SwitchRequest,
+    pick: u64,
+    result: Result<bool, SwitchRefusal>,
+) {
+    if pick != app.ui_state.project_git.pick {
+        return;
+    }
+    let is_still_unsaved = matches!(
+        app.branch_switch_block(&request.root),
+        Some(SwitchBlock::UnsavedEdits(_))
+    );
+    if result != Ok(true) || !is_still_unsaved {
+        return;
+    }
+    if request.surface == SwitchSurface::History {
+        app.document_view.history.ui.save_offered = true;
+        app.publish_history();
+    }
+    app.ui_state.project_git.save_offer = Some(request);
+}
+
+fn save_then_switch(app: &mut Signex) -> Task<Message> {
+    let Some(request) = app.ui_state.project_git.save_offer.take() else {
+        return Task::none();
+    };
+    app.clear_save_offer();
+    app.commit_pending_title_block_drafts();
+    let paths = app.unsaved_paths_for_switch(&request.root);
+    if paths.is_empty() {
+        return app.request_branch_switch(request);
+    }
+    let next = SaveAllNext::SwitchBranch(app.ui_state.project_git.hold_while_saving(request));
+    app.begin_save_all("Switch branch", &paths, &[], next)
+}
+
+fn resume_branch_switch(app: &mut Signex, request: SwitchRequest) -> Task<Message> {
+    match app.branch_switch_block(&request.root) {
+        None => app.start_branch_switch(request),
+        Some(SwitchBlock::WorkRunning) => {
+            app.ui_state.project_git.parked = Some(request);
+            Task::none()
+        }
+        Some(_) => app.request_branch_switch(request),
+    }
+}
+
+fn resume_parked_branch_switch(app: &mut Signex) -> Task<Message> {
+    match app.ui_state.project_git.parked.take() {
+        Some(request) => app.resume_branch_switch(request),
+        None => Task::none(),
+    }
+}
+
+fn finish_branch_switch(
+    app: &mut Signex,
+    surface: SwitchSurface,
+    result: Result<SwitchDone, SwitchRefusal>,
+) -> Task<Message> {
+    // The checkout reported back: the app is no longer modal, and what
+    // arrived meanwhile runs after this, in order.
+    let held = app.end_checkout();
+    if let SwitchSurface::ProjectTab(id) = surface
+        && app.document_state.project_by_id(id).is_none()
+    {
+        app.ui_state.project_git.repos.remove(&id);
+    }
+    let reported = match result {
+        Err(refusal) => app.report_switch_refusal(surface, refusal),
+        Ok(done) => {
+            // The branch moved under a sheet of this repository.
+            let ended = app.end_pause_on_sheet(|sheet| sheet.starts_with(&done.root));
+            Task::batch([ended, app.land_branch_switch(done)])
+        }
+    };
+    Task::batch([reported, held])
+}
+
+fn report_switch_refusal(
+    app: &mut Signex,
+    surface: SwitchSurface,
+    refusal: SwitchRefusal,
+) -> Task<Message> {
+    app.log_leased_switch_refusal(&refusal);
+    // A failed rollback may leave the other branch's bytes in the files
+    // it names: an open project whose file is among them is behind it,
+    // by the same default-deny rule as a landing (#3076). A lost sheet
+    // marks its project too, and the clean open documents among the lost
+    // files are read again (#4082).
+    let mut unrestored = None;
+    if let (SwitchRefusal::NotRestored(lost), Some(root)) =
+        (&refusal, app.document_state.branch_switch.clone())
+    {
+        let done = SwitchDone {
+            root,
+            branch: String::new(),
+            changed: lost.iter().map(PathBuf::from).collect(),
+            reopen: Vec::new(),
+            projects: Vec::new(),
+        };
+        app.mark_projects_behind_switch(&done);
+        unrestored = Some(done);
+    }
+    app.document_state.branch_switch = None;
+    let reloads = match unrestored {
+        Some(done) => app.settle_unrestored(&done.root, &done.changed),
+        None => Task::none(),
+    };
+    crate::diagnostics::log_warning(format!("[git] branch switch: {refusal:?}"));
+    match surface {
+        SwitchSurface::ProjectTab(id) => {
+            if app.document_state.project_by_id(id).is_some() {
+                let repo = app.ui_state.project_git.repo_mut(id);
+                repo.switching = None;
+                repo.block = Some(SwitchBlock::Refused(refusal));
             }
         }
-        Task::batch(reloads)
+        SwitchSurface::History => {
+            app.document_view.error_notice = Some(ErrorNotice::new(
+                ids::PANELS_HISTORY_SWITCH_FAILED,
+                refusal_detail(&refusal),
+            ));
+        }
     }
+    let poll = app.start_document_disk_poll();
+    Task::batch([reloads, app.reload_all_histories(), poll])
+}
+
+fn land_branch_switch(app: &mut Signex, done: SwitchDone) -> Task<Message> {
+    app.mark_projects_behind_switch(&done);
+    // The files moved under every read started before the switch: a held
+    // result checked against the epoch is stale and reads again (#4079).
+    if !done.changed.is_empty() {
+        app.document_state.note_documents_changed();
+    }
+    let git = &mut app.ui_state.project_git;
+    git.switcher = None;
+    for id in app.projects_under(&done.root) {
+        let repo = app.ui_state.project_git.repo_mut(id);
+        repo.switching = None;
+        repo.block = None;
+        // Any read still running saw the old branch.
+        repo.is_reading = false;
+    }
+    crate::diagnostics::log_info(
+        t!(app.ui_state.i18n, ids::PROJECT_VCS_SWITCHED, "branch" => done.branch.as_str())
+            .into_string(),
+    );
+    if done.reopen.is_empty() {
+        app.document_state.branch_switch = None;
+        return app.refresh_after_switch(&done);
+    }
+    // The guard stays until the project has reopened.
+    app.reopen_refs_task(Box::new(done))
+}
+
+fn refresh_after_switch(app: &mut Signex, done: &SwitchDone) -> Task<Message> {
+    let reloads = app.reload_clean_documents(&done.root, &done.changed);
+    let probe = app.start_project_fs_probe(true).unwrap_or_else(Task::none);
+    let ids = app.projects_under(&done.root);
+    let repos = Task::batch(ids.into_iter().map(|id| app.read_project_repo(id)));
+    let poll = app.start_document_disk_poll();
+    Task::batch([reloads, repos, probe, poll, app.reload_all_histories()])
+}
+
+fn reload_clean_documents(app: &mut Signex, root: &Path, changed: &[PathBuf]) -> Task<Message> {
+    let d = &app.document_state;
+    // Dirty by identity, not by spelling: a document reached through
+    // another spelling of the folder is not reloaded over its edits.
+    let dirty: std::collections::HashSet<String> = (d.dirty_document_paths().iter())
+        .map(|path| d.document_path_key(path))
+        .collect();
+    let stale: Vec<PathBuf> = changed
+        .iter()
+        .map(|rel| root.join(rel))
+        .filter(|path| !dirty.contains(&d.document_path_key(path)))
+        .collect();
+    let mut reloads = Vec::new();
+    for path in stale {
+        // A clean held Design Notebook is read again (#3019).
+        if let Some(reread) = app.reread_clean_notebook(&path) {
+            reloads.push(reread);
+            continue;
+        }
+        let has_tab =
+            app.document_state.tabs.iter().any(|tab| {
+                tab.path == path && matches!(tab.kind, TabKind::Schematic | TabKind::Pcb)
+            });
+        if has_tab {
+            reloads.push(app.start_disk_reload(path));
+        } else if app.document_state.engines.contains_key(&path) {
+            app.document_state.remove_engine(&path);
+            app.document_state.document_saves.forget_disk_records(&path);
+        }
+    }
+    Task::batch(reloads)
 }

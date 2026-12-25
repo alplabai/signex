@@ -16,15 +16,35 @@ use super::{RegisterError, claim};
 use crate::app::{FullWindowMsg, Message, WindowMsg};
 use crate::extension::{ExtensionId, ExtensionView};
 
-/// One full-window surface: its key and the catalog id of the title its
-/// header shows. `Copy`, so it travels in a message like a panel kind.
+/// What the host draws around a full-window surface (#4039).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum SurfaceChrome {
+    /// A header strip above the surface: its title, the Esc hint and Leave.
+    #[default]
+    Header,
+    /// Nothing: the surface's view takes the whole working area. It offers
+    /// its own way out with [`FullWindowSurfaceKind::leave_message`]; Esc
+    /// still leaves.
+    None,
+}
+
+/// One full-window surface: its key, the catalog id of the title its
+/// header shows and what the host draws around it. `Copy`, so it travels in
+/// a message like a panel kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FullWindowSurfaceKind {
     key: &'static str,
     title: MessageId,
+    chrome: SurfaceChrome,
 }
 
 impl FullWindowSurfaceKind {
+    /// What the host draws around the surface (#4039).
+    pub fn chrome(self) -> SurfaceChrome {
+        self.chrome
+    }
+
     /// The key (`ext.<name>.<local>`), which the surface's view messages are
     /// addressed to.
     pub fn key(self) -> &'static str {
@@ -104,9 +124,21 @@ impl FullWindowSurfaces {
         title: MessageId,
         view: impl ExtensionView,
     ) -> Result<FullWindowSurfaceKind, RegisterError> {
+        self.add_with(key, title, SurfaceChrome::Header, view)
+    }
+
+    /// [`Self::add`] with `chrome`, what the host draws around the surface
+    /// (#4039). `add` gives [`SurfaceChrome::Header`].
+    pub fn add_with(
+        &mut self,
+        key: &'static str,
+        title: MessageId,
+        chrome: SurfaceChrome,
+        view: impl ExtensionView,
+    ) -> Result<FullWindowSurfaceKind, RegisterError> {
         let taken = self.find(key).is_some();
         claim(&self.owner, key, taken, &mut self.errors)?;
-        let kind = FullWindowSurfaceKind { key, title };
+        let kind = FullWindowSurfaceKind { key, title, chrome };
         self.entries.push(SurfaceEntry {
             kind,
             view: Box::new(view),

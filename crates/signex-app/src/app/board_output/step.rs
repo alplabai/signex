@@ -24,8 +24,12 @@ use uuid::Uuid;
 
 use super::BoardOutputMsg;
 use crate::app::handlers::board_3d::read_models;
+use crate::app::handlers::menu::export::command_file::{MadeFile, OwedExport};
+use crate::app::handlers::menu::export::write::CommandTarget;
+use crate::app::notebook_project::because;
 use crate::app::{Message, Signex};
 use crate::ignore::IgnoreResult as _;
+use crate::io_ports::SavePick;
 
 /// Progress messages queued before one is dropped; progress is display
 /// only, the result is never dropped.
@@ -40,7 +44,6 @@ pub struct BoardStepBuilt {
 }
 
 /// The board STEP export in flight.
-#[derive(Debug, Clone)]
 pub struct StepExportRun {
     pub board: PathBuf,
     /// Where the file goes.
@@ -50,6 +53,19 @@ pub struct StepExportRun {
     pub cancel: Arc<AtomicBool>,
     /// How far the model is, 0 to 100.
     pub percent: u8,
+    /// Whose file it is.
+    pub(super) target: StepTarget,
+}
+
+/// Whose file a STEP export makes.
+pub(super) enum StepTarget {
+    /// The one picked in the save dialog.
+    Picked(SavePick),
+    /// A command's, decided when it started, with the answer it owes.
+    Command {
+        target: Box<CommandTarget>,
+        owed: Box<OwedExport>,
+    },
 }
 
 impl StepExportRun {
@@ -59,18 +75,9 @@ impl StepExportRun {
     }
 }
 
-impl PartialEq for StepExportRun {
-    fn eq(&self, other: &Self) -> bool {
-        self.board == other.board
-            && self.path == other.path
-            && Arc::ptr_eq(&self.cancel, &other.cancel)
-            && self.percent == other.percent
-    }
-}
-
 /// What the model is made from, taken in `update` and moved to the
 /// blocking task.
-struct StepJob {
+pub(super) struct StepJob {
     board: PcbBoard,
     context: StepContext,
 }
@@ -113,6 +120,52 @@ impl StepContext {
     }
 }
 
+fn start_board_step(
+    app: &mut Signex,
+    board: PathBuf,
+    path: PathBuf,
+    job: StepJob,
+    target: StepTarget,
+) -> Task<Message> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.ui_state.board_output.step_export = Some(StepExportRun {
+        board: board.clone(),
+        path: path.clone(),
+        cancel: cancel.clone(),
+        percent: 0,
+        target,
+    });
+    let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
+        let progress = out.clone();
+        let worker = crate::io_ports::worker::run_job(move || {
+            let mut watch = StepWatch {
+                cancel,
+                progress,
+                last: None,
+            };
+            make_board_step(job, &mut watch)
+        });
+        let built = worker
+            .await
+            .unwrap_or_else(|e| Err(format!("the STEP build stopped: {e}")));
+        out.send(Message::from(BoardOutputMsg::StepBuilt {
+            board,
+            path,
+            built,
+        }))
+        .await
+        .ignore("the runtime stopped listening; nothing is left to tell");
+    });
+    Task::run(stream, |message| message)
+}
+
+fn end_step_target(app: &mut Signex, target: StepTarget, reason: Translatable) -> Task<Message> {
+    match target {
+        StepTarget::Picked(_) => Task::none(),
+        StepTarget::Command { owed, .. } => app.refuse_owed_export(*owed, reason),
+    }
+}
+
 impl Signex {
     /// The save dialog for the STEP model of the board in view.
     pub(super) fn request_board_step(&mut self) -> Task<Message> {
@@ -145,56 +198,38 @@ impl Signex {
         )
     }
 
-    /// Make the STEP model of the open board at `board`, as it is now, off
-    /// the update thread; its progress comes back as `StepProgressed` and
-    /// the model as `StepBuilt` for `path`. The via drills are cut when
-    /// `include_vias`. Refused while another STEP export runs.
+    /// Make the STEP model of the open board at `board`, as it is now, for
+    /// the picked `path`. Refused while another STEP export runs.
     pub(super) fn build_board_step(
         &mut self,
         board: &Path,
-        path: PathBuf,
-        schema: StepSchema,
-        include_vias: bool,
+        path: crate::io_ports::SavePick,
     ) -> Task<Message> {
         if self.ui_state.board_output.step_export.is_some() {
             let line = signex_i18n::t!(self.ui_state.i18n, ids::BOARD_STEP_RUNNING);
             crate::diagnostics::log_warning(line.into_string());
             return Task::none();
         }
-        let Some(job) = self.board_step_job(board, &path, schema, include_vias) else {
+        // The dialog's file takes the default schema and no via cuts.
+        let Some(job) = self.board_step_job(board, &path, StepSchema::default(), false) else {
             self.refuse_board_gone(board);
             return Task::none();
         };
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.ui_state.board_output.step_export = Some(StepExportRun {
-            board: board.to_path_buf(),
-            path: path.clone(),
-            cancel: cancel.clone(),
-            percent: 0,
-        });
-        let board = board.to_path_buf();
-        let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
-            let progress = out.clone();
-            let worker = crate::io_ports::worker::run_job(move || {
-                let mut watch = StepWatch {
-                    cancel,
-                    progress,
-                    last: None,
-                };
-                make_board_step(job, &mut watch)
-            });
-            let built = worker
-                .await
-                .unwrap_or_else(|e| Err(format!("the STEP build stopped: {e}")));
-            out.send(Message::from(BoardOutputMsg::StepBuilt {
-                board,
-                path,
-                built,
-            }))
-            .await
-            .ignore("the runtime stopped listening; nothing is left to tell");
-        });
-        Task::run(stream, |message| message)
+        let target = StepTarget::Picked(path.clone());
+        self.start_board_step(board.to_path_buf(), path.into_path(), job, target)
+    }
+
+    /// Make the model of `job` off the update thread for `path`, written as
+    /// `target` says; its progress comes back as `StepProgressed` and the
+    /// model as `StepBuilt`. The caller has checked no STEP export runs.
+    pub(super) fn start_board_step(
+        &mut self,
+        board: PathBuf,
+        path: PathBuf,
+        job: StepJob,
+        target: StepTarget,
+    ) -> Task<Message> {
+        start_board_step(self, board, path, job, target)
     }
 
     /// The export in flight reached `percent`.
@@ -215,7 +250,7 @@ impl Signex {
 
     /// The inputs of the STEP model of the open board at `board`; `None`
     /// when it is not open.
-    fn board_step_job(
+    pub(super) fn board_step_job(
         &self,
         board: &Path,
         path: &Path,
@@ -275,15 +310,18 @@ impl Signex {
     }
 
     /// Write a made STEP model to `path`, or say why it could not be made.
-    /// The export in flight for `path` ends here; when it was cancelled
-    /// nothing is written, whatever came back.
+    /// The export in flight for `path` ends here; when it was cancelled, or
+    /// none is in flight, nothing is written, whatever came back.
     pub(super) fn write_board_step(
         &mut self,
         board: &Path,
         path: PathBuf,
         built: Result<Arc<BoardStepBuilt>, String>,
     ) -> Task<Message> {
-        if self.end_step_run(&path) {
+        let Some(run) = self.end_step_run(&path) else {
+            return Task::none();
+        };
+        if run.is_cancelled() {
             let name = super::file_title(board);
             let line = signex_i18n::t!(
                 self.ui_state.i18n,
@@ -291,15 +329,15 @@ impl Signex {
                 "board" => name.as_str()
             );
             crate::diagnostics::log_info(line.into_string());
-            return Task::none();
+            let reason = Translatable::new(ids::BOARD_STEP_CANCELLED).arg("board", name);
+            return self.end_step_target(run.target, reason);
         }
         let built = match built {
             Ok(built) => built,
             Err(why) => {
-                self.report_export_failure(
-                    Translatable::new(ids::BOARD_STEP_FAILED).arg("why", why),
-                );
-                return Task::none();
+                let reason = Translatable::new(ids::BOARD_STEP_FAILED).arg("why", why);
+                self.report_export_failure(reason.clone());
+                return self.end_step_target(run.target, reason);
             }
         };
         let mut warnings = step_warnings(&built);
@@ -322,19 +360,36 @@ impl Signex {
         let bytes = Arc::try_unwrap(built)
             .map(|built| built.step.bytes)
             .unwrap_or_else(|shared| shared.step.bytes.clone());
-        self.write_export(path, bytes, "STEP", log, None, warnings)
+        let (target, owed) = match run.target {
+            StepTarget::Picked(pick) => {
+                return self.write_export(pick, bytes, "STEP", log, None, warnings);
+            }
+            StepTarget::Command { target, owed } => (*target, *owed),
+        };
+        // The rename may have started while the model was made.
+        if let Err(why) = self.refuse_while_project_moves(&path, "export to") {
+            return self.refuse_owed_export(owed, because(why.to_string()));
+        }
+        let made = MadeFile {
+            what: "STEP",
+            bytes,
+            success_log: log,
+            warnings,
+        };
+        self.write_owed_to(owed, target, made)
     }
 
-    /// Ends the export in flight for `path`; whether it was cancelled.
-    fn end_step_run(&mut self, path: &Path) -> bool {
-        let state = &mut self.ui_state.board_output;
-        match state.step_export.take() {
-            Some(run) if run.path == path => run.is_cancelled(),
-            other => {
-                state.step_export = other;
-                false
-            }
-        }
+    /// The export made no file: refuse the command that asked, if one did.
+    fn end_step_target(&mut self, target: StepTarget, reason: Translatable) -> Task<Message> {
+        end_step_target(self, target, reason)
+    }
+
+    /// Ends the export in flight for `path` and returns it.
+    fn end_step_run(&mut self, path: &Path) -> Option<StepExportRun> {
+        self.ui_state
+            .board_output
+            .step_export
+            .take_if(|run| run.path == path)
     }
 }
 

@@ -55,31 +55,40 @@ impl Signex {
         kind: MaskKind,
         text: &str,
     ) -> Option<PrimitiveEdit> {
-        let fallback = match kind {
-            MaskKind::Paste => MaskValue::Percent { pct: 0.0 },
-            MaskKind::Solder => MaskValue::ZERO,
-        };
-        let unit_of = self
-            .document_state
-            .pcb_board(&target.board)
-            .and_then(|board| {
-                let pad = match target.items.first()? {
-                    ItemRef::Pad { footprint, pad } => board
-                        .footprints
-                        .iter()
-                        .find(|f| f.uuid == *footprint)?
-                        .pads
-                        .iter()
-                        .find(|p| p.uuid == *pad)?,
-                    ItemRef::FreePad(id) => board.free.pads.iter().find(|p| p.uuid == *id)?,
-                    _ => return None,
-                };
-                Some(board.pad_mask_value(pad, kind))
-            })
-            .filter(|v| *v != MaskValue::ZERO)
-            .unwrap_or(fallback);
-        typed_value(text, unit_of).map(|value| PrimitiveEdit::PadMask(kind, Some(value)))
+        typed_pad_mask(self, target, kind, text)
     }
+}
+
+fn typed_pad_mask(
+    app: &Signex,
+    target: &PrimitiveTarget,
+    kind: MaskKind,
+    text: &str,
+) -> Option<PrimitiveEdit> {
+    let fallback = match kind {
+        MaskKind::Paste => MaskValue::Percent { pct: 0.0 },
+        MaskKind::Solder => MaskValue::ZERO,
+    };
+    let unit_of = app
+        .document_state
+        .pcb_board(&target.board)
+        .and_then(|board| {
+            let pad = match target.items.first()? {
+                ItemRef::Pad { footprint, pad } => board
+                    .footprints
+                    .iter()
+                    .find(|f| f.uuid == *footprint)?
+                    .pads
+                    .iter()
+                    .find(|p| p.uuid == *pad)?,
+                ItemRef::FreePad(id) => board.free.pads.iter().find(|p| p.uuid == *id)?,
+                _ => return None,
+            };
+            Some(board.pad_mask_value(pad, kind))
+        })
+        .filter(|v| *v != MaskValue::ZERO)
+        .unwrap_or(fallback);
+    typed_value(text, unit_of).map(|value| PrimitiveEdit::PadMask(kind, Some(value)))
 }
 
 #[cfg(test)]

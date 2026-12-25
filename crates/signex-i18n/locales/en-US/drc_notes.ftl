@@ -19,6 +19,19 @@ drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
 drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }
 # The same, as the tail of Run DRC's summary line in Messages.
 drc-note-summary-edge-not-checked = ; board-edge clearance not checked
+# A pour whose fill could not be computed (#4013), so its copper was not
+# checked; $reason is outline, clearance or hatch.
+drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could not be computed: { $reason ->
+    [outline] { pcb-pour-unfilled-outline }
+    [clearance] { pcb-pour-unfilled-clearance }
+   *[hatch] { pcb-pour-unfilled-hatch }
+}
+# A footprint that still has a stock land drawn mirrored before 0.0.2
+# (#4244): a caution, the run stays clean. $land is the land's name.
+drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stock-land-detail }
+# What the DRC caution, the DRC panel's notice and the fabrication note say
+# after the footprint's designator: one wording for the three (#4244).
+drc-note-stale-stock-land-detail = has the mirrored stock land { $land }, footprint version 0.0.1: the part's pins land on the wrong pads. For a part from the Stock library, tick its row in Update PCB and execute. A part without a library reference: replace its footprint by hand. A copy in your own library is still mirrored: redraw it there, then replace the footprint. A routed board needs rerouting after the replacement, then a new DRC run.
 # A footprint's copper drawing (#2912) left out of the check; $index is its
 # place among the footprint's drawings (digits), $id its
 # `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.

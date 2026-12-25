@@ -4,7 +4,8 @@
 //! path and one holding `..`, so `update` reads no disk; whether it lies in
 //! the project is decided by the job that writes, which resolves both the
 //! folder and the target, links followed (`notebook_project::confined_write`,
-//! the rule an agent's notebook export follows), so a folder reached through
+//! the rule an agent's notebook export follows, and for the fabrication
+//! folder the same rule in the output store), so a folder reached through
 //! a link (`/var` and `/private/var` on macOS, a linked home) is not refused
 //! by its spelling. See `docs/AGENT_SOCKET.md`, "Allowlist".
 
@@ -39,23 +40,27 @@ impl Signex {
     /// that holds `document` (the board an export names), or an empty path
     /// when none does, which `confined_write` refuses for every target.
     pub(crate) fn agent_write_root(&self, document: &Path) -> Option<PathBuf> {
-        if !self.agent.serving {
-            return None;
-        }
-        // The project the document's tab belongs to, else the one whose
-        // folder holds it.
-        let state = &self.document_state;
-        let by_tab = state
-            .tabs
-            .iter()
-            .find(|tab| tab.path == document)
-            .and_then(|tab| tab.project_id)
-            .and_then(|id| state.project_by_id(id));
-        let folder = by_tab
-            .or_else(|| state.project_for_path(document))
-            .map(|project| project.dir().to_path_buf());
-        Some(folder.unwrap_or_default())
+        agent_write_root(self, document)
     }
+}
+
+fn agent_write_root(app: &Signex, document: &Path) -> Option<PathBuf> {
+    if !app.agent.serving {
+        return None;
+    }
+    // The project the document's tab belongs to, else the one whose
+    // folder holds it.
+    let state = &app.document_state;
+    let by_tab = state
+        .tabs
+        .iter()
+        .find(|tab| tab.path == document)
+        .and_then(|tab| tab.project_id)
+        .and_then(|id| state.project_by_id(id));
+    let folder = by_tab
+        .or_else(|| state.project_for_path(document))
+        .map(|project| project.dir().to_path_buf());
+    Some(folder.unwrap_or_default())
 }
 
 // The test paths are unix paths, so the module builds on unix only.
