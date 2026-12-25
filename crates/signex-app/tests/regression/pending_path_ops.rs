@@ -434,6 +434,51 @@ fn a_case_only_rename_onto_a_hard_link_is_refused_and_moves_nothing() {
     );
 }
 
+/// Today's behaviour, not a judgement: a sheet whose file is a link is
+/// renamed by its link; the file the link leads to keeps its own name.
+#[cfg(unix)]
+#[test]
+fn today_renaming_a_linked_sheet_renames_the_link() {
+    let mut f = fixture(false);
+    let real = f.tmp.path().join("Real.snxsch");
+    std::fs::rename(&f.old, &real).expect("the sheet moves aside");
+    std::os::unix::fs::symlink(&real, &f.old).expect("the link is made");
+
+    let task = start_rename(&mut f.app, &f.old.clone(), "PSU.snxsch");
+    complete(&mut f.app, task);
+
+    assert!(f.app.ui_state.rename_dialog.is_none(), "not refused");
+    assert_eq!(names_in(f.tmp.path()), ["PSU.snxsch", "Real.snxsch"]);
+    assert_eq!(std::fs::read_link(&f.new).expect("still a link"), real);
+    assert_eq!(std::fs::read(&real).expect("reads"), b"x");
+    assert_eq!(f.app.document_state.tabs[0].path, f.new);
+}
+
+/// Today's behaviour, not a judgement: a sheet listed from outside the
+/// project folder is renamed like any other, and the saved project follows.
+#[test]
+fn today_a_sheet_outside_the_project_folder_is_renamed() {
+    let mut f = fixture(false);
+    let folder = f.tmp.path().join("proj");
+    std::fs::create_dir(&folder).expect("the project folder is made");
+    let project = &mut f.app.document_state.projects[0];
+    project.path = folder.join("Proj.snxprj");
+    project.data.dir = folder.to_string_lossy().into_owned();
+    project.data.sheets = vec![sheet_entry("../Power.snxsch")];
+    project.data.schematic_root = Some("../Power.snxsch".to_string());
+    let file = project.path.clone();
+    signex_types::project::write_project(&file, &project.data).expect("the project is saved");
+
+    let task = start_rename(&mut f.app, &f.old.clone(), "PSU.snxsch");
+    complete(&mut f.app, task);
+
+    assert!(f.app.ui_state.rename_dialog.is_none(), "not refused");
+    assert_eq!(names_in(f.tmp.path()), ["PSU.snxsch", "proj"]);
+    let saved = signex_types::project::parse_project(&file).expect("the project parses");
+    assert_eq!(saved.sheets[0].filename, "../PSU.snxsch");
+    assert_eq!(f.app.document_state.tabs[0].path, f.new);
+}
+
 #[test]
 fn a_rename_the_os_refuses_leaves_everything_unchanged_and_says_why() {
     let mut f = fixture(true);

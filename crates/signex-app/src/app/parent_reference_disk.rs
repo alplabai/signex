@@ -81,8 +81,24 @@ fn patch_parent(parent: &Path, planned: &[&ReferenceRewrite], renamed: &Renamed<
         Ok(text) => text,
         Err(e) => return ParentDisk::Unchecked(format!("could not be read: {e}")),
     };
-    let read = ContentHash::of(text.as_bytes());
-    let mut parsed = match signex_types::format::SnxSchematic::parse(&text) {
+    let patch = repoint_parent(parent, &text, planned, renamed);
+    if let ParentDisk::Written(bytes, _) = &patch
+        && let Err(e) = signex_types::atomic_io::atomic_write_existing_dir(parent, bytes)
+    {
+        return ParentDisk::Skipped(format!("could not be written: {e}"));
+    }
+    patch
+}
+
+/// What re-pointing makes of the saved parent `text`, read from `parent`:
+/// pure, so whoever holds the file writes the bytes of a `Written`.
+pub(crate) fn repoint_parent(
+    parent: &Path,
+    text: &str,
+    planned: &[&ReferenceRewrite],
+    renamed: &Renamed<'_>,
+) -> ParentDisk {
+    let mut parsed = match signex_types::format::SnxSchematic::parse(text) {
         Ok(parsed) => parsed,
         Err(e) => return ParentDisk::Unchecked(format!("could not be parsed: {e}")),
     };
@@ -108,15 +124,14 @@ fn patch_parent(parent: &Path, planned: &[&ReferenceRewrite], renamed: &Renamed<
     if parsed.is_from_newer_minor() {
         return ParentDisk::Skipped("was written by a newer Signex and is read-only".to_string());
     }
-    // The write below saves any repair made while parsing: say so.
+    // The caller's write saves any repair made while parsing: say so.
     crate::app::sheet_repairs::log_sheet_repairs(parent, &parsed.sheet.take_load_repairs());
-    let bytes = match parsed.write_string() {
-        Ok(text) => text.into_bytes(),
-        Err(e) => return ParentDisk::Skipped(format!("could not be encoded: {e}")),
-    };
-    match signex_types::atomic_io::atomic_write_existing_dir(parent, &bytes) {
-        Ok(()) => ParentDisk::Written(std::sync::Arc::new(bytes), read),
-        Err(e) => ParentDisk::Skipped(format!("could not be written: {e}")),
+    match parsed.write_string() {
+        Ok(patched) => ParentDisk::Written(
+            std::sync::Arc::new(patched.into_bytes()),
+            ContentHash::of(text.as_bytes()),
+        ),
+        Err(e) => ParentDisk::Skipped(format!("could not be encoded: {e}")),
     }
 }
 
