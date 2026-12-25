@@ -330,7 +330,8 @@ by Caner on 2026-11-27). Four modes:
 Derived from the command catalog (`allow.rs`), not listed by hand:
 
 - the #2172 queries: `list_documents`, `document_info`, `resolve`, `find_items`,
-  `read_document`, `query_pins`, the checks `check_erc` and `check_drc`
+  `read_document`, `query_pins`, `describe` (#2326, the schemas of one command:
+  [CLI.md](CLI.md), "Command schemas"), the checks `check_erc` and `check_drc`
   (#2199) and `check_requirements` (#2339), each answered once its run lands,
   like an edit waiting for its reads
   ([CLI.md](CLI.md), "Checks on demand" and "Requirement checks"), and the Rules manager reads
