@@ -187,7 +187,7 @@ fn a_symbols_restore_is_claimed_and_committed_for_the_subject_that_asked() {
 
     assert!(!is_saving(&s.app));
     assert_eq!(on_disk(&path), first);
-    let commits = &s.app.document_state.pending_git_commits;
+    let commits = &s.app.document_state.version_queue.queued();
     assert_eq!(commits.len(), 1);
     assert_eq!(commits[0].asked_by, Some(s.app.agent_subject()));
 }

@@ -10,6 +10,7 @@
 use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use std::fmt;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use signex_io::{
@@ -19,7 +20,10 @@ use signex_io::{
     ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
     Unsupported, WriteOutcome,
 };
-use signex_vcs::{VersionHistory, VersionRead, VersionReadOutcome};
+use signex_vcs::{
+    LastRecordedOutcome, RecordOutcome, RecordedContent, VersionHistory, VersionRead,
+    VersionReadOutcome, VersionRecord, VersionRecorder,
+};
 
 use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_refusal};
 use crate::app::core::project_id::ProjectId;
@@ -44,6 +48,10 @@ pub(crate) enum Effect {
     ListFolder(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
+    /// Read when a document was last recorded in its project's history.
+    ReadLastRecorded(StoreKey),
+    /// Record a document in its project's history.
+    RecordVersion(VersionRecord),
     /// Make one folder for new documents, in a folder that is there.
     MakeDocumentFolder(StoreKey),
     /// Take back a document or folder the same creation made.
@@ -100,6 +108,10 @@ pub(crate) enum EffectResult {
     FolderListed(ListOutcome),
     /// A document's bytes at a past revision, or why they could not be read.
     VersionRead(VersionReadOutcome),
+    /// When a document was last recorded, or why that could not be read.
+    LastRecorded(LastRecordedOutcome),
+    /// The version recorded, or why none was.
+    VersionRecorded(RecordOutcome),
     /// Whether a document folder was made, or a creation taken back.
     DocumentsChanged(ChangeOutcome),
     /// What a retarget or a removal did, key by key.
@@ -160,6 +172,7 @@ pub struct PortSet {
     journal_sink: Option<Box<dyn JournalSink>>,
     journal_reader: Option<Box<dyn JournalReader>>,
     version_history: Option<Box<dyn VersionHistory>>,
+    version_recorder: Option<Box<dyn VersionRecorder>>,
 }
 
 impl PortSet {
@@ -254,6 +267,16 @@ impl PortSet {
             ..self
         }
     }
+
+    /// The optional `VersionRecorder` (ADR-0006, port table: "Required: no").
+    /// A host without it records no project commit.
+    #[must_use]
+    pub fn with_version_recorder(self, recorder: Box<dyn VersionRecorder>) -> Self {
+        Self {
+            version_recorder: Some(recorder),
+            ..self
+        }
+    }
 }
 
 /// The ports the configurator installed; the runner passes them to each
@@ -267,6 +290,9 @@ pub(crate) struct InstalledPorts {
     journal_sink: Box<dyn JournalSink>,
     journal_reader: Box<dyn JournalReader>,
     version_history: Option<Box<dyn VersionHistory>>,
+    /// Behind a lock so a host made headless loses it for good, a worker's
+    /// clone of these ports included.
+    version_recorder: Mutex<Option<Arc<dyn VersionRecorder>>>,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -281,6 +307,7 @@ impl InstalledPorts {
             journal_sink,
             journal_reader,
             version_history,
+            version_recorder,
         } = set;
         Ok(Self {
             document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
@@ -289,9 +316,27 @@ impl InstalledPorts {
             journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
             artifact_sink,
             version_history,
+            version_recorder: Mutex::new(version_recorder.map(Arc::from)),
             #[cfg(test)]
             probe: None,
         })
+    }
+
+    /// The recorder, if this host records project commits. A clone, so a
+    /// long commit holds no lock.
+    fn version_recorder(&self) -> Option<Arc<dyn VersionRecorder>> {
+        let recorder = self.version_recorder.lock();
+        recorder.unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    pub(crate) fn records_versions(&self) -> bool {
+        self.version_recorder().is_some()
+    }
+
+    /// Take the recorder away: a headless run commits nothing.
+    pub(crate) fn drop_version_recorder(&self) {
+        let recorder = self.version_recorder.lock();
+        *recorder.unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -343,6 +388,7 @@ impl Effect {
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
             | Self::RetargetEntry(_)
+            | Self::RecordVersion(_)
             | Self::AppendJournal(_) => Capability::Save,
             Self::RemoveEntry(_) => Capability::Delete,
             Self::WriteArtifact(_)
@@ -354,6 +400,7 @@ impl Effect {
             Self::ReadDocument(_)
             | Self::ListFolder(_)
             | Self::ReadVersion(_)
+            | Self::ReadLastRecorded(_)
             | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
@@ -380,6 +427,7 @@ impl Effect {
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
             Self::RemoveEntry(_) => &[Purpose::Delete],
+            Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::RetargetEntry(_)
             | Self::WriteDocument(_)
             | Self::ReadDocument(_)
@@ -400,6 +448,12 @@ impl Effect {
         match self {
             Self::WriteDocument(write) => vec![&write.key],
             Self::ReadVersion(read) => vec![&read.document],
+            Self::RecordVersion(record) => match &record.content {
+                RecordedContent::MovedFrom(from) => vec![&record.document, from],
+                RecordedContent::Bytes(_) | RecordedContent::WorkingFile => {
+                    vec![&record.document]
+                }
+            },
             Self::WriteArtifact(write) | Self::WritePickedFile(write) => vec![&write.key],
             Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
                 std::iter::once(&write.folder)
@@ -412,6 +466,7 @@ impl Effect {
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
             Self::ReadDocument(key)
+            | Self::ReadLastRecorded(key)
             | Self::ListFolder(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
@@ -479,6 +534,18 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
         }
         Effect::ReadVersion(read) => match &ports.version_history {
             Some(history) => history.read(scope, read, reply.map(EffectResult::VersionRead)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ReadLastRecorded(document) => match &ports.version_history {
+            Some(history) => {
+                history.last_recorded(scope, document, reply.map(EffectResult::LastRecorded));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::RecordVersion(record) => match ports.version_recorder() {
+            Some(recorder) => {
+                recorder.record(scope, record, reply.map(EffectResult::VersionRecorded));
+            }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::MakeDocumentFolder(folder) => {

@@ -613,6 +613,7 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
                     path,
                     generation,
                     save_as: None,
+                    asked_by: app.window_subject(),
                     result: Err(WRITE_STOPPED_REASON.to_string()),
                 }),
             ),

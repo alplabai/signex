@@ -17,7 +17,7 @@ use signex_io::{
 };
 
 use crate::app::{ProjectId, Signex, TabKind};
-use crate::configure::native::native_ports;
+use crate::configure::native::{headless_ports, native_ports};
 use crate::persist::ContentHash;
 use crate::task_driver::TaskDriver;
 
@@ -108,9 +108,9 @@ pub fn bind_open_documents(app: &mut Signex) {
 }
 
 /// Let a headless app save under `run_folder` as `signex-cli` does: the
-/// native ports, and the run's folder bound before anything opens.
+/// headless ports, and the run's folder bound before anything opens.
 pub fn saves_in_run_folder(app: &mut Signex, run_folder: &Path) {
-    app.configure_ports(native_ports())
+    app.configure_ports(headless_ports())
         .expect("the native set has every required port");
     app.bind_run_roots(run_folder, &[])
         .expect("the run's folder is bound");

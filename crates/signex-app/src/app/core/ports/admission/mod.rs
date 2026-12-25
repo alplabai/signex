@@ -21,6 +21,7 @@ mod root_grants;
 mod stamp;
 mod standalone_read;
 mod tickets;
+mod version_grant;
 
 use signex_commands::admission::{
     Ceiling, ConfineRule, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, ServiceRow,
@@ -318,3 +319,6 @@ mod refusal_table_tests;
 mod stamp_tests;
 #[cfg(test)]
 mod tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod version_grant_tests;

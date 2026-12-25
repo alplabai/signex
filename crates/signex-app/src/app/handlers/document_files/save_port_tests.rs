@@ -20,7 +20,7 @@ use signex_io::{
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
-    NativeVersionHistory, ScopedFs,
+    NativeVersionHistory, NativeVersionRecorder, ScopedFs,
 };
 
 use super::save_port::PortSaveMsg;
@@ -188,6 +188,7 @@ pub(super) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
+        .with_version_recorder(Box::new(NativeVersionRecorder::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 
@@ -300,7 +301,7 @@ fn a_saves_commit_carries_the_subject_that_asked() {
         }
     }
     let person = s.app.window_subject();
-    let commits = &s.app.document_state.pending_git_commits;
+    let commits = &s.app.document_state.version_queue.queued();
     assert!(!commits.is_empty(), "a commit is queued");
     assert!(commits.iter().all(|c| c.asked_by.as_ref() == Some(&person)));
 }
@@ -329,7 +330,7 @@ fn an_agents_save_writes_through_the_store_as_the_agent() {
     assert_eq!(s.on_disk(), last);
     let asker = s.app.subject_of(&agent);
     assert_ne!(asker, s.app.window_subject());
-    let commits = &s.app.document_state.pending_git_commits;
+    let commits = &s.app.document_state.version_queue.queued();
     assert!(!commits.is_empty(), "a commit is queued");
     assert!(commits.iter().all(|c| c.asked_by.as_ref() == Some(&asker)));
 }

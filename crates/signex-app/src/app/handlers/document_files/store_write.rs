@@ -273,7 +273,7 @@ impl StoreWrite {
 }
 
 /// Why a version could not be read.
-fn no_version(failure: &VersionFailure) -> String {
+pub(super) fn no_version(failure: &VersionFailure) -> String {
     match failure {
         VersionFailure::NoHistory(why) => {
             format!("the project folder has no version history that opens ({why})")
