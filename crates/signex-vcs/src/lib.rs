@@ -4,7 +4,7 @@
 //! after its write. Implementations live in `signex-io-*` crates.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
 
@@ -42,6 +42,9 @@ impl From<Failure> for VersionFailure {
 /// The document's bytes at the revision, or why they could not be read.
 pub type VersionReadOutcome = Result<Vec<u8>, VersionFailure>;
 
+/// When a document was last recorded, or why that could not be read.
+pub type LastRecordedOutcome = Result<Option<SystemTime>, VersionFailure>;
+
 /// Reading design history. Recording it is another port (ADR-0006:
 /// `VersionRecorder`), so installing this one never grants a commit.
 pub trait VersionHistory: Send + Sync {
@@ -49,6 +52,18 @@ pub trait VersionHistory: Send + Sync {
     /// root the document lies under, within `scope`'s read confine. Nothing
     /// is written or created.
     fn read(&self, scope: &EffectScope, read: VersionRead, reply: Reply<VersionReadOutcome>);
+
+    /// When the newest version of `document` was recorded, in the history of
+    /// the bound root it lies under, within `scope`'s read confine. `None`
+    /// when the root has no history, or its newest versions, as many as the
+    /// adapter looks through, do not touch the document. Nothing is written
+    /// or created.
+    fn last_recorded(
+        &self,
+        scope: &EffectScope,
+        document: StoreKey,
+        reply: Reply<LastRecordedOutcome>,
+    );
 }
 
 /// One new version of `document`. It has no deadline: a large file may take
