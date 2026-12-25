@@ -18,8 +18,9 @@ use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
     JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
-    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, Reply,
-    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry,
+    Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
+    WriteOutcome,
 };
 use signex_vcs::VersionRead;
 
@@ -143,6 +144,18 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
             revision: "r1".into(),
             deadline: now,
         }),
+        Effect::RetargetEntry(RetargetEntry {
+            moving: None,
+            entry: None,
+            parents: Vec::new(),
+            deadline: now,
+        }),
+        Effect::RemoveEntry(RemoveEntry {
+            entry: None,
+            to_bin: vec![ToBin::WholeFolder(root())],
+            folders: Vec::new(),
+            deadline: now,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -155,7 +168,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 17;
+const VARIANTS_LAST: usize = 19;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -180,6 +193,8 @@ fn variant(effect: &Effect) -> usize {
         Effect::TakeBack(_) => 15,
         Effect::ReadVersion(_) => 16,
         Effect::WriteFolderByPath(_) => 17,
+        Effect::RetargetEntry(_) => 18,
+        Effect::RemoveEntry(_) => 19,
     }
 }
 

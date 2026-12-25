@@ -207,6 +207,8 @@ pub struct Signex {
     /// docs/architecture/write-ledger.md).
     pub(crate) creations_waiting:
         Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
+    /// The renames and deletes waiting for the saves of their files.
+    pub(crate) held_path_ops: Vec<crate::app::held_path_ops::HeldPathOp>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }

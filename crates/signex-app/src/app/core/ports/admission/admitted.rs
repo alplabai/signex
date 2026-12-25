@@ -42,6 +42,10 @@ pub(crate) enum Purpose {
     /// project: the stamp `Admission::admit_command_folder` alone makes,
     /// which issues the folder write by path and no other effect.
     CommandFolder,
+    /// One delete in one project: the stamp `Admission::admit_delete` alone
+    /// makes, for the person in the window only, which no command row gives
+    /// and which issues a removal and no other effect.
+    Delete,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -70,8 +74,8 @@ impl EffectTarget {
 /// What the stamp grants: a command's effects on its target, a root's
 /// lifecycle on the roots its scope names, a journal line in the project
 /// at one root, a read of one journal of one project, the write of one
-/// picked file, or one export's files under one folder, picked or named by
-/// a command.
+/// picked file, one export's files under one folder, picked or named by a
+/// command, or one delete below a project's root.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -81,6 +85,7 @@ enum Grant {
     PickedFile(StoreKey),
     PickedFolder(StoreKey),
     CommandFolder(StoreKey),
+    Delete { project: StoreKey },
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -173,6 +178,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of one delete below the root of the project at
+    /// `project`, and nothing else.
+    pub(super) fn stamp_delete(scope: EffectScope, project: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Delete,
+            grant: Grant::Delete { project },
+        }
+    }
+
     /// The journal a read stamp was made for; `None` for any other stamp,
     /// which the purpose check keeps from reading a journal at all. The
     /// project is checked as a key ([`Self::holds`]).
@@ -184,7 +199,8 @@ impl Admitted {
             | Grant::JournalAppend { .. }
             | Grant::PickedFile(_)
             | Grant::PickedFolder(_)
-            | Grant::CommandFolder(_) => None,
+            | Grant::CommandFolder(_)
+            | Grant::Delete { .. } => None,
         }
     }
 
@@ -206,6 +222,7 @@ impl Admitted {
             Grant::PickedFile(_) => Purpose::PickedFile,
             Grant::PickedFolder(_) => Purpose::PickedFolder,
             Grant::CommandFolder(_) => Purpose::CommandFolder,
+            Grant::Delete { .. } => Purpose::Delete,
         }
     }
 
@@ -213,7 +230,8 @@ impl Admitted {
     /// within its target, a root grant's only at a root its scope names, a
     /// journal stamp's (append or read) only at its project's root, a
     /// picked file's only at that file, a picked folder's and a command
-    /// folder's only under it.
+    /// folder's only under it, a delete's only below its project's root,
+    /// never the root itself.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(file) => key == file,
@@ -222,6 +240,7 @@ impl Admitted {
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,
             Grant::JournalRead(read) => key == &read.project,
+            Grant::Delete { project } => key != project && key.starts_with(project),
         }
     }
 
