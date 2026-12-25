@@ -250,7 +250,12 @@ impl VersionQueue {
     }
 
     pub(crate) fn has_deferred(&self, project: ProjectId) -> bool {
-        self.deferred.iter().any(|commit| commit.project == project)
+        self.deferred_of(project).next().is_some()
+    }
+
+    /// What [`Self::take_deferred`] would take.
+    pub(crate) fn deferred_of(&self, project: ProjectId) -> impl Iterator<Item = &DeferredCommit> {
+        (self.deferred.iter()).filter(move |commit| commit.project == project)
     }
 
     /// `project` closes and its folder is still bound: ask `admit` now for
@@ -272,6 +277,22 @@ impl VersionQueue {
     pub(crate) fn has_commits_of(&self, project: ProjectId) -> bool {
         self.queued.iter().any(|commit| commit.project == project)
             || self.running.iter().any(|commit| commit.project == project)
+    }
+
+    /// The app goes: drop the queued commits of `project`. Their files.
+    pub(crate) fn take_queued(&mut self, project: ProjectId) -> Vec<RepoFile> {
+        let (taken, kept): (Vec<_>, _) = std::mem::take(&mut self.queued)
+            .into_iter()
+            .partition(|commit| commit.project == project);
+        self.queued = kept;
+        taken.into_iter().map(|commit| commit.file).collect()
+    }
+
+    /// The file of `project` whose commit runs, if one does.
+    pub(crate) fn running_of(&self, project: ProjectId) -> Option<&RepoFile> {
+        (self.running.iter())
+            .find(|commit| commit.project == project)
+            .map(|commit| &commit.file)
     }
 
     /// The first queued commit of `project` that lists its agent edits.

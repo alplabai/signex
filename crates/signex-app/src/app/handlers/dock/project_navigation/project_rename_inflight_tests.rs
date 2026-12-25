@@ -587,6 +587,39 @@ fn a_git_commit_asked_for_during_the_move_keeps_its_asker() {
     assert_eq!(crate::diagnostics::logged_count(&refused), 1);
 }
 
+/// The project is closed, or the app quits, while the folder moves: the
+/// rename and the save made meanwhile get no commit, and each is said.
+#[test]
+fn a_close_and_a_quit_during_the_move_say_that_the_rename_is_not_committed() {
+    for quits in [false, true] {
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut fx = git_fixture(root.path(), "Foo");
+        let project = fx.app.document_state.projects[0].id;
+        let sheet = fx.sheet.clone();
+        let moving = rename_foo_to_bar(&mut fx);
+        fx.app.commit_save_to_project_git(&sheet, "Save main");
+
+        let leave = if quits {
+            fx.app.wait_for_journal_then(iced::Task::none())
+        } else {
+            fx.app.document_state.clear_document_dirty(&sheet);
+            let refs = fx.app.resolve_sheet_refs_blocking().expect("references");
+            fx.app.execute_close_project(project, &refs, &[])
+        };
+        run_task(&mut fx.app, leave);
+
+        let folder = fx.folder.display();
+        for said in [
+            format!("[git] The rename of Foo.snxprj in {folder} was not committed: "),
+            format!("[git] main.snxsch in {folder} was not committed: "),
+        ] {
+            assert_eq!(crate::diagnostics::logged_count(&said), 1, "{said}");
+        }
+        run_task(&mut fx.app, moving);
+        assert!(root.path().join("Bar").is_dir(), "the move is not held");
+    }
+}
+
 #[test]
 fn restoring_an_offered_copy_whose_move_is_owed_keeps_it_offered_and_safe() {
     use crate::app::Message;

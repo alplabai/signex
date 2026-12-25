@@ -13,7 +13,9 @@ use signex_commands::admission::Subject;
 use signex_io::ActorId;
 
 use super::git_summary_close_tests::close;
-use super::git_summary_tests::{messages, queue_save, refusals_since};
+use super::git_summary_tests::{
+    edit_line, messages, queue_save, refusals_since, said_since, write_journal,
+};
 use crate::app::agent::journal::tests_support::{bind, with_native_ports};
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -87,6 +89,25 @@ fn a_close_waits_for_the_bind_and_commits_the_save() {
 }
 
 #[test]
+fn a_commit_that_waited_at_a_close_says_that_its_summary_is_missing() {
+    let mut s = scene();
+    s.app.agent.close_journal_wait = LONG;
+    (s.app.document_state.projects[0].data.agent_journal).summarise_in_commit = true;
+    write_journal(
+        s.dir.path(),
+        &[edit_line(s.dir.path(), "a.snxsch", "color_net")],
+    );
+    save_and_wait(&mut s.app, s.dir.path());
+
+    let _timer_never_ends = close(&mut s.app, s.project);
+    settle(&mut s.app, s.bind);
+
+    assert_eq!(messages(s.dir.path()), ["Save A"]);
+    let left_out = "The commit of a.snxsch was made without the agent edit summary: ";
+    assert!(said_since(s.before, left_out));
+}
+
+#[test]
 fn a_close_whose_bind_never_answers_refuses_the_commit_after_its_wait() {
     let mut s = scene();
     s.app.agent.close_journal_wait = SHORT;
@@ -119,6 +140,54 @@ fn a_quit_waits_for_the_bind_and_commits_the_save() {
     ran.expect("the quit settled");
     quit.join().expect("the quit ran");
     assert_eq!(messages(s.dir.path()), ["Save A"]);
+}
+
+/// Two files saved while the bind runs, and the bind's answer handled: the
+/// first commit is taken out to run (the task returned), the second queued.
+fn first_of_two_running(s: &mut Scene) -> Task<Message> {
+    save_and_wait(&mut s.app, s.dir.path());
+    queue_save(&mut s.app, s.dir.path(), "b.snxsch", "Save B", "b");
+    let bind = std::mem::replace(&mut s.bind, Task::none());
+    let answers = TaskDriver::new().outputs(bind).expect("the bind answers");
+    let commits = Task::batch(answers.into_iter().map(|answer| s.app.update(answer)));
+    assert_eq!(s.app.document_state.version_queue.queued().len(), 1);
+    commits
+}
+
+#[test]
+fn a_quit_waits_for_every_commit_that_waited_for_the_bind() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let commits = first_of_two_running(&mut s);
+
+    let quit = s.app.wait_for_journal_then(Task::none());
+    let (ended, end) = std::sync::mpsc::channel();
+    let quit = std::thread::spawn(move || {
+        let ran = TaskDriver::new().outputs(quit).map(|_| ());
+        ended.send(ran).expect("the test listens");
+    });
+    assert!(end.recv_timeout(SHORT).is_err(), "one commit still waits");
+    settle(&mut s.app, commits);
+    let ran = end.recv_timeout(LONG / 2).expect("the last commit ends it");
+
+    ran.expect("the quit settled");
+    quit.join().expect("the quit ran");
+    assert_eq!(messages(s.dir.path()), ["Save A", "Save B"]);
+}
+
+#[test]
+fn a_quit_whose_time_ends_says_the_commits_it_leaves() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = SHORT;
+    let _never_ends = first_of_two_running(&mut s);
+
+    let quit = s.app.wait_for_journal_then(Task::none());
+    settle(&mut s.app, quit);
+
+    let said = refusals_since(s.before, s.dir.path());
+    assert_eq!(said, ["the app quit before its turn came"]);
+    let running = format!("a.snxsch in {} may not be", s.dir.path().display());
+    assert!(said_since(s.before, &running));
 }
 
 #[test]

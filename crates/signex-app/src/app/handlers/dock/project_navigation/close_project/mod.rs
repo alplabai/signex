@@ -499,6 +499,12 @@ fn execute_close_project(
         crate::fonts::project_fonts::forget(&closed_dir);
     }
 
+    crate::app::commit_waits::say_commits_lost_to_move(
+        app,
+        target_id,
+        "the project was closed while its folder was still moving",
+    );
+
     // A pricing walk keeps running: closing a project does not unmount its
     // libraries, and another open project may use the same one.
     // Drop the project from the workspace, then pick a new active

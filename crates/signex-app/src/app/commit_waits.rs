@@ -6,13 +6,15 @@
 //! a project's folder".
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use iced::Task;
 use signex_io::StoreKey;
 
 use super::agent::journal::queue::BindHold;
 use super::contracts::CommitWaitMsg;
-use super::handlers::document_files::admit_commit;
+use super::core::version_queue::RepoFile;
+use super::handlers::document_files::{admit_commit, say_not_committed};
 use super::root_binding::folder_key;
 use super::state::ProjectId;
 use super::{Message, ProjectMsg, Signex};
@@ -20,8 +22,9 @@ use super::{Message, ProjectMsg, Signex};
 /// What waits for a bind on behalf of commits.
 #[derive(Default)]
 pub(crate) struct CommitWaits {
-    /// Per project with commits waiting: what makes the quit wait for them,
-    /// as it does for journal lines.
+    /// Per project whose commits waited for its bind, until the last of them
+    /// ended: what makes the quit wait for them, as it does for journal
+    /// lines.
     quit_holds: HashMap<ProjectId, BindHold>,
     /// The closed projects whose release waits for their bind's answer.
     closing: HashMap<ProjectId, ClosingBind>,
@@ -53,7 +56,8 @@ impl Signex {
         commit_waits_for_bind(self, project)
     }
 
-    /// Have the quit wait for exactly the projects with commits waiting now.
+    /// Have the quit wait for the projects with commits waiting for a bind,
+    /// each until all its commits ended.
     pub(crate) fn hold_quit_for_commits(&mut self) {
         hold_quit_for_commits(self)
     }
@@ -115,10 +119,68 @@ fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
             close_step(app, project, |closing| closing.is_flushed = true)
         }
         CommitWaitMsg::CloseTimedOut(project) => close_bind_answered(app, project),
-        CommitWaitMsg::QuitOver => {
-            app.agent.commit_waits.is_over = true;
-            Task::none()
+        CommitWaitMsg::QuitOver => end_quit_wait(app),
+    }
+}
+
+/// The app goes now. What waited for a bind is refused by the drain; the
+/// other commits the quit waited for, and those of a folder still moving,
+/// are said here.
+fn end_quit_wait(app: &mut Signex) -> Task<Message> {
+    app.agent.commit_waits.is_over = true;
+    let started = app.drain_pending_git_commits();
+    let held: Vec<ProjectId> = (app.agent.commit_waits.quit_holds.keys().copied()).collect();
+    for project in held {
+        for file in app.document_state.take_queued_versions(project) {
+            say_not_committed(&file, "the app quit before its turn came");
         }
+        if let Some(file) = app.document_state.version_queue.running_of(project) {
+            crate::diagnostics::log_worded_warning(format!(
+                "[git] {} in {} may not be committed: the app quit while its commit ran",
+                file.path.display(),
+                file.root.display()
+            ));
+        }
+    }
+    let moving: Vec<ProjectId> =
+        (app.document_state.project_folder_renames.iter().copied()).collect();
+    for project in moving {
+        say_commits_lost_to_move(
+            app,
+            project,
+            "the app quit while its folder was still moving",
+        );
+    }
+    started
+}
+
+/// The open `project` goes away. When its folder is still moving, say that
+/// the rename, and what was saved meanwhile, get no commit.
+pub(crate) fn say_commits_lost_to_move(app: &mut Signex, project: ProjectId, why: &str) {
+    let documents = &app.document_state;
+    let records = (app.effect_ports.as_ref()).is_some_and(|ports| ports.records_versions());
+    let Some(open) = (documents.projects.iter())
+        .find(|open| open.id == project && open.data.enable_git)
+        .filter(|_| records && documents.project_folder_renames.contains(&project))
+    else {
+        return;
+    };
+    let file = |path: &Path| RepoFile {
+        root: open.dir().to_path_buf(),
+        path: Signex::path_in_project(open, path).unwrap_or_else(|| path.to_path_buf()),
+    };
+    let renamed = file(&open.path);
+    crate::diagnostics::log_worded_warning(format!(
+        "[git] The rename of {} in {} was not committed: {why}",
+        renamed.path.display(),
+        renamed.root.display()
+    ));
+    let saved: Vec<RepoFile> = (documents.version_queue.deferred_of(project))
+        .map(|commit| file(&commit.file))
+        .collect();
+    app.document_state.take_deferred_versions(project);
+    for file in saved {
+        say_not_committed(&file, why);
     }
 }
 
@@ -137,7 +199,9 @@ fn hold_quit_for_commits(app: &mut Signex) {
         .collect();
     let agent = &mut app.agent;
     let holds = &mut agent.commit_waits.quit_holds;
-    holds.retain(|project, _| waiting.contains(project));
+    // Until the last one ended: a repository's commits run one at a time.
+    let queue = &app.document_state.version_queue;
+    holds.retain(|project, _| queue.has_commits_of(*project));
     for project in waiting {
         holds
             .entry(project)

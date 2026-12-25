@@ -6,7 +6,7 @@ use std::path::Path;
 use super::{DocumentState, ProjectId};
 use crate::app::core::ports::admission::{Admission, Admitted, NotAdmitted};
 use crate::app::core::version_queue::{
-    DeferredCommit, Enqueued, OnMerge, QueuedCommit, VersionQueue,
+    DeferredCommit, Enqueued, OnMerge, QueuedCommit, RepoFile, VersionQueue,
 };
 
 impl DocumentState {
@@ -51,6 +51,11 @@ impl DocumentState {
         let admission = &self.admission;
         self.version_queue
             .admit_closing(project, |commit| admit(admission, commit));
+    }
+
+    /// The app goes: drop the queued commits of `project`. Their files.
+    pub(crate) fn take_queued_versions(&mut self, project: ProjectId) -> Vec<RepoFile> {
+        self.version_queue.take_queued(project)
     }
 
     /// The commit running in the repository at `root` ended.

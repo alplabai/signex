@@ -289,10 +289,15 @@ fn start_commits(app: &mut Signex) -> Vec<(QueuedCommit, Turn)> {
     started
 }
 
-/// The commit of `file` is not made: the file stands as it was written, and
-/// Messages says why, whole however long the folder's path is.
+/// The commit of `file`, whose turn came, is not made.
 fn refuse_commit(app: &mut Signex, file: &RepoFile, why: &str) {
     app.document_state.version_ended(&file.root);
+    say_not_committed(file, why);
+}
+
+/// The commit of `file` is not made: the file stands as it was written, and
+/// Messages says why, whole however long the folder's path is.
+pub(crate) fn say_not_committed(file: &RepoFile, why: &str) {
     crate::diagnostics::log_worded_warning(format!(
         "[git] {} in {} was not committed: {why}",
         file.path.display(),

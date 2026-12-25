@@ -31,7 +31,7 @@ pub(crate) use file_store_save::{
 #[cfg(test)]
 mod dir_case_tests;
 mod git;
-pub(crate) use git::CommitRequest;
+pub(crate) use git::{CommitRequest, say_not_committed};
 mod git_record;
 pub(crate) use git_record::admit_commit;
 #[cfg(test)]
