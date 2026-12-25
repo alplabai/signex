@@ -10,14 +10,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use serde_json::{Map, Value};
+use signex_commands::agent::{MAX_REPLY_BYTES, Reply, RequestForm, parse_reply, request_line};
 
 use super::files::{self, REGISTRY_DIR};
 use super::registry::{self, Entry, Kind, Owner};
-use super::reply::{MessageLine, Status};
 use super::token::boot_id;
 use super::transport::endpoint_name;
-use super::wire::MAX_REPLY_BYTES;
 use crate::keymap::permission::AgentPermissionMode;
 
 /// How long a reply may take before the client gives up. The app answers
@@ -87,6 +85,8 @@ pub struct GuiPeer {
     pub pid: u32,
     dir: PathBuf,
     boot_id: String,
+    /// The form of a request the app reads, by what its entry advertises.
+    form: RequestForm,
 }
 
 /// The project's canonical path, which names its entry and its holders.
@@ -175,6 +175,7 @@ fn lookup_in(dir: &Path, project: &Path) -> Result<Lookup, String> {
                 pid: entry.pid,
                 dir: dir.to_path_buf(),
                 boot_id: entry.boot_id,
+                form: RequestForm::for_app(entry.protocol.as_deref()),
             })
         }
         _ => Lookup::GuiNotListening {
@@ -283,6 +284,7 @@ pub(in crate::app::agent) fn hold_checked(
         pid: owner.pid,
         socket: String::new(),
         boot_id: owner.boot_id.clone(),
+        protocol: None,
     };
     let text = serde_json::to_string_pretty(&entry).map_err(|error| error.to_string())?;
     files::write_private(&entry_file, text.as_bytes())?;
@@ -312,6 +314,11 @@ impl GuiPeer {
         let token = read_token(&self.dir.join(format!("{}.token", self.boot_id)))?;
         let stream = open_stream(&endpoint_name(&self.dir, &self.boot_id))?;
         Connection::new(stream, token)
+            // An app from before the versions reads only the unversioned form.
+            .map(|connection| Connection {
+                form: self.form,
+                ..connection
+            })
     }
 }
 
@@ -321,6 +328,7 @@ pub struct Connection {
     writer: Stream,
     replies: mpsc::Receiver<Result<String, String>>,
     token: String,
+    form: RequestForm,
     timeout: Duration,
     /// A request failed: see [`Connection::ask`].
     broken: bool,
@@ -344,6 +352,7 @@ impl Connection {
             writer: stream,
             replies,
             token,
+            form: RequestForm::Unversioned,
             timeout: REPLY_TIMEOUT,
             broken: false,
             identity: None,
@@ -351,12 +360,12 @@ impl Connection {
         })
     }
 
-    /// Send `client` (the program's name) and `grants` (what the run may do)
-    /// with every request; the app records them in its access journal. The
-    /// app trusts neither: its own checks apply on top.
+    /// Send `client` (the program's name) and `claimed_rights` (what the run
+    /// may do) with every request; the app records them in its access journal.
+    /// The app trusts neither: its own checks apply on top.
     #[must_use]
-    pub fn with_identity(mut self, client: String, grants: Vec<String>) -> Self {
-        self.identity = Some((client, grants));
+    pub fn with_identity(mut self, client: String, claimed_rights: Vec<String>) -> Self {
+        self.identity = Some((client, claimed_rights));
         self
     }
 
@@ -386,7 +395,14 @@ impl Connection {
                     .into(),
             );
         }
-        let line = request_line_with(&self.token, id, operands, self.identity.as_ref(), self.mode)?;
+        let line = request_line(
+            self.form,
+            &self.token,
+            id,
+            operands,
+            self.identity.as_ref(),
+            self.mode,
+        )?;
         let outcome = self.exchange(id, &line);
         self.broken = outcome.is_err();
         outcome
@@ -454,119 +470,6 @@ fn within<T: Send + 'static>(
     receiver
         .recv_timeout(limit)
         .map_err(|_| format!("timed out after {} s", limit.as_secs_f32()))
-}
-
-/// One request line, without its newline: the token, the id and the operands
-/// as the wire reads them (text, except the edit list, which is JSON).
-pub fn request_line(
-    token: &str,
-    id: &str,
-    operands: &[(String, String)],
-) -> Result<String, String> {
-    request_line_as(token, id, operands, None)
-}
-
-/// [`request_line`] naming the client and what it may do.
-pub fn request_line_as(
-    token: &str,
-    id: &str,
-    operands: &[(String, String)],
-    identity: Option<&(String, Vec<String>)>,
-) -> Result<String, String> {
-    request_line_with(token, id, operands, identity, None)
-}
-
-/// [`request_line_as`] that also names the run's permission mode.
-fn request_line_with(
-    token: &str,
-    id: &str,
-    operands: &[(String, String)],
-    identity: Option<&(String, Vec<String>)>,
-    mode: Option<AgentPermissionMode>,
-) -> Result<String, String> {
-    let mut args = Map::new();
-    for (name, text) in operands {
-        let value = if name == "edits" {
-            serde_json::from_str(text).map_err(|error| format!("`edits` is not JSON: {error}"))?
-        } else {
-            Value::String(text.clone())
-        };
-        args.insert(name.clone(), value);
-    }
-    let mut request = serde_json::json!({"token": token, "id": id, "args": args});
-    if let (Some((client, grants)), Some(object)) = (identity, request.as_object_mut()) {
-        object.insert("client".into(), Value::String(client.clone()));
-        object.insert("grants".into(), serde_json::json!(grants));
-    }
-    if let (Some(mode), Some(object)) = (mode, request.as_object_mut()) {
-        object.insert("mode".into(), Value::String(mode.name().to_string()));
-    }
-    Ok(request.to_string())
-}
-
-/// What the app answered, in the headless runner's terms.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Reply {
-    pub id: Option<String>,
-    pub status: Status,
-    pub reason: Option<String>,
-    /// The name of a refusal that has one (#4132).
-    pub code: Option<String>,
-    pub data: Option<Value>,
-    pub messages: Vec<MessageLine>,
-    pub changed: Vec<String>,
-}
-
-/// One reply line of the app. Anything that is not the documented shape is an
-/// error: a status is never guessed.
-pub fn parse_reply(line: &str) -> Result<Reply, String> {
-    let bad = |why: &str| format!("the running Signex sent a reply that is not understood: {why}");
-    let Value::Object(mut object) = serde_json::from_str(line).map_err(|e| bad(&e.to_string()))?
-    else {
-        return Err(bad("not an object"));
-    };
-    let status = match object.get("status").and_then(Value::as_str) {
-        Some("ran") => Status::Ran,
-        Some("answered") => Status::Answered,
-        Some("refused") => Status::Refused,
-        Some("failed") => Status::Failed,
-        _ => return Err(bad("no known status")),
-    };
-    let text = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_string);
-    let messages = object
-        .get("messages")
-        .and_then(Value::as_array)
-        .ok_or_else(|| bad("no messages"))?
-        .iter()
-        .map(|item| {
-            let level = match item.get("level").and_then(Value::as_str) {
-                Some("ERROR") => "ERROR",
-                Some("WARN") => "WARN",
-                Some("INFO") => "INFO",
-                Some("DEBUG") => "DEBUG",
-                Some("TRACE") => "TRACE",
-                _ => return Err(bad("a message with no known level")),
-            };
-            let message = text(item.get("message")).ok_or_else(|| bad("a message with no text"))?;
-            Ok(MessageLine { level, message })
-        })
-        .collect::<Result<_, String>>()?;
-    let changed = object
-        .get("changed")
-        .and_then(Value::as_array)
-        .ok_or_else(|| bad("no changed list"))?
-        .iter()
-        .map(|item| text(Some(item)).ok_or_else(|| bad("a changed entry that is not text")))
-        .collect::<Result<_, String>>()?;
-    Ok(Reply {
-        id: text(object.get("id")),
-        status,
-        reason: text(object.get("reason")),
-        code: text(object.get("code")),
-        data: object.remove("data"),
-        messages,
-        changed,
-    })
 }
 
 /// Read the session token at `path`. It must be a plain file (never a link)
@@ -695,105 +598,57 @@ mod tests {
         assert_eq!(fast, Ok(7));
     }
 
-    #[test]
-    fn a_request_line_carries_the_token_the_id_texts_and_the_edit_list_as_json() {
-        let edits = r#"[{"id":"place_junction","args":{"at":"1,2"}}]"#;
-        let line = request_line(
-            "tok",
-            "apply_edits",
-            &[
-                ("document".into(), "doc".into()),
-                ("edits".into(), edits.into()),
-            ],
-        )
-        .unwrap();
-        let value: Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(value["token"], "tok");
-        assert_eq!(value["id"], "apply_edits");
-        assert_eq!(value["args"]["document"], "doc");
-        assert_eq!(value["args"]["edits"][0]["id"], "place_junction");
-        let bad = request_line("t", "apply_edits", &[("edits".into(), "nope".into())]);
-        assert!(bad.unwrap_err().contains("`edits` is not JSON"));
+    /// What a connection writes on its socket for one `apply_edits`.
+    #[cfg(unix)]
+    fn sent_line(change: impl FnOnce(Connection) -> Connection) -> String {
+        let (client, server) = Stream::pair().expect("a socket pair");
+        let app = std::thread::spawn(move || {
+            let mut server = BufReader::new(server);
+            let mut line = String::new();
+            server.read_line(&mut line).expect("a request");
+            let reply = r#"{"id":null,"status":"ran","messages":[],"changed":[]}"#;
+            writeln!(server.get_mut(), "{reply}").expect("sent");
+            line
+        });
+        let connection = Connection::new(client, "tok".into()).expect("a connection");
+        let operands = [
+            ("document".to_string(), "doc".to_string()),
+            (
+                "edits".to_string(),
+                r#"[{"id":"undo","args":{}}]"#.to_string(),
+            ),
+            ("expect_revision".to_string(), "3".to_string()),
+        ];
+        change(connection)
+            .ask("apply_edits", &operands)
+            .expect("answered");
+        app.join().expect("the app's side")
     }
 
-    /// #2253: the client's name and rights ride on the request, and only when
-    /// it has them; the app's wire reads them back.
+    /// The bytes an app that names no protocol version is sent: those
+    /// written before the wire had one.
+    #[cfg(unix)]
     #[test]
-    fn a_request_may_name_the_client_and_its_rights_and_the_app_reads_them() {
-        let identity = (
-            "signex-cli".to_string(),
-            vec!["read".to_string(), "save".to_string()],
-        );
-        let named = request_line_as("tok", "list_documents", &[], Some(&identity)).unwrap();
-        let plain = request_line_as("tok", "list_documents", &[], None).unwrap();
-
-        let read = super::super::wire::parse_request(&named).unwrap();
-        assert_eq!(read.client.as_deref(), Some("signex-cli"));
-        assert_eq!(read.grants, ["read", "save"]);
-        let value: Value = serde_json::from_str(&plain).unwrap();
-        assert!(value.get("client").is_none() && value.get("grants").is_none());
-        let bare = super::super::wire::parse_request(&plain).unwrap();
-        assert!(bare.client.is_none() && bare.grants.is_empty());
-    }
-
-    /// #2274: a run's permission mode rides on the request by its name and
-    /// the app's wire reads it back; a name that is no mode is refused.
-    #[test]
-    fn a_request_may_name_the_runs_mode_and_the_app_reads_it() {
-        let line = request_line_with(
-            "tok",
-            "list_documents",
-            &[],
-            None,
-            Some(AgentPermissionMode::AutoEdit),
-        )
-        .unwrap();
-        let value: Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(value["mode"], "auto-edit");
-        let read = super::super::wire::parse_request(&line).unwrap();
-        assert_eq!(read.mode, Some(AgentPermissionMode::AutoEdit));
-        let plain = request_line("tok", "list_documents", &[]).unwrap();
-        assert!(
-            super::super::wire::parse_request(&plain)
-                .unwrap()
-                .mode
-                .is_none()
-        );
-        let bad = r#"{"token":"tok","id":"list_documents","mode":"yolo"}"#;
-        let why = super::super::wire::parse_request(bad).unwrap_err();
-        assert!(why.contains("`yolo`"), "{why}");
-    }
-
-    #[test]
-    fn a_reply_is_read_as_the_headless_result_and_anything_else_is_an_error() {
-        let reply = parse_reply(
-            r#"{"id":"x","status":"refused","reason":"why","data":{"n":1},
-                "messages":[{"level":"WARN","message":"m"}],"changed":["a"]}"#,
-        )
-        .unwrap();
-        assert_eq!(reply.id.as_deref(), Some("x"));
-        assert_eq!(reply.status, Status::Refused);
-        assert_eq!(reply.reason.as_deref(), Some("why"));
-        assert_eq!(reply.data, Some(serde_json::json!({"n": 1})));
+    fn a_connection_writes_the_unversioned_request_bytes() {
         assert_eq!(
-            reply.messages,
-            [MessageLine {
-                level: "WARN",
-                message: "m".into()
-            }]
+            sent_line(|plain| plain),
+            concat!(
+                r#"{"args":{"document":"doc","edits":[{"args":{},"id":"undo"}],"expect_revision":"3"},"id":"apply_edits","token":"tok"}"#,
+                "\n"
+            )
         );
-        assert_eq!(reply.changed, ["a"]);
-        for bad in [
-            "not json",
-            "[]",
-            r#"{"status":"ok","messages":[],"changed":[]}"#,
-            r#"{"status":"ran","changed":[]}"#,
-            r#"{"status":"ran","messages":[{"level":"LOUD","message":"m"}],"changed":[]}"#,
-            r#"{"status":"ran","messages":[],"changed":[1]}"#,
-        ] {
-            let why = parse_reply(bad).unwrap_err();
-            assert!(why.contains("not understood"), "{bad}: {why}");
-        }
+        let named = sent_line(|plain| {
+            plain
+                .with_identity("signex-cli".into(), vec!["read".into(), "edit".into()])
+                .with_mode(AgentPermissionMode::AutoEdit)
+        });
+        assert_eq!(
+            named,
+            concat!(
+                r#"{"args":{"document":"doc","edits":[{"args":{},"id":"undo"}],"expect_revision":"3"},"client":"signex-cli","grants":["read","edit"],"id":"apply_edits","mode":"auto-edit","token":"tok"}"#,
+                "\n"
+            )
+        );
     }
 
     #[cfg(unix)]

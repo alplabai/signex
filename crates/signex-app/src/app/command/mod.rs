@@ -248,10 +248,7 @@ mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
-pub use agent_edits::{
-    EditSpec, MAX_EDITS, edit_list_text, edit_refusal, operand_text, parse_documents,
-    parse_edit_list, parse_expect_revisions, parse_revisions,
-};
+pub use agent_edits::edit_refusal;
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;

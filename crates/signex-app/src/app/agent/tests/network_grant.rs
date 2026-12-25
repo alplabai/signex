@@ -67,7 +67,10 @@ fn the_handler_reads_the_persons_grant_on_the_named_project() {
     );
     let why = agent_network_refusal(&app, &query, &operands, &["read".into()])
         .expect("the client narrowed it");
-    assert!(why.contains("the request's grants must name"), "{why}");
+    assert!(
+        why.contains("the rights the request claims must name"),
+        "{why}"
+    );
 
     // A grant on another project does not reach this one.
     app.agent.permission.network_read.clear();
