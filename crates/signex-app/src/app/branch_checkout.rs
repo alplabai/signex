@@ -313,6 +313,7 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::CreateChildSheetBrowsed { .. }
         | ProjectMsg::ChildSheetCreated { .. }
         | ProjectMsg::GitCommitDone { .. }
+        | ProjectMsg::CommitWait(_)
         | ProjectMsg::ProjectFolderRenamed { .. }
         | ProjectMsg::ProjectFileRenamed { .. }
         | ProjectMsg::SheetFilesListed { .. }

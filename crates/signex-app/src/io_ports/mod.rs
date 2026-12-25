@@ -55,7 +55,6 @@ pub(crate) fn copy_text<T: Send + 'static>(text: String) -> iced::Task<T> {
 pub struct IoPorts {
     pub picker: Picker,
     pub opener: Opener,
-    pub git: GitCommits,
     /// The wall clock the runtime reads and its timers wait on
     /// (`Clock::System` but in a test).
     pub clock: Clock,
@@ -63,28 +62,14 @@ pub struct IoPorts {
 
 impl IoPorts {
     /// A headless run: dialogs answered from `answers` (replaced per command,
-    /// see [`HeadlessAnswers::replace_all`]), launches refused, no git.
+    /// see [`HeadlessAnswers::replace_all`]), launches refused.
     pub fn headless(answers: HeadlessAnswers) -> Self {
         Self {
             picker: Picker::Headless(answers),
             opener: Opener::Refuse,
-            git: GitCommits::Skip,
             clock: Clock::System,
         }
     }
-}
-
-/// Whether a save of a project with git enabled commits to its repository.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum GitCommits {
-    /// The project's own repository: opened, created if missing, committed to.
-    #[default]
-    Native,
-    /// A headless run never opens, creates or commits to a repository: where
-    /// a repository is (a `gitdir:` file, a link, config includes) is the
-    /// project folder's say, not the caller's, and the commit would write
-    /// outside it.
-    Skip,
 }
 
 /// Where a browser or viewer launch goes.

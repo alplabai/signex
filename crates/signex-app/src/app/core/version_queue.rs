@@ -181,17 +181,19 @@ impl VersionQueue {
     /// Take out the commits whose turn it is, each with what `ready` gives
     /// it: the first queued of every repository with none running. `ready`
     /// answers `None` for a commit that must wait (its project's folder is
-    /// being bound); the later ones of its repository then wait too.
+    /// being bound); the later ones of its repository then wait too. It may
+    /// take the stamp a closing project left on the commit.
     pub(crate) fn start<T>(
         &mut self,
-        mut ready: impl FnMut(&QueuedCommit) -> Option<T>,
+        mut ready: impl FnMut(&mut QueuedCommit) -> Option<T>,
     ) -> Vec<(QueuedCommit, T)> {
         let mut waiting = HashSet::new();
         let mut started = Vec::new();
-        for commit in std::mem::take(&mut self.queued) {
+        for mut commit in std::mem::take(&mut self.queued) {
             let root = &commit.file.root;
             let is_free = !waiting.contains(root) && !self.is_running_in(root);
-            match is_free.then(|| ready(&commit)).flatten() {
+            let with = if is_free { ready(&mut commit) } else { None };
+            match with {
                 Some(with) => {
                     self.running.push(RunningCommit {
                         project: commit.project,
@@ -201,7 +203,7 @@ impl VersionQueue {
                     started.push((commit, with));
                 }
                 None => {
-                    waiting.insert(root.clone());
+                    waiting.insert(commit.file.root.clone());
                     self.queued.push(commit);
                 }
             }

@@ -97,6 +97,17 @@ impl Signex {
         release_project_root(self, project)
     }
 
+    /// The rest of [`Self::release_project_root`] once the bind its commits
+    /// waited for answered: admit them, then release the root after them and
+    /// after `journal`, the close's lines still to be written.
+    pub(crate) fn close_bound_root(
+        &mut self,
+        project: ProjectId,
+        journal: Option<Task<Message>>,
+    ) -> Option<Task<Message>> {
+        close_bound_root(self, project, journal)
+    }
+
     /// Run a release that was held after its project closed.
     pub(crate) fn run_root_release(&self, owed: OwedRelease) -> Task<Message> {
         run_release(self, owed)
@@ -116,7 +127,13 @@ impl Signex {
 }
 
 fn configure_ports(app: &mut Signex, ports: PortSet) -> Result<(), MissingPort> {
-    app.effect_ports = Some(Arc::new(InstalledPorts::install(ports)?));
+    let ports = InstalledPorts::install(ports)?;
+    // The other half of the rule `configure_headless` enforces, for a host
+    // made headless before its ports are installed.
+    if app.confines_every_subject_to_project() {
+        ports.drop_version_recorder();
+    }
+    app.effect_ports = Some(Arc::new(ports));
     Ok(())
 }
 
@@ -241,6 +258,7 @@ fn handle_root_bound(
     result: Result<BindCompletion, String>,
 ) -> Task<Message> {
     let recorded = record_root_bound(app, project, result);
+    let recorded = Task::batch([recorded, app.close_bind_answered(project)]);
     if app.document_state.project_folder_renames.contains(&project) {
         // A bind that lands while the folder moves stamps nothing: the
         // lines wait until the rename ends (`journal_rename_ended`).
@@ -290,7 +308,12 @@ fn record_root_bound(
         }
     };
     let current = project_folder(app, project);
-    let current_key = current.as_deref().and_then(folder_key);
+    // A closed project whose commits wait for this bind still takes it: its
+    // release follows them.
+    let current_key = match current.as_deref() {
+        Some(folder) => folder_key(folder),
+        None => app.agent.commit_waits.closing_folder(project).cloned(),
+    };
     let recorded = app.document_state.record_project_bind(
         &app.window_subject(),
         project,
@@ -433,6 +456,8 @@ fn bind_inline(app: &Signex, root: StoreKey) -> Result<BindCompletion, String> {
 
 fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
     app.effect_ports.as_ref()?;
+    // Asked before the flush, which forgets the bind running.
+    let awaited = app.bind_awaited_at_close(project);
     // The project's journal lines are taken while its bind is still the
     // project's, and written before its release runs: the release is the
     // step that cannot be undone, so it comes last (Hakan, 2026-12-21).
@@ -443,13 +468,27 @@ fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Mes
     // An Export Job run still going writes under a stamp minted here, and
     // holds the release until it ends (`output_job/pipeline/closing.rs`).
     app.admit_closing_runs(project);
+    match awaited {
+        Some(folder) => Some(app.hold_close_for_bind(project, folder, journal)),
+        None => close_bound_root(app, project, journal),
+    }
+}
+
+fn close_bound_root(
+    app: &mut Signex,
+    project: ProjectId,
+    journal: Option<Task<Message>>,
+) -> Option<Task<Message>> {
+    // The commits still queued run under a stamp minted here, and hold the
+    // release as the runs do.
+    app.admit_closing_commits(project);
     let owed = retry_owed_releases(app);
     let closed = app
         .document_state
         .close_project_root(&app.window_subject(), project);
     let closed = match (journal, closed) {
-        (journal, Some(release)) if app.has_writing_runs(project) => {
-            Some(app.hold_release_for_runs(project, release, journal))
+        (journal, Some(release)) if app.is_root_in_use(project) => {
+            Some(app.hold_release(project, release, journal))
         }
         (Some(journal), Some(release)) => Some(journal.chain(run_release(app, release))),
         (journal, release) => journal.or(release.map(|release| run_release(app, release))),

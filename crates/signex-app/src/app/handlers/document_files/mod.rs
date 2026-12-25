@@ -29,6 +29,9 @@ pub(crate) use file_store_save::{
 #[cfg(test)]
 mod dir_case_tests;
 mod git;
+pub(crate) use git::CommitRequest;
+mod git_record;
+pub(crate) use git_record::admit_commit;
 #[cfg(test)]
 mod git_summary_close_tests;
 #[cfg(test)]

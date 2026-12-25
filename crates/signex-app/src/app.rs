@@ -38,6 +38,7 @@ pub(crate) mod command_export;
 #[cfg(test)]
 mod command_export_tests;
 pub mod command_palette;
+pub(crate) mod commit_waits;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
 pub mod contracts;
