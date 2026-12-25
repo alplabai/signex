@@ -1,8 +1,9 @@
-//! Runs that go on after their project closes (before close, mockup row 114,
-//! and any run still going then). Each is admitted while the project's
-//! folder is still bound, and the folder's release waits for the last of
-//! them, so such a run writes under a stamp minted before the close, never
-//! a new one. Rules: write-ledger.md, "`ArtifactSink`: scope and timing".
+//! What goes on after a project closes: its Export Job runs (before close,
+//! mockup row 114, and any run still going then) and its commits. Each is
+//! admitted while the project's folder is still bound, and the folder's
+//! release waits for the last of them, so it runs under a stamp minted
+//! before the close, never a new one. Rules: write-ledger.md,
+//! "`ArtifactSink`: scope and timing".
 
 use iced::Task;
 
@@ -12,7 +13,7 @@ use crate::app::core::ports::admission::OwedRelease;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
-/// The release of a closed project's folder, held for its runs.
+/// The release of a closed project's folder, held for its runs and commits.
 pub(super) struct HeldRelease {
     project: ProjectId,
     release: OwedRelease,
@@ -39,26 +40,34 @@ impl Signex {
         admit_closing_runs(self, project)
     }
 
-    /// Whether a run of `project` may still write.
-    pub(crate) fn has_writing_runs(&self, project: ProjectId) -> bool {
-        has_writing_runs(self, project)
+    /// Whether a run or a commit of `project` may still use its folder.
+    pub(crate) fn is_root_in_use(&self, project: ProjectId) -> bool {
+        is_root_in_use(self, project)
     }
 
-    /// Hold `release` until the last writing run of `project` ended and
-    /// `flush`, the close's journal lines, was written: the task to run now.
-    pub(crate) fn hold_release_for_runs(
+    /// Hold `release` until the last writing run and the last commit of
+    /// `project` ended and `flush`, the close's journal lines, was written:
+    /// the task to run now.
+    pub(crate) fn hold_release(
         &mut self,
         project: ProjectId,
         release: OwedRelease,
         flush: Option<Task<Message>>,
     ) -> Task<Message> {
-        hold_release_for_runs(self, project, release, flush)
+        hold_release(self, project, release, flush)
     }
 
     /// Release the folder of the closed `project` once nothing holds it;
     /// nothing for a project still open.
-    pub(super) fn release_after_runs(&mut self, project: ProjectId) -> Task<Message> {
-        release_after_runs(self, project)
+    pub(super) fn release_when_unused(&mut self, project: ProjectId) -> Task<Message> {
+        release_when_unused(self, project)
+    }
+
+    /// [`Self::release_when_unused`] for every folder held. A commit may end
+    /// under another project than the one it was queued for (the folder was
+    /// opened again and saved), so all are looked at.
+    pub(crate) fn release_closed_folders(&mut self) -> Task<Message> {
+        release_closed_folders(self)
     }
 
     /// The journal lines of the closed `project` were written.
@@ -83,11 +92,12 @@ fn admit_closing_runs(app: &mut Signex, project: ProjectId) {
     }
 }
 
-fn has_writing_runs(app: &Signex, project: ProjectId) -> bool {
+fn is_root_in_use(app: &Signex, project: ProjectId) -> bool {
     app.output_jobs().runs.writing(project).next().is_some()
+        || app.document_state.version_queue.has_commits_of(project)
 }
 
-fn hold_release_for_runs(
+fn hold_release(
     app: &mut Signex,
     project: ProjectId,
     release: OwedRelease,
@@ -104,8 +114,8 @@ fn hold_release_for_runs(
     }
 }
 
-fn release_after_runs(app: &mut Signex, project: ProjectId) -> Task<Message> {
-    if app.has_writing_runs(project) {
+fn release_when_unused(app: &mut Signex, project: ProjectId) -> Task<Message> {
+    if app.is_root_in_use(project) {
         return Task::none();
     }
     let held = &mut app.output_jobs_mut().runs.held;
@@ -119,9 +129,22 @@ fn release_after_runs(app: &mut Signex, project: ProjectId) -> Task<Message> {
     app.run_root_release(release)
 }
 
+fn release_closed_folders(app: &mut Signex) -> Task<Message> {
+    let held: Vec<ProjectId> = (app.output_jobs().runs.held.iter())
+        .map(|held| held.project)
+        .collect();
+    if held.is_empty() {
+        return Task::none();
+    }
+    Task::batch(
+        held.into_iter()
+            .map(|project| app.release_when_unused(project)),
+    )
+}
+
 fn close_flushed(app: &mut Signex, project: ProjectId) -> Task<Message> {
     for held in &mut app.output_jobs_mut().runs.held {
         held.is_flushed |= held.project == project;
     }
-    app.release_after_runs(project)
+    app.release_when_unused(project)
 }

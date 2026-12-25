@@ -80,7 +80,7 @@ fn commit_askers(app: &mut Signex, task: Task<Message>) -> Vec<Option<Subject>> 
             let _ = app.dispatch_port_save(ended);
         }
     }
-    let commits = &app.document_state.pending_git_commits;
+    let commits = &app.document_state.version_queue.queued();
     commits.iter().map(|c| c.asked_by.clone()).collect()
 }
 

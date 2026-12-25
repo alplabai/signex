@@ -1,9 +1,10 @@
-//! `signex-vcs`: the version-control contracts (ADR-0006, port table). Today
-//! only [`VersionHistory`], the read of one document at one revision, whose
-//! first user is the History restore (write-ledger.md, B8). Implementations
-//! live in `signex-io-*` crates.
+//! `signex-vcs`: the version-control contracts (ADR-0006, port table).
+//! [`VersionHistory`] reads one document at one revision, for the History
+//! restore (write-ledger.md, B8); [`VersionRecorder`] records one document
+//! after its write. Implementations live in `signex-io-*` crates.
 
-use std::time::Instant;
+use std::sync::Arc;
+use std::time::{Instant, SystemTime};
 
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
 
@@ -41,6 +42,9 @@ impl From<Failure> for VersionFailure {
 /// The document's bytes at the revision, or why they could not be read.
 pub type VersionReadOutcome = Result<Vec<u8>, VersionFailure>;
 
+/// When a document was last recorded, or why that could not be read.
+pub type LastRecordedOutcome = Result<Option<SystemTime>, VersionFailure>;
+
 /// Reading design history. Recording it is another port (ADR-0006:
 /// `VersionRecorder`), so installing this one never grants a commit.
 pub trait VersionHistory: Send + Sync {
@@ -48,4 +52,81 @@ pub trait VersionHistory: Send + Sync {
     /// root the document lies under, within `scope`'s read confine. Nothing
     /// is written or created.
     fn read(&self, scope: &EffectScope, read: VersionRead, reply: Reply<VersionReadOutcome>);
+
+    /// When the newest version of `document` was recorded, in the history of
+    /// the bound root it lies under, within `scope`'s read confine. `None`
+    /// when the root has no history, or its newest versions, as many as the
+    /// adapter looks through, do not touch the document. Nothing is written
+    /// or created.
+    fn last_recorded(
+        &self,
+        scope: &EffectScope,
+        document: StoreKey,
+        reply: Reply<LastRecordedOutcome>,
+    );
+}
+
+/// One new version of `document`. It has no deadline: a large file may take
+/// long to record, and a version cut off is a version lost.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionRecord {
+    pub document: StoreKey,
+    pub content: RecordedContent,
+    pub message: String,
+}
+
+/// What a version records of its document.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordedContent {
+    /// Exactly these bytes, whatever the working file holds by now. Shared
+    /// with the write they come from, not copied.
+    Bytes(Arc<Vec<u8>>),
+    /// The working file as it is when the version is recorded.
+    WorkingFile,
+    /// The working file, moved there from this key, which the same version
+    /// removes.
+    MovedFrom(StoreKey),
+}
+
+/// What a recording that did not fail came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recorded {
+    /// The new version's id, as [`VersionRead::revision`] takes it.
+    Version(String),
+    /// The history's newest version holds the same; none was added.
+    Unchanged,
+}
+
+/// Why nothing was recorded. The working file is never touched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NotRecorded {
+    /// No history is started in this folder, and why: it holds more than
+    /// the project (#1205).
+    HistoryRefused(String),
+    /// The project's history could not be opened or started, and why.
+    NoHistory(String),
+    /// The history could not take the version, and why.
+    Failed(String),
+    /// The document cannot be reached within the scope.
+    Store(Failure),
+}
+
+impl From<Failure> for NotRecorded {
+    fn from(failure: Failure) -> Self {
+        Self::Store(failure)
+    }
+}
+
+/// What became of one recording.
+pub type RecordOutcome = Result<Recorded, NotRecorded>;
+
+/// Recording design history. Optional: a host without it records nothing,
+/// and installing it grants no read of the history.
+pub trait VersionRecorder: Send + Sync {
+    /// Record `record` in the history of the bound root its document lies
+    /// under, within `scope`'s write confine; the first version of a root
+    /// without a history starts one. The caller keeps two recordings of one
+    /// root from running at once.
+    fn record(&self, scope: &EffectScope, record: VersionRecord, reply: Reply<RecordOutcome>);
 }

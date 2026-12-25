@@ -8,8 +8,19 @@ use std::time::{Duration, Instant};
 
 use crate::app::core::ports::admission::delete_tests as delete;
 use crate::app::core::ports::admission::journal_read_grant_tests as journal_read;
+use crate::app::core::ports::admission::version_grant_tests as version;
 use crate::app::core::ports::effect::{SAVE_OVERDUE_AFTER, tests as effect};
 use crate::io_ports::TimeLimit;
+
+#[test]
+fn a_commit_stamp_issues_no_other_effect() {
+    version::the_stamp_issues_no_other_effect(Instant::now());
+}
+
+#[test]
+fn no_other_stamp_issues_a_commit() {
+    version::no_other_stamp_issues_a_commit(Instant::now());
+}
 
 #[test]
 fn a_read_stamp_issues_no_other_effect() {

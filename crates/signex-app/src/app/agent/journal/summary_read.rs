@@ -194,8 +194,8 @@ impl ClosingJob {
 
 impl Signex {
     /// How the queued commit of `project`'s repository in `folder` gets
-    /// its summary; `None` while it waits (a bind or a closing read of the
-    /// project runs). The journal is read as `asked_by`, the asker of the
+    /// its summary; `None` while it waits (a closing read of the project
+    /// runs). The journal is read as `asked_by`, the asker of the
     /// save the commit records; `None`: the window's person.
     pub(crate) fn summary_read(
         &mut self,
@@ -219,13 +219,9 @@ impl Signex {
 }
 
 fn forget_unused_closing_reads(app: &mut Signex) {
-    let pending = &app.document_state.pending_git_commits;
-    (app.agent.closing_reads).retain(|project, slot| {
-        slot.is_held()
-            || pending
-                .iter()
-                .any(|commit| commit.summary == Some(*project))
-    });
+    let queue = &app.document_state.version_queue;
+    (app.agent.closing_reads)
+        .retain(|project, slot| slot.is_held() || queue.first_with_summary(*project).is_some());
 }
 
 fn summary_read(
@@ -236,9 +232,6 @@ fn summary_read(
 ) -> Option<SummaryRead> {
     let quitting = app.agent.journal.quit_started();
     let at_quit = || SummaryRead::Unread(unread(folder, Journal::Edits, QUIT_BEFORE_READ));
-    if app.agent.journal_binds_running.contains(&project) {
-        return quitting.then(at_quit);
-    }
     let is_open = (app.document_state.projects.iter()).any(|open| open.id == project);
     let root = app.document_state.admission.project_root(project);
     if is_open && root.is_some() && root == folder_key(folder).as_ref() {
@@ -264,9 +257,9 @@ fn summary_read(
 }
 
 fn closing_summary_read(app: &mut Signex, project: ProjectId) -> Option<ClosingJob> {
-    let queued = (app.document_state.pending_git_commits.iter())
-        .find(|commit| commit.summary == Some(project))
-        .map(|commit| (commit.project_root.clone(), commit.asked_by.clone()));
+    let queued = (app.document_state.version_queue)
+        .first_with_summary(project)
+        .map(|commit| (commit.file.root.clone(), commit.asked_by.clone()));
     let (queued, asked_by) = queued.map_or((None, None), |(root, asked)| (Some(root), asked));
     let running = (app.agent.closing_reads.get(&project))
         .filter(|slot| slot.is_held())

@@ -274,14 +274,9 @@ field owed_work save_all_probes
 field owed_work dir_case
 field owed_work rail_rename
 
-# what: the git commit queue and its in-flight bookkeeping.
-# evidence: 20 on e72fe7d47.
+# what: the project commit queue, one core type since slice 5c.
+# evidence: 20 on e72fe7d47, over seven fields; 0 since app/core/version_queue.rs
+#   owns them and app/state/version_commits.rs holds its core ops.
 # principle: owed work is core state (ADR-0006 slice table).
-group git 20
-field git pending_git_commits
-field git inflight_git_commits
-field git unbound_git_commits
-field git git_commit_sequences
-field git active_git_repos
-field git paused_git_projects
-field git deferred_git_commits
+group git 0
+field git version_queue

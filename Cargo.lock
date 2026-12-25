@@ -6883,6 +6883,7 @@ dependencies = [
  "git2",
  "signex-io",
  "signex-io-platform-fs",
+ "signex-library",
  "signex-types",
  "signex-vcs",
  "tempfile",

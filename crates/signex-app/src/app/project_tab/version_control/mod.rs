@@ -94,12 +94,7 @@ fn version_control_facts(app: &Signex, project: &LoadedProject) -> VersionContro
     } else {
         Repository::Unknown
     };
-    let pending = app
-        .document_state
-        .inflight_git_commits
-        .iter()
-        .filter(|(root, _)| root.as_path() == dir)
-        .count();
+    let pending = (app.document_state.version_queue).files_committing(|root| root == dir);
     VersionControlFacts {
         repository,
         pending,
