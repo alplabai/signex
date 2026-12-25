@@ -56,7 +56,7 @@ rule needs a maintainer's review.
 
 ## Rules
 
-Counts are production sites on trunk `7ae5b46bd` (2026-12-18).
+Counts are production sites on trunk `80a0ec50f` (2026-12-25).
 
 | Rule | Mode | Shape | Sites | False alarms |
 |---|---|---|---|---|
