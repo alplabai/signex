@@ -1,4 +1,8 @@
 use super::super::*;
+use super::history_source::{folder_of, source_of};
+use crate::app::history_port::may_look;
+use crate::app::project_git::folder_reached;
+use crate::panels::history::HistoryPanelState;
 
 impl Signex {
     fn history_source_key(&self) -> Option<std::path::PathBuf> {
@@ -129,6 +133,7 @@ fn window_history_is_current(app: &Signex, window: iced::window::Id) -> bool {
     let target = history_target_of(&app.library, tab);
     history.source_key.as_deref() == Some(tab.path.as_path())
         && history.active_path == target
+        && !is_due(app, history)
         && target
             .as_deref()
             .is_none_or(|t| history.dirty == history_dirty_of(d, &tab.kind, t))
@@ -153,7 +158,8 @@ fn refresh_window_histories(app: &mut Signex) -> Task<Message> {
 }
 
 fn refresh_history_panel_cheap(app: &mut Signex) -> Task<Message> {
-    if app.history_source_key() != app.document_view.history.source_key {
+    let history = &app.document_view.history;
+    if app.history_source_key() != history.source_key || is_due(app, history) {
         return app.refresh_history_panel();
     }
     let dirty = app
@@ -193,7 +199,8 @@ fn refresh_history_panel(app: &mut Signex) -> Task<Message> {
     // No change → nothing to do. Comparing on the target path keeps
     // the panel from re-fetching when an unrelated refresh fires
     // (selection change, theme change, etc.).
-    if app.document_view.history.active_path == target {
+    let is_due = is_due(app, &app.document_view.history);
+    if app.document_view.history.active_path == target && !is_due {
         // Mirror into the panel ctx in case generation/loading
         // bookkeeping was clobbered by a prior path-less branch.
         // Also refresh the dirty bit — the user may have just
@@ -213,6 +220,7 @@ fn refresh_history_panel(app: &mut Signex) -> Task<Message> {
     app.document_view.history.repo = None;
     app.document_view.history.visible = Default::default();
     app.document_view.history.repo_loading = target.is_some();
+    app.document_view.history.awaits_person = false;
 
     let Some(target) = target else {
         app.document_view.history.loading = false;
@@ -227,13 +235,22 @@ fn refresh_history_panel(app: &mut Signex) -> Task<Message> {
     app.document_view.history.mode = crate::panels::history::HistoryRenderMode::Loading;
     app.document_view.panel_ctx.history = app.document_view.history.clone();
 
+    let loads = start_loads(app, target);
+    app.document_view.history.awaits_person = loads.is_none();
+    loads.unwrap_or_else(Task::none)
+}
+
+/// Start the file list and the graph of `target`. `None` when only the
+/// person in the window may look and somebody else brought the file up.
+fn start_loads(app: &Signex, target: std::path::PathBuf) -> Option<Task<Message>> {
+    let source = source_of(app, &target)?;
+    let graph = app.load_history_repo_task(source_of(app, &target)?, target.clone());
     let generation = app.document_view.history.generation;
     let response_path = target.clone();
     let window = app.interaction_state.acting_window;
-    let graph = app.load_history_repo_task(target.clone());
     let entries = Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || load_history(&target))
+            crate::io_ports::worker::run_job(move || source.versions(&target))
                 .await
                 .unwrap_or_else(Err)
         },
@@ -246,7 +263,12 @@ fn refresh_history_panel(app: &mut Signex) -> Task<Message> {
             })
         },
     );
-    Task::batch([entries, graph])
+    Some(Task::batch([entries, graph]))
+}
+
+/// The panel's load waited for the person, whose event this is.
+fn is_due(app: &Signex, history: &HistoryPanelState) -> bool {
+    history.awaits_person && may_look(app)
 }
 
 fn apply_history_loaded(
@@ -264,11 +286,16 @@ fn apply_history_loaded(
     }
     app.document_view.history.loading = false;
     match result {
+        Ok(crate::panels::history::HistoryLoad::FolderMissing(folder)) => {
+            app.show_history_folder_missing(folder);
+        }
         Ok(crate::panels::history::HistoryLoad::Entries(entries)) => {
+            folder_reached(app, &folder_of(&path));
             app.document_view.history.mode = crate::panels::history::HistoryRenderMode::Ready;
             app.document_view.history.entries = std::sync::Arc::new(entries);
         }
         Ok(crate::panels::history::HistoryLoad::NoRepo) => {
+            folder_reached(app, &folder_of(&path));
             app.document_view.history.mode = crate::panels::history::HistoryRenderMode::NoRepo;
             app.document_view.history.entries = Default::default();
         }
@@ -372,9 +399,11 @@ fn history_target_of(
     }
 }
 
-/// Blocking: find the repository `target` belongs to and read its history.
-/// Run on the worker runner.
-fn load_history(target: &std::path::Path) -> Result<crate::panels::history::HistoryLoad, String> {
+/// Blocking: find the repository a library's own file `target` belongs to and
+/// read its history. Run on the worker runner.
+pub(super) fn load_history(
+    target: &std::path::Path,
+) -> Result<crate::panels::history::HistoryLoad, String> {
     use crate::panels::history::HistoryLoad;
     let full_path = tracked_file(target);
     let Some((project_dir, rel_path)) = locate_in_repo(&full_path) else {

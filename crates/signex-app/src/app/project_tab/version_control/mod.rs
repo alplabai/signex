@@ -24,18 +24,27 @@ pub(super) use view::{GitView, view};
 pub(crate) enum Repository {
     Present,
     Absent,
+    /// The project folder itself is not there, as after a drive was
+    /// unplugged: whether it holds a repository is not known.
+    FolderMissing,
     /// Not probed yet.
     Unknown,
 }
 
 impl Repository {
-    /// The token of the `project_settings` answer.
+    /// The token of the `project_settings` answer. A command client is not
+    /// told that the folder is missing (Hakan 2026-12-25).
     pub(crate) const fn token(self) -> &'static str {
         match self {
             Self::Present => "present",
-            Self::Absent => "absent",
+            Self::Absent | Self::FolderMissing => "absent",
             Self::Unknown => "unknown",
         }
+    }
+
+    /// Whether the last probe found no repository, whatever the reason.
+    const fn is_known_absent(self) -> bool {
+        matches!(self, Self::Absent | Self::FolderMissing)
     }
 }
 
@@ -49,7 +58,7 @@ pub(crate) struct VersionControlFacts {
 /// Whether the Commit every save switch may be flipped from `on`: turning it
 /// on needs a repository; turning it off never does.
 pub(crate) fn may_toggle_commit_on_save(on: bool, repository: Repository) -> bool {
-    on || repository != Repository::Absent
+    on || !repository.is_known_absent()
 }
 
 impl Signex {
@@ -87,7 +96,9 @@ fn version_control_facts(app: &Signex, project: &LoadedProject) -> VersionContro
     let folder = project.path.parent().unwrap_or(Path::new(""));
     let dir = Path::new(&project.data.dir);
     let facts = &app.document_state.project_fs.facts;
-    let repository = if facts.lacks_git(folder) {
+    let repository = if facts.is_missing(folder) {
+        Repository::FolderMissing
+    } else if facts.lacks_git(folder) {
         Repository::Absent
     } else if facts.knows_present(&git_marker(folder)) {
         Repository::Present
@@ -103,7 +114,7 @@ fn version_control_facts(app: &Signex, project: &LoadedProject) -> VersionContro
 
 fn version_control_refusal(app: &Signex, project_id: ProjectId, on: bool) -> Option<String> {
     let project = app.document_state.project_by_id(project_id)?;
-    let lacks = app.version_control_facts(project).repository == Repository::Absent;
+    let lacks = (app.version_control_facts(project).repository).is_known_absent();
     (on && lacks && !project.data.enable_git).then(|| {
         "the project folder has no Git repository: run Enable Version Control first".to_string()
     })

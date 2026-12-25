@@ -60,7 +60,7 @@ fn open_history_panel_opens_the_history_panel() {
 /// Mockup row 35: the last commit reads short id, subject and age.
 #[test]
 fn the_last_commit_reads_id_subject_and_age() {
-    use signex_library::adapters::local_git::project_repo::LastCommit;
+    use signex_vcs::repository::LastCommit;
     let now = chrono::DateTime::from_timestamp(10_000, 0).unwrap();
     let commit = LastCommit {
         short_sha: "a3bbcc6".into(),
@@ -79,7 +79,7 @@ fn the_last_commit_reads_id_subject_and_age() {
 #[test]
 fn the_section_renders_its_branch_switcher() {
     use crate::app::ProjectGitMsg;
-    use signex_library::adapters::local_git::project_repo::{BranchFacts, RepoFacts};
+    use signex_vcs::repository::{BranchFacts, RepoFacts};
     let (mut app, id) = app();
     let _ = app.update(Message::Project(ProjectMsg::Tab(
         ProjectTabMsg::SectionSelected {
@@ -120,6 +120,35 @@ fn the_section_renders_its_branch_switcher() {
         project_id: id,
     }));
     assert!(app.ui_state.project_git.is_switcher_open(id));
+    let _ = app.view_project_tab(id);
+}
+
+/// The project folder is gone, as after its drive was unplugged: the tab
+/// says that, never "no repository", and offers no Enable Version Control.
+/// A command client reads the same answer as before (Hakan 2026-12-25).
+#[test]
+fn a_missing_project_folder_is_not_an_absent_repository() {
+    let (mut app, id) = app();
+    let folder = app.document_state.projects[0].dir().to_path_buf();
+    let facts = &mut app.document_state.project_fs.facts;
+    facts.set_exists(git_marker(&folder), false);
+    assert!(facts.may_enable_git(&folder));
+
+    facts.set_exists(folder.clone(), false);
+
+    assert!(!facts.may_enable_git(&folder));
+    let project = &app.document_state.projects[0];
+    let repository = app.version_control_facts(project).repository;
+    assert_eq!(repository, Repository::FolderMissing);
+    assert_eq!(repository.token(), Repository::Absent.token());
+    assert_eq!(
+        repository_pill(repository),
+        (ids::PROJECT_VCS_STATE_FOLDER_MISSING, PillTone::Warn)
+    );
+    assert!(!may_toggle_commit_on_save(false, repository));
+    assert!(app.version_control_refusal(id, true).is_some());
+    let _ = app.open_version_control_from_tab(id);
+    assert!(app.ui_state.enable_version_control.is_none());
     let _ = app.view_project_tab(id);
 }
 
