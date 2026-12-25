@@ -17,16 +17,36 @@ use pcb_geom::Workers;
 /// single-worker reference path.
 const WORKERS_ENV: &str = "SIGNEX_DRC_WORKERS";
 
-/// By default one check may use the machine's cores but one.
-static CHECKS: LazyLock<Cores> = LazyLock::new(|| {
-    let asked = std::env::var(WORKERS_ENV).ok().and_then(|n| n.parse().ok());
-    let spare = || std::thread::available_parallelism().map_or(1, |n| n.get() - 1);
-    Cores::new(asked.unwrap_or_else(spare))
-});
+static CHECKS: LazyLock<Cores> = LazyLock::new(|| Cores::new(workers(asked(), None, machine())));
 
 /// The workers every check and board job of this process shares.
 pub(crate) fn checks() -> &'static Cores {
     &CHECKS
+}
+
+/// Use what Preferences chose (`None` is Automatic) from the next job on.
+pub(crate) fn use_check_cores(chosen: Option<usize>) {
+    CHECKS.set_workers(workers(asked(), chosen, machine()));
+}
+
+/// The cores of this machine, asked of the system once.
+pub(crate) fn machine() -> usize {
+    static MACHINE: LazyLock<usize> =
+        LazyLock::new(|| std::thread::available_parallelism().map_or(1, |n| n.get()));
+    *MACHINE
+}
+
+fn asked() -> Option<usize> {
+    std::env::var(WORKERS_ENV).ok().and_then(|n| n.parse().ok())
+}
+
+/// What [`WORKERS_ENV`] asks for, else what the person chose, as far as the
+/// machine has it, else Automatic: all cores but one.
+fn workers(asked: Option<usize>, chosen: Option<usize>, machine: usize) -> usize {
+    asked
+        .or(chosen.map(|cores| cores.min(machine)))
+        .unwrap_or(machine.saturating_sub(1))
+        .max(1)
 }
 
 /// Set to `0`, every check of an edit runs in full (#4139): the reference
@@ -44,18 +64,20 @@ pub(crate) fn reuse_checks() -> bool {
 /// A number of helper threads, lent out and given back.
 #[derive(Debug)]
 pub(crate) struct Cores {
-    free: AtomicUsize,
+    helpers: AtomicUsize,
+    /// Counted apart from `helpers`, so that can change while some are out.
+    lent: AtomicUsize,
 }
 
 /// Helpers on loan; dropped, also by a panic, they are free again.
 struct Loan<'a> {
-    free: &'a AtomicUsize,
+    lent: &'a AtomicUsize,
     helpers: usize,
 }
 
 impl Drop for Loan<'_> {
     fn drop(&mut self) {
-        self.free.fetch_add(self.helpers, Ordering::AcqRel);
+        self.lent.fetch_sub(self.helpers, Ordering::AcqRel);
     }
 }
 
@@ -63,19 +85,33 @@ impl Cores {
     /// `workers` in all: the thread that asks and `workers - 1` helpers.
     fn new(workers: usize) -> Self {
         Self {
-            free: AtomicUsize::new(workers.saturating_sub(1)),
+            helpers: AtomicUsize::new(workers.saturating_sub(1)),
+            lent: AtomicUsize::new(0),
         }
+    }
+
+    /// Lend as [`Self::new`] would from now on; helpers already out finish.
+    fn set_workers(&self, workers: usize) {
+        (self.helpers).store(workers.saturating_sub(1), Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn helpers(&self) -> usize {
+        self.helpers.load(Ordering::Acquire)
     }
 
     /// Up to `wanted` of the free helpers, maybe none.
     fn borrow(&self, wanted: usize) -> Loan<'_> {
-        let take = |free: usize| Some(free - free.min(wanted));
-        let before = (self.free)
-            .try_update(Ordering::AcqRel, Ordering::Acquire, take)
-            .unwrap_or(0);
+        let all = self.helpers.load(Ordering::Acquire);
+        let free = |lent: usize| all.saturating_sub(lent).min(wanted);
+        let before = (self.lent)
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |lent| {
+                Some(lent + free(lent))
+            })
+            .unwrap_or(all);
         Loan {
-            free: &self.free,
-            helpers: before.min(wanted),
+            lent: &self.lent,
+            helpers: free(before),
         }
     }
 }
@@ -127,8 +163,30 @@ mod tests {
         for workers in [1, 2, 4, 8] {
             let cores = Cores::new(workers);
             assert_eq!(ran_on(&cores, 10), (0..10).collect::<Vec<_>>());
-            assert_eq!(cores.free.into_inner(), workers - 1, "all given back");
+            assert_eq!(cores.lent.into_inner(), 0, "all given back");
         }
+    }
+
+    #[test]
+    fn automatic_leaves_one_core_and_the_variable_beats_the_choice() {
+        let automatic = [1, 2, 12].map(|machine| workers(None, None, machine));
+        assert_eq!(automatic, [1, 1, 11]);
+        assert_eq!(workers(None, Some(6), 12), 6);
+        assert_eq!(workers(None, Some(12), 8), 8, "no more than there are");
+        assert_eq!(workers(Some(2), Some(6), 12), 2);
+        assert_eq!(workers(Some(0), None, 12), 1);
+    }
+
+    #[test]
+    fn a_new_number_holds_from_the_next_job_and_loans_come_back() {
+        let cores = Cores::new(8);
+        let out = cores.borrow(7);
+        cores.set_workers(4);
+        assert_eq!(cores.borrow(7).helpers, 0, "seven of three are out");
+        drop(out);
+        assert_eq!(cores.borrow(7).helpers, 3);
+        cores.set_workers(8);
+        assert_eq!(cores.borrow(7).helpers, 7);
     }
 
     /// The reason reaches Messages and the agent's answer.
@@ -146,7 +204,7 @@ mod tests {
         });
         let reason = std::panic::catch_unwind(run).expect_err("the helper panics");
         assert_eq!(reason.downcast_ref::<&str>(), Some(&"bad ring"));
-        assert_eq!(cores.free.into_inner(), 1);
+        assert_eq!(cores.lent.into_inner(), 0);
     }
 
     /// Two edits are checked at the same time: the second finds no helper

@@ -104,29 +104,70 @@ fn each_shape_is_measured_as_edge_by_edge() {
                 disc(x * MM / 10, y * MM / 10, MM / 5),
             ] {
                 let query = envelope_of(&shape.aabb().inflate(MM));
-                let mut nearest: Option<(Separation, &Edge)> = None;
+                let mut nearest: Option<(Separation, PointNm, bool)> = None;
                 for edge in index.fills[0].edges.locate_in_envelope_intersecting(&query) {
                     let gap = shape.separation(&edge.shape());
-                    if nearest.is_none_or(|(held, _)| gap.is_nearer_than(&held)) {
-                        nearest = Some((gap, edge));
+                    let touches = shape.overlaps(&edge.shape());
+                    let at = if touches {
+                        closest_on_segment(edge.a, edge.b, point_on(&shape))
+                    } else {
+                        gap.midpoint()
+                    };
+                    let is_better = nearest.is_none_or(|(held, held_at, _)| {
+                        gap.is_nearer_than(&held) || (!held.is_nearer_than(&gap) && at < held_at)
+                    });
+                    if is_better {
+                        nearest = Some((gap, at, touches));
                     }
                 }
                 let gaps = index.near_shape(&shape, 1, MM, |_| true);
                 let found = gaps.first().and_then(|g| g.separation);
-                assert_eq!(found, nearest.map(|(gap, _)| gap), "{shape:?}");
-                let Some((gap, edge)) = nearest else { continue };
-                if shape.overlaps(&edge.shape()) {
+                assert_eq!(found, nearest.map(|(gap, ..)| gap), "{shape:?}");
+                let Some((_, at, touches)) = nearest else {
+                    continue;
+                };
+                if touches {
                     touching += 1;
-                    let at = closest_on_segment(edge.a, edge.b, point_on(&shape));
                     assert!(gaps[0].touches && gaps[0].at == at, "{shape:?}");
                 } else if !gaps[0].touches {
                     apart += 1;
-                    assert_eq!(gaps[0].at, gap.midpoint(), "{shape:?}");
+                    assert_eq!(gaps[0].at, at, "{shape:?}");
                 }
             }
         }
     }
     assert!(touching > 100 && apart > 100, "{touching} {apart}");
+}
+
+/// A row of pads 0.2 mm above a track, each equally near: the gap is placed
+/// at the leftmost, whatever order the fill's pieces are in and whatever
+/// copper it has far away. The tree that finds the edges depends on both
+/// (#4138).
+#[test]
+fn of_equally_near_places_the_leftmost_is_named() {
+    let square = |x: i64, y: i64| {
+        let p = |dx: i64, dy: i64| PointNm::new((x + dx) * MM / 10, (y + dy) * MM / 10);
+        Polygon::new(vec![p(0, 0), p(5, 0), p(5, 5), p(0, 5)], Vec::new())
+    };
+    let row: Vec<Polygon> = (0..40).map(|i| square(i * 10, 2)).collect();
+    let reversed: Vec<Polygon> = row.iter().rev().cloned().collect();
+    let far = (0..100).map(|i| square(i * 7, 500 + i * 3));
+    let with_far: Vec<Polygon> = far.chain(row.iter().cloned()).collect();
+    let bar = [Polygon::new(ring(-5, -3, 60, 0), Vec::new())];
+    let track = Shape::Capsule {
+        a: PointNm::new(-5 * MM, -MM / 10),
+        b: PointNm::new(60 * MM, -MM / 10),
+        radius: MM / 10,
+    };
+    for (name, fill) in [("row", row), ("reversed", reversed), ("with far", with_far)] {
+        let index = FillIndex::new([(1, fill.as_slice()), (1, bar.as_slice())], &OneWorker);
+        let beside = index.near_shape(&track, 1, MM, |at| at == 0);
+        assert_eq!(beside.len(), 1, "{name}");
+        assert_eq!(beside[0].at, PointNm::new(0, MM / 20), "{name}: a track");
+        let pairs = index.near_pairs(MM, |_, _| true, &OneWorker);
+        assert_eq!(pairs.len(), 1, "{name}");
+        assert_eq!(pairs[0].1.at, PointNm::new(0, MM / 10), "{name}: a fill");
+    }
 }
 
 #[test]

@@ -591,5 +591,9 @@ mod corner_tests;
 mod drc_coverage_tests;
 
 #[cfg(test)]
+#[path = "edit_check_reuse_tests.rs"]
+mod edit_check_reuse_tests;
+
+#[cfg(test)]
 #[path = "route_drc_golden.rs"]
 mod drc_golden_tests;

@@ -306,6 +306,8 @@ fn seed_preferences_drafts_from_live(app: &mut Signex) {
     app.ui_state.preferences_draft_window_controls_placement =
         app.ui_state.window_controls_placement;
     app.ui_state.preferences_draft_autosave_enabled = app.ui_state.autosave_enabled;
+    let check_cores = &mut app.ui_state.preferences_pages.check_cores;
+    check_cores.draft = check_cores.saved;
     app.ui_state.preferences_draft_agent_connections_enabled =
         app.ui_state.agent_connections_enabled;
     // #2274: the mode of the project in view when the dialog opens.
@@ -531,6 +533,7 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
         | PrefMsg::DraftPasteDesignators(..)
         | PrefMsg::DraftWindowControlsPlacement(..)
         | PrefMsg::DraftAutosaveEnabled(..)
+        | PrefMsg::DraftCheckCores(..)
         | PrefMsg::DraftAgentConnectionsEnabled(..)
         | PrefMsg::DraftAgentPermissionMode(..)
         | PrefMsg::DraftSymbolGridSize(..)

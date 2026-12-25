@@ -222,7 +222,7 @@ fn a_board_whose_rules_or_net_ties_or_pours_changed_is_checked_in_full() {
 }
 
 /// A repeatable run of numbers (the constants of Knuth's MMIX generator).
-struct Numbers(u64);
+pub(super) struct Numbers(pub(super) u64);
 
 impl Numbers {
     fn below(&mut self, n: u64) -> u64 {
@@ -241,7 +241,7 @@ impl Numbers {
     }
 }
 
-fn crowded_board(numbers: &mut Numbers) -> PcbBoard {
+pub(super) fn crowded_board(numbers: &mut Numbers) -> PcbBoard {
     let parts = (1..=4).map(|n| {
         let (x, y) = numbers.point();
         let pads = vec![
@@ -275,7 +275,7 @@ fn edit_track(board: &mut PcbBoard, numbers: &mut Numbers, n: u128) {
 }
 
 /// One edit: a track drawn or moved, a via or a part moved, or a track gone.
-fn edit(board: &PcbBoard, numbers: &mut Numbers, step: u128) -> PcbBoard {
+pub(super) fn edit(board: &PcbBoard, numbers: &mut Numbers, step: u128) -> PcbBoard {
     let mut after = board.clone();
     let pick = |numbers: &mut Numbers, len: usize| numbers.below(len as u64) as usize;
     match numbers.below(5) {

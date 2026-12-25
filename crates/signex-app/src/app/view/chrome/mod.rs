@@ -344,6 +344,7 @@ fn preferences_view_inputs(app: &Signex) -> crate::preferences::PrefsView<'_> {
         draft_window_controls_placement: ui.preferences_draft_window_controls_placement,
         window_controls_restart_note: app.window_controls_needs_restart(),
         draft_autosave_enabled: ui.preferences_draft_autosave_enabled,
+        draft_check_cores: ui.preferences_pages.check_cores.draft,
         draft_agent_connections_enabled: ui.preferences_draft_agent_connections_enabled,
         agent_mode: ui.preferences_pages.agent_mode.as_ref(),
         agent_peers: &app.agent.permission.peers,

@@ -219,21 +219,13 @@ impl IndexedFill {
         within: &RectNm,
     ) -> Option<FillGap> {
         let query = envelope_of(within);
-        let nearest = nearest_of(
-            (self.edges.locate_in_envelope_intersecting(&query))
-                .map(|edge| (cores_separation(cores, &[edge.core()]), edge)),
-        );
-        let gap = nearest.map(|(gap, edge)| {
-            let touches = any_cores_overlap(cores, &[edge.core()]);
-            FillGap {
-                fill: at,
-                touches,
-                separation: Some(gap),
-                at: if touches {
-                    closest_on_segment(edge.a, edge.b, p)
-                } else {
-                    gap.midpoint()
-                },
+        let gaps = (self.edges.locate_in_envelope_intersecting(&query))
+            .map(|edge| (cores_separation(cores, &[edge.core()]), edge));
+        let gap = nearest_of(at, gaps, |(gap, edge)| {
+            if any_cores_overlap(cores, &[edge.core()]) {
+                (true, closest_on_segment(edge.a, edge.b, p))
+            } else {
+                (false, gap.midpoint())
             }
         });
         // Copper wholly inside a piece meets none of its edges.
@@ -249,23 +241,17 @@ impl IndexedFill {
         // reach of the other's bounds are measured (#4139).
         let close = envelope_of(&other.bounds?.inflate(reach));
         let edges = self.edges.locate_in_envelope_intersecting(&close);
-        let nearest = nearest_of(edges.flat_map(|edge| {
+        let gaps = edges.flat_map(|edge| {
             let query = envelope_of(&RectNm::new(edge.a, edge.b).inflate(reach));
             (other.edges.locate_in_envelope_intersecting(&query))
                 .map(move |to| (edge.shape().separation(&to.shape()), (edge, to)))
-        }));
-        let gap = nearest.map(|(gap, (edge, to))| {
+        });
+        let gap = nearest_of(at, gaps, |(gap, (edge, to))| {
             // Two edges of no width share a point exactly at 0 nm.
-            let touches = gap.touches();
-            FillGap {
-                fill: at,
-                touches,
-                separation: Some(gap),
-                at: if touches {
-                    crossing(edge, to)
-                } else {
-                    gap.midpoint()
-                },
+            if gap.touches() {
+                (true, crossing(edge, to))
+            } else {
+                (false, gap.midpoint())
             }
         });
         if gap.is_some_and(|g| g.touches) {
@@ -302,15 +288,26 @@ impl IndexedFill {
     }
 }
 
-/// The nearest of `gaps` with what it was measured to; the first of equally
-/// near ones.
-fn nearest_of<T>(gaps: impl Iterator<Item = (Separation, T)>) -> Option<(Separation, T)> {
-    gaps.reduce(|held, next| {
-        if next.0.is_nearer_than(&held.0) {
-            next
-        } else {
-            held
-        }
+/// The nearest of `gaps`, each with what it was measured to, as the gap to
+/// `fill`. `place` says whether the two touch, and where. Of equally near
+/// gaps the leftmost place wins, then the lowest y: the tree gives the edges
+/// in an order that depends on all of the fill's copper.
+fn nearest_of<T>(
+    fill: usize,
+    gaps: impl Iterator<Item = (Separation, T)>,
+    place: impl Fn(&(Separation, T)) -> (bool, PointNm),
+) -> Option<FillGap> {
+    let nearest = gaps.reduce(|held, next| {
+        let is_better = next.0.is_nearer_than(&held.0)
+            || (!held.0.is_nearer_than(&next.0) && place(&next).1 < place(&held).1);
+        if is_better { next } else { held }
+    })?;
+    let (touches, at) = place(&nearest);
+    Some(FillGap {
+        fill,
+        touches,
+        separation: Some(nearest.0),
+        at,
     })
 }
 

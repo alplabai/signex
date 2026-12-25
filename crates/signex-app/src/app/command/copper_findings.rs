@@ -106,13 +106,13 @@ fn checked(
     rules: &DrcRules,
     board: PcbBoard,
     earlier: &[Arc<CheckedBoard>],
-    drawn: Option<&DrawnBoard>,
+    drawn: &[DrawnBoard],
 ) -> Result<Arc<CheckedBoard>, CheckFailure> {
     if let Some(same) = (earlier.iter()).find(|check| check.is_of(path, rules, &board)) {
         return Ok(Arc::clone(same));
     }
     let start = earlier.first().map(Arc::as_ref);
-    let drawn = drawn.and_then(|drawn| drawn.of(&board));
+    let drawn = drawn.iter().find_map(|drawn| drawn.of(&board));
     let report = report_of(path, rules, &board, start, drawn)?;
     let check = CheckedBoard::new(path, rules, board, report);
     #[cfg(test)]
@@ -194,8 +194,9 @@ pub(crate) struct CopperCheck {
     dry_run: bool,
     /// The checks kept of this board when the check started.
     earlier: Vec<Arc<CheckedBoard>>,
-    /// The board in view then, with its fills and ratsnest.
-    drawn: Option<DrawnBoard>,
+    /// The board in view then and the one in view before it, each with its
+    /// fills and ratsnest.
+    drawn: Vec<DrawnBoard>,
 }
 
 /// What a [`CopperCheck`] found, and the checks it leaves for the next edit,
@@ -230,7 +231,7 @@ impl CopperCheck {
             copper,
             dry_run: false,
             earlier: Vec::new(),
-            drawn: None,
+            drawn: Vec::new(),
         }
     }
 
@@ -245,7 +246,7 @@ impl CopperCheck {
     /// board before is checked first, so the check of the board after can
     /// start from it (#4139).
     fn run(self) -> Landed {
-        let drawn = self.drawn.as_ref();
+        let drawn = &self.drawn;
         let check = |board, earlier: &[_]| checked(&self.path, &self.rules, board, earlier, drawn);
         let mut earlier = self.earlier;
         let before = self.before.map(|board| check(board, &earlier));
@@ -307,31 +308,48 @@ pub(super) fn checked_command(id: &str) -> Result<AppCommandId, Ran> {
 /// waits on the ticket and is answered when the check lands.
 pub(super) fn start_check(app: &mut Signex, edit: CheckedEdit<'_>, check: CopperCheck) -> Ran {
     let check = if crate::io_ports::cores::reuse_checks() {
+        let view = &app.interaction_state.pcb_ratsnest;
         CopperCheck {
             earlier: app.document_state.edit_checks.of(&check.path),
-            drawn: app.interaction_state.pcb_ratsnest.drawn(),
+            drawn: (view.drawn().into_iter())
+                .chain(view.drawn_before())
+                .collect(),
             ..check
         }
     } else {
         check
     };
     let ticket = app.owe_copper_check(edit);
-    let task = Task::perform(
-        crate::io_ports::worker::run_pure(move || check.run()),
-        move |landed| {
-            let landed = landed.unwrap_or_else(|error| {
-                let why = format!("the check did not finish: {error}");
-                Landed::failed(CheckFailure::new(CheckFailure::CHECK_FAILED, why))
-            });
-            let checked = CopperChecked {
-                ticket,
-                found: Arc::new(landed.found),
-                checks: landed.checks,
-            };
-            Message::Agent(AgentMsg::CopperChecked(Box::new(checked)))
-        },
-    );
+    let task = check_task(ticket, move || check.run());
     (CommandOutcome::Deferred { ticket }, task)
+}
+
+/// `run` off the UI thread, landing for `ticket`. One that panics lands as a
+/// failed check, so the answer still comes and says why.
+fn check_task(ticket: u64, run: impl FnOnce() -> Landed + Send + 'static) -> Task<Message> {
+    Task::perform(crate::io_ports::worker::run_pure(run), move |landed| {
+        let landed = landed.unwrap_or_else(|error| {
+            let why = format!("the check did not finish: {error}");
+            Landed::failed(CheckFailure::new(CheckFailure::CHECK_FAILED, why))
+        });
+        let checked = CopperChecked {
+            ticket,
+            found: Arc::new(landed.found),
+            checks: landed.checks,
+        };
+        Message::Agent(AgentMsg::CopperChecked(Box::new(checked)))
+    })
+}
+
+/// The check of `ticket` when a job on one of its workers panics with
+/// `reason`.
+#[cfg(test)]
+pub(super) fn panicking_check(ticket: u64, reason: &'static str) -> Task<Message> {
+    check_task(ticket, move || {
+        let workers: &dyn signex_drc::Workers = crate::io_ports::cores::checks();
+        workers.run(4, &|at| assert!(at != 3, "{reason}"));
+        unreachable!("a job panicked")
+    })
 }
 
 /// A route command's answer once its edit landed: its `check` started, or,

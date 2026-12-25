@@ -18,6 +18,7 @@ const SP: Spacing = Spacing::DEFAULT;
 
 mod annotation;
 mod appearance;
+mod check_cores;
 mod component_classes;
 mod distributors;
 mod editing;
@@ -51,6 +52,7 @@ mod widgets;
 
 use annotation::content_annotation;
 use appearance::content_appearance;
+pub use check_cores::CheckCores;
 use component_classes::content_component_classes;
 pub(crate) use component_classes::saved_classes;
 pub use component_classes::{ClassesViewMsg, ClassesViewState};
@@ -286,6 +288,9 @@ pub enum PrefMsg {
     DraftWindowControlsPlacement(crate::chrome::controls::WindowControlsPlacement),
     /// Toggle opt-in autosave of recovery copies (#104). Persisted on Save.
     DraftAutosaveEnabled(bool),
+    /// Choose how many cores checks use, `None` for Automatic (#4138).
+    /// Persisted on Save and used from the next check on.
+    DraftCheckCores(Option<usize>),
     /// Toggle "Allow agent connections" (#1924). Persisted on Save; turning it
     /// off closes the listener and drops its connections.
     DraftAgentConnectionsEnabled(bool),
@@ -497,6 +502,7 @@ pub struct PrefsView<'a> {
     /// Whether the drafted placement only applies after a restart (macOS).
     pub window_controls_restart_note: bool,
     pub draft_autosave_enabled: bool,
+    pub draft_check_cores: Option<usize>,
     pub draft_agent_connections_enabled: bool,
     /// The agent permission mode draft of the project in view (#2274).
     pub agent_mode: Option<&'a crate::app::agent::AgentModeDraft>,
