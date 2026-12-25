@@ -187,7 +187,7 @@ fn a_quit_whose_time_ends_says_the_commits_it_leaves() {
     let said = refusals_since(s.before, s.dir.path());
     assert_eq!(said, ["the app quit before its turn came"]);
     let running = format!("a.snxsch in {} may not be", s.dir.path().display());
-    assert!(said_since(s.before, &running));
+    assert_eq!(crate::diagnostics::logged_count(&running), 1);
 }
 
 #[test]
