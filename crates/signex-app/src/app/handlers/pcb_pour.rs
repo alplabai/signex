@@ -54,7 +54,7 @@ pub(crate) fn pour_report(
                 "filled": fill.is_some(),
                 "pieces": fill.map_or(0, |f| f.pieces.len()),
                 "area_mm2": fill.map_or(0.0, |f| f.area_mm2()),
-                "islands_removed": fill.map_or(0, |f| f.islands_removed),
+                "islands_removed": fill.map_or(0, |f| f.islands.len()),
             })
         })
         .collect()

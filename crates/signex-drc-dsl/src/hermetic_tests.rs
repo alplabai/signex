@@ -1,4 +1,4 @@
-use signex_drc::BodyModels;
+use signex_drc::{BodyModels, OneWorker};
 use signex_erc::rule_source;
 use signex_i18n::{I18n, RenderTranslatable, ids};
 use signex_types::project::{DrcRuleSet, ProjectRules};
@@ -169,13 +169,13 @@ fn bodies_are_read_only_when_a_rule_measures_them_and_their_notes_are_kept() {
         notes.any(|said| said.render_en_us() == note)
     };
 
-    let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read).unwrap();
+    let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read, &OneWorker).unwrap();
     assert!(says(&report), "{:?}", report.rules.notes);
 
     let unread = |_: &PcbBoard| -> (BodyModels, Vec<Translatable>) {
         panic!("no rule measures a body, so nothing is read")
     };
-    let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread).unwrap();
+    let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread, &OneWorker).unwrap();
     assert!(!says(&report));
 }
 
@@ -195,7 +195,7 @@ fn unread_models_reach_the_notes_as_catalog_lines() {
     let board = BaseRule::Clearance.board(true);
     let said = |unread: Vec<Translatable>, i18n: &I18n| -> Vec<String> {
         let read = |_: &PcbBoard| (BodyModels::new(), unread);
-        let (report, _) = run_reading_bodies(&board, compiled(HEIGHT), read).unwrap();
+        let (report, _) = run_reading_bodies(&board, compiled(HEIGHT), read, &OneWorker).unwrap();
         signex_drc::findings::run_notes(&report)
             .iter()
             .filter(|note| note.id() == Some(ids::DRC_MODEL_UNREAD))

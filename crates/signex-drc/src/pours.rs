@@ -6,12 +6,16 @@
 //! `docs/architecture/pcb-drc.md`, "Zones".
 
 use pcb_geom::{
-    CopperItem, FillGap, FillIndex, ItemRef, PickKind, ZoneFill, mm_to_nm, pour_fill_order,
+    CopperItem, FillGap, FillIndex, ItemRef, PickKind, Workers, ZoneFill, mm_to_nm,
+    pour_fill_order, results_on,
 };
 use signex_types::pcb::PcbBoard;
 
 use crate::check::Findings;
 use crate::{Violation, ViolationKind};
+
+/// How many pieces of copper one job looks at: a small board is one job.
+const COPPER_PER_JOB: usize = 256;
 
 /// One fill and what the check holds it to.
 pub(crate) struct Pour<'a> {
@@ -32,12 +36,14 @@ impl Pour<'_> {
 }
 
 /// The shorts and clearance violations of the pours' `fills` against the
-/// netted copper `items`, the copper of no net `no_net`, and each other.
+/// netted copper `items`, the copper of no net `no_net`, and each other; the
+/// copper is looked at in groups on `workers` (#4138).
 pub(crate) fn pour_violations<'a>(
     board: &PcbBoard,
     fills: impl IntoIterator<Item = &'a ZoneFill>,
     items: &[CopperItem],
     no_net: &[CopperItem],
+    workers: &dyn Workers,
 ) -> Vec<Violation> {
     let pours = pours(board, fills);
     if pours.is_empty() {
@@ -47,20 +53,21 @@ pub(crate) fn pour_violations<'a>(
         pours
             .iter()
             .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
+        workers,
     );
     let reach = pours.iter().map(|p| p.clearance).max().unwrap_or(0);
     let mut found = Findings::default();
-    for copper in items.iter().chain(no_net) {
-        let gaps = index.near_shape(&copper.shape, copper.layers, reach, |i| {
-            pours[i].clears(copper.net)
-        });
-        for gap in gaps {
-            let pour = &pours[gap.fill];
-            let side = (copper.item, copper.net);
-            let layers = copper.layers & pour.fill.layers;
-            let area = (pour.item, pour.fill.net);
-            found.keep(finding(side, area, layers, (pour.clearance, None), &gap));
-        }
+    let copper: Vec<&CopperItem> = items.iter().chain(no_net).collect();
+    let groups: Vec<&[&CopperItem]> = copper.chunks(COPPER_PER_JOB).collect();
+    let by_group = results_on(workers, groups.len(), |at| {
+        (groups[at].iter())
+            .flat_map(|copper| copper_findings(copper, &pours, &index, reach))
+            .collect::<Vec<Violation>>()
+    });
+    // Kept in the copper's order: of two equally bad findings of a pair the
+    // first stays.
+    for violation in by_group.into_iter().flatten() {
+        found.keep(Some(violation));
     }
     // Of two pours, the one that fills second keeps its clearance from the
     // first (a pour of no net from every other).
@@ -71,10 +78,14 @@ pub(crate) fn pour_violations<'a>(
             (b, a)
         }
     };
-    let pairs = index.near_pairs(reach, |a, b| {
-        let (second, first) = later(a, b);
-        pours[second].clears(pours[first].fill.net)
-    });
+    let pairs = index.near_pairs(
+        reach,
+        |a, b| {
+            let (second, first) = later(a, b);
+            pours[second].clears(pours[first].fill.net)
+        },
+        workers,
+    );
     for (a, gap) in pairs {
         let (second, _) = later(a, gap.fill);
         let (one, other) = (&pours[a], &pours[gap.fill]);
@@ -84,6 +95,27 @@ pub(crate) fn pour_violations<'a>(
         found.keep(finding(side, area, layers, required, &gap));
     }
     found.found
+}
+
+/// The findings of one piece of `copper` against the `pours` within `reach`.
+fn copper_findings(
+    copper: &CopperItem,
+    pours: &[Pour<'_>],
+    index: &FillIndex,
+    reach: i64,
+) -> Vec<Violation> {
+    let gaps = index.near_shape(&copper.shape, copper.layers, reach, |i| {
+        pours[i].clears(copper.net)
+    });
+    gaps.iter()
+        .filter_map(|gap| {
+            let pour = &pours[gap.fill];
+            let side = (copper.item, copper.net);
+            let layers = copper.layers & pour.fill.layers;
+            let area = (pour.item, pour.fill.net);
+            finding(side, area, layers, (pour.clearance, None), gap)
+        })
+        .collect()
 }
 
 /// The fills of `fills` with the pour each belongs to, in the list's order.

@@ -14,7 +14,7 @@
 
 use std::path::PathBuf;
 
-use signex_drc::BodyModels;
+use signex_drc::{BodyModels, OneWorker};
 use signex_drc_dsl::hermetic::{
     Layers, compile_rules, drc_layers, hermetic_rule_set, run_reading_bodies,
 };
@@ -128,7 +128,7 @@ fn drc(
         }
     };
     let read = |board: &PcbBoard| part_bodies(files, project, board, notes);
-    match run_reading_bodies(&loaded.board, rules, read) {
+    match run_reading_bodies(&loaded.board, rules, read, &OneWorker) {
         Ok((report, names)) => {
             // The run's notes, in en-US as Run DRC's Messages say them.
             let said = signex_drc::findings::run_notes(&report);

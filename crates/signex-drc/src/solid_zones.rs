@@ -10,8 +10,8 @@
 use std::collections::BTreeSet;
 
 use pcb_geom::{
-    CopperItem, FillIndex, GeomError, ItemRef, PickKind, PointNm, Polygon, Rejected, ZoneFill,
-    layer_mask, normalised, zone_area,
+    CopperItem, FillIndex, GeomError, ItemRef, PickKind, PointNm, Polygon, Rejected, Workers,
+    ZoneFill, layer_mask, normalised, zone_area,
 };
 use signex_types::pcb::{PcbBoard, Zone};
 
@@ -53,6 +53,7 @@ pub(crate) fn violations<'a>(
     fills: impl IntoIterator<Item = &'a ZoneFill>,
     items: &[CopperItem],
     no_net: &[CopperItem],
+    workers: &dyn Workers,
 ) -> Checked {
     let (solids, skipped) = solids(board);
     if solids.is_empty() {
@@ -73,8 +74,14 @@ pub(crate) fn violations<'a>(
         reach,
     };
     let mut found = Findings::default();
-    against_copper(&areas, rules, items.iter().chain(no_net), &mut found);
-    against_areas(&areas, rules, &mut found);
+    against_copper(
+        &areas,
+        rules,
+        items.iter().chain(no_net),
+        &mut found,
+        workers,
+    );
+    against_areas(&areas, rules, &mut found, workers);
     Checked {
         violations: found.found,
         skipped,
@@ -88,9 +95,13 @@ fn against_copper<'c>(
     rules: &DrcRules,
     copper: impl Iterator<Item = &'c CopperItem>,
     found: &mut Findings,
+    workers: &dyn Workers,
 ) {
     let solids = &areas.solids;
-    let index = FillIndex::new(solids.iter().map(|s| (s.layers, s.pieces.as_slice())));
+    let index = FillIndex::new(
+        solids.iter().map(|s| (s.layers, s.pieces.as_slice())),
+        workers,
+    );
     for copper in copper {
         let gaps = index.near_shape(&copper.shape, copper.layers, areas.reach, |i| {
             solids[i].net != copper.net
@@ -108,7 +119,7 @@ fn against_copper<'c>(
 /// Each solid zone against the solid zones of other nets, and against the
 /// fills of the pours that keep clear of it; two fills are the pour
 /// check's. The index holds the solid zones first, then the fills.
-fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings) {
+fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings, workers: &dyn Workers) {
     let (solids, pours) = (&areas.solids, &areas.pours);
     let count = solids.len();
     if count < 2 && pours.is_empty() {
@@ -122,14 +133,19 @@ fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings) {
                     .iter()
                     .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
             ),
+        workers,
     );
-    let pairs = index.near_pairs(areas.reach, |a, b| {
-        a < count
-            && match b.checked_sub(count) {
-                None => solids[a].net != solids[b].net,
-                Some(p) => pours[p].clears(solids[a].net),
-            }
-    });
+    let pairs = index.near_pairs(
+        areas.reach,
+        |a, b| {
+            a < count
+                && match b.checked_sub(count) {
+                    None => solids[a].net != solids[b].net,
+                    Some(p) => pours[p].clears(solids[a].net),
+                }
+        },
+        workers,
+    );
     for (a, gap) in pairs {
         let solid = &solids[a];
         let side = (solid.item, solid.net);
