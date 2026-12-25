@@ -69,11 +69,15 @@ pub(crate) struct AgentState {
         std::collections::HashMap<crate::app::ProjectId, super::journal::enqueue::Waiting>,
     /// The projects whose bind is running.
     pub(crate) journal_binds_running: std::collections::HashSet<crate::app::ProjectId>,
+    /// What the quit and a project's close wait for so that commits queued
+    /// behind a bind are made.
+    pub(crate) commit_waits: crate::app::commit_waits::CommitWaits,
     /// How long a folder rename waits for its project's journal writes in
     /// flight before it is refused (a test shortens it).
     pub(crate) rename_journal_wait: std::time::Duration,
-    /// How long a project's close waits for its journal writes and the
-    /// summary read it makes (a test shortens it).
+    /// How long a project's close waits for its journal writes, the summary
+    /// read it makes and the bind its commits wait for, side by side (a
+    /// test shortens it).
     pub(crate) close_journal_wait: std::time::Duration,
     /// How long the quit waits for the journal in total, counted from when
     /// its journal step runs (a test shortens it).
@@ -212,6 +216,7 @@ impl AgentState {
             admission_journal,
             journal_waiting: std::collections::HashMap::new(),
             journal_binds_running: std::collections::HashSet::new(),
+            commit_waits: crate::app::commit_waits::CommitWaits::default(),
             rename_journal_wait: super::journal::flush::CLOSE_WAIT,
             close_journal_wait: super::journal::flush::CLOSE_WAIT,
             quit_journal_wait: super::journal::flush::QUIT_WAIT,

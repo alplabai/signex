@@ -545,6 +545,11 @@ fn wait_for_journal_then(app: &mut Signex, next: Task<Message>) -> Task<Message>
             })
         },
     )
+    // The commits still waiting for a bind waited as long: they are refused,
+    // and said, before the app goes.
+    .chain(Task::done(crate::app::commit_waits::commit_wait(
+        crate::app::contracts::CommitWaitMsg::QuitOver,
+    )))
     .chain(next);
     closed.chain(flushed)
 }

@@ -90,9 +90,8 @@ fn a_commit_still_running_blocks_a_switch() {
     let (mut app, id) = app();
     install(&mut app, id, facts("main"));
     let root = std::path::PathBuf::from(&app.document_state.projects[0].data.dir);
-    app.document_state
-        .inflight_git_commits
-        .insert((root, "a.snxsch".into()));
+    let commits = &mut app.document_state.version_queue;
+    commits.note_running(id, &root, "a.snxsch");
     send(
         &mut app,
         ProjectGitMsg::BranchPicked {

@@ -22,7 +22,7 @@ use signex_io::{
     Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
     WriteOutcome,
 };
-use signex_vcs::VersionRead;
+use signex_vcs::{RecordedContent, VersionRead, VersionRecord};
 
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
@@ -88,7 +88,7 @@ fn exceeds() -> Option<IssueRefused> {
 /// One effect of every kind, each at the granted project's own key, so no
 /// refusal of them comes from a wrong key. `ReadJournal` is the granted
 /// read itself.
-fn one_of_each(now: Instant) -> Vec<Effect> {
+pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
     let effects = vec![
         Effect::WriteDocument(DocumentWrite {
             key: root(),
@@ -157,6 +157,12 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
             folders: Vec::new(),
             deadline: now,
         }),
+        Effect::RecordVersion(VersionRecord {
+            document: root(),
+            content: RecordedContent::WorkingFile,
+            message: "Save".into(),
+        }),
+        Effect::ReadLastRecorded(root()),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -169,7 +175,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 20;
+const VARIANTS_LAST: usize = 22;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -197,6 +203,8 @@ fn variant(effect: &Effect) -> usize {
         Effect::RetargetEntry(_) => 18,
         Effect::RemoveEntry(_) => 19,
         Effect::ListFolder(_) => 20,
+        Effect::RecordVersion(_) => 21,
+        Effect::ReadLastRecorded(_) => 22,
     }
 }
 
