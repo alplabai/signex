@@ -73,6 +73,7 @@ impl Default for LibraryState {
             close_library_confirm: None,
             batch_row_failures: HashMap::new(),
             batch_rows_in_flight: HashMap::new(),
+            staged_row_permits: HashMap::new(),
             template_registry: Arc::new(TemplateRegistry::new_with_builtins()),
             library_browsers: HashMap::new(),
             shown_browser: None,
@@ -357,7 +358,7 @@ impl LibraryState {
     /// file name sorts first by raw bytes: the order `enclosing_library_file`
     /// (the write lock's pick) uses, so both name one library. A nested library
     /// that is not open is invisible here; the worker settles it from disk and
-    /// reports the library it wrote through (`SaveLibrary::resolve`, #1972).
+    /// reports the library it wrote through (`SaveLibrary::locate`, #1972).
     pub fn write_target_library(&self, path: &Path, fold: CaseFold) -> Option<&OpenLibrary> {
         self.deepest_libraries(path, fold)
             .into_iter()

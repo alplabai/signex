@@ -1,5 +1,7 @@
 mod cross_sheet_designators;
 mod hierarchy_memo;
+mod label_port_join;
+mod local_label_global_net;
 mod local_label_other_sheets;
 mod missing_library_body;
 mod multi_unit;

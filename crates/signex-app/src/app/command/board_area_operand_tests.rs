@@ -196,6 +196,36 @@ fn an_area_the_board_cannot_take_is_refused_with_the_reason() {
     assert_eq!(zones(&app, &path), 0, "nothing added");
 }
 
+/// #4117: a layer the board has no copper on is refused with the board's
+/// copper layers, in stack order, for every area command.
+#[test]
+fn a_refused_layer_lists_the_boards_copper_layers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    let listed = "its copper layers are TopCopper, BottomCopper";
+    for (id, layer) in [
+        ("place_board_polygon_pour", "layer=Inner2Copper"),
+        ("place_board_region", "layer=Inner2Copper"),
+        ("place_board_fill", "layer=TopSilkscreen"),
+        ("place_board_pour_cutout", "layer=Top"),
+    ] {
+        let mut all = vec![document.as_str(), layer];
+        let fill_corners = ["start=1,1", "end=4,4"];
+        if id == "place_board_fill" {
+            all.extend(fill_corners);
+        } else {
+            all.push(SQUARE);
+        }
+        let outcome = headless(&mut app, id, &all);
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason } if reason.render_en_us().contains(listed)),
+            "{id} {layer}: {outcome:?}"
+        );
+    }
+    assert_eq!(zones(&app, &path), 0, "nothing added");
+}
+
 #[test]
 fn a_headless_run_without_operands_is_asked_for_the_board() {
     let dir = tempfile::tempdir().unwrap();

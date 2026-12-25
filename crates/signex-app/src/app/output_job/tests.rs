@@ -18,10 +18,33 @@ use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 
 /// A project `ProjectA` in `dir` with its one sheet open: R1 on the global
-/// net NET_A.
+/// net NET_A. The native ports are installed and the project's folder is
+/// bound, as a project open leaves them, so a person's run writes through
+/// the `ArtifactSink` (IO grant series S3).
 pub(super) fn project_app(dir: &Path) -> Signex {
+    project_app_with(dir, crate::configure::native::native_ports())
+}
+
+/// [`project_app`] with `ports` installed in place of the native set.
+pub(super) fn project_app_with(dir: &Path, ports: crate::configure::PortSet) -> Signex {
+    let mut app = unbound_project_app_with(dir, ports);
+    let project = app.document_state.projects[0].id;
+    let bind = app.bind_project_root(project, dir);
+    settle(&mut app, bind);
+    app
+}
+
+/// [`project_app`] with the native ports installed and no root bound.
+pub(super) fn unbound_project_app(dir: &Path) -> Signex {
+    unbound_project_app_with(dir, crate::configure::native::native_ports())
+}
+
+/// [`unbound_project_app`] with `ports` installed.
+fn unbound_project_app_with(dir: &Path, ports: crate::configure::PortSet) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &["main.snxsch"]);
     app.ui_state.first_run_tour_open = false;
+    app.configure_ports(ports)
+        .expect("the set has every required port");
     let sheet = dir.join("main.snxsch");
     open_with(
         &mut app.document_state,
@@ -395,4 +418,43 @@ fn a_command_run_or_png_export_commits_the_pending_drafts_first() {
         app.document_view.drafts.is_empty(),
         "the export committed it"
     );
+}
+
+/// #4244: a run's warning, such as the note for a footprint with an old
+/// mirrored stock land, is kept whole in Messages past the 160-byte cap,
+/// under the code a plain warning line has.
+#[test]
+fn a_run_warning_is_kept_whole_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let note = signex_output::fab::FabNote::StaleStockLand {
+        designator: "Q1".into(),
+        land: "SOT-23",
+    };
+    let warning = signex_output::fab::note_message(&note)
+        .to_translatable()
+        .render_en_us();
+    assert!(warning.len() > 160, "{warning}");
+    let report = super::JobReport {
+        folder: "out".into(),
+        warnings: vec![warning.clone()],
+        ..Default::default()
+    };
+    let before = crate::diagnostics::newest_entry_id();
+    super::run::log_report("Export Job", &report);
+    let logged = crate::diagnostics::entries_since(before).entries;
+    let whole = format!("Export Job: {warning}");
+    let line = logged
+        .iter()
+        .find(|e| e.message == whole)
+        .unwrap_or_else(|| panic!("the whole line {whole:?} in {logged:?}"));
+    assert_eq!(line.level, crate::diagnostics::DiagnosticLevel::Warning);
+    let probe = "output_job: a plain warning line for its code";
+    let since = crate::diagnostics::newest_entry_id();
+    crate::diagnostics::log_warning(probe);
+    let plain = crate::diagnostics::entries_since(since).entries;
+    let plain = plain
+        .iter()
+        .find(|e| e.message == probe)
+        .unwrap_or_else(|| panic!("the plain warning: {plain:?}"));
+    assert_eq!(line.code, plain.code);
 }

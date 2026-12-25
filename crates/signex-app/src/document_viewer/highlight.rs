@@ -2,7 +2,7 @@
 //! sheet's selection boxes (`schematic_runtime::selection`) and the board's
 //! item extents (`pcb_geom::items_extent`), the same boxes the editors frame.
 
-use signex_types::schematic::SelectedItem;
+use signex_types::schematic::{SchematicSheet, SelectedItem};
 use uuid::Uuid;
 
 use super::ViewedDocument;
@@ -15,13 +15,14 @@ const MIN_SIDE_MM: f64 = 0.5;
 
 /// The box of each object of `document` the uuids in `ids` name, as
 /// `[min_x, min_y, max_x, max_y]` in mm. A uuid the document does not hold
-/// has no box.
+/// has no box. A footprint's own uuid boxes the whole footprint; nothing in a
+/// library symbol has a uuid.
 pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 4]> {
     if ids.is_empty() {
         return Vec::new();
     }
     let boxes = match document {
-        ViewedDocument::Schematic(sheet) => {
+        ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
             let candidates: Vec<SelectedItem> = ids
                 .iter()
                 .flat_map(|&id| {
@@ -45,8 +46,52 @@ pub fn highlight_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 
             .into_iter()
             .filter_map(|item| pcb_geom::items_extent(board, &[item]))
             .collect(),
+        // A library symbol's pins and graphics carry no uuid.
+        ViewedDocument::Symbol(_) => Vec::new(),
+        ViewedDocument::Footprint(model) => super::parts::footprint_boxes(model, ids),
     };
     boxes.into_iter().map(at_least_min_side).collect()
+}
+
+/// The boxes a followed change is framed with: its own, and for a sheet those
+/// of the parts, wires and junctions on the nets it touches. Net membership is
+/// the connectivity core's (`signex_net::net_members`, `flood_net_elements`);
+/// a board's, a symbol's or a footprint's change is framed alone.
+pub(super) fn framed_boxes(document: ViewedDocument<'_>, ids: &[Uuid]) -> Vec<[f64; 4]> {
+    match document {
+        ViewedDocument::Schematic(sheet) | ViewedDocument::SchematicAt(sheet, _) => {
+            highlight_boxes(document, &with_neighbours(sheet, ids))
+        }
+        ViewedDocument::Board(_) | ViewedDocument::Symbol(_) | ViewedDocument::Footprint(_) => {
+            highlight_boxes(document, ids)
+        }
+    }
+}
+
+/// `ids` and the uuids of every part, wire and junction on a net that holds
+/// one of them (a part is on a net by one of its pins).
+fn with_neighbours(sheet: &SchematicSheet, ids: &[Uuid]) -> Vec<Uuid> {
+    let mut all = ids.to_vec();
+    for (net, wires) in signex_net::net_members(sheet) {
+        let junctions = wires
+            .first()
+            .and_then(|wire| signex_net::flood_net_elements(sheet, *wire))
+            .map(|flood| flood.junctions)
+            .unwrap_or_default();
+        let parts = net.terminals.iter().map(|(part, _)| *part);
+        let on_net: Vec<Uuid> = wires
+            .iter()
+            .copied()
+            .chain(junctions)
+            .chain(parts)
+            .collect();
+        if ids.iter().any(|id| on_net.contains(id)) {
+            all.extend(on_net);
+        }
+    }
+    all.sort();
+    all.dedup();
+    all
 }
 
 /// `b` grown about its centre so neither side is under [`MIN_SIDE_MM`].

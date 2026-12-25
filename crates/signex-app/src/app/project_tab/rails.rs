@@ -93,13 +93,17 @@ impl Signex {
 
     /// The project's rails as stored, and why they cannot be read.
     pub(crate) fn project_rails_json(&self, id: ProjectId) -> Value {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return json!({});
-        };
-        let data = &project.data;
-        json!({
-            "rails": data.rails_value().unwrap_or_else(|| json!({})),
-            "unreadable": data.rails().err(),
-        })
+        project_rails_json(self, id)
     }
+}
+
+fn project_rails_json(app: &Signex, id: ProjectId) -> Value {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return json!({});
+    };
+    let data = &project.data;
+    json!({
+        "rails": data.rails_value().unwrap_or_else(|| json!({})),
+        "unreadable": data.rails().err(),
+    })
 }

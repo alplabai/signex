@@ -577,7 +577,7 @@ fn an_island_below_the_minimum_area_is_dropped() {
     let fills = zone_fills(&b);
     let fill = fills.of(0).expect("filled");
     assert_eq!(fill.pieces.len(), 1);
-    assert_eq!(fill.islands_removed, 1);
+    assert_eq!(fill.islands.len(), 1);
     b.zones[0].min_island_area = 20.0;
     assert_eq!(pieces(&b).len(), 2, "27.5 mm² is kept");
 }
@@ -593,7 +593,7 @@ fn an_island_touching_no_copper_of_the_net_is_dropped() {
     let fills = zone_fills(&b);
     let fill = fills.of(0).expect("filled");
     assert_eq!(fill.pieces.len(), 1, "the strip above the track is dead");
-    assert_eq!(fill.islands_removed, 1);
+    assert_eq!(fill.islands.len(), 1);
     let kept = RectNm::bounding(fill.pieces[0].outer.iter().copied()).expect("copper");
     assert!(kept.min.y < 0, "the piece holding the pad stays");
 
@@ -705,6 +705,50 @@ fn a_pour_with_no_fill_says_why() {
     assert_eq!(fills.unfilled(2), None, "the third one fills");
     assert!(fills.of(2).is_some());
     assert_eq!(fills.unfilled_pours().len(), 2);
+}
+
+/// #4012, #4013: of the reasons, only a fill that could not be computed is
+/// a failure; a pour on no copper layer, an unfilled or shelved pour, and a
+/// fill that computed with no copper (outside the board outline) are not.
+#[test]
+fn only_a_fill_that_could_not_be_computed_is_a_failure() {
+    let mut b = board(Vec::new());
+    b.outline = vec![
+        Point::new(-20.0, -20.0),
+        Point::new(20.0, -20.0),
+        Point::new(20.0, 20.0),
+        Point::new(-20.0, 20.0),
+    ];
+    b.zones = vec![
+        zone(1, 1, POUR_FILL, "TopSilkscreen", (0.0, 0.0, 5.0, 5.0)),
+        zone(2, 1, POUR_FILL, "TopCopper", (0.0, 0.0, 5.0, 5.0)),
+        zone(3, 1, POUR_FILL, "TopCopper", (0.0, 0.0, 5.0, 5.0)),
+        zone(4, 1, POUR_FILL, "BottomCopper", (0.0, 0.0, 5.0, 5.0)),
+        zone(5, 1, POUR_FILL, "BottomCopper", (0.0, 0.0, 5.0, 5.0)),
+        zone(6, 1, POUR_FILL, "BottomCopper", (30.0, 30.0, 35.0, 35.0)),
+    ];
+    b.zones[1].outline.truncate(2);
+    b.zones[2].fill_mode = signex_types::zone_pour_shape::PourFillMode::Hatched;
+    b.zones[2].hatch_width = 0.000_001;
+    b.zones[2].hatch_gap = 0.000_001;
+    b.zones[3].unfilled = true;
+    b.zones[4].shelved = true;
+    let fills = zone_fills(&b);
+    assert!(fills.of(5).is_some_and(|f| f.pieces.is_empty()), "empty");
+    assert_eq!(
+        fills.failed_fills(),
+        [
+            FailedFill {
+                zone: b.zones[1].uuid,
+                why: Unfilled::Outline,
+            },
+            FailedFill {
+                zone: b.zones[2].uuid,
+                why: Unfilled::Hatch,
+            },
+        ]
+    );
+    assert!(Unfilled::Clearance.is_failure());
 }
 
 /// #2883: a rectangle drawn on the pour's copper layer is copper of no net;

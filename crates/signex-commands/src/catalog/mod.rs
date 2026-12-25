@@ -6,6 +6,9 @@ use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
 pub use closest::closest_command_ids;
+pub use footprint_operands::{
+    IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, ids_take_designators, ids_take_item_refs,
+};
 pub use operands::{MAX_TARGETS, Operand, OperandKind};
 pub use path_keys::{PathKey, PathShape};
 
@@ -167,6 +170,10 @@ pub struct CommandFlags {
     pub undoable: bool,
     /// Hidden from menus/command-palette listings (still dispatchable).
     pub hidden: bool,
+    /// Writes the person's own config, shared by all their projects
+    /// (`prefs.json`, layouts, templates): the person's alone, never on the
+    /// agent channel whatever the grant (ADR-0006 l.539, #3250, #3686).
+    pub writes_user_config: bool,
 }
 
 impl CommandFlags {
@@ -179,6 +186,14 @@ impl CommandFlags {
         mutates_doc: false,
         undoable: false,
         hidden: false,
+        writes_user_config: false,
+    };
+
+    /// Writes only the person's own config: no document, no undo step, and
+    /// off the agent channel (#3686).
+    pub const WRITES_USER_CONFIG: Self = Self {
+        writes_user_config: true,
+        ..Self::NONE
     };
 
     /// Needs the GUI — an interactive placement, a cursor-relative view
@@ -306,6 +321,7 @@ impl CommandMetadata {
             mutates_doc: false,
             undoable: false,
             hidden: false,
+            writes_user_config: false,
         },
         operands: &[],
         needs_network: false,

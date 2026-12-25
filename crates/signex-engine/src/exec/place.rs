@@ -6,14 +6,18 @@ use signex_types::schematic::{SelectedItem, SelectedKind, canonical_no_erc_rules
 
 use super::ownership::Ownership;
 
-/// Whether `item` is the designator or value field of a symbol `symbols`
-/// holds: that symbol's own move or turn already carries the text (#2087,
-/// #2094).
-fn is_field_of(item: &SelectedItem, symbols: &std::collections::HashSet<uuid::Uuid>) -> bool {
-    matches!(
-        item.kind,
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField
-    ) && symbols.contains(&item.uuid)
+/// Whether `item` is the designator, value or a parameter text (#4070) of a
+/// symbol `symbols` holds: that symbol's own move or turn already carries
+/// the text (#2087, #2094).
+fn is_field_of(
+    item: &SelectedItem,
+    symbols: &std::collections::HashSet<uuid::Uuid>,
+    document: &SchematicSheet,
+) -> bool {
+    item.kind != SelectedKind::Symbol
+        && document
+            .part_of_item(item)
+            .is_some_and(|part| symbols.contains(&part))
 }
 
 fn symbol_ids<'a>(
@@ -27,9 +31,12 @@ fn symbol_ids<'a>(
 
 /// Drop the field items whose symbol is in the same move, so the text moves
 /// once, with its symbol (#2087).
-fn drop_fields_of_moved_symbols(moves: &mut Vec<(SelectedItem, f64, f64)>) {
+fn drop_fields_of_moved_symbols(
+    moves: &mut Vec<(SelectedItem, f64, f64)>,
+    document: &SchematicSheet,
+) {
     let symbols = symbol_ids(moves.iter().map(|(item, _, _)| item));
-    moves.retain(|(item, _, _)| !is_field_of(item, &symbols));
+    moves.retain(|(item, _, _)| !is_field_of(item, &symbols, document));
 }
 
 /// Drop the harness entries whose connector is in the same move: the
@@ -71,7 +78,7 @@ fn without_fields_of_selected_symbols(
         .collect();
     items
         .iter()
-        .filter(|item| !is_field_of(item, &turned_with_symbol))
+        .filter(|item| !is_field_of(item, &turned_with_symbol, document))
         .copied()
         .collect()
 }
@@ -200,7 +207,7 @@ impl Engine {
         wiring: DragWiringMode,
     ) -> Result<CommandResult, EngineError> {
         let mut moves = fold_port_text_moves(&self.document, moves);
-        drop_fields_of_moved_symbols(&mut moves);
+        drop_fields_of_moved_symbols(&mut moves, &self.document);
         drop_entries_of_moved_connectors(&mut moves, &self.document);
         // A dragged bus carries the entries sitting on it (and, with
         // `keep_wires`, the wire ends on their far side).

@@ -290,109 +290,51 @@ impl Signex {
     /// the open sheets in their live state, else, when every sheet is open,
     /// assembled from memory. Never read here.
     pub(super) fn edit_project_set(&self, sheet: &Path) -> Result<ProjectSheetSet, String> {
-        let docs = &self.document_state;
-        let project = docs
-            .document_project(sheet)
-            .ok_or("the sheet is in no project")?;
-        if let Some(read) = docs
-            .agent_edits
-            .reads
-            .as_ref()
-            .and_then(|r| r.project.as_ref())
-        {
-            return Ok(read
-                .with_live_sheets(|path| docs.engines.get(path).map(|engine| engine.document())));
-        }
-        let fold = crate::app::state::project_case::fold_of(Some(project));
-        let (pages, root) = (
-            project_pages(Some(project)),
-            resolve_netlist_root_for(docs, sheet),
-        );
-        if project_in_memory(self, &pages, &root, fold) {
-            return Ok(assemble_project_sheets_quiet(docs, &pages, &root, fold));
-        }
-        // `run_operands` reads the project and runs the command again.
-        docs.agent_edits.project_wanted.set(true);
-        Err(NOT_READ.to_string())
+        edit_project_set(self, sheet)
     }
 
     /// For a loose target, what its sheet symbols' files place, as read.
     pub(super) fn prefetched_subtree(&self) -> Option<&ProjectSheetSet> {
-        let reads = self.document_state.agent_edits.reads.as_ref()?;
-        reads.subtree.as_ref()
+        prefetched_subtree(self)
     }
 
     /// The prefetched read of `key`.
     pub(super) fn prefetched_part(&self, key: &PartKey) -> Result<ResolvedPlacement, String> {
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        match reads.and_then(|r| r.parts.get(key)) {
-            Some(read) => read.clone(),
-            None => Err(NOT_READ.to_string()),
-        }
+        prefetched_part(self, key)
     }
 
     /// The sheet at `path` for an edit: open, else the prefetched file.
     pub(super) fn prefetched_sheet(&self, path: &Path) -> Result<Option<SchematicSheet>, String> {
-        if let Some(engine) = self.document_state.engines.get(path) {
-            return Ok(Some(engine.document().clone()));
-        }
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        match reads.and_then(|r| r.children.get(path)) {
-            Some(read) => read.clone(),
-            None => Err(NOT_READ.to_string()),
-        }
+        prefetched_sheet(self, path)
     }
 
     /// The file the snippet at `entry` (its entry path) is placed from
     /// (#3756): as the edit's reads found it, else as the reuse listing in
     /// the Model holds it.
     pub(super) fn prefetched_snippet_file(&self, entry: &Path) -> PathBuf {
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        match reads.and_then(|r| r.snippet_files.get(entry)) {
-            Some(real) => real.clone(),
-            None => self.reuse_file(ReuseKind::Snippet, entry),
-        }
+        prefetched_snippet_file(self, entry)
     }
 
     /// The library footprint at `address` an edit swaps in or assigns, as
     /// read (#2937).
     pub(super) fn prefetched_footprint(&self, address: &PrimitiveRef) -> Result<Footprint, String> {
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        match reads.and_then(|r| r.footprints.get(address)) {
-            Some(read) => read.clone(),
-            None => Err(NOT_READ.to_string()),
-        }
+        prefetched_footprint(self, address)
     }
 
     /// The text file at `path` an edit imports, as read.
     pub(super) fn prefetched_text(&self, path: &Path) -> Result<String, String> {
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        match reads.and_then(|r| r.texts.get(path)) {
-            Some(read) => read.clone(),
-            None => Err(NOT_READ.to_string()),
-        }
+        prefetched_text(self, path)
     }
 
     /// The image file at `path` an edit places, as read and checked; a
     /// refusal is said in the person's language.
     pub(super) fn prefetched_image(&self, path: &Path) -> Result<Arc<PickedImage>, String> {
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        match reads.and_then(|r| r.images.get(path)) {
-            Some(Ok(picked)) => Ok(Arc::clone(picked)),
-            Some(Err(error)) => Err(crate::app::images::read_error_text(
-                &self.ui_state.i18n,
-                error,
-            )),
-            None => Err(NOT_READ.to_string()),
-        }
+        prefetched_image(self, path)
     }
 
     /// Whether `path` leaves its project folder through a link, as read.
     pub(super) fn prefetched_escape(&self, path: &Path) -> Result<bool, String> {
-        let reads = self.document_state.agent_edits.reads.as_ref();
-        reads
-            .and_then(|r| r.escapes.get(path).copied())
-            .ok_or_else(|| NOT_READ.to_string())
+        prefetched_escape(self, path)
     }
 
     /// Start the reads `command` needs whatever its checks find (a library
@@ -405,8 +347,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<Ran> {
-        let (target, plan) = self.read_plan(command, args, false)?;
-        Some(self.start_reads(command, args, &target, plan))
+        defer_for_reads(self, command, args)
     }
 
     /// The command's checks asked for the project's closed sheets, which only
@@ -417,8 +358,7 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<Ran> {
-        let (target, plan) = self.read_plan(command, args, true)?;
-        Some(self.start_reads(command, args, &target, plan))
+        defer_for_project(self, command, args)
     }
 
     fn read_plan(
@@ -427,87 +367,19 @@ impl Signex {
         args: &CommandArgs,
         wants_project: bool,
     ) -> Option<(PathBuf, ReadPlan)> {
-        if self.document_state.agent_edits.reads.is_some() {
-            return None;
-        }
-        let target = match args.operand("document") {
-            // `change_footprint` (#2937) names a board: its footprint is read
-            // first, and no sheet of the project.
-            Some(_) if command.as_str() == "change_footprint" => {
-                self.editable_named_board(args).ok()?
-            }
-            Some(_) => named_sheet(self, args, "the edit").ok()?,
-            None => self.document_state.edit_path()?.to_path_buf(),
-        };
-        let edits = if command.as_str() == "apply_edits" {
-            super::agent_edits::listed_edits(self, args)?
-        } else {
-            vec![(command.clone(), args.clone(), target.clone())]
-        };
-        let mut plan = ReadPlan::default();
-        // Each edit is planned on the sheet it acts on (a list may name other
-        // sheets of the call's project, #2178).
-        let previous = self.document_state.agent_edits.target.clone();
-        for (id, edit, sheet) in &edits {
-            self.document_state.agent_edits.target = Some(sheet.clone());
-            self.plan_reads(id.as_str(), edit, &edits, sheet, &mut plan);
-        }
-        self.document_state.agent_edits.target = previous;
-        let on_board = self.document_state.board_engine(&target).is_some();
-        if !on_board && (wants_project || !plan.is_empty()) {
-            self.plan_project_read(&target, &mut plan);
-        }
-        (!plan.is_empty()).then_some((target, plan))
+        read_plan(self, command, args, wants_project)
     }
 
     /// Add the project of `target` to `plan` when it, or a file the list's
     /// sheet symbols refer to, has a closed sheet.
     fn plan_project_read(&self, target: &Path, plan: &mut ReadPlan) {
-        let docs = &self.document_state;
-        let Some(project) = docs.document_project(target) else {
-            // A loose sheet: the files its sheet symbols refer to, and what
-            // they place, for the loop check.
-            let seeds = std::mem::take(&mut plan.seeds);
-            if !seeds.is_empty() {
-                let fold = crate::app::state::project_case::fold_of(None);
-                plan.subtree = Some((open_sheets_snapshot(docs), seeds, fold));
-            }
-            return;
-        };
-        let fold = crate::app::state::project_case::fold_of(Some(project));
-        let (pages, root) = (
-            project_pages(Some(project)),
-            resolve_netlist_root_for(docs, target),
-        );
-        let page_keys: HashSet<String> = pages.iter().map(|p| path_key_with(p, fold)).collect();
-        plan.seeds
-            .retain(|seed| !page_keys.contains(&path_key_with(seed, fold)));
-        // A child-to-be is assembled only by the read: memory walks the
-        // project's pages and root, not the files a list is about to place.
-        if !plan.seeds.is_empty() || !project_in_memory(self, &pages, &root, fold) {
-            let open = open_sheets_snapshot(docs);
-            plan.project = Some(ProjectRead {
-                open,
-                pages,
-                root,
-                fold,
-            });
-        }
+        plan_project_read(self, target, plan)
     }
 
     /// The revision of `target` and of each open sheet of its project: what
     /// an edit's reads depend on.
     pub(super) fn watched_revisions(&self, target: &Path) -> BTreeMap<PathBuf, u64> {
-        let docs = &self.document_state;
-        let project = docs.document_project(target).map(|p| p.id);
-        docs.engines
-            .iter()
-            .filter(|(path, _)| {
-                path.as_path() == target
-                    || (project.is_some() && docs.document_project(path).map(|p| p.id) == project)
-            })
-            .map(|(path, engine)| (path.clone(), engine.revision()))
-            .collect()
+        watched_revisions(self, target)
     }
 
     fn start_reads(
@@ -517,32 +389,7 @@ impl Signex {
         target: &Path,
         plan: ReadPlan,
     ) -> Ran {
-        let revisions = self.watched_revisions(target);
-        let edits = &mut self.document_state.agent_edits;
-        edits.tickets += 1;
-        edits.in_flight += 1;
-        let ticket = edits.tickets;
-        let request = ReadsLoaded {
-            ticket,
-            command: command.clone(),
-            args: args.clone(),
-            target: target.to_path_buf(),
-            revisions,
-            origin: self.agent.origin.clone(),
-            serving: self.agent.serving,
-            reads: Arc::new(EditReads::default()),
-        };
-        let task = Task::perform(
-            async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) },
-            move |reads| {
-                let loaded = ReadsLoaded {
-                    reads: Arc::new(reads),
-                    ..request
-                };
-                Message::Agent(AgentMsg::EditReadsLoaded(Box::new(loaded)))
-            },
-        );
-        (CommandOutcome::Deferred { ticket }, task)
+        start_reads(self, command, args, target, plan)
     }
 
     /// Add what edit `id`, acting on `target`, needs to `plan`; `list` is the
@@ -556,81 +403,13 @@ impl Signex {
         target: &Path,
         plan: &mut ReadPlan,
     ) {
-        match id {
-            // #1297, #2954: the row `change_component` swaps a part for, read
-            // as a placement reads it.
-            "place_component" | "change_component" => self.plan_part_read(args, plan),
-            "place_sheet_symbol" => {
-                if let Ok((dir, path, _)) =
-                    text(args, "file").and_then(|f| self.child_file_target(&f))
-                {
-                    plan.seeds.push(path.clone());
-                    plan.links.push((dir, path));
-                }
-            }
-            "sync_sheet_pins" => self.plan_child_read(args, list, target, plan),
-            // #1276: the sheet a symbol is made from is read for its ports,
-            // and checked as a `place_sheet_symbol` file is.
-            "create_sheet_symbol_from_sheet" => {
-                if let Ok(file) = super::sheet_sync_operands::sheet_file_operand(args) {
-                    self.plan_symbol_sheet_read(&file, plan);
-                }
-            }
-            "sync_sheet_entries" => self.plan_entry_sync_read(args, list, target, plan),
-            // The file a design block or a graphics import places (#1667).
-            "place_design_block" => {
-                if let Ok(path) = super::placement_extras_operands::path_operand(args)
-                    && !self.document_state.engines.contains_key(&path)
-                {
-                    plan.children.push(path);
-                }
-            }
-            "import_graphics" => {
-                if let Ok(path) = super::placement_extras_operands::path_operand(args) {
-                    plan.texts.push(path);
-                }
-            }
-            // The image file Place ▸ Graphic… places, or a relink points
-            // images at (#1116), checked against the target's project.
-            "place_graphic" | "relink_image" => {
-                if let Ok(path) = super::placement_extras_operands::path_operand(args) {
-                    let root = self.image_root(target);
-                    let pending = self.pending_image_names(&root);
-                    plan.images.push((path, root, pending));
-                }
-            }
-            // #1283: a snippet's file, placed as a design block is.
-            "place_snippet" => {
-                if let Ok((_, _, file)) = super::reuse_operands::snippet_file(self, args, target) {
-                    // Its real file, the extension in any case (#3756).
-                    let real = self.reuse_file(ReuseKind::Snippet, &file);
-                    if !self.document_state.engines.contains_key(&real) {
-                        plan.children.push(real.clone());
-                    }
-                    plan.snippet_files.push((file, real));
-                }
-            }
-            // #2937: the library footprint a swap or an assignment names.
-            "change_footprint" | "assign_footprint" => {
-                if let Ok(address) = self.footprint_operand(args) {
-                    plan.footprints.push(address);
-                    plan.open_libraries = self.scoped_open_library_roots(args);
-                }
-            }
-            _ => {}
-        }
+        plan_reads(self, id, args, list, target, plan)
     }
 
     /// The sheet file `file` a sheet symbol is made from: read for its ports,
     /// and checked as a `place_sheet_symbol` file is.
     fn plan_symbol_sheet_read(&self, file: &str, plan: &mut ReadPlan) {
-        if let Ok((dir, path, _)) = self.child_file_target(file) {
-            plan.seeds.push(path.clone());
-            plan.links.push((dir, path.clone()));
-            if !self.document_state.engines.contains_key(&path) {
-                plan.children.push(path);
-            }
-        }
+        plan_symbol_sheet_read(self, file, plan)
     }
 
     /// The GUI's Create Sheet Symbol From Sheet (#1276): the same reads the
@@ -645,13 +424,7 @@ impl Signex {
         BTreeMap<PathBuf, u64>,
         impl std::future::Future<Output = EditReads> + use<>,
     ) {
-        let mut plan = ReadPlan::default();
-        self.plan_symbol_sheet_read(&file.to_string_lossy(), &mut plan);
-        self.plan_project_read(target, &mut plan);
-        let revisions = self.watched_revisions(target);
-        let read =
-            async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) };
-        (revisions, read)
+        symbol_sheet_reads(self, target, file)
     }
 
     /// Run `place` on the reads a GUI edit of `target` waited for, as
@@ -664,39 +437,13 @@ impl Signex {
         reads: Arc<EditReads>,
         place: impl FnOnce(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
-        if let Some(why) = &reads.failed {
-            return Err(format!(
-                "reading the files this edit needs failed ({why}); nothing was applied"
-            ));
-        }
-        if self.watched_revisions(target) != *revisions {
-            return Err(
-                "the document changed while its project and files were read; nothing was applied"
-                    .to_string(),
-            );
-        }
-        self.document_state.agent_edits.reads = Some(reads);
-        let placed = place(self);
-        self.document_state.agent_edits.reads = None;
-        self.document_state.agent_edits.project_wanted.set(false);
-        placed
+        with_gui_reads(self, target, revisions, reads, place)
     }
 
     /// The library row a `place_component` or `change_component` names,
     /// when it names one.
     fn plan_part_read(&self, args: &CommandArgs, plan: &mut ReadPlan) {
-        let named = text(args, "library").ok().zip(text(args, "part").ok());
-        let Some((library, part)) = named else { return };
-        // Out of the agent's scope the row is not prefetched: nothing of
-        // another project's library is read (#3571).
-        let Ok(found) = self.open_library_scoped(&library, args) else {
-            return;
-        };
-        let Ok((table, row)) = super::part_operands::library_row(found, &part) else {
-            return;
-        };
-        plan.parts.push((found.root.clone(), table, row));
-        plan.open_libraries = self.scoped_open_library_roots(args);
+        plan_part_read(self, args, plan)
     }
 
     /// The closed child file a `sync_sheet_pins` reads.
@@ -707,13 +454,7 @@ impl Signex {
         target: &Path,
         plan: &mut ReadPlan,
     ) {
-        let Ok(name) = text(args, "sheet") else {
-            return;
-        };
-        let Some(file) = self.planned_child_file(&name, list, target) else {
-            return;
-        };
-        self.plan_child_file(&file, target, plan);
+        plan_child_read(self, args, list, target, plan)
     }
 
     /// The closed child file of the sheet symbol a `sync_sheet_entries` names
@@ -725,90 +466,497 @@ impl Signex {
         target: &Path,
         plan: &mut ReadPlan,
     ) {
-        let Ok(key) = text(args, "symbol") else {
-            return;
-        };
-        let file = match Uuid::parse_str(key.trim()) {
-            Ok(id) => self.document_state.edit_engine().and_then(|engine| {
-                let found = engine.document().child_sheets.iter().find(|c| c.uuid == id);
-                found.map(|c| c.filename.clone())
-            }),
-            Err(_) => self.planned_child_file(&key, list, target),
-        };
-        if let Some(file) = file {
-            self.plan_child_file(&file, target, plan);
-        }
+        plan_entry_sync_read(self, args, list, target, plan)
     }
 
     /// Read the child file `file` of `target` unless an engine holds it.
     fn plan_child_file(&self, file: &str, target: &Path, plan: &mut ReadPlan) {
-        let dir = target.parent().unwrap_or_else(|| Path::new(""));
-        if let Ok(path) = resolve_child_reference_quiet(dir, file)
-            && !self.document_state.engines.contains_key(&path)
-        {
-            plan.children.push(path);
-        }
+        plan_child_file(self, file, target, plan)
     }
 
     /// The child file of the sheet symbol `name`: on the target sheet, else
     /// placed on it by a `place_sheet_symbol` of the same list.
     fn planned_child_file(&self, name: &str, list: &[ListedEdit], target: &Path) -> Option<String> {
-        let on_sheet = self.document_state.edit_engine().and_then(|engine| {
-            let found = engine
-                .document()
-                .child_sheets
-                .iter()
-                .find(|c| c.name == name);
-            found.map(|c| c.filename.clone())
-        });
-        on_sheet.or_else(|| {
-            list.iter()
-                .filter(|(id, _, sheet)| id.as_str() == "place_sheet_symbol" && sheet == target)
-                .find(|(_, args, _)| text(args, "name").is_ok_and(|n| n.trim() == name))
-                .and_then(|(_, args, _)| text(args, "file").ok())
-        })
+        planned_child_file(self, name, list, target)
     }
 
     /// Run the edit `loaded` waited for, on its reads, as it would have run;
     /// refused when a sheet it depends on changed meanwhile.
     pub(crate) fn run_with_reads(&mut self, loaded: ReadsLoaded) -> Ran {
-        if let Some(why) = &loaded.reads.failed {
-            crate::diagnostics::log_warning(format!(
-                "Reading the files `{}` needs failed: {why}",
-                loaded.command.as_str()
-            ));
-        }
-        let placed = self.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
-            Ok(app.with_origin(loaded.origin, |app| {
-                let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
-                let ran = app.run_operands(&loaded.command, &loaded.args);
-                app.agent.serving = serving;
-                ran
-            }))
-        });
-        placed.unwrap_or_else(|why| (CommandOutcome::disabled(why), Task::none()))
+        run_with_reads(self, loaded)
     }
 
     /// A deferred edit run to its end: `task` is driven here (a headless run
     /// or a test) and the outcome taken by `ticket`.
     pub(crate) fn settle_deferred(&mut self, ticket: u64, task: Task<Message>) -> Ran {
-        if let Err(error) = crate::task_driver::TaskDriver::new().settle(self, task) {
-            return (
-                CommandOutcome::disabled(format!("the edit did not finish: {error}")),
-                Task::none(),
-            );
-        }
-        // A command run again after its read that waited once more left its
-        // outcome on the next ticket (#3756, #3792).
-        let mut ticket = ticket;
-        while let Some(next) = self.document_state.take_moved_edit(ticket) {
-            ticket = next;
-        }
-        let outcome = self
-            .take_finished_edit(ticket)
-            .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
-        (outcome, Task::none())
+        settle_deferred(self, ticket, task)
     }
+}
+
+fn edit_project_set(app: &Signex, sheet: &Path) -> Result<ProjectSheetSet, String> {
+    let docs = &app.document_state;
+    let project = docs
+        .document_project(sheet)
+        .ok_or("the sheet is in no project")?;
+    if let Some(read) = docs
+        .agent_edits
+        .reads
+        .as_ref()
+        .and_then(|r| r.project.as_ref())
+    {
+        return Ok(
+            read.with_live_sheets(|path| docs.engines.get(path).map(|engine| engine.document()))
+        );
+    }
+    let fold = crate::app::state::project_case::fold_of(Some(project));
+    let (pages, root) = (
+        project_pages(Some(project)),
+        resolve_netlist_root_for(docs, sheet),
+    );
+    if project_in_memory(app, &pages, &root, fold) {
+        return Ok(assemble_project_sheets_quiet(docs, &pages, &root, fold));
+    }
+    // `run_operands` reads the project and runs the command again.
+    docs.agent_edits.project_wanted.set(true);
+    Err(NOT_READ.to_string())
+}
+
+fn prefetched_subtree(app: &Signex) -> Option<&ProjectSheetSet> {
+    let reads = app.document_state.agent_edits.reads.as_ref()?;
+    reads.subtree.as_ref()
+}
+
+fn prefetched_part(app: &Signex, key: &PartKey) -> Result<ResolvedPlacement, String> {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    match reads.and_then(|r| r.parts.get(key)) {
+        Some(read) => read.clone(),
+        None => Err(NOT_READ.to_string()),
+    }
+}
+
+fn prefetched_sheet(app: &Signex, path: &Path) -> Result<Option<SchematicSheet>, String> {
+    if let Some(engine) = app.document_state.engines.get(path) {
+        return Ok(Some(engine.document().clone()));
+    }
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    match reads.and_then(|r| r.children.get(path)) {
+        Some(read) => read.clone(),
+        None => Err(NOT_READ.to_string()),
+    }
+}
+
+fn prefetched_snippet_file(app: &Signex, entry: &Path) -> PathBuf {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    match reads.and_then(|r| r.snippet_files.get(entry)) {
+        Some(real) => real.clone(),
+        None => app.reuse_file(ReuseKind::Snippet, entry),
+    }
+}
+
+fn prefetched_footprint(app: &Signex, address: &PrimitiveRef) -> Result<Footprint, String> {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    match reads.and_then(|r| r.footprints.get(address)) {
+        Some(read) => read.clone(),
+        None => Err(NOT_READ.to_string()),
+    }
+}
+
+fn prefetched_text(app: &Signex, path: &Path) -> Result<String, String> {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    match reads.and_then(|r| r.texts.get(path)) {
+        Some(read) => read.clone(),
+        None => Err(NOT_READ.to_string()),
+    }
+}
+
+fn prefetched_image(app: &Signex, path: &Path) -> Result<Arc<PickedImage>, String> {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    match reads.and_then(|r| r.images.get(path)) {
+        Some(Ok(picked)) => Ok(Arc::clone(picked)),
+        Some(Err(error)) => Err(crate::app::images::read_error_text(
+            &app.ui_state.i18n,
+            error,
+        )),
+        None => Err(NOT_READ.to_string()),
+    }
+}
+
+fn prefetched_escape(app: &Signex, path: &Path) -> Result<bool, String> {
+    let reads = app.document_state.agent_edits.reads.as_ref();
+    reads
+        .and_then(|r| r.escapes.get(path).copied())
+        .ok_or_else(|| NOT_READ.to_string())
+}
+
+fn defer_for_reads(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
+    let (target, plan) = app.read_plan(command, args, false)?;
+    Some(app.start_reads(command, args, &target, plan))
+}
+
+fn defer_for_project(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
+    let (target, plan) = app.read_plan(command, args, true)?;
+    Some(app.start_reads(command, args, &target, plan))
+}
+
+fn read_plan(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    wants_project: bool,
+) -> Option<(PathBuf, ReadPlan)> {
+    if app.document_state.agent_edits.reads.is_some() {
+        return None;
+    }
+    let target = match args.operand("document") {
+        // `change_footprint` (#2937) names a board: its footprint is read
+        // first, and no sheet of the project.
+        Some(_) if command.as_str() == "change_footprint" => app.editable_named_board(args).ok()?,
+        Some(_) => named_sheet(app, args, "the edit").ok()?,
+        None => app.document_state.edit_path()?.to_path_buf(),
+    };
+    let edits = if matches!(command.as_str(), "apply_edits" | "preview_edits") {
+        super::agent_edits::listed_edits(app, args)?
+    } else {
+        vec![(command.clone(), args.clone(), target.clone())]
+    };
+    let mut plan = ReadPlan::default();
+    // Each edit is planned on the sheet it acts on (a list may name other
+    // sheets of the call's project, #2178).
+    let previous = app.document_state.agent_edits.target.clone();
+    for (id, edit, sheet) in &edits {
+        app.document_state.agent_edits.target = Some(sheet.clone());
+        app.plan_reads(id.as_str(), edit, &edits, sheet, &mut plan);
+    }
+    app.document_state.agent_edits.target = previous;
+    let on_board = app.document_state.board_engine(&target).is_some();
+    if !on_board && (wants_project || !plan.is_empty()) {
+        app.plan_project_read(&target, &mut plan);
+    }
+    (!plan.is_empty()).then_some((target, plan))
+}
+
+fn plan_project_read(app: &Signex, target: &Path, plan: &mut ReadPlan) {
+    let docs = &app.document_state;
+    let Some(project) = docs.document_project(target) else {
+        // A loose sheet: the files its sheet symbols refer to, and what
+        // they place, for the loop check.
+        let seeds = std::mem::take(&mut plan.seeds);
+        if !seeds.is_empty() {
+            let fold = crate::app::state::project_case::fold_of(None);
+            plan.subtree = Some((open_sheets_snapshot(docs), seeds, fold));
+        }
+        return;
+    };
+    let fold = crate::app::state::project_case::fold_of(Some(project));
+    let (pages, root) = (
+        project_pages(Some(project)),
+        resolve_netlist_root_for(docs, target),
+    );
+    let page_keys: HashSet<String> = pages.iter().map(|p| path_key_with(p, fold)).collect();
+    plan.seeds
+        .retain(|seed| !page_keys.contains(&path_key_with(seed, fold)));
+    // A child-to-be is assembled only by the read: memory walks the
+    // project's pages and root, not the files a list is about to place.
+    if !plan.seeds.is_empty() || !project_in_memory(app, &pages, &root, fold) {
+        let open = open_sheets_snapshot(docs);
+        plan.project = Some(ProjectRead {
+            open,
+            pages,
+            root,
+            fold,
+        });
+    }
+}
+
+fn watched_revisions(app: &Signex, target: &Path) -> BTreeMap<PathBuf, u64> {
+    let docs = &app.document_state;
+    let project = docs.document_project(target).map(|p| p.id);
+    docs.engines
+        .iter()
+        .filter(|(path, _)| {
+            path.as_path() == target
+                || (project.is_some() && docs.document_project(path).map(|p| p.id) == project)
+        })
+        .map(|(path, engine)| (path.clone(), engine.revision()))
+        .collect()
+}
+
+fn start_reads(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    target: &Path,
+    plan: ReadPlan,
+) -> Ran {
+    let revisions = app.watched_revisions(target);
+    let edits = &mut app.document_state.agent_edits;
+    edits.tickets += 1;
+    edits.in_flight += 1;
+    let ticket = edits.tickets;
+    let request = ReadsLoaded {
+        ticket,
+        command: command.clone(),
+        args: args.clone(),
+        target: target.to_path_buf(),
+        revisions,
+        origin: app.agent.origin.clone(),
+        serving: app.agent.serving,
+        reads: Arc::new(EditReads::default()),
+    };
+    let task = Task::perform(
+        async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) },
+        move |reads| {
+            let loaded = ReadsLoaded {
+                reads: Arc::new(reads),
+                ..request
+            };
+            Message::Agent(AgentMsg::EditReadsLoaded(Box::new(loaded)))
+        },
+    );
+    (CommandOutcome::Deferred { ticket }, task)
+}
+
+fn plan_reads(
+    app: &Signex,
+    id: &str,
+    args: &CommandArgs,
+    list: &[ListedEdit],
+    target: &Path,
+    plan: &mut ReadPlan,
+) {
+    match id {
+        // #1297, #2954: the row `change_component` swaps a part for, read
+        // as a placement reads it.
+        "place_component" | "change_component" => app.plan_part_read(args, plan),
+        "place_sheet_symbol" => {
+            if let Ok((dir, path, _)) = text(args, "file").and_then(|f| app.child_file_target(&f)) {
+                plan.seeds.push(path.clone());
+                plan.links.push((dir, path));
+            }
+        }
+        "sync_sheet_pins" => app.plan_child_read(args, list, target, plan),
+        // #1276: the sheet a symbol is made from is read for its ports,
+        // and checked as a `place_sheet_symbol` file is.
+        "create_sheet_symbol_from_sheet" => {
+            if let Ok(file) = super::sheet_sync_operands::sheet_file_operand(args) {
+                app.plan_symbol_sheet_read(&file, plan);
+            }
+        }
+        "sync_sheet_entries" => app.plan_entry_sync_read(args, list, target, plan),
+        // The file a design block or a graphics import places (#1667).
+        "place_design_block" => {
+            if let Ok(path) = super::placement_extras_operands::path_operand(args)
+                && !app.document_state.engines.contains_key(&path)
+            {
+                plan.children.push(path);
+            }
+        }
+        "import_graphics" => {
+            if let Ok(path) = super::placement_extras_operands::path_operand(args) {
+                plan.texts.push(path);
+            }
+        }
+        // The image file Place ▸ Graphic… places, or a relink points
+        // images at (#1116), checked against the target's project.
+        "place_graphic" | "relink_image" => {
+            if let Ok(path) = super::placement_extras_operands::path_operand(args) {
+                let root = app.image_root(target);
+                let pending = app.pending_image_names(&root);
+                plan.images.push((path, root, pending));
+            }
+        }
+        // #1283: a snippet's file, placed as a design block is.
+        "place_snippet" => {
+            if let Ok((_, _, file)) = super::reuse_operands::snippet_file(app, args, target) {
+                // Its real file, the extension in any case (#3756).
+                let real = app.reuse_file(ReuseKind::Snippet, &file);
+                if !app.document_state.engines.contains_key(&real) {
+                    plan.children.push(real.clone());
+                }
+                plan.snippet_files.push((file, real));
+            }
+        }
+        // #2937: the library footprint a swap or an assignment names.
+        "change_footprint" | "assign_footprint" => {
+            if let Ok(address) = app.footprint_operand(args) {
+                plan.footprints.push(address);
+                plan.open_libraries = app.scoped_open_library_roots(args);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn plan_symbol_sheet_read(app: &Signex, file: &str, plan: &mut ReadPlan) {
+    if let Ok((dir, path, _)) = app.child_file_target(file) {
+        plan.seeds.push(path.clone());
+        plan.links.push((dir, path.clone()));
+        if !app.document_state.engines.contains_key(&path) {
+            plan.children.push(path);
+        }
+    }
+}
+
+fn symbol_sheet_reads(
+    app: &Signex,
+    target: &Path,
+    file: &Path,
+) -> (
+    BTreeMap<PathBuf, u64>,
+    impl std::future::Future<Output = EditReads> + use<>,
+) {
+    let mut plan = ReadPlan::default();
+    app.plan_symbol_sheet_read(&file.to_string_lossy(), &mut plan);
+    app.plan_project_read(target, &mut plan);
+    let revisions = app.watched_revisions(target);
+    let read = async move { landed(crate::io_ports::worker::run_job(move || plan.read()).await) };
+    (revisions, read)
+}
+
+fn with_gui_reads<T>(
+    app: &mut Signex,
+    target: &Path,
+    revisions: &BTreeMap<PathBuf, u64>,
+    reads: Arc<EditReads>,
+    place: impl FnOnce(&mut Signex) -> Result<T, String>,
+) -> Result<T, String> {
+    if let Some(why) = &reads.failed {
+        return Err(format!(
+            "reading the files this edit needs failed ({why}); nothing was applied"
+        ));
+    }
+    if app.watched_revisions(target) != *revisions {
+        return Err(
+            "the document changed while its project and files were read; nothing was applied"
+                .to_string(),
+        );
+    }
+    app.document_state.agent_edits.reads = Some(reads);
+    let placed = place(app);
+    app.document_state.agent_edits.reads = None;
+    app.document_state.agent_edits.project_wanted.set(false);
+    placed
+}
+
+fn plan_part_read(app: &Signex, args: &CommandArgs, plan: &mut ReadPlan) {
+    let named = text(args, "library").ok().zip(text(args, "part").ok());
+    let Some((library, part)) = named else { return };
+    // Out of the agent's scope the row is not prefetched: nothing of
+    // another project's library is read (#3571).
+    let Ok(found) = app.open_library_scoped(&library, args) else {
+        return;
+    };
+    let Ok((table, row)) = super::part_operands::library_row(found, &part) else {
+        return;
+    };
+    plan.parts.push((found.root.clone(), table, row));
+    plan.open_libraries = app.scoped_open_library_roots(args);
+}
+
+fn plan_child_read(
+    app: &Signex,
+    args: &CommandArgs,
+    list: &[ListedEdit],
+    target: &Path,
+    plan: &mut ReadPlan,
+) {
+    let Ok(name) = text(args, "sheet") else {
+        return;
+    };
+    let Some(file) = app.planned_child_file(&name, list, target) else {
+        return;
+    };
+    app.plan_child_file(&file, target, plan);
+}
+
+fn plan_entry_sync_read(
+    app: &Signex,
+    args: &CommandArgs,
+    list: &[ListedEdit],
+    target: &Path,
+    plan: &mut ReadPlan,
+) {
+    let Ok(key) = text(args, "symbol") else {
+        return;
+    };
+    let file = match Uuid::parse_str(key.trim()) {
+        Ok(id) => app.document_state.edit_engine().and_then(|engine| {
+            let found = engine.document().child_sheets.iter().find(|c| c.uuid == id);
+            found.map(|c| c.filename.clone())
+        }),
+        Err(_) => app.planned_child_file(&key, list, target),
+    };
+    if let Some(file) = file {
+        app.plan_child_file(&file, target, plan);
+    }
+}
+
+fn plan_child_file(app: &Signex, file: &str, target: &Path, plan: &mut ReadPlan) {
+    let dir = target.parent().unwrap_or_else(|| Path::new(""));
+    if let Ok(path) = resolve_child_reference_quiet(dir, file)
+        && !app.document_state.engines.contains_key(&path)
+    {
+        plan.children.push(path);
+    }
+}
+
+fn planned_child_file(
+    app: &Signex,
+    name: &str,
+    list: &[ListedEdit],
+    target: &Path,
+) -> Option<String> {
+    let on_sheet = app.document_state.edit_engine().and_then(|engine| {
+        let found = engine
+            .document()
+            .child_sheets
+            .iter()
+            .find(|c| c.name == name);
+        found.map(|c| c.filename.clone())
+    });
+    on_sheet.or_else(|| {
+        list.iter()
+            .filter(|(id, _, sheet)| id.as_str() == "place_sheet_symbol" && sheet == target)
+            .find(|(_, args, _)| text(args, "name").is_ok_and(|n| n.trim() == name))
+            .and_then(|(_, args, _)| text(args, "file").ok())
+    })
+}
+
+fn run_with_reads(app: &mut Signex, loaded: ReadsLoaded) -> Ran {
+    if let Some(why) = &loaded.reads.failed {
+        crate::diagnostics::log_warning(format!(
+            "Reading the files `{}` needs failed: {why}",
+            loaded.command.as_str()
+        ));
+    }
+    let placed = app.with_gui_reads(&loaded.target, &loaded.revisions, loaded.reads, |app| {
+        Ok(app.with_origin(loaded.origin, |app| {
+            let serving = std::mem::replace(&mut app.agent.serving, loaded.serving);
+            let ran = app.run_operands(&loaded.command, &loaded.args);
+            app.agent.serving = serving;
+            ran
+        }))
+    });
+    placed.unwrap_or_else(|why| (CommandOutcome::disabled(why), Task::none()))
+}
+
+fn settle_deferred(app: &mut Signex, ticket: u64, task: Task<Message>) -> Ran {
+    if let Err(error) = crate::task_driver::TaskDriver::new().settle(app, task) {
+        return (
+            CommandOutcome::disabled(format!("the edit did not finish: {error}")),
+            Task::none(),
+        );
+    }
+    // A command run again after its read that waited once more left its
+    // outcome on the next ticket (#3756, #3792).
+    let mut ticket = ticket;
+    while let Some(next) = app.document_state.take_moved_edit(ticket) {
+        ticket = next;
+    }
+    let outcome = app
+        .take_finished_edit(ticket)
+        .unwrap_or_else(|| CommandOutcome::disabled("the edit did not finish"));
+    (outcome, Task::none())
 }
 
 impl Signex {

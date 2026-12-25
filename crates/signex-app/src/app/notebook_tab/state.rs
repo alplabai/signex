@@ -298,9 +298,7 @@ impl crate::app::Signex {
         &mut self,
         id: ProjectId,
     ) -> Option<(&mut NotebookDocument, &mut NotebookTab)> {
-        let doc = self.document_state.notebooks.get_mut(&id)?;
-        let tab = self.ui_state.notebook_tabs.get_mut(&id)?;
-        Some((doc, tab))
+        notebook_parts_mut(self, id)
     }
 
     /// `id`'s notebook document and its tab.
@@ -308,8 +306,24 @@ impl crate::app::Signex {
         &self,
         id: ProjectId,
     ) -> Option<(&NotebookDocument, &NotebookTab)> {
-        let doc = self.document_state.notebooks.get(&id)?;
-        let tab = self.ui_state.notebook_tabs.get(&id)?;
-        Some((doc, tab))
+        notebook_parts(self, id)
     }
+}
+
+fn notebook_parts_mut(
+    app: &mut crate::app::Signex,
+    id: ProjectId,
+) -> Option<(&mut NotebookDocument, &mut NotebookTab)> {
+    let doc = app.document_state.notebooks.get_mut(&id)?;
+    let tab = app.ui_state.notebook_tabs.get_mut(&id)?;
+    Some((doc, tab))
+}
+
+fn notebook_parts(
+    app: &crate::app::Signex,
+    id: ProjectId,
+) -> Option<(&NotebookDocument, &NotebookTab)> {
+    let doc = app.document_state.notebooks.get(&id)?;
+    let tab = app.ui_state.notebook_tabs.get(&id)?;
+    Some((doc, tab))
 }

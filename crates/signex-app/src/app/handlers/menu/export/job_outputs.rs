@@ -160,53 +160,7 @@ impl Signex {
         plan: &[PlannedOutput],
         variant: &str,
     ) -> Result<JobBuild, String> {
-        let templates = self.ui_state.sheet_templates.set();
-        let scope = super::build_export_scope_for_source(&self.document_state, source, templates);
-        let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
-        if issues.channel_naming_unreadable {
-            return Err(channel_naming_refusal());
-        }
-        super::log_stitch_issues(source, &ctx, &issues);
-        let mut build = JobBuild {
-            work: Vec::new(),
-            warnings: issues.messages(),
-            bom_errors: 0,
-            bom_warnings: 0,
-        };
-        for output in plan {
-            let work = match output.kind {
-                kind if kind.is_board() => self.board_job_work(source, output, variant)?,
-                OutputKind::SchematicPdf => {
-                    let (ctx, options, images) = self.job_pages(source, &ctx, &issues, variant)?;
-                    JobWork::Pdf {
-                        output: output.name.clone(),
-                        file: output.file.clone(),
-                        ctx: Box::new(ctx),
-                        options: Box::new(options),
-                        images,
-                    }
-                }
-                OutputKind::SchematicPng => {
-                    let (ctx, pdf, images) = self.job_pages(source, &ctx, &issues, variant)?;
-                    JobWork::Png {
-                        output: output.name.clone(),
-                        file: output.file.clone(),
-                        ctx: Box::new(ctx),
-                        options: Box::new(PreviewOptions {
-                            pdf,
-                            dpi: f64::from(output.dpi),
-                        }),
-                        images,
-                    }
-                }
-                OutputKind::Bom => self.job_bom(source, &ctx, variant, output, &mut build)?,
-                OutputKind::Netlist => job_netlist(&ctx, &issues, output)?,
-                // Board kinds are taken by the first arm.
-                _ => return Err(format!("{}: not a schematic output", output.name)),
-            };
-            build.work.push(work);
-        }
-        Ok(build)
+        output_job_work(self, source, plan, variant)
     }
 
     /// The pages of the open sheet `source`'s scope (its project, or the open
@@ -218,32 +172,7 @@ impl Signex {
         file: &str,
         dpi: u32,
     ) -> Result<(JobWork, String), String> {
-        let templates = self.ui_state.sheet_templates.set();
-        let scope = super::build_export_scope_for_source(&self.document_state, source, templates);
-        let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
-        if issues.channel_naming_unreadable {
-            return Err(channel_naming_refusal());
-        }
-        super::log_stitch_issues(source, &ctx, &issues);
-        let variant = self
-            .document_state
-            .document_project(source)
-            .map_or(signex_types::project::BASE_VARIANT, |project| {
-                project.data.active_variant_name()
-            })
-            .to_string();
-        let (ctx, pdf, images) = self.job_pages(source, &ctx, &issues, &variant)?;
-        let work = JobWork::Png {
-            output: "PNG".to_string(),
-            file: file.to_string(),
-            ctx: Box::new(ctx),
-            options: Box::new(PreviewOptions {
-                pdf,
-                dpi: f64::from(dpi),
-            }),
-            images,
-        };
-        Ok((work, variant))
+        sheet_png_work(self, source, file, dpi)
     }
 
     /// The scope and print options of every page in `variant`: the first
@@ -257,25 +186,7 @@ impl Signex {
         issues: &ExportIssues,
         variant: &str,
     ) -> Result<(ExportContext, PdfOptions, ExportImageReads), String> {
-        let inputs = JobPageInputs {
-            port_cross_refs: issues
-                .sheet_numbering
-                .as_ref()
-                .map(|numbering| numbering.cross_refs().clone())
-                .unwrap_or_default(),
-            images: Default::default(),
-            net_class_styles: super::class_styles::export_class_styles(
-                &self.document_state,
-                source,
-                ctx,
-            ),
-            schematic_defaults: self.document_state.schematic_defaults_for(source),
-            sheet_templates: self.pdf_sheet_templates(ctx),
-        };
-        let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
-        options.timing_last_good = self.ui_state.timing.renders.last_good();
-        let images = self.export_image_reads(&ctx);
-        Ok((ctx, options, images))
+        job_pages(self, source, ctx, issues, variant)
     }
 
     /// The BOM of `ctx` in `variant`, as the BOM dialog writes it; its file's
@@ -288,29 +199,157 @@ impl Signex {
         output: &PlannedOutput,
         build: &mut JobBuild,
     ) -> Result<JobWork, String> {
-        let options = BomOptions {
-            active_variant: (!is_base_variant(variant)).then(|| variant.to_string()),
-            price_book: crate::library::bom_prices::price_book(&self.library),
-            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, None),
-            board_left_out: self.board_left_out_of_bom(source),
-            ..BomOptions::default()
-        };
-        let bom = signex_output::job::bom_file(
-            &output.name,
-            &output.file,
-            ctx,
-            &self.library.drift.names,
-            options,
-        )?;
-        build.bom_errors += bom.check_errors;
-        build.bom_warnings += bom.check_warnings;
-        build.warnings.extend(bom.warnings);
-        Ok(JobWork::File {
-            output: output.name.clone(),
-            file: bom.file.file,
-            bytes: bom.file.bytes,
-        })
+        job_bom(self, source, ctx, variant, output, build)
     }
+}
+
+fn output_job_work(
+    app: &Signex,
+    source: &Path,
+    plan: &[PlannedOutput],
+    variant: &str,
+) -> Result<JobBuild, String> {
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::build_export_scope_for_source(&app.document_state, source, templates);
+    let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
+    if issues.channel_naming_unreadable {
+        return Err(channel_naming_refusal());
+    }
+    super::log_stitch_issues(source, &ctx, &issues);
+    let mut build = JobBuild {
+        work: Vec::new(),
+        warnings: issues.messages(),
+        bom_errors: 0,
+        bom_warnings: 0,
+    };
+    for output in plan {
+        let work = match output.kind {
+            kind if kind.is_board() => app.board_job_work(source, output, variant)?,
+            OutputKind::SchematicPdf => {
+                let (ctx, options, images) = app.job_pages(source, &ctx, &issues, variant)?;
+                JobWork::Pdf {
+                    output: output.name.clone(),
+                    file: output.file.clone(),
+                    ctx: Box::new(ctx),
+                    options: Box::new(options),
+                    images,
+                }
+            }
+            OutputKind::SchematicPng => {
+                let (ctx, pdf, images) = app.job_pages(source, &ctx, &issues, variant)?;
+                JobWork::Png {
+                    output: output.name.clone(),
+                    file: output.file.clone(),
+                    ctx: Box::new(ctx),
+                    options: Box::new(PreviewOptions {
+                        pdf,
+                        dpi: f64::from(output.dpi),
+                    }),
+                    images,
+                }
+            }
+            OutputKind::Bom => app.job_bom(source, &ctx, variant, output, &mut build)?,
+            OutputKind::Netlist => job_netlist(&ctx, &issues, output)?,
+            // Board kinds are taken by the first arm.
+            _ => return Err(format!("{}: not a schematic output", output.name)),
+        };
+        build.work.push(work);
+    }
+    Ok(build)
+}
+
+fn sheet_png_work(
+    app: &Signex,
+    source: &Path,
+    file: &str,
+    dpi: u32,
+) -> Result<(JobWork, String), String> {
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::build_export_scope_for_source(&app.document_state, source, templates);
+    let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
+    if issues.channel_naming_unreadable {
+        return Err(channel_naming_refusal());
+    }
+    super::log_stitch_issues(source, &ctx, &issues);
+    let variant = app
+        .document_state
+        .document_project(source)
+        .map_or(signex_types::project::BASE_VARIANT, |project| {
+            project.data.active_variant_name()
+        })
+        .to_string();
+    let (ctx, pdf, images) = app.job_pages(source, &ctx, &issues, &variant)?;
+    let work = JobWork::Png {
+        output: "PNG".to_string(),
+        file: file.to_string(),
+        ctx: Box::new(ctx),
+        options: Box::new(PreviewOptions {
+            pdf,
+            dpi: f64::from(dpi),
+        }),
+        images,
+    };
+    Ok((work, variant))
+}
+
+fn job_pages(
+    app: &Signex,
+    source: &Path,
+    ctx: &ExportContext,
+    issues: &ExportIssues,
+    variant: &str,
+) -> Result<(ExportContext, PdfOptions, ExportImageReads), String> {
+    let inputs = JobPageInputs {
+        port_cross_refs: issues
+            .sheet_numbering
+            .as_ref()
+            .map(|numbering| numbering.cross_refs().clone())
+            .unwrap_or_default(),
+        images: Default::default(),
+        net_class_styles: super::class_styles::export_class_styles(
+            &app.document_state,
+            source,
+            ctx,
+        ),
+        schematic_defaults: app.document_state.schematic_defaults_for(source),
+        sheet_templates: app.pdf_sheet_templates(ctx),
+    };
+    let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
+    options.timing_last_good = app.ui_state.timing.renders.last_good();
+    let images = app.export_image_reads(&ctx);
+    Ok((ctx, options, images))
+}
+
+fn job_bom(
+    app: &Signex,
+    source: &Path,
+    ctx: &ExportContext,
+    variant: &str,
+    output: &PlannedOutput,
+    build: &mut JobBuild,
+) -> Result<JobWork, String> {
+    let options = BomOptions {
+        active_variant: (!is_base_variant(variant)).then(|| variant.to_string()),
+        price_book: crate::library::bom_prices::price_book(&app.library),
+        lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&app.library, None),
+        board_left_out: app.board_left_out_of_bom(source),
+        ..BomOptions::default()
+    };
+    let bom = signex_output::job::bom_file(
+        &output.name,
+        &output.file,
+        ctx,
+        &app.library.drift.names,
+        options,
+    )?;
+    build.bom_errors += bom.check_errors;
+    build.bom_warnings += bom.check_warnings;
+    build.warnings.extend(bom.warnings);
+    Ok(JobWork::File {
+        output: output.name.clone(),
+        file: bom.file.file,
+        bytes: bom.file.bytes,
+    })
 }
 
 /// The `.NET` netlist of `ctx`. A netlist is read by a board tool, so a

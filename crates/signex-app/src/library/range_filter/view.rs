@@ -1,34 +1,35 @@
 //! The range-filter bar both surfaces draw. Pure: it reads the model and
 //! turns interaction into [`RangeFilterMsg`], mapped by the caller.
 
-use signex_widgets::chevron::chevron;
-use signex_widgets::dropdown_style::{
-    DropdownLook, FIELD_RADIUS, FIELD_TEXT_SIZE, GraphiteDropdown as _,
-};
+use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use iced::widget::{Row, Widget, column, container, pick_list, row};
 use iced::{Element, Length};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, UserText, ids, t};
 use signex_library::RangeOp;
 use signex_types::quantity::Unit;
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::chips::ChipMetrics;
 use signex_widgets::theme_ext;
-use signex_widgets::{Label, PickListPlaceholder, button, raw, text};
+use signex_widgets::{Label, button, raw, text};
 
 use super::draft::{BoundDraft, RangeFilterDraft, RangeFilters};
+use crate::kit::DropdownItem;
 use crate::library::measurement_slot::{SlotNumber, measurement_slot, unit_label};
 use crate::library::messages::{RangeBound, RangeFilterMsg};
 use crate::library::prefix_choice::effective_prefix;
 use crate::library::unit_menu::{UnitMenu, prefix_menu};
+use crate::panels::field_dropdown::FieldDropdown;
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// Width of one bound's slot (the number and its prefix segment), in em of
 /// the body size, as the unit menu's list width is.
 const BOUND_WIDTH_EM: f32 = 11.5;
+/// Width of the "Add range filter…" column list, in em of the body size.
+const ADD_MENU_WIDTH_EM: f32 = 16.0;
 
 /// A column a range filter can be put on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,22 +118,8 @@ pub(crate) fn range_filter_bar<'a, M: Clone + 'a>(
     let mut bar = column![].spacing(SP.s);
     if !free.is_empty() {
         has_chips = true;
-        let w = Rc::clone(&wrap);
-        chips = chips.push(
-            pick_list(None::<FilterColumn>, free, move |c: &FilterColumn| {
-                format!("{} ({})", parameter_caption(i18n, &c.label), c.unit.glyph())
-            })
-            .graphite()
-            .on_select(move |c: FilterColumn| {
-                w(RangeFilterMsg::ColumnPicked {
-                    key: c.key,
-                    unit: c.unit,
-                })
-            })
-            .placeholder_label(t!(i18n, ids::LIBRARY_RANGE_FILTER_ADD))
-            .padding(SP.s)
-            .boxed(),
-        );
+        let is_open = filters.is_add_menu_open();
+        chips = chips.push(add_filter_chip(free, is_open, tokens, i18n, &wrap));
     }
     if has_chips {
         bar = bar.push(chips.boxed());
@@ -144,31 +131,64 @@ pub(crate) fn range_filter_bar<'a, M: Clone + 'a>(
 }
 
 /// "Add range filter…" when no listed part has a measurement column, so the
-/// search row keeps its shape (mockup row 129). A drawn look-alike of the
-/// Graphite field with its text and chevron in the disabled ink, and no
-/// event handling: an inert `pick_list` would still open on a click and
-/// swallow the next press anywhere to close.
-pub(crate) fn range_filter_add_unavailable<'a, M: 'a>(
+/// search row keeps its shape (mockup row 129): the chip disabled, faded
+/// and inert, so a click on it opens nothing and holds no state.
+pub(crate) fn range_filter_add_unavailable<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, M> {
-    let look = DropdownLook::of(tokens);
-    let ink = crate::styles::tokens::disabled_text(tokens);
-    let face = row![
-        text(t!(i18n, ids::LIBRARY_RANGE_FILTER_ADD))
-            .size(FIELD_TEXT_SIZE)
-            .color(ink),
-        chevron(true, FIELD_TEXT_SIZE, ink),
-    ]
-    .spacing(SP.s)
-    .align_y(iced::Alignment::Center);
-    container(face)
-        .padding(SP.s)
-        .style(crate::kit::surface::framed(
-            Some(look.field),
-            look.line,
-            FIELD_RADIUS,
-        ))
+    add_chip(tokens, i18n, None)
+}
+
+/// The "Add range filter…" chip led by a plus (mockup row 129, `.chip`);
+/// disabled without `on_press`.
+fn add_chip<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    on_press: Option<M>,
+) -> Element<'a, M> {
+    crate::kit::icon_chip(
+        tokens,
+        i18n,
+        // The chip tints the glyph with its own ink.
+        crate::icons::icon_plus(ThemeId::DEFAULT),
+        t!(i18n, ids::LIBRARY_RANGE_FILTER_ADD),
+        None,
+        false,
+        on_press,
+    )
+}
+
+/// The chip of [`add_chip`] that opens the `free` columns' list under it;
+/// a pick starts that column's filter, a press outside closes the list.
+fn add_filter_chip<'a, M: Clone + 'a>(
+    free: Vec<FilterColumn>,
+    is_open: bool,
+    tokens: &ThemeTokens,
+    i18n: &'a I18n,
+    wrap: &Rc<dyn Fn(RangeFilterMsg) -> M + 'a>,
+) -> Element<'a, M> {
+    let chip = add_chip(tokens, i18n, Some(wrap(RangeFilterMsg::AddMenuToggled)));
+    if !is_open {
+        return chip;
+    }
+    let items = free
+        .into_iter()
+        .map(|c| {
+            let label = format!("{} ({})", parameter_caption(i18n, &c.label), c.unit.glyph());
+            DropdownItem::entry(c, UserText::new(label))
+        })
+        .collect();
+    let w = Rc::clone(wrap);
+    let list = crate::kit::dropdown::menu_list(tokens, items, move |c: FilterColumn| {
+        w(RangeFilterMsg::ColumnPicked {
+            key: c.key,
+            unit: c.unit,
+        })
+    });
+    let card = container(list).width(TS.body * ADD_MENU_WIDTH_EM);
+    FieldDropdown::new(chip, card.boxed(), SP.xs)
+        .on_outside_press(wrap(RangeFilterMsg::AddMenuDismissed))
         .boxed()
 }
 

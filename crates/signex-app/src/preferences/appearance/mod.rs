@@ -5,6 +5,7 @@
 
 pub(in crate::preferences) mod grid_preview;
 mod hardware_acceleration;
+mod text_size;
 
 use super::pages_view::PreviewKind;
 use super::pages_view::controls::{readout, segmented_choice, slider_style, toggle};
@@ -19,7 +20,7 @@ use crate::canvas::grid::{GRID_SIZE_LABELS, GRID_SIZES_MM};
 use crate::choice::{Choice, chosen};
 use crate::chrome::controls::WindowControlsPlacement;
 use crate::render_config::{GridStyle, PinSelectionMode};
-use crate::styles::{self, PillTone, tokens};
+use crate::styles::{PillTone, TextScale, tokens};
 use iced::widget::{column, pick_list, row, slider};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
@@ -27,11 +28,11 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::text;
 
-const TS: styles::TypeScale = styles::TypeScale::DEFAULT;
-const SP: styles::Spacing = styles::Spacing::DEFAULT;
-
-/// Width of the caption before each grid style picker (56 px).
-const GRID_CAPTION_W: f32 = TS.body * 14.0 / 3.0;
+/// Width of the caption before each grid style picker (56 px at the
+/// default size).
+fn grid_caption_width(scale: TextScale) -> f32 {
+    scale.type_scale.body * 14.0 / 3.0
+}
 
 pub(super) fn content_appearance<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     if v.pages_view.expanded_preview() == Some(PreviewKind::Grid) {
@@ -82,6 +83,7 @@ enum PageItem {
     ThemeCards,
     Font,
     UiScale,
+    TextSize,
     SelectedSegment,
     ActiveBarSize,
     GridStyle,
@@ -106,6 +108,7 @@ const PAGE_LAYOUT: &[PageItem] = &[
     PageItem::ThemeCards,
     PageItem::Font,
     PageItem::UiScale,
+    PageItem::TextSize,
     PageItem::SelectedSegment,
     PageItem::ActiveBarSize,
     PageItem::Heading(Section::Canvas),
@@ -135,6 +138,7 @@ fn page_item<'a>(v: PrefsView<'a>, item: PageItem) -> Element<'a, PrefMsg> {
         }
         PageItem::Font => font_row(v),
         PageItem::UiScale => ui_scale_row(v),
+        PageItem::TextSize => text_size::text_size_row(v),
         PageItem::SelectedSegment => selected_segment_row(v),
         PageItem::ActiveBarSize => active_bar_size_row(v),
         PageItem::GridStyle => grid_style_row(v),
@@ -196,7 +200,7 @@ fn font_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     })
     .graphite()
     .on_select(PrefMsg::DraftFont)
-    .padding([SP.s, SP.m])
+    .padding([v.text_scale.spacing.s, v.text_scale.spacing.m])
     .width(Length::Fill);
     row_with(
         t!(i18n, ids::PREFERENCES_APPEARANCE_UI_FONT),
@@ -224,7 +228,7 @@ fn ui_scale_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             t,
         ),
     ]
-    .spacing(SP.m)
+    .spacing(v.text_scale.spacing.m)
     .align_y(Alignment::Center);
     row_with(
         t!(i18n, ids::PREFERENCES_APPEARANCE_UI_SCALE),
@@ -245,17 +249,17 @@ fn grid_style_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             v.draft_grid_style,
             choices.clone(),
             PrefMsg::DraftGridStyle,
-            t,
+            (t, v.text_scale),
         ),
         style_picker(
             t!(i18n, ids::PREFERENCES_APPEARANCE_GRID_STYLE_SYMBOL),
             v.draft_symbol_grid_style,
             choices,
             PrefMsg::DraftSymbolGridStyle,
-            t,
+            (t, v.text_scale),
         ),
     ]
-    .spacing(SP.xs)
+    .spacing(v.text_scale.spacing.xs)
     .width(Length::Fill);
     row_with(
         t!(i18n, ids::PREFERENCES_APPEARANCE_GRID_STYLE_LABEL),
@@ -271,14 +275,14 @@ fn style_picker<'a>(
     current: GridStyle,
     choices: Vec<Choice<GridStyle>>,
     on_select: fn(GridStyle) -> PrefMsg,
-    t: &ThemeTokens,
+    (t, scale): (&ThemeTokens, TextScale),
 ) -> Element<'a, PrefMsg> {
     let ink4 = tokens::resolve(t).ink4;
     row![
         text(caption)
-            .size(TS.caption)
+            .size(scale.type_scale.caption)
             .color(ink4)
-            .width(Length::Fixed(GRID_CAPTION_W)),
+            .width(Length::Fixed(grid_caption_width(scale))),
         pick_list(
             chosen(&choices, &current),
             choices,
@@ -288,7 +292,7 @@ fn style_picker<'a>(
         .on_select(move |choice: Choice<GridStyle>| on_select(choice.value))
         .width(Length::Fill),
     ]
-    .spacing(SP.m)
+    .spacing(scale.spacing.m)
     .align_y(Alignment::Center)
     .boxed()
 }
@@ -530,7 +534,7 @@ fn zoom_speed_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
             t,
         ),
     ]
-    .spacing(SP.m)
+    .spacing(v.text_scale.spacing.m)
     .align_y(Alignment::Center);
     row_with(
         t!(i18n, ids::PREFERENCES_APPEARANCE_ZOOM_SPEED),
@@ -549,7 +553,7 @@ fn window_buttons_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         t!(i18n, ids::PREFERENCES_APPEARANCE_WINDOW_BUTTONS_HELP),
         t
     )]
-    .spacing(SP.xs);
+    .spacing(v.text_scale.spacing.xs);
     if v.window_controls_restart_note {
         help = help.push(help_text(
             t!(i18n, ids::PREFERENCES_APPEARANCE_RESTART_NOTE),
@@ -713,6 +717,7 @@ mod tests {
                 PageItem::ThemeCards,
                 PageItem::Font,
                 PageItem::UiScale,
+                PageItem::TextSize,
                 PageItem::SelectedSegment,
                 PageItem::ActiveBarSize,
             ]

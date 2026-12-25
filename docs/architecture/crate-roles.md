@@ -23,7 +23,7 @@ role.
 |---|---|
 | `domain` | Domain logic, UI-free (ADR-0001 D5). UI-free, not IO-free: the IO census ratchets the IO that is left (`docs/architecture/io-census.md`). |
 | `adapter` | An ADR-0006 adapter crate (`signex-io-*`). `signex-io-fs` is the first: capped reads, folder listings, atomic writes and the read-only reader of a project's local libraries for the headless batch CLI. |
-| `io-block` | ADR-0006's IO-class building block (`signex-io-*`): low-level platform and runtime mechanisms adapters share (file system, a guest sandbox), with no domain knowledge, no authorization policy and no port implementation. It may enforce limits supplied from outside but decides no policy; it is not a home for general helpers; each new `io-block` crate needs maintainer approval (decided 2026-12-16, Hakan). No crate has it yet. |
+| `io-block` | ADR-0006's IO-class building block (`signex-io-*`): low-level platform and runtime mechanisms adapters share (file system, a guest sandbox), with no domain knowledge, no authorization policy and no port implementation. It may enforce limits supplied from outside but decides no policy; it is not a home for general helpers; each new `io-block` crate needs maintainer approval (decided 2026-12-16, Hakan). `signex-io-platform-fs` is the first: the handle-based confined file access the native adapters share (approved 2026-12-17, Hakan; `docs/architecture/confine-freeze.md`). |
 | `app` | A host: the GUI, the CLI, a dev sandbox, a worker process. |
 | `mixed` | Code that has not moved to its hexagonal place yet (#2326). It keeps only the rules it had before roles existed. |
 
@@ -103,8 +103,9 @@ rule 8 has its controls in `scripts/test_check_io_census.sh`.
 
 | Role | Crates |
 |---|---|
-| `domain` | pcb-geom, signex-3d-model-importer, signex-bake, signex-bom, signex-commands, signex-drc, signex-drc-dsl, signex-engine, signex-erc, signex-erc-dsl, signex-expr, signex-gerber, signex-history, signex-i18n-ids, signex-io, signex-library, signex-mcad, signex-net, signex-notebook, signex-output, signex-req, signex-sketch, signex-types, signex-wavedrom |
-| `adapter` | signex-io-fs |
+| `domain` | pcb-geom, signex-3d-model-importer, signex-bake, signex-bom, signex-commands, signex-drc, signex-drc-dsl, signex-engine, signex-erc, signex-erc-dsl, signex-expr, signex-gerber, signex-history, signex-i18n-ids, signex-io, signex-library, signex-mcad, signex-net, signex-notebook, signex-output, signex-req, signex-sketch, signex-types, signex-vcs, signex-wavedrom |
+| `adapter` | signex-io-fs, signex-io-native |
+| `io-block` | signex-io-platform-fs |
 | `app` | signex-app, signex-batch, signex-cli, chrome-catalog; signex-cell-worker (outside the root workspace, so no gate reads it) |
 | `mixed` | signex-cell-runtime, signex-gfx, signex-i18n, signex-library-server, signex-renderer, signex-widgets |
 

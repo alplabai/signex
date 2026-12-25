@@ -2,21 +2,45 @@
 //! computed fill (#2216) and any other copper zone filled solid, the same
 //! copper the canvas and the board PDF show.
 
-use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills};
+use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills_for_output};
 use signex_types::pcb::{PcbBoard, Point, Zone};
+use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 
-use super::{FabExtras, FilledRegion};
+use super::{FabExtras, FailedZone, FilledRegion};
 
 impl FabExtras {
     /// The extras of `board`: its zones' copper. Its text is written from
     /// the board itself (#2368), so `strokes` is empty.
+    /// A pour whose fill could not be computed is listed in `failed_fills`
+    /// (#4012) and a solid zone the geometry cannot hold in `failed_zones`
+    /// (#4211); either refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
+        let fills = zone_fills_for_output(board);
+        let order = board.copper_order();
         FabExtras {
-            zone_fills: zone_regions(board, &zone_fills(board)),
+            zone_fills: zone_regions(board, &fills),
             strokes: Vec::new(),
+            failed_fills: fills.failed_fills(),
+            failed_zones: (board.zones.iter())
+                .filter_map(|zone| failed_zone(zone, &order))
+                .collect(),
         }
     }
+}
+
+/// `zone` when it is solid copper with no area [`zone_regions`] can draw,
+/// its layer numbered by `order`.
+fn failed_zone(zone: &Zone, order: &CopperOrder) -> Option<FailedZone> {
+    let copper = zone.pcb_layer()?.copper()?;
+    if zone.is_rule_area() || zone.is_pour() || zone_area(zone).is_some() {
+        return None;
+    }
+    Some(FailedZone {
+        zone: zone.uuid,
+        copper,
+        number: order.number(copper),
+    })
 }
 
 /// Every copper area of `board`'s zones, in board order: each piece of a
@@ -31,6 +55,8 @@ fn zone_regions(board: &PcbBoard, fills: &ZoneFills) -> Vec<FilledRegion> {
         if zone.is_rule_area() {
             continue;
         }
+        // A pour with no fill holds none on purpose (unfilled, counted in
+        // the notes) or failed (`failed_fills`, which refuses the outputs).
         let pieces = if zone.is_pour() {
             fills
                 .of(index)

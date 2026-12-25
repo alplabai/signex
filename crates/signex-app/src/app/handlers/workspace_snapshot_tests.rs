@@ -16,6 +16,7 @@ use crate::dock::{DockMessage, FloatingPanel, PanelPosition};
 use crate::keymap::AppCommandId;
 use crate::panels::PanelKind;
 use crate::tab_bar::TabMessage;
+use crate::test_scope::TestScope;
 use crate::workspace_layouts::snapshot::restored_tab_order;
 use crate::workspace_layouts::{TabKey, WorkspaceLayoutMsg, WorkspaceSnapshot};
 
@@ -33,8 +34,11 @@ fn push_tab(app: &mut Signex, name: &str) {
         .insert(path.clone(), FootprintDocument::new(path, file));
 }
 
-/// Footprint tabs a, b, c with b in front, and a dock of three regions.
-fn arranged_app() -> Signex {
+/// Footprint tabs a, b, c with b in front, and a dock of three regions,
+/// booted under its own scope: the boot reads the dock layout and the saved
+/// snapshot from prefs, which another test may have written (#4133).
+fn arranged_app() -> (TestScope, Signex) {
+    let scope = TestScope::begin();
     let (mut app, _boot) = Signex::new();
     for name in ["a.snxfpt", "b.snxfpt", "c.snxfpt"] {
         push_tab(&mut app, name);
@@ -51,7 +55,7 @@ fn arranged_app() -> Signex {
     app.ui_state.bottom_height = 180.0;
     // A first update gives the footprint editor its first-run panels.
     let _ = app.finish_update();
-    app
+    (scope, app)
 }
 
 fn send(app: &mut Signex, msg: WorkspaceLayoutMsg) {
@@ -113,7 +117,7 @@ fn change_everything(app: &mut Signex) {
 
 #[test]
 fn save_change_restore_gives_the_same_workspace() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     send(&mut app, WorkspaceLayoutMsg::SnapshotSaveRequested);
     let before = saved(&app);
 
@@ -139,7 +143,7 @@ fn save_change_restore_gives_the_same_workspace() {
 
 #[test]
 fn a_document_closed_in_between_is_skipped_and_the_rest_is_restored() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     send(&mut app, WorkspaceLayoutMsg::SnapshotSaveRequested);
     let before = saved(&app);
 
@@ -160,7 +164,7 @@ fn a_document_closed_in_between_is_skipped_and_the_rest_is_restored() {
 
 #[test]
 fn a_focused_document_closed_in_between_leaves_the_focus_where_it_is() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     send(&mut app, WorkspaceLayoutMsg::SnapshotSaveRequested);
     let before = saved(&app);
     // Close b, the focused one, then bring c to the front.
@@ -181,7 +185,7 @@ fn a_focused_document_closed_in_between_leaves_the_focus_where_it_is() {
 
 #[test]
 fn restoring_twice_gives_the_same_workspace_again() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     send(&mut app, WorkspaceLayoutMsg::SnapshotSaveRequested);
     let before = saved(&app);
     change_everything(&mut app);
@@ -193,7 +197,7 @@ fn restoring_twice_gives_the_same_workspace_again() {
 
 #[test]
 fn restore_without_a_saved_snapshot_changes_nothing() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     let before = app.capture_workspace_snapshot();
     send(&mut app, WorkspaceLayoutMsg::SnapshotRestoreRequested);
     assert!(app.capture_workspace_snapshot() == before);
@@ -202,7 +206,7 @@ fn restore_without_a_saved_snapshot_changes_nothing() {
 
 #[test]
 fn a_snapshot_never_keeps_a_gesture_in_progress() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     app.document_view.dock.tab_drag = Some((PanelPosition::Left, 0));
     app.document_view.dock.hovered_tab = Some((PanelPosition::Left, 1));
     let snapshot = app.capture_workspace_snapshot();
@@ -212,7 +216,7 @@ fn a_snapshot_never_keeps_a_gesture_in_progress() {
 
 #[test]
 fn the_two_commands_save_and_restore() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     let run = |app: &mut Signex, id: &str| {
         let command = AppCommandId::new(id).expect("a catalog id");
         let msg = core_to_message(&command, &CommandArgs::none()).expect("a bridged command");
@@ -258,7 +262,7 @@ fn open_panel_window(app: &mut Signex, kind: PanelKind) -> iced::window::Id {
 
 #[test]
 fn a_panel_in_its_own_window_at_save_and_docked_since_stays_docked() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     // Out of the dock (the editors' first-run panels may hold it) and into
     // a window of its own.
     app.document_view.dock.close_panel(PanelKind::Navigator);
@@ -282,7 +286,7 @@ fn a_panel_in_its_own_window_at_save_and_docked_since_stays_docked() {
 
 #[test]
 fn a_panel_docked_at_save_and_in_its_own_window_since_stays_there() {
-    let mut app = arranged_app();
+    let (_scope, mut app) = arranged_app();
     send(&mut app, WorkspaceLayoutMsg::SnapshotSaveRequested);
     assert!(saved(&app).detached.is_empty());
 

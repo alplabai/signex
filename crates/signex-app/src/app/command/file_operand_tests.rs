@@ -287,6 +287,117 @@ fn a_second_new_project_at_one_path_is_refused_and_logged_whatever_overwrite_say
     );
 }
 
+/// Run `name` with `operands` through the headless entry, which arms and
+/// clears the refusal slot (#4064), and settle what it left.
+fn run_headless(app: &mut Signex, name: &str, operands: &[&str]) -> CommandOutcome {
+    let id = command(name);
+    let args = CommandArgs::parse_operands(&id, operands).expect("operands");
+    let (outcome, task) = app.run_headless_command_in_test(&id, args);
+    settle(app, task);
+    outcome
+}
+
+fn refused(outcome: &CommandOutcome) -> String {
+    match outcome {
+        CommandOutcome::Disabled { reason } => reason.render_en_us(),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// #4064: the read failure the chain already knows is the answer, not a
+/// pointer to Messages, and the slot is empty afterwards.
+#[test]
+fn open_document_of_a_file_that_cannot_be_read_answers_with_the_read_failure() {
+    let _serial = serial();
+    let dir = dir();
+    let gone = dir.path().join("gone4064.snxsch");
+    let (mut app, _) = headless_app();
+    let operand = format!("path={}", gone.display());
+
+    let reason = refused(&run_headless(&mut app, "open_document", &[&operand]));
+
+    assert!(reason.contains("made no document: "), "{reason}");
+    assert!(reason.contains("read schematic"), "{reason}");
+    assert!(reason.contains("gone4064.snxsch"), "{reason}");
+    assert!(!reason.contains("Messages says why"), "{reason}");
+    assert!(!app.document_state.command_refusal.is_armed());
+}
+
+/// #4064: a person's failed open arms nothing, so a command on the same path
+/// that fails another way answers with its own reason only.
+#[test]
+fn a_command_after_a_persons_failed_open_answers_with_its_own_reason() {
+    let _serial = serial();
+    let dir = dir();
+    let sheet = dir.path().join("twice4064.snxsch");
+    let (mut app, answers) = headless_app();
+    run_with_dialog(&mut app, &answers, MenuMessage::OpenProject, &sheet);
+    assert!(
+        !app.document_state.command_refusal.is_armed(),
+        "a person's open arms nothing"
+    );
+    std::fs::write(&sheet, "[[[ not a schematic").expect("write garbage");
+    let operand = format!("path={}", sheet.display());
+
+    let reason = refused(&run_headless(&mut app, "open_document", &[&operand]));
+
+    assert!(reason.contains("parse schematic"), "{reason}");
+    assert!(!reason.contains("read schematic"), "{reason}");
+}
+
+/// #4064: each request sees only its own failure, and a success leaves the
+/// slot empty.
+#[test]
+fn a_second_request_does_not_see_the_first_ones_reason() {
+    let _serial = serial();
+    let dir = dir();
+    let (gone, bad, good) = (
+        dir.path().join("first4064.snxsch"),
+        dir.path().join("second4064.snxsch"),
+        dir.path().join("good4064.snxsch"),
+    );
+    std::fs::write(&bad, "[[[ not a schematic").expect("write garbage");
+    write_schematic(&good);
+    let (mut app, _) = headless_app();
+    let path = |p: &Path| format!("path={}", p.display());
+
+    let first = refused(&run_headless(&mut app, "open_document", &[&path(&gone)]));
+    let second = refused(&run_headless(&mut app, "open_document", &[&path(&bad)]));
+
+    assert!(first.contains("first4064.snxsch"), "{first}");
+    assert!(second.contains("second4064.snxsch"), "{second}");
+    assert!(!second.contains("first4064.snxsch"), "{second}");
+    let outcome = run_headless(&mut app, "open_document", &[&path(&good)]);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(!app.document_state.command_refusal.is_armed());
+}
+
+/// #4064: the create worker's refusal of the location is the answer. The
+/// folder already holds a project, so a project without its own folder is
+/// refused there.
+#[test]
+fn new_project_with_profile_into_a_folder_that_refuses_answers_the_create_failure() {
+    let _serial = serial();
+    let dir = dir();
+    std::fs::write(dir.path().join("Old.snxprj"), b"").expect("old project");
+    let (mut app, _) = headless_app();
+    let location = format!("location={}", dir.path().display());
+
+    let reason = refused(&run_headless(
+        &mut app,
+        "new_project_with_profile",
+        &["name=New4064", &location, "make_folder=false"],
+    ));
+
+    assert!(reason.contains("a project already exists in"), "{reason}");
+    assert!(!reason.contains("Messages says why"), "{reason}");
+    assert!(!dir.path().join("New4064.snxprj").exists());
+    assert!(!app.document_state.command_refusal.is_armed());
+}
+
 #[test]
 fn a_new_project_path_that_is_not_a_project_file_is_refused_with_its_reason() {
     let _serial = serial();
@@ -313,4 +424,87 @@ fn a_new_project_path_that_is_not_a_project_file_is_refused_with_its_reason() {
     );
     let (_, detail) = notice(&app).expect("the notice");
     assert!(detail.contains(&file.display().to_string()), "{detail}");
+}
+
+fn library_browser_tabs(app: &Signex) -> usize {
+    app.document_state
+        .tabs
+        .iter()
+        .filter(|tab| matches!(tab.kind, crate::app::TabKind::LibraryBrowser(_)))
+        .count()
+}
+
+/// #4062: a command client's `open_document` of a library is refused before
+/// anything opens, in any letter case and by the dialog answer too, and the
+/// answer says what to do instead.
+#[test]
+fn open_document_of_a_library_is_refused_with_why_and_opens_nothing() {
+    let _serial = serial();
+    let dir = dir();
+    let (mut app, answers) = headless_app();
+    for name in ["BenchLib.snxlib", "Upper.SNXLIB"] {
+        let library = dir.path().join(name);
+        let operand = format!("path={}", library.display());
+        let before = open_set(&app);
+
+        let reason = refused(&run_headless(&mut app, "open_document", &[&operand]));
+
+        assert!(reason.contains("a library is not a document"), "{reason}");
+        assert!(reason.contains("`query_library`"), "{reason}");
+        assert!(reason.contains("`document_info`"), "{reason}");
+        assert_eq!(open_set(&app), before, "{name}: nothing opened");
+        assert_eq!(library_browser_tabs(&app), 0, "{name}: no Library Browser");
+        assert!(!app.library.pending_mounts.contains_key(&library));
+        assert!(!app.document_state.command_refusal.is_armed());
+    }
+
+    let library = dir.path().join("Answered.snxlib");
+    answers.replace_all([("path".to_string(), library.display().to_string())]);
+    let id = command("open_document");
+    let (outcome, task) = app.run_headless_command_in_test(&id, CommandArgs::none());
+    settle(&mut app, task);
+    assert!(
+        refused(&outcome).contains("a library is not a document"),
+        "the dialog answer is refused too: {outcome:?}"
+    );
+    assert_eq!(library_browser_tabs(&app), 0);
+}
+
+/// #4062: the refusal is the command client's only. A person's File ▸ Open
+/// of a library still opens it in the Library Browser.
+#[test]
+fn a_persons_open_of_a_library_still_opens_the_library_browser() {
+    use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
+    use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
+    use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
+
+    let _serial = serial();
+    let dir = dir();
+    let library = dir.path().join("Parts").join("Parts.snxlib");
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: uuid::Uuid::now_v7(),
+        library: LibrarySection {
+            name: "Parts".into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    LocalGitAdapter::init(&library, manifest, options).expect("init library");
+    let (mut app, _boot) = Signex::new();
+
+    let task = app
+        .open_path_reported(library.clone())
+        .expect("the window's open is not refused");
+    settle(&mut app, task);
+
+    assert_eq!(library_browser_tabs(&app), 1, "the Library Browser opened");
 }

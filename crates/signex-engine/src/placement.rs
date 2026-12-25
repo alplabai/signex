@@ -72,11 +72,14 @@ impl PlacementPayload {
     }
 
     /// The lone symbol when it sits exactly on the origin (a library part on
-    /// the cursor). A pasted lone symbol need not: it turns about the origin
-    /// like any group, so it stays where the cursor puts the copy.
+    /// the cursor) and its fields are left to the autoplacer. A pasted lone
+    /// symbol need not sit there: it turns about the origin like any group,
+    /// so it stays where the cursor puts the copy. A part whose fields are
+    /// user placed (#4157: at its library spots) turns about the origin too,
+    /// so its texts turn with the body rather than staying behind.
     fn lone_symbol_at_origin(&self) -> Option<&signex_types::schematic::Symbol> {
         self.lone_symbol()
-            .filter(|s| s.position.x == 0.0 && s.position.y == 0.0)
+            .filter(|s| s.position.x == 0.0 && s.position.y == 0.0 && !s.fields_user_placed)
     }
 
     /// Whether the fragment holds nothing placeable.
@@ -129,7 +132,7 @@ impl PlacementPayload {
         };
         for s in &mut f.symbols {
             shift(&mut s.position);
-            for text in [&mut s.ref_text, &mut s.val_text].into_iter().flatten() {
+            for text in s.part_texts_mut() {
                 shift(&mut text.position);
             }
         }
@@ -181,6 +184,22 @@ impl PlacementPayload {
         if delta.abs() < f64::EPSILON {
             return Ok(self.clone());
         }
+        if symbol.fields_user_placed
+            && let Some(turns) = quarter_turns(angle_degrees)
+        {
+            // User-placed texts (#4157) turn with the body about the part.
+            let centre = symbol.position;
+            let mut turned = self.clone();
+            for _ in 0..turns {
+                turned = turned.run(|_, items| Command::TransformSelection {
+                    items,
+                    centre,
+                    transform: SelectionTransform::RotateCounterclockwise,
+                    keep_wires: false,
+                })?;
+            }
+            return Ok(turned);
+        }
         self.run(|_, items| Command::RotateSelection {
             items,
             angle_degrees,
@@ -227,40 +246,7 @@ impl PlacementPayload {
 
     /// Every coordinate of every item, for the finiteness check.
     pub(crate) fn coordinates(&self) -> Vec<f64> {
-        let f = &self.fragment;
-        let mut out = Vec::new();
-        let mut add = |p: &Point| out.extend([p.x, p.y]);
-        for s in &f.symbols {
-            add(&s.position);
-            for text in [&s.ref_text, &s.val_text].into_iter().flatten() {
-                add(&text.position);
-            }
-        }
-        for w in &f.wires {
-            add(&w.start);
-            add(&w.end);
-        }
-        for b in &f.buses {
-            add(&b.start);
-            add(&b.end);
-        }
-        f.bus_entries.iter().for_each(|e| add(&e.position));
-        f.junctions.iter().for_each(|j| add(&j.position));
-        f.no_connects.iter().for_each(|n| add(&n.position));
-        f.no_erc_directives.iter().for_each(|d| add(&d.position));
-        f.labels.iter().for_each(|l| add(&l.position));
-        f.text_notes.iter().for_each(|t| add(&t.position));
-        f.drawings
-            .iter()
-            .flat_map(drawing_points)
-            .for_each(|p| add(&p));
-        let radii = f.drawings.iter().filter_map(|d| match d {
-            SchDrawing::Circle { radius, .. } => Some(*radius),
-            _ => None,
-        });
-        out.extend(radii);
-        out.extend(crate::clipboard_harness::harness_coordinates(&f.harness));
-        out
+        sheet_coordinates(&self.fragment)
     }
 
     pub(crate) fn items(&self) -> Vec<SelectedItem> {
@@ -366,6 +352,9 @@ impl PlacementPayload {
             .collect();
         commands.extend(f.symbols.iter().cloned().map(|mut symbol| {
             symbol.uuid = ids.fresh(symbol.uuid);
+            for text in &mut symbol.field_texts {
+                text.uuid = ids.fresh(text.uuid);
+            }
             // A placed copy is a new part: its designators come from its own
             // `reference`, never the original's per-placement entries (#1138).
             symbol.instances.clear();
@@ -414,6 +403,46 @@ impl PlacementPayload {
     }
 }
 
+/// Every coordinate of every item of the sheet `f`, circle radii and
+/// harness sizes included: the copy finiteness check and the move
+/// storable-range check (#4028) read the same list.
+pub(crate) fn sheet_coordinates(f: &SchematicSheet) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut add = |p: &Point| out.extend([p.x, p.y]);
+    for s in &f.symbols {
+        add(&s.position);
+        // Designator, value and the shown parameter texts (#4070).
+        for text in s.part_texts() {
+            add(&text.position);
+        }
+    }
+    for w in &f.wires {
+        add(&w.start);
+        add(&w.end);
+    }
+    for b in &f.buses {
+        add(&b.start);
+        add(&b.end);
+    }
+    f.bus_entries.iter().for_each(|e| add(&e.position));
+    f.junctions.iter().for_each(|j| add(&j.position));
+    f.no_connects.iter().for_each(|n| add(&n.position));
+    f.no_erc_directives.iter().for_each(|d| add(&d.position));
+    f.labels.iter().for_each(|l| add(&l.position));
+    f.text_notes.iter().for_each(|t| add(&t.position));
+    f.drawings
+        .iter()
+        .flat_map(drawing_points)
+        .for_each(|p| add(&p));
+    let radii = f.drawings.iter().filter_map(|d| match d {
+        SchDrawing::Circle { radius, .. } => Some(*radius),
+        _ => None,
+    });
+    out.extend(radii);
+    out.extend(crate::clipboard_harness::harness_coordinates(&f.harness));
+    out
+}
+
 /// Every point that places drawing `d` (a circle's centre; its radius is a
 /// length, not a point).
 pub(crate) fn drawing_points(d: &SchDrawing) -> Vec<Point> {
@@ -448,6 +477,14 @@ pub(crate) fn drawing_points(d: &SchDrawing) -> Vec<Point> {
             vec![lo, Point::new(hi.x, lo.y), hi, Point::new(lo.x, hi.y)]
         }
     }
+}
+
+/// `degrees` (counter-clockwise on screen) as 0 to 3 quarter turns, `None`
+/// when it is not a whole number of them.
+fn quarter_turns(degrees: f64) -> Option<u8> {
+    let quarters = degrees / 90.0;
+    let whole = quarters.round();
+    ((quarters - whole).abs() < 1e-9).then(|| whole.rem_euclid(4.0) as u8)
 }
 
 /// The points that move drawing `d`: [`drawing_points`] for the classic

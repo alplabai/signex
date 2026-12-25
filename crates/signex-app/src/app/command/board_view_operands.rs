@@ -8,7 +8,8 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 use signex_renderer::pcb::{BoardObject, BoardPaint};
 
-use super::layer_strip_operands::{layer_operand, on_named_board, text_operand};
+use super::board_layers::board_layer;
+use super::layer_strip_operands::{layer_operand, named_board, on_named_board, text_operand};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::{PcbViewMsg, Signex};
 
@@ -37,10 +38,17 @@ pub(super) fn set_layer_visible(app: &mut Signex, args: &CommandArgs) -> Ran {
 }
 
 /// `set_active_layer layer=.. document=..`: a click on a layer's name, or
-/// the Active Layer dropdown.
+/// the Active Layer dropdown. Only a layer the board has is taken; another
+/// name is refused with the board's layers (#4120).
 pub(super) fn set_active_layer(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let event = layer_operand(args).map(PcbViewMsg::ActiveLayerPicked);
-    on_named_board(app, args, event)
+    let path = named_board(app, args).ok();
+    let board = path.and_then(|path| app.document_state.pcb_board(&path));
+    let event = match board {
+        Some(board) => board_layer(board, text_operand(args, "layer")),
+        // No board: `on_named_board` refuses with why.
+        None => layer_operand(args),
+    };
+    on_named_board(app, args, event.map(PcbViewMsg::ActiveLayerPicked))
 }
 
 /// Why a layer colour command on the board `document` names does nothing:

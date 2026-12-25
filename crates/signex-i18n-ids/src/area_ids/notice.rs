@@ -38,6 +38,7 @@ define_ids! {
     NOTICE_LIBRARY_READ_ONLY_DETAIL = "notice-library-read-only-detail";
     NOTICE_LIBRARY_HISTORY_MISSING_DETAIL = "notice-library-history-missing-detail";
     NOTICE_DISK_CHANGED = "notice-disk-changed";
+    NOTICE_DISK_CHANGED_PROJECT = "notice-disk-changed-project";
     NOTICE_DISK_CHANGED_SAVE_AS = "notice-disk-changed-save-as";
     NOTICE_DISK_CHANGED_OVERWRITE = "notice-disk-changed-overwrite";
     NOTICE_DISK_CHANGED_RELOAD = "notice-disk-changed-reload";
@@ -131,6 +132,7 @@ define_ids! {
     NOTICE_PDF_NO_FILES = "notice-pdf-no-files";
     NOTICE_NETLIST_EXPORT_FAILED = "notice-netlist-export-failed";
     NOTICE_OUTPUT_JOB_FAILED = "notice-output-job-failed";
+    NOTICE_OUTPUT_JOB_STOPPED_PART_WAY = "notice-output-job-stopped-part-way";
     NOTICE_OUTPUT_JOB_OUT_OF_DATE = "notice-output-job-out-of-date";
     NOTICE_SHEET_PNG_FAILED = "notice-sheet-png-failed";
     NOTICE_PREVIEW_NO_PAGES = "notice-preview-no-pages";

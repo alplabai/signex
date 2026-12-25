@@ -146,9 +146,9 @@ const KINDS: [Words; 10] = [
     ),
     words(
         UndoGroupKind::AgentEdit,
-        "cross-sheet agent edit",
-        "Agent edit",
-        "agent edit",
+        "cross-sheet command client edit",
+        "Command client edit",
+        "command client edit",
     ),
     words(
         UndoGroupKind::FootprintSwap,
@@ -296,7 +296,7 @@ fn an_agents_step_says_undone_and_redone_with_its_label() {
         matches!(ran, crate::app::command::CommandOutcome::Answered(_)),
         "{ran:?}"
     );
-    let label = format!("Agent: {summary}");
+    let label = format!("Command client: {summary}");
     says_once(&format!("Undone: {label}"), || app.handle_undo_requested());
     says_once(&format!("Redone: {label}"), || app.handle_redo_requested());
 }
@@ -342,7 +342,7 @@ fn an_agents_single_command_says_its_label_and_undo_group() {
     app.document_state.mark_document_clean(&sheet_at);
     // The agent socket serving: a command naming its document is one step.
     app.agent.serving = true;
-    let line = format!("Agent: place_junction on {name} (undo group ");
+    let line = format!("Command client: place_junction on {name} (undo group ");
     says_once(&line, || {
         run_operands(
             &mut app,
@@ -359,7 +359,7 @@ fn an_agents_single_command_says_its_label_and_undo_group() {
 fn an_agents_edit_list_says_how_many_edits_landed_where() {
     let (mut app, paths) = app_with_sheets(&["agent.snxsch"]);
     let summary = short_unique("list ");
-    let line = format!("Agent: {summary}: 1 edit(s) applied to agent.snxsch (undo group ");
+    let line = format!("Command client: {summary}: 1 edit(s) applied to agent.snxsch (undo group ");
     says_once(&line, || {
         summarised_edits(&mut app, &paths[0], &summary);
     });
@@ -372,7 +372,7 @@ fn an_agents_revert_says_what_it_took_back() {
     let group = summarised_edits(&mut app, &paths[0], &summary)["group"]
         .as_u64()
         .expect("a group");
-    let line = format!("Reverted Agent: {summary} on agent.snxsch (undo group {group})");
+    let line = format!("Reverted Command client: {summary} on agent.snxsch (undo group {group})");
     says_once(&line, || {
         run_operands(
             &mut app,

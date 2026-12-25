@@ -15,137 +15,13 @@ use super::{
 };
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::styles::TypeScale;
+use crate::styles::TextScale;
 
 impl Signex {
     /// The Project tab for `project_id`, in the main window or an undocked
     /// one. A tab whose project is gone renders a short note instead.
     pub(crate) fn view_project_tab(&self, project_id: ProjectId) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return container(
-                text(raw("This project is no longer open."))
-                    .size(TypeScale::default().title)
-                    .color(crate::styles::ti(tokens.text_secondary)),
-            )
-            .center(Length::Fill)
-            .style(crate::styles::panel_region(tokens))
-            .boxed();
-        };
-        let tab = self.document_view.project_tabs.get(&project_id);
-        let selected = tab.map(|tab| tab.section).unwrap_or_default();
-        let setup_draft = tab.and_then(|tab| tab.setup_draft.as_ref());
-        let row_drag = tab.and_then(|tab| tab.row_drag.as_ref());
-        let users = &self.document_state.setup_profiles;
-        let content = match selected {
-            ProjectSection::General => general::view(&self.ui_state.i18n, project, tokens),
-            ProjectSection::Parameters => parameters::view(project, tab, i18n, tokens),
-            ProjectSection::Sheets => sheets::view(
-                project,
-                &self.project_sheet_rows(project),
-                row_drag,
-                setup_draft,
-                users,
-                &self.document_view.panel_ctx.canvas_colors,
-                i18n,
-                tokens,
-            ),
-            ProjectSection::Variants => {
-                variants::view(project, tab, self.variant_manager_sources(), i18n, tokens)
-            }
-            ProjectSection::Libraries => libraries::view(
-                project_id,
-                &self.project_library_rows(project),
-                row_drag,
-                i18n,
-                tokens,
-            ),
-            ProjectSection::ErcAnnotation => {
-                let facts = self.erc_section_facts(project);
-                erc_annotation::view(project, &facts, i18n, tokens)
-            }
-            ProjectSection::VersionControl => {
-                let facts = self.version_control_facts(project);
-                let git = version_control::GitView {
-                    state: &self.ui_state.project_git,
-                    now: self.library.clock,
-                };
-                version_control::view(project, &facts, git, i18n, tokens)
-            }
-            ProjectSection::SchematicDefaults => schematic_defaults::view(
-                project,
-                tab.map(|tab| &tab.default_drafts),
-                &self.ui_state.project_preview,
-                &self.document_view.panel_ctx.canvas_colors,
-                i18n,
-                tokens,
-            ),
-            ProjectSection::Setup => setup::view(
-                project,
-                setup_draft,
-                tab.and_then(|tab| tab.journal_lines_draft.as_deref()),
-                users,
-                i18n,
-                tokens,
-            ),
-            ProjectSection::Requirements => {
-                requirements::view(project, tab.map(|tab| &tab.requirements), i18n, tokens)
-            }
-            ProjectSection::Fonts => fonts::view(project, tab.map(|tab| &tab.fonts), i18n, tokens),
-            ProjectSection::Extension { key, .. } => self.view_extension_section(project, key),
-        };
-        // The Variant Manager fills the tab; the other sections sit on top.
-        let body = if selected == ProjectSection::Variants {
-            content
-        } else {
-            column![content, Space::new().height(Length::Fill)].boxed()
-        };
-        let page = row![
-            section_list(
-                project,
-                &self.section_facts(project),
-                selected,
-                &self.extension_sections(),
-                i18n,
-                tokens
-            ),
-            container(body)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(crate::styles::panel_region(tokens)),
-        ];
-        let page: Element<'_, Message> = match read_only_banner(project, i18n, tokens) {
-            Some(banner) => column![banner, page].boxed(),
-            None => page.boxed(),
-        };
-        // A handle let go past the drawing still ends its drag.
-        let ui = &self.ui_state.project_preview;
-        let is_held = ui.labels_of(project_id).dragging_index().is_some();
-        let released = is_held.then(|| {
-            let msg = ProjectPreviewMsg::Labels(DimensionLabelMessage::PointerReleased);
-            preview_message(project_id, msg)
-        });
-        // A row held by its grip drops wherever the button is let go.
-        let row_released = row_drag.is_some().then(|| {
-            general::tab_message(ProjectTabMsg::RowDragged {
-                project_id,
-                msg: RowDragMsg::Released,
-            })
-        });
-        let released = row_released.or(released);
-        let mut area = mouse_area(page);
-        if let Some(released) = released {
-            area = area.on_release(released);
-        }
-        let mut layers = Stack::new()
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .push(area.boxed());
-        if let Some(popup) = self.preview_window(project_id, setup_draft) {
-            layers = layers.push(popup);
-        }
-        layers.boxed()
+        view_project_tab(self, project_id)
     }
 
     /// The larger preview window open over `project_id`'s tab.
@@ -154,30 +30,167 @@ impl Signex {
         project_id: ProjectId,
         setup_draft: Option<&crate::app::NewProjectState>,
     ) -> Option<Element<'a, Message>> {
-        let project = self.document_state.project_by_id(project_id)?;
-        let ui = &self.ui_state.project_preview;
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let canvas = &self.document_view.panel_ctx.canvas_colors;
-        let i18n = self.ui_state.i18n.as_ref();
-        let (hint, drawing) = match ui.popup_of(project_id)? {
-            PreviewPopup::Sheet => (
-                ids::PROJECT_PREVIEW_HINT_SHEET,
-                sheets::popup_drawing(
-                    project,
-                    setup_draft,
-                    &self.document_state.setup_profiles,
-                    canvas,
-                    i18n,
-                    tokens,
-                ),
-            ),
-            PreviewPopup::SchematicDefaults => (
-                ids::PROJECT_PREVIEW_HINT_VALUES,
-                schematic_defaults::popup_drawing(project, ui, canvas, i18n, tokens),
-            ),
-        };
-        Some(preview_ui::window(project_id, hint, drawing, i18n, tokens))
+        preview_window(self, project_id, setup_draft)
     }
+}
+
+fn view_project_tab(app: &Signex, project_id: ProjectId) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let scale = app.ui_state.text_scale;
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return container(
+            text(raw("This project is no longer open."))
+                .size(scale.type_scale.title)
+                .color(crate::styles::ti(tokens.text_secondary)),
+        )
+        .center(Length::Fill)
+        .style(crate::styles::panel_region(tokens))
+        .boxed();
+    };
+    let tab = app.document_view.project_tabs.get(&project_id);
+    let selected = tab.map(|tab| tab.section).unwrap_or_default();
+    let setup_draft = tab.and_then(|tab| tab.setup_draft.as_ref());
+    let row_drag = tab.and_then(|tab| tab.row_drag.as_ref());
+    let users = &app.document_state.setup_profiles;
+    let content = match selected {
+        ProjectSection::General => general::view(&app.ui_state.i18n, project, tokens),
+        ProjectSection::Parameters => parameters::view(project, tab, i18n, tokens),
+        ProjectSection::Sheets => sheets::view(
+            project,
+            &app.project_sheet_rows(project),
+            row_drag,
+            setup_draft,
+            users,
+            &app.document_view.panel_ctx.canvas_colors,
+            i18n,
+            tokens,
+        ),
+        ProjectSection::Variants => {
+            variants::view(project, tab, app.variant_manager_sources(), i18n, tokens)
+        }
+        ProjectSection::Libraries => libraries::view(
+            project_id,
+            &app.project_library_rows(project),
+            row_drag,
+            i18n,
+            tokens,
+        ),
+        ProjectSection::ErcAnnotation => {
+            let facts = app.erc_section_facts(project);
+            erc_annotation::view(project, &facts, i18n, tokens)
+        }
+        ProjectSection::VersionControl => {
+            let facts = app.version_control_facts(project);
+            let git = version_control::GitView {
+                state: &app.ui_state.project_git,
+                now: app.library.clock,
+            };
+            version_control::view(project, &facts, git, i18n, tokens)
+        }
+        ProjectSection::SchematicDefaults => schematic_defaults::view(
+            project,
+            tab.map(|tab| &tab.default_drafts),
+            &app.ui_state.project_preview,
+            &app.document_view.panel_ctx.canvas_colors,
+            i18n,
+            tokens,
+        ),
+        ProjectSection::Setup => setup::view(
+            project,
+            setup_draft,
+            tab.and_then(|tab| tab.journal_lines_draft.as_deref()),
+            users,
+            (i18n, tokens),
+            scale,
+        ),
+        ProjectSection::Requirements => {
+            requirements::view(project, tab.map(|tab| &tab.requirements), i18n, tokens)
+        }
+        ProjectSection::Fonts => fonts::view(project, tab.map(|tab| &tab.fonts), i18n, tokens),
+        ProjectSection::Extension { key, .. } => app.view_extension_section(project, key),
+    };
+    // The Variant Manager fills the tab; the other sections sit on top.
+    let body = if selected == ProjectSection::Variants {
+        content
+    } else {
+        column![content, Space::new().height(Length::Fill)].boxed()
+    };
+    let page = row![
+        section_list(
+            project,
+            &app.section_facts(project),
+            selected,
+            &app.extension_sections(),
+            i18n,
+            tokens
+        ),
+        container(body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(crate::styles::panel_region(tokens)),
+    ];
+    let page: Element<'_, Message> = match read_only_banner(project, i18n, tokens, scale) {
+        Some(banner) => column![banner, page].boxed(),
+        None => page.boxed(),
+    };
+    // A handle let go past the drawing still ends its drag.
+    let ui = &app.ui_state.project_preview;
+    let is_held = ui.labels_of(project_id).dragging_index().is_some();
+    let released = is_held.then(|| {
+        let msg = ProjectPreviewMsg::Labels(DimensionLabelMessage::PointerReleased);
+        preview_message(project_id, msg)
+    });
+    // A row held by its grip drops wherever the button is let go.
+    let row_released = row_drag.is_some().then(|| {
+        general::tab_message(ProjectTabMsg::RowDragged {
+            project_id,
+            msg: RowDragMsg::Released,
+        })
+    });
+    let released = row_released.or(released);
+    let mut area = mouse_area(page);
+    if let Some(released) = released {
+        area = area.on_release(released);
+    }
+    let mut layers = Stack::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .push(area.boxed());
+    if let Some(popup) = app.preview_window(project_id, setup_draft) {
+        layers = layers.push(popup);
+    }
+    layers.boxed()
+}
+
+fn preview_window<'a>(
+    app: &'a Signex,
+    project_id: ProjectId,
+    setup_draft: Option<&crate::app::NewProjectState>,
+) -> Option<Element<'a, Message>> {
+    let project = app.document_state.project_by_id(project_id)?;
+    let ui = &app.ui_state.project_preview;
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let canvas = &app.document_view.panel_ctx.canvas_colors;
+    let i18n = app.ui_state.i18n.as_ref();
+    let (hint, drawing) = match ui.popup_of(project_id)? {
+        PreviewPopup::Sheet => (
+            ids::PROJECT_PREVIEW_HINT_SHEET,
+            sheets::popup_drawing(
+                project,
+                setup_draft,
+                &app.document_state.setup_profiles,
+                canvas,
+                i18n,
+                tokens,
+            ),
+        ),
+        PreviewPopup::SchematicDefaults => (
+            ids::PROJECT_PREVIEW_HINT_VALUES,
+            schematic_defaults::popup_drawing(project, ui, canvas, i18n, tokens),
+        ),
+    };
+    Some(preview_ui::window(project_id, hint, drawing, i18n, tokens))
 }
 
 /// The warn banner over a project read from a newer `.snxprj` minor: its
@@ -186,10 +199,11 @@ fn read_only_banner<'a>(
     project: &crate::app::state::LoadedProject,
     i18n: &signex_i18n::I18n,
     tokens: &signex_types::theme::ThemeTokens,
+    scale: TextScale,
 ) -> Option<Element<'a, Message>> {
     let format = project.data.unknown.newer_minor_source.as_deref()?;
     let line = crate::app::read_only_project::banner_line(i18n, format);
-    let body = text(line).size(TypeScale::default().body).boxed();
+    let body = text(line).size(scale.type_scale.body).boxed();
     let callout = crate::styles::dialog_callout(crate::styles::CalloutTone::Warn, body, tokens);
     Some(container(callout).padding(BANNER_PADDING).boxed())
 }

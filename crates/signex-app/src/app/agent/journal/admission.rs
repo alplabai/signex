@@ -30,51 +30,69 @@ impl Signex {
         (command, args): (&str, Option<&CommandArgs>),
         decision: Decision,
     ) {
-        if !self.agent.journals_on || !is_journaled(subject, &decision) {
-            return;
-        }
-        let (pid, client) = peer.clone();
-        // The app's clock port, not a clock read of its own (ADR-0006).
-        let at = self.ui_state.io.clock.now().with_timezone(&Utc);
-        let mut entry = AdmissionEntry {
-            v: JOURNAL_VERSION,
-            ts: at.to_rfc3339_opts(SecondsFormat::Millis, true),
-            pid,
-            client: client.or_else(|| self.agent.run_client.clone()),
-            subject: origin_name(subject.origin()),
-            command: command.to_string(),
-            verdict: verdict_name(decision.verdict).to_string(),
-            rule: decision.rule.name().to_string(),
-        };
-        if let Some(token) = self.agent.token_text() {
-            // Before the free fields are cut to length (see `scrub`).
-            entry.scrub(token);
-        }
-        let line = entry.to_line();
-        for project in self.decision_projects(args) {
-            let queued = self.queued_line(&project, Journal::Admission, line.clone());
-            if let Some((folder, item)) = queued {
-                self.agent.admission_journal.hold(&folder, item);
-            }
-        }
+        journal_decision(self, subject, peer, (command, args), decision)
     }
 
     /// Start writing the admission lines that wait, where a task can be
     /// returned: at the end of every update and of every request.
     pub(crate) fn start_admission_lines(&mut self) -> Task<Message> {
-        self.agent.admission_journal.start_idle()
+        start_admission_lines(self)
     }
 
     /// The project file of the document `args` names, or every open one.
     fn decision_projects(&self, args: Option<&CommandArgs>) -> Vec<PathBuf> {
-        let named = match args.and_then(|args| args.operand("document")) {
-            Some(OperandValue::Document(target)) => self.resolve_document_target(target).ok(),
-            _ => None,
-        };
-        match named.and_then(|entry| entry.project) {
-            Some(project) => vec![project.path],
-            None => self.open_project_files(),
-        }
+        decision_projects(self, args)
+    }
+}
+
+fn journal_decision(
+    app: &mut Signex,
+    subject: &Subject,
+    peer: &AgentPeer,
+    (command, args): (&str, Option<&CommandArgs>),
+    decision: Decision,
+) {
+    if !app.agent.journals_on || !is_journaled(subject, &decision) {
+        return;
+    }
+    let (pid, client) = peer.clone();
+    // The app's clock port, not a clock read of its own (ADR-0006).
+    let at = app.ui_state.io.clock.now().with_timezone(&Utc);
+    let mut entry = AdmissionEntry {
+        v: JOURNAL_VERSION,
+        ts: at.to_rfc3339_opts(SecondsFormat::Millis, true),
+        pid,
+        client: client.or_else(|| app.agent.run_client.clone()),
+        subject: origin_name(subject.origin()),
+        command: command.to_string(),
+        verdict: verdict_name(decision.verdict).to_string(),
+        rule: decision.rule.name().to_string(),
+    };
+    if let Some(token) = app.agent.token_text() {
+        // Before the free fields are cut to length (see `scrub`).
+        entry.scrub(token);
+    }
+    let line = entry.to_line();
+    // The line is stamped for the decision's own subject; the stamp runs no
+    // decision of its own, so writing it journals nothing (round 13).
+    for project in app.decision_projects(args) {
+        app.hold_journal_line(&project, Journal::Admission, line.clone(), subject.clone());
+    }
+}
+
+fn start_admission_lines(app: &mut Signex) -> Task<Message> {
+    let started = app.agent.admission_journal.start_idle();
+    Task::batch([started, app.report_unwritten_journal_lines()])
+}
+
+fn decision_projects(app: &Signex, args: Option<&CommandArgs>) -> Vec<PathBuf> {
+    let named = match args.and_then(|args| args.operand("document")) {
+        Some(OperandValue::Document(target)) => app.resolve_document_target(target).ok(),
+        _ => None,
+    };
+    match named.and_then(|entry| entry.project) {
+        Some(project) => vec![project.path],
+        None => app.open_project_files(),
     }
 }
 

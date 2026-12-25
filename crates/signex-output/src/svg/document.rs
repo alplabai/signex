@@ -12,7 +12,8 @@ use super::drawings::push_placed_drawings;
 use super::family::{alias_for_family, export_face};
 use super::geometry::{circle_path, path_to_tiny_skia, rect_path};
 use super::labels::{
-    family_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place, valign_to_svg,
+    family_flag_width, halign_to_svg, label_colour, label_size_pt, label_text_place,
+    port_flag_element, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
 use super::symbols::{
@@ -226,6 +227,23 @@ impl SvgRenderContext {
         // Directives go over the wires and under the dots, so a Tag or Glyph
         // plate never covers a stem's junction dot (DECISIONS 2026-11-21).
         super::directives::push_directives(&mut elements, &sheet.schematic, &xform, palette, opts);
+        // Port flags go under the dots too: the flag's tint is opaque in an
+        // export, so a junction dot at a port's anchor is printed after it
+        // and stays whole, as it does on the canvas (#4060).
+        let document_family = sheet.schematic.font_family.as_deref();
+        for label in &sheet.schematic.labels {
+            let (_, measure_family) =
+                export_face(label.font_family.as_deref(), document_family, "F3");
+            let flag_start = elements.len();
+            elements.extend(port_flag_element(
+                label,
+                measure_family,
+                &family_flag_width(measure_family),
+                &xform,
+                palette,
+            ));
+            layers.mark(PdfLayer::NetLabelsAndPorts, flag_start..elements.len());
+        }
         let junctions_start = elements.len();
 
         let from_wires = signex_types::schematic::junction_wire_colors(&sheet.schematic, |wire| {
@@ -274,19 +292,20 @@ impl SvgRenderContext {
             }
         }
 
-        let document_family = sheet.schematic.font_family.as_deref();
         for label in &sheet.schematic.labels {
             let (font_alias, measure_family) =
                 export_face(label.font_family.as_deref(), document_family, "F3");
             let size_pt = label_size_pt(label.font_size, xform.mm_to_unit, &opts.scale, font_alias);
+            let flag_width = family_flag_width(measure_family);
             let ((anchor_x, anchor_y), align, v_align, rot) =
-                label_text_place(label, &family_flag_width(measure_family));
+                label_text_place(label, measure_family, &flag_width);
             let label_layer = if label.label_type == LabelType::Power {
                 PdfLayer::PowerPorts
             } else {
                 PdfLayer::NetLabelsAndPorts
             };
-            layers.mark(label_layer, elements.len()..elements.len() + 1);
+            let label_start = elements.len();
+            layers.mark(label_layer, label_start..elements.len() + 1);
             elements.push(SvgElement::Text {
                 x: xform.x(anchor_x),
                 y: xform.px_y(anchor_y),
@@ -394,6 +413,14 @@ impl SvgRenderContext {
                     text: normalize_standard_text(&child.filename),
                 });
             }
+            super::sheet_entries::push_sheet_entries(
+                &mut elements,
+                &sheet.schematic,
+                child,
+                &xform,
+                palette,
+                opts,
+            );
         }
 
         // Full symbol body graphics from library definitions.
@@ -551,6 +578,12 @@ impl SvgRenderContext {
                     },
                     text: crate::shown_value(&value_scope, &drawn).text,
                 });
+            }
+            if look.is_none_or(|look| look.draws_body()) {
+                let page = (&xform, palette.value, document_family);
+                // The variant's own parameter values, as its value (#4070).
+                let drawn = crate::drawn_field_symbol(sym, drawn_values);
+                super::field_texts::push_field_texts(&mut elements, &value_scope, &drawn, page);
             }
             layers.mark(
                 symbol_layer(sym, &not_fitted.in_variant),

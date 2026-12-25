@@ -34,7 +34,8 @@ format declares only its own table row below.
   a net with a name/value parameter, which writes `snxsch/1.11` (#3482), or
   a timing diagram, which writes `snxsch/1.12` (#3522), or a sheet symbol
   linked to a library device schematic, which writes `snxsch/1.13` (#3511),
-  refs-only project sheets included, whatever else the sheet holds. A board
+  or a part with a parameter text on the sheet, which writes `snxsch/1.14`
+  (#4070), refs-only project sheets included, whatever else the sheet holds. A board
   stays `snxpcb/1.4`, byte for byte, writes `snxpcb/1.5` when a layer has a
   colour of its own, `snxpcb/1.6` when it has rooms (#2457) and `snxpcb/1.8`
   when its stackup has a name (#2833), a board sketch pattern repeats a baked
@@ -136,6 +137,7 @@ format declares only its own table row below.
 | `.snxsch`, net parameters | `snxsch/1.11` while any net has a name/value parameter (`[extras.sheet.net_parameters]`, #3482, DECISIONS 2026-12-03, Caner; `SchematicSheet::net_parameters`, `format::sch_token`, the `snxsch_token` rule right after timing diagrams, refs-only saves included), whatever else the sheet holds: 1.11 is 1.10 plus net parameters, so a sheet with both writes 1.11; else the tokens above, byte for byte, and the table is written only while a net has a parameter, so removing the last one writes the lower token again. The table is keyed by net name; each net holds an ordered array of `{ name, value }` tables with unique names. An entry whose net is not on the sheet is kept, never pruned on save. A build that reads up to 1.10 would not show or edit the table, so it opens 1.11 read-only; this build reads both 1.10 and 1.11 | adds `snxsch/1.11` | opens read-only | refused |
 | `.snxsch`, timing diagrams | `snxsch/1.12` while the sheet holds a timing diagram (one `[[extras.sheet.timing_diagrams]]` row each: `uuid`, `name`, `position`, `rotation`, `scale_percent`, `size_mm`, `locked`, `source`, `bindings`; #3522, DECISIONS 2026-12-04, Caner; `SchTimingDiagram`, `format::timing_rows`, `format::sch_token`, the `snxsch_token` rule right after device sheet links, refs-only saves included), whatever else the sheet holds but a device sheet link: 1.12 is 1.11 plus timing diagrams, so a sheet with net parameters and a diagram writes 1.12, and one with a diagram and a device sheet link writes 1.13; else the tokens above, byte for byte, and removing the last diagram writes the lower token again. A refs-only 1.12 sheet names its `body_table` as a 1.6 sheet does and is read as one. The rows are a key of `[extras.sheet]`, not a drawing `type`, so a build that does not know them keeps and writes them back; a build that reads up to 1.10 or 1.11 still opens 1.12 read-only, as it would not show or edit the diagram. A turn or scale out of range is repaired on load and reported. Fields and rules: `docs/architecture/snxsch-timing-diagram.md` | adds `snxsch/1.12` | opens read-only | refused |
 | `.snxsch`, device sheet links | `snxsch/1.13` while a sheet symbol links its child sheet to a library device schematic (a `library_sheet` table with `library`, `path` and `sheet_uuid` on a `[extras.sheet] child_sheets` entry, #3511, DECISIONS 2026-12-04, Caner; `ChildSheet::library_sheet`, `LibrarySheetLink`, `format::sch_token`, the first `snxsch_token` rule, refs-only saves included), whatever else the sheet holds (1.13 is 1.12 plus device sheet links, so a sheet with a diagram and a link writes 1.13); else the tokens above, byte for byte: the key is written only when set, so removing the last link writes the lower token again. A device schematic is a `.snxsch` file under the `devices/` folder of an open library; `path` is relative to the library, `/`-separated, and `sheet_uuid` is that file's `schematic_id`. A refs-only 1.13 sheet names its `body_table` as a 1.6 sheet does and is read as one. A sheet symbol is read with plain serde, so a link missing a field or holding a bad uuid refuses the sheet with a load error at that line. A build that reads up to 1.12 drops unknown keys of a typed sheet symbol on save, so it opens 1.13 read-only. The build that added 1.13 refused a `snxsch/1.12` file by name while 1.12 was reserved for timing diagrams; this build reads 1.12 (#3522) | adds `snxsch/1.13` | opens read-only | refused |
+| `.snxsch`, parameter texts | `snxsch/1.14` while a part carries a parameter text (`[[extras.symbols.<uuid>.field_texts]]`, one table each: `uuid`, `name`, `show_name` when set, and `text`, a text property like `ref_text`'s with its `font_family` inside; #4070; `Symbol::field_texts`, `SymbolFieldText`, `format::sch_token`, the first `snxsch_token` rule, refs-only saves included), whatever else the sheet holds (1.14 is 1.13 plus parameter texts); else the tokens above, byte for byte: the key is written only when a part has a text, so taking the last one off writes the lower token again. A hidden text keeps its place and is still written. `name` is the parameter the text shows; a text whose parameter is gone draws nothing and is kept. A text's size is clamped on load as the designator's is. A refs-only 1.14 sheet names its `body_table` as a 1.6 sheet does and is read as one. A build that reads up to 1.13 keeps the key as an unknown key of the symbol's table but would not draw or move the texts, so it opens 1.14 read-only | adds `snxsch/1.14` | opens read-only | refused |
 | `.snxpcb` | `snxpcb/1.4`; `1.5` with layer colours; `1.6` with rooms | `snxpcb/1` to `snxpcb/1.6` | opens read-only | refused |
 | `.snxpcb`, board sketch targets | `snxpcb/1.7` while the board sketch carries a slot, pour, mechanical drawing or component anchor (decision 2, 2026-11-20), or a reference dimension, pattern link, pattern mirror or pad override (decisions 5, 9, 10), rooms or not; else the token above, byte for byte | adds `snxpcb/1.7` | opens read-only | refused |
 | `.snxpcb`, stackup name, patterned targets, numbering sweep | `snxpcb/1.8` while `[stackup]` carries `stack_name` (mockup row 105, #2833), an array or mirror repeats a baked target (a source on or connected to one; #2517), or an array's numbering sweep is not row by row (mockup row 126), whatever else the board holds; else the tokens above, byte for byte | adds `snxpcb/1.8` | opens read-only | refused |
@@ -177,7 +179,7 @@ format declares only its own table row below.
 | `.snxlib` | `snxlib/2` | `snxlib/2`, `2.1` | refused | refused |
 | `.snxlib`, hand-entered alternate supply | `snxlib/2.1` while a `primary_mpn` or `alternates` part carries `manual_stock` or `manual_lifecycle` (`LibraryFile::format_token`, #3046; DECISIONS 2026-11-27), whatever else the library holds; else `snxlib/2`, byte for byte, and clearing the last value writes `snxlib/2` again. A `snxlib/2` build would drop the values on save, so it refuses the file by name. The fetched values (`[tables.<name>.alternate_supply]`, `docs/LIBRARY_FORMAT.md` 2.6) take no token: an older build keeps them as unknown keys | adds `snxlib/2.1` | refused | refused |
 | `.snxfpt` | `snxfpt/1.1`, `1.2` with sketch links (reference dimensions, pattern sources and mirrors, per-instance pad overrides), or `1.3` with generated features (silkscreen outline, pad clearance, pin 1 marker, assembly outline; mockup row 124, #2834) or a pattern numbering sweep other than row by row (mockup row 126), whatever else it holds; `1.4` while a pad or a sketch pad sets its own thermal relief air gap, spoke width or spoke count (#2593: the `thermal_air_gap`, `thermal_spoke_width` and `thermal_spokes` pad columns, the sketch pad's `stack.thermal`), whatever else it holds. A 1.3 build refuses the pad columns and would drop the sketch pad's values on save | `snxfpt/1`, `1.1`, `1.2`, `1.3`, `1.4` | refused | refused |
-| `.snxfpt`, embedded 3D models | `snxfpt/1.4` while the file embeds a STEP model a footprint attaches (`[[models]]`, #3107/#3108; DECISIONS 2026-11-26), whatever else it holds; else the tokens above, byte for byte, and removing the last model writes the lower token again. A 1.3 build would ignore the section and drop the models on save | `snxfpt/1.4`, as above | refused | refused |
+| `.snxfpt`, embedded 3D models | `snxfpt/1.4` while the file embeds a 3D model a footprint attaches, STEP or VRML, read as the format its bytes start with, else as its attached name says (`[[models]]`, #3107/#3108; DECISIONS 2026-11-26 and 2026-12-24), whatever else it holds; else the tokens above, byte for byte, and removing the last model writes the lower token again. A 1.3 build would ignore the section and drop the models on save | `snxfpt/1.4`, as above | refused | refused |
 | `.snxfpt`, 1.5 content | `snxfpt/1.5` while the file holds any 1.5 content, whatever else it holds (models included): a sketch linear pattern with a suppression list (`depopulation`, `SketchData::has_linear_suppression`, #2688; DECISIONS 2026-11-27), or a sketch pour with corners other than Sharp (`corners`, `SketchData::has_pour_corners`, #2598; DECISIONS 2026-11-27; a `corner_size` alone, with Sharp corners, shapes nothing and raises nothing). One rule lists every 1.5 trigger (`FootprintFile::needs_1_5`), so later 1.5 content joins it rather than taking a new token. Else the tokens above, byte for byte, and restoring the last suppressed instance or setting the last pour back to Sharp writes the lower token again. A 1.4 build would bake the suppressed pads and drop the list, or bake the pour sharp and drop its corners, on save, so it refuses the file by name | adds `snxfpt/1.5` | refused | refused |
 | `.snxfpt`, other-layer graphics | `snxfpt/1.7` while any footprint has a graphic in `layer_graphics`, the list for graphics on board layers other than the silkscreen and fabrication lists (mechanical, assembly, courtyard, documentation; each keyed by the board's own layer id, #3133; DECISIONS 2026-11-27), whatever else the file holds (1.5 content and models included). One rule lists every 1.7 trigger (`FootprintFile::needs_1_7`). Else the tokens above, byte for byte: no migration, the four silkscreen and fabrication lists stay as they are, and removing the last such graphic writes the lower token again. A 1.5 build would ignore the list and drop the graphics on save, so it refuses the file by name | adds `snxfpt/1.7` | refused | refused |
 | `.snxfpt`, suppressed constraint | `snxfpt/1.8` while any footprint sketch has a suppressed constraint (`suppressed = true` on the constraint, written only while set; `SketchData::has_suppressed_constraint`, #2687; DECISIONS 2026-11-28), whatever else the file holds (1.7 and 1.5 content and models included). One rule lists every 1.8 trigger (`FootprintFile::needs_1_8`), checked before `needs_1_7`. Else the tokens above, byte for byte: no migration, and switching the last suppressed constraint on again writes the lower token again. A 1.7 build would solve and bake the constraint and drop the flag on save, so it refuses the file by name. A board sketch does not store the flag: the `[board_sketch]` section strips it on read and never writes it, so `.snxpcb` keeps its token | adds `snxfpt/1.8` | refused | refused |
@@ -357,16 +359,16 @@ an entry with one of them as an entry it cannot read: it keeps the entry as
 written, writes it back unchanged and reports it as not checked, so nothing
 is dropped.
 
-**`snxfpt/1.4`, embedded models.** A footprint file carries the STEP
-models its footprints attach, so one file is self-contained. The optional
+**`snxfpt/1.4`, embedded models.** A footprint file carries the 3D
+models (STEP or VRML) its footprints attach, so one file is self-contained. The optional
 `[[models]]` section is written last, one entry per distinct hash, sorted by
 hash, and only for hashes a footprint in the file attaches (an entry no
 footprint uses is dropped on save):
 
 ```toml
 [[models]]
-hash = "<SHA-256 hex of the raw STEP bytes>"   # the StepAttachment content_hash
-filename = "SOIC-8.step"
+hash = "<SHA-256 hex of the raw model bytes>"  # the StepAttachment content_hash
+filename = "SOIC-8.step"                        # STEP or VRML (.wrl, .vrml)
 encoding = "deflate+base64"
 size = 482113                                   # raw bytes
 data = '''
@@ -390,6 +392,24 @@ keeps only in `step/`. `attach_step` (the editor's attach helper) embeds the
 model, but the editor's attach flow is not wired yet. Boards never embed models; their footprints read the model through
 their library reference. `signex-cli library textconv` prints a file with
 each `data` block summarised, for diffs (`docs/CLI.md`).
+
+An embedded model reads by its bytes first, then by the footprint's
+attached file name (`step_attachment.filename`;
+`signex_3d_model_importer::model_text`). Text that starts with
+`ISO-10303-21` reads STEP and text that starts with `#VRML` reads VRML,
+whatever the name, after an optional UTF-8 byte order mark and white space.
+Text with neither header reads by its name: a `.wrl` or `.vrml` name reads
+VRML, any other name STEP. An embedded model that gives no triangles (a
+VRML of only primitives, `Inline` or `PROTO` instances) is refused with its
+reason, like one that does not parse. A `step/<hash>.step` side file is
+read by its attached name alone: a `.wrl` or `.vrml` name reads VRML, any
+other STEP. A side file without supported geometry reads as an empty
+model, but fails with its reason once embedded. A VRML read, a side file or
+an embedded model, is refused over 16,000,000 tokens or 10,000 warnings. A
+side file whose name and content disagree reads by its name; once a save
+embeds it, by its content. A `.wrl` side file that starts with a `#VRML`
+header, or has neither a header nor a byte order mark, and gives
+triangles, reads the same model once embedded.
 
 ## Wire format of `.snxsch` and `.snxpcb`
 

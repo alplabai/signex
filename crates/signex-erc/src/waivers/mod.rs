@@ -70,14 +70,26 @@ pub fn partition_waived(
     violations: Vec<Violation>,
     waivers: &NetWaivers,
 ) -> (Vec<Violation>, HiddenByNet) {
+    partition_waived_on(violations, waivers, &BTreeSet::new())
+}
+
+/// [`partition_waived`] for the findings of one sheet whose nets have the
+/// exact names `nets`, with a finding or not (#4010): a waiver saved as the
+/// name of a net of that sheet belongs to that net and never hides another
+/// net's finding by join key.
+pub fn partition_waived_on(
+    violations: Vec<Violation>,
+    waivers: &NetWaivers,
+    nets: &BTreeSet<String>,
+) -> (Vec<Violation>, HiddenByNet) {
     if waivers.is_empty() {
         return (violations, Vec::new());
     }
-    // Net names some finding shows exactly: a waiver saved as one of them
-    // belongs to that net and never matches another by join key.
-    let shown: BTreeSet<String> = (violations.iter())
-        .filter_map(|v| Some(v.net.as_ref()?.name.clone()))
-        .collect();
+    // Net names some finding shows exactly, and the sheet's own nets: a
+    // waiver saved as one of them belongs to that net and never matches
+    // another by join key.
+    let mut shown = nets.clone();
+    shown.extend((violations.iter()).filter_map(|v| Some(v.net.as_ref()?.name.clone())));
     let mut kept = Vec::new();
     let mut waived = Vec::new();
     for v in violations {
@@ -218,6 +230,25 @@ mod tests {
         let (kept, hidden) = split_waived(vec![net_violation("r", "X")], &w);
         assert!(kept.is_empty());
         assert_eq!(hidden[&("user::r".into(), " X".into())], 1);
+    }
+
+    /// #4010: the net `" X"` is on the sheet but has no finding of its own;
+    /// a waiver saved as `" X"` still never hides the finding on X. A name
+    /// no net of the sheet has keeps the join-key fallback.
+    #[test]
+    fn a_waiver_for_a_net_of_the_sheet_without_findings_never_hides_another() {
+        let mut w = NetWaivers::new();
+        set_waived(&mut w, "user::r", " X", true);
+        let nets: BTreeSet<String> = [" X".to_string(), "X".to_string()].into();
+        let (kept, waived) = partition_waived_on(vec![net_violation("r", "X")], &w, &nets);
+        assert!(waived.is_empty(), "{waived:?}");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].net.as_ref().unwrap().name, "X");
+        // The old padded spelling names no net of this sheet: still waived.
+        let only_x: BTreeSet<String> = ["X".to_string()].into();
+        let (kept, waived) = partition_waived_on(vec![net_violation("r", "X")], &w, &only_x);
+        assert!(kept.is_empty());
+        assert_eq!(waived[0].1, ("user::r".to_string(), " X".to_string()));
     }
 
     #[test]

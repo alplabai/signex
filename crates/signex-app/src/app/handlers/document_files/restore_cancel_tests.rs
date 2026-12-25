@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use super::open_read_tests::open_from_tree;
 use super::restore_commit_tests::{
     collect_messages, commit_revision, edit_description, editor_name, file_name, finish_restore,
-    footprint_fixture, logged, marker_editor, named_footprint_fixture, open_tab, run_task,
+    footprint_fixture, logged, marker_editor, named_footprint_fixture, open_tab, restore_ended,
+    run_task,
 };
 use crate::app::handlers::editing_commands::net_color_driver::paint;
 use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
@@ -394,17 +395,20 @@ fn a_restore_clicked_mid_save_is_refused_and_the_save_commit_holds_the_saved_byt
     // The save lands and its commit runs against the real repo.
     let bytes = job.bytes();
     let sequence = job.sequence();
-    assert_eq!(job.run(), Ok(SaveOutcome::Written));
-    let _ = app.handle_document_saved(DocumentSaveDone {
-        path: path.clone(),
-        revision,
+    assert_eq!(job.run_on_disk(), Ok(SaveOutcome::Written));
+    let _ = app.handle_document_saved(
+        DocumentSaveDone {
+            path: path.clone(),
+            revision,
 
-        save_as_from: None,
-        bytes,
-        sequence,
-        result: Ok(SaveOutcome::Written),
-        recovery_hold: None,
-    });
+            save_as_from: None,
+            bytes,
+            sequence,
+            result: Ok(SaveOutcome::Written),
+            recovery_hold: None,
+        },
+        None,
+    );
     let commits = app.drain_pending_git_commits();
     run_task(&mut app, commits);
     let rel = file_name(&path);
@@ -729,16 +733,7 @@ fn stamp_of(app: &Signex, path: &Path) -> crate::autosave::DocStamp {
 /// Delivers the restore's completion and runs the task it returns.
 fn finish_restore_running_followups(app: &mut Signex, task: iced::Task<Message>) {
     for message in collect_messages(task) {
-        let Message::File(FileMsg::HistoryRestoreFinished {
-            request,
-            sha,
-            edit_stamp,
-            result,
-        }) = message
-        else {
-            panic!("expected a restore completion");
-        };
-        let next = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+        let next = restore_ended(app, message);
         run_task(app, next);
     }
 }

@@ -1,0 +1,362 @@
+//! The files one export makes into a folder: Fabrication Outputs, the PNG
+//! pages, the assembly drawings. The folder, picked or named by a command,
+//! is admitted on the update thread for that one export, and the job lands
+//! the files through the `ArtifactSink` port (write-ledger.md, "A command's
+//! export", "A picked folder").
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use signex_i18n::{RenderTranslatable as _, Translatable, ids};
+use signex_io::{
+    ArtifactWrite, Failure, NotLanded, PickedFolderOutcome, PickedFolderWrite, StoreKey,
+};
+
+use super::agent::WaitingCommand;
+use super::command_export::{CommandRoute, ProjectExport};
+use super::picked_file::ports_of;
+use super::root_binding::{HOST_SEPARATORS, folder_key};
+use super::store_failure::{failure_text, unanswered};
+use crate::app::Signex;
+use crate::app::core::ports::admission::{Action, Admitted};
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
+use crate::io_ports::FolderPick;
+
+/// One made file and its name in the folder, `/`-separated when it goes
+/// into a subfolder.
+pub(crate) struct FolderFile {
+    pub(crate) name: String,
+    pub(crate) bytes: Vec<u8>,
+}
+
+/// Why an export into a folder stopped at `at`, and how many of its files
+/// had landed by then, in the order given.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct FolderRefusal {
+    pub(crate) at: PathBuf,
+    pub(crate) why: String,
+    pub(crate) landed: usize,
+}
+
+impl FolderRefusal {
+    /// `why`, before any file landed.
+    pub(super) fn nothing_landed(at: &Path, why: impl Into<String>) -> Self {
+        Self {
+            at: at.to_path_buf(),
+            why: why.into(),
+            landed: 0,
+        }
+    }
+
+    /// The refusal as one line for the whole export, with the files that
+    /// are in the folder already.
+    pub(crate) fn said(&self) -> String {
+        match self.landed {
+            0 => self.to_string(),
+            landed => format!("{self} (files already written: {landed})"),
+        }
+    }
+}
+
+impl fmt::Display for FolderRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.at.display(), self.why)
+    }
+}
+
+/// Where an export's files go, written once: [`Self::write`] consumes it.
+pub(crate) enum FolderTarget {
+    /// The folder the person picked, under the grant of that folder.
+    Picked(GrantedFolder),
+    /// The folder a command named inside an open project, or why not.
+    Project {
+        folder: PathBuf,
+        export: Result<Box<ProjectExport>, String>,
+    },
+    /// The folder a command named outside every open project.
+    Outside(GrantedFolder),
+}
+
+/// A folder no root is bound for and the grant to write one export into it.
+/// A refused grant is kept and said by that write.
+pub(crate) struct GrantedFolder {
+    path: PathBuf,
+    grant: Result<Box<FolderGrant>, String>,
+}
+
+struct FolderGrant {
+    ports: Arc<InstalledPorts>,
+    admitted: Admitted,
+    key: StoreKey,
+}
+
+impl Signex {
+    /// Admit the window's person's one export into the folder they picked.
+    /// The grant needs the folder dialog's own answer.
+    pub(crate) fn admit_picked_folder(&self, pick: FolderPick) -> FolderTarget {
+        admit_picked_folder(self, pick)
+    }
+
+    /// Admit the files `waiting` makes into the folder it named. With
+    /// `confine` (an agent's write) they stay inside that folder.
+    pub(crate) fn admit_command_folder(
+        &self,
+        waiting: &WaitingCommand,
+        folder: PathBuf,
+        confine: Option<&Path>,
+    ) -> FolderTarget {
+        admit_command_folder(self, waiting, folder, confine)
+    }
+}
+
+fn admit_picked_folder(app: &Signex, pick: FolderPick) -> FolderTarget {
+    let grant = grant_picked_folder(app, &pick);
+    FolderTarget::Picked(GrantedFolder {
+        path: pick.into_path(),
+        grant,
+    })
+}
+
+fn admit_command_folder(
+    app: &Signex,
+    waiting: &WaitingCommand,
+    folder: PathBuf,
+    confine: Option<&Path>,
+) -> FolderTarget {
+    match app.admit_command_export(waiting, &folder, confine) {
+        CommandRoute::Project(export) => FolderTarget::Project { folder, export },
+        CommandRoute::Direct { confine } => FolderTarget::Outside(GrantedFolder {
+            grant: grant_command_folder(app, waiting, &folder, confine.as_deref()),
+            path: folder,
+        }),
+    }
+}
+
+fn grant_command_folder(
+    app: &Signex,
+    waiting: &WaitingCommand,
+    folder: &Path,
+    confine: Option<&Path>,
+) -> Result<Box<FolderGrant>, String> {
+    let ports = ports_of(app).ok_or("no ports are installed")?;
+    let key = named_key(folder).ok_or("its path cannot be named as a store key")?;
+    // An agent whose document is in no open project has an empty `confine`,
+    // which names no folder it may write in.
+    let within = confine
+        .map(|dir| named_key(dir).ok_or_else(|| outside_confine(folder)))
+        .transpose()?;
+    let command = waiting.command.as_str();
+    let action = Action::of(crate::command::catalog::metadata_for_str(command));
+    let subject = app.subject_of(&waiting.origin);
+    let admitted = app
+        .document_state
+        .admission
+        .admit_command_folder(&subject, &action, key.clone(), within)
+        .map_err(|refused| refused.to_string())?;
+    Ok(Box::new(FolderGrant {
+        ports,
+        admitted,
+        key,
+    }))
+}
+
+/// The key of a path a command named: a relative one, or one with `..`, is a
+/// root of its own, so the store takes it as it was written.
+fn named_key(path: &Path) -> Option<StoreKey> {
+    folder_key(path).or_else(|| StoreKey::root(path.as_os_str().as_encoded_bytes()).ok())
+}
+
+/// An agent's folder outside the one it may write in.
+fn outside_confine(folder: &Path) -> String {
+    Translatable::new(ids::NOTEBOOK_TAB_CMD_WRITE_OUTSIDE)
+        .arg("path", folder.display().to_string())
+        .render_en_us()
+}
+
+fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, String> {
+    let ports = ports_of(app).ok_or("no ports are installed")?;
+    let key = folder_key(folder).ok_or("it is not a full folder path without `..`")?;
+    let admitted = app
+        .document_state
+        .admission
+        .admit_picked_folder(&app.window_subject(), key.clone())
+        .map_err(|refused| refused.to_string())?;
+    Ok(Box::new(FolderGrant {
+        ports,
+        admitted,
+        key,
+    }))
+}
+
+impl FolderTarget {
+    pub(crate) fn folder(&self) -> &Path {
+        match self {
+            Self::Picked(granted) | Self::Outside(granted) => &granted.path,
+            Self::Project { folder, .. } => folder,
+        }
+    }
+
+    /// Land `files` in the folder, which is made when it is missing, each
+    /// replacing the file of its name. Every name and place is checked
+    /// before the first file lands, and a link at a file's name or on its
+    /// way below the folder is refused (#2983). Blocks, so a job calls it.
+    ///
+    /// # Errors
+    ///
+    /// Where it stopped and why.
+    pub(crate) fn write(self, files: Vec<FolderFile>) -> Result<(), FolderRefusal> {
+        match self {
+            Self::Picked(granted) => granted.within(&files, |store| store.write_picked()),
+            Self::Outside(granted) => granted.within(&files, |store| store.write_by_path()),
+            Self::Project { folder, export } => export
+                .map_err(|why| FolderRefusal::nothing_landed(&folder, why))?
+                .write_files(&folder, &files),
+        }
+    }
+}
+
+impl GrantedFolder {
+    /// Spend the grant on one `write` of `files`.
+    fn within(
+        self,
+        files: &[FolderFile],
+        write: impl FnOnce(&FolderStore<'_, '_>) -> Result<(), FolderRefusal>,
+    ) -> Result<(), FolderRefusal> {
+        let Self { path, grant } = self;
+        let FolderGrant {
+            ports,
+            admitted,
+            key,
+        } = *grant.map_err(|why| FolderRefusal::nothing_landed(&path, why))?;
+        Performer::within(&ports, admitted, |performer| {
+            write(&FolderStore {
+                performer,
+                path: &path,
+                key: &key,
+                files,
+            })
+        })
+    }
+}
+
+/// The sink, reached under one folder's grant for its one export.
+struct FolderStore<'p, 'a> {
+    performer: &'p Performer<'a>,
+    path: &'p Path,
+    key: &'p StoreKey,
+    files: &'p [FolderFile],
+}
+
+impl FolderStore<'_, '_> {
+    fn write_picked(&self) -> Result<(), FolderRefusal> {
+        match self.perform(Effect::WritePickedFolder)? {
+            // The write by path such an export has always had there, as a
+            // picked file has (write-ledger.md, "A picked folder").
+            Err(NotLanded {
+                failure: Failure::NoStableIdentity,
+                landed: 0,
+                ..
+            }) => self.write_by_path(),
+            Err(stopped) => {
+                let why = self.said(&stopped.failure);
+                Err(self.stopped(&stopped, why))
+            }
+            Ok(()) => Ok(()),
+        }
+    }
+
+    fn write_by_path(&self) -> Result<(), FolderRefusal> {
+        self.perform(Effect::WriteFolderByPath)?.map_err(|stopped| {
+            let why = match &stopped.failure {
+                Failure::LinkAtName => {
+                    "it is a symbolic link; writing through a link is refused".into()
+                }
+                Failure::RefusedReference => outside_confine(self.path),
+                other => self.said(other),
+            };
+            self.stopped(&stopped, why)
+        })
+    }
+
+    fn perform(
+        &self,
+        effect: fn(PickedFolderWrite) -> Effect,
+    ) -> Result<PickedFolderOutcome, FolderRefusal> {
+        let files = self.files.iter();
+        let write = PickedFolderWrite {
+            folder: self.key.clone(),
+            files: files
+                .map(|file| artifact_of(self.path, self.key, file))
+                .collect::<Result<_, _>>()?,
+        };
+        match self.performer.perform(effect(write)) {
+            Ok(EffectResult::PickedFolderWritten(outcome)) => Ok(outcome),
+            other => Err(FolderRefusal::nothing_landed(self.path, unanswered(other))),
+        }
+    }
+
+    fn said(&self, failure: &Failure) -> String {
+        failure_text(
+            failure,
+            "the folder that was picked",
+            "the store could not write it",
+        )
+    }
+
+    /// `stopped` for the reason `why`, its place under the folder.
+    fn stopped(&self, stopped: &NotLanded, why: String) -> FolderRefusal {
+        let below = stopped.at.names().skip(self.key.names().len());
+        FolderRefusal {
+            at: below.fold(self.path.to_path_buf(), |path, name| {
+                path.join(&*String::from_utf8_lossy(name))
+            }),
+            why,
+            landed: stopped.landed,
+        }
+    }
+}
+
+/// `file` as a write below the folder of `key`.
+pub(super) fn artifact_of(
+    folder: &Path,
+    key: &StoreKey,
+    file: &FolderFile,
+) -> Result<ArtifactWrite, FolderRefusal> {
+    let parts = parts_of(folder, &file.name)?;
+    let key = parts
+        .iter()
+        .try_fold(key.clone(), |key, part| {
+            key.join_host_name(part.as_bytes(), HOST_SEPARATORS)
+        })
+        .map_err(|_| not_a_name(folder, &file.name))?;
+    Ok(ArtifactWrite {
+        key,
+        bytes: file.bytes.clone(),
+        replace: true,
+    })
+}
+
+/// The parts of a file's `name`. One that is empty, absolute or steps out of
+/// the folder is refused.
+fn parts_of<'n>(folder: &Path, name: &'n str) -> Result<Vec<&'n str>, FolderRefusal> {
+    let plain = |part: &str| {
+        !part.is_empty()
+            && !part.contains('\\')
+            && Path::new(part)
+                .components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+    };
+    let parts: Vec<&str> = name.split('/').collect();
+    match parts.iter().all(|part| plain(part)) {
+        true => Ok(parts),
+        false => Err(not_a_name(folder, name)),
+    }
+}
+
+fn not_a_name(folder: &Path, name: &str) -> FolderRefusal {
+    FolderRefusal::nothing_landed(
+        folder,
+        format!("{name}: not a file name inside the output folder"),
+    )
+}

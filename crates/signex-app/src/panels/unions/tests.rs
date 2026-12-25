@@ -10,7 +10,8 @@ use super::{PanelContext, foot};
 use crate::app::Signex;
 use crate::app::unions::{UnionFoot, UnionsPanelView};
 use crate::kit::metrics::{BUTTON_SMALL_HEIGHT, FIELD_GAP, FIELD_PAD_X, SEARCH_ICON};
-use crate::layout_probe::{lay_out_inputs, root_size};
+use crate::layout_probe::{lay_out_inputs, lay_out_texts, root_size};
+use crate::styles::{TextScale, TypeScale};
 
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
 
@@ -176,4 +177,60 @@ fn the_selection_buttons_are_small_and_hug_their_label_in_both_themes() {
         );
         assert!(size.width < 200.0, "{id:?} {size:?}");
     }
+}
+
+/// The panel's "Tags" caption as it is drawn, and where it lands with the
+/// context drawn at text size `scale`.
+fn tags_caption(id: ThemeId, scale: TextScale) -> (String, iced::Rectangle) {
+    let mut ctx = context(id);
+    ctx.text_scale = scale;
+    let label = ctx
+        .i18n
+        .message_plain(signex_i18n::ids::UNIONS_PANEL_TAGS, &[]);
+    let texts = lay_out_texts(super::view(&ctx), Size::new(320.0, 500.0));
+    let bounds = crate::layout_probe::find(&texts, &label).bounds;
+    (label, bounds)
+}
+
+/// #4084: the panel draws at its context's text scale, so at 16 px its
+/// text and its rows are larger than at the default 12 px, in both themes.
+#[test]
+fn the_panel_grows_with_the_text_size_in_both_themes() {
+    use crate::text_size::scale_for_px;
+    for id in THEMES {
+        let (_, default) = tags_caption(id, scale_for_px(12));
+        let (_, large) = tags_caption(id, scale_for_px(16));
+        assert!(
+            large.height > default.height,
+            "{id:?} {default:?} {large:?}"
+        );
+        assert!(large.width > default.width, "{id:?} {default:?} {large:?}");
+    }
+    let row = super::rows::row_height;
+    assert!(row(scale_for_px(16)) > row(scale_for_px(12)));
+}
+
+/// #4084, the control for the test above: at the default size the panel
+/// lays out as it did when it read the per-file default consts.
+#[test]
+fn at_the_default_text_size_the_panel_is_unchanged_in_both_themes() {
+    use iced::widget::Widget as _;
+    for id in THEMES {
+        let (label, drawn) = tags_caption(id, TextScale::DEFAULT);
+        let before = crate::layout_probe::natural::<crate::panels::PanelMsg>(
+            signex_widgets::text(signex_i18n::UserText::new(label.clone()))
+                .size(TypeScale::DEFAULT.caption)
+                .boxed(),
+            &label,
+        );
+        assert_eq!(
+            (drawn.width, drawn.height),
+            (before.width, before.height),
+            "{id:?}"
+        );
+    }
+    assert_eq!(
+        super::rows::row_height(TextScale::DEFAULT),
+        crate::styles::chrome_px(42.0 * 11.0 / 12.0)
+    );
 }

@@ -116,102 +116,113 @@ impl Signex {
         address: &crate::library::state::EditorAddress,
         action: HeldAction,
     ) -> bool {
-        let row_id = address.row_id.as_uuid();
-        if self
-            .library
-            .broken
-            .is_skipped(&address.library_path, row_id)
-            || self.library.is_read_only_target(&address.library_path)
-        {
-            return false;
-        }
-        let Some(library) = self.library.library_at(&address.library_path) else {
-            return false;
-        };
-        let broken = |slot| {
-            library
-                .dangling
-                .refs
-                .iter()
-                .find(|r| r.row_id == row_id && r.table == address.table && r.slot == slot)
-        };
-        let (kind, missing) = match (
-            broken(signex_library::RefSlot::Symbol),
-            broken(signex_library::RefSlot::Footprint),
-        ) {
-            (Some(symbol), _) => (signex_library::PrimitiveKind::Symbol, symbol),
-            (None, Some(footprint)) => (signex_library::PrimitiveKind::Footprint, footprint),
-            (None, None) => return false,
-        };
-        let dialog = RecoveryDialog::BrokenPrimitiveBinding {
-            library_path: address.library_path.clone(),
-            table: address.table.clone(),
-            row_id,
-            internal_pn: Some(missing.internal_pn.clone()),
-            kind,
-            missing_uuid: missing.target.uuid,
-        };
-        self.library.raise_broken_binding(dialog, action);
-        true
+        hold_for_broken_binding(self, address, action)
     }
 
     /// Skip for now: run the action a Broken Binding dialog held back.
     fn resume_held_action(&mut self, action: HeldAction) -> Task<Message> {
-        match action {
-            HeldAction::Open(a) => {
-                self.handle_open_component_row(a.library_path, a.table, a.row_id)
-            }
-            HeldAction::Place {
-                address,
-                footprint,
-                from_panel,
-            } => {
-                let key = crate::library::state::ComponentsPanelRowKey {
-                    library_path: address.library_path.clone(),
-                    table: address.table.clone(),
-                    row_id: address.row_id,
-                };
-                let started = self.try_place_library_component_from(
-                    address.library_path,
-                    address.table,
-                    address.row_id,
-                    footprint,
-                    from_panel,
-                );
-                // Only a place that started, from the panel, is a use of
-                // Recently placed (the panel's own handler records the rest).
-                match started {
-                    Some(task) => {
-                        if from_panel {
-                            self.record_components_placement(key);
-                        }
-                        task
-                    }
-                    None => Task::none(),
-                }
-            }
-            HeldAction::CellCommit { address, column } => self.handle_browser_cell_commit(
-                address.library_path,
-                address.table,
-                address.row_id,
-                column,
-            ),
-            HeldAction::Edit(a) => {
-                self.handle_browser_open_edit_modal(a.library_path, a.table, a.row_id)
-            }
-        }
+        resume_held_action(self, action)
     }
 
     /// File name of the project that lists the library the open Library
     /// Missing dialog is about; the dialog's header shows it.
     pub(crate) fn recovery_project_file(&self) -> Option<String> {
-        let owner = self.library.missing.open_owner()?;
-        let project = self.document_state.project_by_id(owner)?;
-        project
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
+        recovery_project_file(self)
     }
+}
+
+fn hold_for_broken_binding(
+    app: &mut Signex,
+    address: &crate::library::state::EditorAddress,
+    action: HeldAction,
+) -> bool {
+    let row_id = address.row_id.as_uuid();
+    if app.library.broken.is_skipped(&address.library_path, row_id)
+        || app.library.is_read_only_target(&address.library_path)
+    {
+        return false;
+    }
+    let Some(library) = app.library.library_at(&address.library_path) else {
+        return false;
+    };
+    let broken = |slot| {
+        library
+            .dangling
+            .refs
+            .iter()
+            .find(|r| r.row_id == row_id && r.table == address.table && r.slot == slot)
+    };
+    let (kind, missing) = match (
+        broken(signex_library::RefSlot::Symbol),
+        broken(signex_library::RefSlot::Footprint),
+    ) {
+        (Some(symbol), _) => (signex_library::PrimitiveKind::Symbol, symbol),
+        (None, Some(footprint)) => (signex_library::PrimitiveKind::Footprint, footprint),
+        (None, None) => return false,
+    };
+    let dialog = RecoveryDialog::BrokenPrimitiveBinding {
+        library_path: address.library_path.clone(),
+        table: address.table.clone(),
+        row_id,
+        internal_pn: Some(missing.internal_pn.clone()),
+        kind,
+        missing_uuid: missing.target.uuid,
+    };
+    app.library.raise_broken_binding(dialog, action);
+    true
+}
+
+fn resume_held_action(app: &mut Signex, action: HeldAction) -> Task<Message> {
+    match action {
+        HeldAction::Open(a) => app.handle_open_component_row(a.library_path, a.table, a.row_id),
+        HeldAction::Place {
+            address,
+            footprint,
+            from_panel,
+        } => {
+            let key = crate::library::state::ComponentsPanelRowKey {
+                library_path: address.library_path.clone(),
+                table: address.table.clone(),
+                row_id: address.row_id,
+            };
+            let started = app.try_place_library_component_from(
+                address.library_path,
+                address.table,
+                address.row_id,
+                footprint,
+                from_panel,
+            );
+            // Only a place that started, from the panel, is a use of
+            // Recently placed (the panel's own handler records the rest).
+            match started {
+                Some(task) => {
+                    if from_panel {
+                        app.record_components_placement(key);
+                    }
+                    task
+                }
+                None => Task::none(),
+            }
+        }
+        HeldAction::CellCommit { address, column } => app.handle_browser_cell_commit(
+            address.library_path,
+            address.table,
+            address.row_id,
+            column,
+        ),
+        HeldAction::Edit(a) => {
+            app.handle_browser_open_edit_modal(a.library_path, a.table, a.row_id)
+        }
+    }
+}
+
+fn recovery_project_file(app: &Signex) -> Option<String> {
+    let owner = app.library.missing.open_owner()?;
+    let project = app.document_state.project_by_id(owner)?;
+    project
+        .path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
 }
 
 impl Signex {
@@ -219,26 +230,34 @@ impl Signex {
     /// an open project still lists them and they are still not mounted, so
     /// locating or removing one clears it with no extra bookkeeping.
     pub(crate) fn skipped_missing_libraries(&self) -> Vec<std::path::PathBuf> {
-        let skipped = self.library.missing.skipped();
-        if skipped.is_empty() {
-            return Vec::new();
-        }
-        let listed = self.open_project_library_paths();
-        skipped
-            .iter()
-            .filter(|path| listed.contains(path) && self.library.library_at(path).is_none())
-            .cloned()
-            .collect()
+        skipped_missing_libraries(self)
     }
 
     /// The chip was clicked: raise the first skipped library's dialog.
     pub(crate) fn reopen_skipped_library(&mut self) {
-        let Some(path) = self.skipped_missing_libraries().into_iter().next() else {
-            return;
-        };
-        if let Some(owner) = self.owning_project_of_library(&path) {
-            self.library.raise_missing_library(&path, owner);
-        }
+        reopen_skipped_library(self)
+    }
+}
+
+fn skipped_missing_libraries(app: &Signex) -> Vec<std::path::PathBuf> {
+    let skipped = app.library.missing.skipped();
+    if skipped.is_empty() {
+        return Vec::new();
+    }
+    let listed = app.open_project_library_paths();
+    skipped
+        .iter()
+        .filter(|path| listed.contains(path) && app.library.library_at(path).is_none())
+        .cloned()
+        .collect()
+}
+
+fn reopen_skipped_library(app: &mut Signex) {
+    let Some(path) = app.skipped_missing_libraries().into_iter().next() else {
+        return;
+    };
+    if let Some(owner) = app.owning_project_of_library(&path) {
+        app.library.raise_missing_library(&path, owner);
     }
 }
 
@@ -373,14 +392,21 @@ impl Signex {
         missing: &std::path::Path,
         picked: std::path::PathBuf,
     ) -> Task<Message> {
-        let task = self.open_library_at_as(picked.clone(), true);
-        if self.library.library_at(&picked).is_some()
-            && !relocate_project_entries(self, missing, &picked)
-        {
-            self.library.forget_missing_library(missing);
-        }
-        task
+        repoint_missing_library(self, missing, picked)
     }
+}
+
+fn repoint_missing_library(
+    app: &mut Signex,
+    missing: &std::path::Path,
+    picked: std::path::PathBuf,
+) -> Task<Message> {
+    let task = app.open_library_at_as(picked.clone(), true);
+    if app.library.library_at(&picked).is_some() && !relocate_project_entries(app, missing, &picked)
+    {
+        app.library.forget_missing_library(missing);
+    }
+    task
 }
 
 /// Point every project entry that listed `old` at `new`, and mark those
@@ -543,15 +569,28 @@ pub(super) fn handle_recovery_git_missing(
                 return Task::none();
             }
             // `git init` and the first commit run on a worker (#893).
-            let turn = app.library.writes.turn(&path);
+            let permit = match app.permit_library_write(&path) {
+                Ok(permit) => permit,
+                Err(reason) => {
+                    if let Some(RecoveryDialog::GitMissing { error, .. }) =
+                        app.library.recovery.as_mut()
+                    {
+                        *error = Some(reason);
+                    }
+                    return Task::none();
+                }
+            };
+            let turn = app.library.writes.library_write_turn(&path, permit);
             let done_path = path.clone();
             Task::perform(
                 async move {
                     crate::io_ports::worker::run_job(move || {
                         turn.wait();
-                        LocalGitAdapter::recover_init(&path)
-                            .map(|_| ())
-                            .map_err(|e| e.to_string())
+                        turn.hold(|| {
+                            LocalGitAdapter::recover_init(&path)
+                                .map(|_| ())
+                                .map_err(|e| e.to_string())
+                        })
                     })
                     .await
                     .unwrap_or_else(|e| Err(format!("the git re-init task failed: {e}")))

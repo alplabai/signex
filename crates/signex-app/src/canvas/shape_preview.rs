@@ -1,10 +1,45 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a two-click tool is drawing from its anchor. The drawing tools carry
+/// the width and fill their commit takes, so the preview is the object the
+/// next click places (`draw/object_preview.rs`, #4142).
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ShapePreviewKind {
-    Line,
-    Rect,
-    Circle,
+    Line {
+        width: f64,
+    },
+    Rect {
+        width: f64,
+        fill: signex_types::schematic::FillType,
+    },
+    Circle {
+        width: f64,
+        fill: signex_types::schematic::FillType,
+    },
+    /// The Arc tool, anchored at its first click while the arc points are
+    /// held.
+    Arc {
+        width: f64,
+        fill: signex_types::schematic::FillType,
+    },
+    /// The Polyline tool, anchored at its last vertex while the vertices
+    /// are held.
+    Polyline {
+        width: f64,
+        fill: signex_types::schematic::FillType,
+    },
     /// Measure tool: a line with a live dx / dy / distance readout.
     Measure,
+    /// Harness Connector tool: the connector the second click places,
+    /// drawn as a placed one (`draw/object_preview.rs`, #4142).
+    HarnessConnector,
+    Blanket,
+    CompileMask,
+    /// Place Sheet: the symbol named `sheet<stem_number>`, the name the
+    /// sheets in memory leave free when the first corner went down.
+    ChildSheet {
+        stem_number: u32,
+    },
+    /// Draw Keepout: drawn as the keepout mark by the marks layer.
+    Keepout,
 }
 
 /// The way a selection box was dragged, by where it ended against where it

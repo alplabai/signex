@@ -14,6 +14,9 @@ define_ids! {
     DRC_NOTE_EDGE_NOT_CHECKED = "drc-note-edge-not-checked";
     DRC_NOTE_SUMMARY_EDGE_NOT_CHECKED = "drc-note-summary-edge-not-checked";
     DRC_NOTE_DRAWING_NOT_CHECKED = "drc-note-drawing-not-checked";
+    DRC_NOTE_POUR_NOT_FILLED = "drc-note-pour-not-filled";
+    DRC_NOTE_STALE_STOCK_LAND = "drc-note-stale-stock-land";
+    DRC_NOTE_STALE_STOCK_LAND_DETAIL = "drc-note-stale-stock-land-detail";
     DRC_NOTE_LIBRARY_SKIPPED = "drc-note-library-skipped";
     DRC_NOTE_NO_CLASS = "drc-note-no-class";
     DRC_NOTE_CLASS_WITHOUT_NETS = "drc-note-class-without-nets";

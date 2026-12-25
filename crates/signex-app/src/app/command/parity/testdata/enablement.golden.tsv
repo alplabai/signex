@@ -81,6 +81,7 @@ check_requirements	-	f2929686b07ef725
 clear_all_net_colors	-	4e7c417219dca1bf
 clear_net_color	-	f2929686b07ef725
 clear_net_highlighting	-	f2929686b07ef725
+clear_preview	-	f2929686b07ef725
 close_active_document	Document	fcd050005940b9eb
 close_all_documents	Document	fcd050005940b9eb
 close_pane	Tiled	14233587d4d8c6b6
@@ -153,6 +154,7 @@ edit_value	-	4e7c417219dca1bf
 equalize_panes	Tiled	14233587d4d8c6b6
 export_assembly_svg	Pcb	119d310e454dd5e4
 export_block_diagram	-	f2929686b07ef725
+export_board_glb	Pcb	119d310e454dd5e4
 export_board_pdf	Pcb	119d310e454dd5e4
 export_board_report	Pcb	119d310e454dd5e4
 export_board_step	Pcb	119d310e454dd5e4
@@ -383,6 +385,7 @@ placement_accept	-	f2929686b07ef725
 placement_properties	-	f2929686b07ef725
 polygon_manager	Pcb	119d310e454dd5e4
 prev_layer	Pcb	119d310e454dd5e4
+preview_edits	-	f2929686b07ef725
 previous_document_tab	-	f2929686b07ef725
 previous_grid	-	f2929686b07ef725
 previous_highlighted_net_item	-	f2929686b07ef725
@@ -430,6 +433,7 @@ query_block_diagram	-	f2929686b07ef725
 query_board_nets	-	f2929686b07ef725
 query_bom	-	f2929686b07ef725
 query_cross_references	-	f2929686b07ef725
+query_document_holders	-	f2929686b07ef725
 query_footprint_assignments	-	f2929686b07ef725
 query_library	-	f2929686b07ef725
 query_net_ties	-	f2929686b07ef725
@@ -439,6 +443,7 @@ query_power_tree	-	f2929686b07ef725
 query_provenance	-	f2929686b07ef725
 query_rail_budget	-	f2929686b07ef725
 query_timing_diagrams	-	f2929686b07ef725
+query_unrouted_connections	-	f2929686b07ef725
 read_document	-	f2929686b07ef725
 read_output_job	-	f2929686b07ef725
 reannotate_board	Pcb	0cb63c9a2aad9cbf
@@ -469,6 +474,7 @@ reset_layer_colors	EditablePcb	22ecd9f10a206528
 reset_local_coordinates	-	f2929686b07ef725
 reset_schematic_designators	-	4e7c417219dca1bf
 reset_workspace_layout	-	f2929686b07ef725
+resize_sheet_keepout	-	4e7c417219dca1bf
 resolve	-	f2929686b07ef725
 restore_pad_shapes	Pcb	0cb63c9a2aad9cbf
 restore_revisions	-	4e7c417219dca1bf
@@ -522,7 +528,9 @@ send_to_back_of	-	4e7c417219dca1bf
 set_active_layer	Pcb	119d310e454dd5e4
 set_board_graphic	Pcb	0cb63c9a2aad9cbf
 set_board_origin	EditablePcb	22ecd9f10a206528
+set_board_outline	Pcb	0cb63c9a2aad9cbf
 set_board_panel	Pcb	0cb63c9a2aad9cbf
+set_board_room	Pcb	0cb63c9a2aad9cbf
 set_diff_pair_width	Pcb	0cb63c9a2aad9cbf
 set_dock_panel	-	f2929686b07ef725
 set_footprint_position	Pcb	0cb63c9a2aad9cbf
@@ -557,6 +565,7 @@ set_object_visible	Pcb	119d310e454dd5e4
 set_pad_shape	Pcb	0cb63c9a2aad9cbf
 set_pad_teardrop	Pcb	0cb63c9a2aad9cbf
 set_pad_thermal_relief	Pcb	0cb63c9a2aad9cbf
+set_part_text	-	4e7c417219dca1bf
 set_pour_corners	Pcb	0cb63c9a2aad9cbf
 set_pour_fill	Pcb	0cb63c9a2aad9cbf
 set_pour_properties	Pcb	0cb63c9a2aad9cbf

@@ -14,8 +14,8 @@
 use std::collections::HashMap;
 
 use signex_types::markup::{ExpressionEvalContext, evaluate_expressions};
-use signex_types::part_fields::part_field_value;
-use signex_types::schematic::Symbol;
+use signex_types::part_fields::{part_field_text, part_field_value};
+use signex_types::schematic::{Symbol, SymbolFieldText};
 use signex_types::variables::{ExprError, FieldText, Layered, Resolver, TextTable, classify};
 
 use crate::{ProjectMetadata, SubstitutionContext};
@@ -76,25 +76,32 @@ pub(crate) fn symbol_eval_variables(sym: &Symbol) -> HashMap<String, String> {
 
 /// What `symbol`'s value shows in `scope`.
 pub fn shown_value(scope: &ValueScope<'_>, symbol: &Symbol) -> ShownValue {
+    shown_field_value(scope, symbol, "Value", &symbol.value)
+}
+
+/// What the parameter `field` of `symbol`, stored as `stored`, shows in
+/// `scope`: the value's rule (#4070), so a parameter text on the sheet and
+/// in every export reads as the value does.
+pub fn shown_field_value(
+    scope: &ValueScope<'_>,
+    symbol: &Symbol,
+    field: &str,
+    stored: &str,
+) -> ShownValue {
     let tables = scope.special.map(SubstitutionContext::variable_tables);
     let variables: Vec<&dyn Resolver> = tables
         .iter()
         .flatten()
         .map(|table| table as &dyn Resolver)
         .collect();
-    if !symbol.is_power && matches!(classify(&symbol.value), FieldText::Expression(_)) {
-        let evaluated = part_field_value(scope.symbols, symbol, "Value", &variables, scope.signed);
-        return match evaluated {
-            Some(Ok(text)) => ShownValue { text, error: None },
-            Some(Err(error)) => ShownValue {
-                text: symbol.value.clone(),
-                error: Some(error),
-            },
-            None => ShownValue {
-                text: symbol.value.clone(),
-                error: None,
-            },
+    if !symbol.is_power && matches!(classify(stored), FieldText::Expression(_)) {
+        let evaluated = part_field_value(scope.symbols, symbol, field, &variables, scope.signed);
+        let (text, error) = match evaluated {
+            Some(Ok(text)) => (text, None),
+            Some(Err(error)) => (stored.to_string(), Some(error)),
+            None => (stored.to_string(), None),
         };
+        return ShownValue { text, error };
     }
     let part_fields = symbol_eval_variables(symbol);
     let part_table = TextTable(&part_fields);
@@ -116,12 +123,29 @@ pub fn shown_value(scope: &ValueScope<'_>, symbol: &Symbol) -> ShownValue {
         refdes_variables: Some(scope.refdes.unwrap_or(&own_table as &dyn Resolver)),
         ..ExpressionEvalContext::default()
     };
-    let marked = evaluate_expressions(&symbol.value, &ctx);
+    let marked = evaluate_expressions(stored, &ctx);
     let text = match scope.special {
         Some(special) if !symbol.is_power => crate::resolve(&marked, special),
         _ => marked,
     };
     ShownValue { text, error: None }
+}
+
+/// The words a parameter text of `symbol` draws on the sheet and in every
+/// export (#4070): its parameter shown as the value is, behind `Name: ` when
+/// it shows its name. `None` when it draws nothing: hidden, its parameter
+/// gone, or on a power port.
+pub fn shown_field_text(
+    scope: &ValueScope<'_>,
+    symbol: &Symbol,
+    text: &SymbolFieldText,
+) -> Option<String> {
+    if symbol.is_power || text.text.hidden {
+        return None;
+    }
+    let stored = part_field_text(symbol, &text.name)?;
+    let value = shown_field_value(scope, symbol, &text.name, stored).text;
+    Some(text.drawn_words(&value))
 }
 
 /// The special strings of a sheet for a list that has no page (the BOM,

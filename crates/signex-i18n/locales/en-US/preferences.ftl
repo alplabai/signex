@@ -6,6 +6,17 @@ preferences-agent-connections-label = Allow agent connections
 # Help text under that checkbox.
 preferences-agent-connections-help = When on, { -brand-name } listens for agents running as you on this computer, through a socket only you can open. An agent names its document and edits it without changing your tab, selection or tool; every request it makes is listed in Messages. Turning this off closes the socket and drops its connections. Off by default.
 
+# Title of the confirm an extension opens to ask the person to turn agent
+# connections on. Its body is the help text above.
+preferences-agent-connections-ask-title = Allow agent connections?
+
+# The confirm's button that turns agent connections on.
+preferences-agent-connections-ask-turn-on = Turn on
+
+# Messages line when an extension asks again after the person cancelled the
+# confirm this session: nothing opens, and the line says where the setting is.
+preferences-agent-connections-ask-refused = An extension asked again to turn on agent connections. You cancelled that question earlier, so it is not shown again this session. To turn them on, use Preferences ▸ System ▸ General ▸ Allow agent connections.
+
 # Label of the Mouse wheel setting (Zoom or Scroll).
 preferences-wheel-mode-label = Mouse wheel
 
@@ -103,6 +114,10 @@ preferences-appearance-pin-selection = Pin Selection
 preferences-appearance-pin-selection-help = How a click selects a pin on the symbol editor canvas — the pin body only, or its name and number labels too.
 preferences-appearance-ui-scale = Interface scale
 preferences-appearance-ui-scale-help = Scales text, panels, menus and dialogs on top of the display scale. Applied to every window when you save.
+preferences-appearance-text-size = Text size
+preferences-appearance-text-size-help = The size of text, and the spacing around it. Some parts of the app follow it now and the rest will in coming updates. Shown while you choose; kept when you save.
+# Readout beside the Text size slider. $px is a whole number of pixels.
+preferences-appearance-text-size-value = { $px } px
 preferences-appearance-zoom-speed = Zoom speed
 preferences-appearance-zoom-speed-help = How far one mouse-wheel notch, or a middle-button drag, zooms on the schematic, PCB, symbol and footprint canvases.
 preferences-appearance-trackpad-pan = Two-finger scroll pans
@@ -686,6 +701,12 @@ pref-keymap-context-board-3d = PCB 3D View
 preferences-page-general = General
 preferences-general-heading = General
 preferences-general-intro = Settings that cover every editor: recovery copies of unsaved documents and connections from agents.
+# Section label of the page, shown in capitals.
+preferences-general-section-performance = PERFORMANCE
+# How many processor cores checks may use (#4138): Automatic or a number.
+preferences-check-cores-label = Processor cores for design rule checks
+preferences-check-cores-automatic = Automatic
+preferences-check-cores-help = How many cores design rule checks, pour fills and connection lines may use together. Automatic uses as many as the work needs and leaves one free for the rest of the computer. A new choice applies from the next check. The findings are the same with any number.
 ## Editing page (mockup row 147): the shortened net hover help; More… shows the whole text.
 preferences-net-hover-help-summary = Resting the pointer on a wire, pin or label shows a card with the net's name, net class and pins.
 ## Rule Profiles page (mockup row 148): the action that asks before it deletes.

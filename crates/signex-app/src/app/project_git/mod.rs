@@ -8,6 +8,7 @@
 //! presses Save and switch, which a branch with another project file offers.
 
 mod reopen;
+mod rollback;
 mod switch;
 mod update;
 pub(crate) mod view;

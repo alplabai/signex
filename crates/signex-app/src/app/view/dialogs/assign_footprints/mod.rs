@@ -88,51 +88,59 @@ pub(super) fn choices(offers: &[FootprintOffer]) -> Vec<Choice> {
 
 impl Signex {
     pub(in crate::app::view) fn view_assign_footprints_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_assign_footprints_card(), sizes::ASSIGN_FOOTPRINTS)
+        view_assign_footprints_dialog(self)
     }
 
     fn view_assign_footprints_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.assign_footprints.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(af(AssignFootprintsMsg::CancelRequested));
-        let subtitle = state.parts.as_ref().map(|parts| {
-            t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_SUBTITLE, "count" => parts.len()).into_string()
-        });
-        let left = container(body(state, i18n, tokens))
-            .padding([SP.xl, SP.xl + SP.m])
-            .width(Length::Fill)
-            .height(Length::Fill);
-        let mut content = Row::<Element<'_, Message>>::new()
-            .push(left.boxed())
-            .height(Length::Fill);
-        if state.parts.as_ref().is_some_and(|parts| !parts.is_empty()) {
-            content = content.push(preview::column(state, i18n, tokens));
-        }
-        let footer = footer(
-            i18n,
-            tokens,
-            state.changes().len(),
-            cancel,
-            state
-                .can_apply()
-                .then(|| af(AssignFootprintsMsg::ApplyRequested)),
-        );
-        let mut spec = self
-            .kit_sized_spec(
-                "assign-footprints",
-                t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_TITLE).into(),
-                af(AssignFootprintsMsg::CancelRequested),
-                sizes::ASSIGN_FOOTPRINTS,
-            )
-            .footer_element(footer);
-        if let Some(subtitle) = subtitle {
-            spec = spec.subtitle(UserText::new(subtitle).into());
-        }
-        crate::kit::modal_card(tokens, spec, content.boxed(), None)
+        view_assign_footprints_card(self)
     }
+}
+
+fn view_assign_footprints_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_assign_footprints_card(), sizes::ASSIGN_FOOTPRINTS)
+}
+
+fn view_assign_footprints_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.assign_footprints.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let cancel = Some(af(AssignFootprintsMsg::CancelRequested));
+    let subtitle = state.parts.as_ref().map(|parts| {
+        t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_SUBTITLE, "count" => parts.len()).into_string()
+    });
+    let left = container(body(state, i18n, tokens))
+        .padding([SP.xl, SP.xl + SP.m])
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let mut content = Row::<Element<'_, Message>>::new()
+        .push(left.boxed())
+        .height(Length::Fill);
+    if state.parts.as_ref().is_some_and(|parts| !parts.is_empty()) {
+        content = content.push(preview::column(state, i18n, tokens));
+    }
+    let footer = footer(
+        i18n,
+        tokens,
+        state.changes().len(),
+        cancel,
+        state
+            .can_apply()
+            .then(|| af(AssignFootprintsMsg::ApplyRequested)),
+    );
+    let mut spec = app
+        .kit_sized_spec(
+            "assign-footprints",
+            t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_TITLE).into(),
+            af(AssignFootprintsMsg::CancelRequested),
+            sizes::ASSIGN_FOOTPRINTS,
+        )
+        .footer_element(footer);
+    if let Some(subtitle) = subtitle {
+        spec = spec.subtitle(UserText::new(subtitle).into());
+    }
+    crate::kit::modal_card(tokens, spec, content.boxed(), None)
 }
 
 /// The kit footer (mockup row 80): the "N parts change" pill at the left,
@@ -353,8 +361,10 @@ fn ticked_bar<'a>(
                 binding: offer.binding.clone(),
                 label: offer.label.clone(),
             });
+        // Footprint names read in mono (mockup `.dd.mono`).
         pick_list(shared, choices(&bar.offers), |c: &Choice| c.label.clone())
             .graphite()
+            .font(super::graphite::mono())
             .on_select(|c: Choice| af(AssignFootprintsMsg::TickedPicked(c.binding)))
             .width(Length::Fixed(BAR_PICK_W))
             .boxed()

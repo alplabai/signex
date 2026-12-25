@@ -8,7 +8,11 @@
 //! unit and page origin before they call in. Rules: `docs/CLI.md`, "Editing
 //! placed objects". `set_object_text` (#2953) is in `text`.
 
+pub(crate) mod field_text;
+mod part_text;
 mod text;
+mod text_nets;
+pub(super) use part_text::set_part_text;
 pub(super) use text::set_object_text;
 
 use serde_json::{Value, json};
@@ -180,24 +184,17 @@ fn kind_word(item: &SelectedItem, power: bool) -> &'static str {
         SelectedKind::HarnessEntry => "harness_entry",
         SelectedKind::HarnessWire => "harness_wire",
         SelectedKind::TextNote => "text",
-        SelectedKind::SymbolRefField | SelectedKind::SymbolValField | SelectedKind::Drawing => {
-            "other"
-        }
+        SelectedKind::SymbolRefField
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField
+        | SelectedKind::Drawing => "other",
     }
 }
 
 impl Signex {
     /// The placed object the `id` operand names on the sheet the edit acts on.
     pub(super) fn placed_item_operand(&self, args: &CommandArgs) -> Result<SelectedItem, String> {
-        let id = text(args, "id")?;
-        let uuid = uuid::Uuid::parse_str(id.trim())
-            .map_err(|_| format!("`id` must be an object id (a uuid), got `{id}`"))?;
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        signex_engine::placed_item(engine.document(), uuid)
-            .ok_or_else(|| format!("no placed object {uuid} on this sheet"))
+        placed_item_operand(self, args)
     }
 
     /// Run `command` on the sheet an edit acts on, unless a lock holds what
@@ -206,55 +203,17 @@ impl Signex {
         &mut self,
         command: signex_engine::Command,
     ) -> Result<(), PlacedRefusal> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(PlacedRefusal::new(reason));
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        match outcome {
-            Applied::Changed | Applied::Unchanged => Ok(()),
-            Applied::Failed => Err(PlacedRefusal {
-                reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
-                logged: true,
-            }),
-        }
+        apply_placed_edit(self, command)
     }
 
     /// End the parameter-typing run of the sheet an edit acts on.
     fn end_parameter_typing_run(&mut self) {
-        if let Some(engine) = self.document_state.edit_engine_mut() {
-            engine.end_field_edit_run();
-        }
+        end_parameter_typing_run(self)
     }
 
     /// The object's id, kind and geometry after an edit, as the answer.
     pub(crate) fn placed_answer(&self, item: SelectedItem) -> Placed {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        let sheet = engine.document();
-        let geometry = signex_engine::placed_geometry(sheet, &item)
-            .ok_or_else(|| PlacedRefusal::new("the object is no longer on this sheet"))?;
-        let power = sheet
-            .symbols
-            .iter()
-            .any(|s| s.uuid == item.uuid && s.is_power);
-        let mut answer = json!({
-            "id": item.uuid.to_string(),
-            "kind": kind_word(&item, power),
-            "position": [geometry.position.x, geometry.position.y],
-        });
-        if let Some(rotation) = geometry.rotation {
-            answer["rotation"] = json!(rotation);
-        }
-        if let Some((w, h)) = geometry.size {
-            answer["size"] = json!([w, h]);
-        }
-        Ok(answer)
+        placed_answer(self, item)
     }
 
     /// Put `item`'s position at `at` (stored mm), its wires following as a
@@ -266,43 +225,20 @@ impl Signex {
         at: Point,
         keep_wires: bool,
     ) -> Placed {
-        let wiring = signex_types::corner::DragWiringMode::Auto;
-        let command = self
-            .document_state
-            .edit_engine()
-            .and_then(|e| {
-                signex_engine::move_to_command(e.document(), &item, at, keep_wires, wiring)
-            })
-            .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
-        self.apply_placed_edit(command)?;
-        self.placed_answer(item)
+        set_placed_position(self, item, at, keep_wires)
     }
 
     /// The end of the wire or bus `item` on `sheet` (stored mm); `None` for
     /// any other kind. Its start is the `placed_geometry` position.
     pub(crate) fn run_end(sheet: &SchematicSheet, item: &SelectedItem) -> Option<Point> {
-        signex_engine::run_ends(sheet, item).map(|(_, end)| end)
+        run_end(sheet, item)
     }
 
     /// Put one end of the wire or bus `item` (its start when `start`) at
     /// `to` (stored mm), the other end kept: one engine edit, one undo step.
     /// Refused while a lock holds the run, and when the two ends would meet.
     pub(crate) fn set_run_end(&mut self, item: SelectedItem, start: bool, to: Point) -> Placed {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
-        let sheet = engine.document();
-        let (from, end) = signex_engine::run_ends(sheet, &item)
-            .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has ends to set"))?;
-        let kept = if start { end } else { from };
-        if signex_net::pt_key(&to) == signex_net::pt_key(&kept) {
-            return Err(PlacedRefusal::new("the two ends would meet"));
-        }
-        let command = signex_engine::run_end_command(sheet, &item, start, to)
-            .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has ends to set"))?;
-        self.apply_placed_edit(command)?;
-        self.placed_answer(item)
+        set_run_end(self, item, start, to)
     }
 
     /// Set `props` on the text note `item` (its justification, turn, text
@@ -314,13 +250,7 @@ impl Signex {
         item: SelectedItem,
         props: signex_engine::TextNoteProps,
     ) -> Placed {
-        let command = self
-            .document_state
-            .edit_engine()
-            .and_then(|e| signex_engine::text_note_props_command(e.document(), &item, props))
-            .ok_or_else(|| PlacedRefusal::new("only a text note has this row"))?;
-        self.apply_placed_edit(command)?;
-        self.placed_answer(item)
+        set_text_note_props(self, item, props)
     }
 
     /// Turn the part or label `item` to `degrees` (stored, counter-clockwise),
@@ -334,26 +264,12 @@ impl Signex {
         degrees: f64,
         keep_wires: bool,
     ) -> Placed {
-        let command = self
-            .document_state
-            .edit_engine()
-            .and_then(|e| {
-                signex_engine::rotate_to_command(e.document(), &item, degrees, keep_wires)
-            })
-            .ok_or_else(|| PlacedRefusal::new("only a part or a label has a rotation to set"))?;
-        self.apply_reporting_wires(item, command)
+        set_placed_rotation(self, item, degrees, keep_wires)
     }
 
     /// Give the sheet symbol `item` the size `(width, height)` in mm.
     pub(crate) fn set_sheet_symbol_size(&mut self, item: SelectedItem, size: (f64, f64)) -> Placed {
-        if item.kind != SelectedKind::ChildSheet {
-            return Err(PlacedRefusal::new("only a sheet symbol has a size to set"));
-        }
-        self.apply_placed_edit(signex_engine::Command::ResizeChildSheet {
-            sheet_id: item.uuid,
-            size,
-        })?;
-        self.placed_answer(item)
+        set_sheet_symbol_size_body(self, item, size)
     }
 
     /// Set the parameter `name` of the placed part `item` to `value`. The
@@ -364,57 +280,212 @@ impl Signex {
         name: &str,
         value: &str,
     ) -> Placed {
-        let name = name.trim();
-        if item.kind != SelectedKind::Symbol {
-            return Err(PlacedRefusal::new("only a placed part has parameters"));
-        }
-        if name.is_empty() {
-            return Err(PlacedRefusal::new("a parameter needs a name"));
-        }
-        if signex_engine::is_reserved_symbol_key(name) {
-            return Err(PlacedRefusal::new(format!(
-                "`{name}` has its own row and command; it is not a parameter"
-            )));
-        }
-        // A commit is a whole value, not a keystroke: it neither joins nor
-        // is joined by a typing run of the same cell (one undo step each).
-        self.end_parameter_typing_run();
-        let applied = self.apply_placed_edit(signex_engine::Command::SetSymbolField {
-            symbol_id: item.uuid,
-            key: name.to_string(),
-            value: value.to_string(),
-        });
-        self.end_parameter_typing_run();
-        applied?;
-        let mut answer = self.placed_answer(item)?;
-        answer["parameter"] = json!({ "name": name, "value": value });
-        Ok(answer)
+        set_symbol_parameter_body(self, item, name, value)
     }
 
     /// Make the placed part `item` a net tie (`on`), joining two named nets
     /// on purpose, or an ordinary part again (#1277). A power port names a
     /// net and is never a tie. Answers with the part and its `net_tie`.
     pub(crate) fn set_net_tie(&mut self, item: SelectedItem, on: bool) -> Placed {
-        if item.kind != SelectedKind::Symbol {
-            return Err(PlacedRefusal::new("only a placed part can be a net tie"));
-        }
-        let is_power = self
-            .document_state
-            .edit_engine()
-            .and_then(|e| e.document().symbols.iter().find(|s| s.uuid == item.uuid))
-            .is_some_and(|s| s.is_power);
-        if is_power {
-            return Err(PlacedRefusal::new(
-                "a power port names its net; it cannot be a net tie",
-            ));
-        }
-        self.apply_placed_edit(signex_engine::Command::SetSymbolFlag {
-            symbol_id: item.uuid,
-            flag: signex_engine::SymbolFlag::NetTie,
-            value: on,
-        })?;
-        let mut answer = self.placed_answer(item)?;
-        answer["net_tie"] = json!(on);
-        Ok(answer)
+        set_net_tie_body(self, item, on)
     }
+}
+
+fn placed_item_operand(app: &Signex, args: &CommandArgs) -> Result<SelectedItem, String> {
+    let id = text(args, "id")?;
+    let uuid = uuid::Uuid::parse_str(id.trim())
+        .map_err(|_| format!("`id` must be an object id (a uuid), got `{id}`"))?;
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    signex_engine::placed_item(engine.document(), uuid)
+        .ok_or_else(|| format!("no placed object {uuid} on this sheet"))
+}
+
+fn apply_placed_edit(
+    app: &mut Signex,
+    command: signex_engine::Command,
+) -> Result<(), PlacedRefusal> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    if let Some(reason) = engine.lock_refusal(&command) {
+        return Err(PlacedRefusal::new(reason));
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    match outcome {
+        Applied::Changed | Applied::Unchanged => Ok(()),
+        Applied::Failed => Err(PlacedRefusal {
+            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
+            logged: true,
+        }),
+    }
+}
+
+fn end_parameter_typing_run(app: &mut Signex) {
+    if let Some(engine) = app.document_state.edit_engine_mut() {
+        engine.end_field_edit_run();
+    }
+}
+
+fn placed_answer(app: &Signex, item: SelectedItem) -> Placed {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let sheet = engine.document();
+    let geometry = signex_engine::placed_geometry(sheet, &item)
+        .ok_or_else(|| PlacedRefusal::new("the object is no longer on this sheet"))?;
+    let power = sheet
+        .symbols
+        .iter()
+        .any(|s| s.uuid == item.uuid && s.is_power);
+    let mut answer = json!({
+        "id": item.uuid.to_string(),
+        "kind": kind_word(&item, power),
+        "position": [geometry.position.x, geometry.position.y],
+    });
+    if let Some(rotation) = geometry.rotation {
+        answer["rotation"] = json!(rotation);
+    }
+    if let Some((w, h)) = geometry.size {
+        answer["size"] = json!([w, h]);
+    }
+    Ok(answer)
+}
+
+fn set_placed_position(
+    app: &mut Signex,
+    item: SelectedItem,
+    at: Point,
+    keep_wires: bool,
+) -> Placed {
+    let wiring = signex_types::corner::DragWiringMode::Auto;
+    let command = app
+        .document_state
+        .edit_engine()
+        .and_then(|e| signex_engine::move_to_command(e.document(), &item, at, keep_wires, wiring))
+        .ok_or_else(|| PlacedRefusal::new("this object has no position to set"))?;
+    app.apply_placed_edit(command)?;
+    app.placed_answer(item)
+}
+
+fn run_end(sheet: &SchematicSheet, item: &SelectedItem) -> Option<Point> {
+    signex_engine::run_ends(sheet, item).map(|(_, end)| end)
+}
+
+fn set_run_end(app: &mut Signex, item: SelectedItem, start: bool, to: Point) -> Placed {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or_else(|| PlacedRefusal::new("no schematic is open"))?;
+    let sheet = engine.document();
+    let (from, end) = signex_engine::run_ends(sheet, &item)
+        .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has ends to set"))?;
+    let kept = if start { end } else { from };
+    if signex_net::pt_key(&to) == signex_net::pt_key(&kept) {
+        return Err(PlacedRefusal::new("the two ends would meet"));
+    }
+    let command = signex_engine::run_end_command(sheet, &item, start, to)
+        .ok_or_else(|| PlacedRefusal::new("only a wire or a bus has ends to set"))?;
+    app.apply_placed_edit(command)?;
+    app.placed_answer(item)
+}
+
+fn set_text_note_props(
+    app: &mut Signex,
+    item: SelectedItem,
+    props: signex_engine::TextNoteProps,
+) -> Placed {
+    let command = app
+        .document_state
+        .edit_engine()
+        .and_then(|e| signex_engine::text_note_props_command(e.document(), &item, props))
+        .ok_or_else(|| PlacedRefusal::new("only a text note has this row"))?;
+    app.apply_placed_edit(command)?;
+    app.placed_answer(item)
+}
+
+fn set_placed_rotation(
+    app: &mut Signex,
+    item: SelectedItem,
+    degrees: f64,
+    keep_wires: bool,
+) -> Placed {
+    let command = app
+        .document_state
+        .edit_engine()
+        .and_then(|e| signex_engine::rotate_to_command(e.document(), &item, degrees, keep_wires))
+        .ok_or_else(|| PlacedRefusal::new("only a part or a label has a rotation to set"))?;
+    app.apply_reporting_wires(item, command)
+}
+
+fn set_sheet_symbol_size_body(app: &mut Signex, item: SelectedItem, size: (f64, f64)) -> Placed {
+    if item.kind != SelectedKind::ChildSheet {
+        return Err(PlacedRefusal::new("only a sheet symbol has a size to set"));
+    }
+    app.apply_placed_edit(signex_engine::Command::ResizeChildSheet {
+        sheet_id: item.uuid,
+        size,
+    })?;
+    app.placed_answer(item)
+}
+
+fn set_symbol_parameter_body(
+    app: &mut Signex,
+    item: SelectedItem,
+    name: &str,
+    value: &str,
+) -> Placed {
+    let name = name.trim();
+    if item.kind != SelectedKind::Symbol {
+        return Err(PlacedRefusal::new("only a placed part has parameters"));
+    }
+    if name.is_empty() {
+        return Err(PlacedRefusal::new("a parameter needs a name"));
+    }
+    if signex_engine::is_reserved_symbol_key(name) {
+        return Err(PlacedRefusal::new(format!(
+            "`{name}` has its own row and command; it is not a parameter"
+        )));
+    }
+    // A commit is a whole value, not a keystroke: it neither joins nor
+    // is joined by a typing run of the same cell (one undo step each).
+    app.end_parameter_typing_run();
+    let applied = app.apply_placed_edit(signex_engine::Command::SetSymbolField {
+        symbol_id: item.uuid,
+        key: name.to_string(),
+        value: value.to_string(),
+    });
+    app.end_parameter_typing_run();
+    applied?;
+    let mut answer = app.placed_answer(item)?;
+    answer["parameter"] = json!({ "name": name, "value": value });
+    Ok(answer)
+}
+
+fn set_net_tie_body(app: &mut Signex, item: SelectedItem, on: bool) -> Placed {
+    if item.kind != SelectedKind::Symbol {
+        return Err(PlacedRefusal::new("only a placed part can be a net tie"));
+    }
+    let is_power = app
+        .document_state
+        .edit_engine()
+        .and_then(|e| e.document().symbols.iter().find(|s| s.uuid == item.uuid))
+        .is_some_and(|s| s.is_power);
+    if is_power {
+        return Err(PlacedRefusal::new(
+            "a power port names its net; it cannot be a net tie",
+        ));
+    }
+    app.apply_placed_edit(signex_engine::Command::SetSymbolFlag {
+        symbol_id: item.uuid,
+        flag: signex_engine::SymbolFlag::NetTie,
+        value: on,
+    })?;
+    let mut answer = app.placed_answer(item)?;
+    answer["net_tie"] = json!(on);
+    Ok(answer)
 }

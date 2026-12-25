@@ -127,26 +127,51 @@ impl Confine {
     }
 }
 
+/// When a store root was bound: a number the root store hands out, rising
+/// with every bind (`StoreRoots`). A scope reaches only roots bound at or
+/// before its own epoch, so work admitted before a root was bound again (a
+/// project closed and reopened, a device plugged back in, a rename) never
+/// reaches the new binding.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BindEpoch(u64);
+
+impl BindEpoch {
+    /// No root is bound yet: a scope at this epoch reaches nothing.
+    pub const NONE: Self = Self(0);
+
+    pub const fn new(epoch: u64) -> Self {
+        Self(epoch)
+    }
+
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
 /// What admission stamps on an effect and `perform` passes to every port
 /// call. No capability field: the capability is an input to admission, and
-/// adapters never decide permissions (ADR-0008 D4).
+/// adapters never decide permissions (ADR-0008 D4). A port may build one (a
+/// hosted store's conformance tests do); the core's `perform` takes only a
+/// scope admission stamped (`Admitted` in the core).
 ///
 /// Built only through the constructors:
 ///
 /// ```
-/// use signex_io::{ActorId, Confine, EffectScope, OriginClass, StoreKey};
+/// use signex_io::{ActorId, BindEpoch, Confine, EffectScope, OriginClass, StoreKey};
 /// let root = StoreKey::root("/").unwrap();
 /// let confine = Confine::new([root.clone()], [root]).unwrap();
-/// let _ = EffectScope::new(OriginClass::Person, ActorId::default_local(), confine);
+/// let epoch = BindEpoch::new(1);
+/// let _ = EffectScope::new(OriginClass::Person, ActorId::default_local(), confine, epoch);
 /// ```
 ///
 /// never as struct literals:
 ///
 /// ```compile_fail
-/// use signex_io::{ActorId, Confine, EffectScope, OriginClass, StoreKey};
+/// use signex_io::{ActorId, BindEpoch, Confine, EffectScope, OriginClass, StoreKey};
 /// let root = StoreKey::root("/").unwrap();
 /// let confine = Confine::new([root.clone()], [root]).unwrap();
-/// let _ = EffectScope { origin: OriginClass::Person, actor: ActorId::default_local(), confine };
+/// let epoch = BindEpoch::new(1);
+/// let _ = EffectScope { origin: OriginClass::Person, actor: ActorId::default_local(), confine, epoch };
 /// ```
 ///
 /// ```compile_fail
@@ -160,15 +185,53 @@ pub struct EffectScope {
     origin: OriginClass,
     actor: ActorId,
     confine: Confine,
+    epoch: BindEpoch,
+    holder: Option<Box<Holder>>,
+}
+
+/// The one bind a project-scoped scope was stamped for: its root and the
+/// epoch of that bind (ADR-0008 D4, the co-holder criterion).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Holder {
+    root: StoreKey,
+    epoch: BindEpoch,
 }
 
 impl EffectScope {
-    pub fn new(origin: OriginClass, actor: ActorId, confine: Confine) -> Self {
+    pub fn new(origin: OriginClass, actor: ActorId, confine: Confine, epoch: BindEpoch) -> Self {
         Self {
             origin,
             actor,
             confine,
+            epoch,
+            holder: None,
         }
+    }
+
+    /// This scope tied to the bind of `root` made at `holder`: it reaches
+    /// `root` only while that bind holds it, never through another holder's
+    /// bind of the same folder. The [`Self::epoch`] bound still applies.
+    #[must_use]
+    pub fn held_by(self, root: StoreKey, holder: BindEpoch) -> Self {
+        Self {
+            holder: Some(Box::new(Holder {
+                root,
+                epoch: holder,
+            })),
+            ..self
+        }
+    }
+
+    /// The root and bind epoch this scope is tied to, if any.
+    pub fn holder(&self) -> Option<(&StoreKey, BindEpoch)> {
+        self.holder
+            .as_ref()
+            .map(|holder| (&holder.root, holder.epoch))
+    }
+
+    /// The newest root binding this scope may reach.
+    pub fn epoch(&self) -> BindEpoch {
+        self.epoch
     }
 
     pub fn origin(&self) -> &OriginClass {
@@ -193,6 +256,7 @@ const _: () = {
     assert_send_sync::<ActorId>();
     assert_send_sync::<OriginClass>();
     assert_send_sync::<Confine>();
+    assert_send_sync::<BindEpoch>();
     assert_send_sync::<EffectScope>();
 };
 

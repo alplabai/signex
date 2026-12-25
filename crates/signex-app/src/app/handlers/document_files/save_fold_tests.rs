@@ -7,29 +7,25 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use futures::StreamExt;
-
+use crate::app::Signex;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::path_ops::settle_task;
 use crate::app::state::scope::CaseFold;
-use crate::app::{Message, Signex};
-use crate::persist::{DocumentSaves, DocumentSink};
+use crate::persist::run_task::outputs as run;
+use crate::persist::{DocumentSaves, SameFile};
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 /// Records every write the sink is asked to perform, in order.
 #[derive(Default)]
 struct Recorder(Mutex<Vec<(PathBuf, Vec<u8>)>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0
             .lock()
             .expect("recorder")
             .push((path.to_path_buf(), bytes.to_vec()));
         Ok(())
-    }
-
-    /// The simulated volume ignores case: the spellings are one file.
-    fn same_file(&self, _a: &Path, _b: &Path) -> crate::persist::SameFile {
-        crate::persist::SameFile::Same
     }
 }
 
@@ -53,7 +49,9 @@ fn folding_app_with_two_spellings() -> (Signex, Arc<Recorder>, tempfile::TempDir
     let mut app = app_workspace(&dir, &["Lib.snxsch"]);
     app.document_state.projects[0].case_fold = CaseFold::from_probe(true);
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    // The simulated volume ignores case: the spellings are one file.
+    app.document_state.document_saves = DocumentSaves::asking(|_, _| SameFile::Same);
+    record_saves(&mut app, recorder.clone());
     let upper = tmp.path().join("Lib.snxsch");
     let lower = tmp.path().join("lib.snxsch");
     for (path, paper) in [(&upper, "A4"), (&lower, "A3")] {
@@ -63,23 +61,6 @@ fn folding_app_with_two_spellings() -> (Signex, Arc<Recorder>, tempfile::TempDir
         app.document_state.mark_document_dirty(path);
     }
     (app, recorder, tmp, upper, lower)
-}
-
-fn run(task: iced::Task<Message>) -> Vec<Message> {
-    let Some(mut stream) = iced_runtime::task::into_stream(task) else {
-        return Vec::new();
-    };
-    tokio::runtime::Runtime::new()
-        .expect("runtime")
-        .block_on(async {
-            let mut out = Vec::new();
-            while let Some(action) = stream.next().await {
-                if let iced_runtime::Action::Output(message) = action {
-                    out.push(message);
-                }
-            }
-            out
-        })
 }
 
 fn bytes_of(app: &Signex, path: &Path) -> Vec<u8> {
@@ -156,32 +137,30 @@ fn a_project_fold_change_between_two_saves_of_one_spelling_keeps_one_ordering() 
     // first write is still owed: the project's fold differs now.
     app.document_state.projects[0].case_fold = CaseFold::from_probe(false);
     let second = app.begin_schematic_save(upper.clone(), None).expect("2");
-    let second_done = run(second);
-    let first_done = run(first);
-    assert_eq!(
-        recorder.0.lock().expect("recorder").len(),
-        1,
-        "the older save must be superseded, not written last"
-    );
-    for message in first_done.into_iter().chain(second_done) {
-        let _ = app.update(message);
-    }
+    assert_eq!(second.units(), 0, "the later save waits for the first");
+    assert!(recorder.0.lock().expect("recorder").is_empty());
+    settle_task(&mut app, first);
+    // The sheet has no tab: the first save lets it go, and the second has
+    // nothing left to write.
+    assert_eq!(recorder.0.lock().expect("recorder").len(), 1);
+    assert_eq!(app.document_view.error_notice, None, "no card");
     assert!(!app.document_state.document_saves.is_saving(&upper));
 }
 
 #[test]
 fn two_spellings_of_a_loose_document_share_one_ordering() {
-    let (mut app, recorder, tmp, _upper, _lower) = folding_app_with_two_spellings();
-    let elsewhere = tmp.path().join("loose");
+    let (mut app, recorder, _tmp, _upper, _lower) = folding_app_with_two_spellings();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
     let (a, b) = (
-        elsewhere.join("Child.snxsch"),
-        elsewhere.join("child.snxsch"),
+        elsewhere.path().join("Child.snxsch"),
+        elsewhere.path().join("child.snxsch"),
     );
     for (path, paper) in [(&a, "A4"), (&b, "A3")] {
         app.document_state
             .engines
             .insert(path.clone(), engine_at(path, paper));
     }
+    crate::test_adapter::saves_to_disk(&mut app);
     let older = app.begin_schematic_save(a, None).expect("A");
     let newer = app.begin_schematic_save(b, None).expect("B");
     let _ = run(newer);

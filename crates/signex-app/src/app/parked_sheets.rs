@@ -78,8 +78,10 @@ impl DocumentState {
         }
     }
 
-    /// The document at `old` moved to `new`: its undo groups follow it.
+    /// The document at `old` moved to `new`: its undo groups follow it, and
+    /// so do the edits each `apply_edits` call recorded on it (#4132).
     pub(crate) fn rekey_undo_sheets(&mut self, old: &Path, new: &Path) {
+        self.rekey_call_steps(old, new);
         for sheets in self.undo_groups.values_mut() {
             for list in [
                 &mut sheets.live,

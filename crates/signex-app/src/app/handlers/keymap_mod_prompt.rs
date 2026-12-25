@@ -112,31 +112,7 @@ impl Signex {
     /// starts the backup-and-write task and is remembered only once that
     /// landed, so a failed write asks again next launch.
     pub(crate) fn handle_keymap_mod_prompt_answered(&mut self, use_command: bool) -> Task<Message> {
-        if !use_command {
-            crate::diagnostics::log_info(
-                "Keyboard shortcuts: kept Control for the standard commands; this is asked only once.",
-            );
-            self.sync_diagnostics_panel_ctx();
-            return remember_asked();
-        }
-        // The set as it is now: the user may have edited it since the launch.
-        let source = self.ui_state.keymap_profiles.clone();
-        let Some(moved) = crate::keymap::migrate_active_to_mod(&source) else {
-            crate::diagnostics::log_info(
-                "Keyboard shortcuts: nothing to move to \u{2318}, no standard Control shortcut is left.",
-            );
-            self.sync_diagnostics_panel_ctx();
-            return remember_asked();
-        };
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || write_migration(source, moved))
-                    .await
-                    .map_err(|error| format!("the write task failed ({error})"))
-                    .and_then(|result| result)
-            },
-            |result| Message::Ui(UiMsg::KeymapModMigrationWritten(result)),
-        )
+        handle_keymap_mod_prompt_answered(self, use_command)
     }
 
     /// The Preferences keymap draft is a copy of the profile as it was when
@@ -146,31 +122,7 @@ impl Signex {
     /// being typed is dropped by the swap. With Preferences closed the draft
     /// is only a stale seed, so it is re-seeded from the live set quietly.
     fn rebase_keymap_draft_onto_mod(&mut self, profile_id: &str) {
-        if !self.ui_state.preferences_open {
-            self.ui_state.preferences_keymap_editor =
-                KeymapEditorModel::new(self.ui_state.keymap_profiles.clone());
-            return;
-        }
-        let editor = &mut self.ui_state.preferences_keymap_editor;
-        let Some(profile) = editor.profile_set().profile(profile_id).cloned() else {
-            return;
-        };
-        if profile.kind != ShortcutProfileKind::Custom {
-            return;
-        }
-        let moved = crate::keymap::with_standard_set_on_mod(&profile);
-        if moved.moved == 0 {
-            return;
-        }
-        match editor.insert_custom_profile(moved.profile) {
-            Ok(()) => crate::diagnostics::log_info(
-                "Keyboard shortcuts: the open Preferences draft was moved to \u{2318} too; its other edits are kept.",
-            ),
-            Err(error) => tracing::error!(
-                target: "signex::keymap",
-                "The open Preferences draft was not moved to \u{2318} ({error}); Apply there would write Control back"
-            ),
-        }
+        rebase_keymap_draft_onto_mod(self, profile_id)
     }
 
     /// The stale move's file was replaced by the live profiles again, or that
@@ -180,17 +132,7 @@ impl Signex {
         &mut self,
         result: Result<(), String>,
     ) -> Task<Message> {
-        match result {
-            Ok(()) => crate::diagnostics::log_info(
-                "Keyboard shortcuts: your saved shortcuts were written back over the stale move.",
-            ),
-            Err(error) => tracing::error!(
-                target: "signex::keymap",
-                "Stale move not undone: {error}"
-            ),
-        }
-        self.sync_diagnostics_panel_ctx();
-        Task::none()
+        handle_keymap_mod_stale_resaved(self, result)
     }
 
     /// The move finished: adopt the new set and remember the question, or
@@ -199,77 +141,148 @@ impl Signex {
         &mut self,
         result: Result<KeymapModMigration, String>,
     ) -> Task<Message> {
-        let follow_up = match result {
-            Ok(done) if self.ui_state.keymap_profiles != done.source => {
-                // An Apply landed between the answer and the write: the moved
-                // copy is built from the older set and would undo it.
-                // Messages cuts a long line, so the point comes first.
-                let backup = done
-                    .backup
-                    .map(|path| format!("earlier file kept as {path}"))
-                    .unwrap_or_else(|| "no earlier file to keep".to_string());
-                crate::diagnostics::log_warning(format!(
-                    "Move to \u{2318} not adopted: shortcuts changed meanwhile; {backup}; your saved shortcuts are being written back; asked again next launch."
+        handle_keymap_mod_migration_written(self, result)
+    }
+}
+
+fn handle_keymap_mod_prompt_answered(app: &mut Signex, use_command: bool) -> Task<Message> {
+    if !use_command {
+        crate::diagnostics::log_info(
+            "Keyboard shortcuts: kept Control for the standard commands; this is asked only once.",
+        );
+        app.sync_diagnostics_panel_ctx();
+        return remember_asked();
+    }
+    // The set as it is now: the user may have edited it since the launch.
+    let source = app.ui_state.keymap_profiles.clone();
+    let Some(moved) = crate::keymap::migrate_active_to_mod(&source) else {
+        crate::diagnostics::log_info(
+            "Keyboard shortcuts: nothing to move to \u{2318}, no standard Control shortcut is left.",
+        );
+        app.sync_diagnostics_panel_ctx();
+        return remember_asked();
+    };
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || write_migration(source, moved))
+                .await
+                .map_err(|error| format!("the write task failed ({error})"))
+                .and_then(|result| result)
+        },
+        |result| Message::Ui(UiMsg::KeymapModMigrationWritten(result)),
+    )
+}
+
+fn rebase_keymap_draft_onto_mod(app: &mut Signex, profile_id: &str) {
+    if !app.ui_state.preferences_open {
+        app.ui_state.preferences_keymap_editor =
+            KeymapEditorModel::new(app.ui_state.keymap_profiles.clone());
+        return;
+    }
+    let editor = &mut app.ui_state.preferences_keymap_editor;
+    let Some(profile) = editor.profile_set().profile(profile_id).cloned() else {
+        return;
+    };
+    if profile.kind != ShortcutProfileKind::Custom {
+        return;
+    }
+    let moved = crate::keymap::with_standard_set_on_mod(&profile);
+    if moved.moved == 0 {
+        return;
+    }
+    match editor.insert_custom_profile(moved.profile) {
+        Ok(()) => crate::diagnostics::log_info(
+            "Keyboard shortcuts: the open Preferences draft was moved to \u{2318} too; its other edits are kept.",
+        ),
+        Err(error) => tracing::error!(
+            target: "signex::keymap",
+            "The open Preferences draft was not moved to \u{2318} ({error}); Apply there would write Control back"
+        ),
+    }
+}
+
+fn handle_keymap_mod_stale_resaved(app: &mut Signex, result: Result<(), String>) -> Task<Message> {
+    match result {
+        Ok(()) => crate::diagnostics::log_info(
+            "Keyboard shortcuts: your saved shortcuts were written back over the stale move.",
+        ),
+        Err(error) => tracing::error!(
+            target: "signex::keymap",
+            "Stale move not undone: {error}"
+        ),
+    }
+    app.sync_diagnostics_panel_ctx();
+    Task::none()
+}
+
+fn handle_keymap_mod_migration_written(
+    app: &mut Signex,
+    result: Result<KeymapModMigration, String>,
+) -> Task<Message> {
+    let follow_up = match result {
+        Ok(done) if app.ui_state.keymap_profiles != done.source => {
+            // An Apply landed between the answer and the write: the moved
+            // copy is built from the older set and would undo it.
+            // Messages cuts a long line, so the point comes first.
+            let backup = done
+                .backup
+                .map(|path| format!("earlier file kept as {path}"))
+                .unwrap_or_else(|| "no earlier file to keep".to_string());
+            crate::diagnostics::log_warning(format!(
+                "Move to \u{2318} not adopted: shortcuts changed meanwhile; {backup}; your saved shortcuts are being written back; asked again next launch."
+            ));
+            // The write already replaced the file with the move of the
+            // older set, so put the live profiles back over it.
+            let live = app.ui_state.keymap_profiles.clone();
+            let written = done.set;
+            // Resolved here: a test's config root is local to its thread.
+            let Some(path) = crate::keymap::config_path() else {
+                return app.handle_keymap_mod_stale_resaved(Err(
+                    "there is no config directory to write to".to_string(),
                 ));
-                // The write already replaced the file with the move of the
-                // older set, so put the live profiles back over it.
-                let live = self.ui_state.keymap_profiles.clone();
-                let written = done.set;
-                // Resolved here: a test's config root is local to its thread.
-                let Some(path) = crate::keymap::config_path() else {
-                    return self.handle_keymap_mod_stale_resaved(Err(
-                        "there is no config directory to write to".to_string(),
-                    ));
-                };
-                Task::perform(
-                    async move {
-                        crate::io_ports::worker::run_job(move || {
-                            resave_live(&path, &written, &live)
-                        })
+            };
+            Task::perform(
+                async move {
+                    crate::io_ports::worker::run_job(move || resave_live(&path, &written, &live))
                         .await
                         .map_err(|error| format!("the write task failed ({error})"))
                         .and_then(|result| result)
-                    },
-                    |result| Message::Ui(UiMsg::KeymapModStaleResaved(result)),
-                )
-            }
-            Ok(done) => {
-                self.ui_state.set_keymap_profiles(done.set);
-                self.ui_state.active_keymap = std::sync::Arc::new(
-                    self.ui_state
-                        .keymap_profiles
-                        .compile_active_in(&self.ui_state.i18n),
-                );
-                let migrated = self
-                    .ui_state
+                },
+                |result| Message::Ui(UiMsg::KeymapModStaleResaved(result)),
+            )
+        }
+        Ok(done) => {
+            app.ui_state.set_keymap_profiles(done.set);
+            app.ui_state.active_keymap = std::sync::Arc::new(
+                app.ui_state
                     .keymap_profiles
-                    .active_profile_id()
-                    .to_string();
-                self.rebase_keymap_draft_onto_mod(&migrated);
-                let kept = done
-                    .backup
-                    .map(|path| format!(" The previous file is kept as {path}."))
-                    .unwrap_or_default();
-                crate::diagnostics::log_info(format!(
-                    "Keyboard shortcuts: the standard commands now use \u{2318}.{kept}"
+                    .compile_active_in(&app.ui_state.i18n),
+            );
+            let migrated = app.ui_state.keymap_profiles.active_profile_id().to_string();
+            app.rebase_keymap_draft_onto_mod(&migrated);
+            let kept = done
+                .backup
+                .map(|path| format!(" The previous file is kept as {path}."))
+                .unwrap_or_default();
+            crate::diagnostics::log_info(format!(
+                "Keyboard shortcuts: the standard commands now use \u{2318}.{kept}"
+            ));
+            if !done.skipped.is_empty() {
+                crate::diagnostics::log_warning(format!(
+                    "Keyboard shortcuts: left on Control because their \u{2318} chord is already bound: {}.",
+                    done.skipped.join(", ")
                 ));
-                if !done.skipped.is_empty() {
-                    crate::diagnostics::log_warning(format!(
-                        "Keyboard shortcuts: left on Control because their \u{2318} chord is already bound: {}.",
-                        done.skipped.join(", ")
-                    ));
-                }
-                remember_asked()
             }
-            Err(error) => {
-                tracing::error!(
-                    target: "signex::keymap",
-                    "Shortcuts were not moved to \u{2318}: {error}"
-                );
-                Task::none()
-            }
-        };
-        self.sync_diagnostics_panel_ctx();
-        follow_up
-    }
+            remember_asked()
+        }
+        Err(error) => {
+            tracing::error!(
+                target: "signex::keymap",
+                "Shortcuts were not moved to \u{2318}: {error}"
+            );
+            Task::none()
+        }
+    };
+    app.sync_diagnostics_panel_ctx();
+    follow_up
 }

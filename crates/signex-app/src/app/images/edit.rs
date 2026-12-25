@@ -123,74 +123,90 @@ pub(crate) fn image_json(image: &SchImage, placement: DrawingPlacement) -> Value
 impl Signex {
     /// The image `id` on the sheet an edit acts on.
     pub(crate) fn image_on_edit_sheet(&self, id: Uuid) -> Result<SchImage, String> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        image_in(engine.document(), id)
-            .cloned()
-            .ok_or_else(|| format!("no image {id} on this sheet"))
+        image_on_edit_sheet(self, id)
     }
 
     /// The image `id` as the answer of an edit names it.
     pub(crate) fn image_answer(&self, id: Uuid) -> Result<Value, String> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        let sheet = engine.document();
-        let image = image_in(sheet, id).ok_or_else(|| format!("no image {id} on this sheet"))?;
-        Ok(image_json(image, sheet.drawing_placement(id)))
+        image_answer(self, id)
     }
 
     /// Run `command` on the sheet an edit acts on, unless a lock holds the
     /// image: then the lock's reason, with nothing sent.
     fn commit_image_command(&mut self, command: signex_engine::Command) -> Result<(), String> {
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(reason);
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        match outcome {
-            MutationOutcome::Changed | MutationOutcome::Unchanged => Ok(()),
-            MutationOutcome::Failed => {
-                Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
-            }
-        }
+        commit_image_command(self, command)
     }
 
     /// Apply `edit` to the image `id` on the sheet an edit acts on, as one
     /// undo step; an edit that changes nothing sends nothing. Answers with
     /// the image as it is after.
     pub(crate) fn edit_image(&mut self, id: Uuid, edit: &ImageFieldEdit) -> Result<Value, String> {
-        let image = self.image_on_edit_sheet(id)?;
-        match edit {
-            ImageFieldEdit::Image(edit) => {
-                let next = image
-                    .with_edit(edit)
-                    .map_err(|refusal| refusal.to_string())?;
-                if let Some(next) = next {
-                    self.commit_image_command(signex_engine::Command::UpdateSchDrawing {
-                        drawing: SchDrawing::Image(next),
-                    })?;
-                }
-            }
-            ImageFieldEdit::Placement(placement) => {
-                let current = self
-                    .document_state
-                    .edit_engine()
-                    .map(|engine| engine.document().drawing_placement(id));
-                if current != Some(*placement) {
-                    self.commit_image_command(signex_engine::Command::SetDrawingPlacement {
-                        ids: vec![id],
-                        placement: *placement,
-                    })?;
-                }
+        edit_image(self, id, edit)
+    }
+}
+
+fn image_on_edit_sheet(app: &Signex, id: Uuid) -> Result<SchImage, String> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    image_in(engine.document(), id)
+        .cloned()
+        .ok_or_else(|| format!("no image {id} on this sheet"))
+}
+
+fn image_answer(app: &Signex, id: Uuid) -> Result<Value, String> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    let sheet = engine.document();
+    let image = image_in(sheet, id).ok_or_else(|| format!("no image {id} on this sheet"))?;
+    Ok(image_json(image, sheet.drawing_placement(id)))
+}
+
+fn commit_image_command(app: &mut Signex, command: signex_engine::Command) -> Result<(), String> {
+    let engine = app
+        .document_state
+        .edit_engine()
+        .ok_or("no schematic is open")?;
+    if let Some(reason) = engine.lock_refusal(&command) {
+        return Err(reason);
+    }
+    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
+    match outcome {
+        MutationOutcome::Changed | MutationOutcome::Unchanged => Ok(()),
+        MutationOutcome::Failed => {
+            Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
+        }
+    }
+}
+
+fn edit_image(app: &mut Signex, id: Uuid, edit: &ImageFieldEdit) -> Result<Value, String> {
+    let image = app.image_on_edit_sheet(id)?;
+    match edit {
+        ImageFieldEdit::Image(edit) => {
+            let next = image
+                .with_edit(edit)
+                .map_err(|refusal| refusal.to_string())?;
+            if let Some(next) = next {
+                app.commit_image_command(signex_engine::Command::UpdateSchDrawing {
+                    drawing: SchDrawing::Image(next),
+                })?;
             }
         }
-        self.image_answer(id)
+        ImageFieldEdit::Placement(placement) => {
+            let current = app
+                .document_state
+                .edit_engine()
+                .map(|engine| engine.document().drawing_placement(id));
+            if current != Some(*placement) {
+                app.commit_image_command(signex_engine::Command::SetDrawingPlacement {
+                    ids: vec![id],
+                    placement: *placement,
+                })?;
+            }
+        }
     }
+    app.image_answer(id)
 }

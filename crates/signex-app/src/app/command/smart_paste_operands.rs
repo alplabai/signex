@@ -29,27 +29,7 @@ pub(super) fn smart_paste(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 impl Signex {
     fn smart_paste_from_operands(&mut self, args: &CommandArgs) -> Result<CommandOutcome, String> {
-        let target = self
-            .document_state
-            .edit_path()
-            .ok_or("no schematic is open")?
-            .to_path_buf();
-        let Some(copied) = self.interaction_state.clipboard.as_ref() else {
-            return Ok(CommandOutcome::Disabled {
-                reason: Translatable::new(ids::SMART_PASTE_NOTHING_COPIED),
-            });
-        };
-        let step = self.smart_paste_step_mm(copied.payload.fragment());
-        let mut state = SmartPasteState::new(target.clone(), step);
-        choose(&mut state, args)?;
-        state.input().map_err(problem_text)?;
-        let at = anchor(args)?;
-        let seed = self.paste_seed_of(&target)?;
-        let placed = match self.smart_paste_at_once(&mut state, &seed, at) {
-            Ok(placed) => placed,
-            Err(reason) => return Ok(CommandOutcome::Disabled { reason }),
-        };
-        Ok(CommandOutcome::Answered(answer(&target, &placed)))
+        smart_paste_from_operands(self, args)
     }
 
     /// The project of `target` as a paste reads it: the prefetched read, or
@@ -57,11 +37,42 @@ impl Signex {
     /// with a closed sheet not read yet is refused here, and `run_operands`
     /// reads it and runs the command again.
     fn paste_seed_of(&self, target: &std::path::Path) -> Result<PasteSeed, String> {
-        if self.document_state.document_project(target).is_none() {
-            return Ok(PasteSeed::default());
-        }
-        self.edit_project_set(target).map(|set| PasteSeed::of(&set))
+        paste_seed_of(self, target)
     }
+}
+
+fn smart_paste_from_operands(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    let target = app
+        .document_state
+        .edit_path()
+        .ok_or("no schematic is open")?
+        .to_path_buf();
+    let Some(copied) = app.interaction_state.clipboard.as_ref() else {
+        return Ok(CommandOutcome::Disabled {
+            reason: Translatable::new(ids::SMART_PASTE_NOTHING_COPIED),
+        });
+    };
+    let step = app.smart_paste_step_mm(copied.payload.fragment());
+    let mut state = SmartPasteState::new(target.clone(), step);
+    choose(&mut state, args)?;
+    state.input().map_err(problem_text)?;
+    let at = anchor(args)?;
+    let seed = app.paste_seed_of(&target)?;
+    let placed = match app.smart_paste_at_once(&mut state, &seed, at) {
+        Ok(placed) => placed,
+        Err(reason) => return Ok(CommandOutcome::Disabled { reason }),
+    };
+    Ok(CommandOutcome::Answered(answer(&target, &placed)))
+}
+
+fn paste_seed_of(app: &Signex, target: &std::path::Path) -> Result<PasteSeed, String> {
+    if app.document_state.document_project(target).is_none() {
+        return Ok(PasteSeed::default());
+    }
+    app.edit_project_set(target).map(|set| PasteSeed::of(&set))
 }
 
 /// The dialog's fields as the operands set them; a choice left out keeps the

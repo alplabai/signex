@@ -18,40 +18,48 @@ impl crate::app::Signex {
         target: InputTarget,
         event: &keyboard::Event,
     ) -> Option<Message> {
-        let picker = self.library.picker.as_ref()?;
-        if !matches!(
-            picker.mode,
-            PickerMode::Place | PickerMode::ChangeComponent(_)
-        ) {
-            return None;
-        }
-        // Its own window, or the main window while it has none and paints
-        // on top there: the Esc ladder's front overlay is the picker.
-        let in_own_window = target == InputTarget::DetachedModal(ModalId::LibraryPicker);
-        let in_main_fallback = target.paints_overlay_stack()
-            && self.detached_window_of(ModalId::LibraryPicker).is_none()
-            && matches!(
-                self.escape_overlay_message(),
-                Some(Message::Library(LibraryMessage::ClosePicker))
-            );
-        if !in_own_window && !in_main_fallback {
-            return None;
-        }
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return None;
-        };
-        if !modifiers.is_empty() {
-            return None;
-        }
-        let step = match key.as_ref() {
-            keyboard::Key::Named(keyboard::key::Named::ArrowDown) => 1,
-            keyboard::Key::Named(keyboard::key::Named::ArrowUp) => -1,
-            _ => return None,
-        };
-        Some(Message::Library(LibraryMessage::Picker(
-            PickerMsg::SelectionStepped(step),
-        )))
+        picker_arrow_message(self, target, event)
     }
+}
+
+fn picker_arrow_message(
+    app: &crate::app::Signex,
+    target: InputTarget,
+    event: &keyboard::Event,
+) -> Option<Message> {
+    let picker = app.library.picker.as_ref()?;
+    if !matches!(
+        picker.mode,
+        PickerMode::Place | PickerMode::ChangeComponent(_)
+    ) {
+        return None;
+    }
+    // Its own window, or the main window while it has none and paints
+    // on top there: the Esc ladder's front overlay is the picker.
+    let in_own_window = target == InputTarget::DetachedModal(ModalId::LibraryPicker);
+    let in_main_fallback = target.paints_overlay_stack()
+        && app.detached_window_of(ModalId::LibraryPicker).is_none()
+        && matches!(
+            app.escape_overlay_message(),
+            Some(Message::Library(LibraryMessage::ClosePicker))
+        );
+    if !in_own_window && !in_main_fallback {
+        return None;
+    }
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return None;
+    };
+    if !modifiers.is_empty() {
+        return None;
+    }
+    let step = match key.as_ref() {
+        keyboard::Key::Named(keyboard::key::Named::ArrowDown) => 1,
+        keyboard::Key::Named(keyboard::key::Named::ArrowUp) => -1,
+        _ => return None,
+    };
+    Some(Message::Library(LibraryMessage::Picker(
+        PickerMsg::SelectionStepped(step),
+    )))
 }
 
 #[cfg(test)]

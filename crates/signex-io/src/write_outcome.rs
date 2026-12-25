@@ -52,6 +52,24 @@ pub enum Failure {
     /// The key leaves the effect's confine, through a link out of it or a
     /// dangling link included (decided 2026-12-16, Hakan).
     RefusedReference,
+    /// A link sits at the key's name, where the operation follows none (an
+    /// `ArtifactSink` write): nothing was written and the link's target is
+    /// untouched.
+    LinkAtName,
+    /// The key lies under a root the scope's confine grants, and no bind
+    /// holds that root now (an `ArtifactSink` effect; Hakan 2026-12-20). A
+    /// key outside the confine, or under a granted root held only by a
+    /// newer bind, stays `RefusedReference`, so a caller learns nothing of
+    /// a root it is not granted. `NativeDocumentStore` answers
+    /// `RefusedReference` for an unbound key, as before.
+    NotBound,
+    /// The volume keeps no stable identity for the picked file's folder, so
+    /// the store cannot hold that folder for the write
+    /// (`ArtifactSink::write_picked`); nothing was written.
+    NoStableIdentity,
+    /// The place the key is on has no bin (a network share on Windows), and
+    /// a store never removes a document permanently instead.
+    NoBin,
     /// The deadline passed before the store could do the write.
     TimedOut,
     /// Any other store failure.

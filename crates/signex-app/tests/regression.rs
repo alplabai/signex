@@ -203,6 +203,10 @@ mod board_designators;
 // #2388: File ▸ Fabrication Outputs and its dialog.
 #[path = "regression/fab_outputs.rs"]
 mod fab_outputs;
+// Stock multi-pad lands placed on the top side, read back from the top
+// copper Gerber: pin numbers run counter-clockwise seen from above.
+#[path = "regression/stock_land_orientation.rs"]
+mod stock_land_orientation;
 // #2354: the board Component Properties view.
 #[path = "regression/pcb_component_properties.rs"]
 mod pcb_component_properties;
@@ -431,6 +435,9 @@ mod zoom_speed_pref;
 #[path = "regression/ui_scale_pref.rs"]
 mod ui_scale_pref;
 
+#[path = "regression/text_size_pref.rs"]
+mod text_size_pref;
+
 #[path = "regression/agent_connections_pref.rs"]
 mod agent_connections_pref;
 
@@ -586,6 +593,8 @@ mod library_named_symbol_file;
 mod library_part_follows_row;
 #[path = "regression/library_place_designator_standard.rs"]
 mod library_place_designator_standard;
+#[path = "regression/library_place_field_anchors.rs"]
+mod library_place_field_anchors;
 #[path = "regression/library_place_footprint.rs"]
 mod library_place_footprint;
 #[path = "regression/library_place_symbol.rs"]

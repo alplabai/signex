@@ -165,6 +165,7 @@ fn saving_the_pcb_removes_the_sidecar() {
     tick(&mut f.app);
     assert!(sidecar_of(&f).exists());
 
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::File(FileMsg::Save));
     complete(&mut f.app, task);
 
@@ -192,6 +193,7 @@ fn restore_loads_the_copy_as_unsaved_edits_and_never_writes_the_file() {
     assert_eq!(std::fs::read(&f.doc).unwrap(), on_disk);
     assert!(sidecar_of(&f).exists(), "the copy stays until a save");
 
+    signex_app::test_adapter::saves_to_disk(&mut next);
     let task = next.update(Message::File(FileMsg::Save));
     complete(&mut next, task);
     assert!(!sidecar_of(&f).exists());
@@ -242,6 +244,7 @@ fn a_tick_during_an_in_flight_save_that_then_fails_keeps_the_sidecar() {
     tick(&mut f.app);
     assert!(sidecar_of(&f).exists());
 
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let save = f.app.update(Message::File(FileMsg::Save));
     tick(&mut f.app);
     assert!(sidecar_of(&f).exists(), "a save in flight is not a save");

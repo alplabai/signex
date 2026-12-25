@@ -62,8 +62,10 @@ work it allowed runs (`consent-stale`, `consent-used`), are lines too. A
 policy snapshot is a line once the core takes one (ADR-0008 SS-6); none does
 yet.
 
-A line is at most 64 KiB. An edit over that keeps its `summary` and drops its
-other operands, with `"truncated": true, "replayable": false`. An access line
+A line is at most 64 KiB. An edit over that first drops its `sub_steps`
+(#4132; the `group` still names the call, and the line stays whole and
+replayable). Still over, it keeps its `summary` and drops its other
+operands, with `"truncated": true, "replayable": false`. An access line
 over it keeps the first 64 rights, each at most 1,024 characters, and drops them
 all if it is still too long, with `"truncated": true`.
 
@@ -93,42 +95,85 @@ client name or a right.
 
 ## Append
 
-`append_line` (`app/agent/journal/append.rs`):
+Every line is written through the `JournalSink` port (IO grant series S4;
+ADR-0006, port table). The port takes a project root, one of the three
+journals and the line; it never takes a path, so nothing written through it
+lands anywhere but `.signex/agent-edits.jsonl`, `agent-access.jsonl`,
+`agent-admission.jsonl` and their lock file. The native adapter
+(`signex-io-native`, `NativeJournalSink`) reaches each file through the
+project's held root (`ScopedFs`, `signex-io-platform-fs`), under the scope
+admission stamped for the line:
 
-1. `.signex/` is created with `create_dir`, never `create_dir_all`, and opened
-   once. On Unix that is `O_DIRECTORY | O_NOFOLLOW`, so a link or a file of that
-   name is refused by the open itself; every file below is then opened with
-   `openat` relative to that handle, and the rotation's rename is a `renameat`
-   on it. A folder swapped for a link after it was opened therefore changes
-   nothing: the files are reached through the handle, not the path. On Windows
-   the folder is opened with the reparse-point flag, without
-   `FILE_SHARE_DELETE` (so it cannot be renamed or replaced while the handle is
-   held) and its final path (`GetFinalPathNameByHandleW`) is kept; each file,
-   and the rotation's temporary file before anything is written to it, must
-   resolve under it. The rename goes by path: Windows has no `renameat`, and the
-   held handle with those checks gives what a rename by handle would. This is
-   verified by CI only (it cannot be run where it was written).
-2. The sibling `.signex/agent-journal.lock` is opened, and an exclusive advisory
-   lock is taken on it (`File::lock`: `flock` on Unix, `LockFileEx` on
-   Windows). It is a sibling because rotation renames the journal, which would
-   orphan a lock on the old file. Every journal shares it. It is in the managed
-   `.gitignore` block always.
-3. The journal is opened `O_NOFOLLOW` (Windows: `FILE_FLAG_OPEN_REPARSE_POINT`),
-   created with mode 0600, and refused unless it is a regular file with exactly
-   one link (`nlink`; Windows `nNumberOfLinks`), so a hard link to a file that
-   lives elsewhere is not written through. The same check holds for the lock
-   file and for the rotation's and the reader's open. The refusal is reported.
-   On Unix a new file is made by an exclusive create (`O_CREAT | O_EXCL`, an
-   existing file is fine) and then opened *without* `O_CREAT`: on macOS a plain
-   create-open raced by another creator of the same new name can fail with
-   ENOENT (reproduced with six threads appending to a fresh project), and this
-   form has no such race. On Windows the folder handle is also checked for
-   `FILE_ATTRIBUTE_DIRECTORY` and not `FILE_ATTRIBUTE_REPARSE_POINT` before any
-   file is created.
-4. If the file ends without a newline (a crash cut its last line), the write
-   starts with one, so the new line is never fused with the cut one.
-5. The whole line and its newline are written by one `write`.
-6. Still under the lock, the journal is rotated if it is over the cap.
+0. The line must be one line: a line break in it, or a line of 65,536
+   bytes or more before its newline (so over 64 KiB with it), is refused before anything is made (the port
+   checks it, whatever the caller checked).
+1. `.signex/` is made beneath the held root when it is missing; a link or
+   anything but a folder at that name is refused as out of reach of the
+   permitted project folder (`RefusedReference`), and nothing is written
+   through it.
+2. The sibling `agent-journal.lock` is opened, or made owner-only, never
+   through a link or a hard link (`Root::open_lock`), and an exclusive
+   advisory lock is taken on it (`File::try_lock`, tried again every
+   20 ms while another holder has it). The wait ends at the append's
+   cutoff (`AppendCutoff`, set by the quit or the project's close): then
+   the line is refused (`TimedOut`) and nothing is written. Once the lock
+   is taken, a cutoff that has come refuses the line too, so no line is
+   written after the caller stopped waiting (#4223). Its handle is open to
+   write, so the lock holds on a network file system too, and it shares
+   the file with every other opener, so two writers each open it. Nothing
+   is written to it. Every journal shares it.
+3. If the journal ends without a newline (a crash cut its last line), the
+   write starts with one.
+4. The line and its newline are appended in one write to the journal, made
+   owner-only when it is new; a link or a hard-linked file at its name is
+   refused and its target untouched. The append is not synced, as the
+   journal writer before S4 did not sync it either.
+5. Still under the lock, the journal is rotated if it is over the cap.
+
+### Failures
+
+What Messages says of a line follows what is known of it (Hakan,
+2026-12-21; `journal/said.rs`):
+
+- **Refused before any byte was written**: "a line for
+  `<folder>/.signex/<journal>` was not written: `<why>`". Only this class
+  says "was not written".
+- **Written, then the rotation failed**: "a line for `<path>` was written,
+  but the journal was not kept to its line limit: `<why>`". The line is in
+  the journal.
+- **Not known either way** (a write that began and did not finish, a lost
+  or late answer from the sink, a write still running when the quit or a
+  close stopped waiting, a worker that did not finish): "Journal write
+  could not be confirmed for `<path>`: `<why>`", or "Journal write could
+  not be confirmed: `<what was running>`" where no one line is named.
+
+Two reasons have their own words: a link or a second name at the journal's
+or the lock's name is "the journal or its lock file is a symbolic link or
+has multiple hard links"; a journal out of reach is "the journal cannot be
+reached within the permitted project folder", which names no bind, so it
+says nothing of whether a folder is bound. A missing permission keeps the
+path and the operating system's reason.
+
+The caller gets no rename, delete or other write through the port: the
+rotation's temporary file and rename are the adapter's own.
+
+The lock, the cut-line check and the rotation open the journal and the lock
+the way the append does (`Root::open_read_own`): no link at the name and a
+file with one link only, so a hard link to a file kept elsewhere is neither
+written nor read. The lock is a sibling because rotation renames the
+journal, which would orphan a lock on the old file; it is in the managed
+`.gitignore` block always. Each step reaches `.signex/` through the held
+root's folder handles (`signex-io-platform-fs`), so a folder swapped for a
+link is refused, never followed. A new file or `.signex/` made at the same
+moment by another writer is not an error: the append checks again, or
+appends once more.
+
+The direct writer the app used before S4 (`append_line`, `rotate.rs` and the
+write half of `safe_fs.rs`) is removed (maintainer decision, 2026-12-21);
+its tests run against the adapter now (`app/agent/journal/tests/`, through
+the `NativeJournalSink` the app installs). The direct reader and its
+read-only `.signex/` handle (`read_journal`, `safe_fs.rs`) are removed in
+S5a: journals are read through the `JournalReader` port (see "Reading").
 
 Two processes (a window and a headless run) append safely: the lock is the
 operating system's, so it holds across processes, and the #1924 project hold
@@ -141,10 +186,14 @@ at most `n / 64` lines (no entry is shorter), so the lines are only counted
 above that. Over the cap, the journal is rotated down to 90 % of it (so a
 journal that was just rotated is not rewritten by the next append, only once it
 is past the cap again): two passes over the file in 64 KiB chunks, the first
-counting its lines, the second copying all but the oldest into a private
-temporary file (`agent-*.jsonl.<pid>-rot.tmp`, covered by the managed `*.tmp`
-rule) that is renamed over the journal, and the folder is synced after the
-rename (as `atomic_write` does). Memory stays constant, whatever the
+counting its lines, the second streaming all but the oldest into a private
+temporary file that is renamed over the journal (`Root::write_from` of
+`signex-io-platform-fs`, which syncs the folder after the rename). On
+Windows the rename replaces with POSIX semantics where the file system has
+them, so a reader holding the journal open (the agent log, the viewer) does
+not stop the rotation, as on Unix; it is the platform layer's one replace,
+which a document save and an export land through too. A temporary file a crash left behind is
+not removed (see "Not covered"). Memory stays constant, whatever the
 size, and there is no size at which rotation gives up. A reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
 they are while they are within the newest lines. Lines dropped stay in git
@@ -152,10 +201,26 @@ history while the journals are kept in git; with git off they are discarded.
 
 ## Reading
 
-`read_journal` skips a trailing partial line, a line of a newer `v` and a whole
-line that is not an entry, and reports each (`Report::problems`). It opens the
-file the same safe way. `signex-cli agent-log <project> [--access]` prints the
-table and the problems on standard error; it writes nothing.
+A journal is read through the `JournalReader` port (IO grant series S5a)
+under a journal read stamp only admission makes (`admit_journal_read`): it
+reaches the project's root alone, tied to its bind, and issues a read of
+that project's one journal and nothing else. The adapter
+(`NativeJournalReader`) opens the file as the append does (no link at
+`.signex` or at the name, one link only, a regular file) and reads it whole,
+capped at 512 MiB. A missing `.signex` or journal is the empty journal; a
+journal that cannot be read is a refusal, never the empty journal. The bytes
+are parsed in `journal/read.rs` (`report`): a trailing partial line, a line
+of a newer `v` and a whole line that is not an entry are skipped, and each
+is reported (`Report::problems`).
+
+The readers are the commit message summary (below) and `signex-cli agent-log
+<project> [--access]`, which prints the table and the problems on standard
+error. `agent-log` binds, at its start, the one project folder named on the
+command line and reads as an agent for the local user: it binds no other
+folder, writes nothing (no `.signex`, no lock file, no journal line) and
+journals nothing. A path that does not exist exits 2 and never falls back to
+the parent folder; a folder that cannot be bound safely, a link and a
+journal over the cap exit 2 with the reason (`docs/CLI.md`).
 
 ## Who writes
 
@@ -192,7 +257,72 @@ table and the problems on standard error; it writes nothing.
 ## Writing without blocking
 
 `update` only puts a line on an ordered per-project queue
-(`journal/queue.rs`). One task per project at a time appends what waits, on a
+(`journal/queue.rs`), stamped first (`journal/enqueue.rs`). Admission stamps
+each line for the project instance it belongs to (`admit_journal`): the
+stamp reaches that project's root alone, is tied to the project's own bind
+(ADR-0008 D4), issues nothing but the append, and is made for the subject
+the line is about (the agent for an edit or access line, the decision's
+subject for an admission line). Making it runs no decision and journals
+nothing, so writing an admission line never journals itself. Two projects
+open in one folder have a queue each: their lines, stamps and closes stay
+apart.
+
+- **While the project's bind runs**, its lines wait, in order, and are
+  stamped when it lands.
+- **While the project's folder is renamed**, its lines wait too, from the
+  rename's start: the lines stamped that no task has taken yet are taken
+  back and wait before the ones made since, to be stamped again by
+  admission (an old stamp is never re-pointed). The lines a task already
+  took are written before the folder moves: the move waits for them first,
+  for at most 10 seconds, and when they have not finished by then the
+  rename is refused and nothing moves ("An agent journal write is still
+  running. Rename the project once it has finished."). A bind that lands
+  during the rename stamps nothing. When the folder moved, the rebind to
+  the new folder stamps the waiting lines when it answers; a rebind that
+  is refused, not issued or whose answer is lost writes none of them and
+  says each. When the move failed, the folder is where it was and the
+  waiting lines are stamped under its bind (or wait for a first bind still
+  running). A close during the rename stamps the waiting lines under the
+  root the project still has and writes them with its other lines, after
+  its writes in flight and in order: in the old folder when the close runs
+  before the move; when the move ran first, the store refuses them and each
+  is said once, never written. That close (the folder moved on disk, the
+  rename's result not handled yet) is the one exception to every line
+  being written once: such a line goes to no other project instance and is
+  not tried again when the project is opened again (DECISIONS,
+  2026-12-22). The project's counted lines follow it to
+  the new folder, so a commit there waits for them.
+- **A project with no bind** (the bind was refused, on a volume without a
+  stable identity for instance, or never made) gets no journal: each line is
+  not written, and that is said in Messages as a line that was not written,
+  in the words of a journal out of reach ("the journal cannot be reached
+  within the permitted project folder"), which say nothing of the bind, in
+  the window and in a headless reply alike; a line taken at a close is "the
+  project closed before the line was written" (DECISIONS, 2026-12-22).
+  It is not kept for a later open: a line is only ever written under the
+  stamp of the open it belongs to. Before S4 these lines were written by the
+  direct writer (DECISIONS, 2026-12-21).
+- **At a project's close** its lines that had not started are taken, its own
+  writes in flight are waited for, the taken lines are written under the
+  stamps they were queued with, and only then is its folder released; all
+  within 10 s in total, also while another process holds the journal lock
+  (#4223). From the close on, the project's appends stop a little before
+  the end of those 10 s (half a second, or half the limit if that is
+  less), so a write blocked on the lock gives up while the close still
+  waits and its line is said once, as not written. A taken line whose
+  turn did not come by then is not written and said so; a write in flight
+  that has not answered is said as not confirmed; none is tried again. What the close could not write is said
+  by lane: each edit and access line, and the admission lines by the
+  once-per-run rule below, so a failure Messages already named in the
+  project's run is not named again while a different one is (#4224). A
+  close that comes while the project's folder is being renamed says every
+  line not written, admission lines included. Lines waiting for a rename are stamped and
+  written with them when the root still recorded is their folder's; lines
+  waiting for a bind that has not landed are not written, and said. Until
+  that flush has run, the quit waits for it. Another project's writes are
+  never waited for.
+
+One task per project at a time appends what waits, on a
 worker, in the order the events happened; the time of a line is taken in
 `update`, when the event happens, not by the task. An admission line is often
 decided where no task can be returned (a socket request's gate, owed work met
@@ -200,21 +330,65 @@ again), so it waits unstarted on a queue of its own until the update, or the
 request of a headless run, ends and starts it; its time comes from the app's
 clock port. The two queues share one gate, so the quit path waits for and
 flushes both, and a commit's summary waits (at most 5 s) for the project's
-admission lines too. A failure (a read-only folder, a refused link, a lock
-error) is said in Messages as "Agent journal: ...", and on standard error for
-the CLI, each time. The admission journal, which writes at every agent
-request, is the one exception in the window: its failure is said once per
-project (a failure repeated within one write once), then not again until a
-write of that project's admission lines succeeds, so it does not flood
+admission lines too, and for lines still waiting for their project's bind.
+A failure (a read-only folder, a refused link, a lock error) is said in
+Messages as "Agent journal: ..." in the words of "Failures" above, and on
+standard error for the CLI, each time. The admission journal, which writes
+at every agent request, is the one exception in the window: its failure is
+said once per project instance (a failure repeated within one write once;
+two projects open in one folder each have their own), then not again until
+a write of that project's admission lines succeeds, so it does not flood
 Messages; a headless run says it in the reply of every request that met it.
 A failure never stops the command, which answers as it would without a
 journal.
 
 At quit the queue is flushed like the preference writes (`wait_for_journal_then`
 in `flush_quit_writes_then`): the lines that had not started are taken, the
-writes in flight are waited for (at most 10 s, said if it ran out), and the
-taken lines are written, all before the process exits. A connection still open
-at quit gets its `closed` line (reason `app quit`) first.
+writes in flight are waited for, and the taken lines are written, all before
+the process exits and within 10 s in total, also while another process holds
+a journal lock (#4223, Hakan 2026-12-22). From the flush's start every
+project's appends stop a little before the end of those 10 s, so a write
+blocked on a lock gives up while the quit still waits and no worker is left
+waiting. What such a write has to say it hands to the quit before it counts
+as ended, and the quit says it, once, before the app exits; its own answer
+then says nothing more. Each project's lines wait only for that project's
+writes in flight, side by side with the other projects', so one project's
+blocked journal does not use up another's time. A line whose turn did not
+come in time is not written and said so; a write in flight that has not
+answered is said as not confirmed (once, "still running"); none is tried
+again. The quit takes the lines when it builds its chain, which runs
+later; a line queued in between starts no write of its own but goes to
+the quit's flush. The lines the quit takes go to the same place, so every
+line not started has one owner. Each line there waits only for its own
+project's earlier lines, fixed when it was collected (lines collected
+before it, a close's lines, writes in flight, lines waiting for a bind),
+never for later work or for another project, and is then written; one
+quit job per project at a time writes them in that order, and a line
+queued while it runs waits in the same place for the next job. A
+project's lines reach that place in id order (lines taken back for a bind
+wait again in id order across both queues), so when a job takes a higher
+line a lower one is already there, taken (by a drain task, a quit job or
+a close) or ended, never still to come. A
+project closed meanwhile counts itself running, then takes all of its
+lines not started, those the quit took included, and writes them in its
+close in the order they were queued, so its folder is released only after
+they are written or said. The flush ends when none is left and no write
+runs, its own writes included, in one step, so no line slips between; a line queued after that, or
+still waiting when the 10 s are over, is not written and is said so
+(#4229). A line still waiting for its project's bind at the end is said
+once as not written (the bind did not answer in time), and its later stamp
+or refusal says nothing more; only a write that began is said as still
+running. The flush runs even when the quit took nothing. The 10 s cover waiting for the lock and for each line's turn; a write
+or folder call that hangs inside the operating system (a network share that
+stopped answering) is not bounded by them, because the native sink answers
+inside its call and the quit joins its per-project threads. A thread the
+system refuses to start writes nothing; its lines are said as not written. The 10 s are
+counted from when the flush runs, not from when the quit's chain is built.
+A connection still open at quit gets its `closed` line (reason `app quit`):
+queued after the lines are taken, so it goes to the flush and is bounded by
+the same 10 s. What a project's close could not write is kept in the gate
+until said: by the close's own answer, or, when the app quits before that
+answer is handled, by the quit; each line once.
 
 ## Settings
 
@@ -225,7 +399,7 @@ untouched, so an old project re-saves byte-identical and the format token
 | Setting | Default | Meaning |
 |---|---|---|
 | `keep_in_git` | on | off adds `.signex/agent-*.jsonl` to the managed `.gitignore` block |
-| `summarise_in_commit` | off | stored only; the commit body is a later change |
+| `summarise_in_commit` | off | on lists the agent edits in a save commit's body (see "Commit message summary") |
 | `max_lines` | 10,000 | lines per journal, 100 to 1,000,000 |
 
 The `.gitignore` block follows `keep_in_git` when the project is saved, not when
@@ -281,10 +455,23 @@ message is byte for byte what it was.
 - **Where it runs.** In the worker that makes the commit, never in `update`;
   `update` only copies the setting when the commit is queued. The worker first
   waits, at most 5 seconds, until every journal line queued by then has been
-  written (a line still on the queue is not on disk to read); if that runs out,
+  written (a line still on the queue is not on disk to read). The wait is for
+  those very lines, each by its id, so a line queued later and written first
+  does not end it (#4230); if that runs out,
   the plain message is used and Messages says so. A journal or a last-commit
   time that cannot be read (or lines the reader skipped) is said in Messages;
   the commit is still made, with the plain message.
+- **How the journal is read.** Through the `JournalReader` port (see
+  "Reading"), under a read stamp for the window's person and the project's
+  bind. While the project's bind is running, its summarised commits wait in
+  the queue, in order, until it answers. When the project closes with
+  summarised commits left, the close reads the edit journal once for them,
+  within the close's 10 seconds and before the folder is released; those
+  commits use that answer. A project with no bind, a refused rebind, a read
+  that did not finish in time or a read refused by the adapter gives the
+  commit its plain message and a Messages warning, reason first. At quit
+  nothing waits: a commit with no read yet goes out with the plain message
+  and the warning.
 - **Known gaps.** The comparison is in whole seconds, strictly after the last
   commit's second, so an edit made in that same second after the commit is not
   listed (the other choice lists an edit twice). A clock stepped backwards hides
@@ -303,3 +490,10 @@ it is a record, not a tamper-proof log. A link planted in a parent of the
 project folder is out of scope, as in `docs/CLI.md`, "Residual race"; the
 `.signex/` folder itself and what is in it are checked and opened through one
 handle, as above.
+
+A rotation that a crash stopped can leave its temporary file
+(`agent-*.jsonl.<pid>-<n>.tmp`) in `.signex/`; nothing removes it. The
+writer before S4 removed one left by a process with the same id; S4 does
+not, and a process id or a file name alone never grants removing a file
+(Hakan, 2026-12-22). Safe cleanup, its disk use and the privacy of the
+journal lines such a file holds are #4173.

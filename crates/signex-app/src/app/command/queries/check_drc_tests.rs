@@ -1,7 +1,8 @@
 //! #2199 (decisions 6817821301, 6818011610): `check_drc` runs DRC on one
-//! board off the UI thread and answers with a check report; it leaves the
-//! DRC panel, the DRC state and Messages alone. It finds what Run DRC
-//! finds: both take the board's own project (#2332).
+//! board off the UI thread and answers with a check report; it leaves
+//! Messages alone, and a check of an open board lands as its last DRC run
+//! (#4093). It finds what Run DRC finds: both take the board's own project
+//! (#2332).
 
 use std::path::{Path, PathBuf};
 
@@ -403,7 +404,7 @@ fn a_baseline_of_another_board_or_an_erc_run_is_refused() {
     let erc = app.document_state.check_runs.record(
         "erc",
         &app.document_state.projects[0].path.clone(),
-        Vec::new(),
+        signex_types::check::KeptBaseline::default(),
     );
     let why = refusal(check(&mut app, &path, &[&format!("baseline={erc}")]));
     assert!(why.contains("`erc` check"), "{why}");
@@ -417,8 +418,11 @@ fn drc_state(app: &Signex) -> (String, Option<crate::panels::DrcPanel>) {
     )
 }
 
+/// #4093 (amending #2199): a check of an open board lands as the board's
+/// last DRC run, which the DRC panel reads; it opens no panel, and the run
+/// holds what the check answered.
 #[test]
-fn a_check_leaves_the_drc_state_and_the_panel_alone() {
+fn a_check_of_an_open_board_lands_as_its_last_drc_run() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = board_app(&dir);
     open_board(&mut app, &path);
@@ -426,14 +430,301 @@ fn a_check_leaves_the_drc_state_and_the_panel_alone() {
     let panels = crate::dock::DockLayoutSnapshot::capture(&app.document_view.dock);
     let checked = report(&mut app, &path, &[]);
     assert!(!findings(&checked).is_empty());
-    assert_eq!(drc_state(&app), before);
+    assert_ne!(drc_state(&app), before);
     assert_eq!(
         crate::dock::DockLayoutSnapshot::capture(&app.document_view.dock),
         panels
     );
-    // Run DRC on the same board fills them.
-    let _ = run_drc(&mut app, &path);
-    assert_ne!(drc_state(&app), before);
+    let done = app.document_state.pcb_drc.done_for(&path).expect("kept");
+    assert_eq!(
+        rules_and_items(&checked),
+        run_drc_rules_and_items(&done.report)
+    );
+    let panel = app.pcb_drc_panel().expect("the board is in view");
+    assert!(panel.ran && !panel.running && !panel.stale, "{panel:?}");
+}
+
+/// #4093: a closed board has no DRC state; its check keeps no run.
+#[test]
+fn a_check_of_a_closed_board_keeps_no_drc_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let before = format!("{:?}", app.document_state.pcb_drc);
+    let checked = report(&mut app, &path, &[]);
+    assert!(!findings(&checked).is_empty());
+    assert_eq!(format!("{:?}", app.document_state.pcb_drc), before);
+}
+
+/// #4093: a check that a branch checkout refuses lets its run go, and the
+/// DRC panel stops showing it as running at once.
+#[test]
+fn a_check_a_checkout_refuses_stops_showing_as_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    open_board(&mut app, &path);
+    let shown_running = |app: &Signex| {
+        app.document_view
+            .panel_ctx
+            .pcb_drc
+            .as_ref()
+            .is_some_and(|panel| panel.running)
+    };
+    let (outcome, check) = start(&mut app, &path, &[]);
+    assert!(
+        matches!(outcome, CommandOutcome::Deferred { .. }),
+        "{outcome:?}"
+    );
+    assert!(shown_running(&app), "the check shows as running");
+    app.begin_checkout("other".to_string());
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, check)
+        .expect("the check lands");
+    assert!(!app.document_state.pcb_drc.is_running_for(&path));
+    assert!(!shown_running(&app), "the refused check no longer shows");
+}
+
+/// #4093: a check and a Run DRC of one board share its one run slot; the
+/// newer run wins whichever lands last.
+#[test]
+fn the_newer_of_a_check_and_a_run_drc_is_kept() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    open_board(&mut app, &path);
+
+    // Run DRC begins, the board is edited, then a check begins: the run
+    // that lands last is the older one and is refused.
+    let run = app.handle_pcb_drc_requested();
+    let moved = track(3, 3, (0.0, 1.3), (10.0, 1.3));
+    let command = signex_engine::pcb::BoardCommand::ReplaceItems {
+        items: vec![signex_engine::pcb::BoardItem::Segment(moved)],
+    };
+    app.execute_board_commands(&path, vec![command], None)
+        .expect("the track moves");
+    let revision = app.board_revision(&path);
+    let (outcome, check) = start(&mut app, &path, &[]);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    assert!(matches!(
+        app.settle_deferred(ticket, check).0,
+        CommandOutcome::Answered(_)
+    ));
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, run)
+        .expect("the run lands");
+    let kept = app.document_state.pcb_drc.done_for(&path).expect("kept");
+    assert_eq!(kept.revision, revision, "the check's run is kept");
+
+    // A check begins, the board is edited, then a person's Run DRC begins
+    // (not refused: it supersedes the check) and lands first. The check
+    // lands last and is refused, though it is still answered.
+    let (outcome, check) = start(&mut app, &path, &[]);
+    let CommandOutcome::Deferred { ticket } = outcome else {
+        panic!("not deferred: {outcome:?}");
+    };
+    let moved = track(3, 3, (0.0, 1.4), (10.0, 1.4));
+    let command = signex_engine::pcb::BoardCommand::ReplaceItems {
+        items: vec![signex_engine::pcb::BoardItem::Segment(moved)],
+    };
+    app.execute_board_commands(&path, vec![command], None)
+        .expect("the track moves");
+    let newer = app.board_revision(&path);
+    assert_ne!(newer, revision);
+    let run = app.handle_pcb_drc_requested();
+    assert!(
+        app.document_state.pcb_drc.is_run_drc_running_for(&path),
+        "the Run DRC began over the check"
+    );
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, run)
+        .expect("the run lands");
+    assert!(matches!(
+        app.settle_deferred(ticket, check).0,
+        CommandOutcome::Answered(_)
+    ));
+    let kept = app.document_state.pcb_drc.done_for(&path).expect("kept");
+    assert_eq!(kept.revision, newer, "the newer run is kept");
+    assert!(!app.document_state.pcb_drc.is_running_for(&path));
+}
+
+/// A person's Run DRC button: the DRC panel's or the Rules tab's.
+#[derive(Debug, Clone, Copy)]
+enum RunDrcButton {
+    DrcPanel,
+    RulesTab,
+}
+
+impl RunDrcButton {
+    /// What a click on the button publishes, as `label` reads.
+    fn click(self, app: &Signex, label: &str) -> Vec<crate::app::Message> {
+        use crate::app::Message;
+        use crate::layout_probe::messages_on_click;
+        match self {
+            Self::DrcPanel => {
+                let ctx = &app.document_view.panel_ctx;
+                let panel = crate::panels::view_panel(crate::panels::PanelKind::Drc, ctx);
+                messages_on_click(panel, iced::Size::new(300.0, 4000.0), label)
+                    .into_iter()
+                    .map(|msg| Message::Dock(crate::dock::DockMessage::Panel(msg)))
+                    .collect()
+            }
+            Self::RulesTab => {
+                let id = app.document_state.projects[0].id;
+                messages_on_click(
+                    app.view_rules_tab(id),
+                    iced::Size::new(1200.0, 800.0),
+                    label,
+                )
+            }
+        }
+    }
+
+    /// What the button reads while a Run DRC runs.
+    fn running_label(self) -> &'static str {
+        match self {
+            Self::DrcPanel => "Checking the board…",
+            Self::RulesTab => "Checking…",
+        }
+    }
+}
+
+/// #4093: while a check of the board is in flight, either Run DRC button
+/// can be pressed and supersedes it, through the same path as F7: the Run
+/// DRC's result lands and is kept, the check's lands after it and is
+/// dropped. While the Run DRC runs, the button waits for it.
+#[test]
+fn either_run_drc_button_supersedes_a_check_in_flight() {
+    use crate::app::{Message, ProjectMsg, RulesTabMsg};
+    let _serial = drc_serial();
+    for button in [RunDrcButton::DrcPanel, RunDrcButton::RulesTab] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = board_app(&dir);
+        open_board(&mut app, &path);
+        let project_id = app.document_state.projects[0].id;
+        // Gives the project its Rules tab state, on the table view.
+        let _ = app.update(Message::Project(ProjectMsg::Rules(
+            RulesTabMsg::TextViewToggled {
+                project_id,
+                on: false,
+            },
+        )));
+        let (outcome, check) = start(&mut app, &path, &[]);
+        let CommandOutcome::Deferred { ticket } = outcome else {
+            panic!("{button:?}: not deferred: {outcome:?}");
+        };
+        let moved = track(3, 3, (0.0, 1.4), (10.0, 1.4));
+        let command = signex_engine::pcb::BoardCommand::ReplaceItems {
+            items: vec![signex_engine::pcb::BoardItem::Segment(moved)],
+        };
+        app.execute_board_commands(&path, vec![command], None)
+            .expect("the track moves");
+        let newer = app.board_revision(&path);
+        assert!(app.document_state.pcb_drc.is_running_for(&path));
+
+        let pressed = button.click(&app, "Run DRC");
+        assert_eq!(pressed.len(), 1, "{button:?}: the button is pressable");
+        let mut runs = Vec::new();
+        for msg in pressed {
+            runs.push(app.update(msg));
+        }
+        assert!(
+            app.document_state.pcb_drc.is_run_drc_running_for(&path),
+            "{button:?}: the Run DRC began over the check"
+        );
+        assert!(
+            button.click(&app, button.running_label()).is_empty(),
+            "{button:?}: a second press waits for the Run DRC"
+        );
+
+        for run in runs {
+            crate::task_driver::TaskDriver::new()
+                .settle(&mut app, run)
+                .expect("the run lands");
+        }
+        assert!(matches!(
+            app.settle_deferred(ticket, check).0,
+            CommandOutcome::Answered(_)
+        ));
+        let kept = app.document_state.pcb_drc.done_for(&path).expect("kept");
+        assert_eq!(kept.revision, newer, "{button:?}: the Run DRC's is kept");
+        assert!(!app.document_state.pcb_drc.is_running_for(&path));
+    }
+}
+
+/// #4093: a waiver needs a DRC run of the board, and a check is one: no
+/// Run DRC first. The waiver takes the finding's `evidence.waiver_key`.
+#[test]
+fn a_finding_is_waived_after_a_check_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    open_board(&mut app, &path);
+    let checked = report(&mut app, &path, &[]);
+    let finding = clearance_finding(&checked).clone();
+    let waiver_key = finding["evidence"]["waiver_key"].as_str().unwrap();
+    // The check alone is what board_status and the checks stage read.
+    let total = findings(&checked).len();
+    let clearances = (findings(&checked).iter())
+        .filter(|f| f["rule"] == "builtin::clearance")
+        .count();
+    let open_clearances = format!("builtin::clearance: {clearances} open findings");
+    let status = board_query(&mut app, "board_status", &path);
+    assert_eq!(status["drc"]["violations"], total, "{status}");
+    assert_eq!(status["drc"]["waived"], 0, "{status}");
+    let stage = checks_stage(&mut app, &path);
+    assert_eq!(stage["state"], "failing", "{stage}");
+    assert_eq!(stage["findings"], total, "{stage}");
+    assert!(reasons(&stage).contains(&open_clearances), "{stage}");
+    let id = AppCommandId::new("waive_drc_violation").expect("a catalog id");
+    let operands = [
+        format!("document={}", path.display()),
+        format!("id={waiver_key}"),
+        "text=reviewed".to_string(),
+    ];
+    let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&id, &operands).expect("operands parse");
+    let outcome = app.run_operands_settled(&id, &args).0;
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    // The waiver counts against the check's run with no check again.
+    let status = board_query(&mut app, "board_status", &path);
+    assert_eq!(status["drc"]["violations"], total, "{status}");
+    assert_eq!(status["drc"]["waived"], 1, "{status}");
+    let stage = checks_stage(&mut app, &path);
+    assert_eq!(stage["findings"], total - 1, "{stage}");
+    assert_eq!(stage["waived"], 1, "{stage}");
+    assert!(!reasons(&stage).contains(&open_clearances), "{stage}");
+    let waived = report(&mut app, &path, &[]);
+    assert_eq!(waived["waived"][0]["waiver"]["key"], waiver_key, "{waived}");
+}
+
+/// The answer of query `id` on the board at `path`.
+fn board_query(app: &mut Signex, id: &str, path: &Path) -> Value {
+    let command = AppCommandId::new(id).expect("a catalog id");
+    let document = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&command, &[&document]).expect("operands parse");
+    match app.run_headless_command_in_test(&command, args).0 {
+        CommandOutcome::Answered(answer) => answer,
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// The checks stage of `layout_plan_status` for the board at `path`.
+fn checks_stage(app: &mut Signex, path: &Path) -> Value {
+    let plan = board_query(app, "layout_plan_status", path);
+    assert_eq!(plan["drc_current"], true, "{plan}");
+    let stage = plan["stages"][3].clone();
+    assert_eq!(stage["stage"], "checks", "{plan}");
+    stage
+}
+
+/// A stage's reasons, one line each.
+fn reasons(stage: &Value) -> Vec<String> {
+    (stage["reasons"].as_array().expect("reasons").iter())
+        .filter_map(|reason| reason.as_str().map(str::to_string))
+        .collect()
 }
 
 /// Lines logged after `mark` that contain `text`.
@@ -596,7 +887,7 @@ fn a_board_that_cannot_be_read_is_refused_with_the_reason() {
     assert!(
         app.document_state
             .check_runs
-            .keys_of(1, "drc", &path)
+            .baseline_of(1, "drc", &path)
             .is_err()
     );
 }

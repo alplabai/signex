@@ -3,7 +3,7 @@
 The design rule check (Run DRC) checks a board against its rules. Without any
 rule text it checks what it always has: the board setup clearance (or 0.2 mm
 when the board sets none), raised by net-class clearances, plus shorts,
-unconnected links, keepouts and pour clearance. Rule text adds scoped rules on top. How the
+unconnected links, keepouts, pour clearance and solid zones. Rule text adds scoped rules on top. How the
 check works and how rules are resolved: [`architecture/pcb-drc.md`](architecture/pcb-drc.md).
 
 ## Where rules live
@@ -129,8 +129,8 @@ keepouts alone.
 | Silkscreen to silkscreen | `on silk require spacing >= …` | the silkscreen of two parts, or of a part and a board drawing or string; two board drawings or strings are not checked against each other |
 | Mask sliver and expansion | `on mask require sliver >= … and expansion <= …` | the mask strip between two openings on one side (openings that touch leave none); the manual mask expansion of vias and tracks |
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
-| Board outline clearance | `on edge require clearance >= …` | each copper item against the board outline, at its closest point; copper of no net included (#2515) |
-| Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side |
+| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. Zones are not measured: a solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill can reach the outline with no finding |
+| Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side; checked on every board, at a gap of 0 when no rule sets one (only courtyards that share area, not ones that touch), naming both parts and how far they overlap (#4116) |
 | Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
@@ -200,16 +200,43 @@ layers a deep pocket reaches are not checked yet, and two board sketch
 cutouts are not checked against each other (a board sketch cutout has no
 item to name). A board without pockets gets the report it got before.
 
+**Part outside the board** (`builtin::part_outside_board`) is a built-in
+kind with no rule text: error by default, its severity set like any
+built-in's, and waivable like any finding. A footprint whose body reaches
+outside the board outline is one finding, however many of its pads are
+off: the body is its courtyard outline (without the drawn stroke), or the
+box of its pads when it has no courtyard, or its origin when it has
+neither. A part on the edge is inside. The finding names the part and how
+far its farthest corner is past the outline ("R2 is 1.2 mm outside the
+board outline"); a part whose corners are all inside but whose edge crosses
+a notch of the outline "crosses the board outline", at 0 mm. These are the
+parts `board_status` counts as `parts.off_board` (one function decides
+both, `pcb_geom::parts_off_board`), and the layout plan's Placement stage reads
+the same test. A part whose body cannot be measured is an item not checked
+here and counts as off the board there. A board without an outline is not
+checked; one whose outline has a point that does not convert lists every
+part as an item not checked by this rule (#4099).
+
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
 pads, vias and their bare barrels, drawings and strings on copper) and
-against the fills of other nets' pours. It reports under Clearance and
+against the fills of other nets' pours and other nets' solid zones. It
+reports under Clearance and
 Short, naming the pour, and asks the gap the fill keeps: the pour's own
 clearance, else the board's pour clearance (Pour – Any), else its clearance;
 between two pours, that of the pour that fills second. Clearance rule text
 and net classes do not change it. A fill is never stored: Run DRC fills the
 pours of the board as it is, so a fill cannot be stale, and a finding here
 is a fault in the fill itself. How it is measured:
+[`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
+
+**Solid zones** (#4155) are always checked and need no rule text: a Fill, a
+Solid Region or a teardrop is copper of its net, against every other net's
+track, pad, via and solid zone on its layer, under Short and Clearance at
+the clearance the rules ask between the two nets, net classes and
+clearance rule text included. Against a pour's fill it is held to the
+pour's clearance, as above. A solid zone whose outline does not convert is
+an item not checked. How it is measured:
 [`architecture/pcb-drc.md`](architecture/pcb-drc.md#zones).
 
 ## Component height and 3D body clearance
@@ -459,7 +486,7 @@ step each and answer with data; refusals say why.
 | `rules_set id field [value]` | `rule`; `field` is `name`, `scope`, `layer`, `pair`, `severity`, `message`, `enabled` or a limit; no `value` clears it |
 | `rules_remove id` | `removed` |
 | `rules_enable id on` | `id`, `enabled` |
-| `rules_effective net [kind] [layer]` | `value_mm`, `source`, `without_rules_mm` and the `chain` of candidates with their `verdict` (`kind` is a limit id: `min_clearance`, `min_track_width`, `max_track_width`, `min_via_diameter`, `min_via_drill`, `min_hole_size`, `max_hole_size`, `min_annular_ring`, `min_hole_to_hole`, `min_edge_clearance`, `min_via_pad_gap`, `min_silk_to_pad`, `min_silk_to_silk`, `min_mask_sliver`, `min_mask_expansion`, `max_mask_expansion`, `min_paste_expansion`, `max_paste_expansion`, `min_courtyard_gap`, `max_component_height`, `min_body_clearance`) |
+| `rules_effective net [kind] [layer]` | `value_mm`, `source`, `without_rules_mm` and the `chain` of candidates with their `verdict` (`kind` is a limit id: `min_clearance`, `min_track_width`, `max_track_width`, `min_via_diameter`, `min_via_drill`, `min_hole_size`, `max_hole_size`, `min_annular_ring`, `min_hole_to_hole`, `min_edge_clearance`, `min_via_pad_gap`, `min_silk_to_pad`, `min_silk_to_silk`, `min_mask_sliver`, `min_mask_expansion`, `max_mask_expansion`, `min_paste_expansion`, `max_paste_expansion`, `min_courtyard_gap`, `max_component_height`, `min_body_clearance`; `layer` is a copper layer of the board, and another name is refused with the board's copper layers, #4120) |
 | `rules_explain violation` | for finding `violation` of the last run: `required_mm`, `rule` and one `sides` entry per net, as `rules_effective` answers |
 | `rules_conflicts` | `flags`: `shadowed` (`by`), `conflict` (`with`), `lowers_class` (`class`, `from_mm`, `to_mm`), `no_nets`, `below_fab_floor` (`floor`, `limit`, `from_mm`, `to_mm`) |
 | `rules_matrix_get` | `classes`, `cells` (each `class_a`, `class_b`, `object_pair`, `layer`, `value`, `rule`, `enabled`), `defaults` (each `class_a`, `class_b`, `object_pair`, `value_mm`) and `defaults_from_board` |

@@ -1,4 +1,4 @@
-//! #3971: the app's board job runs `pcb_geom::fills_and_rats` off the update
+//! #3971: the app's board job runs `pcb_geom::fills_and_rats_on` off the update
 //! loop. It must compute what the inline refresh computed before, in the
 //! same order from the same inputs: a full fill on open, a refill from the
 //! last board after an edit, then the ratsnest through the fills, then the
@@ -7,8 +7,8 @@
 //! corpus board (the largest take about a minute each).
 
 use pcb_geom::{
-    FillsAndRats, ZoneFills, connection_counts, fills_and_rats, ratsnest_with_fills, zone_fills,
-    zone_fills_after,
+    FillsAndRats, Workers, ZoneFills, connection_counts, fills_and_rats, fills_and_rats_on,
+    ratsnest_with_fills, zone_fills, zone_fills_after,
 };
 use signex_types::pcb::PcbBoard;
 
@@ -24,11 +24,21 @@ fn inline(board: &PcbBoard, base: Option<(&PcbBoard, &ZoneFills)>) -> FillsAndRa
         None => zone_fills(board),
     };
     let lines = ratsnest_with_fills(board, &fills);
-    let counts = connection_counts(board, &lines);
+    let counts = connection_counts(board, &fills, &lines);
     FillsAndRats {
         fills,
         lines,
         counts,
+    }
+}
+
+/// Workers whose last job ends first: the job runs its parts on several
+/// threads (#4139), so their order must not matter.
+struct LastFirst;
+
+impl Workers for LastFirst {
+    fn run(&self, count: usize, job: &(dyn Fn(usize) + Sync)) {
+        (0..count).rev().for_each(job);
     }
 }
 
@@ -38,7 +48,7 @@ fn mismatches(fixture: &Fixture) -> Vec<String> {
     let board = &fixture.board;
     let name = &fixture.name;
     let mut out = Vec::new();
-    let opened = fills_and_rats(board, None);
+    let opened = fills_and_rats_on(board, None, &LastFirst);
     if opened != inline(board, None) {
         out.push(format!(
             "{name}: the job's open differs from the inline one"
@@ -50,7 +60,7 @@ fn mismatches(fixture: &Fixture) -> Vec<String> {
     let mut moved = board.clone();
     moved.footprints[0].position.x += 2.0;
     let base = Some((board, &opened.fills));
-    let edited = fills_and_rats(&moved, base);
+    let edited = fills_and_rats_on(&moved, base, &LastFirst);
     if edited != inline(&moved, base) {
         out.push(format!(
             "{name}: the job's edit differs from the inline one"

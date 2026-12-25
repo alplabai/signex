@@ -8,6 +8,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "color_net",
     "export_board_report",
     "export_board_step",
+    "export_board_glb",
     "export_sheet_png",
     "fabrication_outputs",
     "export_assembly_svg",
@@ -59,6 +60,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "panelize_board",
     "remove_board_panel",
     "set_board_panel",
+    "set_board_outline",
     "layout_plan_set",
     "swap_pins",
     "swap_gates",
@@ -70,6 +72,8 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "sync_sheet_pins",
     "set_sheet_symbol_size",
     "set_symbol_parameter",
+    // #4070: a part's designator, value or parameter text.
+    "set_part_text",
     "set_text_note_format",
     "set_text_note_frame",
     "set_text_note_size",
@@ -162,6 +166,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "create_rooms_from_sheets",
     "arrange_in_room",
     "auto_place",
+    "set_board_room",
 ];
 
 /// The placements whose operand form reads tool state.

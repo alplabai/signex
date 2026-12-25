@@ -82,20 +82,36 @@ pub(crate) fn lay_out_frames<M>(
 /// A text widget's bounds can be as tall as its button, so only its ink
 /// ([`ink_offset`]) says where its glyphs sit.
 pub(crate) fn frame_around(frames: &[Rectangle], inner: Rectangle) -> Rectangle {
-    const EPS: f32 = 0.01;
+    let wider = frames.iter().filter(|f| f.width > inner.width + FRAME_EPS);
+    smallest_holding(wider, inner)
+        .unwrap_or_else(|| panic!("no frame around {inner:?} in {frames:#?}"))
+}
+
+/// The smallest of `frames` that holds `inner`, a frame that hugs it
+/// exactly included.
+pub(crate) fn smallest_frame_holding(frames: &[Rectangle], inner: Rectangle) -> Rectangle {
+    smallest_holding(frames.iter(), inner)
+        .unwrap_or_else(|| panic!("no frame around {inner:?} in {frames:#?}"))
+}
+
+/// The smallest of `frames` that holds `inner`, if one does.
+fn smallest_holding<'a>(
+    frames: impl Iterator<Item = &'a Rectangle>,
+    inner: Rectangle,
+) -> Option<Rectangle> {
     frames
-        .iter()
         .filter(|f| {
-            f.width > inner.width + EPS
-                && f.x <= inner.x + EPS
-                && f.y <= inner.y + EPS
-                && f.x + f.width + EPS >= inner.x + inner.width
-                && f.y + f.height + EPS >= inner.y + inner.height
+            f.x <= inner.x + FRAME_EPS
+                && f.y <= inner.y + FRAME_EPS
+                && f.x + f.width + FRAME_EPS >= inner.x + inner.width
+                && f.y + f.height + FRAME_EPS >= inner.y + inner.height
         })
         .min_by(|a, b| (a.width * a.height).total_cmp(&(b.width * b.height)))
         .copied()
-        .unwrap_or_else(|| panic!("no frame around {inner:?} in {frames:#?}"))
 }
+
+/// How far a frame may miss what it holds and still hold it.
+const FRAME_EPS: f32 = 0.01;
 
 /// How far the ink in the columns `cols` of `frame` sits below the frame's
 /// vertical centre (negative: above), in `pixels` drawn `width` px wide by

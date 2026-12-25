@@ -9,7 +9,7 @@
 //! `notebook_measurements`, `notebook_timeline` and `notebook_attachments`
 //! (mockup row 199, `app::notebook_measurements`), and the board
 //! queries `measure_board`, `query_board_nets` and `find_similar_items`
-//! (#2403), `board_panel` (#2410, `app::board_panel`), the layout plan's
+//! (#2403), `query_unrouted_connections` (the ratsnest's lines), `board_panel` (#2410, `app::board_panel`), the layout plan's
 //! `layout_plan_get` and `layout_plan_status` (#2942, `app::layout_plan`),
 //! the Project tab's `project_settings` (#1689-#1693, `app::project_tab`)
 //! with the Variant Manager's `compare_variants` and `variant_bom` (#2949),
@@ -55,6 +55,7 @@ mod cross_refs;
 mod documents;
 mod elements;
 mod find;
+mod holders;
 mod images;
 mod library;
 pub(crate) use library::{library_json, row_json, rows_answer};
@@ -62,6 +63,7 @@ mod net_ties;
 mod off_thread;
 mod pins;
 mod provenance;
+mod provenance_sub_steps;
 pub(in crate::app::command) use pins::pin_id;
 mod power_tree;
 mod rail_budget;
@@ -71,6 +73,7 @@ mod render_view;
 mod sheet_view;
 mod similar_items;
 mod transient;
+mod unrouted;
 
 use iced::Task;
 use serde_json::Value;
@@ -100,6 +103,7 @@ const QUERY_IDS: &[&str] = &[
     "rules_conflicts",
     "measure_board",
     "query_board_nets",
+    "query_unrouted_connections",
     "find_similar_items",
     "rules_matrix_get",
     "rules_preset_diff",
@@ -139,6 +143,8 @@ const QUERY_IDS: &[&str] = &[
     "render_view",
     // #3067: the applied undo steps since a revision and who made them.
     "query_provenance",
+    // #4147: whether a document is editable here, and what holds it.
+    "query_document_holders",
     // #3666: the project's layout rules and modules.
     "get_schematic_layout_rules",
     "list_modules",
@@ -180,6 +186,16 @@ pub(super) fn bool_operand(args: &CommandArgs, name: &str) -> Option<bool> {
     }
 }
 
+/// The items of an operand given as a JSON list of strings (`["R-1","C-1"]`,
+/// as `documents` is), each kept whole, commas included; `None` for any
+/// other text, which is one value and keeps its single answer (`4,7k`).
+pub(super) fn json_list(given: &str) -> Option<Vec<String>> {
+    if !given.trim_start().starts_with('[') {
+        return None;
+    }
+    serde_json::from_str(given).ok()
+}
+
 impl Signex {
     /// Run `command` if it is a query. `None` when it is not one, so the
     /// caller runs it as it
@@ -190,149 +206,160 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> Option<(CommandOutcome, Task<Message>)> {
-        let id = command.as_str();
-        if !query_command_ids().any(|query| query == id) {
-            return None;
-        }
-        if let Some(missing) = missing_required(command, args) {
-            return Some(refused(format!("`{id}` needs the operand `{missing}`")));
-        }
-        // A computed token (`${CurrentDate}`) answers the time of the query.
-        self.read_clock();
-        // Ids are made unique before anything is listed or addressed.
-        self.reconcile_document_ids();
-        match id {
-            "check_erc" => return Some(self.check_erc(command, args)),
-            "check_drc" => return Some(self.check_drc(command, args)),
-            "check_requirements" => return Some(self.check_requirements(command, args)),
-            // Waits for the project's net index when it is not current.
-            "query_cross_references" => return Some(self.query_cross_references(command, args)),
-            // The project's power tree, stitched off the UI thread (#1313).
-            "query_power_tree" => return Some(self.query_power_tree(command, args)),
-            // The project's notebook files are read first (mockup row 198).
-            "list_annotations" => return Some(self.list_annotations(command, args)),
-            // The notebook's measurement reads wait for the notebook's files.
-            "notebook_measurements" | "notebook_timeline" | "notebook_attachments" => {
-                return Some(crate::app::notebook_measurements::query(
-                    self, command, args,
-                ));
-            }
-            // Compare Board with Schematic as a query (#2462) and the board
-            // counters with it (#2460), answered once the reads land.
-            "check_board_against_schematic" => {
-                return Some(self.check_board_against_schematic(command, args));
-            }
-            "board_status" => return Some(self.board_status_query(command, args)),
-            // The project's rails against its parts, read off the UI thread.
-            "query_rail_budget" => return Some(self.query_rail_budget(command, args)),
-            // A sheet or a board drawn off the UI thread (#3075).
-            "render_view" => return Some(self.render_view(command, args)),
-            // The Rules manager's reads (#2398).
-            "rules_list" | "rules_get" | "rules_effective" | "rules_explain"
-            | "rules_conflicts" => {
-                let outcome = match self.rules_query(id, args) {
-                    Ok(value) => CommandOutcome::Answered(value),
-                    Err(reason) => CommandOutcome::disabled(reason),
-                };
-                return Some((outcome, Task::none()));
-            }
-            "rules_matrix_get" => {
-                let outcome = match self.rules_matrix_get(args) {
-                    Ok(value) => CommandOutcome::Answered(value),
-                    Err(reason) => CommandOutcome::disabled(reason),
-                };
-                return Some((outcome, Task::none()));
-            }
-            // The project's layout rules and modules (#3666).
-            "get_schematic_layout_rules" | "list_modules" => {
-                let outcome = match self.schematic_layout_query(id, args) {
-                    Ok(value) => CommandOutcome::Answered(value),
-                    Err(reason) => CommandOutcome::Disabled { reason },
-                };
-                return Some((outcome, Task::none()));
-            }
-            // The Project tab's sections (#1689-#1693) and the project's
-            // differential pairs (#2952).
-            "project_settings" | "compare_variants" | "variant_bom" | "list_diff_pairs" => {
-                let answer = match id {
-                    "compare_variants" => self.compare_variants(args),
-                    "variant_bom" => self.variant_bom(args),
-                    "list_diff_pairs" => self.list_diff_pairs(args),
-                    _ => self.project_settings(args),
-                };
-                let outcome = match answer {
-                    Ok(value) => CommandOutcome::Answered(value),
-                    Err(reason) => CommandOutcome::disabled(reason),
-                };
-                return Some((outcome, Task::none()));
-            }
-            // The Design Checklist tab (#1291) and its link picker.
-            "project_checklist" | "project_checklist_link_choices" => {
-                let answer = if id == "project_checklist" {
-                    self.project_checklist(args)
-                } else {
-                    self.project_checklist_link_choices(args)
-                };
-                let outcome = match answer {
-                    Ok(value) => CommandOutcome::Answered(value),
-                    Err(reason) => CommandOutcome::Disabled { reason },
-                };
-                return Some((outcome, Task::none()));
-            }
-            // A profile preset may need the profile library read first.
-            "rules_preset_diff" => return Some(self.rules_preset_diff(args)),
-            // #1116: answered once the scan of the folder lands.
-            "list_image_assets" => {
-                return Some(match self.image_assets_sheet(args) {
-                    Ok(sheet) => self.list_image_assets(command, args, sheet),
-                    Err(reason) => refused(reason),
-                });
-            }
-            // #2796: a block diagram, answered by its slice; one not open is
-            // read first.
-            "query_block_diagram" => {
-                if let Some(waiting) = self.open_diagram_first(id, args) {
-                    return Some(waiting);
-                }
-                return Some((self.query_block_diagram_outcome(args), Task::none()));
-            }
-            "list_snippets" => return Some(self.list_snippets(command, args)),
-            "list_templates" => return Some(self.list_templates(command, args)),
-            // #2938: answered once the BOM, built off the UI thread, lands.
-            "query_bom" => return Some(self.query_bom(command, args)),
-            _ => {}
-        }
-        let answer = match id {
-            "list_documents" => self.list_documents(args),
-            "document_info" => self.document_info(args),
-            "resolve" => self.resolve_id(args),
-            "find_items" => self.find(args),
-            "query_pins" => self.query_pins(args),
-            "query_net_ties" => self.query_net_ties(args),
-            "bom_lines" => self.bom_lines(args),
-            "measure_board" => self.measure_board(args),
-            "query_board_nets" => self.query_board_nets(args),
-            "find_similar_items" => self.find_similar_items(args),
-            "board_panel" => self.board_panel_query(args),
-            "query_footprint_assignments" => self.query_footprint_assignments(args),
-            "layout_plan_get" | "layout_plan_status" => self.layout_plan_query(id, args),
-            "search_parts" => self.search_parts_query(args),
-            "query_library" => self.query_library(args),
-            "query_provenance" => self.query_provenance(args),
-            "query_timing_diagrams" => {
-                super::document_operands::named_sheet(self, args, "`query_timing_diagrams`")
-                    .and_then(|sheet| self.query_timing_diagrams(&sheet))
-            }
-            _ => self.read_document(args),
-        };
-        // The heads of referenced files that were never read are read now,
-        // so the next answer names them.
-        let task = self.read_all_missing_document_headers();
-        Some(match answer {
-            Ok(value) => (CommandOutcome::Answered(value), task),
-            Err(reason) => (CommandOutcome::disabled(reason), task),
-        })
+        run_query(self, command, args)
     }
+}
+
+fn run_query(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> Option<(CommandOutcome, Task<Message>)> {
+    let id = command.as_str();
+    if !query_command_ids().any(|query| query == id) {
+        return None;
+    }
+    if let Some(missing) = missing_required(command, args) {
+        return Some(refused(format!("`{id}` needs the operand `{missing}`")));
+    }
+    // A computed token (`${CurrentDate}`) answers the time of the query.
+    app.read_clock();
+    // Ids are made unique before anything is listed or addressed.
+    app.reconcile_document_ids();
+    match id {
+        "check_erc" => return Some(app.check_erc(command, args)),
+        "check_drc" => return Some(app.check_drc(command, args)),
+        "check_requirements" => return Some(app.check_requirements(command, args)),
+        // Waits for the project's net index when it is not current.
+        "query_cross_references" => return Some(app.query_cross_references(command, args)),
+        // The project's power tree, stitched off the UI thread (#1313).
+        "query_power_tree" => return Some(app.query_power_tree(command, args)),
+        // The project's notebook files are read first (mockup row 198).
+        "list_annotations" => return Some(app.list_annotations(command, args)),
+        // The notebook's measurement reads wait for the notebook's files.
+        "notebook_measurements" | "notebook_timeline" | "notebook_attachments" => {
+            return Some(crate::app::notebook_measurements::query(app, command, args));
+        }
+        // Compare Board with Schematic as a query (#2462) and the board
+        // counters with it (#2460), answered once the reads land.
+        "check_board_against_schematic" => {
+            return Some(app.check_board_against_schematic(command, args));
+        }
+        "board_status" => return Some(app.board_status_query(command, args)),
+        // Waits for the board job when its counts are not kept yet.
+        "query_unrouted_connections" => {
+            return Some(app.query_unrouted_connections(command, args));
+        }
+        // The project's rails against its parts, read off the UI thread.
+        "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
+        // A sheet or a board drawn off the UI thread (#3075).
+        "render_view" => return Some(app.render_view(command, args)),
+        // The Rules manager's reads (#2398).
+        "rules_list" | "rules_get" | "rules_effective" | "rules_explain" | "rules_conflicts" => {
+            let outcome = match app.rules_query(id, args) {
+                Ok(value) => CommandOutcome::Answered(value),
+                Err(reason) => CommandOutcome::disabled(reason),
+            };
+            return Some((outcome, Task::none()));
+        }
+        "rules_matrix_get" => {
+            let outcome = match app.rules_matrix_get(args) {
+                Ok(value) => CommandOutcome::Answered(value),
+                Err(reason) => CommandOutcome::disabled(reason),
+            };
+            return Some((outcome, Task::none()));
+        }
+        // The project's layout rules and modules (#3666).
+        "get_schematic_layout_rules" | "list_modules" => {
+            let outcome = match app.schematic_layout_query(id, args) {
+                Ok(value) => CommandOutcome::Answered(value),
+                Err(reason) => CommandOutcome::Disabled { reason },
+            };
+            return Some((outcome, Task::none()));
+        }
+        // The project's differential pairs (#2952), answered once its sheets
+        // that are not open are read (#4112).
+        "list_diff_pairs" => return Some(app.list_diff_pairs(command, args)),
+        // The Project tab's sections (#1689-#1693).
+        "project_settings" | "compare_variants" | "variant_bom" => {
+            let answer = match id {
+                "compare_variants" => app.compare_variants(args),
+                "variant_bom" => app.variant_bom(args),
+                _ => app.project_settings(args),
+            };
+            let outcome = match answer {
+                Ok(value) => CommandOutcome::Answered(value),
+                Err(reason) => CommandOutcome::disabled(reason),
+            };
+            return Some((outcome, Task::none()));
+        }
+        // The Design Checklist tab (#1291) and its link picker.
+        "project_checklist" | "project_checklist_link_choices" => {
+            let answer = if id == "project_checklist" {
+                app.project_checklist(args)
+            } else {
+                app.project_checklist_link_choices(args)
+            };
+            let outcome = match answer {
+                Ok(value) => CommandOutcome::Answered(value),
+                Err(reason) => CommandOutcome::Disabled { reason },
+            };
+            return Some((outcome, Task::none()));
+        }
+        // A profile preset may need the profile library read first.
+        "rules_preset_diff" => return Some(app.rules_preset_diff(args)),
+        // #1116: answered once the scan of the folder lands.
+        "list_image_assets" => {
+            return Some(match app.image_assets_sheet(args) {
+                Ok(sheet) => app.list_image_assets(command, args, sheet),
+                Err(reason) => refused(reason),
+            });
+        }
+        // #2796: a block diagram, answered by its slice; one not open is
+        // read first.
+        "query_block_diagram" => {
+            if let Some(waiting) = app.open_diagram_first(id, args) {
+                return Some(waiting);
+            }
+            return Some((app.query_block_diagram_outcome(args), Task::none()));
+        }
+        "list_snippets" => return Some(app.list_snippets(command, args)),
+        "list_templates" => return Some(app.list_templates(command, args)),
+        // #2938: answered once the BOM, built off the UI thread, lands.
+        "query_bom" => return Some(app.query_bom(command, args)),
+        _ => {}
+    }
+    let answer = match id {
+        "list_documents" => app.list_documents(args),
+        "document_info" => app.document_info(args),
+        "resolve" => app.resolve_id(args),
+        "find_items" => app.find(args),
+        "query_pins" => app.query_pins(args),
+        "query_net_ties" => app.query_net_ties(args),
+        "bom_lines" => app.bom_lines(args),
+        "measure_board" => app.measure_board(args),
+        "query_board_nets" => app.query_board_nets(args),
+        "find_similar_items" => app.find_similar_items(args),
+        "board_panel" => app.board_panel_query(args),
+        "query_footprint_assignments" => app.query_footprint_assignments(args),
+        "layout_plan_get" | "layout_plan_status" => app.layout_plan_query(id, args),
+        "search_parts" => app.search_parts_query(args),
+        "query_library" => app.query_library(args),
+        "query_provenance" => app.query_provenance(args),
+        "query_document_holders" => app.query_document_holders(args),
+        "query_timing_diagrams" => {
+            super::document_operands::named_sheet(app, args, "`query_timing_diagrams`")
+                .and_then(|sheet| app.query_timing_diagrams(&sheet))
+        }
+        _ => app.read_document(args),
+    };
+    // The heads of referenced files that were never read are read now,
+    // so the next answer names them.
+    let task = app.read_all_missing_document_headers();
+    Some(match answer {
+        Ok(value) => (CommandOutcome::Answered(value), task),
+        Err(reason) => (CommandOutcome::disabled(reason), task),
+    })
 }
 
 pub(super) fn refused(reason: String) -> (CommandOutcome, Task<Message>) {
@@ -357,15 +384,21 @@ pub(in crate::app) mod pins_tests;
 #[cfg(test)]
 mod annotations_tests;
 #[cfg(test)]
+mod board_frame_tests;
+#[cfg(test)]
 mod board_status_tests;
+#[cfg(test)]
+mod check_baseline_tests;
 #[cfg(test)]
 mod check_drc_base_rules_tests;
 #[cfg(test)]
 mod check_drc_bodies_tests;
 #[cfg(test)]
-mod check_drc_libraries_tests;
+pub(crate) mod check_drc_libraries_tests;
 #[cfg(test)]
 pub(crate) mod check_drc_tests;
+#[cfg(test)]
+mod check_erc_baseline_tests;
 #[cfg(test)]
 mod check_erc_tests;
 #[cfg(test)]
@@ -388,3 +421,5 @@ mod render_view_ink_tests;
 mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;
+#[cfg(test)]
+mod unrouted_tests;

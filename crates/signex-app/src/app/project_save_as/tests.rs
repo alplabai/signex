@@ -57,10 +57,6 @@ pub(super) fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-fn json(path: &Path) -> String {
-    serde_json::to_string(&path.to_string_lossy()).expect("a JSON string")
-}
-
 /// Project `P` in `<root>/P`, written by a newer build (`NEWER`) with a key
 /// this build does not know: a root and a child sheet, a board and a project
 /// library with its folders, and a file it does not list. Returns its folder
@@ -130,18 +126,20 @@ fn the_copy_holds_every_listed_document_byte_for_byte_and_the_project_in_the_cur
         "only what the project lists"
     );
     // The project file: the same bytes, but for this build's token and the
-    // copy's name and folder.
+    // copy's name. Neither file holds its folder: `dir` is `""` (#4049).
+    assert!(on_disk.contains("\n  \"dir\": \"\","), "{on_disk}");
     let expected = on_disk
         .replace(
             &format!("\n  \"format\": \"{NEWER}\","),
             &format!("\n  \"format\": \"{SNXPRJ_FORMAT_V1}\","),
         )
-        .replace("\n  \"name\": \"P\",", "\n  \"name\": \"Copy\",")
-        .replace(
-            &format!("\n  \"dir\": {},", json(&dir)),
-            &format!("\n  \"dir\": {},", json(&copy)),
-        );
+        .replace("\n  \"name\": \"P\",", "\n  \"name\": \"Copy\",");
     assert_eq!(fs::read_to_string(&written).expect("copy"), expected);
+    assert_eq!(
+        parse_project(&written).expect("the copy parses").dir,
+        copy.to_string_lossy(),
+        "the copy opens from its own folder"
+    );
     let reread = parse_project(&written).expect("the copy parses");
     assert!(!reread.is_from_newer_minor(), "the copy can be edited");
     assert_eq!(

@@ -39,6 +39,9 @@ define_ids! {
     PREFERENCES_APPEARANCE_PIN_SELECTION_HELP = "preferences-appearance-pin-selection-help";
     PREFERENCES_APPEARANCE_UI_SCALE = "preferences-appearance-ui-scale";
     PREFERENCES_APPEARANCE_UI_SCALE_HELP = "preferences-appearance-ui-scale-help";
+    PREFERENCES_APPEARANCE_TEXT_SIZE = "preferences-appearance-text-size";
+    PREFERENCES_APPEARANCE_TEXT_SIZE_HELP = "preferences-appearance-text-size-help";
+    PREFERENCES_APPEARANCE_TEXT_SIZE_VALUE = "preferences-appearance-text-size-value";
     PREFERENCES_APPEARANCE_ZOOM_SPEED = "preferences-appearance-zoom-speed";
     PREFERENCES_APPEARANCE_ZOOM_SPEED_HELP = "preferences-appearance-zoom-speed-help";
     PREFERENCES_APPEARANCE_TRACKPAD_PAN = "preferences-appearance-trackpad-pan";

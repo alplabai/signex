@@ -15,7 +15,7 @@ use crate::app::{Message, Signex, WindowMsg};
 use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{DocumentOptionsMsg, PanelMsg, ZoneAxis};
-use crate::persist::{DocumentSaves, DocumentSink};
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 /// What is typed into the top/bottom zone count; no fixture sheet has it.
 const TYPED: u8 = 3;
@@ -23,7 +23,7 @@ const TYPED: u8 = 3;
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         let text = String::from_utf8_lossy(bytes).into_owned();
         self.0.lock().unwrap().push(text);
@@ -82,7 +82,7 @@ fn a_sheet() -> signex_types::schematic::SchematicSheet {
 fn a_save_while_typing_writes_the_typed_zone_count() {
     let (_dir, mut app, a, _b) = two_sheets();
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     assert_ne!(zones(&app, &a), TYPED, "precondition");
     type_zone(&mut app, &TYPED.to_string());
     assert_ne!(zones(&app, &a), TYPED, "still a draft");
@@ -136,7 +136,7 @@ fn project_with_typed_zones() -> (Signex, PathBuf, crate::app::ProjectId) {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder);
+    record_saves(&mut app, recorder);
     type_zone(&mut app, &TYPED.to_string());
     assert_ne!(zones(&app, &sheet), TYPED, "still a draft");
     (app, sheet, id)
@@ -201,6 +201,7 @@ fn remove_dialog_on_typed_zones() -> (Signex, PathBuf, tempfile::TempDir) {
         is_directory_package: false,
         choice: None,
     });
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, sheet, dir)
 }
 
@@ -336,7 +337,7 @@ fn a_count_typed_in_main_moves_to_its_undocked_window_and_saves_there() {
     use crate::keymap::AppCommandId;
     let (_dir, mut app, a, _b) = two_sheets();
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_zone(&mut app, &TYPED.to_string());
     switch_to(&mut app, 1);
     let window = undock(&mut app, &a);
@@ -422,7 +423,7 @@ fn a_discard_drops_the_count_typed_in_the_sheets_window() {
 fn a_rename_keeps_the_typed_zone_count() {
     let (dir, mut app, a, _b) = two_sheets();
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_zone(&mut app, &TYPED.to_string());
     let new = dir.path().join("renamed.snxsch");
     app.rekey_document(&a, &new);

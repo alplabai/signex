@@ -22,6 +22,9 @@ pub enum LayoutText {
     Reference,
     /// A placed part's value field.
     Value,
+    /// One shown parameter text of a placed part (#4070), by the text's own
+    /// id; its owner is the part, as for the reference and value.
+    Parameter(Uuid),
 }
 
 /// One sheet's layout, as drawn.

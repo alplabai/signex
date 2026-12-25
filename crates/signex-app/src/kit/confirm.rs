@@ -83,13 +83,29 @@ pub fn confirm<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     confirm: Confirm<'a, M>,
 ) -> Option<Element<'a, M>> {
+    confirm_greying(tokens, confirm, None)
+}
+
+/// [`confirm`] with the choices of kind `greyed` drawn greyed: they take no
+/// click (an answer guard, #3320). Their keys are unchanged; a confirm that
+/// greys its default has none.
+pub(crate) fn confirm_greying<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    confirm: Confirm<'a, M>,
+    greyed: Option<FooterKind>,
+) -> Option<Element<'a, M>> {
     let message = confirm.message.clone();
     let body = text(message)
         .size(TS.body)
         .color(ti(tokens.text))
         .wrapping(Wrapping::Word)
         .boxed();
-    let spec = confirm.spec()?;
+    let mut spec = confirm.spec()?;
+    for action in &mut spec.actions {
+        if Some(action.kind) == greyed {
+            action.on_press = None;
+        }
+    }
     Some(modal(tokens, spec, body, None))
 }
 

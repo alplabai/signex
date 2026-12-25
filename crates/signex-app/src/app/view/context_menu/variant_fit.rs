@@ -30,30 +30,34 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<ChannelCopies> {
-        let path = self
-            .document_state
-            .sheet_path_for_window(window_id, &self.ui_state)?;
-        let strip = self
-            .document_view
-            .panel_ctx
-            .compiled_design
-            .strip
-            .as_ref()
-            .filter(|strip| strip.sheet == *path);
-        let Some(strip) = strip else {
-            let is_repeated = !self.sheet_channels(path).is_empty();
-            return is_repeated.then(|| ChannelCopies {
-                elsewhere: true,
-                ..ChannelCopies::default()
-            });
-        };
-        let engine = self
-            .document_state
-            .engine_for_window(window_id, &self.ui_state)?;
-        let canvas = self.interaction_state.canvas_for_window(window_id);
-        let symbol = crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas)?;
-        Some(strip.copies_of(symbol.uuid))
+        canvas_menu_channel_copies(self, window_id)
     }
+}
+
+fn canvas_menu_channel_copies(app: &Signex, window_id: iced::window::Id) -> Option<ChannelCopies> {
+    let path = app
+        .document_state
+        .sheet_path_for_window(window_id, &app.ui_state)?;
+    let strip = app
+        .document_view
+        .panel_ctx
+        .compiled_design
+        .strip
+        .as_ref()
+        .filter(|strip| strip.sheet == *path);
+    let Some(strip) = strip else {
+        let is_repeated = !app.sheet_channels(path).is_empty();
+        return is_repeated.then(|| ChannelCopies {
+            elsewhere: true,
+            ..ChannelCopies::default()
+        });
+    };
+    let engine = app
+        .document_state
+        .engine_for_window(window_id, &app.ui_state)?;
+    let canvas = app.interaction_state.canvas_for_window(window_id);
+    let symbol = crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas)?;
+    Some(strip.copies_of(symbol.uuid))
 }
 
 /// The catalog command whose key toggles the selected parts' fit (#3137);

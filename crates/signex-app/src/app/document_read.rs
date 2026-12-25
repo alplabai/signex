@@ -37,6 +37,10 @@ struct Claim {
     /// Opened behind the person's tab (#2984): its tab is added without
     /// taking the view.
     behind: bool,
+    /// A command client's open behind (#4147): a failure is a Messages
+    /// line and the client's answer, never a notice card over the
+    /// person's work.
+    quiet: bool,
 }
 
 /// How a finished worker relates to the claim it started under.
@@ -86,6 +90,7 @@ impl InFlightReads {
                 tracked,
                 cancelled: false,
                 behind: false,
+                quiet: false,
             },
         );
         Some(generation)
@@ -119,24 +124,40 @@ impl InFlightReads {
         self.claim(path, false).is_some()
     }
 
-    /// Mark the claim on `path` as an open behind the person's tab (#2984).
-    pub fn mark_behind(&mut self, path: &Path) {
+    /// Mark the claim on `path` as an open behind the person's tab (#2984),
+    /// `quiet` when a command client asked for it (#4147). A later mark only
+    /// clears `quiet`: a read Update PCB started stays loud when a command
+    /// client asks for the same file behind.
+    pub fn mark_behind(&mut self, path: &Path, quiet: bool) {
         if let Some(claim) = self.claims.get_mut(path) {
+            claim.quiet = if claim.behind {
+                claim.quiet && quiet
+            } else {
+                quiet
+            };
             claim.behind = true;
         }
     }
 
     /// The person asked for `path` while it opens behind their tab: its tab
-    /// comes to the front when the read lands (#3044).
+    /// comes to the front when the read lands (#3044), and a failure is
+    /// theirs to see.
     pub fn clear_behind(&mut self, path: &Path) {
         if let Some(claim) = self.claims.get_mut(path) {
             claim.behind = false;
+            claim.quiet = false;
         }
     }
 
     /// Is the claim on `path` an open behind the person's tab?
     pub fn is_behind(&self, path: &Path) -> bool {
         self.claims.get(path).is_some_and(|c| c.behind)
+    }
+
+    /// Is the claim on `path` a command client's open behind, whose
+    /// failure raises no notice card (#4147)?
+    pub fn is_quiet(&self, path: &Path) -> bool {
+        self.claims.get(path).is_some_and(|c| c.quiet)
     }
 
     /// Clear an untracked claim. A tracked claim for the same path belongs to
@@ -274,11 +295,12 @@ pub enum ReadJob {
     ChildSchematic {
         title: String,
     },
+    /// A symbol opened from outside the project tree, read directly from
+    /// disk: the library panel, File > Open, an agent's `open_document`,
+    /// Edit Symbol on a placed part, among others.
+    DirectSymbol,
     /// `from_tree` also checks the file exists first, with the project
     /// tree's own message.
-    Symbol {
-        from_tree: bool,
-    },
     Footprint {
         from_tree: bool,
     },
@@ -295,10 +317,9 @@ impl ReadJob {
             Self::ChildSchematic { title } => {
                 child_checked(path).and_then(|()| read_schematic(path, title))
             }
-            Self::Symbol { from_tree } => {
-                if from_tree {
-                    tree_checked(path)?;
-                }
+            Self::DirectSymbol => {
+                // A failed direct read is this job's own card ("could not read …"); a
+                // project tree open reports through its admitted command (`tree_symbol_read.rs`).
                 read_symbol(path)
             }
             Self::Footprint { from_tree } => {
@@ -316,10 +337,15 @@ fn tree_checked(path: &Path) -> Result<(), OpenFailure> {
     if path.exists() {
         return Ok(());
     }
-    Err(OpenFailure::LogOnly(format!(
+    Err(tree_file_missing(path))
+}
+
+/// What a project tree open says of a file that is not there.
+pub(crate) fn tree_file_missing(path: &Path) -> OpenFailure {
+    OpenFailure::LogOnly(format!(
         "project tree file does not exist: {}",
         path.display()
-    )))
+    ))
 }
 
 fn child_checked(path: &Path) -> Result<(), OpenFailure> {
@@ -368,8 +394,14 @@ fn read_symbol(path: &Path) -> Result<LoadedDocument, OpenFailure> {
     let card = |why: String| OpenFailure::Card(why);
     let bytes =
         std::fs::read(path).map_err(|e| card(format!("could not read {}: {e}", path.display())))?;
+    parse_symbol(path, &bytes)
+}
+
+/// The symbol container `bytes`, read from `path`, as an open document.
+pub(crate) fn parse_symbol(path: &Path, bytes: &[u8]) -> Result<LoadedDocument, OpenFailure> {
+    let card = |why: String| OpenFailure::Card(why);
     // v0.18.4 — auto-detect TOML vs legacy JSON.
-    let (file, repairs) = signex_library::SymbolFile::from_bytes_repairing(&bytes)
+    let (file, repairs) = signex_library::SymbolFile::from_bytes_repairing(bytes)
         .map_err(|e| card(format!("could not parse {}: {e}", path.display())))?;
     // Reported, not ignored: a container that decodes but holds nothing is a
     // different problem from a corrupt one (#532).
@@ -397,6 +429,23 @@ fn read_footprint(path: &Path) -> Result<LoadedDocument, OpenFailure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4147: a command client's behind mark is quiet on a fresh claim, and
+    /// never silences a behind read someone else (Update PCB) started.
+    #[test]
+    fn a_later_behind_mark_only_clears_quiet() {
+        let mut reads = InFlightReads::default();
+        let path = PathBuf::from("/p/board.snxpcb");
+        assert!(reads.insert(path.clone()));
+        reads.mark_behind(&path, true);
+        assert!(reads.is_quiet(&path), "a fresh client mark is quiet");
+        let other = PathBuf::from("/p/other.snxpcb");
+        assert!(reads.insert(other.clone()));
+        reads.mark_behind(&other, false);
+        reads.mark_behind(&other, true);
+        assert!(!reads.is_quiet(&other), "Update PCB's read stays loud");
+        assert!(reads.is_behind(&other));
+    }
 
     #[test]
     fn a_second_begin_for_the_same_path_is_refused_until_it_finishes() {

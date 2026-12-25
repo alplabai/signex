@@ -102,6 +102,7 @@ fn fixture(dirty: bool) -> (Signex, TempDir, PathBuf) {
     let (mut app, _task) = Signex::new();
     let id = add_project(&mut app, tmp.path(), "X.snxsch");
     open_sheet(&mut app, &sheet, id, dirty);
+    signex_app::test_adapter::saves_to_disk(&mut app);
     (app, tmp, sheet)
 }
 
@@ -339,6 +340,7 @@ fn shared_fixture() -> (Signex, TempDir, PathBuf) {
     let a = add_named_project(&mut app, tmp.path(), "A.snxprj", "X.snxsch");
     add_named_project(&mut app, tmp.path(), "B.snxprj", "X.snxsch");
     open_sheet(&mut app, &sheet, a, true);
+    signex_app::test_adapter::saves_to_disk(&mut app);
     (app, tmp, sheet)
 }
 

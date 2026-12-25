@@ -37,10 +37,12 @@ pub mod bom_overage;
 pub mod branding;
 pub mod canvas;
 pub(crate) mod canvas_marks;
+pub(crate) mod canvas_overlays;
 pub(crate) mod choice;
 pub mod chrome;
 pub mod command;
 pub mod config_root;
+pub mod configure;
 pub mod diagnostics;
 pub mod dock;
 pub mod document_panes;
@@ -121,7 +123,10 @@ pub mod test_adapter;
 #[cfg(any(test, feature = "__internal_tests"))]
 pub mod test_gui;
 #[cfg(test)]
+pub(crate) mod test_scope;
+#[cfg(test)]
 pub(crate) mod test_support;
+pub mod text_size;
 pub(crate) mod text_trunc;
 pub mod toolbar;
 pub mod ui_scale;

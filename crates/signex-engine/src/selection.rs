@@ -32,6 +32,9 @@ pub mod info_keys {
     pub const NOTE_FORMAT: &str = "Note Format";
     /// A placed part's net-tie flag, `Yes`/`No`; absent on a power port.
     pub const NET_TIE: &str = "Net Tie";
+    /// Prefix of a parameter whose text is shown on the sheet,
+    /// `Param Shown: <name>` (#4070); absent while it is not.
+    pub const PARAM_SHOWN_PREFIX: &str = "Param Shown: ";
 }
 
 // ---------------------------------------------------------------------------
@@ -147,16 +150,6 @@ impl Engine {
             return None;
         };
 
-        let h_align_label = |align| match align {
-            signex_types::schematic::HAlign::Left => "Left",
-            signex_types::schematic::HAlign::Center => "Center",
-            signex_types::schematic::HAlign::Right => "Right",
-        };
-        let v_align_label = |align| match align {
-            signex_types::schematic::VAlign::Top => "Top",
-            signex_types::schematic::VAlign::Center => "Center",
-            signex_types::schematic::VAlign::Bottom => "Bottom",
-        };
         let fill_type_label = |fill| match fill {
             signex_types::schematic::FillType::None => "None",
             signex_types::schematic::FillType::Outline => "Outline",
@@ -222,6 +215,10 @@ impl Engine {
                 custom.sort_by(|a, b| a.0.cmp(b.0));
                 for (name, value) in custom {
                     info.push((format!("Param: {name}"), value.clone()));
+                    if symbol.shows_field_text(name) {
+                        let key = format!("{}{name}", info_keys::PARAM_SHOWN_PREFIX);
+                        info.push((key, String::new()));
+                    }
                 }
                 // One row per pin of the placed unit: `name \t type \t hidden`.
                 if let Some(lib) = self.document.resolve_lib_symbol(symbol) {
@@ -687,6 +684,7 @@ impl Engine {
                     .into(),
                 ));
             }
+            SelectedKind::SymbolParamField => info.extend(self.param_text_info(item.uuid)?),
             SelectedKind::Directive => info.extend(self.directive_info(item.uuid)?),
             SelectedKind::HarnessConnector
             | SelectedKind::HarnessEntry
@@ -707,8 +705,26 @@ impl Engine {
     }
 }
 
+/// A horizontal justification as the Properties rows name it.
+pub(crate) fn h_align_label(align: signex_types::schematic::HAlign) -> &'static str {
+    match align {
+        signex_types::schematic::HAlign::Left => "Left",
+        signex_types::schematic::HAlign::Center => "Center",
+        signex_types::schematic::HAlign::Right => "Right",
+    }
+}
+
+/// A vertical justification as the Properties rows name it.
+pub(crate) fn v_align_label(align: signex_types::schematic::VAlign) -> &'static str {
+    match align {
+        signex_types::schematic::VAlign::Top => "Top",
+        signex_types::schematic::VAlign::Center => "Center",
+        signex_types::schematic::VAlign::Bottom => "Bottom",
+    }
+}
+
 /// A text height in mm as the whole points the Properties rows show.
-fn text_size_pt(mm: f64) -> String {
+pub(crate) fn text_size_pt(mm: f64) -> String {
     format!("{}", (mm.max(0.0) / SCHEMATIC_PT_TO_MM).round() as i32)
 }
 
@@ -799,7 +815,8 @@ fn clipboard_slot(kind: SelectedKind) -> Option<ClipboardSlot> {
         | SelectedKind::ChildSheet
         | SelectedKind::Drawing
         | SelectedKind::SymbolRefField
-        | SelectedKind::SymbolValField => None,
+        | SelectedKind::SymbolValField
+        | SelectedKind::SymbolParamField => None,
     }
 }
 

@@ -9,8 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::state::LibraryState;
+use crate::persist::SaveClaim;
 
-/// One run: the libraries it may write, and its two flags.
+/// One run: the libraries it may write, its two flags and its claims.
 #[derive(Debug, Clone)]
 pub struct BomRefreshRun {
     pub libraries: Vec<PathBuf>,
@@ -18,6 +19,9 @@ pub struct BomRefreshRun {
     pub cancel: Arc<AtomicBool>,
     /// Set by the worker when it is completely done, saved or not.
     pub finished: Arc<AtomicBool>,
+    /// Counts the run as a save of each library inside an open project
+    /// (#2326), until its end was handled.
+    pub claims: Vec<SaveClaim>,
 }
 
 impl LibraryState {

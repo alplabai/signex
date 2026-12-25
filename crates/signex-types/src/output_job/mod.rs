@@ -22,7 +22,9 @@ pub use run_policy::{
     AT_PACKAGE, AT_STOP, AT_VALIDATE, STOPPED_BY_REQUEST, ValidateDecision, policy_stop_reason,
     question_stop_reason, stopped_text, validate_decision,
 };
-pub use run_report::{CheckCounts, JobReport, MAX_VALIDATE_LINES, ValidateOutcome, WrittenOutput};
+pub use run_report::{
+    CheckCounts, JobReport, MAX_VALIDATE_LINES, SkippedOutput, ValidateOutcome, WrittenOutput,
+};
 
 pub use gerber::{
     GERBER_ALL_COPPER, GERBER_DECIMAL_DIGITS, GERBER_INTEGER_DIGITS, GerberApertures, GerberFormat,
@@ -413,6 +415,19 @@ impl OutputJob {
         only: Option<&str>,
         among: Option<&[String]>,
     ) -> Result<JobPlan, PlanProblem> {
+        self.plan_selected(stem, only, among, false)
+    }
+
+    /// [`Self::plan_among`]; with `keep_unknown_only`, outputs that are all
+    /// of kinds this build does not know make a plan with nothing to write
+    /// and those outputs skipped, not [`PlanProblem::Nothing`].
+    pub(super) fn plan_selected(
+        &self,
+        stem: &str,
+        only: Option<&str>,
+        among: Option<&[String]>,
+        keep_unknown_only: bool,
+    ) -> Result<JobPlan, PlanProblem> {
         if let Some(fault) = self.fault() {
             return Err(fault.into());
         }
@@ -486,7 +501,9 @@ impl OutputJob {
             Some(only) if plan.outputs.is_empty() => {
                 Err(PlanProblem::NoSuchOutput(only.to_string()))
             }
-            None if plan.outputs.is_empty() => Err(PlanProblem::Nothing),
+            None if plan.outputs.is_empty() && !(keep_unknown_only && !plan.skipped.is_empty()) => {
+                Err(PlanProblem::Nothing)
+            }
             _ => Ok(plan),
         }
     }

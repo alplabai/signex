@@ -11,7 +11,7 @@ use iced::Task;
 use signex_app::app::{EditMsg, FileMsg, Message, Signex, TabInfo, TabKind};
 use signex_app::dock::DockMessage;
 use signex_app::panels::{DirectivePanelMsg, PanelMsg};
-use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_app::test_adapter::{DocumentWrites, record_saves};
 use signex_types::format::{SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SnxSchematic};
 use signex_types::schematic::{
     DirectiveDisplay, NetRules, Point, SchDirective, SchematicSheet, Wire,
@@ -21,7 +21,7 @@ use uuid::Uuid;
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0
             .lock()
@@ -75,7 +75,7 @@ fn sheet() -> SchematicSheet {
 
 /// A clean tab holding `sheet`, saving into a recorder.
 fn app_on(sheet: SchematicSheet) -> (Signex, PathBuf, Arc<Recorder>) {
-    let path = PathBuf::from("directive-display.snxsch");
+    let path = std::env::temp_dir().join("directive-display.snxsch");
     let recorder = Arc::new(Recorder::default());
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
@@ -91,7 +91,7 @@ fn app_on(sheet: SchematicSheet) -> (Signex, PathBuf, Arc<Recorder>) {
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     (app, path, recorder)
 }
 

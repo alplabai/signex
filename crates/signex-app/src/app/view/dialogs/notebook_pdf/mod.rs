@@ -33,22 +33,26 @@ fn out(msg: NotebookPdfMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_notebook_pdf_dialog(&self) -> Element<'_, Message> {
-        let Some(dialog) = self.ui_state.notebook_pdf.dialog.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let width = match dialog.stage {
-            Stage::Done(_) => sizes::NOTEBOOK_PDF_DONE_WIDTH,
-            _ => sizes::NOTEBOOK_PDF_WIDTH,
-        };
-        let room = room(self.ui_state.window_size, width);
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let (header, body, footer) = parts(dialog, self.ui_state.i18n.as_ref(), tokens);
-        let card = container(column![header, body, footer].width(Length::Fixed(room.0)))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed();
-        self.wrap_centred_dialog(centred_in(card, room), room)
+        view_notebook_pdf_dialog(self)
     }
+}
+
+fn view_notebook_pdf_dialog(app: &Signex) -> Element<'_, Message> {
+    let Some(dialog) = app.ui_state.notebook_pdf.dialog.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let width = match dialog.stage {
+        Stage::Done(_) => sizes::NOTEBOOK_PDF_DONE_WIDTH,
+        _ => sizes::NOTEBOOK_PDF_WIDTH,
+    };
+    let room = room(app.ui_state.window_size, width);
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let (header, body, footer) = parts(dialog, app.ui_state.i18n.as_ref(), tokens);
+    let card = container(column![header, body, footer].width(Length::Fixed(room.0)))
+        .style(crate::styles::modal_card(tokens))
+        .clip(true)
+        .boxed();
+    app.wrap_centred_dialog(centred_in(card, room), room)
 }
 
 /// The room the card may use: `width` and the window height, each capped to

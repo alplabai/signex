@@ -23,48 +23,7 @@ impl Signex {
         project: ProjectId,
         board: &Path,
     ) -> Result<CompareRequest, String> {
-        let i18n = &self.ui_state.i18n;
-        let Some(project) = self.document_state.project_by_id(project) else {
-            return Err(t!(i18n, ids::COMPARE_BOARD_PROJECT_CLOSED).into_string());
-        };
-        let Some(root) = project_root_sheet_path(project) else {
-            return Err(t!(i18n, ids::COMPARE_BOARD_NO_SCHEMATIC).into_string());
-        };
-        let project_dir = project.dir().to_path_buf();
-        let Some(engine) = self.document_state.board_engine(board) else {
-            return Err(self.compare_board_missing(board));
-        };
-        let (board, revision) = (engine.board().clone(), engine.revision());
-        let libraries = self.library_rows(project);
-        let open_revisions: Vec<(PathBuf, u64)> = self
-            .document_state
-            .engines
-            .iter()
-            .map(|(path, engine)| (path.clone(), engine.revision()))
-            .collect();
-        let naming = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
-        Ok(CompareRequest {
-            design: DesignRequest {
-                naming: naming.clone(),
-                plan: plan_project_sheets_for(&self.document_state, &root),
-                project_dir: project_dir.clone(),
-                board: board.clone(),
-                revision,
-                libraries: libraries.clone(),
-                open_revisions: open_revisions.clone(),
-                previous: None,
-            },
-            back: BackRequest {
-                naming,
-                plan: plan_project_sheets_for(&self.document_state, &root),
-                project_dir,
-                board,
-                revision,
-                libraries,
-                open_revisions,
-                previous: None,
-            },
-        })
+        compare_request(self, project, board)
     }
 
     /// The report of both reads for project `owner`, with the default
@@ -72,25 +31,7 @@ impl Signex {
     /// ([`CompareReport::refresh_nets`]). A take whose sheet file another
     /// open project reaches is blocked, as a value row is (#1224).
     pub(crate) fn compare_report_of(&self, owner: ProjectId, read: &CompareRead) -> CompareReport {
-        let mut back = read.back.list.clone();
-        self.block_values_shared_elsewhere(owner, &read.back, &mut back);
-        let mut takes = read.takes.clone();
-        takes.block_shared(|row| {
-            read.take_files.get(&row.key).is_some_and(|files| {
-                files
-                    .iter()
-                    .any(|file| self.shared_with_project_other_than(owner, file))
-            })
-        });
-        let mut report = compare(&read.pcb.list, &back);
-        report.attach_takes(takes);
-        let snapshot = &read.pcb.snapshot;
-        report.compared = Compared {
-            parts: snapshot.parts.len(),
-            nets: snapshot.netlist.nets.len(),
-            footprints: snapshot.board.footprints.len(),
-        };
-        report
+        compare_report_of(self, owner, read)
     }
 
     /// The report no longer describes `board` or the design: the board
@@ -102,18 +43,98 @@ impl Signex {
         report: &CompareReport,
         read: &CompareRead,
     ) -> bool {
-        let board_moved = self
-            .document_state
-            .board_engine(board)
-            .is_none_or(|engine| engine.revision() != report.revision());
-        let edited = |revisions: &[(PathBuf, Option<u64>)]| {
-            revisions.iter().any(|(path, then)| {
-                let now = self.document_state.engines.get(path).map(|e| e.revision());
-                now != *then
-            })
-        };
-        board_moved
-            || edited(read.pcb.snapshot.sheet_revisions.as_slice())
-            || edited(read.back.sheet_revisions.as_slice())
+        compare_read_stale(self, board, report, read)
     }
+}
+
+fn compare_request(
+    app: &Signex,
+    project: ProjectId,
+    board: &Path,
+) -> Result<CompareRequest, String> {
+    let i18n = &app.ui_state.i18n;
+    let Some(project) = app.document_state.project_by_id(project) else {
+        return Err(t!(i18n, ids::COMPARE_BOARD_PROJECT_CLOSED).into_string());
+    };
+    let Some(root) = project_root_sheet_path(project) else {
+        return Err(t!(i18n, ids::COMPARE_BOARD_NO_SCHEMATIC).into_string());
+    };
+    let project_dir = project.dir().to_path_buf();
+    let Some(engine) = app.document_state.board_engine(board) else {
+        return Err(app.compare_board_missing(board));
+    };
+    let (board, revision) = (engine.board().clone(), engine.revision());
+    let libraries = app.library_rows(project);
+    let open_revisions: Vec<(PathBuf, u64)> = app
+        .document_state
+        .engines
+        .iter()
+        .map(|(path, engine)| (path.clone(), engine.revision()))
+        .collect();
+    let naming = crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data);
+    Ok(CompareRequest {
+        design: DesignRequest {
+            naming: naming.clone(),
+            plan: plan_project_sheets_for(&app.document_state, &root),
+            project_dir: project_dir.clone(),
+            board: board.clone(),
+            revision,
+            libraries: libraries.clone(),
+            open_revisions: open_revisions.clone(),
+            previous: None,
+        },
+        back: BackRequest {
+            naming,
+            plan: plan_project_sheets_for(&app.document_state, &root),
+            project_dir,
+            board,
+            revision,
+            libraries,
+            open_revisions,
+            previous: None,
+        },
+    })
+}
+
+fn compare_report_of(app: &Signex, owner: ProjectId, read: &CompareRead) -> CompareReport {
+    let mut back = read.back.list.clone();
+    app.block_values_shared_elsewhere(owner, &read.back, &mut back);
+    let mut takes = read.takes.clone();
+    takes.block_shared(|row| {
+        read.take_files.get(&row.key).is_some_and(|files| {
+            files
+                .iter()
+                .any(|file| app.shared_with_project_other_than(owner, file))
+        })
+    });
+    let mut report = compare(&read.pcb.list, &back);
+    report.attach_takes(takes);
+    let snapshot = &read.pcb.snapshot;
+    report.compared = Compared {
+        parts: snapshot.parts.len(),
+        nets: snapshot.netlist.nets.len(),
+        footprints: snapshot.board.footprints.len(),
+    };
+    report
+}
+
+fn compare_read_stale(
+    app: &Signex,
+    board: &Path,
+    report: &CompareReport,
+    read: &CompareRead,
+) -> bool {
+    let board_moved = app
+        .document_state
+        .board_engine(board)
+        .is_none_or(|engine| engine.revision() != report.revision());
+    let edited = |revisions: &[(PathBuf, Option<u64>)]| {
+        revisions.iter().any(|(path, then)| {
+            let now = app.document_state.engines.get(path).map(|e| e.revision());
+            now != *then
+        })
+    };
+    board_moved
+        || edited(read.pcb.snapshot.sheet_revisions.as_slice())
+        || edited(read.back.sheet_revisions.as_slice())
 }

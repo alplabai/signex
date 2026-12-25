@@ -80,17 +80,7 @@ impl Signex {
     /// #3720, since no catalog command names a board sketch; any other
     /// message is left as it is.
     pub(crate) fn board_sketch_tick_as_edit(&self, msg: LibraryMessage) -> LibraryMessage {
-        match msg {
-            LibraryMessage::SketchDragTicked { path, tick }
-                if self.board_sketch_takes(&path, &tick) =>
-            {
-                LibraryMessage::PrimitiveEditorEvent {
-                    path,
-                    msg: PrimitiveEdit::Footprint(tick),
-                }
-            }
-            msg => msg,
-        }
+        board_sketch_tick_as_edit(self, msg)
     }
 
     /// A sketch drag tick from a footprint tab's canvas: it runs
@@ -100,36 +90,56 @@ impl Signex {
         path: PathBuf,
         tick: FootprintEditorMsg,
     ) -> Task<Message> {
-        let (id, dx, dy) = match tick {
-            FootprintEditorMsg::SketchMovePoint { id, dx, dy }
-            | FootprintEditorMsg::SketchMoveLine { id, dx, dy } => (id, dx, dy),
-            // Only a move tick comes as one; any other is its editor message.
-            tick => {
-                let msg = PrimitiveEdit::Footprint(tick);
-                let edit = LibraryMessage::PrimitiveEditorEvent { path, msg };
-                return Task::done(Message::Library(edit));
+        handle_sketch_drag_ticked(self, path, tick)
+    }
+}
+
+fn board_sketch_tick_as_edit(app: &Signex, msg: LibraryMessage) -> LibraryMessage {
+    match msg {
+        LibraryMessage::SketchDragTicked { path, tick } if app.board_sketch_takes(&path, &tick) => {
+            LibraryMessage::PrimitiveEditorEvent {
+                path,
+                msg: PrimitiveEdit::Footprint(tick),
             }
-        };
-        let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
-        let operands = [
-            format!("document={}", path.display()),
-            format!("entity={}", id.0),
-            format!("by={dx},{dy}"),
-        ];
-        let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
-        match CommandArgs::parse_operands(&command, &operands) {
-            Ok(args) => self.run_window_drag_tick(&command, &args),
-            Err(error) => {
-                let line = self.ui_state.i18n.message_plain(
-                    ids::COMMAND_NEEDS_SKETCH_DRAG_NOT_RUN,
-                    &[
-                        ("document", path.display().to_string().into()),
-                        ("reason", error.reason().into()),
-                    ],
-                );
-                crate::diagnostics::log_warning(line);
-                Task::none()
-            }
+        }
+        msg => msg,
+    }
+}
+
+fn handle_sketch_drag_ticked(
+    app: &mut Signex,
+    path: PathBuf,
+    tick: FootprintEditorMsg,
+) -> Task<Message> {
+    let (id, dx, dy) = match tick {
+        FootprintEditorMsg::SketchMovePoint { id, dx, dy }
+        | FootprintEditorMsg::SketchMoveLine { id, dx, dy } => (id, dx, dy),
+        // Only a move tick comes as one; any other is its editor message.
+        tick => {
+            let msg = PrimitiveEdit::Footprint(tick);
+            let edit = LibraryMessage::PrimitiveEditorEvent { path, msg };
+            return Task::done(Message::Library(edit));
+        }
+    };
+    let command = AppCommandId::new("footprint_sketch_move").expect("a catalog id");
+    let operands = [
+        format!("document={}", path.display()),
+        format!("entity={}", id.0),
+        format!("by={dx},{dy}"),
+    ];
+    let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+    match CommandArgs::parse_operands(&command, &operands) {
+        Ok(args) => app.run_window_drag_tick(&command, &args),
+        Err(error) => {
+            let line = app.ui_state.i18n.message_plain(
+                ids::COMMAND_NEEDS_SKETCH_DRAG_NOT_RUN,
+                &[
+                    ("document", path.display().to_string().into()),
+                    ("reason", error.reason().into()),
+                ],
+            );
+            crate::diagnostics::log_warning(line);
+            Task::none()
         }
     }
 }

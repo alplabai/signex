@@ -982,6 +982,8 @@ library-command-recovery-locate-failed = { $located } did not open as a library;
 library-command-new-open = The New Library dialog is open for { $path }; finish it first
 library-command-new-lfs = `lfs=true` needs `git=true`: Git LFS works only in a Git repository
 library-command-new-not-registered = { $path } cannot be a library path; nothing was registered
+# #4062: a command client's `open_document` of a .snxlib, refused before anything opens.
+library-command-open-not-a-document = a library is not a document: it opens with its project. Read it with `query_library`; `document_info` lists a project's libraries.
 # #2944: the library row commands. $field, $state, $revision, $operand and $part are what was given.
 library-command-row-read-only = Library { $library } is read-only, so nothing was written
 library-command-row-field = A row has no field `{ $field }`; use internal_pn, class, description, manufacturer, mpn or parameters.<name>

@@ -11,10 +11,7 @@ impl Signex {
         &mut self,
         symbol_uuid: uuid::Uuid,
     ) -> Task<Message> {
-        if let Some(state) = self.library.library_updates.as_mut() {
-            state.toggle(symbol_uuid);
-        }
-        Task::none()
+        handle_library_updates_toggle_selection(self, symbol_uuid)
     }
 
     /// The header checkbox of the Library Updates table: clear every row
@@ -22,10 +19,7 @@ impl Signex {
     pub(in crate::app::dispatch::library) fn handle_library_updates_select_all_toggled(
         &mut self,
     ) -> Task<Message> {
-        if let Some(state) = self.library.library_updates.as_mut() {
-            state.toggle_all();
-        }
-        Task::none()
+        handle_library_updates_select_all_toggled(self)
     }
 
     /// The user answered one conflict of a part in the Library Updates modal.
@@ -35,9 +29,35 @@ impl Signex {
         field: signex_types::schematic::StampField,
         choice: crate::library::part_sync::Choice,
     ) -> Task<Message> {
-        if let Some(state) = self.library.library_updates.as_mut() {
-            state.answer_conflict(symbol_uuid, field, choice);
-        }
-        Task::none()
+        handle_library_updates_conflict_answered(self, symbol_uuid, field, choice)
     }
+}
+
+fn handle_library_updates_toggle_selection(
+    app: &mut Signex,
+    symbol_uuid: uuid::Uuid,
+) -> Task<Message> {
+    if let Some(state) = app.library.library_updates.as_mut() {
+        state.toggle(symbol_uuid);
+    }
+    Task::none()
+}
+
+fn handle_library_updates_select_all_toggled(app: &mut Signex) -> Task<Message> {
+    if let Some(state) = app.library.library_updates.as_mut() {
+        state.toggle_all();
+    }
+    Task::none()
+}
+
+fn handle_library_updates_conflict_answered(
+    app: &mut Signex,
+    symbol_uuid: uuid::Uuid,
+    field: signex_types::schematic::StampField,
+    choice: crate::library::part_sync::Choice,
+) -> Task<Message> {
+    if let Some(state) = app.library.library_updates.as_mut() {
+        state.answer_conflict(symbol_uuid, field, choice);
+    }
+    Task::none()
 }

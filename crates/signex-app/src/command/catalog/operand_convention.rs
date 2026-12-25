@@ -46,6 +46,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("documents", OperandKind::Text),
     // #3895: `revert` takes back an older step nothing later depends on.
     ("allow_older", OperandKind::Bool),
+    // #4132: `revert` of chosen edits also takes back the edits using them.
+    ("with_dependents", OperandKind::Bool),
     // #3894: `restore_revisions`, document to revision, and its consent to
     // put back a document with unsaved changes.
     ("revisions", OperandKind::Text),
@@ -193,6 +195,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // #2552: a move's wire handling, given by the caller, not the settings.
     ("keep_wires", OperandKind::Bool),
     ("wiring", OperandKind::Text),
+    // #4147: an open that leaves the person's tab in front.
+    ("behind", OperandKind::Bool),
     // #2719: the Interactive Routing conflict and corner mode tokens.
     ("conflict_mode", OperandKind::Text),
     ("corner_mode", OperandKind::Text),
@@ -418,6 +422,19 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("core", OperandKind::Text),
     // #3720: a sketch entity by its id (`footprint_sketch_move`).
     ("entity", OperandKind::Text),
+    // Part roles for one `auto_place` run, nothing written (`marks=`).
+    ("marks", OperandKind::Text),
+    // Whether `set_board_room` also carries the room's locked parts.
+    ("locked", OperandKind::Bool),
+    // #4070: `set_part_text` shows a part's text, a parameter's name in
+    // front, its font family and its justification per axis.
+    ("shown", OperandKind::Bool),
+    ("show_name", OperandKind::Bool),
+    ("font", OperandKind::Text),
+    ("justify_h", OperandKind::Text),
+    ("justify_v", OperandKind::Text),
+    // A text's height in mm; `size` stays the w,h of a sheet symbol or block.
+    ("font_size", OperandKind::Length),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

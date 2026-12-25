@@ -34,10 +34,11 @@ impl MultiKind {
 }
 
 /// The order kinds are listed in a footer or the nothing-shared card.
-const KIND_ORDER: [SelectedKind; 15] = [
+const KIND_ORDER: [SelectedKind; 16] = [
     SelectedKind::Symbol,
     SelectedKind::SymbolRefField,
     SelectedKind::SymbolValField,
+    SelectedKind::SymbolParamField,
     SelectedKind::Label,
     SelectedKind::Wire,
     SelectedKind::Bus,

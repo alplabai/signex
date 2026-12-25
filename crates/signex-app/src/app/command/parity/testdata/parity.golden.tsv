@@ -271,6 +271,9 @@ clear_net_color	headless_refusal	headless_refusal	gui	none	routing
 clear_net_highlighting	bridge	Ui(NetNav(HighlightClearRequested))	gui	window	handler
 clear_net_highlighting	in_window_rewrite	document_window	gui	window	routing
 clear_net_highlighting	headless_refusal	headless_refusal	gui	none	routing
+clear_preview	operand_handler	run_operands: named document	core	origin	handler
+clear_preview	refusal_needs_operands	needs_operands_reason	gui	none	routing
+clear_preview	headless_missing_operand	needs `document`	core	none	routing
 close_active_document	bridge	Menu(CloseDocument)	core	active document,in-progress edit	handler
 close_active_document	operand_handler	run_operands: named document	core	active document,in-progress edit,origin	handler
 close_active_document	window_close	close_document_in_window	gui	active document,window,in-progress edit	handler
@@ -542,6 +545,10 @@ export_block_diagram	bridge	Export(BlockDiagram(Requested))	gui	active document,
 export_block_diagram	operand_handler	run_operands: named document	core	origin,settings	handler
 export_block_diagram	in_window_rewrite	document_window	gui	window	routing
 export_block_diagram	headless_missing_operand	needs `document`	core	none	routing
+export_board_glb	operand_handler	run_operands: named document	core	origin	handler
+export_board_glb	refusal_needs	Pcb	core	active document	routing
+export_board_glb	refusal_needs_operands	needs_operands_reason	gui	none	routing
+export_board_glb	headless_missing_operand	needs `document`	core	none	routing
 export_board_pdf	bridge	Pcb(Output(PrintRequested))	gui	active document	gate
 export_board_pdf	operand_handler	run_operands: named document	core	origin,settings	handler
 export_board_pdf	in_window_rewrite	document_window	gui	window	routing
@@ -594,7 +601,7 @@ fast_grid_1	headless_refusal	headless_refusal	gui	none	routing
 fast_grid_2	bridge	Ui(FastGridPicked(1))	gui	tool state	handler
 fast_grid_2	in_window_rewrite	document_window	gui	window	routing
 fast_grid_2	headless_refusal	headless_refusal	gui	none	routing
-filter_drc_results	operand_handler	run_operands: named document	gui	active document,origin	handler
+filter_drc_results	operand_handler	run_operands: named document	gui	origin	handler
 filter_drc_results	refusal_needs_operands	needs_operands_reason	gui	none	routing
 filter_drc_results	headless_missing_operand	needs `document`	gui	none	routing
 find	bridge	Overlay(OpenFind)	gui	none	handler
@@ -1435,6 +1442,9 @@ prev_layer	bridge	Pcb(View(ActiveLayerStepped { forward: false }))	gui	active do
 prev_layer	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
 prev_layer	refusal_needs	Pcb	gui	active document	routing
 prev_layer	headless_refusal	headless_refusal	gui	none	routing
+preview_edits	operand_handler	run_operands: named document	core	active document,window,tool state,origin	handler
+preview_edits	refusal_needs_operands	needs_operands_reason	gui	none	routing
+preview_edits	headless_missing_operand	needs `document`	core	none	routing
 previous_document_tab	bridge	Menu(PreviousDocumentTab)	gui	window	handler
 previous_document_tab	window_document	window_document_command	gui	active document,window	routing
 previous_document_tab	in_window_rewrite	document_window	gui	window	routing
@@ -1573,6 +1583,8 @@ query_bom	query	run_query	core	origin	handler
 query_bom	headless_missing_operand	needs `document`	core	none	routing
 query_cross_references	query	run_query	core	origin	handler
 query_cross_references	headless_missing_operand	needs `document`	core	none	routing
+query_document_holders	query	run_query	core	origin	handler
+query_document_holders	headless_missing_operand	needs `document`	core	none	routing
 query_footprint_assignments	query	run_query	core	origin	handler
 query_footprint_assignments	headless_missing_operand	needs `document`	core	none	routing
 query_library	query	run_query	core	active document,origin	handler
@@ -1592,6 +1604,8 @@ query_rail_budget	query	run_query	core	origin	handler
 query_rail_budget	headless_missing_operand	needs `document`	core	none	routing
 query_timing_diagrams	query	run_query	core	origin	handler
 query_timing_diagrams	headless_missing_operand	needs `document`	core	none	routing
+query_unrouted_connections	query	run_query	core	origin	handler
+query_unrouted_connections	headless_missing_operand	needs `document`	core	none	routing
 read_document	query	run_query	core	origin	handler
 read_document	headless_missing_operand	needs `document`	core	none	routing
 read_output_job	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
@@ -1704,6 +1718,9 @@ reset_schematic_designators	headless_refusal	headless_refusal	gui	none	routing
 reset_workspace_layout	bridge	DockLayout(Workspace(ResetActiveRequested))	gui	window,settings	handler
 reset_workspace_layout	in_window_rewrite	document_window	gui	window	routing
 reset_workspace_layout	headless_refusal	headless_refusal	gui	none	routing
+resize_sheet_keepout	operand_handler	run_operands: named document	core	origin,settings	handler
+resize_sheet_keepout	refusal_needs_operands	needs_operands_reason	gui	none	routing
+resize_sheet_keepout	headless_missing_operand	needs `document`	core	none	routing
 resolve	query	run_query	core	origin	handler
 resolve	headless_missing_operand	needs `id`	core	none	routing
 restore_pad_shapes	bridge	Pcb(Tools(PadShapesRestoreRequested))	gui	active document,window,selection	handler
@@ -1789,6 +1806,7 @@ rules_set_edit	operand_handler	run_operands: named document	core	origin,settings
 rules_set_edit	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rules_set_edit	headless_missing_operand	needs `document`	core	none	routing
 run_drc	bridge	Pcb(DrcRequested)	core	active document,settings	handler
+run_drc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin,settings	handler
 run_drc	in_window_rewrite	document_window	gui	window	routing
 run_drc	refusal_needs	Pcb	core	active document	routing
 run_erc	bridge	Erc(Run)	core	active document,settings	handler
@@ -1885,10 +1903,18 @@ set_board_origin	bridge	Pcb(Origin(SetPicked))	gui	active document,window	gate
 set_board_origin	in_window_rewrite	document_window	gui	window	routing
 set_board_origin	refusal_needs	EditablePcb	gui	active document,window	routing
 set_board_origin	headless_refusal	headless_refusal	gui	none	routing
+set_board_outline	operand_handler	run_operands: named document	core	origin	handler
+set_board_outline	refusal_needs	Pcb	core	active document,window	routing
+set_board_outline	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_board_outline	headless_missing_operand	needs `document`	core	none	routing
 set_board_panel	operand_handler	run_operands: named document	core	origin	handler
 set_board_panel	refusal_needs	Pcb	core	active document,window	routing
 set_board_panel	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_board_panel	headless_missing_operand	needs `document`	core	none	routing
+set_board_room	operand_handler	run_operands: named document	core	origin	handler
+set_board_room	refusal_needs	Pcb	core	active document,window	routing
+set_board_room	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_board_room	headless_missing_operand	needs `document`	core	none	routing
 set_diff_pair_width	operand_handler	run_operands: named document	core	selection,origin	handler
 set_diff_pair_width	refusal_needs	Pcb	core	active document,window	routing
 set_diff_pair_width	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -2008,6 +2034,9 @@ set_pad_thermal_relief	operand_handler	run_operands: named document	core	origin	
 set_pad_thermal_relief	refusal_needs	Pcb	core	active document,window	routing
 set_pad_thermal_relief	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pad_thermal_relief	headless_missing_operand	needs `document`	core	none	routing
+set_part_text	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+set_part_text	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_part_text	headless_missing_operand	needs `id`	core	none	routing
 set_pour_corners	operand_handler	run_operands: named document	core	origin	handler
 set_pour_corners	refusal_needs	Pcb	core	active document,window	routing
 set_pour_corners	refusal_needs_operands	needs_operands_reason	gui	none	routing

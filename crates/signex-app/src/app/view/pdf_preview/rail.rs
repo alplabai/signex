@@ -97,28 +97,7 @@ pub(super) fn rail_entries(preview: &PreviewState) -> Vec<RailEntry<'_>> {
 impl Signex {
     /// The page list column.
     pub(super) fn view_pdf_rail<'a>(&'a self, preview: &'a PreviewState) -> Element<'a, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let look = Look::of(tokens);
-        let mut list = column![]
-            .spacing(RAIL_PAD)
-            .padding(RAIL_PAD)
-            .width(Length::Fill);
-        for entry in rail_entries(preview) {
-            list = list.push(self.view_pdf_thumb(preview, entry, &look));
-        }
-        container(
-            scrollable(list)
-                .direction(crate::styles::thin_vertical())
-                .style(crate::styles::scrollbar_style(tokens))
-                .height(Length::Fill),
-        )
-        .width(RAIL_W)
-        .height(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(look.sunken.into()),
-            ..container::Style::default()
-        })
-        .boxed()
+        view_pdf_rail(self, preview)
     }
 
     fn view_pdf_thumb<'a>(
@@ -127,80 +106,114 @@ impl Signex {
         entry: RailEntry<'a>,
         look: &Look,
     ) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let look = *look;
-        let is_selected = entry.page == Some(preview.selected);
-        // A page not drawn yet is a blank sheet: it is rasterised when shown.
-        let handle = entry
-            .page
-            .and_then(|position| preview.pages.get(position))
-            .and_then(|page| page.handle());
-        let face: Element<'a, Message> = match handle {
-            Some(handle) => image(handle.clone())
-                .content_fit(iced::ContentFit::Contain)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .boxed(),
-            None => Space::new()
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .boxed(),
-        };
-        let page = container(face)
-            .width(THUMB_W)
-            .height(THUMB_H)
-            .padding(crate::styles::HAIRLINE)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(iced::Color::WHITE.into()),
-                border: Border {
-                    color: if is_selected {
-                        look.accent
-                    } else {
-                        look.line_strong
-                    },
-                    width: if is_selected { 2.0 } else { 1.0 },
-                    radius: 3.0.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
-        let label: signex_widgets::Label<'a> = match entry.caption {
-            RailCaption::Sheet { number, name, .. } => t!(
-                i18n,
-                ids::PDF_THUMB_CAPTION,
-                "number" => number,
-                "name" => name
-            )
-            .into(),
-            RailCaption::Page { page_number } => {
-                t!(i18n, ids::PDF_PAGE_N, "page" => page_number.to_string()).into()
-            }
-        };
-        let card = column![
-            page,
-            text(label)
-                .size(TS.caption)
-                .color(look.ink3)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .ellipsis(iced::widget::text::Ellipsis::End),
-        ]
-        .spacing(SP.xs)
-        .align_x(iced::Alignment::Center)
+        view_pdf_thumb(self, preview, entry, look)
+    }
+}
+
+fn view_pdf_rail<'a>(app: &'a Signex, preview: &'a PreviewState) -> Element<'a, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let look = Look::of(tokens);
+    let mut list = column![]
+        .spacing(RAIL_PAD)
+        .padding(RAIL_PAD)
         .width(Length::Fill);
-        match entry.page {
-            _ if !entry.ticked => super::form::gated(
-                card.boxed(),
-                false,
-                &Look {
-                    panel: look.sunken,
-                    ..look
+    for entry in rail_entries(preview) {
+        list = list.push(app.view_pdf_thumb(preview, entry, &look));
+    }
+    container(
+        scrollable(list)
+            .direction(crate::styles::thin_vertical())
+            .style(crate::styles::scrollbar_style(tokens))
+            .height(Length::Fill),
+    )
+    .width(RAIL_W)
+    .height(Length::Fill)
+    .style(move |_: &iced::Theme| container::Style {
+        background: Some(look.sunken.into()),
+        ..container::Style::default()
+    })
+    .boxed()
+}
+
+fn view_pdf_thumb<'a>(
+    app: &'a Signex,
+    preview: &'a PreviewState,
+    entry: RailEntry<'a>,
+    look: &Look,
+) -> Element<'a, Message> {
+    let i18n = app.ui_state.i18n.as_ref();
+    let look = *look;
+    let is_selected = entry.page == Some(preview.selected);
+    // A page not drawn yet is a blank sheet: it is rasterised when shown.
+    let handle = entry
+        .page
+        .and_then(|position| preview.pages.get(position))
+        .and_then(|page| page.handle());
+    let face: Element<'a, Message> = match handle {
+        Some(handle) => image(handle.clone())
+            .content_fit(iced::ContentFit::Contain)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .boxed(),
+        None => Space::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .boxed(),
+    };
+    let page = container(face)
+        .width(THUMB_W)
+        .height(THUMB_H)
+        .padding(crate::styles::HAIRLINE)
+        .style(move |_: &iced::Theme| container::Style {
+            background: Some(iced::Color::WHITE.into()),
+            border: Border {
+                color: if is_selected {
+                    look.accent
+                } else {
+                    look.line_strong
                 },
-            ),
-            Some(position) => iced::widget::mouse_area(card)
-                .on_press(Message::PrintPreview(PrintPreviewMsg::SelectPage(position)))
-                .interaction(iced::mouse::Interaction::Pointer)
-                .boxed(),
-            None => card.boxed(),
+                width: if is_selected { 2.0 } else { 1.0 },
+                radius: 3.0.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        });
+    let label: signex_widgets::Label<'a> = match entry.caption {
+        RailCaption::Sheet { number, name, .. } => t!(
+            i18n,
+            ids::PDF_THUMB_CAPTION,
+            "number" => number,
+            "name" => name
+        )
+        .into(),
+        RailCaption::Page { page_number } => {
+            t!(i18n, ids::PDF_PAGE_N, "page" => page_number.to_string()).into()
         }
+    };
+    let card = column![
+        page,
+        text(label)
+            .size(TS.caption)
+            .color(look.ink3)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End),
+    ]
+    .spacing(SP.xs)
+    .align_x(iced::Alignment::Center)
+    .width(Length::Fill);
+    match entry.page {
+        _ if !entry.ticked => super::form::gated(
+            card.boxed(),
+            false,
+            &Look {
+                panel: look.sunken,
+                ..look
+            },
+        ),
+        Some(position) => iced::widget::mouse_area(card)
+            .on_press(Message::PrintPreview(PrintPreviewMsg::SelectPage(position)))
+            .interaction(iced::mouse::Interaction::Pointer)
+            .boxed(),
+        None => card.boxed(),
     }
 }

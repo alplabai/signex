@@ -2,7 +2,7 @@ use super::super::*;
 
 impl Signex {
     fn history_source_key(&self) -> Option<std::path::PathBuf> {
-        self.history_tab().map(|t| t.path.clone())
+        history_source_key(self)
     }
 
     /// The tab the History panel in the main slots tracks: inside an
@@ -10,15 +10,7 @@ impl Signex {
     /// main's active tab, so a restore cannot reach main's file); otherwise
     /// the active tab.
     pub(crate) fn history_tab(&self) -> Option<&crate::app::TabInfo> {
-        use crate::app::state::WindowKind;
-        let d = &self.document_state;
-        let Some(window) = self.interaction_state.acting_window else {
-            return d.tabs.get(d.active_tab);
-        };
-        let Some(WindowKind::UndockedTab { path, .. }) = self.ui_state.windows.get(&window) else {
-            return None;
-        };
-        d.tabs.iter().find(|tab| &tab.path == path)
+        history_tab(self)
     }
 
     /// The file the History panel in the main slots tracks.
@@ -29,41 +21,18 @@ impl Signex {
     /// Whether the History state in the main slots is a loaded list issued
     /// for the file `history_tab` resolves to.
     pub(crate) fn history_lists_target(&self) -> bool {
-        let history = &self.document_view.history;
-        history.mode == crate::panels::history::HistoryRenderMode::Ready
-            && history.active_path.is_some()
-            && history.active_path == self.history_target_path()
+        history_lists_target(self)
     }
 
     /// The tab an undocked document window shows, without swapping it in.
     fn window_history_tab(&self, window: iced::window::Id) -> Option<&crate::app::TabInfo> {
-        use crate::app::state::WindowKind;
-        let Some(WindowKind::UndockedTab { path, .. }) = self.ui_state.windows.get(&window) else {
-            return None;
-        };
-        self.document_state
-            .tabs
-            .iter()
-            .find(|tab| &tab.path == path)
+        window_history_tab(self, window)
     }
 
     /// Whether a window's History state already matches what a refresh would
     /// leave: same tab, same target, same dirty bit. Such a window needs no swap.
     fn window_history_is_current(&self, window: iced::window::Id) -> bool {
-        let d = &self.document_state;
-        let document_view = &self.document_view;
-        let (Some(history), Some(tab)) = (
-            document_view.window_history.get(&window),
-            self.window_history_tab(window),
-        ) else {
-            return false;
-        };
-        let target = history_target_of(&self.library, tab);
-        history.source_key.as_deref() == Some(tab.path.as_path())
-            && history.active_path == target
-            && target
-                .as_deref()
-                .is_none_or(|t| history.dirty == history_dirty_of(d, &tab.kind, t))
+        window_history_is_current(self, window)
     }
 
     /// Re-target the History panel of every undocked document window, each
@@ -71,44 +40,14 @@ impl Signex {
     /// A window whose History is already current is not swapped, and none is
     /// touched while the dock shows no panel.
     pub(in crate::app) fn refresh_window_histories(&mut self) -> Task<Message> {
-        if self.interaction_state.acting_window.is_some() || !self.dock_has_panels() {
-            return Task::none();
-        }
-        let windows: Vec<iced::window::Id> = self
-            .ui_state
-            .windows
-            .keys()
-            .copied()
-            .filter(|w| self.is_document_window(*w) && !self.window_history_is_current(*w))
-            .collect();
-        Task::batch(
-            windows
-                .into_iter()
-                .map(|window| self.run_in_window(window, false, |app| app.refresh_history_panel())),
-        )
+        refresh_window_histories(self)
     }
 
     /// Idle-cursor-move variant of [`Self::refresh_history_panel`]: only
     /// re-target when the active tab changed (a new target starts a history
     /// load); otherwise just refresh the dirty bit (#111).
     pub(in crate::app) fn refresh_history_panel_cheap(&mut self) -> Task<Message> {
-        if self.history_source_key() != self.document_view.history.source_key {
-            return self.refresh_history_panel();
-        }
-        let dirty = self
-            .document_view
-            .history
-            .active_path
-            .as_deref()
-            .map(|p| history_dirty(self, p));
-        let d = &mut self.document_view;
-        if let Some(dirty) = dirty
-            && dirty != d.history.dirty
-        {
-            d.history.dirty = dirty;
-            d.panel_ctx.history = d.history.clone();
-        }
-        Task::none()
+        refresh_history_panel_cheap(self)
     }
 
     /// Force a reload of the History panel when a git commit just landed
@@ -119,17 +58,7 @@ impl Signex {
         &mut self,
         committed: &std::path::Path,
     ) -> Task<Message> {
-        // A window showing the file reloads on the next refresh.
-        for history in self.document_view.window_history.values_mut() {
-            if history.active_path.as_deref() == Some(committed) {
-                history.active_path = None;
-            }
-        }
-        if self.document_view.history.active_path.as_deref() != Some(committed) {
-            return Task::none();
-        }
-        self.document_view.history.active_path = None;
-        self.refresh_history_panel()
+        reload_history_if_showing(self, committed)
     }
 
     /// Recompute the History panel's target from the active tab, bump the
@@ -142,68 +71,7 @@ impl Signex {
     /// search and the Library Browser's directory check run in the task
     /// (#1107).
     pub(super) fn refresh_history_panel(&mut self) -> Task<Message> {
-        self.document_view.history.source_key = self.history_source_key();
-        let target = history_target(self);
-
-        // No change → nothing to do. Comparing on the target path keeps
-        // the panel from re-fetching when an unrelated refresh fires
-        // (selection change, theme change, etc.).
-        if self.document_view.history.active_path == target {
-            // Mirror into the panel ctx in case generation/loading
-            // bookkeeping was clobbered by a prior path-less branch.
-            // Also refresh the dirty bit — the user may have just
-            // saved/edited the active file without switching tabs.
-            if let Some(p) = self.document_view.history.active_path.clone() {
-                self.document_view.history.dirty = history_dirty(self, &p);
-            }
-            self.sync_switch_block();
-            self.document_view.panel_ctx.history = self.document_view.history.clone();
-            return Task::none();
-        }
-
-        self.document_view.history.generation =
-            self.document_view.history.generation.wrapping_add(1);
-        self.document_view.history.active_path = target.clone();
-        self.document_view.history.pending_restore = None;
-        self.document_view.history.entries = Default::default();
-        self.document_view.history.repo = None;
-        self.document_view.history.visible = Default::default();
-        self.document_view.history.repo_loading = target.is_some();
-
-        let Some(target) = target else {
-            self.document_view.history.loading = false;
-            self.document_view.history.dirty = false;
-            self.document_view.history.mode =
-                crate::panels::history::HistoryRenderMode::NoActiveFile;
-            self.document_view.panel_ctx.history = self.document_view.history.clone();
-            return Task::none();
-        };
-
-        self.document_view.history.dirty = history_dirty(self, &target);
-        self.document_view.history.loading = true;
-        self.document_view.history.mode = crate::panels::history::HistoryRenderMode::Loading;
-        self.document_view.panel_ctx.history = self.document_view.history.clone();
-
-        let generation = self.document_view.history.generation;
-        let response_path = target.clone();
-        let window = self.interaction_state.acting_window;
-        let graph = self.load_history_repo_task(target.clone());
-        let entries = Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || load_history(&target))
-                    .await
-                    .unwrap_or_else(Err)
-            },
-            move |result| {
-                Message::Ui(UiMsg::HistoryLoaded {
-                    window,
-                    generation,
-                    path: response_path.clone(),
-                    result,
-                })
-            },
-        );
-        Task::batch([entries, graph])
+        refresh_history_panel(self)
     }
 
     /// Apply an async per-file history load, discarding results from a
@@ -214,53 +82,225 @@ impl Signex {
         path: std::path::PathBuf,
         result: Result<crate::panels::history::HistoryLoad, String>,
     ) -> Task<Message> {
-        // Drop stale results from a previous tab — the
-        // generation token compares cheaply and is the
-        // authoritative staleness check (the path field
-        // is informational only).
-        if generation != self.document_view.history.generation {
-            return Task::none();
-        }
-        self.document_view.history.loading = false;
-        match result {
-            Ok(crate::panels::history::HistoryLoad::Entries(entries)) => {
-                self.document_view.history.mode = crate::panels::history::HistoryRenderMode::Ready;
-                self.document_view.history.entries = std::sync::Arc::new(entries);
-            }
-            Ok(crate::panels::history::HistoryLoad::NoRepo) => {
-                self.document_view.history.mode = crate::panels::history::HistoryRenderMode::NoRepo;
-                self.document_view.history.entries = Default::default();
-            }
-            // A failed revwalk used to be `unwrap_or_default()`d
-            // into an empty `Ready`, which the panel renders as
-            // the "No history yet." card — a corrupt object or an
-            // unreadable `.git/` presented as "this file has no
-            // commits" (#599).
-            Err(error) => {
-                // `error` before `path`: the Messages panel
-                // compacts a record to 160 characters
-                // (`diagnostics::compact_message`), and the
-                // diagnosis is worth more there than the path,
-                // which the panel itself is already showing.
-                tracing::error!(
-                    target: "signex::history",
-                    error = %error,
-                    path = %path.display(),
-                    "git history could not be read; Restore is unavailable"
-                );
-                self.document_view.history.mode =
-                    crate::panels::history::HistoryRenderMode::Error(error);
-                self.document_view.history.entries = Default::default();
-                // This arm does not run `finish_update`, so
-                // republish here or the failure sits in the ring
-                // buffer until some unrelated later message
-                // happens to flush it.
-                self.sync_diagnostics_panel_ctx();
-            }
-        }
-        self.document_view.panel_ctx.history = self.document_view.history.clone();
-        Task::none()
+        apply_history_loaded(self, generation, path, result)
     }
+}
+
+fn history_source_key(app: &Signex) -> Option<std::path::PathBuf> {
+    app.history_tab().map(|t| t.path.clone())
+}
+
+fn history_tab(app: &Signex) -> Option<&crate::app::TabInfo> {
+    use crate::app::state::WindowKind;
+    let d = &app.document_state;
+    let Some(window) = app.interaction_state.acting_window else {
+        return d.tabs.get(d.active_tab);
+    };
+    let Some(WindowKind::UndockedTab { path, .. }) = app.ui_state.windows.get(&window) else {
+        return None;
+    };
+    d.tabs.iter().find(|tab| &tab.path == path)
+}
+
+fn history_lists_target(app: &Signex) -> bool {
+    let history = &app.document_view.history;
+    history.mode == crate::panels::history::HistoryRenderMode::Ready
+        && history.active_path.is_some()
+        && history.active_path == app.history_target_path()
+}
+
+fn window_history_tab(app: &Signex, window: iced::window::Id) -> Option<&crate::app::TabInfo> {
+    use crate::app::state::WindowKind;
+    let Some(WindowKind::UndockedTab { path, .. }) = app.ui_state.windows.get(&window) else {
+        return None;
+    };
+    app.document_state.tabs.iter().find(|tab| &tab.path == path)
+}
+
+fn window_history_is_current(app: &Signex, window: iced::window::Id) -> bool {
+    let d = &app.document_state;
+    let document_view = &app.document_view;
+    let (Some(history), Some(tab)) = (
+        document_view.window_history.get(&window),
+        app.window_history_tab(window),
+    ) else {
+        return false;
+    };
+    let target = history_target_of(&app.library, tab);
+    history.source_key.as_deref() == Some(tab.path.as_path())
+        && history.active_path == target
+        && target
+            .as_deref()
+            .is_none_or(|t| history.dirty == history_dirty_of(d, &tab.kind, t))
+}
+
+fn refresh_window_histories(app: &mut Signex) -> Task<Message> {
+    if app.interaction_state.acting_window.is_some() || !app.dock_has_panels() {
+        return Task::none();
+    }
+    let windows: Vec<iced::window::Id> = app
+        .ui_state
+        .windows
+        .keys()
+        .copied()
+        .filter(|w| app.is_document_window(*w) && !app.window_history_is_current(*w))
+        .collect();
+    Task::batch(
+        windows
+            .into_iter()
+            .map(|window| app.run_in_window(window, false, |app| app.refresh_history_panel())),
+    )
+}
+
+fn refresh_history_panel_cheap(app: &mut Signex) -> Task<Message> {
+    if app.history_source_key() != app.document_view.history.source_key {
+        return app.refresh_history_panel();
+    }
+    let dirty = app
+        .document_view
+        .history
+        .active_path
+        .as_deref()
+        .map(|p| history_dirty(app, p));
+    let d = &mut app.document_view;
+    if let Some(dirty) = dirty
+        && dirty != d.history.dirty
+    {
+        d.history.dirty = dirty;
+        d.panel_ctx.history = d.history.clone();
+    }
+    Task::none()
+}
+
+fn reload_history_if_showing(app: &mut Signex, committed: &std::path::Path) -> Task<Message> {
+    // A window showing the file reloads on the next refresh.
+    for history in app.document_view.window_history.values_mut() {
+        if history.active_path.as_deref() == Some(committed) {
+            history.active_path = None;
+        }
+    }
+    if app.document_view.history.active_path.as_deref() != Some(committed) {
+        return Task::none();
+    }
+    app.document_view.history.active_path = None;
+    app.refresh_history_panel()
+}
+
+fn refresh_history_panel(app: &mut Signex) -> Task<Message> {
+    app.document_view.history.source_key = app.history_source_key();
+    let target = history_target(app);
+
+    // No change → nothing to do. Comparing on the target path keeps
+    // the panel from re-fetching when an unrelated refresh fires
+    // (selection change, theme change, etc.).
+    if app.document_view.history.active_path == target {
+        // Mirror into the panel ctx in case generation/loading
+        // bookkeeping was clobbered by a prior path-less branch.
+        // Also refresh the dirty bit — the user may have just
+        // saved/edited the active file without switching tabs.
+        if let Some(p) = app.document_view.history.active_path.clone() {
+            app.document_view.history.dirty = history_dirty(app, &p);
+        }
+        app.sync_switch_block();
+        app.document_view.panel_ctx.history = app.document_view.history.clone();
+        return Task::none();
+    }
+
+    app.document_view.history.generation = app.document_view.history.generation.wrapping_add(1);
+    app.document_view.history.active_path = target.clone();
+    app.document_view.history.pending_restore = None;
+    app.document_view.history.entries = Default::default();
+    app.document_view.history.repo = None;
+    app.document_view.history.visible = Default::default();
+    app.document_view.history.repo_loading = target.is_some();
+
+    let Some(target) = target else {
+        app.document_view.history.loading = false;
+        app.document_view.history.dirty = false;
+        app.document_view.history.mode = crate::panels::history::HistoryRenderMode::NoActiveFile;
+        app.document_view.panel_ctx.history = app.document_view.history.clone();
+        return Task::none();
+    };
+
+    app.document_view.history.dirty = history_dirty(app, &target);
+    app.document_view.history.loading = true;
+    app.document_view.history.mode = crate::panels::history::HistoryRenderMode::Loading;
+    app.document_view.panel_ctx.history = app.document_view.history.clone();
+
+    let generation = app.document_view.history.generation;
+    let response_path = target.clone();
+    let window = app.interaction_state.acting_window;
+    let graph = app.load_history_repo_task(target.clone());
+    let entries = Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || load_history(&target))
+                .await
+                .unwrap_or_else(Err)
+        },
+        move |result| {
+            Message::Ui(UiMsg::HistoryLoaded {
+                window,
+                generation,
+                path: response_path.clone(),
+                result,
+            })
+        },
+    );
+    Task::batch([entries, graph])
+}
+
+fn apply_history_loaded(
+    app: &mut Signex,
+    generation: u32,
+    path: std::path::PathBuf,
+    result: Result<crate::panels::history::HistoryLoad, String>,
+) -> Task<Message> {
+    // Drop stale results from a previous tab — the
+    // generation token compares cheaply and is the
+    // authoritative staleness check (the path field
+    // is informational only).
+    if generation != app.document_view.history.generation {
+        return Task::none();
+    }
+    app.document_view.history.loading = false;
+    match result {
+        Ok(crate::panels::history::HistoryLoad::Entries(entries)) => {
+            app.document_view.history.mode = crate::panels::history::HistoryRenderMode::Ready;
+            app.document_view.history.entries = std::sync::Arc::new(entries);
+        }
+        Ok(crate::panels::history::HistoryLoad::NoRepo) => {
+            app.document_view.history.mode = crate::panels::history::HistoryRenderMode::NoRepo;
+            app.document_view.history.entries = Default::default();
+        }
+        // A failed revwalk used to be `unwrap_or_default()`d
+        // into an empty `Ready`, which the panel renders as
+        // the "No history yet." card — a corrupt object or an
+        // unreadable `.git/` presented as "this file has no
+        // commits" (#599).
+        Err(error) => {
+            // `error` before `path`: the Messages panel
+            // compacts a record to 160 characters
+            // (`diagnostics::compact_message`), and the
+            // diagnosis is worth more there than the path,
+            // which the panel itself is already showing.
+            tracing::error!(
+                target: "signex::history",
+                error = %error,
+                path = %path.display(),
+                "git history could not be read; Restore is unavailable"
+            );
+            app.document_view.history.mode =
+                crate::panels::history::HistoryRenderMode::Error(error);
+            app.document_view.history.entries = Default::default();
+            // This arm does not run `finish_update`, so
+            // republish here or the failure sits in the ring
+            // buffer until some unrelated later message
+            // happens to flush it.
+            app.sync_diagnostics_panel_ctx();
+        }
+    }
+    app.document_view.panel_ctx.history = app.document_view.history.clone();
+    Task::none()
 }
 
 /// Whether the file the History panel tracks has unsaved edits. A Library

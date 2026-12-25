@@ -237,21 +237,7 @@ impl Signex {
     /// same text as the editor's own Cut does (a Backspace over the
     /// selection). No selection does nothing, as in the editor.
     pub(super) fn notebook_selection_copied(&mut self, id: ProjectId, cuts: bool) -> Task<Message> {
-        let selected = self
-            .ui_state
-            .notebook_tabs
-            .get(&id)
-            .and_then(|tab| tab.text.as_ref())
-            .and_then(|text| text.content.selection());
-        let Some(selected) = selected else {
-            return Task::none();
-        };
-        let write = iced::clipboard::write(selected).discard();
-        if !cuts {
-            return write;
-        }
-        let deleted = self.notebook_editor_acted(id, Action::Edit(Edit::Backspace));
-        Task::batch([write, deleted])
+        notebook_selection_copied(self, id, cuts)
     }
 
     /// A heading's fold control in the gutter was pressed. Folding changes
@@ -261,12 +247,34 @@ impl Signex {
         id: ProjectId,
         heading: usize,
     ) -> Task<Message> {
-        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
-            return Task::none();
-        };
-        if let Some(text) = &mut tab.text {
-            text.folds.toggle(&mut text.content, heading);
-        }
-        Task::none()
+        notebook_section_fold_toggled(self, id, heading)
     }
+}
+
+fn notebook_selection_copied(app: &mut Signex, id: ProjectId, cuts: bool) -> Task<Message> {
+    let selected = app
+        .ui_state
+        .notebook_tabs
+        .get(&id)
+        .and_then(|tab| tab.text.as_ref())
+        .and_then(|text| text.content.selection());
+    let Some(selected) = selected else {
+        return Task::none();
+    };
+    let write = iced::clipboard::write(selected).discard();
+    if !cuts {
+        return write;
+    }
+    let deleted = app.notebook_editor_acted(id, Action::Edit(Edit::Backspace));
+    Task::batch([write, deleted])
+}
+
+fn notebook_section_fold_toggled(app: &mut Signex, id: ProjectId, heading: usize) -> Task<Message> {
+    let Some(tab) = app.ui_state.notebook_tabs.get_mut(&id) else {
+        return Task::none();
+    };
+    if let Some(text) = &mut tab.text {
+        text.folds.toggle(&mut text.content, heading);
+    }
+    Task::none()
 }

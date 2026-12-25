@@ -17,16 +17,18 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   workflow_dispatch:
-  # Nightly on the default branch: the macOS tests, which PRs skip unless
-  # labelled `ci:macos` (#3352).
+  # The weekly full test on the default branch, Saturday night (#4236): every
+  # test on all three platforms. PRs run the Windows and macOS tests only when
+  # scripts/ci_platform_tests.sh says so. A release needs this run green.
   schedule:
-    - cron: "30 2 * * *"
+    - cron: "0 22 * * 6"
 
-# The schedule gets its own group, so it never cancels a trunk push run. Trunk
-# runs are not cancelled in progress, so each finishes and saves rust-cache; a
-# newer pending one still replaces an older pending one, and tests the tip.
+# The schedule and manual runs get their own groups, so a full test and a trunk
+# push run never replace each other. Trunk runs are not cancelled in progress,
+# so each finishes and saves rust-cache; a newer pending one still replaces an
+# older pending one, and tests the tip.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/trunk' }}
 
 env:
@@ -38,7 +40,8 @@ env:
   # debugger, and full debuginfo makes every link slower (each integration-test
   # binary is linked on its own) and the rust-cache archive bigger, so it also
   # slows the cache restore and save. `line-tables-only` keeps file:line in
-  # panic backtraces, which is all a CI failure needs.
+  # panic backtraces, which is all a CI failure needs. `test-build` goes
+  # further and leaves it out; its own comment says why.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
   # On Windows, MSVC `link.exe` made the test build take 10m16s against 3m52s
   # on Linux. rust-lld ships with the toolchain and is much faster at linking.
@@ -62,7 +65,9 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.decide.outputs.build }}
+      windows_tests: ${{ steps.decide.outputs.windows_tests }}
       macos_tests: ${{ steps.decide.outputs.macos_tests }}
+      not_tested: ${{ steps.decide.outputs.not_tested }}
       library_server: ${{ steps.decide.outputs.library_server }}
       routing_corpus: ${{ steps.decide.outputs.routing_corpus }}
     steps:
@@ -126,23 +131,34 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
-          # The macOS tests (#3352, #3586): macOS has 5 runners org-wide, so
-          # they run on the nightly schedule, manual runs and PRs labelled
-          # `ci:macos`, as one part, but not on trunk pushes; Windows always
-          # runs three. The label is read live, because a re-run reuses the
-          # old payload. A failed lookup leaves macOS out; its tests are not
-          # required.
-          macos=false
-          if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
-            macos=true
-          elif [ -n "$PR_NUMBER" ]; then
-            labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::ci:macos label lookup failed; macOS tests skipped"; labels=""; }
-            if printf '%s\n' "$labels" | grep -qxF 'ci:macos'; then
-              macos=true
-            fi
+          # The Windows and macOS tests (#3352, #3586, #4236): the script holds
+          # the rules. The labels are read live, because a re-run reuses the
+          # old payload.
+          CI_LABELS=""
+          if [ -n "$PR_NUMBER" ]; then
+            CI_LABELS=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::label lookup failed; the Windows tests run"; CI_LABELS=unknown; }
           fi
-          echo "macos_tests=$macos" >> "$GITHUB_OUTPUT"
-          echo "macOS tests: $macos"
+          export CI_LABELS
+          platforms=$(
+            if [ -n "$BASE_SHA" ]; then
+              git diff --no-renames --name-only "$BASE_SHA"...HEAD
+            fi | CI_BASE="$BASE_SHA" bash scripts/ci_platform_tests.sh
+          )
+          echo "$platforms" | tee -a "$GITHUB_OUTPUT"
+
+  # Says on the PR which platform tests did not run, in the check's name, so a
+  # green PR does not read as tested there (#4236).
+  not-tested:
+    name: not tested on this PR · ${{ needs.changes.outputs.not_tested }}
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.build == 'true' && needs.changes.outputs.not_tested != ''
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Say what did not run
+        env:
+          NOT_TESTED: ${{ needs.changes.outputs.not_tested }}
+        run: echo "::notice title=Not tested on this PR::$NOT_TESTED. Add the label ci:windows or ci:macos and re-run all jobs to test there."
 
   check:
     name: check · ${{ matrix.os }}
@@ -159,7 +175,7 @@ jobs:
       actions: read
     env:
       # The IO census lint facts: Linux on every run; macOS and Windows on
-      # the nightly schedule and manual runs only (io-census-os checks them).
+      # the weekly schedule and manual runs only (io-census-os checks them).
       IO_FACTS_RUN: ${{ matrix.os == 'ubuntu-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:
       # Depth 2: the IO census compares against the base (HEAD^1).
@@ -246,8 +262,8 @@ jobs:
       # resolves calls by type and sees only the code this OS compiles. Every
       # run lints Linux (the workspace and the cell worker) and runs the
       # census against the base here; macOS and Windows are linted by the
-      # nightly schedule, and io-census-os checks them (an OS-only call is
-      # seen up to a day late). Docs: docs/architecture/io-census.md, "CI".
+      # weekly schedule, and io-census-os checks them (an OS-only call is
+      # seen up to a week late). Docs: docs/architecture/io-census.md, "CI".
       # Hard gate.
       - name: Install ast-grep
         id: install-ast-grep
@@ -343,9 +359,9 @@ jobs:
           echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
           echo "commit=$sha" >> "$GITHUB_OUTPUT"
 
-      # macOS and Windows IO is checked nightly only (totals only): say so on
-      # a PR when the newest successful nightly run is over two days old.
-      - name: Nightly IO census age
+      # macOS and Windows IO is checked weekly only (totals only): say so on
+      # a PR when the newest successful weekly run is over eight days old.
+      - name: Weekly IO census age
         if: ${{ !cancelled() && runner.os == 'Linux' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
         shell: bash
         env:
@@ -355,12 +371,12 @@ jobs:
           last="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
             --jq '.workflow_runs[0].created_at // empty' || true)"
           if [ -z "$last" ]; then
-            echo "::notice title=IO census::No successful nightly run yet; macOS- and Windows-only IO is not checked."
-          elif [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt $(( 2 * 86400 )) ]; then
-            echo "::notice title=IO census::The newest successful nightly run is from $last; macOS- and Windows-only IO is checked only by that run."
+            echo "::notice title=IO census::No successful weekly run yet; macOS- and Windows-only IO is not checked."
+          elif [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt $(( 8 * 86400 )) ]; then
+            echo "::notice title=IO census::The newest successful weekly run is from $last; macOS- and Windows-only IO is checked only by that run."
           fi
 
-      # The base's facts, then the head's (Linux; the nightly macOS and
+      # The base's facts, then the head's (Linux; the weekly macOS and
       # Windows runs collect the head's only). The base's: trunk's facts when
       # they are the base's tree, else the base checked out in place and
       # linted with --reuse of trunk's facts, so only the crates that differ
@@ -389,6 +405,7 @@ jobs:
           cw=()
           [ "$RUNNER_OS" = Linux ] && cw=(--cell-worker)
           head_reuse=""
+          head_env=()
           if [ "$RUNNER_OS" = Linux ]; then
             base=HEAD^1
             if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
@@ -408,7 +425,9 @@ jobs:
               && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
               cp "$TRUNK_FACTS" "$facts/base.jsonl"
             else
-              # The head's collector and census on the base's tree.
+              # The head's collector, census and shell-own list on the
+              # base's tree (the census counts the base with the head's
+              # list, #3999).
               tools="$RUNNER_TEMP/census-tools"
               mkdir -p "$tools"
               cp -R scripts tools dylint.toml "$tools/"
@@ -416,16 +435,21 @@ jobs:
               [ -n "$TRUNK_FACTS" ] && reuse=(--reuse "$TRUNK_FACTS")
               trap 'git checkout -q --detach "$head"' EXIT
               git checkout -q --detach "$base"
-              IO_CENSUS_ROOT="$PWD" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
+              IO_CENSUS_ROOT="$PWD" IO_CENSUS_SHELL_OWN="$tools/scripts/io-census/shell-own.txt" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
               git checkout -q --detach "$head"
               trap - EXIT
             fi
             head_reuse="$facts/base.jsonl"
             echo "base=$base" >> "$GITHUB_OUTPUT"
+            # The head's names under the base's shell-own list too: the
+            # census lists the IO a path joining the list hides (#3999).
+            if git show "$base:scripts/io-census/shell-own.txt" > "$facts/base-shell-own.txt" 2>/dev/null; then
+              head_env=(IO_CENSUS_SHELL_OWN="$facts/base-shell-own.txt")
+            fi
           fi
           args=(-o "$facts/facts.jsonl" "${cw[@]}")
           if [ -z "$CACHE_HIT" ] && [ -n "$head_reuse" ]; then args+=(--reuse "$head_reuse"); fi
-          bash scripts/io-census/collect_facts.sh "${args[@]}"
+          env "${head_env[@]}" bash scripts/io-census/collect_facts.sh "${args[@]}"
 
       # The lint's own tests (UI test, config unit tests) and the collector
       # on a real nested workspace (scripts/io-census/test_collect_facts.sh).
@@ -448,7 +472,7 @@ jobs:
           du -h -d1 "$RUNNER_TEMP/dylint-target" 2>/dev/null || true
           du -sh ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
 
-      # Linux only: the nightly macOS and Windows runs start cold rather than
+      # Linux only: the weekly macOS and Windows runs start cold rather than
       # spend the repository's cache on a build directory per OS.
       - name: Save the lint build
         if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
@@ -468,7 +492,7 @@ jobs:
           retention-days: 14
 
       # The census against the base, on the Linux facts (macOS and Windows:
-      # io-census-os, nightly), with the base's facts from the step above;
+      # io-census-os, weekly), with the base's facts from the step above;
       # without them the census stops (io-census.md, "Rules").
       - name: IO census
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
@@ -509,46 +533,24 @@ jobs:
       - name: Clippy (vendored iced_aw)
         run: cargo clippy -p iced_aw --all-targets
 
-  test:
-    name: test · workspace
+  # The Linux tests build once and run in parts (#4236), as `test-os-*` below
+  # do: one job took 33 to 51 minutes, 20 to 34 of them running tests. This
+  # job compiles the test archive and runs what needs the build tree and not
+  # the archive: iced_aw, the doctests and signex-batch.
+  test-build:
+    name: test build · workspace
     needs: changes
     if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
+    # No debug info: Linux puts it into every test binary, and all six parts
+    # download the archive of them. A failed test still names its file and
+    # line; only the frames of a backtrace lose theirs.
+    env:
+      CARGO_PROFILE_DEV_DEBUG: none
     steps:
-      # No lfs here: the routing corpus (#2481, ~90 MiB in Git LFS) is fetched
-      # below only when `changes` says its inputs moved, and from a cache of
-      # .git/lfs keyed on the boards' LFS object ids, so an unchanged corpus
-      # costs no LFS bandwidth.
       - uses: actions/checkout@v5
         with:
           submodules: false
-
-      # The key is a hash of the boards' LFS object ids (read from the pointer
-      # files in the checkout), so it changes exactly when a board does.
-      - name: Hash the routing corpus LFS objects
-        id: corpus_lfs
-        if: needs.changes.outputs.routing_corpus == 'true'
-        run: |
-          set -o pipefail
-          hash=$(git lfs ls-files --long --include 'testdata/routing-corpus/**' | cut -d ' ' -f1 | sort | sha256sum | cut -d ' ' -f1)
-          echo "hash=$hash" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the routing corpus LFS cache
-        if: needs.changes.outputs.routing_corpus == 'true'
-        uses: actions/cache@v4
-        with:
-          path: .git/lfs
-          key: routing-corpus-lfs-${{ steps.corpus_lfs.outputs.hash }}
-
-      # With the cache warm this only checks the objects out; with it cold
-      # it downloads them once for the key. SIGNEX_REQUIRE_ROUTING_CORPUS
-      # makes the load check fail on a pointer left unfetched or an empty
-      # corpus instead of skipping it.
-      - name: Fetch the routing corpus
-        if: needs.changes.outputs.routing_corpus == 'true'
-        run: |
-          git lfs pull --include 'testdata/routing-corpus/**'
-          echo "SIGNEX_REQUIRE_ROUTING_CORPUS=1" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -571,20 +573,15 @@ jobs:
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
             mesa-vulkan-drivers
 
-      # signex-gfx's debug_pass smoke tests request a real wgpu adapter and
-      # panic if none is found. GitHub's headless runners have no GPU, so we
-      # provide lavapipe (mesa-vulkan-drivers, a software Vulkan ICD) above;
-      # wgpu picks it up automatically and the tests run on the CPU rasterizer.
-      - name: Test
-        env:
-          # Fail closed: pixel goldens must run strictly on lavapipe, and a
-          # missing reference fails the job.
-          SIGNEX_REQUIRE_LAVAPIPE: "1"
-          # Generation path for a new or changed scene: the rendered frame of a
-          # missing reference is written here (never into the source tree) and
-          # uploaded below for review and commit.
-          SIGNEX_GOLDEN_CANDIDATES: ${{ github.workspace }}/target/golden-candidates
-        run: cargo nextest run --workspace --profile ci
+      - name: Build the test archive
+        run: cargo nextest archive --workspace --profile ci --archive-file nextest-linux.tar.zst
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextest-linux
+          path: nextest-linux.tar.zst
+          retention-days: 1
+          compression-level: 0 # already zstd
 
       # vendor/iced_aw is excluded from the workspace (a path dependency only),
       # so --workspace never runs its tests (#2206). -p still resolves it.
@@ -655,11 +652,95 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Six parts: with more, the build and each part's download of the archive
+  # set the time, and each part holds one of the org's 20 job slots.
+  # To change the count, change `part` and `of` together.
+  test:
+    name: test · workspace · ${{ matrix.part }}/${{ matrix.of }}
+    needs: [changes, test-build]
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+        of: [6]
+    steps:
+      # Tests read fixtures from the source tree; the archive holds only binaries.
+      # No lfs here: the routing corpus (#2481, ~90 MiB in Git LFS) is fetched
+      # below only when `changes` says its inputs moved, and from a cache of
+      # .git/lfs keyed on the boards' LFS object ids, so an unchanged corpus
+      # costs no LFS bandwidth.
+      - uses: actions/checkout@v5
+        with:
+          submodules: false
+
+      # The key is a hash of the boards' LFS object ids (read from the pointer
+      # files in the checkout), so it changes exactly when a board does.
+      - name: Hash the routing corpus LFS objects
+        id: corpus_lfs
+        if: needs.changes.outputs.routing_corpus == 'true'
+        run: |
+          set -o pipefail
+          hash=$(git lfs ls-files --long --include 'testdata/routing-corpus/**' | cut -d ' ' -f1 | sort | sha256sum | cut -d ' ' -f1)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the routing corpus LFS cache
+        if: needs.changes.outputs.routing_corpus == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: routing-corpus-lfs-${{ steps.corpus_lfs.outputs.hash }}
+
+      # With the cache warm this only checks the objects out; with it cold
+      # each part downloads them. SIGNEX_REQUIRE_ROUTING_CORPUS
+      # makes the load check fail on a pointer left unfetched or an empty
+      # corpus instead of skipping it.
+      - name: Fetch the routing corpus
+        if: needs.changes.outputs.routing_corpus == 'true'
+        run: |
+          git lfs pull --include 'testdata/routing-corpus/**'
+          echo "SIGNEX_REQUIRE_ROUTING_CORPUS=1" >> "$GITHUB_ENV"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Install Linux dependencies
+        uses: ./.github/actions/linux-deps
+        with:
+          packages: >-
+            libxkbcommon-dev libwayland-dev libvulkan-dev
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+            mesa-vulkan-drivers
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-linux
+
+      # Extracted into the checkout, so `CARGO_BIN_EXE_…` paths baked in at
+      # build time still resolve (see test-os-windows).
+      # signex-gfx's debug_pass smoke tests request a real wgpu adapter and
+      # panic if none is found. GitHub's headless runners have no GPU, so we
+      # provide lavapipe (mesa-vulkan-drivers, a software Vulkan ICD) above;
+      # wgpu picks it up automatically and the tests run on the CPU rasterizer.
+      - name: Test (part ${{ matrix.part }} of ${{ matrix.of }})
+        env:
+          # Fail closed: pixel goldens must run strictly on lavapipe, and a
+          # missing reference fails the job.
+          SIGNEX_REQUIRE_LAVAPIPE: "1"
+          # Generation path for a new or changed scene: the rendered frame of a
+          # missing reference is written here (never into the source tree) and
+          # uploaded below for review and commit.
+          SIGNEX_GOLDEN_CANDIDATES: ${{ github.workspace }}/target/golden-candidates
+        run: cargo nextest run --archive-file nextest-linux.tar.zst --workspace-remap . --extract-to . --extract-overwrite --profile ci --partition hash:${{ matrix.part }}/${{ matrix.of }}
+
+      # One artifact per part: the scenes are spread over the parts.
       - name: Upload pixel golden candidates
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
-          name: pixel-golden-candidates
+          name: pixel-golden-candidates-${{ matrix.part }}
           path: target/golden-candidates
           if-no-files-found: ignore
 
@@ -687,12 +768,12 @@ jobs:
   # one-entry `os` matrix keeps `matrix.os` (artifact names, check names)
   # the same in both.
   # Line tables only, instead of full debug info, cuts compile and link
-  # time; panics and backtraces keep file:line. The macOS jobs run only when
-  # `changes` says so (see its Decide step).
+  # time; panics and backtraces keep file:line. Both OSes' jobs run only when
+  # `changes` says so (scripts/ci_platform_tests.sh).
   test-os-build-windows:
     name: test build · ${{ matrix.os }}
     needs: changes
-    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.windows_tests == 'true'
     runs-on: ${{ matrix.os }}
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -806,7 +887,7 @@ jobs:
   test-os-windows:
     name: test · ${{ matrix.os }} · ${{ matrix.part }}/${{ matrix.of }}
     needs: [changes, test-os-build-windows]
-    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group'
+    if: needs.changes.outputs.build == 'true' && github.event_name != 'merge_group' && needs.changes.outputs.windows_tests == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -901,7 +982,7 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
-      # Saved from the nightly schedule only: this rarely run job's ~0.7 GB
+      # Saved from the weekly schedule only: this rarely run job's ~0.7 GB
       # entry kept the repo cache at its 10 GB limit, which evicted the test
       # job's entry on every lockfile change (#3946).
       - uses: Swatinem/rust-cache@v2
@@ -1020,7 +1101,9 @@ jobs:
           workspaces: |
             . -> target
             crates/signex-cell-worker -> target
-          # Saved from the nightly schedule only (~0.8 GB): see library-server-pg.
+          # Saved from the weekly schedule only (~0.8 GB): see library-server-pg.
+          # Without it this job takes about 19 minutes instead of 11, still
+          # less than the Linux tests, so a PR does not wait longer for it.
           save-if: ${{ github.ref == 'refs/heads/trunk' && github.event_name == 'schedule' }}
 
       - name: Build the test runtime
@@ -1066,6 +1149,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_ci_build_needed.sh
 
+      - name: Platform-test controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_ci_platform_tests.sh
+
       - name: Check formatting
         if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
@@ -1099,6 +1186,15 @@ jobs:
       - name: Check bans
         if: ${{ !cancelled() }}
         run: cargo deny --all-features check bans
+
+      # Before the architecture guard: its rule 9 reads source includes with
+      # ast-grep. The structural lint rules below use it too.
+      - name: Install ast-grep
+        id: install-ast-grep
+        if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@v2
+        with:
+          tool: ast-grep@0.51.3
 
       # ADR-0001 D5 (#664): workspace dependency edges are an allow-list in
       # scripts/arch-edges.txt, and domain crates may not depend on the
@@ -1209,6 +1305,31 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_style_ratchet.sh
 
+      # Hard gate (#4084): the Text size preference reaches a view through the
+      # TextScale passed to it. Raw `.size(<number>)` calls, default-scale
+      # consts and reads, and consts frozen from TS / SP may only shrink per
+      # file, also against the base: a count above the base's baseline fails,
+      # so raising the baseline does not pass. `TypeScale`, `Spacing` and
+      # `TextScale::default()` may not appear outside tests
+      # (scripts/check_text_scale.sh, scripts/text-scale-baseline.txt).
+      - name: Text scale ratchet
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before the push for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_text_scale.sh --no-growth "$base"
+
+      - name: Text scale ratchet controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_text_scale.sh
+
       # Hard gate (#3473, #3480): a dock-panel body scrolls through the kit's
       # pane scroll, which keeps the side inset and the scrollbar room. Raw
       # `scrollable(` call sites under crates/signex-app/src/panels/ may not grow
@@ -1289,13 +1410,8 @@ jobs:
       #   ast-grep test --skip-snapshot-tests && ast-grep scan --error
       # A true false positive takes `// ast-grep-ignore: <rule-id>` with the
       # reason on the line above; narrow the rule first if you can.
-      - name: Install ast-grep
-        id: install-ast-grep
-        if: ${{ !cancelled() }}
-        uses: taiki-e/install-action@v2
-        with:
-          tool: ast-grep@0.51.3
-
+      # ast-grep is installed before the architecture guard, whose rule 9
+      # reads includes with it.
       # Skipped when the install failed: that step has already failed the job.
       - name: ast-grep rules
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
@@ -1352,6 +1468,29 @@ jobs:
       - name: IO census controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_io_census.sh
+
+      # The app's confined_fs and handle_fs are frozen copies of
+      # signex-io-platform-fs (decided 2026-12-17, Hakan;
+      # docs/architecture/confine-freeze.md): no new call site, and the
+      # baseline only shrinks, also against the base. Needs ast-grep. Hard
+      # gate; it goes with the frozen copies.
+      - name: Confine freeze guard
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before it for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_confine_freeze.sh --no-growth "$base"
+
+      - name: Confine freeze guard controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_confine_freeze.sh
 
       # The clippy half needs a build and runs in `check` (Linux); its rules
       # are checked here on canned clippy output.
@@ -1529,6 +1668,29 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_seam_tab_reads.sh
 
+      # Production call sites of the edit-tail wrappers and the slice 6 load
+      # wrappers (ADR-0006 "Consequences", #2704): an exact count per wrapper
+      # whose baseline may only shrink, also against the base; each slice 6
+      # area lowers it. Rules and blind spots live in the script. Hard gate.
+      # It also bounds, apart, the 5b/5c load wrappers
+      # (scripts/wrapper-call-sites-io-baseline.txt).
+      - name: Wrapper call-site count
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_wrapper_call_sites.sh --no-growth "$base"
+
+      - name: Wrapper call-site count controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_wrapper_call_sites.sh
+
       # `signex-app` cannot say `[lints] workspace = true` — cargo rejects
       # mixing inheritance with per-lint overrides, and that crate carries its
       # own `[lints.clippy] let_underscore_must_use` that the workspace
@@ -1612,13 +1774,13 @@ jobs:
             fi
           fi
 
-  # The IO census with every OS's lint facts (#3484), nightly and on manual
+  # The IO census with every OS's lint facts (#3484), weekly and on manual
   # runs only: PRs lint Linux, so an IO call in macOS- or Windows-only code
-  # is caught here, up to a day after it lands. It fails when the merged
+  # is caught here, up to a week after it lands. It fails when the merged
   # totals exceed the baseline, and then opens (or comments on) one issue.
   # Not part of `ci · required`. docs/architecture/io-census.md, "CI".
   io-census-os:
-    name: io census · every OS (nightly)
+    name: io census · every OS (weekly)
     needs: [changes, check]
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
@@ -1645,7 +1807,7 @@ jobs:
           for run in linux/workspace linux/cell-worker macos/workspace windows/workspace; do
             os="${run%/*}"; part="${run#*/}"
             jq -e --arg os "$os" --arg part "$part" 'select(.fact == "meta" and .os == $os and ((.runs // []) | index($part)))' \
-              "$facts/all.jsonl" >/dev/null || { echo "::error::No lint facts for $run; the nightly check job did not collect them."; exit 2; }
+              "$facts/all.jsonl" >/dev/null || { echo "::error::No lint facts for $run; this run's check job did not collect them."; exit 2; }
           done
           IO_CENSUS_FACTS="$facts/all.jsonl" bash scripts/check_io_census.sh
 
@@ -1656,12 +1818,47 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="IO census: OS-specific IO beyond the baseline on trunk"
-          body="The nightly IO census with the macOS and Windows lint facts failed: $RUN_URL. An IO call in code that only those OSes compile landed without a port (docs/architecture/io-census.md, \"CI\")."
+          body="The weekly IO census with the macOS and Windows lint facts failed: $RUN_URL. An IO call in code that only those OSes compile landed without a port (docs/architecture/io-census.md, \"CI\")."
           number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
           if [ -n "$number" ]; then
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
+
+  # A red weekly full test or a red trunk run opens (or comments on) one issue
+  # with the jobs that did not pass (#4236). io-census-os opens its own.
+  report-red:
+    name: report a red run
+    needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes, test-os-build-windows, test-os-windows, test-os-build-macos, test-os-macos, library-server-pg]
+    if: ${{ always() && github.ref == 'refs/heads/trunk' && (github.event_name == 'schedule' || github.event_name == 'push') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - name: Report on an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: ${{ github.event_name == 'schedule' && 'The weekly full test is red' || 'The trunk run is red' }}
+          RULE: ${{ github.event_name == 'schedule' && 'No release until a full test is green.' || 'Its fix goes in before any other merge.' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          jobs="$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- `\(.name)`: \(.conclusion)"')" \
+            || jobs="(The job list could not be read; see the run.)"
+          {
+            printf '%s on `%s`: %s\n\n%s\n\n' "$TITLE" "$GITHUB_SHA" "$RUN_URL" "$jobs"
+            printf '%s A `cancelled` job may only have found no free runner: re-run it first.\n' "$RULE"
+            printf 'Rules: docs/branching-and-merge-policy.md, "When a run is red".\n'
+          } > body.md
+          number="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --label "type: bug" --label "area: infra" --body-file body.md
           fi
 
   # The ONE status context branch protection requires from this workflow.
@@ -1673,7 +1870,7 @@ jobs:
     if: always()
     # The test-os-* jobs and library-server-pg stay out on purpose: none has
     # ever been a required check.
-    needs: [changes, check, test, lint, cell-worker, cell-escapes]
+    needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed or were skipped by the path filter

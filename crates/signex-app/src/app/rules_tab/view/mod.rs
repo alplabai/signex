@@ -61,6 +61,7 @@ pub(super) struct Frame<'a> {
     pub table: Cow<'a, RuleTable>,
     pub origin: RulesOrigin,
     pub checked: Cow<'a, Checked>,
+    /// A Run DRC of the board is in flight; a `check_drc` is not counted.
     pub running: bool,
     /// The selected rule's sample value and the net it is for.
     pub why: Option<&'a (Effective, String)>,
@@ -224,67 +225,7 @@ impl Signex {
     }
 
     pub(crate) fn view_rules_tab(&self, id: ProjectId) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n: &I18n = &self.ui_state.i18n;
-        let state = self
-            .document_view
-            .project_tabs
-            .get(&id)
-            .map(|tab| &tab.rules);
-        let (Some(state), Some((src, origin))) = (state, self.rules_text_of(id)) else {
-            return container(
-                text(t!(i18n, ids::RULES_NO_PROJECT))
-                    .size(TS.title)
-                    .color(tokens::muted_text(tokens)),
-            )
-            .center(Length::Fill)
-            .style(crate::styles::panel_region(tokens))
-            .boxed();
-        };
-        let frame = self.rules_frame(id, i18n, tokens, state, src, origin);
-        let domain = state.grid.domain();
-        let rules: Element<'_, Message> = match state.text.as_ref() {
-            Some(rules_text) => text_view::view(&frame, rules_text),
-            None if state.is_matrix_shown() => matrix::view(&frame),
-            None if domain == Domain::SignalIntegrity => table::later(&frame),
-            None => column![
-                container(table::view(&frame)).height(Length::FillPortion(3)),
-                container(detail::view(&frame)).height(Length::FillPortion(2)),
-            ]
-            .spacing(SP.m)
-            .height(Length::Fill)
-            .boxed(),
-        };
-        let body: Element<'_, Message> = match state.panel {
-            Some(RulesPanel::Presets) => row![
-                container(rules).width(Length::FillPortion(3)),
-                container(presets::view(&frame, self.preset_profiles()))
-                    .width(Length::FillPortion(2)),
-            ]
-            .spacing(SP.l)
-            .height(Length::Fill)
-            .boxed(),
-            _ => rules,
-        };
-        let bar = if state.text.is_some() {
-            text_bar::view(&frame)
-        } else {
-            grid_toolbar::domains(&frame)
-        };
-        let mut page = column![bar].spacing(SP.s);
-        if state.text.is_none() {
-            page = page.push(grid_toolbar::find_bar(&frame));
-        }
-        if state.panel == Some(RulesPanel::Sets) {
-            page = page.push(sets::view(&frame));
-        }
-        page = page.push(notes(&frame)).push(body);
-        container(page.height(Length::Fill))
-            .padding(SP.l)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(crate::styles::panel_region(tokens))
-            .boxed()
+        view_rules_tab(self, id)
     }
 
     /// What one frame of tab `id` reads.
@@ -297,61 +238,138 @@ impl Signex {
         src: String,
         origin: RulesOrigin,
     ) -> Frame<'a> {
-        let drc = &self.document_state.pcb_drc;
-        let board = self.rules_board(id);
-        let running = board
-            .as_ref()
-            .is_some_and(|(path, _)| drc.is_running_for(path));
-        // `update` keeps the analysis of the tab in view; before its first
-        // `update` the tab reads the same thing directly.
-        let analysis = state.analysis.as_ref();
-        let table = match analysis {
-            Some(analysis) => Cow::Borrowed(&analysis.table),
-            None => Cow::Owned(signex_drc_dsl::table::table(&src)),
-        };
-        let checked = match analysis {
-            Some(analysis) => Cow::Borrowed(&analysis.checked),
-            None => Cow::Owned(self.rules_checked(id)),
-        };
-        let net_classes = self
-            .document_state
-            .project_by_id(id)
-            .map(|p| p.data.net_classes.as_slice())
-            .unwrap_or_default();
-        let classes = net_classes.iter().map(|c| c.name.clone()).collect();
-        let builtin_clearance = match board.as_ref() {
-            Some((_, board)) => grid_cell::BuiltinClearance::of(board, net_classes),
-            None => Some(grid_cell::BuiltinClearance::without_board(net_classes)),
-        };
-        let pour = match board.as_ref() {
-            Some((_, board)) => PourRow {
-                set_mm: board.setup.as_ref().and_then(|s| s.pour_clearance),
-                follows_mm: board.pour_clearance_mm(),
-                has_board: true,
-            },
-            None => PourRow {
-                set_mm: None,
-                follows_mm: signex_types::pcb::PCB_DEFAULT_CLEARANCE_MM,
-                has_board: false,
-            },
-        };
-        Frame {
-            id,
-            i18n,
-            tokens,
-            state,
-            table,
-            src,
-            origin,
-            checked,
-            running,
-            why: analysis.and_then(|analysis| analysis.why.as_ref()),
-            classes,
-            layer: self.rules_drc_layer(id),
-            sets: self.rules_drc_of(id).map(|d| d.sets).unwrap_or_default(),
-            builtin_clearance,
-            pour,
-        }
+        rules_frame(self, id, i18n, tokens, state, src, origin)
+    }
+}
+
+fn view_rules_tab(app: &Signex, id: ProjectId) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n: &I18n = &app.ui_state.i18n;
+    let state = app
+        .document_view
+        .project_tabs
+        .get(&id)
+        .map(|tab| &tab.rules);
+    let (Some(state), Some((src, origin))) = (state, app.rules_text_of(id)) else {
+        return container(
+            text(t!(i18n, ids::RULES_NO_PROJECT))
+                .size(TS.title)
+                .color(tokens::muted_text(tokens)),
+        )
+        .center(Length::Fill)
+        .style(crate::styles::panel_region(tokens))
+        .boxed();
+    };
+    let frame = app.rules_frame(id, i18n, tokens, state, src, origin);
+    let domain = state.grid.domain();
+    let rules: Element<'_, Message> = match state.text.as_ref() {
+        Some(rules_text) => text_view::view(&frame, rules_text),
+        None if state.is_matrix_shown() => matrix::view(&frame),
+        None if domain == Domain::SignalIntegrity => table::later(&frame),
+        None => column![
+            container(table::view(&frame)).height(Length::FillPortion(3)),
+            container(detail::view(&frame)).height(Length::FillPortion(2)),
+        ]
+        .spacing(SP.m)
+        .height(Length::Fill)
+        .boxed(),
+    };
+    let body: Element<'_, Message> = match state.panel {
+        Some(RulesPanel::Presets) => row![
+            container(rules).width(Length::FillPortion(3)),
+            container(presets::view(&frame, app.preset_profiles())).width(Length::FillPortion(2)),
+        ]
+        .spacing(SP.l)
+        .height(Length::Fill)
+        .boxed(),
+        _ => rules,
+    };
+    let bar = if state.text.is_some() {
+        text_bar::view(&frame)
+    } else {
+        grid_toolbar::domains(&frame)
+    };
+    let mut page = column![bar].spacing(SP.s);
+    if state.text.is_none() {
+        page = page.push(grid_toolbar::find_bar(&frame));
+    }
+    if state.panel == Some(RulesPanel::Sets) {
+        page = page.push(sets::view(&frame));
+    }
+    page = page.push(notes(&frame)).push(body);
+    container(page.height(Length::Fill))
+        .padding(SP.l)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(crate::styles::panel_region(tokens))
+        .boxed()
+}
+
+fn rules_frame<'a>(
+    app: &'a Signex,
+    id: ProjectId,
+    i18n: &'a I18n,
+    tokens: &'a ThemeTokens,
+    state: &'a RulesTabState,
+    src: String,
+    origin: RulesOrigin,
+) -> Frame<'a> {
+    let drc = &app.document_state.pcb_drc;
+    let board = app.rules_board(id);
+    // Run DRC waits only for a Run DRC: a check in flight is superseded
+    // (#4093), as `Signex::pcb_drc_running` decides.
+    let running = board
+        .as_ref()
+        .is_some_and(|(path, _)| drc.is_run_drc_running_for(path));
+    // `update` keeps the analysis of the tab in view; before its first
+    // `update` the tab reads the same thing directly.
+    let analysis = state.analysis.as_ref();
+    let table = match analysis {
+        Some(analysis) => Cow::Borrowed(&analysis.table),
+        None => Cow::Owned(signex_drc_dsl::table::table(&src)),
+    };
+    let checked = match analysis {
+        Some(analysis) => Cow::Borrowed(&analysis.checked),
+        None => Cow::Owned(app.rules_checked(id)),
+    };
+    let net_classes = app
+        .document_state
+        .project_by_id(id)
+        .map(|p| p.data.net_classes.as_slice())
+        .unwrap_or_default();
+    let classes = net_classes.iter().map(|c| c.name.clone()).collect();
+    let builtin_clearance = match board.as_ref() {
+        Some((_, board)) => grid_cell::BuiltinClearance::of(board, net_classes),
+        None => Some(grid_cell::BuiltinClearance::without_board(net_classes)),
+    };
+    let pour = match board.as_ref() {
+        Some((_, board)) => PourRow {
+            set_mm: board.setup.as_ref().and_then(|s| s.pour_clearance),
+            follows_mm: board.pour_clearance_mm(),
+            has_board: true,
+        },
+        None => PourRow {
+            set_mm: None,
+            follows_mm: signex_types::pcb::PCB_DEFAULT_CLEARANCE_MM,
+            has_board: false,
+        },
+    };
+    Frame {
+        id,
+        i18n,
+        tokens,
+        state,
+        table,
+        src,
+        origin,
+        checked,
+        running,
+        why: analysis.and_then(|analysis| analysis.why.as_ref()),
+        classes,
+        layer: app.rules_drc_layer(id),
+        sets: app.rules_drc_of(id).map(|d| d.sets).unwrap_or_default(),
+        builtin_clearance,
+        pour,
     }
 }
 

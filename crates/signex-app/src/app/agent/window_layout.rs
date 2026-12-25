@@ -49,82 +49,18 @@ impl Signex {
         command: &AppCommandId,
         args: &CommandArgs,
     ) -> (CommandOutcome, Task<Message>) {
-        // A greyed row's refusal is the command's own, not an access event.
-        self.agent.reached_handler = true;
-        // It names its board (#2550): the window that shows it turns, whatever
-        // the main window shows, so the main window's greyed row is not its
-        // gate.
-        if super::allow::names_its_view(command) {
-            return self.run_operands(command, args);
-        }
-        let context = self.command_context(None);
-        if let Some(reason) = disabled_reason(command, &context) {
-            let outcome = CommandOutcome::Disabled {
-                reason: reason.into(),
-            };
-            return (outcome, Task::none());
-        }
-        let task = match command.as_str() {
-            "set_dock_panel" => {
-                return crate::app::handlers::dock::panel_command::set_dock_panel(self, args);
-            }
-            "zoom_to_fit" => self.update(Message::CanvasEvent(crate::canvas::CanvasEvent::FitAll)),
-            other => match self.run_window_layout_command(other) {
-                Ok(task) => task,
-                Err(why) => {
-                    let outcome = CommandOutcome::Disabled {
-                        reason: refusal_line(why).into(),
-                    };
-                    return (outcome, Task::none());
-                }
-            },
-        };
-        self.agent.serving = true;
-        let answer = if command.as_str() == "zoom_to_fit" {
-            self.view_json()
-        } else {
-            self.window_layout_json()
-        };
-        self.agent.serving = false;
-        (CommandOutcome::Answered(answer), task)
+        run_agent_window_layout(self, command, args)
     }
 
     /// What Fit framed: the main window's active document, by id and name
     /// when it belongs to an open project, as a tiled pane is named.
     fn view_json(&self) -> Value {
-        let key = self
-            .document_state
-            .tabs
-            .get(self.document_state.active_tab)
-            .and_then(DocumentKey::of);
-        let entries = self.document_entries();
-        let entry = entries
-            .iter()
-            .find(|entry| key.is_some() && entry.key == key);
-        json!({
-            "fitted": {
-                "document": entry.and_then(|e| e.id).map(|id| id.to_string()),
-                "name": entry.map(|e| e.name.clone()),
-            }
-        })
+        view_json(self)
     }
 
     /// The handler of window-layout `command`, as its menu row runs it.
     fn run_window_layout_command(&mut self, command: &str) -> Result<Task<Message>, SplitRefusal> {
-        if let Some((edge, second_view)) = pane_split(command) {
-            let tab = self.document_state.active_tab;
-            return self.split_and_keep(tab, edge, second_view);
-        }
-        match command {
-            "tile_windows_horizontally" => Ok(self.tile(TileLayout::Stacked)),
-            "tile_windows_vertically" => Ok(self.tile(TileLayout::SideBySide)),
-            "tile_windows_grid" => Ok(self.tile(TileLayout::Grid)),
-            "move_tab_to_other_pane" => self.move_tab_to_other_pane(),
-            "close_pane" => self.close_focused_pane(),
-            "sync_pane_zoom" => self.sync_pane_zoom(),
-            "equalize_panes" => self.equalize_panes(),
-            _ => Ok(self.untile_documents()),
-        }
+        run_window_layout_command(self, command)
     }
 
     /// The main window's layout: `tiled`, the `layout` (`stacked`,
@@ -136,50 +72,133 @@ impl Signex {
     /// that shows no sheet or board). A second view names its document in
     /// both panes; one of them is focused.
     fn window_layout_json(&self) -> Value {
-        let Some(view) = self.tiled_pane_view() else {
-            return json!({ "tiled": false, "layout": null, "panes": [] });
-        };
-        let entries = self.document_entries();
-        let name_of = |index: usize| {
-            let key = self
-                .document_state
-                .tabs
-                .get(index)
-                .and_then(DocumentKey::of);
-            entries
-                .iter()
-                .find(|entry| key.is_some() && entry.key == key)
-        };
-        let lists = self.pane_tab_lists();
-        let panes: Vec<Value> = view
-            .tabs
-            .iter()
-            .enumerate()
-            .map(|(n, &index)| {
-                let entry = name_of(index);
-                let tabs: Vec<Value> = lists
-                    .get(n)
-                    .map(|tabs| {
-                        tabs.iter()
-                            .map(|&tab| json!(name_of(tab).map(|e| e.name.clone())))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                json!({
-                    "focused": n == view.focused,
-                    "document": entry.and_then(|e| e.id).map(|id| id.to_string()),
-                    "name": entry.map(|e| e.name.clone()),
-                    "tabs": tabs,
-                    "zoom": self.pane_zoom_percent(&view, n),
-                })
-            })
-            .collect();
-        let shares = self.pane_shares_for(&view);
-        json!({
-            "tiled": true,
-            "layout": layout_key(view.layout),
-            "shares": (!shares.is_empty()).then(|| shares.to_vec()),
-            "panes": panes,
-        })
+        window_layout_json(self)
     }
+}
+
+fn run_agent_window_layout(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    // A greyed row's refusal is the command's own, not an access event.
+    app.agent.reached_handler = true;
+    // It names its board (#2550): the window that shows it turns, whatever
+    // the main window shows, so the main window's greyed row is not its
+    // gate.
+    if super::allow::names_its_view(command) {
+        return app.run_operands(command, args);
+    }
+    let context = app.command_context(None);
+    if let Some(reason) = disabled_reason(command, &context) {
+        let outcome = CommandOutcome::Disabled {
+            reason: reason.into(),
+        };
+        return (outcome, Task::none());
+    }
+    let task = match command.as_str() {
+        "set_dock_panel" => {
+            return crate::app::handlers::dock::panel_command::set_dock_panel(app, args);
+        }
+        "zoom_to_fit" => app.update(Message::CanvasEvent(crate::canvas::CanvasEvent::FitAll)),
+        other => match app.run_window_layout_command(other) {
+            Ok(task) => task,
+            Err(why) => {
+                let outcome = CommandOutcome::Disabled {
+                    reason: refusal_line(why).into(),
+                };
+                return (outcome, Task::none());
+            }
+        },
+    };
+    app.agent.serving = true;
+    let answer = if command.as_str() == "zoom_to_fit" {
+        app.view_json()
+    } else {
+        app.window_layout_json()
+    };
+    app.agent.serving = false;
+    (CommandOutcome::Answered(answer), task)
+}
+
+fn view_json(app: &Signex) -> Value {
+    let key = app
+        .document_state
+        .tabs
+        .get(app.document_state.active_tab)
+        .and_then(DocumentKey::of);
+    let entries = app.document_entries();
+    let entry = entries
+        .iter()
+        .find(|entry| key.is_some() && entry.key == key);
+    json!({
+        "fitted": {
+            "document": entry.and_then(|e| e.id).map(|id| id.to_string()),
+            "name": entry.map(|e| e.name.clone()),
+        }
+    })
+}
+
+fn run_window_layout_command(
+    app: &mut Signex,
+    command: &str,
+) -> Result<Task<Message>, SplitRefusal> {
+    if let Some((edge, second_view)) = pane_split(command) {
+        let tab = app.document_state.active_tab;
+        return app.split_and_keep(tab, edge, second_view);
+    }
+    match command {
+        "tile_windows_horizontally" => Ok(app.tile(TileLayout::Stacked)),
+        "tile_windows_vertically" => Ok(app.tile(TileLayout::SideBySide)),
+        "tile_windows_grid" => Ok(app.tile(TileLayout::Grid)),
+        "move_tab_to_other_pane" => app.move_tab_to_other_pane(),
+        "close_pane" => app.close_focused_pane(),
+        "sync_pane_zoom" => app.sync_pane_zoom(),
+        "equalize_panes" => app.equalize_panes(),
+        _ => Ok(app.untile_documents()),
+    }
+}
+
+fn window_layout_json(app: &Signex) -> Value {
+    let Some(view) = app.tiled_pane_view() else {
+        return json!({ "tiled": false, "layout": null, "panes": [] });
+    };
+    let entries = app.document_entries();
+    let name_of = |index: usize| {
+        let key = app.document_state.tabs.get(index).and_then(DocumentKey::of);
+        entries
+            .iter()
+            .find(|entry| key.is_some() && entry.key == key)
+    };
+    let lists = app.pane_tab_lists();
+    let panes: Vec<Value> = view
+        .tabs
+        .iter()
+        .enumerate()
+        .map(|(n, &index)| {
+            let entry = name_of(index);
+            let tabs: Vec<Value> = lists
+                .get(n)
+                .map(|tabs| {
+                    tabs.iter()
+                        .map(|&tab| json!(name_of(tab).map(|e| e.name.clone())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            json!({
+                "focused": n == view.focused,
+                "document": entry.and_then(|e| e.id).map(|id| id.to_string()),
+                "name": entry.map(|e| e.name.clone()),
+                "tabs": tabs,
+                "zoom": app.pane_zoom_percent(&view, n),
+            })
+        })
+        .collect();
+    let shares = app.pane_shares_for(&view);
+    json!({
+        "tiled": true,
+        "layout": layout_key(view.layout),
+        "shares": (!shares.is_empty()).then(|| shares.to_vec()),
+        "panes": panes,
+    })
 }

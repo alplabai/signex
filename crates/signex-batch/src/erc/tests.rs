@@ -20,8 +20,8 @@ use crate::exit::ExitStatus;
 use crate::outcome::Outcome;
 use crate::project::read_project;
 use crate::testing::{
-    MemoryFiles, one_part_project, only_part_without_value, project_file, project_file_rooted,
-    reread, sheet_file, shown, valueless_part,
+    MemoryFiles, missing_child_project, one_part_project, only_part_without_value, project_file,
+    project_file_rooted, reread, sheet_file, shown, valueless_part,
 };
 
 /// `erc` over the project read as `run` reads it.
@@ -184,7 +184,8 @@ fn an_unreadable_stored_rule_set_is_said_with_the_shared_text() {
     assert_eq!(
         stderr,
         [
-            "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and the built-in defaults are used (no rule profile was named with --rules)."
+            "This project's rule set cannot be read by this version of Signex; it is kept unchanged, and the built-in defaults are used (no rule profile was named with --rules).",
+            INCOMPLETE,
         ]
     );
     assert_eq!(set["rule_source"], "built_in_defaults", "{set}");
@@ -210,7 +211,10 @@ fn the_erc_and_drc_runs_say_the_same_rule_source_notes() {
         erc_set["rule_source_note"],
         drc.rule_set["rule_source_note"]
     );
-    assert_eq!(erc_notes, drc.warnings);
+    // The ERC run's own last line (#4014) is not a rule-source note.
+    let (last, rest) = erc_notes.split_last().expect("the run says its notes");
+    assert_eq!(rest, &drc.warnings[..]);
+    assert_eq!(last, INCOMPLETE);
     assert_eq!(
         drc.rule_set["rule_source_note"],
         "no rule profile was named (--rules user_default or --rules <name>), so none was read; built-in defaults used"
@@ -225,8 +229,18 @@ fn the_erc_and_drc_runs_say_the_same_rule_source_notes() {
 
 const DSL_RULE: &str = "rule pins on pin when pin.connected == false then warning \"pin\"";
 
+/// The last line of a run that did not check the whole design (#4014).
+const INCOMPLETE: &str = "ERC: incomplete result, exit 1: the ERC did not check the whole design; the lines above say what it left out";
+
+/// #4014: the run wrote its report, said `INCOMPLETE` last and exits 1.
+fn assert_incomplete(outcome: &Outcome) {
+    assert_eq!(outcome.status, ExitStatus::Failed, "{:?}", outcome.stderr);
+    assert_eq!(outcome.stderr.last().map(String::as_str), Some(INCOMPLETE));
+    assert!(!outcome.stdout.is_empty(), "the report is still written");
+}
+
 /// #3649: a rule file next to the project that is a link out of it is not
-/// read, and the run uses the built-in rules.
+/// read, and the run uses the built-in rules; #4014: so it exits 1.
 #[test]
 fn an_erc_dsl_link_leading_out_of_the_project_is_not_read() {
     let files = clean_project()
@@ -236,7 +250,7 @@ fn an_erc_dsl_link_leading_out_of_the_project_is_not_read() {
 
     let outcome = text(&files, FailOn::Error);
 
-    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert_incomplete(&outcome);
     let asked = files.asked_to_read();
     assert!(
         !asked.contains(&PathBuf::from("/work/p/erc.dsl")),
@@ -245,11 +259,44 @@ fn an_erc_dsl_link_leading_out_of_the_project_is_not_read() {
     assert!(!asked.contains(&PathBuf::from("/work/outside/erc.dsl")));
     assert_eq!(
         outcome.stderr,
-        [format!(
-            "ERC DSL: {} leads out of the project; not read",
-            shown("/work/p/erc.dsl")
-        )]
+        [
+            format!(
+                "ERC DSL: {} leads out of the project; not read",
+                shown("/work/p/erc.dsl")
+            ),
+            INCOMPLETE.to_string(),
+        ]
     );
+}
+
+/// #4014: an `erc.dsl` that is not UTF-8 text does not run, so the run
+/// exits 1 with no finding.
+#[test]
+fn an_erc_dsl_that_is_not_utf8_exits_one() {
+    let files = clean_project().with("/work/p/erc.dsl", vec![0xff, 0xfe, 0x00]);
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_incomplete(&outcome);
+    assert!(stdout(&outcome).starts_with("ERC report: 0 violation(s)"));
+    assert!(
+        outcome.stderr[0].ends_with("is not UTF-8 text"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: an `erc.dsl` that does not compile does not run, so the run exits
+/// 1 with no finding.
+#[test]
+fn an_erc_dsl_that_does_not_compile_exits_one() {
+    let files = clean_project().with("/work/p/erc.dsl", "rule this is not a rule");
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_incomplete(&outcome);
+    assert!(stdout(&outcome).starts_with("ERC report: 0 violation(s)"));
+    assert!(outcome.stderr.len() > 1, "{:?}", outcome.stderr);
 }
 
 /// #3649: a rule file inside the project is still read.
@@ -271,6 +318,8 @@ fn an_erc_dsl_inside_the_project_is_still_read() {
         "{:?}",
         outcome.stderr
     );
+    // #4014: rules that ran are no gap.
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
 }
 
 #[test]
@@ -408,7 +457,8 @@ fn a_child_reference_that_escapes_the_project_folder_is_said_on_standard_error()
 
     let outcome = text(&files, FailOn::Error);
 
-    assert_ne!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    // #4014: the child is not checked, so the run exits 1.
+    assert_incomplete(&outcome);
     let notes = outcome.stderr.join("\n");
     assert!(notes.contains("'../outside.snxsch'"), "{notes}");
     assert!(
@@ -565,7 +615,8 @@ fn a_refused_root_exits_two_and_a_refused_page_is_a_note() {
         )
         .with("/work/other/page.snxsch", sheet_file(&valueless_part()));
     let outcome = text(&page_out, FailOn::Error);
-    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    // #4014: the refused page is not checked, so the run exits 1.
+    assert_incomplete(&outcome);
     assert!(
         outcome
             .stderr
@@ -579,4 +630,233 @@ fn a_refused_root_exits_two_and_a_refused_page_is_a_note() {
             .asked_to_read()
             .contains(&PathBuf::from("/work/other/page.snxsch"))
     );
+}
+
+/// `missing_child_project` with every rule off, so a gap is the only thing
+/// that can fail the run.
+fn missing_child_no_rules() -> MemoryFiles {
+    missing_child_project().with(
+        "/work/p/p.snxprj",
+        project_file(
+            &["root.snxsch"],
+            Some(only_part_without_value(Severity::Off)),
+        ),
+    )
+}
+
+/// #4014: a child sheet that is not there is not checked, so a run with no
+/// finding exits 1 and names the child.
+#[test]
+fn a_missing_child_sheet_exits_one_with_no_finding() {
+    let outcome = text(&missing_child_no_rules(), FailOn::Error);
+
+    assert_incomplete(&outcome);
+    assert!(stdout(&outcome).starts_with("ERC report: 0 violation(s)"));
+    let said = outcome.stderr.join("\n");
+    assert!(said.contains("gone.snxsch was not found"), "{said}");
+}
+
+/// #4014: a stored rule entry this build does not know is a rule that did
+/// not run, so the run exits 1 (as Validate counts it, DECISIONS 2026-12-12).
+#[test]
+fn a_stored_rule_this_build_does_not_know_exits_one() {
+    let rules = json!({ "erc": { "severity": { "rule_from_a_newer_build": "error" } } });
+    let files = clean_project().with(
+        "/work/p/p.snxprj",
+        project_file(&["root.snxsch"], Some(rules)),
+    );
+
+    let outcome = text(&files, FailOn::Error);
+
+    assert_incomplete(&outcome);
+    assert!(
+        outcome.stderr[0].contains("rule_from_a_newer_build"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// A project whose root repeats `ch.snxsch` as channels, every rule off;
+/// with `naming` as its saved `schematic_design` section when given.
+fn channel_project(naming: Option<Value>) -> MemoryFiles {
+    let repeated = ChildSheet {
+        uuid: Uuid::from_u128(0x4014_0020),
+        name: "Repeat(CH, 1, 2)".to_string(),
+        filename: "ch.snxsch".to_string(),
+        position: Point::new(0.0, 0.0),
+        size: (10.0, 10.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: Vec::new(),
+        instances: Vec::new(),
+        library_sheet: None,
+    };
+    let root = SchematicSheet {
+        child_sheets: vec![repeated],
+        ..Default::default()
+    };
+    let mut project: Value = serde_json::from_slice(&project_file(
+        &["root.snxsch"],
+        Some(only_part_without_value(Severity::Off)),
+    ))
+    .expect("a fixture project is JSON");
+    if let Some(naming) = naming {
+        project["schematic_design"] = naming;
+    }
+    MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            serde_json::to_vec(&project).expect("a project encodes"),
+        )
+        .with("/work/p/root.snxsch", sheet_file(&root))
+        .with("/work/p/ch.snxsch", sheet_file(&SchematicSheet::default()))
+}
+
+/// #4014: unreadable channel naming leaves the project-wide net-name checks
+/// out, so the run exits 1; the same project with its naming readable
+/// exits 0.
+#[test]
+fn unreadable_channel_naming_exits_one() {
+    let unreadable = text(
+        &channel_project(Some(json!("not a section this build reads"))),
+        FailOn::Error,
+    );
+    let readable = text(&channel_project(None), FailOn::Error);
+
+    assert_incomplete(&unreadable);
+    assert!(
+        unreadable
+            .stderr
+            .iter()
+            .any(|l| l.contains("channel naming cannot be read")),
+        "{:?}",
+        unreadable.stderr
+    );
+    assert_eq!(readable.status, ExitStatus::Clean, "{:?}", readable.stderr);
+}
+
+/// #4014: two sheet files the project cannot tell apart (an issue of the
+/// stitch) are said in Validate's words and make the run exit 1, as they
+/// fail Validate's ERC (#3920).
+#[test]
+fn a_stitch_issue_is_said_and_exits_one() {
+    let files = one_part_project(Some(only_part_without_value(Severity::Off)));
+    let read = read_project(&files, Path::new("p/p.snxprj")).map(|(mut project, mut set)| {
+        project.fold = signex_types::path_key::CaseFold::FOLD;
+        let root = set.assembled.sheets[&PathBuf::from("/work/p/root.snxsch")].clone();
+        set.assembled
+            .sheets
+            .insert(PathBuf::from("/work/p/ROOT.snxsch"), root);
+        (project, set)
+    });
+
+    let outcome = super::run_erc(&args(ErcFormat::Text, FailOn::Error, None), &files, read);
+
+    assert_incomplete(&outcome);
+    assert!(
+        outcome
+            .stderr
+            .iter()
+            .any(|l| l.contains("are indistinguishable to this project")),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: a sheet that waits for symbol bodies was read, so it is said and
+/// is not a gap (as in Validate, DECISIONS 2026-12-12).
+#[test]
+fn a_sheet_waiting_for_symbol_bodies_keeps_exit_zero() {
+    let files = clean_project();
+    let read = read_project(&files, Path::new("p/p.snxprj")).map(|(project, mut set)| {
+        set.bodies_pending
+            .push(PathBuf::from("/work/p/root.snxsch"));
+        (project, set)
+    });
+
+    let outcome = super::run_erc(&args(ErcFormat::Text, FailOn::Error, None), &files, read);
+
+    assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
+    assert_eq!(outcome.stderr.len(), 1, "{:?}", outcome.stderr);
+    assert!(outcome.stderr[0].contains("waits for symbol bodies"));
+}
+
+/// #4014: a partial report that cannot be written exits 2, not 1: nothing
+/// usable was produced, so the write failure wins over the gap.
+#[test]
+fn a_partial_report_that_cannot_be_written_exits_two() {
+    let files = missing_child_no_rules().read_only();
+
+    let outcome = run_erc(
+        &args(ErcFormat::Text, FailOn::Error, Some("out/erc.txt")),
+        &files,
+    );
+
+    assert_eq!(outcome.status, ExitStatus::Usage, "{:?}", outcome.stderr);
+    assert!(outcome.stdout.is_empty());
+    assert!(files.written().is_empty());
+    assert!(
+        outcome.stderr.iter().any(|line| line == INCOMPLETE),
+        "the gap is still said: {:?}",
+        outcome.stderr
+    );
+    let last = outcome.stderr.last().map_or("", String::as_str);
+    assert!(
+        last.starts_with("cannot write ") && last.ends_with("the target is read-only"),
+        "{:?}",
+        outcome.stderr
+    );
+}
+
+/// #4014: no `--fail-on` threshold, the least strict included, turns an
+/// incomplete run into exit 0.
+#[test]
+fn no_fail_on_threshold_passes_an_incomplete_run() {
+    for fail_on in [FailOn::Error, FailOn::Warning] {
+        let outcome = text(&missing_child_no_rules(), fail_on);
+
+        assert_incomplete(&outcome);
+    }
+}
+
+/// `erc` in JSON over a project whose one finding is waived, its root sheet
+/// `root`, with `add` applied to its files.
+fn waived_run(root: &SchematicSheet, add: impl FnOnce(MemoryFiles) -> MemoryFiles) -> Outcome {
+    let mut rules = only_part_without_value(Severity::Error);
+    rules["erc_waivers"] = json!([waiver_of_the_finding()]);
+    let files = add(MemoryFiles::new()
+        .with(
+            "/work/p/p.snxprj",
+            project_file(&["root.snxsch"], Some(rules)),
+        )
+        .with("/work/p/root.snxsch", sheet_file(root)));
+    run_erc(&args(ErcFormat::Json, FailOn::Error, None), &files)
+}
+
+/// #4014: waivers cannot pass a run that left a check out: every finding
+/// waived, and an `erc.dsl` that did not run or a frame template batch
+/// cannot find still exits 1.
+#[test]
+fn waivers_do_not_pass_an_incomplete_run() {
+    let unframed = SchematicSheet {
+        page_template: Some("acme_missing".to_string()),
+        ..valueless_part()
+    };
+
+    let complete = waived_run(&valueless_part(), |files| files);
+    let no_dsl = waived_run(&valueless_part(), |files| {
+        files.with("/work/p/erc.dsl", vec![0xff, 0xfe, 0x00])
+    });
+    let no_frame = waived_run(&unframed, |files| files);
+
+    assert_eq!(complete.status, ExitStatus::Clean, "{:?}", complete.stderr);
+    for outcome in [no_dsl, no_frame] {
+        assert_incomplete(&outcome);
+        let report: Value = serde_json::from_slice(&outcome.stdout).expect("JSON");
+        assert_eq!(report["summary"]["errors"], 0, "{report}");
+        assert_eq!(report["summary"]["waived"], 1, "{report}");
+    }
 }

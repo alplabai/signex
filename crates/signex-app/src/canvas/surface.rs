@@ -143,8 +143,14 @@ impl SchematicCanvas<'_> {
             }
 
             // Layer 2.75: extension marks, under the selection (#3068).
-            if let Some(marks) = self.draw_marks(renderer, bounds, snapshot) {
-                layers.push(marks);
+            layers.extend(
+                self.draw_marks(renderer, bounds, snapshot)
+                    .into_iter()
+                    .flatten(),
+            );
+            // Layer 2.8: extension overlays, above the marks.
+            if let Some(overlays) = self.draw_overlays(renderer, bounds, snapshot) {
+                layers.push(overlays);
             }
             // Placed objects outside the sheet border (#3845).
             if let Some(cue) = self.draw_off_sheet_outlines(renderer, bounds) {
@@ -194,8 +200,10 @@ impl SchematicCanvas<'_> {
         }
 
         // Layer 2.75: extension marks, at the objects' places before the drag.
-        if let Some(marks) = self.draw_marks(renderer, bounds, self.active_snapshot()) {
-            layers.push(marks);
+        let marks = self.draw_marks(renderer, bounds, self.active_snapshot());
+        layers.extend(marks.into_iter().flatten());
+        if let Some(overlays) = self.draw_overlays(renderer, bounds, self.active_snapshot()) {
+            layers.push(overlays);
         }
         if let Some(cue) = self.draw_off_sheet_outlines(renderer, bounds) {
             layers.push(cue);

@@ -57,14 +57,20 @@ fn machine_rules() -> DrcRuleSet {
 
 /// The board written and open in its tab, in the project.
 fn notes_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+    board_app(dir, bare_board())
+}
+
+/// `board` written and open in its tab, in the project, under this test's
+/// machine rules.
+fn board_app(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.machine_rules.drc = machine_rules();
     app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
     let path = dir.path().join(BOARD);
-    let text = SnxPcb::new(bare_board()).write_string().expect("encode");
+    let text = SnxPcb::new(board.clone()).write_string().expect("encode");
     std::fs::write(&path, text).expect("write board");
-    app.open_pcb_tab(path.clone(), BOARD.into(), bare_board());
+    app.open_pcb_tab(path.clone(), BOARD.into(), board);
     (app, path)
 }
 
@@ -140,5 +146,103 @@ fn run_drc_and_check_drc_say_the_same_notes() {
         warnings.iter().collect::<Vec<_>>(),
         without_remarks,
         "{report}"
+    );
+}
+
+/// #4013: a pour whose fill could not be computed is a Messages warning of
+/// Run DRC naming the pour and the reason, the same line `check_drc` warns,
+/// and the run is not clean.
+#[test]
+fn run_drc_and_check_drc_name_a_pour_whose_fill_failed() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = bare_board();
+    let pour_id = uuid::Uuid::from_u128(0x4013);
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": pour_id, "net": 0, "layer": "TopCopper",
+            "fill_type": "pour", "fill_mode": "hatched",
+            "hatch_width": 0.000_001, "hatch_gap": 0.000_001,
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 9.0, "y": 9.0}],
+        }))
+        .expect("a pour"),
+    ];
+    let (mut app, path) = board_app(&dir, board);
+    let named = |line: &str| line.contains(&format!("pour {pour_id} was not checked"));
+    let logged: Vec<(DiagnosticLevel, String)> = press_run_drc(&mut app)
+        .into_iter()
+        .filter(|(_, line)| named(line))
+        .collect();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0].0, DiagnosticLevel::Warning);
+    assert!(logged[0].1.contains("hatch"), "{logged:?}");
+    let done = (app.document_state.pcb_drc.done_for(&path)).expect("the run landed");
+    assert!(!done.report.is_clean());
+    let report = check_drc(&mut app, &path);
+    let warnings: Vec<&str> = (report["warnings"].as_array().expect("warnings").iter())
+        .filter_map(Value::as_str)
+        .filter(|line| named(line))
+        .collect();
+    assert_eq!(warnings.len(), 1, "{report}");
+    // Messages caps a line's length; the cut keeps the pour and the reason.
+    let shown = logged[0].1.trim_end_matches("...");
+    assert!(warnings[0].starts_with(shown), "{report}");
+}
+
+/// #4244: a footprint that still has the SOT-23 stock land drawn mirrored
+/// before 0.0.2 (turned 90°) is a Messages warning of Run DRC, and the same
+/// line is a warning and a caution of `check_drc`.
+#[test]
+fn run_drc_and_check_drc_name_an_old_mirrored_stock_land() {
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let pad = |n: u128, x: f64, y: f64| {
+        serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(0x4244_0000 + n), "number": n.to_string(),
+            "pad_type": "smd", "shape": "rect",
+            "position": {"x": x, "y": y}, "size": {"x": 0.8, "y": 0.9},
+            "drill": null, "layers": ["TopCopper"], "net": null,
+        })
+    };
+    let mut board = bare_board();
+    board.footprints = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(0x4244), "reference": "Q1",
+            "footprint_id": "SOT-23", "position": {"x": 20.0, "y": 10.0},
+            "rotation": 90.0, "layer": "TopCopper",
+            "pads": [pad(1, -0.95, -1.0), pad(2, 0.95, -1.0), pad(3, 0.0, 1.0)],
+        }))
+        .expect("a footprint"),
+    ];
+    let (mut app, path) = board_app(&dir, board);
+    let named =
+        |line: &str| line.starts_with("DRC: footprint Q1 has the mirrored stock land SOT-23, ");
+    let logged: Vec<(DiagnosticLevel, String)> = press_run_drc(&mut app)
+        .into_iter()
+        .filter(|(_, line)| named(line))
+        .collect();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0].0, DiagnosticLevel::Warning);
+    let report = check_drc(&mut app, &path);
+    let listed = |key: &str| -> Vec<String> {
+        (report[key].as_array().into_iter().flatten())
+            .filter_map(Value::as_str)
+            .filter(|line| named(line))
+            .map(str::to_string)
+            .collect()
+    };
+    let warnings = listed("warnings");
+    assert_eq!(warnings.len(), 1, "{report}");
+    // That it is a caution, not a gap, is not in the JSON (`cautions` and
+    // `gaps` are not serialised, and this board's rules already make the
+    // run incomplete): signex-drc's
+    // `an_old_land_caution_leaves_the_run_clean_and_validate_passing` pins it.
+    // Messages keeps the whole line past its length cap: the advice for a
+    // part without a library reference, an own copy and a routed board too.
+    assert_eq!(logged[0].1, warnings[0], "{report}");
+    assert!(
+        (logged[0].1)
+            .ends_with("A routed board needs rerouting after the replacement, then a new DRC run."),
+        "{logged:?}"
     );
 }

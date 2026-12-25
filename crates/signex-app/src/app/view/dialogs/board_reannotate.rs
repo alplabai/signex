@@ -40,44 +40,52 @@ fn ra(msg: BoardReannotateMsg) -> Message {
 
 impl Signex {
     pub(in crate::app::view) fn view_board_reannotate_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_board_reannotate_card(), sizes::BOARD_REANNOTATE)
+        view_board_reannotate_dialog(self)
     }
 
     fn view_board_reannotate_card(&self) -> Element<'_, Message> {
-        let Some(state) = self.ui_state.board_reannotate.as_ref() else {
-            return container(Space::new()).boxed();
-        };
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let body = container(body(state, i18n, tokens))
-            .padding([SP.l, SP.xl])
-            .height(Length::Fill);
-        let renamed = state.plan.renames.len();
-        let spec = self
-            .kit_sized_spec(
-                "board-reannotate",
-                t!(i18n, ids::PCB_REANNOTATE_TITLE).into(),
-                ra(BoardReannotateMsg::CancelRequested),
-                sizes::BOARD_REANNOTATE,
-            )
-            .subtitle(
-                t!(i18n, ids::PCB_REANNOTATE_SUBTITLE, "board" => state.board_name.as_str()).into(),
-            )
-            .hint(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE).into())
-            .action(
-                FooterKind::Cancel,
-                t!(i18n, ids::PCB_REANNOTATE_CANCEL).into(),
-                Some(ra(BoardReannotateMsg::CancelRequested)),
-            )
-            .action(
-                FooterKind::Primary,
-                t!(i18n, ids::PCB_REANNOTATE_EXECUTE_COUNT, "count" => renamed).into(),
-                state
-                    .can_execute()
-                    .then(|| ra(BoardReannotateMsg::ExecuteRequested)),
-            );
-        crate::kit::modal_card(tokens, spec, body.boxed(), None)
+        view_board_reannotate_card(self)
     }
+}
+
+fn view_board_reannotate_dialog(app: &Signex) -> Element<'_, Message> {
+    app.wrap_centred_dialog(app.view_board_reannotate_card(), sizes::BOARD_REANNOTATE)
+}
+
+fn view_board_reannotate_card(app: &Signex) -> Element<'_, Message> {
+    let Some(state) = app.ui_state.board_reannotate.as_ref() else {
+        return container(Space::new()).boxed();
+    };
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let body = container(body(state, i18n, tokens))
+        .padding([SP.l, SP.xl])
+        .height(Length::Fill);
+    let renamed = state.plan.renames.len();
+    let spec = app
+        .kit_sized_spec(
+            "board-reannotate",
+            t!(i18n, ids::PCB_REANNOTATE_TITLE).into(),
+            ra(BoardReannotateMsg::CancelRequested),
+            sizes::BOARD_REANNOTATE,
+        )
+        .subtitle(
+            t!(i18n, ids::PCB_REANNOTATE_SUBTITLE, "board" => state.board_name.as_str()).into(),
+        )
+        .hint(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE).into())
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::PCB_REANNOTATE_CANCEL).into(),
+            Some(ra(BoardReannotateMsg::CancelRequested)),
+        )
+        .action(
+            FooterKind::Primary,
+            t!(i18n, ids::PCB_REANNOTATE_EXECUTE_COUNT, "count" => renamed).into(),
+            state
+                .can_execute()
+                .then(|| ra(BoardReannotateMsg::ExecuteRequested)),
+        );
+    crate::kit::modal_card(tokens, spec, body.boxed(), None)
 }
 
 /// The intro, the problem if any, the Order cards, the Bottom side

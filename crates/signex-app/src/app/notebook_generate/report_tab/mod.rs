@@ -12,7 +12,6 @@ mod update;
 mod view;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_notebook::generate::GeneratedNotebook;
@@ -79,13 +78,13 @@ pub enum ReportTabMsg {
     /// Regenerate during the dialog does not change what is exported.
     ExportPdfPathChosen {
         project_id: ProjectId,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         notebook: Arc<CompiledNotebook>,
     },
     /// The PDF of the compiled report was made off the UI thread, or why
     /// not.
     ExportPdfBuilt {
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         result: Arc<Result<Vec<u8>, String>>,
     },
 }

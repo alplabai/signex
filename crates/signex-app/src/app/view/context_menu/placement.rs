@@ -86,8 +86,37 @@ pub(in crate::app::view) fn menu_card<'a>(
     tokens: &'a signex_types::theme::ThemeTokens,
     ui_family: &str,
 ) -> MenuCard<'a> {
-    let metrics = MenuMetrics::GRAPHITE;
-    let width = metrics.fitted_width(&entries, f32::MAX, ui_family);
+    menu_card_at_least(entries, tokens, ui_family, MenuMetrics::GRAPHITE.min_width)
+}
+
+/// The Graphite menu look fitting its cards from `min_width` up, for a menu
+/// the mockup draws at its own width (the grid picker's 220 px).
+pub(in crate::app::view) fn metrics_at_least(min_width: f32) -> MenuMetrics {
+    MenuMetrics {
+        min_width,
+        ..MenuMetrics::GRAPHITE
+    }
+}
+
+/// Width of the card [`menu_card_at_least`] draws for `entries`.
+pub(in crate::app::view) fn card_width(
+    entries: &[DropdownEntry<Message>],
+    ui_family: &str,
+    min_width: f32,
+) -> f32 {
+    metrics_at_least(min_width).fitted_width(entries, f32::MAX, ui_family)
+}
+
+/// [`menu_card`] with the card at least `min_width` wide (and fitted to its
+/// labels past that).
+pub(in crate::app::view) fn menu_card_at_least<'a>(
+    entries: Vec<DropdownEntry<Message>>,
+    tokens: &'a signex_types::theme::ThemeTokens,
+    ui_family: &str,
+    min_width: f32,
+) -> MenuCard<'a> {
+    let metrics = metrics_at_least(min_width);
+    let width = card_width(&entries, ui_family, min_width);
     // The flyout's first row lines up with the launcher: its top is one
     // card padding above the launcher's top.
     let flyout_offset = metrics
@@ -107,7 +136,7 @@ impl Signex {
         menu: Element<'a, Message>,
         anchor: (f32, f32),
     ) -> Vec<Element<'a, Message>> {
-        Self::anchored_layers(close, super::anchored::AnchoredMenu::new(menu, anchor))
+        menu_overlay(close, menu, anchor)
     }
 
     /// The click-outside layer for `close`, painted in [`menu_scrim`], then
@@ -118,11 +147,7 @@ impl Signex {
         close: Message,
         menu: super::anchored::AnchoredMenu<'a, Message>,
     ) -> Vec<Element<'a, Message>> {
-        use iced::Widget as _;
-        vec![
-            super::backdrop::MenuBackdrop::new(close, menu_scrim()).boxed(),
-            menu.boxed(),
-        ]
+        anchored_layers(close, menu)
     }
 
     /// A submenu flyout panel; entering or leaving it extends or restarts
@@ -130,12 +155,35 @@ impl Signex {
     pub(in crate::app::view) fn submenu_panel<'a>(
         submenu: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        use iced::Widget as _;
-        iced::widget::mouse_area(submenu)
-            .on_enter(Message::ContextMenu(ContextMenuMsg::SubmenuEnterPanel))
-            .on_exit(Message::ContextMenu(ContextMenuMsg::SubmenuLeavePanel))
-            .boxed()
+        submenu_panel(submenu)
     }
+}
+
+fn menu_overlay<'a>(
+    close: Message,
+    menu: Element<'a, Message>,
+    anchor: (f32, f32),
+) -> Vec<Element<'a, Message>> {
+    Signex::anchored_layers(close, super::anchored::AnchoredMenu::new(menu, anchor))
+}
+
+fn anchored_layers<'a>(
+    close: Message,
+    menu: super::anchored::AnchoredMenu<'a, Message>,
+) -> Vec<Element<'a, Message>> {
+    use iced::Widget as _;
+    vec![
+        super::backdrop::MenuBackdrop::new(close, menu_scrim()).boxed(),
+        menu.boxed(),
+    ]
+}
+
+fn submenu_panel<'a>(submenu: Element<'a, Message>) -> Element<'a, Message> {
+    use iced::Widget as _;
+    iced::widget::mouse_area(submenu)
+        .on_enter(Message::ContextMenu(ContextMenuMsg::SubmenuEnterPanel))
+        .on_exit(Message::ContextMenu(ContextMenuMsg::SubmenuLeavePanel))
+        .boxed()
 }
 
 #[cfg(test)]

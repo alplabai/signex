@@ -1,6 +1,7 @@
 //! The entry types: the size cap, the replay check, the version.
 
 use super::{SESSION, access, edit};
+use crate::app::agent::journal::entry::JournalSubStep;
 use crate::app::agent::journal::{AccessEntry, EditEntry, MAX_ENTRY_BYTES};
 
 #[test]
@@ -30,6 +31,33 @@ fn an_entry_over_the_cap_keeps_its_summary_and_drops_the_operands() {
     assert!(!back.replayable);
     assert_eq!(back.operands.len(), 1);
     assert_eq!(back.operands["summary"], "move the pull-up");
+}
+
+/// The sub-steps go before the operands (#4132): they can be derived again
+/// from the group, the operands are the replay payload.
+#[test]
+fn a_line_that_fits_without_its_sub_steps_keeps_its_operands_and_stays_replayable() {
+    let mut big = edit("apply_edits", 7);
+    let edits = "e".repeat(MAX_ENTRY_BYTES / 2);
+    big.operands.insert("edits".into(), edits.clone());
+    let sub_step = |index: usize| JournalSubStep {
+        index,
+        step_id: format!("7.{index}"),
+        command: "place_junction".into(),
+        added: vec!["0193a2f0-7b1c-7cde-8123-456789abcdef".into(); 8],
+        changed: Vec::new(),
+        removed: Vec::new(),
+    };
+    big.sub_steps = (0..200).map(sub_step).collect();
+    assert!(serde_json::to_string(&big).unwrap().len() > MAX_ENTRY_BYTES);
+
+    let line = big.to_line();
+
+    assert!(line.len() < MAX_ENTRY_BYTES, "{}", line.len());
+    let back: EditEntry = serde_json::from_str(&line).unwrap();
+    assert!(back.sub_steps.is_empty(), "the sub-steps went");
+    assert_eq!(back.operands["edits"], edits, "the replay payload stays");
+    assert!(!back.truncated && back.replayable);
 }
 
 #[test]

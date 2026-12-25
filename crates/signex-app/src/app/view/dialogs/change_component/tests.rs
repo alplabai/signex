@@ -108,6 +108,7 @@ fn resolved() -> ResolvedPlacement {
         footprint: "R_0603".into(),
         datasheet: String::new(),
         fields: vec![("MPN".into(), "RC0603FR-0731K6L".into())],
+        field_anchors: Default::default(),
     }
 }
 

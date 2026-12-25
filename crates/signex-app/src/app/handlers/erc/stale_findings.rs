@@ -62,7 +62,8 @@ impl SheetObjects {
                         .iter()
                         .any(|p| signex_net::pt_key(p) == signex_net::pt_key(&at))
             }
-            SheetPin | Drawing | HarnessConnector | HarnessEntry | HarnessWire => true,
+            SheetPin | Drawing | HarnessConnector | HarnessEntry | HarnessWire
+            | SymbolParamField => true,
         }
     }
 }
@@ -72,39 +73,51 @@ impl Signex {
     /// still in that sheet. A sheet that is not open, or a finding in another
     /// sheet's space, is present: there is nothing to compare it with.
     pub(crate) fn findings_present_in(&self, path: &Path, list: &[Violation]) -> Vec<bool> {
-        let Some(engine) = self.document_state.engines.get(path) else {
-            return vec![true; list.len()];
-        };
-        let objects = SheetObjects::of(engine.document());
-        list.iter()
-            .map(|v| {
-                !matches!(
-                    v.location_space,
-                    LocationSpace::ThisSheet | LocationSpace::Net
-                ) || [v.primary, v.peer]
-                    .iter()
-                    .flatten()
-                    .all(|item| objects.holds(item, v.location))
-            })
-            .collect()
+        findings_present_in(self, path, list)
     }
 
     /// Whether the cached ERC results come from before the latest sheet edit.
     /// While a run is in flight the cache is still the previous run's, so it is
     /// judged against that run's epoch, not the new one's.
     pub(crate) fn erc_results_stale(&self) -> bool {
-        !self.document_state.erc.violations_by_path.is_empty()
-            && self.document_state.sheet_edit_epoch != self.document_state.erc.epoch
+        erc_results_stale(self)
     }
 
     /// After an edit to the active sheet: its markers and list follow the
     /// document again.
     pub(crate) fn refresh_erc_after_edit(&mut self) {
-        if self.document_state.erc.violations_by_path.is_empty() {
-            return;
-        }
-        if let Some(path) = self.document_state.active_path.clone() {
-            self.refresh_active_erc_from_cache(Some(&path));
-        }
+        refresh_erc_after_edit(self)
+    }
+}
+
+fn findings_present_in(app: &Signex, path: &Path, list: &[Violation]) -> Vec<bool> {
+    let Some(engine) = app.document_state.engines.get(path) else {
+        return vec![true; list.len()];
+    };
+    let objects = SheetObjects::of(engine.document());
+    list.iter()
+        .map(|v| {
+            !matches!(
+                v.location_space,
+                LocationSpace::ThisSheet | LocationSpace::Net
+            ) || [v.primary, v.peer]
+                .iter()
+                .flatten()
+                .all(|item| objects.holds(item, v.location))
+        })
+        .collect()
+}
+
+fn erc_results_stale(app: &Signex) -> bool {
+    !app.document_state.erc.violations_by_path.is_empty()
+        && app.document_state.sheet_edit_epoch != app.document_state.erc.epoch
+}
+
+fn refresh_erc_after_edit(app: &mut Signex) {
+    if app.document_state.erc.violations_by_path.is_empty() {
+        return;
+    }
+    if let Some(path) = app.document_state.active_path.clone() {
+        app.refresh_active_erc_from_cache(Some(&path));
     }
 }

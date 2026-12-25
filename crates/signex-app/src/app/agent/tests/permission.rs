@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work, app_in, call_as, line, path};
 use crate::app::agent::ApprovalAnswer;
-use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{AccessEntry, Journal, Report};
 use crate::app::{Message, Signex};
 use crate::io_ports::Clock;
 use crate::keymap::permission::AgentPermissionMode as Mode;
@@ -93,7 +94,7 @@ fn answer(app: &mut Signex, answer: ApprovalAnswer) -> iced::Task<Message> {
 
 /// The answer guard's time passes, as its subscription reports it.
 fn guard_passes(app: &mut Signex) {
-    if let Some(guard) = app.agent.permission.answer_guard {
+    if let Some(guard) = app.agent.permission.answer_guard.on() {
         let _ = app.update(Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
     }
 }
@@ -111,7 +112,12 @@ fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
     assert_eq!(app.agent.permission.pending.len(), 2);
     let _ = answer(&mut app, ApprovalAnswer::Allow);
     assert_eq!(first.reply().expect("the first ran")["status"], "ran");
-    let guard = app.agent.permission.answer_guard.expect("the guard is on");
+    let guard = app
+        .agent
+        .permission
+        .answer_guard
+        .on()
+        .expect("the guard is on");
 
     let _ = answer(&mut app, ApprovalAnswer::Allow);
     assert!(
@@ -125,12 +131,12 @@ fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
         guard: guard.wrapping_sub(1),
     }));
     assert_eq!(
-        app.agent.permission.answer_guard,
+        app.agent.permission.answer_guard.on(),
         Some(guard),
         "an older guard's end leaves this one on"
     );
     guard_passes(&mut app);
-    assert!(app.agent.permission.answer_guard.is_none());
+    assert!(app.agent.permission.answer_guard.on().is_none());
     let _ = answer(&mut app, ApprovalAnswer::Allow);
     // ADR-0008 D7 l.237: the first request changed a project document, so the
     // second one's whole-project consent ticket is stale when it is answered.
@@ -398,7 +404,7 @@ fn a_closed_connection_drops_its_session_allowances() {
 fn asks_answers_timeouts_and_mode_changes_are_access_lines() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let project = app.document_state.projects[0].path.clone();
     app.agent
         .permission
@@ -440,7 +446,7 @@ fn asks_answers_timeouts_and_mode_changes_are_access_lines() {
     assert_eq!(app.agent.permission.project_mode(&project), Mode::AutoEdit);
 
     let access = dir.path().join(".signex").join(Journal::Access.file_name());
-    let report: Report<AccessEntry> = read_journal(&access).unwrap();
+    let report: Report<AccessEntry> = sink_read(&access).unwrap();
     let events: Vec<&str> = report.entries.iter().map(|e| e.event.as_str()).collect();
     for event in [
         "approval_asked",
@@ -520,7 +526,12 @@ fn app_with_both_timers(clock: Clock) -> (Signex, u64, u64) {
     let _first = send(&mut app, PID, "color_net", color("b.snxsch"));
     let _second = send(&mut app, PID, "color_net", color("a.snxsch"));
     let _ = answer(&mut app, ApprovalAnswer::Allow);
-    let guard = app.agent.permission.answer_guard.expect("the guard is on");
+    let guard = app
+        .agent
+        .permission
+        .answer_guard
+        .on()
+        .expect("the guard is on");
     let ticket = waiting_ticket(&app);
     (app, guard, ticket)
 }

@@ -1,6 +1,6 @@
 use super::{
     ALL_ERC_RULES, BlanketPour, DirectiveKind, NetRules, Point, SchDirective, diff_pair_base,
-    diff_pair_halves, parse_erc_exclusions,
+    diff_pair_candidates, diff_pair_halves, diff_pair_halves_present, parse_erc_exclusions,
 };
 use uuid::Uuid;
 
@@ -113,6 +113,40 @@ fn pair_halves_match_every_suffix_style_only_when_asked() {
     assert_eq!(halves("CLK+", false), None);
     assert_eq!(halves("+", true), None);
     assert_eq!(halves("VBUS", true), None);
+}
+
+/// USB D+/D- names: `DP` pairs with `DN` or `DM` (`DN` first), `D+` with
+/// `D-` by the `+`/`-` style.
+#[test]
+fn a_dp_half_has_dn_and_dm_candidates_and_d_plus_pairs_with_d_minus() {
+    let halves = |net, every| {
+        diff_pair_candidates(net, every)
+            .into_iter()
+            .map(|h| (h.name, h.positive, h.negative))
+            .collect::<Vec<_>>()
+    };
+    let s = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+    assert_eq!(
+        halves("USB_DP", true),
+        [
+            s("USB_D", "USB_DP", "USB_DN"),
+            s("USB_D", "USB_DP", "USB_DM")
+        ]
+    );
+    assert_eq!(halves("USB_DM", true), [s("USB_D", "USB_DP", "USB_DM")]);
+    assert_eq!(halves("USB_DN", true), [s("USB_D", "USB_DP", "USB_DN")]);
+    assert_eq!(halves("USB_D+", true), [s("USB_D", "USB_D+", "USB_D-")]);
+    assert_eq!(halves("USB_D-", true), [s("USB_D", "USB_D+", "USB_D-")]);
+    assert_eq!(halves("USB_D_P", true), [s("USB_D", "USB_D_P", "USB_D_N")]);
+    assert!(halves("USB_DM", false).is_empty());
+
+    let dm = |n: &str| n == "USB_DM";
+    let picked = diff_pair_halves_present("USB_DP", true, dm).map(|h| h.negative);
+    assert_eq!(picked.as_deref(), Some("USB_DM"));
+    let none = |_: &str| false;
+    let picked = diff_pair_halves_present("USB_DP", true, none).map(|h| h.negative);
+    assert_eq!(picked.as_deref(), Some("USB_DN"), "DN is the default");
+    assert_eq!(diff_pair_halves_present("VBUS", true, none), None);
 }
 
 /// #2664: only a Net Blanket asking for a board pour needs `snxsch/1.8`; a

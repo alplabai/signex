@@ -7,8 +7,8 @@
 
 use std::process::Command;
 
+use super::sink_append;
 use super::{CAP, Journal, edit, read_edits};
-use crate::app::agent::journal::append_line;
 
 const PER_WRITER: u64 = 150;
 const CHILD_DIR: &str = "SIGNEX_JOURNAL_CHILD_DIR";
@@ -19,7 +19,7 @@ fn append_many(dir: &std::path::Path, writer: u64) {
         let mut entry = edit("color_net", writer * 1_000 + n);
         // A long operand makes a line that a torn write would show in.
         entry.operands.insert("note".into(), "x".repeat(2_000));
-        append_line(dir, Journal::Edits, &entry.to_line(), CAP).unwrap();
+        sink_append(dir, Journal::Edits, &entry.to_line(), CAP).unwrap();
     }
 }
 
@@ -83,7 +83,7 @@ fn an_append_waits_for_a_foreign_holder_of_the_lock() {
 
     std::thread::scope(|scope| {
         let writer = scope.spawn(|| {
-            append_line(
+            sink_append(
                 dir.path(),
                 Journal::Edits,
                 &edit("color_net", 1).to_line(),

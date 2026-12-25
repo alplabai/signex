@@ -4,9 +4,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::app::handlers::document_files::store_create::{NotCreated, StoreFiles};
 use crate::app::project_entry_disk::EntryPatch;
 use crate::app::state::library_entry::is_inside_project;
 use crate::app::state::scope::CaseFold;
+use crate::app::state::untrusted_file::UntrustedRead;
+use crate::io_ports::{LocalRegularFiles, RegularFileRead};
+use crate::persist::SaveClaim;
 
 /// Run `work` on the blocking pool; a worker that died becomes the error.
 pub(crate) async fn on_blocking_pool<T: Send + 'static>(
@@ -15,6 +19,14 @@ pub(crate) async fn on_blocking_pool<T: Send + 'static>(
     crate::io_ports::worker::run_job(work)
         .await
         .and_then(|done| done)
+}
+
+/// [`on_blocking_pool`] for a write that holds `claim` while it runs.
+pub(crate) async fn on_blocking_pool_holding<T: Send + 'static>(
+    claim: SaveClaim,
+    write: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    on_blocking_pool(move || claim.hold(write)).await
 }
 
 /// One picked file of an Add Existing batch, planned in `update` (pure path
@@ -72,6 +84,27 @@ pub(crate) fn run_existing(plan: ExistingPlan) -> Result<PathBuf, String> {
     }
 }
 
+/// Copy the picked file `src` to `dest` through the document store.
+pub(crate) fn copy_picked_in(
+    files: &mut StoreFiles,
+    src: &Path,
+    dest: PathBuf,
+) -> Result<PathBuf, String> {
+    let failed = |why: String| format!("copy of {} failed: {why}", src.display());
+    let disk: &dyn RegularFileRead = &LocalRegularFiles;
+    let bytes = disk.read_capped(src, u64::MAX).map_err(|why| {
+        failed(match why {
+            UntrustedRead::Io(error) => error.to_string(),
+            UntrustedRead::NotARegularFile => "not a regular file".to_string(),
+            UntrustedRead::TooLarge { bytes } => format!("too large ({bytes} bytes)"),
+        })
+    })?;
+    files
+        .create(&dest, &bytes)
+        .map_err(|why| failed(why.to_string()))?;
+    Ok(dest)
+}
+
 impl crate::app::Signex {
     /// The worker body of an Add Existing copy, exposed so a regression test
     /// can run what the spawned task runs without an async runtime.
@@ -124,12 +157,20 @@ pub(crate) fn write_blank_schematic_with(
     defaults: Option<&signex_types::project::SheetDefaults>,
     template: Option<SheetTemplateUse<'_>>,
 ) -> Result<(), String> {
-    let sheet = new_project_sheet(defaults, template)?;
-    let text = signex_types::format::SnxSchematic::new(sheet)
-        .write_string()
-        .map_err(|e| format!("serialise blank sheet: {e}"))?;
+    let text = new_sheet_text(defaults, template)?;
     create_noclobber(path, |f| std::io::Write::write_all(f, text.as_bytes()))
         .map_err(|e| format!("write blank sheet to {}: {e}", path.display()))
+}
+
+/// What the file of the sheet [`new_project_sheet`] makes holds.
+pub(crate) fn new_sheet_text(
+    defaults: Option<&signex_types::project::SheetDefaults>,
+    template: Option<SheetTemplateUse<'_>>,
+) -> Result<String, String> {
+    let sheet = new_project_sheet(defaults, template)?;
+    signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|e| format!("serialise blank sheet: {e}"))
 }
 
 /// Create a blank schematic at `path` and list it in the saved `.snxprj` at
@@ -189,6 +230,26 @@ pub(crate) fn write_new_schematic(
             ChildSheetWriteError::Failed(format!("write sheet to {}: {e}", path.display()))
         }
     })
+}
+
+/// [`write_new_schematic`] through the document store: a folder it made for a
+/// sheet it could not write is taken back.
+pub(crate) fn create_schematic_in(
+    files: &mut StoreFiles,
+    path: &Path,
+    sheet: signex_types::schematic::SchematicSheet,
+) -> Result<(), ChildSheetWriteError> {
+    let text = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|e| ChildSheetWriteError::Failed(format!("serialise sheet: {e}")))?;
+    match files.create_with_folders(path, text.as_bytes()) {
+        Ok(()) => Ok(()),
+        Err(NotCreated::Exists) => Err(ChildSheetWriteError::AlreadyExists),
+        Err(NotCreated::Failed(why)) => {
+            let why = format!("write sheet to {}: {why}", path.display());
+            Err(ChildSheetWriteError::Failed(files.undone(why)))
+        }
+    }
 }
 
 /// [`write_new_schematic`] on the blocking pool; a worker that died is a failure.

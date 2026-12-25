@@ -80,53 +80,7 @@ fn profile_for_edit<'a>(job: &'a mut OutputJob, name: Option<&str>) -> &'a mut J
 impl Signex {
     /// Apply an edit message to its job's draft.
     pub(super) fn edit_job_from_tab(&mut self, msg: JobTabMsg) -> Task<Message> {
-        use JobTabMsg as M;
-        let job = match &msg {
-            M::OutputEnabledToggled { job, .. }
-            | M::OutputTicked { job, .. }
-            | M::OutputAdded { job, .. }
-            | M::OutputRemoved { job, .. }
-            | M::OutputFileEdited { job, .. }
-            | M::OutputDpiEdited { job, .. }
-            | M::OdbFolderToggled { job, .. }
-            | M::GerberEdited { job, .. }
-            | M::ProfileNamingConfirmed { job }
-            | M::ProfileDuplicated { job }
-            | M::ProfileDeleted { job }
-            | M::ProfileMadeDefault { job }
-            | M::VariantPicked { job, .. }
-            | M::FolderEdited { job, .. }
-            | M::NamingEdited { job, .. }
-            | M::PackagingToggled { job, .. }
-            | M::OnErrorsPicked { job, .. }
-            | M::OnWarningsPicked { job, .. }
-            | M::TriggerEdited { job, .. }
-            | M::AskNextTimePressed { job } => job.clone(),
-            _ => return Task::none(),
-        };
-        let shown = self.shown_profile_name(&job);
-        let naming = self
-            .output_jobs()
-            .tabs
-            .get(&job)
-            .and_then(|ui| ui.naming.clone());
-        let confirmed = matches!(msg, M::ProfileNamingConfirmed { .. });
-        let typed = naming.as_ref().map(|(_, typed)| typed.trim().to_string());
-        let mut picked: Option<String> = None;
-        let changed = self.edit_job_draft(&job, |draft| {
-            apply(draft, msg, shown.as_deref(), naming, &mut picked)
-        });
-        if let Some(ui) = self.output_jobs_mut().tabs.get_mut(&job) {
-            ui.add_menu = false;
-            if let Some(name) = picked {
-                ui.selected = Some(name);
-            }
-            if confirmed && changed {
-                ui.profile = typed;
-                ui.naming = None;
-            }
-        }
-        Task::none()
+        edit_job_from_tab(self, msg)
     }
 
     /// Change `job`'s draft with `edit` and mark it dirty when it changed.
@@ -138,21 +92,79 @@ impl Signex {
         job: &Path,
         edit: impl FnOnce(&mut OutputJob) -> Result<(), String>,
     ) -> bool {
-        let Some(draft) = self.document_state.output_jobs.get_mut(job) else {
-            return false;
-        };
-        let before = draft.clone();
-        if let Err(why) = edit(draft) {
-            *draft = before;
-            crate::diagnostics::log_warning(format!("Export Job {}: {why}", job.display()));
-            return false;
-        }
-        let changed = *draft != before;
-        if changed {
-            self.document_state.mark_document_dirty(job);
-        }
-        changed
+        edit_job_draft(self, job, edit)
     }
+}
+
+fn edit_job_from_tab(app: &mut Signex, msg: JobTabMsg) -> Task<Message> {
+    use JobTabMsg as M;
+    let job = match &msg {
+        M::OutputEnabledToggled { job, .. }
+        | M::OutputTicked { job, .. }
+        | M::OutputAdded { job, .. }
+        | M::OutputRemoved { job, .. }
+        | M::OutputFileEdited { job, .. }
+        | M::OutputDpiEdited { job, .. }
+        | M::OdbFolderToggled { job, .. }
+        | M::GerberEdited { job, .. }
+        | M::ProfileNamingConfirmed { job }
+        | M::ProfileDuplicated { job }
+        | M::ProfileDeleted { job }
+        | M::ProfileMadeDefault { job }
+        | M::VariantPicked { job, .. }
+        | M::FolderEdited { job, .. }
+        | M::NamingEdited { job, .. }
+        | M::PackagingToggled { job, .. }
+        | M::OnErrorsPicked { job, .. }
+        | M::OnWarningsPicked { job, .. }
+        | M::TriggerEdited { job, .. }
+        | M::AskNextTimePressed { job } => job.clone(),
+        _ => return Task::none(),
+    };
+    let shown = app.shown_profile_name(&job);
+    let naming = app
+        .output_jobs()
+        .tabs
+        .get(&job)
+        .and_then(|ui| ui.naming.clone());
+    let confirmed = matches!(msg, M::ProfileNamingConfirmed { .. });
+    let typed = naming.as_ref().map(|(_, typed)| typed.trim().to_string());
+    let mut picked: Option<String> = None;
+    let changed = app.edit_job_draft(&job, |draft| {
+        apply(draft, msg, shown.as_deref(), naming, &mut picked)
+    });
+    if let Some(ui) = app.output_jobs_mut().tabs.get_mut(&job) {
+        ui.add_menu = false;
+        if let Some(name) = picked {
+            ui.selected = Some(name);
+        }
+        if confirmed && changed {
+            ui.profile = typed;
+            ui.naming = None;
+        }
+    }
+    Task::none()
+}
+
+fn edit_job_draft(
+    app: &mut Signex,
+    job: &Path,
+    edit: impl FnOnce(&mut OutputJob) -> Result<(), String>,
+) -> bool {
+    let Some(draft) = app.document_state.output_jobs.get_mut(job) else {
+        return false;
+    };
+    let before = draft.clone();
+    if let Err(why) = edit(draft) {
+        *draft = before;
+        crate::diagnostics::log_warning(format!("Export Job {}: {why}", job.display()));
+        return false;
+    }
+    let changed = *draft != before;
+    if changed {
+        app.document_state.mark_document_dirty(job);
+    }
+    changed
 }
 
 /// Apply one edit to `job`. `shown` is the profile the tab shows; `naming`

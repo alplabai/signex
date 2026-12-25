@@ -3,6 +3,8 @@
 //! `app/handlers/workspace_layouts.rs`. Design: docs/WORKSPACE_LAYOUTS.md.
 
 mod manage;
+#[cfg(test)]
+mod manage_tests;
 mod save;
 mod thumb;
 
@@ -31,14 +33,22 @@ const ICON: f32 = TS.label;
 
 impl Signex {
     pub(in crate::app::view) fn save_layout_overlay(&self) -> Option<Element<'_, Message>> {
-        let dialog = self.ui_state.workspace_layouts.save.as_ref()?;
-        Some(self.wrap_centred_dialog(self.view_save_layout_card(dialog), SAVE_LAYOUT))
+        save_layout_overlay(self)
     }
 
     pub(in crate::app::view) fn manage_layouts_overlay(&self) -> Option<Element<'_, Message>> {
-        let dialog = self.ui_state.workspace_layouts.manage.as_ref()?;
-        Some(self.wrap_centred_dialog(self.view_manage_layouts_card(dialog), MANAGE_LAYOUTS))
+        manage_layouts_overlay(self)
     }
+}
+
+fn save_layout_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let dialog = app.ui_state.workspace_layouts.save.as_ref()?;
+    Some(app.wrap_centred_dialog(app.view_save_layout_card(dialog), SAVE_LAYOUT))
+}
+
+fn manage_layouts_overlay(app: &Signex) -> Option<Element<'_, Message>> {
+    let dialog = app.ui_state.workspace_layouts.manage.as_ref()?;
+    Some(app.wrap_centred_dialog(app.view_manage_layouts_card(dialog), MANAGE_LAYOUTS))
 }
 
 /// The banner while the stored list cannot be read and so cannot be edited.

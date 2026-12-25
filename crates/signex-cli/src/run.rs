@@ -198,7 +198,10 @@ fn run_headless(
         .map(signex_app::headless::read_run_rule_profile)
         .transpose()?;
 
-    let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref())?;
+    // The CLI's configurator: the native ports (ADR-0006 H6). A run attached
+    // to a window uses the window's ports, so only a headless run builds them.
+    let ports = signex_app::configure::native::native_ports();
+    let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref(), ports)?;
     // #2977 (M4 of the 2026-11-27 security review): only a run that holds
     // `run-cells` runs notebook cells, and then only those the person
     // allowed for this project folder in Signex.
@@ -399,6 +402,7 @@ mod tests {
                 id: Some("generate_design_notebook".into()),
                 status: Status::Answered,
                 reason: None,
+                code: None,
                 data: Some(self.0.clone()),
                 messages: Vec::new(),
                 changed: Vec::new(),

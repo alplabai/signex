@@ -1,6 +1,7 @@
 //! The full-window surface as the main window draws it: a header strip with
 //! the surface's title, the Esc hint and Leave, then the extension's view
-//! over the whole working area. Pure.
+//! over the whole working area; a surface added with `SurfaceChrome::None`
+//! is its view alone (#4039). Pure.
 
 use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
@@ -9,6 +10,7 @@ use signex_widgets::{button, text};
 
 use super::FullWindowMsg;
 use crate::app::{Message, Signex, WindowMsg};
+use crate::extension::points::SurfaceChrome;
 use crate::extension::{DocumentReader, ViewContext};
 use crate::styles::{Spacing, TypeScale, ti, tokens};
 
@@ -23,6 +25,22 @@ impl Signex {
         let ctx = &self.document_view.panel_ctx;
         let tokens = &ctx.tokens;
         let i18n = &ctx.i18n;
+        // The surface reads the open documents read-only (#3891).
+        let cx = ViewContext::new(tokens, i18n)
+            .with_documents(DocumentReader::of(self))
+            .with_text_scale(ctx.text_scale);
+        let body = container(
+            self.extensions
+                .view_full_window(kind, cx)
+                .map(Message::Extension),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill);
+        // A surface without chrome is its body alone; Esc still leaves
+        // (#4039).
+        if kind.chrome() == SurfaceChrome::None {
+            return Some(body.boxed());
+        }
         let leave = button(text(t!(i18n, ids::WORKSPACE_LAYOUTS_FULL_WINDOW_LEAVE)).size(TS.label))
             .padding([SP.xs, SP.m])
             .on_press(Message::Window(WindowMsg::FullWindow(
@@ -44,15 +62,6 @@ impl Signex {
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
             .style(crate::kit::surface::fill(Some(strip_bg)));
-        // The surface reads the open documents read-only (#3891).
-        let cx = ViewContext::new(tokens, i18n).with_documents(DocumentReader::of(self));
-        let body = container(
-            self.extensions
-                .view_full_window(kind, cx)
-                .map(Message::Extension),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill);
         Some(
             column![header, body]
                 .width(Length::Fill)

@@ -6,7 +6,8 @@
 use serde_json::{Value, json};
 
 use super::{AgentMsg, Input, app_in, ask_with_task, line};
-use crate::app::agent::journal::{AdmissionEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{AdmissionEntry, Journal, Report};
 use crate::app::command::{CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -21,7 +22,7 @@ pub(super) struct Fixture {
 pub(super) fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     Fixture {
         dir,
         app,
@@ -72,7 +73,7 @@ impl Fixture {
 /// The admission journal of the project in `dir`, if it has one.
 fn admission_at(dir: &std::path::Path) -> Option<Report<AdmissionEntry>> {
     let path = dir.join(".signex").join(Journal::Admission.file_name());
-    path.exists().then(|| read_journal(&path).unwrap())
+    path.exists().then(|| sink_read(&path).unwrap())
 }
 
 pub(super) fn decision(command: &str, verdict: &str, rule: &str) -> (String, String, String) {

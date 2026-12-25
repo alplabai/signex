@@ -4,13 +4,18 @@
 //! written. The STEP model and the assembly drawings are not here; they need
 //! the app's 3D and print code.
 
+use pcb_geom::FailedFill;
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{FabOutputKinds, is_base_variant};
+use uuid::Uuid;
 
 use super::messages::{FabMessage, panel_refused_message, refused_message};
-use super::{FabError, FabExtras, FabFileKind, FabNote, FabOptions, OdbForm, check_job, generate};
+use super::notes::stale_stock_land_notes;
+use super::{
+    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, check_job, generate,
+};
 
 /// One made file: its name in the output folder (`/`-separated for the
 /// ODB++ folder form), its kind as the `fabrication_outputs` answer names it
@@ -68,26 +73,65 @@ pub struct Built {
 /// are checked even when no fabrication file is chosen, so a caller that
 /// goes on to make documents from [`Built::board`] has a checked board.
 pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
+    let pours: Vec<Uuid> = board.zones.iter().map(|zone| zone.uuid).collect();
+    // Named on the board itself, once, not on each panel copy (#4244).
+    let stale_lands = stale_stock_land_notes(&board);
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
         .to_string();
     let mut files = Vec::new();
-    let notes = if request.kinds.has_fab_files() {
+    let mut notes = if request.kinds.has_fab_files() {
         let options = FabOptions {
             designator_standard: request.designator_standard,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files).map_err(BuildProblem::Refused)?
+        fab_files(&board, &options, &mut files)
+            .map_err(|error| BuildProblem::Refused(on_source_board(error, &pours)))?
     } else {
         Vec::new()
     };
+    // Also when only the assembly drawings or the STEP model are asked for:
+    // they show the parts on the same mirrored pads (#4244).
+    notes.extend(stale_lands);
     Ok(Built {
         board,
         name,
         files,
         notes,
+    })
+}
+
+/// `error` naming the zones of the board itself, `zones`: a panel's copy of
+/// a pour or a solid zone (#2410) is named by the zone it copies, once
+/// (#4012, #4211).
+fn on_source_board(error: FabError, zones: &[Uuid]) -> FabError {
+    let source = |id| pcb_geom::panel::panel_source_uuid(zones, id).unwrap_or(id);
+    match error {
+        FabError::PourFillsFailed(failed) => {
+            FabError::PourFillsFailed(each_once(failed.into_iter().map(|fill| FailedFill {
+                zone: source(fill.zone),
+                ..fill
+            })))
+        }
+        FabError::ZoneOutlinesFailed(failed) => {
+            FabError::ZoneOutlinesFailed(each_once(failed.into_iter().map(|zone| FailedZone {
+                zone: source(zone.zone),
+                ..zone
+            })))
+        }
+        other => other,
+    }
+}
+
+/// `items` in order, each once.
+fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    items.fold(Vec::new(), |mut once, item| {
+        if !once.contains(&item) {
+            once.push(item);
+        }
+        once
     })
 }
 

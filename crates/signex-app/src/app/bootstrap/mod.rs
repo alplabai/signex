@@ -71,6 +71,9 @@ mod main_window;
 mod new;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;
+pub(crate) mod standalone_journal;
+#[cfg(test)]
+mod standalone_journal_tests;
 #[cfg(test)]
 mod submenu_hover_subscription_tests;
 mod subscription;
@@ -86,54 +89,73 @@ impl Signex {
     pub(super) const PDF_MODAL_H: f32 = 760.0;
 
     pub fn title(&self, id: iced::window::Id) -> String {
-        // A detached modal is its own OS window with a native title bar:
-        // name it after the dialog so the taskbar / window switcher can
-        // tell it from the main window.
-        if let Some(super::state::WindowKind::DetachedModal(modal)) = self.ui_state.windows.get(&id)
-        {
-            // The dialog's own name, no application suffix: the notice
-            // names itself, the rest read "Quit Signex", "Rename", ...
-            if *modal == super::state::ModalId::ErrorNotice
-                && let Some(notice) = self.document_view.error_notice.as_ref()
-            {
-                return notice.title_text(&self.ui_state.i18n);
-            }
-            return self.detached_modal_title(*modal);
-        }
-        main_window_title(&self.ui_state.i18n, self.unsaved_file_count())
+        title(self, id)
     }
 
     /// The interface scale every window lays out at, on top of the OS
     /// display scale (#1228). Read from the committed pref: the Preferences
     /// draft only takes effect on Save.
     pub fn scale_factor(&self, _id: iced::window::Id) -> f32 {
-        self.ui_state.ui_scale
+        scale_factor(self, _id)
     }
 
     pub fn theme(&self, id: iced::window::Id) -> Option<Theme> {
-        let theme = self.resolve_theme();
-        // A dialog in its own window draws flat (the OS window is the frame).
-        if matches!(
-            self.ui_state.windows.get(&id),
-            Some(super::state::WindowKind::DetachedModal(_))
-        ) {
-            let paper = crate::styles::ti(self.document_view.panel_ctx.tokens.paper);
-            return Some(crate::styles::dialog_window_theme(&theme, paper));
-        }
-        Some(theme)
+        theme(self, id)
     }
 
     /// The effective theme, carrying the saved Selected-option look for the
     /// styles that see only the `Theme` (the same look as [`Self::tokens_for`]).
     fn resolve_theme(&self) -> Theme {
-        crate::styles::selected_look::with_selected_look(
-            Self::id_to_iced_theme(self.ui_state.effective_theme_id()),
-            self.ui_state.selected_segment,
-        )
+        resolve_theme(self)
     }
 
     /// Map a ThemeId to an iced::Theme with a properly tuned palette.
     pub(crate) fn id_to_iced_theme(id: ThemeId) -> Theme {
-        crate::kit::view_faces::graphite_theme(id)
+        id_to_iced_theme(id)
     }
+}
+
+fn title(app: &Signex, id: iced::window::Id) -> String {
+    // A detached modal is its own OS window with a native title bar:
+    // name it after the dialog so the taskbar / window switcher can
+    // tell it from the main window.
+    if let Some(super::state::WindowKind::DetachedModal(modal)) = app.ui_state.windows.get(&id) {
+        // The dialog's own name, no application suffix: the notice
+        // names itself, the rest read "Quit Signex", "Rename", ...
+        if *modal == super::state::ModalId::ErrorNotice
+            && let Some(notice) = app.document_view.error_notice.as_ref()
+        {
+            return notice.title_text(&app.ui_state.i18n);
+        }
+        return app.detached_modal_title(*modal);
+    }
+    main_window_title(&app.ui_state.i18n, app.unsaved_file_count())
+}
+
+fn scale_factor(app: &Signex, _id: iced::window::Id) -> f32 {
+    app.ui_state.ui_scale
+}
+
+fn theme(app: &Signex, id: iced::window::Id) -> Option<Theme> {
+    let theme = app.resolve_theme();
+    // A dialog in its own window draws flat (the OS window is the frame).
+    if matches!(
+        app.ui_state.windows.get(&id),
+        Some(super::state::WindowKind::DetachedModal(_))
+    ) {
+        let paper = crate::styles::ti(app.document_view.panel_ctx.tokens.paper);
+        return Some(crate::styles::dialog_window_theme(&theme, paper));
+    }
+    Some(theme)
+}
+
+fn resolve_theme(app: &Signex) -> Theme {
+    crate::styles::selected_look::with_selected_look(
+        Signex::id_to_iced_theme(app.ui_state.effective_theme_id()),
+        app.ui_state.selected_segment,
+    )
+}
+
+fn id_to_iced_theme(id: ThemeId) -> Theme {
+    crate::kit::view_faces::graphite_theme(id)
 }

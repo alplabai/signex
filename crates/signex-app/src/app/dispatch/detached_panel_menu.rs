@@ -69,31 +69,7 @@ impl Signex {
         kind: PanelKind,
         message: DockMessage,
     ) -> Task<Message> {
-        let opened = DetachedPanelMenu::opened_by(&message);
-        let task = match self.detached_properties_owner(kind) {
-            Some(owner) => self.handle_dock_message_in_window(owner, message),
-            None => self.handle_dock_message(message),
-        };
-        match opened {
-            Some(DetachedPanelMenu::ComponentsRow) => {
-                if let Some(menu) = self.library.components_panel.row_menu.as_mut() {
-                    menu.window = Some(window);
-                }
-            }
-            Some(DetachedPanelMenu::ProjectTree) => {
-                let menu = self.interaction_state.project_tree_context_menu.as_mut();
-                if let Some(menu) = menu {
-                    menu.window = Some(window);
-                }
-            }
-            Some(DetachedPanelMenu::LayoutRow) => {
-                if let Some(menu) = self.ui_state.schematic_layout.row_menu.as_mut() {
-                    menu.window = Some(window);
-                }
-            }
-            None => {}
-        }
-        task
+        handle_dock_message_in_detached_panel(self, window, kind, message)
     }
 
     /// Esc typed in the detached panel window `window`: the close of the
@@ -103,20 +79,57 @@ impl Signex {
         &self,
         window: Option<iced::window::Id>,
     ) -> Option<Message> {
-        let paints = |owner: Option<iced::window::Id>| owner.is_some() && owner == window;
-        let row_menu = self.library.components_panel.row_menu.as_ref();
-        if row_menu.is_some_and(|menu| paints(menu.window)) {
-            return self.components_row_menu_escape();
-        }
-        let tree_menu = self.interaction_state.project_tree_context_menu.as_ref();
-        if tree_menu.is_some_and(|menu| paints(menu.window)) {
-            return Some(Message::ContextMenu(
-                crate::app::ContextMenuMsg::CloseProjectTree,
-            ));
-        }
-        self.layout_row_menu_escape_in(window)
-            .or_else(|| self.part_menu_escape_in(window))
+        detached_panel_menu_escape(self, window)
     }
+}
+
+fn handle_dock_message_in_detached_panel(
+    app: &mut Signex,
+    window: iced::window::Id,
+    kind: PanelKind,
+    message: DockMessage,
+) -> Task<Message> {
+    let opened = DetachedPanelMenu::opened_by(&message);
+    let task = match app.detached_properties_owner(kind) {
+        Some(owner) => app.handle_dock_message_in_window(owner, message),
+        None => app.handle_dock_message(message),
+    };
+    match opened {
+        Some(DetachedPanelMenu::ComponentsRow) => {
+            if let Some(menu) = app.library.components_panel.row_menu.as_mut() {
+                menu.window = Some(window);
+            }
+        }
+        Some(DetachedPanelMenu::ProjectTree) => {
+            let menu = app.interaction_state.project_tree_context_menu.as_mut();
+            if let Some(menu) = menu {
+                menu.window = Some(window);
+            }
+        }
+        Some(DetachedPanelMenu::LayoutRow) => {
+            if let Some(menu) = app.ui_state.schematic_layout.row_menu.as_mut() {
+                menu.window = Some(window);
+            }
+        }
+        None => {}
+    }
+    task
+}
+
+fn detached_panel_menu_escape(app: &Signex, window: Option<iced::window::Id>) -> Option<Message> {
+    let paints = |owner: Option<iced::window::Id>| owner.is_some() && owner == window;
+    let row_menu = app.library.components_panel.row_menu.as_ref();
+    if row_menu.is_some_and(|menu| paints(menu.window)) {
+        return app.components_row_menu_escape();
+    }
+    let tree_menu = app.interaction_state.project_tree_context_menu.as_ref();
+    if tree_menu.is_some_and(|menu| paints(menu.window)) {
+        return Some(Message::ContextMenu(
+            crate::app::ContextMenuMsg::CloseProjectTree,
+        ));
+    }
+    app.layout_row_menu_escape_in(window)
+        .or_else(|| app.part_menu_escape_in(window))
 }
 
 #[cfg(test)]

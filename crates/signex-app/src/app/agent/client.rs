@@ -510,6 +510,8 @@ pub struct Reply {
     pub id: Option<String>,
     pub status: Status,
     pub reason: Option<String>,
+    /// The name of a refusal that has one (#4132).
+    pub code: Option<String>,
     pub data: Option<Value>,
     pub messages: Vec<MessageLine>,
     pub changed: Vec<String>,
@@ -560,6 +562,7 @@ pub fn parse_reply(line: &str) -> Result<Reply, String> {
         id: text(object.get("id")),
         status,
         reason: text(object.get("reason")),
+        code: text(object.get("code")),
         data: object.remove("data"),
         messages,
         changed,

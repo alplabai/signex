@@ -15,7 +15,11 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::part_swap::SwapRequest;
-use crate::app::command::{CommandArgs, CommandOutcome, translator};
+use crate::app::agent::Origin;
+use crate::app::command::{
+    AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, RequestOutcome, RequestSurface,
+    translator,
+};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -649,4 +653,84 @@ fn a_footprint_swap_keeps_a_linked_part_on_a_held_sheet() {
         "{:?}",
         plan.not_updated
     );
+}
+
+/// `id` with `operands` as a command client sends it on the socket.
+fn as_client(app: &mut Signex, id: &str, operands: &[&str]) -> RequestOutcome {
+    let command = AppCommandId::new(id).unwrap();
+    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+    let request = CommandRequest::new(command, args);
+    let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
+    app.with_origin(Origin::agent(Some(42)), |app| {
+        let subject = app.agent_subject();
+        app.run_command_request(surface, subject, request).0
+    })
+}
+
+/// #4075 review: a command client's swap steps the board and its sheet as
+/// one group, run over the channel; `revert` on the board is refused until
+/// the sheet is named too, then takes both back.
+#[test]
+fn a_clients_swap_reverts_on_the_board_and_its_sheet_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board, sheet) = app_with_part(dir.path());
+    let before = live_sheet(&app, &sheet);
+    let document = format!("document={}", board.display());
+
+    let swapped = as_client(
+        &mut app,
+        "swap_pins",
+        &[&document, "designator=U1", "pins=1,2"],
+    );
+    let group = swapped.undo_group().expect("the swap names its group");
+    let swapped_nets = nets(&[("1", "B"), ("2", "A"), ("3", "C"), ("4", "D")]);
+    assert_eq!(pad_nets(&app, &board), swapped_nets);
+    assert_ne!(live_sheet(&app, &sheet).wires, before.wires, "rewired");
+    let labels = &app.document_state.agent_edits.labels;
+    assert_eq!(
+        labels.get(&group).map(String::as_str),
+        Some("Command client: swap_pins on board"),
+        "recorded as the client's step, under the catalog's label"
+    );
+    let swapped_wires = live_sheet(&app, &sheet).wires;
+    let record = |app: &Signex| format!("{:?}", app.document_state.undo_groups.get(&group));
+    let record_before = record(&app);
+    assert_ne!(record_before, "None", "the swap's group is recorded");
+
+    let named = format!("group={}", group.get());
+    let refused = as_client(&mut app, "revert", &[&document, &named]);
+    assert!(
+        matches!(&refused, RequestOutcome::Refused { reason, .. } if reason.contains("1 not named")),
+        "{refused:?}"
+    );
+    assert_eq!(pad_nets(&app, &board), swapped_nets, "nothing changed");
+    assert_eq!(
+        live_sheet(&app, &sheet).wires,
+        swapped_wires,
+        "nor the sheet"
+    );
+    assert_eq!(record(&app), record_before, "nor the group's record");
+    let labels = &app.document_state.agent_edits.labels;
+    assert!(labels.contains_key(&group), "still the client's step");
+
+    let sheets = format!(
+        "documents={}",
+        serde_json::json!([sheet.display().to_string()])
+    );
+    let reverted = as_client(&mut app, "revert", &[&document, &named, &sheets]);
+    assert!(
+        matches!(reverted, RequestOutcome::Answered { .. }),
+        "{reverted:?}"
+    );
+    assert_eq!(
+        pad_nets(&app, &board),
+        nets(&[("1", "A"), ("2", "B"), ("3", "C"), ("4", "D")]),
+        "the board went back"
+    );
+    assert_eq!(
+        live_sheet(&app, &sheet).wires,
+        before.wires,
+        "and the sheet"
+    );
+    assert!(!app.document_state.undo_groups.contains_key(&group));
 }

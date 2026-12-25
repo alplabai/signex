@@ -13,38 +13,13 @@ impl Signex {
     /// Re-lower the active canvas's frame for its current paper, clearing the
     /// background cache only when the frame changed.
     pub(crate) fn refresh_canvas_sheet_frame(&mut self) {
-        let canvas = self.interaction_state.active_canvas();
-        let (w, h) = (canvas.paper_width_mm, canvas.paper_height_mm);
-        let mut frame = self.sheet_frame_for_active(w, h);
-        // The off-sheet cross references (#1273) draw with the frame.
-        if let Some(path) = self.document_state.active_path.as_deref() {
-            frame.extend(self.cross_ref_frame_text(path));
-        }
-        let special = self
-            .document_state
-            .active_path
-            .as_deref()
-            .and_then(|path| self.special_strings_for_path(path));
-        let canvas = self.interaction_state.active_canvas_mut();
-        if canvas.sheet_frame != frame {
-            canvas.sheet_frame = frame;
-            canvas.clear_bg_cache();
-        }
-        // Text notes draw from the content scene, so a change of what the
-        // tokens resolve to redraws it.
-        if canvas.special_strings != special {
-            canvas.special_strings = special;
-            canvas.clear_content_cache();
-        }
+        refresh_canvas_sheet_frame(self)
     }
 
     /// Frame + title block for the active schematic on a `w` × `h` mm sheet.
     /// Empty when no schematic is active.
     pub(crate) fn sheet_frame_for_active(&self, w_mm: f32, h_mm: f32) -> Vec<FramePrimitive> {
-        match self.document_state.active_path.as_deref() {
-            Some(path) => self.sheet_frame_for_path(path, w_mm, h_mm),
-            None => Vec::new(),
-        }
+        sheet_frame_for_active(self, w_mm, h_mm)
     }
 
     /// What `${TOKEN}` special strings resolve to on the schematic at `path`;
@@ -54,37 +29,7 @@ impl Signex {
         &self,
         path: &std::path::Path,
     ) -> Option<SpecialStrings> {
-        let document_state = &self.document_state;
-        let engine = document_state.engines.get(path)?;
-        let project = document_state.document_project(path);
-        let (sheet_number, sheet_count) = match project {
-            Some(project) => project_sheet_position(project, path),
-            None => loose_sheet_position(document_state, path),
-        };
-        let mut metadata = crate::app::handlers::menu::export::export_metadata_with(
-            project,
-            &self.title_block_with_drafts(path, engine),
-        );
-        // The sheet's variables shadow the project's (#1987).
-        metadata.sheet_variables = engine.document().variables.clone();
-        // The clock and file times the computed tokens show, as kept in state.
-        metadata.document_facts = document_state.times.facts();
-        Some(SpecialStrings {
-            metadata,
-            path: path.to_path_buf(),
-            filename: path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string(),
-            sheet_name: path
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string(),
-            sheet_number,
-            sheet_count,
-        })
+        special_strings_for_path(self, path)
     }
 
     /// The sheet's title block with its uncommitted drafts laid over it, so
@@ -95,13 +40,7 @@ impl Signex {
         path: &std::path::Path,
         engine: &signex_engine::Engine,
     ) -> std::collections::HashMap<String, String> {
-        let mut title_block = engine.document().title_block.clone();
-        for draft in self.document_view.drafts.title_blocks() {
-            if draft.sheet == path {
-                title_block.insert(draft.field.key().to_string(), draft.text.trim().to_string());
-            }
-        }
-        title_block
+        title_block_with_drafts(self, path, engine)
     }
 
     /// Frame + title block for the schematic at `path` on a `w` × `h` mm
@@ -112,24 +51,104 @@ impl Signex {
         w_mm: f32,
         h_mm: f32,
     ) -> Vec<FramePrimitive> {
-        let (Some(engine), Some(special)) = (
-            self.document_state.engines.get(path),
-            self.special_strings_for_path(path),
-        ) else {
-            return Vec::new();
-        };
-        // The sheet's template (#3510), as the PDF prints it.
-        let sheet = engine.document();
-        let template = self.ui_state.sheet_templates.for_sheet(sheet);
-        let (frame, title_block) = template.sheet_frame(&sheet.frame);
-        lower_sheet_frame(
-            f64::from(w_mm),
-            f64::from(h_mm),
-            &frame,
-            title_block,
-            |text| special.resolve(text),
-        )
+        sheet_frame_for_path(self, path, w_mm, h_mm)
     }
+}
+
+fn refresh_canvas_sheet_frame(app: &mut Signex) {
+    let canvas = app.interaction_state.active_canvas();
+    let (w, h) = (canvas.paper_width_mm, canvas.paper_height_mm);
+    let mut frame = app.sheet_frame_for_active(w, h);
+    // The off-sheet cross references (#1273) draw with the frame.
+    if let Some(path) = app.document_state.active_path.as_deref() {
+        frame.extend(app.cross_ref_frame_text(path));
+    }
+    let special = app
+        .document_state
+        .active_path
+        .as_deref()
+        .and_then(|path| app.special_strings_for_path(path));
+    let canvas = app.interaction_state.active_canvas_mut();
+    if canvas.sheet_frame != frame {
+        canvas.sheet_frame = frame;
+        canvas.clear_bg_cache();
+    }
+    // Text notes draw from the content scene, so a change of what the
+    // tokens resolve to redraws it.
+    if canvas.special_strings != special {
+        canvas.special_strings = special;
+        canvas.clear_content_cache();
+    }
+}
+
+fn sheet_frame_for_active(app: &Signex, w_mm: f32, h_mm: f32) -> Vec<FramePrimitive> {
+    match app.document_state.active_path.as_deref() {
+        Some(path) => app.sheet_frame_for_path(path, w_mm, h_mm),
+        None => Vec::new(),
+    }
+}
+
+fn special_strings_for_path(app: &Signex, path: &std::path::Path) -> Option<SpecialStrings> {
+    let document_state = &app.document_state;
+    let engine = document_state.engines.get(path)?;
+    let project = document_state.document_project(path);
+    let (sheet_number, sheet_count) = match project {
+        Some(project) => project_sheet_position(project, path),
+        None => loose_sheet_position(document_state, path),
+    };
+    let mut metadata = crate::app::handlers::menu::export::export_metadata_with(
+        project,
+        &app.title_block_with_drafts(path, engine),
+    );
+    // The sheet's variables shadow the project's (#1987).
+    metadata.sheet_variables = engine.document().variables.clone();
+    // The clock and file times the computed tokens show, as kept in state.
+    metadata.document_facts = document_state.times.facts();
+    Some(SpecialStrings::of_file(
+        metadata,
+        path,
+        sheet_number,
+        sheet_count,
+    ))
+}
+
+fn title_block_with_drafts(
+    app: &Signex,
+    path: &std::path::Path,
+    engine: &signex_engine::Engine,
+) -> std::collections::HashMap<String, String> {
+    let mut title_block = engine.document().title_block.clone();
+    for draft in app.document_view.drafts.title_blocks() {
+        if draft.sheet == path {
+            title_block.insert(draft.field.key().to_string(), draft.text.trim().to_string());
+        }
+    }
+    title_block
+}
+
+fn sheet_frame_for_path(
+    app: &Signex,
+    path: &std::path::Path,
+    w_mm: f32,
+    h_mm: f32,
+) -> Vec<FramePrimitive> {
+    let (Some(engine), Some(special)) = (
+        app.document_state.engines.get(path),
+        app.special_strings_for_path(path),
+    ) else {
+        return Vec::new();
+    };
+    // The sheet's template (#3510), as the PDF prints it.
+    let sheet = engine.document();
+    let template = app.ui_state.sheet_templates.for_sheet(sheet);
+    let (frame, title_block) = template.sheet_frame(&sheet.frame);
+    lower_sheet_frame(
+        f64::from(w_mm),
+        f64::from(h_mm),
+        &frame,
+        title_block,
+        |text| special.resolve(text),
+    )
 }
 
 /// `(number, count)` of the sheet at `path` in its project's sheet list,

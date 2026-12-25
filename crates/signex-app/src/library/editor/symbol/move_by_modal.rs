@@ -23,13 +23,14 @@ pub fn focus_x_field<T: 'static>() -> Task<T> {
     move_by::focus_x_field(X_FIELD)
 }
 
-/// The dialog card for the symbol editor at `path`; `None` while it is
-/// closed.
+/// The dialog card for the symbol editor at `path`, at `scale`; `None`
+/// while it is closed.
 pub fn view_move_by_modal<'a>(
     editor: &'a SymbolDocument,
     path: &Path,
     tokens: &'a ThemeTokens,
     i18n: &I18n,
+    scale: crate::styles::TextScale,
 ) -> Option<Element<'a, LibraryMessage>> {
     let modal = editor.gui.move_by.as_ref()?;
     let path = path.to_path_buf();
@@ -37,5 +38,11 @@ pub fn view_move_by_modal<'a>(
         path: path.clone(),
         msg: PrimitiveEdit::Symbol(SymbolEditorMsg::MoveBy(event)),
     };
-    Some(move_by::view_card(modal, X_FIELD, wrap, tokens, i18n))
+    Some(move_by::view_card(
+        modal,
+        X_FIELD,
+        wrap,
+        (tokens, i18n),
+        scale,
+    ))
 }

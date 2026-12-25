@@ -134,6 +134,7 @@ fn save_all_saves_the_symbol_and_the_row_with_its_edit_on_the_bumped_pin() {
     let plan = SaveAllPlan {
         context: "Save All".into(),
         paths: vec![f.symbol_path.clone()],
+        asked_by: f.app.window_subject(),
         rows: vec![f.address.clone()],
         next: SaveAllNext::Nothing,
         probes: Default::default(),
@@ -244,6 +245,7 @@ fn save_all_of_two_symbols_of_one_row_saves_the_row_too() {
     let plan = SaveAllPlan {
         context: "Save All".into(),
         paths: vec![f.symbol_path.clone(), alt.clone()],
+        asked_by: f.app.window_subject(),
         rows: vec![f.address.clone()],
         next: SaveAllNext::Nothing,
         probes: Default::default(),

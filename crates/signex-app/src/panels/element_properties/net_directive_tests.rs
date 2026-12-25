@@ -331,3 +331,12 @@ fn a_padded_half_is_in_a_pair_by_its_join_key() {
         &named_nets(&["USB_D_P", "USB _D_N"])
     ));
 }
+
+/// `USB_DP` is in a pair with `USB_DM` as with `USB_DN`.
+#[test]
+fn usb_dp_is_in_a_pair_with_usb_dm() {
+    assert!(net_in_pair("USB_DP", &named_nets(&["USB_DP", "USB_DM"])));
+    assert!(net_in_pair("USB_DM", &named_nets(&["USB_DP", "USB_DM"])));
+    assert!(net_in_pair("USB_DP", &named_nets(&["USB_DP", "USB_DN"])));
+    assert!(!net_in_pair("USB_DP", &named_nets(&["USB_DP", "OTHER"])));
+}

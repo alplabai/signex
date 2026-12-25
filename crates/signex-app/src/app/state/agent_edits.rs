@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 use signex_engine::{DocumentPatch, UndoGroupId};
 
 use super::DocumentState;
+pub(crate) use crate::app::core::call_steps::CallSteps;
 pub(crate) use crate::app::core::joined_sheet::JoinedSheet;
 use crate::app::core::origin::Origin;
+pub(crate) use crate::app::core::placed_run::PlacedRun;
 
 #[derive(Debug, Default)]
 pub struct AgentEdits {
@@ -26,6 +28,9 @@ pub struct AgentEdits {
     pub(crate) joined: Vec<JoinedSheet>,
     /// Whether an edit list (not one placement naming a `document`) is running.
     pub(crate) listing: bool,
+    /// The wire the running edit placed in a list, judged once the list has
+    /// run: a later edit may connect or disconnect its ends, or rename its net.
+    pub(crate) placed_runs: Vec<PlacedRun>,
     /// What the running edit's checks read off the UI thread, set while it
     /// runs on completion of those reads (#2199, `command::edit_reads`).
     pub(crate) reads: Option<std::sync::Arc<crate::app::command::EditReads>>,
@@ -49,13 +54,22 @@ pub struct AgentEdits {
     /// What the edits so far changed on the target sheet, refreshed once at
     /// the end.
     pub(crate) owed: DocumentPatch,
-    /// The Undo label of each undo step an agent made ("Agent: ...").
+    /// The Undo label of each undo step an agent made ("Command client: ...").
     pub(crate) labels: HashMap<UndoGroupId, String>,
     /// Who made each of those steps, for the steps an agent made.
     pub(crate) origins: HashMap<UndoGroupId, Origin>,
     /// The undo group the newest recorded step made; the journal reads it
     /// after a command to name the step.
     pub(crate) last_group: Option<UndoGroupId>,
+    /// The edits of each `apply_edits` call, by its group (#4132).
+    pub(crate) sub_steps: HashMap<UndoGroupId, CallSteps>,
+    /// The name of the refusal the running request answered with, when it
+    /// has one (#4132); the reply line carries it as `code`.
+    pub(crate) refusal_code: Option<&'static str>,
+    /// The pending ghost of each sheet an agent previewed edits on
+    /// (`state/edit_preview.rs`); a sheet change or the drop of the sheet's
+    /// engine drops its entry, a rename moves it.
+    pub(crate) previews: HashMap<PathBuf, crate::app::core::edit_preview::EditPreview>,
 }
 
 impl AgentEdits {
@@ -72,10 +86,12 @@ impl AgentEdits {
     pub(crate) fn forget_step(&mut self, group: UndoGroupId) {
         self.labels.remove(&group);
         self.origins.remove(&group);
+        self.sub_steps.remove(&group);
     }
 
-    /// The label and origin of `group` as Messages says them, "Agent: x on
-    /// y (agent, pid 12)"; `None` when it is not an agent's step.
+    /// The label and origin of `group` as Messages says them, "Command
+    /// client: x on y (command client, pid 12)"; `None` when it is not an
+    /// agent's step.
     pub(crate) fn step_text(&self, group: UndoGroupId) -> Option<String> {
         let label = self.labels.get(&group)?;
         Some(match self.origins.get(&group).and_then(Origin::describe) {
@@ -86,6 +102,73 @@ impl AgentEdits {
 }
 
 impl DocumentState {
+    /// Keep `steps`, the edits of the call that landed as `group` (#4132).
+    pub(crate) fn keep_call_steps(
+        &mut self,
+        group: UndoGroupId,
+        steps: Vec<signex_engine::SubStep>,
+    ) {
+        let call = CallSteps {
+            steps,
+            reverted: Vec::new(),
+        };
+        self.agent_edits.sub_steps.insert(group, call);
+    }
+
+    /// The document at `old` moved to `new`: the edits each call recorded on
+    /// it follow, so a partial revert and the provenance query find them at
+    /// the new path, and a sheet that later opens at `old` has none.
+    pub(crate) fn rekey_call_steps(&mut self, old: &Path, new: &Path) {
+        let calls = self.agent_edits.sub_steps.values_mut();
+        for step in calls.flat_map(|call| call.steps.iter_mut()) {
+            step.move_sheet(old, new);
+        }
+    }
+
+    /// Mark the edits `listed` of `group` as taken back by `step` (#4132).
+    pub(crate) fn mark_edits_reverted(
+        &mut self,
+        group: UndoGroupId,
+        listed: &[usize],
+        step: UndoGroupId,
+    ) {
+        if let Some(call) = self.agent_edits.sub_steps.get_mut(&group) {
+            call.reverted
+                .extend(listed.iter().map(|index| (*index, step)));
+        }
+    }
+
+    /// The running request was refused with the name `code` (#4132).
+    pub(crate) fn note_refusal_code(&mut self, code: &'static str) {
+        self.agent_edits.refusal_code = Some(code);
+    }
+
+    /// A new request starts: no refusal name is held (#4132).
+    pub(crate) fn clear_refusal_code(&mut self) {
+        self.agent_edits.refusal_code = None;
+    }
+
+    /// The name of the refusal the last request answered with, if any.
+    pub(crate) fn refusal_code(&self) -> Option<&'static str> {
+        self.agent_edits.refusal_code
+    }
+
+    /// [`Self::refusal_code`], taken.
+    pub(crate) fn take_refusal_code(&mut self) -> Option<&'static str> {
+        self.agent_edits.refusal_code.take()
+    }
+
+    /// Keep `run`, a wire the running edit placed in a list, for the list to
+    /// judge once every edit has run.
+    pub(crate) fn record_placed_run(&mut self, run: PlacedRun) {
+        self.agent_edits.placed_runs.push(run);
+    }
+
+    /// The wires the running edit placed, taken.
+    pub(crate) fn take_placed_runs(&mut self) -> Vec<PlacedRun> {
+        std::mem::take(&mut self.agent_edits.placed_runs)
+    }
+
     /// The sheet an edit acts on: the agent's target while its list runs,
     /// else the active sheet.
     pub(crate) fn edit_path(&self) -> Option<&Path> {
@@ -109,6 +192,12 @@ impl DocumentState {
     /// Whether an agent's edit list is running.
     pub(crate) fn agent_edit_running(&self) -> bool {
         self.agent_edits.target.is_some()
+    }
+
+    /// An answer that waits on work off the UI thread started (#4114): one
+    /// more in flight, taken back by `agent_edit_landed`.
+    pub(crate) fn agent_edit_started(&mut self) {
+        self.agent_edits.in_flight += 1;
     }
 
     /// An agent edit's reads or a check's run landed (or was refused): one

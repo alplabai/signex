@@ -149,7 +149,25 @@ Added for #2951. Pairs and their suffix styles: `docs/SCHEMATIC_DIRECTIVES.md`,
 
 | Rule (key) | Default | What fires |
 |---|---|---|
-| `diff_pair_partner_missing` | Warning | One half of a differential pair whose partner net is not on the sheet (`signex_net::lone_pair_members`): a net named as a positive half (`USB_D_P`, `USB_DP`, `CLK+`) with no `USB_D_N` / `USB_DN` / `CLK-`, or the half a Differential Pair directive (or a Net Parameters directive naming a diff-pair class) sits on when the other is missing. A negative name alone (`RESET_N`, `PWRDN`) is not reported: it is an active-low signal far more often than half a pair, so only a directive makes it a member. A power net is never a member by name. One finding per net, at the label that names it (its primary, so the finding is waivable and a Blanket or No-ERC there silences it), else at the directive, tagged `pair:<name>`: `Net USB_D_P is named as the positive half of differential pair USB_D, but its partner USB_D_N is not on this sheet`. The check is per sheet: a pair whose halves sit on two sheets is reported on the sheet with the positive half (and on a sheet whose directive marks the other). |
+| `diff_pair_partner_missing` | Warning | One half of a differential pair whose partner net is not on the sheet (`signex_net::lone_pair_members`): a net named as a positive half (`USB_D_P`, `USB_DP`, `CLK+`) with no `USB_D_N` / `USB_DN` or `USB_DM` / `CLK-` (`USB_D+` pairs with `USB_D-`; a lone `USB_DP` names both candidates, `its partner USB_DN or USB_DM`), or the half a Differential Pair directive (or a Net Parameters directive naming a diff-pair class) sits on when the other is missing. A negative name alone (`RESET_N`, `PWRDN`) is not reported: it is an active-low signal far more often than half a pair, so only a directive makes it a member. A power net is never a member by name. One finding per net, at the label that names it (its primary, so the finding is waivable and a Blanket or No-ERC there silences it), else at the directive, tagged `pair:<name>`: `Net USB_D_P is named as the positive half of differential pair USB_D, but its partner USB_D_N is not on this sheet`. The check is per sheet: a pair whose halves sit on two sheets is reported on the sheet with the positive half (and on a sheet whose directive marks the other). |
+
+## Local labels and global names
+
+Added for #4051. A local net label joins the same-name power ports, power
+labels and Ports of its own sheet only (#4046, `docs/NET_NAMING.md`, "Net
+scope (fixed)"). This rule reports the case that rule leaves silent.
+
+| Rule (key) | Default | What fires |
+|---|---|---|
+| `local_label_misses_global_net` | Warning | A local net label whose name is a power port, power label or Port (global label) on another sheet of the project, while its own sheet has none of them, and whose net, by the stitched project netlist, is not that name's global net: `Net label 'GND' is local to its sheet, and this sheet has no 'GND' power port, power label or Port: it is a separate net from the 'GND' on 'b.snxsch'. Add a 'GND' power port or Port on this sheet, or rename the label`. Whether the label reaches the net another way, such as through a sheet entry, is read from the net model (`signex_net::build_project_netlist_indexed`), not from the names, so such a label is quiet. "Has" is read as the netlist reads the sheet: a port under a Compile Mask, or one whose tip only touches a port of another value (`touching_port_conflicts`), carries no name. One finding per sheet and name, on the first label without a No-ERC directive, filed under the label's sheet: a sheet placed twice is reported once. Only the project run reports it (a sheet checked on its own sees no other sheet); a No-ERC directive on the label, a Compile Mask or a Blanket that excludes the rule silences it. Group Labels. |
+
+`local_label_name_on_other_sheets` is unchanged: it still compares local
+labels with local labels, and a Port or power name anywhere in its scope
+still keeps it quiet. Where that name sits only on another sheet, the new
+rule reports the label instead.
+
+Behaviour change: a design with such a label passed `signex-batch erc
+--fail-on warning` before this rule and now exits 1.
 
 ## Blankets and Compile Masks
 
@@ -376,7 +394,9 @@ Shared rules:
   typo, a deleted file) is checked with no border and no title block, so
   those two rules skip it there while Run ERC checks it on the template it
   draws. Batch says so on stderr, once per sheet, naming the sheet and the
-  template id, so a CI run never skips silently. Caner 2026-12-08.
+  template id, so a CI run never skips silently. Caner 2026-12-08. The run
+  then exits 1 as incomplete, as Validate's ERC fails on that line (#4014,
+  Hakan 2026-12-17; docs/BATCH_CLI.md, "Incomplete results").
 
 | Rule | Message | When |
 |---|---|---|

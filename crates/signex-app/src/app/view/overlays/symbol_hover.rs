@@ -38,133 +38,137 @@ impl Signex {
         &self,
         window_id: iced::window::Id,
     ) -> Option<Element<'_, Message>> {
-        use signex_i18n::{Localized, ids, t};
-        use signex_widgets::text;
-
-        if self.interaction_state.editing_text.is_some() {
-            return None;
-        }
-        // Mockup row 197: a badge's Alt+click menu (#3211), else the card
-        // of the badge under the pointer, lists the blocks about it.
-        if let Some(menu) = self.view_notebook_badge_menu(window_id) {
-            return Some(menu);
-        }
-        if let Some(card) = self.view_notebook_badge_card(window_id) {
-            return Some(card);
-        }
-        // A net card (a wire, pin or label, #1270) takes the place of the
-        // symbol card while the pointer rests on a pin.
-        if let Some(card) = &self.document_view.net_nav.hover.card {
-            return Some(self.view_net_hover_card(card, window_id));
-        }
-        // #3401: text drawn in a stand-in font names the missing family.
-        if let Some(card) = self.view_font_hover_card(window_id) {
-            return Some(card);
-        }
-        // #3522: a hovered timing lane says which net it stands for.
-        if let Some(card) = self.view_timing_probe_card(window_id) {
-            return Some(card);
-        }
-        let interaction = &self.interaction_state;
-        let uuid = interaction.hover_symbol_uuid?;
-        let started = interaction.hover_started_at?;
-        if started.elapsed() < std::time::Duration::from_millis(700) {
-            return None;
-        }
-        let (sx, sy) = interaction.hover_screen_pos?;
-        let active_path = self.document_state.active_path.as_ref()?;
-        let engine = self.document_state.engines.get(active_path)?;
-        let symbol = engine.document().symbols.iter().find(|s| s.uuid == uuid)?;
-
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let ink = crate::styles::ti(tokens.text);
-        let label_ink = crate::styles::tokens::resolve(tokens).ink4;
-        // The values are data read off the canvas, so they draw in the face
-        // the symbol's value text draws in. Mockup row 10 draws the chrome
-        // mono instead; that is an open maintainer decision.
-        let value_family = value_family(engine.document(), symbol);
-        let value_family = value_family.as_deref();
-        let canvas_font = crate::fonts::canvas_iced_font(value_family.unwrap_or_default());
-        let ui_font_name = self.panel_ctx_for(window_id).ui_font_name.as_str();
-
-        let i18n = &self.ui_state.i18n;
-        let mut fields: Vec<(Localized, String)> = Vec::with_capacity(3);
-        fields.push((
-            t!(i18n, ids::OVERLAY_SYMBOL_CARD_VALUE),
-            crate::library::part_label::card_value(&symbol.value).to_owned(),
-        ));
-        if !symbol.footprint.is_empty() {
-            fields.push((
-                t!(i18n, ids::OVERLAY_SYMBOL_CARD_FOOTPRINT),
-                symbol.footprint.clone(),
-            ));
-        }
-        if !symbol.lib_id.is_empty() {
-            fields.push((
-                t!(i18n, ids::OVERLAY_SYMBOL_CARD_LIBRARY),
-                self.library
-                    .drift
-                    .display_name(&symbol.lib_id, &self.library.open_libraries),
-            ));
-        }
-        let designator = self.shown_designator(symbol).to_owned();
-        let card_w = symbol_card_width(
-            &designator,
-            &fields,
-            ui_font_name,
-            value_family.unwrap_or_default(),
-        );
-
-        let rows_len = fields.len();
-        let rows: Vec<Element<'_, Message>> = fields
-            .into_iter()
-            .map(|(label, value)| {
-                iced::widget::row![
-                    text(label)
-                        .size(TS.body)
-                        .color(label_ink)
-                        .width(Length::Fixed(LABEL_W)),
-                    // The symbol's own field value (design data).
-                    text(signex_i18n::UserText::new(value))
-                        .font(canvas_font)
-                        .size(TS.body)
-                        .color(ink)
-                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                        .width(Length::Fill),
-                ]
-                .spacing(COLUMN_GAP)
-                .align_y(iced::Alignment::Start)
-                .boxed()
-            })
-            .collect();
-
-        let chip = crate::icons::icon_component(self.ui_state.effective_theme_id());
-        let title = hover_card_title(
-            crate::styles::tinted_glyph(chip, HOVER_GLYPH, ink),
-            signex_i18n::UserText::new(designator),
-            None,
-            ui_font_name,
-            ink,
-        );
-        let card = hover_card(
-            iced::widget::column![title, iced::widget::column(rows).spacing(ROW_GAP)]
-                .spacing(HOVER_TITLE_GAP)
-                .boxed(),
-            card_w,
-            tokens,
-        );
-
-        // Below-right of the cursor, flipped or clamped to stay on the
-        // canvas (not the Properties panel beside it). Rows wrap, so the
-        // height budgets a few lines each plus the card padding; iced lays
-        // the card out at its true size.
-        const ESTIMATED_ROW_H: f32 = 28.0;
-        let estimated_h =
-            HOVER_CARD_PAD_H + HOVER_TITLE_H + HOVER_TITLE_GAP + ESTIMATED_ROW_H * rows_len as f32;
-        let (x, y) =
-            canvas_region::place_card((sx, sy), (card_w, estimated_h), self.card_bounds(window_id));
-        Some(signex_widgets::Translate::new(card, (x, y)).boxed())
+        view_hover_tooltip(self, window_id)
     }
+}
+
+fn view_hover_tooltip(app: &Signex, window_id: iced::window::Id) -> Option<Element<'_, Message>> {
+    use signex_i18n::{Localized, ids, t};
+    use signex_widgets::text;
+
+    if app.interaction_state.editing_text.is_some() {
+        return None;
+    }
+    // Mockup row 197: a badge's Alt+click menu (#3211), else the card
+    // of the badge under the pointer, lists the blocks about it.
+    if let Some(menu) = app.view_notebook_badge_menu(window_id) {
+        return Some(menu);
+    }
+    if let Some(card) = app.view_notebook_badge_card(window_id) {
+        return Some(card);
+    }
+    // A net card (a wire, pin or label, #1270) takes the place of the
+    // symbol card while the pointer rests on a pin.
+    if let Some(card) = &app.document_view.net_nav.hover.card {
+        return Some(app.view_net_hover_card(card, window_id));
+    }
+    // #3401: text drawn in a stand-in font names the missing family.
+    if let Some(card) = app.view_font_hover_card(window_id) {
+        return Some(card);
+    }
+    // #3522: a hovered timing lane says which net it stands for.
+    if let Some(card) = app.view_timing_probe_card(window_id) {
+        return Some(card);
+    }
+    let interaction = &app.interaction_state;
+    let uuid = interaction.hover_symbol_uuid?;
+    let started = interaction.hover_started_at?;
+    if started.elapsed() < std::time::Duration::from_millis(700) {
+        return None;
+    }
+    let (sx, sy) = interaction.hover_screen_pos?;
+    let active_path = app.document_state.active_path.as_ref()?;
+    let engine = app.document_state.engines.get(active_path)?;
+    let symbol = engine.document().symbols.iter().find(|s| s.uuid == uuid)?;
+
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let ink = crate::styles::ti(tokens.text);
+    let label_ink = crate::styles::tokens::resolve(tokens).ink4;
+    // The values are data read off the canvas, so they draw in the face
+    // the symbol's value text draws in. Mockup row 10 draws the chrome
+    // mono instead; that is an open maintainer decision.
+    let value_family = value_family(engine.document(), symbol);
+    let value_family = value_family.as_deref();
+    let canvas_font = crate::fonts::canvas_iced_font(value_family.unwrap_or_default());
+    let ui_font_name = app.panel_ctx_for(window_id).ui_font_name.as_str();
+
+    let i18n = &app.ui_state.i18n;
+    let mut fields: Vec<(Localized, String)> = Vec::with_capacity(3);
+    fields.push((
+        t!(i18n, ids::OVERLAY_SYMBOL_CARD_VALUE),
+        crate::library::part_label::card_value(&symbol.value).to_owned(),
+    ));
+    if !symbol.footprint.is_empty() {
+        fields.push((
+            t!(i18n, ids::OVERLAY_SYMBOL_CARD_FOOTPRINT),
+            symbol.footprint.clone(),
+        ));
+    }
+    if !symbol.lib_id.is_empty() {
+        fields.push((
+            t!(i18n, ids::OVERLAY_SYMBOL_CARD_LIBRARY),
+            app.library
+                .drift
+                .display_name(&symbol.lib_id, &app.library.open_libraries),
+        ));
+    }
+    let designator = app.shown_designator(symbol).to_owned();
+    let card_w = symbol_card_width(
+        &designator,
+        &fields,
+        ui_font_name,
+        value_family.unwrap_or_default(),
+    );
+
+    let rows_len = fields.len();
+    let rows: Vec<Element<'_, Message>> = fields
+        .into_iter()
+        .map(|(label, value)| {
+            iced::widget::row![
+                text(label)
+                    .size(TS.body)
+                    .color(label_ink)
+                    .width(Length::Fixed(LABEL_W)),
+                // The symbol's own field value (design data).
+                text(signex_i18n::UserText::new(value))
+                    .font(canvas_font)
+                    .size(TS.body)
+                    .color(ink)
+                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                    .width(Length::Fill),
+            ]
+            .spacing(COLUMN_GAP)
+            .align_y(iced::Alignment::Start)
+            .boxed()
+        })
+        .collect();
+
+    let chip = crate::icons::icon_component(app.ui_state.effective_theme_id());
+    let title = hover_card_title(
+        crate::styles::tinted_glyph(chip, HOVER_GLYPH, ink),
+        signex_i18n::UserText::new(designator),
+        None,
+        ui_font_name,
+        ink,
+    );
+    let card = hover_card(
+        iced::widget::column![title, iced::widget::column(rows).spacing(ROW_GAP)]
+            .spacing(HOVER_TITLE_GAP)
+            .boxed(),
+        card_w,
+        tokens,
+    );
+
+    // Below-right of the cursor, flipped or clamped to stay on the
+    // canvas (not the Properties panel beside it). Rows wrap, so the
+    // height budgets a few lines each plus the card padding; iced lays
+    // the card out at its true size.
+    const ESTIMATED_ROW_H: f32 = 28.0;
+    let estimated_h =
+        HOVER_CARD_PAD_H + HOVER_TITLE_H + HOVER_TITLE_GAP + ESTIMATED_ROW_H * rows_len as f32;
+    let (x, y) =
+        canvas_region::place_card((sx, sy), (card_w, estimated_h), app.card_bounds(window_id));
+    Some(signex_widgets::Translate::new(card, (x, y)).boxed())
 }
 
 /// The card both hover cards draw (mockup row 10): `content` on the raised surface with

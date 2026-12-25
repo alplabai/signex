@@ -61,6 +61,92 @@ fn the_unsaved_dot_is_a_seven_px_accent_dot() {
     }
 }
 
+/// A missing file's row as the panel shows it: its plain name and the
+/// "missing" pill, on the problem tone.
+fn missing_row(name: &str) -> TreeNode {
+    TreeNode::leaf(name, TreeIcon::SnxSchematic)
+        .with_key(name)
+        .with_badge("missing")
+        .with_badge_tone(BadgeTone::Err)
+}
+
+/// The Projects tree of `roots` as the panel draws it, in tokens `t`.
+fn styled_tree<'a>(
+    roots: &'a [TreeNode],
+    t: &'a signex_types::theme::ThemeTokens,
+) -> Element<'static, TreeMsg> {
+    TreeView::new(roots, t)
+        .text_size(TS.body)
+        .style(super::super::graphite::tree_style(t))
+        .view()
+}
+
+/// Mockup rows 27 and 33 (#3479 T9): in a narrow panel a missing file's
+/// long name ends before its "missing" pill, and the pill stays inside the
+/// panel, in both themes.
+#[test]
+fn a_long_missing_name_is_cut_and_its_pill_stays_inside_the_panel() {
+    use crate::layout_probe::find;
+    let window = iced::Size::new(180.0, 24.0);
+    let name = "a-very-long-schematic-file-name.snxsch";
+    for id in THEMES {
+        let t = theme_tokens(id);
+        let roots = [missing_row(name)];
+        let texts = lay_out_texts(styled_tree(&roots, &t), window);
+        let pill = find(&texts, "missing").bounds;
+        let wide = lay_out_texts(styled_tree(&roots, &t), iced::Size::new(800.0, 24.0));
+        let whole = find(&wide, "missing").bounds;
+        assert!(
+            (pill.width - whole.width).abs() < 0.5,
+            "{id:?}: the pill is squeezed to {} of {} px",
+            pill.width,
+            whole.width
+        );
+        assert!(
+            pill.x + pill.width <= window.width,
+            "{id:?}: the pill ends at {} in a {} px panel",
+            pill.x + pill.width,
+            window.width
+        );
+        let shown = find(&texts, name).bounds;
+        assert!(
+            shown.x + shown.width <= pill.x,
+            "{id:?}: the name {shown:?} runs into the pill {pill:?}"
+        );
+    }
+}
+
+/// Mockup row 27 (#3479 S24, `.missing .nm`): a missing file's name is
+/// struck through. One pixel row across the name is ink from end to end,
+/// which the gaps between bare glyphs never are.
+#[test]
+fn a_missing_name_is_struck_through() {
+    use crate::layout_probe::find;
+    let window = iced::Size::new(240.0, 24.0);
+    let name = "gone.snxsch";
+    for id in THEMES {
+        let t = theme_tokens(id);
+        let roots = [missing_row(name)];
+        let shown = find(&lay_out_texts(styled_tree(&roots, &t), window), name).bounds;
+        let pixels = draw_pixels(styled_tree(&roots, &t), window);
+        let w = window.width as usize;
+        let at = |x: usize, y: usize| {
+            let i = (y * w + x) * 4;
+            [pixels[i], pixels[i + 1], pixels[i + 2]]
+        };
+        let (x0, x1) = (shown.x.ceil() as usize, (shown.x + shown.width) as usize);
+        let (y0, y1) = (shown.y.ceil() as usize, (shown.y + shown.height) as usize);
+        let struck = (y0..y1).any(|y| {
+            let ground = at(x0.saturating_sub(2), y);
+            (x0..x1).all(|x| {
+                let p = at(x, y);
+                (0..3).any(|c| p[c].abs_diff(ground[c]) > 8)
+            })
+        });
+        assert!(struck, "{id:?}: no line runs through {name:?} at {shown:?}");
+    }
+}
+
 fn project_info(id: crate::app::ProjectId) -> crate::panels::ProjectPanelInfo {
     crate::panels::ProjectPanelInfo {
         id,

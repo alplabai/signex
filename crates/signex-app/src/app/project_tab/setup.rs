@@ -34,13 +34,14 @@ fn edited(project_id: ProjectId) -> impl Fn(NewProjectMsg) -> Message + Clone + 
 /// The section (mockup row 37): the page header with Save as profile, the
 /// profile cards, then the PCB rules and Schematic cards side by side.
 /// `draft` is the half-edited state, else the stored values are shown.
+/// The Agent journals group draws at `scale` (#4084).
 pub(super) fn view<'a>(
     project: &LoadedProject,
     draft: Option<&NewProjectState>,
     journal_lines_draft: Option<&'a str>,
     users: &[UserProfile],
-    i18n: &I18n,
-    tokens: &ThemeTokens,
+    (i18n, tokens): (&I18n, &ThemeTokens),
+    scale: crate::styles::TextScale,
 ) -> Element<'a, Message> {
     let stored;
     let state = match draft {
@@ -67,8 +68,8 @@ pub(super) fn view<'a>(
     body.push(super::agent_journals::view(
         project,
         journal_lines_draft,
-        i18n,
-        tokens,
+        (i18n, tokens),
+        scale,
     ));
     section_with_action(
         ids::PROJECT_SECTION_SETUP,
@@ -203,166 +204,12 @@ impl Signex {
         project_id: ProjectId,
         msg: NewProjectMsg,
     ) -> iced::Task<Message> {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            crate::diagnostics::log_warning(
-                "Project tab: the project was closed; the edit was dropped",
-            );
-            return iced::Task::none();
-        };
-        if matches!(msg, NewProjectMsg::ImportRequested) {
-            return import_rule_file(
-                &self.ui_state.io.picker,
-                &self.ui_state.i18n,
-                edited(project_id),
-            );
-        }
-        let stored = project.data.project_defaults.clone();
-        let stored_drawing = stored.pcb.as_ref().map(|pcb| pcb.drawing);
-        let stored_designators = project.data.designator_standard();
-        let fresh = NewProjectState::of_project(&project.data, &self.document_state.setup_profiles);
-        let part = SetupPart::of(&msg);
-        let typing = match &msg {
-            NewProjectMsg::RuleEdited(field, _) => Some(*field),
-            _ => None,
-        };
-        // A tier pick also writes its `fab_*` rules (#2311), even when the
-        // values it fills are already shown: an edited fab rule comes back.
-        let tier_rules = match &msg {
-            NewProjectMsg::FabPicked(tier) => {
-                Some((*tier, self.rules_with_tier(project_id, *tier)))
-            }
-            _ => None,
-        };
-        let tab = self
-            .document_view
-            .project_tabs
-            .entry(project_id)
-            .or_default();
-        let draft = tab.setup_draft.get_or_insert(fresh);
-        let users = &mut self.document_state.setup_profiles;
-        // A card pick, the Fab tier field that mirrors it and a card's layer
-        // stepper name the project's default profile.
-        let picked = matches!(
-            msg,
-            NewProjectMsg::ProfilePicked(_)
-                | NewProjectMsg::FabPicked(_)
-                | NewProjectMsg::CardLayersStepped(..)
-        );
-        // Edit profile... changes the profile only, never the project
-        // (`docs/PROJECT_SETUP.md`): while it is open the section's draft is
-        // the profile's, and Save or Cancel shows the project's values again.
-        let profile_edit =
-            draft.editing.is_some() || matches!(msg, NewProjectMsg::ProfileEditRequested(_));
-        let edit_closing = matches!(
-            msg,
-            NewProjectMsg::ProfileEditSaved | NewProjectMsg::ProfileEditCancelled
-        );
-        match store_profile(draft, users, &msg) {
-            ProfileStored::NotAStore => {}
-            stored if edit_closing && draft.editing.is_none() => {
-                self.drop_setup_draft(project_id);
-                return self.after_profile_store(stored);
-            }
-            ProfileStored::Removed { profile, at } if profile.edited => {
-                // Reset to default: the project keeps the values it copied, so
-                // the section shows them again, not the shipped ones.
-                self.drop_setup_draft(project_id);
-                return self.after_profile_store(ProfileStored::Removed { profile, at });
-            }
-            ProfileStored::Removed { profile, at } => {
-                // The project's own default profile is gone: the project no
-                // longer names it, in the same edit.
-                self.clear_removed_default_profile(project_id, &profile.id);
-                return self.after_profile_store(ProfileStored::Removed { profile, at });
-            }
-            stored => return self.after_profile_store(stored),
-        }
-        if profile_edit {
-            draft.apply_setup(msg, users);
-            if edit_closing && draft.editing.is_none() {
-                self.drop_setup_draft(project_id);
-            }
-            return iced::Task::none();
-        }
-        let before = draft.setup.clone();
-        if !draft.apply_setup(msg, users) || (draft.setup == before && tier_rules.is_none()) {
-            return iced::Task::none();
-        }
-        let Some(part) = part else {
-            return iced::Task::none();
-        };
-        let mut defaults = stored;
-        let mut designators = None;
-        match part {
-            // Only rules the loader accepts are stored (drill smaller than
-            // the via, every value in range); otherwise the last good stored
-            // rules stay and the inline reason shows.
-            SetupPart::Pcb if !draft.setup.pcb.problems().is_empty() => {
-                return iced::Task::none();
-            }
-            SetupPart::Pcb => {
-                defaults.pcb = Some(draft.setup.pcb.clone());
-                // Only a card pick names the project's default profile.
-                if picked {
-                    defaults.profile = Some(draft.setup.profile_id());
-                }
-            }
-            SetupPart::Sheet => defaults.sheet = Some(draft.setup.sheet.clone()),
-            // A user profile carries all three parts.
-            SetupPart::Profile => {
-                // The project's dimension defaults (#2868) are not a part
-                // of a profile: they stay.
-                let dimension = defaults.dimension.take();
-                defaults = draft.setup.defaults();
-                defaults.dimension = dimension;
-                designators = (stored_designators != Some(draft.setup.designators))
-                    .then_some(draft.setup.designators);
-            }
-            SetupPart::Designators => {
-                designators = (stored_designators != Some(draft.setup.designators))
-                    .then_some(draft.setup.designators);
-            }
-        }
-        // The board drawing defaults (#2876) are not part of the rules or a
-        // profile, and no field here sets them: the stored ones stay.
-        if let (Some(pcb), Some(drawing)) = (defaults.pcb.as_mut(), stored_drawing) {
-            pcb.drawing = drawing;
-        }
-        let command = match tier_rules {
-            Some((_, Ok(rules))) => ProjectGeneralCommand::SetFabTier {
-                defaults,
-                rules: Box::new(rules),
-            },
-            Some((tier, Err(why))) => {
-                crate::diagnostics::log_warning(format!(
-                    "Project setup: the {} fab tier rules were not added: {why}",
-                    tier.token()
-                ));
-                ProjectGeneralCommand::SetProjectDefaults {
-                    defaults,
-                    designators,
-                    typing,
-                }
-            }
-            None => ProjectGeneralCommand::SetProjectDefaults {
-                defaults,
-                designators,
-                typing,
-            },
-        };
-        let rules_before = self.rules_of(project_id);
-        self.apply_project_general(project_id, command);
-        if self.rules_of(project_id) != rules_before {
-            self.invalidate_pending_profile_update();
-        }
-        iced::Task::none()
+        edit_project_setup(self, project_id, msg)
     }
 
     /// The section shows `project_id`'s stored values again.
     fn drop_setup_draft(&mut self, project_id: ProjectId) {
-        if let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) {
-            tab.setup_draft = None;
-        }
+        drop_setup_draft(self, project_id)
     }
 
     /// `project_id`'s stored rules, `None` when it stores none or is closed.
@@ -370,8 +217,176 @@ impl Signex {
         &self,
         project_id: ProjectId,
     ) -> Option<signex_types::project::ProjectRules> {
-        self.document_state
-            .project_by_id(project_id)
-            .and_then(|p| p.data.rules.clone())
+        rules_of(self, project_id)
     }
+}
+
+fn edit_project_setup(
+    app: &mut Signex,
+    project_id: ProjectId,
+    msg: NewProjectMsg,
+) -> iced::Task<Message> {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        crate::diagnostics::log_warning(
+            "Project tab: the project was closed; the edit was dropped",
+        );
+        return iced::Task::none();
+    };
+    if matches!(msg, NewProjectMsg::ImportRequested) {
+        return import_rule_file(
+            &app.ui_state.io.picker,
+            &app.ui_state.i18n,
+            edited(project_id),
+        );
+    }
+    let stored = project.data.project_defaults.clone();
+    let stored_drawing = stored.pcb.as_ref().map(|pcb| pcb.drawing);
+    let stored_designators = project.data.designator_standard();
+    let fresh = NewProjectState::of_project(&project.data, &app.document_state.setup_profiles);
+    let part = SetupPart::of(&msg);
+    let typing = match &msg {
+        NewProjectMsg::RuleEdited(field, _) => Some(*field),
+        _ => None,
+    };
+    // A tier pick also writes its `fab_*` rules (#2311), even when the
+    // values it fills are already shown: an edited fab rule comes back.
+    let tier_rules = match &msg {
+        NewProjectMsg::FabPicked(tier) => Some((*tier, app.rules_with_tier(project_id, *tier))),
+        _ => None,
+    };
+    let tab = app
+        .document_view
+        .project_tabs
+        .entry(project_id)
+        .or_default();
+    let draft = tab.setup_draft.get_or_insert(fresh);
+    let users = &mut app.document_state.setup_profiles;
+    // A card pick, the Fab tier field that mirrors it and a card's layer
+    // stepper name the project's default profile.
+    let picked = matches!(
+        msg,
+        NewProjectMsg::ProfilePicked(_)
+            | NewProjectMsg::FabPicked(_)
+            | NewProjectMsg::CardLayersStepped(..)
+    );
+    // Edit profile... changes the profile only, never the project
+    // (`docs/PROJECT_SETUP.md`): while it is open the section's draft is
+    // the profile's, and Save or Cancel shows the project's values again.
+    let profile_edit =
+        draft.editing.is_some() || matches!(msg, NewProjectMsg::ProfileEditRequested(_));
+    let edit_closing = matches!(
+        msg,
+        NewProjectMsg::ProfileEditSaved | NewProjectMsg::ProfileEditCancelled
+    );
+    match store_profile(draft, users, &msg) {
+        ProfileStored::NotAStore => {}
+        stored if edit_closing && draft.editing.is_none() => {
+            app.drop_setup_draft(project_id);
+            return app.after_profile_store(stored);
+        }
+        ProfileStored::Removed { profile, at } if profile.edited => {
+            // Reset to default: the project keeps the values it copied, so
+            // the section shows them again, not the shipped ones.
+            app.drop_setup_draft(project_id);
+            return app.after_profile_store(ProfileStored::Removed { profile, at });
+        }
+        ProfileStored::Removed { profile, at } => {
+            // The project's own default profile is gone: the project no
+            // longer names it, in the same edit.
+            app.clear_removed_default_profile(project_id, &profile.id);
+            return app.after_profile_store(ProfileStored::Removed { profile, at });
+        }
+        stored => return app.after_profile_store(stored),
+    }
+    if profile_edit {
+        draft.apply_setup(msg, users);
+        if edit_closing && draft.editing.is_none() {
+            app.drop_setup_draft(project_id);
+        }
+        return iced::Task::none();
+    }
+    let before = draft.setup.clone();
+    if !draft.apply_setup(msg, users) || (draft.setup == before && tier_rules.is_none()) {
+        return iced::Task::none();
+    }
+    let Some(part) = part else {
+        return iced::Task::none();
+    };
+    let mut defaults = stored;
+    let mut designators = None;
+    match part {
+        // Only rules the loader accepts are stored (drill smaller than
+        // the via, every value in range); otherwise the last good stored
+        // rules stay and the inline reason shows.
+        SetupPart::Pcb if !draft.setup.pcb.problems().is_empty() => {
+            return iced::Task::none();
+        }
+        SetupPart::Pcb => {
+            defaults.pcb = Some(draft.setup.pcb.clone());
+            // Only a card pick names the project's default profile.
+            if picked {
+                defaults.profile = Some(draft.setup.profile_id());
+            }
+        }
+        SetupPart::Sheet => defaults.sheet = Some(draft.setup.sheet.clone()),
+        // A user profile carries all three parts.
+        SetupPart::Profile => {
+            // The project's dimension defaults (#2868) are not a part
+            // of a profile: they stay.
+            let dimension = defaults.dimension.take();
+            defaults = draft.setup.defaults();
+            defaults.dimension = dimension;
+            designators = (stored_designators != Some(draft.setup.designators))
+                .then_some(draft.setup.designators);
+        }
+        SetupPart::Designators => {
+            designators = (stored_designators != Some(draft.setup.designators))
+                .then_some(draft.setup.designators);
+        }
+    }
+    // The board drawing defaults (#2876) are not part of the rules or a
+    // profile, and no field here sets them: the stored ones stay.
+    if let (Some(pcb), Some(drawing)) = (defaults.pcb.as_mut(), stored_drawing) {
+        pcb.drawing = drawing;
+    }
+    let command = match tier_rules {
+        Some((_, Ok(rules))) => ProjectGeneralCommand::SetFabTier {
+            defaults,
+            rules: Box::new(rules),
+        },
+        Some((tier, Err(why))) => {
+            crate::diagnostics::log_warning(format!(
+                "Project setup: the {} fab tier rules were not added: {why}",
+                tier.token()
+            ));
+            ProjectGeneralCommand::SetProjectDefaults {
+                defaults,
+                designators,
+                typing,
+            }
+        }
+        None => ProjectGeneralCommand::SetProjectDefaults {
+            defaults,
+            designators,
+            typing,
+        },
+    };
+    let rules_before = app.rules_of(project_id);
+    app.apply_project_general(project_id, command);
+    if app.rules_of(project_id) != rules_before {
+        app.invalidate_pending_profile_update();
+    }
+    iced::Task::none()
+}
+
+fn drop_setup_draft(app: &mut Signex, project_id: ProjectId) {
+    if let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) {
+        tab.setup_draft = None;
+    }
+}
+
+fn rules_of(app: &Signex, project_id: ProjectId) -> Option<signex_types::project::ProjectRules> {
+    app.document_state
+        .project_by_id(project_id)
+        .and_then(|p| p.data.rules.clone())
 }

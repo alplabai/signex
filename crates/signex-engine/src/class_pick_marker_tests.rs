@@ -212,3 +212,38 @@ fn passing_a_marker_onto_a_full_stack_can_drop_the_save_point() {
         "the saved depth fell off the stack"
     );
 }
+
+fn grouped_edit(engine: &mut Engine, i: usize, group: crate::UndoGroupId) {
+    let wire = Wire {
+        color: None,
+        uuid: uuid::Uuid::now_v7(),
+        start: Point::new(i as f64, 0.0),
+        end: Point::new(i as f64, 5.0),
+        stroke_width: 0.0,
+        unknown_columns: Default::default(),
+        locked: false,
+    };
+    engine
+        .execute_batch_grouped([Command::PlaceWireSegment { wire }], Some(group))
+        .unwrap();
+}
+
+/// #4146 review: a group's run is counted past the dead markers on top, so
+/// a later step between two of its entries shows under a dead pick too.
+#[test]
+fn a_groups_top_run_is_counted_past_dead_markers() {
+    let group = crate::UndoGroupId::new(4);
+    let mut engine = saved();
+    grouped_edit(&mut engine, 1, group);
+    edit(&mut engine, 2);
+    grouped_edit(&mut engine, 3, group);
+    engine.record_class_pick(MARK);
+    assert_eq!(engine.undo_group_top_len(group), 0, "a marker on top");
+    assert_eq!(
+        engine.undo_group_top_len_past_dead_picks(group, |_| false),
+        0
+    );
+    let past = engine.undo_group_top_len_past_dead_picks(group, |marker| marker == MARK);
+    assert_eq!(past, 1, "one entry above the later step");
+    assert_eq!(engine.undo_group_len(group), 2, "so the group is split");
+}

@@ -16,22 +16,24 @@ impl Signex {
     /// when it may, or when `target` names no open footprint. The request's
     /// own Messages line carries the reason (`answer_agent`).
     pub(super) fn footprint_refusal(&self, target: &DocumentTarget) -> Option<String> {
-        let footprints = (self.all_document_entries().into_iter())
-            .filter(|entry| matches!(entry.key, Some(DocumentKey::Footprint(_))))
-            .collect();
-        let entry = self.entry_named(footprints, target)?;
-        let (name, path) = (&entry.name, entry.path.as_deref()?);
-        // The reason before the name and the path: Messages keeps a line's
-        // first 160 bytes.
-        let (why, at) = match self.document_state.footprint_owner(path).err()? {
-            FootprintRefusal::SharedLibrary(at) => ("a shared or global library", at),
-            FootprintRefusal::UnlistedLibrary(at) => ("an open library no open project lists", at),
-            FootprintRefusal::ListedByMany(at) => {
-                ("a library more than one open project lists", at)
-            }
-            FootprintRefusal::FolderOfMany(at) => ("the folder of more than one open project", at),
-        };
-        let at = at.display();
-        Some(format!("{why} holds {name} ({at}): {ONE_OWNER_ONLY}"))
+        footprint_refusal(self, target)
     }
+}
+
+fn footprint_refusal(app: &Signex, target: &DocumentTarget) -> Option<String> {
+    let footprints = (app.all_document_entries().into_iter())
+        .filter(|entry| matches!(entry.key, Some(DocumentKey::Footprint(_))))
+        .collect();
+    let entry = app.entry_named(footprints, target)?;
+    let (name, path) = (&entry.name, entry.path.as_deref()?);
+    // The reason before the name and the path: Messages keeps a line's
+    // first 160 bytes.
+    let (why, at) = match app.document_state.footprint_owner(path).err()? {
+        FootprintRefusal::SharedLibrary(at) => ("a shared or global library", at),
+        FootprintRefusal::UnlistedLibrary(at) => ("an open library no open project lists", at),
+        FootprintRefusal::ListedByMany(at) => ("a library more than one open project lists", at),
+        FootprintRefusal::FolderOfMany(at) => ("the folder of more than one open project", at),
+    };
+    let at = at.display();
+    Some(format!("{why} holds {name} ({at}): {ONE_OWNER_ONLY}"))
 }

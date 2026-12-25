@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::design::placed_values_of;
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 use crate::keymap::AppCommandId;
 
 const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n#import \"@signex/notebook:0.1.0\": *\n= Bring-up\n\n#include \"chapters/bench.snxnbk\"\n";
@@ -129,6 +129,7 @@ fn the_timeline_answers_for_a_net_and_refuses_two_targets_or_a_bad_pin() {
 fn the_timeline_exports_as_csv() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, project) = project(&dir);
+    bind_projects(&mut app);
     let csv = dir.path().join("ripple.csv");
     let path = format!("path={}", csv.display());
     let done = answer(run(

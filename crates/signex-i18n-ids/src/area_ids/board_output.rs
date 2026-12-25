@@ -92,4 +92,10 @@ define_ids! {
     BOARD_STEP_PROGRESS = "board-step-progress";
     BOARD_STEP_CANCELLED = "board-step-cancelled";
     BOARD_STEP_RUNNING = "board-step-running";
+    BOARD_GLB_FAILED = "board-glb-failed";
+    BOARD_GLB_RUNNING = "board-glb-running";
+    BOARD_GLB_SHEETS_UNREAD = "board-glb-sheets-unread";
+    BOARD_GLB_SHEET_UNREADABLE = "board-glb-sheet-unreadable";
+    BOARD_GLB_SHEET_MISSING = "board-glb-sheet-missing";
+    BOARD_GLB_SHEET_REFUSED = "board-glb-sheet-refused";
 }

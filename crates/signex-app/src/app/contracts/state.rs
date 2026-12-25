@@ -275,6 +275,9 @@ pub struct ProjectCloseConfirmState {
 pub enum ChildSheetWriteError {
     /// The file was already there; it was left alone.
     AlreadyExists,
+    /// The project's folder is not bound for writing. The refusal raised its
+    /// own card, which offers Save Project As.
+    Unbound(String),
     Failed(String),
 }
 
@@ -353,6 +356,8 @@ pub enum SaveAllNext {
 #[derive(Debug, Clone)]
 pub struct SaveAllPlan {
     pub context: String,
+    /// Who asked: every save of the pass carries it, also after the probe.
+    pub asked_by: signex_commands::admission::Subject,
     pub paths: Vec<std::path::PathBuf>,
     pub rows: Vec<crate::library::state::EditorAddress>,
     pub next: SaveAllNext,
@@ -441,6 +446,12 @@ pub enum ProjectCloseChoice {
     SaveProjectAs,
     /// Dismiss the modal; the project stays open.
     Cancel,
+    /// Review, in the prompt's extension stage (#3897): the close or quit
+    /// is cancelled and each extension it lists is asked to show its work.
+    Review,
+    /// Close anyway, in the prompt's extension stage (#3897): the listed
+    /// reasons are waived and the close or quit goes on.
+    CloseAnyway,
 }
 
 /// State for the document-tab right-click menu. The menu's items are

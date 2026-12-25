@@ -18,7 +18,7 @@ use super::copy::CopyResult;
 use super::read::CopyLanded;
 use crate::app::Signex;
 use crate::app::project_bodies::RefsOnlySave;
-use crate::persist::{DocumentSaveJob, SaveOutcome, SharedBytes};
+use crate::persist::{DocumentSaveJob, SharedBytes};
 
 /// Where the save puts the sheet's library symbol bodies, owned so a worker
 /// can encode with it.
@@ -102,37 +102,20 @@ impl ReencodedWrite {
         Self { job, reencode }
     }
 
-    /// The save's place in its document's save order.
-    pub(crate) fn sequence(&self) -> u64 {
-        self.job.sequence()
-    }
-
-    /// The bytes the save was handed, before any encode again.
-    pub(crate) fn bytes(&self) -> SharedBytes {
-        self.job.bytes()
-    }
-
-    /// Write, blocking: run it off the UI thread, after the copies. Returns
-    /// the outcome and the bytes written. When a copy was renamed and the
-    /// sheet cannot be encoded again, nothing is written, so the file never
-    /// names the taken path; the sheet stays unsaved.
-    pub(crate) fn run(self) -> (Result<SaveOutcome, String>, SharedBytes) {
+    /// The job with the bytes it is to write, after the copies, blocking:
+    /// encoded again when one was renamed. When that fails, why, with the
+    /// bytes the save was handed.
+    pub(crate) fn prepared(self) -> Result<DocumentSaveJob, (String, SharedBytes)> {
         let Some(Reencode { sheet, renamed }) = self.reencode else {
-            let bytes = self.job.bytes();
-            return (self.job.run(), bytes);
+            return Ok(self.job);
         };
         let renamed = renamed.take();
         if renamed.is_empty() {
-            let bytes = self.job.bytes();
-            return (self.job.run(), bytes);
+            return Ok(self.job);
         }
         match sheet.and_then(|snapshot| snapshot.encode_following(&renamed)) {
-            Ok(encoded) => {
-                let job = self.job.with_bytes(encoded);
-                let bytes = job.bytes();
-                (job.run(), bytes)
-            }
-            Err(reason) => (Err(reason), self.job.bytes()),
+            Ok(encoded) => Ok(self.job.with_bytes(encoded)),
+            Err(reason) => Err((reason, self.job.bytes())),
         }
     }
 }
@@ -196,20 +179,7 @@ impl Signex {
         refs_only: Option<&RefsOnlySave>,
         target: &Path,
     ) -> Reencode {
-        let sheet = self
-            .sheet_snapshot(engine, new_document, encoded, refs_only)
-            .ok_or_else(|| {
-                let name = target.file_name().map_or_else(
-                    || target.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                );
-                let i18n = &self.ui_state.i18n;
-                t!(i18n, ids::IMAGES_SHEET_NOT_REENCODED, "sheet" => name).into_string()
-            });
-        Reencode {
-            sheet,
-            renamed: Reencoded::default(),
-        }
+        reencode_for(self, engine, new_document, encoded, refs_only, target)
     }
 
     /// The sheet `engine` holds as a save that wrote `encoded` encodes it:
@@ -224,22 +194,56 @@ impl Signex {
         encoded: &[u8],
         refs_only: Option<&RefsOnlySave>,
     ) -> Option<SheetSnapshot> {
-        let bodies = if new_document {
-            let id = signex_types::format::document_id_in_header("snxsch", encoded)?;
-            Bodies::Copy(id.as_uuid())
-        } else {
-            let project = |save: &RefsOnlySave| {
-                let project = self.document_state.project_by_id(save.project)?;
-                Some(Bodies::Project {
-                    table: project.data.lib_symbols.clone(),
-                    pointer: save.pointer.clone(),
-                })
-            };
-            refs_only.and_then(project).unwrap_or(Bodies::AsHeld)
-        };
-        let mut sheet = engine.document().clone();
-        let measure = crate::schematic_runtime::text_width::live_extent_measure();
-        sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
-        Some(SheetSnapshot { sheet, bodies })
+        sheet_snapshot(self, engine, new_document, encoded, refs_only)
     }
+}
+
+fn reencode_for(
+    app: &Signex,
+    engine: &signex_engine::Engine,
+    new_document: bool,
+    encoded: &[u8],
+    refs_only: Option<&RefsOnlySave>,
+    target: &Path,
+) -> Reencode {
+    let sheet = app
+        .sheet_snapshot(engine, new_document, encoded, refs_only)
+        .ok_or_else(|| {
+            let name = target.file_name().map_or_else(
+                || target.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            );
+            let i18n = &app.ui_state.i18n;
+            t!(i18n, ids::IMAGES_SHEET_NOT_REENCODED, "sheet" => name).into_string()
+        });
+    Reencode {
+        sheet,
+        renamed: Reencoded::default(),
+    }
+}
+
+fn sheet_snapshot(
+    app: &Signex,
+    engine: &signex_engine::Engine,
+    new_document: bool,
+    encoded: &[u8],
+    refs_only: Option<&RefsOnlySave>,
+) -> Option<SheetSnapshot> {
+    let bodies = if new_document {
+        let id = signex_types::format::document_id_in_header("snxsch", encoded)?;
+        Bodies::Copy(id.as_uuid())
+    } else {
+        let project = |save: &RefsOnlySave| {
+            let project = app.document_state.project_by_id(save.project)?;
+            Some(Bodies::Project {
+                table: project.data.lib_symbols.clone(),
+                pointer: save.pointer.clone(),
+            })
+        };
+        refs_only.and_then(project).unwrap_or(Bodies::AsHeld)
+    };
+    let mut sheet = engine.document().clone();
+    let measure = crate::schematic_runtime::text_width::live_extent_measure();
+    sheet.text_extents = sheet.text_extents.refreshed(&sheet, measure);
+    Some(SheetSnapshot { sheet, bodies })
 }

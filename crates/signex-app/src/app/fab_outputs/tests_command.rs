@@ -62,6 +62,7 @@ fn board(outline: bool) -> PcbBoard {
 fn app_with_board(dir: &Path, outline: bool) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board(outline));
@@ -224,6 +225,29 @@ fn the_cli_writes_the_same_files_as_the_dialogs_generate() {
             "{name}"
         );
     }
+}
+
+/// A script's folder outside the project is taken as it was written, `..`
+/// included.
+#[test]
+fn the_cli_writes_into_a_folder_outside_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path(), true);
+    std::fs::create_dir(elsewhere.path().join("scripts")).unwrap();
+    let out = elsewhere.path().join("scripts/../fab");
+
+    let answer = answered(headless(
+        &mut app,
+        &[
+            &operand("document", board.display()),
+            &operand("path", out.display()),
+            "kinds=ipc2581",
+        ],
+    ));
+
+    assert_eq!(answer["folder"], out.display().to_string());
+    assert!(elsewhere.path().join("fab/board-ipc2581.xml").is_file());
 }
 
 /// The operand handler answers only once the worker has written the files

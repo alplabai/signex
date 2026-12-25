@@ -4,6 +4,12 @@
 use super::{CommandFlags, CommandGroup, CommandMetadata, Enablement};
 use signex_i18n_ids::command_ids;
 
+/// Window only, and writes the person's own workspace layouts (#3686).
+const GUI_WRITES_LAYOUTS: CommandFlags = CommandFlags {
+    writes_user_config: true,
+    ..CommandFlags::GUI_ONLY
+};
+
 pub(super) const WORKSPACE: &[CommandMetadata] = &[
     CommandMetadata {
         id: "open_command_palette",
@@ -287,7 +293,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_SCHEMATIC),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: GUI_WRITES_LAYOUTS,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -298,7 +304,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_BOARD),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: GUI_WRITES_LAYOUTS,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -309,7 +315,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_REVIEW),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: GUI_WRITES_LAYOUTS,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -320,7 +326,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_APPLY_LAYOUT_NOTEBOOK),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: GUI_WRITES_LAYOUTS,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -353,8 +359,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_RESET_WORKSPACE_LAYOUT),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
-        // Writes only the person's preferences; read until #3686 gives preference writes a class (ADR-0008 D7 l.242).
+        flags: GUI_WRITES_LAYOUTS,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

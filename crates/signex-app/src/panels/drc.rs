@@ -4,7 +4,7 @@
 //! language switch needs no new run. The idle state is drawn in
 //! `drc_idle.rs`, the results in `drc_results.rs`.
 
-use signex_drc::ViolationKind;
+use signex_drc::{StaleStockLand, ViolationKind};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::CopperLayer;
@@ -26,6 +26,8 @@ pub struct DrcRow {
     pub required_mm: String,
     /// Over a maximum rather than under a minimum (a track width).
     pub over_maximum: bool,
+    /// Where, in the edit frame: from the board origin, Y up, as the status
+    /// bar shows the cursor (#4104). A click finds the finding by `index`.
     pub x_mm: String,
     pub y_mm: String,
     /// The first copper layer the two items share.
@@ -48,6 +50,9 @@ pub struct DrcRow {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct DrcPanel {
     pub running: bool,
+    /// The run in flight is a command client's `check_drc`: Run DRC
+    /// supersedes it instead of waiting (#4093).
+    pub by_check: bool,
     /// A report exists for this board.
     pub ran: bool,
     /// When that report's check finished, local time as the status bar
@@ -81,6 +86,9 @@ pub struct DrcPanel {
     /// The run skipped the board-edge check: an outline point did not
     /// convert (#3764).
     pub edge_unchecked: bool,
+    /// Footprints that still have a stock land drawn mirrored before 0.0.2
+    /// (#4244): a warning notice each, never "No violations.".
+    pub stale_stock_lands: Vec<signex_drc::StaleStockLand>,
     pub rows: Vec<DrcRow>,
     /// Violations past [`MAX_ROWS`].
     pub hidden: usize,
@@ -97,6 +105,14 @@ pub struct DrcPanel {
     pub copper: CopperOrder,
 }
 
+impl DrcPanel {
+    /// Whether Run DRC waits: only for a Run DRC of the board in flight,
+    /// as `Signex::pcb_drc_running` decides.
+    pub fn run_drc_waits(&self) -> bool {
+        self.running && !self.by_check
+    }
+}
+
 /// The name of a copper layer of `drc`'s board, from the shared layer-name
 /// function the Layers panel uses.
 pub(super) fn layer_label(
@@ -109,6 +125,22 @@ pub(super) fn layer_label(
         &drc.copper,
         layer?,
     ))
+}
+
+/// Whether a row's mm text reads 0 (`0.000`).
+fn is_zero_mm(text: &str) -> bool {
+    text.trim_start_matches(['0', '.']).is_empty()
+}
+
+/// The notice for a footprint that still has an old mirrored stock land
+/// (#4244), in the DRC caution's words. The status bar's DRC popover only
+/// counts them and points here.
+pub(super) fn stale_stock_land_text(i18n: &I18n, stale: &StaleStockLand) -> Localized {
+    t!(
+        i18n, ids::DRC_PANEL_STALE_STOCK_LAND,
+        "designator" => stale.designator.as_str(),
+        "land" => stale.land,
+    )
 }
 
 pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Localized) {
@@ -130,7 +162,7 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
     };
     let gap = || {
         // A gap kind measured at 0 touches or overlaps.
-        let id = if row.measured_mm.trim_start_matches(['0', '.']).is_empty() {
+        let id = if is_zero_mm(&row.measured_mm) {
             ids::DRC_DETAIL_OVERLAP
         } else {
             ids::DRC_DETAIL_GAP
@@ -174,6 +206,14 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
             i18n, ids::ROOMS_DRC_DETAIL,
             "measured" => row.measured_mm.clone(), "margin" => row.required_mm.clone()
         ),
+        // How far the part's body reaches past the board outline; at 0 only
+        // an edge crosses a notch.
+        ViolationKind::PartOutsideBoard if is_zero_mm(&row.measured_mm) => {
+            t!(i18n, ids::DRC_DETAIL_CROSSES_BOARD)
+        }
+        ViolationKind::PartOutsideBoard => t!(
+            i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
+        ),
         _ if row.over_maximum => limit(ids::DRC_DETAIL_AT_MOST),
         ViolationKind::TrackWidth
         | ViolationKind::ViaDiameter
@@ -214,6 +254,7 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::BodyClearance => ids::DRC_KIND_BODY_CLEARANCE,
         ViolationKind::PocketOverlap => ids::DRC_KIND_POCKET_OVERLAP,
         ViolationKind::PocketCopper => ids::DRC_KIND_POCKET_COPPER,
+        ViolationKind::PartOutsideBoard => ids::DRC_KIND_PART_OUTSIDE_BOARD,
     }
 }
 
@@ -404,6 +445,44 @@ mod tests {
         assert_eq!(
             detail.into_string().replace(['\u{2068}', '\u{2069}'], ""),
             "No net: 0.100 mm, needs at most 0.150 mm"
+        );
+    }
+
+    /// #4099: a part outside the board says how far, or that it only
+    /// crosses the outline when no corner is out (0 mm).
+    #[test]
+    fn a_part_outside_the_board_row_says_how_far_or_that_it_crosses() {
+        let i18n = I18n::en_us();
+        let row = |measured: &str| DrcRow {
+            index: 0,
+            kind: ViolationKind::PartOutsideBoard,
+            a: String::new(),
+            b: String::new(),
+            measured_mm: measured.into(),
+            required_mm: "0.000".into(),
+            over_maximum: false,
+            x_mm: "0".into(),
+            y_mm: "0".into(),
+            layer: None,
+            layers: Vec::new(),
+            key: String::new(),
+            rule: String::new(),
+            severity: None,
+            objects: 1,
+            waiver: None,
+        };
+        let text = |measured: &str| {
+            let (kind, detail, _) = row_text(&i18n, &row(measured));
+            format!("{} | {}", kind.into_string(), detail.into_string())
+                .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        assert_eq!(
+            text("1.200"),
+            "Part outside board | 1.200 mm outside the board outline"
+        );
+        assert_eq!(
+            text("0.000"),
+            "Part outside board | Crosses the board outline"
         );
     }
 

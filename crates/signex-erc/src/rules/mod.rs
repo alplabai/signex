@@ -46,6 +46,7 @@ mod pin_type_conflict;
 pub(crate) use pin_type_conflict::pin_type_conflict;
 mod pins_touch_not_connected;
 pub(crate) use pins_touch_not_connected::pins_touch_not_connected;
+pub use pins_touch_not_connected::{PortOnPin, power_ports_on_pins};
 mod repeat_entry;
 pub(crate) use repeat_entry::repeat_entry_needs_bus;
 mod harness;

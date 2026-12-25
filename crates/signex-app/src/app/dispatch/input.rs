@@ -67,6 +67,7 @@
 //! this module rather than inventing a parallel one.
 
 mod components_table;
+mod extension_view;
 mod grid_properties_preview;
 mod key_repeat;
 mod kit_modal;
@@ -194,6 +195,8 @@ enum InputConsumer {
     /// The key a symbol editor menu row shows runs that row over the
     /// symbol editor, in the main window and an undocked one (#2602, #3230).
     SymbolEditorKeys,
+    /// The extension view that has the keyboard, when it uses the key (#4151).
+    ExtensionView,
     /// The fallback: resolve against the active keymap profile.
     Keymap,
 }
@@ -204,7 +207,7 @@ enum InputConsumer {
 /// Order is behaviour. It is ported verbatim from the `if` chain this
 /// module replaced, and it is NOT derived from `PAINT_ORDER` — see the
 /// module docs for the counterexample that rules that out.
-const CLAIM_ORDER: [InputConsumer; 19] = [
+const CLAIM_ORDER: [InputConsumer; 20] = [
     InputConsumer::KeymapRecorder,
     InputConsumer::CommandPalette,
     InputConsumer::RulePreview,
@@ -223,6 +226,7 @@ const CLAIM_ORDER: [InputConsumer; 19] = [
     InputConsumer::ModulesPanel,
     InputConsumer::SelectionSlots,
     InputConsumer::SymbolEditorKeys,
+    InputConsumer::ExtensionView,
     InputConsumer::Keymap,
 ];
 
@@ -303,18 +307,7 @@ impl Signex {
     /// [`InputTarget::Main`] — as does a window already dropped from the
     /// map on a close frame, which is the answer the pre-#547 code gave.
     pub(crate) fn input_target(&self, window: Option<iced::window::Id>) -> InputTarget {
-        use crate::app::state::WindowKind;
-
-        let Some(window) = window else {
-            return InputTarget::Main;
-        };
-        match self.ui_state.windows.get(&window) {
-            None => InputTarget::Main,
-            Some(WindowKind::DetachedModal(modal)) => InputTarget::DetachedModal(*modal),
-            Some(WindowKind::UndockedTab { .. }) => InputTarget::UndockedTab,
-            Some(WindowKind::DetachedPanel(_)) => InputTarget::DetachedPanel,
-            Some(WindowKind::ComponentEditor { .. }) => InputTarget::ComponentEditor,
-        }
+        input_target(self, window)
     }
 
     /// The single entry point for `Message::KeyInput`.
@@ -323,36 +316,7 @@ impl Signex {
         window: iced::window::Id,
         event: keyboard::Event,
     ) -> Task<Message> {
-        if self.is_repeat_of_resuming_esc(&event) {
-            return Task::none();
-        }
-        // A Components panel header click reads Shift to add a nested sort
-        // key (mockup row 52); mouse events carry no modifiers.
-        if let keyboard::Event::ModifiersChanged(modifiers) = &event {
-            self.library.components_panel.table.shift_held = modifiers.shift();
-        }
-        let (message, swallowed_by) = self.route_key_by(window, &event);
-        // #1378 - a key press that is not a keymap stroke (Esc, F1, a
-        // selection slot, a palette or recorder key) abandons the pending
-        // chord instead of leaving it armed behind the user's back.
-        //
-        // A bare modifier or lock key is the exception: it is never a
-        // stroke, but it is how the user reaches `Shift+G` mid-chord, and
-        // on Windows a held one auto-repeats `KeyPressed`. So is the
-        // auto-repeat of a run-once command, the only key the keymap
-        // swallows: the same key is still down, so the chord wait runs out
-        // and fires once. A repeat any other consumer drops still cancels.
-        let run_once_repeat = swallowed_by == Some(InputConsumer::Keymap);
-        if matches!(&event, keyboard::Event::KeyPressed { key, .. } if !is_modifier_key(key))
-            && !run_once_repeat
-            && !matches!(message, Some(Message::Ui(UiMsg::KeymapStroke { .. })))
-        {
-            self.cancel_pending_chord();
-        }
-        match message {
-            Some(message) => self.update(message),
-            None => Task::none(),
-        }
+        handle_key_input(self, window, event)
     }
 
     /// `route_key` for the lock tests in `handlers/detached_modals.rs`.
@@ -384,24 +348,7 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> (Option<Message>, Option<InputConsumer>) {
-        let target = self.input_target(Some(window));
-        // A confirm dialog in its own window locks the main window and the
-        // undocked tabs: no stroke reaches the keymap or a tool there.
-        // Esc still resolves, so the lock can always be dismissed.
-        if matches!(target, InputTarget::Main | InputTarget::UndockedTab)
-            && self.locking_confirm_window().is_some()
-            && !matches!(event, keyboard::Event::KeyPressed { key, .. } if ESCAPE_KEY.matches(key))
-        {
-            return (None, None);
-        }
-        for consumer in CLAIM_ORDER {
-            match self.claim(consumer, target, window, event) {
-                Claim::Consume(message) => return (Some(*message), None),
-                Claim::Swallow => return (None, Some(consumer)),
-                Claim::Pass => continue,
-            }
-        }
-        (None, None)
+        route_key_by(self, window, event)
     }
 
     /// What `consumer` makes of this event.
@@ -415,84 +362,13 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Claim {
-        match consumer {
-            InputConsumer::KeymapRecorder => self.claim_keymap_recorder(target, event),
-            InputConsumer::CommandPalette => self.claim_command_palette(target, event),
-            InputConsumer::RulePreview => {
-                use crate::app::new_project::preview::SetupPreviewKey;
-                let own_window =
-                    target == InputTarget::DetachedModal(crate::app::state::ModalId::NewProject);
-                match self.setup_preview_key(own_window, target.paints_overlay_stack(), event) {
-                    Some(SetupPreviewKey::Consume(message)) => return Claim::consume(*message),
-                    Some(SetupPreviewKey::Swallow) => return Claim::Swallow,
-                    None => {}
-                }
-                if let Some(message) = self.grid_properties_preview_key(target, event) {
-                    return Claim::consume(message);
-                }
-                // The Differential Pair Classes dialog sits above the tabs.
-                // A full-window surface hides the tabs, so their keys pass
-                // (Esc then leaves the surface).
-                if !matches!(target, InputTarget::Main | InputTarget::UndockedTab) {
-                    return Claim::Pass;
-                }
-                let tabs_shown = !self.surface_hides_documents_from(target);
-                let tab_key = || {
-                    if !tabs_shown {
-                        return None;
-                    }
-                    self.rules_drawing_key(window, event)
-                        .or_else(|| self.project_preview_key(window, event))
-                        .or_else(|| self.gerber_viewer_key(window, event))
-                        .or_else(|| self.notebook_key(window, event))
-                        .or_else(|| self.design_report_key(window, event))
-                        .or_else(|| self.notebook_badge_menu_key(event))
-                        .or_else(|| self.bom_studio_key(window, event))
-                };
-                self.diff_pair_preview_key(event)
-                    .or_else(tab_key)
-                    .map_or(Claim::Pass, Claim::consume)
-            }
-            InputConsumer::Escape => Self::claim_escape(window, event),
-            InputConsumer::KitModal => self.claim_kit_modal(target, event),
-            InputConsumer::NewProject => self.claim_new_project(target, event),
-            InputConsumer::UpdatePcb => self.claim_update_pcb(target, event),
-            InputConsumer::DocumentSetup => self.claim_document_setup(target, event),
-            InputConsumer::ComponentsRowMenu => {
-                self.claim_components_row_menu(target, window, event)
-            }
-            InputConsumer::LibraryPicker => self
-                .picker_arrow_message(target, event)
-                .map_or(Claim::Pass, Claim::consume),
-            InputConsumer::ConfirmDefault => self.claim_confirm_default(target, event),
-            InputConsumer::FindStep => self.claim_find_step(target, window, event),
-            InputConsumer::ShortcutsSheet => self.claim_shortcuts_sheet(target, event),
-            InputConsumer::TextEditTab => {
-                self.unless_hidden(target, self.claim_text_edit_tab(target, window, event))
-            }
-            InputConsumer::ComponentsTable => {
-                self.unless_hidden(target, self.claim_components_table(target, event))
-            }
-            InputConsumer::ModulesPanel => {
-                self.unless_hidden(target, self.claim_modules_panel(target, event))
-            }
-            InputConsumer::SelectionSlots => {
-                self.unless_hidden(target, Self::claim_selection_slots(event))
-            }
-            InputConsumer::SymbolEditorKeys => {
-                self.unless_hidden(target, self.claim_symbol_editor_key(target, window, event))
-            }
-            InputConsumer::Keymap => self.claim_keymap(target, window, event),
-        }
+        claim(self, consumer, target, window, event)
     }
 
     /// `claim` of a consumer that acts on the main window's documents, or a
     /// swallow in its place while a full-window surface hides them (#3070).
     fn unless_hidden(&self, target: InputTarget, claim: Claim) -> Claim {
-        match claim {
-            Claim::Consume(_) if self.surface_hides_documents_from(target) => Claim::Swallow,
-            claim => claim,
-        }
+        unless_hidden(self, target, claim)
     }
 
     /// Chord recorder (Preferences ▸ Keyboard Shortcuts). Exclusive while
@@ -504,7 +380,7 @@ impl Signex {
     /// Held modifiers are claimed too: they drive the live "Ctrl+…" hint
     /// before a key lands.
     fn claim_keymap_recorder(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        self.claim_keymap_recorder_for(target, event, crate::keymap::Platform::current())
+        claim_keymap_recorder(self, target, event)
     }
 
     /// [`Self::claim_keymap_recorder`] recording as `platform` does: on
@@ -515,39 +391,7 @@ impl Signex {
         event: &keyboard::Event,
         platform: crate::keymap::Platform,
     ) -> Claim {
-        if self.ui_state.preferences_keymap_recorder.is_none() {
-            return Claim::Pass;
-        }
-        // #555 — only in the window the user is recording into. A stroke
-        // typed elsewhere is aimed at that other window, so it routes
-        // normally. The accepted cost, recorded in #557: such a stroke
-        // can fire a live command while a chord is being recorded, which
-        // is what the blanket capture used to prevent — but the user
-        // deliberately moved focus there.
-        if !self.recorder_visible_in(target) {
-            return Claim::Pass;
-        }
-        match event {
-            keyboard::Event::ModifiersChanged(modifiers) => Claim::consume(Message::Preferences(
-                PreferencesMsg::Inner(crate::preferences::PrefMsg::KeymapRecorderModifiersChanged(
-                    crate::keymap::Modifiers::from_iced(*modifiers).recorded_for(platform),
-                )),
-            )),
-            keyboard::Event::KeyPressed { key, modifiers, .. } => {
-                match KeyStroke::from_iced(key, *modifiers) {
-                    Some(stroke) => Claim::consume(Message::Preferences(PreferencesMsg::Inner(
-                        crate::preferences::PrefMsg::KeymapRecorderKeyPressed(
-                            stroke.recorded_for(platform),
-                        ),
-                    ))),
-                    // Unexpressible as a `KeyStroke` (a bare modifier
-                    // press). Still the recorder's — swallowed, not
-                    // passed down to fire a live command mid-recording.
-                    None => Claim::Swallow,
-                }
-            }
-            _ => Claim::Swallow,
-        }
+        claim_keymap_recorder_for(self, target, event, platform)
     }
 
     /// Whether the chord recorder is on screen in `target`.
@@ -558,56 +402,14 @@ impl Signex {
     /// passes `preferences_keymap_recorder` to both. So "where the
     /// recorder is visible" is exactly "where Preferences is painted".
     fn recorder_visible_in(&self, target: InputTarget) -> bool {
-        use crate::app::state::ModalId;
-
-        if self.modal_detached(ModalId::Preferences) {
-            target == InputTarget::DetachedModal(ModalId::Preferences)
-        } else {
-            target.paints_overlay_stack()
-        }
+        recorder_visible_in(self, target)
     }
 
     /// Command palette. Captures most input while open so typing into
     /// the search field doesn't fire tool shortcuts (`p`, `w`, `l`, …).
     /// Only navigation and dismiss keys leak through.
     fn claim_command_palette(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        if !self.ui_state.command_palette.open {
-            return Claim::Pass;
-        }
-        // #555 — the palette paints in the main window and in undocked
-        // tabs, nowhere else. It used to swallow keys typed into a
-        // detached modal's own window, where it is not on screen: with
-        // the palette open, an Esc there closed the invisible palette
-        // instead of the modal the user was looking at.
-        if !target.paints_overlay_stack() {
-            return Claim::Pass;
-        }
-        let keyboard::Event::KeyPressed {
-            key,
-            physical_key,
-            modifiers,
-            ..
-        } = event
-        else {
-            return Claim::Swallow;
-        };
-        let letter = crate::keymap::shortcut_char(key, *physical_key);
-        match (key.as_ref(), *modifiers) {
-            (keyboard::Key::Named(keyboard::key::Named::Escape), _) => {
-                Claim::consume(Message::CommandPalette(CommandPaletteMsg::Close))
-            }
-            (keyboard::Key::Named(keyboard::key::Named::ArrowDown), _) => {
-                Claim::consume(Message::CommandPalette(CommandPaletteMsg::MoveSelection(1)))
-            }
-            (keyboard::Key::Named(keyboard::key::Named::ArrowUp), _) => Claim::consume(
-                Message::CommandPalette(CommandPaletteMsg::MoveSelection(-1)),
-            ),
-            // Toggle: Ctrl+Shift+P while open closes.
-            (keyboard::Key::Character(_), m) if letter == Some('p') && m.command() && m.shift() => {
-                Claim::consume(Message::CommandPalette(CommandPaletteMsg::Close))
-            }
-            _ => Claim::Swallow,
-        }
+        claim_command_palette(self, target, event)
     }
 
     /// Esc is forwarded raw and resolved in `dispatch/escape.rs` against
@@ -617,78 +419,19 @@ impl Signex {
     /// the multi-stroke chord buffer and consults the active profile,
     /// neither of which Esc has ever done.
     fn claim_escape(window: iced::window::Id, event: &keyboard::Event) -> Claim {
-        let keyboard::Event::KeyPressed { key, .. } = event else {
-            return Claim::Pass;
-        };
-        if !ESCAPE_KEY.matches(key) {
-            return Claim::Pass;
-        }
-        Claim::consume(Message::Input(InputMsg::EscapePressed {
-            window: Some(window),
-        }))
+        claim_escape(window, event)
     }
 
     /// Enter creates the project while the New Project dialog is open. Every
     /// other key is left to the dialog's fields and the keymap.
     fn claim_new_project(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        let Some(state) = self.ui_state.new_project.as_ref() else {
-            return Claim::Pass;
-        };
-        // Its own window, or the main window while the dialog has none (the
-        // in-window fallback): never a main window that sits under the dialog.
-        let in_own_window =
-            target == InputTarget::DetachedModal(crate::app::state::ModalId::NewProject);
-        let in_main_fallback = target.paints_overlay_stack()
-            && self
-                .detached_window_of(crate::app::state::ModalId::NewProject)
-                .is_none();
-        if !in_own_window && !in_main_fallback {
-            return Claim::Pass;
-        }
-        match event {
-            // An open dropdown list owns Enter: it never submits the dialog.
-            keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(keyboard::key::Named::Enter),
-                ..
-            } if state.dropdown_open => Claim::Swallow,
-            // The Save as profile name field owns Enter: it saves the
-            // profile, never creates the project (#2232).
-            keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(keyboard::key::Named::Enter),
-                ..
-            } if state.save_profile_name.is_some() => Claim::consume(Message::from(
-                crate::app::NewProjectMsg::SaveProfileConfirmed,
-            )),
-            keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(keyboard::key::Named::Enter),
-                ..
-            } => Claim::consume(Message::from(crate::app::NewProjectMsg::SubmitRequested)),
-            _ => Claim::Pass,
-        }
+        claim_new_project(self, target, event)
     }
 
     /// Space ticks the focused row and Enter executes while the Update PCB
     /// dialog is in front. The footprint picker over it keeps both keys.
     fn claim_update_pcb(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        let open = self.ui_state.update_pcb.as_ref().is_some_and(|s| !s.apply);
-        if !open || !target.paints_overlay_stack() || self.library.primitive_picker.is_some() {
-            return Claim::Pass;
-        }
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return Claim::Pass;
-        };
-        if !modifiers.is_empty() {
-            return Claim::Pass;
-        }
-        match key.as_ref() {
-            keyboard::Key::Named(keyboard::key::Named::Space) => {
-                Claim::consume(Message::from(crate::app::UpdatePcbMsg::FocusedRowToggled))
-            }
-            keyboard::Key::Named(keyboard::key::Named::Enter) => {
-                Claim::consume(Message::from(crate::app::UpdatePcbMsg::ExecuteRequested))
-            }
-            _ => Claim::Pass,
-        }
+        claim_update_pcb(self, target, event)
     }
 
     /// The key the row menu shows beside Place picks Place, the menu's first
@@ -701,91 +444,20 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Claim {
-        let Some(menu) = self.library.components_panel.row_menu.as_ref() else {
-            return Claim::Pass;
-        };
-        let here = match menu.window {
-            None => target == InputTarget::Main,
-            Some(owner) => owner == window,
-        };
-        let keyboard::Event::KeyPressed {
-            key,
-            physical_key,
-            modifiers,
-            ..
-        } = event
-        else {
-            return Claim::Pass;
-        };
-        if !here || !self.is_place_key(key, *physical_key, *modifiers) {
-            return Claim::Pass;
-        }
-        let place = Message::Library(
-            crate::library::LibraryMessage::ComponentsPanelRowMenuPicked(
-                crate::library::state::ComponentsRowAction::Place,
-            ),
-        );
-        Claim::consume(match menu.window {
-            None => place,
-            Some(owner) => {
-                crate::app::dispatch::window_action::scope_row_menu_message(owner, place)
-            }
-        })
+        claim_components_row_menu(self, target, window, event)
     }
 
     /// Enter in the New PCB / New Schematic dialog (main window only): an
     /// open list keeps it, the profile name field saves, else Create.
     fn claim_document_setup(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        let Some(state) = self.ui_state.document_setup.as_ref() else {
-            return Claim::Pass;
-        };
-        let keyboard::Event::KeyPressed {
-            key: keyboard::Key::Named(keyboard::key::Named::Enter),
-            ..
-        } = event
-        else {
-            return Claim::Pass;
-        };
-        if !target.paints_overlay_stack() {
-            return Claim::Pass;
-        }
-        use crate::app::{DocumentSetupMsg as D, NewProjectMsg as N};
-        if state.draft.dropdown_open {
-            Claim::Swallow
-        } else if state.draft.save_profile_name.is_some() {
-            Claim::consume(Message::from(D::Setup(N::SaveProfileConfirmed)))
-        } else {
-            Claim::consume(Message::from(D::SubmitRequested))
-        }
+        claim_document_setup(self, target, event)
     }
 
     /// Enter in the Remove or Close Project confirm, in the window that shows
     /// its card: Close Project saves all; Remove swallows it, so Enter never
     /// removes or deletes (`confirm_enter_message`).
     fn claim_confirm_default(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        use crate::app::state::ModalId;
-        let keyboard::Event::KeyPressed {
-            key: keyboard::Key::Named(keyboard::key::Named::Enter),
-            modifiers,
-            ..
-        } = event
-        else {
-            return Claim::Pass;
-        };
-        if !modifiers.is_empty() {
-            return Claim::Pass;
-        }
-        let front = match target {
-            InputTarget::DetachedModal(modal) => Some(modal),
-            _ if target.paints_overlay_stack() => self.confirm_in_front(),
-            _ => None,
-        };
-        match front {
-            Some(modal @ (ModalId::RemoveDialog | ModalId::ProjectCloseConfirm)) => self
-                .confirm_enter_message(modal)
-                .map_or(Claim::Swallow, Claim::consume),
-            _ => Claim::Pass,
-        }
+        claim_confirm_default(self, target, event)
     }
 
     /// Enter / Shift+Enter step the Find results (mockup row 67) in the
@@ -797,57 +469,19 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Claim {
-        use crate::app::state::ModalId;
-        let in_dialog = target == InputTarget::DetachedModal(ModalId::FindReplace)
-            || (target.paints_overlay_stack()
-                && self.detached_window_of(ModalId::FindReplace).is_none()
-                && self.overlay_belongs_to(self.ui_state.find_replace.window, window)
-                && self.find_in_front());
-        self.find_step_key(in_dialog, event)
-            .map_or(Claim::Pass, Claim::consume)
+        claim_find_step(self, target, window, event)
     }
 
     /// Whether Find is the frontmost open overlay: the one Esc would close.
     fn find_in_front(&self) -> bool {
-        matches!(
-            self.escape_overlay_message(),
-            Some(Message::FindReplaceMsg(
-                crate::find_replace::FindReplaceMsg::Close
-            ))
-        )
+        find_in_front(self)
     }
 
     /// F1 toggles the keyboard-shortcuts sheet: open if closed, close if
     /// open. Stays hardcoded because it depends on which modal is open —
     /// app state, not the keymap profile.
     fn claim_shortcuts_sheet(&self, target: InputTarget, event: &keyboard::Event) -> Claim {
-        let keyboard::Event::KeyPressed { key, .. } = event else {
-            return Claim::Pass;
-        };
-        if !SHORTCUTS_SHEET_KEY.matches(key) {
-            return Claim::Pass;
-        }
-        // #555 — a dead key where the sheet cannot appear. Toggling it
-        // over in the main window would change something the user cannot
-        // see from the window they are typing in; the same call #554 made
-        // for Esc in a detached panel.
-        //
-        // `Swallow`, not `Pass`: F1 is expressible as a `KeyStroke`
-        // (`KeyToken::Function(1)`), so passing would hand it to the
-        // keymap profile — which today can never see F1 at all, because
-        // this consumer claims it in every window. Falling through would
-        // make a profile binding for F1 suddenly reachable here, which is
-        // more than the decision asked for.
-        let in_own_window =
-            target == InputTarget::DetachedModal(crate::app::state::ModalId::KeyboardShortcuts);
-        if !target.paints_overlay_stack() && !in_own_window {
-            return Claim::Swallow;
-        }
-        Claim::consume(if self.ui_state.keyboard_shortcuts_open {
-            Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)
-        } else {
-            Message::Menu(MenuMessage::OpenKeyboardShortcuts)
-        })
+        claim_shortcuts_sheet(self, target, event)
     }
 
     /// Ctrl+1-8 store selection memory, Alt+1-8 recall it. These carry
@@ -859,27 +493,7 @@ impl Signex {
     /// it, shadowing Ctrl+C/X/V/D before they reached the keymap
     /// resolver below.
     fn claim_selection_slots(event: &keyboard::Event) -> Claim {
-        let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
-            return Claim::Pass;
-        };
-        let keyboard::Key::Character(c) = key.as_ref() else {
-            return Claim::Pass;
-        };
-        let Some(slot) = selection_slot_from_key(c) else {
-            return Claim::Pass;
-        };
-        let m = *modifiers;
-        if m.command() && !m.alt() {
-            return Claim::consume(Message::Selection(
-                crate::app::selection_request::SelectionRequest::StoreSlot { slot },
-            ));
-        }
-        if m.alt() && !m.command() {
-            return Claim::consume(Message::Selection(
-                crate::app::selection_request::SelectionRequest::RecallSlot { slot },
-            ));
-        }
-        Claim::Pass
+        claim_selection_slots(event)
     }
 
     /// Everything else routes through the active keymap profile: forward
@@ -896,30 +510,7 @@ impl Signex {
         window: iced::window::Id,
         event: &keyboard::Event,
     ) -> Claim {
-        let keyboard::Event::KeyPressed {
-            key,
-            physical_key,
-            modifiers,
-            repeat,
-            ..
-        } = event
-        else {
-            return Claim::Pass;
-        };
-        let Some(logical) = KeyStroke::from_iced(key, *modifiers) else {
-            return Claim::Pass;
-        };
-        let stroke = KeyStroke::physical_fallback(key, *physical_key, *modifiers)
-            .filter(|_| !self.stroke_matches_anything(window, target, &logical))
-            .unwrap_or(logical);
-        // Some commands run once on a held key: docs/DECISIONS.md, "Held keys".
-        if *repeat && self.repeat_is_ignored(window, target, &stroke) {
-            return Claim::Swallow;
-        }
-        Claim::consume(Message::Ui(UiMsg::KeymapStroke {
-            window: Some(window),
-            stroke,
-        }))
+        claim_keymap(self, target, window, event)
     }
 
     /// Whether the logical stroke, alone or after the pending chord prefix,
@@ -931,17 +522,7 @@ impl Signex {
         target: InputTarget,
         stroke: &KeyStroke,
     ) -> bool {
-        let contexts = self.shortcut_contexts(Some(window));
-        let keymap = &self.ui_state.active_keymap;
-        [
-            self.after_pending_chord(target, stroke),
-            vec![stroke.clone()],
-        ]
-        .iter()
-        .any(|sequence| {
-            let lookup = keymap.lookup(sequence, &contexts);
-            lookup.command.is_some() || lookup.matched || lookup.pending
-        })
+        stroke_matches_anything(self, window, target, stroke)
     }
 
     /// Whether `stroke` would run a command a held key runs only once
@@ -954,37 +535,593 @@ impl Signex {
         target: InputTarget,
         stroke: &KeyStroke,
     ) -> bool {
-        let contexts = self.shortcut_contexts(Some(window));
-        let keymap = &self.ui_state.active_keymap;
-        let chord = keymap.lookup(&self.after_pending_chord(target, stroke), &contexts);
-        let command = match chord.command {
-            Some(command) => Some(command),
-            None if chord.matched || chord.pending => None,
-            None => {
-                keymap
-                    .lookup(std::slice::from_ref(stroke), &contexts)
-                    .command
-            }
-        };
-        // The run the command would bend is the one in the key's window: an
-        // undocked tab acts in its own window, every other window in the main.
-        let acting = (target == InputTarget::UndockedTab).then_some(window);
-        let ctx = HeldKeyContext {
-            run_open: self.has_open_run_in(acting),
-        };
-        command.is_some_and(|command| !runs_on_key_repeat(&command, ctx))
+        repeat_is_ignored(self, window, target, stroke)
     }
 
     /// The pending chord prefix of `target`, if any, followed by `stroke`.
     fn after_pending_chord(&self, target: InputTarget, stroke: &KeyStroke) -> Vec<KeyStroke> {
-        let mut sequence = if self.ui_state.keymap_pending_target == Some(target) {
-            self.ui_state.keymap_pending_sequence.clone()
-        } else {
-            Vec::new()
-        };
-        sequence.push(stroke.clone());
-        sequence
+        after_pending_chord(self, target, stroke)
     }
+}
+
+fn input_target(app: &Signex, window: Option<iced::window::Id>) -> InputTarget {
+    use crate::app::state::WindowKind;
+
+    let Some(window) = window else {
+        return InputTarget::Main;
+    };
+    match app.ui_state.windows.get(&window) {
+        None => InputTarget::Main,
+        Some(WindowKind::DetachedModal(modal)) => InputTarget::DetachedModal(*modal),
+        Some(WindowKind::UndockedTab { .. }) => InputTarget::UndockedTab,
+        Some(WindowKind::DetachedPanel(_)) => InputTarget::DetachedPanel,
+        Some(WindowKind::ComponentEditor { .. }) => InputTarget::ComponentEditor,
+    }
+}
+
+fn handle_key_input(
+    app: &mut Signex,
+    window: iced::window::Id,
+    event: keyboard::Event,
+) -> Task<Message> {
+    if app.is_repeat_of_resuming_esc(&event) {
+        return Task::none();
+    }
+    // A Components panel header click reads Shift to add a nested sort
+    // key (mockup row 52); mouse events carry no modifiers.
+    if let keyboard::Event::ModifiersChanged(modifiers) = &event {
+        app.library.components_panel.table.shift_held = modifiers.shift();
+    }
+    let (message, swallowed_by) = app.route_key_by(window, &event);
+    // #1378 - a key press that is not a keymap stroke (Esc, F1, a
+    // selection slot, a palette or recorder key) abandons the pending
+    // chord instead of leaving it armed behind the user's back.
+    //
+    // A bare modifier or lock key is the exception: it is never a
+    // stroke, but it is how the user reaches `Shift+G` mid-chord, and
+    // on Windows a held one auto-repeats `KeyPressed`. So is the
+    // auto-repeat of a run-once command, the only key the keymap
+    // swallows: the same key is still down, so the chord wait runs out
+    // and fires once. A repeat any other consumer drops still cancels.
+    let run_once_repeat = swallowed_by == Some(InputConsumer::Keymap);
+    if matches!(&event, keyboard::Event::KeyPressed { key, .. } if !is_modifier_key(key))
+        && !run_once_repeat
+        && !matches!(message, Some(Message::Ui(UiMsg::KeymapStroke { .. })))
+    {
+        app.cancel_pending_chord();
+    }
+    match message {
+        Some(message) => app.update(message),
+        None => Task::none(),
+    }
+}
+
+fn route_key_by(
+    app: &Signex,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> (Option<Message>, Option<InputConsumer>) {
+    let target = app.input_target(Some(window));
+    // A confirm dialog in its own window locks the main window and the
+    // undocked tabs: no stroke reaches the keymap or a tool there.
+    // Esc still resolves, so the lock can always be dismissed.
+    if matches!(target, InputTarget::Main | InputTarget::UndockedTab)
+        && app.locking_confirm_window().is_some()
+        && !matches!(event, keyboard::Event::KeyPressed { key, .. } if ESCAPE_KEY.matches(key))
+    {
+        return (None, None);
+    }
+    for consumer in CLAIM_ORDER {
+        match app.claim(consumer, target, window, event) {
+            Claim::Consume(message) => return (Some(*message), None),
+            Claim::Swallow => return (None, Some(consumer)),
+            Claim::Pass => continue,
+        }
+    }
+    (None, None)
+}
+
+fn claim(
+    app: &Signex,
+    consumer: InputConsumer,
+    target: InputTarget,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Claim {
+    match consumer {
+        InputConsumer::KeymapRecorder => app.claim_keymap_recorder(target, event),
+        InputConsumer::CommandPalette => app.claim_command_palette(target, event),
+        InputConsumer::RulePreview => {
+            use crate::app::new_project::preview::SetupPreviewKey;
+            let own_window =
+                target == InputTarget::DetachedModal(crate::app::state::ModalId::NewProject);
+            match app.setup_preview_key(own_window, target.paints_overlay_stack(), event) {
+                Some(SetupPreviewKey::Consume(message)) => return Claim::consume(*message),
+                Some(SetupPreviewKey::Swallow) => return Claim::Swallow,
+                None => {}
+            }
+            if let Some(message) = app.grid_properties_preview_key(target, event) {
+                return Claim::consume(message);
+            }
+            // The Differential Pair Classes dialog sits above the tabs.
+            // A full-window surface hides the tabs, so their keys pass
+            // (Esc then leaves the surface).
+            if !matches!(target, InputTarget::Main | InputTarget::UndockedTab) {
+                return Claim::Pass;
+            }
+            let tabs_shown = !app.surface_hides_documents_from(target);
+            let tab_key = || {
+                if !tabs_shown {
+                    return None;
+                }
+                app.rules_drawing_key(window, event)
+                    .or_else(|| app.project_preview_key(window, event))
+                    .or_else(|| app.gerber_viewer_key(window, event))
+                    .or_else(|| app.notebook_key(window, event))
+                    .or_else(|| app.design_report_key(window, event))
+                    .or_else(|| app.notebook_badge_menu_key(event))
+                    .or_else(|| app.bom_studio_key(window, event))
+            };
+            app.diff_pair_preview_key(event)
+                .or_else(tab_key)
+                .map_or(Claim::Pass, Claim::consume)
+        }
+        InputConsumer::Escape => Signex::claim_escape(window, event),
+        InputConsumer::KitModal => app.claim_kit_modal(target, event),
+        InputConsumer::NewProject => app.claim_new_project(target, event),
+        InputConsumer::UpdatePcb => app.claim_update_pcb(target, event),
+        InputConsumer::DocumentSetup => app.claim_document_setup(target, event),
+        InputConsumer::ComponentsRowMenu => app.claim_components_row_menu(target, window, event),
+        InputConsumer::LibraryPicker => app
+            .picker_arrow_message(target, event)
+            .map_or(Claim::Pass, Claim::consume),
+        InputConsumer::ConfirmDefault => app.claim_confirm_default(target, event),
+        InputConsumer::FindStep => app.claim_find_step(target, window, event),
+        InputConsumer::ShortcutsSheet => app.claim_shortcuts_sheet(target, event),
+        InputConsumer::TextEditTab => {
+            app.unless_hidden(target, app.claim_text_edit_tab(target, window, event))
+        }
+        InputConsumer::ComponentsTable => {
+            app.unless_hidden(target, app.claim_components_table(target, event))
+        }
+        InputConsumer::ModulesPanel => {
+            app.unless_hidden(target, app.claim_modules_panel(target, event))
+        }
+        InputConsumer::SelectionSlots => {
+            app.unless_hidden(target, Signex::claim_selection_slots(event))
+        }
+        InputConsumer::SymbolEditorKeys => {
+            app.unless_hidden(target, app.claim_symbol_editor_key(target, window, event))
+        }
+        InputConsumer::ExtensionView => app.claim_extension_view(target, window, event),
+        InputConsumer::Keymap => app.claim_keymap(target, window, event),
+    }
+}
+
+fn unless_hidden(app: &Signex, target: InputTarget, claim: Claim) -> Claim {
+    match claim {
+        Claim::Consume(_) if app.surface_hides_documents_from(target) => Claim::Swallow,
+        claim => claim,
+    }
+}
+
+fn claim_keymap_recorder(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    app.claim_keymap_recorder_for(target, event, crate::keymap::Platform::current())
+}
+
+fn claim_keymap_recorder_for(
+    app: &Signex,
+    target: InputTarget,
+    event: &keyboard::Event,
+    platform: crate::keymap::Platform,
+) -> Claim {
+    if app.ui_state.preferences_keymap_recorder.is_none() {
+        return Claim::Pass;
+    }
+    // #555 — only in the window the user is recording into. A stroke
+    // typed elsewhere is aimed at that other window, so it routes
+    // normally. The accepted cost, recorded in #557: such a stroke
+    // can fire a live command while a chord is being recorded, which
+    // is what the blanket capture used to prevent — but the user
+    // deliberately moved focus there.
+    if !app.recorder_visible_in(target) {
+        return Claim::Pass;
+    }
+    match event {
+        keyboard::Event::ModifiersChanged(modifiers) => Claim::consume(Message::Preferences(
+            PreferencesMsg::Inner(crate::preferences::PrefMsg::KeymapRecorderModifiersChanged(
+                crate::keymap::Modifiers::from_iced(*modifiers).recorded_for(platform),
+            )),
+        )),
+        keyboard::Event::KeyPressed { key, modifiers, .. } => {
+            match KeyStroke::from_iced(key, *modifiers) {
+                Some(stroke) => Claim::consume(Message::Preferences(PreferencesMsg::Inner(
+                    crate::preferences::PrefMsg::KeymapRecorderKeyPressed(
+                        stroke.recorded_for(platform),
+                    ),
+                ))),
+                // Unexpressible as a `KeyStroke` (a bare modifier
+                // press). Still the recorder's — swallowed, not
+                // passed down to fire a live command mid-recording.
+                None => Claim::Swallow,
+            }
+        }
+        _ => Claim::Swallow,
+    }
+}
+
+fn recorder_visible_in(app: &Signex, target: InputTarget) -> bool {
+    use crate::app::state::ModalId;
+
+    if app.modal_detached(ModalId::Preferences) {
+        target == InputTarget::DetachedModal(ModalId::Preferences)
+    } else {
+        target.paints_overlay_stack()
+    }
+}
+
+fn claim_command_palette(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    if !app.ui_state.command_palette.open {
+        return Claim::Pass;
+    }
+    // #555 — the palette paints in the main window and in undocked
+    // tabs, nowhere else. It used to swallow keys typed into a
+    // detached modal's own window, where it is not on screen: with
+    // the palette open, an Esc there closed the invisible palette
+    // instead of the modal the user was looking at.
+    if !target.paints_overlay_stack() {
+        return Claim::Pass;
+    }
+    let keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        ..
+    } = event
+    else {
+        return Claim::Swallow;
+    };
+    let letter = crate::keymap::shortcut_char(key, *physical_key);
+    match (key.as_ref(), *modifiers) {
+        (keyboard::Key::Named(keyboard::key::Named::Escape), _) => {
+            Claim::consume(Message::CommandPalette(CommandPaletteMsg::Close))
+        }
+        (keyboard::Key::Named(keyboard::key::Named::ArrowDown), _) => {
+            Claim::consume(Message::CommandPalette(CommandPaletteMsg::MoveSelection(1)))
+        }
+        (keyboard::Key::Named(keyboard::key::Named::ArrowUp), _) => Claim::consume(
+            Message::CommandPalette(CommandPaletteMsg::MoveSelection(-1)),
+        ),
+        // Toggle: Ctrl+Shift+P while open closes.
+        (keyboard::Key::Character(_), m) if letter == Some('p') && m.command() && m.shift() => {
+            Claim::consume(Message::CommandPalette(CommandPaletteMsg::Close))
+        }
+        _ => Claim::Swallow,
+    }
+}
+
+fn claim_escape(window: iced::window::Id, event: &keyboard::Event) -> Claim {
+    let keyboard::Event::KeyPressed { key, .. } = event else {
+        return Claim::Pass;
+    };
+    if !ESCAPE_KEY.matches(key) {
+        return Claim::Pass;
+    }
+    Claim::consume(Message::Input(InputMsg::EscapePressed {
+        window: Some(window),
+    }))
+}
+
+fn claim_new_project(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    let Some(state) = app.ui_state.new_project.as_ref() else {
+        return Claim::Pass;
+    };
+    // Its own window, or the main window while the dialog has none (the
+    // in-window fallback): never a main window that sits under the dialog.
+    let in_own_window =
+        target == InputTarget::DetachedModal(crate::app::state::ModalId::NewProject);
+    let in_main_fallback = target.paints_overlay_stack()
+        && app
+            .detached_window_of(crate::app::state::ModalId::NewProject)
+            .is_none();
+    if !in_own_window && !in_main_fallback {
+        return Claim::Pass;
+    }
+    match event {
+        // An open dropdown list owns Enter: it never submits the dialog.
+        keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Enter),
+            ..
+        } if state.dropdown_open => Claim::Swallow,
+        // The Save as profile name field owns Enter: it saves the
+        // profile, never creates the project (#2232).
+        keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Enter),
+            ..
+        } if state.save_profile_name.is_some() => Claim::consume(Message::from(
+            crate::app::NewProjectMsg::SaveProfileConfirmed,
+        )),
+        keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Enter),
+            ..
+        } => Claim::consume(Message::from(crate::app::NewProjectMsg::SubmitRequested)),
+        _ => Claim::Pass,
+    }
+}
+
+fn claim_update_pcb(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    let open = app.ui_state.update_pcb.as_ref().is_some_and(|s| !s.apply);
+    if !open || !target.paints_overlay_stack() || app.library.primitive_picker.is_some() {
+        return Claim::Pass;
+    }
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return Claim::Pass;
+    };
+    if !modifiers.is_empty() {
+        return Claim::Pass;
+    }
+    match key.as_ref() {
+        keyboard::Key::Named(keyboard::key::Named::Space) => {
+            Claim::consume(Message::from(crate::app::UpdatePcbMsg::FocusedRowToggled))
+        }
+        keyboard::Key::Named(keyboard::key::Named::Enter) => {
+            Claim::consume(Message::from(crate::app::UpdatePcbMsg::ExecuteRequested))
+        }
+        _ => Claim::Pass,
+    }
+}
+
+fn claim_components_row_menu(
+    app: &Signex,
+    target: InputTarget,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Claim {
+    let Some(menu) = app.library.components_panel.row_menu.as_ref() else {
+        return Claim::Pass;
+    };
+    let here = match menu.window {
+        None => target == InputTarget::Main,
+        Some(owner) => owner == window,
+    };
+    let keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        ..
+    } = event
+    else {
+        return Claim::Pass;
+    };
+    if !here || !app.is_place_key(key, *physical_key, *modifiers) {
+        return Claim::Pass;
+    }
+    let place = Message::Library(
+        crate::library::LibraryMessage::ComponentsPanelRowMenuPicked(
+            crate::library::state::ComponentsRowAction::Place,
+        ),
+    );
+    Claim::consume(match menu.window {
+        None => place,
+        Some(owner) => crate::app::dispatch::window_action::scope_row_menu_message(owner, place),
+    })
+}
+
+fn claim_document_setup(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    let Some(state) = app.ui_state.document_setup.as_ref() else {
+        return Claim::Pass;
+    };
+    let keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(keyboard::key::Named::Enter),
+        ..
+    } = event
+    else {
+        return Claim::Pass;
+    };
+    if !target.paints_overlay_stack() {
+        return Claim::Pass;
+    }
+    use crate::app::{DocumentSetupMsg as D, NewProjectMsg as N};
+    if state.draft.dropdown_open {
+        Claim::Swallow
+    } else if state.draft.save_profile_name.is_some() {
+        Claim::consume(Message::from(D::Setup(N::SaveProfileConfirmed)))
+    } else {
+        Claim::consume(Message::from(D::SubmitRequested))
+    }
+}
+
+fn claim_confirm_default(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    use crate::app::state::ModalId;
+    let keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(keyboard::key::Named::Enter),
+        modifiers,
+        ..
+    } = event
+    else {
+        return Claim::Pass;
+    };
+    if !modifiers.is_empty() {
+        return Claim::Pass;
+    }
+    let front = match target {
+        InputTarget::DetachedModal(modal) => Some(modal),
+        _ if target.paints_overlay_stack() => app.confirm_in_front(),
+        _ => None,
+    };
+    match front {
+        Some(modal @ (ModalId::RemoveDialog | ModalId::ProjectCloseConfirm)) => app
+            .confirm_enter_message(modal)
+            .map_or(Claim::Swallow, Claim::consume),
+        _ => Claim::Pass,
+    }
+}
+
+fn claim_find_step(
+    app: &Signex,
+    target: InputTarget,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Claim {
+    use crate::app::state::ModalId;
+    let in_dialog = target == InputTarget::DetachedModal(ModalId::FindReplace)
+        || (target.paints_overlay_stack()
+            && app.detached_window_of(ModalId::FindReplace).is_none()
+            && app.overlay_belongs_to(app.ui_state.find_replace.window, window)
+            && app.find_in_front());
+    app.find_step_key(in_dialog, event)
+        .map_or(Claim::Pass, Claim::consume)
+}
+
+fn find_in_front(app: &Signex) -> bool {
+    matches!(
+        app.escape_overlay_message(),
+        Some(Message::FindReplaceMsg(
+            crate::find_replace::FindReplaceMsg::Close
+        ))
+    )
+}
+
+fn claim_shortcuts_sheet(app: &Signex, target: InputTarget, event: &keyboard::Event) -> Claim {
+    let keyboard::Event::KeyPressed { key, .. } = event else {
+        return Claim::Pass;
+    };
+    if !SHORTCUTS_SHEET_KEY.matches(key) {
+        return Claim::Pass;
+    }
+    // #555 — a dead key where the sheet cannot appear. Toggling it
+    // over in the main window would change something the user cannot
+    // see from the window they are typing in; the same call #554 made
+    // for Esc in a detached panel.
+    //
+    // `Swallow`, not `Pass`: F1 is expressible as a `KeyStroke`
+    // (`KeyToken::Function(1)`), so passing would hand it to the
+    // keymap profile — which today can never see F1 at all, because
+    // this consumer claims it in every window. Falling through would
+    // make a profile binding for F1 suddenly reachable here, which is
+    // more than the decision asked for.
+    let in_own_window =
+        target == InputTarget::DetachedModal(crate::app::state::ModalId::KeyboardShortcuts);
+    if !target.paints_overlay_stack() && !in_own_window {
+        return Claim::Swallow;
+    }
+    Claim::consume(if app.ui_state.keyboard_shortcuts_open {
+        Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)
+    } else {
+        Message::Menu(MenuMessage::OpenKeyboardShortcuts)
+    })
+}
+
+fn claim_selection_slots(event: &keyboard::Event) -> Claim {
+    let keyboard::Event::KeyPressed { key, modifiers, .. } = event else {
+        return Claim::Pass;
+    };
+    let keyboard::Key::Character(c) = key.as_ref() else {
+        return Claim::Pass;
+    };
+    let Some(slot) = selection_slot_from_key(c) else {
+        return Claim::Pass;
+    };
+    let m = *modifiers;
+    if m.command() && !m.alt() {
+        return Claim::consume(Message::Selection(
+            crate::app::selection_request::SelectionRequest::StoreSlot { slot },
+        ));
+    }
+    if m.alt() && !m.command() {
+        return Claim::consume(Message::Selection(
+            crate::app::selection_request::SelectionRequest::RecallSlot { slot },
+        ));
+    }
+    Claim::Pass
+}
+
+fn claim_keymap(
+    app: &Signex,
+    target: InputTarget,
+    window: iced::window::Id,
+    event: &keyboard::Event,
+) -> Claim {
+    let keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        repeat,
+        ..
+    } = event
+    else {
+        return Claim::Pass;
+    };
+    let Some(logical) = KeyStroke::from_iced(key, *modifiers) else {
+        return Claim::Pass;
+    };
+    let stroke = KeyStroke::physical_fallback(key, *physical_key, *modifiers)
+        .filter(|_| !app.stroke_matches_anything(window, target, &logical))
+        .unwrap_or(logical);
+    // Some commands run once on a held key: docs/DECISIONS.md, "Held keys".
+    if *repeat && app.repeat_is_ignored(window, target, &stroke) {
+        return Claim::Swallow;
+    }
+    Claim::consume(Message::Ui(UiMsg::KeymapStroke {
+        window: Some(window),
+        stroke,
+    }))
+}
+
+fn stroke_matches_anything(
+    app: &Signex,
+    window: iced::window::Id,
+    target: InputTarget,
+    stroke: &KeyStroke,
+) -> bool {
+    let contexts = app.shortcut_contexts(Some(window));
+    let keymap = &app.ui_state.active_keymap;
+    [
+        app.after_pending_chord(target, stroke),
+        vec![stroke.clone()],
+    ]
+    .iter()
+    .any(|sequence| {
+        let lookup = keymap.lookup(sequence, &contexts);
+        lookup.command.is_some() || lookup.matched || lookup.pending
+    })
+}
+
+fn repeat_is_ignored(
+    app: &Signex,
+    window: iced::window::Id,
+    target: InputTarget,
+    stroke: &KeyStroke,
+) -> bool {
+    let contexts = app.shortcut_contexts(Some(window));
+    let keymap = &app.ui_state.active_keymap;
+    let chord = keymap.lookup(&app.after_pending_chord(target, stroke), &contexts);
+    let command = match chord.command {
+        Some(command) => Some(command),
+        None if chord.matched || chord.pending => None,
+        None => {
+            keymap
+                .lookup(std::slice::from_ref(stroke), &contexts)
+                .command
+        }
+    };
+    // The run the command would bend is the one in the key's window: an
+    // undocked tab acts in its own window, every other window in the main.
+    let acting = (target == InputTarget::UndockedTab).then_some(window);
+    let ctx = HeldKeyContext {
+        run_open: app.has_open_run_in(acting),
+    };
+    command.is_some_and(|command| !runs_on_key_repeat(&command, ctx))
+}
+
+fn after_pending_chord(app: &Signex, target: InputTarget, stroke: &KeyStroke) -> Vec<KeyStroke> {
+    let mut sequence = if app.ui_state.keymap_pending_target == Some(target) {
+        app.ui_state.keymap_pending_sequence.clone()
+    } else {
+        Vec::new()
+    };
+    sequence.push(stroke.clone());
+    sequence
 }
 
 /// A key press that only changes modifier or lock state. iced reports these
@@ -1145,6 +1282,7 @@ mod tests {
             InputConsumer::ModulesPanel,
             InputConsumer::SelectionSlots,
             InputConsumer::SymbolEditorKeys,
+            InputConsumer::ExtensionView,
             InputConsumer::Keymap,
         ];
         assert_eq!(

@@ -85,6 +85,7 @@ impl<'a> Owners<'a> {
             LayoutText::Label => format!("Label '{}'", self.label_text(id)),
             LayoutText::Reference => format!("Reference of '{}'", self.part_name(id)),
             LayoutText::Value => format!("Value of '{}'", self.part_name(id)),
+            LayoutText::Parameter(_) => format!("Parameter text of '{}'", self.part_name(id)),
         }
     }
 
@@ -94,6 +95,9 @@ impl<'a> Owners<'a> {
             LayoutText::Label => format!("label '{}'", self.label_text(id)),
             LayoutText::Reference => format!("the reference of '{}'", self.part_name(id)),
             LayoutText::Value => format!("the value of '{}'", self.part_name(id)),
+            LayoutText::Parameter(_) => {
+                format!("a parameter text of '{}'", self.part_name(id))
+            }
         }
     }
 
@@ -102,7 +106,9 @@ impl<'a> Owners<'a> {
     pub(super) fn text_anchor(&self, (id, which): TextKey, text_box: &Aabb) -> Point {
         let anchor = match which {
             LayoutText::Label => self.labels.get(&id).map(|l| l.position),
-            LayoutText::Reference | LayoutText::Value => self.symbols.get(&id).map(|s| s.position),
+            LayoutText::Reference | LayoutText::Value | LayoutText::Parameter(_) => {
+                self.symbols.get(&id).map(|s| s.position)
+            }
         };
         anchor.unwrap_or_else(|| centre(text_box))
     }
@@ -117,16 +123,21 @@ pub(super) fn text_item((id, which): TextKey) -> SelectedItem {
         LayoutText::Label => SelectedKind::Label,
         LayoutText::Reference => SelectedKind::SymbolRefField,
         LayoutText::Value => SelectedKind::SymbolValField,
+        // A parameter text's finding keeps its part, so the waiver
+        // fingerprint stays.
+        LayoutText::Parameter(_) => SelectedKind::Symbol,
     };
     sel(id, kind)
 }
 
-/// Which text it is, for a finding's tag: a part's reference and value
-/// share its uuid, so the tag keeps their findings (and waivers) apart.
-pub(super) fn text_tag(which: LayoutText) -> &'static str {
+/// Which text it is, for a finding's tag: a part's reference, value and
+/// parameter texts share its uuid, so the tag keeps their findings (and
+/// waivers) apart; a parameter text's tag names the text's own id.
+pub(super) fn text_tag(which: LayoutText) -> String {
     match which {
-        LayoutText::Label => "label",
-        LayoutText::Reference => "reference",
-        LayoutText::Value => "value",
+        LayoutText::Label => "label".to_string(),
+        LayoutText::Reference => "reference".to_string(),
+        LayoutText::Value => "value".to_string(),
+        LayoutText::Parameter(text) => format!("parameter:{text}"),
     }
 }

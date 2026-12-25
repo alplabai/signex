@@ -30,7 +30,8 @@ fn an_edit_while_a_save_runs_stays_unsaved_and_a_second_write_waits() {
     let saving = app.update(Message::from(NotebookMsg::SavePressed { project_id: id }));
     send(&mut app, typed('y', id));
     let path = notebook_file(dir.path());
-    let refused = app.save_notebook_blocking(&path);
+    let person = app.window_subject();
+    let refused = app.begin_notebook_save_at(&path, person);
     assert!(refused.is_err(), "no second write while one runs");
     settle(&mut app, saving);
     let written = std::fs::read_to_string(&path).expect("written");

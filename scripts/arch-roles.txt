@@ -26,6 +26,8 @@ signex-i18n                mixed
 signex-i18n-ids            domain
 signex-io                  domain
 signex-io-fs               adapter
+signex-io-native           adapter
+signex-io-platform-fs      io-block
 signex-library             domain
 signex-library-server      mixed
 signex-mcad                domain
@@ -36,5 +38,6 @@ signex-renderer            mixed
 signex-req                 domain
 signex-sketch              domain
 signex-types               domain
+signex-vcs                 domain
 signex-wavedrom            domain
 signex-widgets             mixed

@@ -15,7 +15,7 @@ use super::graphite::{
     mono_message, mono_text, no_cursor_texts, panels_button, rule, selection_pill, snap_label,
     snap_pill, view_angle, zoom_text,
 };
-use super::{NotebookReadout, Readout};
+use super::{ExtensionReadout, NotebookReadout, Readout};
 use crate::app::StatusBarRequest;
 use crate::kit::{bar_faces, svg_glyph};
 use crate::styles::tokens::resolve;
@@ -67,6 +67,10 @@ pub(super) enum Segment {
     AssetsMissing,
     /// A Library Browser or component editor tab's state summary (#2262).
     Library,
+    /// The text a full-window surface puts at the left (#4109).
+    SurfaceLeft,
+    /// The text a full-window surface puts at the right (#4109).
+    SurfaceRight,
     Zoom,
     Panels,
 }
@@ -74,6 +78,9 @@ pub(super) enum Segment {
 /// The segments `r` shows, left to right.
 pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
+    if let Some(surface) = &r.surface.extension {
+        return extension_segments(surface, r);
+    }
     if r.surface.no_document {
         return no_document_segments(r);
     }
@@ -88,15 +95,7 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     if r.surface.notebook.is_some() {
         out.push(S::Notebook);
     }
-    if r.pending_git_commits > 0 {
-        out.push(S::Saving);
-    }
-    if r.board_import.is_some() {
-        out.push(S::Import);
-    }
-    if r.step_export.is_some() {
-        out.push(S::StepExport);
-    }
+    out.extend(running_work(r));
     if r.activity.is_none() {
         out.push(S::Spacer);
     }
@@ -125,12 +124,39 @@ pub(super) fn segments(r: &Readout<'_>) -> Vec<Segment> {
     out
 }
 
-/// The bar with no document in view (mockup row 2): the empty cursor columns
-/// and Panels. Work still running keeps its segment, so a save stays visible
-/// and an import can still be cancelled.
-fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
+/// The bar under a full-window surface (#4109): only what the surface
+/// supplies. The cursor, then its left text; the free room; its right text,
+/// then the zoom. No editor segment and no Panels, so an idle surface that
+/// supplies nothing gets a bar with nothing on it. Work the app runs keeps
+/// its segment, as on the no-document bar (#4143): a save in progress, and
+/// an import or STEP export a click cancels. It comes before the surface's
+/// left text, so a long text clips after it and never hides the cancel.
+fn extension_segments(surface: &ExtensionReadout, r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
-    let mut out = vec![S::Cursor];
+    let mut out = Vec::new();
+    if surface.has_cursor {
+        out.push(S::Cursor);
+    }
+    out.extend(running_work(r));
+    if surface.left.is_some() {
+        out.push(S::SurfaceLeft);
+    }
+    out.push(S::Spacer);
+    if surface.right.is_some() {
+        out.push(S::SurfaceRight);
+    }
+    if surface.has_zoom {
+        out.push(S::Zoom);
+    }
+    out
+}
+
+/// The segments of the work the app runs whatever is in view, in bar order:
+/// a save in progress, the running import and the running STEP export, the
+/// last two a click cancels. Every layout of the bar shows them (#4143).
+fn running_work(r: &Readout<'_>) -> Vec<Segment> {
+    use Segment as S;
+    let mut out = Vec::new();
     if r.pending_git_commits > 0 {
         out.push(S::Saving);
     }
@@ -140,6 +166,16 @@ fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
     if r.step_export.is_some() {
         out.push(S::StepExport);
     }
+    out
+}
+
+/// The bar with no document in view (mockup row 2): the empty cursor columns
+/// and Panels. Work still running keeps its segment, so a save stays visible
+/// and an import can still be cancelled.
+fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
+    use Segment as S;
+    let mut out = vec![S::Cursor];
+    out.extend(running_work(r));
     out.push(S::Spacer);
     if r.surface.missing_libraries > 0 {
         out.push(S::LibraryMissing);
@@ -154,15 +190,7 @@ fn no_document_segments(r: &Readout<'_>) -> Vec<Segment> {
 fn library_segments(r: &Readout<'_>) -> Vec<Segment> {
     use Segment as S;
     let mut out = vec![S::Library];
-    if r.pending_git_commits > 0 {
-        out.push(S::Saving);
-    }
-    if r.board_import.is_some() {
-        out.push(S::Import);
-    }
-    if r.step_export.is_some() {
-        out.push(S::StepExport);
-    }
+    out.extend(running_work(r));
     out.push(S::Spacer);
     if r.surface.missing_libraries > 0 {
         out.push(S::LibraryMissing);
@@ -178,6 +206,7 @@ fn right_side_start(body: &[Segment]) -> usize {
             matches!(
                 segment,
                 Segment::Variant
+                    | Segment::SurfaceRight
                     | Segment::Selection
                     | Segment::BoardCounters
                     | Segment::ViewAngle
@@ -201,6 +230,17 @@ fn segment_row<'a>(
         .align_y(iced::Alignment::Center)
 }
 
+/// `shown` split into the body and the Panels button. The bar ends in
+/// Panels, but not under a full-window surface (#4109): then Panels is empty.
+fn split_panels(shown: &[Segment]) -> (&[Segment], &[Segment]) {
+    let panels_from = if shown.last() == Some(&Segment::Panels) {
+        shown.len() - 1
+    } else {
+        shown.len()
+    };
+    shown.split_at(panels_from)
+}
+
 /// The Graphite status bar: the [`segments`] of `r`. Panels is laid out
 /// first and the right side next, so a narrow window clips the left side
 /// and never pushes Panels past the edge (mockup row 6).
@@ -210,7 +250,7 @@ pub(super) fn view<'a>(
     i18n: &I18n,
 ) -> Element<'a, StatusBarRequest> {
     let shown = segments(r);
-    let (body, panels) = shown.split_at(shown.len().saturating_sub(1));
+    let (body, panels) = split_panels(&shown);
     let (left, right) = body.split_at(right_side_start(body));
     let mut main: Row<Element<'a, StatusBarRequest>> = Row::new()
         .spacing(BAR_GAP)
@@ -305,6 +345,13 @@ fn segment_view<'a>(
         Segment::Library => mono_message(r.surface.library.clone()?, ink)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed(),
+        Segment::SurfaceLeft => mono_text(r.surface.extension.as_ref()?.left.clone()?, ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .boxed(),
+        Segment::SurfaceRight => mono_text(r.surface.extension.as_ref()?.right.clone()?, ink)
+            .wrapping(iced::widget::text::Wrapping::None)
             .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
@@ -614,6 +661,7 @@ mod tests {
             focused_pin: None,
             variant: None,
             notebook: None,
+            extension: None,
         }
     }
 
@@ -973,5 +1021,202 @@ mod tests {
             assert_eq!(right(&with).len(), 2, "{width}: {with:?}");
             assert_eq!(right(&with), right(&without), "{width}");
         }
+    }
+
+    /// A surface's bar with the editor's segments all asked for (a variant,
+    /// a selection, missing libraries and assets) and no work running.
+    fn surface_readout(left: bool, right: bool, cursor: bool, zoom: bool) -> Readout<'static> {
+        let i18n = I18n::en_us();
+        let surface = SurfaceReadout {
+            extension: Some(ExtensionReadout {
+                left: left.then(|| "Supply".to_string()),
+                right: right.then(|| "Ready".to_string()),
+                has_cursor: cursor,
+                has_zoom: zoom,
+            }),
+            missing_libraries: 2,
+            missing_assets: 1,
+            ..board_surface(&i18n)
+        };
+        let mut r = readout(None, surface);
+        r.selection = Some(t!(
+            i18n,
+            ids::PANELS_STATUS_BAR_SELECTION_KINDS,
+            "count" => 2,
+            "kinds" => "2 components"
+        ));
+        r
+    }
+
+    /// [`surface_readout`] while the app runs work: a save, an import and
+    /// a STEP export.
+    fn busy_surface_readout(left: bool, right: bool, cursor: bool, zoom: bool) -> Readout<'static> {
+        let mut r = surface_readout(left, right, cursor, zoom);
+        r.pending_git_commits = 1;
+        r.board_import = Some("board.zip");
+        r.step_export = Some(40);
+        r
+    }
+
+    /// #4143: under a surface, running work keeps its segments, before the
+    /// surface's left text, and still none of the editor's segments or
+    /// Panels.
+    #[test]
+    fn under_a_surface_running_work_keeps_its_segments() {
+        let r = busy_surface_readout(true, true, true, true);
+        assert_eq!(
+            segments(&r),
+            [
+                S::Cursor,
+                S::Saving,
+                S::Import,
+                S::StepExport,
+                S::SurfaceLeft,
+                S::Spacer,
+                S::SurfaceRight,
+                S::Zoom
+            ]
+        );
+        let shown = segments(&r);
+        let (_, panels) = split_panels(&shown);
+        assert!(panels.is_empty(), "no Panels button");
+    }
+
+    /// Each job shows alone, and a surface that supplies nothing still
+    /// shows the work.
+    #[test]
+    fn under_a_surface_each_job_shows_alone() {
+        let mut save = surface_readout(false, false, false, false);
+        save.pending_git_commits = 2;
+        assert_eq!(segments(&save), [S::Saving, S::Spacer]);
+        let mut import = surface_readout(false, false, false, false);
+        import.board_import = Some("board.zip");
+        assert_eq!(segments(&import), [S::Import, S::Spacer]);
+        let mut step = surface_readout(false, false, false, false);
+        step.step_export = Some(0);
+        assert_eq!(segments(&step), [S::StepExport, S::Spacer]);
+    }
+
+    /// The import and STEP segments under a surface are the buttons that
+    /// send the cancel requests.
+    #[test]
+    fn under_a_surface_the_work_segments_cancel_their_jobs() {
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let i18n = I18n::en_us();
+        let r = busy_surface_readout(true, false, false, false);
+        let size = iced::Size::new(900.0, 40.0);
+        let texts = crate::layout_probe::lay_out_texts(view(&r, &tokens, &i18n), size);
+        let label = |needle: &str| {
+            (texts.iter())
+                .find(|t| t.text.contains(needle))
+                .map(|t| t.text.clone())
+                .unwrap_or_else(|| panic!("{needle}: {texts:?}"))
+        };
+        let import = crate::layout_probe::messages_on_click(
+            view(&r, &tokens, &i18n),
+            size,
+            &label("board.zip"),
+        );
+        assert!(
+            matches!(import.as_slice(), [StatusBarRequest::CancelBoardImport]),
+            "{import:?}"
+        );
+        let step = crate::layout_probe::messages_on_click(
+            view(&r, &tokens, &i18n),
+            size,
+            &label("STEP export"),
+        );
+        assert!(
+            matches!(step.as_slice(), [StatusBarRequest::CancelStepExport]),
+            "{step:?}"
+        );
+    }
+
+    /// The drawn bar of a busy surface with a long left text, in a narrow
+    /// window: the work comes first, so the long text clips after it.
+    #[test]
+    fn a_long_surface_text_never_hides_the_running_work() {
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let mut r = busy_surface_readout(true, false, false, false);
+        if let Some(surface) = r.surface.extension.as_mut() {
+            surface.left = Some("A very long surface readout ".repeat(8));
+        }
+        let size = iced::Size::new(480.0, 40.0);
+        let texts = crate::layout_probe::lay_out_texts(view(&r, &tokens, &I18n::en_us()), size);
+        let at = |needle: &str| {
+            (texts.iter())
+                .find(|t| t.text.contains(needle))
+                .map(|t| t.bounds.x)
+                .unwrap_or_else(|| panic!("{needle}: {texts:?}"))
+        };
+        let importing = at("board.zip");
+        assert!(importing < size.width, "{texts:?}");
+        assert!(importing < at("A very long"), "{texts:?}");
+    }
+
+    /// #4109: under a full-window surface the bar is its left text, the free
+    /// room and its right text; none of the editor's segments, Panels
+    /// included.
+    #[test]
+    fn under_a_surface_the_bar_is_its_two_texts_and_nothing_of_the_editors() {
+        let r = surface_readout(true, true, false, false);
+        assert_eq!(segments(&r), [S::SurfaceLeft, S::Spacer, S::SurfaceRight]);
+        let shown = segments(&r);
+        let (_, panels) = split_panels(&shown);
+        assert!(panels.is_empty(), "no Panels button");
+    }
+
+    /// The cursor and the zoom are on the bar only when the surface gave them.
+    #[test]
+    fn the_cursor_and_the_zoom_show_only_when_the_surface_supplies_them() {
+        let shown = |cursor, zoom| segments(&surface_readout(true, true, cursor, zoom));
+        assert_eq!(
+            shown(true, true),
+            [
+                S::Cursor,
+                S::SurfaceLeft,
+                S::Spacer,
+                S::SurfaceRight,
+                S::Zoom
+            ]
+        );
+        assert_eq!(
+            shown(true, false),
+            [S::Cursor, S::SurfaceLeft, S::Spacer, S::SurfaceRight]
+        );
+        assert_eq!(
+            shown(false, true),
+            [S::SurfaceLeft, S::Spacer, S::SurfaceRight, S::Zoom]
+        );
+    }
+
+    /// A surface that supplies nothing gets a bar with nothing on it.
+    #[test]
+    fn a_surface_that_supplies_nothing_gets_an_empty_bar() {
+        let r = surface_readout(false, false, false, false);
+        assert_eq!(segments(&r), [S::Spacer]);
+    }
+
+    /// Without a surface the bar is the editor's, as before.
+    #[test]
+    fn without_a_surface_the_bar_is_the_editors() {
+        let i18n = I18n::en_us();
+        let mut r = readout(None, board_surface(&i18n));
+        r.surface.extension = None;
+        assert!(segments(&r).contains(&S::Panels));
+        assert!(segments(&r).contains(&S::GridSnap));
+    }
+
+    /// The bar as drawn: the surface's two texts, the left one before the
+    /// right one, and no editor text and no Panels button.
+    #[test]
+    fn the_drawn_bar_of_a_surface_holds_only_its_texts() {
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let r = surface_readout(true, true, false, false);
+        let size = iced::Size::new(900.0, 40.0);
+        let texts = crate::layout_probe::lay_out_texts(view(&r, &tokens, &I18n::en_us()), size);
+        let shown: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(shown, ["Supply", "Ready"], "{texts:?}");
+        assert!(texts[0].bounds.x < texts[1].bounds.x, "{texts:?}");
     }
 }

@@ -15,8 +15,12 @@ use super::{
 };
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::document_files::{
+    PageExpect, PageFile, PageLanded, PageRefused, begin_command_writes,
+};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
+use crate::persist::DiskDrift;
 
 const ID: &str = "generate_design_notebook";
 
@@ -58,6 +62,123 @@ pub(super) fn answer(outcome: Result<GenerateOutcome, String>) -> CommandOutcome
 pub(super) fn refusal(why: String) -> CommandOutcome {
     CommandOutcome::Disabled {
         reason: Translatable::new(ids::DIALOG_NB_GENERATE_FAILED).arg("why", why),
+    }
+}
+
+fn finish_notebook_generate(app: &mut Signex, finished: GenerateFinished) -> Task<Message> {
+    keep_generate_checks(app, &finished);
+    let to_write = (finished.outcome.as_ref().ok())
+        .filter(|done| finished.request.save && !done.notebook.summary.written)
+        .map(|done| done.notebook.text.clone());
+    match to_write {
+        Some(text) => begin_generated_write(app, finished, text),
+        None => answer_notebook_generate(app, finished),
+    }
+}
+
+/// Keep the checks a run made, whether or not its report was written
+/// (#3021).
+fn keep_generate_checks(app: &mut Signex, finished: &GenerateFinished) {
+    let GenerateFinished { ran, outcome, .. } = finished;
+    let runs = &mut app.document_state.check_runs;
+    let made = outcome
+        .as_ref()
+        .map(|done| done.ran.as_slice())
+        .unwrap_or(&[]);
+    for (scope, report) in ran.iter().chain(made) {
+        // Its gaps too: a later `baseline=` names this run (#4158).
+        let run = runs.record(&report.check, scope, report.kept_baseline());
+        let numbered = CheckReport {
+            run,
+            ..report.clone()
+        };
+        runs.keep_report(scope, numbered);
+    }
+}
+
+/// Write the report `finished` made for the caller of its run, over one
+/// that is there only when `update` was asked for.
+fn begin_generated_write(
+    app: &mut Signex,
+    finished: GenerateFinished,
+    text: String,
+) -> Task<Message> {
+    let request = &finished.request;
+    if let Some(waiting) = &finished.waiting
+        && let Some(turned_away) = app.turn_away_owed_change(waiting, &request.project)
+    {
+        return turned_away;
+    }
+    let asked_by = match &finished.waiting {
+        Some(waiting) => app.subject_of(&waiting.origin),
+        None => app.window_subject(),
+    };
+    let file = PageFile {
+        path: request.project.with_file_name(generated_path()),
+        bytes: text.into_bytes(),
+        expect: if request.update {
+            PageExpect::Found
+        } else {
+            PageExpect::New
+        },
+    };
+    let landed = PageLanded::Generated(Box::new(finished.clone()));
+    begin_command_writes(app, vec![file], &asked_by, landed).unwrap_or_else(|error| {
+        let outcome = Err(format!("{error:#}"));
+        answer_notebook_generate(
+            app,
+            GenerateFinished {
+                outcome,
+                ..finished
+            },
+        )
+    })
+}
+
+/// The document store answered the report `finished` made, or lost it: it
+/// counts as written only once it is.
+pub(crate) fn generated_report_written(
+    app: &mut Signex,
+    mut finished: GenerateFinished,
+    result: Result<(), PageRefused>,
+) -> Task<Message> {
+    let is_kept = |refused: &PageRefused| refused.drift == Some(DiskDrift::Changed);
+    match result {
+        Ok(()) => {
+            if let Ok(done) = &mut finished.outcome {
+                done.notebook.summary.written = true;
+            }
+        }
+        Err(refused) if !finished.request.update && is_kept(&refused) => {
+            finished.outcome = Err(job::already_there());
+        }
+        Err(refused) => finished.outcome = Err(refused.why),
+    }
+    answer_notebook_generate(app, finished)
+}
+
+/// Answer the command call of a run, or show its result in the dialog.
+fn answer_notebook_generate(app: &mut Signex, finished: GenerateFinished) -> Task<Message> {
+    let GenerateFinished {
+        request,
+        waiting,
+        outcome,
+        finished_at,
+        ..
+    } = finished;
+    // A written report is reported also after the agent session ended
+    // (#3814); a run that wrote nothing only answers.
+    let written = outcome
+        .as_ref()
+        .is_ok_and(|done| done.notebook.summary.written);
+    match waiting {
+        Some(waiting) if written => {
+            app.finish_written_command(waiting, &request.project, move |_| answer(outcome))
+        }
+        Some(waiting) => {
+            app.finish_completed_command(waiting, &request.project, move |_| answer(outcome))
+        }
+        None => app.show_generated(request, outcome, finished_at),
     }
 }
 
@@ -199,44 +320,11 @@ impl Signex {
     }
 
     /// A run landed: its check runs are kept as the newest of their checks,
-    /// then the command call is answered, or the dialog shows the result.
+    /// a report to save is written through the document store
+    /// ([`generated_report_written`] goes on from there), then the command
+    /// call is answered, or the dialog shows the result.
     fn finish_notebook_generate(&mut self, finished: GenerateFinished) -> Task<Message> {
-        let GenerateFinished {
-            request,
-            waiting,
-            ran,
-            outcome,
-            finished_at,
-        } = finished;
-        // The checks it ran are kept whether or not the report was written
-        // (#3021).
-        let runs = &mut self.document_state.check_runs;
-        let made = outcome
-            .as_ref()
-            .map(|done| done.ran.as_slice())
-            .unwrap_or(&[]);
-        for (scope, report) in ran.iter().chain(made) {
-            let run = runs.record(&report.check, scope, report.keys());
-            let numbered = CheckReport {
-                run,
-                ..report.clone()
-            };
-            runs.keep_report(scope, numbered);
-        }
-        // A report the worker wrote is reported also after the agent session
-        // ended (#3814); a run that wrote nothing only answers.
-        let written = outcome
-            .as_ref()
-            .is_ok_and(|done| done.notebook.summary.written);
-        match waiting {
-            Some(waiting) if written => {
-                self.finish_written_command(waiting, &request.project, move |_| answer(outcome))
-            }
-            Some(waiting) => {
-                self.finish_completed_command(waiting, &request.project, move |_| answer(outcome))
-            }
-            None => self.show_generated(request, outcome, finished_at),
-        }
+        finish_notebook_generate(self, finished)
     }
 
     /// The run of the dialog or of Regenerate landed: the report is held

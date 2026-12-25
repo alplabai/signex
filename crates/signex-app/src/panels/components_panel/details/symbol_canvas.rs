@@ -165,9 +165,8 @@ fn camera_of(transform: &ScreenTransform) -> Camera {
 impl SymbolSheetPreview {
     /// The camera fitting the part in a box of `size`.
     fn fitted_camera(&self, size: Size) -> Camera {
-        let (sheet, symbol) = preview_sheet(&self.lib);
         camera_of(&fit_transform(
-            symbol_bounds(&sheet, &symbol),
+            placed_symbol_bounds(&self.lib),
             size,
             self.device_px_per_logical_px,
         ))
@@ -175,8 +174,7 @@ impl SymbolSheetPreview {
 
     /// What the fit is keyed on: the symbol id and its body extent.
     fn fit_key(&self) -> FitKey {
-        let (sheet, symbol) = preview_sheet(&self.lib);
-        let extent = symbol_bounds(&sheet, &symbol);
+        let extent = placed_symbol_bounds(&self.lib);
         let um = |mm: f64| (mm * 1000.0).round() as i64;
         (
             self.lib.id.clone(),
@@ -189,55 +187,76 @@ impl SymbolSheetPreview {
         )
     }
 
-    fn paper_look(&self) -> PaperLook {
-        PaperLook {
-            backdrop: to_iced(&self.colors.background),
-            paper: to_iced(&self.colors.paper),
-            grid: to_iced(&self.colors.grid),
-            grid_visible: self.grid.visible,
-            grid_mm: self.grid.pitch_mm,
-            grid_style: self.grid.style,
-            device_px_per_logical_px: self.device_px_per_logical_px,
-            border: true,
-            fine_dots: false,
-        }
-    }
-
     /// Paper, then grid, then the part, through `camera`.
     fn paint(&self, frame: &mut canvas::Frame, camera: &Camera, size: Size) {
-        let (sheet, _) = preview_sheet(&self.lib);
-        let area = Rectangle::with_size(size);
-        paint_paper_and_grid(
+        let look = symbol_paper_look(&self.colors, self.grid, self.device_px_per_logical_px);
+        paint_symbol(frame, &self.lib, &self.colors, &look, camera, size);
+    }
+}
+
+/// The paper and grid the Symbol preview draws under a part, in `colors`
+/// over `grid`.
+pub(crate) fn symbol_paper_look(
+    colors: &CanvasColors,
+    grid: SheetGrid,
+    device_px_per_logical_px: f32,
+) -> PaperLook {
+    PaperLook {
+        backdrop: to_iced(&colors.background),
+        paper: to_iced(&colors.paper),
+        grid: to_iced(&colors.grid),
+        grid_visible: grid.visible,
+        grid_mm: grid.pitch_mm,
+        grid_style: grid.style,
+        device_px_per_logical_px,
+        border: true,
+        fine_dots: false,
+    }
+}
+
+/// The extent, mm, of `lib` placed as [`preview_sheet`] places it: its body
+/// with its pins, what the Symbol preview fits to the box.
+pub(crate) fn placed_symbol_bounds(lib: &LibSymbol) -> Aabb {
+    let (sheet, symbol) = preview_sheet(lib);
+    symbol_bounds(&sheet, &symbol)
+}
+
+/// The Symbol preview's drawing of `lib` in a box of `size`, through
+/// `camera`: paper, then grid (`look`), then the part placed as
+/// [`preview_sheet`] places it, with the preview's text clamp. The document
+/// viewer draws a symbol with it too.
+pub(crate) fn paint_symbol(
+    frame: &mut canvas::Frame,
+    lib: &LibSymbol,
+    colors: &CanvasColors,
+    look: &PaperLook,
+    camera: &Camera,
+    size: Size,
+) {
+    let (sheet, _) = preview_sheet(lib);
+    let area = Rectangle::with_size(size);
+    let (w, h) = sheet.paper_mm();
+    paint_paper_and_grid(frame, camera, area, (w as f32, h as f32), look);
+    let transform = ScreenTransform {
+        offset_x: camera.offset.x,
+        offset_y: camera.offset.y,
+        scale: camera.scale,
+        device_px_per_logical_px: look.device_px_per_logical_px,
+    };
+    if let Some(scene) = build_schematic_scene(
+        &sheet,
+        &transform,
+        colors,
+        area,
+        None,
+        SceneOverrides::default(),
+    ) {
+        crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
             frame,
-            camera,
-            area,
-            {
-                let (w, h) = sheet.paper_mm();
-                (w as f32, h as f32)
-            },
-            &self.paper_look(),
+            &scene,
+            |point| transform.world_to_screen((point[0] as f64, point[1] as f64)),
+            preview_draw_options(&transform),
         );
-        let transform = ScreenTransform {
-            offset_x: camera.offset.x,
-            offset_y: camera.offset.y,
-            scale: camera.scale,
-            device_px_per_logical_px: self.device_px_per_logical_px,
-        };
-        if let Some(scene) = build_schematic_scene(
-            &sheet,
-            &transform,
-            &self.colors,
-            area,
-            None,
-            SceneOverrides::default(),
-        ) {
-            crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
-                frame,
-                &scene,
-                |point| transform.world_to_screen((point[0] as f64, point[1] as f64)),
-                preview_draw_options(&transform),
-            );
-        }
     }
 }
 

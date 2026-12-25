@@ -141,347 +141,387 @@ impl Signex {
     /// The active sheet's file name, as the subtitle and the no-match card
     /// name it.
     fn parameter_sheet_name(&self) -> String {
-        self.document_state
-            .active_path
-            .as_deref()
-            .map(sheet_file_name)
-            .unwrap_or_default()
+        parameter_sheet_name(self)
     }
 
     fn is_all_parameter_sheets(&self) -> bool {
-        self.ui_state.parameter_table.scope == ParameterScope::AllSheets
+        is_all_parameter_sheets(self)
     }
 
     /// Title-bar subtitle: `<sheet> · N parts · M parameters` for the
     /// active sheet, `N sheets · N parts · M parameters` for all sheets.
     /// `None` without an active schematic.
     pub(crate) fn parameter_manager_subtitle(&self) -> Option<String> {
-        self.document_state.active_engine()?;
-        let sheets = self.parameter_documents();
-        let listing = self.parameter_listing(&sheets);
-        let parts = Arg::from(listing.part_count);
-        let parameters = Arg::from(listing.keys.len());
-        let i18n = &self.ui_state.i18n;
-        Some(if self.is_all_parameter_sheets() {
-            i18n.message_plain(
-                ids::DIALOG_PARAMETER_MANAGER_SUBTITLE_ALL,
-                &[
-                    ("sheets", Arg::from(sheets.len())),
-                    ("parts", parts),
-                    ("parameters", parameters),
-                ],
-            )
-        } else {
-            i18n.message_plain(
-                ids::DIALOG_PARAMETER_MANAGER_SUBTITLE,
-                &[
-                    ("sheet", Arg::from(self.parameter_sheet_name())),
-                    ("parts", parts),
-                    ("parameters", parameters),
-                ],
-            )
-        })
+        parameter_manager_subtitle(self)
     }
 
     pub(super) fn view_parameter_manager_body(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        // The closed project pages, listed once for the scope bar and the
-        // table (#3736).
-        let pages = self.shown_closed_pages();
-        let scope_bar = self.view_parameter_scope_bar(&pages);
-        let area: Element<'_, Message> = if self.document_state.active_engine().is_some() {
-            // The column widths share the free width, so the table is laid
-            // out per size.
-            iced::widget::responsive(move |size| self.view_parameter_table_area(&pages, size.width))
-                .boxed()
-        } else {
-            let card = crate::panels::empty_state_card(
-                tokens,
-                t!(
-                    self.ui_state.i18n,
-                    ids::DIALOG_PARAMETER_MANAGER_NO_SCHEMATIC_TITLE
-                ),
-                t!(
-                    self.ui_state.i18n,
-                    ids::DIALOG_PARAMETER_MANAGER_NO_SCHEMATIC_BODY
-                ),
-                None,
-            );
-            empty_area(column![card].boxed())
-        };
-        container(
-            column![
-                scope_bar,
-                self.view_parameter_toolbar(),
-                container(area).width(Length::Fill).height(Length::Fill),
-                self.view_parameter_footer(),
-            ]
-            .width(Length::Fill)
-            .height(Length::Fill),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        view_parameter_manager_body(self)
     }
 
     /// The table, or the no-match card when the filter hides every part.
     fn view_parameter_table_area(&self, pages: &[PathBuf], width: f32) -> Element<'_, Message> {
-        if self.document_state.active_engine().is_none() {
-            return Space::new().boxed();
-        }
-        let sheets = self.parameter_documents_in(pages);
-        let listing = self.parameter_listing(&sheets);
-        if listing.is_no_match {
-            return self.view_parameter_no_match(&self.ui_state.parameter_table.filter);
-        }
-        let rows: Vec<PartRow<'_, '_>> = (listing.rows.iter())
-            .filter_map(|row| {
-                let sheet = sheets.get(row.sheet)?;
-                Some(PartRow {
-                    sheet: sheet.path,
-                    sheet_path: Arc::clone(listing.sheet_paths.get(row.sheet)?),
-                    symbol: listing.symbol_of(&sheets, row)?,
-                    reference: Cow::Borrowed(&row.reference),
-                    sheet_name: Cow::Borrowed(&sheet.name),
-                    is_closed: sheet.is_closed,
-                })
-            })
-            .collect();
-        table::view(
-            self,
-            &rows,
-            &listing.keys,
-            width,
-            self.is_all_parameter_sheets(),
-        )
+        view_parameter_table_area(self, pages, width)
     }
 
     /// The no-match card with Clear filter inside it (#2900).
     fn view_parameter_no_match(&self, filter: &str) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let query = filter.trim().to_string();
-        let body = if self.is_all_parameter_sheets() {
-            t!(i18n, ids::DIALOG_PARAMETER_MANAGER_NO_MATCH_BODY_ALL, "query" => query)
-        } else {
-            t!(
-                i18n,
-                ids::DIALOG_PARAMETER_MANAGER_NO_MATCH_BODY,
-                "sheet" => self.parameter_sheet_name(),
-                "query" => query
-            )
-        };
-        let clear = EmptyStateAction {
-            label: t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLEAR_FILTER),
-            on_press: Message::ParameterManager(ParameterManagerMsg::FilterCleared),
-            primary: false,
-        };
-        let card = empty_state_card_with_actions(
-            tokens,
-            t!(i18n, ids::DIALOG_PARAMETER_MANAGER_NO_MATCH_TITLE),
-            body,
-            None,
-            vec![clear],
-        );
-        empty_area(card)
+        view_parameter_no_match(self, filter)
     }
 
     /// The header's Active sheet / All sheets switch (Caner 2026-11-25),
     /// with All sheets a note counting the project's sheets left out
     /// because they are not open.
     fn view_parameter_scope_bar(&self, pages: &[PathBuf]) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let r = resolve(tokens);
-        let switch = signex_widgets::segmented(
-            [
-                (
-                    ParameterScope::ActiveSheet,
-                    t!(i18n, ids::DIALOG_PARAMETER_MANAGER_SCOPE_ACTIVE).into(),
-                ),
-                (
-                    ParameterScope::AllSheets,
-                    t!(i18n, ids::DIALOG_PARAMETER_MANAGER_SCOPE_ALL).into(),
-                ),
-            ],
-            self.ui_state.parameter_table.scope,
-            r.segmented(TS.body),
-            |scope| Message::ParameterManager(ParameterManagerMsg::ScopePicked(scope)),
-        );
-        let mut content = row![switch].spacing(SP.l).align_y(Alignment::Center);
-        for note in self.parameter_scope_notes_in(pages) {
-            content = content.push(text(note).size(TS.caption).color(r.ink3).boxed());
-        }
-        let bar = container(content).padding([SP.m, SP.l]).width(Length::Fill);
-        column![bar, table::rule(r.line_soft, Length::Fill, true)].boxed()
+        view_parameter_scope_bar(self, pages)
     }
 
     /// Filter on the left with the fields it searches; the new parameter
     /// name and Add column on the right, as one group that folds under the
     /// filter when the dialog is narrow.
     fn view_parameter_toolbar(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let table = &self.ui_state.parameter_table;
-        let r = resolve(tokens);
-        let (ink, ink4) = (ti(tokens.text), r.ink4);
-        let icon = styles::tinted_glyph(
-            crate::icons::icon_chrome_search(self.ui_state.effective_theme_id()),
-            TS.body,
-            ink4,
-        );
-        let filter_input = text_input(
-            t!(i18n, ids::PLACEHOLDER_PARAMETER_MANAGER_FILTER),
-            &table.filter,
-        )
-        .on_input(|text| Message::ParameterManager(ParameterManagerMsg::FilterChanged(text)))
-        .padding(Padding::ZERO)
-        .size(TS.body)
-        .width(Length::Fill)
-        .style(move |_: &iced::Theme, _| iced::widget::text_input::Style {
-            background: iced::Background::Color(iced::Color::TRANSPARENT),
-            border: iced::Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: iced::Color { a: 0.4, ..ink },
-        });
-        let filter = container(
-            row![icon, filter_input]
-                .spacing(SP.m)
-                .align_y(Alignment::Center),
-        )
-        .padding([SP.s, SP.m])
-        .width(Length::Fixed(TS.body * FILTER_WIDTH_EM))
-        .style(styles::field(tokens, false));
-        let hint = text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_FILTER_HINT))
-            .size(TS.caption)
-            .color(r.ink3);
-        let new_key = text_input(
-            t!(i18n, ids::PLACEHOLDER_PARAMETER_MANAGER_NEW_KEY),
-            &table.new_key,
-        )
-        .style(crate::panels::form_look::text_input_style)
-        .on_input(|text| Message::ParameterManager(ParameterManagerMsg::NewKeyChanged(text)))
-        .on_submit(Message::ParameterManager(ParameterManagerMsg::ColumnAdded))
-        .padding([SP.s, SP.m])
-        .size(TS.body)
-        .width(Length::Fixed(TS.body * NEW_KEY_WIDTH_EM));
-        // Mockup row 70: "+ Add column".
-        let add = styles::dialog_icon_button(
-            crate::icons::icon_plus(self.ui_state.effective_theme_id()),
-            t!(i18n, ids::DIALOG_PARAMETER_MANAGER_ADD_COLUMN),
-            DialogButtonKind::Secondary,
-            Some(Message::ParameterManager(ParameterManagerMsg::ColumnAdded)),
-            tokens,
-        );
-        // Mockup row 70: the toolbar wraps at narrow widths. The filter group
-        // and the Add group share one line while both fit, the Add group at
-        // the right; else the Add group folds under the filter, and the hint
-        // folds under the filter before the filter overflows. FitRow tops its
-        // cells, so a strut as tall as the Add button centres the filter on
-        // the Add group's line.
-        let strut = Space::new().height(Length::Fixed(styles::ChromeMetrics::DEFAULT.button));
-        let filter = row![strut, filter].align_y(Alignment::Center);
-        let search = row![filter, hint]
-            .spacing(SP.m)
-            .align_y(Alignment::Center)
-            .wrap()
-            .vertical_spacing(SP.s);
-        let add_column = container(row![new_key, add].spacing(SP.s).align_y(Alignment::Center))
-            .align_x(iced::alignment::Horizontal::Right);
-        let groups = signex_widgets::FitRow::new(vec![search.boxed(), add_column.boxed()])
-            .spacing(SP.m)
-            .fill(true);
-        let bar = container(groups).padding([SP.m, SP.l]).width(Length::Fill);
-        column![bar, table::rule(r.line_soft, Length::Fill, true)].boxed()
+        view_parameter_toolbar(self)
     }
 
     /// How edits apply, Export… and Import… (#1295), the changed-cell count,
     /// Revert changes and Done.
     fn view_parameter_footer(&self) -> Element<'_, Message> {
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = &self.ui_state.i18n;
-        let r = resolve(tokens);
-        let changed = self.parameter_session_changes().len();
-        let has_sheet = self.document_state.active_engine().is_some();
-        let csv_button = |label: signex_i18n::MessageId,
-                          msg: crate::app::parameter_io::ParameterIoMsg| {
-            styles::dialog_button(
-                t!(i18n, label),
-                DialogButtonKind::Secondary,
-                has_sheet.then(|| Message::from(msg)),
-                tokens,
-            )
-        };
-        let mut actions = row![
-            csv_button(
-                ids::PARAMETER_IO_EXPORT,
-                crate::app::parameter_io::ParameterIoMsg::ExportRequested
-            ),
-            csv_button(
-                ids::PARAMETER_IO_IMPORT,
-                crate::app::parameter_io::ParameterIoMsg::ImportRequested
-            ),
-        ]
-        .spacing(SP.m)
-        .align_y(Alignment::Center);
-        if changed > 0 {
-            actions = actions.push(
-                text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CHANGED, "count" => changed))
-                    .size(TS.caption)
-                    .color(r.accent_text)
-                    .boxed(),
-            );
-        }
-        let revert = styles::dialog_button(
-            t!(i18n, ids::DIALOG_PARAMETER_MANAGER_REVERT, "count" => changed),
-            DialogButtonKind::Secondary,
-            (changed > 0).then_some(Message::ParameterManager(
-                ParameterManagerMsg::SessionReverted,
-            )),
-            tokens,
-        );
-        let revert = if changed > 0 {
-            let tip = container(
-                text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_REVERT_TIP, "count" => changed))
-                    .size(TS.caption)
-                    .color(ti(tokens.text)),
-            )
-            .padding([SP.xs, SP.m])
-            .style(signex_widgets::active_bar_dropdown::tooltip_style(
-                ti(tokens.hover),
-                ti(tokens.border),
-            ));
-            tooltip(revert, tip, iced::widget::tooltip::Position::Top)
-                .gap(SP.xs)
-                .boxed()
-        } else {
-            revert
-        };
-        let done = styles::dialog_button(
-            t!(i18n, ids::DIALOG_PARAMETER_MANAGER_DONE),
-            DialogButtonKind::Primary,
-            Some(Message::ParameterManager(ParameterManagerMsg::Close)),
-            tokens,
-        );
-        actions = actions.push(revert).push(done);
-        container(
-            row![
-                text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_FOOTER_HINT))
-                    .size(TS.caption)
-                    .color(r.ink3),
-                Space::new().width(Length::Fill),
-                actions,
-            ]
-            .align_y(Alignment::Center),
-        )
-        .padding([SP.m, SP.l])
-        .width(Length::Fill)
-        .style(styles::modal_footer_strip(tokens))
-        .boxed()
+        view_parameter_footer(self)
     }
+}
+
+fn parameter_sheet_name(app: &Signex) -> String {
+    app.document_state
+        .active_path
+        .as_deref()
+        .map(sheet_file_name)
+        .unwrap_or_default()
+}
+
+fn is_all_parameter_sheets(app: &Signex) -> bool {
+    app.ui_state.parameter_table.scope == ParameterScope::AllSheets
+}
+
+fn parameter_manager_subtitle(app: &Signex) -> Option<String> {
+    app.document_state.active_engine()?;
+    let sheets = app.parameter_documents();
+    let listing = app.parameter_listing(&sheets);
+    let parts = Arg::from(listing.part_count);
+    let parameters = Arg::from(listing.keys.len());
+    let i18n = &app.ui_state.i18n;
+    Some(if app.is_all_parameter_sheets() {
+        i18n.message_plain(
+            ids::DIALOG_PARAMETER_MANAGER_SUBTITLE_ALL,
+            &[
+                ("sheets", Arg::from(sheets.len())),
+                ("parts", parts),
+                ("parameters", parameters),
+            ],
+        )
+    } else {
+        i18n.message_plain(
+            ids::DIALOG_PARAMETER_MANAGER_SUBTITLE,
+            &[
+                ("sheet", Arg::from(app.parameter_sheet_name())),
+                ("parts", parts),
+                ("parameters", parameters),
+            ],
+        )
+    })
+}
+
+fn view_parameter_manager_body(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    // The closed project pages, listed once for the scope bar and the
+    // table (#3736).
+    let pages = app.shown_closed_pages();
+    let scope_bar = app.view_parameter_scope_bar(&pages);
+    let area: Element<'_, Message> = if app.document_state.active_engine().is_some() {
+        // The column widths share the free width, so the table is laid
+        // out per size.
+        iced::widget::responsive(move |size| app.view_parameter_table_area(&pages, size.width))
+            .boxed()
+    } else {
+        let card = crate::panels::empty_state_card(
+            tokens,
+            t!(
+                app.ui_state.i18n,
+                ids::DIALOG_PARAMETER_MANAGER_NO_SCHEMATIC_TITLE
+            ),
+            t!(
+                app.ui_state.i18n,
+                ids::DIALOG_PARAMETER_MANAGER_NO_SCHEMATIC_BODY
+            ),
+            None,
+        );
+        empty_area(column![card].boxed())
+    };
+    container(
+        column![
+            scope_bar,
+            app.view_parameter_toolbar(),
+            container(area).width(Length::Fill).height(Length::Fill),
+            app.view_parameter_footer(),
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .style(styles::modal_card(tokens))
+    .clip(true)
+    .boxed()
+}
+
+fn view_parameter_table_area<'app>(
+    app: &'app Signex,
+    pages: &[PathBuf],
+    width: f32,
+) -> Element<'app, Message> {
+    if app.document_state.active_engine().is_none() {
+        return Space::new().boxed();
+    }
+    let sheets = app.parameter_documents_in(pages);
+    let listing = app.parameter_listing(&sheets);
+    if listing.is_no_match {
+        return app.view_parameter_no_match(&app.ui_state.parameter_table.filter);
+    }
+    let rows: Vec<PartRow<'_, '_>> = (listing.rows.iter())
+        .filter_map(|row| {
+            let sheet = sheets.get(row.sheet)?;
+            Some(PartRow {
+                sheet: sheet.path,
+                sheet_path: Arc::clone(listing.sheet_paths.get(row.sheet)?),
+                symbol: listing.symbol_of(&sheets, row)?,
+                reference: Cow::Borrowed(&row.reference),
+                sheet_name: Cow::Borrowed(&sheet.name),
+                is_closed: sheet.is_closed,
+            })
+        })
+        .collect();
+    table::view(
+        app,
+        &rows,
+        &listing.keys,
+        width,
+        app.is_all_parameter_sheets(),
+    )
+}
+
+fn view_parameter_no_match<'app>(app: &'app Signex, filter: &str) -> Element<'app, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let query = filter.trim().to_string();
+    let body = if app.is_all_parameter_sheets() {
+        t!(i18n, ids::DIALOG_PARAMETER_MANAGER_NO_MATCH_BODY_ALL, "query" => query)
+    } else {
+        t!(
+            i18n,
+            ids::DIALOG_PARAMETER_MANAGER_NO_MATCH_BODY,
+            "sheet" => app.parameter_sheet_name(),
+            "query" => query
+        )
+    };
+    let clear = EmptyStateAction {
+        label: t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CLEAR_FILTER),
+        on_press: Message::ParameterManager(ParameterManagerMsg::FilterCleared),
+        primary: false,
+    };
+    let card = empty_state_card_with_actions(
+        tokens,
+        t!(i18n, ids::DIALOG_PARAMETER_MANAGER_NO_MATCH_TITLE),
+        body,
+        None,
+        vec![clear],
+    );
+    empty_area(card)
+}
+
+fn view_parameter_scope_bar<'app>(app: &'app Signex, pages: &[PathBuf]) -> Element<'app, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let r = resolve(tokens);
+    let switch = signex_widgets::segmented(
+        [
+            (
+                ParameterScope::ActiveSheet,
+                t!(i18n, ids::DIALOG_PARAMETER_MANAGER_SCOPE_ACTIVE).into(),
+            ),
+            (
+                ParameterScope::AllSheets,
+                t!(i18n, ids::DIALOG_PARAMETER_MANAGER_SCOPE_ALL).into(),
+            ),
+        ],
+        app.ui_state.parameter_table.scope,
+        r.segmented(TS.body),
+        |scope| Message::ParameterManager(ParameterManagerMsg::ScopePicked(scope)),
+    );
+    let mut content = row![switch].spacing(SP.l).align_y(Alignment::Center);
+    for note in app.parameter_scope_notes_in(pages) {
+        content = content.push(text(note).size(TS.caption).color(r.ink3).boxed());
+    }
+    let bar = container(content).padding([SP.m, SP.l]).width(Length::Fill);
+    column![bar, table::rule(r.line_soft, Length::Fill, true)].boxed()
+}
+
+fn view_parameter_toolbar(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let table = &app.ui_state.parameter_table;
+    let r = resolve(tokens);
+    let (ink, ink4) = (ti(tokens.text), r.ink4);
+    let icon = styles::tinted_glyph(
+        crate::icons::icon_chrome_search(app.ui_state.effective_theme_id()),
+        TS.body,
+        ink4,
+    );
+    let filter_input = text_input(
+        t!(i18n, ids::PLACEHOLDER_PARAMETER_MANAGER_FILTER),
+        &table.filter,
+    )
+    .on_input(|text| Message::ParameterManager(ParameterManagerMsg::FilterChanged(text)))
+    .padding(Padding::ZERO)
+    .size(TS.body)
+    .width(Length::Fill)
+    .style(move |_: &iced::Theme, _| iced::widget::text_input::Style {
+        background: iced::Background::Color(iced::Color::TRANSPARENT),
+        border: iced::Border::default(),
+        placeholder: ink4,
+        value: ink,
+        selection: iced::Color { a: 0.4, ..ink },
+    });
+    let filter = container(
+        row![icon, filter_input]
+            .spacing(SP.m)
+            .align_y(Alignment::Center),
+    )
+    .padding([SP.s, SP.m])
+    .width(Length::Fixed(TS.body * FILTER_WIDTH_EM))
+    .style(styles::field(tokens, false));
+    let hint = text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_FILTER_HINT))
+        .size(TS.caption)
+        .color(r.ink3);
+    let new_key = text_input(
+        t!(i18n, ids::PLACEHOLDER_PARAMETER_MANAGER_NEW_KEY),
+        &table.new_key,
+    )
+    .style(crate::panels::form_look::text_input_style)
+    .on_input(|text| Message::ParameterManager(ParameterManagerMsg::NewKeyChanged(text)))
+    .on_submit(Message::ParameterManager(ParameterManagerMsg::ColumnAdded))
+    .padding([SP.s, SP.m])
+    .size(TS.body)
+    .width(Length::Fixed(TS.body * NEW_KEY_WIDTH_EM));
+    // Mockup row 70: "+ Add column".
+    let add = styles::dialog_icon_button(
+        crate::icons::icon_plus(app.ui_state.effective_theme_id()),
+        t!(i18n, ids::DIALOG_PARAMETER_MANAGER_ADD_COLUMN),
+        DialogButtonKind::Secondary,
+        Some(Message::ParameterManager(ParameterManagerMsg::ColumnAdded)),
+        tokens,
+    );
+    // Mockup row 70: the toolbar wraps at narrow widths. The filter group
+    // and the Add group share one line while both fit, the Add group at
+    // the right; else the Add group folds under the filter, and the hint
+    // folds under the filter before the filter overflows. FitRow tops its
+    // cells, so a strut as tall as the Add button centres the filter on
+    // the Add group's line.
+    let strut = Space::new().height(Length::Fixed(styles::ChromeMetrics::DEFAULT.button));
+    let filter = row![strut, filter].align_y(Alignment::Center);
+    let search = row![filter, hint]
+        .spacing(SP.m)
+        .align_y(Alignment::Center)
+        .wrap()
+        .vertical_spacing(SP.s);
+    let add_column = container(row![new_key, add].spacing(SP.s).align_y(Alignment::Center))
+        .align_x(iced::alignment::Horizontal::Right);
+    let groups = signex_widgets::FitRow::new(vec![search.boxed(), add_column.boxed()])
+        .spacing(SP.m)
+        .fill(true);
+    let bar = container(groups).padding([SP.m, SP.l]).width(Length::Fill);
+    column![bar, table::rule(r.line_soft, Length::Fill, true)].boxed()
+}
+
+fn view_parameter_footer(app: &Signex) -> Element<'_, Message> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = &app.ui_state.i18n;
+    let r = resolve(tokens);
+    let changed = app.parameter_session_changes().len();
+    let has_sheet = app.document_state.active_engine().is_some();
+    let csv_button = |label: signex_i18n::MessageId,
+                      msg: crate::app::parameter_io::ParameterIoMsg| {
+        styles::dialog_button(
+            t!(i18n, label),
+            DialogButtonKind::Secondary,
+            has_sheet.then(|| Message::from(msg)),
+            tokens,
+        )
+    };
+    let mut actions = row![
+        csv_button(
+            ids::PARAMETER_IO_EXPORT,
+            crate::app::parameter_io::ParameterIoMsg::ExportRequested
+        ),
+        csv_button(
+            ids::PARAMETER_IO_IMPORT,
+            crate::app::parameter_io::ParameterIoMsg::ImportRequested
+        ),
+    ]
+    .spacing(SP.m)
+    .align_y(Alignment::Center);
+    if changed > 0 {
+        actions = actions.push(
+            text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_CHANGED, "count" => changed))
+                .size(TS.caption)
+                .color(r.accent_text)
+                .boxed(),
+        );
+    }
+    let revert = styles::dialog_button(
+        t!(i18n, ids::DIALOG_PARAMETER_MANAGER_REVERT, "count" => changed),
+        DialogButtonKind::Secondary,
+        (changed > 0).then_some(Message::ParameterManager(
+            ParameterManagerMsg::SessionReverted,
+        )),
+        tokens,
+    );
+    let revert = if changed > 0 {
+        let tip = container(
+            text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_REVERT_TIP, "count" => changed))
+                .size(TS.caption)
+                .color(ti(tokens.text)),
+        )
+        .padding([SP.xs, SP.m])
+        .style(signex_widgets::active_bar_dropdown::tooltip_style(
+            ti(tokens.hover),
+            ti(tokens.border),
+        ));
+        tooltip(revert, tip, iced::widget::tooltip::Position::Top)
+            .gap(SP.xs)
+            .boxed()
+    } else {
+        revert
+    };
+    let done = styles::dialog_button(
+        t!(i18n, ids::DIALOG_PARAMETER_MANAGER_DONE),
+        DialogButtonKind::Primary,
+        Some(Message::ParameterManager(ParameterManagerMsg::Close)),
+        tokens,
+    );
+    actions = actions.push(revert).push(done);
+    container(
+        row![
+            text(t!(i18n, ids::DIALOG_PARAMETER_MANAGER_FOOTER_HINT))
+                .size(TS.caption)
+                .color(r.ink3),
+            Space::new().width(Length::Fill),
+            actions,
+        ]
+        .align_y(Alignment::Center),
+    )
+    .padding([SP.m, SP.l])
+    .width(Length::Fill)
+    .style(styles::modal_footer_strip(tokens))
+    .boxed()
 }
 
 /// An empty-state card centred in the table area at a readable width.

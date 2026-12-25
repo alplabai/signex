@@ -15,7 +15,7 @@ use signex_library::{ComponentRow, ParamValue, RowPricing};
 use signex_output::bom::PriceQuote;
 use uuid::Uuid;
 
-use super::search_words::{SearchKeys, SearchQuery, ValueWord};
+use super::search_words::{SearchKeys, SearchQuery, ValueWord, WordKind};
 use super::state::LibraryState;
 
 /// The parameters a `rating` is read from, in order: the generic rating,
@@ -27,6 +27,11 @@ const RATING_PARAMETERS: [&str; 4] = ["rating", "voltage_max", "power", "current
 pub(crate) enum ValueFilter {
     Value(ValueWord),
     Text(String),
+    /// A query's value word: the `value` parameter as a number, or its
+    /// text read as one (`100nF` stored as text).
+    Written(ValueWord),
+    /// No `value` parameter: a part whose value is set when it is placed.
+    Unset,
 }
 
 /// What a search asks.
@@ -49,13 +54,36 @@ fn quantity_of(row: &ComponentRow, name: &str) -> Option<signex_types::quantity:
     row.parameters.get(name).and_then(ParamValue::as_quantity)
 }
 
+/// How a row matched the query's words (#4055).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WordMatch {
+    /// Every word by name, description or parameter.
+    Direct,
+    /// Some word only by the part's category.
+    Category,
+}
+
 impl PartSearch {
-    /// Whether `row` matches every word and every parameter asked.
-    fn matches(&self, i18n: &I18n, row: &ComponentRow) -> bool {
+    /// How `row` matches every word, when it also holds every parameter
+    /// asked; `None` when it does not match.
+    fn matches(&self, i18n: &I18n, row: &ComponentRow) -> Option<WordMatch> {
         let keys = SearchKeys::of(i18n, row);
-        if !self.query.words().iter().all(|word| keys.matches(word)) {
-            return false;
-        }
+        let words = self.query.words();
+        let found = if words.iter().all(|word| keys.matches(word)) {
+            WordMatch::Direct
+        } else if words
+            .iter()
+            .all(|word| keys.matches(word) || keys.matches_category(word))
+        {
+            WordMatch::Category
+        } else {
+            return None;
+        };
+        self.holds_parameters(row).then_some(found)
+    }
+
+    /// Whether `row` holds every parameter operand asked.
+    fn holds_parameters(&self, row: &ComponentRow) -> bool {
         let value_ok = match &self.value {
             None => true,
             Some(ValueFilter::Value(word)) => {
@@ -65,6 +93,11 @@ impl PartSearch {
                 .parameters
                 .get("value")
                 .is_some_and(|v| v.display().trim().eq_ignore_ascii_case(text)),
+            Some(ValueFilter::Written(word)) => row.parameters.get("value").is_some_and(|v| {
+                v.as_quantity().is_some_and(|q| word.equals(&q))
+                    || ValueWord::parse(&v.display()).is_some_and(|read| word.same_value(&read))
+            }),
+            Some(ValueFilter::Unset) => !row.parameters.contains_key("value"),
         };
         let package_ok = self.package.as_deref().is_none_or(|package| {
             row.parameters
@@ -98,9 +131,11 @@ fn offer_json(quote: &PriceQuote, quantity: u32) -> Value {
     })
 }
 
-/// Every open library's rows that match `search`: libraries in the order
-/// they were opened, tables by name, rows in table order; at most
-/// `search.limit` are listed and `count` says how many matched.
+/// Every open library's rows that match `search`: parts matched by name,
+/// description or parameter first, then those that needed their category,
+/// each group with libraries in the order they were opened, tables by name,
+/// rows in table order; at most `search.limit` are listed and `count` says
+/// how many matched.
 pub(crate) fn search_parts(
     library: &LibraryState,
     i18n: &I18n,
@@ -116,6 +151,56 @@ pub(crate) fn search_parts(
         display_name: &open.display_name,
     });
     search_in(libraries, library.clock, i18n, search, allowed)
+}
+
+/// [`search_parts`]; when it finds nothing, no `value` was asked and the
+/// query's last word is a value (`cap 100nF`), the words before it again,
+/// keeping only the rows whose `value` is that word. That answer says so in
+/// `value_filter`. When no row has that value, the rows with no `value`
+/// set (parts whose value is set when placed) answer, flagged with
+/// `value_unmatched: true`; when there are none either, the plain answer
+/// stands.
+pub(crate) fn search_parts_or_value_word(
+    library: &LibraryState,
+    i18n: &I18n,
+    search: &PartSearch,
+    allowed: Option<&HashSet<Uuid>>,
+) -> Value {
+    let plain = search_parts(library, i18n, search, allowed);
+    if plain["count"].as_u64() != Some(0) || search.value.is_some() {
+        return plain;
+    }
+    let Some((before, word)) = search.query.value_tail() else {
+        return plain;
+    };
+    let WordKind::Value(value) = &word.kind else {
+        return plain;
+    };
+    let narrowed = PartSearch {
+        query: before,
+        value: Some(ValueFilter::Written(value.clone())),
+        ..search.clone()
+    };
+    let mut found = search_parts(library, i18n, &narrowed, allowed);
+    let mut unmatched = false;
+    if found["count"].as_u64() == Some(0) {
+        let generic = PartSearch {
+            value: Some(ValueFilter::Unset),
+            ..narrowed
+        };
+        found = search_parts(library, i18n, &generic, allowed);
+        if found["count"].as_u64() == Some(0) {
+            return plain;
+        }
+        unmatched = true;
+    }
+    if let Value::Object(map) = &mut found {
+        map.insert("value_filter".into(), json!(word.text));
+        if unmatched {
+            map.insert("value_unmatched".into(), json!(true));
+        }
+    }
+    found
 }
 
 /// One library as a search reads it: from an open library, or from a
@@ -189,8 +274,11 @@ fn search_in<'a>(
     search: &PartSearch,
     allowed: Option<&HashSet<Uuid>>,
 ) -> Value {
-    let mut matches = Vec::new();
-    let mut count = 0usize;
+    // Rows matched by name, description or parameter come first, then rows
+    // that needed their category for some word, each group in library order
+    // (#4055).
+    let mut direct = Vec::new();
+    let mut by_category = Vec::new();
     for open in libraries {
         let library_id = open.books.library_id;
         // An agent's scope: only the libraries its project lists (#3571).
@@ -200,42 +288,71 @@ fn search_in<'a>(
         let mut tables: Vec<_> = open.books.tables.iter().collect();
         tables.sort_by(|a, b| a.0.cmp(b.0));
         for row in tables.into_iter().flat_map(|(_, rows)| rows) {
-            if !search.matches(i18n, row) {
+            let Some(found) = search.matches(i18n, row) else {
                 continue;
-            }
+            };
             let quotes = bom_books::row_quotes(row, open.books.pricing, now);
             let in_stock = |least: u32| quotes.iter().any(|q| q.stock.is_some_and(|s| s >= least));
             if search.min_stock.is_some_and(|least| !in_stock(least)) {
                 continue;
             }
-            count += 1;
-            if matches.len() >= search.limit {
-                continue;
+            let hit = Hit {
+                library_id,
+                library_name: open.display_name,
+                row,
+                quotes,
+            };
+            match found {
+                WordMatch::Direct => direct.push(hit),
+                WordMatch::Category => by_category.push(hit),
             }
-            let parameters: Map<String, Value> = row
-                .parameters
-                .iter()
-                .map(|(name, value)| (name.clone(), json!(value.display())))
-                .collect();
-            matches.push(json!({
-                "library": library_id,
-                "library_name": open.display_name,
-                "part": row.row_id,
-                "internal_pn": row.internal_pn.as_str(),
-                "mpn": row.primary_mpn.mpn,
-                "manufacturer": row.primary_mpn.manufacturer,
-                "description": row.description,
-                "lifecycle": row.state.as_str(),
-                "parameters": parameters,
-                "stock": quotes.iter().filter_map(|q| q.stock).max(),
-                "offers": quotes.iter().map(|q| offer_json(q, search.quantity)).collect::<Vec<_>>(),
-            }));
         }
     }
+    let count = direct.len() + by_category.len();
+    let matches: Vec<Value> = direct
+        .iter()
+        .chain(&by_category)
+        .take(search.limit)
+        .map(|hit| hit.to_json(search.quantity))
+        .collect();
     json!({
         "source": "cache",
         "count": count,
         "truncated": count > matches.len(),
         "matches": matches,
     })
+}
+
+/// One matched row with its cached offers.
+struct Hit<'a> {
+    library_id: Uuid,
+    library_name: &'a str,
+    row: &'a ComponentRow,
+    quotes: Vec<PriceQuote>,
+}
+
+impl Hit<'_> {
+    /// The row as `search_parts` lists it, unit prices read at `quantity`.
+    fn to_json(&self, quantity: u32) -> Value {
+        let row = self.row;
+        let parameters: Map<String, Value> = row
+            .parameters
+            .iter()
+            .map(|(name, value)| (name.clone(), json!(value.display())))
+            .collect();
+        let quotes = &self.quotes;
+        json!({
+            "library": self.library_id,
+            "library_name": self.library_name,
+            "part": row.row_id,
+            "internal_pn": row.internal_pn.as_str(),
+            "mpn": row.primary_mpn.mpn,
+            "manufacturer": row.primary_mpn.manufacturer,
+            "description": row.description,
+            "lifecycle": row.state.as_str(),
+            "parameters": parameters,
+            "stock": quotes.iter().filter_map(|q| q.stock).max(),
+            "offers": quotes.iter().map(|q| offer_json(q, quantity)).collect::<Vec<_>>(),
+        })
+    }
 }

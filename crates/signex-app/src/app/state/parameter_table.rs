@@ -87,6 +87,23 @@ impl ParameterSession {
         self.originals.entry(cell).or_insert(before);
     }
 
+    /// Move the edited cells `from` of `parts` (sheet, symbol) to the
+    /// column `to`, after a rename (#4070): Revert changes then restores
+    /// their values under the new name.
+    pub fn rename_key(&mut self, parts: &[(PathBuf, uuid::Uuid)], from: &str, to: &str) {
+        let moved: Vec<ParameterCell> = (self.originals.keys())
+            .filter(|cell| cell.key == from)
+            .filter(|cell| (parts.iter()).any(|(sheet, symbol)| cell.is_at(sheet, *symbol, from)))
+            .cloned()
+            .collect();
+        for cell in moved {
+            if let Some(before) = self.originals.remove(&cell) {
+                let key = to.to_string();
+                self.originals.insert(ParameterCell { key, ..cell }, before);
+            }
+        }
+    }
+
     /// The edited cells of `sheet` with their original values.
     pub fn cells_on<'a>(
         &'a self,

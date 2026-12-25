@@ -130,18 +130,22 @@ impl RequestMessages {
 impl Signex {
     /// Every document's revision and unsaved flag now.
     pub fn change_snapshot(&self) -> ChangeSnapshot {
-        let state = &self.document_state;
-        let dirty = state.dirty_document_paths();
-        let mut all: ChangeSnapshot = state
-            .engines
-            .iter()
-            .map(|(path, engine)| (path.clone(), (engine.revision(), dirty.contains(path))))
-            .collect();
-        for path in dirty {
-            all.entry(path).or_insert((0, true));
-        }
-        all
+        change_snapshot(self)
     }
+}
+
+fn change_snapshot(app: &Signex) -> ChangeSnapshot {
+    let state = &app.document_state;
+    let dirty = state.dirty_document_paths();
+    let mut all: ChangeSnapshot = state
+        .engines
+        .iter()
+        .map(|(path, engine)| (path.clone(), (engine.revision(), dirty.contains(path))))
+        .collect();
+    for path in dirty {
+        all.entry(path).or_insert((0, true));
+    }
+    all
 }
 
 #[cfg(test)]

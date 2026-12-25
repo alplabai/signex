@@ -44,12 +44,17 @@ pub struct AutoPlaceOptions {
     pub rooms: Vec<Uuid>,
     pub weights: Weights,
     pub gaps: Gaps,
+    /// Roles named for this run, by footprint: a part listed here plays
+    /// exactly these roles (and a connector's by its designator) in place
+    /// of those of its `Placement` property. The board is not changed.
+    pub marks: Vec<(Uuid, PartRoles)>,
 }
 
 impl Default for AutoPlaceOptions {
     fn default() -> Self {
         AutoPlaceOptions {
             rooms: Vec::new(),
+            marks: Vec::new(),
             weights: Weights::default(),
             gaps: Gaps {
                 thermal_mm: DEFAULT_THERMAL_GAP_MM,
@@ -136,7 +141,7 @@ fn owner_of(fp: &Footprint, rooms: &[&Room]) -> Option<usize> {
         .map(|(k, _)| k)
 }
 
-fn traits_of(fp: &Footprint) -> Traits {
+fn traits_of(fp: &Footprint, marks: &[(Uuid, PartRoles)]) -> Traits {
     let mut nets: Vec<u32> = fp
         .pads
         .iter()
@@ -145,10 +150,11 @@ fn traits_of(fp: &Footprint) -> Traits {
         .collect();
     nets.sort_unstable();
     nets.dedup();
-    Traits {
-        nets,
-        roles: PartRoles::of(fp),
-    }
+    let roles = match marks.iter().find(|(id, _)| *id == fp.uuid) {
+        Some((_, marked)) => marked.with_designator_role(fp),
+        None => PartRoles::of(fp),
+    };
+    Traits { nets, roles }
 }
 
 /// The boxes of the keepouts that forbid components, on either side.
@@ -258,7 +264,7 @@ pub fn auto_place(board: &PcbBoard, options: &AutoPlaceOptions) -> AutoPlacePlan
     let every: Vec<&Room> = board.rooms.iter().collect();
     let picked = |r: &Room| options.rooms.is_empty() || options.rooms.contains(&r.uuid);
     let rooms: Vec<&Room> = every.iter().copied().filter(|r| picked(r)).collect();
-    let traits: Vec<Traits> = fps.iter().map(traits_of).collect();
+    let traits: Vec<Traits> = fps.iter().map(|fp| traits_of(fp, &options.marks)).collect();
     let sides: Vec<Side> = fps.iter().map(|fp| Side::of_layer(&fp.layer)).collect();
     let mut boxes: Vec<Option<RectNm>> = fps.iter().map(placed_box).collect();
     // A part's room is the deepest room of the board that holds it; a part

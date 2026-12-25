@@ -3,8 +3,9 @@
 //! gets the PDF Export PDF writes for that sheet's pages, with the pages,
 //! layers, variant, watermark and links the operands ask for (the page,
 //! layer and variant rules are in `pdf_command`). The options start where
-//! the dialog starts and the file goes through the dialog's completion path,
-//! so both surfaces write the same PDF. Rules: docs/PDF_EXPORT.md.
+//! the dialog starts and the pages come from the dialog's own `pdf_job`, so
+//! both surfaces write the same PDF; the command is answered once the file
+//! is written. Rules: docs/PDF_EXPORT.md.
 
 use std::path::{Path, PathBuf};
 
@@ -14,9 +15,12 @@ use signex_i18n::{Translatable, ids};
 use signex_output::{ExportContext, PageSize, PdfLayer, PdfOptions, Watermark, WatermarkPages};
 use signex_types::schematic::{SheetOrientation, SheetSize};
 
+use super::command_file::settling;
 use super::pdf_command::{layers_operand, page_range_operand};
+use super::write::WriteRule;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
+use crate::app::notebook_project::{because, protected_target, target_extension};
 use crate::app::state::{
     PageKey, PdfExportRequest, WatermarkDraft, WatermarkPreset, colour_hex, parse_watermark_angle,
     parse_watermark_opacity,
@@ -137,25 +141,7 @@ impl Signex {
     /// The open sheet `document` names. Refused with the reason when it names
     /// none, names another kind, or the sheet is not open.
     fn named_export_sheet(&self, args: &CommandArgs) -> Result<PathBuf, Translatable> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_DOCUMENT));
-        };
-        let entry = self.resolve_document_target(named).map_err(|reason| {
-            Translatable::new(ids::PDF_PREVIEW_COMMAND_DOCUMENT).arg("reason", reason)
-        })?;
-        if entry.kind != DocumentKind::Schematic {
-            return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_A_SHEET)
-                .arg("name", entry.name.as_str())
-                .arg("kind", entry.kind.as_str()));
-        }
-        let path = entry.path.ok_or_else(|| {
-            Translatable::new(ids::PDF_PREVIEW_COMMAND_NO_FILE).arg("name", entry.name.as_str())
-        })?;
-        if !self.document_state.engines.contains_key(&path) {
-            return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_OPEN)
-                .arg("name", entry.name.as_str()));
-        }
-        Ok(path)
+        named_export_sheet(self, args)
     }
 
     /// The options a PDF of `ctx`'s pages starts from, in the dialog and
@@ -163,37 +149,64 @@ impl Signex {
     /// PDF looks like the canvas) and the active variant of the project that
     /// owns `source`, always named, Base included (#2430).
     pub(crate) fn sheet_pdf_options(&self, ctx: &ExportContext, source: &Path) -> PdfOptions {
-        let (sheet_size, sheet_orientation) = ctx
-            .sheets
-            .first()
-            .map(|s| s.schematic.sheet_size())
-            .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
-        let (page_size, orientation) = PageSize::from_sheet_size(&sheet_size, sheet_orientation);
-        let palette =
-            signex_output::SchematicPalette::from(&self.canvas_colors_for(self.ui_state.theme_id));
-        let variant = self
-            .document_state
-            .document_project(source)
-            .map_or(signex_types::project::BASE_VARIANT, |p| {
-                p.data.active_variant_name()
-            })
-            .to_string();
-        PdfOptions {
-            page_size,
-            orientation,
-            palette,
-            variant: Some(variant),
-            // The user's "Cross out not-fitted parts" preference (#1294).
-            draw_not_fitted: self.ui_state.cross_out_not_fitted,
-            // Rich notes compile in the model's slots (#3248).
-            note_compiler: self.ui_state.rich_notes.compiler.clone(),
-            // A timing diagram that does not read prints greyed from the last
-            // drawing the canvas showed (#3522).
-            timing_last_good: self.ui_state.timing.renders.last_good(),
-            // Each page's frame and title block are its template's (#3510).
-            sheet_templates: self.pdf_sheet_templates(ctx),
-            ..PdfOptions::default()
-        }
+        sheet_pdf_options(self, ctx, source)
+    }
+}
+
+fn named_export_sheet(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Translatable> {
+    let Some(OperandValue::Document(named)) = args.operand("document") else {
+        return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_DOCUMENT));
+    };
+    let entry = app.resolve_document_target(named).map_err(|reason| {
+        Translatable::new(ids::PDF_PREVIEW_COMMAND_DOCUMENT).arg("reason", reason)
+    })?;
+    if entry.kind != DocumentKind::Schematic {
+        return Err(Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_A_SHEET)
+            .arg("name", entry.name.as_str())
+            .arg("kind", entry.kind.as_str()));
+    }
+    let path = entry.path.ok_or_else(|| {
+        Translatable::new(ids::PDF_PREVIEW_COMMAND_NO_FILE).arg("name", entry.name.as_str())
+    })?;
+    if !app.document_state.engines.contains_key(&path) {
+        return Err(
+            Translatable::new(ids::PDF_PREVIEW_COMMAND_NOT_OPEN).arg("name", entry.name.as_str())
+        );
+    }
+    Ok(path)
+}
+
+fn sheet_pdf_options(app: &Signex, ctx: &ExportContext, source: &Path) -> PdfOptions {
+    let (sheet_size, sheet_orientation) = ctx
+        .sheets
+        .first()
+        .map(|s| s.schematic.sheet_size())
+        .unwrap_or((SheetSize::IsoA4, SheetOrientation::Landscape));
+    let (page_size, orientation) = PageSize::from_sheet_size(&sheet_size, sheet_orientation);
+    let palette =
+        signex_output::SchematicPalette::from(&app.canvas_colors_for(app.ui_state.theme_id));
+    let variant = app
+        .document_state
+        .document_project(source)
+        .map_or(signex_types::project::BASE_VARIANT, |p| {
+            p.data.active_variant_name()
+        })
+        .to_string();
+    PdfOptions {
+        page_size,
+        orientation,
+        palette,
+        variant: Some(variant),
+        // The user's "Cross out not-fitted parts" preference (#1294).
+        draw_not_fitted: app.ui_state.cross_out_not_fitted,
+        // Rich notes compile in the model's slots (#3248).
+        note_compiler: app.ui_state.rich_notes.compiler.clone(),
+        // A timing diagram that does not read prints greyed from the last
+        // drawing the canvas showed (#3522).
+        timing_last_good: app.ui_state.timing.renders.last_good(),
+        // Each page's frame and title block are its template's (#3510).
+        sheet_templates: app.pdf_sheet_templates(ctx),
+        ..PdfOptions::default()
     }
 }
 
@@ -282,10 +295,11 @@ fn table_link_answer(ctx: &ExportContext, options: &PdfOptions) -> (Vec<Value>, 
     (page_files, table_links)
 }
 
-/// `export_schematic_pdf document=<sheet> path=<file> [options]`: the pages
+/// `export_schematic_pdf document=<sheet> path=<file.pdf> [options]`: the pages
 /// `pages` names (every page of the sheet's project when left out), as Export
 /// PDF opens on it, built and written off the UI thread; the answer says what
-/// is written where.
+/// is written where. Refused when no export writes `path`
+/// ([`protected_target`]) or it is not a `.pdf` file.
 pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
     let source = match app.named_export_sheet(args) {
         Ok(source) => source,
@@ -295,6 +309,12 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         return refused(Translatable::new(ids::PDF_PREVIEW_COMMAND_NEEDS_PATH));
     };
     let path = PathBuf::from(path);
+    if let Err(reason) = protected_target(&path).and_then(|()| target_extension(&path, &["pdf"])) {
+        return refused(reason);
+    }
+    if let Err(why) = app.refuse_while_project_moves(&path, "export to") {
+        return refused(because(why.to_string()));
+    }
     // A Properties field still being typed on a sheet of the scope prints
     // as typed, as Export PDF in the dialog commits it (#2663).
     app.commit_drafts_in_scope_of(Some(&source));
@@ -354,14 +374,23 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
         "table_links": table_links,
     });
     // The tab's descended placement picks the page `pages=current` prints.
-    let request = Box::new(PdfExportRequest {
+    let request = PdfExportRequest {
         descended_placement: app.document_view.tab_placements.get(&source).cloned(),
-        source,
+        source: source.clone(),
         options,
         files,
-    });
-    let task = app.handle_export_pdf_finished(request, Ok(path));
-    (CommandOutcome::Answered(answer), task)
+    };
+    let job = match super::pdf_netlist::pdf_job(app, request) {
+        Ok(job) => job,
+        Err(reason) => return refused(reason),
+    };
+    let rule = WriteRule {
+        confine: app.agent_write_root(&source),
+        replace: true,
+    };
+    let (owed, outcome) = app.owe_export("export_schematic_pdf", args, &source, answer);
+    let task = app.export_command_pdf(owed.waiting(), job, path, rule);
+    (outcome, settling(task, owed))
 }
 
 #[cfg(test)]

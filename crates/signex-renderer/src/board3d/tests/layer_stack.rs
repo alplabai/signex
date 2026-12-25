@@ -2,7 +2,7 @@
 //! meets first, and where each layer sits.
 
 use pcb_geom::PointNm;
-use signex_types::pcb::{LayerStack, Segment};
+use signex_types::pcb::LayerStack;
 use signex_types::pcb_stack::{StackLayer, StackLayerKind};
 
 use super::*;
@@ -20,20 +20,6 @@ const VIA_CENTRE: [f32; 2] = [40.0, -20.0];
 /// On the tracks of [`routed`].
 const TOP_TRACK: [f32; 2] = [12.0, -25.0];
 const BOTTOM_TRACK: [f32; 2] = [12.0, -5.0];
-
-fn track(id: u128, layer: &str, y: f64) -> Segment {
-    Segment {
-        uuid: Uuid::from_u128(id),
-        start: Point::new(5.0, y),
-        end: Point::new(20.0, y),
-        width: 0.5,
-        layer: layer.into(),
-        net: 1,
-        locked: false,
-        attributes: Default::default(),
-        unknown_columns: Default::default(),
-    }
-}
 
 /// The test board with a track on each outer layer.
 fn routed() -> PcbBoard {
@@ -56,7 +42,15 @@ fn seen(scene: &BoardScene3d, at: [f32; 2], side: Face) -> [f32; 4] {
         Face::Top => (10.0, DOWN),
         Face::Bottom => (-10.0, UP),
     };
-    let origin = [at[0], at[1], z];
+    first_hit(scene, [at[0], at[1], z], dir)
+        .expect("the ray meets the board")
+        .1
+}
+
+/// How far a ray from `origin` along `dir` runs to the first triangle of
+/// the scene it meets, and that triangle's colour; `None` when it meets
+/// none.
+fn first_hit(scene: &BoardScene3d, origin: [f32; 3], dir: [f32; 3]) -> Option<(f32, [f32; 4])> {
     let mut nearest: Option<(f32, [f32; 4])> = None;
     for first in (0..scene.scene.indices.len() as u32).step_by(3) {
         if let Some(t) = scene.scene.ray_hit(first..first + 3, origin, dir)
@@ -66,7 +60,7 @@ fn seen(scene: &BoardScene3d, at: [f32; 2], side: Face) -> [f32; 4] {
             nearest = Some((t, scene.scene.vertices[vertex].color));
         }
     }
-    nearest.expect("the ray meets the board").1
+    nearest
 }
 
 #[test]
@@ -239,7 +233,8 @@ fn every_vertex_is_drawn_in_a_material() {
     }
 }
 
-fn four_layers() -> LayerStack {
+/// A stack of four copper layers: top, Inner1, Inner2 and bottom.
+pub(super) fn four_layers() -> LayerStack {
     let copper = |layer: &str| StackLayer {
         layer: layer.into(),
         ..StackLayer::new(StackLayerKind::Signal)
@@ -315,3 +310,4 @@ fn the_explode_keeps_every_layer_in_stack_order() {
 }
 
 mod layer_sizes;
+mod mounting_holes;

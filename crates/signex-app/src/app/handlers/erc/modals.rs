@@ -9,24 +9,11 @@ use crate::library::messages::LibraryMessage;
 
 impl Signex {
     pub(crate) fn handle_open_erc_dialog(&mut self) -> Task<Message> {
-        self.ui_state.erc_dialog_open = true;
-        self.ui_state.erc_profile_menu_open = false;
-        self.interaction_state.context_menu = None;
-        let drift = self.check_profile_drift_task();
-        let detach = self.handle_detach_modal(super::super::super::state::ModalId::ErcDialog);
-        Task::batch([detach, drift])
+        handle_open_erc_dialog(self)
     }
 
     pub(crate) fn handle_close_erc_dialog(&mut self) -> Task<Message> {
-        self.ui_state.erc_dialog_open = false;
-        self.ui_state.erc_profile_menu_open = false;
-        self.ui_state.pending_profile_update = None;
-        self.ui_state.save_profile_dialog = None;
-        // The Layout page's draft goes with the dialog, which opens on Rules
-        // next time unless a layout row opens it (#3666).
-        self.ui_state.schematic_layout.page = None;
-        self.ui_state.schematic_layout.erc_page = Default::default();
-        self.close_detached_modal(super::super::super::state::ModalId::ErcDialog)
+        handle_close_erc_dialog(self)
     }
 
     pub(crate) fn handle_erc_severity_changed(
@@ -34,26 +21,15 @@ impl Signex {
         rule: signex_erc::RuleKind,
         severity: signex_erc::Severity,
     ) -> Task<Message> {
-        // A project that stores its own rules is edited in place (undoable,
-        // saved with the `.snxprj`); the machine's rules stay untouched.
-        if self.edit_project_erc_rules(|rules| {
-            signex_erc::project_rules::set_severity(rules, rule, severity)
-        }) {
-            return Task::none();
-        }
-        // No rules in the project: the edit goes to the machine's rules, the
-        // `User Default` profile (#1608).
-        self.set_machine_severity(rule, severity)
+        handle_erc_severity_changed(self, rule, severity)
     }
 
     pub(crate) fn handle_open_annotate_reset_confirm(&mut self) -> Task<Message> {
-        self.ui_state.annotate_reset_confirm = true;
-        self.handle_detach_modal(super::super::super::state::ModalId::AnnotateResetConfirm)
+        handle_open_annotate_reset_confirm(self)
     }
 
     pub(crate) fn handle_close_annotate_reset_confirm(&mut self) -> Task<Message> {
-        self.ui_state.annotate_reset_confirm = false;
-        self.close_detached_modal(super::super::super::state::ModalId::AnnotateResetConfirm)
+        handle_close_annotate_reset_confirm(self)
     }
 
     pub(crate) fn handle_modal_drag_start(
@@ -62,14 +38,11 @@ impl Signex {
         x: f32,
         y: f32,
     ) -> Task<Message> {
-        self.ui_state.modal_dragging = Some((modal, x, y));
-        Task::none()
+        handle_modal_drag_start(self, modal, x, y)
     }
 
     pub(crate) fn handle_modal_drag_end(&mut self) -> Task<Message> {
-        self.ui_state.modal_dragging = None;
-        self.ui_state.tab_dragging = None;
-        Task::none()
+        handle_modal_drag_end(self)
     }
 
     /// Pop tab `idx` into its own OS window. The tab stays in
@@ -77,113 +50,7 @@ impl Signex {
     /// popped-out window via `SecondaryWindowClosed` just drops the entry
     /// from `ui_state.windows` and the tab re-appears in the tab bar.
     pub(crate) fn handle_undock_tab(&mut self, idx: usize) -> Task<Message> {
-        let Some(tab) = self.document_state.tabs.get(idx) else {
-            return Task::none();
-        };
-        // A Project tab stays docked (#1202): commands typed in an undocked
-        // window act on the main window's active tab, so Ctrl+Z / Ctrl+S
-        // there would reach another document.
-        if tab.kind.is_project_page() {
-            // End the tab drag so the next move past the edge does not ask
-            // (and log the refusal) again.
-            self.ui_state.tab_dragging = None;
-            crate::diagnostics::log_warning(
-                "The Project tab stays in the main window; it cannot be undocked yet",
-            );
-            return Task::none();
-        }
-        // The Gerber Viewer (mockup row 193), an Export Job (mockup row 114)
-        // and a block diagram (mockup row 171) draw in the main window only.
-        if tab.kind.is_gerber_viewer() || tab.kind.is_output_job() || tab.kind.is_block_diagram() {
-            self.ui_state.tab_dragging = None;
-            return Task::none();
-        }
-        let path = tab.path.clone();
-        // Component Preview tabs undock to a window with
-        // `WindowKind::ComponentEditor` so the editor view dispatch
-        // picks it up. Schematic / PCB tabs use
-        // `WindowKind::UndockedTab` as before.
-        let component_editor = tab.kind.as_component_editor().cloned();
-
-        // Don't re-undock a tab that already has a window.
-        let already_undocked = match component_editor.as_ref() {
-            Some(ce) => self.ui_state.windows.values().any(|k| {
-                matches!(
-                    k,
-                    super::super::super::state::WindowKind::ComponentEditor {
-                        library_path,
-                        table,
-                        row_id,
-                    } if library_path == &ce.library_path
-                        && table == &ce.table
-                        && row_id == &ce.row_id
-                )
-            }),
-            None => self.ui_state.windows.values().any(
-                |k| matches!(k, super::super::super::state::WindowKind::UndockedTab { path: p, .. } if p == &path),
-            ),
-        };
-        if already_undocked {
-            return Task::none();
-        }
-        let title = tab.title.clone();
-        // Sketch mode is drawn in the main window only, so the board leaves
-        // it, its changes applied, or stays docked (#2234).
-        if !self.leave_board_sketch_of(&path) {
-            self.ui_state.tab_dragging = None;
-            return Task::none();
-        }
-
-        // Main stays on the tab it shows. If that is this one,
-        // `UndockedTabOpened` moves it to a docked tab.
-        let size = iced::Size::new(1400.0, 900.0);
-        let position = self.new_window_position(
-            size,
-            crate::app::handlers::window_placement::Anchor::SourceCenter,
-            iced::window::Position::Default,
-        );
-        let (id, open_task) = iced::window::open(iced::window::Settings {
-            size,
-            resizable: true,
-            decorations: true,
-            exit_on_close_request: false,
-            position,
-            platform_specific: crate::app::bootstrap::window_platform_specific(),
-            ..Default::default()
-        });
-        // Stash immediately so the first frame in the new window has a
-        // target; `UndockedTabOpened` refreshes the title afterwards.
-        if let Some(ce) = component_editor {
-            self.ui_state.windows.insert(
-                id,
-                super::super::super::state::WindowKind::ComponentEditor {
-                    library_path: ce.library_path.clone(),
-                    table: ce.table.clone(),
-                    row_id: ce.row_id,
-                },
-            );
-            // Component Editor windows don't need the
-            // `UndockedTabOpened` follow-up (no per-window canvas to
-            // wire); the editor view picks the entry up directly off
-            // `library.editors` via the address it already has.
-            return open_task.discard();
-        }
-        self.ui_state.windows.insert(
-            id,
-            super::super::super::state::WindowKind::UndockedTab {
-                path: path.clone(),
-                title,
-            },
-        );
-        // The first resize event comes later; until then it has this size.
-        self.ui_state
-            .set_undocked_window_size(id, (size.width, size.height));
-        open_task.map(move |settled_id| {
-            Message::Window(WindowMsg::UndockedTabOpened {
-                path: path.clone(),
-                id: settled_id,
-            })
-        })
+        handle_undock_tab(self, idx)
     }
 
     /// Remove the floating panel at `idx` and open an OS window that
@@ -193,35 +60,7 @@ impl Signex {
     /// panel in its home region — see `SecondaryWindowClosed` in
     /// dispatch/mod.rs.
     pub(crate) fn handle_detach_floating_panel(&mut self, idx: usize) -> Task<Message> {
-        let Some(fp) = self.document_view.dock.floating.get(idx) else {
-            return Task::none();
-        };
-        let kind = fp.kind;
-        let size = iced::Size::new(fp.width.max(420.0), fp.height.max(360.0));
-        self.document_view.dock.floating.remove(idx);
-        // The drag that detached it ends here and no DragEnd follows, so
-        // its drop preview goes with it.
-        self.document_view.dock.drop_preview = None;
-
-        let position = self.new_window_position(
-            size,
-            crate::app::handlers::window_placement::Anchor::SourceCenter,
-            iced::window::Position::Default,
-        );
-        let borderless = self.dialog_windows_borderless();
-        let (id, open_task) =
-            iced::window::open(detached_panel_window_settings(size, position, borderless));
-        self.ui_state.windows.insert(
-            id,
-            super::super::super::state::WindowKind::DetachedPanel(kind),
-        );
-        self.note_dialog_window(id, borderless);
-        open_task.map(move |settled_id| {
-            Message::Window(WindowMsg::DetachedPanelOpened {
-                kind,
-                id: settled_id,
-            })
-        })
+        handle_detach_floating_panel(self, idx)
     }
 
     /// The message the modal's own close control sends. The OS close button
@@ -230,105 +69,7 @@ impl Signex {
     /// in-body close did. `None` for modals without a dedicated close
     /// message, which fall back to closing the window directly.
     pub(crate) fn detached_modal_close_message(modal: ModalId) -> Option<Message> {
-        match modal {
-            ModalId::AnnotateDialog => Some(Message::Annotate(AnnotateMsg::CloseDialog)),
-            ModalId::AnnotateResetConfirm => {
-                Some(Message::Annotate(AnnotateMsg::CloseResetConfirm))
-            }
-            ModalId::ReprefixConfirm => Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
-            ModalId::ErcDialog => Some(Message::Erc(ErcMsg::CloseDialog)),
-            ModalId::MoveSelection => Some(Message::MoveSelection(MoveSelectionMsg::Close)),
-            ModalId::NetColorPalette => Some(Message::NetColor(NetColorMsg::Close)),
-            ModalId::ParameterManager => {
-                Some(Message::ParameterManager(ParameterManagerMsg::Close))
-            }
-            ModalId::ParameterImport => {
-                Some(crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into())
-            }
-            ModalId::PinImport => {
-                Some(crate::app::pin_import::PinImportMsg::PreviewCancelled.into())
-            }
-            ModalId::Preferences => Some(Message::Preferences(PreferencesMsg::Close)),
-            ModalId::PrintPreview => Some(Message::PrintPreview(PrintPreviewMsg::Close)),
-            ModalId::BomPreview => Some(Message::BomPreview(BomPreviewMsg::Close)),
-            ModalId::NewProject => Some(Message::from(NewProjectMsg::CancelRequested)),
-            ModalId::FindReplace => Some(Message::FindReplaceMsg(
-                crate::find_replace::FindReplaceMsg::Close,
-            )),
-            ModalId::RenameDialog => Some(Message::Rename(RenameMsg::Close)),
-            ModalId::RemoveDialog => Some(Message::Remove(RemoveMsg::Close)),
-            ModalId::EnableVersionControl => Some(Message::EnableVersionControl(
-                EnableVersionControlMsg::Close,
-            )),
-            // The OS close is the Cancel button: one click closes the
-            // dialog, even with a preview label open.
-            ModalId::GridProperties => {
-                Some(Message::GridProperties(GridPropertiesMsg::CancelPressed))
-            }
-            ModalId::SelectionFilterCustom => {
-                Some(Message::SelectionFilter(SelectionFilterMsg::CloseCustom))
-            }
-            ModalId::About => Some(Message::Overlay(OverlayMsg::CloseAbout)),
-            ModalId::KeyboardShortcuts => {
-                Some(Message::Overlay(OverlayMsg::CloseKeyboardShortcuts))
-            }
-            ModalId::PassiveCalculator => {
-                Some(Message::Overlay(OverlayMsg::ClosePassiveCalculator))
-            }
-            ModalId::FirstRunTour => Some(Message::Overlay(OverlayMsg::DismissFirstRunTour)),
-            ModalId::CreateChildSheet => {
-                Some(Message::Project(ProjectMsg::CreateChildSheetAnswered {
-                    create: false,
-                }))
-            }
-            ModalId::ErrorNotice => Some(Message::Overlay(OverlayMsg::DismissErrorNotice)),
-            ModalId::NetlistIncompletePrompt => {
-                Some(Message::Export(ExportMsg::NetlistCancelIncomplete))
-            }
-            // The safe choice for each: the copy is kept, nothing is saved,
-            // discarded or exited by closing the window.
-            ModalId::AutosaveRecovery => Some(Message::Autosave(
-                crate::autosave::AutosaveMsg::Recovery(crate::autosave::RecoveryChoice::Later),
-            )),
-            ModalId::ProjectCloseConfirm => Some(Message::Project(ProjectMsg::CloseConfirm(
-                ProjectCloseChoice::Cancel,
-            ))),
-            ModalId::AppQuitConfirm => Some(Message::Project(ProjectMsg::AppQuitConfirm(
-                ProjectCloseChoice::Cancel,
-            ))),
-            // Library dialogs: Cancel, never a write or a delete. The
-            // per-browser ones and the recovery prompt (whose choice depends
-            // on which recovery is open) are answered by
-            // `window_close_message`, which knows the window.
-            ModalId::LibraryPicker => Some(Message::Library(LibraryMessage::ClosePicker)),
-            ModalId::LibraryPrimitivePicker => {
-                Some(Message::Library(LibraryMessage::PrimitivePicker(
-                    crate::library::messages::PrimitivePickerMsg::Cancel,
-                )))
-            }
-            ModalId::LibraryDocumentOptions => {
-                Some(Message::Library(LibraryMessage::DocumentOptionsCancel))
-            }
-            ModalId::LibraryCreateOptions => {
-                Some(Message::Library(LibraryMessage::LibraryCreateOptionsCancel))
-            }
-            ModalId::LibraryStockCopy => Some(Message::Library(LibraryMessage::StockCopy(
-                crate::library::stock_copy::StockCopyMsg::Cancelled,
-            ))),
-            ModalId::LibraryUpdates => Some(Message::Library(LibraryMessage::LibraryUpdatesCancel)),
-            ModalId::LibraryImport => Some(Message::Library(crate::library::import_dialog::msg(
-                crate::library::import_dialog::ImportDialogMsg::Closed,
-            ))),
-            ModalId::LibraryCloseConfirm => {
-                Some(Message::Library(LibraryMessage::CloseLibraryConfirm(
-                    crate::library::messages::CloseLibraryChoice::Cancel,
-                )))
-            }
-            ModalId::NetColorCustom => Some(Message::NetColor(NetColorMsg::CustomShow(false))),
-            ModalId::LibraryEditRow | ModalId::LibraryDeleteConfirm | ModalId::LibraryRecovery => {
-                None
-            }
-        }
+        detached_modal_close_message(modal)
     }
 
     /// Find any OS window that currently hosts `modal` and request the
@@ -340,21 +81,7 @@ impl Signex {
         &mut self,
         modal: super::super::super::state::ModalId,
     ) -> Task<Message> {
-        use super::super::super::state::WindowKind;
-        let maybe_id = self.ui_state.windows.iter().find_map(|(id, kind)| {
-            if matches!(kind, WindowKind::DetachedModal(m) if *m == modal) {
-                Some(*id)
-            } else {
-                None
-            }
-        });
-        if let Some(id) = maybe_id {
-            self.ui_state.windows.remove(&id);
-            self.ui_state.modal_window_sizes.remove(&id);
-            iced::window::close(id)
-        } else {
-            Task::none()
-        }
+        close_detached_modal(self, modal)
     }
 
     /// Pop `modal` out of the main window into its own OS window. The
@@ -365,106 +92,439 @@ impl Signex {
         &mut self,
         modal: super::super::super::state::ModalId,
     ) -> Task<Message> {
-        // Don't open a second window for the same modal — treat detach
-        // on an already-detached modal as a no-op.
-        if self.ui_state.windows.values().any(
+        handle_detach_modal(self, modal)
+    }
+
+    pub(crate) fn handle_open_move_selection_dialog(&mut self) -> Task<Message> {
+        handle_open_move_selection_dialog(self)
+    }
+
+    pub(crate) fn handle_close_move_selection_dialog(&mut self) -> Task<Message> {
+        handle_close_move_selection_dialog(self)
+    }
+
+    pub(crate) fn handle_move_selection_apply(&mut self) -> Task<Message> {
+        handle_move_selection_apply(self)
+    }
+
+    /// The dialog is done: its state and its own window both go (#2766).
+    fn finish_move_selection(&mut self) -> Task<Message> {
+        finish_move_selection(self)
+    }
+}
+
+fn handle_open_erc_dialog(app: &mut Signex) -> Task<Message> {
+    app.ui_state.erc_dialog_open = true;
+    app.ui_state.erc_profile_menu_open = false;
+    app.interaction_state.context_menu = None;
+    let drift = app.check_profile_drift_task();
+    let detach = app.handle_detach_modal(super::super::super::state::ModalId::ErcDialog);
+    Task::batch([detach, drift])
+}
+
+fn handle_close_erc_dialog(app: &mut Signex) -> Task<Message> {
+    app.ui_state.erc_dialog_open = false;
+    app.ui_state.erc_profile_menu_open = false;
+    app.ui_state.pending_profile_update = None;
+    app.ui_state.save_profile_dialog = None;
+    // The Layout page's draft goes with the dialog, which opens on Rules
+    // next time unless a layout row opens it (#3666).
+    app.ui_state.schematic_layout.page = None;
+    app.ui_state.schematic_layout.erc_page = Default::default();
+    app.close_detached_modal(super::super::super::state::ModalId::ErcDialog)
+}
+
+fn handle_erc_severity_changed(
+    app: &mut Signex,
+    rule: signex_erc::RuleKind,
+    severity: signex_erc::Severity,
+) -> Task<Message> {
+    // A project that stores its own rules is edited in place (undoable,
+    // saved with the `.snxprj`); the machine's rules stay untouched.
+    if app.edit_project_erc_rules(|rules| {
+        signex_erc::project_rules::set_severity(rules, rule, severity)
+    }) {
+        return Task::none();
+    }
+    // No rules in the project: the edit goes to the machine's rules, the
+    // `User Default` profile (#1608).
+    app.set_machine_severity(rule, severity)
+}
+
+fn handle_open_annotate_reset_confirm(app: &mut Signex) -> Task<Message> {
+    app.ui_state.annotate_reset_confirm = true;
+    app.handle_detach_modal(super::super::super::state::ModalId::AnnotateResetConfirm)
+}
+
+fn handle_close_annotate_reset_confirm(app: &mut Signex) -> Task<Message> {
+    app.ui_state.annotate_reset_confirm = false;
+    app.close_detached_modal(super::super::super::state::ModalId::AnnotateResetConfirm)
+}
+
+fn handle_modal_drag_start(
+    app: &mut Signex,
+    modal: super::super::super::state::ModalId,
+    x: f32,
+    y: f32,
+) -> Task<Message> {
+    app.ui_state.modal_dragging = Some((modal, x, y));
+    Task::none()
+}
+
+fn handle_modal_drag_end(app: &mut Signex) -> Task<Message> {
+    app.ui_state.modal_dragging = None;
+    app.ui_state.tab_dragging = None;
+    Task::none()
+}
+
+fn handle_undock_tab(app: &mut Signex, idx: usize) -> Task<Message> {
+    let Some(tab) = app.document_state.tabs.get(idx) else {
+        return Task::none();
+    };
+    // A Project tab stays docked (#1202): commands typed in an undocked
+    // window act on the main window's active tab, so Ctrl+Z / Ctrl+S
+    // there would reach another document.
+    if tab.kind.is_project_page() {
+        // End the tab drag so the next move past the edge does not ask
+        // (and log the refusal) again.
+        app.ui_state.tab_dragging = None;
+        crate::diagnostics::log_warning(
+            "The Project tab stays in the main window; it cannot be undocked yet",
+        );
+        return Task::none();
+    }
+    // The Gerber Viewer (mockup row 193), an Export Job (mockup row 114)
+    // and a block diagram (mockup row 171) draw in the main window only.
+    if tab.kind.is_gerber_viewer() || tab.kind.is_output_job() || tab.kind.is_block_diagram() {
+        app.ui_state.tab_dragging = None;
+        return Task::none();
+    }
+    let path = tab.path.clone();
+    // Component Preview tabs undock to a window with
+    // `WindowKind::ComponentEditor` so the editor view dispatch
+    // picks it up. Schematic / PCB tabs use
+    // `WindowKind::UndockedTab` as before.
+    let component_editor = tab.kind.as_component_editor().cloned();
+
+    // Don't re-undock a tab that already has a window.
+    let already_undocked = match component_editor.as_ref() {
+            Some(ce) => app.ui_state.windows.values().any(|k| {
+                matches!(
+                    k,
+                    super::super::super::state::WindowKind::ComponentEditor {
+                        library_path,
+                        table,
+                        row_id,
+                    } if library_path == &ce.library_path
+                        && table == &ce.table
+                        && row_id == &ce.row_id
+                )
+            }),
+            None => app.ui_state.windows.values().any(
+                |k| matches!(k, super::super::super::state::WindowKind::UndockedTab { path: p, .. } if p == &path),
+            ),
+        };
+    if already_undocked {
+        return Task::none();
+    }
+    let title = tab.title.clone();
+    // Sketch mode is drawn in the main window only, so the board leaves
+    // it, its changes applied, or stays docked (#2234).
+    if !app.leave_board_sketch_of(&path) {
+        app.ui_state.tab_dragging = None;
+        return Task::none();
+    }
+
+    // Main stays on the tab it shows. If that is this one,
+    // `UndockedTabOpened` moves it to a docked tab.
+    let size = iced::Size::new(1400.0, 900.0);
+    let position = app.new_window_position(
+        size,
+        crate::app::handlers::window_placement::Anchor::SourceCenter,
+        iced::window::Position::Default,
+    );
+    let (id, open_task) = iced::window::open(iced::window::Settings {
+        size,
+        resizable: true,
+        decorations: true,
+        exit_on_close_request: false,
+        position,
+        platform_specific: crate::app::bootstrap::window_platform_specific(),
+        ..Default::default()
+    });
+    // Stash immediately so the first frame in the new window has a
+    // target; `UndockedTabOpened` refreshes the title afterwards.
+    if let Some(ce) = component_editor {
+        app.ui_state.windows.insert(
+            id,
+            super::super::super::state::WindowKind::ComponentEditor {
+                library_path: ce.library_path.clone(),
+                table: ce.table.clone(),
+                row_id: ce.row_id,
+            },
+        );
+        // Component Editor windows don't need the
+        // `UndockedTabOpened` follow-up (no per-window canvas to
+        // wire); the editor view picks the entry up directly off
+        // `library.editors` via the address it already has.
+        return open_task.discard();
+    }
+    app.ui_state.windows.insert(
+        id,
+        super::super::super::state::WindowKind::UndockedTab {
+            path: path.clone(),
+            title,
+        },
+    );
+    // The first resize event comes later; until then it has this size.
+    app.ui_state
+        .set_undocked_window_size(id, (size.width, size.height));
+    open_task.map(move |settled_id| {
+        Message::Window(WindowMsg::UndockedTabOpened {
+            path: path.clone(),
+            id: settled_id,
+        })
+    })
+}
+
+fn handle_detach_floating_panel(app: &mut Signex, idx: usize) -> Task<Message> {
+    let Some(fp) = app.document_view.dock.floating.get(idx) else {
+        return Task::none();
+    };
+    let kind = fp.kind;
+    let size = iced::Size::new(fp.width.max(420.0), fp.height.max(360.0));
+    app.document_view.dock.floating.remove(idx);
+    // The drag that detached it ends here and no DragEnd follows, so
+    // its drop preview goes with it.
+    app.document_view.dock.drop_preview = None;
+
+    let position = app.new_window_position(
+        size,
+        crate::app::handlers::window_placement::Anchor::SourceCenter,
+        iced::window::Position::Default,
+    );
+    let borderless = app.dialog_windows_borderless();
+    let (id, open_task) =
+        iced::window::open(detached_panel_window_settings(size, position, borderless));
+    app.ui_state.windows.insert(
+        id,
+        super::super::super::state::WindowKind::DetachedPanel(kind),
+    );
+    app.note_dialog_window(id, borderless);
+    open_task.map(move |settled_id| {
+        Message::Window(WindowMsg::DetachedPanelOpened {
+            kind,
+            id: settled_id,
+        })
+    })
+}
+
+fn detached_modal_close_message(modal: ModalId) -> Option<Message> {
+    match modal {
+        ModalId::AnnotateDialog => Some(Message::Annotate(AnnotateMsg::CloseDialog)),
+        ModalId::AnnotateResetConfirm => Some(Message::Annotate(AnnotateMsg::CloseResetConfirm)),
+        ModalId::ReprefixConfirm => Some(Message::Annotate(AnnotateMsg::ReprefixCancelled)),
+        ModalId::ErcDialog => Some(Message::Erc(ErcMsg::CloseDialog)),
+        ModalId::MoveSelection => Some(Message::MoveSelection(MoveSelectionMsg::Close)),
+        ModalId::NetColorPalette => Some(Message::NetColor(NetColorMsg::Close)),
+        ModalId::ParameterManager => Some(Message::ParameterManager(ParameterManagerMsg::Close)),
+        ModalId::ParameterImport => {
+            Some(crate::app::parameter_io::ParameterIoMsg::PreviewCancelled.into())
+        }
+        ModalId::PinImport => Some(crate::app::pin_import::PinImportMsg::PreviewCancelled.into()),
+        ModalId::Preferences => Some(Message::Preferences(PreferencesMsg::Close)),
+        ModalId::PrintPreview => Some(Message::PrintPreview(PrintPreviewMsg::Close)),
+        ModalId::BomPreview => Some(Message::BomPreview(BomPreviewMsg::Close)),
+        ModalId::NewProject => Some(Message::from(NewProjectMsg::CancelRequested)),
+        ModalId::FindReplace => Some(Message::FindReplaceMsg(
+            crate::find_replace::FindReplaceMsg::Close,
+        )),
+        ModalId::RenameDialog => Some(Message::Rename(RenameMsg::Close)),
+        ModalId::RemoveDialog => Some(Message::Remove(RemoveMsg::Close)),
+        ModalId::EnableVersionControl => Some(Message::EnableVersionControl(
+            EnableVersionControlMsg::Close,
+        )),
+        // The OS close is the Cancel button: one click closes the
+        // dialog, even with a preview label open.
+        ModalId::GridProperties => Some(Message::GridProperties(GridPropertiesMsg::CancelPressed)),
+        ModalId::SelectionFilterCustom => {
+            Some(Message::SelectionFilter(SelectionFilterMsg::CloseCustom))
+        }
+        ModalId::About => Some(Message::Overlay(OverlayMsg::CloseAbout)),
+        ModalId::KeyboardShortcuts => Some(Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),
+        ModalId::PassiveCalculator => Some(Message::Overlay(OverlayMsg::ClosePassiveCalculator)),
+        ModalId::FirstRunTour => Some(Message::Overlay(OverlayMsg::DismissFirstRunTour)),
+        ModalId::CreateChildSheet => Some(Message::Project(ProjectMsg::CreateChildSheetAnswered {
+            create: false,
+        })),
+        ModalId::ErrorNotice => Some(Message::Overlay(OverlayMsg::DismissErrorNotice)),
+        ModalId::NetlistIncompletePrompt => {
+            Some(Message::Export(ExportMsg::NetlistCancelIncomplete))
+        }
+        // The safe choice for each: the copy is kept, nothing is saved,
+        // discarded or exited by closing the window.
+        ModalId::AutosaveRecovery => Some(Message::Autosave(
+            crate::autosave::AutosaveMsg::Recovery(crate::autosave::RecoveryChoice::Later),
+        )),
+        ModalId::ProjectCloseConfirm => Some(Message::Project(ProjectMsg::CloseConfirm(
+            ProjectCloseChoice::Cancel,
+        ))),
+        ModalId::AppQuitConfirm => Some(Message::Project(ProjectMsg::AppQuitConfirm(
+            ProjectCloseChoice::Cancel,
+        ))),
+        // Library dialogs: Cancel, never a write or a delete. The
+        // per-browser ones and the recovery prompt (whose choice depends
+        // on which recovery is open) are answered by
+        // `window_close_message`, which knows the window.
+        ModalId::LibraryPicker => Some(Message::Library(LibraryMessage::ClosePicker)),
+        ModalId::LibraryPrimitivePicker => Some(Message::Library(LibraryMessage::PrimitivePicker(
+            crate::library::messages::PrimitivePickerMsg::Cancel,
+        ))),
+        ModalId::LibraryDocumentOptions => {
+            Some(Message::Library(LibraryMessage::DocumentOptionsCancel))
+        }
+        ModalId::LibraryCreateOptions => {
+            Some(Message::Library(LibraryMessage::LibraryCreateOptionsCancel))
+        }
+        ModalId::LibraryStockCopy => Some(Message::Library(LibraryMessage::StockCopy(
+            crate::library::stock_copy::StockCopyMsg::Cancelled,
+        ))),
+        ModalId::LibraryUpdates => Some(Message::Library(LibraryMessage::LibraryUpdatesCancel)),
+        ModalId::LibraryImport => Some(Message::Library(crate::library::import_dialog::msg(
+            crate::library::import_dialog::ImportDialogMsg::Closed,
+        ))),
+        ModalId::LibraryCloseConfirm => {
+            Some(Message::Library(LibraryMessage::CloseLibraryConfirm(
+                crate::library::messages::CloseLibraryChoice::Cancel,
+            )))
+        }
+        ModalId::NetColorCustom => Some(Message::NetColor(NetColorMsg::CustomShow(false))),
+        ModalId::LibraryEditRow | ModalId::LibraryDeleteConfirm | ModalId::LibraryRecovery => None,
+    }
+}
+
+fn close_detached_modal(
+    app: &mut Signex,
+    modal: super::super::super::state::ModalId,
+) -> Task<Message> {
+    use super::super::super::state::WindowKind;
+    let maybe_id = app.ui_state.windows.iter().find_map(|(id, kind)| {
+        if matches!(kind, WindowKind::DetachedModal(m) if *m == modal) {
+            Some(*id)
+        } else {
+            None
+        }
+    });
+    if let Some(id) = maybe_id {
+        app.ui_state.windows.remove(&id);
+        app.ui_state.modal_window_sizes.remove(&id);
+        iced::window::close(id)
+    } else {
+        Task::none()
+    }
+}
+
+fn handle_detach_modal(
+    app: &mut Signex,
+    modal: super::super::super::state::ModalId,
+) -> Task<Message> {
+    // Don't open a second window for the same modal — treat detach
+    // on an already-detached modal as a no-op.
+    if app.ui_state.windows.values().any(
             |kind| matches!(kind, super::super::super::state::WindowKind::DetachedModal(m) if *m == modal),
         ) {
             return Task::none();
         }
 
-        let (settings, borderless) = self.dialog_window_settings(modal);
-        let (id, open_task) = iced::window::open(settings);
-        self.note_dialog_window(id, borderless);
-        // Stash the mapping right away — view(id) for the new window
-        // fires before open_task resolves on some platforms, and without
-        // the entry the detached window would render empty.
-        self.ui_state.windows.insert(
-            id,
-            super::super::super::state::WindowKind::DetachedModal(modal),
-        );
-        // When the OS finishes opening the window, forward the id so the
-        // update can double-check and clear any leftover drag state.
-        open_task.map(move |settled_id| {
-            Message::Window(WindowMsg::DetachedModalOpened {
-                modal,
-                id: settled_id,
-            })
+    let (settings, borderless) = app.dialog_window_settings(modal);
+    let (id, open_task) = iced::window::open(settings);
+    app.note_dialog_window(id, borderless);
+    // Stash the mapping right away — view(id) for the new window
+    // fires before open_task resolves on some platforms, and without
+    // the entry the detached window would render empty.
+    app.ui_state.windows.insert(
+        id,
+        super::super::super::state::WindowKind::DetachedModal(modal),
+    );
+    // When the OS finishes opening the window, forward the id so the
+    // update can double-check and clear any leftover drag state.
+    open_task.map(move |settled_id| {
+        Message::Window(WindowMsg::DetachedModalOpened {
+            modal,
+            id: settled_id,
         })
-    }
+    })
+}
 
-    pub(crate) fn handle_open_move_selection_dialog(&mut self) -> Task<Message> {
-        self.ui_state.move_selection = super::super::super::state::MoveSelectionState {
-            open: true,
-            dx: "0".to_string(),
-            dy: "0".to_string(),
-            sheet: self.document_state.active_path.clone(),
-        };
-        self.handle_detach_modal(super::super::super::state::ModalId::MoveSelection)
-    }
+fn handle_open_move_selection_dialog(app: &mut Signex) -> Task<Message> {
+    app.ui_state.move_selection = super::super::super::state::MoveSelectionState {
+        open: true,
+        dx: "0".to_string(),
+        dy: "0".to_string(),
+        sheet: app.document_state.active_path.clone(),
+    };
+    app.handle_detach_modal(super::super::super::state::ModalId::MoveSelection)
+}
 
-    pub(crate) fn handle_close_move_selection_dialog(&mut self) -> Task<Message> {
-        self.ui_state.move_selection.open = false;
-        Task::none()
-    }
+fn handle_close_move_selection_dialog(app: &mut Signex) -> Task<Message> {
+    app.ui_state.move_selection.open = false;
+    Task::none()
+}
 
-    pub(crate) fn handle_move_selection_apply(&mut self) -> Task<Message> {
-        // The dialog paints in the main window, so Apply arrives untagged:
-        // run it against the sheet it was opened on (#1910).
-        if let Some(sheet) = self.ui_state.move_selection.sheet.clone()
-            && self.document_state.active_path.as_ref() != Some(&sheet)
-        {
-            if let Some(window) = self.undocked_canvas_window(&sheet) {
-                return self
-                    .run_in_window_document(window, |app| app.handle_move_selection_apply());
-            }
-            crate::diagnostics::log_info(
-                "Move Selection closed: the sheet it was opened on is no longer shown",
-            );
-            return self.finish_move_selection();
+fn handle_move_selection_apply(app: &mut Signex) -> Task<Message> {
+    // The dialog paints in the main window, so Apply arrives untagged:
+    // run it against the sheet it was opened on (#1910).
+    if let Some(sheet) = app.ui_state.move_selection.sheet.clone()
+        && app.document_state.active_path.as_ref() != Some(&sheet)
+    {
+        if let Some(window) = app.undocked_canvas_window(&sheet) {
+            return app.run_in_window_document(window, |app| app.handle_move_selection_apply());
         }
-        // Classify both axes before acting: a refused axis must not be read
-        // as "0 on that axis" while the other still moves the selection.
-        // The dialog stays open so the user can fix the named box.
-        let unit = self.ui_state.unit;
-        let dx = move_offset("Move Selection X", &self.ui_state.move_selection.dx, unit);
-        let dy = move_offset("Move Selection Y", &self.ui_state.move_selection.dy, unit);
-        let (Some(dx), Some(dy)) = (dx, dy) else {
-            return Task::none();
-        };
-        if dx == 0.0 && dy == 0.0 {
-            return self.finish_move_selection();
-        }
-        let items = self.interaction_state.active_canvas_mut().selected.clone();
-        if items.is_empty() {
-            return self.finish_move_selection();
-        }
-        let closed = self.finish_move_selection();
-        // Through the mutation gateway, not `engine.execute` directly: the
-        // gateway consumes the `CommandResult` this used to discard, so the
-        // sheet is marked dirty — without it the quit guard sees a
-        // clean workspace and the move goes out with the process (#585) —
-        // and it re-derives the project netlist and invalidates only what
-        // the move touched instead of the whole canvas.
-        self.apply_engine_command(
-            signex_engine::Command::MoveSelection {
-                items,
-                dx,
-                dy: crate::app::handlers::editing_commands::move_selection_dialog::stored_dy(dy),
-                keep_wires: self.ui_state.move_keeps_wires,
-                wiring: signex_types::corner::DragWiringMode::Auto,
-            },
-            true,
-            true,
+        crate::diagnostics::log_info(
+            "Move Selection closed: the sheet it was opened on is no longer shown",
         );
-        closed
+        return app.finish_move_selection();
     }
+    // Classify both axes before acting: a refused axis must not be read
+    // as "0 on that axis" while the other still moves the selection.
+    // The dialog stays open so the user can fix the named box.
+    let unit = app.ui_state.unit;
+    let dx = move_offset("Move Selection X", &app.ui_state.move_selection.dx, unit);
+    let dy = move_offset("Move Selection Y", &app.ui_state.move_selection.dy, unit);
+    let (Some(dx), Some(dy)) = (dx, dy) else {
+        return Task::none();
+    };
+    if dx == 0.0 && dy == 0.0 {
+        return app.finish_move_selection();
+    }
+    let items = app.interaction_state.active_canvas_mut().selected.clone();
+    if items.is_empty() {
+        return app.finish_move_selection();
+    }
+    let closed = app.finish_move_selection();
+    // Through the mutation gateway, not `engine.execute` directly: the
+    // gateway consumes the `CommandResult` this used to discard, so the
+    // sheet is marked dirty — without it the quit guard sees a
+    // clean workspace and the move goes out with the process (#585) —
+    // and it re-derives the project netlist and invalidates only what
+    // the move touched instead of the whole canvas.
+    app.apply_engine_command(
+        signex_engine::Command::MoveSelection {
+            items,
+            dx,
+            dy: crate::app::handlers::editing_commands::move_selection_dialog::stored_dy(dy),
+            keep_wires: app.ui_state.move_keeps_wires,
+            wiring: signex_types::corner::DragWiringMode::Auto,
+        },
+        true,
+        true,
+    );
+    closed
+}
 
-    /// The dialog is done: its state and its own window both go (#2766).
-    fn finish_move_selection(&mut self) -> Task<Message> {
-        self.ui_state.move_selection.open = false;
-        self.close_detached_modal(super::super::super::state::ModalId::MoveSelection)
-    }
+fn finish_move_selection(app: &mut Signex) -> Task<Message> {
+    app.ui_state.move_selection.open = false;
+    app.close_detached_modal(super::super::super::state::ModalId::MoveSelection)
 }
 
 /// A Move Selection offset in mm, read as the preview reads it

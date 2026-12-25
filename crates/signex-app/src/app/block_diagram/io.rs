@@ -8,10 +8,13 @@
 //! sheet's does: writes to one file are ordered, quit waits for a running
 //! one, and a file changed on disk since it was read or saved is not
 //! overwritten (the disk baseline, `docs/architecture/external-change.md`).
+//! The write itself goes through the document store, for the subject that
+//! asked (`handlers/document_files/file_store_save.rs`).
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::{I18n, Translatable, ids, t};
 use signex_types::block_diagram::{
     BlockDiagram, ReadBlockDiagram, encode_block_diagram, parse_block_diagram,
@@ -21,9 +24,11 @@ use super::refusal::Refusal;
 use super::state::BlockDiagramEditor;
 use super::{BlockDiagramMsg, file_name};
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
-use crate::app::state::ErrorNotice;
+use crate::app::handlers::document_files::{FileContent, FileSave, FileWrite, SaveExpect};
+use crate::app::path_ops::PathOpId;
+use crate::app::state::{DocumentState, ErrorNotice};
 use crate::app::{Message, Signex};
-use crate::persist::{ContentHash, SaveOutcome};
+use crate::persist::{ContentHash, DiskDrift, SaveOutcome};
 
 /// Why a read or a write failed.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,34 +66,7 @@ impl Signex {
     /// Open the diagram at `path`: focus its tab when it is open, else read
     /// it in a task.
     pub(crate) fn open_block_diagram_file(&mut self, path: PathBuf) -> Task<Message> {
-        if self
-            .document_state
-            .block_diagrams
-            .editors
-            .contains_key(&path)
-        {
-            // Focusing the tab checks it against the sheets (#3179).
-            self.show_block_diagram_tab(&path);
-            return self.check_block_diagram_sync(&path);
-        }
-        if !self
-            .document_state
-            .block_diagrams
-            .opening
-            .insert(path.clone())
-        {
-            return Task::none();
-        }
-        let read_path = path.clone();
-        Task::perform(
-            on_blocking_pool(move || Ok(read_diagram_file(&read_path))),
-            move |result| {
-                Message::BlockDiagram(BlockDiagramMsg::Read {
-                    path: path.clone(),
-                    result: result.unwrap_or_else(|died| Err(FileFailure::Failed(died))),
-                })
-            },
-        )
+        open_block_diagram_file(self, path)
     }
 
     /// Hold the diagram read from `path` unless one is held there already
@@ -97,18 +75,7 @@ impl Signex {
     /// file that repeats an open diagram's id is given a new one at once
     /// (#3053); the diagram that was open first keeps it.
     pub(super) fn hold_read_diagram(&mut self, path: &Path, file: DiagramFile) {
-        let editors = &mut self.document_state.block_diagrams.editors;
-        if editors.contains_key(path) {
-            return;
-        }
-        editors.insert(path.to_path_buf(), BlockDiagramEditor::opened(file.read));
-        // Seen now, tab or not: a copy opened later yields to it.
-        self.document_state.note_block_diagram_seen(path);
-        super::view_of(&mut self.document_view.block_diagrams, path);
-        self.document_state
-            .document_saves
-            .set_baseline_from_read(path.to_path_buf(), file.hash);
-        self.reconcile_document_ids();
+        hold_read_diagram(self, path, file)
     }
 
     /// A read landed: open the tab, or say why the file did not open.
@@ -117,31 +84,7 @@ impl Signex {
         path: PathBuf,
         result: Result<Box<DiagramFile>, FileFailure>,
     ) -> Task<Message> {
-        self.document_state.block_diagrams.opening.remove(&path);
-        match result {
-            Ok(file) => {
-                self.hold_read_diagram(&path, *file);
-                self.show_block_diagram_tab(&path);
-                // An opened diagram is checked against its sheets (#3179).
-                return self.check_block_diagram_sync(&path);
-            }
-            Err(failure) => {
-                let reason = failure_text(&failure, &self.ui_state.i18n);
-                let line = t!(
-                    self.ui_state.i18n,
-                    ids::BLOCK_DIAGRAM_LOG_OPEN_FAILED,
-                    "path" => path.display().to_string(),
-                    "reason" => reason.as_str()
-                );
-                // Whole: the reason follows the full path (#3491).
-                crate::diagnostics::log_worded_warning(line.into_string());
-                let detail =
-                    Translatable::new(ids::BLOCK_DIAGRAM_OPEN_FAILED).arg("file", file_name(&path));
-                self.document_view.error_notice =
-                    Some(ErrorNotice::open(detail).with_system(reason));
-            }
-        }
-        Task::none()
+        block_diagram_read(self, path, result)
     }
 
     /// Start writing the diagram at `path` through the save tracker.
@@ -151,80 +94,20 @@ impl Signex {
         &mut self,
         path: &Path,
     ) -> Result<Task<Message>, Refusal> {
-        if let Err(why) = self.refuse_during_branch_switch(path) {
-            return Err(Refusal::Unwritable {
-                file: file_name(path),
-                reason: why.to_string(),
-            });
-        }
-        let docs = &mut self.document_state;
-        let editor = docs
-            .block_diagrams
-            .editors
-            .get(path)
-            .ok_or_else(|| Refusal::NotOpen {
-                file: file_name(path),
-            })?;
-        if editor.is_read_only() {
-            return Err(Refusal::ReadOnly {
-                file: file_name(path),
-                token: editor.token.clone(),
-            });
-        }
-        if docs.block_diagrams.saving.contains(path) {
-            return Err(Refusal::Saving {
-                file: file_name(path),
-            });
-        }
-        // The restore's rewrite and re-read would race this write, as on a
-        // sheet (`refuse_save_while_restoring`).
-        if docs.pending_restores.contains(path) {
-            return Err(Refusal::Restoring {
-                file: file_name(path),
-            });
-        }
-        let written = editor.diagram.clone();
-        let is_new = editor.is_new();
-        let bytes = encode_block_diagram(&written)
-            .map_err(|e| Refusal::Unwritable {
-                file: file_name(path),
-                reason: e.to_string(),
-            })?
-            .into_bytes();
-        let hash = ContentHash::of(&bytes);
-        // A diagram read from its file is compared with what the file held
-        // then; a new one has no baseline and refuses any file there.
-        let expected = (!is_new)
-            .then(|| docs.document_saves.baseline(path))
-            .flatten();
-        let job = docs
-            .document_saves
-            .begin(path.to_path_buf(), bytes)
-            .expecting(expected);
-        docs.block_diagrams.saving.insert(path.to_path_buf());
-        let path = path.to_path_buf();
-        Ok(Task::perform(
-            on_blocking_pool(move || {
-                // A new diagram lands only where nothing is, in one step
-                // (#3750): a file or link there is never replaced.
-                if is_new {
-                    return Ok(match job.run_as_new_file() {
-                        Ok(Some(done)) => outcome(done),
-                        Ok(None) => Err(FileFailure::Exists),
-                        Err(why) => Err(FileFailure::Failed(why)),
-                    });
-                }
-                Ok(job.run().map_err(FileFailure::Failed).and_then(outcome))
-            }),
-            move |result| {
-                Message::BlockDiagram(BlockDiagramMsg::Saved {
-                    path: path.clone(),
-                    written: Box::new(written.clone()),
-                    hash,
-                    result: result.unwrap_or_else(|died| Err(FileFailure::Failed(died))),
-                })
-            },
-        ))
+        let asked_by = self.command_subject();
+        self.begin_block_diagram_save_asked(path, asked_by, None)
+    }
+
+    /// [`Self::begin_block_diagram_save`] for `asked_by`. `queued_before`:
+    /// the save waited for another write, and only a path operation asked
+    /// before it holds it.
+    pub(crate) fn begin_block_diagram_save_asked(
+        &mut self,
+        path: &Path,
+        asked_by: Subject,
+        queued_before: Option<PathOpId>,
+    ) -> Result<Task<Message>, Refusal> {
+        begin_block_diagram_save_asked(self, path, asked_by, queued_before)
     }
 
     /// A save landed: the diagram it wrote is the file's now; a failure
@@ -236,68 +119,254 @@ impl Signex {
         hash: ContentHash,
         result: Result<(), FileFailure>,
     ) -> Task<Message> {
-        let docs = &mut self.document_state;
-        docs.block_diagrams.saving.remove(&path);
-        docs.document_saves.finish(&path);
-        match result {
-            Ok(()) => {
-                if let Some(editor) = docs.block_diagrams.editors.get_mut(&path) {
-                    editor.saved = Some(written);
-                }
-                docs.document_saves.set_baseline(path.clone(), hash);
-                docs.document_saves.clear_failure(&path);
-                docs.sync_block_diagram_dirty_flag(&path);
-                let line = t!(
-                    self.ui_state.i18n,
-                    ids::BLOCK_DIAGRAM_LOG_SAVED,
-                    "path" => path.display().to_string()
-                );
-                crate::diagnostics::log_worded_info(line.into_string());
-            }
-            Err(FileFailure::Superseded) => {
-                crate::diagnostics::log_info(format!(
-                    "Save of {} skipped: a newer save of the file was written",
-                    path.display()
-                ));
-            }
-            Err(failure) => self.say_save_failed(&path, failure),
-        }
-        self.refresh_panel_ctx();
-        Task::none()
+        block_diagram_saved(self, path, written, hash, result)
     }
 
     fn say_save_failed(&mut self, path: &Path, failure: FileFailure) {
-        let reason = failure_text(&failure, &self.ui_state.i18n);
-        let line = t!(
-            self.ui_state.i18n,
-            ids::BLOCK_DIAGRAM_LOG_SAVE_FAILED,
-            "path" => path.display().to_string(),
-            "reason" => reason.as_str()
-        );
-        // Whole: the reason follows the full path (#3491).
-        crate::diagnostics::log_worded_warning(line.into_string());
-        self.document_state
-            .document_saves
-            .record_failure(path.to_path_buf(), reason);
-        let id = match failure {
-            FileFailure::Exists => ids::BLOCK_DIAGRAM_SAVE_EXISTS,
-            FileFailure::Changed => ids::BLOCK_DIAGRAM_SAVE_CHANGED,
-            FileFailure::Superseded | FileFailure::Failed(_) => ids::BLOCK_DIAGRAM_SAVE_FAILED,
-        };
-        let detail = Translatable::new(id).arg("file", file_name(path));
-        let mut notice = ErrorNotice::save(detail);
-        if let FileFailure::Failed(text) = &failure {
-            notice = notice.with_system(text.clone());
-        }
-        self.document_view.error_notice = Some(notice);
+        say_save_failed(self, path, failure)
     }
 }
 
-/// What the tracker did with the write, as a save result.
-fn outcome(done: SaveOutcome) -> Result<(), FileFailure> {
-    match done {
+fn begin_block_diagram_save_asked(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+) -> Result<Task<Message>, Refusal> {
+    begin_block_diagram_write(app, path, asked_by, queued_before, SaveExpect::Recorded)
+}
+
+/// Begin the save of the diagram at `path` over what `expect` says.
+pub(super) fn begin_block_diagram_write(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+    queued_before: Option<PathOpId>,
+    expect: SaveExpect,
+) -> Result<Task<Message>, Refusal> {
+    app.refuse_save_while_files_move(path, queued_before)
+        .map_err(|why| Refusal::Unwritable {
+            file: file_name(path),
+            reason: why.to_string(),
+        })?;
+    let editor = savable_editor(&app.document_state, path)?;
+    let is_new = editor.is_new();
+    let (written, bytes) = encoded_diagram(editor, path)?;
+    let hash = ContentHash::of(&bytes);
+    let saved = {
+        let path = path.to_path_buf();
+        move |result: Result<(), FileFailure>| {
+            Message::BlockDiagram(BlockDiagramMsg::Saved {
+                path,
+                written: Box::new(written),
+                hash,
+                result,
+            })
+        }
+    };
+
+    let write = FileWrite {
+        path: path.to_path_buf(),
+        asked_by,
+        content: FileContent::Bytes { bytes, expect },
+        done: Box::new(move |end| saved(outcome(end.result, is_new))),
+    };
+    match app.begin_file_save(write).map_err(Refusal::of_save)? {
+        FileSave::Held(task) => Ok(task),
+        FileSave::Begun(task) => {
+            app.document_state.note_diagram_saving(path);
+            Ok(task)
+        }
+    }
+}
+
+/// The open diagram at `path`, when nothing keeps it from being saved.
+fn savable_editor<'a>(
+    docs: &'a DocumentState,
+    path: &Path,
+) -> Result<&'a BlockDiagramEditor, Refusal> {
+    let file = file_name(path);
+    let Some(editor) = docs.block_diagrams.editors.get(path) else {
+        return Err(Refusal::NotOpen { file });
+    };
+    if editor.is_read_only() {
+        let token = editor.token.clone();
+        return Err(Refusal::ReadOnly { file, token });
+    }
+    if docs.block_diagrams.saving.contains(path) {
+        return Err(Refusal::Saving { file });
+    }
+    // The restore's rewrite and re-read would race this write, as on a
+    // sheet (`refuse_save_while_restoring`).
+    if docs.pending_restores.contains(path) {
+        return Err(Refusal::Restoring { file });
+    }
+    Ok(editor)
+}
+
+/// The diagram a save writes, and its file's bytes.
+fn encoded_diagram(
+    editor: &BlockDiagramEditor,
+    path: &Path,
+) -> Result<(BlockDiagram, Vec<u8>), Refusal> {
+    let written = editor.diagram.clone();
+    let text = encode_block_diagram(&written).map_err(|e| Refusal::Unwritable {
+        file: file_name(path),
+        reason: e.to_string(),
+    })?;
+    Ok((written, text.into_bytes()))
+}
+
+fn open_block_diagram_file(app: &mut Signex, path: PathBuf) -> Task<Message> {
+    if app
+        .document_state
+        .block_diagrams
+        .editors
+        .contains_key(&path)
+    {
+        // Focusing the tab checks it against the sheets (#3179).
+        app.show_block_diagram_tab(&path);
+        return app.check_block_diagram_sync(&path);
+    }
+    if !app
+        .document_state
+        .block_diagrams
+        .opening
+        .insert(path.clone())
+    {
+        return Task::none();
+    }
+    let read_path = path.clone();
+    Task::perform(
+        on_blocking_pool(move || Ok(read_diagram_file(&read_path))),
+        move |result| {
+            Message::BlockDiagram(BlockDiagramMsg::Read {
+                path: path.clone(),
+                result: result.unwrap_or_else(|died| Err(FileFailure::Failed(died))),
+            })
+        },
+    )
+}
+
+fn hold_read_diagram(app: &mut Signex, path: &Path, file: DiagramFile) {
+    let editors = &mut app.document_state.block_diagrams.editors;
+    if editors.contains_key(path) {
+        return;
+    }
+    editors.insert(path.to_path_buf(), BlockDiagramEditor::opened(file.read));
+    // Seen now, tab or not: a copy opened later yields to it.
+    app.document_state.note_block_diagram_seen(path);
+    super::view_of(&mut app.document_view.block_diagrams, path);
+    app.document_state
+        .document_saves
+        .set_baseline_from_read(path.to_path_buf(), file.hash);
+    app.reconcile_document_ids();
+}
+
+fn block_diagram_read(
+    app: &mut Signex,
+    path: PathBuf,
+    result: Result<Box<DiagramFile>, FileFailure>,
+) -> Task<Message> {
+    app.document_state.block_diagrams.opening.remove(&path);
+    match result {
+        Ok(file) => {
+            app.hold_read_diagram(&path, *file);
+            app.show_block_diagram_tab(&path);
+            // An opened diagram is checked against its sheets (#3179).
+            return app.check_block_diagram_sync(&path);
+        }
+        Err(failure) => {
+            let reason = failure_text(&failure, &app.ui_state.i18n);
+            let line = t!(
+                app.ui_state.i18n,
+                ids::BLOCK_DIAGRAM_LOG_OPEN_FAILED,
+                "path" => path.display().to_string(),
+                "reason" => reason.as_str()
+            );
+            // Whole: the reason follows the full path (#3491).
+            crate::diagnostics::log_worded_warning(line.into_string());
+            let detail =
+                Translatable::new(ids::BLOCK_DIAGRAM_OPEN_FAILED).arg("file", file_name(&path));
+            app.document_view.error_notice = Some(ErrorNotice::open(detail).with_system(reason));
+        }
+    }
+    Task::none()
+}
+
+fn block_diagram_saved(
+    app: &mut Signex,
+    path: PathBuf,
+    written: BlockDiagram,
+    hash: ContentHash,
+    result: Result<(), FileFailure>,
+) -> Task<Message> {
+    let docs = &mut app.document_state;
+    docs.block_diagrams.saving.remove(&path);
+    docs.document_saves.finish(&path);
+    match result {
+        Ok(()) => {
+            if let Some(editor) = docs.block_diagrams.editors.get_mut(&path) {
+                editor.note_saved(written);
+            }
+            docs.document_saves.set_baseline(path.clone(), hash);
+            docs.document_saves.clear_failure(&path);
+            docs.sync_block_diagram_dirty_flag(&path);
+            let line = t!(
+                app.ui_state.i18n,
+                ids::BLOCK_DIAGRAM_LOG_SAVED,
+                "path" => path.display().to_string()
+            );
+            crate::diagnostics::log_worded_info(line.into_string());
+        }
+        Err(FileFailure::Superseded) => {
+            crate::diagnostics::log_info(format!(
+                "Save of {} skipped: a newer save of the file was written",
+                path.display()
+            ));
+        }
+        Err(failure) => app.say_save_failed(&path, failure),
+    }
+    app.refresh_panel_ctx();
+    Task::none()
+}
+
+fn say_save_failed(app: &mut Signex, path: &Path, failure: FileFailure) {
+    let reason = failure_text(&failure, &app.ui_state.i18n);
+    let line = t!(
+        app.ui_state.i18n,
+        ids::BLOCK_DIAGRAM_LOG_SAVE_FAILED,
+        "path" => path.display().to_string(),
+        "reason" => reason.as_str()
+    );
+    // Whole: the reason follows the full path (#3491).
+    crate::diagnostics::log_worded_warning(line.into_string());
+    app.document_state
+        .document_saves
+        .record_failure(path.to_path_buf(), reason);
+    let id = match failure {
+        FileFailure::Exists => ids::BLOCK_DIAGRAM_SAVE_EXISTS,
+        FileFailure::Changed => ids::BLOCK_DIAGRAM_SAVE_CHANGED,
+        FileFailure::Superseded | FileFailure::Failed(_) => ids::BLOCK_DIAGRAM_SAVE_FAILED,
+    };
+    let detail = Translatable::new(id).arg("file", file_name(path));
+    let mut notice = ErrorNotice::save(detail);
+    if let FileFailure::Failed(text) = &failure {
+        notice = notice.with_system(text.clone());
+    }
+    app.document_view.error_notice = Some(notice);
+}
+
+/// What a write came to, as a save result. A new diagram expected no file:
+/// one found there is not its own changed on disk.
+fn outcome(done: Result<SaveOutcome, String>, is_new: bool) -> Result<(), FileFailure> {
+    match done.map_err(FileFailure::Failed)? {
         SaveOutcome::Written => Ok(()),
         SaveOutcome::Superseded => Err(FileFailure::Superseded),
+        SaveOutcome::DiskChanged(DiskDrift::Changed) if is_new => Err(FileFailure::Exists),
+        SaveOutcome::DiskChanged(drift) if is_new => {
+            Err(FileFailure::Failed(format!("it {}", drift.describe())))
+        }
         SaveOutcome::DiskChanged(_) => Err(FileFailure::Changed),
     }
 }

@@ -431,6 +431,18 @@ dialog-parameter-manager-filter-hint = Reference, value or footprint
 # An empty parameter cell.
 dialog-parameter-manager-not-set = Not set
 dialog-parameter-manager-remove-column = Remove column
+# $name is the name typed in the new parameter box.
+dialog-parameter-manager-rename-column = Rename to { $name }
+# A column rename that changed nothing. $from and $to are parameter names, $uses the list of the -use- lines below.
+dialog-parameter-manager-rename-refused = Not renamed { $from } to { $to }, nothing changed: { $uses } still use { $from }.
+# $part is a designator, $variant a variant's name.
+dialog-parameter-manager-rename-use-variant = a variant override on { $part } in { $variant }
+dialog-parameter-manager-rename-use-expression = an expression on { $part }
+dialog-parameter-manager-rename-use-bom = the BOM column set
+# $sheet is a sheet's file name.
+dialog-parameter-manager-rename-use-note = a text note expression on { $sheet }
+# $parts is a list of designators.
+dialog-parameter-manager-rename-skipped = { $parts } kept { $from }: each already has { $to } or is locked.
 dialog-parameter-manager-no-match-title = No part matches the filter
 # $sheet is the sheet's file name, $query the typed filter.
 dialog-parameter-manager-no-match-body = No reference, value or footprint on { $sheet } contains { $query }.
@@ -690,3 +702,19 @@ dialog-erc-layout-draw-no-sheet = Draw Keepout draws on a sheet of a project. Op
 dialog-erc-layout-draw-no-border = This sheet draws no inner border, which keepouts are measured from. Turn its border on in Page Options.
 # A line of Update from profile's list of differences.
 dialog-erc-profile-layout = Layout rules: the profile's net drawing policies and sheet rules replace the project's.
+
+## The extension stage of the Close Project and Exit prompts (#3897).
+dialog-unreviewed-work-quit-title = Quit { -brand-name } — Unreviewed Work
+dialog-unreviewed-work-exit-title = Exit { -brand-name } — Unreviewed Work
+dialog-unreviewed-work-close-title = Close Project — Unreviewed Work
+dialog-unreviewed-work-quit-question = Quit with unreviewed work?
+dialog-unreviewed-work-exit-question = Exit with unreviewed work?
+dialog-unreviewed-work-close-question = Close the project with unreviewed work?
+# $count is the number of extensions listed, one reason each.
+dialog-unreviewed-work-detail =
+    { $count ->
+        [one] An extension holds work you have not reviewed.
+       *[other] { $count } extensions hold work you have not reviewed.
+    }
+dialog-unreviewed-work-review = Review
+dialog-unreviewed-work-close-anyway = Close anyway

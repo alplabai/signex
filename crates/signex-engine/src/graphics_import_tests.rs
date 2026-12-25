@@ -51,6 +51,65 @@ fn unknown_units_are_refused() {
     );
 }
 
+/// A DXF file whose `$INSUNITS` value line is `value` as written.
+fn dxf_with_units_text(value: &str) -> String {
+    format!(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n{value}\n0\nENDSEC\n\
+         0\nSECTION\n2\nENTITIES\n{LINE}0\nENDSEC\n0\nEOF\n"
+    )
+}
+
+/// A stated `$INSUNITS` that is not a number, or empty, is refused, not
+/// read as mm (#4024).
+#[test]
+fn stated_but_unreadable_units_are_refused() {
+    assert_eq!(
+        drawings_from_dxf(
+            &dxf_with_units_text("abc"),
+            0.0,
+            &mut SequentialIds::default()
+        ),
+        Err(GraphicsImportError::UnreadableUnits("abc".to_string()))
+    );
+    assert_eq!(
+        drawings_from_dxf(&dxf_with_units_text(""), 0.0, &mut SequentialIds::default()),
+        Err(GraphicsImportError::UnreadableUnits(String::new()))
+    );
+}
+
+/// Units not stated (no `$INSUNITS`, or code 0) still read as mm, apart
+/// from the stated-but-unreadable refusal.
+#[test]
+fn units_not_stated_still_read_as_mm() {
+    for text in [
+        dxf(None, LINE),
+        dxf(Some(0), LINE),
+        dxf_with_units_text("0"),
+    ] {
+        let imported = drawings_from_dxf(&text, 0.0, &mut SequentialIds::default()).unwrap();
+        let SchDrawing::Line { start, .. } = &imported.drawings[0] else {
+            panic!();
+        };
+        assert!(close(*start, (1.0, -2.0)), "{start:?}");
+    }
+}
+
+/// Import Graphics and the board DXF import refuse the same unreadable
+/// `$INSUNITS` with the same reason (#4024, one shared fixture).
+#[test]
+fn unreadable_units_are_refused_alike_on_the_board_path() {
+    for value in ["abc", ""] {
+        let text = dxf_with_units_text(value);
+        let graphics = drawings_from_dxf(&text, 0.0, &mut SequentialIds::default())
+            .expect_err("Import Graphics must refuse")
+            .to_string();
+        let board = crate::pcb::dxf::parse_dxf_raw(&text)
+            .expect_err("the board import must refuse")
+            .to_string();
+        assert_eq!(graphics, board, "value {value:?}");
+    }
+}
+
 #[test]
 fn a_quarter_arc_keeps_its_middle_on_the_arc() {
     let arc = "0\nARC\n10\n0\n20\n0\n40\n10\n50\n0\n51\n90\n";

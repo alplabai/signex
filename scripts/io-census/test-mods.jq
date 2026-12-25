@@ -7,17 +7,24 @@
 # file's name alone (`tests_util.rs`) marks nothing.
 def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
 [inputs | select(.ruleId | startswith("census-")) | .file |= gsub("\\\\"; "/")] as $all
-# `#[path = "x.rs"]` lines per file: the next outline module after it takes it.
+| def pos: [.range.start.line, .range.start.column];
+  def at: "\(.file):\(pos)";
+  [$all[] | select(.ruleId == "census-test-mod" or .ruleId == "census-mod")] as $outline
+# A `#[path = "x.rs"]` belongs to the first outline module after it in its
+# file: census-mod-path matches only an attribute that nothing but attributes
+# and comments separate from that module, so no other module starts between.
 | ([$all[] | select(.ruleId == "census-mod-path")
-    | {file, line: .range.end.line, path: (.text | capture("\"(?<p>[^\"]+)\"").p)}]) as $paths
+    | .file as $f | [.range.end.line, .range.end.column] as $end
+    | ([$outline[] | select(.file == $f and pos > $end)] | min_by(pos)) as $owner
+    | select($owner)
+    | {key: ($owner | at), value: (.text | capture("\"(?<p>[^\"]+)\"").p)}] | from_entries) as $paths
 # Each outline module: the file stem or folder it names, and whether it is
 # under a test attribute itself.
-| [$all[] | select(.ruleId == "census-test-mod" or .ruleId == "census-mod")
-    | .file as $f | .range.start.line as $l
-    | ([$paths[] | select(.file == $f and .line < $l and .line >= $l - 8)] | last) as $p
+| [$outline[]
+    | .file as $f | $paths[at] as $p
     | (.text | capture("mod\\s+(?<m>[A-Za-z_][A-Za-z0-9_]*)\\s*;").m) as $m
     | {file: $f, test: (.ruleId == "census-test-mod"),
-       target: (if $p then ($f | sub("/[^/]*$"; "")) + "/" + ($p.path | sub("\\.rs$"; ""))
+       target: (if $p then ($f | sub("/[^/]*$"; "")) + "/" + ($p | sub("\\.rs$"; ""))
                 elif ($f | test("(^|/)(mod|lib|main)\\.rs$")) then ($f | sub("/[^/]*$"; "")) + "/" + $m
                 else ($f | sub("\\.rs$"; "")) + "/" + $m end)}] as $mods
 # A module is test code when it is under a test attribute or declared in a

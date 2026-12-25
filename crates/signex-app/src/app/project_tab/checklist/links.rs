@@ -273,42 +273,7 @@ impl Signex {
     /// requirements, the parts and nets of its open sheets, its sheets and
     /// its board.
     pub(crate) fn checklist_link_choices(&self, id: ProjectId) -> Vec<LinkChoice> {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return Vec::new();
-        };
-        let mut choices = vec![
-            choice(ChoiceGroup::Check, ChecklistLink::Erc),
-            choice(ChoiceGroup::Check, ChecklistLink::Drc),
-            choice(ChoiceGroup::Check, ChecklistLink::TitleBlock),
-        ];
-        for entry in project.data.requirements.iter() {
-            if let Some(requirement) = entry.id() {
-                let link = ChecklistLink::Requirement {
-                    id: requirement.to_string(),
-                };
-                choices.push(choice(ChoiceGroup::Requirement, link));
-            }
-        }
-        let (mut parts, mut nets) = (BTreeSet::new(), BTreeSet::new());
-        for path in sheet_paths(project) {
-            if let Some(engine) = self.document_state.engines.get(&path) {
-                let targets = sheet_targets(engine.document());
-                parts.extend(targets.parts);
-                nets.extend(targets.nets);
-            }
-        }
-        let parts = parts.into_iter().map(ObjectTarget::Part);
-        choices.extend(parts.map(|t| choice(ChoiceGroup::Part, object(&t))));
-        let nets = nets.into_iter().map(ObjectTarget::Net);
-        choices.extend(nets.map(|t| choice(ChoiceGroup::Net, object(&t))));
-        for sheet in &project.data.sheets {
-            let target = ObjectTarget::Sheet(sheet.filename.clone());
-            choices.push(choice(ChoiceGroup::Sheet, object(&target)));
-        }
-        if board_path(project).is_some() {
-            choices.push(choice(ChoiceGroup::Board, object(&ObjectTarget::Board)));
-        }
-        choices
+        checklist_link_choices(self, id)
     }
 
     /// `project_checklist_link_choices {document}`.
@@ -316,151 +281,30 @@ impl Signex {
         &mut self,
         args: &CommandArgs,
     ) -> Result<Value, Translatable> {
-        let id = named_project(self, args)?;
-        Ok(link_choices_json(&self.checklist_link_choices(id)))
+        project_checklist_link_choices(self, args)
     }
 
     /// Where `link` of `project` leads.
     fn link_destination(&self, project: &LoadedProject, link: &ChecklistLink) -> Destination {
-        let target = match link {
-            ChecklistLink::Requirement { .. } => return Destination::Requirements,
-            ChecklistLink::Erc => return Destination::Erc,
-            ChecklistLink::Drc => return Destination::Drc,
-            ChecklistLink::TitleBlock => return Destination::Parameters,
-            ChecklistLink::Object { target } => ObjectTarget::parse(target),
-        };
-        let missing = || Destination::NotFound(target.to_text());
-        match &target {
-            ObjectTarget::Board => board_path(project).map_or_else(missing, Destination::Board),
-            ObjectTarget::Sheet(file) => project
-                .data
-                .sheets
-                .iter()
-                .find(|sheet| sheet.filename == *file || sheet.name == *file)
-                .map_or_else(missing, |sheet| Destination::Sheet {
-                    path: project.dir().join(&sheet.filename),
-                    item: None,
-                }),
-            _ => sheet_paths(project)
-                .into_iter()
-                .find_map(|path| {
-                    let engine = self.document_state.engines.get(&path)?;
-                    let item = target.find_on(engine.document())?;
-                    Some(Destination::Sheet {
-                        path,
-                        item: Some(item),
-                    })
-                })
-                .unwrap_or_else(missing),
-        }
+        link_destination(self, project, link)
     }
 
     /// Show what item `item`'s link names and say where it led; refused
     /// when the item has no link, or when the open of its document is.
     pub(crate) fn open_checklist_link(&mut self, project_id: ProjectId, item: &str) -> LinkOpening {
-        let link = self
-            .document_state
-            .project_by_id(project_id)
-            .and_then(|project| project.data.design_checklist().ok().flatten())
-            .and_then(|checklist| checklist.item(item).map(|found| found.link.clone()));
-        let link = match link {
-            None => {
-                let unknown = ChecklistProblem::UnknownItem(item.to_string());
-                return LinkOpening::refused(problem_refusal(&unknown));
-            }
-            Some(None) => {
-                let reason = Translatable::new(ids::CHECKLIST_REFUSAL_NO_LINK).arg("id", item);
-                return LinkOpening::refused(reason);
-            }
-            Some(Some(link)) => link,
-        };
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
-            return LinkOpening::refused(reason);
-        };
-        let destination = self.link_destination(project, &link);
-        let mut answer = json!({
-            "item": item,
-            "link": link.to_text(),
-            "opens": destination.key(),
-        });
-        let task = match destination {
-            Destination::Requirements => {
-                self.open_project_section(project_id, ProjectSection::Requirements)
-            }
-            Destination::Parameters => {
-                self.open_project_section(project_id, ProjectSection::Parameters)
-            }
-            Destination::Erc => Task::done(Message::Overlay(OverlayMsg::OpenPanel(
-                crate::panels::PanelKind::Erc,
-            ))),
-            Destination::Drc => Task::done(Message::Overlay(OverlayMsg::OpenPanel(
-                crate::panels::PanelKind::Drc,
-            ))),
-            Destination::Sheet { path, item } => {
-                answer["document"] = json!(path.display().to_string());
-                answer["object"] = json!(item.map(|item| item.uuid.to_string()));
-                let open = SheetOpen::plain().then(AfterOpen::Reveal { item });
-                let blocked = self.refuse_start_while_path_op(&path, "opened").err();
-                let claimed = self.read_claimed(&path);
-                let (task, refused) = self.open_sheet_outcome(path.clone(), open);
-                let why = blocked.map(|error| format!("{error:#}"));
-                return self.document_opening(answer, task, &path, claimed, refused, why);
-            }
-            Destination::Board(path) => {
-                answer["document"] = json!(path.display().to_string());
-                let claimed = self.read_claimed(&path);
-                return match self.open_path_reported(path.clone()) {
-                    Ok(task) => {
-                        let task = Task::batch([task, self.finish_update()]);
-                        self.document_opening(answer, task, &path, claimed, false, None)
-                    }
-                    Err(why) => LinkOpening::refused(because(why)),
-                };
-            }
-            Destination::NotFound(what) => {
-                self.checklist_tab(project_id).notice = Some(ChecklistNotice::LinkNotFound(what));
-                Task::none()
-            }
-        };
-        LinkOpening {
-            answer: Ok(answer),
-            task,
-            reading: None,
-        }
+        open_checklist_link(self, project_id, item)
     }
 
     /// The read a checklist link's open waited for was handled: answer the
     /// command from whether the document was installed (#3250).
     pub(super) fn checklist_link_landed(&mut self, landed: LinkLanded) -> Task<Message> {
-        let LinkLanded {
-            waiting,
-            project,
-            document,
-            answer,
-            failure,
-        } = landed;
-        // A read under another spelling installs its tab at the held one.
-        let held = self.resolve_held_spelling(document.clone());
-        let shown = self.has_tab_for(&document) || self.has_tab_for(&held);
-        let outcome = match failure {
-            Some(why) => CommandOutcome::Disabled {
-                reason: because(why),
-            },
-            None if shown => CommandOutcome::Answered(answer),
-            None => CommandOutcome::Disabled {
-                reason: not_opened(&document),
-            },
-        };
-        self.finish_completed_command(waiting, &project, move |_| outcome)
+        checklist_link_landed(self, landed)
     }
 
     /// Whether a read of the document at `path` is claimed, under the
     /// spelling it is held at or as given.
     fn read_claimed(&self, path: &Path) -> bool {
-        let held = self.resolve_held_spelling(path.to_path_buf());
-        let claims = &self.document_state.pending_opens;
-        claims.contains(&held) || claims.contains(path)
+        read_claimed(self, path)
     }
 
     /// The opening of the document at `path` that `task` started; a read
@@ -478,28 +322,7 @@ impl Signex {
         refused: bool,
         why: Option<String>,
     ) -> LinkOpening {
-        // The open runs under the spelling a held document has.
-        let held = self.resolve_held_spelling(path.to_path_buf());
-        let shown = self.has_tab_for(&held);
-        let claimed = self.read_claimed(path);
-        if refused || !(shown || claimed) {
-            let reason = match why {
-                Some(why) => because(why),
-                None => not_opened(path),
-            };
-            return LinkOpening {
-                answer: Err(reason),
-                task,
-                reading: None,
-            };
-        }
-        let parked = self.document_state.dir_case.is_deferred_open(path);
-        let ours = !shown && claimed && !claimed_before && !parked;
-        LinkOpening {
-            answer: Ok(answer),
-            task,
-            reading: ours.then_some(held),
-        }
+        document_opening(self, answer, task, path, claimed_before, refused, why)
     }
 
     /// The project's Project tab, opened or focused, on `section`.
@@ -508,20 +331,242 @@ impl Signex {
         project_id: ProjectId,
         section: ProjectSection,
     ) -> Task<Message> {
-        let Some(index) = self
-            .document_state
-            .projects
-            .iter()
-            .position(|project| project.id == project_id)
-        else {
-            return Task::none();
-        };
-        self.open_project_tab(index);
-        self.update(Message::Project(ProjectMsg::Tab(
-            ProjectTabMsg::SectionSelected {
-                project_id,
-                section,
-            },
-        )))
+        open_project_section(self, project_id, section)
     }
+}
+
+fn checklist_link_choices(app: &Signex, id: ProjectId) -> Vec<LinkChoice> {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return Vec::new();
+    };
+    let mut choices = vec![
+        choice(ChoiceGroup::Check, ChecklistLink::Erc),
+        choice(ChoiceGroup::Check, ChecklistLink::Drc),
+        choice(ChoiceGroup::Check, ChecklistLink::TitleBlock),
+    ];
+    for entry in project.data.requirements.iter() {
+        if let Some(requirement) = entry.id() {
+            let link = ChecklistLink::Requirement {
+                id: requirement.to_string(),
+            };
+            choices.push(choice(ChoiceGroup::Requirement, link));
+        }
+    }
+    let (mut parts, mut nets) = (BTreeSet::new(), BTreeSet::new());
+    for path in sheet_paths(project) {
+        if let Some(engine) = app.document_state.engines.get(&path) {
+            let targets = sheet_targets(engine.document());
+            parts.extend(targets.parts);
+            nets.extend(targets.nets);
+        }
+    }
+    let parts = parts.into_iter().map(ObjectTarget::Part);
+    choices.extend(parts.map(|t| choice(ChoiceGroup::Part, object(&t))));
+    let nets = nets.into_iter().map(ObjectTarget::Net);
+    choices.extend(nets.map(|t| choice(ChoiceGroup::Net, object(&t))));
+    for sheet in &project.data.sheets {
+        let target = ObjectTarget::Sheet(sheet.filename.clone());
+        choices.push(choice(ChoiceGroup::Sheet, object(&target)));
+    }
+    if board_path(project).is_some() {
+        choices.push(choice(ChoiceGroup::Board, object(&ObjectTarget::Board)));
+    }
+    choices
+}
+
+fn project_checklist_link_choices(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> Result<Value, Translatable> {
+    let id = named_project(app, args)?;
+    Ok(link_choices_json(&app.checklist_link_choices(id)))
+}
+
+fn link_destination(app: &Signex, project: &LoadedProject, link: &ChecklistLink) -> Destination {
+    let target = match link {
+        ChecklistLink::Requirement { .. } => return Destination::Requirements,
+        ChecklistLink::Erc => return Destination::Erc,
+        ChecklistLink::Drc => return Destination::Drc,
+        ChecklistLink::TitleBlock => return Destination::Parameters,
+        ChecklistLink::Object { target } => ObjectTarget::parse(target),
+    };
+    let missing = || Destination::NotFound(target.to_text());
+    match &target {
+        ObjectTarget::Board => board_path(project).map_or_else(missing, Destination::Board),
+        ObjectTarget::Sheet(file) => project
+            .data
+            .sheets
+            .iter()
+            .find(|sheet| sheet.filename == *file || sheet.name == *file)
+            .map_or_else(missing, |sheet| Destination::Sheet {
+                path: project.dir().join(&sheet.filename),
+                item: None,
+            }),
+        _ => sheet_paths(project)
+            .into_iter()
+            .find_map(|path| {
+                let engine = app.document_state.engines.get(&path)?;
+                let item = target.find_on(engine.document())?;
+                Some(Destination::Sheet {
+                    path,
+                    item: Some(item),
+                })
+            })
+            .unwrap_or_else(missing),
+    }
+}
+
+fn open_checklist_link(app: &mut Signex, project_id: ProjectId, item: &str) -> LinkOpening {
+    let link = app
+        .document_state
+        .project_by_id(project_id)
+        .and_then(|project| project.data.design_checklist().ok().flatten())
+        .and_then(|checklist| checklist.item(item).map(|found| found.link.clone()));
+    let link = match link {
+        None => {
+            let unknown = ChecklistProblem::UnknownItem(item.to_string());
+            return LinkOpening::refused(problem_refusal(&unknown));
+        }
+        Some(None) => {
+            let reason = Translatable::new(ids::CHECKLIST_REFUSAL_NO_LINK).arg("id", item);
+            return LinkOpening::refused(reason);
+        }
+        Some(Some(link)) => link,
+    };
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        let reason = Translatable::new(ids::CHECKLIST_REFUSAL_PROJECT_CLOSED);
+        return LinkOpening::refused(reason);
+    };
+    let destination = app.link_destination(project, &link);
+    let mut answer = json!({
+        "item": item,
+        "link": link.to_text(),
+        "opens": destination.key(),
+    });
+    let task = match destination {
+        Destination::Requirements => {
+            app.open_project_section(project_id, ProjectSection::Requirements)
+        }
+        Destination::Parameters => app.open_project_section(project_id, ProjectSection::Parameters),
+        Destination::Erc => Task::done(Message::Overlay(OverlayMsg::OpenPanel(
+            crate::panels::PanelKind::Erc,
+        ))),
+        Destination::Drc => Task::done(Message::Overlay(OverlayMsg::OpenPanel(
+            crate::panels::PanelKind::Drc,
+        ))),
+        Destination::Sheet { path, item } => {
+            answer["document"] = json!(path.display().to_string());
+            answer["object"] = json!(item.map(|item| item.uuid.to_string()));
+            let open = SheetOpen::plain().then(AfterOpen::Reveal { item });
+            let blocked = app.refuse_start_while_path_op(&path, "opened").err();
+            let claimed = app.read_claimed(&path);
+            let (task, refused) = app.open_sheet_outcome(path.clone(), open);
+            let why = blocked.map(|error| format!("{error:#}"));
+            return app.document_opening(answer, task, &path, claimed, refused, why);
+        }
+        Destination::Board(path) => {
+            answer["document"] = json!(path.display().to_string());
+            let claimed = app.read_claimed(&path);
+            return match app.open_path_reported(path.clone()) {
+                Ok(task) => {
+                    let task = Task::batch([task, app.finish_update()]);
+                    app.document_opening(answer, task, &path, claimed, false, None)
+                }
+                Err(why) => LinkOpening::refused(because(why)),
+            };
+        }
+        Destination::NotFound(what) => {
+            app.checklist_tab(project_id).notice = Some(ChecklistNotice::LinkNotFound(what));
+            Task::none()
+        }
+    };
+    LinkOpening {
+        answer: Ok(answer),
+        task,
+        reading: None,
+    }
+}
+
+fn checklist_link_landed(app: &mut Signex, landed: LinkLanded) -> Task<Message> {
+    let LinkLanded {
+        waiting,
+        project,
+        document,
+        answer,
+        failure,
+    } = landed;
+    // A read under another spelling installs its tab at the held one.
+    let held = app.resolve_held_spelling(document.clone());
+    let shown = app.has_tab_for(&document) || app.has_tab_for(&held);
+    let outcome = match failure {
+        Some(why) => CommandOutcome::Disabled {
+            reason: because(why),
+        },
+        None if shown => CommandOutcome::Answered(answer),
+        None => CommandOutcome::Disabled {
+            reason: not_opened(&document),
+        },
+    };
+    app.finish_completed_command(waiting, &project, move |_| outcome)
+}
+
+fn read_claimed(app: &Signex, path: &Path) -> bool {
+    let held = app.resolve_held_spelling(path.to_path_buf());
+    let claims = &app.document_state.pending_opens;
+    claims.contains(&held) || claims.contains(path)
+}
+
+fn document_opening(
+    app: &Signex,
+    answer: Value,
+    task: Task<Message>,
+    path: &Path,
+    claimed_before: bool,
+    refused: bool,
+    why: Option<String>,
+) -> LinkOpening {
+    // The open runs under the spelling a held document has.
+    let held = app.resolve_held_spelling(path.to_path_buf());
+    let shown = app.has_tab_for(&held);
+    let claimed = app.read_claimed(path);
+    if refused || !(shown || claimed) {
+        let reason = match why {
+            Some(why) => because(why),
+            None => not_opened(path),
+        };
+        return LinkOpening {
+            answer: Err(reason),
+            task,
+            reading: None,
+        };
+    }
+    let parked = app.document_state.dir_case.is_deferred_open(path);
+    let ours = !shown && claimed && !claimed_before && !parked;
+    LinkOpening {
+        answer: Ok(answer),
+        task,
+        reading: ours.then_some(held),
+    }
+}
+
+fn open_project_section(
+    app: &mut Signex,
+    project_id: ProjectId,
+    section: ProjectSection,
+) -> Task<Message> {
+    let Some(index) = app
+        .document_state
+        .projects
+        .iter()
+        .position(|project| project.id == project_id)
+    else {
+        return Task::none();
+    };
+    app.open_project_tab(index);
+    app.update(Message::Project(ProjectMsg::Tab(
+        ProjectTabMsg::SectionSelected {
+            project_id,
+            section,
+        },
+    )))
 }

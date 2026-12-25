@@ -64,8 +64,16 @@ a bundle with a harness port and a harness-typed sheet entry and no connector
 has no nets of its own, so the sides it meets (the parent's entry, the
 grandchild's port, or further carrying sheets) are joined to each other by
 path, nested paths included. The carry is inferred from those objects; nothing
-is stored for it. A bundle with no connector that lacks the port or the typed
-entry carries nothing.
+is stored for it. A bundle with no connector and no port that joins two or
+more harness-typed sheet entries of one type carries too (#4061): the
+children behind those entries are joined entry by entry by path, so a harness
+wire straight from one sheet symbol's typed entry to another's connects the
+two child sheets. Typed entries of different types on one bundle are not
+joined; ERC's `harness_type_conflict` names both types. Any other bundle with
+no connector carries nothing, and nothing reports it yet: two harness ports
+joined by a harness wire on a sheet without a connector, a connector entry
+whose nested harness goes straight to a typed sheet entry, and two typed
+entries that only touch are open in #4061.
 
 A sheet without harness objects takes none of these steps: its netlist is the
 same as before harnesses existed.

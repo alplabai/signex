@@ -70,6 +70,15 @@ define_ids! {
     PROPERTIES_RAIL_RENAME_WAITS = "properties-rail-rename-waits";
     PROPERTIES_RAIL_RENAME_REFUSED = "properties-rail-rename-refused";
     PROPERTIES_RAIL_RENAME_DROPPED = "properties-rail-rename-dropped";
+    PROPERTIES_RAIL_JOINED_NETS = "properties-rail-joined-nets";
+    PROPERTIES_RAIL_SPLIT_NETS = "properties-rail-split-nets";
+    PROPERTIES_RAIL_SPLIT_NETS_LEFT = "properties-rail-split-nets-left";
+    PROPERTIES_RAIL_SPLIT_NET = "properties-rail-split-net";
+    PROPERTIES_RAIL_LEFT_LABEL = "properties-rail-left-label";
+    PROPERTIES_RAIL_LEFT_SHEET_ENTRY = "properties-rail-left-sheet-entry";
+    PROPERTIES_RAIL_LEFT_SHEET_PIN = "properties-rail-left-sheet-pin";
+    PROPERTIES_RAIL_NETS_UNCHECKED = "properties-rail-nets-unchecked";
+    PROPERTIES_RAIL_NETS_SHEETS_MISSING = "properties-rail-nets-sheets-missing";
     PROPERTIES_RAIL_WHY_EMPTY = "properties-rail-why-empty";
     PROPERTIES_RAIL_WHY_PORT_GONE = "properties-rail-why-port-gone";
     PROPERTIES_RAIL_WHY_STALE = "properties-rail-why-stale";

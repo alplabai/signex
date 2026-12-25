@@ -1,4 +1,4 @@
-use super::{ActorId, Confine, ConfineError, EffectScope, OriginClass};
+use super::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
 use crate::StoreKey;
 
 fn key(names: &[&str]) -> StoreKey {
@@ -83,7 +83,9 @@ fn a_scope_hands_back_what_it_was_built_from() {
         OriginClass::Extension { id },
         ActorId::default_local(),
         confine.clone(),
+        BindEpoch::new(7),
     );
+    assert_eq!(scope.epoch(), BindEpoch::new(7));
     assert_eq!(scope.actor(), &ActorId::default_local());
     assert_eq!(scope.confine(), &confine);
     assert!(matches!(scope.origin(), OriginClass::Extension { id } if id.name() == "probe"));

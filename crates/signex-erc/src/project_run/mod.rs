@@ -280,6 +280,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
         channel_naming.unwrap_or(&default_naming),
         config,
     );
+    passes::add_project_local_labels(&mut by_path, graph, roots, overrides);
     passes::add_project_units_not_placed(&mut by_path, sheets, project_paths, overrides);
     let refused_references = passes::refile_child_sheet_violations(&mut by_path, overrides);
     passes::dedupe_descendant_clashes(&mut by_path);
@@ -290,7 +291,7 @@ pub fn run_project(input: ProjectErcInput<'_>) -> ProjectErcReport {
     // Last, so every pass above (including the project-wide net-name pass)
     // is waivable. Hidden findings are counted, not lost: the panel lists
     // the waivers and offers to restore them.
-    let net_waived = passes::split_net_waived(&mut by_path, net_waivers);
+    let net_waived = passes::split_net_waived(&mut by_path, sheets, net_waivers);
     let mut waived_hidden = BTreeMap::new();
     for (_, _, key) in &net_waived {
         *waived_hidden.entry(key.clone()).or_default() += 1;

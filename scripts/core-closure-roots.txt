@@ -14,3 +14,4 @@ ExportPaper        # the `paper=` operand vocabulary of the export_block_diagram
 Effect             # the effect envelope perform dispatches (app/core/ports/effect/): the runner of every shell hands it to perform; ADR-0006 "The effect contract (N10)", IO-1 (#3655)
 EffectResult       # what one effect completes with, posted through the Reply perform completes (app/core/ports/effect/); the runner hands it to complete; ADR-0006 N10, IO-1 (#3655)
 InstalledPorts     # the installed ports the configurator builds and the runner passes to each perform call, never a field of AppCore (app/core/ports/effect/); ADR-0006 "The installed ports", IO-1 (#3655)
+Performer          # runs one admitted command's effects inside the job the shell's run_job starts (app/core/ports/effect/performer.rs; first used by app/tree_symbol_read.rs); ADR-0006 "The effect contract (N10)", temporary deviation of the IO grant series S2

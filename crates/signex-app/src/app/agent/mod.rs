@@ -21,10 +21,12 @@ mod handler;
 pub mod journal;
 mod listener;
 mod origin;
+mod owed_copper;
 mod owed_solve;
 mod permission;
 mod registry;
 mod reply;
+mod save_settled;
 mod state;
 mod token;
 mod transport;
@@ -47,12 +49,14 @@ pub(in crate::app) use allow::is_window_layout;
 pub use allow::{is_agent_window_command, names_document_on_channel};
 pub use deferred::QueryAnswered;
 pub(crate) use deferred::{OwedWork, WaitingCommand};
+pub(crate) use owed_copper::CheckedEdit;
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
     ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
     outcome_verdict,
 };
+pub use save_settled::SaveSettled;
 pub(crate) use state::AgentState;
 // A rendered view must fit one reply line (#3075).
 pub(crate) use wire::MAX_REPLY_BYTES;
@@ -90,6 +94,9 @@ pub enum AgentMsg {
     /// The run a check (`check_erc`, `check_drc`) waited for finished
     /// (#2199): answer its caller (the socket, or a headless run).
     CheckFinished(Box<crate::app::command::queries::CheckFinished>),
+    /// The DRC check a route, via or dragging move's answer waited for
+    /// landed (#4114): answer its caller (the socket, or a headless run).
+    CopperChecked(Box<crate::app::command::CopperChecked>),
     /// The notebook files a `list_annotations` request waited for were read
     /// (mockup row 198): answer its caller.
     AnnotationsListed(Box<crate::app::command::queries::AnnotationsListed>),
@@ -100,6 +107,9 @@ pub enum AgentMsg {
     /// `query_rail_budget`, #2943; `query_power_tree`, #1313): answer its
     /// caller (the socket, or a headless run).
     QueryAnswered(Box<QueryAnswered>),
+    /// The write of a save a socket request waited on settled (#4035):
+    /// answer its caller with what the write came to.
+    SaveSettled(Box<SaveSettled>),
     /// A client connected and passed the peer check (#2253).
     ConnectionOpened { pid: Option<u32> },
     /// A connection ended: the client left, idled out or was dropped.
@@ -113,16 +123,35 @@ pub enum AgentMsg {
     /// The request waiting on `ticket` for the person's approval waited
     /// `permission::APPROVAL_TIMEOUT` with no answer.
     ApprovalTimedOut { ticket: u64 },
-    /// The answer guard `guard` ran `permission::ANSWER_GUARD`: the waiting
+    /// The answer guard `guard` ran `answer_guard::ANSWER_GUARD`: the waiting
     /// request's answers take clicks again (#3320).
     AnswerGuardEnded { guard: u64 },
     /// The task that appended a project's queued journal lines, from the
     /// queue of `lane`, is done; `failures` is what could not be written, to
-    /// be said in Messages.
+    /// be said in Messages. `project` is the project's folder; `queue` the
+    /// project instance whose queue drained, `None` for a write no queue
+    /// task made (a close, the quit, a line refused before it was queued).
+    /// `owner` is the project instance whose lines these are, `None` when
+    /// no one instance's (the quit, a line of a project not open). `kept`,
+    /// a close's ticket for its failures kept in the journal gate: said
+    /// here only while kept, as a quit that ran first said them.
     JournalDrained {
         project: std::path::PathBuf,
+        queue: Option<crate::app::ProjectId>,
+        owner: Option<crate::app::ProjectId>,
         lane: journal::Lane,
         failures: Vec<String>,
+        kept: Option<u64>,
+    },
+    /// A close's flush of project instance `owner` (folder `project`)
+    /// could not write some admission lines: `failures`, said in the
+    /// window each once per failure run of the project (#4224), while
+    /// still `kept` (see `JournalDrained`).
+    AdmissionJournalFlushedAtClose {
+        project: std::path::PathBuf,
+        owner: crate::app::ProjectId,
+        failures: Vec<String>,
+        kept: Option<u64>,
     },
 }
 

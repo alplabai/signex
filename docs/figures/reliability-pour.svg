@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="378" viewBox="0 0 1000 378" role="img" aria-labelledby="title desc">
+  <title id="title">One failed pour limits three engineering decisions</title>
+  <desc id="desc">Top copper fills successfully. On the bottom layer the hatch cannot be computed. The check is incomplete even if there are no violations. Automation must retain the missing coverage. Fabrication must refuse an output that needs the failed fill.</desc>
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; font-size: 19px; fill: #163047 }
+    .head { font-size: 21px; font-weight: 700 }
+    .tag { font-weight: 700; font-size: 16px; letter-spacing: 1.2px; fill: #005e5a }
+    .warning { fill: #933a14; font-weight: 700 }
+    .line { stroke: #518985; stroke-width: 2.5; fill: none }
+  </style>
+  <rect width="1000" height="378" rx="16" fill="#f4f8fa"/>
+  <text x="20" y="34" class="tag">GEOMETRY ENGINE</text>
+  <text x="444" y="34" class="tag">WHAT EACH CONSUMER MUST PRESERVE</text>
+  <g fill="#fff" stroke="#cbdadf" stroke-width="1.5">
+    <rect x="18" y="52" width="345" height="134" rx="12"/>
+    <rect x="18" y="206" width="345" height="150" rx="12"/>
+    <rect x="442" y="52" width="540" height="90" rx="12"/>
+    <rect x="442" y="159" width="540" height="90" rx="12"/>
+    <rect x="442" y="266" width="540" height="90" rx="12"/>
+  </g>
+  <g stroke-width="2.5">
+    <rect x="36" y="73" width="92" height="92" rx="5" fill="#b96426" stroke="#804415"/>
+    <rect x="36" y="235" width="92" height="92" rx="5" fill="#fff3e9" stroke="#993f12" stroke-dasharray="7 5"/>
+    <path d="M82 250L112 304H52Z" fill="#fff" stroke="#933a14" stroke-linejoin="round"/>
+    <path d="M82 267V284M82 293v1" stroke="#933a14" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <text x="149" y="108" class="head">Top copper</text>
+  <text x="149" y="139">Solid fill ready</text>
+  <text x="149" y="260" class="head">Bottom copper</text>
+  <text x="149" y="291" class="warning">Hatch failed</text>
+  <text x="149" y="318">Outline only</text>
+  <!-- Both layers contribute to the same assessment. -->
+  <path d="M363 119H392V281H363M392 204H414M414 97V311M414 97H442M414 204H442M414 311H442" class="line"/>
+  <g fill="#006d69">
+    <circle cx="392" cy="204" r="5"/><circle cx="414" cy="204" r="5"/>
+    <path d="M442 97l-10 -6v12ZM442 204l-10 -6v12ZM442 311l-10 -6v12Z"/>
+  </g>
+  <text x="464" y="87" class="head">Design rule check</text>
+  <text x="464" y="118">Zero violations cannot establish a clean board.</text>
+  <text x="464" y="194" class="head">Automation</text>
+  <text x="464" y="225">Identify the failed pour and the missing coverage.</text>
+  <text x="464" y="301" class="head">Fabrication</text>
+  <text x="464" y="332">Refuse outputs that require the bottom fill.</text>
+</svg>

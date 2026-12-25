@@ -125,12 +125,16 @@ fn is_find_step(message: &Message) -> bool {
 impl Signex {
     /// The [`WindowFacts`] of `window` (`None`: the main window).
     pub(super) fn window_facts(&self, window: Option<iced::window::Id>) -> WindowFacts {
-        WindowFacts {
-            has_canvas: window.is_some_and(|id| self.interaction_state.canvases.contains_key(&id)),
-            shows_undocked_board: window.is_some_and(|id| self.undocked_pcb_path(id).is_some()),
-            is_document_window: window.is_some_and(|id| self.is_document_window(id)),
-            is_main: window.is_none_or(|id| self.ui_state.main_window_id == Some(id)),
-        }
+        window_facts(self, window)
+    }
+}
+
+fn window_facts(app: &Signex, window: Option<iced::window::Id>) -> WindowFacts {
+    WindowFacts {
+        has_canvas: window.is_some_and(|id| app.interaction_state.canvases.contains_key(&id)),
+        shows_undocked_board: window.is_some_and(|id| app.undocked_pcb_path(id).is_some()),
+        is_document_window: window.is_some_and(|id| app.is_document_window(id)),
+        is_main: window.is_none_or(|id| app.ui_state.main_window_id == Some(id)),
     }
 }
 

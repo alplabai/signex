@@ -56,9 +56,59 @@ const ROOT_PAD_Y: f32 = 5.0;
 /// Left padding of the bar, before the mark.
 const BAR_LEFT_PAD: f32 = 10.0;
 
+/// Size of the edition label beside the mark: the caption step.
+const EDITION_SIZE: f32 = TS.caption;
+/// Width one character of the edition label is counted at (a slight
+/// overestimate at the caption size, so the search field always clears it).
+const EDITION_PX_PER_CHAR: f32 = 7.5;
+/// Side padding of the edition label's outline; none above and below, so
+/// its height is the text's line.
+pub(crate) const EDITION_PAD_X: f32 = 5.0;
+/// Width of the edition label's outline: the kit's framed hairline, named
+/// for the tests that pin it.
+#[cfg(test)]
+pub(crate) const EDITION_BORDER: f32 = crate::styles::HAIRLINE;
+/// Corner radius of the edition label's outline: the key-cap radius.
+pub(crate) const EDITION_RADIUS: f32 = crate::styles::Radii::GRAPHITE.key;
+
 /// The mark.
 pub(super) fn mark<'a, M: 'a>() -> Element<'a, M> {
     svg(MARK.clone()).width(MARK_SIZE).height(MARK_SIZE).boxed()
+}
+
+/// The edition label a binary's branding names (#4039), drawn after the
+/// mark as an outlined mark: secondary ink at the caption size, semibold,
+/// inside a `line_strong` outline padded 0 5 px, its height the text's.
+pub(super) fn edition_label(label: &str, mc: MenuColors) -> Element<'static, MenuMessage> {
+    let name = text(signex_i18n::UserText::new(label.to_owned()))
+        .size(EDITION_SIZE)
+        .font(signex_widgets::ui_font::at(iced::font::Weight::Semibold))
+        .color(mc.text_muted);
+    container(name)
+        .padding(inset::horizontal(EDITION_PAD_X))
+        .style(edition_outline(mc))
+        .boxed()
+}
+
+/// The edition label's outline: an unfilled hairline (`EDITION_BORDER`) in
+/// `line_strong`, rounded.
+fn edition_outline(mc: MenuColors) -> impl Fn(&Theme) -> container::Style + 'static {
+    surface::framed(None, mc.line_strong, EDITION_RADIUS)
+}
+
+/// Room the edition label takes in the menu row, its outline's padding and
+/// its gap included; none without a label.
+pub fn approx_edition_width(edition: Option<&str>) -> f32 {
+    edition.map_or(0.0, |label| {
+        label.chars().count() as f32 * EDITION_PX_PER_CHAR + 2.0 * EDITION_PAD_X + MARK_GAP
+    })
+}
+
+/// The edition label's outline in `tokens`' theme, for tests outside this
+/// module: its border.
+#[cfg(test)]
+pub(crate) fn edition_outline_border(tokens: &signex_types::theme::ThemeTokens) -> iced::Border {
+    edition_outline(MenuColors::from_tokens(tokens))(&Theme::Dark).border
 }
 
 /// Flat root button: radius 6, no border, padding 0 8; lit while hovered or
@@ -335,6 +385,42 @@ pub fn approx_menu_bar_width(i18n: &signex_i18n::I18n) -> f32 {
         .map(|l| l.chars().count() as f32 * PX_PER_CHAR + 2.0 * ROOT_PAD_X)
         .sum();
     BAR_LEFT_PAD + MARK_SIZE + MARK_GAP + labels
+}
+
+/// [`approx_menu_bar_width`] with the edition label `edition` beside the
+/// mark (#4039); the same width without one.
+pub fn approx_menu_bar_width_with_edition(i18n: &signex_i18n::I18n, edition: Option<&str>) -> f32 {
+    approx_menu_bar_width(i18n) + approx_edition_width(edition)
+}
+
+/// Width of the Graphite menu row as drawn in `font` (#4039): the left pad,
+/// the mark, the edition label when there is one, and the menu bar with its
+/// padding, its root gaps and each root's padding and label. The labels are
+/// the catalog titles the bar draws, each measured at its size and rounded
+/// up to a pixel, as the title bar items measure theirs.
+pub(crate) fn measured_menu_bar_width(
+    i18n: &signex_i18n::I18n,
+    edition: Option<&str>,
+    font: iced::Font,
+) -> f32 {
+    let measure = |label: &str, size: f32, font: iced::Font| {
+        crate::dock::measure::text_width_in(label, size, font).ceil()
+    };
+    let titles = model::root_titles(i18n);
+    let roots: f32 = titles
+        .iter()
+        .map(|title| measure(title, ROOT_LABEL_SIZE, font) + 2.0 * ROOT_PAD_X)
+        .sum();
+    let gaps = titles.len().saturating_sub(1) as f32 * bar_faces::MENU_ROOT_GAP;
+    let pad = bar_faces::menu_bar_pad();
+    let edition_w = edition.map_or(0.0, |label| {
+        let semibold = iced::Font {
+            weight: iced::font::Weight::Semibold,
+            ..font
+        };
+        measure(label, EDITION_SIZE, semibold) + 2.0 * EDITION_PAD_X + MARK_GAP
+    });
+    BAR_LEFT_PAD + MARK_SIZE + MARK_GAP + edition_w + pad.left + pad.right + roots + gaps
 }
 
 #[cfg(test)]

@@ -11,12 +11,14 @@ use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
-use super::{PanelContext, PanelMsg, SP, TS, icon, um};
+use super::{PanelContext, PanelMsg, icon, um};
 use crate::app::unions::{UnionRow, UnionsMsg, tag_pill};
-use crate::styles::{chrome_px, ti, tokens::resolve};
+use crate::styles::{TextScale, ti, tokens::resolve};
 
-/// Row height (mockup: 42 px).
-const ROW_H: f32 = chrome_px(42.0 * 11.0 / 12.0);
+/// Row height (mockup: 42 px at the default text size).
+pub(super) fn row_height(scale: TextScale) -> f32 {
+    scale.chrome_px(42.0 * 11.0 / 12.0)
+}
 /// Width of the picked row's accent bar.
 const BAR_W: f32 = 2.0;
 
@@ -44,6 +46,7 @@ fn handle(cell: &'static OnceLock<svg::Handle>, bytes: &'static [u8]) -> svg::Ha
 pub(super) fn list(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let v = &ctx.unions;
     let r = resolve(&ctx.tokens);
+    let (ts, sp) = (ctx.text_scale.type_scale, ctx.text_scale.spacing);
     let mut col: Column<Element<'_, PanelMsg>> = Column::new().width(Length::Fill);
     let mut any = false;
     for group in &v.groups {
@@ -62,10 +65,10 @@ pub(super) fn list(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         col = col.push(
             container(
                 text(t!(ctx.i18n, ids::UNIONS_PANEL_NONE))
-                    .size(TS.body)
+                    .size(ts.body)
                     .color(r.ink3),
             )
-            .padding(crate::kit::inset::vertical(SP.m))
+            .padding(crate::kit::inset::vertical(sp.m))
             .boxed(),
         );
     }
@@ -80,17 +83,18 @@ fn group_title<'a>(
     folded: bool,
 ) -> Element<'a, PanelMsg> {
     let ink = resolve(&ctx.tokens).ink3;
+    let (ts, sp) = (ctx.text_scale.type_scale, ctx.text_scale.spacing);
     let line = row![
-        signex_widgets::chevron::chevron(!folded, TS.caption, ink),
+        signex_widgets::chevron::chevron(!folded, ts.caption, ink),
         text(UserText::new(title.to_owned()))
-            .size(TS.caption)
+            .size(ts.caption)
             .color(ink),
     ]
-    .spacing(SP.xs)
+    .spacing(sp.xs)
     .align_y(Alignment::Center);
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding(crate::kit::inset::vertical(SP.s))
+        .padding(crate::kit::inset::vertical(sp.s))
         .style(crate::styles::ghost_button(&ctx.tokens))
         .on_press(um(UnionsMsg::GroupToggled(sheet)))
         .boxed()
@@ -104,8 +108,9 @@ fn action<'a>(
     tip: signex_i18n::Localized,
     msg: PanelMsg,
 ) -> Element<'a, PanelMsg> {
-    let pressed = signex_widgets::button(icon(handle, ink))
-        .padding(SP.xs)
+    let scale = ctx.text_scale;
+    let pressed = signex_widgets::button(icon(handle, ink, scale))
+        .padding(scale.spacing.xs)
         .style(crate::styles::ghost_button(&ctx.tokens))
         .on_press(msg)
         .boxed();
@@ -122,6 +127,8 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     static SELECT_ICON: OnceLock<svg::Handle> = OnceLock::new();
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
+    let scale = ctx.text_scale;
+    let (ts, sp) = (scale.type_scale, scale.spacing);
     // A picked row is on the `selected` fill: every ink takes its inks.
     let (strong, quiet, faint, icon_ink) = if u.picked {
         let (on, muted) = (r.selected_ink, r.selected_ink_muted);
@@ -137,26 +144,26 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
         (ti(tokens.text), r.ink3)
     };
     let name = row![
-        icon(handle(&UNION_ICON, UNION), icon_ink),
+        icon(handle(&UNION_ICON, UNION), icon_ink, scale),
         text(UserText::new(u.name.clone()))
-            .size(TS.body)
+            .size(ts.body)
             .color(name_ink)
             .font(iced::Font {
                 weight: iced::font::Weight::Medium,
                 ..signex_widgets::ui_font::regular()
             }),
         text(UserText::new(ctx.i18n.count(u.members as i64)))
-            .size(TS.caption)
+            .size(ts.caption)
             .color(caption_ink),
     ]
-    .spacing(SP.xs)
+    .spacing(sp.xs)
     .align_y(Alignment::Center);
-    let mut tags: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.xs);
+    let mut tags: Row<Element<'a, PanelMsg>> = Row::new().spacing(sp.xs);
     for tag in &u.tags {
         tags = tags.push(tag_pill(format!("#{tag}"), None, &ctx.i18n, tokens));
     }
-    let left = column![name, tags.wrap().vertical_spacing(SP.xs)]
-        .spacing(SP.xs)
+    let left = column![name, tags.wrap().vertical_spacing(sp.xs)]
+        .spacing(sp.xs)
         .width(Length::Fill);
     let sel = || (u.sheet.clone(), u.uuid);
     let (sheet, union) = sel();
@@ -195,12 +202,12 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
         um(UnionsMsg::HideToggled { sheet, union }),
     );
     let actions = row![members, lock, hide]
-        .spacing(SP.xs)
+        .spacing(sp.xs)
         .align_y(Alignment::Center);
     let body = row![left, actions]
-        .spacing(SP.s)
+        .spacing(sp.s)
         .align_y(Alignment::Center)
-        .height(Length::Fixed(ROW_H));
+        .height(Length::Fixed(row_height(scale)));
     let (fill, bar) = if u.picked {
         (Some(r.selected), Some(ti(tokens.accent)))
     } else {
@@ -208,12 +215,12 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     };
     let accent_bar = container(Space::new().width(BAR_W).height(Length::Fill))
         .width(BAR_W)
-        .height(Length::Fixed(ROW_H))
+        .height(Length::Fixed(row_height(scale)))
         .style(crate::kit::surface::fill(bar));
     let line = row![
         accent_bar,
         container(body)
-            .padding(crate::kit::inset::horizontal(SP.xs))
+            .padding(crate::kit::inset::horizontal(sp.xs))
             .width(Length::Fill)
     ]
     .width(Length::Fill);

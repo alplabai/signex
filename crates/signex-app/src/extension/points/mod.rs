@@ -9,7 +9,9 @@
 //! Boundaries (ADR-0006): [`CatalogCommands`] is what the application core
 //! sees, so it names no iced type. The other points are GUI adapters.
 
+mod canvas_legend;
 mod canvas_marks;
+mod canvas_overlays;
 mod commands;
 mod error;
 mod full_window;
@@ -22,19 +24,26 @@ mod project_options;
 mod start_screen;
 mod title_bar;
 
+pub(crate) use canvas_legend::LegendChanged;
+pub use canvas_legend::{CanvasLegend, CanvasLegendSlot, CanvasLegends, LegendIcon};
 pub use canvas_marks::{CanvasMark, CanvasMarkLayer, CanvasMarks, MarkAnchor, MarkStyle, MarkTone};
 pub(crate) use canvas_marks::{DocumentKey, MarksChanged};
+pub(crate) use canvas_overlays::OverlaysChanged;
+pub use canvas_overlays::{
+    CanvasOverlay, CanvasOverlayLayer, CanvasOverlays, OverlayPoint, OverlayShape, OverlayStroke,
+};
 pub use commands::{CatalogCommands, ExtensionCommand};
 pub use error::RegisterError;
-pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces};
+pub use full_window::{FullWindowSurfaceKind, FullWindowSurfaces, SurfaceChrome};
 pub use menu_rows::{ActiveBarRow, MenuRoot, MenuRow, MenuRows, PcbBarGroup};
 pub use messages::Messages;
 pub use new_project::{NewProjectClosed, NewProjectDraft, NewProjectSteps};
-pub use panels::{ExtensionPanelKind, Panels};
+pub use panels::PanelTabStrip;
+pub use panels::{ExtensionPanelKind, PanelBodyMode, PanelChrome, Panels};
 pub use preferences::{PreferenceTexts, PreferenceValues, Preferences};
 pub use project_options::ProjectOptionsSections;
 pub use start_screen::{StartScreenSections, StartScreenSlot};
-pub use title_bar::TitleBarItems;
+pub use title_bar::{TitleBarItemShape, TitleBarItems};
 
 use super::{ExtensionId, ExtensionView};
 
@@ -59,6 +68,10 @@ pub struct ExtensionPoints {
     pub messages: Messages,
     /// Mark layers drawn on sheet and board canvases (#3068).
     pub canvas_marks: CanvasMarks,
+    /// Overlay layers of free geometry drawn on sheet and board canvases.
+    pub canvas_overlays: CanvasOverlays,
+    /// The one legend slot in a canvas's bottom-left corner (#4150).
+    pub canvas_legend: CanvasLegends,
     /// Full-window surfaces (#3070).
     pub full_window: FullWindowSurfaces,
     /// Its title bar items, before the window controls (#3072, #3892).
@@ -102,6 +115,8 @@ impl ExtensionPoints {
             preferences: Preferences::new(owner.clone()),
             messages: Messages::new(owner.clone()),
             canvas_marks: CanvasMarks::new(owner.clone()),
+            canvas_overlays: CanvasOverlays::new(owner.clone()),
+            canvas_legend: CanvasLegends::new(owner.clone()),
             full_window: FullWindowSurfaces::new(owner.clone()),
             title_bar: TitleBarItems::new(owner.clone()),
             new_project: NewProjectSteps::new(owner.clone()),
@@ -125,6 +140,8 @@ impl ExtensionPoints {
             && self.preferences.is_empty()
             && self.messages.is_empty()
             && self.canvas_marks.is_empty()
+            && self.canvas_overlays.is_empty()
+            && self.canvas_legend.is_empty()
             && self.full_window.is_empty()
             && self.title_bar.is_empty()
             && self.new_project.is_empty()
@@ -149,6 +166,8 @@ impl ExtensionPoints {
             .chain(&self.preferences.errors)
             .chain(&self.messages.errors)
             .chain(&self.canvas_marks.errors)
+            .chain(&self.canvas_overlays.errors)
+            .chain(&self.canvas_legend.errors)
             .chain(&self.full_window.errors)
             .chain(&self.title_bar.errors)
             .chain(&self.new_project.errors)
@@ -162,6 +181,7 @@ impl ExtensionPoints {
             let item = |key: &str| items().any(|taken| taken == key);
             let in_use = |key: &str| is_panel(key) || section(key) || item(key);
             let mark_layer = |key: &str| self.canvas_marks.keys().any(|taken| taken == key);
+            let overlay_layer = |key: &str| self.canvas_overlays.keys().any(|taken| taken == key);
             self.start_screen
                 .keys()
                 .chain(items())
@@ -169,10 +189,21 @@ impl ExtensionPoints {
                 .or_else(|| items().find(|key| section(key)))
                 .or_else(|| self.canvas_marks.keys().find(|key| in_use(key)))
                 .or_else(|| {
+                    self.canvas_overlays
+                        .keys()
+                        .find(|key| in_use(key) || mark_layer(key))
+                })
+                .or_else(|| {
                     self.full_window
                         .kinds()
                         .map(|k| k.key())
-                        .find(|key| in_use(key) || mark_layer(key))
+                        .find(|key| in_use(key) || mark_layer(key) || overlay_layer(key))
+                })
+                .or_else(|| {
+                    let surface = |key: &str| self.full_window.kinds().any(|k| k.key() == key);
+                    self.canvas_legend.keys().find(|key| {
+                        in_use(key) || mark_layer(key) || overlay_layer(key) || surface(key)
+                    })
                 })
                 .map(|key| RegisterError::Duplicate(key.to_owned()))
         };

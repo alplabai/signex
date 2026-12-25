@@ -49,14 +49,7 @@ impl crate::app::Signex {
         &self,
         state: &super::UpdatePcbCore,
     ) -> Vec<SchematicRuleRow> {
-        let Some(snapshot) = state.snapshot.as_ref() else {
-            return Vec::new();
-        };
-        let dsl = self
-            .rules_text_of(state.project)
-            .map(|(text, _)| text)
-            .unwrap_or_default();
-        rule_rows(&snapshot.schematic_rules, &dsl)
+        update_pcb_rule_rows(self, state)
     }
 
     /// Every check of the rule half, run before the board is touched: the
@@ -67,17 +60,7 @@ impl crate::app::Signex {
         project: crate::app::state::ProjectId,
         rows: &[SchematicRuleRow],
     ) -> Result<Option<PreparedRules>, String> {
-        if pending(rows) == 0 {
-            return Ok(None);
-        }
-        self.rules_writable(project)?;
-        let dsl = self
-            .rules_text_of(project)
-            .map(|(text, _)| text)
-            .unwrap_or_default();
-        let text = merged_text(&dsl, rows).map_err(|e| crate::app::rules_tab::edit_refusal(&e))?;
-        let names = rows.iter().map(|r| r.rule.name.clone()).collect();
-        Ok(Some(PreparedRules { text, names }))
+        prepare_update_pcb_rules(self, project, rows)
     }
 
     /// Take back what [`Self::commit_update_pcb_rules`] stored when a step
@@ -88,20 +71,7 @@ impl crate::app::Signex {
         project: crate::app::state::ProjectId,
         before: crate::app::state::rules_history::RuleState,
     ) {
-        let Some(current) = self.rule_state_of(project) else {
-            return;
-        };
-        // Unchanged rules recorded no step.
-        if current == before {
-            return;
-        }
-        self.document_state.take_back_rules_step(project, current);
-        // Not recorded, so no lease is asked: this undoes the app's own step.
-        if let Err(why) = self.replace_rule_state_of(project, before, false) {
-            crate::diagnostics::log_warning(format!(
-                "Update PCB could not take back the schematic's rules: {why}"
-            ));
-        }
+        roll_back_update_pcb_rules(self, project, before)
     }
 
     /// Store what [`Self::prepare_update_pcb_rules`] built.
@@ -110,16 +80,77 @@ impl crate::app::Signex {
         project: crate::app::state::ProjectId,
         prepared: Option<PreparedRules>,
     ) -> Result<(), String> {
-        let Some(PreparedRules { text, names }) = prepared else {
-            return Ok(());
-        };
-        self.commit_drc_section(project, move |drc| {
-            drc.dsl = (!text.trim().is_empty()).then_some(text);
-            for name in names {
-                if !drc.from_schematic.contains(&name) {
-                    drc.from_schematic.push(name);
-                }
-            }
-        })
+        commit_update_pcb_rules(self, project, prepared)
     }
+}
+
+fn update_pcb_rule_rows(
+    app: &crate::app::Signex,
+    state: &super::UpdatePcbCore,
+) -> Vec<SchematicRuleRow> {
+    let Some(snapshot) = state.snapshot.as_ref() else {
+        return Vec::new();
+    };
+    let dsl = app
+        .rules_text_of(state.project)
+        .map(|(text, _)| text)
+        .unwrap_or_default();
+    rule_rows(&snapshot.schematic_rules, &dsl)
+}
+
+fn prepare_update_pcb_rules(
+    app: &crate::app::Signex,
+    project: crate::app::state::ProjectId,
+    rows: &[SchematicRuleRow],
+) -> Result<Option<PreparedRules>, String> {
+    if pending(rows) == 0 {
+        return Ok(None);
+    }
+    app.rules_writable(project)?;
+    let dsl = app
+        .rules_text_of(project)
+        .map(|(text, _)| text)
+        .unwrap_or_default();
+    let text = merged_text(&dsl, rows).map_err(|e| crate::app::rules_tab::edit_refusal(&e))?;
+    let names = rows.iter().map(|r| r.rule.name.clone()).collect();
+    Ok(Some(PreparedRules { text, names }))
+}
+
+fn roll_back_update_pcb_rules(
+    app: &mut crate::app::Signex,
+    project: crate::app::state::ProjectId,
+    before: crate::app::state::rules_history::RuleState,
+) {
+    let Some(current) = app.rule_state_of(project) else {
+        return;
+    };
+    // Unchanged rules recorded no step.
+    if current == before {
+        return;
+    }
+    app.document_state.take_back_rules_step(project, current);
+    // Not recorded, so no lease is asked: this undoes the app's own step.
+    if let Err(why) = app.replace_rule_state_of(project, before, false) {
+        crate::diagnostics::log_warning(format!(
+            "Update PCB could not take back the schematic's rules: {why}"
+        ));
+    }
+}
+
+fn commit_update_pcb_rules(
+    app: &mut crate::app::Signex,
+    project: crate::app::state::ProjectId,
+    prepared: Option<PreparedRules>,
+) -> Result<(), String> {
+    let Some(PreparedRules { text, names }) = prepared else {
+        return Ok(());
+    };
+    app.commit_drc_section(project, move |drc| {
+        drc.dsl = (!text.trim().is_empty()).then_some(text);
+        for name in names {
+            if !drc.from_schematic.contains(&name) {
+                drc.from_schematic.push(name);
+            }
+        }
+    })
 }

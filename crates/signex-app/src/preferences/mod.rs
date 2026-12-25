@@ -8,15 +8,17 @@ use crate::render_config::{GridStyle, PinSelectionMode};
 use iced::widget::{Space, Widget, column, container, row, scrollable};
 use iced::{Element, Length};
 use signex_types::theme::ThemeId;
-use signex_widgets::{button, raw, text};
 
 use crate::styles::{Spacing, TypeScale};
-/// Default type / spacing scales; equal to the old literals at the default size.
+/// The default scale, for the pages that still read it here (`profiles`,
+/// `keycaps`); the dialog shell, the file banner and the Appearance page
+/// draw at `PrefsView::text_scale` (#4084).
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
 mod annotation;
 mod appearance;
+mod check_cores;
 mod component_classes;
 mod distributors;
 mod editing;
@@ -26,6 +28,7 @@ pub(crate) use extension_page::{
     row_texts as extension_row_texts, value_kind as extension_value_kind,
 };
 mod fast_grids;
+mod file_banner;
 mod graphite_fields;
 #[cfg(test)]
 pub(crate) use graphite_fields::setting_labels;
@@ -49,6 +52,7 @@ mod widgets;
 
 use annotation::content_annotation;
 use appearance::content_appearance;
+pub use check_cores::CheckCores;
 use component_classes::content_component_classes;
 pub(crate) use component_classes::saved_classes;
 pub use component_classes::{ClassesViewMsg, ClassesViewState};
@@ -284,6 +288,9 @@ pub enum PrefMsg {
     DraftWindowControlsPlacement(crate::chrome::controls::WindowControlsPlacement),
     /// Toggle opt-in autosave of recovery copies (#104). Persisted on Save.
     DraftAutosaveEnabled(bool),
+    /// Choose how many cores checks use, `None` for Automatic (#4138).
+    /// Persisted on Save and used from the next check on.
+    DraftCheckCores(Option<usize>),
     /// Toggle "Allow agent connections" (#1924). Persisted on Save; turning it
     /// off closes the listener and drops its connections.
     DraftAgentConnectionsEnabled(bool),
@@ -316,6 +323,8 @@ pub enum PrefMsg {
     /// Update the interface scale (percent, 80..=200 in 10 % steps).
     /// Applied to every window on Save.
     DraftUiScalePercent(u16),
+    /// Update the text size (px, 10..=16). Previewed live, applied on Save.
+    DraftTextSizePx(u8),
     /// Update the symbol-editor pin-selection mode (persisted on change).
     DraftSymbolPinSelection(PinSelectionMode),
     /// Choose the interface language (mockup row 144a). A draft: Save switches every
@@ -397,6 +406,12 @@ pub enum PrefMsg {
     KeymapProfileUnreadable(String),
     /// Save the active profile to a `.toml` file.
     KeymapExportProfile,
+    /// The export dialog answered with `path`; `text` is the profile as it
+    /// was when Export was pressed.
+    KeymapExportPicked {
+        path: crate::io_ports::SavePick,
+        text: String,
+    },
     /// Outcome of the keymap-export write (#533). `Ok` carries the path
     /// actually written, `Err` the IO error rendered for the user;
     /// cancelling the save dialog emits nothing. Reports through
@@ -487,6 +502,7 @@ pub struct PrefsView<'a> {
     /// Whether the drafted placement only applies after a restart (macOS).
     pub window_controls_restart_note: bool,
     pub draft_autosave_enabled: bool,
+    pub draft_check_cores: Option<usize>,
     pub draft_agent_connections_enabled: bool,
     /// The agent permission mode draft of the project in view (#2274).
     pub agent_mode: Option<&'a crate::app::agent::AgentModeDraft>,
@@ -527,6 +543,10 @@ pub struct PrefsView<'a> {
     pub draft_symbol_pin_selection: PinSelectionMode,
     pub draft_zoom_step_percent: u8,
     pub draft_ui_scale_percent: u16,
+    /// The drafted text size, px (#4084).
+    pub draft_text_size_px: u8,
+    /// The scale the dialog draws with: the draft's, as it previews live.
+    pub text_scale: crate::styles::TextScale,
     pub dirty: bool,
     pub profiles: &'a crate::app::rule_profile_ui::ProfileManager,
     /// A profile edit is still on its way to its file.
@@ -692,147 +712,6 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     .height(Length::Fill)
     .style(crate::kit::prefs_faces::page_fill)
     .boxed()
-}
-
-/// The broken-file banner (#602, mockup row 143): full width under the header, in the
-/// error tone. It names the file and the loader's reason, says what is
-/// showing defaults, and offers Start a fresh preferences file and Open
-/// folder. After the recovery action it carries that action's result.
-///
-/// `None` — a dialog without the banner — is the healthy case: nothing to
-/// report and nothing to offer.
-fn build_prefs_file_banner<'a>(
-    load_error: Option<&'a str>,
-    status: &'a str,
-    i18n: &signex_i18n::I18n,
-    t: &signex_types::theme::ThemeTokens,
-) -> Option<Element<'a, PrefMsg>> {
-    use crate::kit::{callout, inset, surface};
-    use crate::styles::{PillTone, chrome_px, pill_colors, ti, tokens};
-    use setting_row::{StatusGlyph, semibold, small_button_style, status_glyph};
-    use signex_i18n::{ids, t};
-    if load_error.is_none() && status.is_empty() {
-        return None;
-    }
-    let r = tokens::resolve(t);
-    let ink = ti(t.text);
-    let (glyph, tone) = if load_error.is_some() {
-        (StatusGlyph::Warn, PillTone::Err)
-    } else {
-        (StatusGlyph::Info, PillTone::Info)
-    };
-    let (fill, tone_ink) = pill_colors(t, tone);
-
-    let mut lines = column![].spacing(SP.xs).width(Length::Fill);
-    if let Some(error) = load_error {
-        // Name the real file, resolved through the same accessor the
-        // probe and the recovery use, so the path the user is told about
-        // is the path the app actually reads and writes.
-        let path = crate::fonts::prefs_file_path().display().to_string();
-        lines = lines.push(
-            text(t!(i18n, ids::PREFERENCES_FILE_BROKEN))
-                .size(TS.body)
-                .font(semibold())
-                .color(ink)
-                .boxed(),
-        );
-        // The path alone in mono (mockup row 143, #3040). A path wider than
-        // the banner breaks inside it rather than running past its edge.
-        lines = lines.push(
-            text(signex_i18n::UserText::new(path))
-                .size(chrome_px(11.5 * 11.0 / 12.0))
-                .font(crate::fonts::iced_font_for_family(
-                    crate::fonts::CHROME_MONO_FONT,
-                ))
-                .color(ink)
-                .width(Length::Fill)
-                .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
-                .boxed(),
-        );
-        // $error is the loader's English reason (#2061), as plain text.
-        lines = lines.push(
-            text(t!(i18n, ids::PREFERENCES_FILE_REASON, "error" => error))
-                .size(TS.caption)
-                .color(ink)
-                .width(Length::Fill)
-                .boxed(),
-        );
-        // Scoped to what `prefs.json` actually backs: Keyboard Shortcuts
-        // (`keyboard_shortcuts.toml`) and Distributor APIs
-        // (`distributors.toml`) still save.
-        lines = lines.push(
-            text(t!(i18n, ids::PREFERENCES_FILE_DEFAULTS))
-                .size(TS.caption)
-                .color(r.ink4)
-                .boxed(),
-        );
-    }
-    if !status.is_empty() {
-        // raw: the recovery result is set by its handler (#2061: handler-worded state text).
-        lines = lines.push(text(raw(status)).size(TS.caption).color(ink).boxed());
-    }
-    // Offered only while the file is actually broken: once it loads, the
-    // banner is a result line and there is nothing left to act on.
-    if load_error.is_some() {
-        let small = |label: signex_i18n::Localized, msg: PrefMsg| {
-            button(
-                container(text(label).size(TS.caption).color(ink))
-                    .height(Length::Fill)
-                    .align_y(iced::alignment::Vertical::Center),
-            )
-            .padding(inset::horizontal(SP.m))
-            .height(Length::Fixed(chrome_px(22.0 * 11.0 / 12.0)))
-            .on_press(msg)
-            .style(small_button_style(t))
-            .boxed()
-        };
-        lines = lines.push(
-            container(
-                row![
-                    small(
-                        t!(i18n, ids::PREFERENCES_FILE_START_FRESH),
-                        PrefMsg::ResetPrefsFile
-                    ),
-                    small(
-                        t!(i18n, ids::PREFERENCES_FILE_OPEN_FOLDER),
-                        PrefMsg::PrefsFolderOpenRequested
-                    ),
-                ]
-                .spacing(SP.s + SP.xs),
-            )
-            .padding(iced::Padding {
-                top: SP.s + SP.xs,
-                ..iced::Padding::ZERO
-            })
-            .boxed(),
-        );
-    }
-
-    let strip = container(
-        row![
-            container(status_glyph(glyph, tone_ink)).padding(iced::Padding {
-                top: 1.0,
-                ..iced::Padding::ZERO
-            }),
-            lines,
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Start),
-    )
-    .padding(callout::padding())
-    .width(Length::Fill)
-    .style(surface::soft(fill));
-    Some(
-        container(strip)
-            .padding(iced::Padding {
-                top: SP.m,
-                right: SP.l,
-                bottom: 0.0,
-                left: SP.l,
-            })
-            .width(Length::Fill)
-            .boxed(),
-    )
 }
 
 #[cfg(test)]

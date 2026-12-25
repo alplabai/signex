@@ -117,6 +117,8 @@ fn saving_preferences_leaves_prefs_json_to_the_returned_tasks() {
     crate::fonts::write_autosave_enabled_pref(false);
     app.ui_state.autosave_enabled = false;
     app.ui_state.preferences_draft_autosave_enabled = true;
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
 
     let task = app.dispatch_update(Message::Preferences(PreferencesMsg::Inner(
         crate::preferences::PrefMsg::Save,
@@ -193,6 +195,8 @@ fn a_save_writes_the_value_committed_at_dispatch_not_a_later_one() {
     crate::fonts::write_autosave_enabled_pref(false);
     app.ui_state.autosave_enabled = false;
     app.ui_state.preferences_draft_autosave_enabled = true;
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
 
     let task = app.dispatch_update(save_message());
     // The user flips the setting again before the worker gets to run.
@@ -212,6 +216,8 @@ fn save_writes_finished_runs_only_after_the_writes_landed() {
     crate::fonts::write_autosave_enabled_pref(false);
     app.ui_state.autosave_enabled = false;
     app.ui_state.preferences_draft_autosave_enabled = true;
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
 
     let task = app.dispatch_update(save_message());
     let mut probed = false;
@@ -237,6 +243,8 @@ fn quitting_right_after_save_waits_for_the_preference_writes() {
     crate::fonts::write_autosave_enabled_pref(false);
     app.ui_state.autosave_enabled = false;
     app.ui_state.preferences_draft_autosave_enabled = true;
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
 
     // The prefs file stays busy until the quit path is seen waiting for the
     // writes (or, if it never waits, until it would exit), so the writes
@@ -309,6 +317,8 @@ fn a_library_opened_right_after_save_takes_the_saved_defaults() {
     app.ui_state.preferences_draft_symbol_grid_size_mm = new_size;
     app.ui_state.preferences_draft_symbol_pin_selection = new_pins;
     app.ui_state.preferences_draft_component_classes = new_classes.clone();
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
 
     let _writes_not_run = app.dispatch_update(save_message());
 
@@ -366,6 +376,8 @@ fn ending_a_headless_session_waits_for_a_running_preference_write() {
     crate::fonts::write_autosave_enabled_pref(false);
     app.ui_state.autosave_enabled = false;
     app.ui_state.preferences_draft_autosave_enabled = true;
+    // Save commits only while Preferences is open (#4039).
+    app.ui_state.preferences_open = true;
 
     let busy = crate::fonts::PrefsIoHold::take();
     let wait_started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));

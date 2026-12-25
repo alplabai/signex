@@ -111,56 +111,64 @@ impl Signex {
         from: String,
         text: String,
     ) {
-        if let Some(tab) = self.loaded_project_tab(project_id) {
-            tab.parameter_rename = Some((from, text));
-            tab.parameter_rename_refused = false;
-        }
+        edit_parameter_rename(self, project_id, from, text)
     }
 
     /// Enter in a name box: rename the variable to what was typed, as one
     /// General undo step. A refused name changes nothing and stays in the
     /// box with its reason; a reserved one is said in Messages as well.
     pub(in crate::app::project_tab) fn submit_parameter_rename(&mut self, project_id: ProjectId) {
-        let Some(project) = self.document_state.project_by_id(project_id) else {
-            return;
-        };
-        let Some((from, text)) = self
-            .document_view
-            .project_tabs
-            .get(&project_id)
-            .and_then(|tab| tab.parameter_rename.clone())
-        else {
-            return;
-        };
-        let outcome = checked_rename(&project.data.parameters, &from, &text);
-        let Some(tab) = self.document_view.project_tabs.get_mut(&project_id) else {
-            return;
-        };
-        let to = match outcome {
-            Err(problem) => {
-                tab.parameter_rename_refused = true;
-                // A name refused for being a constant is said in Messages
-                // too, as the Add row says it (#2684).
-                if problem == ParameterNameProblem::Reserved {
-                    // A Messages line: plain text, no bidi isolation marks.
-                    let words = problem_words(problem, &text, &self.ui_state.i18n);
-                    let plain = words.into_string().replace(['\u{2068}', '\u{2069}'], "");
-                    crate::diagnostics::log_warning(plain);
-                }
-                return;
-            }
-            Ok(to) => to,
-        };
-        tab.parameter_rename = None;
-        tab.parameter_rename_refused = false;
-        let Some(to) = to else {
-            return;
-        };
-        self.close_general_run(project_id);
-        self.apply_project_general(
-            project_id,
-            ProjectGeneralCommand::RenameParameter { from, to },
-        );
-        self.close_general_run(project_id);
+        submit_parameter_rename(self, project_id)
     }
+}
+
+fn edit_parameter_rename(app: &mut Signex, project_id: ProjectId, from: String, text: String) {
+    if let Some(tab) = app.loaded_project_tab(project_id) {
+        tab.parameter_rename = Some((from, text));
+        tab.parameter_rename_refused = false;
+    }
+}
+
+fn submit_parameter_rename(app: &mut Signex, project_id: ProjectId) {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
+        return;
+    };
+    let Some((from, text)) = app
+        .document_view
+        .project_tabs
+        .get(&project_id)
+        .and_then(|tab| tab.parameter_rename.clone())
+    else {
+        return;
+    };
+    let outcome = checked_rename(&project.data.parameters, &from, &text);
+    let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) else {
+        return;
+    };
+    let to = match outcome {
+        Err(problem) => {
+            tab.parameter_rename_refused = true;
+            // A name refused for being a constant is said in Messages
+            // too, as the Add row says it (#2684).
+            if problem == ParameterNameProblem::Reserved {
+                // A Messages line: plain text, no bidi isolation marks.
+                let words = problem_words(problem, &text, &app.ui_state.i18n);
+                let plain = words.into_string().replace(['\u{2068}', '\u{2069}'], "");
+                crate::diagnostics::log_warning(plain);
+            }
+            return;
+        }
+        Ok(to) => to,
+    };
+    tab.parameter_rename = None;
+    tab.parameter_rename_refused = false;
+    let Some(to) = to else {
+        return;
+    };
+    app.close_general_run(project_id);
+    app.apply_project_general(
+        project_id,
+        ProjectGeneralCommand::RenameParameter { from, to },
+    );
+    app.close_general_run(project_id);
 }

@@ -192,7 +192,9 @@ routed, and no part turns or changes side.
 - **Marks:** the words of the footprint's `Placement` property (comma or
   space separated, any case): `hot`, `heat_sensitive`, `noisy`, `sensitive`,
   `connector`. A part with designator J, P or CN and a number is a
-  connector too.
+  connector too. `marks=U3:hot,U5:quiet` gives parts' marks for one run in
+  place of their property's (`quiet` is `sensitive`) and writes nothing to
+  the board.
 - **Weights:** each 1 by default; `weights=connection:3,edges:5` sets some,
   0 turns one off.
 - A part with no free place, or whose body does not convert, stays where it
@@ -207,7 +209,9 @@ plan stored with the board is #2942.
 
 Every rooms command runs headless from operands on the board `document`
 names (#2935): `place_board_room`, `create_rooms_from_sheets`,
-`arrange_in_room` and `auto_place`, each answered with JSON. Place ▸ Room's
+`arrange_in_room` and `auto_place`, each answered with JSON, and
+`set_board_room`, which has no window route: it moves or reshapes a room
+(`MoveRoom`, then `EditRoom`) or sets its lock, as one step. Place ▸ Room's
 second click, the dialog's Create, Arrange in Room and Auto Place in Rooms
 run the same handlers. Operands and answers: `docs/CLI.md`, "Rooms and
 placement".

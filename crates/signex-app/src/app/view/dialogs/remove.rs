@@ -50,17 +50,11 @@ const DELETE_MIX: f32 = 0.60;
 
 impl Signex {
     pub(in crate::app::view) fn view_remove_dialog(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.remove_dialog_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_remove_dialog(self)
     }
 
     pub(in crate::app::view) fn view_remove_dialog_body(&self) -> Element<'_, Message> {
-        let Some((spec, body)) = self.remove_dialog_parts() else {
-            return container(Space::new()).boxed();
-        };
-        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+        view_remove_dialog_body(self)
     }
 
     /// The modal's spec (title, size, drag, footer) and its body for the
@@ -73,62 +67,85 @@ impl Signex {
         crate::kit::modal::ModalSpec<'_, Message>,
         Element<'_, Message>,
     )> {
-        let st = self.ui_state.remove_dialog.as_ref()?;
-
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let i18n = self.ui_state.i18n.as_ref();
-        let title = if st.unsaved_prompt {
-            ids::DIALOG_REMOVE_UNSAVED_TITLE
-        } else {
-            ids::DIALOG_REMOVE_TITLE
-        };
-        let mut spec = self.kit_dialog_spec(
-            "remove",
-            ModalId::RemoveDialog,
-            t!(i18n, title).into(),
-            Message::Remove(RemoveMsg::Close),
-            super::sizes::REMOVE,
-        );
-
-        if st.unsaved_prompt {
-            let (body, can_discard) = self.exclude_dirty_prompt(st);
-            let (actions, card) = exclude_dirty_parts(i18n, body, can_discard, tokens);
-            spec.actions = actions;
-            return Some((spec, card));
-        }
-
-        let content = self.remove_content(st, i18n);
-        spec = spec.action(
-            FooterKind::Cancel,
-            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
-            Some(Message::Remove(RemoveMsg::Close)),
-        );
-        if let (Some((label, kind)), Some(choice)) = (content.footer_action(), content.selected) {
-            spec = spec.action(
-                footer_kind(kind),
-                t!(i18n, label).into(),
-                Some(Message::Remove(RemoveMsg::Confirm(choice))),
-            );
-        }
-
-        let mut body = column![dialog_intro(
-            DialogIcon::RemoveFile,
-            t!(i18n, ids::DIALOG_REMOVE_QUESTION, "name" => st.display_name.as_str()).into_string(),
-            Some(t!(i18n, ids::DIALOG_REMOVE_QUESTION_DETAIL).into_string()),
-            tokens,
-        )]
-        .spacing(SP.m);
-        for note in content.notes {
-            body = body.push(note_callout(note, tokens));
-        }
-        let selected = content.selected;
-        for card in content.cards {
-            let on = selected == Some(card.choice);
-            body = body.push(option_card(i18n, card, on, tokens));
-        }
-
-        Some((spec, dialog_body(body)))
+        remove_dialog_parts(self)
     }
+}
+
+fn view_remove_dialog(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.remove_dialog_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn view_remove_dialog_body(app: &Signex) -> Element<'_, Message> {
+    let Some((spec, body)) = app.remove_dialog_parts() else {
+        return container(Space::new()).boxed();
+    };
+    crate::kit::modal::modal_card(&app.document_view.panel_ctx.tokens, spec, body, None)
+}
+
+fn remove_dialog_parts(
+    app: &Signex,
+) -> Option<(
+    crate::kit::modal::ModalSpec<'_, Message>,
+    Element<'_, Message>,
+)> {
+    let st = app.ui_state.remove_dialog.as_ref()?;
+
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let i18n = app.ui_state.i18n.as_ref();
+    let title = if st.unsaved_prompt {
+        ids::DIALOG_REMOVE_UNSAVED_TITLE
+    } else {
+        ids::DIALOG_REMOVE_TITLE
+    };
+    let mut spec = app.kit_dialog_spec(
+        "remove",
+        ModalId::RemoveDialog,
+        t!(i18n, title).into(),
+        Message::Remove(RemoveMsg::Close),
+        super::sizes::REMOVE,
+    );
+
+    if st.unsaved_prompt {
+        let (body, can_discard) = app.exclude_dirty_prompt(st);
+        let (actions, card) = exclude_dirty_parts(i18n, body, can_discard, tokens);
+        spec.actions = actions;
+        return Some((spec, card));
+    }
+
+    let content = app.remove_content(st, i18n);
+    spec = spec.action(
+        FooterKind::Cancel,
+        t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+        Some(Message::Remove(RemoveMsg::Close)),
+    );
+    if let (Some((label, kind)), Some(choice)) = (content.footer_action(), content.selected) {
+        spec = spec.action(
+            footer_kind(kind),
+            t!(i18n, label).into(),
+            Some(Message::Remove(RemoveMsg::Confirm(choice))),
+        );
+    }
+
+    let mut body = column![dialog_intro(
+        DialogIcon::RemoveFile,
+        t!(i18n, ids::DIALOG_REMOVE_QUESTION, "name" => st.display_name.as_str()).into_string(),
+        Some(t!(i18n, ids::DIALOG_REMOVE_QUESTION_DETAIL).into_string()),
+        tokens,
+    )]
+    .spacing(SP.m);
+    for note in content.notes {
+        body = body.push(note_callout(note, tokens));
+    }
+    let selected = content.selected;
+    for card in content.cards {
+        let on = selected == Some(card.choice);
+        body = body.push(option_card(i18n, card, on, tokens));
+    }
+
+    Some((spec, dialog_body(body)))
 }
 
 /// A note between the intro and the cards, in an info callout.

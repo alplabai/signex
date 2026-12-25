@@ -691,6 +691,9 @@ pub struct Symbol {
     pub is_power: bool,
     pub ref_text: Option<TextProp>,
     pub val_text: Option<TextProp>,
+    /// Texts of other parameters on the sheet (#4070, `field_text`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub field_texts: Vec<SymbolFieldText>,
     #[serde(default)]
     pub fields_autoplaced: bool,
     /// `true` when the user has manually placed at least one field on
@@ -792,6 +795,7 @@ impl Default for Symbol {
             is_power: false,
             ref_text: None,
             val_text: None,
+            field_texts: Vec::new(),
             fields_autoplaced: false,
             fields_user_placed: false,
             dnp: false,
@@ -827,9 +831,13 @@ pub use bus_entry::*;
 mod bus_name;
 pub use bus_name::*;
 mod bus_style;
+mod field_anchor;
 mod field_style;
+mod field_text;
 mod instance_path;
+pub use field_anchor::FieldAnchors;
 pub use field_style::{field_effective_style, readable_text_style};
+pub use field_text::SymbolFieldText;
 pub use instance_path::InstancePath;
 
 mod lib_symbol_version;
@@ -843,6 +851,8 @@ mod lib_symbol_version_tests;
 mod row_stamp;
 #[cfg(test)]
 mod row_stamp_tests;
+#[cfg(test)]
+mod um_key_tests;
 pub use row_stamp::{
     LinkStamp, RowStamp, StampField, StampValues, Theirs, Verdict, base_of, resolve,
 };
@@ -850,6 +860,8 @@ mod label_name;
 pub use label_name::{join_key_or_self, net_join_key, net_label_name, same_net_name};
 mod library_sheet;
 pub use library_sheet::LibrarySheetLink;
+mod port_flag;
+pub use port_flag::*;
 mod net_params;
 mod pin_map;
 mod pin_token;
@@ -864,7 +876,7 @@ pub use directive::{
 };
 pub use directive::{
     BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, DirectiveDisplay,
-    NetRules, diff_pair_halves,
+    NetRules, diff_pair_candidates, diff_pair_halves, diff_pair_halves_present,
 };
 mod directive_flag;
 pub use directive_flag::{
@@ -899,6 +911,8 @@ mod border;
 pub use border::LAYOUT_TOUCH_MM;
 mod sheet;
 pub use sheet::*;
+mod sheet_entry_shape;
+pub use sheet_entry_shape::*;
 mod font_uses;
 pub use font_uses::FontUses;
 #[cfg(test)]
@@ -1028,6 +1042,8 @@ pub use repeat::{
 };
 mod harness_ops;
 pub use harness_ops::*;
+mod shape_grips;
+pub use shape_grips::{BoxSide, ShapeGrip};
 
 #[cfg(test)]
 mod default_tests;

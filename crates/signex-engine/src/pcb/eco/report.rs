@@ -49,6 +49,20 @@ fn net(n: &Option<PadNet>) -> &str {
     n.as_ref().map_or("(no net)", |n| n.name.as_str())
 }
 
+/// The two nets of a pad-net row. When both carry one name (a join that
+/// keeps one net and drops the other) each also shows its number, so the
+/// row does not read as a change that changes nothing (#4066).
+pub fn pad_net_texts(from: &Option<PadNet>, to: &Option<PadNet>, no_net: &str) -> (String, String) {
+    let name = |n: &Option<PadNet>| n.as_ref().map_or(no_net.to_string(), |n| n.name.clone());
+    match (from, to) {
+        (Some(a), Some(b)) if a.name == b.name && a.number != b.number => (
+            format!("{} ({})", a.name, a.number),
+            format!("{} ({})", b.name, b.number),
+        ),
+        _ => (name(from), name(to)),
+    }
+}
+
 fn describe(change: &EcoChange) -> String {
     match change {
         EcoChange::AddFootprint { footprint } => {
@@ -97,12 +111,13 @@ fn describe(change: &EcoChange) -> String {
             to,
             locked,
             ..
-        } => format!(
-            "Pad {reference}.{pad_number}: {} -> {}{}",
-            net(from),
-            net(to),
-            if *locked { " (locked)" } else { "" }
-        ),
+        } => {
+            let (from, to) = pad_net_texts(from, to, net(&None));
+            format!(
+                "Pad {reference}.{pad_number}: {from} -> {to}{}",
+                if *locked { " (locked)" } else { "" }
+            )
+        }
         EcoChange::AddPour { zone } => format!(
             "Add pour {} on {} (priority {})",
             zone.net_name, zone.layer, zone.priority

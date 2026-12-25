@@ -248,7 +248,7 @@ impl Signex {
         &mut self,
         board: &Path,
         kind: BoardReportKind,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     ) -> Task<Message> {
         let Some(report) = self.board_report_of(board, kind) else {
             self.refuse_board_gone(board);
@@ -261,7 +261,7 @@ impl Signex {
     pub(super) fn write_report_file(
         &mut self,
         report: &BoardReport,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     ) -> Task<Message> {
         let log = report_written_log(report, &path);
         self.write_export(path, report.to_csv(), "CSV", log, None, Vec::new())

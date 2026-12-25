@@ -60,3 +60,42 @@ fn a_long_subtitle_stays_on_one_line_and_keeps_the_close_in_its_row() {
         );
     }
 }
+
+/// S29 (mockup `.dh .sub`): a subtitle too long for the header ends in an
+/// ellipsis at the heading's edge instead of a glyph cut in half. The
+/// subtitle is capital Ws, so a cut glyph inks the upper half of the line
+/// right at the edge; the ellipsis has ink only at its baseline.
+#[test]
+fn a_long_subtitle_ends_in_an_ellipsis_not_a_cut_glyph() {
+    use crate::styles::TypeScale;
+    let long = "W".repeat(400);
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let header = || {
+            graphite_header::<Closed>(
+                "Title",
+                Some(long.clone()),
+                None,
+                Closed,
+                DIALOG_HEADER_H,
+                &tokens,
+            )
+        };
+        let sub = find(&lay_out_texts(header(), WINDOW), &long).bounds;
+        let pixels = crate::layout_probe::draw_pixels(header(), WINDOW);
+        let width = WINDOW.width as usize;
+        let at = |x: usize, y: usize| {
+            let i = 4 * (y * width + x);
+            [pixels[i], pixels[i + 1], pixels[i + 2]]
+        };
+        let right = (sub.x + sub.width).floor() as usize;
+        let paper = at(right + 2, (sub.y + sub.height / 2.0) as usize);
+        let edge = right.saturating_sub((TypeScale::DEFAULT.label * 0.5) as usize)..right;
+        let upper = (sub.y + sub.height * 0.2) as usize..(sub.y + sub.height * 0.5) as usize;
+        let inked = upper
+            .flat_map(|y| edge.clone().map(move |x| (x, y)))
+            .filter(|&(x, y)| at(x, y).iter().zip(paper).any(|(c, p)| c.abs_diff(p) > 24))
+            .count();
+        assert_eq!(inked, 0, "{id:?}: a glyph is cut at the edge, {sub:?}");
+    }
+}
