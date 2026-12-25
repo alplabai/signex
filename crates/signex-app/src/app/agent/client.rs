@@ -796,6 +796,59 @@ mod tests {
         }
     }
 
+    /// What a connection writes on its socket for one `apply_edits`.
+    #[cfg(unix)]
+    fn sent_line(change: impl FnOnce(Connection) -> Connection) -> String {
+        let (client, server) = Stream::pair().expect("a socket pair");
+        let app = std::thread::spawn(move || {
+            let mut server = BufReader::new(server);
+            let mut line = String::new();
+            server.read_line(&mut line).expect("a request");
+            let reply = r#"{"id":null,"status":"ran","messages":[],"changed":[]}"#;
+            writeln!(server.get_mut(), "{reply}").expect("sent");
+            line
+        });
+        let connection = Connection::new(client, "tok".into()).expect("a connection");
+        let operands = [
+            ("document".to_string(), "doc".to_string()),
+            (
+                "edits".to_string(),
+                r#"[{"id":"undo","args":{}}]"#.to_string(),
+            ),
+            ("expect_revision".to_string(), "3".to_string()),
+        ];
+        change(connection)
+            .ask("apply_edits", &operands)
+            .expect("answered");
+        app.join().expect("the app's side")
+    }
+
+    /// The bytes an app that names no protocol version is sent: those
+    /// written before the wire had one.
+    #[cfg(unix)]
+    #[test]
+    fn a_connection_writes_the_unversioned_request_bytes() {
+        assert_eq!(
+            sent_line(|plain| plain),
+            concat!(
+                r#"{"args":{"document":"doc","edits":[{"args":{},"id":"undo"}],"expect_revision":"3"},"id":"apply_edits","token":"tok"}"#,
+                "\n"
+            )
+        );
+        let named = sent_line(|plain| {
+            plain
+                .with_identity("signex-cli".into(), vec!["read".into(), "edit".into()])
+                .with_mode(AgentPermissionMode::AutoEdit)
+        });
+        assert_eq!(
+            named,
+            concat!(
+                r#"{"args":{"document":"doc","edits":[{"args":{},"id":"undo"}],"expect_revision":"3"},"client":"signex-cli","grants":["read","edit"],"id":"apply_edits","mode":"auto-edit","token":"tok"}"#,
+                "\n"
+            )
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn only_an_own_plain_private_file_is_a_token() {

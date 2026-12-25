@@ -67,6 +67,7 @@ mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
 mod window_layout;
+mod wire_golden;
 mod written_reports;
 
 use serde_json::{Value, json};
