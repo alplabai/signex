@@ -91,6 +91,42 @@ impl OpenDocumentKind for SheetKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&SheetKind)
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        // Pending drafts belong to the sheet, not to the name it had.
+        app.document_view.drafts.rekey(old, new);
+        app.rekey_zone_drafts(old, new);
+        app.rekey_note_drafts(old, new);
+        // The channel the sheet shows goes with it (#2737).
+        app.document_state.rekey_channel_view(old, new);
+        app.rekey_timing_drafts(old, new);
+        // So do a power rail rename waiting on its reads and a drawing value
+        // still being typed: left at the old path, the rename would be refused
+        // and the typed value would not be committed on the sheet (#3320).
+        app.document_state.rekey_rail_renames(old, new);
+        if let Some(live) = app.document_view.live_drawing_edit.as_mut()
+            && live.path == old
+        {
+            live.path = new.to_path_buf();
+        }
+        // Before the engine moves: dropping it at the old path drops its preview.
+        app.document_state.rekey_preview(old, new);
+        if let Some(mut engine) = app.document_state.remove_engine(old) {
+            // `Engine::save` writes to its own path; leaving the old one
+            // would write the renamed sheet back under its old filename.
+            engine.set_path(Some(new.to_path_buf()));
+            app.document_state.insert_engine(new.to_path_buf(), engine);
+        }
+    }
 }
 
 impl RecoveryCopies for SheetKind {

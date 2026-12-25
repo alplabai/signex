@@ -97,6 +97,26 @@ impl OpenDocumentKind for SymbolKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&SymbolKind)
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        app.document_state.rekey_symbol_editor(old, new);
+        for tab in app.document_state.tabs.iter_mut() {
+            if let TabKind::SymbolEditor(path) = &mut tab.kind
+                && path == old
+            {
+                *path = new.to_path_buf();
+            }
+        }
+    }
 }
 
 impl RecoveryCopies for SymbolKind {
@@ -197,6 +217,49 @@ impl OpenDocumentKind for FootprintKind {
 
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&FootprintKind)
+    }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        app.document_state.rekey_footprint_editor(old, new);
+        app.rekey_footprint_dxf(old, new);
+        for tab in app.document_state.tabs.iter_mut() {
+            if let TabKind::FootprintEditor(path) = &mut tab.kind
+                && path == old
+            {
+                *path = new.to_path_buf();
+            }
+        }
+    }
+}
+
+impl DocumentState {
+    /// Move the symbol editor at `from` to `to`. Was there one?
+    pub(crate) fn rekey_symbol_editor(&mut self, from: &Path, to: &Path) -> bool {
+        let Some(mut editor) = self.symbol_editors.remove(from) else {
+            return false;
+        };
+        editor.path = to.to_path_buf();
+        self.symbol_editors.insert(to.to_path_buf(), editor);
+        true
+    }
+
+    /// Move the footprint editor at `from` to `to`. Was there one?
+    pub(crate) fn rekey_footprint_editor(&mut self, from: &Path, to: &Path) -> bool {
+        let Some(mut editor) = self.footprint_editors.remove(from) else {
+            return false;
+        };
+        editor.path = to.to_path_buf();
+        self.footprint_editors.insert(to.to_path_buf(), editor);
+        true
     }
 }
 

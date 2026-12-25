@@ -91,4 +91,17 @@ impl OpenDocumentKind for OutputJobKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        app.rekey_output_job(old, new);
+    }
 }

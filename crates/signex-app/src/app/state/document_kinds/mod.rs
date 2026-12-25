@@ -98,6 +98,15 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// The recovery copies autosave keeps of this kind; `None` for a kind
     /// that keeps none, whose unsaved work a crash loses.
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies>;
+
+    /// Why the document at `old` cannot be moved to `new`, for the log;
+    /// `None` lets it. Every kind is asked before anything moves.
+    fn rekey_refusal(&self, docs: &DocumentState, old: &Path, new: &Path) -> Option<&'static str>;
+
+    /// The file at `old` is now at `new`: move what this kind keeps by path.
+    /// The gate (`handlers/document_identity`) moves the tab, the dirty mark
+    /// and the records every kind shares.
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path);
 }
 
 /// Autosave's side of a kind that keeps recovery copies.

@@ -105,6 +105,18 @@ impl OpenDocumentKind for RowKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&RowKind)
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: a row is addressed by its library, not by a file.
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 }
 
 /// A row's copy is keyed by the made-up path of its tab.

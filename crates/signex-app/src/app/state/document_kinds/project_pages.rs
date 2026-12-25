@@ -99,6 +99,19 @@ impl OpenDocumentKind for NotebookKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: held by project, it follows the project's folder
+    /// (`app/notebook_tab/open`).
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 }
 
 impl OpenDocumentKind for DesignReportKind {
@@ -186,4 +199,16 @@ impl OpenDocumentKind for DesignReportKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: held by project, its path follows the project's folder.
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 }

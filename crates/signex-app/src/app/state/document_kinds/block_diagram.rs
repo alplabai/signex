@@ -101,4 +101,16 @@ impl OpenDocumentKind for BlockDiagramKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         None
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing today: the held diagram stays at its old path.
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 }

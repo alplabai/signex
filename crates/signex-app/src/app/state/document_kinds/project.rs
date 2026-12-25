@@ -106,6 +106,18 @@ impl OpenDocumentKind for ProjectKind {
     fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
         Some(&ProjectKind)
     }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: the project's rename sets the loaded project's own path.
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
 }
 
 impl RecoveryCopies for ProjectKind {

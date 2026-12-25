@@ -803,17 +803,9 @@ fn retarget_primitive(
     {
         anyhow::bail!("{} is already open in another tab", to.display());
     }
-    if let Some(mut editor) = app.document_state.symbol_editors.remove(from) {
-        editor.path = to.to_path_buf();
-        app.document_state
-            .symbol_editors
-            .insert(to.to_path_buf(), editor);
-    } else if let Some(mut editor) = app.document_state.footprint_editors.remove(from) {
-        editor.path = to.to_path_buf();
-        app.document_state
-            .footprint_editors
-            .insert(to.to_path_buf(), editor);
-    } else {
+    if !app.document_state.rekey_symbol_editor(from, to)
+        && !app.document_state.rekey_footprint_editor(from, to)
+    {
         anyhow::bail!("no editor at {} — was the tab closed?", from.display());
     }
 
