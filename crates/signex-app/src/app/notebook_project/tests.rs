@@ -350,3 +350,31 @@ fn a_held_file_is_taken_only_while_it_resolves_inside() {
         assert!(held(path).is_err(), "{path}");
     }
 }
+
+/// The extension check takes each extension a format has, in any case, and
+/// its refusal names them all; one extension reads as `export_path` says it.
+#[test]
+fn the_extension_check_takes_every_extension_and_names_them() {
+    use signex_i18n::RenderTranslatable as _;
+    use std::path::Path;
+
+    use super::{export_path, target_extension};
+    let step = ["step", "stp"];
+    for name in ["m.step", "m.stp", "M.STP", "dir.x/m.Step"] {
+        assert!(target_extension(Path::new(name), &step).is_ok(), "{name}");
+    }
+    for name in ["m.txt", "m", "m.step.txt", ".step"] {
+        let wrong = target_extension(Path::new(name), &step).unwrap_err();
+        let wrong = wrong.render_en_us();
+        assert!(wrong.contains(".step/.stp"), "{name}: {wrong}");
+    }
+    let single = target_extension(Path::new("m.txt"), &["pdf"]).unwrap_err();
+    let path = export_path(Path::new(DIR), Path::new("m.txt"), "pdf").unwrap_err();
+    assert!(single.render_en_us().contains("a .pdf file"));
+    assert_eq!(
+        path.render_en_us(),
+        target_extension(&Path::new(DIR).join("m.txt"), &["pdf"])
+            .unwrap_err()
+            .render_en_us()
+    );
+}
