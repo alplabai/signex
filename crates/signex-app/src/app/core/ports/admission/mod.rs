@@ -319,5 +319,6 @@ mod refusal_table_tests;
 mod stamp_tests;
 #[cfg(test)]
 mod tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
 #[cfg(test)]
-mod version_grant_tests;
+pub(crate) mod version_grant_tests;

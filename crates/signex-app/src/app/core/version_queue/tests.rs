@@ -262,8 +262,8 @@ fn a_closing_project_has_its_queued_commits_admitted_for_their_askers() {
     save(&mut queue, commit_in(Q, "/q", "a", "Q"), 1);
 
     let mut askers = Vec::new();
-    queue.admit_closing(P, |asked_by| {
-        askers.push(asked_by.cloned());
+    queue.admit_closing(P, |commit| {
+        askers.push(commit.asked_by.clone());
         Err(not_bound())
     });
 

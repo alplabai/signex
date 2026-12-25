@@ -238,15 +238,15 @@ impl VersionQueue {
     }
 
     /// `project` closes and its folder is still bound: ask `admit` now for
-    /// each of its queued commits, given who asked for it.
+    /// each of its queued commits.
     pub(crate) fn admit_closing(
         &mut self,
         project: ProjectId,
-        mut admit: impl FnMut(Option<&Subject>) -> Result<Admitted, NotAdmitted>,
+        mut admit: impl FnMut(&QueuedCommit) -> Result<Admitted, NotAdmitted>,
     ) {
         for commit in &mut self.queued {
             if commit.project == project {
-                commit.admitted_at_close = Some(admit(commit.asked_by.as_ref()));
+                commit.admitted_at_close = Some(admit(commit));
             }
         }
     }
