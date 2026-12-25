@@ -197,7 +197,7 @@ and its Messages line says "Replaced" instead of "Wrote". Headless and CLI:
 out) and `monochrome`; the answer lists each file's side, path and mirror.
 A `path` inside a `.git` folder is refused.
 So is a `path` whose last name is a Signex document (`.snx*`, any letter
-case, a `.snxlib` library folder included), before any folder is made; the
+case, a folder named `*.snxlib` included), before any folder is made; the
 document is left as it is.
 CLI only (`export` capability). Agents: `board_assembly_drawing
 document=<board> side=<top|bottom>` with the same switches answers

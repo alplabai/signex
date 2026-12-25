@@ -104,6 +104,25 @@ fn a_conversion_known_as_a_length_by_its_measure_alone_is_refused() {
     }
 }
 
+/// S1: a conversion whose only length sign is its measure's unit: no
+/// dimensions, no `LENGTH_UNIT` record, an untyped `MEASURE_WITH_UNIT`
+/// value, and a base that is a length (a `LENGTH_UNIT` record, or a named
+/// metre) but cannot be read.
+#[test]
+fn a_conversion_known_as_a_length_by_its_measure_unit_alone_is_refused() {
+    let inch = "#1001 = ( CONVERSION_BASED_UNIT('INCH',#1006) NAMED_UNIT(*) );\n";
+    let untyped = "#1006 = MEASURE_WITH_UNIT(25.4,#1005);\n";
+    for base in [
+        "#1005 = ( CONTEXT_DEPENDENT_UNIT('BOLT') LENGTH_UNIT() NAMED_UNIT(*) );\n",
+        "#1005 = SI_UNIT(*,.WIBBLE.,.METRE.);\n",
+    ] {
+        let file = replaced(&box_file(INCH), INCH_1001, inch);
+        let file = replaced(&file, MEASURE_1006, untyped);
+        let src = replaced(&file, BASE_1005, base);
+        assert_unknown_unit(&src, "INCH", base);
+    }
+}
+
 /// A plane angle conversion (a degree) beside the length unit is not a
 /// length unit, whether its measure is there or not.
 #[test]

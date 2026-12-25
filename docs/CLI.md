@@ -2950,7 +2950,7 @@ job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
 of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
 `path` inside a `.git` folder is refused, and so is one whose last name is a
-Signex document (`.snx*`, any letter case, a `.snxlib` library folder
+Signex document (`.snx*`, any letter case, a folder named `*.snxlib`
 included), before any folder is made; the document is left as it is. A
 schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
