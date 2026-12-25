@@ -101,15 +101,19 @@ fn the_csv_command_never_writes_over_a_signex_document_or_an_unconfirmed_file() 
     let csv = std::fs::read_to_string(&kept).expect("the CSV");
     assert!(csv.starts_with("id,stage,state"), "{csv}");
 
-    // A folder is never replaced, even with `overwrite=true`.
-    let folder = dir.path().join("folder.csv");
-    std::fs::create_dir(&folder).expect("the folder");
-    let path = format!("path={}", folder.display());
-    let operands = [path.as_str(), "overwrite=true"];
-    let ran = begin(&mut app, "project_export_checklist_csv", &operands);
-    let reason = reason_of(finish(&mut app, ran));
-    assert!(reason.contains("is not a regular file"), "{reason}");
-    assert!(folder.is_dir());
+    // A folder is never replaced, even with `overwrite=true`, in the project
+    // or outside every open one.
+    let outside = tempfile::tempdir().expect("tempdir");
+    for place in [dir.path(), outside.path()] {
+        let folder = place.join("folder.csv");
+        std::fs::create_dir(&folder).expect("the folder");
+        let path = format!("path={}", folder.display());
+        let operands = [path.as_str(), "overwrite=true"];
+        let ran = begin(&mut app, "project_export_checklist_csv", &operands);
+        let reason = reason_of(finish(&mut app, ran));
+        assert!(reason.contains("is not a regular file"), "{reason}");
+        assert!(folder.is_dir());
+    }
 }
 
 #[test]
