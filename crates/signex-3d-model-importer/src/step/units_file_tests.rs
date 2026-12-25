@@ -8,7 +8,7 @@ use super::units_tests::{
 };
 
 /// What every length unit refusal ends with.
-const EXPORT_AGAIN: &str = "export the model again with one length unit";
+pub(super) const EXPORT_AGAIN: &str = "export the model again with one length unit";
 
 /// The centimetre as the box files write it at `#1001`.
 const CM_1001: &str = "#1001 = ( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.CENTI.,.METRE.) );\n";
