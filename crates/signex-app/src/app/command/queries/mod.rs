@@ -422,4 +422,6 @@ mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;
 #[cfg(test)]
+mod typed_reply_tests;
+#[cfg(test)]
 mod unrouted_tests;
