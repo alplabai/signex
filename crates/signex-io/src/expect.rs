@@ -1,8 +1,7 @@
 //! What a write expects to find at its key (`docs/architecture/write-ledger.md`,
-//! B4): every write carries one, so there is no unconditional write. Only the
-//! forms a whole-document save needs are here; `Absent`, `SameFileAs`, `Empty`
-//! and `Inventory` land with the slices that need them (write-ledger.md, B4
-//! and section F).
+//! B4): every write carries one, so there is no unconditional write.
+//! `SameFileAs`, `Empty` and `Inventory` land with the slices that need them
+//! (write-ledger.md, B4 and section F).
 
 use crate::VersionToken;
 
@@ -16,6 +15,9 @@ pub enum Expect {
     /// `DiskCheck::CompareWritingMissing`). A missing folder is still refused
     /// by the adapter.
     VersionOrAbsent(VersionToken),
+    /// Nothing is at the key: a new document never replaces one another
+    /// program put there, even between the check and the landing.
+    Absent,
 }
 
 impl Expect {
@@ -25,7 +27,8 @@ impl Expect {
         match (self, observed) {
             (Self::Version(want) | Self::VersionOrAbsent(want), Some(seen)) => want == seen,
             (Self::Version(_), None) => false,
-            (Self::VersionOrAbsent(_), None) => true,
+            (Self::VersionOrAbsent(_) | Self::Absent, None) => true,
+            (Self::Absent, Some(_)) => false,
         }
     }
 }
@@ -53,5 +56,11 @@ mod tests {
         assert!(expect.admits(Some(&token(b"v1"))));
         assert!(!expect.admits(Some(&token(b"v2"))));
         assert!(expect.admits(None));
+    }
+
+    #[test]
+    fn absent_admits_only_nothing() {
+        assert!(Expect::Absent.admits(None));
+        assert!(!Expect::Absent.admits(Some(&token(b"v1"))));
     }
 }

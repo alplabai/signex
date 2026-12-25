@@ -10,6 +10,8 @@ mod placement;
 pub(crate) mod save_target;
 mod view_commands;
 
+pub(crate) use file_commands::save_as_dialog;
+
 impl Signex {
     pub(crate) fn handle_menu_message(&mut self, msg: MenuMessage) -> Task<Message> {
         handle_menu_message(self, msg)

@@ -121,5 +121,5 @@ fn save_refuses_a_path_that_is_no_longer_a_file() {
         .save_error
         .clone()
         .unwrap_or_default();
-    assert!(why.contains("could not be checked"), "{why}");
+    assert!(why.contains("it is not a regular file"), "{why}");
 }

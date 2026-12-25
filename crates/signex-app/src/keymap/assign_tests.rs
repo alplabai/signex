@@ -4,8 +4,8 @@
 use super::{
     AppCommandId, ExtensionCommandName, ExtensionCommandNames, KeyStroke, KeymapEditorModel,
     Platform, ProfileLoadError, ShortcutBinding, ShortcutBindingAction, ShortcutContext,
-    ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger, read_profile_file,
-    write_profile_file,
+    ShortcutProfile, ShortcutProfileKind, ShortcutProfileSet, ShortcutTrigger,
+    export_custom_profile, read_profile_file,
 };
 use signex_i18n::I18n;
 use std::str::FromStr;
@@ -358,15 +358,18 @@ fn a_profile_file_round_trips_through_export_and_import() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mine.toml");
 
-    write_profile_file(&path, editor.active_profile()).unwrap();
+    std::fs::write(
+        &path,
+        export_custom_profile(editor.active_profile()).unwrap(),
+    )
+    .unwrap();
     let read = read_profile_file(&path).unwrap();
 
     assert_eq!(&read, editor.active_profile());
     // A built-in preset is not exported; Create copies it first.
     let built_in = KeymapEditorModel::built_ins().unwrap();
     assert!(matches!(
-        write_profile_file(&dir.path().join("b.toml"), built_in.active_profile()),
+        export_custom_profile(built_in.active_profile()),
         Err(ProfileLoadError::BuiltInMutation(_))
     ));
-    assert!(!dir.path().join("b.toml").exists());
 }

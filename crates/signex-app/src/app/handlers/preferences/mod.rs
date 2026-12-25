@@ -595,6 +595,7 @@ fn handle_preferences_message(app: &mut Signex, msg: crate::preferences::PrefMsg
         | PrefMsg::KeymapProfileLoaded(..)
         | PrefMsg::KeymapProfileUnreadable(..)
         | PrefMsg::KeymapExportProfile
+        | PrefMsg::KeymapExportPicked { .. }
         | PrefMsg::KeymapExportFinished(..)
         | PrefMsg::KeymapRecorderOpen { .. }
         | PrefMsg::KeymapRecorderCancel

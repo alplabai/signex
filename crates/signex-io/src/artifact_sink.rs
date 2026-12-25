@@ -7,13 +7,35 @@
 
 use crate::{EffectScope, Failure, Reply, StoreKey};
 
-/// One output file: its bytes replace what is at `key`, crash-safely. The
-/// folder must be there; a link at the name is refused
-/// (`Failure::LinkAtName`), so an output never writes through one.
+/// One output file, landed crash-safely at `key`. The folder must be there;
+/// a link at the name is refused (`Failure::LinkAtName`), so an output never
+/// writes through one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactWrite {
     pub key: StoreKey,
     pub bytes: Vec<u8>,
+    /// Whether a file at `key` is replaced. Without it the write lands only
+    /// where nothing is, decided as the name is taken.
+    pub replace: bool,
+}
+
+/// The files of one export into one folder no root store bound: one the
+/// person picked, or one a command named outside every open project. Each key
+/// lies below `folder`; the folder and the ones on a file's way are made when
+/// they are missing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFolderWrite {
+    pub folder: StoreKey,
+    pub files: Vec<ArtifactWrite>,
+}
+
+/// Why an export into such a folder stopped at `at`, and how many of its
+/// files had landed by then, in the order given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotLanded {
+    pub at: StoreKey,
+    pub failure: Failure,
+    pub landed: usize,
 }
 
 /// What a probed place holds, its links followed.
@@ -42,6 +64,9 @@ pub struct Placement {
 /// A write or a folder made, or why not.
 pub type ArtifactOutcome = Result<(), Failure>;
 
+/// Every file of an export into a picked folder landed, or where it stopped.
+pub type PickedFolderOutcome = Result<(), NotLanded>;
+
 /// A probe's placement, or why the place cannot be named.
 pub type ProbeOutcome = Result<Placement, Failure>;
 
@@ -49,6 +74,49 @@ pub type ProbeOutcome = Result<Placement, Failure>;
 pub trait ArtifactSink: Send + Sync {
     /// Land `write.bytes` at `write.key`, within `scope`'s write confine.
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>);
+
+    /// Land `write.bytes` at `write.key`, the one file `scope`'s write
+    /// confine names itself: a file the person picked, whose folder no root
+    /// store bound. The store reaches that folder for this one write and
+    /// keeps no hold on it. A key the confine does not name exactly is
+    /// `Failure::RefusedReference`.
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    );
+
+    /// Land the files of `write` in its folder, the one folder `scope`'s
+    /// write confine names itself: a folder the person picked, which no root
+    /// store bound. The store reaches it for this one export and keeps no
+    /// hold on it. Every place is checked before the first file lands: a key
+    /// outside the folder is `Failure::RefusedReference`, a link at a file's
+    /// name or on its way below the folder `Failure::LinkAtName`.
+    fn write_picked_folder(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    );
+
+    /// Land the files of `write` by their paths, on no held folder: weaker
+    /// than [`Self::write_picked_folder`], since a folder swapped between the
+    /// check and the write is not noticed. A caller asks for it by name, for
+    /// a command's folder outside every open project and for a picked folder
+    /// whose volume keeps no stable identity; no other call of this port
+    /// falls back to it. The folder must be the one `scope`'s write confine
+    /// names, or lie in it on the disk with links followed, else
+    /// `Failure::RefusedReference` at the folder. Every file's name, and every
+    /// link at it or on its way below the folder, is checked before the first
+    /// file lands. A folder where a file goes is not: the write stops there,
+    /// and the files before it stay.
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    );
 
     /// Make the folder `folder` and every missing folder above it, within
     /// `scope`'s write confine.

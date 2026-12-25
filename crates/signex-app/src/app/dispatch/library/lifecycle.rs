@@ -180,9 +180,15 @@ fn handle_open_library_dialog(app: &mut Signex) -> Task<Message> {
         &app.ui_state.i18n,
         signex_i18n::ids::FILE_DIALOG_OPEN_LIBRARY,
     );
-    Task::perform(async move { dialog.pick_folder().await }, |path| {
-        Message::Library(LibraryMessage::OpenLibraryAt(path))
-    })
+    Task::perform(
+        async move {
+            dialog
+                .pick_folder()
+                .await
+                .map(crate::io_ports::FolderPick::into_path)
+        },
+        |path| Message::Library(LibraryMessage::OpenLibraryAt(path)),
+    )
 }
 
 fn handle_open_library_at(app: &mut Signex, path: std::path::PathBuf) -> Task<Message> {

@@ -2948,9 +2948,9 @@ job's default when `profile` is left out; Validate, Generate, Package), every
 enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
-of the sheet's project as PNG files (300 dpi when `dpi` is left out). A
-schematic of the project must be open, and the board for a board output.
-Both need `--allow export`, and both answer once the files are written with
+of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
+`path` inside a `.git` folder is refused. A schematic of the project must be
+open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
 run that cannot build every output writes nothing and is refused with the
@@ -4098,7 +4098,12 @@ parts the project's board leaves out not listed), priced for a build of
 fitted quantity times `quantity`, at least the distributor's minimum order,
 at that quantity's price break, rounded to cents. `variant` is a variant of
 the project, or `Base`; without it the project's active variant is used. The
-answer comes when the build lands:
+BOM follows the project's variant settings for that variant (a fit or a value
+set in the Variant Manager) and reads the project's parameters and name, as
+the BOM export does; a value that reads `active_variant` reads the variant
+built, as print and PDF do, not the project's active one. The requirements
+check, `query_rail_budget` and the generated design report build their parts
+lists the same way. The answer comes when the build lands:
 
 - `project`, `variant` (`null` for the base design), `source` (`cache`),
   `quantity`, `currency` (upper-cased, `null` when not given) and `warnings`
@@ -4548,8 +4553,9 @@ export_board_step document=<board> path=<file.step> [schema=ap214|ap242] [vias=t
 export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|false]
 ```
 
-- `export_board_step` answers when the export starts, before the file is
-  written.
+- `export_board_step` answers once the file is written, or with the reason it
+  was not. A file already at `path` is replaced; a `path` that names a Signex
+  document or lies in a `.git` folder is refused.
 - `export_board_glb` follows the export rule of "Board reports and PDF"
   above: the `.glb` extension, never a Signex document, never inside a
   `.git` folder, and a file already at `path` is kept unless
@@ -4708,7 +4714,8 @@ export_block_diagram document=<diagram.snxblk> path=<file> [kind=svg|pdf] [monoc
   id of an open or listed document. Anything but a `.snxblk` is refused.
 - `path` is the file to write; it is replaced if it exists. The format is
   `kind`, else the extension of `path` (`.svg` or `.pdf`); a path with
-  neither and no `kind` is refused, as is `path` naming the diagram itself.
+  neither and no `kind` is refused, as is a `path` that names a Signex
+  document or lies in a `.git` folder.
 - `monochrome=true` draws every mark in black. `title_block=false` leaves
   the PDF's title block off; an SVG has none.
 - `pages` lists a PDF's pages in print order: `blocks` (the diagram, the

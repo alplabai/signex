@@ -4,7 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_i18n::RenderTranslatable;
+use serde_json::Value;
+use signex_i18n::{RenderTranslatable, Translatable};
 use signex_types::block_diagram::{LinkState, read_block_diagram};
 use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet};
 
@@ -79,6 +80,18 @@ pub(super) fn job(dir: &Path, mode: SyncMode) -> SyncJob {
         fold: Default::default(),
         naming: Default::default(),
         unlink: true,
+    }
+}
+
+impl SyncJob {
+    /// The run, and what it gives to write put on disk; the write through
+    /// the document store is tested in `store_tests`.
+    pub(super) fn run(self) -> Result<Value, Translatable> {
+        let run = self.derive_write()?;
+        if let Some(write) = run.write {
+            std::fs::write(&write.target, &write.bytes).expect("the diagram file");
+        }
+        Ok(run.answer)
     }
 }
 
@@ -231,11 +244,13 @@ pub(super) fn plain(why: &signex_i18n::Translatable) -> String {
     why.render_en_us().replace(['\u{2068}', '\u{2069}'], "")
 }
 
-/// An app with the project of `dir` (root `top.snxsch`) active.
+/// An app with the project of `dir` (root `top.snxsch`) active, its folder
+/// bound as a project open leaves it.
 pub(crate) fn app_on(dir: &Path) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
     app.ui_state.first_run_tour_open = false;
     app.document_state.active_project = Some(app.document_state.projects[0].id);
+    crate::app::agent::journal::tests_support::bound_project(&mut app, dir);
     app
 }
 
@@ -262,7 +277,7 @@ fn the_palette_runs_the_operand_handler_on_the_project_in_view() {
     }
 }
 
-fn headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
     app.run_headless_command_in_test(&command, args).0

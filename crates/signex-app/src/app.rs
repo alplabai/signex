@@ -34,6 +34,9 @@ pub(crate) use bootstrap::standalone_journal::{read_access_journal, read_edit_jo
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
 pub(crate) mod command;
+pub(crate) mod command_export;
+#[cfg(test)]
+mod command_export_tests;
 pub mod command_palette;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
@@ -58,6 +61,9 @@ pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
 pub(crate) mod file_extension;
+pub(crate) mod folder_export;
+#[cfg(test)]
+mod folder_export_tests;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -80,6 +86,7 @@ pub(crate) mod layout_plan;
 mod length_matching_tab;
 mod library_delete;
 mod load_gateway;
+mod loose_binding;
 mod mutation_gateway;
 pub(crate) mod new_project;
 pub(crate) mod output_job;
@@ -105,6 +112,9 @@ pub mod parent_reference_disk;
 mod parked_sheets;
 pub mod path_op_jobs;
 pub mod path_ops;
+mod picked_file;
+#[cfg(test)]
+mod picked_file_tests;
 pub(crate) mod pin_import;
 pub(crate) mod pin_junction_repair;
 mod pin_table_tab;
@@ -313,7 +323,7 @@ pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
 pub use footprint_draft::FootprintDraft;
 pub use footprint_pad::FootprintContent;
-pub(crate) use handlers::document_files::is_pcb_path;
+pub(crate) use handlers::document_files::{PortSaveMsg, is_pcb_path};
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;
 pub(crate) use handlers::pcb_tool::{
@@ -474,6 +484,11 @@ impl Signex {
         self.sync_start_screen_clock();
         // The project hint reads its recent documents each time it shows.
         tasks.push(self.sync_hint_recent_documents());
+        // The folders of the person's sheets outside every project follow
+        // what is open (write-ledger.md, B7).
+        tasks.push(self.sync_loose_folder_binds());
+        // A Save All waits for the store's answer to each of its sheets.
+        tasks.push(self.resume_parked_save_alls());
         // A resize, a dock collapsed or expanded, or a panel docked into an
         // empty side all change the room beside the canvas (#2347).
         self.fit_side_docks_to_window();

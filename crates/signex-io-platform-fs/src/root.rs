@@ -18,6 +18,11 @@ pub enum Landing {
     /// Replace what is there through a temporary file renamed over it, or
     /// create the file.
     Replace,
+    /// [`Landing::Replace`], except on a Unix volume that refuses to set a
+    /// mode (some FUSE and SMB mounts): the new file lands with the mode the
+    /// volume gave it when that lets nobody do more than the replaced file's
+    /// did ([`WriteWarning::ModeNotKept`]). Windows: as `Replace`.
+    ReplaceWhereModesAreFixed,
     /// Only where nothing is (`AlreadyExists` when something is): the bytes
     /// are written in full to a temporary file first and then put under the
     /// name without replacing, so a reader never sees a partial file.
@@ -62,6 +67,9 @@ pub enum WriteWarning {
     /// landed owner-only (Unix `0o600`), never wider (decided 2026-12-17,
     /// Hakan: a new file whose permissions cannot be set stays at `0o600`).
     LeftPrivate(ConfineError),
+    /// The volume refused the replaced file's mode, so the new file has the
+    /// one the volume gave it, no wider ([`Landing::ReplaceWhereModesAreFixed`]).
+    ModeNotKept(io::Error),
 }
 
 impl std::fmt::Display for WriteWarning {
@@ -70,6 +78,10 @@ impl std::fmt::Display for WriteWarning {
             Self::LeftPrivate(cause) => write!(
                 f,
                 "the new file was left readable by its owner only, since its permissions could not be set: {cause}"
+            ),
+            Self::ModeNotKept(cause) => write!(
+                f,
+                "the volume refused the replaced file's permissions, so the file has the volume's own: {cause}"
             ),
         }
     }
@@ -260,7 +272,7 @@ impl Root {
             }
             Entry::File { read_only: false } => {}
         }
-        imp::write(self, &held, &folder, name, bytes, landing == Landing::New)
+        imp::write(self, &held, &folder, name, bytes, landing)
     }
 
     /// The folder `target` names, links followed and found inside the root,
@@ -462,9 +474,10 @@ thread_local! {
     pub(crate) static BEFORE_MODE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
     /// Set, the next permission copy to a temporary file (Unix mode,
-    /// Windows DACL) fails, so a test can see the replace refused.
-    pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<bool> =
-        const { std::cell::Cell::new(false) };
+    /// Windows DACL) fails with this system error, so a test can see the
+    /// replace refused.
+    pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<Option<i32>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// The test hook of [`FAIL_PERMISSION_COPY`]: an error in place of the
@@ -478,8 +491,8 @@ thread_local! {
 )]
 pub(crate) fn permission_copy_fault() -> io::Result<()> {
     #[cfg(test)]
-    if FAIL_PERMISSION_COPY.with(|fail| fail.replace(false)) {
-        return Err(io::Error::other("the permission copy failed (test hook)"));
+    if let Some(code) = FAIL_PERMISSION_COPY.with(std::cell::Cell::take) {
+        return Err(io::Error::from_raw_os_error(code));
     }
     Ok(())
 }

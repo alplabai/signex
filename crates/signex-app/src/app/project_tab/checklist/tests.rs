@@ -30,6 +30,7 @@ pub(super) fn app() -> (Signex, ProjectId, tempfile::TempDir) {
     write_project(&project.path, &project.data).expect("the project file");
     app.open_project_tab(0);
     let id = app.document_state.projects[0].id;
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, id, dir)
 }
 

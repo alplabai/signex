@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use signex_i18n::{Translatable, ids};
 
 use super::super::Layout;
+use super::super::Packaged;
 use super::super::disk::LocalDisk;
-use super::super::package::{Packaged, write_package};
+use super::super::test_package::{package_clearing_with, package_for_parity};
 use super::super::written::WrittenList;
 use super::{ClearDisk, ClearStep};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
@@ -45,7 +46,7 @@ fn job_files(files: &[&str]) -> Vec<JobFile> {
 }
 
 fn run(layout: &Layout, files: &[&str]) -> Result<Packaged, Translatable> {
-    write_package(&LocalDisk, &LocalDisk, layout, job_files(files))
+    package_for_parity(layout, job_files(files))
 }
 
 fn project_dir() -> tempfile::TempDir {
@@ -145,7 +146,7 @@ impl ClearDisk for PutAfterFind<'_> {
 fn run_putting(layout: &Layout, aside: &Path, name: &str, files: &[&str]) -> Packaged {
     let out = layout.folder.as_path();
     let clear_disk = PutAfterFind { out, aside, name };
-    write_package(&LocalDisk, &clear_disk, layout, job_files(files)).expect("written")
+    package_clearing_with(&clear_disk, layout, job_files(files)).expect("written")
 }
 
 fn read_mine(path: &Path) -> String {

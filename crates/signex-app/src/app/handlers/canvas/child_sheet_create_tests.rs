@@ -131,6 +131,49 @@ fn a_sub_folder_path_creates_the_folder_and_file_registers_and_links_the_symbol(
     );
 }
 
+/// In a bound project the child sheet and the folder its name asks for are
+/// made through the document store.
+#[test]
+fn a_bound_projects_child_sheet_is_created_in_its_new_folder_and_linked() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, id) = parent_with_symbol(dir.path());
+    crate::app::agent::journal::tests_support::bound_project(&mut app, dir.path());
+    dialog_with(&mut app, id, "power/regulator.snxsch");
+    let answer = crate::app::ProjectMsg::CreateChildSheetAnswered { create: true };
+    let task = app.update(crate::app::Message::Project(answer));
+    crate::app::handlers::menu::export::settle(&mut app, task);
+
+    let child = dir.path().join("power").join("regulator.snxsch");
+    let text = std::fs::read_to_string(&child).expect("file");
+    signex_types::format::SnxSchematic::parse(&text).expect("parses");
+    assert_eq!(file_field(&app, &top), "power/regulator.snxsch");
+}
+
+/// The card that offers Save Project As stays for a sheet refused in an
+/// unbound project; any other failure shows its own reason over it.
+#[test]
+fn an_unbound_projects_card_stays_and_another_failure_replaces_it() {
+    use crate::app::state::{ErrorNotice, NoticeAction, untranslated};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, id) = parent_with_symbol(dir.path());
+    let project = app.document_state.projects[0].id;
+    let mut card = ErrorNotice::create(untranslated("not bound"));
+    card.action = Some(NoticeAction::SaveProjectAs { project });
+    app.document_view.error_notice = Some(card.clone());
+
+    let child = dir.path().join("kid.snxsch");
+    let unbound = Err(add_io::ChildSheetWriteError::Unbound("not bound".into()));
+    let _ = app.handle_child_sheet_created(Some(project), &top, id, child.clone(), unbound);
+    assert_eq!(app.document_view.error_notice, Some(card));
+
+    let failed = Err(add_io::ChildSheetWriteError::Failed("disk full".into()));
+    let _ = app.handle_child_sheet_created(Some(project), &top, id, child, failed);
+    let shown = app.document_view.error_notice.as_ref().expect("a card");
+    assert_eq!(shown.action, None);
+    assert!(shown.detail.render_en_us().contains("disk full"));
+}
+
 #[test]
 fn the_file_field_change_is_one_undo_step() {
     let dir = tempfile::tempdir().expect("tempdir");

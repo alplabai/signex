@@ -406,6 +406,12 @@ pub enum PrefMsg {
     KeymapProfileUnreadable(String),
     /// Save the active profile to a `.toml` file.
     KeymapExportProfile,
+    /// The export dialog answered with `path`; `text` is the profile as it
+    /// was when Export was pressed.
+    KeymapExportPicked {
+        path: crate::io_ports::SavePick,
+        text: String,
+    },
     /// Outcome of the keymap-export write (#533). `Ok` carries the path
     /// actually written, `Err` the IO error rendered for the user;
     /// cancelling the save dialog emits nothing. Reports through

@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use pcb_geom::Unfilled;
-use serde_json::{Value, json};
+use serde_json::json;
 use signex_i18n::{I18n, Translatable, ids, t};
 use signex_library::footprint_model::board_model_sources;
 use signex_renderer::board3d::{
@@ -26,12 +26,11 @@ use signex_renderer::pcb::PcbLayerView;
 use signex_types::pcb::PcbBoard;
 
 use super::BoardOutputMsg;
-use super::operands::{CommandFile, write_waiting_file};
-use crate::app::agent::WaitingCommand;
-use crate::app::command::CommandOutcome;
 use crate::app::handlers::board_3d::component_models;
-use crate::app::handlers::menu::export::write::WriteRule;
+use crate::app::handlers::menu::export::command_file::{MadeFile, OwedExport};
+use crate::app::handlers::menu::export::write::CommandTarget;
 use crate::app::handlers::pcb_drc_bodies::DrcLibraries;
+use crate::app::notebook_project::because;
 use crate::app::project_tab::{WholeReadError, read_failed};
 use crate::app::runtime::footprint_fit::{BoardFitCapture, board_fit_capture};
 use crate::app::state::LoadedProject;
@@ -81,14 +80,12 @@ pub enum GlbFailure {
     Build(String),
 }
 
-/// The command a glTF export answers: where the file goes, how it may land,
-/// who waits for it and what it is answered with once written.
-#[derive(Debug, Clone, PartialEq)]
+/// A glTF export in flight: where the file goes, how it lands there, decided
+/// at the export's start, and the answer owed once it is written.
 pub struct GlbRun {
-    pub(crate) path: PathBuf,
-    pub(crate) rule: WriteRule,
-    pub(crate) waiting: WaitingCommand,
-    pub(crate) answer: Value,
+    pub(super) path: PathBuf,
+    pub(super) target: CommandTarget,
+    pub(super) owed: OwedExport,
 }
 
 /// What the file is made from, taken in `update` and moved to the worker.
@@ -122,16 +119,16 @@ impl Signex {
         build_board_glb(self, board, run, include_vias)
     }
 
-    /// Write a made glTF file as `run` says and answer its command once it
-    /// is written, or refuse the command with why it could not be made.
-    /// The export in flight for `run`'s path ends here.
+    /// Write a made glTF file to `path` as its export in flight says and
+    /// answer the command once it is written, or refuse the command with why
+    /// it could not be made. The export ends here.
     pub(super) fn write_board_glb(
         &mut self,
         board: &Path,
-        run: GlbRun,
+        path: &Path,
         built: Result<Arc<BoardGlbBuilt>, GlbFailure>,
     ) -> Task<Message> {
-        write_board_glb(self, board, run, built)
+        write_board_glb(self, board, path, built)
     }
 }
 
@@ -145,9 +142,10 @@ fn build_board_glb(
         app.refuse_board_gone(board);
         let reason =
             Translatable::new(ids::BOARD_OUTPUT_BOARD_GONE).arg("board", super::file_title(board));
-        return refuse_run(app, board, run.waiting, reason);
+        return app.refuse_owed_export(run.owed, reason);
     };
-    app.ui_state.board_output.glb_export = Some(run.path.clone());
+    let path = run.path.clone();
+    app.ui_state.board_output.glb_export = Some(Box::new(run));
     let board = board.to_path_buf();
     Task::perform(
         async move {
@@ -158,7 +156,7 @@ fn build_board_glb(
         move |built| {
             Message::from(BoardOutputMsg::GlbBuilt {
                 board,
-                run: Box::new(run),
+                path,
                 built: built.map(Arc::new),
             })
         },
@@ -188,27 +186,29 @@ fn board_glb_job(app: &Signex, board: &Path, include_vias: bool) -> Option<GlbJo
 fn write_board_glb(
     app: &mut Signex,
     board: &Path,
-    run: GlbRun,
+    path: &Path,
     built: Result<Arc<BoardGlbBuilt>, GlbFailure>,
 ) -> Task<Message> {
-    end_glb_run(app, &run.path);
+    let in_flight = &mut app.ui_state.board_output.glb_export;
+    let Some(run) = in_flight.take_if(|run| run.path == path) else {
+        return Task::none();
+    };
     let built = match built {
         Ok(built) => built,
         Err(failure) => {
             let reason = glb_failure_text(app, failure);
             app.report_export_failure(reason.clone());
-            return refuse_run(app, board, run.waiting, reason);
+            return app.refuse_owed_export(run.owed, reason);
         }
     };
-    let GlbRun {
-        path,
-        rule,
-        waiting,
-        mut answer,
-    } = run;
+    // The rename may have started while the file was made.
+    if let Err(why) = app.refuse_while_project_moves(path, "export to") {
+        return app.refuse_owed_export(run.owed, because(why.to_string()));
+    }
     let warnings = built.warnings.clone();
-    answer["parts"] = json!(built.parts);
-    answer["warnings"] = json!(warnings);
+    let owed = (run.owed)
+        .answering("parts", json!(built.parts))
+        .answering("warnings", json!(warnings));
     let success_log = format!(
         "Wrote {} (glTF model of {}, {} part(s), {} bytes)",
         path.display(),
@@ -219,29 +219,13 @@ fn write_board_glb(
     let bytes = Arc::try_unwrap(built)
         .map(|built| built.bytes)
         .unwrap_or_else(|shared| shared.bytes.clone());
-    let file = CommandFile {
-        id: "export_board_glb",
-        board: board.to_path_buf(),
+    let made = MadeFile {
         what: "glTF",
-        path,
-        rule,
         bytes,
         success_log,
         warnings,
-        answer,
     };
-    write_waiting_file(app, waiting, file)
-}
-
-/// Answer the command `waiting` stands for with `reason`; nothing was
-/// written.
-fn refuse_run(
-    app: &mut Signex,
-    board: &Path,
-    waiting: WaitingCommand,
-    reason: Translatable,
-) -> Task<Message> {
-    app.finish_completed_command(waiting, board, move |_| CommandOutcome::Disabled { reason })
+    app.write_owed_to(owed, run.target, made)
 }
 
 /// The warning of a board body made up from the copper extent.
@@ -366,14 +350,6 @@ fn sheets_unread_text(app: &Signex, why: &WholeReadError) -> String {
             "reference" => reference.as_str()
         )
         .to_string(),
-    }
-}
-
-/// Ends the export in flight for `path`.
-fn end_glb_run(app: &mut Signex, path: &Path) {
-    let state = &mut app.ui_state.board_output;
-    if state.glb_export.as_deref() == Some(path) {
-        state.glb_export = None;
     }
 }
 

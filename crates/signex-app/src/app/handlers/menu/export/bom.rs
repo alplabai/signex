@@ -213,7 +213,7 @@ impl Signex {
         &mut self,
         source: PathBuf,
         opts: BomOptions,
-        result: Result<PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     ) -> Task<Message> {
         handle_export_bom_finished(self, source, opts, result)
     }
@@ -695,7 +695,7 @@ fn handle_export_bom_finished(
     app: &mut Signex,
     source: PathBuf,
     mut opts: BomOptions,
-    result: Result<PathBuf, String>,
+    result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
     let save_path = match result {
         Ok(p) => p,

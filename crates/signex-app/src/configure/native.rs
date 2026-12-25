@@ -8,13 +8,13 @@ use std::sync::Arc;
 use signex_io::{BindEpoch, Failure, StoreKey};
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
-    ScopedFs,
+    NativeVersionHistory, ScopedFs,
 };
 
 use super::PortSet;
 
-/// The native document store, artifact sink, journal sink, journal reader
-/// and root store over one set of held roots.
+/// The native document store, artifact sink, journal sink, journal reader,
+/// version history and root store over one set of held roots.
 pub fn native_ports() -> PortSet {
     ports_over(Arc::new(ScopedFs::default()))
 }
@@ -50,5 +50,6 @@ fn ports_over(held: Arc<ScopedFs>) -> PortSet {
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }

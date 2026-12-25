@@ -103,6 +103,7 @@ fn fixture(dirty: bool) -> Fixture {
     if dirty {
         app.document_state.mark_document_dirty(&old);
     }
+    signex_app::test_adapter::saves_to_disk(&mut app);
     Fixture {
         app,
         tmp,
@@ -230,7 +231,7 @@ fn saving_the_sheet_while_it_is_being_renamed_is_refused_and_does_not_recreate_i
     assert!(
         !written
             .iter()
-            .any(|m| matches!(m, Message::File(FileMsg::DocumentSaved(_)))),
+            .any(|m| matches!(m, Message::File(FileMsg::PortSave(_)))),
         "no write was started"
     );
     assert!(logged("A rename of Power.snxsch is still running"));

@@ -22,8 +22,10 @@ use signex_types::block_diagram::BLOCK_DIAGRAM_EXTENSION;
 use crate::app::agent::WaitingCommand;
 use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::CommandOutcome;
+use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::handlers::menu::export::uncovered_chars_warning;
+use crate::app::picked_file::PickedFile;
 use crate::app::state::ErrorNotice;
 use crate::app::{ExportMsg, Message, Signex};
 
@@ -46,7 +48,10 @@ pub enum BlockDiagramExportMsg {
     /// The open dialog answered with the diagram to export.
     DiagramPicked(PathBuf),
     /// The save dialog answered with `path` for `diagram`.
-    PathChosen { diagram: PathBuf, path: PathBuf },
+    PathChosen {
+        diagram: PathBuf,
+        path: crate::io_ports::SavePick,
+    },
     /// An export ran off the update thread. Boxed: the largest variant.
     Written(Box<ExportWritten>),
 }
@@ -59,6 +64,30 @@ pub struct ExportWritten {
     pub result: Result<Exported, String>,
     /// The command run to answer; `None` from the dialogs.
     pub waiting: Option<WaitingCommand>,
+}
+
+/// How an export's file lands, replacing one that is there.
+enum Landing {
+    /// Under the grant of the file picked in the save dialog.
+    Picked(PickedFile),
+    /// As the command's.
+    Command(CommandRoute),
+}
+
+impl Landing {
+    /// Blocking: land `bytes` at `path`, or why not.
+    fn write(self, path: &Path, bytes: &[u8]) -> Result<(), String> {
+        match self {
+            Self::Picked(file) => file.write(bytes),
+            Self::Command(CommandRoute::Project(export)) => {
+                write_admitted(export, path, bytes, true)
+                    .map_err(|refusal| refusal.worded(|why| why))
+            }
+            Self::Command(CommandRoute::Direct { .. }) => {
+                signex_types::atomic_io::atomic_write(path, bytes).map_err(|e| e.to_string())
+            }
+        }
+    }
 }
 
 /// The file name of `path`, else the whole path.
@@ -143,7 +172,11 @@ impl Signex {
 
     /// The dialogs' export: refused with a notice for a file that is not
     /// `.svg` or `.pdf`, which the diagram itself never is.
-    fn export_block_diagram_to(&mut self, diagram: PathBuf, path: PathBuf) -> Task<Message> {
+    fn export_block_diagram_to(
+        &mut self,
+        diagram: PathBuf,
+        path: crate::io_ports::SavePick,
+    ) -> Task<Message> {
         let Some(format) = BlockDiagramFormat::from_path(&path) else {
             self.refuse_export(
                 Translatable::new(ids::BLOCK_DIAGRAM_EXPORT_UNKNOWN_EXTENSION)
@@ -155,16 +188,18 @@ impl Signex {
             return Task::none();
         }
         let settings = ExportSettings::default();
-        let job = self.block_diagram_job(diagram, path, format, &settings);
-        self.start_block_diagram_export(job, None, None)
+        let file = self.admit_picked_file(&path);
+        let job = self.block_diagram_job(diagram, path.into_path(), format, &settings);
+        self.start_block_diagram_export(job, Landing::Picked(file), None, None)
     }
 
     /// Run `job` on the blocking pool, held as a project write so a folder
     /// rename waits for it; `power` reads the power tree its pages need
     /// first, on the same worker. The caller checked the rename guard.
-    pub(super) fn start_block_diagram_export(
+    fn start_block_diagram_export(
         &mut self,
         job: ExportJob,
+        landing: Landing,
         waiting: Option<WaitingCommand>,
         power: Option<PowerTreeRun>,
     ) -> Task<Message> {
@@ -173,6 +208,7 @@ impl Signex {
         Task::perform(
             crate::app::path_op_jobs::run_blocking(move || {
                 job::run(&work, power.map(|read| read()))
+                    .and_then(|(done, file)| landing.write(&work.path, &file).map(|()| done))
             }),
             move |result| {
                 Message::from(BlockDiagramExportMsg::Written(Box::new(ExportWritten {

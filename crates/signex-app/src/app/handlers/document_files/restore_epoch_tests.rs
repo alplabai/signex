@@ -91,6 +91,7 @@ fn rig() -> Rig {
     app.document_state.projects[0].data.enable_git = true;
     app.open_schematic_tab(other.clone(), "other".into(), SchematicSheet::default());
     app.open_schematic_tab(root.clone(), "root".into(), root_sheet(None));
+    crate::test_adapter::saves_to_disk(&mut app);
     Rig {
         app,
         root,

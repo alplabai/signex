@@ -9,7 +9,7 @@ use signex_i18n::RenderTranslatable as _;
 use super::BlockDiagramExportMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, protected_targets};
 use crate::app::{Message, Signex};
 use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
@@ -21,6 +21,7 @@ const DCDC: &str =
 fn app_with_diagram(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let diagram = dir.join("dcdc-buck.snxblk");
     std::fs::write(&diagram, DCDC).expect("write the diagram");
     (app, diagram)
@@ -64,7 +65,7 @@ fn the_save_dialogs_answer_writes_the_svg_the_extension_names() {
         &mut app,
         BlockDiagramExportMsg::PathChosen {
             diagram,
-            path: path.clone(),
+            path: crate::io_ports::SavePick::for_test(path.clone()),
         },
     );
     let svg = std::fs::read_to_string(&path).expect("written");
@@ -77,7 +78,7 @@ fn a_picked_diagram_asks_for_the_file_and_writes_a_pdf() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, diagram) = app_with_diagram(dir.path());
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone());
+    app.answer_window_dialogs(answers.clone());
     let path = dir.path().join("blocks.pdf");
     answers.set("path", path.display().to_string());
     send(&mut app, BlockDiagramExportMsg::DiagramPicked(diagram));
@@ -95,7 +96,7 @@ fn a_file_that_is_neither_svg_nor_pdf_or_the_diagram_itself_is_refused() {
         &mut app,
         BlockDiagramExportMsg::PathChosen {
             diagram: diagram.clone(),
-            path: path.clone(),
+            path: crate::io_ports::SavePick::for_test(path.clone()),
         },
     );
     assert!(!path.exists());
@@ -107,7 +108,7 @@ fn a_file_that_is_neither_svg_nor_pdf_or_the_diagram_itself_is_refused() {
         &mut app,
         BlockDiagramExportMsg::PathChosen {
             diagram: diagram.clone(),
-            path: diagram.clone(),
+            path: crate::io_ports::SavePick::for_test(diagram.clone()),
         },
     );
     assert!(app.document_view.error_notice.is_some());
@@ -145,6 +146,31 @@ fn the_command_writes_the_file_and_answers_once_it_is_written() {
     assert_eq!(answer["kind"], "pdf");
     assert!(answer["scale"].as_f64().is_some_and(|s| s > 0.0));
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
+}
+
+/// `path` naming a design file or a place in `.git` is refused, whatever
+/// `kind` says, and nothing written; a picture already there is replaced.
+#[test]
+fn the_command_replaces_a_picture_and_never_a_design_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, diagram) = app_with_diagram(dir.path());
+    let document = format!("document={}", diagram.display());
+    let sheet = dir.path().join("main.snxsch");
+    std::fs::write(&sheet, "the sheet").unwrap();
+    let picture = dir.path().join("out.svg");
+    std::fs::write(&picture, "an older picture").unwrap();
+
+    for (target, word) in protected_targets(&sheet) {
+        let target = format!("path={}", target.display());
+        let why = refusal(run(&mut app, &[&document, &target, "kind=svg"]));
+        assert!(why.contains(word), "{why}");
+    }
+    assert_eq!(std::fs::read(&sheet).unwrap(), b"the sheet");
+    assert!(!dir.path().join(".git/out").exists());
+
+    let target = format!("path={}", picture.display());
+    answered(run(&mut app, &[&document, &target]));
+    assert!(std::fs::read(&picture).unwrap().starts_with(b"<?xml"));
 }
 
 #[test]

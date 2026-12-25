@@ -1,11 +1,25 @@
 //! Why a store port did not do an effect, in the words of a Messages line:
 //! one wording for every caller that performs effects through a
-//! `Performer` (the project tree's symbol read, a person's package run).
+//! `Performer` (the project tree's symbol read, a person's package run, an
+//! export's files).
 
 use signex_io::Failure;
 
+use crate::app::core::ports::effect::{EffectResult, NotPerformed};
+
 /// The store kept its reply past the performer's deadline.
 pub(super) const OVERDUE: &str = "the store did not answer in time";
+
+/// Why an export's effect brought back no answer of its own kind.
+pub(super) fn unanswered(answer: Result<EffectResult, NotPerformed>) -> String {
+    match answer {
+        Ok(EffectResult::Unsupported(_)) => "no output store is installed".into(),
+        Ok(_) => "the store answered something else".into(),
+        Err(NotPerformed::Refused(refused)) => refused.to_string(),
+        Err(NotPerformed::Lost) => "the store lost the write".into(),
+        Err(NotPerformed::Overdue) => OVERDUE.into(),
+    }
+}
 
 /// `failure` as a Messages line says it. `reach` names what the effect may
 /// reach, for a refused reference ("the folders this open may reach");

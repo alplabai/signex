@@ -10,7 +10,7 @@ use crate::app::agent::AgentMsg;
 use crate::app::agent::journal::Lane;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::core::origin::Origin;
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -39,6 +39,7 @@ fn notebook_app(dir: &tempfile::TempDir) -> Signex {
 /// say its cells were not run.
 fn cells_not_run_lines(app: &mut Signex, dir: &tempfile::TempDir) -> Vec<String> {
     let _ = crate::diagnostics::init_logging();
+    bind_projects(app);
     let id = AppCommandId::new("export_notebook_pdf").expect("a catalog id");
     let document = format!("document={}", app.document_state.projects[0].path.display());
     let path = format!("path={}", dir.path().join("out.pdf").display());

@@ -6,7 +6,6 @@
 //! through the export write path (`write_export`), as every other export's
 //! does; a PDF that could not be made is an export failure notice.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
@@ -42,7 +41,7 @@ impl Signex {
     pub(super) fn build_report_pdf(
         &mut self,
         id: ProjectId,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         notebook: Arc<CompiledNotebook>,
     ) -> Task<Message> {
         build_report_pdf(self, id, path, notebook)
@@ -53,7 +52,7 @@ impl Signex {
     /// still open.
     pub(super) fn write_report_pdf(
         &mut self,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
         result: Arc<Result<Vec<u8>, String>>,
     ) -> Task<Message> {
         write_report_pdf(self, path, result)
@@ -102,7 +101,7 @@ fn ask_report_pdf_path(app: &mut Signex, id: ProjectId) -> Task<Message> {
 fn build_report_pdf(
     app: &mut Signex,
     id: ProjectId,
-    path: PathBuf,
+    path: crate::io_ports::SavePick,
     notebook: Arc<CompiledNotebook>,
 ) -> Task<Message> {
     let Some(project) = app.document_state.project_by_id(id) else {
@@ -137,7 +136,7 @@ fn build_report_pdf(
 
 fn write_report_pdf(
     app: &mut Signex,
-    path: PathBuf,
+    path: crate::io_ports::SavePick,
     result: Arc<Result<Vec<u8>, String>>,
 ) -> Task<Message> {
     match Arc::try_unwrap(result).unwrap_or_else(|shared| (*shared).clone()) {

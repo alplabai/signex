@@ -58,6 +58,9 @@ pub struct ReadBlockDiagram {
     /// given a new one (`docs/DOCUMENT_IDS.md`, "Minted on open"). Not an
     /// edit: the next save writes it.
     pub minted_id: bool,
+    /// SHA-256 of the exact text it was parsed from, so a later write can
+    /// tell whether the file still holds it.
+    pub source_hash: Box<[u8; 32]>,
 }
 
 impl ReadBlockDiagram {
@@ -160,6 +163,7 @@ pub fn parse_block_diagram(text: &str) -> Result<ReadBlockDiagram, BlockDiagramF
         diagram,
         token,
         minted_id: stored_id.is_none(),
+        source_hash: crate::project::source_hash(text.as_bytes()),
     })
 }
 

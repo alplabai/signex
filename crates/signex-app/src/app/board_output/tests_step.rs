@@ -8,6 +8,7 @@ use signex_i18n::RenderTranslatable;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::protected_targets;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -43,7 +44,7 @@ fn the_chosen_file_gets_the_board_and_its_parts() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     settle(&mut app, task);
@@ -60,6 +61,13 @@ fn a_model_that_could_not_be_made_is_reported_and_nothing_is_written() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     let file = dir.path().join("board.step");
+    let _model = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board: board.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
+        },
+    );
     let task = app.dispatch_board_output_message(BoardOutputMsg::StepBuilt {
         board,
         path: file.clone(),
@@ -106,6 +114,124 @@ fn the_cli_writes_the_board_step_in_the_asked_schema() {
     assert!(text.contains("FILE_NAME('out.stp'"));
 }
 
+/// The command as `signex-cli` runs it, every subject confined to the
+/// project: it answers once the model is on disk, and a write that fails is
+/// a refusal with the reason, not an answer.
+#[test]
+fn a_headless_run_answers_only_for_a_written_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    app.configure_headless(Default::default());
+    let document = format!("document={}", board.display());
+    let file = elsewhere.path().join("board.step");
+
+    let (written, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    assert!(
+        matches!(written, CommandOutcome::Answered(_)),
+        "{written:?}"
+    );
+    assert!(read_step(&file).starts_with("ISO-10303-21;"));
+
+    let folder = elsewhere.path().display();
+    let (failed, _) = headless(&mut app, &[&document, &format!("path={folder}")]);
+    assert!(
+        matches!(&failed, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains(&folder.to_string())),
+        "{failed:?}"
+    );
+}
+
+/// `path` naming a design file or a place in `.git` is refused and nothing
+/// written; a STEP file already there is replaced.
+#[test]
+fn a_command_step_replaces_a_step_file_and_never_a_design_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let sheet = dir.path().join("main.snxsch");
+    std::fs::write(&sheet, "the sheet").unwrap();
+    let file = dir.path().join("board.step");
+    std::fs::write(&file, "an older model").unwrap();
+
+    for (target, word) in protected_targets(&sheet) {
+        let path = format!("path={}", target.display());
+        let (outcome, _) = headless(&mut app, &[&document, &path]);
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason }
+                if reason.render_en_us().contains(word)),
+            "{outcome:?}"
+        );
+    }
+    assert_eq!(std::fs::read(&sheet).unwrap(), b"the sheet");
+    assert!(!dir.path().join(".git/out").exists());
+
+    let (outcome, _) = headless(&mut app, &[&document, &format!("path={}", file.display())]);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(read_step(&file).starts_with("ISO-10303-21;"));
+}
+
+/// Start the command for `board` to `file`: its ticket, and the model's
+/// making.
+fn started(
+    app: &mut Signex,
+    board: &std::path::Path,
+    file: &std::path::Path,
+) -> (u64, iced::Task<Message>) {
+    let command = AppCommandId::new("export_board_step").unwrap();
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", file.display());
+    let args = CommandArgs::parse_operands(&command, &[&document, &path]).expect("operands parse");
+    match app.run_operands(&command, &args) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (outcome, _) => panic!("not deferred: {outcome:?}"),
+    }
+}
+
+/// The project closed while the model was made: its folder is released, so
+/// the command is refused and nothing is written there.
+#[test]
+fn a_project_closed_while_the_model_is_made_takes_no_command_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("board.step");
+    let (ticket, model) = started(&mut app, &board, &file);
+
+    let closing = app.close_active_project();
+    settle(&mut app, closing);
+    assert!(app.document_state.projects.is_empty(), "closed");
+    let (outcome, _) = app.settle_deferred(ticket, model);
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains("is not bound for writing")),
+        "{outcome:?}"
+    );
+    assert!(!file.exists(), "nothing written");
+}
+
+/// A command's export cancelled in the status bar refuses the command.
+#[test]
+fn a_cancelled_command_export_refuses_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("board.step");
+    let (ticket, task) = started(&mut app, &board, &file);
+
+    let _ = output(&mut app, BoardOutputMsg::StepCancelRequested);
+    let (outcome, _) = app.settle_deferred(ticket, task);
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason }
+            if reason.render_en_us().contains("cancelled")),
+        "{outcome:?}"
+    );
+    assert!(!file.exists());
+}
+
 #[test]
 fn the_cli_refuses_an_unknown_schema() {
     let dir = tempfile::tempdir().unwrap();
@@ -146,14 +272,14 @@ fn a_running_export_is_tracked_until_its_model_comes_back() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     let run = app
         .ui_state
         .board_output
         .step_export
-        .clone()
+        .as_ref()
         .expect("running");
     assert_eq!((run.path.as_path(), run.percent), (file.as_path(), 0));
     let _ = output(&mut app, BoardOutputMsg::StepProgressed(40));
@@ -179,14 +305,14 @@ fn a_second_export_is_refused_while_one_runs() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board: board.clone(),
-            path: dir.path().join("a.step"),
+            path: crate::io_ports::SavePick::for_test(dir.path().join("a.step")),
         },
     );
     let second = output(
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board: board.clone(),
-            path: dir.path().join("b.step"),
+            path: crate::io_ports::SavePick::for_test(dir.path().join("b.step")),
         },
     );
     assert_eq!(second.units(), 0, "nothing started");
@@ -214,7 +340,7 @@ fn a_cancelled_export_writes_nothing() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     let _ = app.update(Message::Ui(crate::app::UiMsg::StatusBar(
@@ -224,7 +350,7 @@ fn a_cancelled_export_writes_nothing() {
         .ui_state
         .board_output
         .step_export
-        .clone()
+        .as_ref()
         .expect("running");
     assert!(run.is_cancelled());
     settle(&mut app, task);
@@ -274,7 +400,7 @@ fn the_cli_leaves_the_vias_out_by_default() {
         &mut app,
         BoardOutputMsg::StepPathChosen {
             board,
-            path: menu_file.clone(),
+            path: crate::io_ports::SavePick::for_test(menu_file.clone()),
         },
     );
     settle(&mut app, task);

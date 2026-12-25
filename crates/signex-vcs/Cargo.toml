@@ -1,0 +1,18 @@
+[package]
+name = "signex-vcs"
+description = "The version-control contracts of Signex: the port that reads a document as a past revision held it (ADR-0006, port table)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# Contracts only (ADR-0006, "Where the adapters live"): git code is IO and
+# lives in a signex-io-* adapter.
+[dependencies]
+signex-io = { workspace = true }
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "domain"

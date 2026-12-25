@@ -142,7 +142,7 @@ pub enum UpdatePcbMsg {
     ExecuteRequested,
     ReportRequested,
     /// The Report... save dialog closed (`None`: cancelled).
-    ReportPathPicked(Option<PathBuf>),
+    ReportPathPicked(Option<crate::io_ports::SavePick>),
     ReportWritten(Result<PathBuf, String>),
     /// A blocked row's Annotate... link.
     AnnotateRequested,

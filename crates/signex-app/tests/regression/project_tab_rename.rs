@@ -110,6 +110,7 @@ fn rename_while_the_project_file_is_being_written_is_refused_not_blocked() {
         open_tab(&mut f.app);
         edit_description(&mut f.app, "being written");
         // The write is handed out; its task has not run yet.
+        signex_app::test_adapter::saves_to_disk(&mut f.app);
         let save = f.app.update(Message::File(FileMsg::Save));
         rename_from_tab(&mut f.app, "Oscillator");
 

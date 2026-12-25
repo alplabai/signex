@@ -6,6 +6,7 @@
 use super::super::project_rename_tests::run_task;
 use super::*;
 use crate::app::handlers::document_files::save_async_tests::{empty_board, press_save};
+use crate::io_ports::LocalSavedProject;
 
 fn rollback_job(project: &Path, old: &Path, new: &Path, patched: bool) -> LibraryRollbackJob {
     LibraryRollbackJob {
@@ -50,7 +51,8 @@ fn a_failed_reverse_patch_dirties_the_stale_project_once_the_file_is_back() {
     let new_path = tmp.path().join("alpha2.snxlib");
     std::fs::write(&new_path, b"x").unwrap();
 
-    let (patch_undo, moved_back) = rollback_job(&project_path, &old_path, &new_path, true).run();
+    let (patch_undo, moved_back) =
+        rollback_job(&project_path, &old_path, &new_path, true).run(&LocalSavedProject::default());
 
     let suffix = patch_undo.unwrap_err();
     assert!(suffix.contains("Save the project"), "got: {suffix}");
@@ -182,6 +184,7 @@ impl LibraryFolder {
         let recovery = dir.path().join("recovery");
         app.document_state.autosave.set_dir(Some(recovery.clone()));
         app.open_pcb_tab(board.clone(), "demo".into(), empty_board());
+        crate::test_adapter::saves_to_disk(&mut app);
         // The open's recovery check is done: a rename waits for one.
         app.document_state.recovery_check_due.clear();
         app.document_state.autosave.finish_check(&board);
@@ -450,7 +453,8 @@ fn a_rollback_of_an_unsaved_project_moves_the_file_back() {
     let new_path = tmp.path().join("alpha2.snxlib");
     std::fs::write(&new_path, b"x").unwrap();
 
-    let (patch_undo, moved_back) = rollback_job(&project_path, &old_path, &new_path, true).run();
+    let (patch_undo, moved_back) =
+        rollback_job(&project_path, &old_path, &new_path, true).run(&LocalSavedProject::default());
 
     assert!(patch_undo.is_ok() && moved_back.is_ok());
 }

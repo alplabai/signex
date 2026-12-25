@@ -202,6 +202,11 @@ fn block_diagram_event(app: &mut Signex, path: PathBuf, event: TabEvent) -> Task
         }
         TabEvent::SavePressed => match app.begin_block_diagram_save(&path) {
             Ok(task) => return task,
+            // Said in a card, with the way out when the folder is unbound.
+            Err(refusal @ (Refusal::Unbound(_) | Refusal::NotSaved { .. })) => {
+                app.report_save_failure("Save failed", &refusal.into_save_error());
+                Ok(())
+            }
             Err(refusal) => Err(refusal),
         },
         TabEvent::BlockOpened(block) => return app.open_block_sheet(&path, block),

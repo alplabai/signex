@@ -32,6 +32,7 @@ mod document_view;
 mod draft_ownership_tests;
 mod edit_checks;
 mod edit_preview;
+mod effect_admission;
 mod erc_run;
 mod error_notice;
 #[cfg(test)]
@@ -39,6 +40,7 @@ mod error_notice_tests;
 mod exclude_saves;
 mod extension_drafts;
 mod fast_grids;
+mod file_writes;
 mod footprint_owner;
 mod history_restore;
 mod interaction;
@@ -58,6 +60,7 @@ mod omitted_page;
 mod output_jobs;
 mod owed_sketch;
 pub(crate) mod ownership_index;
+mod page_saves;
 mod pane_canvases;
 mod parameter_table;
 mod pcb_board;
@@ -97,6 +100,7 @@ pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 mod step_provenance;
+mod store_saves;
 mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
@@ -131,6 +135,7 @@ pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
+pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
@@ -198,6 +203,10 @@ pub struct Signex {
     /// configurator set up (a unit test). Never core state.
     pub(crate) effect_ports:
         Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    /// The file creations waiting for their folder's bind (Stage D of
+    /// docs/architecture/write-ledger.md).
+    pub(crate) creations_waiting:
+        Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }
@@ -430,7 +439,7 @@ pub use crate::app::core::loaded_project::LoadedProject;
 #[derive(Debug, Clone)]
 pub struct NetlistIncompletePrompt {
     /// Where the file dialog said to write the `.net`.
-    pub save_path: PathBuf,
+    pub save_path: crate::io_ports::SavePick,
     /// One user-facing line per omitted / uncovered page — the same
     /// `ExportIssues::messages()` logged as a warning when the user exports
     /// anyway.
@@ -586,6 +595,10 @@ pub struct DocumentState {
     /// its earlier-run recovery copy checked (#1208). `open_schematic_tab`
     /// queues the path, `update` starts the check.
     pub recovery_check_due: Vec<std::path::PathBuf>,
+    /// The open sheets of no open project that the person opened, showed
+    /// or saved: their folders are bound while one is held
+    /// (`loose_binding.rs`; written only in `store_saves.rs`).
+    pub(crate) person_loose_documents: std::collections::BTreeSet<std::path::PathBuf>,
     /// Dirty documents that no editor draft holds; see `dirty.rs`, the only
     /// reader and writer. Ask `is_document_dirty`, never this field.
     pub(crate) dirty_docs: crate::app::core::dirty_documents::DirtyDocuments,
@@ -821,6 +834,9 @@ pub struct PendingGitCommit {
     /// "Summarise agent changes in the commit message" was on as the commit
     /// was queued (#2253); `None`: no summary.
     pub summary: Option<crate::app::ProjectId>,
+    /// Who the summary's journal is read as: the asker of the save this
+    /// commit records; `None`: the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }
 
 impl PendingGitCommit {
@@ -841,4 +857,8 @@ pub struct CommitBytes {
     /// The write's position in its document-save ledger; `0` is exempt from
     /// ordering (a restore).
     pub sequence: u64,
+    /// Who asked for the save, when it carries its asker: what the save
+    /// triggers (its commit's summary read) goes as that subject. `None`:
+    /// the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }

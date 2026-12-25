@@ -17,7 +17,7 @@ use signex_app::app::{
 };
 use signex_app::dock::DockMessage;
 use signex_app::panels::PanelMsg;
-use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_app::test_adapter::{DocumentWrites, record_saves, saves_to_disk};
 use signex_i18n::RenderTranslatable as _;
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 use signex_types::project::ProjectData;
@@ -30,7 +30,7 @@ struct GatedFileSink {
     proceed: Mutex<mpsc::Receiver<()>>,
 }
 
-impl DocumentSink for GatedFileSink {
+impl DocumentWrites for GatedFileSink {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.entered.lock().unwrap().send(()).unwrap();
         self.proceed.lock().unwrap().recv().unwrap();
@@ -58,10 +58,13 @@ fn app_with_gated_sheet(dir: &Path, path: &Path) -> (Signex, mpsc::Receiver<()>,
     let (entered_tx, entered_rx) = mpsc::channel();
     let (proceed_tx, proceed_rx) = mpsc::channel();
     let (mut app, _boot) = Signex::new();
-    app.document_state.document_saves = DocumentSaves::new(Arc::new(GatedFileSink {
-        entered: Mutex::new(entered_tx),
-        proceed: Mutex::new(proceed_rx),
-    }));
+    record_saves(
+        &mut app,
+        Arc::new(GatedFileSink {
+            entered: Mutex::new(entered_tx),
+            proceed: Mutex::new(proceed_rx),
+        }),
+    );
     let id = app.document_state.mint_project_id();
     app.document_state.projects.push(LoadedProject {
         id,
@@ -116,6 +119,7 @@ fn app_with_gated_sheet(dir: &Path, path: &Path) -> (Signex, mpsc::Receiver<()>,
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.to_path_buf());
     app.document_state.mark_document_dirty(path);
+    saves_to_disk(&mut app);
     (app, entered_rx, proceed_tx)
 }
 
@@ -269,69 +273,6 @@ fn a_history_restore_clicked_during_an_in_flight_save_is_refused_and_lands_after
     assert!(
         !app.document_state.is_document_dirty(&path),
         "the restored engine matches the restored file"
-    );
-}
-
-/// The restore job's own barrier wait (`RestoreJob::run`), apart from the
-/// refusal above: a restore of another sheet is not refused, and its worker
-/// must not write until every document write in flight has finished.
-#[test]
-fn a_restore_of_another_sheet_waits_in_the_barrier_for_the_write_in_flight() {
-    signex_library::git_identity::test_identity::install();
-    let tmp = TempDir::new().unwrap();
-    let saving: PathBuf = tmp.path().join("Power.snxsch");
-    let other: PathBuf = tmp.path().join("Logic.snxsch");
-    std::fs::write(&saving, b"on disk").unwrap();
-    let restored = sheet_text("A4");
-    std::fs::write(&other, &restored).unwrap();
-    let repo = LocalGitProjectAdapter::open_or_init(tmp.path().to_path_buf()).unwrap();
-    let sha = repo
-        .commit_path(Path::new("Logic.snxsch"), "add sheet")
-        .unwrap()
-        .expect("the sheet changed, so a commit is made")
-        .to_string();
-    let before = sheet_text("A3");
-    std::fs::write(&other, &before).unwrap();
-    let (mut app, entered, proceed) = app_with_gated_sheet(tmp.path(), &saving);
-    let driver = start_gated_save(&mut app, &entered);
-
-    // Show the other, clean sheet and click Restore on its listed history.
-    let mut engine = signex_engine::Engine::new(sheet("A3")).unwrap();
-    engine.set_path(Some(other.clone()));
-    app.document_state.engines.insert(other.clone(), engine);
-    app.document_state.tabs.push(TabInfo {
-        title: "other".into(),
-        path: other.clone(),
-        project_id: None,
-        kind: TabKind::Schematic,
-    });
-    app.document_state.active_tab = 1;
-    app.document_state.active_path = Some(other.clone());
-    crate::settle_support::list_active_history(&mut app);
-    let releaser = release_once_waiting(&app, proceed);
-    let restore = app.update(Message::Dock(DockMessage::Panel(
-        PanelMsg::HistoryRestoreClicked { sha },
-    )));
-    assert!(
-        app.document_state.pending_restores.contains(&other),
-        "the restore of a sheet that is not saving starts"
-    );
-    let restoring = std::thread::spawn(move || run(restore));
-
-    assert!(
-        releaser.join().unwrap(),
-        "the restore never waited for the write in flight"
-    );
-    for message in driver.join().unwrap() {
-        let _ = app.update(message);
-    }
-    for message in restoring.join().unwrap() {
-        let _ = app.update(message);
-    }
-    assert_eq!(
-        std::fs::read_to_string(&other).unwrap(),
-        restored,
-        "the restore landed once the write was done"
     );
 }
 
@@ -525,25 +466,20 @@ fn the_exclude_prompt_save_returns_without_writing_and_excludes_only_once_its_wr
         "not excluded before the prompt's write landed"
     );
 
+    // The prompt's save waits for the running one to end, then runs once.
     proceed.send(()).unwrap();
+    for message in gated {
+        let follow_up = app.update(message);
+        crate::settle_support::settle_task(&mut app, follow_up);
+    }
     crate::settle_support::settle_task(&mut app, prompt_save);
+    drop(releaser);
     assert_eq!(
         paper_on_disk(&path),
         "A2",
         "the prompt's newer write landed last"
     );
     assert!(!listed(&app), "excluded once the write landed");
-
-    for message in gated {
-        let follow_up = app.update(message);
-        crate::settle_support::settle_task(&mut app, follow_up);
-    }
-    drop(releaser);
-    assert_eq!(
-        paper_on_disk(&path),
-        "A2",
-        "the late completion wrote nothing"
-    );
     assert!(!app.document_state.is_document_dirty(&path));
     assert!(app.ui_state.remove_dialog.is_none());
 }

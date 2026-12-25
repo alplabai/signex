@@ -12,9 +12,9 @@ fn rename_foo_to_bar(fx: &mut Fixture) -> iced::Task<crate::app::Message> {
 }
 
 fn export_into(fx: &mut Fixture) -> (std::path::PathBuf, iced::Task<crate::app::Message>) {
-    let out = fx.folder.join("outputs").join("netlist.net");
+    let out = fx.folder.join("netlist.net");
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),
@@ -46,13 +46,30 @@ fn a_running_export_write_holds_the_folder_rename_until_it_lands() {
     let task = rename_foo_to_bar(&mut fx);
     run_task(&mut fx.app, task);
     assert!(
-        root.path()
-            .join("Bar")
-            .join("outputs")
-            .join("netlist.net")
-            .is_file(),
+        root.path().join("Bar").join("netlist.net").is_file(),
         "the export moved with the folder"
     );
+}
+
+/// A row write of a library in the folder runs in the library's own queue;
+/// its claim holds the rename until it is over.
+#[test]
+fn a_running_library_write_holds_the_folder_rename_until_it_lands() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = fixture(root.path(), "Foo", false);
+    let library = fx.folder.join("Lib").join("Lib.snxlib");
+    let write = fx.app.document_state.document_saves.claim(&library, None);
+
+    let task = rename_foo_to_bar(&mut fx);
+    run_task(&mut fx.app, task);
+    assert!(fx.folder.join("Foo.snxprj").is_file(), "nothing moved");
+    let error = rename_error(&fx);
+    assert!(error.contains("save is still running"), "{error}");
+
+    drop(write);
+    let task = rename_foo_to_bar(&mut fx);
+    run_task(&mut fx.app, task);
+    assert!(root.path().join("Bar").is_dir(), "the folder moved");
 }
 
 #[test]
@@ -226,7 +243,7 @@ fn a_failed_export_write_still_releases_the_rename_guard() {
     let out = fx.folder.join("outputs");
     std::fs::create_dir_all(out.join("blocker")).expect("blocking dir");
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),
@@ -250,7 +267,9 @@ fn the_erc_report_write_holds_the_folder_rename_until_it_lands() {
         .violations_by_path
         .insert(fx.sheet.clone(), Vec::new());
     let report = fx.folder.join("erc.csv");
-    let task = fx.app.handle_erc_report_path_chosen(Ok(report.clone()));
+    let task = fx
+        .app
+        .handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(report.clone())));
     assert_eq!(
         fx.app.document_state.project_writes,
         std::slice::from_ref(&report)
@@ -266,7 +285,9 @@ fn the_erc_report_write_holds_the_folder_rename_until_it_lands() {
     fx.app.document_state.project_folder_renames.insert(id);
     let refused = fx.folder.join("erc-2.csv");
     let before = warnings_about(&refused);
-    let task = fx.app.handle_erc_report_path_chosen(Ok(refused.clone()));
+    let task = fx
+        .app
+        .handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(refused.clone())));
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
     assert!(fx.app.document_view.error_notice.is_some());
     assert_eq!(warnings_about(&refused), before + 1, "logged");
@@ -342,9 +363,9 @@ fn a_write_aimed_at_the_folder_before_the_move_is_refused_after_it() {
     assert!(fx.app.document_state.project_writes.is_empty());
 
     // The new folder takes writes.
-    let out = root.path().join("Bar").join("outputs").join("netlist.net");
+    let out = root.path().join("Bar").join("netlist.net");
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),

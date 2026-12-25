@@ -20,6 +20,7 @@ fn send(app: &mut Signex, msg: NotebookMsg) {
 }
 
 fn open_tab(app: &mut Signex) -> crate::app::state::ProjectId {
+    crate::test_adapter::saves_to_disk(app);
     let id = app.document_state.projects[0].id;
     send(app, NotebookMsg::OpenRequested { project: Some(id) });
     assert!(app.notebook_tab_file_text(id).is_some(), "the tab holds it");
@@ -186,6 +187,7 @@ fn a_notebook_a_newer_signex_wrote_is_not_edited() {
 fn the_timeline_csv_must_be_a_new_csv() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, project) = project(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let at = |name: &str| format!("path={}", dir.path().join(name).display());
     let export = |app: &mut Signex, extra: &[&str]| {
         let mut operands = vec!["net=+3V3"];

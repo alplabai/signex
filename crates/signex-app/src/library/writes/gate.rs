@@ -17,6 +17,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use super::WritePermit;
+use crate::persist::{SaveClaim, hold_claimed};
+
 /// The revision each row got from this app's own latest write to it.
 ///
 /// A queued edit is built from the row the user saw. When an earlier write
@@ -167,6 +170,9 @@ pub struct Turn {
     gate: Arc<WriteGate>,
     ticket: u64,
     read: bool,
+    /// Counts the write as saving while the turn lives, for a library of an
+    /// open project (`persist::SaveClaim`).
+    claim: Option<SaveClaim>,
 }
 
 impl Turn {
@@ -180,6 +186,7 @@ impl Turn {
             gate: Arc::clone(gate),
             ticket,
             read,
+            claim: None,
         }
     }
 
@@ -218,6 +225,14 @@ impl Turn {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
         }
     }
+
+    /// Run `write`, one call into the library's adapter, under the library's
+    /// order slot in the save ledger (`SaveClaim::hold`). Call it once the
+    /// turn is up. `write` must wait for no other turn and hold no other
+    /// library: a save that writes several libraries holds one at a time.
+    pub fn hold<T>(&self, write: impl FnOnce() -> T) -> T {
+        hold_claimed(self.claim.as_ref(), write)
+    }
 }
 
 impl Drop for Turn {
@@ -238,6 +253,7 @@ impl Drop for Turn {
         }
         drop(state);
         self.gate.changed.notify_all();
+        drop(self.claim.take());
     }
 }
 
@@ -287,8 +303,23 @@ impl IdleWaiter {
 }
 
 impl LibraryWrites {
-    /// The next place in the write order of the library at `root`.
+    /// The next place in the write order of the library at `root`, for the
+    /// write `permit` admitted. The turn holds the permit's claim, so the
+    /// library counts as saving until the write is over.
+    pub fn library_write_turn(&mut self, root: &Path, permit: WritePermit) -> Turn {
+        let mut turn = self.next_turn(root);
+        turn.claim = permit.claim;
+        turn
+    }
+
+    /// A place in the write order with no admission, for tests that hold a
+    /// library busy.
+    #[cfg(any(test, feature = "__internal_tests"))]
     pub fn turn(&mut self, root: &Path) -> Turn {
+        self.next_turn(root)
+    }
+
+    fn next_turn(&mut self, root: &Path) -> Turn {
         let mut gates = lock_gates(&self.gates);
         let gate = gates.entry(root.to_path_buf()).or_default();
         Turn::take(gate, false)
