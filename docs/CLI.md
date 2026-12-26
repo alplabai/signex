@@ -2374,10 +2374,14 @@ The answer:
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
   When a part's 3D model could not be read, that part was judged on its
-  stored height; when the rule text was not applied (a syntax error) or a
-  written rule was not applied, those rules were not checked. Either way
+  stored height; when the rule text was not applied (a syntax error), a
+  written rule was not applied, or the rules ask what the check does not
+  (a rule set limit this version does not know, a rule's warning that
+  something is not checked), those rules were not checked. Either way
   `complete` is `false` and `count` is `null`, never a 0 the check could
-  not vouch for (#2986, #3044).
+  not vouch for (#2986, #3044); `check_drc` calls the same run incomplete
+  (`signex_drc::findings::rule_gaps`). A caution (a clearance over 10 mm,
+  a disabled rule's warning) leaves the run complete.
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.

@@ -119,9 +119,14 @@ impl DrcPanel {
     /// What the rules ask that the run did not check (#4303): written rules
     /// not applied, a rule text not parsed, and the rule notes that say so.
     /// A run with any is shown clean nowhere: the panel, the status bar's
-    /// DRC popover and the Design rules card read this one count.
+    /// DRC popover and the Design rules card read this one count, summed
+    /// as `signex_drc::findings::rule_gaps` sums it.
     pub fn rule_gaps(&self) -> usize {
-        self.rules_not_applied + usize::from(self.rule_text_unparsed) + self.rule_notes_not_checked
+        signex_drc::findings::rule_gap_count(
+            self.rules_not_applied,
+            self.rule_text_unparsed,
+            self.rule_notes_not_checked,
+        )
     }
 }
 

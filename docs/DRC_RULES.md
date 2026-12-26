@@ -83,8 +83,9 @@ every hole. A gap of 0
 edge `clearance`) still finds objects that touch or overlap, a minimum
 expansion of 0 finds negative ones and a maximum expansion of 0 finds
 positive ones, so those are not reported. A
-clearance over 10 mm is reported as a likely wrong unit, and one over 100 mm
-is not applied.
+clearance over 10 mm is reported as a likely wrong unit (a caution: the rule
+is applied and the run is still complete), and one over 100 mm is not
+applied. A warning about a rule written `disabled` is a caution too.
 
 ### Conditions
 
@@ -560,13 +561,14 @@ only there; each other scoped limit it holds is one such note per pair use,
 naming the set, the limit and the classes (#4310). So the check is not taken
 as complete: Validate fails, Run DRC's summary is a warning, and the DRC
 panel shows "N rule notes need a look; see Messages" in place of "No
-violations." (as it does for any incomplete rule note: a rule language
-warning, a class a rule names that does not exist, a 3D model not read, an
-unrecognised severity entry; a written rule not applied and a rule text not
-parsed keep their own notices, and no longer "No violations." beside
-them); the status bar's DRC popover and the Health Check tab's Design
-rules card are not shown clean either. A clearance taken from the default
-keeps its own notice and "No violations.", though Validate counts it. A set
+violations." (as it does for any incomplete rule note: an applied rule's
+warning that something is not checked, such as a limit of 0, a class a
+rule names that does not exist, a 3D model not read, an unrecognised
+severity entry; a written rule not applied and a rule text not parsed
+keep their own notices, and no longer "No violations." beside them); the
+status bar's DRC popover and the Health Check tab's Design rules card
+are not shown clean either. A clearance taken from the default keeps
+its own notice and "No violations.", though Validate counts it. A set
 applied nowhere says nothing. The file keeps the key as read until the set
 is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set

@@ -622,10 +622,7 @@ fn log_report(
     }
     // Rules not applied, and what else the rules ask that was not checked
     // (#4303), make the summary a warning, as Validate fails such a run.
-    let unapplied = report.rules.rules_not_applied
-        + report.rules.texts_not_applied
-        + findings::rule_notes_not_checked(&report.rules)
-        > 0;
+    let unapplied = findings::rule_gaps(&report.rules) > 0;
     if report.is_clean() && !unapplied {
         crate::diagnostics::log_info(summary);
         return;

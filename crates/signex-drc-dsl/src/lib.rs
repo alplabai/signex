@@ -22,7 +22,7 @@ use signex_drc::UserRule;
 use signex_i18n_ids::Translatable;
 use signex_types::project::DrcRuleSet;
 
-use messages::RuleLayer;
+use messages::{RuleLayer, Standing};
 
 pub use ast::Span;
 pub use compile::length_nm;
@@ -84,6 +84,12 @@ pub struct Compiled {
 /// the text; an invalid rule (or a second valid rule of the same name) is
 /// dropped alone; a rule naming something not measured yet is not applied.
 pub fn compile(src: &str) -> Compiled {
+    compile_with_standing(src).0
+}
+
+/// [`compile`], with where each diagnostic's rule stands, in the order of
+/// `diagnostics` (a syntax error's rule: not applied).
+fn compile_with_standing(src: &str) -> (Compiled, Vec<Standing>) {
     let asts = match parser::parse(src) {
         Ok(asts) => asts,
         Err(errors) => {
@@ -96,17 +102,26 @@ pub fn compile(src: &str) -> Compiled {
                     message: messages::syntax(message),
                 })
                 .collect();
-            return Compiled {
+            let compiled = Compiled {
                 diagnostics,
                 unparsed: true,
                 ..Compiled::default()
             };
+            let standing = vec![Standing::NotApplied; compiled.diagnostics.len()];
+            return (compiled, standing);
         }
     };
     let mut out = Compiled::default();
+    let mut standing = Vec::new();
     for judged in judge(&asts) {
         out.not_applied += usize::from(judged.not_applied);
         out.disabled += usize::from(judged.disabled);
+        let stands = match (judged.applied, judged.disabled) {
+            (true, _) => Standing::Applied,
+            (false, true) => Standing::Disabled,
+            (false, false) => Standing::NotApplied,
+        };
+        standing.extend(judged.said.iter().map(|_| stands));
         out.diagnostics.extend(judged.said);
         if judged.applied
             && let Some(rule) = judged.rule
@@ -114,7 +129,7 @@ pub fn compile(src: &str) -> Compiled {
             out.rules.push(rule);
         }
     }
-    out
+    (out, standing)
 }
 
 /// What one parsed rule came to, in written order.
@@ -215,10 +230,12 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
         let Some(src) = set.and_then(|s| s.dsl.as_deref()) else {
             continue;
         };
-        let compiled = compile(src);
+        let (compiled, standing) = compile_with_standing(src);
         out.not_applied += compiled.not_applied;
         out.unparsed += usize::from(compiled.unparsed);
-        let lines = (compiled.diagnostics.iter()).map(|d| messages::layer_line(layer, d, src));
+        let lines = (compiled.diagnostics.iter())
+            .zip(standing)
+            .map(|(d, stands)| messages::standing_line(layer, d, src, stands));
         out.messages.extend(lines);
         for rule in compiled.rules {
             out.rules.retain(|r| r.name != rule.name);
@@ -270,5 +287,7 @@ fn set_limits_not_checked(layer: RuleLayer, set: &DrcRuleSet) -> Vec<Translatabl
 mod base_rules_tests;
 #[cfg(test)]
 mod messages_tests;
+#[cfg(test)]
+mod rule_gap_tests;
 #[cfg(test)]
 mod tests;

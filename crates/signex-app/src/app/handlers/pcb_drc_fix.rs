@@ -103,7 +103,7 @@ fn fixes_off_thread(
         run,
         rule_warnings,
         unread_models,
-        rules_applied: rules.texts_not_applied == 0 && rules.rules_not_applied == 0,
+        rules_applied: signex_drc::findings::rule_gaps(rules) == 0,
     })
 }
 

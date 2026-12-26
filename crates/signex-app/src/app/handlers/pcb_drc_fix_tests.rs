@@ -359,6 +359,56 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
 }
 
+/// #4313 review: a rule set limit this version does not know is a gap the
+/// check could not vouch for, in `fix_drc` as in `check_drc`: the remaining
+/// count is not complete and not a 0 (`signex_drc::findings::rule_gaps`).
+#[test]
+fn fix_drc_and_check_drc_agree_a_set_limit_not_checked_is_incomplete() {
+    use signex_types::project::{DrcRuleSet, NamedRuleSet, ProjectRules, RuleSetUse};
+    let _serial = drc_serial();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir, false);
+    let set = NamedRuleSet {
+        limits: [("creepage_min".to_string(), "2.0mm".to_string())].into(),
+        uses: vec![RuleSetUse {
+            scope: "class == \"HV\"".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    app.document_state.projects[0].data.rules = Some(ProjectRules {
+        drc: DrcRuleSet {
+            sets: [("HV".to_string(), set)].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let got = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=clearance", "dry_run=true"],
+    ));
+    assert_eq!(got["remaining"]["complete"], false, "{got}");
+    assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
+    let warnings = got["warnings"].as_array().expect("warnings");
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.as_str().is_some_and(|w| w.contains("creepage_min"))),
+        "{got}"
+    );
+    // `check_drc` is a query: run as the agent channel runs one.
+    let id = AppCommandId::new("check_drc").expect("a catalog id");
+    let named = document(&path);
+    let args = CommandArgs::parse_operands(&id, &[named.as_str()]).expect("operands parse");
+    let checked = match app.run_query(&id, &args).expect("a query") {
+        (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
+        (outcome, _) => outcome,
+    };
+    let checked = answer(checked);
+    assert_eq!(checked["incomplete"], true, "{checked}");
+}
+
 /// #3919: a rule scoped to a net the board lacks is a remark, info only: it
 /// is not in the fix answer's warnings, and the run's notes still say it.
 #[test]

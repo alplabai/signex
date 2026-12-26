@@ -502,11 +502,14 @@ pub enum NoteLevel {
     Remark,
 }
 
-/// The notes of [`DrcRules::notes`] that warn about the rules chosen.
-const CAUTIONS: [MessageId; 3] = [
+/// The notes of [`DrcRules::notes`] that warn about the rules chosen, and
+/// the rule language's warnings that leave nothing unchecked (a clearance
+/// over 10 mm on an applied rule, a disabled rule's warning).
+const CAUTIONS: [MessageId; 4] = [
     ids::DRC_NOTE_LOWERS_CLASS,
     ids::DRC_NOTE_LOWERS_SETUP,
     ids::DRC_NOTE_BELOW_FAB_FLOOR,
+    ids::DRC_DSL_CAUTION,
 ];
 
 /// The level of `note`, one of [`DrcRules::notes`]: a caution by its
@@ -544,22 +547,46 @@ pub fn rule_notes(rules: &DrcRules) -> Vec<(NoteLevel, Translatable)> {
 /// How many of [`rule_notes`] are incomplete notes a caller does not count
 /// on its own (#4303): unrecognised severity entries, and the rule text's
 /// incomplete notes other than a skipped rule's and an unparsed text's
-/// line, which [`DrcRules::rules_not_applied`] and
-/// [`DrcRules::texts_not_applied`] count. Those left are a rule set limit
-/// this version does not know, a known board-wide limit in a rule set
-/// (#4305), a rule set limit a class pair use does not apply (#4310), a
-/// rule language warning (an object or a zero limit not checked, a
-/// clearance over 10 mm), a class a rule names that does not exist and a
-/// 3D model that could not be read. The default
-/// clearance note is not counted: it has its own notice. A run with any is
-/// not shown as clean.
+/// line and the warning of a rule not applied, which
+/// [`DrcRules::rules_not_applied`] and [`DrcRules::texts_not_applied`]
+/// count. Those left are a rule set limit this version does not know, a
+/// known board-wide limit in a rule set (#4305), a rule set limit a class
+/// pair use does not apply (#4310), an applied rule's warning (a zero
+/// limit), a class a rule names that does not exist and a 3D model that
+/// could not be read. Cautions are not counted (a clearance over 10 mm,
+/// a disabled rule's warning), nor the default clearance note: it has its
+/// own notice.
 pub fn rule_notes_not_checked(rules: &DrcRules) -> usize {
-    let counted = [ids::DRC_DSL_RULE_SKIPPED, ids::DRC_DSL_TEXT_NOT_APPLIED];
+    let counted = [
+        ids::DRC_DSL_RULE_SKIPPED,
+        ids::DRC_DSL_TEXT_NOT_APPLIED,
+        ids::DRC_DSL_WARNING_NOT_APPLIED,
+    ];
     let notes = (rules.notes.iter())
         .filter(|note| note.id().is_none_or(|id| !counted.contains(&id)))
         .filter(|note| written_note_level(note) == NoteLevel::Incomplete)
         .count();
     rules.severities.unrecognised.len() + notes
+}
+
+/// What the rules ask that a run with `rules` did not check (#4303): the
+/// written rules not applied, one for a rule text not parsed, and
+/// [`rule_notes_not_checked`]. The one answer to "did the rules leave a
+/// gap?" (ADR-0006): Run DRC's Messages and `fix_drc` read it, the panel
+/// its parts through [`rule_gap_count`]; a run with any is shown clean
+/// nowhere and complete nowhere.
+pub fn rule_gaps(rules: &DrcRules) -> usize {
+    rule_gap_count(
+        rules.rules_not_applied,
+        rules.texts_not_applied > 0,
+        rule_notes_not_checked(rules),
+    )
+}
+
+/// [`rule_gaps`] from its parts, for a caller that keeps them apart (the
+/// DRC panel says each in its own notice).
+pub fn rule_gap_count(rules_not_applied: usize, text_unparsed: bool, notes: usize) -> usize {
+    rules_not_applied + usize::from(text_unparsed) + notes
 }
 
 /// The [`rule_notes`] that are warnings (incomplete or cautions), in their

@@ -40,6 +40,41 @@ pub fn layer_line(layer: RuleLayer, d: &Diagnostic, src: &str) -> Translatable {
         .arg("said", d.render(src))
 }
 
+/// Where the rule a diagnostic is about stands after the compile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    /// Run DRC applies it.
+    Applied,
+    /// Written `disabled`: never applied, and nothing is owed for it.
+    Disabled,
+    /// Meant to apply and not applied: counted in `not_applied`.
+    NotApplied,
+}
+
+/// [`layer_line`] for a diagnostic of a rule that stands at `standing`
+/// (#4303 review): a warning that leaves nothing unchecked (a clearance
+/// over 10 mm on an applied rule, any warning of a disabled rule) is a
+/// caution, and the warning of a rule not applied is that rule's line, which
+/// `not_applied` already counts.
+pub(crate) fn standing_line(
+    layer: RuleLayer,
+    d: &Diagnostic,
+    src: &str,
+    standing: Standing,
+) -> Translatable {
+    let unit_question = d.message.id() == Some(ids::DRC_DSL_CLEARANCE_OVER_WARN);
+    let id = match (d.level, standing) {
+        (Level::Error, _) => return layer_line(layer, d, src),
+        (Level::Warning, Standing::Disabled) => ids::DRC_DSL_CAUTION,
+        (Level::Warning, Standing::Applied) if unit_question => ids::DRC_DSL_CAUTION,
+        (Level::Warning, Standing::Applied) => ids::DRC_DSL_WARNING,
+        (Level::Warning, Standing::NotApplied) => ids::DRC_DSL_WARNING_NOT_APPLIED,
+    };
+    Translatable::new(id)
+        .arg("layer", layer.name())
+        .arg("said", d.render(src))
+}
+
 /// A limit `limit` of `layer`'s named rule set `set` that no limit field
 /// knows (#4303): it writes no rule, so nothing checks it.
 pub fn set_limit_not_checked(layer: RuleLayer, set: &str, limit: &str) -> Translatable {
