@@ -1,6 +1,6 @@
-//! #4327: a percentage expansion moves a pad's edge by one answer
-//! (`MaskValue::edge_mm`), read by the custom-pad outline and the
-//! expansion limits alike.
+//! #4327: a percentage expansion moves a custom pad's edge by one answer
+//! (`MaskValue::edge_mm`), read by its outline and the expansion limits
+//! alike; a box pad keeps its smaller per-edge growth.
 
 use signex_types::pcb::{PadShape, PadType, PcbBoard, Point};
 use signex_types::pcb_layer::CopperLayer;
@@ -60,4 +60,18 @@ fn a_percentage_moves_the_edge_the_same_for_the_outline_and_the_limit() {
     let found = paste_findings(&b, -100_000);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].measured_nm, -200_000);
+}
+
+/// A 3 x 1 mm rectangle at -40 % opens 1.8 x 0.6 mm: its short ends sit
+/// 0.6 mm in, so a -0.3 mm limit still reports it, measured at -0.6 mm
+/// (#3228, unchanged by #4327).
+#[test]
+fn a_box_pad_keeps_its_smaller_per_edge_growth() {
+    let mut b = custom_at_minus_40();
+    let pad = &mut b.footprints[0].pads[0];
+    pad.shape = PadShape::Rect;
+    pad.custom_outline.clear();
+    let found = paste_findings(&b, -300_000);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].measured_nm, -600_000);
 }
