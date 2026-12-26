@@ -12,17 +12,19 @@ mod channel_writers;
 mod check_drc;
 mod check_erc;
 mod check_requirements;
-#[cfg(unix)]
-mod client;
 mod closed_connection;
 mod command_log_script;
 mod consent;
 mod deferred;
+mod events;
 mod extension_read;
 mod footprint_gate;
 mod footprint_project;
+mod hello;
 #[cfg(unix)]
 mod hold;
+#[cfg(unix)]
+mod holders;
 mod journal;
 mod layout_plan;
 mod lease;
@@ -67,6 +69,7 @@ mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
 mod window_layout;
+mod wire_golden;
 mod written_reports;
 
 use serde_json::{Value, json};

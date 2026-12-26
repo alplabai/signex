@@ -121,7 +121,7 @@ pub use requirements::{
     REQUIREMENTS_KEY, Requirement, RequirementEntry, RequirementField, RequirementKind,
     RequirementProblem, RequirementWaiver, WAIVER_KEY,
 };
-pub use retarget::{SavedProjectFile, retarget_library_entry_with};
+pub use retarget::retarget_entries as retarget_library_entries;
 pub use rule_file::{MAX_RULE_FILE_BYTES, RuleFileError, RuleTemplate};
 pub use rule_profile::{
     FabProfileInfo, RULE_PROFILE_EXTENSION, RULE_PROFILE_SCHEMA_V1, RULE_PROFILE_SCHEMA_V2,
@@ -613,6 +613,12 @@ pub fn parse_project(path: &Path) -> Result<ProjectData, ProjectError> {
     parse_project_bytes(path, &bytes, files_on_disk(path))
 }
 
+/// The fingerprint a parsed document keeps of its file's `bytes`.
+pub(crate) fn source_hash(bytes: &[u8]) -> Box<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    Box::new(Sha256::digest(bytes).into())
+}
+
 /// The desktop file listing for [`parse_project_bytes`]: whether a file named
 /// `name` sits in the folder of the project file `path`.
 pub fn files_on_disk(path: &Path) -> impl Fn(&str) -> bool + '_ {
@@ -739,6 +745,7 @@ pub fn parse_project_bytes(
         }
         // A newer minor opens read-only: every save of it is refused.
         data.unknown.newer_minor_source = snxprj_opens_read_only(&format).then_some(format);
+        data.unknown.source_hash = Some(source_hash(bytes));
         data.dir = dir.to_string_lossy().to_string();
         // Project name in the file is informational; the on-disk
         // filename is authoritative so renaming the .snxprj outside
@@ -775,6 +782,8 @@ pub fn parse_project_bytes(
         None => Vec::new(),
     };
 
+    let mut unknown = UnknownJson::default();
+    unknown.source_hash = Some(source_hash(bytes));
     Ok(ProjectData {
         document_id: None,
         name: project_name,
@@ -803,7 +812,7 @@ pub fn parse_project_bytes(
         lib_symbols: Default::default(),
         requirements: Vec::new(),
         parameters: Default::default(),
-        unknown: UnknownJson::default(),
+        unknown,
     })
 }
 
@@ -925,8 +934,9 @@ pub enum LibraryRetarget {
 ///
 /// A relative entry stays relative. The file is parsed first, so a corrupt
 /// project is reported and never overwritten. This write replaces a linked
-/// project file with a regular one; the app goes through
-/// [`retarget_library_entry_with`], whose port keeps the link (#3829).
+/// project file with a regular one; the app writes what
+/// [`retarget_library_entries`] makes through its store, which keeps the link
+/// (#3829).
 pub fn retarget_library_entry(
     project_file: &Path,
     old_library: &Path,

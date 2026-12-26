@@ -161,6 +161,7 @@ bash scripts/check_ambient_origin.sh  # agent.origin / agent.serving touches and
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)
 bash scripts/check_core_outside_writes.sh # writes to the slice 4 field groups from outside the core match scripts/core-outside-writes.txt (needs ast-grep, jq)
 bash scripts/check_seam_tab_reads.sh  # tabs / active_tab uses in the seam modules match scripts/seam-tab-reads-baseline.txt (needs ast-grep, jq)
+bash scripts/check_wrapper_call_sites.sh # call sites of the edit-tail and slice 6 load wrappers match scripts/wrapper-call-sites-baseline.txt, may only fall; the 5b/5c load wrappers have their own number in scripts/wrapper-call-sites-io-baseline.txt (needs ast-grep, jq)
 bash scripts/check_document_load_seam.sh # only the load wrappers call app/state/document_load (needs ast-grep, jq)
 bash scripts/check_test_mod_cfg.sh    # every mod that loads a test-named file (`*_tests.rs`, `tests/`, `test_support.rs`, `test_adapter/`) is under a test cfg (needs ast-grep, jq)
 bash scripts/changelog_assemble.sh --check   # changelog.d fragments
@@ -440,7 +441,8 @@ In short:
 - Branch protection requires three status contexts: **`ci · required`**,
   **`license guard · clean-room`** and **`PR-description self-declaration`**.
   `ci · required` aggregates `check · <os>` (check + clippy `-D warnings` on
-  Linux, macOS and Windows), `test · workspace` and `lint · repo gates`
+  Linux, macOS and Windows), `test build · workspace`, the six
+  `test · workspace` parts and `lint · repo gates`
   (rustfmt, `cargo deny` licenses and bans, `arch guard`
   (`scripts/check_arch_guard.sh`: checks crate dependency edges against
   `scripts/arch-edges.txt` and keeps domain crates off the UI/GPU stack. A new
@@ -459,14 +461,15 @@ In short:
   PR that touches only prose skips the Rust jobs and still gets a green
   `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
   block; the advisories step stays informational.
-- The macOS test jobs run nightly, on manual runs and on PRs labelled
-  `ci:macos`, not on trunk pushes; `check · macos-latest` still runs on every
-  PR. When a PR touches platform code (window chrome, keymaps, file paths,
-  `cfg(target_os)` code), add the label, then "Re-run all jobs" (or push).
-- PRs merge through the **merge queue**, which squashes: one logical change,
-  one commit.
-- A merge waits until the trunk run of the previous merge has finished
-  green, so a red trunk is always traced to one merge (#3337).
+- The Windows test jobs run only on the PRs that need them, the macOS ones only
+  with the label `ci:macos`, and all three platforms weekly; `check · <os>` still runs on every PR. The rules are
+  in `docs/branching-and-merge-policy.md`, "Platform tests". When a PR touches
+  platform behaviour they miss (window chrome, keymaps, file paths), add the
+  label `ci:windows` or `ci:macos`, then "Re-run all jobs" (or push).
+- PRs are **squash-merged directly** (there is no merge queue): one logical
+  change, one commit.
+- A merge does not wait for the trunk run of the previous merge. While trunk is
+  red, its fix goes in before any other merge.
 
 ## Good First Issues
 
@@ -538,6 +541,11 @@ them, so the rest is on the author.
   document state is `core`, session state or machine settings `gui`, a
   router over what is in hand `split` with a `split_core_command` row; the
   hand annotations of those writes live in `parity/owners.rs`.
+  A second golden,
+  `crates/signex-app/src/app/state/command_registry/testdata/not_moved.golden.txt`,
+  lists the catalog commands that no context registers yet and that are not in
+  the window-only table. A new command adds its line: regenerate it with
+  `UPDATE_GOLDEN=1 cargo test -p signex-app every_built_in_command_is_in_one_place`.
 - **Deferred work**
   ([ADR-0003](docs/architecture/adr-0003-deferred-work-and-consistent-history.md)):
   owed work is explicit model state. Every boundary (save, undo, redo,

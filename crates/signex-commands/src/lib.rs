@@ -1,9 +1,11 @@
 //! The command vocabulary shared by the application core and every front end
-//! (ADR-0006, epic #2326): the types a command, its shortcut and its operands
-//! are described with. UI-free: front ends convert their toolkit's input into
-//! these types on their side.
+//! (ADR-0006, epic #2326): the types a command, its shortcut, its operands
+//! and its reply are described with, and the wire agents send them on.
+//! UI-free: front ends convert their toolkit's input into these types on
+//! their side.
 
 pub mod admission;
+pub mod agent;
 pub mod capability;
 pub mod catalog;
 mod command_id;
@@ -14,6 +16,7 @@ mod outcome;
 mod pcb_targets;
 pub mod permission;
 mod platform;
+pub mod reply;
 mod shortcut;
 #[cfg(test)]
 mod spelling_tests;

@@ -84,8 +84,16 @@ struct crates/signex-app/src/app/project_sheets.rs ProjectSheetSet
 # RefusedChild moved to signex-net (#1304): UI-free by its crate.
 # CommandOutcome moved to signex-commands (slice 7): UI-free by its crate,
 # whose role is domain (scripts/check_arch_guard.sh).
-struct crates/signex-app/src/app/state/mod.rs PendingGitCommit
-struct crates/signex-app/src/app/state/mod.rs DeferredGitCommit
+struct crates/signex-app/src/app/core/version_queue.rs VersionQueue
+struct crates/signex-app/src/app/core/version_queue.rs QueuedCommit
+struct crates/signex-app/src/app/core/version_queue.rs DeferredCommit
+# The net names a timing diagram's lanes may link to (slice 6, #3522, #3626).
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs LaneNets
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedLaneNets
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedSheetNets
+enum crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedSheetRead
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ProjectWalk
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedScope
 struct crates/signex-app/src/app/state/mod.rs AltiumImportRun
 struct crates/signex-app/src/app/document_read.rs InFlightReads
 struct crates/signex-app/src/app/document_read.rs Claim
@@ -135,20 +143,23 @@ struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
 struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
+struct crates/signex-app/src/app/core/checks/edit_checks.rs EditChecks
+struct crates/signex-app/src/app/core/checks/edit_checks.rs CheckedBoard
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
-struct crates/signex-app/src/app/state/rule_profile_ui.rs ProfileWriteQueue
+struct crates/signex-app/src/app/core/checks/profile_writes.rs ProfileWriteOrder
+struct crates/signex-app/src/app/core/checks/profile_writes.rs OrderedWrite
+enum crates/signex-app/src/app/core/checks/profile_writes.rs QueuedWrite
+enum crates/signex-app/src/app/core/checks/rule_edit.rs RuleEdit
 struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
-enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
-enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
 struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue
-struct crates/signex-app/src/app/agent/journal/queue.rs Queued
-struct crates/signex-app/src/app/agent/journal/queue.rs Gate
-struct crates/signex-app/src/app/agent/journal/queue.rs Lines
-struct crates/signex-app/src/app/agent/journal/queue.rs Running
+struct crates/signex-app/src/app/agent/journal/gate_state.rs Queued
+struct crates/signex-app/src/app/agent/journal/gate.rs Gate
+struct crates/signex-app/src/app/agent/journal/gate_state.rs Lines
+struct crates/signex-app/src/app/agent/journal/gate.rs Running
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalMark
 enum crates/signex-app/src/app/agent/journal/append.rs Journal
 
@@ -182,4 +193,21 @@ module crates/signex-app/src/app/footprint_solve.rs
 # block until a caller really waits (write-ledger.md, B8). Evidence: it names
 # std only and nothing from its parent. Principle: the listed Ledger holds it,
 # and a std-only type is UI-free. Approved by Hakan, 2026-12-16.
-module crates/signex-app/src/persist/document_save/barrier_observer.rs
+module crates/signex-app/src/persist/document_save/drain_observer.rs
+# Store saves' plain bookkeeping (write-ledger.md, Stage C): paths, hashes,
+# subjects. Approved by Hakan, 2026-12-24, as port.rs; the plain data moved to
+# this file on 2026-12-25, approved by Hakan the same day.
+module crates/signex-app/src/persist/document_save/store_saves.rs
+# The agent journal's plain data (IO grant series S5a, #4229): which journal a
+# line goes to (append.rs), what a close said and keeps for the quit (kept.rs),
+# the lines waiting for their project's bind (bind_waits.rs), and the lines,
+# counts, cutoffs and quit collecting the queues and their gate hold
+# (gate_state.rs). Evidence: they name std, signex_commands, signex_io, app/core
+# (ProjectId, the effect ports) and each other; the waits, the clock and the
+# effect runs stay in the unlisted gate.rs and queue.rs. Principle: step 1,
+# the journal is core-bound state that names no UI. Approved by Hakan,
+# 2026-12-23.
+module crates/signex-app/src/app/agent/journal/append.rs
+module crates/signex-app/src/app/agent/journal/kept.rs
+module crates/signex-app/src/app/agent/journal/bind_waits.rs
+module crates/signex-app/src/app/agent/journal/gate_state.rs

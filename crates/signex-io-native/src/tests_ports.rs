@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use signex_io::{
-    BindEpoch, BindOutcome, BindRefusal, DocumentStore, DocumentWrite, EffectScope, Expect,
-    Failure, Lost, ReadOutcome, Reply, StoreKey, StoreRoots, WriteOutcome,
+    BindEpoch, BindOutcome, BindRefusal, ChangeOutcome, DocumentStore, DocumentWrite, EffectScope,
+    Expect, Failure, Listed, ListedKind, Lost, Made, ReadOutcome, Reply, StoreKey, StoreRoots,
+    WriteOutcome,
 };
 use signex_io_platform_fs::ConfineKind;
 
@@ -14,7 +15,7 @@ use crate::tests::{key_in, root_key, scope_at, scope_for};
 use crate::{NativeDocumentStore, NativeRoots, RootRefused, ScopedFs, token_of};
 
 /// What a reply was answered with.
-fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
+pub(crate) fn answer<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
     let slot = Arc::new(Mutex::new(None));
     let sink = Arc::clone(&slot);
     call(Reply::new(move |answer| {
@@ -282,7 +283,7 @@ fn a_root_without_stable_identity_is_refused_as_one() {
     );
 }
 
-fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
+pub(crate) fn store_for(dir: &std::path::Path) -> NativeDocumentStore {
     let fs = Arc::new(ScopedFs::default());
     fs.bind(root_key(dir)).expect("the root binds");
     NativeDocumentStore::new(fs)
@@ -302,6 +303,26 @@ fn write(
         deadline: Instant::now(),
     };
     answer(|reply| store.write(scope, write, reply)).expect("the store answers")
+}
+
+#[test]
+fn a_folder_is_listed_within_the_read_confine_only() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    std::fs::create_dir(dir.path().join("symbols")).expect("a folder");
+    let store = store_for(dir.path());
+    let list = |folder| {
+        answer(|reply| store.list(&scope_for(dir.path()), folder, reply)).expect("answered")
+    };
+
+    let symbols = Listed {
+        name: "symbols".into(),
+        kind: ListedKind::Folder,
+    };
+    assert_eq!(list(root_key(dir.path())), Ok(vec![symbols]));
+    let gone = list(key_in(dir.path(), &["gone"]));
+    assert_eq!(gone, Err(Failure::NotFound));
+    assert!(list(root_key(other.path())).is_err());
 }
 
 #[test]
@@ -340,6 +361,166 @@ fn a_document_write_lands_when_its_expectation_holds() {
     );
     let on_disk = std::fs::read(dir.path().join("a.snxsch")).expect("the file reads");
     assert_eq!(on_disk, b"two");
+}
+
+/// The first save of a notebook makes `notebook/`; made again it is kept
+/// with what it holds.
+#[test]
+fn a_documents_folder_is_made_once_and_kept() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let make = |names: &[&str]| make_folder(&store, &scope, key_in(dir.path(), names));
+
+    assert_eq!(make(&["notebook"]), Ok(true));
+    std::fs::write(dir.path().join("notebook/a.typ"), b"kept").expect("a file");
+    assert_eq!(make(&["notebook"]), Ok(false));
+    let kept = std::fs::read(dir.path().join("notebook/a.typ")).expect("the file reads");
+    assert_eq!(kept, b"kept");
+    assert_eq!(make(&["notebook", "generated"]), Ok(true));
+    assert!(dir.path().join("notebook/generated").is_dir());
+}
+
+/// A `notebook/` linked to another folder of the project is that folder,
+/// already there.
+#[cfg(unix)]
+#[test]
+fn a_documents_folder_linked_inside_the_project_is_already_there() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    std::fs::create_dir(dir.path().join("docs")).expect("the folder is made");
+    std::os::unix::fs::symlink("docs", dir.path().join("notebook")).expect("the link is made");
+
+    let made = make_folder(&store, &scope, key_in(dir.path(), &["notebook"]));
+    assert_eq!(made, Ok(false));
+}
+
+/// Only the one folder is made: a missing folder above it, the project's
+/// own included, is said, not made again.
+#[test]
+fn a_documents_folder_is_not_made_when_the_folder_above_is_missing() {
+    let base = tempfile::tempdir().expect("a temp folder");
+    let project = base.path().join("project");
+    std::fs::create_dir(&project).expect("the folder is made");
+    let store = store_for(&project);
+    let scope = scope_for(&project);
+    let make = |names: &[&str]| make_folder(&store, &scope, key_in(&project, names));
+
+    assert_eq!(
+        make(&["notebook", "generated"]),
+        Err(Failure::MissingParentDir)
+    );
+    assert!(!project.join("notebook").exists());
+    std::fs::remove_dir(&project).expect("the project folder goes");
+    assert_eq!(make(&["notebook"]), Err(Failure::MissingParentDir));
+    assert!(!project.exists());
+}
+
+/// `Absent` writes a new document, and never replaces one already there:
+/// that answers as a failed expectation with what is there.
+#[test]
+fn an_absent_write_lands_only_where_nothing_is() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let key = key_in(dir.path(), &["new.snxsch"]);
+
+    let first = write(&store, &scope, key.clone(), b"mine", Expect::Absent);
+    assert_eq!(
+        first,
+        WriteOutcome::Written {
+            version: token_of(b"mine")
+        }
+    );
+
+    let second = write(&store, &scope, key, b"again", Expect::Absent);
+    assert_eq!(
+        second,
+        WriteOutcome::ExpectationFailed {
+            observed: Some(token_of(b"mine"))
+        }
+    );
+    let on_disk = std::fs::read(dir.path().join("new.snxsch")).expect("the file reads");
+    assert_eq!(on_disk, b"mine");
+}
+
+fn make_folder(store: &NativeDocumentStore, scope: &EffectScope, key: StoreKey) -> ChangeOutcome {
+    answer(|reply| store.make_folder(scope, key, reply)).expect("the store answers")
+}
+
+fn take_back(store: &NativeDocumentStore, scope: &EffectScope, made: Made) -> ChangeOutcome {
+    answer(|reply| store.take_back(scope, made, reply)).expect("the store answers")
+}
+
+/// A folder is made one level at a time, and the store says whether it made
+/// it: a creation that fails later takes back only its own.
+#[test]
+fn a_folder_is_made_once_and_only_in_a_parent_that_is_there() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let sub = key_in(dir.path(), &["sub"]);
+    let deep = key_in(dir.path(), &["sub", "deep"]);
+
+    let orphan = make_folder(&store, &scope, deep.clone());
+    assert_eq!(orphan, Err(Failure::MissingParentDir));
+    assert_eq!(make_folder(&store, &scope, sub.clone()), Ok(true));
+    assert_eq!(make_folder(&store, &scope, sub), Ok(false));
+    assert_eq!(make_folder(&store, &scope, deep), Ok(true));
+    assert!(dir.path().join("sub").join("deep").is_dir());
+}
+
+/// A document made is taken back while it is as it was made, and kept once
+/// someone changed it.
+#[test]
+fn a_document_is_taken_back_only_while_it_is_as_made() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let file = dir.path().join("new.snxsch");
+    let key = key_in(dir.path(), &["new.snxsch"]);
+    let made = Made::Document {
+        key: key.clone(),
+        version: token_of(b"mine"),
+    };
+
+    write(&store, &scope, key.clone(), b"mine", Expect::Absent);
+    assert_eq!(take_back(&store, &scope, made.clone()), Ok(true));
+    assert!(!file.exists());
+    assert_eq!(take_back(&store, &scope, made.clone()), Ok(false));
+
+    std::fs::write(&file, b"theirs").expect("another program's file");
+    assert_eq!(take_back(&store, &scope, made), Ok(false));
+    assert_eq!(std::fs::read(&file).expect("the file reads"), b"theirs");
+}
+
+/// A folder made is taken back only while it is empty, and never outside
+/// the bound root.
+#[test]
+fn a_folder_is_taken_back_only_while_it_is_empty() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let other = tempfile::tempdir().expect("a temp folder");
+    let store = store_for(dir.path());
+    let scope = scope_for(dir.path());
+    let sub = dir.path().join("sub");
+    let made = Made::Folder(key_in(dir.path(), &["sub"]));
+
+    make_folder(&store, &scope, key_in(dir.path(), &["sub"])).expect("made");
+    std::fs::write(sub.join("notes.txt"), b"theirs").expect("the user's file");
+    assert_eq!(take_back(&store, &scope, made.clone()), Ok(false));
+    assert!(sub.join("notes.txt").exists());
+    std::fs::remove_file(sub.join("notes.txt")).expect("removed");
+    assert_eq!(take_back(&store, &scope, made), Ok(true));
+    assert!(!sub.exists());
+
+    std::fs::create_dir(other.path().join("sub")).expect("a folder elsewhere");
+    let elsewhere = Made::Folder(key_in(other.path(), &["sub"]));
+    assert_eq!(
+        take_back(&store, &scope, elsewhere),
+        Err(Failure::RefusedReference)
+    );
+    assert!(other.path().join("sub").is_dir());
 }
 
 #[test]

@@ -403,6 +403,7 @@ fn writers_of_the_project_file_are_refused_while_add_new_rewrites_it() {
 
     // The save that was refused now runs and keeps both the unsaved edit and
     // the new row.
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     let save = fx.app.begin_project_save(id).expect("save starts");
     run_task(&mut fx.app, save);
     let saved = signex_types::project::parse_project(&prj).expect("project parses");

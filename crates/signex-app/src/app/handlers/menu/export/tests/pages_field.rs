@@ -33,7 +33,7 @@ fn export(app: &mut Signex, dir: &std::path::Path) -> String {
     let out = dir.join("pages.pdf");
     let task = app.update(Message::Export(ExportMsg::PdfFinished {
         request,
-        result: Ok(out.clone()),
+        result: Ok(crate::io_ports::SavePick::for_test(out.clone())),
     }));
     settle(app, task);
     String::from_utf8_lossy(&std::fs::read(&out).expect("the PDF was written")).into_owned()

@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 
-use super::{app_at_work, call, call_as, call_settled, path};
+use super::{app_at_work, app_in, call, call_as, call_settled, path};
 use crate::app::Signex;
 use crate::app::agent::Origin;
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
@@ -156,7 +156,12 @@ fn clear_all_net_colors_is_a_labelled_step_like_color_net() {
 
 #[test]
 fn a_command_that_makes_no_undo_step_gets_no_group() {
-    let mut app = app_at_work();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut app = app_in(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
+    let b = dir.path().join("b.snxsch");
+    let doc = |_: &str| b.display().to_string();
+    let undo_position = |app: &Signex, _: &str| app.document_state.engines[&b].undo_position();
     let depth = undo_position(&app, "b.snxsch");
     // A refused command leaves nothing behind either.
     let refused = call(

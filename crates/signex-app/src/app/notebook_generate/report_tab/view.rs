@@ -42,17 +42,6 @@ impl Look<'_> {
 }
 
 impl Signex {
-    /// The project whose design report tab the main window shows.
-    pub(crate) fn design_report_tab_in_window(&self, is_main: bool) -> Option<ProjectId> {
-        if !is_main {
-            return None;
-        }
-        let docs = &self.document_state;
-        docs.tabs
-            .get(docs.active_tab)
-            .and_then(|tab| tab.kind.as_design_report())
-    }
-
     /// The design report tab of project `id`.
     pub(crate) fn view_design_report_tab(&self, id: ProjectId) -> Element<'_, Message> {
         let look = Look {

@@ -120,6 +120,7 @@ delete_layer_set
 delete_module
 delete_net_class
 delete_selection
+describe
 distribute_horizontally
 distribute_vertically
 document_info
@@ -156,6 +157,7 @@ edit_value
 equalize_panes
 export_assembly_svg
 export_block_diagram
+export_board_glb
 export_board_pdf
 export_board_report
 export_board_step

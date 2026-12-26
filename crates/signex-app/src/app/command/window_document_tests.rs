@@ -56,6 +56,7 @@ fn fixture() -> Fixture {
     let undocked_path = dir.path().join("b.snxsch");
     add_dirty_sheet(&mut app, &main_path);
     add_dirty_sheet(&mut app, &undocked_path);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(main_path.clone());
     let window = iced::window::Id::unique();
@@ -533,7 +534,8 @@ fn close_document_in_a_window_with_no_tab_leaves_the_tabs() {
 }
 
 fn save_as_completion(f: &Fixture, to: &Path) -> Message {
-    Message::File(crate::app::FileMsg::DocumentSaved(
+    crate::app::handlers::document_files::save_async_tests::save_ended(
+        &f.app,
         crate::persist::DocumentSaveDone {
             path: to.to_path_buf(),
             revision: 0,
@@ -544,7 +546,7 @@ fn save_as_completion(f: &Fixture, to: &Path) -> Message {
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
         },
-    ))
+    )
 }
 
 /// Close the undocked window's tab, as the user does while a dialog is open.

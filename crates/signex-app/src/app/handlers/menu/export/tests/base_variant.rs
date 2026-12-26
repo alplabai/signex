@@ -72,7 +72,7 @@ pub(super) fn export(app: &mut Signex, variant: Option<&str>) -> Vec<u8> {
         app,
         Message::Export(ExportMsg::PdfFinished {
             request,
-            result: Ok(out.clone()),
+            result: Ok(crate::io_ports::SavePick::for_test(out.clone())),
         }),
     );
     std::fs::read(&out).expect("the PDF was written")

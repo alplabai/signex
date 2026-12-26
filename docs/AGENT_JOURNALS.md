@@ -113,7 +113,12 @@ admission stamped for the line:
    through it.
 2. The sibling `agent-journal.lock` is opened, or made owner-only, never
    through a link or a hard link (`Root::open_lock`), and an exclusive
-   advisory lock is taken on it (`File::lock`). Its handle is open to
+   advisory lock is taken on it (`File::try_lock`, tried again every
+   20 ms while another holder has it). The wait ends at the append's
+   cutoff (`AppendCutoff`, set by the quit or the project's close): then
+   the line is refused (`TimedOut`) and nothing is written. Once the lock
+   is taken, a cutoff that has come refuses the line too, so no line is
+   written after the caller stopped waiting (#4223). Its handle is open to
    write, so the lock holds on a network file system too, and it shares
    the file with every other opener, so two writers each open it. Nothing
    is written to it. Every journal shares it.
@@ -166,8 +171,9 @@ appends once more.
 The direct writer the app used before S4 (`append_line`, `rotate.rs` and the
 write half of `safe_fs.rs`) is removed (maintainer decision, 2026-12-21);
 its tests run against the adapter now (`app/agent/journal/tests/`, through
-the `NativeJournalSink` the app installs). The read-only `.signex/` handle
-(`safe_fs.rs`) stays for the reader until the reads move to a port.
+the `NativeJournalSink` the app installs). The direct reader and its
+read-only `.signex/` handle (`read_journal`, `safe_fs.rs`) are removed in
+S5a: journals are read through the `JournalReader` port (see "Reading").
 
 Two processes (a window and a headless run) append safely: the lock is the
 operating system's, so it holds across processes, and the #1924 project hold
@@ -195,17 +201,34 @@ history while the journals are kept in git; with git off they are discarded.
 
 ## Reading
 
-`read_journal` skips a trailing partial line, a line of a newer `v` and a whole
-line that is not an entry, and reports each (`Report::problems`). It opens the
-file the same safe way. `signex-cli agent-log <project> [--access]` prints the
-table and the problems on standard error; it writes nothing.
+A journal is read through the `JournalReader` port (IO grant series S5a)
+under a journal read stamp only admission makes (`admit_journal_read`): it
+reaches the project's root alone, tied to its bind, and issues a read of
+that project's one journal and nothing else. The adapter
+(`NativeJournalReader`) opens the file as the append does (no link at
+`.signex` or at the name, one link only, a regular file) and reads it whole,
+capped at 512 MiB. A missing `.signex` or journal is the empty journal; a
+journal that cannot be read is a refusal, never the empty journal. The bytes
+are parsed in `journal/read.rs` (`report`): a trailing partial line, a line
+of a newer `v` and a whole line that is not an entry are skipped, and each
+is reported (`Report::problems`).
+
+The readers are the commit message summary (below) and `signex-cli agent-log
+<project> [--access]`, which prints the table and the problems on standard
+error. `agent-log` binds, at its start, the one project folder named on the
+command line and reads as an agent for the local user: it binds no other
+folder, writes nothing (no `.signex`, no lock file, no journal line) and
+journals nothing. A path that does not exist exits 2 and never falls back to
+the parent folder; a folder that cannot be bound safely, a link and a
+journal over the cap exit 2 with the reason (`docs/CLI.md`).
 
 ## Who writes
 
 - **The window** journals every agent request it serves (the socket) and every
   connection it sees. The CLI never writes journals in an attached run: it sends
-  its name and rights (`client` and `grants` on each request, see
-  `docs/AGENT_SOCKET.md`) and the app records them.
+  its name and rights (`client` and `claimed_rights` on each request, `grants`
+  in a request without a protocol version, see `docs/AGENT_SOCKET.md`) and the
+  app records them. A `hello` request is in no journal.
 - **A headless run** journals only with `--save`. A run without it writes
   nothing in the project folder: no `.signex/`, no journals. That is the
   existing promise of `docs/CLI.md`, "No writes without `--save`". A run with
@@ -281,9 +304,20 @@ apart.
   stamp of the open it belongs to. Before S4 these lines were written by the
   direct writer (DECISIONS, 2026-12-21).
 - **At a project's close** its lines that had not started are taken, its own
-  writes in flight are waited for (at most 10 s, said if it ran out), the
-  taken lines are written under the stamps they were queued with, and only
-  then is its folder released. Lines waiting for a rename are stamped and
+  writes in flight are waited for, the taken lines are written under the
+  stamps they were queued with, and only then is its folder released; all
+  within 10 s in total, also while another process holds the journal lock
+  (#4223). From the close on, the project's appends stop a little before
+  the end of those 10 s (half a second, or half the limit if that is
+  less), so a write blocked on the lock gives up while the close still
+  waits and its line is said once, as not written. A taken line whose
+  turn did not come by then is not written and said so; a write in flight
+  that has not answered is said as not confirmed; none is tried again. What the close could not write is said
+  by lane: each edit and access line, and the admission lines by the
+  once-per-run rule below, so a failure Messages already named in the
+  project's run is not named again while a different one is (#4224). A
+  close that comes while the project's folder is being renamed says every
+  line not written, admission lines included. Lines waiting for a rename are stamped and
   written with them when the root still recorded is their folder's; lines
   waiting for a bind that has not landed are not written, and said. Until
   that flush has run, the quit waits for it. Another project's writes are
@@ -311,9 +345,51 @@ journal.
 
 At quit the queue is flushed like the preference writes (`wait_for_journal_then`
 in `flush_quit_writes_then`): the lines that had not started are taken, the
-writes in flight are waited for (at most 10 s, said if it ran out), and the
-taken lines are written, all before the process exits. A connection still open
-at quit gets its `closed` line (reason `app quit`) first.
+writes in flight are waited for, and the taken lines are written, all before
+the process exits and within 10 s in total, also while another process holds
+a journal lock (#4223, Hakan 2026-12-22). From the flush's start every
+project's appends stop a little before the end of those 10 s, so a write
+blocked on a lock gives up while the quit still waits and no worker is left
+waiting. What such a write has to say it hands to the quit before it counts
+as ended, and the quit says it, once, before the app exits; its own answer
+then says nothing more. Each project's lines wait only for that project's
+writes in flight, side by side with the other projects', so one project's
+blocked journal does not use up another's time. A line whose turn did not
+come in time is not written and said so; a write in flight that has not
+answered is said as not confirmed (once, "still running"); none is tried
+again. The quit takes the lines when it builds its chain, which runs
+later; a line queued in between starts no write of its own but goes to
+the quit's flush. The lines the quit takes go to the same place, so every
+line not started has one owner. Each line there waits only for its own
+project's earlier lines, fixed when it was collected (lines collected
+before it, a close's lines, writes in flight, lines waiting for a bind),
+never for later work or for another project, and is then written; one
+quit job per project at a time writes them in that order, and a line
+queued while it runs waits in the same place for the next job. A
+project's lines reach that place in id order (lines taken back for a bind
+wait again in id order across both queues), so when a job takes a higher
+line a lower one is already there, taken (by a drain task, a quit job or
+a close) or ended, never still to come. A
+project closed meanwhile counts itself running, then takes all of its
+lines not started, those the quit took included, and writes them in its
+close in the order they were queued, so its folder is released only after
+they are written or said. The flush ends when none is left and no write
+runs, its own writes included, in one step, so no line slips between; a line queued after that, or
+still waiting when the 10 s are over, is not written and is said so
+(#4229). A line still waiting for its project's bind at the end is said
+once as not written (the bind did not answer in time), and its later stamp
+or refusal says nothing more; only a write that began is said as still
+running. The flush runs even when the quit took nothing. The 10 s cover waiting for the lock and for each line's turn; a write
+or folder call that hangs inside the operating system (a network share that
+stopped answering) is not bounded by them, because the native sink answers
+inside its call and the quit joins its per-project threads. A thread the
+system refuses to start writes nothing; its lines are said as not written. The 10 s are
+counted from when the flush runs, not from when the quit's chain is built.
+A connection still open at quit gets its `closed` line (reason `app quit`):
+queued after the lines are taken, so it goes to the flush and is bounded by
+the same 10 s. What a project's close could not write is kept in the gate
+until said: by the close's own answer, or, when the app quits before that
+answer is handled, by the quit; each line once.
 
 ## Settings
 
@@ -324,7 +400,7 @@ untouched, so an old project re-saves byte-identical and the format token
 | Setting | Default | Meaning |
 |---|---|---|
 | `keep_in_git` | on | off adds `.signex/agent-*.jsonl` to the managed `.gitignore` block |
-| `summarise_in_commit` | off | stored only; the commit body is a later change |
+| `summarise_in_commit` | off | on lists the agent edits in a save commit's body (see "Commit message summary") |
 | `max_lines` | 10,000 | lines per journal, 100 to 1,000,000 |
 
 The `.gitignore` block follows `keep_in_git` when the project is saved, not when
@@ -356,8 +432,8 @@ message is byte for byte what it was.
 
 - **Per committed file.** Commits are per file, so each body lists only the
   edits whose journal `path` is that file, newer than the last commit that
-  touched that file (`git log -1 -- <path>`, the committer time, through
-  `LocalGitProjectAdapter::last_commit_time_for`), or every one of them when the
+  touched that file (`git log -1 -- <path>`, the committer time, read through
+  the `VersionHistory` port), or every one of them when the
   file was never committed. An edit of a document that was saved but not yet
   committed waits for that document's own commit. A command that changes the
   project file whatever sheet it names (`assign_net_class`, even a sheet outside
@@ -377,13 +453,29 @@ message is byte for byte what it was.
   bidirectional controls become spaces and each text is cut to 120 characters.
   Every edit line starts with `- `, so no text of an entry can begin a line of
   its own, which is what a trailer needs.
-- **Where it runs.** In the worker that makes the commit, never in `update`;
-  `update` only copies the setting when the commit is queued. The worker first
+- **Where it runs.** In the worker that makes the commit, never in `update`
+  (`handlers/document_files/git_record.rs`), before the commit goes to the
+  `VersionRecorder` port with its finished message; `update` only copies the
+  setting when the commit is queued. The worker first
   waits, at most 5 seconds, until every journal line queued by then has been
-  written (a line still on the queue is not on disk to read); if that runs out,
+  written (a line still on the queue is not on disk to read). The wait is for
+  those very lines, each by its id, so a line queued later and written first
+  does not end it (#4230); if that runs out,
   the plain message is used and Messages says so. A journal or a last-commit
   time that cannot be read (or lines the reader skipped) is said in Messages;
   the commit is still made, with the plain message.
+- **How the journal is read.** Through the `JournalReader` port (see
+  "Reading"), under a read stamp for whoever asked for the save (the window's
+  person when the save names nobody) and the project's bind. While the
+  project's bind is running, all its commits wait in the queue, in order,
+  until it answers. When the project closes with summarised commits left, the
+  close reads the edit journal once for them, within the close's 10 seconds
+  and before the folder is released; those commits use that answer. A commit
+  that waited for its bind at the close, a read that did not finish in time
+  and a read refused by the adapter give the plain message and a Messages
+  warning, reason first. A commit whose project has no bind, or whose bind
+  does not answer within the close's or the quit's wait, is not made at all
+  (`docs/DECISIONS.md`, "Commits waiting for a project's folder").
 - **Known gaps.** The comparison is in whole seconds, strictly after the last
   commit's second, so an edit made in that same second after the commit is not
   listed (the other choice lists an edit twice). A clock stepped backwards hides

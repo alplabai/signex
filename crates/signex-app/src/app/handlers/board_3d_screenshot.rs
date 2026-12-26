@@ -5,7 +5,7 @@
 //! copy or the write runs as a Task; Messages says how it went. See
 //! `docs/RENDERING_RULES.md`, "board-3d".
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use iced::clipboard::Error as ClipboardError;
@@ -28,7 +28,7 @@ impl Signex {
     /// its end; a save asked for meanwhile is not written, and Messages
     /// says why. Without a graphics card the view shows only the card that
     /// says so, so nothing is captured and Messages says why (#3724).
-    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<PathBuf>) {
+    pub(super) fn start_board_3d_capture(&mut self, save_to: Option<crate::io_ports::SavePick>) {
         start_board_3d_capture(self, save_to)
     }
 
@@ -54,7 +54,7 @@ impl Signex {
     /// for the second, and the two are matted into one.
     pub(super) fn take_board_3d_shot(
         &mut self,
-        save_to: Option<PathBuf>,
+        save_to: Option<crate::io_ports::SavePick>,
         shot: Option<Arc<Board3dShot>>,
     ) -> Task<Message> {
         take_board_3d_shot(self, save_to, shot)
@@ -104,7 +104,7 @@ fn ask_board_3d_png(app: &mut Signex) -> Task<Message> {
     )
 }
 
-fn start_board_3d_capture(app: &mut Signex, save_to: Option<PathBuf>) {
+fn start_board_3d_capture(app: &mut Signex, save_to: Option<crate::io_ports::SavePick>) {
     if app.board_3d_is_capturing() {
         if let Some(path) = save_to.as_deref() {
             let why = t!(app.ui_state.i18n, ids::PCB_3D_SHOT_BUSY).into_string();
@@ -171,7 +171,7 @@ fn capture_board_3d(app: &mut Signex) -> Task<Message> {
 
 fn take_board_3d_shot(
     app: &mut Signex,
-    save_to: Option<PathBuf>,
+    save_to: Option<crate::io_ports::SavePick>,
     shot: Option<Arc<Board3dShot>>,
 ) -> Task<Message> {
     let awaited = app
@@ -214,17 +214,22 @@ fn take_board_3d_shot(
             size: iced::Size::new(shot.size[0], shot.size[1]),
         })
         .map(|written| board_3d_message(Board3dMsg::ScreenshotCopied(written))),
-        Some(path) => Task::perform(
-            async move {
-                let to = path.clone();
-                let error = crate::io_ports::worker::run_job(move || write_png(&to, &shot))
+        Some(path) => {
+            let file = app.admit_picked_file(&path);
+            let path = path.into_path();
+            Task::perform(
+                async move {
+                    let error = crate::io_ports::worker::run_job(move || {
+                        encode_png(&shot).and_then(|bytes| file.write(&bytes))
+                    })
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
                     .err();
-                (path, error)
-            },
-            |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
-        ),
+                    (path, error)
+                },
+                |(path, error)| board_3d_message(Board3dMsg::ScreenshotSaved { path, error }),
+            )
+        }
     }
 }
 
@@ -380,13 +385,6 @@ pub(crate) fn encode_png(shot: &Board3dShot) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Write `shot` to `path` as a PNG, atomically (a temporary file renamed
-/// over it). Blocking IO.
-fn write_png(path: &Path, shot: &Board3dShot) -> Result<(), String> {
-    let bytes = encode_png(shot)?;
-    signex_types::atomic_io::atomic_write(path, &bytes).map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -539,7 +537,7 @@ mod tests {
     fn a_transparent_save_captures_over_black_then_over_white() {
         use crate::app::state::MatteBackdrop;
 
-        let target = PathBuf::from("board-3d.png");
+        let target = crate::io_ports::SavePick::for_test("board-3d.png");
         let mut session = Board3dSession::open(Path::new("board.snxpcb"));
         session.begin_transparent_capture(Some(target.clone()));
         assert_eq!(session.matte_backdrop(), Some(MatteBackdrop::Black));
@@ -578,7 +576,8 @@ mod tests {
         );
         assert!(!session.is_capturing());
 
-        session.begin_transparent_capture(Some(PathBuf::from("board-3d.png")));
+        session
+            .begin_transparent_capture(Some(crate::io_ports::SavePick::for_test("board-3d.png")));
         assert_eq!(session.finish_pass(None), CaptureResult::Plain(None));
         assert!(!session.is_capturing());
     }
@@ -640,7 +639,7 @@ mod tests {
         let task = view_3d(
             app,
             Board3dMsg::ScreenshotTaken {
-                save_to: Some(save_to.to_path_buf()),
+                save_to: Some(crate::io_ports::SavePick::for_test(save_to.to_path_buf())),
                 shot: Some(Arc::new(row_shot(pixels))),
             },
         );
@@ -665,7 +664,9 @@ mod tests {
         let _ = view_3d(app, Board3dMsg::ScreenshotTransparentToggled(true));
         let _ = view_3d(
             app,
-            Board3dMsg::ScreenshotSavePicked(Some(target.to_path_buf())),
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(
+                target.to_path_buf(),
+            ))),
         );
     }
 
@@ -746,7 +747,7 @@ mod tests {
     fn a_failed_save_keeps_its_reason_in_messages_with_a_long_path() {
         let (app, _boot) = Signex::new();
         let why = "a reason only this test gives";
-        let long = PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
+        let long = std::path::PathBuf::from(format!("/{}/board-3d.png", "deep".repeat(40)));
         let before = crate::diagnostics::logged_count(why);
         app.report_board_3d_save(&long, Some(why));
         assert_eq!(crate::diagnostics::logged_count(why), before + 1);
@@ -802,7 +803,10 @@ mod tests {
 
         let other = dir.path().join("other.png");
         let refused = crate::diagnostics::logged_count(&busy);
-        let _ = view_3d(&mut app, Board3dMsg::ScreenshotSavePicked(Some(other)));
+        let _ = view_3d(
+            &mut app,
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(other))),
+        );
         assert_eq!(crate::diagnostics::logged_count(&busy), refused + 1);
         assert!(
             session(&app).awaits_pass(Some(&target)),
@@ -837,7 +841,9 @@ mod tests {
         let target = dir.path().join("board-3d.png");
         let _ = view_3d(
             &mut app,
-            Board3dMsg::ScreenshotSavePicked(Some(target.clone())),
+            Board3dMsg::ScreenshotSavePicked(Some(crate::io_ports::SavePick::for_test(
+                target.clone(),
+            ))),
         );
         assert!(!session(&app).is_capturing(), "no save is captured");
         frame(&mut app);

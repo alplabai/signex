@@ -26,6 +26,11 @@ pub struct UnknownJson {
     /// board). Never written.
     #[serde(skip)]
     pub newer_minor_source: Option<String>,
+    /// On a project's bag only: SHA-256 of the exact bytes the project was
+    /// parsed from, so a later write can tell whether the file still holds
+    /// them (as `SheetUnknown` does for a sheet). Never written.
+    #[serde(skip)]
+    pub source_hash: Option<Box<[u8; 32]>>,
 }
 
 impl UnknownJson {

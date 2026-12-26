@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: FSL-1.1-ALv2
 #
-# cargo-nextest settings. CI runs `cargo nextest run --workspace --profile ci`
-# instead of `cargo test --workspace`: cargo test runs the test binaries one
-# after another, nextest runs tests from all of them in parallel. Doctests
+# cargo-nextest settings. CI builds one `cargo nextest archive --workspace` per
+# platform and runs it in parts with `--profile ci --partition`; locally,
+# `cargo nextest run --workspace --profile ci` runs the same tests. Not
+# `cargo test --workspace`: cargo test runs the test binaries one after
+# another, nextest runs tests from all of them in parallel. Doctests
 # still go through `cargo test --doc`, which nextest does not cover.
 #
 # nextest runs every test in its own process. A test therefore gets nothing

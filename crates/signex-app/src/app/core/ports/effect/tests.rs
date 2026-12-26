@@ -6,14 +6,14 @@ use signex_commands::admission::RuleId;
 use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
-    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PlaceKind, Placement,
-    ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken,
-    WriteOutcome,
+    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFolderOutcome,
+    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities,
+    StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
 use super::{
     Effect, EffectResult, InstalledPorts, IssueRefused, MissingPort, NotPerformed, Performer,
-    PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform, save_deadline,
+    PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform,
 };
 use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder, EffectTarget};
 use crate::app::core::project_id::ProjectId;
@@ -50,6 +50,19 @@ impl StoreRoots for AnyRoots {
 /// sees it fail.
 pub(crate) struct NoJournal;
 
+impl signex_io::JournalReader for NoJournal {
+    fn read(
+        &self,
+        _scope: &EffectScope,
+        _read: signex_io::JournalRead,
+        reply: Reply<signex_io::JournalReadOutcome>,
+    ) {
+        reply.send(Err(signex_io::Failure::Io(
+            "no journal in this test".into(),
+        )));
+    }
+}
+
 impl signex_io::JournalSink for NoJournal {
     fn append(
         &self,
@@ -72,7 +85,8 @@ fn ports_with(
         PortSet::default()
             .with_document_store(document_store)
             .with_store_roots(Box::new(AnyRoots))
-            .with_journal_sink(Box::new(NoJournal)),
+            .with_journal_sink(Box::new(NoJournal))
+            .with_journal_reader(Box::new(NoJournal)),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -190,11 +204,22 @@ enum Seen {
     Probe(u32),
     Write(WriteOutcome),
     Read(ReadOutcome),
+    Listed(signex_io::ListOutcome),
+    Changed(signex_io::ChangeOutcome),
     Bound(BindCompletion),
     Released(bool),
     Artifact(ArtifactOutcome),
     Placed(ProbeOutcome),
     Journaled(signex_io::JournalOutcome),
+    JournalRead(signex_io::JournalReadOutcome),
+    Version(signex_vcs::VersionReadOutcome),
+    LastRecorded(signex_vcs::LastRecordedOutcome),
+    HistoryViewed(signex_vcs::view::HistoryViewOutcome),
+    Recorded(signex_vcs::RecordOutcome),
+    RepositoryChanged(signex_vcs::change::RepositoryChangeOutcome),
+    BranchSwitched(signex_vcs::change::SwitchOutcome),
+    BranchRead(signex_vcs::change::BranchReadOutcome),
+    PathOperation(signex_io::OperationOutcome),
     Lost,
 }
 
@@ -238,7 +263,7 @@ fn document_write(now: Instant) -> DocumentWrite {
         key,
         bytes: b"sheet".to_vec(),
         expect: Expect::Version(VersionToken::new(*b"v1")),
-        deadline: save_deadline(now),
+        deadline: now + SAVE_OVERDUE_AFTER,
     }
 }
 
@@ -250,11 +275,25 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
             Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
+            Ok(EffectResult::FolderListed(outcome)) => Seen::Listed(outcome),
+            Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
             Ok(EffectResult::RootBound(outcome)) => Seen::Bound(outcome),
             Ok(EffectResult::RootReleased(held)) => Seen::Released(held),
             Ok(EffectResult::ArtifactWritten(outcome)) => Seen::Artifact(outcome),
+            Ok(EffectResult::PickedFolderWritten(outcome)) => {
+                Seen::Artifact(outcome.map_err(|stopped| stopped.failure))
+            }
             Ok(EffectResult::ArtifactProbed(outcome)) => Seen::Placed(outcome),
             Ok(EffectResult::JournalAppended(outcome)) => Seen::Journaled(outcome),
+            Ok(EffectResult::JournalRead(outcome)) => Seen::JournalRead(outcome),
+            Ok(EffectResult::VersionRead(outcome)) => Seen::Version(outcome),
+            Ok(EffectResult::LastRecorded(outcome)) => Seen::LastRecorded(outcome),
+            Ok(EffectResult::HistoryViewed(outcome)) => Seen::HistoryViewed(outcome),
+            Ok(EffectResult::VersionRecorded(outcome)) => Seen::Recorded(outcome),
+            Ok(EffectResult::RepositoryChanged(outcome)) => Seen::RepositoryChanged(outcome),
+            Ok(EffectResult::BranchSwitched(outcome)) => Seen::BranchSwitched(outcome),
+            Ok(EffectResult::BranchRead(outcome)) => Seen::BranchRead(outcome),
+            Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);
@@ -306,6 +345,15 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_journal).err(),
         Some(MissingPort(RequiredPort::JournalSink))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_reader = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots))
+        .with_journal_sink(Box::new(NoJournal));
+    assert_eq!(
+        InstalledPorts::install(no_reader).err(),
+        Some(MissingPort(RequiredPort::JournalReader))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
@@ -624,16 +672,6 @@ impl DocumentStore for KeepingStore {
 // so each takes it as `now` and `app/effect_clock_tests.rs`, outside the core,
 // runs it with the time, as the effect runner will (write-ledger.md, B4).
 
-/// write-ledger.md, Stage C: a save is `Overdue` 30 seconds after the time
-/// the caller passed in.
-pub(crate) fn a_save_deadline_is_thirty_seconds_after_the_given_time(issued_at: Instant) {
-    assert_eq!(SAVE_OVERDUE_AFTER, std::time::Duration::from_secs(30));
-    assert_eq!(
-        save_deadline(issued_at).duration_since(issued_at),
-        SAVE_OVERDUE_AFTER
-    );
-}
-
 /// The store gets the stamped scope and the write as issued, and its answer
 /// is the effect's one completion.
 pub(crate) fn a_document_write_completes_with_the_stores_answer_once(now: Instant) {
@@ -704,6 +742,33 @@ impl ArtifactSink for TestSink {
         reply.send(Ok(()));
     }
 
+    fn write_picked(
+        &self,
+        _scope: &EffectScope,
+        _write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
+    fn write_folder_by_path(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
     fn make_folder(&self, scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
         reply.send(Ok(()));
@@ -727,7 +792,8 @@ fn sink_ports() -> InstalledPorts {
             .with_document_store(Box::new(store))
             .with_store_roots(Box::new(AnyRoots))
             .with_artifact_sink(Box::new(TestSink))
-            .with_journal_sink(Box::new(NoJournal)),
+            .with_journal_sink(Box::new(NoJournal))
+            .with_journal_reader(Box::new(NoJournal)),
     )
     .expect("every required port is given")
 }
@@ -736,6 +802,7 @@ fn output_write() -> ArtifactWrite {
     ArtifactWrite {
         key: document_key("a.gbr"),
         bytes: b"G04*".to_vec(),
+        replace: true,
     }
 }
 
@@ -757,6 +824,27 @@ fn an_output_write_is_issued_only_from_an_export_row_and_a_probe_from_any() {
     }
 }
 
+/// A document's folder needs `save`, as its write does, at the stamp's own
+/// key; a store without folders answers so.
+#[test]
+fn a_document_folder_is_issued_only_from_a_save_row_and_for_its_own_key() {
+    let folder = || Effect::MakeDocumentFolder(document_key("notebook"));
+    for row in Capability::ALL {
+        let issued = folder().issue(&admitted(row));
+        assert_eq!(issued.is_ok(), row == Capability::Save, "{row}");
+    }
+    let file = admitted_on(
+        Capability::Save,
+        EffectTarget::Exact(document_key("a.snxsch")),
+    );
+    let outside = IssueRefused::OutsideTarget(document_key("notebook"));
+    assert_eq!(folder().issue(&file).err(), Some(outside));
+
+    let (ports, _) = TestStore::ports(StoreAnswer::Written);
+    let made = run(&ports, folder(), Capability::Save);
+    assert!(matches!(made[..], [Seen::Changed(Err(_))]), "{made:?}");
+}
+
 /// A run stamped `Under` its output folder issues no output effect, probe
 /// included, on a key outside that folder.
 #[test]
@@ -769,6 +857,7 @@ fn output_effects_outside_the_runs_folder_are_refused_when_issued() {
         Effect::WriteArtifact(ArtifactWrite {
             key: key.clone(),
             bytes: Vec::new(),
+            replace: true,
         })
     };
     assert!(write(&inside).issue(&stamp).is_ok());

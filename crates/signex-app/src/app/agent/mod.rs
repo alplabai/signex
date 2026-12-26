@@ -11,7 +11,6 @@
 //! `docs/AGENT_SOCKET.md`.
 
 mod allow;
-pub mod client;
 mod consent;
 mod deferred;
 mod document_gate;
@@ -24,8 +23,9 @@ mod origin;
 mod owed_copper;
 mod owed_solve;
 mod permission;
-mod registry;
+mod project_lease;
 mod reply;
+mod request_events;
 mod save_settled;
 mod state;
 mod token;
@@ -53,13 +53,12 @@ pub(crate) use owed_copper::CheckedEdit;
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
-    ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
-    outcome_verdict,
+    ChangeSnapshot, RequestMessages, changed_between, messages_since, outcome_verdict,
 };
+pub(crate) use request_events::{as_step_events, outside_request_events};
 pub use save_settled::SaveSettled;
+pub(crate) use signex_commands::agent::{MessageLine, Status};
 pub(crate) use state::AgentState;
-// A rendered view must fit one reply line (#3075).
-pub(crate) use wire::MAX_REPLY_BYTES;
 
 /// The agent channel's messages: `Message::Agent(..)`.
 #[derive(Debug, Clone)]
@@ -132,13 +131,26 @@ pub enum AgentMsg {
     /// project instance whose queue drained, `None` for a write no queue
     /// task made (a close, the quit, a line refused before it was queued).
     /// `owner` is the project instance whose lines these are, `None` when
-    /// no one instance's (the quit, a line of a project not open).
+    /// no one instance's (the quit, a line of a project not open). `kept`,
+    /// a close's ticket for its failures kept in the journal gate: said
+    /// here only while kept, as a quit that ran first said them.
     JournalDrained {
         project: std::path::PathBuf,
         queue: Option<crate::app::ProjectId>,
         owner: Option<crate::app::ProjectId>,
         lane: journal::Lane,
         failures: Vec<String>,
+        kept: Option<u64>,
+    },
+    /// A close's flush of project instance `owner` (folder `project`)
+    /// could not write some admission lines: `failures`, said in the
+    /// window each once per failure run of the project (#4224), while
+    /// still `kept` (see `JournalDrained`).
+    AdmissionJournalFlushedAtClose {
+        project: std::path::PathBuf,
+        owner: crate::app::ProjectId,
+        failures: Vec<String>,
+        kept: Option<u64>,
     },
 }
 
@@ -146,7 +158,7 @@ pub enum AgentMsg {
 #[derive(Clone)]
 pub(crate) enum Input {
     Line(String),
-    /// A line over [`wire::MAX_REQUEST_BYTES`].
+    /// A line over [`signex_commands::agent::MAX_REQUEST_BYTES`].
     Oversized,
     NotUtf8,
 }

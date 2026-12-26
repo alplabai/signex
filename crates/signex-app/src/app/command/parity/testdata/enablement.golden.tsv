@@ -118,6 +118,7 @@ delete_layer_set	Pcb	119d310e454dd5e4
 delete_module	-	4e7c417219dca1bf
 delete_net_class	-	4e7c417219dca1bf
 delete_selection	DeleteTarget	c32fe7014858ad26
+describe	-	f2929686b07ef725
 distribute_horizontally	-	4e7c417219dca1bf
 distribute_vertically	-	4e7c417219dca1bf
 document_info	-	f2929686b07ef725
@@ -154,6 +155,7 @@ edit_value	-	4e7c417219dca1bf
 equalize_panes	Tiled	14233587d4d8c6b6
 export_assembly_svg	Pcb	119d310e454dd5e4
 export_block_diagram	-	f2929686b07ef725
+export_board_glb	Pcb	119d310e454dd5e4
 export_board_pdf	Pcb	119d310e454dd5e4
 export_board_report	Pcb	119d310e454dd5e4
 export_board_step	Pcb	119d310e454dd5e4

@@ -9,7 +9,7 @@ use signex_types::schematic::SchematicSheet;
 use std::path::PathBuf;
 
 fn open_sheet(app: &mut Signex, name: &str) -> PathBuf {
-    let path = PathBuf::from(format!("{name}.snxsch"));
+    let path = std::env::temp_dir().join(format!("{name}.snxsch"));
     let engine = signex_engine::Engine::new(SchematicSheet::default()).expect("engine");
     app.document_state.engines.insert(path.clone(), engine);
     app.document_state.tabs.push(TabInfo {
@@ -235,13 +235,13 @@ mod drafts_before_persist {
     use super::*;
     use signex_app::app::{FileMsg, PrintPreviewMsg};
     use signex_app::menu_bar::MenuMessage;
-    use signex_app::persist::{DocumentSaves, DocumentSink};
+    use signex_app::test_adapter::{DocumentWrites, record_saves};
     use std::sync::{Arc, Mutex};
 
     #[derive(Default)]
     struct Recorder(Mutex<Vec<String>>);
 
-    impl DocumentSink for Recorder {
+    impl DocumentWrites for Recorder {
         fn write(&self, _path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
             self.0
                 .lock()
@@ -272,7 +272,7 @@ mod drafts_before_persist {
         let (mut app, _t) = Signex::new();
         let sheet = open_sheet(&mut app, "power");
         let recorder = Arc::new(Recorder::default());
-        app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+        record_saves(&mut app, recorder.clone());
         type_field(&mut app, TitleBlockField::DrawnBy, "A. Engineer");
         assert_eq!(stored(&app, &sheet, "drawn_by"), None, "still a draft");
 

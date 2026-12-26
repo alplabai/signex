@@ -27,11 +27,7 @@ impl Signex {
         app.agent.lists_projects = true;
         // And journals what agents do in its projects (#2253).
         app.agent.journals_on = true;
-        // A test run that boots the real window lists into a folder of its own,
-        // as the config files go to a redirect (see `config_root`).
-        if crate::config_root::is_test_redirect_active() {
-            app.agent.use_test_runtime_dir();
-        }
+        app.agent.use_window_lease();
         let task = Self::boot_from(&mut app, boot_task, startup_paths);
         (app, task)
     }
@@ -253,6 +249,8 @@ impl Signex {
         let window_controls_placement =
             crate::fonts::read_window_controls_placement_pref_from(prefs);
         let autosave_enabled = crate::fonts::read_autosave_enabled_pref_from(prefs);
+        let check_cores = crate::fonts::read_check_cores_pref_from(prefs);
+        crate::io_ports::cores::use_check_cores(check_cores);
         let agent_connections_enabled = crate::fonts::read_agent_connections_pref_from(prefs);
         // Default to the 50-mil Altium grid; user-set value overrides
         // through the prefs file (UX §1.5 — last-used grid persists).
@@ -487,6 +485,7 @@ impl Signex {
                 // language name) each time Preferences opens.
                 preferences_pages: Box::new(crate::preferences::PreferencesPagesState::new(
                     i18n.pref().clone(),
+                    check_cores,
                 )),
                 remember_window_geometry,
                 preferences_draft_remember_window_geometry: remember_window_geometry,
@@ -572,6 +571,7 @@ impl Signex {
                 notebook_generate: Default::default(),
                 fab_outputs_writes: 0,
                 output_jobs: Default::default(),
+                waiting_file_writes: Vec::new(),
                 board_output: Default::default(),
                 notebook_pdf: Default::default(),
                 notebook_tabs: Box::new(crate::app::notebook_tab::NotebookTabs::with_cell_prefs(
@@ -611,7 +611,6 @@ impl Signex {
                 default_rule_profile,
                 machine_rules_problem: None,
                 save_profile_dialog: None,
-                profile_writes: Default::default(),
                 net_colors: std::collections::HashMap::new(),
                 auto_focus: false,
                 annotate_dialog_open: false,
@@ -701,6 +700,7 @@ impl Signex {
                 instance_note_scopes: std::collections::HashSet::new(),
                 instance_note_due: false,
                 recovery_check_due: Vec::new(),
+                person_loose_documents: Default::default(),
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
@@ -724,14 +724,12 @@ impl Signex {
                 // boot task loads them (`ErcMsg::UserDefaultLoaded`).
                 machine_rules: Default::default(),
                 pcb_drc: Default::default(),
+                edit_checks: Default::default(),
+                profile_writes: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
-                pending_git_commits: Vec::new(),
-                inflight_git_commits: std::collections::HashSet::new(),
-                unbound_git_commits: std::collections::HashSet::new(),
-                git_commit_sequences: std::collections::HashMap::new(),
-                active_git_repos: std::collections::HashSet::new(),
-                paused_git_projects: std::collections::HashSet::new(),
+                version_queue: Default::default(),
+                lane_nets: Default::default(),
                 pending_opens: Default::default(),
                 pending_restores: Default::default(),
                 branch_switch: None,
@@ -748,7 +746,6 @@ impl Signex {
                 project_folder_renames: std::collections::HashSet::new(),
                 project_writes: Vec::new(),
                 moved_project_dirs: Vec::new(),
-                deferred_git_commits: Vec::new(),
                 block_diagrams: Default::default(),
                 notebooks: std::collections::HashMap::new(),
                 generated_reports: std::collections::HashMap::new(),
@@ -1075,6 +1072,11 @@ impl Signex {
             extensions: Default::default(),
             configured_person,
             effect_ports: None,
+            creations_waiting: Vec::new(),
+            held_path_ops: Vec::new(),
+            profile_write_gate: Default::default(),
+            commands: crate::app::command::built_in_commands()
+                .expect("no built-in command is registered twice"),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).
@@ -1159,6 +1161,13 @@ impl Signex {
         app.sync_theme();
         (app, boot_task)
     }
+}
+
+/// The membership a standalone journal read is admitted under, and the
+/// local user its agent acts for: the same unrestricted ceiling every boot
+/// here holds (ADR-0008 D6).
+pub(super) fn standalone_member() -> (signex_commands::admission::Membership, signex_io::ActorId) {
+    signex_commands::admission::unrestricted()
 }
 
 /// Whether this launch shows the first-run tour card, and the write that

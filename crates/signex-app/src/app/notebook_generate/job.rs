@@ -1,7 +1,8 @@
 //! The off-thread part of a Generate run: what it needs is captured from the
 //! Model in `update` ([`Signex::notebook_generate_job`]); [`run`] then runs
 //! the checks or takes the last results, builds the BOM, reads the
-//! hand-written notebook, builds the report and, when asked, writes it.
+//! hand-written notebook and builds the report. One to save is written once
+//! the run landed (`update.rs`), or by the run in a shell without ports.
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +48,17 @@ pub(super) struct GenerateJob {
     board: Option<PcbBoard>,
     /// The design the stale references are counted against.
     design: Option<crate::app::notebook_measurements::DesignInputs>,
+    /// A report to save is written through the document store once the run
+    /// landed; `false` in a shell without ports, whose run writes it.
+    plans_write: bool,
+}
+
+/// Why a report that is there is not replaced.
+pub(super) fn already_there() -> String {
+    format!(
+        "{} already exists; run with update=true (signex-cli notebook generate --force) to replace it",
+        generated_path()
+    )
 }
 
 impl Signex {
@@ -83,6 +95,7 @@ impl Signex {
                 crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
             )
             .map(|design| design.confined(confine)),
+            plans_write: self.effect_ports.is_some(),
             request,
         }
     }
@@ -187,6 +200,7 @@ pub(super) fn run(
         bom,
         board,
         design,
+        plans_write,
     } = job;
     let mut ran = Vec::new();
     facts.erc = take(erc, "ERC", &mut ran);
@@ -213,7 +227,12 @@ pub(super) fn run(
     facts.blocks = read_blocks(&dir, confine.as_deref());
     facts.stale_references = stale_references(&dir, confine.as_deref(), design.as_ref());
     let mut notebook = generate(&facts, &request.options);
-    if request.save {
+    if request.save && plans_write {
+        // Checked here, written once the run landed.
+        if let Err(why) = report_path(&dir, confine.as_deref()) {
+            return (ran, Err(why));
+        }
+    } else if request.save {
         if let Err(why) = write_report(&dir, &notebook.text, request.update, confine.as_deref()) {
             return (ran, Err(why));
         }
@@ -287,6 +306,15 @@ fn read_blocks(dir: &Path, confine: Option<&Path>) -> Fact<Vec<signex_notebook::
     Fact::read(blocks, from)
 }
 
+/// Where the report of the project in `dir` is written.
+fn report_path(dir: &Path, confine: Option<&Path>) -> Result<PathBuf, String> {
+    let path = dir.join(generated_path());
+    // A headless or agent run writes only inside the project, through no
+    // link such as a linked `notebook/generated` (#3020).
+    crate::app::notebook_project::confined_write(confine, &path)?;
+    Ok(path)
+}
+
 /// Write the report into the project, unless one is there and `update` was
 /// not asked for.
 fn write_report(
@@ -295,15 +323,9 @@ fn write_report(
     update: bool,
     confine: Option<&Path>,
 ) -> Result<(), String> {
-    let path = dir.join(generated_path());
-    // A headless or agent run writes only inside the project, through no
-    // link such as a linked `notebook/generated` (#3020).
-    crate::app::notebook_project::confined_write(confine, &path)?;
+    let path = report_path(dir, confine)?;
     match write_decision(path.exists(), update) {
-        WriteDecision::Refuse => Err(format!(
-            "{} already exists; run with update=true (signex-cli notebook generate --force) to replace it",
-            generated_path()
-        )),
+        WriteDecision::Refuse => Err(already_there()),
         WriteDecision::Create | WriteDecision::Replace => {
             // Confined, the opened folder decides where it lands (#3443).
             crate::app::document_ids::write_file_in(

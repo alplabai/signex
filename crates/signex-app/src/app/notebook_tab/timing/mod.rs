@@ -74,7 +74,7 @@ pub enum TimingMsg {
     SvgPathPicked {
         project_id: ProjectId,
         label: String,
-        path: Option<std::path::PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     },
     /// Show in source in a figure's menu.
     ShowInSourcePicked { project_id: ProjectId },

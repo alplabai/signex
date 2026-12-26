@@ -1,75 +1,13 @@
 //! What a project's repository holds right now: reading it, and setting the
 //! commit author in its git config (mockup rows 35 and 39). The branch switch
-//! is `crate::repo_branches::switch_branch`; [`SwitchRefusal`] is why one did
-//! not happen.
+//! is `crate::repo_branches::switch_branch`.
 
 use std::path::Path;
 
+use signex_vcs::repository::{BranchFacts, LastCommit, RepoFacts};
+
 use crate::adapter::LibraryError;
 use crate::git_identity::identity_for_repo;
-
-/// One local branch, counted against the branch checked out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BranchFacts {
-    pub name: String,
-    pub is_current: bool,
-    /// Commits on this branch the current one lacks.
-    pub ahead: usize,
-    /// Commits on the current branch this one lacks.
-    pub behind: usize,
-}
-
-/// The newest commit of the branch checked out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LastCommit {
-    pub short_sha: String,
-    pub subject: String,
-    /// Commit time, in seconds since the Unix epoch.
-    pub seconds: i64,
-}
-
-/// A project repository as last read.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct RepoFacts {
-    /// The branch checked out; `None` on a detached HEAD.
-    pub branch: Option<String>,
-    /// Local branches by name. An unborn current branch is listed too.
-    pub branches: Vec<BranchFacts>,
-    /// `None` before the first commit.
-    pub last_commit: Option<LastCommit>,
-    /// `Name <email>` commits are written as; `None` when git has no
-    /// identity for this repository.
-    pub author: Option<String>,
-}
-
-/// Why a branch switch did not happen. The project and the working tree are
-/// as they were, except after [`SwitchRefusal::NotRestored`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SwitchRefusal {
-    /// No branch of that name.
-    UnknownBranch,
-    /// No commit yet, so there is nothing to switch from.
-    NoCommits,
-    /// A file the app holds in memory without watching it differs on the
-    /// target branch (an open library or primitive); its path.
-    HeldFileDiffers(String),
-    /// The target branch has no readable project file for the open project;
-    /// its path.
-    ProjectFileUnreadable(String),
-    /// A Git LFS file's content is not in `.git/lfs/objects`; its path.
-    LfsContentMissing(String),
-    /// A Git LFS path on the target branch would write outside the working
-    /// tree, into `.git` or through a link; its path.
-    UnsafePath(String),
-    /// A file changed since its last commit, or an ignored file, would be
-    /// overwritten.
-    WouldOverwrite,
-    /// The switch failed and putting the tree back failed too: these paths
-    /// may hold the other branch's content, or are still in the switch folder.
-    NotRestored(Vec<String>),
-    /// git failed; the system's reason.
-    Failed(String),
-}
 
 fn backend(what: &str, e: git2::Error) -> LibraryError {
     LibraryError::Backend(format!("{what}: {e}"))
@@ -148,19 +86,6 @@ pub fn read_repo_facts(project_root: &Path) -> Result<RepoFacts, LibraryError> {
         last_commit,
         author,
     })
-}
-
-/// Read `Name <email>` as the two values git stores. `None` for any other
-/// shape, or a value git would refuse in a commit.
-pub fn parse_author(text: &str) -> Option<(String, String)> {
-    let inner = text.trim().strip_suffix('>')?;
-    let (name, email) = inner.rsplit_once('<')?;
-    let (name, email) = (name.trim(), email.trim());
-    if name.is_empty() || email.is_empty() || email.contains(char::is_whitespace) {
-        return None;
-    }
-    git2::Signature::now(name, email).ok()?;
-    Some((name.to_owned(), email.to_owned()))
 }
 
 /// Write the commit author to this repository's own git config. `None`

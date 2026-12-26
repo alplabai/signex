@@ -50,6 +50,7 @@ fn restore_preferences_page_defaults(app: &mut Signex, page: PrefNav) {
                 crate::fonts::read_autosave_enabled_pref_from(None);
             ui.preferences_draft_agent_connections_enabled =
                 crate::fonts::read_agent_connections_pref_from(None);
+            ui.preferences_pages.check_cores.draft = crate::fonts::read_check_cores_pref_from(None);
         }
         PrefNav::Annotation => {
             app.ui_state.preferences_draft_annotate_undo =

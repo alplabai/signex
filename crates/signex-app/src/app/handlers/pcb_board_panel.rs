@@ -39,8 +39,8 @@ impl Signex {
     }
 
     /// The board's snap step becomes a preset held as `f32`, without its
-    /// float noise (0.1 stays 0.1, not 0.10000000149). One below the
-    /// nanometre a board stores is refused, not read as the default step.
+    /// float noise (0.1 stays 0.1, not 0.10000000149). One finer than a
+    /// board takes is refused, not read as the default step.
     pub(crate) fn set_pcb_grid_preset(&mut self, mm: f32) {
         set_pcb_grid_preset(self, mm)
     }
@@ -51,14 +51,19 @@ impl Signex {
         set_pcb_grid_in_effect(self, mm)
     }
 
-    /// `mm` to the nanometre, or `None` when that leaves no step or lies
-    /// beyond the range the geometry holds.
+    /// `mm` to the nanometre, or `None` when that is finer than a board
+    /// takes (`BOARD_GRID_MIN_NM`) or beyond the range the geometry holds.
     pub(crate) fn board_grid_step(mm: f64) -> Option<f64> {
         board_grid_step(mm)
     }
 
     fn say_pcb_grid_refused(&self, why: impl std::fmt::Display) {
         say_pcb_grid_refused(self, why)
+    }
+
+    /// Say that `board_grid_step` refused a step, and the finest it takes.
+    pub(crate) fn say_pcb_grid_too_fine(&self) {
+        say_pcb_grid_too_fine(self)
     }
 
     /// Set the board's snap step as one undo step; the step it already has
@@ -294,7 +299,7 @@ fn apply_pcb_grid_step(app: &mut Signex) {
         .filter(|mm| *mm > 0.0 && Signex::board_grid_step(*mm).is_some());
     match typed {
         Some(grid_mm) => app.set_pcb_grid_step(grid_mm),
-        None => app.say_pcb_grid_refused(t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_INVALID)),
+        None => app.say_pcb_grid_too_fine(),
     }
 }
 
@@ -307,7 +312,7 @@ fn apply_pcb_fast_grid(app: &mut Signex, index: usize) {
 fn set_pcb_grid_preset(app: &mut Signex, mm: f32) {
     match Signex::board_grid_step(f64::from(mm)) {
         Some(step) => app.set_pcb_grid_step(step),
-        None => app.say_pcb_grid_refused(t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_INVALID)),
+        None => app.say_pcb_grid_too_fine(),
     }
 }
 
@@ -317,6 +322,11 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
         return;
     };
     let what = app.pcb_grid_use(&path, owner);
+    // The step in effect is no edit, also when the file's own is finer than
+    // a board takes now.
+    if signex_engine::pcb::placement::grid_for(board, what).step_mm as f32 == mm {
+        return;
+    }
     let extra = board
         .options
         .grids
@@ -328,7 +338,7 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
         return;
     };
     let Some(step) = Signex::board_grid_step(f64::from(mm)) else {
-        app.say_pcb_grid_refused(t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_INVALID));
+        app.say_pcb_grid_too_fine();
         return;
     };
     app.edit_pcb_board_options(|options| {
@@ -342,16 +352,25 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
     });
 }
 
+/// The finest grid step a board takes, 0.025 mm, so 1 mil (0.0254 mm) is
+/// taken too. A board saved with a finer one keeps it until its grid is
+/// changed.
+const BOARD_GRID_MIN_NM: i64 = 25_000;
+
 fn board_grid_step(mm: f64) -> Option<f64> {
     pcb_geom::mm_to_nm(mm, "grid step")
         .ok()
-        .filter(|nm| *nm >= 1)
+        .filter(|nm| *nm >= BOARD_GRID_MIN_NM)
         .map(pcb_geom::nm_to_mm)
 }
 
 fn say_pcb_grid_refused(app: &Signex, why: impl std::fmt::Display) {
     let line = t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_REFUSED, "why" => why.to_string());
     crate::diagnostics::log_warning(line.into_string());
+}
+
+fn say_pcb_grid_too_fine(app: &Signex) {
+    say_pcb_grid_refused(app, t!(app.ui_state.i18n, ids::PCB_BOARD_GRID_STEP_INVALID));
 }
 
 fn set_pcb_grid_step(app: &mut Signex, grid_mm: f64) {

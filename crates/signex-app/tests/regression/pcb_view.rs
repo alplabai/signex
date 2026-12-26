@@ -160,6 +160,7 @@ fn open(board: PcbBoard) -> Fixture {
 }
 
 fn run(f: &mut Fixture, command: &str) {
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(menu_row(command));
     drive(&mut f.app, task);
 }

@@ -110,6 +110,14 @@ pub(super) fn fixture(root: &Path, stem: &str, git: bool) -> Fixture {
     Fixture { app, folder, sheet }
 }
 
+/// [`fixture`] with git on and the project's folder bound, as an open
+/// project's is: its commits can be made.
+pub(super) fn git_fixture(root: &Path, stem: &str) -> Fixture {
+    let mut fx = fixture(root, stem, true);
+    crate::test_adapter::saves_to_disk(&mut fx.app);
+    fx
+}
+
 fn job(fx: &Fixture, root: &Path, old: &str, new: &str) -> ProjectRenameJob {
     ProjectRenameJob {
         project_id: fx.app.document_state.projects[0].id,
@@ -220,7 +228,7 @@ fn the_disk_move_refuses_an_existing_folder_and_changes_nothing() {
 #[test]
 fn renaming_a_project_folder_re_keys_documents_recent_projects_and_git() {
     let root = tempfile::tempdir().expect("tempdir");
-    let mut fx = fixture(root.path(), "Foo", true);
+    let mut fx = git_fixture(root.path(), "Foo");
     let old_file = fx.folder.join("Foo.snxprj");
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     assert!(
@@ -245,7 +253,7 @@ fn renaming_a_project_folder_re_keys_documents_recent_projects_and_git() {
     assert!(fx.app.ui_state.rename_dialog.is_none());
     assert!(ds.project_folder_renames.is_empty());
     assert!(
-        ds.inflight_git_commits.is_empty(),
+        ds.version_queue.files().next().is_none(),
         "the rename commit finished"
     );
 
@@ -267,6 +275,7 @@ fn a_folder_with_another_name_keeps_it_and_the_rename_is_still_committed() {
     let project = &mut fx.app.document_state.projects[0];
     project.path = old_file.clone();
     project.data.dir = renamed.to_string_lossy().into_owned();
+    crate::test_adapter::saves_to_disk(&mut fx.app);
 
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     run_task(&mut fx.app, task);
@@ -350,6 +359,9 @@ fn a_save_started_while_the_folder_moves_writes_nothing_and_keeps_the_edit() {
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);
     let old_file = fx.folder.join("Foo.snxprj");
+    // The folder is bound and the sheet's file recorded before the rename,
+    // which must carry both along.
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     // Dispatched, but the move has not reported back yet.
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     assert!(!fx.app.document_state.project_folder_renames.is_empty());
@@ -380,7 +392,11 @@ fn a_save_started_while_the_folder_moves_writes_nothing_and_keeps_the_edit() {
     assert!(fx.app.document_state.is_document_dirty(&new_sheet));
     // Once the move has landed, the same edit saves under the new path.
     let save = fx.app.begin_schematic_save(new_sheet.clone(), None);
-    assert!(save.is_ok());
+    crate::app::path_ops::settle_task(&mut fx.app, save.expect("begun"));
+    let text = std::fs::read_to_string(&new_sheet).expect("sheet");
+    signex_types::format::SnxSchematic::parse(&text).expect("the edit is on disk");
+    assert!(!fx.app.document_state.is_document_dirty(&new_sheet));
+    assert!(!fx.folder.exists(), "the save went to the new folder");
 }
 
 #[test]
@@ -674,7 +690,7 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     let out = fx.folder.join("outputs").join("netlist.net");
 
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),
@@ -690,7 +706,9 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     );
 
     let report = fx.folder.join("outputs").join("erc.txt");
-    let task = fx.app.handle_erc_report_path_chosen(Ok(report));
+    let task = fx
+        .app
+        .handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(report)));
     assert!(iced_runtime::task::into_stream(task).is_none(), "no write");
     let notice = fx.app.document_view.error_notice.take().expect("notice");
     assert!(
@@ -700,10 +718,12 @@ fn an_export_into_a_moving_project_is_refused_and_creates_nothing() {
     );
     assert!(!fx.folder.join("outputs").exists(), "nothing was created");
 
-    // Once the move is over the same export writes.
+    // Once the move is over the same export writes, into a folder that is
+    // there: a picked file's folder is never made.
     fx.app.document_state.project_folder_renames.clear();
+    std::fs::create_dir(fx.folder.join("outputs")).expect("outputs");
     let task = fx.app.write_export(
-        out.clone(),
+        crate::io_ports::SavePick::for_test(out.clone()),
         b"x".to_vec(),
         "netlist",
         String::new(),
@@ -730,11 +750,10 @@ fn a_failed_folder_move_puts_the_project_file_back() {
 #[test]
 fn a_folder_rename_is_refused_while_a_git_commit_is_in_flight() {
     let root = tempfile::tempdir().expect("tempdir");
-    let mut fx = fixture(root.path(), "Foo", false);
-    fx.app
-        .document_state
-        .inflight_git_commits
-        .insert((fx.folder.clone(), PathBuf::from("main.snxsch")));
+    let mut fx = git_fixture(root.path(), "Foo");
+    let sheet = fx.sheet.clone();
+    fx.app.commit_save_to_project_git(&sheet, "Save main");
+    let _runs = fx.app.drain_pending_git_commits();
     let old_file = fx.folder.join("Foo.snxprj");
     let task = submit_rename(&mut fx.app, &old_file, "Bar");
     run_task(&mut fx.app, task);
@@ -749,7 +768,7 @@ fn a_folder_rename_is_refused_while_a_git_commit_is_in_flight() {
 #[test]
 fn a_git_commit_for_a_moving_project_is_deferred_not_queued() {
     let root = tempfile::tempdir().expect("tempdir");
-    let mut fx = fixture(root.path(), "Foo", true);
+    let mut fx = git_fixture(root.path(), "Foo");
     let id = fx.app.document_state.projects[0].id;
     fx.app.document_state.project_folder_renames.insert(id);
     fx.app.commit_project_rename_to_git(
@@ -757,14 +776,14 @@ fn a_git_commit_for_a_moving_project_is_deferred_not_queued() {
         &fx.folder.join("Bar.snxprj"),
         "m",
     );
-    assert!(fx.app.document_state.pending_git_commits.is_empty());
-    assert_eq!(fx.app.document_state.deferred_git_commits.len(), 1);
+    assert!(fx.app.document_state.version_queue.queued().is_empty());
+    assert!(fx.app.document_state.version_queue.has_deferred(id));
 }
 
 #[test]
 fn a_double_failure_updates_open_recent_and_queues_the_rename_commit() {
     let root = tempfile::tempdir().expect("tempdir");
-    let mut fx = fixture(root.path(), "Foo", true);
+    let mut fx = git_fixture(root.path(), "Foo");
     // The list stores canonical spellings (`/private/var` for a macOS temp
     // dir, no `\?\` prefix on Windows), so compare in that spelling.
     let folder = crate::recent_projects::RecentProjects::spelling_of(&fx.folder);
@@ -784,11 +803,9 @@ fn a_double_failure_updates_open_recent_and_queues_the_rename_commit() {
         recent.contains(&renamed) && !recent.contains(&old_file),
         "{recent:?}"
     );
-    let ds = &fx.app.document_state;
-    let key = (fx.folder.clone(), PathBuf::from("Bar.snxprj"));
+    let mut committing = fx.app.document_state.version_queue.files();
     assert!(
-        ds.inflight_git_commits.contains(&key)
-            || ds.pending_git_commits.iter().any(|c| c.rel_path == key.1),
+        committing.any(|file| file.root == fx.folder && file.path == Path::new("Bar.snxprj")),
         "rename commit queued"
     );
 }
@@ -828,6 +845,7 @@ fn a_project_behind_its_file_still_refuses_a_save_after_a_rename() {
             let project = &mut fx.app.document_state.projects[0];
             project.path = dir.join("Foo.snxprj");
             project.data.dir = dir.to_string_lossy().into_owned();
+            crate::test_adapter::saves_to_disk(&mut fx.app);
         }
         let id = fx.app.document_state.projects[0].id;
         fx.app.document_state.projects_behind_disk.insert(id);

@@ -76,6 +76,7 @@ fn fixture() -> Fx {
     let app = app_workspace(dir.path().to_str().expect("utf8"), &[]);
     let mut app = app.with_extensions(host);
     app.open_project_tab(0);
+    crate::test_adapter::saves_to_disk(&mut app);
     let id = app.document_state.projects[0].id;
     Fx {
         app,

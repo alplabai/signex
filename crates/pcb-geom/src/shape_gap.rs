@@ -48,7 +48,7 @@ impl Separation {
     }
 
     /// Whether this gap is smaller than `other`'s.
-    pub(crate) fn is_nearer_than(&self, other: &Separation) -> bool {
+    pub fn is_nearer_than(&self, other: &Separation) -> bool {
         if self.reach == other.reach {
             return self.dist_sq < other.dist_sq;
         }
@@ -68,27 +68,31 @@ impl Shape {
     /// piece and the nearest pair wins; the pieces of one shape share their
     /// radius, so every pair has the same reach.
     pub fn separation(&self, other: &Shape) -> Separation {
-        let theirs = other.cores();
-        let mut nearest: Option<Separation> = None;
-        for a in self.cores() {
-            for b in &theirs {
-                let reach = radius(&a).max(0) + radius(b).max(0);
-                let (dist_sq, between) = core_distance(&a, b);
-                if nearest.is_none_or(|n| dist_sq < n.dist_sq) {
-                    nearest = Some(Separation {
-                        dist_sq,
-                        reach,
-                        between,
-                    });
-                }
+        cores_separation(&self.cores(), &other.cores())
+    }
+}
+
+/// [`Shape::separation`] of two shapes already reduced to their cores.
+pub(crate) fn cores_separation(ours: &[Core], theirs: &[Core]) -> Separation {
+    let mut nearest: Option<Separation> = None;
+    for a in ours {
+        for b in theirs {
+            let reach = radius(a).max(0) + radius(b).max(0);
+            let (dist_sq, between) = core_distance(a, b);
+            if nearest.is_none_or(|n| dist_sq < n.dist_sq) {
+                nearest = Some(Separation {
+                    dist_sq,
+                    reach,
+                    between,
+                });
             }
         }
-        nearest.unwrap_or(Separation {
-            dist_sq: SquaredBounds::exact(0),
-            reach: 0,
-            between: (PointNm::ORIGIN, PointNm::ORIGIN),
-        })
     }
+    nearest.unwrap_or(Separation {
+        dist_sq: SquaredBounds::exact(0),
+        reach: 0,
+        between: (PointNm::ORIGIN, PointNm::ORIGIN),
+    })
 }
 
 fn radius(core: &Core) -> i64 {

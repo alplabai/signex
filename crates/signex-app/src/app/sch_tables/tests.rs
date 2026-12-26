@@ -764,7 +764,7 @@ fn a_failed_csv_export_says_why_after_a_long_path() {
     let (mut app, _task) = Signex::new();
     let path = crate::diagnostics::long_test_dir().join("unwritten.csv");
 
-    app.csv_exported(Some((path.clone(), Err("disk full zq3489".to_string()))));
+    app.csv_exported(&path, Err("disk full zq3489".to_string()));
 
     assert!(crate::diagnostics::said_whole(
         &path,

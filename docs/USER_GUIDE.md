@@ -273,9 +273,9 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
   - **Active layer:** the board's shown layers; click one to make it the
     active layer. **Layers panel** opens the panel. The `+` and `-` keys
     (**View ▸ Next Layer** and **Previous Layer**) step the layer too.
-  - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type any pitch in mm
-    into **Custom…** and press Enter (a pitch of 0 or less is refused and
-    shows red). **Snap to grid** switches snapping; **Grids…** opens the
+  - **Grid:** pick 0.100, 0.250, 0.500 or 1.270 mm, or type a pitch in mm
+    into **Custom…** and press Enter (a pitch under 0.025 mm is refused and
+    shows red; a board saved with a finer grid keeps it). **Snap to grid** switches snapping; **Grids…** opens the
     board's grid settings in Properties.
   - **Unrouted connections:** each net with what it still has to join, for
     example `C1-1 → U1-2`, and *pour will connect* when a pour of that net is
@@ -305,7 +305,8 @@ zoom about the centre of the view. `PageUp` / `PageDown` (Signex Standard profil
 you choose in **Tools ▸ Preferences… ▸ Editing ▸ Grid** (1.27 mm and 2.54 mm
 out of the box). Each field shows the grid in mil as you type, and a value
 that cannot be a grid (not a number above zero, or finer than 1 nm) is marked
-on its row with the reason; Save refuses it until you fix it. The snap preview
+on its row with the reason; Save refuses it until you fix it. A board takes no
+grid finer than 0.025 mm, so a finer fast grid is refused there. The snap preview
 under the fields draws Fast grid 1 as dots and Fast grid 2 as rings. Click a
 pitch on the drawing to type it (Enter commits, Tab moves to the other pitch,
 Esc cancels), or drag its handle; the field follows, and the other way round.
@@ -619,8 +620,8 @@ press `Enter` or click elsewhere, or `Esc` to leave it. Text that is not a
 length is outlined red and the preview says why; `Enter` and **OK** wait until
 it is fixed or `Esc` closes the label. Typing in the **Step** field or picking
 a **Multiplier** closes an open label without using its text. The button in
-its corner draws it taller. **OK** applies; a step that is not a number above
-zero is refused and the dialog stays open. **Cancel** closes the dialog and
+its corner draws it taller. **OK** applies; a step that is not a number, or is
+under 0.01 mm, is refused and the dialog stays open. **Cancel** closes the dialog and
 discards the changes.
 
 The **Grid Manager** in the footprint Properties panel (Snap & Grid) lists
@@ -650,6 +651,45 @@ the Messages panel says which file and why. With a model attached the 3D
 model section shows its file name and the start of its SHA-256; **Attach
 STEP…** then replaces it, and **Remove** takes it off the footprint, again one
 undo step.
+
+A STEP model is read in the length unit its file declares (mm, cm, m, inch
+and other SI or converted lengths), so a model written in inches or metres is
+drawn, and measured for the DRC height check, at its true size. A model whose
+parts use different units has each part read in its own unit. A face that no
+part of the file places in a unit, and a part whose unit is unknown (its
+context is missing, left empty, or names no length unit), take the file's
+unit only when every length unit written in the file is the same, whether a
+part uses it or not (the base an inch is defined over does not count);
+otherwise the file is not read. A file whose parts name no length unit is
+read as mm only when every length unit written in it is mm; an inch or any
+other unit there is named and the file is not read. A file is also not read
+when it gives one face in two different units, uses a length unit Signex
+cannot read (the Messages panel names it), declares more than 64 different
+length units, or has a point too large to hold once converted to mm. A file
+refused for its units says so and asks you to export the model again with
+one length unit. Like any model that cannot be read, DRC then measures the
+part by its stored height. A damaged unit is not guessed either: a converted
+length unit whose definition, base unit or value is missing or cannot be
+read, a converted unit defined over itself, a metre whose prefix is missing
+or unknown, and one context that lists two different length units: the file
+is refused the same way, the unit named in the message. A model whose parts
+each name one unit of their own still reads, each part in its unit.
+
+A STEP model built as an assembly (a connector exported as a housing, pins
+and a shell, say) is drawn with each part where the assembly places it,
+turned and moved as the file says, once for every time the assembly uses it,
+and assemblies inside assemblies are followed. A file that does not record
+which side of a placement is the assembly is read the way the STEP
+standard writes it, or the way the file's other placements are written. A
+model you turned or moved by hand to make up for parts that earlier versions
+drew in the wrong place now needs that correction taken off. The heights and outlines DRC takes from
+such a model can change with it. When a placement cannot be read (it names
+something that is not in the file, or it reaches past the number range),
+that copy of the part is missing; only when none of a part's placements can
+be read, or the parts place only each other in a loop, is the part drawn
+where its own file puts it. Assemblies nested more than 32 deep, more than
+10,000 part copies, or more than 2,000,000 triangles are cut at that limit;
+only the parts below the cut are left out.
 
 ## 5. Place a symbol
 
@@ -2551,7 +2591,7 @@ More detail: [FABRICATION_OUTPUTS.md](FABRICATION_OUTPUTS.md) and
 | `.snxprj` | A Signex project. Open this to load a project. |
 | `.snxsch` | One schematic sheet. This is what you edit and save. |
 | `.snxpcb` | The project's board. |
-| `.snxlib` | A component library. It is a folder, not a single file. |
+| `.snxlib` | A component library: one file, with its symbols and footprints in the `symbols/` and `footprints/` folders beside it. |
 | `.snxsym` | A schematic symbol, edited in the symbol editor. |
 | `.snxfpt` | A PCB footprint, edited in the footprint editor. |
 | `.snxnbk` | A Design Notebook file in the project's `notebook/` folder; the Annotations panel lists its annotation blocks. |

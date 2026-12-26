@@ -14,12 +14,12 @@ use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{PanelMsg, TitleBlockField};
-use crate::persist::{DocumentSaves, DocumentSink};
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0
             .lock()
@@ -51,7 +51,7 @@ fn settle(app: &mut Signex, task: Task<Message>) {
 }
 
 fn open(app: &mut Signex, name: &str, sheet: SchematicSheet) -> PathBuf {
-    let path = PathBuf::from(format!("{name}.snxsch"));
+    let path = std::env::temp_dir().join(format!("{name}.snxsch"));
     app.document_state.engines.insert(
         path.clone(),
         signex_engine::Engine::new(sheet).expect("engine"),
@@ -71,7 +71,7 @@ fn app_with_draft() -> (Signex, PathBuf, Arc<Recorder>) {
     let (mut app, _t) = Signex::new();
     let sheet = open(&mut app, "power", SchematicSheet::default());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_drawn_by(&mut app, "X");
     (app, sheet, recorder)
 }
@@ -156,7 +156,7 @@ fn a_draft_on_a_read_only_sheet_is_refused_when_another_sheet_saves() {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(a);
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder);
+    record_saves(&mut app, recorder);
 
     let _ = app.handle_app_quit_requested();
 
@@ -189,7 +189,7 @@ fn project_with_draft() -> (Signex, PathBuf, crate::app::ProjectId, Arc<Recorder
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_drawn_by(&mut app, "X");
     (app, sheet, id, recorder)
 }
@@ -324,7 +324,7 @@ fn remove_dialog_on_draft_sheet() -> (Signex, PathBuf, tempfile::TempDir, Arc<Re
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     type_drawn_by(&mut app, "X");
     app.ui_state.remove_dialog = Some(RemoveDialogState {
         target_path: sheet.clone(),
@@ -428,7 +428,7 @@ fn discard_on_the_remove_prompt_drops_the_draft() {
 #[test]
 fn a_rename_keeps_the_pending_drafts() {
     let (mut app, old, recorder) = app_with_draft();
-    let new = PathBuf::from("renamed.snxsch");
+    let new = std::env::temp_dir().join("renamed.snxsch");
     app.rekey_document(&old, &new);
     let drafts = app.document_view.drafts.title_blocks();
     assert_eq!(drafts.len(), 1);
@@ -471,7 +471,7 @@ fn a_window_draft_counts_as_unsaved_at_quit_and_is_saved() {
     let (mut app, _t) = Signex::new();
     let sheet = open(&mut app, "power", SchematicSheet::default());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     let _other = open(&mut app, "other", SchematicSheet::default());
     let window = undocked_window(&mut app, &sheet);
     type_in_window(&mut app, window, "X");
@@ -503,7 +503,7 @@ fn a_rename_re_keys_title_block_and_paper_edge_drafts() {
     app.document_view
         .drafts
         .set_paper_edge(&old, PaperEdge::Width, "250");
-    let new = PathBuf::from("renamed.snxsch");
+    let new = std::env::temp_dir().join("renamed.snxsch");
     app.rekey_document(&old, &new);
     let drafts = &app.document_view.drafts;
     assert_eq!(
@@ -603,7 +603,7 @@ fn a_save_run_from_a_window_writes_the_main_windows_draft() {
     let (mut app, _t) = Signex::new();
     let sheet = open(&mut app, "power", SchematicSheet::default());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     let window = undocked_window(&mut app, &sheet);
     drop(app.run_in_window(window, true, |_| Task::none()));
     type_drawn_by(&mut app, "X"); // typed in the main window
@@ -892,7 +892,7 @@ fn overriding_a_project_title_block_value_is_one_undo_step_and_saved() {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(sheet.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     let source = |app: &mut Signex| {
         app.refresh_panel_ctx();
         let ctx = &app.document_view.panel_ctx;

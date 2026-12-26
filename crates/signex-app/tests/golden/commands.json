@@ -595,6 +595,11 @@
     "category": "edit"
   },
   {
+    "id": "describe",
+    "group": "General",
+    "category": "file"
+  },
+  {
     "id": "distribute_horizontally",
     "group": "Schematic",
     "category": "modify"
@@ -772,6 +777,11 @@
   {
     "id": "export_block_diagram",
     "group": "General",
+    "category": "reports"
+  },
+  {
+    "id": "export_board_glb",
+    "group": "Pcb",
     "category": "reports"
   },
   {

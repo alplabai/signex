@@ -134,7 +134,7 @@ fn a_snapshot_is_written_whole_and_reads_back() {
         &mut app,
         export(ExportEvent::FilePicked {
             file,
-            path: Some(path.clone()),
+            path: Some(crate::io_ports::SavePick::for_test(path.clone())),
         }),
     );
     let text = std::fs::read_to_string(&path).expect("the file");
@@ -162,7 +162,9 @@ fn a_file_without_an_extension_is_given_the_snapshots() {
         &mut app,
         export(ExportEvent::FilePicked {
             file,
-            path: Some(dir.path().join("power")),
+            path: Some(crate::io_ports::SavePick::for_test(
+                dir.path().join("power"),
+            )),
         }),
     );
     assert!(dir.path().join("power.snxbom").is_file());
@@ -212,7 +214,7 @@ fn a_csv_is_written_with_its_bom_and_an_xlsx_as_a_workbook() {
             &mut app,
             export(ExportEvent::FilePicked {
                 file,
-                path: Some(dir.path().join(name)),
+                path: Some(crate::io_ports::SavePick::for_test(dir.path().join(name))),
             }),
         );
     }

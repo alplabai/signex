@@ -12,11 +12,12 @@ use crate::app::FileMsg;
 use crate::app::contracts::{
     CaseVariants, PinnedSpelling, SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite,
 };
-use crate::app::document::DocumentKey;
 use crate::app::handlers::document_files::FoldAnswer;
+use crate::app::state::document_kinds::{document_kind_at, not_saved_automatically};
 use crate::app::state::project_case::CaseProbeOutcome;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::volume_case::probe_directory_case;
+use signex_commands::admission::Subject;
 use signex_i18n::RenderTranslatable;
 use std::collections::HashMap;
 
@@ -37,7 +38,7 @@ impl Signex {
     ) -> anyhow::Result<Option<Task<Message>>> {
         let held = self.held_spellings(path, fold);
         let target = self.write_target(&held).clone();
-        self.begin_held_save(&held, &target)
+        self.begin_held_save(&held, &target, self.window_subject())
     }
 
     /// Write one file held under `held` spellings (matched by a volume rule):
@@ -61,8 +62,9 @@ impl Signex {
         &mut self,
         held: &[std::path::PathBuf],
         target: &std::path::Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        begin_held_save(self, held, target)
+        begin_held_save(self, held, target, asked_by)
     }
 
     /// The spelling to write among the `held` ones of a file: the first
@@ -75,32 +77,15 @@ impl Signex {
         write_target(self, held)
     }
 
-    /// Start the write of one dirty path, routing by the kind of document
-    /// it backs:
-    ///
-    /// * a live schematic **engine** → an off-thread schematic save;
-    /// * a **PCB** tab, or a board parked when its dirty tab closed → an
-    ///   off-thread board save;
-    /// * an open **symbol/footprint primitive editor** → an off-thread
-    ///   container save;
-    /// * the project's own **`.snxprj`** → an off-thread project save, which
-    ///   creates pending libraries first;
-    /// * a project's **Design Notebook** (`.snxnbk`), held with or without
-    ///   its tab → an off-thread notebook save;
-    /// * a **design report** Generate made in the app → an off-thread write
-    ///   of it;
-    /// * an open **block diagram** (`.snxblk`), held by its slice → an
-    ///   off-thread diagram save.
-    ///
-    /// A dirty `.snxsym`/`.snxfpt` draft or `.snxprj` has no engine, so a
-    /// loop that only knew engines would fail on them (#104). `Ok(None)`
-    /// means there was nothing to start. The error says WHY a file
-    /// cannot be saved.
+    /// Start the write of one dirty path through the kind that holds it
+    /// (`state/document_kinds`). `Ok(None)` means there was nothing to
+    /// start. The error says WHY a file cannot be saved.
     fn begin_held_path_save(
         &mut self,
         path: &std::path::Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        begin_held_path_save(self, path)
+        begin_held_path_save(self, path, asked_by)
     }
 
     /// Start the Save-All pass. A loose document (no open project) is keyed
@@ -146,6 +131,13 @@ impl Signex {
         continue_save_all(self, settle)
     }
 
+    /// Go on with each Save All that waited for its sheets' store saves and
+    /// whose last one ended. Runs after every update, so whatever ends a
+    /// save (an answer, a refusal, a bind) needs no knowledge of Save All.
+    pub(crate) fn resume_parked_save_alls(&mut self) -> Task<Message> {
+        resume_parked_save_alls(self)
+    }
+
     /// Fail each write of `settle` whose task panicked (#2269) as its own
     /// completion would have: the file or row is no longer marked saving, so
     /// a later save writes it, and the settle names it. Only these writes are
@@ -154,11 +146,9 @@ impl Signex {
         settle_stopped_writes(self, settle)
     }
 
-    /// The stopped write of `path` is released: run what its completion would
-    /// have, the project save asked for meanwhile, or, for a sheet or board,
-    /// the dirty marker re-read from its history and the warning for the
-    /// spellings it superseded.
-    fn drain_released_write(&mut self, path: &std::path::Path) -> Task<Message> {
+    /// The stopped write of `path` is released: re-read a sheet's or board's
+    /// dirty marker from its history and warn for the spellings it superseded.
+    fn drain_released_write(&mut self, path: &std::path::Path) {
         drain_released_write(self, path)
     }
 
@@ -210,11 +200,12 @@ fn begin_held_save(
     app: &mut Signex,
     held: &[std::path::PathBuf],
     target: &std::path::Path,
+    asked_by: Subject,
 ) -> anyhow::Result<Option<Task<Message>>> {
     if held.len() > 1 {
         app.ensure_variants_agree(held)?;
     }
-    app.begin_held_path_save(target)
+    app.begin_held_path_save(target, asked_by)
 }
 
 fn write_target<'a>(app: &Signex, held: &'a [std::path::PathBuf]) -> &'a std::path::PathBuf {
@@ -226,36 +217,13 @@ fn write_target<'a>(app: &Signex, held: &'a [std::path::PathBuf]) -> &'a std::pa
 fn begin_held_path_save(
     app: &mut Signex,
     path: &std::path::Path,
+    asked_by: Subject,
 ) -> anyhow::Result<Option<Task<Message>>> {
     // Reported as this file's failure; the rest of the batch still saves.
     app.refuse_save_while_restoring(path)?;
-    // An Export Job's draft, open or parked (`app/output_job/document`).
-    if app.document_state.output_jobs.contains_key(path) {
-        return Ok(Some(app.write_output_job_draft(path, None)));
-    }
-    if app.notebook_at_path(path).is_some() {
-        return app.begin_notebook_save_at(path).map(Some);
-    }
-    if app.generated_report_at(path).is_some() {
-        return app.begin_generated_report_save_at(path).map(Some);
-    }
-    match app.document_state.document_key_for_path(path) {
-        Some(DocumentKey::Schematic(_)) => {
-            app.begin_schematic_save(path.to_path_buf(), None).map(Some)
-        }
-        Some(DocumentKey::Symbol(_) | DocumentKey::Footprint(_)) => {
-            app.save_primitive_tab_at(path).map(Some)
-        }
-        Some(DocumentKey::Project(_)) => app.save_project_at_path(path).map(Some),
-        Some(DocumentKey::Pcb(_)) => app.begin_pcb_save(path.to_path_buf()),
-        // A block diagram is held by its slice (mockup row 171).
-        Some(DocumentKey::BlockDiagram(_)) => app
-            .begin_block_diagram_save(path)
-            .map(Some)
-            .map_err(|refusal| anyhow::anyhow!(refusal.english())),
-        Some(DocumentKey::Row(_)) | None => anyhow::bail!(
-            "no open editor, engine, or project backs this file — it can't be saved automatically"
-        ),
+    match document_kind_at(app, path) {
+        Some(kind) => kind.begin_save(app, path, asked_by),
+        None => Err(not_saved_automatically()),
     }
 }
 
@@ -274,6 +242,7 @@ fn begin_save_all(
     let dirs = app.loose_parent_dirs(paths);
     let plan = SaveAllPlan {
         context: context.to_string(),
+        asked_by: app.command_subject(),
         paths: paths.to_vec(),
         rows: rows.to_vec(),
         next,
@@ -317,6 +286,7 @@ fn loose_parent_dirs(app: &Signex, paths: &[std::path::PathBuf]) -> Vec<std::pat
 fn begin_save_all_planned(app: &mut Signex, plan: SaveAllPlan) -> Task<Message> {
     let SaveAllPlan {
         context,
+        asked_by,
         paths,
         rows,
         next,
@@ -345,7 +315,7 @@ fn begin_save_all_planned(app: &mut Signex, plan: SaveAllPlan) -> Task<Message> 
         }
         let held = app.held_spellings(path, fold);
         let target = app.write_target(&held).clone();
-        match app.begin_held_save(&held, &target) {
+        match app.begin_held_save(&held, &target, asked_by.clone()) {
             Ok(task) => {
                 if let Some(task) = task {
                     let write = SaveAllWrite::File {
@@ -437,9 +407,14 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
         crate::diagnostics::log_warning(format!(
             "Save All: waiting for {waiting} to finish saving before it continues"
         ));
-        app.document_state
-            .parked_save_all_settles
-            .insert(settle.batch, settle);
+        app.document_state.park_save_all(settle);
+        return Task::none();
+    }
+    // A sheet whose save waits, or whose store has not answered, is not
+    // decided yet; `resume_parked_save_alls` goes on once it is.
+    let saves = &app.document_state.document_saves;
+    if (settle.paths.iter()).any(|path| saves.is_store_save_pending(path)) {
+        app.document_state.park_save_all(settle);
         return Task::none();
     }
     let SaveAllSettle {
@@ -460,10 +435,9 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
         .iter()
         .filter(|path| app.document_state.is_document_dirty(path))
     {
-        // A notebook keeps its own save error (#3082).
         let reason = (app.document_state.document_saves.failure(path))
             .map(str::to_string)
-            .or_else(|| app.notebook_save_error_at(path))
+            .or_else(|| document_kind_at(app, path)?.save_error(app, path))
             .unwrap_or_else(|| {
                 "it changed while it was being saved, or a save of it is still running".to_string()
             });
@@ -566,6 +540,24 @@ fn continue_save_all(app: &mut Signex, settle: SaveAllSettle) -> Task<Message> {
     Task::none()
 }
 
+fn resume_parked_save_alls(app: &mut Signex) -> Task<Message> {
+    let docs = &app.document_state;
+    let ready: Vec<u64> = (docs.parked_save_all_settles.iter())
+        .filter(|(batch, settle)| {
+            let saves = &docs.document_saves;
+            !app.library.batch_has_rows_in_flight(**batch)
+                && !(settle.paths.iter()).any(|path| saves.is_store_save_pending(path))
+        })
+        .map(|(batch, _)| *batch)
+        .collect();
+    let mut tasks = Vec::with_capacity(ready.len());
+    for batch in ready {
+        let settle = app.document_state.take_parked_save_all(batch);
+        tasks.extend(settle.map(|settle| app.continue_save_all(settle)));
+    }
+    Task::batch(tasks)
+}
+
 fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<Message> {
     let mut tasks = Vec::new();
     for write in std::mem::take(&mut settle.stopped) {
@@ -578,6 +570,7 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
                     path,
                     generation,
                     save_as: None,
+                    asked_by: app.window_subject(),
                     result: Err(WRITE_STOPPED_REASON.to_string()),
                 }),
             ),
@@ -587,8 +580,15 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
             } => {
                 let saves = &mut app.document_state.document_saves;
                 saves.finish(&path);
+                let queued = saves.store_write_stopped(&path);
+                if queued.is_some() {
+                    crate::diagnostics::log_warning(format!(
+                        "Save All: the save of {} waiting behind the stopped one did not run",
+                        path.display()
+                    ));
+                }
                 saves.record_failure(path.clone(), WRITE_STOPPED_REASON.to_string());
-                tasks.push(app.drain_released_write(&path));
+                app.drain_released_write(&path);
             }
             SaveAllWrite::Row(address) => {
                 app.stop_row_write(&address, settle.batch);
@@ -602,15 +602,11 @@ fn settle_stopped_writes(app: &mut Signex, settle: &mut SaveAllSettle) -> Task<M
     Task::batch(tasks)
 }
 
-fn drain_released_write(app: &mut Signex, path: &std::path::Path) -> Task<Message> {
-    if let Some(DocumentKey::Project(project_id)) = app.document_state.document_key_for_path(path) {
-        return app.start_project_follow_up(project_id, path);
-    }
+fn drain_released_write(app: &mut Signex, path: &std::path::Path) {
     // The file is unchanged, so an Undo back to the save point that the
     // write was holding dirty may now read clean.
     app.document_state.sync_history_dirty(path);
     app.warn_unwritten_spellings(path);
-    Task::none()
 }
 
 fn stop_row_write(app: &mut Signex, address: &crate::library::state::EditorAddress, batch: u64) {
@@ -622,6 +618,8 @@ fn stop_row_write(app: &mut Signex, address: &crate::library::state::EditorAddre
         .map(|(generation, _)| *generation);
     if let Some(generation) = store {
         app.library.batch_rows_in_flight.remove(&generation);
+        // The row write the permit was kept for never begins.
+        app.library.staged_row_permits.remove(&generation);
         // The store registered its write on the library file.
         app.document_state
             .document_saves

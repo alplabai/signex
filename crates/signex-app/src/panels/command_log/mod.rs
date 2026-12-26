@@ -207,9 +207,14 @@ pub enum CommandLogMsg {
     CopiedFlashEnded(u64),
     /// Save log as… was pressed.
     SaveRequested,
-    /// The save finished: the file written, `None` when the dialog was
-    /// cancelled, or why it failed.
-    Saved(Result<Option<PathBuf>, String>),
+    /// The save dialog answered with `path`; `text` is the log as it was
+    /// when Save log as… was pressed.
+    SavePicked {
+        path: crate::io_ports::SavePick,
+        text: String,
+    },
+    /// The save finished: the file written, or why it failed.
+    Saved(Result<PathBuf, String>),
     /// Pause logging or Resume logging was pressed.
     PauseToggled,
     /// Clear was pressed.

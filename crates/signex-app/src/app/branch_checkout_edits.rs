@@ -82,13 +82,14 @@ fn device_sheet_during_checkout(message: &DeviceSheetMsg) -> DuringCheckout {
     }
 }
 
-/// The contents sheet's and a CSV export's writes, which already ran, and a
-/// CSV import's read.
+/// The contents sheet's and a CSV export's writes, which already ran, a CSV
+/// export's picked file and a CSV import's read.
 fn tables_during_checkout(message: &TablesMsg) -> DuringCheckout {
     match message {
         TablesMsg::TableOfContentsWritten { .. }
         | TablesMsg::CsvImportRead { .. }
-        | TablesMsg::CsvExported(_) => Hold,
+        | TablesMsg::CsvExportPicked { .. }
+        | TablesMsg::CsvExported { .. } => Hold,
         _ => Refuse,
     }
 }

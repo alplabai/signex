@@ -20,6 +20,8 @@ pub enum FileMsg {
         path: PathBuf,
         /// The `.snxprj` actually written (inside the project folder).
         result: Result<PathBuf, String>,
+        /// How each queued rule-profile write the worker ran first ended.
+        profile_writes: Option<crate::app::rule_profile_ui::EndedWrites>,
     },
     /// Completion of the off-thread sample-project unpack kicked off by
     /// Help > Open Sample Project. Carries the directory the sample
@@ -79,6 +81,8 @@ pub enum FileMsg {
             Box<crate::app::restore_job::RestoredFile>,
             crate::app::restore_job::RestoreFailure,
         >,
+        /// Who asked for the restore: its commit is theirs.
+        asked_by: signex_commands::admission::Subject,
     },
     Save,
     /// The read behind "Reload from disk" finished (#1826): the sheet read
@@ -92,10 +96,9 @@ pub enum FileMsg {
     },
     /// An idle poll re-read the files of open documents (#1877).
     DocumentDiskPolled(Vec<crate::app::handlers::document_files::DiskRead>),
-    /// Completion of an off-thread document write (Save / Save As). The
-    /// dirty marker clears only if the document has not changed since the
-    /// snapshot; see `handlers/document_files/save_async.rs`.
-    DocumentSaved(crate::persist::DocumentSaveDone),
+    /// A save through the document store: overdue, ended, or its file read
+    /// after a lost write (`handlers/document_files/save_port.rs`).
+    PortSave(crate::app::handlers::document_files::PortSaveMsg),
     /// Completion of an off-thread symbol / footprint container write
     /// (Save / Save As). The draft stays dirty if it was edited meanwhile;
     /// see `app/dispatch/library/editor/primitive_save.rs`.
@@ -166,6 +169,9 @@ pub struct SaveAsProjectPatched {
     /// did to the saved parents (#1849).
     pub plan: crate::app::path_ops::ReferencePlan,
     pub parent_disk: crate::app::parent_reference_disk::ParentDiskOutcomes,
+    /// Who asked for the Save As: the commits it triggers go as that
+    /// subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// Project lifecycle message family (ADR-0001 D3). Namespaced under
@@ -253,6 +259,12 @@ pub enum ProjectMsg {
         epoch: signex_io::BindEpoch,
         result: Result<bool, String>,
     },
+    /// The off-thread bind of the folder of a sheet in no open project
+    /// finished: the store's answer, or the worker failed (`Err`).
+    LooseFolderBound {
+        folder: signex_io::StoreKey,
+        result: Result<crate::app::core::ports::admission::BindCompletion, String>,
+    },
     /// The off-thread read of the ids at the head of the files a project
     /// references finished (#2172). Dropped when the project closed meanwhile.
     DocumentHeadersRead {
@@ -325,8 +337,6 @@ pub enum ProjectMsg {
     /// The Font list's Add installed font... picker (#3401 Q13), routed to
     /// the `installed_fonts` slice.
     InstalledFontPicker(crate::app::InstalledFontPickerMsg),
-    /// The off-thread `.snxprj` write a Project tab Ctrl+S started finished.
-    FileSaved(Box<crate::persist::ProjectSaveDone>),
     /// Result of the `Add Existing to Project…` file picker. Carries
     /// the owning project's id plus the user's picks (`None` on
     /// cancel, otherwise one or more paths from `pick_files`) so the
@@ -387,19 +397,16 @@ pub enum ProjectMsg {
         path: std::path::PathBuf,
         result: Result<(), crate::app::contracts::ChildSheetWriteError>,
     },
-    /// v0.23 — Async project-git commit completed. The dispatcher
-    /// removes the `(project_root, rel_path)` entry from
-    /// `inflight_git_commits` and logs success/failure. `result.Ok`
-    /// carries the formatted commit OID, or `None` when the staged tree
-    /// matched HEAD's and no commit was made (#149); `result.Err` carries the
-    /// error string. Best-effort — a failure here doesn't roll back
-    /// the on-disk save (data is already on disk; this just means git
-    /// didn't capture it).
+    /// A project's git commit ended. `Ok` carries the new commit's id, or
+    /// `None` when the file matched the last commit and none was made
+    /// (#149). Best effort: a failure leaves the save on disk as it is.
     GitCommitDone {
         project_root: std::path::PathBuf,
         rel_path: std::path::PathBuf,
         result: Result<Option<String>, GitCommitFailure>,
     },
+    /// Something the commits held at a close or the quit wait for happened.
+    CommitWait(CommitWaitMsg),
     /// The off-thread project move behind a Rename Project that also
     /// renames the project folder (#1221) finished. The in-memory
     /// project, its open documents, the recent-projects list and the
@@ -414,7 +421,8 @@ pub enum ProjectMsg {
     /// `Ok`; on `Err` the file was not moved and the dialog says why.
     ProjectFileRenamed {
         job: ProjectFileRenameJob,
-        result: Result<(), String>,
+        /// The bytes the moved file holds, or why it was not renamed.
+        result: Result<crate::persist::SharedBytes, String>,
     },
     /// The worker that lists the `.snxsch` files beside the active sheet
     /// finished (#859): the Place Sheet tool's second click picks its default
@@ -438,6 +446,8 @@ pub struct ProjectFileRenameJob {
     pub new_stem: String,
     /// The recent-projects spelling of `from`, read before the move.
     pub recent_key: std::path::PathBuf,
+    /// Who asked for the rename: the move and its commit go as that subject.
+    pub asked_by: signex_commands::admission::Subject,
 }
 
 /// One Rename Project that moves the `.snxprj` and its folder together
@@ -465,6 +475,17 @@ impl ProjectRenameJob {
     pub fn new_project_file(&self) -> std::path::PathBuf {
         self.new_dir.join(format!("{}.snxprj", self.new_stem))
     }
+}
+
+/// What a wait for the commits queued behind a project's bind came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitWaitMsg {
+    /// The journal lines of the closing project were written.
+    CloseFlushed(crate::app::state::ProjectId),
+    /// The close's time for the bind of the closing project ran out.
+    CloseTimedOut(crate::app::state::ProjectId),
+    /// The quit's time for the journal and these commits ended.
+    QuitOver,
 }
 
 /// Why a project-git commit did not happen.

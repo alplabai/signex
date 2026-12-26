@@ -1,0 +1,214 @@
+//! The two `.snxnbk` documents a project holds, one of each at most: its
+//! notebook and its generated design report. Both stay with the project when
+//! their tab closes.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
+
+use super::{OpenDocumentKind, RecoveryCopies, not_saved_by_path};
+use crate::app::document::UnsavedDocuments;
+use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::notebook_generate::ReportTabMsg;
+use crate::app::state::DocumentState;
+use crate::app::{Message, Signex, TabKind};
+
+pub(super) struct NotebookKind;
+
+pub(super) struct DesignReportKind;
+
+impl OpenDocumentKind for NotebookKind {
+    fn holds(&self, app: &Signex, path: &Path) -> bool {
+        app.notebook_at_path(path).is_some()
+    }
+
+    fn shows(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Notebook(_))
+    }
+
+    fn begin_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>> {
+        app.begin_notebook_save_at(path, asked_by).map(Some)
+    }
+
+    /// Refused: a notebook is saved from its tab or by Save All.
+    fn begin_path_save(&self, _app: &mut Signex, _path: &Path) -> anyhow::Result<Task<Message>> {
+        Err(not_saved_by_path())
+    }
+
+    /// The tab answers Ctrl+S itself (`app/notebook_tab/keys`), so what
+    /// comes here saves the project.
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        _tab: &TabKind,
+        path: &Path,
+    ) -> anyhow::Result<Task<Message>> {
+        save_sheet_and_project(app, path, None)
+    }
+
+    /// #3082: a notebook keeps its own save error.
+    fn save_error(&self, app: &Signex, path: &Path) -> Option<String> {
+        app.notebook_save_error_at(path)
+    }
+
+    /// Not guarded: its path follows its project's folder.
+    fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    /// The text stays with its project however the tab is closed.
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        _park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_notebook_tab(idx, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// The unsaved text goes, and its tab with it.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.discard_notebook_at(path)
+    }
+
+    /// None today: a crash loses the unsaved text.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
+    }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: held by project, it follows the project's folder
+    /// (`app/notebook_tab/open`).
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+}
+
+impl OpenDocumentKind for DesignReportKind {
+    fn holds(&self, app: &Signex, path: &Path) -> bool {
+        app.generated_report_at(path).is_some()
+    }
+
+    fn shows(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::DesignReport(_))
+    }
+
+    fn begin_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>> {
+        app.begin_generated_report_save_at(path, asked_by).map(Some)
+    }
+
+    /// Refused: a report is saved from its tab or by Save All.
+    fn begin_path_save(&self, _app: &mut Signex, _path: &Path) -> anyhow::Result<Task<Message>> {
+        Err(not_saved_by_path())
+    }
+
+    /// The tab's Save writes the held report (#2978) and raises its own
+    /// refusals.
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        tab: &TabKind,
+        path: &Path,
+    ) -> anyhow::Result<Task<Message>> {
+        let Some(project_id) = tab.as_design_report() else {
+            return save_sheet_and_project(app, path, None);
+        };
+        let save = ReportTabMsg::SavePressed { project_id };
+        Ok(Task::done(save.into()))
+    }
+
+    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+        None
+    }
+
+    /// Not guarded: its path follows its project's folder.
+    fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    /// A held report stays with its project however the tab is closed (#2978).
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        _park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_design_report_tab(idx, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// The held report goes; its tab stays open.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.discard_generated_report_at(path);
+        Task::none()
+    }
+
+    /// None: a report is generated again.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
+    }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: held by project, its path follows the project's folder.
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+}

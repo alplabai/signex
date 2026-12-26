@@ -153,10 +153,11 @@ fn library_prompt_lists_the_drafts_of_the_library() {
 }
 
 /// What Save All records for `path` alone: `None` when a write started.
-fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
+pub(super) fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
     let _ = app.begin_save_all_planned(SaveAllPlan {
         context: "t".into(),
         paths: vec![path.to_path_buf()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Nothing,
         probes: Default::default(),
@@ -168,13 +169,14 @@ fn save_all_failure(app: &mut Signex, path: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
-const NO_BACKING: &str =
+pub(super) const NO_BACKING: &str =
     "no open editor, engine, or project backs this file — it can't be saved automatically";
 
 #[test]
 fn save_all_routes_each_kind_by_the_map_that_holds_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = everything(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let d = dir.path();
     let table: Vec<(&str, PathBuf, Option<&str>)> = vec![
         ("sheet", d.join("a.snxsch"), None),

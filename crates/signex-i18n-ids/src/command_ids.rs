@@ -48,6 +48,7 @@ define_ids! {
         CMD_CYCLE_WIRING_MODE = "cmd-cycle-wiring-mode";
         CMD_DELETE_SELECTION = "cmd-delete-selection";
         CMD_MENU_DELETE_SELECTION = "cmd-menu-delete-selection";
+        CMD_DESCRIBE = "cmd-describe";
         CMD_DOCUMENT_INFO = "cmd-document-info";
         CMD_DRAG_KEEP_CONNECTIONS = "cmd-drag-keep-connections";
         CMD_DUPLICATE = "cmd-duplicate";
@@ -798,6 +799,7 @@ define_ids! {
         CMD_MENU_BOARD_ASSEMBLY_DRAWING = "cmd-menu-board-assembly-drawing";
         CMD_EXPORT_BOARD_STEP = "cmd-export-board-step";
         CMD_MENU_EXPORT_BOARD_STEP = "cmd-menu-export-board-step";
+        CMD_EXPORT_BOARD_GLB = "cmd-export-board-glb";
         // #2923, mockup row 4: Tools ▸ Reports rows.
         CMD_BOARD_PRINT = "cmd-board-print";
         CMD_MENU_BOARD_PRINT = "cmd-menu-board-print";

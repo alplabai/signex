@@ -1,7 +1,7 @@
 //! #1826 / #1827 / #1828 — a document save must write the file the document
 //! is, and must not overwrite or invent what the user did not mean.
 //!
-//! Real files in a temp folder, the production `AtomicFileSink`, and every
+//! Real files in a temp folder, the native document store, and every
 //! task driven to completion the way the iced runtime would.
 
 use std::fs;
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use signex_app::app::{
     CaseProbeOutcome, ExcludeDirtyChoice, FileMsg, Message, OverlayMsg, RemoveChoice,
-    RemoveDialogState, RemoveMsg, Signex,
+    RemoveDialogState, RemoveMsg, RenameMsg, Signex,
 };
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
@@ -32,16 +32,19 @@ fn sheet_text(paper: &str) -> String {
         .expect("serialise sheet")
 }
 
-/// Write a sheet, open it through the real async open and settle.
+/// Open `path` through the real async open and settle. The app gets its disk
+/// here, before the open, and nothing later fills in a bind or a recorded
+/// version it lost.
 fn open(app: &mut Signex, path: &Path) {
     let _ = diagnostics::init_logging();
+    signex_app::test_adapter::saves_to_disk(app);
     if let Some(dir) = path.parent() {
         let _ = app.update(Message::File(FileMsg::DirCaseProbed {
             dir: dir.to_path_buf(),
             answer: CaseProbeOutcome::Decided(false),
         }));
     }
-    crate::settle_support::settle(
+    crate::settle_support::send(
         app,
         Message::File(FileMsg::Opened(Some(path.to_path_buf()))),
     );
@@ -60,7 +63,12 @@ fn edit(app: &mut Signex, path: &Path, paper: &str) {
 }
 
 fn save(app: &mut Signex) {
-    crate::settle_support::settle(app, Message::File(FileMsg::Save));
+    crate::settle_support::send(app, Message::File(FileMsg::Save));
+}
+
+fn submit_rename(app: &mut Signex, target: &Path, buffer: &str) {
+    crate::rename_preserves_references::fill_rename_dialog(app, target, buffer);
+    crate::settle_support::send(app, Message::Rename(RenameMsg::Submit));
 }
 
 fn messages_mention(needle: &str) -> bool {
@@ -115,7 +123,7 @@ fn save_all_after_the_folder_moved_does_not_recreate_it_and_stays_dirty() {
     edit(&mut app, &path, "A3");
     fs::rename(&project, dir.path().join("Proj_moved")).unwrap();
 
-    crate::settle_support::settle(&mut app, Message::Menu(MenuMessage::SaveAll));
+    crate::settle_support::send(&mut app, Message::Menu(MenuMessage::SaveAll));
 
     assert!(!project.exists(), "Save All must not re-create the folder");
     assert!(app.document_state.is_document_dirty(&path));
@@ -207,7 +215,7 @@ fn overwrite_writes_the_document_over_the_external_change() {
     edit(&mut app, &path, "A3");
     save(&mut app);
 
-    crate::settle_support::settle(
+    crate::settle_support::send(
         &mut app,
         Message::Overlay(OverlayMsg::DiskConflictOverwriteChosen),
     );
@@ -231,7 +239,7 @@ fn reload_replaces_the_document_with_the_file_and_drops_the_edits() {
     edit(&mut app, &path, "A3");
     save(&mut app);
 
-    crate::settle_support::settle(
+    crate::settle_support::send(
         &mut app,
         Message::Overlay(OverlayMsg::DiskConflictReloadChosen),
     );
@@ -371,7 +379,7 @@ fn save_after_a_history_restore_writes_without_a_card() {
     add_project(&mut app, dir.path());
     open(&mut app, &path);
 
-    crate::settle_support::settle(
+    crate::settle_support::send(
         &mut app,
         Message::Dock(DockMessage::Panel(PanelMsg::HistoryRestoreClicked {
             sha: first,
@@ -405,7 +413,7 @@ fn a_failed_overwrite_keeps_the_baseline_so_the_next_save_still_asks() {
     let mut perms = fs::metadata(&path).unwrap().permissions();
     perms.set_readonly(true);
     fs::set_permissions(&path, perms).unwrap();
-    crate::settle_support::settle(
+    crate::settle_support::send(
         &mut app,
         Message::Overlay(OverlayMsg::DiskConflictOverwriteChosen),
     );
@@ -437,7 +445,7 @@ fn a_file_put_back_to_an_earlier_save_after_a_reload_is_drift() {
     fs::write(&path, sheet_text("A0")).unwrap();
     edit(&mut app, &path, "A2");
     save(&mut app);
-    crate::settle_support::settle(
+    crate::settle_support::send(
         &mut app,
         Message::Overlay(OverlayMsg::DiskConflictReloadChosen),
     );
@@ -487,7 +495,7 @@ fn saving_an_open_parent_after_a_child_rename_writes_both_without_a_card() {
     open(&mut f.app, &root);
     edit(&mut f.app, &root, "A3");
 
-    crate::rename_preserves_references::submit_rename(&mut f.app, &f.child, "renamed.snxsch");
+    submit_rename(&mut f.app, &f.child, "renamed.snxsch");
     save(&mut f.app);
 
     assert!(
@@ -500,6 +508,8 @@ fn saving_an_open_parent_after_a_child_rename_writes_both_without_a_card() {
     assert!(!f.app.document_state.is_document_dirty(&root));
 }
 
+/// An open parent another program changed stops the rename: nothing moves,
+/// and the parent's own save still asks (write-ledger.md, E3).
 #[test]
 fn a_changed_parent_is_not_adopted_as_the_baseline_by_a_rename() {
     let mut f = crate::rename_preserves_references::fixture();
@@ -511,14 +521,16 @@ fn a_changed_parent_is_not_adopted_as_the_baseline_by_a_rename() {
     assert!(theirs.contains("child.snxsch"), "still names the child");
     fs::write(&root, &theirs).unwrap();
 
-    crate::rename_preserves_references::submit_rename(&mut f.app, &f.child, "renamed.snxsch");
-    let patched = fs::read_to_string(&root).unwrap();
-    assert!(patched.contains("renamed.snxsch") && patched.contains("A0"));
+    submit_rename(&mut f.app, &f.child, "renamed.snxsch");
+    assert!(f.child.exists(), "nothing moved");
+    let dialog = f.app.ui_state.rename_dialog.as_ref();
+    let said = dialog.and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(said.contains("root.snxsch"), "{said}");
     save(&mut f.app);
 
     assert_eq!(
         fs::read_to_string(&root).unwrap(),
-        patched,
+        theirs,
         "the save must not overwrite what the other program wrote"
     );
     assert!(conflict_card_is_up(&f.app), "the user is asked");
@@ -566,7 +578,7 @@ fn ask_exclude_and_save(app: &mut Signex, path: &Path) {
         RemoveChoice::ExcludeFromProject,
     )));
     // The Save runs as a Save All off the UI thread (#3734).
-    crate::settle_support::settle(
+    crate::settle_support::send(
         app,
         Message::Remove(RemoveMsg::ExcludeDirty(ExcludeDirtyChoice::Save)),
     );
@@ -587,22 +599,4 @@ fn the_blocking_save_refuses_a_sheet_changed_by_another_program() {
     );
     assert!(app.document_state.is_document_dirty(&path), "stays dirty");
     assert!(messages_mention("BlockChanged1826.snxsch"));
-}
-
-#[test]
-fn the_blocking_save_accepts_an_earlier_write_of_this_process() {
-    let (mut app, _dir, path) = exclude_prompt("BlockOwn1826.snxsch");
-    let opened = signex_app::persist::ContentHash::of(sheet_text("A4").as_bytes());
-    save(&mut app);
-    // The completion that moves the baseline has not been handled yet: only
-    // the ledger knows the file now holds this process's own write.
-    app.document_state
-        .document_saves
-        .set_baseline(path.clone(), opened);
-    edit(&mut app, &path, "A2");
-
-    ask_exclude_and_save(&mut app, &path);
-
-    assert!(fs::read_to_string(&path).unwrap().contains("A2"), "written");
-    assert!(!app.document_state.is_document_dirty(&path));
 }

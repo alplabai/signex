@@ -50,7 +50,7 @@ fn query_timing_diagrams(app: &Signex, path: &Path) -> Result<Value, String> {
         .engines
         .get(path)
         .ok_or_else(|| format!("{} is not open", path.display()))?;
-    let nets = app.lane_net_names(path);
+    let nets = app.document_state.lane_net_names(path);
     let text_mm = app.timing_text_mm(path);
     let diagrams: Vec<Value> = engine
         .document()

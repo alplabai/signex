@@ -52,6 +52,7 @@ impl Signex {
             match event {
                 CoreEvent::Notice(notice) => log_notice(&self.ui_state.i18n, &notice),
                 CoreEvent::DocumentChanged(changed) => {
+                    self.agent.request_events.keep(&changed);
                     repainted |= self.project_document_changed(&changed, scope);
                 }
             }

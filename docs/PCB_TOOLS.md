@@ -626,7 +626,7 @@ a pointer or an empty corpus instead.
   `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, so a board left as a pointer fails the
   long runs too. `test · workspace` fetches
   them from a `.git/lfs` cache keyed on the boards' object ids, and sets
-  `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, on pushes, the merge queue and on a PR
+  `SIGNEX_REQUIRE_ROUTING_CORPUS=1`, on pushes and on a PR
   that changes the corpus, `signex-types`, `pcb-geom` or the routing tests.
 
 ## Differential Pair Routing and Multi-Route
@@ -2248,7 +2248,7 @@ between pads (free pads #2373 included), tracks, free copper arcs and vias,
 each at its size on the layer (#2401), as the design rule check measures it,
 so the result adds
 no clearance or short finding. Fills, Solid Regions and teardrops of other
-nets are kept clear too, though the check does not look at them; pours are
+nets are kept clear too; pours are
 not obstacles, since a pour's fill clears new copper of other nets. Two
 items on no net count as different nets here, the safe side. A board setup
 clearance the geometry cannot hold refuses the copper tools (stitching,

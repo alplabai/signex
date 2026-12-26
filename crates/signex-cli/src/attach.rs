@@ -14,16 +14,19 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_app::headless::agent_client::{Connection, Reply};
 use signex_app::headless::names_document_on_channel;
+use signex_commands::agent::Reply;
 
 use signex_app::command::catalog::OperandKind;
 
+use crate::channel::Connection;
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use crate::scrub::{OUTSIDE_REASON, scrub_changed, scrub_command, scrub_reason, unknown_id};
+use crate::scrub::{
+    OUTSIDE_REASON, scrub_changed, scrub_command, scrub_events, scrub_reason, unknown_id,
+};
 use signex_app::keymap::capability::{Capability, capability_of};
 
 pub struct Attached {
@@ -81,6 +84,7 @@ impl Attached {
                 data: reply.data,
                 messages: reply.messages,
                 changed: reply.changed,
+                events: reply.events,
                 ..self.blank(seq, reply.status)
             },
             Err((status, reason)) => ResultLine {
@@ -135,6 +139,7 @@ impl Attached {
         // what lies inside its own folders.
         let inside = |text: &str| policy.check_resolved(Path::new(text), roots, false).is_ok();
         reply.changed = scrub_changed(reply.changed, &inside);
+        reply.events = scrub_events(reply.events, &inside);
         // Log lines are free text that may name any open project's files (a
         // duplicate document id, another thread's line in the shared log), so
         // no command's are shown. The app's own Messages panel keeps them all.
@@ -185,6 +190,7 @@ impl Attached {
             data: None,
             messages: Vec::new(),
             changed: Vec::new(),
+            events: Vec::new(),
         }
     }
 }

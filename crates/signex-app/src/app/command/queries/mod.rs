@@ -26,8 +26,8 @@
 //! `query_cross_references` (#1273, once the project's net index is
 //! current), `query_power_tree` (#1313, `app::power_tree`, run by
 //! `off_thread`) and `render_view` (#3075, a sheet or a board drawn to a
-//! PNG), answered once their reads land, and `query_provenance` (#3067, who
-//! made each undo step). Each
+//! PNG), answered once their reads land, `query_provenance` (#3067, who
+//! made each undo step) and `describe` (#2326, a command's schemas). Each
 //! answers with data through [`CommandOutcome::Answered`], never a bare
 //! `Ran`, and reads only the documents (engines, boards, editors, projects,
 //! the library): no active tab (but the one `render_view` draws when it names
@@ -52,6 +52,7 @@ mod check_requirements;
 mod check_run;
 pub use check_run::CheckFinished;
 mod cross_refs;
+mod describe;
 mod documents;
 mod elements;
 mod find;
@@ -85,6 +86,8 @@ use crate::keymap::AppCommandId;
 /// The ids of the query commands. `find` stays the Find dialog (Ctrl+F);
 /// `find_items` is the query.
 const QUERY_IDS: &[&str] = &[
+    // #2326: a command's operands and answer, as JSON schemas.
+    "describe",
     "list_documents",
     "document_info",
     "resolve",
@@ -330,6 +333,7 @@ fn run_query(
         _ => {}
     }
     let answer = match id {
+        "describe" => describe::describe(args),
         "list_documents" => app.list_documents(args),
         "document_info" => app.document_info(args),
         "resolve" => app.resolve_id(args),
@@ -394,7 +398,7 @@ mod check_drc_base_rules_tests;
 #[cfg(test)]
 mod check_drc_bodies_tests;
 #[cfg(test)]
-mod check_drc_libraries_tests;
+pub(crate) mod check_drc_libraries_tests;
 #[cfg(test)]
 pub(crate) mod check_drc_tests;
 #[cfg(test)]
@@ -421,5 +425,9 @@ mod render_view_ink_tests;
 mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;
+#[cfg(test)]
+mod schema_check;
+#[cfg(test)]
+mod typed_reply_tests;
 #[cfg(test)]
 mod unrouted_tests;

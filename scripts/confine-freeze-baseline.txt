@@ -35,20 +35,6 @@
 
 # --- The wrappers, their definitions and their direct callers ----------------
 
-# what: the agent journals' read-only file access over handle_fs (its write
-#   half went behind the JournalSink port in IO grant series S4).
-# evidence: `handle_fs::openat` (Unix), the `handle_fs::windows` handle
-#   queries, and the `SignexDir` type it defines and uses.
-# principle: temporary freeze (decided 2026-12-17, Hakan); the reads move
-#   behind a port in a later slice.
-16 crates/signex-app/src/app/agent/journal/safe_fs.rs
-
-# what: the journal read through the journals' folder.
-# evidence: `use super::safe_fs::SignexDir;` and `SignexDir::open_folder`.
-# principle: temporary freeze (decided 2026-12-17, Hakan); moves behind the
-#   JournalSink port.
-2 crates/signex-app/src/app/agent/journal/read.rs
-
 # what: the board notes read of a placed annotation.
 # evidence: `read_file_in(confine, path)` in `read_board_notes`, the private
 #   wrapper, and its call.
@@ -65,12 +51,12 @@
 #   DocumentStore read.
 6 crates/signex-app/src/app/handlers/annotations/read.rs
 
-# what: the export write (PDF, netlist, BOM).
-# evidence: `write_file_in` in `write_export_task`, the private wrapper, and
-#   its calls.
+# what: a command's single-file export written outside every open project.
+# evidence: `write_file_in` in `CommandTarget::land`, and
+#   `write_export_task`, the private wrapper that reaches it, with its call.
 # principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
 #   ArtifactSink.
-4 crates/signex-app/src/app/handlers/menu/export/write.rs
+3 crates/signex-app/src/app/handlers/menu/export/write.rs
 
 # what: the notebook cell cache, read and written.
 # evidence: `write_file_in` in `write_cache` and `read_file_in` in
@@ -225,21 +211,3 @@
 # principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
 #   DocumentStore read.
 2 crates/signex-app/src/app/sheet_templates/listing.rs
-
-# --- Same name, other function (the check reads names, not paths) ------------
-
-# what: `SavedProject::write_bytes`, the saved project's write, not the
-#   measurement wrapper.
-# evidence: `fn write_bytes(&self, path: &Path, bytes: &[u8])` of the trait
-#   implementation; it does not reach the frozen copies.
-# principle: counted because the check reads the name; the line goes when the
-#   frozen copies and the guard go, or when this method is renamed.
-1 crates/signex-app/src/io_ports/saved_project.rs
-
-# what: the path-op tests' `SavedProject::write_bytes`, not the measurement
-#   wrapper.
-# evidence: `fn write_bytes(&self, path: &Path, bytes: &[u8])` of a test
-#   implementation; it does not reach the frozen copies.
-# principle: counted because the check reads the name; the line goes when the
-#   frozen copies and the guard go, or when this method is renamed.
-1 crates/signex-app/src/app/path_op_jobs_tests.rs

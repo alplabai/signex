@@ -176,13 +176,13 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
 /// Why `meta`, a command that reaches the network, is refused, or `None`.
 /// [`NETWORK_READ_GRANT`] is the person's grant (#3686): `person_grants`
 /// says whether they gave it for the request's project. The request's
-/// `client_grants` (#3065, as `signex-cli --allow network-read` sends them)
+/// `claimed_rights` (#3065, as `signex-cli --allow network-read` sends them)
 /// can only narrow it: both must name it, so the channel stays offline
 /// unless the person and the client both opt in.
 pub(super) fn network_refusal(
     meta: &CommandMetadata,
     person_grants: impl FnOnce() -> bool,
-    client_grants: &[String],
+    claimed_rights: &[String],
 ) -> Option<String> {
     if !signex_commands::capability::reaches_network(meta) {
         return None;
@@ -193,14 +193,14 @@ pub(super) fn network_refusal(
             "`{id}` reads from the network; the person has not granted `{NETWORK_READ_GRANT}` to agents on its project"
         ));
     }
-    if client_grants
+    if claimed_rights
         .iter()
         .any(|grant| grant == NETWORK_READ_GRANT)
     {
         return None;
     }
     Some(format!(
-        "`{id}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`"
+        "`{id}` reads from the network; the rights the request claims must name `{NETWORK_READ_GRANT}`"
     ))
 }
 
@@ -230,7 +230,7 @@ mod tests {
         let why = network_refusal(&query, || true, &["read".into(), "edit".into()])
             .expect("refused without the client's grant");
         assert!(
-            why.contains("the request's grants must name `network-read`"),
+            why.contains("the rights the request claims must name `network-read`"),
             "{why}"
         );
         assert_eq!(network_refusal(&query, || true, &[]), Some(why));
@@ -264,7 +264,10 @@ mod tests {
     fn a_client_that_does_not_claim_network_read_narrows_the_persons_grant() {
         let why = network_refusal(&network_query(), || true, &["read".into()])
             .expect("the client narrowed the grant");
-        assert!(why.contains("the request's grants must name"), "{why}");
+        assert!(
+            why.contains("the rights the request claims must name"),
+            "{why}"
+        );
     }
 
     /// The person's grant is only asked for a command that reaches the
@@ -382,6 +385,8 @@ mod tests {
                 "delete_module",
                 "delete_net_class",
                 "delete_selection",
+                // #2326: a command's operands and answer, as JSON schemas.
+                "describe",
                 "document_info",
                 // #2817: the pins of the named symbol file, one undo step.
                 "edit_symbol_pins",
@@ -702,6 +707,7 @@ mod tests {
             "export_assembly_svg",
             "export_block_diagram",
             "export_board_step",
+            "export_board_glb",
             "save_document_as",
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));
@@ -900,6 +906,35 @@ mod tests {
             refusal(&id("not_a_command"))
                 .unwrap()
                 .contains("unknown command")
+        );
+    }
+
+    /// #2326: a command an agent can run, headless or on the channel, answers
+    /// with a type `describe` serves the schema of, or is on the shrink-only
+    /// `scripts/untyped-replies.txt`.
+    #[test]
+    fn every_command_an_agent_can_run_is_typed_or_listed() {
+        use std::collections::BTreeSet;
+        const LIST: &str = include_str!("../../../../../scripts/untyped-replies.txt");
+        let listed: BTreeSet<&str> = LIST
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        let typed: BTreeSet<&str> = signex_commands::reply::typed_command_ids().collect();
+        let untyped: BTreeSet<&str> = crate::command::catalog::all_command_ids()
+            .filter(|name| {
+                let command = id(name);
+                let headless =
+                    metadata_for(&command).is_some_and(|m| m.headless_refusal().is_none());
+                headless || refusal(&command).is_none()
+            })
+            .filter(|name| !typed.contains(name))
+            .collect();
+        let stale: Vec<_> = listed.difference(&untyped).collect();
+        let unlisted: Vec<_> = untyped.difference(&listed).collect();
+        assert!(
+            stale.is_empty() && unlisted.is_empty(),
+            "scripts/untyped-replies.txt: remove {stale:?}; give {unlisted:?} a reply type"
         );
     }
 }

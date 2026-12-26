@@ -481,3 +481,23 @@ fn a_save_through_a_short_name_keeps_the_long_name() {
     assert_eq!(std::fs::read(&long).expect("reads"), b"new");
     assert_eq!(names_in(dir.path()), ["a long document name.snxsch"]);
 }
+
+/// A junction at `.signex`, to a folder that holds a journal, is refused as
+/// the folder and the journal behind it is never read.
+#[test]
+fn a_journal_read_refuses_a_junction_at_its_folder() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let other = tempfile::tempdir().expect("a temp dir");
+    std::fs::write(other.path().join("j.jsonl"), b"decoy\n").expect("written");
+    junction(&dir.path().join(".signex"), other.path());
+    let root = Root::open(dir.path()).expect("the root opens");
+
+    let refusal = root
+        .read_own_in(OsStr::new(".signex"), OsStr::new("j.jsonl"), 1024)
+        .expect_err("a junction is refused");
+
+    assert!(
+        matches!(refusal, (crate::OwnName::Folder, ConfineError::Link)),
+        "{refusal:?}"
+    );
+}

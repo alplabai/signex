@@ -13,11 +13,12 @@
 
 mod capped_read;
 mod clock;
+pub(crate) mod cores;
 mod native;
 mod new_file;
 mod picker;
 mod recycle_bin;
-mod saved_project;
+
 pub(crate) mod worker;
 
 pub(crate) use capped_read::{FileHead, LocalRegularFiles, RegularFileRead, read_capped};
@@ -27,11 +28,10 @@ pub(crate) use new_file::{
     create_folders, create_noclobber, move_no_replace, move_to_free_slot, write_new,
 };
 pub(crate) use picker::replace_refusal;
-pub use picker::{FileDialog, HeadlessAnswers, Picker};
+pub use picker::{FileDialog, FolderPick, HeadlessAnswers, Picker, SavePick};
 #[cfg(any(test, feature = "__internal_tests"))]
 pub use recycle_bin::FakeBin;
 pub use recycle_bin::{BinRefusal, RecycleBin, bin_name, bin_name_for};
-pub(crate) use saved_project::LocalSavedProject;
 
 use std::path::Path;
 
@@ -55,40 +55,21 @@ pub(crate) fn copy_text<T: Send + 'static>(text: String) -> iced::Task<T> {
 pub struct IoPorts {
     pub picker: Picker,
     pub opener: Opener,
-    pub git: GitCommits,
     /// The wall clock the runtime reads and its timers wait on
     /// (`Clock::System` but in a test).
     pub clock: Clock,
-    /// Where Delete moves files: the OS bin, a fake one in a test build.
-    pub bin: RecycleBin,
 }
 
 impl IoPorts {
     /// A headless run: dialogs answered from `answers` (replaced per command,
-    /// see [`HeadlessAnswers::replace_all`]), launches refused, no git. A
-    /// delete still goes to the bin, never permanently.
+    /// see [`HeadlessAnswers::replace_all`]), launches refused.
     pub fn headless(answers: HeadlessAnswers) -> Self {
         Self {
             picker: Picker::Headless(answers),
             opener: Opener::Refuse,
-            git: GitCommits::Skip,
             clock: Clock::System,
-            bin: RecycleBin::default(),
         }
     }
-}
-
-/// Whether a save of a project with git enabled commits to its repository.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum GitCommits {
-    /// The project's own repository: opened, created if missing, committed to.
-    #[default]
-    Native,
-    /// A headless run never opens, creates or commits to a repository: where
-    /// a repository is (a `gitdir:` file, a link, config includes) is the
-    /// project folder's say, not the caller's, and the commit would write
-    /// outside it.
-    Skip,
 }
 
 /// Where a browser or viewer launch goes.

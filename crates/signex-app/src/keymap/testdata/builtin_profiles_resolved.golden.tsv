@@ -156,6 +156,7 @@ signex_standard	hint	-	-	export_schematic_pdf
 signex_standard	hint	-	-	export_assembly_svg
 signex_standard	hint	-	-	board_assembly_drawing
 signex_standard	hint	-	-	export_board_step
+signex_standard	hint	-	-	export_board_glb
 signex_standard	hint	-	-	board_print
 signex_standard	hint	-	-	export_net_lengths_csv
 signex_standard	hint	-	-	export_sheet_png
@@ -218,6 +219,7 @@ signex_standard	hint	-	-	project_export_checklist_csv
 signex_standard	hint	-	-	project_checklist_link_choices
 signex_standard	hint	-	-	project_open_checklist_link
 signex_standard	hint	-	-	bom_lines
+signex_standard	hint	-	-	describe
 signex_standard	hint	-	-	document_info
 signex_standard	hint	-	-	list_documents
 signex_standard	hint	-	-	read_document
@@ -949,6 +951,7 @@ classic	hint	-	-	export_schematic_pdf
 classic	hint	-	-	export_assembly_svg
 classic	hint	-	-	board_assembly_drawing
 classic	hint	-	-	export_board_step
+classic	hint	-	-	export_board_glb
 classic	hint	-	-	board_print
 classic	hint	-	-	export_net_lengths_csv
 classic	hint	-	-	export_sheet_png
@@ -1011,6 +1014,7 @@ classic	hint	-	-	project_export_checklist_csv
 classic	hint	-	-	project_checklist_link_choices
 classic	hint	-	-	project_open_checklist_link
 classic	hint	-	-	bom_lines
+classic	hint	-	-	describe
 classic	hint	-	-	document_info
 classic	hint	-	-	list_documents
 classic	hint	-	-	read_document

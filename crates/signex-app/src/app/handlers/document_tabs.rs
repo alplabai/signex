@@ -1,6 +1,7 @@
 use iced::Task;
 
 use super::super::*;
+use crate::app::state::document_kinds::document_kind_shown;
 
 impl Signex {
     pub(crate) fn handle_document_tab_message(
@@ -395,38 +396,14 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     {
         return app.close_gerber_viewer_tab(idx, keep_session);
     }
-    // An Export Job's draft is keyed by its path (`app/output_job`).
-    if let Some(tab) = app.document_state.tabs.get(idx)
-        && tab.kind.is_output_job()
-    {
-        return app.close_output_job_tab(idx, park_dirty, keep_session);
-    }
-    // A block diagram is held by its slice, not by an engine or a draft.
-    if app
-        .document_state
-        .tabs
+    let shown = (app.document_state.tabs)
         .get(idx)
-        .is_some_and(|tab| tab.kind.is_block_diagram())
+        .and_then(|tab| document_kind_shown(&tab.kind));
+    // A kind whose slice closes its own tab takes over here.
+    if let Some(kind) = shown
+        && let Some(closed) = kind.close_tab(app, idx, park_dirty, keep_session)
     {
-        return app.close_block_diagram_tab(idx, keep_session);
-    }
-    // A notebook's text stays with its project (`app/notebook_tab`).
-    if app
-        .document_state
-        .tabs
-        .get(idx)
-        .is_some_and(|tab| tab.kind.as_notebook().is_some())
-    {
-        return app.close_notebook_tab(idx, keep_session);
-    }
-    // A held design report stays with its project (#2978).
-    if app
-        .document_state
-        .tabs
-        .get(idx)
-        .is_some_and(|tab| tab.kind.as_design_report().is_some())
-    {
-        return app.close_design_report_tab(idx, keep_session);
+        return closed;
     }
     if let Some(tab) = app.document_state.tabs.get(idx) {
         let path = tab.path.clone();
@@ -530,51 +507,8 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
             .remove(&closing_path);
     }
 
-    // Drop the editor state when the tab is a Component Preview,
-    // unless the user asked to close a dirty one: that draft is parked
-    // (it stays in `document_state.row_drafts`, where Save All / Close Library
-    // find it).
-    if let crate::app::TabKind::ComponentEditor(ref ce) = closing_kind {
-        let address = crate::library::state::EditorAddress::new(
-            ce.library_path.clone(),
-            ce.table.clone(),
-            ce.row_id,
-        );
-        let parked = park_dirty && app.row_has_unsaved_edits(&address);
-        if !parked {
-            app.close_row_editor(&address);
-            app.library.alternate_generations.remove(&address);
-        }
-    }
-    // Standalone primitive editor tabs — drop the per-tab editor
-    // state on close, unless the user asked to close a dirty one: that
-    // draft is parked with its dirty marker, so Save All can still
-    // write it. A dropped draft takes its marker with it: a stale
-    // mark with no editor behind it would make quit's Save All fail on
-    // a file nobody can save.
-    if let crate::app::TabKind::SymbolEditor(ref p) | crate::app::TabKind::FootprintEditor(ref p) =
-        closing_kind
-        && !(park_dirty && app.document_state.is_document_dirty(p))
-    {
-        app.keep_owed_cascade(p);
-        app.document_state.symbol_editors.remove(p);
-        if app
-            .library
-            .pending_symbol_delete
-            .as_ref()
-            .is_some_and(|d| d.path == *p)
-        {
-            app.library.pending_symbol_delete = None;
-        }
-        app.document_state.footprint_editors.remove(p);
-        app.document_state.mark_document_clean(p);
-    }
-    if matches!(closing_kind, crate::app::TabKind::SymbolEditor(_)) {
-        app.drop_pin_table_tab_of(&closing_path);
-    }
-    if matches!(closing_kind, crate::app::TabKind::Pcb) {
-        app.drop_board_pages_of(&closing_path);
-        app.park_or_drop_closing_pcb(idx, park_dirty);
+    if let Some(kind) = shown {
+        kind.release_closing_tab(app, idx, &closing_kind, park_dirty);
     }
     // Library Browser tabs — drop the per-browser state on close.
     // The library itself stays mounted; only the tab-scoped UI
@@ -626,6 +560,8 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     }
     if no_tab_left {
         app.drop_canvas_marks(&closing_path);
+        app.document_state.forget_edit_checks(&closing_path);
+        (app.interaction_state.pcb_ratsnest).forget_before(&closing_path);
     }
     if !parked_dirty && no_tab_left {
         crate::app::state::forget_page_setup(

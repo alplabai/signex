@@ -128,7 +128,7 @@ fn arm_remove_dialog(app: &mut Signex, target: &Path) {
             .to_string(),
         is_outside_project: false,
         unsaved_prompt: false,
-        is_directory_package: false,
+        is_directory_package: target.is_dir(),
         choice: None,
     });
 }
@@ -888,54 +888,40 @@ fn loaded_project_data_round_trips_via_write_then_parse() {
 
 #[test]
 fn project_git_commit_done_clears_inflight_entry() {
-    // The async pipeline tracks (project_root, rel_path) pairs in
-    // `inflight_git_commits` while the commit runs in the
-    // background. `Message::Project(ProjectMsg::GitCommitDone)` must
-    // remove the pair regardless of success/failure so the "Saving…" pill
-    // clears.
+    // A file counts as committing until `ProjectMsg::GitCommitDone`, whatever
+    // its result, so the "Saving…" pill clears.
     let (mut app, _tmp, prj_path) = fixture_project_with_companions("Foxtrot");
+    app.document_state.projects[0].data.enable_git = true;
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let project_root = prj_path.parent().unwrap().to_path_buf();
     let rel_path = PathBuf::from("Foxtrot.snxsch");
-    let key = (project_root.clone(), rel_path.clone());
-    app.document_state.inflight_git_commits.insert(key.clone());
-    assert!(app.document_state.inflight_git_commits.contains(&key));
-
-    // Success path.
-    let _ = app.update(Message::Project(ProjectMsg::GitCommitDone {
-        project_root: project_root.clone(),
-        rel_path: rel_path.clone(),
-        result: Ok(Some("deadbeef".to_string())),
-    }));
-    assert!(
-        !app.document_state.inflight_git_commits.contains(&key),
-        "inflight entry must be cleared on success"
-    );
-
-    // Unchanged save (no commit made, #149) also clears.
-    app.document_state.inflight_git_commits.insert(key.clone());
-    let _ = app.update(Message::Project(ProjectMsg::GitCommitDone {
-        project_root: project_root.clone(),
-        rel_path: rel_path.clone(),
-        result: Ok(None),
-    }));
-    assert!(
-        !app.document_state.inflight_git_commits.contains(&key),
-        "inflight entry must be cleared on an unchanged save"
-    );
-
-    // Failure path also clears (data is on disk regardless of git).
-    app.document_state.inflight_git_commits.insert(key.clone());
-    let _ = app.update(Message::Project(ProjectMsg::GitCommitDone {
-        project_root: project_root.clone(),
-        rel_path: rel_path.clone(),
-        result: Err(signex_app::app::GitCommitFailure::Failed(
+    let results = [
+        Ok(Some("deadbeef".to_string())),
+        // An unchanged save (no commit made, #149).
+        Ok(None),
+        // The data is on disk whatever git says.
+        Err(signex_app::app::GitCommitFailure::Failed(
             "commit_path: …".to_string(),
         )),
-    }));
-    assert!(
-        !app.document_state.inflight_git_commits.contains(&key),
-        "inflight entry must be cleared on failure too"
-    );
+    ];
+    for result in results {
+        app.commit_save_to_project_git(&project_root.join(&rel_path), "Save");
+        // An idle cursor move starts the commit; its worker does not run here.
+        let idle = signex_app::app::UiMsg::DragMove(12.0, 34.0);
+        let _ = app.update(Message::Ui(idle));
+        let commits = &app.document_state.version_queue;
+        assert!(commits.queued().is_empty(), "it runs");
+        assert_eq!(commits.files_committing(|_| true), 1);
+
+        let said = format!("{result:?}");
+        let _ = app.update(Message::Project(ProjectMsg::GitCommitDone {
+            project_root: project_root.clone(),
+            rel_path: rel_path.clone(),
+            result,
+        }));
+        let commits = &app.document_state.version_queue;
+        assert_eq!(commits.files_committing(|_| true), 0, "{said}");
+    }
 }
 
 #[test]
@@ -948,31 +934,35 @@ fn commit_save_to_project_git_skips_when_enable_git_off() {
     let project_root = prj_path.parent().unwrap().to_path_buf();
     let sch_path = project_root.join("Golf.snxsch");
     assert!(!app.document_state.projects[0].data.enable_git);
+    signex_app::test_adapter::saves_to_disk(&mut app);
 
     app.commit_save_to_project_git(&sch_path, "Save Golf.snxsch");
-    assert!(app.document_state.pending_git_commits.is_empty());
-    assert!(app.document_state.inflight_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
 }
 
 #[test]
 fn commit_save_to_project_git_enqueues_when_enable_git_on() {
-    // With enable_git on, save handler pushes a PendingGitCommit
-    // and adds (project_root, rel_path) to the inflight set so the
-    // status bar's "Saving…" pill renders immediately.
+    // With enable_git on, the save handler queues a commit, and its file
+    // counts as committing at once for the status bar's "Saving…" pill.
     let (mut app, _tmp, prj_path) = fixture_project_with_companions("Hotel2");
     app.document_state.projects[0].data.enable_git = true;
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let project_root = prj_path.parent().unwrap().to_path_buf();
     let sch_path = project_root.join("Hotel2.snxsch");
 
     app.commit_save_to_project_git(&sch_path, "Save Hotel2.snxsch");
-    assert_eq!(app.document_state.pending_git_commits.len(), 1);
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 
     // Idempotent: a second enqueue for the same (root, rel) while
     // the first is still inflight is a silent no-op.
     app.commit_save_to_project_git(&sch_path, "Save Hotel2.snxsch (retry)");
     assert_eq!(
-        app.document_state.pending_git_commits.len(),
+        app.document_state.version_queue.queued().len(),
         1,
         "duplicate enqueue must be ignored while inflight"
     );

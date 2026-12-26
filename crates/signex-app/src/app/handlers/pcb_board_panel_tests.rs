@@ -336,3 +336,14 @@ fn a_grid_step_beyond_the_geometry_range_is_refused() {
     assert_eq!(Signex::board_grid_step(2.0e6), None);
     assert_eq!(Signex::board_grid_step(f64::NAN), None);
 }
+
+/// 0.025 mm is the finest board grid, as an `f32` preset too, and 1 mil is
+/// taken.
+#[test]
+fn a_grid_step_finer_than_routing_needs_is_refused() {
+    assert_eq!(Signex::board_grid_step(0.0254), Some(0.0254));
+    assert_eq!(Signex::board_grid_step(0.025), Some(0.025));
+    assert_eq!(Signex::board_grid_step(f64::from(0.025_f32)), Some(0.025));
+    assert_eq!(Signex::board_grid_step(0.024_999), None);
+    assert_eq!(Signex::board_grid_step(0.01), None);
+}

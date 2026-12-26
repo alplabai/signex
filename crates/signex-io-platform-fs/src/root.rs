@@ -18,6 +18,11 @@ pub enum Landing {
     /// Replace what is there through a temporary file renamed over it, or
     /// create the file.
     Replace,
+    /// [`Landing::Replace`], except on a Unix volume that refuses to set a
+    /// mode (some FUSE and SMB mounts): the new file lands with the mode the
+    /// volume gave it when that lets nobody do more than the replaced file's
+    /// did ([`WriteWarning::ModeNotKept`]). Windows: as `Replace`.
+    ReplaceWhereModesAreFixed,
     /// Only where nothing is (`AlreadyExists` when something is): the bytes
     /// are written in full to a temporary file first and then put under the
     /// name without replacing, so a reader never sees a partial file.
@@ -62,6 +67,9 @@ pub enum WriteWarning {
     /// landed owner-only (Unix `0o600`), never wider (decided 2026-12-17,
     /// Hakan: a new file whose permissions cannot be set stays at `0o600`).
     LeftPrivate(ConfineError),
+    /// The volume refused the replaced file's mode, so the new file has the
+    /// one the volume gave it, no wider ([`Landing::ReplaceWhereModesAreFixed`]).
+    ModeNotKept(io::Error),
 }
 
 impl std::fmt::Display for WriteWarning {
@@ -70,6 +78,10 @@ impl std::fmt::Display for WriteWarning {
             Self::LeftPrivate(cause) => write!(
                 f,
                 "the new file was left readable by its owner only, since its permissions could not be set: {cause}"
+            ),
+            Self::ModeNotKept(cause) => write!(
+                f,
+                "the volume refused the replaced file's permissions, so the file has the volume's own: {cause}"
             ),
         }
     }
@@ -112,7 +124,6 @@ pub struct Root {
     /// stops the folder or its parent from being renamed (decided
     /// 2026-12-17, Hakan); `id` is exact there without a hold.
     #[cfg(unix)]
-    #[allow(dead_code, reason = "held, never read: it pins the inode `id` names")]
     pub(crate) handle: File,
     /// The folder's identity, taken once when the configurator opened it.
     /// Unix: device and inode, which the opened folder of a file must reach
@@ -194,20 +205,7 @@ impl Root {
     ///
     /// As [`Root::open_read`], and `TooLarge` for a file over `max_bytes`.
     pub fn read(&self, path: &Path, max_bytes: u64) -> Result<Vec<u8>, ConfineError> {
-        let file = self.open_read(path)?;
-        let meta = file.metadata().map_err(ConfineError::from_io)?;
-        if meta.len() > max_bytes {
-            return Err(ConfineError::TooLarge { max_bytes });
-        }
-        // One byte past the cap tells a file that grew from one that fits.
-        let mut bytes = Vec::new();
-        file.take(max_bytes.saturating_add(1))
-            .read_to_end(&mut bytes)
-            .map_err(ConfineError::from_io)?;
-        if bytes.len() as u64 > max_bytes {
-            return Err(ConfineError::TooLarge { max_bytes });
-        }
-        Ok(bytes)
+        read_capped(self.open_read(path)?, max_bytes)
     }
 
     /// Write `bytes` at `target` crash-safely, as `landing` says, into its
@@ -274,7 +272,7 @@ impl Root {
             }
             Entry::File { read_only: false } => {}
         }
-        imp::write(self, &held, &folder, name, bytes, landing == Landing::New)
+        imp::write(self, &held, &folder, name, bytes, landing)
     }
 
     /// The folder `target` names, links followed and found inside the root,
@@ -371,6 +369,28 @@ impl Root {
     }
 }
 
+/// Read at most `max_bytes` of the open `file`.
+///
+/// # Errors
+///
+/// `TooLarge` for a file over `max_bytes`, also one that grew after its size
+/// was read; the platform's IO error.
+pub(crate) fn read_capped(file: File, max_bytes: u64) -> Result<Vec<u8>, ConfineError> {
+    let meta = file.metadata().map_err(ConfineError::from_io)?;
+    if meta.len() > max_bytes {
+        return Err(ConfineError::TooLarge { max_bytes });
+    }
+    // One byte past the cap tells a file that grew from one that fits.
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(ConfineError::from_io)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(ConfineError::TooLarge { max_bytes });
+    }
+    Ok(bytes)
+}
+
 /// Windows: refuse `path` (`UnsupportedName`) when one of its names is not a
 /// plain file name (`crate::is_plain_windows_name`): a stream, a device, a
 /// trailing dot or space would be taken literally under `\\?\`. Checked
@@ -454,9 +474,10 @@ thread_local! {
     pub(crate) static BEFORE_MODE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
     /// Set, the next permission copy to a temporary file (Unix mode,
-    /// Windows DACL) fails, so a test can see the replace refused.
-    pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<bool> =
-        const { std::cell::Cell::new(false) };
+    /// Windows DACL) fails with this system error, so a test can see the
+    /// replace refused.
+    pub(crate) static FAIL_PERMISSION_COPY: std::cell::Cell<Option<i32>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// The test hook of [`FAIL_PERMISSION_COPY`]: an error in place of the
@@ -470,8 +491,8 @@ thread_local! {
 )]
 pub(crate) fn permission_copy_fault() -> io::Result<()> {
     #[cfg(test)]
-    if FAIL_PERMISSION_COPY.with(|fail| fail.replace(false)) {
-        return Err(io::Error::other("the permission copy failed (test hook)"));
+    if let Some(code) = FAIL_PERMISSION_COPY.with(std::cell::Cell::take) {
+        return Err(io::Error::from_raw_os_error(code));
     }
     Ok(())
 }

@@ -33,7 +33,4 @@ pub(super) use preview::{clear_preview, preview_edits};
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
 pub(super) use single::{run_as_one_step, runs_as_one_step};
-pub use wire::{
-    EditSpec, MAX_EDITS, edit_list_text, edit_refusal, operand_text, parse_documents,
-    parse_edit_list, parse_expect_revisions, parse_revisions,
-};
+pub use wire::edit_refusal;

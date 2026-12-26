@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use signex_commands::agent::operand_text;
 
 /// A command to run: its id and its operands as `name`, `text` pairs, the
 /// text being what `CommandArgs::parse_operands` reads (`1.5,2` for a point).
@@ -54,15 +55,9 @@ pub fn request_from_args(id: &str, args: &[String]) -> Result<Request, String> {
     })
 }
 
-/// The text of one argument: the app reads the same forms inside the edits of
-/// `apply_edits`, so there is one rule for it.
-fn operand_text(name: &str, value: &Value) -> Result<String, String> {
-    signex_app::headless::operand_text(name, value)
-}
-
 /// The statuses and the log line are the app's: the running app's agent
 /// channel (#1924) answers with the same ones.
-pub use signex_app::headless::{MessageLine, Status};
+pub use signex_commands::agent::{Event, MessageLine, Status};
 
 /// Where a command ran: in this process with no window, or in a running
 /// Signex that has the project open (#1924).
@@ -94,6 +89,9 @@ pub struct ResultLine {
     pub messages: Vec<MessageLine>,
     /// Documents whose content or unsaved state differs after the command.
     pub changed: Vec<String>,
+    /// How the documents of `changed` changed, where the app says it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Event>,
 }
 
 #[cfg(test)]
@@ -192,6 +190,7 @@ mod tests {
                 message: "m".into(),
             }],
             changed: vec!["a".into()],
+            events: Vec::new(),
         };
         assert_eq!(
             serde_json::to_value(&line).unwrap(),

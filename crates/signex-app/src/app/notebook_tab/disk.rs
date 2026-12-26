@@ -69,12 +69,13 @@ impl Signex {
 
     /// Raise the File Changed on Disk card for the notebook at `path`,
     /// unless a card is up already: one card at a time.
-    pub(super) fn raise_notebook_disk_conflict(&mut self, path: PathBuf) {
-        raise_notebook_disk_conflict(self, path)
+    pub(super) fn raise_notebook_disk_conflict(&mut self, path: PathBuf, drift: DiskDrift) {
+        raise_notebook_disk_conflict(self, path, drift)
     }
 
     /// The card's Overwrite for the notebook at `path`: write the text as
-    /// typed without comparing. `None` when `path` is no held notebook.
+    /// typed over the version the card showed; a file changed again since
+    /// asks again. `None` when `path` is no held notebook.
     pub(crate) fn overwrite_notebook_at(&mut self, path: &Path) -> Option<Task<Message>> {
         overwrite_notebook_at(self, path)
     }
@@ -163,6 +164,11 @@ fn notebook_disk_polled(
         return Task::none();
     };
     let path = doc.path.clone();
+    let saves = &app.document_state.document_saves;
+    if saves.lost_store_write(&path) == Some(found) {
+        // This process's own save, its answer lost: the next save settles it.
+        return Task::none();
+    }
     if !doc.is_unsaved() {
         crate::diagnostics::log_info(format!(
             "[notebook] {} changed on disk; the notebook is read again",
@@ -175,6 +181,8 @@ fn notebook_disk_polled(
         return Task::none();
     }
     tab.disk.reported = Some(found);
+    // What the card shows is what its Overwrite may replace.
+    app.document_state.note_page_seen(&path, Some(found));
     crate::diagnostics::log_warning(format!(
         "[notebook] {} changed on disk; the unsaved notebook was not changed",
         file_name(&path)
@@ -183,9 +191,9 @@ fn notebook_disk_polled(
     Task::none()
 }
 
-fn raise_notebook_disk_conflict(app: &mut Signex, path: PathBuf) {
+fn raise_notebook_disk_conflict(app: &mut Signex, path: PathBuf, drift: DiskDrift) {
     if app.document_view.card_slot_free() {
-        app.document_view.error_notice = Some(ErrorNotice::disk_changed(path, DiskDrift::Changed));
+        app.document_view.error_notice = Some(ErrorNotice::disk_changed(path, drift));
     }
 }
 

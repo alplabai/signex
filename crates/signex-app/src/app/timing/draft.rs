@@ -22,6 +22,7 @@ use signex_types::schematic::{SchDrawing, SelectedKind};
 use super::edit::TimingEdit;
 use super::scale::timing_diagram_in;
 use crate::app::Signex;
+use crate::app::agent::outside_request_events;
 use crate::panels::{TimingPanelState, TimingSource};
 
 /// What became of a draft's commit.
@@ -107,7 +108,7 @@ impl Signex {
     /// back there, into its field when that still shows its diagram.
     /// `retry` says the refusal again for a draft refused before.
     fn land_timing_draft(&mut self, origin: Origin, draft: TimingSource, retry: bool) {
-        land_timing_draft(self, origin, draft, retry)
+        land_typed_draft(self, origin, draft, retry)
     }
 
     /// One edit of the draft's diagram on the draft's own sheet.
@@ -281,6 +282,11 @@ fn owe_timing_drafts_of(app: &mut Signex, timing: &mut TimingPanelState) {
     }
     let main = &mut app.document_view.panel_ctx.annotation.timing;
     main.owed.extend(drafts);
+}
+
+/// Typed by the person, also when an agent's request lands it.
+fn land_typed_draft(app: &mut Signex, origin: Origin, draft: TimingSource, retry: bool) {
+    outside_request_events(app, |app| land_timing_draft(app, origin, draft, retry));
 }
 
 fn land_timing_draft(app: &mut Signex, origin: Origin, mut draft: TimingSource, retry: bool) {

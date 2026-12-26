@@ -23,6 +23,7 @@ use super::*;
 
 use signex_i18n::RenderTranslatable;
 
+use crate::app::agent::as_step_events;
 use crate::app::core::undo_groups::file_names;
 pub use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 
@@ -208,7 +209,7 @@ impl Signex {
                         active_patch = Some(patch);
                     } else {
                         self.document_state.sync_history_dirty(path);
-                        self.repaint_member_sheet(path, patch);
+                        as_step_events(self, |app| app.repaint_member_sheet(path, patch));
                     }
                 }
                 Ok(None) => {}
@@ -227,7 +228,9 @@ impl Signex {
             record.undone = moved;
         }
         self.document_state.note_sheet_edit();
-        self.finish_schematic_mutation(active_patch, None, true, true);
+        as_step_events(self, |app| {
+            app.finish_schematic_mutation(active_patch, None, true, true);
+        });
         self.refresh_panel_ctx();
         true
     }

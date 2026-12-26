@@ -8,9 +8,9 @@
 use signex_i18n::RenderTranslatable;
 use std::path::PathBuf;
 
-use super::super::client::{self, Hold, Lookup, hold};
-use super::super::files;
-use super::super::registry::{self, entry_file_name};
+use signex_io::{ProjectHold, ProjectHolder};
+
+use super::holders::{self, entry_file, hold, hold_among, lock_without_entry, prepare};
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
 
@@ -30,7 +30,7 @@ fn fixture(name: &str) -> Fixture {
         .tempdir()
         .expect("temp dir");
     let dir = root.path().join("run");
-    files::prepare_dir(&dir).expect("runtime dir");
+    prepare(&dir);
     let project = root.path().join(name);
     std::fs::write(&project, b"").expect("project file");
     let app = window_on(&dir);
@@ -45,14 +45,14 @@ fn fixture(name: &str) -> Fixture {
 /// Another window of this person, on the same runtime folder.
 fn window_on(dir: &std::path::Path) -> Signex {
     let (mut app, _boot) = Signex::new();
-    app.agent.runtime_dir = Ok(dir.to_path_buf());
+    app.agent.use_lease_in(dir.to_path_buf(), Vec::new());
     app.agent.lists_projects = true;
     app
 }
 
 impl Fixture {
     /// A live headless run: its entry and its lock, as `signex-cli` makes them.
-    fn held_by_a_run(&self) -> Hold {
+    fn held_by_a_run(&self) -> Box<dyn ProjectHold> {
         hold(&self.dir, &self.project).expect("a hold")
     }
 
@@ -101,8 +101,8 @@ fn a_project_held_by_a_live_headless_run_is_refused_with_a_message_and_a_notice(
         notice.detail.render_en_us()
     );
     // It names the entry to remove if no run is alive.
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
-    let entry = fx.dir.join("registry").join(entry_file_name(&canonical));
+
+    let entry = entry_file(&fx.dir, &fx.project);
     assert!(
         notice
             .detail
@@ -133,9 +133,7 @@ fn the_project_opens_again_once_the_run_ends_or_dies() {
     // lock; its process id is reused by a living process (1).
     let mut other = fixture("DiedRun1924.snxprj");
     let run = other.held_by_a_run();
-    let entry = other.dir.join("registry").join(entry_file_name(
-        &std::fs::canonicalize(&other.project).unwrap(),
-    ));
+    let entry = entry_file(&other.dir, &other.project);
     let text = std::fs::read_to_string(&entry).unwrap();
     let reused = text.replace(&std::process::id().to_string(), "1");
     drop(run);
@@ -159,7 +157,7 @@ fn two_windows_open_one_project_and_a_run_is_refused_while_either_has_it() {
     assert!(a.app.document_view.error_notice.is_none());
     assert!(b_app.document_view.error_notice.is_none());
     let refuse = |why: &str| {
-        let refused = client::hold(&a.dir, &a.project).err();
+        let refused = hold(&a.dir, &a.project).err();
         assert!(refused.is_some(), "{why}: a run took an open project");
     };
     refuse("two windows");
@@ -173,8 +171,8 @@ fn two_windows_open_one_project_and_a_run_is_refused_while_either_has_it() {
     refuse("one window left");
     assert!(
         matches!(
-            client::lookup(&a.dir, &a.project),
-            Ok(Lookup::GuiNotListening { .. })
+            holders::lookup(&a.dir, &a.project),
+            ProjectHolder::NotListening { .. }
         ),
         "the project looked free while a window had it"
     );
@@ -184,7 +182,7 @@ fn two_windows_open_one_project_and_a_run_is_refused_while_either_has_it() {
     let task = b_app.update(Message::noop());
     driver.settle(&mut b_app, task).expect("the update ran");
     assert!(
-        client::hold(&a.dir, &a.project).is_ok(),
+        holders::hold(&a.dir, &a.project).is_ok(),
         "no window has it open"
     );
 }
@@ -197,15 +195,9 @@ fn a_run_cannot_slip_in_between_the_open_and_the_registry_write() {
     fx.open();
     assert!(fx.opened());
     // No task has run: no entry was written yet.
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
+    assert!(!entry_file(&fx.dir, &fx.project).exists());
     assert!(
-        !fx.dir
-            .join("registry")
-            .join(entry_file_name(&canonical))
-            .exists()
-    );
-    assert!(
-        client::hold(&fx.dir, &fx.project).is_err(),
+        holders::hold(&fx.dir, &fx.project).is_err(),
         "a run took the open project"
     );
 }
@@ -245,7 +237,7 @@ fn a_closed_projects_lock_is_kept_until_its_save_is_reported_done() {
     settle(&mut fx.app);
     assert!(fx.app.document_state.document_saves.is_saving(&fx.project));
     assert!(
-        client::hold(&fx.dir, &fx.project).is_err(),
+        holders::hold(&fx.dir, &fx.project).is_err(),
         "a run took a project whose save is still being written"
     );
 
@@ -253,7 +245,7 @@ fn a_closed_projects_lock_is_kept_until_its_save_is_reported_done() {
     fx.app.document_state.document_saves.finish(&fx.project);
     settle(&mut fx.app);
     assert!(
-        client::hold(&fx.dir, &fx.project).is_ok(),
+        holders::hold(&fx.dir, &fx.project).is_ok(),
         "the lock outlived the save"
     );
 }
@@ -274,12 +266,12 @@ fn the_quit_keeps_the_locks_until_its_writes_are_done() {
     let task = fx.app.flush_quit_writes_then(iced::Task::none());
     assert!(fx.app.document_state.document_saves.is_saving(&fx.project));
     assert!(
-        client::hold(&fx.dir, &fx.project).is_err(),
+        holders::hold(&fx.dir, &fx.project).is_err(),
         "a run took a project at the start of the quit, before its save landed"
     );
     // Once the quit's task is done with, the lock is let go.
     drop(task);
-    assert!(client::hold(&fx.dir, &fx.project).is_ok());
+    assert!(holders::hold(&fx.dir, &fx.project).is_ok());
 }
 
 /// The registry retry timer fires, and what it starts runs to its end (the
@@ -328,8 +320,8 @@ fn a_lock_that_cannot_be_made_is_said_once_and_retried_on_the_tick() {
 
     // The folder is usable now; nothing is tried before the tick.
     std::fs::remove_file(&blocker).unwrap();
-    files::prepare_dir(&blocker).expect("the folder");
-    files::prepare_dir(&dir).expect("the runtime folder");
+    prepare(&blocker);
+    prepare(&dir);
     for _ in 0..3 {
         settle(&mut app);
     }
@@ -382,9 +374,8 @@ fn a_run_without_an_entry_yet_is_not_called_pid_0() {
     fx.app.agent.lists_projects = false;
     fx.open();
     assert!(fx.opened());
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
-    files::prepare_dir(&fx.dir.join(files::REGISTRY_DIR)).expect("registry folder");
-    let _lock = registry::acquire_lock(&registry::lock_path(&fx.dir, &canonical)).expect("a lock");
+
+    let _lock = lock_without_entry(&fx.dir, &fx.project);
     fx.app.agent.lists_projects = true;
     crate::diagnostics::logged_count("");
 
@@ -398,8 +389,8 @@ fn a_run_without_an_entry_yet_is_not_called_pid_0() {
 /// another environment), prepared and private.
 fn other_runtime_dir(fx: &Fixture) -> PathBuf {
     let other = fx._root.path().join("other-run");
-    files::prepare_dir(&other).expect("the other folder");
-    files::prepare_dir(&other.join(files::REGISTRY_DIR)).expect("its registry");
+    prepare(&other);
+
     other
 }
 
@@ -410,7 +401,7 @@ fn a_run_holding_the_project_in_another_runtime_folder_refuses_the_open() {
     let mut fx = fixture("RunElsewhere1924.snxprj");
     let other = other_runtime_dir(&fx);
     let _run = hold(&other, &fx.project).expect("a run in the other folder");
-    fx.app.agent.alternates = Some(vec![other]);
+    fx.app.agent.use_lease_in(fx.dir.clone(), vec![other]);
 
     fx.open();
 
@@ -429,7 +420,7 @@ fn a_window_holding_the_project_in_another_runtime_folder_refuses_a_run() {
     let _task = window.handle_document_file_opened(Some(fx.project.clone()));
     assert!(opened_in(&window, &fx.project));
 
-    let refused = client::hold_with(&fx.dir, &fx.project, std::slice::from_ref(&other));
+    let refused = hold_among(&fx.dir, &fx.project, std::slice::from_ref(&other));
     assert!(refused.is_err(), "a run took a project a window has open");
 }
 
@@ -444,14 +435,14 @@ fn a_lock_in_a_wide_other_runtime_folder_is_ignored() {
     std::fs::set_permissions(&other, std::fs::Permissions::from_mode(0o755)).unwrap();
     let alternates = vec![other.clone()];
 
-    let taken = client::hold_with(&fx.dir, &fx.project, &alternates);
+    let taken = hold_among(&fx.dir, &fx.project, &alternates);
     assert!(taken.is_ok(), "a wide folder's lock was believed by a run");
     drop(taken);
-    assert!(matches!(
-        client::lookup_with(&fx.dir, &fx.project, &alternates),
-        Ok(Lookup::Free)
-    ));
-    fx.app.agent.alternates = Some(alternates);
+    assert_eq!(
+        holders::lookup_among(&fx.dir, &fx.project, &alternates),
+        ProjectHolder::Free
+    );
+    fx.app.agent.use_lease_in(fx.dir.clone(), alternates);
     fx.open();
     assert!(
         fx.opened(),
@@ -472,13 +463,13 @@ fn a_closed_projects_lock_is_kept_while_a_library_write_is_running() {
     let _kept = std::mem::take(&mut fx.app.document_state.projects);
     settle(&mut fx.app);
     assert!(
-        client::hold(&fx.dir, &fx.project).is_err(),
+        holders::hold(&fx.dir, &fx.project).is_err(),
         "a run took a project while a library write was running"
     );
 
     drop(turn);
     settle(&mut fx.app);
-    assert!(client::hold(&fx.dir, &fx.project).is_ok());
+    assert!(holders::hold(&fx.dir, &fx.project).is_ok());
 }
 
 /// A test app's runtime folder is its own temporary one and goes with it, so a
@@ -486,7 +477,7 @@ fn a_closed_projects_lock_is_kept_while_a_library_write_is_running() {
 #[test]
 fn a_test_apps_runtime_folder_is_removed_with_the_app() {
     let (app, _boot) = Signex::new();
-    let dir = app.agent.runtime_dir().expect("a folder").clone();
+    let dir = app.agent.runtime_dir_for_tests();
     let root = dir.parent().expect("its temporary folder").to_path_buf();
     assert!(root.is_dir(), "{}", root.display());
     assert!(
@@ -508,93 +499,11 @@ fn a_shared_holder_in_another_runtime_folder_is_not_a_run() {
     let mut window = window_on(&other);
     let _task = window.handle_document_file_opened(Some(fx.project.clone()));
     assert!(opened_in(&window, &fx.project));
-    fx.app.agent.alternates = Some(vec![other]);
+    fx.app.agent.use_lease_in(fx.dir.clone(), vec![other]);
 
     fx.open();
 
     assert!(fx.opened(), "a window elsewhere was taken for a run");
-}
-
-/// The own lock is taken BEFORE the other folders are looked at, so a run and a
-/// window that start together cannot both pass: this is checked at the point
-/// between the two, where the own lock must already be held.
-#[test]
-fn the_windows_lock_is_taken_before_the_other_folders_are_looked_at() {
-    let fx = fixture("ClaimOrder1924.snxprj");
-    let other = other_runtime_dir(&fx);
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
-    let own = registry::lock_path(&fx.dir, &canonical);
-    let _run = hold(&other, &fx.project).expect("a run in the other folder");
-    let mut ordered = false;
-
-    let refused = registry::claim_checked(
-        &fx.dir,
-        &canonical,
-        std::slice::from_ref(&other),
-        || registry::claim_shared(&fx.dir, &canonical),
-        || ordered = registry::lock_is_held(&own),
-    );
-
-    assert!(
-        ordered,
-        "the other folders were looked at before the own lock"
-    );
-    assert!(matches!(refused, Err(registry::ClaimFailure::Run(..))));
-    assert!(
-        !registry::lock_is_held(&own),
-        "a refused claim kept its lock"
-    );
-}
-
-/// The same for a run: its own exclusive lock first, then the other folders.
-#[test]
-fn the_runs_lock_is_taken_before_the_other_folders_are_looked_at() {
-    let fx = fixture("HoldOrder1924.snxprj");
-    let other = other_runtime_dir(&fx);
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
-    let own = registry::lock_path(&fx.dir, &canonical);
-    let mut window = window_on(&other);
-    let _task = window.handle_document_file_opened(Some(fx.project.clone()));
-    let mut ordered = false;
-
-    let refused = client::hold_checked(&fx.dir, &fx.project, std::slice::from_ref(&other), || {
-        ordered = registry::lock_is_held(&own);
-    });
-
-    assert!(
-        ordered,
-        "the other folders were looked at before the own lock"
-    );
-    assert!(refused.is_err(), "a run took a project a window has open");
-    assert!(!registry::lock_is_held(&own), "a refused run kept its lock");
-}
-
-/// A shared claim that fails while nothing holds the lock exclusively was a
-/// reader's momentary lock: tried once more, not refused.
-#[test]
-fn a_claim_that_failed_without_a_run_is_tried_once_more() {
-    let fx = fixture("ClaimRetry1924.snxprj");
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
-    files::prepare_dir(&fx.dir).unwrap();
-    let mut attempts = 0;
-
-    let claimed = registry::claim_checked(
-        &fx.dir,
-        &canonical,
-        &[],
-        || {
-            attempts += 1;
-            if attempts == 1 {
-                Err(registry::LockError::Held)
-            } else {
-                registry::claim_shared(&fx.dir, &canonical)
-            }
-        },
-        || {},
-    );
-
-    assert!(claimed.is_ok(), "a momentary lock refused the open");
-    assert_eq!(attempts, 2);
 }
 
 /// A run that holds the lock and has no entry yet is named plainly: no
@@ -602,9 +511,8 @@ fn a_claim_that_failed_without_a_run_is_tried_once_more() {
 #[test]
 fn an_open_refused_for_a_run_without_an_entry_names_no_process_and_no_file() {
     let mut fx = fixture("NoEntryOpen1924.snxprj");
-    let canonical = std::fs::canonicalize(&fx.project).unwrap();
-    files::prepare_dir(&fx.dir.join(files::REGISTRY_DIR)).unwrap();
-    let _lock = registry::acquire_lock(&registry::lock_path(&fx.dir, &canonical)).expect("a lock");
+
+    let _lock = lock_without_entry(&fx.dir, &fx.project);
 
     fx.open();
 

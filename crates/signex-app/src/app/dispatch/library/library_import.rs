@@ -280,6 +280,12 @@ fn run_library_import(app: &mut Signex, job: ImportJob, target: MountTarget) -> 
     {
         return Task::none();
     }
+    // The converter writes the output folder itself, so it is admitted as a
+    // library write before it starts. A refusal is said there.
+    let Ok(permit) = app.permit_library_write(&job.request.output) else {
+        return Task::none();
+    };
+    app.library.import.claim = permit.claim;
     let cancel = Arc::new(AtomicBool::new(false));
     app.library.import.running = Some(ImportRun {
         output: job.request.output.clone(),
@@ -411,6 +417,7 @@ fn handle_library_import(app: &mut Signex, msg: LibraryImportMsg) -> Task<Messag
 
 fn finish_library_import(app: &mut Signex, mut finished: ImportFinished) -> Task<Message> {
     let run = app.library.import.running.take();
+    app.library.import.claim = None;
     let mode = run.as_ref().map(|run| run.mode);
     let preview = mode.is_some_and(RunMode::is_preview);
     // A staged preview that ended after a stop was asked for (quitting,

@@ -20,10 +20,12 @@ use signex_app::autosave::AutosaveMsg;
 use signex_app::config_root::{
     ConfigRootOverrideError, config_root, default_config_root, set_config_root_override,
 };
+use signex_app::configure::native::{native_project_lease, project_key};
 use signex_app::library::pricing::resolve_client;
 use signex_app::library::settings::digikey_oauth;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::task_driver::TaskDriver;
+use signex_io::{ProjectHolder, answer_inline};
 use signex_library::{ClientUnavailable, DistributorSource};
 
 const PROBE_ENV: &str = "SIGNEX_CONFIG_ROOT_PROBE";
@@ -123,14 +125,14 @@ fn untouched() {
     assert_eq!(app.document_state.projects.len(), 1, "the project opened");
     // The window locks and lists what it opens (#1924): not in the user's real
     // runtime folder, which a test run must never touch.
-    let real_runtime = signex_app::headless::agent_client::runtime_dir().expect("a folder");
-    let lock = signex_app::headless::agent_client::entry_path(&real_runtime, &project)
-        .expect("an entry path")
-        .with_extension("lock");
-    assert!(
-        !lock.exists(),
-        "the test window locked a project in the real runtime folder: {}",
-        lock.display()
+    // The window has the project open now, so a lock or an entry of it there
+    // would make it held or stale.
+    let users = native_project_lease().expect("a folder");
+    let key = project_key(&project).expect("a key");
+    assert_eq!(
+        answer_inline(|reply| users.look_up(key, reply)).expect("an answer"),
+        Ok(ProjectHolder::Free),
+        "the test window locked a project in the real runtime folder"
     );
     assert!(
         !app.ui_state
@@ -150,6 +152,7 @@ fn untouched() {
         app.document_state.tabs.iter().any(|tab| tab.path == sheet),
         "the sheet opened"
     );
+    signex_app::test_adapter::saves_to_disk(&mut app);
     app.document_state.mark_document_dirty(&sheet);
     driver
         .send(&mut app, Message::Autosave(AutosaveMsg::Ticked))

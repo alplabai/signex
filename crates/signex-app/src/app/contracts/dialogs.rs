@@ -294,8 +294,8 @@ pub enum ErcMsg {
     /// A queued profile file write finished; the next one may start. Carries
     /// the profile the file now holds, for an edit of a library profile.
     ProfileWriteFinished(std::sync::Arc<Result<crate::app::rule_profile_ui::WriteOutcome, String>>),
-    /// The quit path ran the writes still queued.
-    ProfileWritesFlushed(std::sync::Arc<Result<(), String>>),
+    /// The quit path ran the writes still queued; every one that failed.
+    ProfileWritesFlushed(std::sync::Arc<Result<(), crate::app::rule_profile_ui::FailedWrites>>),
     /// "Update from profile": look up the profile the project was seeded
     /// from and show what applying it would change.
     ProfileUpdateRequested,
@@ -582,14 +582,14 @@ pub enum ExportMsg {
     PdfFinished {
         // Boxed: the options make this the largest `Message` variant.
         request: Box<crate::app::state::PdfExportRequest>,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// Completion of netlist export — carries the document the export was
     /// started from (captured when the dialog opened, #852) plus either the
     /// saved path or error.
     NetlistFinished {
         source: std::path::PathBuf,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// User invoked File → Export → Bill of Materials… — open the
     /// BOM preview modal instead of going straight to the file
@@ -600,10 +600,10 @@ pub enum ExportMsg {
     BomFinished {
         source: std::path::PathBuf,
         options: Box<signex_output::BomOptions>,
-        result: Result<std::path::PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     },
     /// User picked a path for File → Export → ERC Report — format and write.
-    ErcReportPathChosen(Result<std::path::PathBuf, String>),
+    ErcReportPathChosen(Result<crate::io_ports::SavePick, String>),
     /// #431 — user clicked "Export anyway (incomplete)" on the
     /// netlist-incomplete prompt. Writes the partial `.net` (a clean file, no
     /// header) and logs the omitted pages as a warning, then clears the prompt.
@@ -613,6 +613,9 @@ pub enum ExportMsg {
     NetlistCancelIncomplete,
     /// An export deliverable's off-thread write finished (#859).
     FileWritten(Box<ExportWriteOutcome>),
+    /// The file of a command's export was written, or not (#2470): the
+    /// export's Messages lines, then the command answered or refused.
+    CommandWritten(Box<crate::app::handlers::menu::export::command_file::CommandWritten>),
     /// A BOM's off-thread write finished; `source` is the document its dialog
     /// was opened for, which closes when the file was written.
     BomWritten {

@@ -18,7 +18,52 @@ fn file_only(root: &Path) -> (Fixture, PathBuf) {
     let project = &mut fx.app.document_state.projects[0];
     project.path = old_file.clone();
     project.data.dir = renamed.to_string_lossy().into_owned();
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     (fx, old_file)
+}
+
+#[cfg(unix)]
+fn dialog_error(fx: &Fixture) -> String {
+    let dialog = fx.app.ui_state.rename_dialog.as_ref();
+    dialog.and_then(|d| d.error.clone()).unwrap_or_default()
+}
+
+/// A name held by a link that leads nowhere is taken: the link is kept.
+#[cfg(unix)]
+#[test]
+fn a_name_held_by_a_dangling_link_is_not_replaced() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, old_file) = file_only(root.path());
+    let taken = old_file.with_file_name("Bar.snxprj");
+    std::os::unix::fs::symlink(root.path().join("nowhere"), &taken).expect("linked");
+
+    let task = submit_rename(&mut fx.app, &old_file, "Bar");
+    run_task(&mut fx.app, task);
+
+    let kind = std::fs::symlink_metadata(&taken).expect("the link");
+    assert!(kind.file_type().is_symlink(), "the link was replaced");
+    assert!(old_file.exists(), "the project did not move");
+    assert!(dialog_error(&fx).contains("already exists"));
+}
+
+/// As a sheet: a project file that is a link keeps its name, and its link.
+#[cfg(unix)]
+#[test]
+fn a_project_file_that_is_a_link_is_not_renamed() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, old_file) = file_only(root.path());
+    let real = old_file.with_file_name("shared.dat");
+    std::fs::rename(&old_file, &real).expect("moved");
+    std::os::unix::fs::symlink(&real, &old_file).expect("linked");
+
+    let task = submit_rename(&mut fx.app, &old_file, "Bar");
+    run_task(&mut fx.app, task);
+
+    let kind = std::fs::symlink_metadata(&old_file).expect("the link");
+    assert!(kind.file_type().is_symlink());
+    assert!(!old_file.with_file_name("Bar.snxprj").exists());
+    assert!(dialog_error(&fx).contains("is a link to another file"));
+    assert_eq!(fx.app.document_state.projects[0].path, old_file);
 }
 
 fn completion(task: iced::Task<Message>) -> Message {

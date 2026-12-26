@@ -294,6 +294,8 @@ pub enum OverlayMsg {
     /// "Save As…" on the same card: write the document to a new file and
     /// leave the changed one as it is (mockup row 11).
     DiskConflictSaveAsChosen,
+    /// Save As… on the card of a sheet whose folder is not bound.
+    UnboundSaveAsChosen,
     /// "Keep open" on the card of a close holding a refused timing draft
     /// (#3579): those sheets stay open, the other tabs close.
     TimingDraftKeepOpenChosen,
