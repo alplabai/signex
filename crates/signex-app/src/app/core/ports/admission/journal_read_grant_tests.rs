@@ -22,6 +22,9 @@ use signex_io::{
     Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
     WriteOutcome,
 };
+use signex_vcs::change::{
+    BranchQuery, BranchRead, BranchSwitch, BranchTarget, Change, RepositoryChange,
+};
 use signex_vcs::view::{HistoryQuery, HistoryRead};
 use signex_vcs::{RecordedContent, VersionRead, VersionRecord};
 
@@ -168,6 +171,20 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             document: root(),
             query: HistoryQuery::Versions,
         }),
+        Effect::ChangeRepository(RepositoryChange {
+            folder: root(),
+            change: Change::SetAuthor(None),
+        }),
+        Effect::SwitchBranch(BranchSwitch {
+            repository: root(),
+            target: BranchTarget::Local("side".into()),
+            held: Vec::new(),
+        }),
+        Effect::ReadBranch(BranchRead {
+            repository: root(),
+            target: BranchTarget::Local("side".into()),
+            query: BranchQuery::ChangedPaths,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -180,7 +197,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 23;
+const VARIANTS_LAST: usize = 26;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -211,6 +228,9 @@ fn variant(effect: &Effect) -> usize {
         Effect::RecordVersion(_) => 21,
         Effect::ReadLastRecorded(_) => 22,
         Effect::ViewHistory(_) => 23,
+        Effect::ChangeRepository(_) => 24,
+        Effect::SwitchBranch(_) => 25,
+        Effect::ReadBranch(_) => 26,
     }
 }
 

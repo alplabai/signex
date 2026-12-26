@@ -4,6 +4,9 @@
 use std::fs;
 use std::path::Path;
 
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
+use signex_vcs::view::Author;
+
 use super::*;
 
 const PROJECT: &str = "p.snxprj";
@@ -55,7 +58,7 @@ fn repo_with_branch() -> (tempfile::TempDir, git2::Repository) {
 }
 
 fn switch(root: &Path, name: &str) -> Result<(), SwitchRefusal> {
-    let target = crate::repo_branches::BranchTarget::Local(name.into());
+    let target = BranchTarget::Local(name.into());
     crate::repo_branches::switch_branch(root, &target, &[]).map(|_| ())
 }
 
@@ -192,11 +195,34 @@ fn the_author_is_written_to_the_repository_config_and_removed_again() {
 
 #[test]
 fn an_author_reads_only_as_name_and_email() {
-    assert_eq!(
-        parse_author(" J. Berg <j.berg@example.com> "),
-        Some(("J. Berg".into(), "j.berg@example.com".into()))
-    );
+    let berg = Author {
+        name: "J. Berg".into(),
+        email: "j.berg@example.com".into(),
+    };
+    assert_eq!(Author::parse(" J. Berg <j.berg@example.com> "), Some(berg));
     for bad in ["J. Berg", "<a@b>", "J <>", "J <a b@c>", "J a@b>"] {
-        assert_eq!(parse_author(bad), None, "{bad}");
+        assert_eq!(Author::parse(bad), None, "{bad}");
+    }
+}
+
+/// `Author::parse` knows git's rule without git: it takes a name and an
+/// email exactly when git makes a signature of them.
+#[test]
+fn an_author_is_taken_exactly_when_git_takes_it() {
+    let values = [
+        "Jo", "J. Berg", "Jo,", "Åsa", "<", "J<o", "J>o", "J\0o", ",", ".", ":;", "\"'\\", "-",
+    ];
+    for name in values {
+        for email in values.iter().filter(|value| !value.contains(' ')) {
+            let git_takes = git2::Signature::now(name, email).is_ok();
+            let taken = Author::parse(&format!("{name} <{email}>"));
+            // A `<` in the email reads as the end of the name.
+            let is_same = |author: &Author| author.name == name && author.email == *email;
+            assert_eq!(
+                taken.as_ref().is_some_and(is_same),
+                git_takes,
+                "{name:?} {email:?}: {taken:?}"
+            );
+        }
     }
 }
