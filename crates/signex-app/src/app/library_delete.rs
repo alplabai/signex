@@ -36,7 +36,10 @@ pub(crate) fn known_folders() -> Vec<(&'static str, &'static [&'static str])> {
         .iter()
         .map(|f| (*f, folder_extensions(f)))
         .collect();
-    folders.push((signex_library::datasheet_asset::DATASHEET_ASSET_DIR, &["pdf"]));
+    folders.push((
+        signex_library::datasheet_asset::DATASHEET_ASSET_DIR,
+        &["pdf"],
+    ));
     folders
 }
 

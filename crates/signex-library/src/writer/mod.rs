@@ -414,9 +414,8 @@ mod tests {
     fn an_own_folder_that_belongs_to_another_is_not_a_place() {
         let file = Path::new("/w/Parts/Parts.snxlib");
         let others = [Path::new("/w/parts")];
-        let place = |folder: &str, fold| {
-            super::is_library_place(file, Path::new(folder), &others, fold)
-        };
+        let place =
+            |folder: &str, fold| super::is_library_place(file, Path::new(folder), &others, fold);
         assert!(!place("/w/Parts", CaseFold::case_only()));
         assert!(place("/w/Parts/symbols", CaseFold::case_only()));
         assert!(place("/w/Parts", CaseFold::PRESERVE));
