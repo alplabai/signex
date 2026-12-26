@@ -11,7 +11,7 @@
 //! still owes is settled only when the editor is saved
 //! (`settle_pending_solve`), not when a copy is taken.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 
@@ -24,12 +24,8 @@ impl Signex {
     /// are not on disk? A save clears `dirty` when it starts, not when it
     /// lands, so a write still in flight counts: if it fails the draft is
     /// dirty again and its recovery copy must still be there.
-    pub(super) fn is_dirty_primitive_editor(&self, path: &Path) -> bool {
+    pub(in crate::app) fn is_dirty_primitive_editor(&self, path: &Path) -> bool {
         is_dirty_primitive_editor(self, path)
-    }
-
-    pub(super) fn dirty_primitive_editor_paths(&self) -> Vec<PathBuf> {
-        dirty_primitive_editor_paths(self)
     }
 
     /// The bytes a save of the editor at `path` would write, taken without
@@ -39,7 +35,7 @@ impl Signex {
         primitive_autosave_bytes(self, path)
     }
 
-    pub(super) fn autosave_primitive_snapshot_task(
+    pub(in crate::app) fn autosave_primitive_snapshot_task(
         &mut self,
         dir: &Path,
         path: &Path,
@@ -81,21 +77,6 @@ fn is_dirty_primitive_editor(app: &Signex, path: &Path) -> bool {
                 .map(|editor| editor.is_dirty())
         });
     open_dirty.is_some_and(|dirty| dirty || document.document_saves.is_saving(path))
-}
-
-fn dirty_primitive_editor_paths(app: &Signex) -> Vec<PathBuf> {
-    let document = &app.document_state;
-    let symbols = document
-        .symbol_editors
-        .iter()
-        .filter(|(_, editor)| editor.is_dirty())
-        .map(|(path, _)| path);
-    let footprints = document
-        .footprint_editors
-        .iter()
-        .filter(|(_, editor)| editor.is_dirty())
-        .map(|(path, _)| path);
-    symbols.chain(footprints).cloned().collect()
 }
 
 fn primitive_autosave_bytes(app: &Signex, path: &Path) -> Option<Result<Vec<u8>, String>> {
