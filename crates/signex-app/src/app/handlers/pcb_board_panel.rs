@@ -322,6 +322,11 @@ fn set_pcb_grid_in_effect(app: &mut Signex, mm: f32) {
         return;
     };
     let what = app.pcb_grid_use(&path, owner);
+    // The step in effect is no edit, also when the file's own is finer than
+    // a board takes now.
+    if signex_engine::pcb::placement::grid_for(board, what).step_mm as f32 == mm {
+        return;
+    }
     let extra = board
         .options
         .grids
