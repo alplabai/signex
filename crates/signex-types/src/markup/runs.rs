@@ -226,6 +226,10 @@ fn segment_run(segment: RichSegment) -> (String, MarkupRun) {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::single_range_in_vec_init,
+    reason = "each expected list holds one overbar's byte range, not the numbers in it"
+)]
 mod tests {
     use super::*;
 
