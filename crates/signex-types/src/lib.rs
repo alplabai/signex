@@ -57,6 +57,7 @@ pub mod pcb_length;
 pub mod pcb_options;
 pub mod pcb_origin;
 pub mod pcb_pad_mask;
+pub mod pcb_pad_places;
 pub mod pcb_pad_rings;
 pub mod pcb_pad_shape;
 pub mod pcb_panel;

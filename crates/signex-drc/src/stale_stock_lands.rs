@@ -12,7 +12,8 @@
 //! when placed, never written into the pads), so the part's rotation and
 //! side do not matter.
 
-use signex_types::pcb::{Footprint, Pad, PcbBoard, Point};
+use signex_types::pcb::{Footprint, PcbBoard, Point};
+use signex_types::pcb_pad_places::PadPlaces;
 use uuid::Uuid;
 
 /// A footprint whose pads are one of the old mirrored stock lands.
@@ -200,14 +201,17 @@ pub fn stale_stock_lands(board: &PcbBoard) -> Vec<StaleStockLand> {
 
 /// The old land `footprint` has: its name is the land's, or the land's with
 /// a copy's suffix, and its pads are the land's pads, each number once, at
-/// the same place to the micrometre. The place of the numbers is what makes
+/// the same place to the micrometre ([`PadPlaces`], the comparison Update
+/// PCB's "pads move" reads too). The place of the numbers is what makes
 /// a land mirrored, so a pad resized or turned by hand is still the old
 /// land; a land with any pad added, removed, moved or renumbered is not.
 pub fn old_stock_land(footprint: &Footprint) -> Option<&'static str> {
     let name = without_copy_suffix(&footprint.footprint_id);
     let land = (OLD_LANDS.iter()).find(|land| land.name == name)?;
-    let same = footprint.pads.len() == land.pads.len()
-        && (land.pads.iter()).all(|old| one_pad_matches(&footprint.pads, old));
+    let old = PadPlaces::from_places(
+        (land.pads.iter()).map(|pad| (pad.number, Point::new(pad.at.0, pad.at.1))),
+    );
+    let same = PadPlaces::of(&footprint.pads).moved_numbers(&old) == 0;
     same.then_some(land.name)
 }
 
@@ -221,19 +225,4 @@ fn without_copy_suffix(name: &str) -> &str {
         Ok(n) if n >= 2 && n.to_string() == digits => stem,
         _ => name,
     }
-}
-
-/// Whether exactly one of `pads` has `old`'s number, and that pad is at
-/// `old`'s place.
-fn one_pad_matches(pads: &[Pad], old: &OldPad) -> bool {
-    let mut numbered = pads.iter().filter(|pad| pad.number == old.number);
-    let (Some(pad), None) = (numbered.next(), numbered.next()) else {
-        return false;
-    };
-    same_point(pad.position, old.at)
-}
-
-/// The one "same point" of the model: the 1 µm key (`Point::um_key`).
-fn same_point(point: Point, (x, y): (f64, f64)) -> bool {
-    point.um_key() == Point::new(x, y).um_key()
 }

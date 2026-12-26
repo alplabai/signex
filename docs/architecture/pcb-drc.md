@@ -737,7 +737,9 @@ pads it placed, so the run names each footprint that still has one
 name, or the land's name with the ` (2)`, ` (3)`, ... suffix a library copy
 gets when the name is taken (`signex_library::unique_copy_name`), and its
 pads are the 0.0.1 land's numbers, each once, at the same place to the
-micrometre (`Point::um_key`). The places of the numbers are what make the
+micrometre (`Point::um_key`, through `signex_types::pcb_pad_places::PadPlaces`,
+the comparison Update PCB's "pads move" caption reads too, `docs/UPDATE_PCB.md`).
+The places of the numbers are what make the
 land mirrored, so pad size and pad rotation are not compared: a pad resized
 or turned by hand is still named. The pads are compared in the footprint's
 own frame, as the board stores them, so the part's rotation and side do not
