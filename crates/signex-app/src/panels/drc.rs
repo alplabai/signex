@@ -73,6 +73,10 @@ pub struct DrcPanel {
     /// syntax error (none of it applied); see Messages for which.
     pub rules_not_applied: usize,
     pub rule_text_unparsed: bool,
+    /// What else the rules ask that the run did not check: a rule set limit
+    /// this version does not know (#4303), an unrecognised severity entry,
+    /// a rule's warning (`findings::rule_notes_not_checked`); see Messages.
+    pub rule_notes_not_checked: usize,
     /// Counts for the tiles, keepouts too (#2300); `other` counts every
     /// kind those four do not, such as a part outside its room (#3058).
     pub clearance: usize,
@@ -110,6 +114,19 @@ impl DrcPanel {
     /// as `Signex::pcb_drc_running` decides.
     pub fn run_drc_waits(&self) -> bool {
         self.running && !self.by_check
+    }
+
+    /// What the rules ask that the run did not check (#4303): written rules
+    /// not applied, a rule text not parsed, and the rule notes that say so.
+    /// A run with any is shown clean nowhere: the panel, the status bar's
+    /// DRC popover and the Design rules card read this one count, summed
+    /// as `signex_drc::findings::rule_gaps` sums it.
+    pub fn rule_gaps(&self) -> usize {
+        signex_drc::findings::rule_gap_count(
+            self.rules_not_applied,
+            self.rule_text_unparsed,
+            self.rule_notes_not_checked,
+        )
     }
 }
 

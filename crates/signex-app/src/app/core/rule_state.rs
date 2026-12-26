@@ -1,6 +1,6 @@
 //! One step of a project's rule history: plain data, UI-free (ADR-0006).
 
-use signex_types::project::ProjectRules;
+use signex_types::project::{ProjectData, ProjectRules, UnreadSetting, UnreadValue};
 
 /// What one rule-history step restores: the project's stored rule set and
 /// its router tool diameter, which a fab tier or profile preset sets in
@@ -9,6 +9,16 @@ use signex_types::project::ProjectRules;
 pub struct RuleState {
     pub rules: Option<ProjectRules>,
     pub router_tool_diameter: Option<f64>,
+    /// A stored diameter this build could not read (#4210): kept until a
+    /// diameter is set, and put back by the undo of that step.
+    pub router_tool_unread: Option<UnreadValue>,
+}
+
+impl RuleState {
+    /// The unread stored router tool diameter of `data`, when it has one.
+    pub fn router_tool_unread_of(data: &ProjectData) -> Option<UnreadValue> {
+        data.unread(UnreadSetting::RouterToolDiameter).cloned()
+    }
 }
 
 /// Test-only: production records a full [`RuleState`]; a rule set alone
@@ -20,6 +30,7 @@ impl From<Option<ProjectRules>> for RuleState {
         Self {
             rules,
             router_tool_diameter: None,
+            router_tool_unread: None,
         }
     }
 }

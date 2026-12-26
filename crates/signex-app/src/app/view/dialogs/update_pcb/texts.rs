@@ -131,6 +131,17 @@ pub(super) fn detail(i18n: &I18n, copper: &CopperOrder, change: &EcoChange) -> S
     }
 }
 
+/// The caption of a footprint row whose other library version moves pads
+/// (#4244): the copper changes. `None` for any other row.
+pub(super) fn pads_move(i18n: &I18n, change: &EcoChange) -> Option<Localized> {
+    match change {
+        EcoChange::ChangeFootprint { moved_pads, .. } if *moved_pads > 0 => {
+            Some(t!(i18n, ids::UPDATE_PCB_PADS_MOVE, "count" => *moved_pads))
+        }
+        _ => None,
+    }
+}
+
 /// Why a row cannot be ticked, in a few words for its Status column.
 pub(super) fn problem(i18n: &I18n, why: &EcoBlock) -> Localized {
     match why {

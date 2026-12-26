@@ -918,7 +918,8 @@ pub use font_uses::FontUses;
 #[cfg(test)]
 mod font_uses_tests;
 mod sheet_frame;
-pub use sheet_frame::{MAX_ZONES, SheetFrameSettings};
+pub use sheet_frame::{MAX_ZONES, SheetFrameSettings, UnreadFrameValue};
+pub(crate) use sheet_frame::{SHEET_FRAME_KEYS, StoredRead};
 mod sheet_page;
 pub use sheet_page::{PageFormatMode, PageOrigin, SheetPageSettings, paper_height_mm};
 mod defaults;

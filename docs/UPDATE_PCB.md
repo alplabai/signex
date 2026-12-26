@@ -128,7 +128,8 @@ Validate and Execute say why, the dialog stays open and nothing is applied.
   not open, a footprint the board cannot hold) is a blocked row; the rest
   still runs.
 - DNP parts are placed; parts marked not on the board are removed.
-- Another library version of the same footprint is listed, unticked.
+- Another library version of the same footprint is listed, unticked. When
+  its pads move, the row says so (below).
 - Remove and change rows of a locked footprint start unticked; pads whose net
   is locked are left alone.
 - A pad its symbol has no pin for keeps its net and is locked, with no row of
@@ -143,6 +144,34 @@ Validate and Execute say why, the dialog stays open and nothing is applied.
   Tie, unless its library footprint is a tie already. DRC then allows the
   copper bridge between its pads. A footprint already on the board keeps its
   type until a change row replaces it (`docs/NET_TIES.md`).
+
+### Another library version whose pads move
+
+A Change row that takes another library version of the board's footprint
+compares the board's pads with the new version's, by pad number and place
+in the footprint's own frame, to the micrometre (`PadPlaces::moved_numbers`
+in `signex-types` `pcb_pad_places.rs`, the comparison DRC's old mirrored
+stock lands read too). A number at another place, or one added or removed,
+counts as a moved pad; pad size, shape and turn do not. The count is of the
+board's pads against the new version's pads, not of the old library version
+against the new one: a pad moved by hand on the board also counts, since
+taking the new version puts it back where the library draws it. When any
+pad moves, the row carries a caption under its detail, in the warning ink:
+"8 pads move with this version: the copper changes, so a routed board needs
+rerouting and a new DRC run." (singular for one pad). The rotation and side
+of the part on the board do not matter, since the board stores pads in the
+footprint's frame. A version that keeps every pad's place has no caption,
+and a change to another footprint is not counted: its pads are expected to
+differ.
+
+The Report... text adds the same words after the row (`; 8 pads move with
+this version: ...`), and the command's answer gives the count as
+`pads_move` on the row ([CLI.md](CLI.md), "Update PCB from schematic").
+The row stays unticked as before: the caption is there so that the change
+is not missed on a routed board, for example the stock SOIC-8 going from
+0.0.1 to 0.0.2, which moves all eight pads (#4244,
+[STOCK_LIBRARY.md](STOCK_LIBRARY.md), "Multi-pad lands are drawn as seen
+from the top (0.0.2)").
 
 ## New PCB
 

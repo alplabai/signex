@@ -338,6 +338,9 @@ pub(crate) struct DrcUnchecked {
     pub keepouts: usize,
     /// The board-edge clearance check was skipped.
     pub edge: bool,
+    /// What the rules ask that the run did not check (#4303,
+    /// `DrcPanel::rule_gaps`).
+    pub rules: usize,
 }
 
 impl DrcUnchecked {

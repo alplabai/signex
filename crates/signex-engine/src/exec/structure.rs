@@ -344,7 +344,7 @@ impl Engine {
                 if self.document.frame == settings {
                     return Ok(CommandResult::unchanged());
                 }
-                self.document.frame = settings;
+                self.document.set_frame(settings);
 
                 let patch_pair = PatchPair {
                     semantic: SemanticPatch::StyleUpdated,
@@ -500,7 +500,7 @@ impl Engine {
         self.document.page_template = template;
         self.document.page.format = format;
         self.document.paper_size = paper_size;
-        self.document.frame = frame;
+        self.document.set_frame(frame);
         for key in RAW_KEYS {
             self.document.unknown.page.remove(key);
         }

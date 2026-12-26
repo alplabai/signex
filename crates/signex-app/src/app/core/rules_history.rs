@@ -184,6 +184,7 @@ mod order_tests {
         RuleState {
             rules: None,
             router_tool_diameter: None,
+            router_tool_unread: None,
         }
     }
 
@@ -210,6 +211,7 @@ mod order_tests {
         RuleState {
             rules: None,
             router_tool_diameter: Some(diameter),
+            router_tool_unread: None,
         }
     }
 

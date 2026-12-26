@@ -33,6 +33,9 @@ gerber-compare-failed-pours = Gerber Viewer: the copper of { $count } pour(s) of
 # #4211: the same for solid zones; $zones is the list of
 # fab-outputs-zone-not-held items.
 gerber-compare-failed-zones = Gerber Viewer: the copper of { $count } solid zone(s) of { $board } could not be computed, so nothing was compared: { $zones }. Delete each zone by its id with signex-cli (delete_selection), or correct its corners in the board file, then compare again.
+# #4288: the same for pads whose shape cannot be built; $pads is the list
+# of drc-note-pad-unbuildable-item items.
+gerber-compare-failed-pads = Gerber Viewer: the shape of { $count } pad(s) of { $board } cannot be built, so nothing was compared: { $pads }. Correct each pad's shape, or delete the pad, then compare again.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.
