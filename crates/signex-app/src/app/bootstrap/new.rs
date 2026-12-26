@@ -729,6 +729,7 @@ impl Signex {
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 version_queue: Default::default(),
+                lane_nets: Default::default(),
                 pending_opens: Default::default(),
                 pending_restores: Default::default(),
                 branch_switch: None,
@@ -1074,6 +1075,8 @@ impl Signex {
             creations_waiting: Vec::new(),
             held_path_ops: Vec::new(),
             profile_write_gate: Default::default(),
+            commands: crate::app::command::built_in_commands()
+                .expect("no built-in command is registered twice"),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).

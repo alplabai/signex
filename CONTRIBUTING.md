@@ -541,6 +541,11 @@ them, so the rest is on the author.
   document state is `core`, session state or machine settings `gui`, a
   router over what is in hand `split` with a `split_core_command` row; the
   hand annotations of those writes live in `parity/owners.rs`.
+  A second golden,
+  `crates/signex-app/src/app/state/command_registry/testdata/not_moved.golden.txt`,
+  lists the catalog commands that no context registers yet and that are not in
+  the window-only table. A new command adds its line: regenerate it with
+  `UPDATE_GOLDEN=1 cargo test -p signex-app every_built_in_command_is_in_one_place`.
 - **Deferred work**
   ([ADR-0003](docs/architecture/adr-0003-deferred-work-and-consistent-history.md)):
   owed work is explicit model state. Every boundary (save, undo, redo,

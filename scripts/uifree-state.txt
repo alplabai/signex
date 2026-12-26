@@ -87,6 +87,13 @@ struct crates/signex-app/src/app/project_sheets.rs ProjectSheetSet
 struct crates/signex-app/src/app/core/version_queue.rs VersionQueue
 struct crates/signex-app/src/app/core/version_queue.rs QueuedCommit
 struct crates/signex-app/src/app/core/version_queue.rs DeferredCommit
+# The net names a timing diagram's lanes may link to (slice 6, #3522, #3626).
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs LaneNets
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedLaneNets
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedSheetNets
+enum crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedSheetRead
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ProjectWalk
+struct crates/signex-app/src/app/core/schematic/lane_nets.rs ClosedScope
 struct crates/signex-app/src/app/state/mod.rs AltiumImportRun
 struct crates/signex-app/src/app/document_read.rs InFlightReads
 struct crates/signex-app/src/app/document_read.rs Claim
