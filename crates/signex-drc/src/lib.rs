@@ -244,6 +244,8 @@ mod drawn_copper_tests;
 #[cfg(test)]
 mod edge_clearance_tests;
 #[cfg(test)]
+mod edge_zone_tests;
+#[cfg(test)]
 mod edit_findings_tests;
 #[cfg(test)]
 mod explain_tests;
