@@ -2375,18 +2375,24 @@ The answer:
   `count`, and how many are `waived`. A rule switched `off` is not listed.
   `complete` is `false` and `count` is `null`, never a 0 the check could
   not vouch for (#2986, #3044), exactly when `check_drc` would call that
-  check incomplete (`signex_drc::findings::run_is_complete`, #4313), or a
+  check incomplete (#4313): the board is in no open project; the project
+  stores no rules and the machine's rule profile could not be read, so the
+  built-in defaults ran; the rule text was not applied (a syntax error), a
+  written rule was not applied, or the rules ask what the check does not
+  (a rule set limit this version does not know, a rule's warning that
+  something is not checked); a clearance was taken from the default; a
   part's 3D model could not be read (that part was judged on its stored
-  height). So: the rule text not applied (a syntax error), a written rule
-  not applied, the rules asking what the check does not (a rule set limit
-  this version does not know, a rule's warning that something is not
-  checked), a clearance taken from the default, and a keepout, item or
-  drawing, the board edge, a pour's fill or a pad's shape the check could
-  not check. A caution (a clearance over 10 mm, a disabled rule's warning,
-  a mirrored stock land) leaves the check complete.
-- `warnings`: what the check behind the fixes could not judge, in Run
-  DRC's words: the rule text's notes, rule text not applied (a syntax
-  error), written rules not applied, and each 3D model it could not read.
+  height); or a keepout, item or drawing, the board edge, a pour's fill or
+  a pad's shape could not be checked. Both commands read the same leading
+  warnings (`Signex::drc_leading_warnings`) and the same run notes
+  (`signex_drc::findings::run_is_complete`). A caution (a clearance over
+  10 mm, a disabled rule's warning, a mirrored stock land) leaves the
+  check complete, and so does a headless run without `--rules`: `check_drc`
+  names where its rules came from in `rule_set.rule_source_note` only.
+- `warnings`: every reason the check behind the fixes is incomplete, and
+  its cautions, in `check_drc`'s words and order: the leading warnings
+  (no open project, an unreadable rule profile), then the run's
+  notes (`run_notes_by_level`), then each 3D model it could not read.
   A remark (a rule scoped to a net the board lacks, or to a net class with
   no net on this board) is not here; Run DRC says it as info (#3919).
 

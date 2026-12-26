@@ -41,16 +41,17 @@ pub struct DrcFixComputed {
 #[derive(Debug, Clone)]
 pub struct WorkedFixes {
     pub(crate) run: FixRun,
-    /// The rule text's notes and what it did not apply, as Run DRC's
-    /// Messages say them.
+    /// What `check_drc` lists of the check behind the fixes, in its order:
+    /// its leading warnings (`Signex::drc_leading_warnings`), then the run's
+    /// notes but the remarks (`run_notes_by_level`), in Run DRC's words.
     pub(crate) rule_warnings: Vec<String>,
     /// The 3D models that could not be read: those parts were judged on
     /// their stored height.
     pub(crate) unread_models: Vec<String>,
     /// Whether the check behind the fixes checked everything, as
-    /// `check_drc` judges it (`findings::run_is_complete`): a rule gap, a
-    /// clearance from the default or an item not checked makes it partial
-    /// (#3044, #4313).
+    /// `check_drc` judges it: no leading warning and
+    /// `findings::run_is_complete` (a rule gap, a clearance from the
+    /// default or an item not checked makes it partial; #3044, #4313).
     pub(crate) rules_applied: bool,
 }
 
@@ -77,13 +78,15 @@ pub(crate) fn fix_refused(why: impl Into<String>) -> CommandOutcome {
 
 /// The fixes of `scope` on `board`, with the models of its parts read
 /// first when a rule measures a body, and what Run DRC would say beside
-/// them: the rule text's warnings and the models it could not read
-/// (#2986). Blocking IO and many DRC passes: a worker's job.
+/// them: `leading` (`Signex::drc_leading_warnings`), the run's notes and
+/// the models it could not read (#2986). Blocking IO and many DRC passes:
+/// a worker's job.
 fn fixes_off_thread(
     board: &PcbBoard,
     rules: &DrcRules,
     libraries: &super::pcb_drc_bodies::DrcLibraries,
     scope: &FixScope,
+    leading: Vec<String>,
 ) -> Result<WorkedFixes, String> {
     let (models, unread_models) = if rules.measures_bodies() {
         super::pcb_drc_bodies::body_models(board, libraries)
@@ -92,17 +95,19 @@ fn fixes_off_thread(
     };
     let run =
         fix_findings(board, rules, &models, scope, &mut app_ids()).map_err(|e| e.to_string())?;
-    // An agent's answer: en-US, as Run DRC's Messages say it.
-    let rule_warnings = signex_drc::findings::rule_warnings(rules)
-        .iter()
-        .map(RenderTranslatable::render_en_us)
-        .collect();
+    use signex_drc::findings::{NoteLevel, run_is_complete, run_notes_by_level};
+    // An agent's answer: en-US, as `check_drc` says it: its leading
+    // warnings, then the run's notes but the remarks.
+    let notes = run_notes_by_level(&run.report);
+    let said = (notes.iter())
+        .filter(|(level, _)| *level != NoteLevel::Remark)
+        .map(|(_, note)| note.render_en_us());
+    let rules_applied = leading.is_empty() && run_is_complete(&run.report);
+    let rule_warnings = leading.into_iter().chain(said).collect();
     let unread_models = unread_models
         .iter()
         .map(RenderTranslatable::render_en_us)
         .collect();
-    // Complete exactly when `check_drc` calls the same check complete.
-    let rules_applied = signex_drc::findings::run_is_complete(&run.report);
     Ok(WorkedFixes {
         run,
         rule_warnings,
@@ -166,10 +171,10 @@ fn start_fix_drc(
         .ok_or_else(not_open)?
         .revision();
     let command = AppCommandId::new(id).map_err(|e| e.to_string())?;
-    let project_dir = app
-        .document_state
-        .board_project(&board, None)
-        .map(|p| p.dir().to_path_buf());
+    let project = app.document_state.board_project(&board, None);
+    let project_dir = project.map(|p| p.dir().to_path_buf());
+    // What `check_drc` says before the run's notes, so the two agree.
+    let leading = app.drc_leading_warnings(project, &mut serde_json::Map::new());
     let libraries = app
         .drc_library_roots(args, project_dir.as_deref(), &board)
         .map_err(|reason| reason.render_en_us())?;
@@ -178,7 +183,7 @@ fn start_fix_drc(
     let task = Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                fixes_off_thread(&pcb, &rules, &libraries, &scope)
+                fixes_off_thread(&pcb, &rules, &libraries, &scope, leading)
             })
             .await
             .map_err(|e| format!("the fixes did not finish: {e}"))

@@ -84,6 +84,20 @@ impl Signex {
         land_drc_check_run(self, finished)
     }
 
+    /// What a check of a board in `project` (`None`: a loose board) says
+    /// before the run's notes: the board is in no open project, and the
+    /// machine's rule profile could not be read when the project stores no
+    /// rules (`insert_rule_source`, which names every rule source in
+    /// `rule_set`). Each makes the check incomplete; `check_drc` and
+    /// `fix_drc` both read this (#4313).
+    pub(crate) fn drc_leading_warnings(
+        &self,
+        project: Option<&LoadedProject>,
+        rule_set: &mut Map<String, Value>,
+    ) -> Vec<String> {
+        drc_leading_warnings(self, project, rule_set)
+    }
+
     /// Where the rule layers came from: the project's stored rules or this
     /// machine's, its profile (as the ERC report names it) and the hash of
     /// the `drc` section used. `stored` is `project`'s stored rule set.
@@ -162,12 +176,7 @@ fn drc_check_run_job_with(
     let confine = app.document_read_confinement(project.map(LoadedProject::dir), board);
     let confined = confine.is_some();
     let mut rule_set = app.drc_rule_set(project, stored);
-    let mut warnings: Vec<String> = project
-        .is_none()
-        .then(|| LOOSE_BOARD_WARNING.to_string())
-        .into_iter()
-        .collect();
-    warnings.extend(app.insert_rule_source(stored.is_some(), &mut rule_set));
+    let warnings = app.drc_leading_warnings(project, &mut rule_set);
     let path = board.to_path_buf();
     move || {
         let board = match open {
@@ -190,6 +199,21 @@ fn drc_check_run_job_with(
         );
         Ok((checked, (report, names)))
     }
+}
+
+fn drc_leading_warnings(
+    app: &Signex,
+    project: Option<&LoadedProject>,
+    rule_set: &mut Map<String, Value>,
+) -> Vec<String> {
+    let stored = project.and_then(|p| p.data.rules.as_ref());
+    let mut warnings: Vec<String> = project
+        .is_none()
+        .then(|| LOOSE_BOARD_WARNING.to_string())
+        .into_iter()
+        .collect();
+    warnings.extend(app.insert_rule_source(stored.is_some(), rule_set));
+    warnings
 }
 
 fn drc_rule_set(
