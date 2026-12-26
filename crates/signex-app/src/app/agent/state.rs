@@ -188,9 +188,9 @@ impl AgentState {
 
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
-        // The app's own unit tests list their open projects too (whether or not
-        // agents may connect): never in the user's folder.
-        let (lease, test_dir) = if cfg!(test) {
+        // A test's app lists its open projects and listens too, however it was
+        // made: never in the user's folder.
+        let (lease, test_dir) = if crate::config_root::is_test_redirect_active() {
             let (lease, root) = test_lease();
             (Some(lease), root)
         } else {

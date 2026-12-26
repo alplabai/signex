@@ -39,15 +39,11 @@ impl AgentState {
     /// Hold and list this window's projects where the user's other windows
     /// and runs do. A user with no such folder has nothing to hold them in.
     ///
-    /// A unit or integration test that boots the real window gets a new folder
-    /// of its own, as its config files go to a redirect (see `config_root`),
+    /// A test that boots the real window keeps the [`test_lease`] its app was
+    /// made with, as its config files go to a redirect (see `config_root`),
     /// and never looks into the user's.
     pub(crate) fn use_window_lease(&mut self) {
-        if crate::config_root::is_test_redirect_active() {
-            let (lease, root) = test_lease();
-            self.lease = Some(lease);
-            self._test_dir = root;
-        } else {
+        if !crate::config_root::is_test_redirect_active() {
             self.lease = native_project_lease().ok();
         }
     }
