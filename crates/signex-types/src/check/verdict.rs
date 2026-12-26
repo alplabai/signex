@@ -9,6 +9,7 @@ use serde_json::Value;
 /// How a requirement came out of a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum VerdictStatus {
     /// Evaluated and met.
     Pass,
@@ -22,6 +23,7 @@ pub enum VerdictStatus {
 
 /// The verdict on one entry of the requirements list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RequirementVerdict {
     /// The rule the entry's findings are filed under (`req::<id>`).
     pub rule: String,
