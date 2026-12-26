@@ -1,0 +1,32 @@
+# The entry functions of the shared edit path, issue #2704 (ADR-0006 command
+# inventory, questions 9 and 14): shell functions that may each call the core
+# operations of crates/signex-app/src/app/state/sheet_change/ named on their
+# line, and nothing else of that module.
+# `<file under crates/signex-app/src/app/> <fn> <operation>[,<operation>]`, or
+# `-` for a function that calls no core operation yet. The step that moves an
+# inventory row into the core (23, then 22, then 8) replaces the `-` of that
+# row's functions.
+#
+# Closed: scripts/check_sheet_change_seam.sh pins the number of lines and the
+# names, so a function may be removed, never added or swapped. It is not the
+# list of wrappers, sheet-change-wrappers.txt, which stays as it is.
+#
+# It ends with the command registry: once handlers registered there may call
+# the core, they join the rule and this file goes away. Until then a line goes
+# when its function no longer needs the core: with row 8 at the latest, for a
+# line that still has `-`.
+
+# Row 23.
+command/placement_operands.rs run_on_target -
+# Row 22.
+command/placement_operands.rs on_edit_target -
+# Row 8, and the sheet that joins its step (the lease check stays there).
+command/agent_edits/single.rs run_as_one_step -
+command/agent_edits/joined.rs join_agent_step -
+# The other callers of the helpers that move with row 8 (commit, rollback, the
+# recorded step, the joined sheets): `apply_edits` and its preview, and the
+# landing of `revert` and `restore_revisions`.
+command/agent_edits/group_run.rs run_judged -
+command/agent_edits/group_run.rs run_listed -
+command/agent_edits/group_run.rs finish -
+command/agent_edits/land.rs land_sheets -
