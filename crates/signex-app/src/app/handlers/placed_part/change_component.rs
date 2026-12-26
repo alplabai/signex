@@ -473,7 +473,10 @@ fn change_plan(
     Ok(plan)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the body of Signex::show_preview, which takes the same arguments"
+)]
 fn show_preview(
     app: &mut Signex,
     session: ChangeSession,

@@ -62,6 +62,12 @@
 /scripts/check_domain_io.sh                      @hkngln @alpCaner
 /scripts/test_check_domain_io.sh                 @hkngln @alpCaner
 /scripts/domain-clippy/                          @hkngln @alpCaner
+# The panic-site ratchet (#4001): its baseline only shrinks, and the feature
+# lists decide what counts as production, so both need a maintainer.
+/scripts/check_panic_sites.sh                    @hkngln @alpCaner
+/scripts/test_check_panic_sites.sh               @hkngln @alpCaner
+/scripts/panic-sites-baseline.txt                @hkngln @alpCaner
+/scripts/panic-sites-features.txt                @hkngln @alpCaner
 
 # The edit-tail wrapper exception (#2704): the list may only shrink, and its
 # cap and name checksum live in the guard, so both need a maintainer.

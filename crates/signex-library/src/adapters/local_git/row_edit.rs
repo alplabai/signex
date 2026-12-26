@@ -151,9 +151,10 @@ fn assert_same_as_full_write(
         full == *lf,
         "the row write kept a price the full prune drops"
     );
-    match (row_write, full.write()) {
-        (Ok(row), Ok(full)) => assert!(*row == full, "the row write differs from the full write"),
-        (Err(row), Err(full)) => assert_eq!(row.to_string(), full.to_string()),
-        (row, full) => panic!("row write {row:?}, full write {full:?}"),
-    }
+    let full_write = full.write();
+    assert_eq!(
+        row_write.as_ref().map_err(ToString::to_string),
+        full_write.as_ref().map_err(ToString::to_string),
+        "the row write differs from the full write"
+    );
 }

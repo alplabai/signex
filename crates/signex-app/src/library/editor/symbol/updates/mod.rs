@@ -222,7 +222,10 @@ fn collapse_consecutive_duplicate_vertices(raw: Vec<[f64; 2]>) -> Vec<[f64; 2]> 
             _ => points.push(p),
         }
     }
-    while points.len() > 1 && dist_sq(points[0], *points.last().unwrap()) <= eps_sq {
+    while points.len() > 1
+        && let Some(&last) = points.last()
+        && dist_sq(points[0], last) <= eps_sq
+    {
         points.pop();
     }
     points
