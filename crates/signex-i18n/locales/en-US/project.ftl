@@ -99,6 +99,14 @@ project-parameter-not-added-reserved = Parameter { $name } was not added: { $nam
 # Said once when a project that already has such a parameter opens (#2684);
 # $project is the project's name.
 project-parameter-reserved-on-open = { $project }: the parameter { $name } keeps its value, but expressions read the constant { $name } instead; rename the parameter to use its value.
+# Said once when a project opens whose file holds a value this version cannot
+# read for a setting (#4210). $file is the project file's name, $setting the
+# setting's place in the file (fab_outputs, router_tool_diameter or
+# rules.min_slot) and $value the value as the file holds it. Each line names
+# the default in use.
+project-fab-outputs-unread-on-open = { $file }: this version cannot read the fabrication outputs { $setting } = { $value }, so the default outputs are in use. A save keeps the value as it is until you change the outputs.
+project-router-tool-unread-on-open = { $file }: this version cannot read the router tool diameter { $setting } = { $value }, so no router tool diameter is in use and inside corners are not checked. A save keeps the value as it is until a fab tier or profile sets the diameter.
+project-min-slot-unread-on-open = { $file }: this version cannot read the min slot { $setting } = { $value }, so no min slot is in use and slots are not checked. A save keeps the value as it is until a fab tier or profile sets the min slot.
 project-parameter-rename-references = Sheet text that uses { $name } as a special string, and sheet values named { $name }, keep the old name: they stop showing this value. Press Enter to rename anyway.
 # What a project variable's `=` expression evaluates to. $value is the
 # result, such as 1.65V.

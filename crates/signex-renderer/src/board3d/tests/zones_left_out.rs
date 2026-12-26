@@ -97,6 +97,27 @@ fn the_scene_names_each_copper_zone_it_holds_no_copper_of() {
     );
 }
 
+/// #4272: a solid zone whose corners all lie on one line encloses no area,
+/// holds no copper in the scene or the Gerber, and is named.
+#[test]
+fn a_solid_zone_with_no_area_is_named() {
+    let mut board = board();
+    let flat = json!({
+        "fill_type": "solid",
+        "outline": [{"x": 5.0, "y": 5.0}, {"x": 10.0, "y": 5.0}, {"x": 15.0, "y": 5.0}]
+    });
+    board.zones = vec![zone(47, "TopCopper", flat)];
+    assert_eq!(
+        scene_of(&board).missing_copper,
+        vec![MissingCopper {
+            zone: Uuid::from_u128(47),
+            copper: CopperLayer::Top,
+            number: board.copper_order().number(CopperLayer::Top),
+            why: CopperLeftOut::NoArea,
+        }]
+    );
+}
+
 #[test]
 fn a_board_whose_zones_all_hold_copper_names_none() {
     let mut board = zoned();

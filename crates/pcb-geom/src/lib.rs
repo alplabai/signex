@@ -40,6 +40,7 @@ mod net_length;
 mod net_report;
 mod obstacle;
 mod off_board;
+mod pad_opening;
 pub mod panel;
 mod pick_filter;
 mod piece_index;
@@ -125,6 +126,7 @@ pub use off_board::{
     OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
     off_board_footprints, parts_off_board,
 };
+pub use pad_opening::pad_openings_on;
 pub use pick_filter::{PickFilter, PickKind};
 pub use piece_index::PieceIndex;
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
@@ -173,7 +175,8 @@ pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
-    FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
+    EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
     shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
-    zone_fills_for_output, zone_fills_of_nets, zones_affected_by,
+    zone_fills_for_output, zone_fills_for_output_keeping_edges, zone_fills_keeping_edges,
+    zone_fills_of_nets, zones_affected_by,
 };

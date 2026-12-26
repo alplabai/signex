@@ -303,6 +303,77 @@ fn a_bad_kind_or_a_board_without_an_outline_writes_nothing() {
     assert!(!out.exists(), "nothing written");
 }
 
+/// #4287: the dialog's Generate refuses a library folder and a library's
+/// own folder as its folder: nothing is written into either and the
+/// refusal is the outcome the dialog shows.
+#[test]
+fn the_dialog_refuses_a_library_folder_and_keeps_it() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = app_with_board(dir.path(), true);
+    let library = dir.path().join("parts.SNXLIB");
+    let _ = document_folders(dir.path());
+    let own = dir.path().join("Lib");
+    open_library_in(&mut app, &own);
+    let (library_names, own_names) = (names_in(&library), names_in(&own));
+    for (folder, why) in [
+        (&library, "Signex document"),
+        (&own, "a place of the library"),
+    ] {
+        let task = app.update(Message::Menu(MenuMessage::command("fabrication_outputs")));
+        settle(&mut app, task);
+        for msg in [
+            FabOutputsMsg::FolderEdited(folder.display().to_string()),
+            FabOutputsMsg::GenerateRequested,
+        ] {
+            let task = app.update(Message::from(msg));
+            settle(&mut app, task);
+        }
+        let shown = app.ui_state.fab_outputs.as_ref().expect("the dialog");
+        let outcome = format!("{:?}", shown.outcome);
+        assert!(matches!(shown.outcome, Some(Err(_))), "{why}: {outcome}");
+        assert!(outcome.contains(why), "{why}: {outcome}");
+        let _ = app.update(Message::from(FabOutputsMsg::CancelRequested));
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(std::fs::read(own.join("Lib.snxlib")).unwrap(), b"");
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&own), own_names, "{why}");
+    }
+}
+
+/// #4287: the command's folder follows the folder exports' rule: a library
+/// folder (`parts.SNXLIB/`), a folder below a document's name and an open
+/// library's folder are refused, as `.git` was, and nothing is written.
+#[test]
+fn a_library_folder_or_one_below_a_document_is_refused_and_kept() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path(), true);
+    let document = operand("document", board.display());
+    let library = dir.path().join("parts.SNXLIB");
+    let mut folders = document_folders(dir.path());
+    let open = dir.path().join("Lib");
+    open_library_in(&mut app, &open);
+    folders.push((open.clone(), "a place of the library"));
+    let library_names = names_in(&library);
+    let open_names = names_in(&open);
+    for (folder, why) in folders {
+        let path = operand("path", folder.display());
+        let reason = refusal(headless(&mut app, &[&document, &path]));
+        assert!(reason.contains(why), "{why}: {reason}");
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&open), open_names, "{why}");
+    }
+    assert!(!dir.path().join("board.snxpcb").join("out").exists());
+}
+
 /// #3076: the dialog's ticks are the project file's, so a held one keeps
 /// them as they are.
 #[test]
@@ -323,4 +394,41 @@ fn a_tick_on_a_held_project_file_is_not_stored() {
     assert!(!app.document_state.is_document_dirty(&project));
     let asked = book.lock().expect("the book").asked.clone();
     assert!(asked.contains(&(project, crate::extension::EditKind::Edit)));
+}
+
+/// #4210, Caner (2026-12-22): a tick replaces a stored `fab_outputs` this
+/// build could not read, and the project's undo brings that value back.
+#[test]
+fn a_tick_replaces_an_unread_fab_outputs_and_undo_brings_it_back() {
+    use crate::app::document::{DocumentKey, UndoTarget};
+    use signex_types::project::UnreadSetting;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = app_with_board(dir.path(), true);
+    let unread = serde_json::json!({"step": "yes"});
+    let stored = unread.clone();
+    let project = &mut app.document_state.projects[0];
+    let reread = crate::app::project_open_notes::tests::reread;
+    project.data = reread(&project.data, &project.path, |v: &mut serde_json::Value| {
+        v["fab_outputs"] = stored;
+    });
+    let (id, path) = (project.id, project.path.clone());
+    let unread_of = |app: &Signex| {
+        let data = &app.document_state.projects[0].data;
+        data.unread(UnreadSetting::FabOutputs)
+            .map(|v| v.raw().clone())
+    };
+    assert_eq!(unread_of(&app), Some(unread.clone()));
+
+    let task = app.update(Message::Menu(MenuMessage::command("fabrication_outputs")));
+    settle(&mut app, task);
+    let _ = app.update(Message::from(FabOutputsMsg::OutputToggled(FabOutput::Step)));
+    let kinds = app.document_state.projects[0].data.fab_outputs;
+    assert!(kinds.is_some_and(|k| k.step), "the tick is stored");
+    assert_eq!(unread_of(&app), None, "the tick replaces the unread value");
+    assert!(app.document_state.is_document_dirty(&path));
+
+    let target = UndoTarget::Document(DocumentKey::Project(id));
+    assert!(app.step_undo_target(&target, true));
+    assert_eq!(app.document_state.projects[0].data.fab_outputs, None);
+    assert_eq!(unread_of(&app), Some(unread), "undo brings it back");
 }

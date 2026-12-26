@@ -61,7 +61,7 @@ pub(super) fn drc_standing(violations: Option<usize>, cautions: usize) -> (Statu
 /// results above zero), or nothing before the first run.
 fn design_rules_status<'a>(form: &Form<'a>, open: &PanelMsg) -> (Status, Element<'a, PanelMsg>) {
     let violations = info::drc_violations(form);
-    let cautions = info::drc_stale_stock_lands(form);
+    let cautions = info::drc_stale_stock_lands(form) + info::drc_rule_gaps(form);
     match drc_standing(violations, cautions) {
         // Before the first run the card says only "Never run" and offers
         // Run DRC (mockup row 93).

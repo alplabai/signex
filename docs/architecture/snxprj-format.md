@@ -199,7 +199,9 @@ rules), independent of the file token.
   (`ProjectRules::written_schema`), and clearing it writes 1 again, so a
   section without it re-saves byte-identical. A build that reads only
   schema 1 keeps a schema 2 section verbatim and unapplied, so it never
-  drops the value. A value that is not a positive number reads as absent.
+  drops the value. A value that is not a positive number reads as absent
+  and is kept as read, the section written back at the schema read, until a
+  min slot is set (#4210).
   ```json
   "rules": { "schema": 2, "min_slot": 0.8 }
   ```
@@ -499,7 +501,9 @@ diameter in mm of the bit that cuts the board outline (mockup row 179d; see
 `docs/DRC_RULES.md`, "Fab profiles"). It is a declared field, not a key kept
 in the unknown-key bag. It is omitted when absent, so a project without one
 saves byte-identical; a value that is not a positive number reads as absent
-and is dropped on the next save. No format token changes: a build that
+and is kept as read, written back on save until a diameter is set (#4210,
+`docs/PROJECT_SETUP.md`, "Settings this version cannot read"). No format
+token changes: a build that
 predates the field keeps the key as an unknown key.
 
 ## Power rails (`rails`, #2943)

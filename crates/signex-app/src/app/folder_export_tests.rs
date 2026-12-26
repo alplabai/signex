@@ -174,3 +174,56 @@ fn a_folder_picked_on_a_volume_without_identity_still_takes_the_files() {
     assert_eq!(target.write(vec![made("b-odb/info")]), Ok(()));
     assert!(dir.path().join("b-odb/info").is_file());
 }
+
+/// An app whose open project is in `amp` (`Amp/`), with its library open
+/// as `Amp/Amp.snxlib`: the library's name is the folder's.
+fn project_with_its_library(amp: &Path) -> Signex {
+    use crate::app::handlers::menu::export::tests::{app_workspace, open_library_in};
+    let mut app = app_workspace(&amp.to_string_lossy(), &[]);
+    open_library_in(&mut app, amp);
+    let library = app.library.open_libraries.last_mut().expect("opened");
+    library.root = amp.join("Amp.snxlib");
+    app
+}
+
+/// #4313 review: a project folder that holds the project's library of the
+/// same name (`Amp/Amp.snxlib`) is the project's folder, as a library
+/// delete takes it (`library_delete::plan`), so an export may write there;
+/// the library's kind folders are still refused.
+#[test]
+fn a_project_folder_named_like_its_library_takes_an_export() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    let app = project_with_its_library(&amp);
+    assert_eq!(app.refuse_export_folder(&amp), Ok(()));
+    assert!(app.refuse_export_folder(&amp.join("symbols")).is_err());
+
+    // The same library folder, not a project's, is the library's own.
+    let file = amp.join("Amp.snxlib");
+    let fold = crate::app::state::scope::CaseFold::PRESERVE;
+    assert!(super::folder_export::library_place(&file, &amp, &[], fold));
+    assert!(!super::folder_export::library_place(
+        &file,
+        &amp,
+        &[amp.as_path()],
+        fold
+    ));
+}
+
+/// #4313 review: the export rule reads the folders a library delete knows,
+/// plus the writer's `step/`: `classes/` and `3dmodels/` are refused too,
+/// so a board STEP never lands where a delete of the library takes it.
+#[test]
+fn every_folder_a_library_delete_knows_refuses_an_export() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    let app = project_with_its_library(&amp);
+    let known = super::library_delete::known_folders();
+    let kinds = (known.iter().map(|(kind, _)| *kind)).chain(["step"]);
+    for kind in kinds {
+        let folder = amp.join(kind);
+        assert!(app.refuse_export_folder(&folder).is_err(), "{kind}");
+    }
+    assert!(app.refuse_export_folder(&amp.join("3dmodels")).is_err());
+    assert_eq!(app.refuse_export_folder(&amp.join("Outputs")), Ok(()));
+}

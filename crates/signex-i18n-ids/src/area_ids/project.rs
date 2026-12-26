@@ -77,6 +77,9 @@ define_ids! {
     PROJECT_PARAMETER_NAME_RESERVED = "project-parameter-name-reserved";
     PROJECT_PARAMETER_NOT_ADDED_RESERVED = "project-parameter-not-added-reserved";
     PROJECT_PARAMETER_RESERVED_ON_OPEN = "project-parameter-reserved-on-open";
+    PROJECT_FAB_OUTPUTS_UNREAD_ON_OPEN = "project-fab-outputs-unread-on-open";
+    PROJECT_ROUTER_TOOL_UNREAD_ON_OPEN = "project-router-tool-unread-on-open";
+    PROJECT_MIN_SLOT_UNREAD_ON_OPEN = "project-min-slot-unread-on-open";
     PROJECT_PARAMETER_RENAME_REFERENCES = "project-parameter-rename-references";
     PROJECT_PARAMETER_SHOWS = "project-parameter-shows";
     PROJECT_PARAMETER_ERROR = "project-parameter-error";
