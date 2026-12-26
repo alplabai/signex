@@ -437,6 +437,7 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -487,6 +488,7 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -530,6 +532,7 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
