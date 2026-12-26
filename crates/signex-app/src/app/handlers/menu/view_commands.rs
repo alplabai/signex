@@ -86,8 +86,14 @@ fn cycle_fast_grid(app: &mut Signex) -> Task<Message> {
         .iter()
         .position(|s| (s - current).abs() < f32::EPSILON)
         .map_or(0, |i| (i + 1) % taken.len());
-    // With no grid the board takes, fast grid 1 has its refusal said.
-    app.set_snap_grid(taken.get(next).copied().unwrap_or(fast[0]))
+    match taken.get(next).copied() {
+        Some(mm) if taken.len() == fast.len() || mm != current => app.set_snap_grid(mm),
+        // The board refuses every other fast grid: say why nothing changes.
+        _ => {
+            app.say_pcb_grid_too_fine();
+            Task::none()
+        }
+    }
 }
 
 fn snap_grid_in_view(app: &Signex) -> f32 {

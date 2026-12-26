@@ -11,6 +11,7 @@ use iced::Task;
 use signex_i18n::{Translatable, ids};
 
 use crate::app::state::ErrorNotice;
+use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::{Message, Signex};
 use crate::autosave::recovery::LoadError;
 use crate::autosave::{
@@ -410,13 +411,7 @@ impl Signex {
 }
 
 fn is_open_document(app: &Signex, path: &Path) -> bool {
-    let docs = &app.document_state;
-    docs.engines.contains_key(path)
-        || app.is_open_pcb(path)
-        || docs.symbol_editors.contains_key(path)
-        || docs.footprint_editors.contains_key(path)
-        || app.is_loaded_project(path)
-        || app.row_draft_at(path).is_some()
+    recovery_kinds().any(|kind| kind.held_paths(app).iter().any(|held| held == path))
 }
 
 fn report_restore_target_closed(app: &mut Signex, path: &Path) {

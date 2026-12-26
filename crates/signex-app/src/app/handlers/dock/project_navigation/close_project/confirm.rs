@@ -1,6 +1,7 @@
 //! The project-close confirmation modal, and discarding a document's unsaved state.
 
 use super::*;
+use crate::app::state::document_kinds::document_kinds;
 
 impl Signex {
     /// Resolve the user's Save All / Discard All / Cancel choice on
@@ -14,21 +15,12 @@ impl Signex {
     }
 
     /// Throw away the unsaved state of the document at `path`: its sheet
-    /// engine and save records, its net colours, its dirty mark, a parked
-    /// Export Job draft, and any symbol / footprint editor and tab. The one
+    /// engine and save records, its net colours, its dirty mark, and what
+    /// each kind of document holds there (`state/document_kinds`). The one
     /// discard both Discard All prompts (Close Project, Close Library) run
     /// per file.
     pub(crate) fn discard_document_draft(&mut self, path: &std::path::Path) -> Task<Message> {
         discard_document_draft(self, path)
-    }
-
-    /// Drop the symbol/footprint editor behind `path`, and its tab, so a
-    /// discarded draft cannot linger as a clean-looking editor that a
-    /// later edit would re-dirty and Ctrl+S would write. Such a tab can
-    /// have `project_id: None` (a library nested under the project), so
-    /// the project-close sweep by `project_id` would never reach it.
-    fn discard_primitive_editor(&mut self, path: &std::path::Path) -> Task<Message> {
-        discard_primitive_editor(self, path)
     }
 }
 
@@ -190,27 +182,5 @@ fn discard_document_draft(app: &mut Signex, path: &std::path::Path) -> Task<Mess
     app.document_state.document_saves.forget_disk_records(path);
     app.document_state.remove_engine(path);
     app.document_state.clear_document_dirty(path);
-    app.discard_parked_output_job(path);
-    // What was typed while the prompt was up goes with the edits.
-    app.drop_drafts_of_closed_sheets();
-    app.discard_generated_report_at(path);
-    let notebook = app.discard_notebook_at(path);
-    Task::batch([notebook, app.discard_primitive_editor(path)])
-}
-
-fn discard_primitive_editor(app: &mut Signex, path: &std::path::Path) -> Task<Message> {
-    app.keep_owed_cascade(path);
-    app.document_state.symbol_editors.remove(path);
-    app.document_state.footprint_editors.remove(path);
-    let tab_idx = app.document_state.tabs.iter().position(|t| {
-        t.path == path
-            && matches!(
-                t.kind,
-                crate::app::TabKind::SymbolEditor(_) | crate::app::TabKind::FootprintEditor(_)
-            )
-    });
-    match tab_idx {
-        Some(idx) => app.close_tab_now(idx),
-        None => Task::none(),
-    }
+    Task::batch(document_kinds().map(|kind| kind.discard(app, path)))
 }
