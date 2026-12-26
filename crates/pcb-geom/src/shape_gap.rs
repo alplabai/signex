@@ -48,7 +48,7 @@ impl Separation {
     }
 
     /// Whether this gap is smaller than `other`'s.
-    pub(crate) fn is_nearer_than(&self, other: &Separation) -> bool {
+    pub fn is_nearer_than(&self, other: &Separation) -> bool {
         if self.reach == other.reach {
             return self.dist_sq < other.dist_sq;
         }

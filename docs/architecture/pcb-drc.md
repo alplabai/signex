@@ -223,7 +223,7 @@ severity := "error" | "warning" | "info"
 | `track` | `width >=`, `width <=` | none | checked |
 | `via` | `diameter >=`, `drill >=`, `pad_gap >=` | none | checked |
 | `hole` | `diameter >=`, `diameter <=`, `annular >=`, `spacing >=` | none | checked (#2435): every via and pad hole |
-| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net included (#2515) |
+| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net (#2515), solid zones and pour fills (#4257) included |
 | `silk`, `mask`, `paste`, `courtyard` | see `DRC_RULES.md`, "The base rules" | none | checked; board-wide only (no `when`) |
 
 | Condition | Scope | Net-scope rank |
@@ -696,6 +696,16 @@ pour fills on their layers go into a second one for the zone pairs, built
 only when there are two solid zones or a fill. On a board without a solid
 zone the check builds no index (`crates/signex-drc/src/solid_zones.rs`).
 
+**Zones are held to the edge clearance (#4257).** Where a rule sets one
+(`on edge`), the area of each solid zone and the fill of each pour, the same
+the checks above read, are measured against the sides of the saved outline
+through the `pcb_geom::FillIndex` the pour check built for the fills and one
+of the solid zones alone (`crates/signex-drc/src/edge.rs`): one
+finding per zone, at its closest point, at the limit of the zone's net and
+layer. Copper across the outline is at 0 mm. A fill is cut at the outline
+and not pulled back from it, so a pour drawn up to the outline or past it is
+a finding.
+
 The islands a pour keeps that join nothing are not reported.
 
 ## Keepouts
@@ -787,8 +797,7 @@ Keepouts against copper drawings and strings, a board's and a footprint's
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
-courtyard as a box). Solid zones against the board edge: they are written
-whole, and the edge check never reads them. Each is its own follow-up.
+courtyard as a box). Each is its own follow-up.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and
