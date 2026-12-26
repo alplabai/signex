@@ -309,3 +309,100 @@ fn an_unknown_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
     unused.sets.get_mut("HV").expect("the set").uses.clear();
     assert!(compile_layers(None, Some(&unused)).messages.is_empty());
 }
+
+/// #4305: a known limit of a board-wide kind (silkscreen) in a rule set is
+/// one line naming the set and the key, as a set writes scoped rules only;
+/// the scoped limits beside it say nothing.
+#[test]
+fn a_board_wide_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [
+        ("min_clearance", "0.8mm"),
+        ("min_width", "0.2mm"),
+        ("min_silk_pad", "0.1mm"),
+    ];
+    let got = compile_layers(None, Some(&with_set(layer(text), &limits)));
+    assert_eq!(got.messages.len(), 1, "{:?}", got.messages);
+    assert_eq!(
+        got.messages[0].id(),
+        Some(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE)
+    );
+    assert_eq!(
+        en_us(got.messages[0].clone()),
+        "DRC DSL (project): rule set 'HV' has the limit 'min_silk_pad', which only applies board-wide, not in a rule set; it is not checked"
+    );
+    // Scoped limits alone say nothing.
+    let scoped = with_set(layer(text), &limits[..2]);
+    assert!(compile_layers(None, Some(&scoped)).messages.is_empty());
+    // A set applied nowhere asks nothing of the board.
+    let mut unused = with_set(layer(text), &limits);
+    unused.sets.get_mut("HV").expect("the set").uses.clear();
+    assert!(compile_layers(None, Some(&unused)).messages.is_empty());
+}
+
+/// `layer` with a rule set `HV` whose limits are `limits`, used on the
+/// scopes `scopes`.
+fn with_set_on(layer: DrcRuleSet, limits: &[(&str, &str)], scopes: &[&str]) -> DrcRuleSet {
+    let mut out = with_set(layer, limits);
+    let set = out.sets.get_mut("HV").expect("the set");
+    set.uses = (scopes.iter())
+        .map(|scope| signex_types::project::RuleSetUse {
+            scope: scope.to_string(),
+            ..Default::default()
+        })
+        .collect();
+    out
+}
+
+/// #4310: a set used between two classes applies its clearance only; each
+/// other scoped limit is one line per pair use naming the set, the limit
+/// and the classes. A use on one class says nothing.
+#[test]
+fn a_pair_use_names_each_limit_but_the_clearance() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [("min_clearance", "0.8mm"), ("min_width", "0.2mm")];
+    let pair = "class == \"HV\" and other_class == \"LV\"";
+    let got = compile_layers(None, Some(&with_set_on(layer(text), &limits, &[pair])));
+    assert_eq!(got.messages.len(), 1, "{:?}", got.messages);
+    assert_eq!(
+        got.messages[0].id(),
+        Some(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN)
+    );
+    assert_eq!(
+        en_us(got.messages[0].clone()),
+        "DRC DSL (project): rule set 'HV' has the limit 'min_width', used between the classes 'HV' and 'LV'; only the clearance applies between two classes, so it is not checked there"
+    );
+    // Two pair uses, two lines; a class use beside them adds none.
+    let other = "class == \"HV\" and other_class == \"GND\"";
+    let two = with_set_on(layer(text), &limits, &[pair, other, "class == \"HV\""]);
+    let two = compile_layers(None, Some(&two)).messages;
+    assert_eq!(two.len(), 2);
+    assert!(en_us(two[1].clone()).contains("'HV' and 'GND'"), "{two:?}");
+    // A clearance alone between two classes says nothing.
+    let clearance = with_set_on(layer(text), &limits[..1], &[pair]);
+    assert!(compile_layers(None, Some(&clearance)).messages.is_empty());
+}
+
+/// #4310: on a pair use, an unknown key keeps its #4303 note and a
+/// board-wide key its #4305 note, with no pair note for either; the pair
+/// notes come after them.
+#[test]
+fn a_pair_use_adds_no_pair_note_to_an_unknown_or_board_wide_key() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [
+        ("creepage_min", "2.0mm"),
+        ("min_silk_pad", "0.1mm"),
+        ("min_width", "0.2mm"),
+    ];
+    let pair = "class == \"HV\" and other_class == \"LV\"";
+    let got = compile_layers(None, Some(&with_set_on(layer(text), &limits, &[pair])));
+    let got: Vec<_> = got.messages.iter().map(|m| m.id()).collect();
+    assert_eq!(
+        got,
+        [
+            Some(ids::DRC_DSL_SET_LIMIT_NOT_CHECKED),
+            Some(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE),
+            Some(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN),
+        ]
+    );
+}

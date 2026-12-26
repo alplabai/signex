@@ -10,6 +10,8 @@ define_ids! {
     DRC_DSL_RULE_SKIPPED = "drc-dsl-rule-skipped";
     DRC_DSL_WARNING = "drc-dsl-warning";
     DRC_DSL_SET_LIMIT_NOT_CHECKED = "drc-dsl-set-limit-not-checked";
+    DRC_DSL_SET_LIMIT_BOARD_WIDE = "drc-dsl-set-limit-board-wide";
+    DRC_DSL_SET_LIMIT_NOT_BETWEEN = "drc-dsl-set-limit-not-between";
     DRC_DSL_AT = "drc-dsl-at";
     DRC_DSL_AT_RULE = "drc-dsl-at-rule";
     DRC_DSL_OR_LIST = "drc-dsl-or-list";

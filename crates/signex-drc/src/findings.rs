@@ -546,9 +546,11 @@ pub fn rule_notes(rules: &DrcRules) -> Vec<(NoteLevel, Translatable)> {
 /// incomplete notes other than a skipped rule's and an unparsed text's
 /// line, which [`DrcRules::rules_not_applied`] and
 /// [`DrcRules::texts_not_applied`] count. Those left are a rule set limit
-/// this version does not know, a rule language warning (an object or a
-/// zero limit not checked, a clearance over 10 mm), a class a rule names
-/// that does not exist and a 3D model that could not be read. The default
+/// this version does not know, a known board-wide limit in a rule set
+/// (#4305), a rule set limit a class pair use does not apply (#4310), a
+/// rule language warning (an object or a zero limit not checked, a
+/// clearance over 10 mm), a class a rule names that does not exist and a
+/// 3D model that could not be read. The default
 /// clearance note is not counted: it has its own notice. A run with any is
 /// not shown as clean.
 pub fn rule_notes_not_checked(rules: &DrcRules) -> usize {

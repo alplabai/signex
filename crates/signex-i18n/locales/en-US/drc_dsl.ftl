@@ -12,6 +12,13 @@ drc-dsl-warning = DRC DSL ({ $layer }): { $said }
 # #4303: a limit in a named rule set that no limit of this version knows
 # (a hand-edited file, or one from a newer version). The file keeps it.
 drc-dsl-set-limit-not-checked = DRC DSL ({ $layer }): rule set '{ $set }' has the limit '{ $limit }', which this version does not know; it is not checked
+# #4305: a known limit in a named rule set whose rule kind is board-wide
+# (silkscreen, mask, paste, courtyard or component): a set writes scoped
+# rules only. The file keeps it.
+drc-dsl-set-limit-board-wide = DRC DSL ({ $layer }): rule set '{ $set }' has the limit '{ $limit }', which only applies board-wide, not in a rule set; it is not checked
+# #4310: a scoped limit other than the clearance in a named rule set used
+# between two classes: a pair use writes the clearance only. The file keeps it.
+drc-dsl-set-limit-not-between = DRC DSL ({ $layer }): rule set '{ $set }' has the limit '{ $limit }', used between the classes '{ $class }' and '{ $other }'; only the clearance applies between two classes, so it is not checked there
 
 # Where a message is; $line and $column are digits, not locale numbers.
 drc-dsl-at = line { $line }, column { $column }: { $message }
