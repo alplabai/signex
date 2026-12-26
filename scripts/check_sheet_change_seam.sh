@@ -17,6 +17,18 @@
 #             listed wrapper that no longer calls the core half fails until its
 #             line is removed and both values are lowered with it. Each wrapper
 #             is removed by the slice #2704 names for it.
+#   entries   The entry functions of the shared edit path (ADR-0006 command
+#             inventory, questions 9 and 14), scripts/sheet-change-entries.txt,
+#             may each call the core operations named on their line. Nobody
+#             else (a wrapper included) may use such an operation, an entry
+#             may use no other function of the module, and a named operation
+#             that is gone, or that its entry no longer calls, fails. The list
+#             is closed like the wrappers' (MAX_ENTRIES lines, ENTRIES_CKSUM
+#             over `<file> <fn>`), and each function on it must exist. A line
+#             with `-` names no operation yet: until its inventory row moves,
+#             the rule only says that the function exists and calls no core
+#             half. It ends when handlers registered in the command registry
+#             join the rule; the list then goes away.
 #   gui_names The module names no GUI state and not the diagnostics log (M6):
 #             no `diagnostics`, `projector`, `log_notice`, `tracing`,
 #             `ui_state`, `interaction_state`, `panel_ctx` or
@@ -45,10 +57,15 @@ set -euo pipefail
 # entries (#2704). Lower both when a wrapper goes; never raise or swap.
 MAX_WRAPPERS="${SHEET_CHANGE_SEAM_MAX:-9}"
 WRAPPERS_CKSUM="${SHEET_CHANGE_SEAM_CKSUM:-3410406772}"
+# The same for scripts/sheet-change-entries.txt, over `<file> <fn>`: naming an
+# operation on a line changes neither value. Never raise or swap.
+MAX_ENTRIES="${SHEET_CHANGE_SEAM_ENTRIES_MAX:-8}"
+ENTRIES_CKSUM="${SHEET_CHANGE_SEAM_ENTRIES_CKSUM:-3620096131}"
 
 ROOT="${SHEET_CHANGE_SEAM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 NAMES_RULE="$(cd "$(dirname "$0")" && pwd)/sheet-change-seam.yml"
 LIST="scripts/sheet-change-wrappers.txt"
+ENTRIES="scripts/sheet-change-entries.txt"
 APP="crates/signex-app/src/app"
 CORE="$APP/state/sheet_change"
 
@@ -59,8 +76,8 @@ for tool in ast-grep jq; do
     exit 2
   fi
 done
-if [[ ! -d "$CORE" || ! -f "$LIST" ]]; then
-  echo "Sheet-change seam guard: FAIL — no $CORE or $LIST under $ROOT."
+if [[ ! -d "$CORE" || ! -f "$LIST" || ! -f "$ENTRIES" ]]; then
+  echo "Sheet-change seam guard: FAIL — no $CORE, $LIST or $ENTRIES under $ROOT."
   exit 2
 fi
 
@@ -86,7 +103,11 @@ NOT_IN_TEST='
 FN_NAME='capture("fn\\s+(?<n>[A-Za-z_][A-Za-z0-9_]*)").n'
 
 fail=0
-listed="$(grep -vE '^[[:space:]]*(#|$)' "$LIST" | tr -s ' \t' ' ' | sed 's/^ //; s/ $//' | sort -u)"
+# The entries of a list file, without comments, blanks normalised.
+entries_of() {
+  { grep -vE '^[[:space:]]*(#|$)' "$1" || true; } | tr -s ' \t' ' ' | sed 's/^ //; s/ $//' | sort -u
+}
+listed="$(entries_of "$LIST")"
 count="$(printf '%s\n' "$listed" | grep -c . || true)"
 if (( count > MAX_WRAPPERS )); then
   echo "Sheet-change seam guard: FAIL — $LIST lists $count wrappers, at most $MAX_WRAPPERS (#2704)."
@@ -100,6 +121,23 @@ cksum_now="$(printf '%s\n' "$listed" | cksum | cut -d' ' -f1)"
 if [[ "$cksum_now" != "$WRAPPERS_CKSUM" ]]; then
   echo "Sheet-change seam guard: FAIL — the names in $LIST changed (cksum $cksum_now, expected $WRAPPERS_CKSUM)."
   echo "  A wrapper may be removed, never added or swapped (#2704); after a removal set WRAPPERS_CKSUM in $0."
+  fail=1
+fi
+
+# The entry functions: `<file> <fn>`, and the operations on each line.
+entries="$(entries_of "$ENTRIES")"
+malformed="$(grep -vE '^([^ ]+ [A-Za-z0-9_]+ (-|[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*))?$' <<<"$entries" || true)"
+if [[ -n "$malformed" ]]; then
+  echo "Sheet-change seam guard: FAIL — $ENTRIES has lines that are not \`<file> <fn> <operation>[,<operation>]\` or \`<file> <fn> -\`:"
+  printf '%s\n' "$malformed" | awk '{ print "  " $0 }'
+  fail=1
+fi
+entry_fns="$(cut -d' ' -f1,2 <<<"$entries")"
+n_entries="$(grep -c . <<<"$entry_fns" || true)"
+entries_cksum="$(printf '%s\n' "$entry_fns" | cksum | cut -d' ' -f1)"
+if [[ "$n_entries" != "$MAX_ENTRIES" || "$entries_cksum" != "$ENTRIES_CKSUM" ]]; then
+  echo "Sheet-change seam guard: FAIL — the functions in $ENTRIES changed ($n_entries, cksum $entries_cksum; expected $MAX_ENTRIES, $ENTRIES_CKSUM)."
+  echo "  An entry function may be removed, never added or swapped (#2704); after a removal lower MAX_ENTRIES and set ENTRIES_CKSUM in $0."
   fail=1
 fi
 
@@ -118,11 +156,15 @@ $NOT_IN_TEST" "$CORE")"; then
   echo "Sheet-change seam guard: FAIL — ast-grep could not list $CORE's functions."
   exit 2
 fi
-names="$(jq -r "$PRODUCTION | .text | $FN_NAME" <<<"$decls" | sort -u | paste -sd '|' -)"
+visible="$(jq -r "$PRODUCTION | .text | $FN_NAME" <<<"$decls" | sort -u)"
 
-if [[ -n "$names" ]]; then
-  # A method call, or the name as an identifier anywhere: a path call, a path
-  # or bare name used as a value, an import, a token inside a macro.
+# check_callers <core fn names, |-separated> <functions, `<file> <fn>`>: sets
+# `outside` (the uses of those names outside those functions) and `stale` (the
+# functions that use none of them). A use is a method call, or the name as an
+# identifier anywhere: a path call, a path or bare name used as a value, an
+# import, a token inside a macro.
+check_callers() {
+  local names="$1" listed="$2" USE uses callers allowed live
   USE="any:
       - {kind: call_expression, has: {field: function, regex: '(^|[.:])($names)\$'}}
       - {kind: identifier, regex: '^($names)\$'}"
@@ -143,7 +185,7 @@ rule:
     echo "Sheet-change seam guard: FAIL — ast-grep could not scan the calls."
     exit 2
   fi
-  # Listed wrappers as {file, name, start, end} line ranges.
+  # The listed functions as {file, name, start, end} line ranges.
   allowed="$(jq -c --arg app "$APP/" --arg listed "$listed" "[$PRODUCTION
     | {file: (.file | ltrimstr(\$app)), name: (.text | $FN_NAME),
        start: (.range.start.line + 1), end: (.range.end.line + 1)}
@@ -153,14 +195,62 @@ rule:
     | (.file | ltrimstr(\$app)) as \$f | (.range.start.line + 1) as \$l
     | select([\$allowed[] | select(.file == \$f and .start <= \$l and \$l <= .end)] | length == 0)
     | \"\(.file):\(\$l): \(.text | split(\"\n\")[0])\"" <<<"$uses" | sort -u)"
+  live="$(jq -r '.[] | "\(.file) \(.name)"' <<<"$allowed" | sort -u)"
+  stale="$(comm -23 <(printf '%s\n' "$listed") <(printf '%s\n' "$live") | sed '/^$/d')"
+}
+
+# Each entry function exists, whether or not its line names an operation.
+present=""
+while read -r file; do
+  [[ -n "$file" && -f "$APP/$file" ]] || continue
+  if ! fns="$(ast-grep scan --json=compact --inline-rules "
+id: sheet-change-entry-fn
+language: rust
+rule:
+  kind: function_item
+  $NOT_IN_TEST" "$APP/$file")"; then
+    echo "Sheet-change seam guard: FAIL — ast-grep could not read $APP/$file."
+    exit 2
+  fi
+  present+="$(jq -r --arg file "$file" ".[] | .text | \"\(\$file) \" + ($FN_NAME)" <<<"$fns")"$'\n'
+done < <(cut -d' ' -f1 <<<"$entry_fns" | sort -u)
+gone="$(comm -23 <(printf '%s\n' "$entry_fns") <(sort -u <<<"$present") | sed '/^$/d')"
+if [[ -n "$gone" ]]; then
+  echo "Sheet-change seam guard: FAIL — entry functions that do not exist; remove their lines from $ENTRIES:"
+  printf '%s\n' "$gone" | awk '{ print "  " $0 }'
+  fail=1
+fi
+
+# Each operation is called by the entries that name it, and by nobody else.
+ops="$(cut -d' ' -f3 <<<"$entries" | tr ',' '\n' | awk 'NF && $0 != "-"' | sort -u)"
+while read -r op; do
+  [[ -n "$op" ]] || continue
+  check_callers "$op" "$(awk -v op="$op" '{ n = split($3, o, ","); for (i = 1; i <= n; i++) if (o[i] == op) print $1 " " $2 }' <<<"$entries")"
+  if [[ -n "$outside" ]]; then
+    echo "Sheet-change seam guard: FAIL — $op is called outside the entry functions that name it in $ENTRIES:"
+    printf '%s\n' "$outside" | awk '{ print "  " $0 }'
+    echo "  Call the entry function instead; it runs the GUI steps around the operation."
+    fail=1
+  fi
+  if ! grep -qx "$op" <<<"$visible"; then
+    echo "Sheet-change seam guard: FAIL — $ENTRIES names $op, which $CORE does not offer."
+    fail=1
+  elif [[ -n "$stale" ]]; then
+    echo "Sheet-change seam guard: FAIL — entry functions that no longer call $op; correct their lines in $ENTRIES:"
+    printf '%s\n' "$stale" | awk '{ print "  " $0 }'
+    fail=1
+  fi
+done <<<"$ops"
+
+names="$(comm -23 <(printf '%s\n' "$visible") <(printf '%s\n' "$ops") | sed '/^$/d' | paste -sd '|' -)"
+if [[ -n "$names" ]]; then
+  check_callers "$names" "$listed"
   if [[ -n "$outside" ]]; then
     echo "Sheet-change seam guard: FAIL — the core half of the edit tails is called outside its wrappers (#2704):"
     printf '%s\n' "$outside" | awk '{ print "  " $0 }'
     echo "  Call a listed wrapper (apply_engine_command*, execute_on_sheet, after_sheet_change, ...) instead."
     fail=1
   fi
-  live="$(jq -r '.[] | "\(.file) \(.name)"' <<<"$allowed" | sort -u)"
-  stale="$(comm -23 <(printf '%s\n' "$listed") <(printf '%s\n' "$live") | sed '/^$/d')"
   if [[ -n "$stale" ]]; then
     echo "Sheet-change seam guard: FAIL — listed wrappers no longer call the core half; remove their lines from $LIST:"
     printf '%s\n' "$stale" | awk '{ print "  " $0 }'
@@ -192,4 +282,4 @@ fi
 if (( fail )); then
   exit 1
 fi
-echo "Sheet-change seam guard: OK — the core half is called only by the $count listed wrappers (#2704); no GUI names, traits or macro_rules! in $CORE."
+echo "Sheet-change seam guard: OK — the core half is called only by the $count listed wrappers (#2704), and the operations of the shared edit path only by its $n_entries entry functions; no GUI names, traits or macro_rules! in $CORE."

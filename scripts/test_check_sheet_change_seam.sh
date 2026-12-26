@@ -22,6 +22,10 @@ WRAPPER='impl Signex {
     fn after_sheet_change(&mut self) { let _ = self.document_state.settle_sheet_at(); }
 }'
 CALL='fn f(app: &mut Signex) { let _ = app.document_state.settle_sheet_at(); }'
+# No entry function (`cksum` of an empty list); the entry cases below set one.
+ENTRIES='# none'
+ENTRIES_MAX=0
+ENTRIES_CKSUM=3515105045
 
 # run_case <name> <expected: fail|pass> <core mod.rs> <allowlist> <sheet_on.rs> [<file under app> <body>]
 # The trees allow one wrapper, the one LIST_OK names (its `cksum` below).
@@ -31,11 +35,13 @@ run_case() {
   printf '%s\n' "$3" > "$tree/$APP/state/sheet_change/mod.rs"
   printf '%s\n' "$4" > "$tree/scripts/sheet-change-wrappers.txt"
   printf '%s\n' "$5" > "$tree/$APP/handlers/editing_commands/sheet_on.rs"
+  printf '%s\n' "$ENTRIES" > "$tree/scripts/sheet-change-entries.txt"
   if [[ $# -ge 7 ]]; then
     mkdir -p "$tree/$APP/$(dirname "$6")"
     printf '%s\n' "$7" > "$tree/$APP/$6"
   fi
   SHEET_CHANGE_SEAM_MAX=1 SHEET_CHANGE_SEAM_CKSUM=2413533166 SHEET_CHANGE_SEAM_ROOT="$tree" \
+    SHEET_CHANGE_SEAM_ENTRIES_MAX="$ENTRIES_MAX" SHEET_CHANGE_SEAM_ENTRIES_CKSUM="$ENTRIES_CKSUM" \
     bash "$GATE" >/dev/null 2>&1 || status=$?
   if [[ "$expect" == fail && $status -ne 1 ]] || [[ "$expect" == pass && $status -ne 0 ]]; then
     echo "FAIL  $name — expected $expect, gate exit $status"
@@ -129,9 +135,64 @@ fn f() { tracing::warn!(\"x\"); }" "$LIST_OK" "$WRAPPER"
 run_case core_comment_only pass "// ui_state, panel_ctx and crate::diagnostics are named in prose only.
 $CORE_OK" "$LIST_OK" "$WRAPPER"
 
+# The entry functions of the shared edit path (ADR-0006 command inventory,
+# question 14). The three it asks for: a permitted core call passes, an
+# unregistered caller fails, a direct shell call fails.
+CORE_OP="$CORE_OK
+impl DocumentState { pub(crate) fn begin_step(&mut self) -> bool { true } }"
+RUN='fn run_entry(app: &mut Signex) { let _ = app.document_state.begin_step(); }'
+ENTRIES='handlers/run.rs run_entry begin_step'
+ENTRIES_MAX=1
+ENTRIES_CKSUM=1692385316
+run_case entry_permitted_core_call pass "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/run.rs "$RUN"
+run_case entry_unregistered_caller fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/run.rs "$RUN
+fn run_other(app: &mut Signex) { let _ = app.document_state.begin_step(); }"
+run_case entry_direct_shell_call fail "$CORE_OP" "$LIST_OK" "$WRAPPER
+fn update(app: &mut Signex) { app.document_state.begin_step(); }" handlers/run.rs "$RUN"
+# The pair is narrow: a wrapper may not use the operation, nor the entry
+# another core function.
+run_case entry_op_in_wrapper fail "$CORE_OP" "$LIST_OK" 'impl Signex {
+    fn after_sheet_change(&mut self) { let _ = self.document_state.settle_sheet_at(); let _ = self.document_state.begin_step(); }
+}' handlers/run.rs "$RUN"
+run_case entry_calls_other_core_fn fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/run.rs \
+  'fn run_entry(app: &mut Signex) { let _ = app.document_state.begin_step(); let _ = app.document_state.settle_sheet_at(); }'
+# A line that is out of date fails.
+run_case entry_no_longer_calls fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/run.rs 'fn run_entry() {}'
+run_case entry_op_gone fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/run.rs "$RUN"
+run_case entry_gone fail "$CORE_OP" "$LIST_OK" "$WRAPPER"
+# `-`: no operation yet. The function must exist and call no core half.
+ENTRIES='handlers/run.rs run_entry -'
+run_case entry_waits pass "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/run.rs 'fn run_entry() {}'
+run_case entry_waits_but_calls fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/run.rs "$RUN"
+run_case entry_waits_and_is_gone fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/run.rs 'fn renamed() {}'
+# Closed: no added, swapped or silently removed name, and no line without its
+# operation column.
+ENTRIES='handlers/run.rs run_entry -
+handlers/run.rs run_other -'
+run_case entry_list_grows fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/run.rs 'fn run_entry() {}
+fn run_other() {}'
+ENTRIES='handlers/run.rs run_other -'
+run_case entry_list_swaps_a_name fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/run.rs 'fn run_other() {}'
+ENTRIES='# empty'
+run_case entry_list_below_max fail "$CORE_OK" "$LIST_OK" "$WRAPPER"
+ENTRIES='handlers/run.rs run_entry'
+run_case entry_without_operation fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/run.rs 'fn run_entry() {}'
+# One function may name several operations, and two may share one.
+ENTRIES='handlers/other.rs run_other begin_step
+handlers/run.rs run_entry begin_step,finish_step'
+ENTRIES_MAX=2
+ENTRIES_CKSUM=3422107930
+CORE_OPS="$CORE_OP
+impl DocumentState { pub(crate) fn finish_step(&mut self) {} }"
+mkdir -p "$TMP/entries_share_an_op/$APP/handlers"
+printf '%s\n' 'fn run_other(s: &mut DocumentState) { s.begin_step(); }' > "$TMP/entries_share_an_op/$APP/handlers/other.rs"
+run_case entries_share_an_op pass "$CORE_OPS" "$LIST_OK" "$WRAPPER" handlers/run.rs \
+  'fn run_entry(s: &mut DocumentState) { s.begin_step(); s.finish_step(); }'
+
 # A tree without the core module is an error, never a pass.
 mkdir -p "$TMP/no_core/$APP" "$TMP/no_core/scripts"
 printf '%s\n' "$LIST_OK" > "$TMP/no_core/scripts/sheet-change-wrappers.txt"
+printf '%s\n' "$ENTRIES" > "$TMP/no_core/scripts/sheet-change-entries.txt"
 status=0
 SHEET_CHANGE_SEAM_ROOT="$TMP/no_core" bash "$GATE" >/dev/null 2>&1 || status=$?
 if [[ $status -ne 2 ]]; then
