@@ -6,14 +6,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_i18n::ids;
-use signex_library::repo_branches::{self, BranchTarget};
-use signex_library::repo_graph;
+use signex_vcs::change::{BranchTarget, Change};
+use signex_vcs::names::{is_valid_branch_name, is_valid_tag_name};
 use signex_vcs::repository::FileDiff;
 
 use super::super::*;
 use super::history_source::{HistorySource, folder_of, source_of};
 use crate::app::history_port::NoLook;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
+use crate::app::repository_port::write_to;
 use crate::app::state::{ErrorNotice, verbatim};
 use crate::panels::history::{
     HistoryCommitMsg, HistoryDiff, HistoryFilterMsg, HistoryPanelMsg, HistoryRenderMode,
@@ -32,22 +33,10 @@ async fn on_worker<T: Send + 'static>(
     }
 }
 
-fn create_ref_task(
-    root: PathBuf,
-    kind: RefPromptKind,
-    name: String,
-    sha: Option<String>,
-) -> Task<Message> {
-    let job = move || {
-        let created = match kind {
-            RefPromptKind::Branch => repo_branches::create_branch(&root, &name, sha.as_deref()),
-            RefPromptKind::Tag => {
-                repo_branches::create_tag(&root, &name, sha.as_deref().unwrap_or_default())
-            }
-        };
-        created.map_err(|e| e.to_string())
-    };
-    Task::perform(on_worker(job, Err), |result| {
+/// Make a new branch or tag in the repository at `root`.
+fn create_ref_task(app: &Signex, root: &Path, new_ref: Change) -> Task<Message> {
+    let write = write_to(app, root);
+    Task::perform(on_worker(|| write?.change(new_ref), Err), |result| {
         Message::Ui(UiMsg::HistoryRepo {
             window: None,
             event: HistoryRepoEvent::RefCreated(result),
@@ -449,14 +438,24 @@ fn submit_ref_prompt(app: &mut Signex) -> Task<Message> {
     };
     let name = prompt.name.trim().to_owned();
     let is_valid = match prompt.kind {
-        RefPromptKind::Branch => repo_graph::is_valid_branch_name(&name),
-        RefPromptKind::Tag => repo_graph::is_valid_tag_name(&name),
+        RefPromptKind::Branch => is_valid_branch_name(&name),
+        RefPromptKind::Tag => is_valid_tag_name(&name),
     };
     if !is_valid {
         return Task::none();
     }
     ui.prompt = None;
-    create_ref_task(root, prompt.kind, name, Some(prompt.sha))
+    let new_ref = match prompt.kind {
+        RefPromptKind::Branch => Change::CreateBranch {
+            name,
+            at: Some(prompt.sha),
+        },
+        RefPromptKind::Tag => Change::CreateTag {
+            name,
+            revision: prompt.sha,
+        },
+    };
+    create_ref_task(app, &root, new_ref)
 }
 
 fn handle_history_switcher(app: &mut Signex, msg: HistorySwitcherMsg) -> Task<Message> {
@@ -499,7 +498,7 @@ fn create_branch_from_query(app: &mut Signex) -> Task<Message> {
     }
     let name = ui.switcher_query.trim().to_owned();
     ui.switcher_query.clear();
-    create_ref_task(repo.root.clone(), RefPromptKind::Branch, name, None)
+    create_ref_task(app, &repo.root, Change::CreateBranch { name, at: None })
 }
 
 fn pick_history_branch(app: &mut Signex, target: BranchTarget) -> Task<Message> {
@@ -623,7 +622,7 @@ mod tests {
     use super::*;
     use crate::app::project_git::SwitchBlock;
     use crate::panels::history::HistoryFilter;
-    use signex_library::adapters::local_git::project_repo::SwitchRefusal;
+    use signex_vcs::change::SwitchRefusal;
 
     fn app_with_repo(root: &Path) -> Signex {
         let (mut app, _boot) = Signex::new();

@@ -4,18 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
+
 use crate::adapter::LibraryError;
 use crate::adapters::local_git::branch_switch::failed;
-use crate::adapters::local_git::project_repo::SwitchRefusal;
-
-/// The branch a switch goes to.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BranchTarget {
-    Local(String),
-    /// `origin/feature`: switches to the local `feature`, created to track
-    /// it when there is none.
-    Remote(String),
-}
 
 fn backend(what: &str, e: git2::Error) -> LibraryError {
     LibraryError::Backend(format!("{what}: {e}"))

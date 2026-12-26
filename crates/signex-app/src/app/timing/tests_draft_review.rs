@@ -6,8 +6,8 @@
 
 use std::path::Path;
 
-use signex_library::repo_branches::BranchTarget;
 use signex_types::schematic::{SelectedItem, SelectedKind};
+use signex_vcs::change::BranchTarget;
 
 use super::tests_draft::diagram_id;
 use super::tests_draft::{TYPED, send, stored_on, type_source};
