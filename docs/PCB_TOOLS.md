@@ -824,7 +824,17 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
 - inside the board outline less its through cutouts, when the board has an
-  outline;
+  outline. With a board outline clearance for the pour's net (the `on edge
+  require clearance` rule, #4299), the fill keeps that gap inside the
+  outline, and keeps each through cutout clear by the larger of that gap and
+  the pour's clearance, so a fresh fill never breaks the rule. Any rule
+  above 0 does this, so even a tiny edge rule pulls the copper back from a
+  cutout by the full pour clearance. The area is
+  cut before the thin parts and islands go, so a sliver the gap leaves is
+  removed with them, and spokes and hatch strokes stop at the gap. With no
+  such rule the fill reaches the outline and the cutouts, as before. The
+  fill reads the gap from its caller (`pcb_geom::EdgeGaps`); until the
+  callers pass the compiled rules, every fill keeps none;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
 - hatched, when its Fill Mode is Hatched (#2579, below);
