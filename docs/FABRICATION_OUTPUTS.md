@@ -572,7 +572,9 @@ set with an output that draws or places pads writes nothing and names each
 opening: paste or solder mask, its face, its pad's number and designator
 (a free pad by its id) and what is wrong with the opening's shape, asking
 for less shrink. The openings checked are the ones the images flash, each
-at its size on its own face. The pad's copper is never left out of an
+at its size on its own face; the check is the design rule check's
+(`signex_drc::unbuildable_openings`, #4335), so a run names the same
+openings and is not clean. The pad's copper is never left out of an
 image for its opening. A board whose copper also cannot be built reports
 the pads first. The Gerber Viewer's Compare with board refuses such a
 board the same way and names each opening.

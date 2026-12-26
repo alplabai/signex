@@ -13,7 +13,7 @@ use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 use signex_types::pcb_pad_mask::MaskKind;
 
 use pcb_geom::{
-    ItemRef, PickKind, Shape, board_graphic_placement, board_graphic_strokes,
+    ItemRef, PickKind, Rejected, Shape, board_graphic_placement, board_graphic_strokes,
     footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_openings_on,
     pad_shape, text_shape,
 };
@@ -172,7 +172,21 @@ pub(crate) fn pad_mask_openings(board: &PcbBoard) -> Vec<Piece> {
     outer_pads(board, true)
 }
 
+/// The pads whose solder mask opening the mask and silkscreen checks could
+/// not build, so could not measure (#4335): each named once, with why.
+pub(crate) fn unmeasured_mask_openings(board: &PcbBoard) -> Vec<Rejected> {
+    let mut unmeasured = Vec::new();
+    outer_pads_with(board, true, &mut unmeasured);
+    unmeasured
+}
+
 fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
+    outer_pads_with(board, grown, &mut Vec::new())
+}
+
+/// The outer pads, as [`outer_pads`]; each pad a shape could not be built
+/// for is added to `unmeasured`, once.
+fn outer_pads_with(board: &PcbBoard, grown: bool, unmeasured: &mut Vec<Rejected>) -> Vec<Piece> {
     let top = 1 << layer_bit(CopperLayer::Top);
     let bottom = 1 << layer_bit(CopperLayer::Bottom);
     let mut out = Vec::new();
@@ -198,8 +212,14 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
                     vec![pad.clone()]
                 };
                 for opening in pads {
-                    let Ok(shape) = pad_shape(footprint, &opening.sized_on(copper)) else {
-                        continue;
+                    let shape = match pad_shape(footprint, &opening.sized_on(copper)) {
+                        Ok(shape) => shape,
+                        Err(error) => {
+                            if !unmeasured.iter().any(|r| r.item == owner) {
+                                unmeasured.push(Rejected { item: owner, error });
+                            }
+                            continue;
+                        }
                     };
                     out.push(Piece {
                         owner,

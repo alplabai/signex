@@ -34,7 +34,6 @@ mod naming;
 mod net_names;
 mod notes;
 mod odb;
-mod opening_faults;
 mod parts;
 mod pockets;
 mod roles;
@@ -45,9 +44,8 @@ mod build_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use opening_faults::UnbuildableOpening;
 use pcb_geom::{FailedFill, PointNm};
-pub use signex_drc::UnbuildablePad;
+pub use signex_drc::{UnbuildableOpening, UnbuildablePad};
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -336,7 +334,8 @@ fn check_pad_shapes(board: &PcbBoard, options: &FabOptions) -> Result<(), FabErr
     if !unbuildable.is_empty() {
         return Err(FabError::PadsUnbuildable(unbuildable));
     }
-    let openings = opening_faults::opening_faults(board);
+    // The one judgement Run DRC reads too (#4335).
+    let openings = signex_drc::unbuildable_openings(board);
     match openings.is_empty() {
         true => Ok(()),
         false => Err(FabError::OpeningsUnbuildable(openings)),

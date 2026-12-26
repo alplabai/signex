@@ -336,31 +336,15 @@ fn pad_copper(footprint: &Footprint, pad: &Pad) -> u32 {
     reach & !pad_removed_layers(footprint, pad)
 }
 
-/// The mask openings and paste of a pad: the mask and paste layers it
-/// lists, or, when it lists none, its type's default (a surface pad opens
-/// the mask and takes paste on its footprint's side, a connector pad only
-/// opens the mask, a hole opens the mask on both faces).
+/// The mask openings and paste of a pad, as images: the one rule Run DRC
+/// reads too (`signex_drc::pad_opening_faces`, #4335).
 pub(crate) fn pad_openings(footprint: &Footprint, pad: &Pad) -> Vec<FabLayer> {
-    let listed: Vec<FabLayer> = pad
-        .layers
-        .iter()
-        .filter_map(|t| FabLayer::of_token(t))
-        .filter(|l| matches!(l, FabLayer::Mask(_) | FabLayer::Paste(_)))
-        .collect();
-    if !listed.is_empty() {
-        return listed;
-    }
-    let side = match Side::of_layer(&footprint.layer) {
-        Side::Top => Face::Top,
-        Side::Bottom => Face::Bottom,
-    };
-    match pad.pad_type {
-        PadType::Smd => vec![FabLayer::Mask(side), FabLayer::Paste(side)],
-        PadType::Connect => vec![FabLayer::Mask(side)],
-        PadType::Thru | PadType::NpThru => {
-            vec![FabLayer::Mask(Face::Top), FabLayer::Mask(Face::Bottom)]
-        }
-    }
+    (signex_drc::pad_opening_faces(footprint, pad).into_iter())
+        .map(|(kind, side)| match kind {
+            MaskKind::Solder => FabLayer::Mask(side.into()),
+            MaskKind::Paste => FabLayer::Paste(side.into()),
+        })
+        .collect()
 }
 
 /// The mask and paste openings `pad` makes, each a pad to flash at its size
@@ -463,7 +447,7 @@ fn pad_marks(
     frame: FabFrame,
 ) -> Result<(), GeomError> {
     // Copper the geometry refuses is skipped whole; an opening that cannot
-    // be built never takes the copper (#4328: `opening_faults` refuses it).
+    // be built never takes the copper (#4328: `unbuildable_openings` refuses it).
     let flashes = copper_layers(stack, pad_copper(footprint, pad))
         .map(|copper| {
             Ok((

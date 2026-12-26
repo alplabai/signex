@@ -35,6 +35,10 @@ drc-note-stale-stock-land-detail = has the mirrored stock land { $land }, footpr
 # A pad whose shape cannot be built (#4288), so its copper was not checked;
 # $pad is one drc-note-pad-unbuildable-item or free-pad item.
 drc-note-pad-unbuildable = DRC: { $pad } was not checked, its shape cannot be built
+# A mask or paste opening that cannot be built (#4335), which the
+# fabrication outputs refuse; $opening is one fab-outputs-opening-unbuildable-item
+# or free-pad item.
+drc-note-opening-unbuildable = DRC: { $opening } cannot be built, and the fabrication outputs refuse it. Reduce the shrink of its expansion.
 # One pad of that kind, also listed in the fabrication refusal: its number,
 # its footprint's designator and what is wrong ($fault, a sketch warning
 # fault). The -then forms are followed by the next pads, $rest.

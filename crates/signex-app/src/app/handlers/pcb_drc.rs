@@ -648,6 +648,10 @@ fn log_report(
     for pad in &report.unbuildable_pads {
         crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
     }
+    for opening in &report.unbuildable_openings {
+        let line = findings::unbuildable_opening_warning(opening).render_en_us();
+        crate::diagnostics::log_warning(line);
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }

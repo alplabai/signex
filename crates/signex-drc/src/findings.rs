@@ -159,6 +159,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unbuildable_openings.iter())
+            .map(unbuildable_opening_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -185,6 +190,12 @@ pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
 /// Messages.
 pub fn unbuildable_pad_warning(pad: &UnbuildablePad) -> Translatable {
     notes::pad_not_checked(crate::unbuildable_pad_item(pad, None))
+}
+
+/// A mask or paste opening that cannot be built (#4335); shared with Run
+/// DRC's Messages.
+pub fn unbuildable_opening_warning(opening: &crate::UnbuildableOpening) -> Translatable {
+    notes::opening_not_built(crate::unbuildable_opening_item(opening, None))
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's

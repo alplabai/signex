@@ -75,3 +75,41 @@ fn a_box_pad_keeps_its_smaller_per_edge_growth() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].measured_nm, -600_000);
 }
+
+/// The custom pad 3 x 1 mm on top and 6 x 2 mm on the bottom: at -40 % its
+/// top outline moves 0.2 mm in, its bottom one 0.4 mm.
+fn sized_custom(b: &mut PcbBoard) -> &mut signex_types::pcb::Pad {
+    let pad = &mut b.footprints[0].pads[0];
+    pad.layer_sizes = Some(signex_types::pcb::LayerSizes::TopMiddleBottom {
+        top: Point::new(3.0, 1.0),
+        middle: Point::new(3.0, 1.0),
+        bottom: Point::new(6.0, 2.0),
+    });
+    pad
+}
+
+/// #4335: a custom surface pad with no copper token is on its footprint's
+/// side (top), so the limit reads its top size: -0.3 mm is no fault.
+#[test]
+fn a_custom_pad_without_a_copper_token_is_measured_on_its_footprints_side() {
+    let mut b = custom_at_minus_40();
+    sized_custom(&mut b).layers = vec!["TopPaste".into()];
+    assert!(paste_findings(&b, -300_000).is_empty());
+}
+
+/// #4335: a drilled custom pad is measured on each face: the bottom's
+/// 0.4 mm breaks a -0.3 mm limit, the top's 0.2 mm does not.
+#[test]
+fn a_drilled_custom_pad_is_measured_on_each_face() {
+    let mut b = custom_at_minus_40();
+    let pad = sized_custom(&mut b);
+    pad.pad_type = PadType::Thru;
+    pad.drill = Some(signex_types::pcb::DrillDef {
+        diameter: 0.3,
+        shape: "circle".into(),
+        slot: None,
+    });
+    let found = paste_findings(&b, -300_000);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].measured_nm, -400_000);
+}

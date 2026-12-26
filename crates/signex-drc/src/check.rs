@@ -294,7 +294,15 @@ fn check_parts(
     // A pad whose shape cannot be built is named once, by its fault
     // (#4288), not also as an item that did not convert.
     let unbuildable_pads = super::unbuildable_pads(board);
-    skipped.retain(|rejected| !names_unbuildable_pad(rejected, &unbuildable_pads));
+    // A solder mask opening the mask and silkscreen checks could not build
+    // is named, not skipped (#4335); one the fabrication outputs refuse is
+    // named once, as that opening.
+    let unbuildable_openings = super::unbuildable_openings(board);
+    list_once(&mut skipped, super::silk::unmeasured_mask_openings(board));
+    skipped.retain(|rejected| {
+        !names_unbuildable_pad(rejected, &unbuildable_pads)
+            && !names_unbuildable_opening(rejected, &unbuildable_openings)
+    });
     DrcReport {
         rules: rules.clone(),
         violations,
@@ -304,8 +312,21 @@ fn check_parts(
         edge_unchecked,
         failed_fills: fills.failed_fills(),
         unbuildable_pads,
+        unbuildable_openings,
         stale_stock_lands: super::stale_stock_lands(board),
     }
+}
+
+/// Whether `rejected` is a pad whose solder mask opening `openings` lists
+/// as one that cannot be built.
+fn names_unbuildable_opening(rejected: &Rejected, openings: &[super::UnbuildableOpening]) -> bool {
+    let (ItemRef::Pad { pad, .. } | ItemRef::FreePad(pad)) = rejected.item else {
+        return false;
+    };
+    matches!(rejected.error, GeomError::PadShape(_))
+        && openings
+            .iter()
+            .any(|o| o.pad == pad && o.kind == signex_types::pcb_pad_mask::MaskKind::Solder)
 }
 
 /// Whether `rejected` is a pad refused for its shape that `pads` lists.

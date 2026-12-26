@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use signex_types::pcb::{Pad, PadShape, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PadShape, PcbBoard};
 use signex_types::pcb_layer::{BoardSide, CopperLayer};
 use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_route_attrs::ViaMaskSide;
@@ -274,32 +274,41 @@ fn pad_expansions(
                 let Some(value) = pad.mask.get(kind).filter(|_| on) else {
                     continue;
                 };
-                let Some(nm) = manual_nm(Some(limit_edge_mm(pad, value))) else {
-                    continue;
-                };
-                for limit in kinds {
-                    object.check(rules, limit, nm, found);
+                for edge in limit_edges_mm(footprint, pad, value) {
+                    let Some(nm) = manual_nm(Some(edge)) else {
+                        continue;
+                    };
+                    for limit in kinds {
+                        object.check(rules, limit, nm, found);
+                    }
                 }
             }
         }
     }
 }
 
-/// The edge movement an expansion limit measures on `pad` (#4327): a custom
-/// pad's outline moves by one offset, read as the outline reads it
-/// (`MaskValue::edge_mm`, over its size on its own face); a box pad opens
-/// per axis and keeps its smaller per-edge growth (#3228).
-fn limit_edge_mm(pad: &Pad, value: MaskValue) -> f64 {
+/// The edge movements an expansion limit measures on `pad` (#4327): a box
+/// pad opens per axis and keeps its smaller per-edge growth (#3228); a
+/// custom pad's outline moves by one offset, read as the outline reads it
+/// (`MaskValue::edge_mm`), over its size on each outer face it has copper
+/// on (`pad_layers`, so a pad with no copper token takes its footprint's
+/// side), each distinct value once.
+fn limit_edges_mm(footprint: &Footprint, pad: &Pad, value: MaskValue) -> Vec<f64> {
     if pad.shape != PadShape::Custom {
-        return value.box_edge_mm(pad.size);
+        return vec![value.box_edge_mm(pad.size)];
     }
-    let on_top = pad.drill.is_some() || pad.layers.iter().any(|l| l == "TopCopper");
-    let face = if on_top {
-        CopperLayer::Top
-    } else {
-        CopperLayer::Bottom
-    };
-    value.edge_mm(pad.size_on(face))
+    let layers = pad_layers(footprint, pad);
+    let mut edges = Vec::new();
+    for copper in [CopperLayer::Top, CopperLayer::Bottom] {
+        if layers & (1 << layer_bit(copper)) == 0 {
+            continue;
+        }
+        let edge = value.edge_mm(pad.size_on(copper));
+        if !edges.contains(&edge) {
+            edges.push(edge);
+        }
+    }
+    edges
 }
 
 fn untented_manual(side: ViaMaskSide) -> Option<i64> {

@@ -159,7 +159,12 @@ pad, free pad or via whose per-layer copper does not convert, and, when a
 hole rule is set, a via or pad whose drill or slot does not convert, is
 listed among the items not checked (`DRC: <item> could not be checked:
 <why>`), and the panel counts it as an item that could not be checked.
-Each keeps the run from being clean.
+A pad whose solder mask opening the mask and silkscreen checks cannot build
+is listed the same way (#4335). A mask or paste opening the fabrication
+outputs refuse (#4328) is named as that opening (`DRC: the paste opening of
+pad 3 of R1 on the top (<fault>) cannot be built, and the fabrication outputs
+refuse it`), once, and counted as an item not checked. Each keeps the run
+from being clean.
 
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
