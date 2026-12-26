@@ -4,12 +4,15 @@
 use std::path::Path;
 
 use signex_engine::{Engine, EngineError};
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::format::SheetLoadRepair;
 use signex_types::schematic::SchematicSheet;
 
 use super::SheetInstall;
+use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::restore_job::EditStamp;
 use crate::app::state::DocumentState;
+use crate::app::state::sheet_refs::file_label;
 use crate::persist::ContentHash;
 
 /// What is known about a sheet read again, besides its content.
@@ -33,6 +36,8 @@ pub(crate) struct SheetReload {
     pub(crate) repairs: Vec<SheetLoadRepair>,
     /// The sheet went in and holds a repair its file does not.
     pub(crate) is_repaired: bool,
+    /// The open sheet was edited since the read began: nothing was touched.
+    pub(crate) is_refused: bool,
 }
 
 impl DocumentState {
@@ -50,10 +55,13 @@ impl DocumentState {
         read: ReloadInput,
     ) -> SheetReload {
         if self.sheet_stamp(path) != read.read_from {
+            let text = Translatable::new(ids::NOTICE_LOAD_EDITED_DURING_READ)
+                .arg("file", file_label(path));
             return SheetReload {
-                install: SheetInstall::failed(None),
+                install: SheetInstall::failed(Some(Notice::new(NoticeLevel::Warning, text))),
                 repairs: Vec::new(),
                 is_repaired: false,
+                is_refused: true,
             };
         }
         let repairs = sheet.take_load_repairs();
@@ -69,6 +77,7 @@ impl DocumentState {
         let install = self.settle_reloaded_engine(path, engine, read, is_repaired);
         SheetReload {
             is_repaired: is_repaired && install.installed,
+            is_refused: false,
             install,
             repairs,
         }
@@ -195,7 +204,8 @@ mod tests {
 
             let landed = docs.replace_reloaded_sheet(&path, SchematicSheet::default(), read);
 
-            assert!(!landed.install.installed);
+            assert!(landed.is_refused && !landed.install.installed);
+            assert_eq!(landed.install.notices.len(), 1, "it says so");
             assert_eq!(docs.engines[&path].document().junctions.len(), 2);
             assert_save_still_asks(docs, &path);
         }

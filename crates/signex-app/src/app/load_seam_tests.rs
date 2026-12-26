@@ -144,6 +144,69 @@ fn a_restore_of_the_active_sheet_installs_it_clean_and_drops_the_selection_in_ev
     assert!(app.interaction_state.canvases[&window].selected.is_empty());
 }
 
+/// #4333: a sheet edited after its file was read is not replaced, in view or
+/// behind a tab: its edits, its save state, the text being typed and the
+/// selection stay, and Messages says so.
+#[test]
+fn a_refused_reload_keeps_the_sheet_the_typed_text_and_the_selection() {
+    use crate::persist::ContentHash;
+    for in_view in [true, false] {
+        let name = unique("stale");
+        let picked = uuid::Uuid::now_v7();
+        let (mut app, path) = opened(&name, sheet_with_symbol(picked));
+        let window = undocked_window(&mut app, &path);
+        if !in_view {
+            app.open_schematic_tab(sheet_path("front.snxsch"), "front".into(), sheet("A4"));
+        }
+        let opened_as = ContentHash::of(b"as opened");
+        let docs = &mut app.document_state;
+        docs.mark_document_dirty(&path);
+        docs.document_saves.set_baseline(path.clone(), opened_as);
+        docs.document_saves
+            .record_failure(path.clone(), "disk changed".into());
+        let read = crate::app::state::ReloadInput {
+            in_view,
+            read_from: docs.sheet_stamp(&path),
+            disk: Some(ContentHash::of(b"changed outside")),
+        };
+        let junction = signex_types::schematic::Junction {
+            uuid: uuid::Uuid::now_v7(),
+            ..Default::default()
+        };
+        let engine = docs.engines.get_mut(&path).unwrap();
+        engine
+            .execute(signex_engine::Command::PlaceJunction { junction })
+            .unwrap();
+        let revision = engine.revision();
+        let slots = &mut app.interaction_state;
+        slots.canvases.get_mut(&window).unwrap().selected = selection(picked);
+        slots.active_canvas_mut().selected = selection(picked);
+        slots.editing_text = Some(edit_of(picked));
+        let before = crate::diagnostics::logged_count(&name);
+
+        assert!(!app.land_sheet(&path, sheet("A3"), read), "refused");
+
+        let slots = &app.interaction_state;
+        let typed = slots.editing_text.as_ref().expect("the typed text stays");
+        assert_eq!((typed.uuid, typed.text.as_str()), (picked, "R1"));
+        assert_eq!(slots.active_canvas().selected, selection(picked));
+        assert_eq!(slots.canvases[&window].selected, selection(picked));
+        let docs = &app.document_state;
+        let engine = &docs.engines[&path];
+        assert_eq!(engine.revision(), revision, "the same engine");
+        assert_eq!(engine.document().junctions.len(), 1, "with its edit");
+        assert_eq!(engine.document().paper_size, "A4");
+        assert!(docs.is_document_dirty(&path));
+        assert_eq!(docs.document_saves.baseline(&path), Some(opened_as));
+        assert!(docs.document_saves.failure(&path).is_some());
+        let full = format!(
+            "{name} was edited while it was read, so the open sheet was kept. \
+             The file on disk may hold another version."
+        );
+        assert_listed_once(&name, before, &full);
+    }
+}
+
 /// T6: a restore of a sheet not in view drops the inline edit only when it
 /// targets an object of that sheet's old engine.
 #[test]

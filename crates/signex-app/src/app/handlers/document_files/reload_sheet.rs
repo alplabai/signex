@@ -31,9 +31,10 @@ pub(crate) enum ReadSource {
     Disk(ContentHash),
 }
 
-/// Land `sheet`, read again from `path`: end what points into the engine it
-/// replaces, replace it in the core, then report and draw the result. The one
-/// caller of `replace_reloaded_sheet` (`scripts/check_document_load_seam.sh`).
+/// Land `sheet`, read again from `path`: replace the open one in the core, end
+/// what points into the old engine, then report and draw the result. A refused
+/// one is only reported. The one caller of `replace_reloaded_sheet`
+/// (`scripts/check_document_load_seam.sh`).
 /// Returns whether the sheet was installed, and whether a repair left it
 /// differing from its file.
 pub(super) fn land_reloaded_sheet(
@@ -43,12 +44,18 @@ pub(super) fn land_reloaded_sheet(
     read: ReloadInput,
 ) -> (bool, bool) {
     load_gateway::report_unrecognized_sheet_size(path, &sheet.paper_size);
+    // Asked of the engine that goes: the new one may not hold the object.
+    let is_typing_here = app.text_edit_targets_sheet_at(path);
+    let landed = app.document_state.replace_reloaded_sheet(path, sheet, read);
+    if landed.is_refused {
+        log_notices(&app.ui_state.i18n, &landed.install.notices);
+        return (false, false);
+    }
     if read.in_view {
         app.discard_state_of_replaced_engine();
-    } else {
-        load_gateway::end_text_edit_on(app, path);
+    } else if is_typing_here {
+        app.interaction_state.editing_text = None;
     }
-    let landed = app.document_state.replace_reloaded_sheet(path, sheet, read);
     crate::app::sheet_repairs::log_sheet_repairs(path, &landed.repairs);
     if !read.in_view {
         let installed = app.project_replaced_engine(path, landed.install);
@@ -81,6 +88,17 @@ impl Signex {
             read_from: self.document_state.sheet_stamp(path),
             disk: None,
         };
+        self.land_sheet(path, sheet, read)
+    }
+
+    /// [`land_reloaded_sheet`] with any `read`. Returns whether the sheet was
+    /// installed.
+    pub(crate) fn land_sheet(
+        &mut self,
+        path: &Path,
+        sheet: SchematicSheet,
+        read: ReloadInput,
+    ) -> bool {
         land_reloaded_sheet(self, path, sheet, read).0
     }
 }

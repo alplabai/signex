@@ -119,13 +119,16 @@ impl Signex {
     }
 
     /// The GUI pre-step of an install behind a tab not in view, and the engine
-    /// to install.
+    /// to install. Inline text typed into a window on this sheet targets an
+    /// object of the engine being replaced: it ends before the install.
     pub(crate) fn engine_for_sheet_behind_tab(
         &mut self,
         path: &std::path::Path,
         sheet: SchematicSheet,
     ) -> Result<signex_engine::Engine, signex_engine::EngineError> {
-        end_text_edit_on(self, path);
+        if self.text_edit_targets_sheet_at(path) {
+            self.interaction_state.editing_text = None;
+        }
         signex_engine::Engine::new_with_path(sheet, Some(path.to_path_buf()))
             .map(super::engine_ids::with_app_ids)
     }
@@ -528,14 +531,6 @@ pub(crate) fn show_active_sheet(
         app.refresh_panel_ctx();
     } else {
         app.sync_panel_ctx_from_visible_document();
-    }
-}
-
-/// Inline text typed into a window on the sheet at `path` targets an object
-/// of the engine about to be replaced there: it ends before the install.
-pub(crate) fn end_text_edit_on(app: &mut Signex, path: &std::path::Path) {
-    if app.text_edit_targets_sheet_at(path) {
-        app.interaction_state.editing_text = None;
     }
 }
 
