@@ -473,6 +473,14 @@ fn notices<'a>(
             t!(i18n, ids::DRC_PANEL_RULE_TEXT_UNPARSED),
         ));
     }
+    if drc.rule_notes_not_checked > 0 {
+        let words = t!(
+            i18n,
+            ids::DRC_PANEL_RULE_NOTES_NOT_CHECKED,
+            "count" => drc.rule_notes_not_checked
+        );
+        col = col.push(see_messages(ctx, words));
+    }
     if drc.skipped_keepouts > 0 {
         let words = t!(i18n, ids::DRC_PANEL_KEEPOUTS_SKIPPED, "count" => drc.skipped_keepouts);
         col = col.push(see_messages(ctx, words));
@@ -516,11 +524,16 @@ fn notices<'a>(
     if let Some(note) = default_clearance(ctx, drc) {
         col = col.push(note);
     }
+    // A gap in the rules is no clean board either (#4303): Validate fails
+    // such a run, so the panel does not say "No violations.".
     if drc.rows.is_empty()
         && drc.skipped == 0
         && drc.skipped_keepouts == 0
         && !drc.edge_unchecked
         && drc.stale_stock_lands.is_empty()
+        && drc.rules_not_applied == 0
+        && !drc.rule_text_unparsed
+        && drc.rule_notes_not_checked == 0
     {
         col = col.push(banner(
             Tone::Ok,

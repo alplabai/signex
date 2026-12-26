@@ -240,6 +240,10 @@ fn an_unknown_rule_set_limit_is_a_not_checked_note_of_the_run() {
             limits: (limits.iter())
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
+            uses: vec![signex_types::project::RuleSetUse {
+                scope: "class == \"HV\"".into(),
+                ..Default::default()
+            }],
             ..Default::default()
         };
         project.sets.insert("HV".into(), set);

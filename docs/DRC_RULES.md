@@ -548,9 +548,14 @@ hole and edge limits only; a board-wide limit (silkscreen, mask, paste,
 courtyard) has no scope to apply to and is refused. A limit key in a stored
 set that no limit of this version knows (a hand-edited file, or one from a
 newer version, such as `creepage_min`) writes no rule and is never checked:
-each run says so in one not-checked note naming the set and the key (#4303),
-so the check is not taken as complete. The file keeps the key as read until
-the set is given new limits. Apply writes, for one scope (a
+when the set is applied somewhere, each run says so in one not-checked note
+naming the set and the key (#4303), so the check is not taken as complete:
+Validate fails, Run DRC's summary is a warning, and the DRC panel shows
+"N things the rules ask were not checked; see Messages" in place of "No
+violations." (as it does for any rule note that says something was not
+checked, a written rule not applied, or a rule text not parsed). A set
+applied nowhere says nothing. The file keeps the key as read until the set
+is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set
 limits, named `<set>_<scope>_<kind>`; applying it again to the same scope
 writes those rules anew. Giving the set new limits rewrites every rule it

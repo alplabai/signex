@@ -263,12 +263,17 @@ fn a_layer_line_is_built_from_the_diagnostic() {
     );
 }
 
-/// `layer` with a rule set `HV` whose limits are `limits`.
+/// `layer` with a rule set `HV` whose limits are `limits`, applied to the
+/// class `HV`.
 fn with_set(mut layer: DrcRuleSet, limits: &[(&str, &str)]) -> DrcRuleSet {
     let set = signex_types::project::NamedRuleSet {
         limits: (limits.iter())
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect(),
+        uses: vec![signex_types::project::RuleSetUse {
+            scope: "class == \"HV\"".into(),
+            ..Default::default()
+        }],
         ..Default::default()
     };
     layer.sets.insert("HV".into(), set);
@@ -299,4 +304,8 @@ fn an_unknown_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
     let known = with_set(layer(text), &limits[..1]);
     assert!(compile_layers(None, Some(&known)).messages.is_empty());
     assert!(compile_layers(None, Some(&layer(text))).messages.is_empty());
+    // A set applied nowhere asks nothing of the board.
+    let mut unused = with_set(layer(text), &limits);
+    unused.sets.get_mut("HV").expect("the set").uses.clear();
+    assert!(compile_layers(None, Some(&unused)).messages.is_empty());
 }

@@ -73,6 +73,10 @@ pub struct DrcPanel {
     /// syntax error (none of it applied); see Messages for which.
     pub rules_not_applied: usize,
     pub rule_text_unparsed: bool,
+    /// What else the rules ask that the run did not check: a rule set limit
+    /// this version does not know (#4303), an unrecognised severity entry,
+    /// a rule's warning (`findings::rule_notes_not_checked`); see Messages.
+    pub rule_notes_not_checked: usize,
     /// Counts for the tiles, keepouts too (#2300); `other` counts every
     /// kind those four do not, such as a part outside its room (#3058).
     pub clearance: usize,

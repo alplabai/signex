@@ -226,12 +226,14 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
     out
 }
 
-/// One line per limit of `set`'s named rule sets that no limit field knows
-/// (#4303), set by set and key by key: such a limit writes no rule, so the
-/// check never reads it. The file keeps it (`NamedRuleSet::limits`) until
-/// the set is changed.
+/// One line per limit of `set`'s applied named rule sets that no limit
+/// field knows (#4303), set by set and key by key: such a limit writes no
+/// rule, so the check never reads it. A set applied nowhere asks nothing of
+/// the board and says nothing. The file keeps the key
+/// (`NamedRuleSet::limits`) until the set is changed.
 fn unknown_set_limits(layer: RuleLayer, set: &DrcRuleSet) -> Vec<Translatable> {
     (set.sets.iter())
+        .filter(|(_, named)| !named.uses.is_empty())
         .flat_map(|(name, named)| named.limits.keys().map(move |key| (name, key)))
         .filter(|(_, key)| table::LimitField::from_id(key).is_none())
         .map(|(name, key)| messages::set_limit_not_checked(layer, name, key))

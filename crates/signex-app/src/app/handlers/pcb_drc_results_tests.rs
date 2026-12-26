@@ -407,6 +407,82 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
     assert!(texts.iter().any(|t| t == notice), "{texts:?}");
 }
 
+/// #4303: a run whose only gap is in the rules (here a rule set limit this
+/// version does not know) is not shown clean: Validate fails it, so the
+/// panel says what was not checked and never "No violations.".
+#[test]
+fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
+    use signex_drc_dsl::messages::{RuleLayer, set_limit_not_checked};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let revision = app.board_revision(&path);
+    let drc = &mut app.document_state.pcb_drc;
+    let generation = drc.begin(crate::app::state::DrcInput {
+        path,
+        revision,
+        net_classes: Vec::new(),
+    });
+    let mut rules = signex_drc::DrcRules::new(200_000);
+    let note = set_limit_not_checked(RuleLayer::Project, "HV", "creepage_min");
+    rules.notes.push(note);
+    assert_eq!(signex_drc::findings::rule_notes_not_checked(&rules), 1);
+    let report = signex_drc::DrcReport {
+        rules,
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+        failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
+    };
+    assert!(drc.finish(
+        generation,
+        report,
+        std::collections::BTreeMap::new(),
+        std::time::SystemTime::now()
+    ));
+    app.refresh_panel_ctx();
+
+    let texts = panel_texts(&app);
+    assert!(!texts.iter().any(|t| t == "No violations."), "{texts:?}");
+    let said = "1 thing the rules ask was not checked;";
+    assert!(texts.iter().any(|t| t == said), "{texts:?}");
+}
+
+/// The same run without the gap is shown clean, as before.
+#[test]
+fn a_run_without_rule_gaps_is_still_shown_clean() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let revision = app.board_revision(&path);
+    let drc = &mut app.document_state.pcb_drc;
+    let generation = drc.begin(crate::app::state::DrcInput {
+        path,
+        revision,
+        net_classes: Vec::new(),
+    });
+    let report = signex_drc::DrcReport {
+        rules: signex_drc::DrcRules::new(200_000),
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+        failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
+    };
+    assert!(drc.finish(
+        generation,
+        report,
+        std::collections::BTreeMap::new(),
+        std::time::SystemTime::now()
+    ));
+    app.refresh_panel_ctx();
+    let texts = panel_texts(&app);
+    assert!(texts.iter().any(|t| t == "No violations."), "{texts:?}");
+}
+
 /// The same pick through the command an agent runs answers with what it
 /// selected; an unknown id is refused with the reason.
 #[test]

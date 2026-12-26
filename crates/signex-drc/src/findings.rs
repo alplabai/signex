@@ -527,6 +527,19 @@ pub fn rule_notes(rules: &DrcRules) -> Vec<(NoteLevel, Translatable)> {
     out
 }
 
+/// How many of [`rule_notes`] say that something the rules ask was not
+/// checked (incomplete), besides the ones a caller counts on its own (rules
+/// not applied, a rule text not parsed, the clearance taken from the
+/// default): unrecognised severity entries and the rule text's incomplete
+/// notes, such as a rule set limit this version does not know (#4303). A
+/// run with any is not shown as clean.
+pub fn rule_notes_not_checked(rules: &DrcRules) -> usize {
+    let notes = (rules.notes.iter())
+        .filter(|note| written_note_level(note) == NoteLevel::Incomplete)
+        .count();
+    rules.severities.unrecognised.len() + notes
+}
+
 /// The [`rule_notes`] that are warnings (incomplete or cautions), in their
 /// order; the remarks are info and left out (#3919).
 pub fn rule_warnings(rules: &DrcRules) -> Vec<Translatable> {
