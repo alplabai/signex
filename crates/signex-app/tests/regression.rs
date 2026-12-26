@@ -808,6 +808,9 @@ mod padded_net_names;
 // #1079 — the canvas draws the sheet frame, zones and title block.
 #[path = "regression/sheet_frame_canvas.rs"]
 mod sheet_frame_canvas;
+// #4304 — a frame value this build cannot use is saved back unchanged.
+#[path = "regression/sheet_frame_unread.rs"]
+mod sheet_frame_unread;
 
 // #1249 / #1251 — planned Active Bar tools arm and place nothing; Generate
 // BOM opens the BOM dialog.
