@@ -409,7 +409,11 @@ design that uses one of those rows shows as changed once it is opened with
 the new library; nothing is written until it is saved. A board keeps the
 pads it placed: Update PCB lists a linked part on one of these lands as
 another library version, unticked, and replaces it only when that row is
-ticked. A part placed without a library reference is matched by name and
+ticked. The row says under its detail how many of its pads move ("8 pads
+move in this version", for SOIC-8 from 0.0.1 to 0.0.2): the copper
+changes, so a routed board needs rerouting and a new DRC run after it is
+executed (`docs/UPDATE_PCB.md`, "Another library version whose pads
+move"). A part placed without a library reference is matched by name and
 gets no row: its footprint has to be replaced by hand.
 
 Releases that carry the mirrored lands: every tag from v1.0.0-rc.1 to

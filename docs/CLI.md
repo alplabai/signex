@@ -3198,7 +3198,10 @@ The answer:
   `applied`; with no row to apply the list is empty (#3060).
 - Each change has a `kind`: `add_footprint`, `remove_footprint`,
   `change_footprint` (a footprint swap, with `reason` `footprint` or
-  `other_version`; another library version starts unticked),
+  `other_version`; another library version starts unticked, and one whose
+  pads move adds `pads_move`, the count of pad numbers at another place,
+  added or removed, #4244; [UPDATE_PCB.md](UPDATE_PCB.md), "Another library
+  version whose pads move"),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
   `rename_net` (with the board `net` number), `pad_net` (a pad's net,
   with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net

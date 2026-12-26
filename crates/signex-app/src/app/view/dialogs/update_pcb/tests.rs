@@ -716,3 +716,52 @@ fn a_pad_row_between_two_same_name_nets_names_the_net_numbers() {
         "{detail}"
     );
 }
+
+/// #4244: a footprint row whose other library version moves pads carries
+/// the caption that its copper changes, counted; one whose pads stay, and
+/// any other row, has none.
+#[test]
+fn a_footprint_row_whose_pads_move_says_so_under_its_detail() {
+    use signex_engine::pcb::eco::{ChangeReason, EcoChange};
+    use signex_types::part::FootprintSourceRef;
+    use signex_types::pcb::Footprint;
+
+    let i18n = signex_i18n::I18n::en_us();
+    let with: Footprint = serde_json::from_value(serde_json::json!({
+        "uuid": uuid::Uuid::from_u128(0xfeed), "reference": "", "value": "",
+        "footprint_id": "SOIC-8", "position": {"x": 0.0, "y": 0.0},
+        "rotation": 0.0, "layer": "TopCopper", "pads": [], "properties": []
+    }))
+    .unwrap();
+    let row = |moved_pads| EcoChange::ChangeFootprint {
+        footprint: uuid::Uuid::from_u128(1),
+        reference: "U1".into(),
+        from: "SOIC-8".into(),
+        to: FootprintSourceRef {
+            library: uuid::Uuid::from_u128(2),
+            footprint: uuid::Uuid::from_u128(3),
+            version: "0.0.2".into(),
+        },
+        reason: ChangeReason::OtherVersion,
+        with: Box::new(with.clone()),
+        moved_pads,
+    };
+    let caption = |moved_pads| {
+        super::texts::pads_move(&i18n, &row(moved_pads))
+            .map(|words| words.into_string().replace(['\u{2068}', '\u{2069}'], ""))
+    };
+    let tail = "in this version: the copper changes, so a routed board needs \
+                rerouting and a new DRC run.";
+    assert_eq!(caption(8), Some(format!("8 pads move {tail}")));
+    assert_eq!(caption(1), Some(format!("1 pad moves {tail}")));
+    assert_eq!(caption(0), None);
+    let link = EcoChange::Link {
+        footprint: uuid::Uuid::from_u128(1),
+        reference: "U1".into(),
+        link: signex_types::pcb::SymbolLink::new(
+            signex_types::schematic::InstancePath::root(),
+            [uuid::Uuid::from_u128(4)],
+        ),
+    };
+    assert!(super::texts::pads_move(&i18n, &link).is_none());
+}

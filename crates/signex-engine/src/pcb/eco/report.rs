@@ -83,13 +83,17 @@ fn describe(change: &EcoChange) -> String {
             from,
             to,
             reason,
+            moved_pads,
             ..
         } => {
             let why = match reason {
                 ChangeReason::Footprint => "",
                 ChangeReason::OtherVersion => " (other library version)",
             };
-            format!("Change {reference}: {from} -> {to}{why}")
+            let moves = pads_move_text(*moved_pads)
+                .map(|text| format!("; {text}"))
+                .unwrap_or_default();
+            format!("Change {reference}: {from} -> {to}{why}{moves}")
         }
         EcoChange::SetDesignator { from, to, .. } => format!("Rename {from} -> {to}"),
         EcoChange::SetValue {
@@ -134,6 +138,19 @@ fn describe(change: &EcoChange) -> String {
         ),
         EcoChange::RemovePour { net, layer, .. } => format!("Remove pour {net} on {layer}"),
     }
+}
+
+/// What a footprint row whose pads move says (#4244), as the report and
+/// the command's answer word it; `None` when no pad moves.
+pub fn pads_move_text(moved_pads: usize) -> Option<String> {
+    let pads = match moved_pads {
+        0 => return None,
+        1 => "1 pad moves".to_string(),
+        n => format!("{n} pads move"),
+    };
+    Some(format!(
+        "{pads} in this version: the copper changes, so a routed board needs rerouting and a new DRC run"
+    ))
 }
 
 /// Why a row is blocked, as the report and the command's answer word it.
