@@ -125,6 +125,9 @@ its `protocol`:
   document and cause. There is no subscription, and a client never sees what
   another client or the person changed. Text the person was typing that the
   request landed first is not in them, though `changed` names its sheet.
+- A `revert` of the newest step says `step`. One that lands as a new step says
+  `edit`: an older step (`allow_older`), several groups, or chosen `edits`. So
+  does `restore_revisions`.
 - Schematic sheets are the only documents that have events today. A change to
   a board, a library part or a project file is in `changed` alone, so
   `changed` stays the complete list.
