@@ -353,7 +353,10 @@ and its Gerber flash agree.
 IPC-D-356, fixed 80-column records, `UNITS CUST 1` (millimetres, coordinates
 and sizes in micrometres). Record 317 for a hole (pad or via, `VIA` for a
 via), 327 for a surface pad; access `A00` for a hole, `A01` top, `A<n>`
-bottom; `S0`–`S3` from the mask openings. A net name longer than 14
+bottom; `S0`–`S3` from the mask openings: a pad is open on a face exactly
+when the soldermask image of that face flashes it, the same openings sized
+by the pad's expansion, so a pad whose expansion shrinks its opening to
+nothing is covered there (#4298). A net name longer than 14
 characters gets an `NNAME<k>` alias header. An unconnected pad is `N/C`. A
 record's size is the pad's or via's size on the probed layer (#2401): the
 top copper for a hole (`A00`) or a top pad, the bottom copper for a bottom

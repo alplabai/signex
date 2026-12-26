@@ -73,6 +73,15 @@ impl MaskValue {
         )
     }
 
+    /// The opening over copper of `size`, or `None` when the expansion
+    /// shrinks it to nothing: such an opening opens nothing (#4298). The one
+    /// decision the mask images, the test netlist, the 3D view and the
+    /// silk check share.
+    pub fn opens(self, size: Point) -> Option<Point> {
+        let opening = self.opening(size);
+        (opening.x > 0.0 && opening.y > 0.0).then_some(opening)
+    }
+
     /// The smaller per-edge growth over copper of `size`, mm: what a
     /// minimum or maximum expansion limit measures.
     pub fn edge_mm(self, size: Point) -> f64 {
@@ -171,11 +180,15 @@ impl PcbBoard {
     }
 
     /// `pad` sized as its `kind` opening: every copper size grown by the
-    /// resolved expansion. Shapes drawn from an outline (custom pads) keep it.
-    pub fn pad_opening(&self, pad: &Pad, kind: MaskKind) -> Pad {
+    /// resolved expansion. Shapes drawn from an outline (custom pads) keep
+    /// it. `None` when the expansion shrinks the pad's size to nothing
+    /// ([`MaskValue::opens`]): no opening, for a custom pad too, whose
+    /// outline would otherwise stay open (#4298). A caller drawing one face
+    /// of a pad with per-layer sizes checks that face's size the same way.
+    pub fn pad_opening(&self, pad: &Pad, kind: MaskKind) -> Option<Pad> {
         let value = self.pad_mask_value(pad, kind);
         let mut opening = pad.clone();
-        opening.size = value.opening(pad.size);
+        opening.size = value.opens(pad.size)?;
         match opening.layer_sizes.as_mut() {
             Some(LayerSizes::TopMiddleBottom {
                 top,
@@ -193,7 +206,7 @@ impl PcbBoard {
             }
             None => {}
         }
-        opening
+        Some(opening)
     }
 }
 

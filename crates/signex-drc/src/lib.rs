@@ -264,6 +264,8 @@ mod note_level_tests;
 #[cfg(test)]
 mod notes_tests;
 #[cfg(test)]
+mod pad_mask_opening_tests;
+#[cfg(test)]
 mod per_layer_pairs_tests;
 #[cfg(test)]
 mod pours_tests;

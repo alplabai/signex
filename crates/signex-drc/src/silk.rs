@@ -178,7 +178,11 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
     let mut add =
         |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
             let shape = if grown {
-                let opening = board.pad_opening(pad, MaskKind::Solder);
+                // An expansion that shrinks the pad to nothing opens nothing
+                // (#4298), a custom pad's outline included.
+                let Some(opening) = board.pad_opening(pad, MaskKind::Solder) else {
+                    return;
+                };
                 pad_shape(footprint, &opening)
             } else {
                 pad_shape(footprint, pad)

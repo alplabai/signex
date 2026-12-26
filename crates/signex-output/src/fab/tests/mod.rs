@@ -13,6 +13,7 @@ mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
 mod layer_sizes;
+mod mask_cover;
 mod odb;
 mod odb_eda;
 mod origin;

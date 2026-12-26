@@ -213,6 +213,61 @@ fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
     assert!(heights.silk(Face::Bottom) < heights.mask(Face::Bottom));
 }
 
+/// Whether silk across U1, its pad made a custom 2 x 2 mm outline, inks the
+/// pad's middle; `closed` gives the pad an expansion that leaves no
+/// opening.
+fn silk_over_a_custom_pad(closed: bool) -> bool {
+    use signex_types::pcb::PadShape;
+    use signex_types::pcb_pad_mask::MaskValue;
+    let mut board = board();
+    let pad = &mut board.footprints[0].pads[0];
+    pad.shape = PadShape::Custom;
+    pad.custom_outline = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+        .map(|(x, y)| Point::new(x, y))
+        .to_vec();
+    if closed {
+        pad.mask.solder = Some(MaskValue::Percent { pct: -100.0 });
+    }
+    let every = PcbSnapshot::from_board(&board);
+    let view = PcbLayerView::default();
+    let mut shown = PcbSnapshot::from_board_with_view(&board, &view);
+    shown.graphics.push(GraphicInput {
+        shape: GraphicShapeInput::Line {
+            p0: [5.0, 10.0],
+            p1: [15.0, 10.0],
+        },
+        layer: PcbLayer::Technical(TechnicalLayer::SilkscreenTop),
+        width_mm: 0.2,
+        filled: false,
+        dimmed: false,
+        flat_ends: false,
+    });
+    let heights = StackHeights::of(&board, 1.6);
+    let outline: [[f32; 2]; 4] = [[0.0, 0.0], [50.0, 0.0], [50.0, -30.0], [0.0, -30.0]];
+    let art = board_art(&ArtInput {
+        board: &board,
+        every: &every,
+        shown: &shown,
+        view: &view,
+        outline: &outline,
+        heights: &heights,
+    });
+    let at = PointNm::new(10_000_000, -10_000_000);
+    art.top.silk.iter().any(|piece| piece.contains_point(at))
+}
+
+/// #4298: a custom pad whose own expansion leaves no opening opens no mask
+/// in the 3D view, as the mask Gerber has no opening for it: the silk is
+/// not cleared over it. With its opening the silk stays off it.
+#[test]
+fn a_custom_pad_whose_expansion_closes_its_opening_opens_no_mask() {
+    assert!(
+        !silk_over_a_custom_pad(false),
+        "the open pad clears the silk"
+    );
+    assert!(silk_over_a_custom_pad(true), "no opening to clear the silk");
+}
+
 /// Every vertex is one of the materials: nothing carries a layer colour.
 #[test]
 fn every_vertex_is_drawn_in_a_material() {

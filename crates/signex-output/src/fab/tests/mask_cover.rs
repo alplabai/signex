@@ -1,0 +1,102 @@
+//! #4298: the test netlist marks a pad uncovered on a face only where the
+//! mask image opens it. A pad whose own expansion shrinks its opening to
+//! nothing has no flash in the mask image and is covered in the netlist;
+//! the pads around it keep both.
+
+use signex_types::pcb::PcbBoard;
+use signex_types::pcb_pad_mask::MaskValue;
+
+use super::fixture::fixture_board;
+use super::{FabExtras, FabOptions, FabSet};
+use crate::fab::generate;
+
+/// An expansion that leaves no opening.
+const CLOSED: MaskValue = MaskValue::Percent { pct: -100.0 };
+
+fn generated(board: &PcbBoard) -> FabSet {
+    generate(board, &FabExtras::default(), &FabOptions::all("fab")).expect("generates")
+}
+
+fn file<'a>(set: &'a FabSet, name: &str) -> &'a str {
+    set.files
+        .iter()
+        .find(|f| f.name == name)
+        .map(|f| f.contents.as_str())
+        .unwrap_or_else(|| panic!("{name} is written"))
+}
+
+/// The flashes (`D03`) an image holds.
+fn flashes(image: &str) -> Vec<&str> {
+    image.lines().filter(|l| l.ends_with("D03*")).collect()
+}
+
+/// The mask column (73-74) of the netlist record that starts with `code`
+/// and names `pin` (`R1    -1`).
+fn mask_of<'a>(netlist: &'a str, code: &str, pin: &str) -> &'a str {
+    let line = (netlist.lines())
+        .find(|l| l.starts_with(code) && l.get(20..).is_some_and(|rest| rest.starts_with(pin)))
+        .unwrap_or_else(|| panic!("{code} {pin}: {netlist}"));
+    &line[72..74]
+}
+
+/// The fixture with R1 pin 1 (an SMD pad on top) and J1 pin 1 (a drilled
+/// pad) given an expansion that closes their openings.
+fn with_closed_pads() -> PcbBoard {
+    let mut board = fixture_board();
+    for footprint in &mut board.footprints {
+        let pad = &mut footprint.pads[0];
+        pad.mask.solder = Some(CLOSED);
+    }
+    board
+}
+
+#[test]
+fn a_pad_whose_expansion_closes_its_opening_is_covered_in_the_netlist() {
+    let set = generated(&with_closed_pads());
+    // The mask images: only R1 pin 2 opens the top; J1 opens neither face.
+    assert_eq!(
+        flashes(file(&set, "fab-soldermask-top.gbr")),
+        ["X6000000Y-5000000D03*"]
+    );
+    assert!(flashes(file(&set, "fab-soldermask-bottom.gbr")).is_empty());
+    // The netlist agrees: covered on both faces (S3), R1 pin 2 still open
+    // on top (S2).
+    let netlist = file(&set, "fab-netlist.ipc");
+    assert_eq!(mask_of(netlist, "327", "R1    -1"), "S3");
+    assert_eq!(mask_of(netlist, "327", "R1    -2"), "S2");
+    assert_eq!(mask_of(netlist, "317", "J1    -1"), "S3");
+}
+
+/// A board whose pads keep their openings writes the marks it always did:
+/// an SMD pad open on top, a drilled pad open on both faces.
+#[test]
+fn pads_with_openings_keep_their_access_marks() {
+    let set = generated(&fixture_board());
+    let netlist = file(&set, "fab-netlist.ipc");
+    assert_eq!(mask_of(netlist, "327", "R1    -1"), "S2");
+    assert_eq!(mask_of(netlist, "327", "R1    -2"), "S2");
+    assert_eq!(mask_of(netlist, "317", "J1    -1"), "S0");
+    assert_eq!(flashes(file(&set, "fab-soldermask-top.gbr")).len(), 3);
+}
+
+/// The two outputs agree pad by pad: a face's mask image flashes a pad
+/// exactly when the netlist marks it uncovered there.
+#[test]
+fn the_mask_images_and_the_netlist_agree_on_every_pad() {
+    for board in [fixture_board(), with_closed_pads()] {
+        let set = generated(&board);
+        let netlist = file(&set, "fab-netlist.ipc");
+        let top = flashes(file(&set, "fab-soldermask-top.gbr")).len();
+        let bottom = flashes(file(&set, "fab-soldermask-bottom.gbr")).len();
+        let marks = [
+            mask_of(netlist, "327", "R1    -1"),
+            mask_of(netlist, "327", "R1    -2"),
+            mask_of(netlist, "317", "J1    -1"),
+        ];
+        // S0 open on both faces, S1 open on the bottom only, S2 on the top
+        // only, S3 on neither.
+        let open_top = marks.iter().filter(|m| ["S0", "S2"].contains(m)).count();
+        let open_bottom = marks.iter().filter(|m| ["S0", "S1"].contains(m)).count();
+        assert_eq!((open_top, open_bottom), (top, bottom), "{marks:?}");
+    }
+}
