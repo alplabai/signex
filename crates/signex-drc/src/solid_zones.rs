@@ -179,7 +179,7 @@ fn against_areas(areas: &Areas<'_>, rules: &DrcRules, found: &mut Findings, work
 /// under the non-zero rule, as the Gerbers write it, so a self-crossing
 /// outline holds all it encloses; an area that holds no copper (corners on
 /// one line) converts but is left out, not listed: there is nothing to check.
-fn solids(board: &PcbBoard) -> (Vec<Solid>, Vec<Rejected>) {
+pub(crate) fn solids(board: &PcbBoard) -> (Vec<Solid>, Vec<Rejected>) {
     let (mut solids, mut skipped) = (Vec::new(), Vec::new());
     let zones = (board.zones.iter()).filter(|zone| !zone.is_pour() && !zone.is_rule_area());
     for zone in zones {

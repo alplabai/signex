@@ -13,7 +13,7 @@ use super::*;
 
 const RULE: i64 = 200_000;
 
-fn copper(kind: &str, a: (f64, f64), b: (f64, f64)) -> FpGraphic {
+pub(super) fn copper(kind: &str, a: (f64, f64), b: (f64, f64)) -> FpGraphic {
     FpGraphic {
         graphic_type: kind.into(),
         layer: "TopCopper".into(),
@@ -33,7 +33,11 @@ fn copper(kind: &str, a: (f64, f64), b: (f64, f64)) -> FpGraphic {
 }
 
 /// Footprint `n` with its pads and copper drawings.
-fn part(n: u128, pads: Vec<signex_types::pcb::Pad>, graphics: Vec<FpGraphic>) -> Footprint {
+pub(super) fn part(
+    n: u128,
+    pads: Vec<signex_types::pcb::Pad>,
+    graphics: Vec<FpGraphic>,
+) -> Footprint {
     let mut fp = footprint(n, pads);
     fp.graphics = graphics;
     fp
