@@ -1,7 +1,8 @@
 //! The native [`VersionRecorder`]: a commit in the git repository a root
 //! bound in [`ScopedFs`] holds, made by the library crate's project adapter,
 //! which starts the repository when there is none. The author is this
-//! machine's git identity.
+//! machine's git identity. What a person changes in a repository itself is
+//! in `repository_change`, which needs no bound root.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -9,12 +10,13 @@ use std::sync::Arc;
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
 use signex_library::LibraryError;
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
+use signex_vcs::change::{BranchSwitch, RepositoryChange, RepositoryChangeOutcome, SwitchOutcome};
 use signex_vcs::{
     NotRecorded, RecordOutcome, Recorded, RecordedContent, VersionRecord, VersionRecorder,
 };
 
-use crate::ScopedFs;
 use crate::version_history::root_and_below;
+use crate::{ScopedFs, repository_change};
 
 /// The native version recorder: the repositories at the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -85,5 +87,18 @@ fn not_opened(error: LibraryError) -> NotRecorded {
 impl VersionRecorder for NativeVersionRecorder {
     fn record(&self, scope: &EffectScope, record: VersionRecord, reply: Reply<RecordOutcome>) {
         reply.send(self.record_now(scope, &record));
+    }
+
+    fn change(
+        &self,
+        scope: &EffectScope,
+        change: RepositoryChange,
+        reply: Reply<RepositoryChangeOutcome>,
+    ) {
+        reply.send(repository_change::change(scope, &change));
+    }
+
+    fn switch(&self, scope: &EffectScope, switch: BranchSwitch, reply: Reply<SwitchOutcome>) {
+        reply.send(repository_change::switch(scope, &switch));
     }
 }

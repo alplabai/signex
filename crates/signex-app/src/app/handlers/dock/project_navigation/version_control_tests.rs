@@ -357,6 +357,29 @@ fn sibling_projects_in_the_folder_are_refused_before_git_init() {
     assert!(error.contains("more than this project"), "{error}");
 }
 
+/// A project never saved has nothing to commit, which shows only once the
+/// repository and its files are made: they go again, and the user's own
+/// ignore file is back.
+#[test]
+fn a_setup_that_fails_late_leaves_no_repository_and_no_file_of_its_own() {
+    signex_library::git_identity::test_identity::install();
+    let tmp = tempfile::TempDir::new().unwrap();
+    std::fs::write(tmp.path().join(".gitignore"), "mine/\n").unwrap();
+    let mut app = open_dialog_on(tmp.path());
+
+    confirm(&mut app);
+
+    assert!(dialog(&app).error.is_some(), "the reason is shown");
+    assert!(!dialog(&app).working, "the dialog can be confirmed again");
+    let left: Vec<_> = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left, [".gitignore"]);
+    let ignored = std::fs::read_to_string(tmp.path().join(".gitignore")).unwrap();
+    assert_eq!(ignored, "mine/\n");
+}
+
 /// Mockup row 26: the dialog opens with the catalog's first commit message for the
 /// project, plain text (no isolation marks), and Commit every save on.
 #[test]
@@ -649,7 +672,7 @@ fn a_missing_author_withholds_enable_until_both_fields_are_filled() {
 }
 
 /// Mockup row 26: a typed author git would refuse withholds Enable, checked
-/// by the repo-config writer's own `parse_author`.
+/// by the `Author::parse` the History panel asks too.
 #[test]
 fn an_author_git_would_refuse_withholds_enable() {
     let typed = |name: &str, email: &str| {
@@ -690,27 +713,17 @@ fn an_author_git_would_refuse_withholds_enable() {
 fn the_typed_author_signs_the_first_commit_and_is_stored_in_the_repository() {
     let tmp = tempfile::TempDir::new().unwrap();
     std::fs::write(tmp.path().join("demo.snxprj"), "x").unwrap();
+    let mut app = open_dialog_on(tmp.path());
+    app.ui_state.enable_version_control.as_mut().unwrap().author =
+        crate::app::contracts::CommitAuthor::Missing {
+            name: "Ada Lovelace".into(),
+            email: "ada@example.org".into(),
+        };
 
-    let outcome = enable_version_control_blocking(
-        crate::app::VersionControlScope::Project,
-        tmp.path(),
-        Some("demo"),
-        false,
-        None,
-        true,
-        FirstCommit {
-            message: "Initial version of demo",
-            author: Some(("Ada Lovelace", "ada@example.org")),
-        },
-    );
+    confirm(&mut app);
 
-    assert!(
-        matches!(
-            outcome,
-            crate::app::EnableVersionControlOutcome::Created { .. }
-        ),
-        "{outcome:?}"
-    );
+    let refused = app.ui_state.enable_version_control.as_ref();
+    assert_eq!(refused.and_then(|dialog| dialog.error.clone()), None);
     let repo = git2::Repository::open(tmp.path()).expect("a repository");
     let local = repo
         .config()

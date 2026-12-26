@@ -20,6 +20,10 @@ use signex_io::{
     ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
     Unsupported, WriteOutcome,
 };
+use signex_vcs::change::{
+    BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
+    SwitchOutcome,
+};
 use signex_vcs::view::{HistoryRead, HistoryViewOutcome};
 use signex_vcs::{
     LastRecordedOutcome, RecordOutcome, RecordedContent, VersionHistory, VersionRead,
@@ -56,6 +60,14 @@ pub(crate) enum Effect {
     ViewHistory(HistoryRead),
     /// Record a document in its project's history.
     RecordVersion(VersionRecord),
+    /// Set up a repository, or give it an author, a branch or a tag, for the
+    /// person who asked.
+    ChangeRepository(RepositoryChange),
+    /// Switch a repository's files and checked out branch, for the person
+    /// who asked.
+    SwitchBranch(BranchSwitch),
+    /// Ask what a switch to a branch would change, before it is made.
+    ReadBranch(BranchRead),
     /// Make one folder for new documents, in a folder that is there.
     MakeDocumentFolder(StoreKey),
     /// Take back a document or folder the same creation made.
@@ -118,6 +130,12 @@ pub(crate) enum EffectResult {
     HistoryViewed(HistoryViewOutcome),
     /// The version recorded, or why none was.
     VersionRecorded(RecordOutcome),
+    /// Whether a repository was changed, and why not.
+    RepositoryChanged(RepositoryChangeOutcome),
+    /// The branch now checked out, or why none was.
+    BranchSwitched(SwitchOutcome),
+    /// What a switch asked of its branch, or why it cannot be made.
+    BranchRead(BranchReadOutcome),
     /// Whether a document folder was made, or a creation taken back.
     DocumentsChanged(ChangeOutcome),
     /// What a retarget or a removal did, key by key.
@@ -395,6 +413,8 @@ impl Effect {
             | Self::TakeBack(_)
             | Self::RetargetEntry(_)
             | Self::RecordVersion(_)
+            | Self::ChangeRepository(_)
+            | Self::SwitchBranch(_)
             | Self::AppendJournal(_) => Capability::Save,
             Self::RemoveEntry(_) => Capability::Delete,
             Self::WriteArtifact(_)
@@ -408,6 +428,7 @@ impl Effect {
             | Self::ReadVersion(_)
             | Self::ReadLastRecorded(_)
             | Self::ViewHistory(_)
+            | Self::ReadBranch(_)
             | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
@@ -436,6 +457,9 @@ impl Effect {
             Self::RemoveEntry(_) => &[Purpose::Delete],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::ViewHistory(_) => &[Purpose::HistoryView],
+            Self::ChangeRepository(_) | Self::SwitchBranch(_) | Self::ReadBranch(_) => {
+                &[Purpose::RepositoryWrite]
+            }
             Self::RetargetEntry(_)
             | Self::WriteDocument(_)
             | Self::ReadDocument(_)
@@ -457,6 +481,9 @@ impl Effect {
             Self::WriteDocument(write) => vec![&write.key],
             Self::ReadVersion(read) => vec![&read.document],
             Self::ViewHistory(read) => vec![&read.document],
+            Self::ChangeRepository(change) => vec![&change.folder],
+            Self::SwitchBranch(switch) => vec![&switch.repository],
+            Self::ReadBranch(read) => vec![&read.repository],
             Self::RecordVersion(record) => match &record.content {
                 RecordedContent::MovedFrom(from) => vec![&record.document, from],
                 RecordedContent::Bytes(_) | RecordedContent::WorkingFile => {
@@ -559,6 +586,22 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             Some(recorder) => {
                 recorder.record(scope, record, reply.map(EffectResult::VersionRecorded));
             }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ChangeRepository(change) => match ports.version_recorder() {
+            Some(recorder) => {
+                recorder.change(scope, change, reply.map(EffectResult::RepositoryChanged));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::SwitchBranch(switch) => match ports.version_recorder() {
+            Some(recorder) => {
+                recorder.switch(scope, switch, reply.map(EffectResult::BranchSwitched));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ReadBranch(read) => match &ports.version_history {
+            Some(history) => history.on_branch(scope, read, reply.map(EffectResult::BranchRead)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::MakeDocumentFolder(folder) => {
