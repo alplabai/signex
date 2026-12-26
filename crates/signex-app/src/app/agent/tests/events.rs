@@ -52,6 +52,41 @@ fn an_edit_names_its_sheet_and_what_changed_on_it_and_a_revert_says_step() {
 }
 
 #[test]
+fn a_call_across_two_sheets_and_its_revert_have_one_event_per_sheet() {
+    let mut app = app_at_work();
+    end_the_wire(&mut app);
+    let files = ["a.snxsch", "b.snxsch"];
+    let [a, b] = files.map(|file| path(file).display().to_string());
+    let args = json!({
+        "document": a,
+        "expect_revision": revision(&app, "a.snxsch"),
+        "expect_revisions": {b.clone(): revision(&app, "b.snxsch")},
+        "edits": [
+            {"id": "place_junction", "args": {"at": [20, 20]}},
+            {"id": "place_junction", "args": {"at": [20, 20], "document": b}},
+            {"id": "place_junction", "args": {"at": [30, 30]}},
+        ],
+    });
+    let applied = call(&mut app, "apply_edits", args);
+    let group = applied["data"]["group"].as_u64().expect("a group");
+    let args = json!({"document": a, "group": group, "documents": [a, b]});
+    let reverted = call(&mut app, "revert", args);
+
+    assert_eq!(reverted["data"]["reverted"], true, "{reverted}");
+    for (reply, cause) in [(&applied, "edit"), (&reverted, "step")] {
+        let events = reply["events"].as_array().expect("events");
+        assert_eq!(events.len(), files.len(), "{reply}");
+        for file in files {
+            let key = json!(folder_key(&path(file)).expect("a key"));
+            let event = events.iter().find(|event| event["document"] == key);
+            let event = event.unwrap_or_else(|| panic!("none on {file}: {reply}"));
+            assert_eq!(event["cause"], cause, "{reply}");
+            assert!(collections(event).contains(&"junctions"), "{reply}");
+        }
+    }
+}
+
+#[test]
 fn a_query_a_preview_and_a_refusal_have_no_events_key() {
     let mut app = app_at_work();
     let list = call(&mut app, "list_documents", json!({}));

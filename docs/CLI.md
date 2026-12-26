@@ -510,7 +510,9 @@ a command an extension adds.
 - The input schema comes from the command's catalog row. It covers the text
   form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
   lists and objects of `edits`, `documents`, `part`, `query`, `revisions` and
-  `expect_revisions` are not in it: there it shows the text form only. Rules
+  `expect_revisions` are not in it, nor is the JSON list of the `ids` of
+  `read_document` and `save_board_reuse_block`: there it shows the text form
+  only, though the list is accepted. Rules
   that take two operands together, and ranges a command checks itself, are not
   in it either; the command refuses those with its own reason.
 - The operands themselves are locked in `scripts/command-operands.txt`: an

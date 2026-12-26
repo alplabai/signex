@@ -56,7 +56,7 @@ pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
     ChangeSnapshot, RequestMessages, changed_between, messages_since, outcome_verdict,
 };
-pub(crate) use request_events::outside_request_events;
+pub(crate) use request_events::{as_step_events, outside_request_events};
 pub use save_settled::SaveSettled;
 pub(crate) use signex_commands::agent::{MessageLine, Status};
 pub(crate) use state::AgentState;

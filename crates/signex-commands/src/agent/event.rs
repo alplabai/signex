@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use signex_io::StoreKey;
 
-/// One change a request made, in the order they happened.
+/// What a request changed: one entry per document and cause, in the order of
+/// first occurrence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {

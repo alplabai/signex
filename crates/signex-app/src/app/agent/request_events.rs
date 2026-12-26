@@ -15,6 +15,8 @@ use crate::app::root_binding::folder_key;
 #[derive(Debug, Default)]
 pub(crate) struct RequestEvents {
     running: bool,
+    /// Inside [`as_step_events`]: every change kept is a step's.
+    stepping: bool,
     changes: Vec<DocumentChanged>,
 }
 
@@ -25,14 +27,20 @@ impl RequestEvents {
         *self = Self {
             running: true,
             changes: earlier,
+            ..Self::default()
         };
     }
 
     /// Keep `changed` for the reply of the request running now.
     pub(crate) fn keep(&mut self, changed: &DocumentChanged) {
-        if self.running {
-            merge(&mut self.changes, changed);
+        if !self.running {
+            return;
         }
+        let mut kept = changed.clone();
+        if self.stepping {
+            kept.cause = ChangeCause::Step;
+        }
+        merge(&mut self.changes, kept);
     }
 
     /// The request ends or begins to wait: what it changed so far.
@@ -80,14 +88,23 @@ pub(crate) fn outside_request_events(app: &mut Signex, f: impl FnOnce(&mut Signe
     app.agent.request_events = request;
 }
 
+/// Run `f`, the tail of an undo step taken back or made again that settles as
+/// an edit does: the reply says `step`. The core's own cause stays `Edit`,
+/// since `Step` would also recount the sheet's missing-junction row (#4110).
+pub(crate) fn as_step_events(app: &mut Signex, f: impl FnOnce(&mut Signex)) {
+    let outer = std::mem::replace(&mut app.agent.request_events.stepping, true);
+    f(app);
+    app.agent.request_events.stepping = outer;
+}
+
 /// One entry per document and cause, its collections together.
-fn merge(changes: &mut Vec<DocumentChanged>, changed: &DocumentChanged) {
+fn merge(changes: &mut Vec<DocumentChanged>, changed: DocumentChanged) {
     let same = changes
         .iter_mut()
         .find(|change| change.path == changed.path && change.cause == changed.cause);
     match same {
         Some(change) => change.patch |= changed.patch,
-        None => changes.push(changed.clone()),
+        None => changes.push(changed),
     }
 }
 
