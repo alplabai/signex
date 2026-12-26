@@ -32,7 +32,7 @@ fn pad(n: u128, x: f64, y: f64, net: (u32, &str)) -> Value {
     })
 }
 
-fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
+pub(super) fn track(n: u128, a: (f64, f64), b: (f64, f64), net: u32) -> Value {
     json!({
         "uuid": Uuid::from_u128(n), "start": {"x": a.0, "y": a.1}, "end": {"x": b.0, "y": b.1},
         "width": 0.25, "layer": "TopCopper", "net": net

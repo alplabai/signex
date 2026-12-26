@@ -6,7 +6,7 @@
 use pcb_geom::route::{NewCopper, NewKind, RouteWorld};
 use pcb_geom::{
     PointNm, collect_copper, layer_bit, layer_mask, pad_layers, pad_pieces, pieces_on, via_layers,
-    via_shape,
+    via_pieces, via_shape,
 };
 use signex_types::pcb::{PadNet, PcbBoard, Point, Via};
 use signex_types::pcb_free::free_pad_frame;
@@ -138,7 +138,7 @@ pub fn start_on_copper(
 /// result does not depend on their order; [`pad_end`] then refuses it if
 /// they differ. `new_via` makes the via at `to` (the caller sizes it and
 /// gives it its id). None either where a via of the leg's net already
-/// reaches its layer at `to` (#4240): the leg ends on that via.
+/// joins its layer to the pad at `to` (#4240): the leg ends on that via.
 pub fn end_via(
     board: &PcbBoard,
     to: Point,
@@ -164,9 +164,11 @@ pub fn end_via(
     })
 }
 
-/// Whether a via of `net` (not 0) whose copper is under `at` reaches
-/// `layer`. A via of another net, or one that stops short of `layer`, does
-/// not count.
+/// Whether a via of `net` (not 0) joins `layer` to a pad at `at`: its
+/// copper on `layer` (per-layer sizes and removed rings read, as a pad's
+/// are) lies under `at`, and its span reaches the copper of a pad there. A
+/// via of another net, one that stops short of `layer`, or one that does
+/// not reach the pad does not count.
 fn via_of_net_at(board: &PcbBoard, at: Point, net: u32, layer: CopperLayer) -> bool {
     let Ok(p) = PointNm::from_mm(at, "route point") else {
         return false;
@@ -175,8 +177,9 @@ fn via_of_net_at(board: &PcbBoard, at: Point, net: u32, layer: CopperLayer) -> b
     net != 0
         && board.vias.iter().any(|via| {
             via.net == net
-                && via_layers(via) & bit != 0
-                && via_shape(via).is_ok_and(|shape| shape.contains(p, 0))
+                && via_pieces(via)
+                    .is_ok_and(|pieces| pieces_on(pieces, bit).any(|shape| shape.contains(p, 0)))
+                && !pads_at(board, at, via_layers(via)).is_empty()
         })
 }
 

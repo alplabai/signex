@@ -11,7 +11,7 @@ use signex_types::pcb::Point;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use uuid::Uuid;
 
-use super::route_order_tests::{answered, around_board, document, headless, open, point};
+use super::route_order_tests::{answered, around_board, document, headless, open, point, track};
 use super::tests::{board_of, click, run};
 use crate::app::{Message, PcbMsg, PcbViewMsg, Signex};
 
@@ -137,4 +137,40 @@ fn a_via_of_another_net_or_short_of_the_layer_does_not_suppress_the_end_via() {
             "{existing}: {placed:?}"
         );
     }
+}
+
+/// #4240 review: a net-A blind via from Inner1 to Bottom under P2, a Top
+/// pad, reaches the route's layer but not the pad: the route on Bottom
+/// still ends with its own via, so the pad is connected.
+#[test]
+fn a_via_of_the_net_that_does_not_reach_the_pad_does_not_suppress_the_end_via() {
+    let under = via(4, 10.0, 0.0, 1, "blind", ["Inner1Copper", "BottomCopper"]);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), board_with(vec![under]));
+    route_on_bottom(
+        &mut app,
+        &path,
+        "place_board_track",
+        (5.0, 0.0),
+        (10.0, 0.0),
+    );
+    let placed = vias(&app, &path);
+    assert_eq!(placed.len(), 2, "{placed:?}");
+}
+
+/// #4240 review: a net-A route given on Bottom and started on a Top track
+/// of net A (not a pad) starts with a via there too.
+#[test]
+fn a_given_net_route_started_on_its_track_off_the_layer_starts_with_a_via() {
+    let stub = track(21, (20.0, 0.0), (25.0, 0.0), 1);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open(dir.path(), around_board(Vec::new(), vec![stub]));
+    route_on_bottom(
+        &mut app,
+        &path,
+        "place_board_track",
+        (22.0, 0.0),
+        (22.0, 5.0),
+    );
+    assert_eq!(vias(&app, &path), [(Point::new(22.0, 0.0), 1)]);
 }

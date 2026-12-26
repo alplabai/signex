@@ -284,7 +284,7 @@ pub(super) fn next_leg_style(
 }
 
 /// `style`, started at `at` (`signex_engine::pcb::route::start_on_copper`):
-/// a net set in Properties is kept, and a pad of it off the active layer
+/// a net set in Properties is kept, and copper of it off the active layer
 /// starts the run with a via there (#4240).
 pub(super) fn start_on_copper(
     board: &PcbBoard,
