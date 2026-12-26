@@ -58,6 +58,7 @@ fn line(cap: EndCap) -> BoardGraphic {
         font_size: 0.0,
         locked: false,
         end_cap: cap,
+        filled: false,
     }
 }
 

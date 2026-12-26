@@ -6,7 +6,7 @@
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{BoardGraphic, PcbBoard, Point};
 use signex_types::pcb_end_cap::EndCap;
-use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics};
+use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics, takes_fill};
 use signex_types::pcb_layer::PcbLayer;
 use uuid::Uuid;
 
@@ -39,6 +39,9 @@ pub enum GraphicEdit {
     TextHeight(f64),
     /// How a line ends (#2575); other kinds have no Ends row.
     EndCap(EndCap),
+    /// Whether a rectangle, circle or polygon off copper is drawn filled
+    /// (#4324); other drawings have no Filled row.
+    Filled(bool),
 }
 
 /// The command setting `edit` on every drawing in `graphics`. Refused when
@@ -109,6 +112,9 @@ pub fn apply_graphic_edit(
         GraphicEdit::Text(text) if frame => graphic.text = text.clone(),
         GraphicEdit::TextHeight(h) if frame => graphic.font_size = above_zero(*h)?,
         GraphicEdit::EndCap(cap) if kind == Some(BoardGraphicKind::Line) => graphic.end_cap = *cap,
+        GraphicEdit::Filled(on) if takes_fill(&graphic.graphic_type, &graphic.layer) => {
+            graphic.filled = *on
+        }
         _ => {}
     }
     Ok(())

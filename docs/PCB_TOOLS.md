@@ -1484,6 +1484,16 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active. Full Circle, Rectangle and Text Frame on copper (Caner,
   2026-11-24, #2883) place a drawing whose stroked outline is copper with
   no net (a text frame's text too); Properties shows the drawing.
+- **Filled (#4324).** A placed rectangle, circle or polygon on a layer that
+  is not copper, the board outline or its margin has a Filled box in
+  Properties (after Width; one undo step). Filled, it covers its area: the
+  canvas and the PDF draw it so, and the Gerber writes a region (G36/G37)
+  on its layer, so a solder mask or paste opening or a silkscreen block
+  can be drawn as one shape; ODB++ and IPC-2581 write it as a surface. Its
+  outline is still drawn at its width. A filled drawing moved to copper
+  keeps the setting but is drawn as its outline there: on copper a drawing
+  is copper along its stroke only. A board with a filled drawing is saved
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`).
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by

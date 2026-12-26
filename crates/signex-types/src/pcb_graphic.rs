@@ -68,6 +68,35 @@ impl BoardGraphic {
     pub fn kind(&self) -> Option<BoardGraphicKind> {
         BoardGraphicKind::from_token(&self.graphic_type)
     }
+
+    /// Whether the drawing is drawn filled (#4324): it is set so, its kind
+    /// closes an area (a rectangle, a circle, a polygon), and its layer is
+    /// not copper, where a drawing is copper of no net along its stroke
+    /// only (#2883). A text frame is never filled: its box holds text.
+    pub fn drawn_filled(&self) -> bool {
+        self.filled && takes_fill(&self.graphic_type, &self.layer)
+    }
+}
+
+/// Whether `graphic_type` names a closed polygon through its points: the
+/// `poly` and `polygon` tokens.
+pub fn is_polygon_token(graphic_type: &str) -> bool {
+    matches!(graphic_type, "poly" | "polygon")
+}
+
+/// Whether a drawing of `graphic_type` on `layer` can be filled (#4324): a
+/// rectangle, circle or polygon on a layer that is not copper, nor the
+/// board outline or its margin, which are lines a router follows.
+pub fn takes_fill(graphic_type: &str, layer: &str) -> bool {
+    let closed = matches!(graphic_type, "rect" | "circle") || is_polygon_token(graphic_type);
+    let lines_only = crate::format::parse_pcb_layer(layer).is_some_and(|l| {
+        l.is_copper()
+            || matches!(
+                l,
+                PcbLayer::Technical(TechnicalLayer::EdgeCuts | TechnicalLayer::Margin)
+            )
+    });
+    closed && !lines_only
 }
 
 /// A text frame's text as a one-line field shows it: each line break as
@@ -96,6 +125,27 @@ pub fn takes_board_graphics(layer: PcbLayer) -> bool {
 mod tests {
     use super::*;
     use crate::pcb_layer::CopperLayer;
+
+    /// #4324: a closed drawing off copper is filled when set so; a line, an
+    /// arc, a text frame or anything on copper never is.
+    #[test]
+    fn only_closed_drawings_off_copper_are_filled() {
+        for (kind, layer, filled) in [
+            ("rect", "TopPaste", true),
+            ("circle", "BottomSolderMask", true),
+            ("poly", "TopSilkscreen", true),
+            ("polygon", "Mechanical1", true),
+            ("line", "TopPaste", false),
+            ("arc", "TopPaste", false),
+            ("text_frame", "TopSilkscreen", false),
+            ("rect", "TopCopper", false),
+            ("circle", "Inner1Copper", false),
+            ("rect", "EdgeCuts", false),
+            ("poly", "Margin", false),
+        ] {
+            assert_eq!(takes_fill(kind, layer), filled, "{kind} on {layer}");
+        }
+    }
 
     #[test]
     fn every_kind_reads_back_from_its_token_and_its_id() {

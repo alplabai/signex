@@ -268,6 +268,8 @@ pcb-prim-ends = Ends
 pcb-prim-ends-round = Round
 pcb-prim-ends-square = Square
 pcb-prim-ends-flat = Flat
+# A rectangle's, circle's or polygon's Filled box, off copper (#4324).
+pcb-prim-graphic-filled = Filled
 # Point rows; their two fields are marked X and Y.
 pcb-prim-point-start = Start
 pcb-prim-point-end = End

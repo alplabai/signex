@@ -405,6 +405,24 @@ fn board_drawing(kind: &str, text: &str) -> signex_types::pcb::BoardGraphic {
     .expect("a board drawing")
 }
 
+/// #4324: a filled rectangle on the top paste is a region (G36 ... G37) in
+/// the paste Gerber; the same rectangle unfilled is its outline only.
+#[test]
+fn a_filled_paste_rectangle_is_a_gerber_region() {
+    let regions = |filled: bool| {
+        let mut board = fixture_board();
+        let mut rect = board_drawing("rect", "");
+        rect.layer = "TopPaste".into();
+        rect.filled = filled;
+        board.graphics.push(rect);
+        let set = generated(&board);
+        let paste = file(&set, "fab-paste-top.gbr").expect("a top paste file");
+        paste.matches("G36*").count()
+    };
+    let unfilled = regions(false);
+    assert_eq!(regions(true), unfilled + 1);
+}
+
 #[test]
 fn a_full_width_text_frame_line_stays_inside_its_box() {
     // 1 mm text in a 20 mm box wraps at 32 characters; the stroke font is

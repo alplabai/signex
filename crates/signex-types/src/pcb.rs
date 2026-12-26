@@ -674,6 +674,12 @@ pub struct BoardGraphic {
     /// ([`Self::drawn_end_cap`]). Not written when Round.
     #[serde(default, skip_serializing_if = "crate::pcb_end_cap::EndCap::is_round")]
     pub end_cap: crate::pcb_end_cap::EndCap,
+    /// A rectangle, circle or polygon drawn filled over its area (#4324):
+    /// a solder mask or paste opening, a silkscreen block. Not written when
+    /// off (`snxpcb/1.23`). [`Self::drawn_filled`] says whether it is drawn
+    /// so: never on copper, where a drawing is copper along its stroke.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filled: bool,
 }
 
 fn is_zero(value: &f64) -> bool {

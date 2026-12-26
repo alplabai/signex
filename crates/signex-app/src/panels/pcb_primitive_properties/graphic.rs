@@ -11,8 +11,8 @@ use signex_types::pcb_graphic::BoardGraphicKind;
 
 use super::drawing::{self, keys};
 use super::linked::{self, linked_row, prefixed, two_fields, unit};
-use super::rows::{Look, Section, any_layer_value, stack};
-use super::{GraphicFacts, PrimitiveField as F, SP, TS};
+use super::rows::{Look, Section, any_layer_value, live_checkbox, stack};
+use super::{GraphicFacts, PcbPrimitiveMsg, PrimitiveField as F, SP, TS};
 use crate::panels::{PanelContext, PanelMsg};
 use signex_widgets::property_illustration::FieldId;
 use signex_widgets::text;
@@ -76,6 +76,25 @@ fn properties<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, Pan
                 keys::ENDS,
                 ids::PCB_PRIM_ENDS,
                 linked::ends(look, common, f.end_cap),
+            ),
+        );
+    }
+    // A placed rectangle, circle or polygon off copper may be filled
+    // (#4324); one about to be placed is filled once it is on the board.
+    if f.takes_fill && !common.target.is_placement() {
+        let target = common.target.clone();
+        s.push(
+            common,
+            ids::PCB_PRIM_GRAPHIC_FILLED,
+            live_checkbox(
+                look,
+                common,
+                ids::PCB_PRIM_GRAPHIC_FILLED,
+                f.filled,
+                move |on| PcbPrimitiveMsg::GraphicFilledToggled {
+                    target: target.clone(),
+                    on,
+                },
             ),
         );
     }
