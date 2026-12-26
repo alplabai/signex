@@ -385,6 +385,8 @@ mod tests {
                 "delete_module",
                 "delete_net_class",
                 "delete_selection",
+                // #2326: a command's operands and answer, as JSON schemas.
+                "describe",
                 "document_info",
                 // #2817: the pins of the named symbol file, one undo step.
                 "edit_symbol_pins",
@@ -904,6 +906,35 @@ mod tests {
             refusal(&id("not_a_command"))
                 .unwrap()
                 .contains("unknown command")
+        );
+    }
+
+    /// #2326: a command an agent can run, headless or on the channel, answers
+    /// with a type `describe` serves the schema of, or is on the shrink-only
+    /// `scripts/untyped-replies.txt`.
+    #[test]
+    fn every_command_an_agent_can_run_is_typed_or_listed() {
+        use std::collections::BTreeSet;
+        const LIST: &str = include_str!("../../../../../scripts/untyped-replies.txt");
+        let listed: BTreeSet<&str> = LIST
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        let typed: BTreeSet<&str> = signex_commands::reply::typed_command_ids().collect();
+        let untyped: BTreeSet<&str> = crate::command::catalog::all_command_ids()
+            .filter(|name| {
+                let command = id(name);
+                let headless =
+                    metadata_for(&command).is_some_and(|m| m.headless_refusal().is_none());
+                headless || refusal(&command).is_none()
+            })
+            .filter(|name| !typed.contains(name))
+            .collect();
+        let stale: Vec<_> = listed.difference(&untyped).collect();
+        let unlisted: Vec<_> = untyped.difference(&listed).collect();
+        assert!(
+            stale.is_empty() && unlisted.is_empty(),
+            "scripts/untyped-replies.txt: remove {stale:?}; give {unlisted:?} a reply type"
         );
     }
 }

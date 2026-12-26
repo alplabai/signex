@@ -339,7 +339,8 @@ document id (the hyphenated uuid, as `list_documents` prints it) or a path. A
 `document` given as a path is confined and refused outside the project like a
 `path`; an id is not a path and is never confined. A run never falls back to
 the active document. `list_documents`, `document_info`, `resolve`,
-`find_items`, `read_document` and `query_pins` are queries: their result line is
+`find_items`, `read_document`, `query_pins` and `describe` ("Command schemas"
+below) are queries: their result line is
 `answered` with the answer in `data`. `document_info` on a project answers
 its `sheets` (each with `loaded`), its `net_classes` and, beside them,
 `libraries` (#4054): every library the project file declares, in its order,
@@ -465,6 +466,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
+| `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
 and do what the menu entry does after its dialog. `open_document` also takes
@@ -478,6 +480,44 @@ already exists is `refused` without `overwrite: true`. `save_document_as` takes
 or new that makes nothing, with an error notice, is `failed` with that notice.
 A command with no operand that opens a dialog is `refused`, never `ran`, when
 the dialog cannot be answered.
+
+## Command schemas {#command-schemas}
+
+`describe` (#2326) answers how a command is called and what it answers with,
+as JSON schemas (draft 2020-12). It is a query, reads no document, and answers
+the same headless, attached and on the agent socket:
+
+```
+{"id": "describe", "args": {"command": "list_documents"}}
+```
+
+| Field of `data` | Meaning |
+|---|---|
+| `protocol` | the version of the agent wire the schemas are for |
+| `id` | the command described |
+| `typed` | whether the answer has a schema |
+| `input_schema` | the schema of `args`: each operand, which are required, and the JSON forms it takes |
+| `output_schema` | the schema of the answer's `data`, `null` while `typed` is `false` |
+
+An id the catalog does not have is refused with the nearest id. That includes
+a command an extension adds.
+
+- The output schema is derived from the Rust type the answer is written from
+  (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
+  `check_erc`, `check_drc`, `check_requirements`, `describe` and
+  `list_documents`. A command without a type is on `scripts/untyped-replies.txt`,
+  which may only shrink.
+- The input schema comes from the command's catalog row. It covers the text
+  form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
+  lists and objects of `edits`, `documents`, `part`, `query`, `revisions` and
+  `expect_revisions` are not in it, nor is the JSON list of the `ids` of
+  `read_document` and `save_board_reuse_block`: there it shows the text form
+  only, though the list is accepted. Rules
+  that take two operands together, and ranges a command checks itself, are not
+  in it either; the command refuses those with its own reason.
+- The operands themselves are locked in `scripts/command-operands.txt`: an
+  operand that goes, changes its kind, or becomes required breaks the clients
+  that send it, so the check stops the pull request.
 
 ## Naming the sheet of a placement
 

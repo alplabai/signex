@@ -156,7 +156,7 @@ impl Signex {
 
     /// Log one request and answer it on its connection with what it did.
     fn answer_agent(
-        &self,
+        &mut self,
         id: Option<&str>,
         pid: Option<u32>,
         caught: RequestMessages,
@@ -664,6 +664,7 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
     let before = app.change_snapshot();
     let origin = super::Origin::agent(call.pid);
     app.agent.reached_handler = false;
+    app.begin_request_events();
     // The peer as the request named itself, for a re-check of its mode.
     let (id, verdict, task, peer, read) = app.with_origin(origin, |app| {
         let (id, verdict, task, read) = app.agent_verdict(&call.input);
@@ -717,6 +718,7 @@ fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {
             reply: call.reply,
             token: app.agent.token().map(|t| t.as_str().to_string()),
             if_revision: deferred.if_revision,
+            events: Some(app.agent.request_events.end()),
             closed: false,
         };
         app.agent.waiting.insert(deferred.ticket, waiting);
@@ -768,7 +770,7 @@ fn send_agent_reply(
 }
 
 fn answer_agent(
-    app: &Signex,
+    app: &mut Signex,
     id: Option<&str>,
     pid: Option<u32>,
     caught: RequestMessages,
@@ -777,6 +779,7 @@ fn answer_agent(
     reply: &super::AgentReply,
 ) {
     let changed = changed_between(before, &app.change_snapshot());
+    let events = app.take_request_events(status, &changed);
     // What the command logged, before this request's own line.
     let messages = caught.finish();
     let named = id.map_or_else(
@@ -809,7 +812,7 @@ fn answer_agent(
         code,
         data.as_ref(),
         &messages,
-        &changed,
+        (&changed, &events),
     ));
 }
 
