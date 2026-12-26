@@ -152,15 +152,19 @@ compares the board's pads with the new version's, by pad number and place
 in the footprint's own frame, to the micrometre (`PadPlaces::moved_numbers`
 in `signex-types` `pcb_pad_places.rs`, the comparison DRC's old mirrored
 stock lands read too). A number at another place, or one added or removed,
-counts as a moved pad; pad size, shape and turn do not. When any pad moves,
-the row carries a caption under its detail, in the warning ink: "8 pads move
-in this version: the copper changes, so a routed board needs rerouting and
-a new DRC run." (singular for one pad). The rotation and side of the part on
-the board do not matter, since the board stores pads in the footprint's
-frame. A version that keeps every pad's place has no caption, and a change
-to another footprint is not counted: its pads are expected to differ.
+counts as a moved pad; pad size, shape and turn do not. The count is of the
+board's pads against the new version's pads, not of the old library version
+against the new one: a pad moved by hand on the board also counts, since
+taking the new version puts it back where the library draws it. When any
+pad moves, the row carries a caption under its detail, in the warning ink:
+"8 pads move with this version: the copper changes, so a routed board needs
+rerouting and a new DRC run." (singular for one pad). The rotation and side
+of the part on the board do not matter, since the board stores pads in the
+footprint's frame. A version that keeps every pad's place has no caption,
+and a change to another footprint is not counted: its pads are expected to
+differ.
 
-The Report... text adds the same words after the row (`; 8 pads move in
+The Report... text adds the same words after the row (`; 8 pads move with
 this version: ...`), and the command's answer gives the count as
 `pads_move` on the row ([CLI.md](CLI.md), "Update PCB from schematic").
 The row stays unticked as before: the caption is there so that the change

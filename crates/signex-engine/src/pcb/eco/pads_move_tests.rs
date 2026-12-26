@@ -79,7 +79,7 @@ fn an_soic8_row_from_0_0_1_to_0_0_2_says_its_eight_pads_move() {
     let report = report_text(&list);
     assert!(
         report.contains(
-            "(other library version); 8 pads move in this version: the copper changes, \
+            "(other library version); 8 pads move with this version: the copper changes, \
              so a routed board needs rerouting and a new DRC run"
         ),
         "{report}"
@@ -93,7 +93,7 @@ fn a_version_that_keeps_every_pad_place_says_nothing() {
     assert_eq!(change_of(&list), (ChangeReason::OtherVersion, 0));
     let report = report_text(&list);
     assert!(report.contains("(other library version)"), "{report}");
-    assert!(!report.contains("in this version"), "{report}");
+    assert!(!report.contains("with this version"), "{report}");
 }
 
 #[test]
@@ -114,7 +114,10 @@ fn a_pad_added_or_removed_counts_as_moving() {
     let added = list_for(&placed, land("SOT-23", 0x23, "1.1.0", &four));
     assert_eq!(change_of(&added), (ChangeReason::OtherVersion, 1));
     let report = report_text(&added);
-    assert!(report.contains("; 1 pad moves in this version"), "{report}");
+    assert!(
+        report.contains("; 1 pad moves with this version"),
+        "{report}"
+    );
 
     let removed = list_for(&placed, land("SOT-23", 0x23, "1.1.0", &three[..2]));
     assert_eq!(change_of(&removed), (ChangeReason::OtherVersion, 1));
@@ -125,5 +128,5 @@ fn a_change_to_another_footprint_counts_no_pad() {
     let old = land("SOIC-8", SOIC8, "0.0.1", &SOIC8_0_0_1);
     let list = list_for(&old, land("MY-SOIC-8", 0x509, "1.0.0", &SOIC8_0_0_2));
     assert_eq!(change_of(&list), (ChangeReason::Footprint, 0));
-    assert!(!report_text(&list).contains("in this version"));
+    assert!(!report_text(&list).contains("with this version"));
 }

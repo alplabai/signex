@@ -140,16 +140,16 @@ fn describe(change: &EcoChange) -> String {
     }
 }
 
-/// What a footprint row whose pads move says (#4244), as the report and
-/// the command's answer word it; `None` when no pad moves.
-pub fn pads_move_text(moved_pads: usize) -> Option<String> {
+/// What a footprint row whose pads move says (#4244), as the report words
+/// it; `None` when no pad moves.
+fn pads_move_text(moved_pads: usize) -> Option<String> {
     let pads = match moved_pads {
         0 => return None,
         1 => "1 pad moves".to_string(),
         n => format!("{n} pads move"),
     };
     Some(format!(
-        "{pads} in this version: the copper changes, so a routed board needs rerouting and a new DRC run"
+        "{pads} with this version: the copper changes, so a routed board needs rerouting and a new DRC run"
     ))
 }
 

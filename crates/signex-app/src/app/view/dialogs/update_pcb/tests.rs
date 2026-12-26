@@ -750,7 +750,7 @@ fn a_footprint_row_whose_pads_move_says_so_under_its_detail() {
         super::texts::pads_move(&i18n, &row(moved_pads))
             .map(|words| words.into_string().replace(['\u{2068}', '\u{2069}'], ""))
     };
-    let tail = "in this version: the copper changes, so a routed board needs \
+    let tail = "with this version: the copper changes, so a routed board needs \
                 rerouting and a new DRC run.";
     assert_eq!(caption(8), Some(format!("8 pads move {tail}")));
     assert_eq!(caption(1), Some(format!("1 pad moves {tail}")));

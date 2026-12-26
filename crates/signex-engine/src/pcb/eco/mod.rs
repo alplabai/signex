@@ -63,7 +63,7 @@ pub(crate) use diff::remint_pads_and_cutouts;
 pub use lower::{EcoRefusal, check, lower};
 pub use nets::refresh_nets;
 pub use pours::{BlanketPourWant, blanket_pour_wants};
-pub use report::{blocked_text, note_text, pad_net_texts, pads_move_text, report_text};
+pub use report::{blocked_text, note_text, pad_net_texts, report_text};
 pub use take::{
     PinMove, TakeBlock, TakeChange, TakeInput, TakeKey, TakeList, TakeRow, TakeSheet,
     board_part_unit, diff_takes, take_commands,

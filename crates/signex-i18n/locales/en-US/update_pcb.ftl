@@ -64,11 +64,11 @@ update-pcb-detail-value = Value { $from } → { $to }
 update-pcb-detail-link = Link to its part
 update-pcb-detail-net = Net { $net }
 # The caption under a footprint row whose other library version puts pad
-# numbers at other places, or adds or removes one (#4244). $count: how many
-# pad numbers.
+# numbers at other places than the board's pads, or adds or removes one
+# (#4244). $count: how many pad numbers.
 update-pcb-pads-move = { $count ->
-        [one] 1 pad moves in this version: the copper changes, so a routed board needs rerouting and a new DRC run.
-       *[other] { $count } pads move in this version: the copper changes, so a routed board needs rerouting and a new DRC run.
+        [one] 1 pad moves with this version: the copper changes, so a routed board needs rerouting and a new DRC run.
+       *[other] { $count } pads move with this version: the copper changes, so a routed board needs rerouting and a new DRC run.
     }
 
 # A row's status icon (its words are the tooltip); a problem in short, as
