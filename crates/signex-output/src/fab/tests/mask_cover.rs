@@ -17,17 +17,25 @@ fn generated(board: &PcbBoard) -> FabSet {
     generate(board, &FabExtras::default(), &FabOptions::all("fab")).expect("generates")
 }
 
-fn file<'a>(set: &'a FabSet, name: &str) -> &'a str {
-    set.files
-        .iter()
+/// The file `name` of `set`; `None` when the set has no such file.
+fn written<'a>(set: &'a FabSet, name: &str) -> Option<&'a str> {
+    (set.files.iter())
         .find(|f| f.name == name)
         .map(|f| f.contents.as_str())
-        .unwrap_or_else(|| panic!("{name} is written"))
 }
 
-/// The flashes (`D03`) an image holds.
-fn flashes(image: &str) -> Vec<&str> {
-    image.lines().filter(|l| l.ends_with("D03*")).collect()
+fn file<'a>(set: &'a FabSet, name: &str) -> &'a str {
+    written(set, name).unwrap_or_else(|| panic!("{name} is written"))
+}
+
+/// The flashes (`D03`) of the mask image `name`. A mask image is written
+/// only when it holds a mark (copper images always are), so an image that
+/// is not written has none.
+fn flashes<'a>(set: &'a FabSet, name: &str) -> Vec<&'a str> {
+    (written(set, name).unwrap_or(""))
+        .lines()
+        .filter(|l| l.ends_with("D03*"))
+        .collect()
 }
 
 /// The mask column (73-74) of the netlist record that starts with `code`
@@ -55,10 +63,11 @@ fn a_pad_whose_expansion_closes_its_opening_is_covered_in_the_netlist() {
     let set = generated(&with_closed_pads());
     // The mask images: only R1 pin 2 opens the top; J1 opens neither face.
     assert_eq!(
-        flashes(file(&set, "fab-soldermask-top.gbr")),
+        flashes(&set, "fab-soldermask-top.gbr"),
         ["X6000000Y-5000000D03*"]
     );
-    assert!(flashes(file(&set, "fab-soldermask-bottom.gbr")).is_empty());
+    // Nothing opens the bottom mask, so its image is not written at all.
+    assert!(written(&set, "fab-soldermask-bottom.gbr").is_none());
     // The netlist agrees: covered on both faces (S3), R1 pin 2 still open
     // on top (S2).
     let netlist = file(&set, "fab-netlist.ipc");
@@ -85,8 +94,8 @@ fn a_drilled_pad_closed_on_the_bottom_is_open_on_the_top_only() {
     });
     pad.mask.solder = Some(MaskValue::Length { mm: -0.5 });
     let set = generated(&board);
-    assert_eq!(flashes(file(&set, "fab-soldermask-top.gbr")).len(), 3);
-    assert!(flashes(file(&set, "fab-soldermask-bottom.gbr")).is_empty());
+    assert_eq!(flashes(&set, "fab-soldermask-top.gbr").len(), 3);
+    assert!(written(&set, "fab-soldermask-bottom.gbr").is_none());
     let netlist = file(&set, "fab-netlist.ipc");
     assert_eq!(mask_of(netlist, "317", "J1    -1"), "S2");
 }
@@ -100,7 +109,8 @@ fn pads_with_openings_keep_their_access_marks() {
     assert_eq!(mask_of(netlist, "327", "R1    -1"), "S2");
     assert_eq!(mask_of(netlist, "327", "R1    -2"), "S2");
     assert_eq!(mask_of(netlist, "317", "J1    -1"), "S0");
-    assert_eq!(flashes(file(&set, "fab-soldermask-top.gbr")).len(), 3);
+    assert_eq!(flashes(&set, "fab-soldermask-top.gbr").len(), 3);
+    assert_eq!(flashes(&set, "fab-soldermask-bottom.gbr").len(), 1);
 }
 
 /// The two outputs agree pad by pad: a face's mask image flashes a pad
@@ -110,8 +120,15 @@ fn the_mask_images_and_the_netlist_agree_on_every_pad() {
     for board in [fixture_board(), with_closed_pads()] {
         let set = generated(&board);
         let netlist = file(&set, "fab-netlist.ipc");
-        let top = flashes(file(&set, "fab-soldermask-top.gbr")).len();
-        let bottom = flashes(file(&set, "fab-soldermask-bottom.gbr")).len();
+        let top = flashes(&set, "fab-soldermask-top.gbr").len();
+        let bottom = flashes(&set, "fab-soldermask-bottom.gbr").len();
+        // A mask image that would hold nothing is not written.
+        for (name, count) in [
+            ("fab-soldermask-top.gbr", top),
+            ("fab-soldermask-bottom.gbr", bottom),
+        ] {
+            assert_eq!(written(&set, name).is_none(), count == 0, "{name}");
+        }
         let marks = [
             mask_of(netlist, "327", "R1    -1"),
             mask_of(netlist, "327", "R1    -2"),
