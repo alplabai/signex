@@ -15,6 +15,7 @@ mod unsaved_input_tests;
 
 pub(crate) use crate::app::core::document_key::DocumentKey;
 pub(crate) use undo_target::UndoTarget;
+pub(crate) use unsaved::UnsavedDocuments;
 
 use std::path::Path;
 

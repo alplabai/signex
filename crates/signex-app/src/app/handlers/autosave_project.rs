@@ -22,13 +22,16 @@ impl Signex {
 
     /// Does the project at `path` hold edits that are not on disk? A save
     /// clears the mark when it lands, so a write in flight still counts.
-    pub(super) fn is_dirty_project(&self, path: &Path) -> bool {
+    pub(in crate::app) fn is_dirty_project(&self, path: &Path) -> bool {
         is_dirty_project(self, path)
     }
 
     /// The bytes a save of the project at `path` would write. `None` when
     /// no loaded project has that path.
-    pub(super) fn project_autosave_bytes(&self, path: &Path) -> Option<Result<Vec<u8>, String>> {
+    pub(in crate::app) fn project_autosave_bytes(
+        &self,
+        path: &Path,
+    ) -> Option<Result<Vec<u8>, String>> {
         let project = self
             .document_state
             .projects

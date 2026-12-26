@@ -19,19 +19,21 @@ use crate::check::Findings;
 use crate::pours::{Pour, finding, pours};
 use crate::{DrcRules, Violation};
 
-/// What the solid zone check found, and the solid zones it could not check.
+/// What the solid zone check found, the solid zones it read and those it
+/// could not check.
 pub(crate) struct Checked {
     pub(crate) violations: Vec<Violation>,
+    pub(crate) solids: Vec<Solid>,
     pub(crate) skipped: Vec<Rejected>,
 }
 
 /// One solid zone: its identity, net, copper layers and the pieces of its
 /// area under the non-zero rule, the copper the Gerbers write.
-struct Solid {
-    item: ItemRef,
-    net: u32,
-    layers: u32,
-    pieces: Vec<Polygon>,
+pub(crate) struct Solid {
+    pub(crate) item: ItemRef,
+    pub(crate) net: u32,
+    pub(crate) layers: u32,
+    pub(crate) pieces: Vec<Polygon>,
 }
 
 /// The board's solid zones and the pours' fills on their layers.
@@ -59,6 +61,7 @@ pub(crate) fn violations<'a>(
     if solids.is_empty() {
         return Checked {
             violations: Vec::new(),
+            solids,
             skipped,
         };
     }
@@ -84,6 +87,7 @@ pub(crate) fn violations<'a>(
     against_areas(&areas, rules, &mut found, workers);
     Checked {
         violations: found.found,
+        solids: areas.solids,
         skipped,
     }
 }
