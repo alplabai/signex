@@ -552,9 +552,12 @@ written by hand (such as `min_silk_pad`, or a component limit such as
 `max_height`), writes no rule and is never checked: when the set is applied
 somewhere, each run says so in one not-checked note naming the set and the
 key (#4303; a board-wide key's note says it only applies board-wide, not in
-a rule set, #4305), so the check is not taken as complete: Validate fails,
-Run DRC's summary is a warning, and the DRC panel shows "N rule notes need
-a look; see Messages" in place of "No violations." (as
+a rule set, #4305). A set used between two classes applies its clearance
+only there; each other scoped limit it holds is one such note per pair use,
+naming the set, the limit and the classes (#4310). So the check is not taken
+as complete: Validate fails, Run DRC's summary is a warning, and the DRC
+panel shows "N rule notes need a look; see Messages" in place of "No
+violations." (as
 it does for any incomplete rule note: a rule language warning, a class a
 rule names that does not exist, a 3D model not read, an unrecognised
 severity entry; a written rule not applied and a rule text not parsed keep

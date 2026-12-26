@@ -59,6 +59,23 @@ pub fn set_limit_board_wide(layer: RuleLayer, set: &str, limit: &str) -> Transla
         .arg("limit", limit)
 }
 
+/// A scoped limit `limit` of `layer`'s named rule set `set`, used between
+/// the classes `a` and `b`, where only the clearance applies (#4310).
+pub fn set_limit_not_between(
+    layer: RuleLayer,
+    set: &str,
+    limit: &str,
+    a: &str,
+    b: &str,
+) -> Translatable {
+    Translatable::new(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN)
+        .arg("layer", layer.name())
+        .arg("set", set)
+        .arg("limit", limit)
+        .arg("class", a)
+        .arg("other", b)
+}
+
 /// `message` at 1-based `line` and `column`, of rule `rule` when it has
 /// one. The numbers are text, so they read as digits without grouping.
 pub fn at(line: usize, column: usize, rule: Option<&str>, message: Translatable) -> Translatable {

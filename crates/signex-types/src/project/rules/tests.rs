@@ -363,6 +363,24 @@ fn a_board_wide_rule_set_limit_is_saved_back_as_read() {
     );
 }
 
+/// #4310: a track limit of a set used between two classes, which that use
+/// does not apply, is opened and saved back as it was read.
+#[test]
+fn a_pair_use_track_limit_is_saved_back_as_read() {
+    let text = project_with_rules(
+        r#"{"schema":1,"drc":{"sets":{"HV":{"limits":
+            {"min_width":"0.2mm","min_clearance":"0.8mm"},
+            "uses":[{"scope":"class == \"HV\" and other_class == \"LV\""}]}}}}"#,
+    );
+    let (data, saved) = open_and_resave(&text);
+    let rules = data.rules.as_ref().expect("the rules are read");
+    assert_eq!(rules.drc.sets["HV"].limits["min_width"], "0.2mm");
+    assert_eq!(
+        saved["rules"]["drc"]["sets"]["HV"],
+        rules_of(&text)["drc"]["sets"]["HV"]
+    );
+}
+
 /// #2398: named rule sets ride in `drc.sets`, keep keys a newer build
 /// added, and leave a `drc` without sets byte-stable (no `sets` key).
 #[test]

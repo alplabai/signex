@@ -283,3 +283,43 @@ fn an_unknown_rule_set_limit_is_a_not_checked_note_of_the_run() {
         signex_drc::findings::run_notes(&board_wide).len()
     );
 }
+
+/// #4310: a set's track limit, used between two classes, is a not-checked
+/// note of the run: one incomplete note, on the #4303 path.
+#[test]
+fn a_pair_use_track_limit_is_a_not_checked_note_of_the_run() {
+    use signex_drc::findings::{NoteLevel, run_notes_by_level};
+    let board = BaseRule::Clearance.board(false);
+    let run = |limits: &[(&str, &str)]| {
+        let mut project = dsl(WIDTH);
+        let set = signex_types::project::NamedRuleSet {
+            limits: (limits.iter())
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            uses: vec![signex_types::project::RuleSetUse {
+                scope: "class == \"HV\" and other_class == \"LV\"".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        project.sets.insert("HV".into(), set);
+        let layers = Layers {
+            profile: None,
+            project: Some(project),
+        };
+        run_check(&board, &[], &layers, &BodyModels::new())
+            .unwrap()
+            .0
+    };
+    let both = run(&[("min_clearance", "0.8mm"), ("min_width", "0.2mm")]);
+    let of_pairs: Vec<NoteLevel> = (run_notes_by_level(&both).into_iter())
+        .filter(|(_, note)| note.id() == Some(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN))
+        .map(|(level, _)| level)
+        .collect();
+    assert_eq!(of_pairs, [NoteLevel::Incomplete]);
+    let clearance = run(&[("min_clearance", "0.8mm")]);
+    assert_eq!(
+        signex_drc::findings::run_notes(&clearance).len() + 1,
+        signex_drc::findings::run_notes(&both).len()
+    );
+}

@@ -339,3 +339,44 @@ fn a_board_wide_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
     unused.sets.get_mut("HV").expect("the set").uses.clear();
     assert!(compile_layers(None, Some(&unused)).messages.is_empty());
 }
+
+/// `layer` with a rule set `HV` whose limits are `limits`, used on the
+/// scopes `scopes`.
+fn with_set_on(layer: DrcRuleSet, limits: &[(&str, &str)], scopes: &[&str]) -> DrcRuleSet {
+    let mut out = with_set(layer, limits);
+    let set = out.sets.get_mut("HV").expect("the set");
+    set.uses = (scopes.iter())
+        .map(|scope| signex_types::project::RuleSetUse {
+            scope: scope.to_string(),
+            ..Default::default()
+        })
+        .collect();
+    out
+}
+
+/// #4310: a set used between two classes applies its clearance only; each
+/// other scoped limit is one line per pair use naming the set, the limit
+/// and the classes. A use on one class says nothing.
+#[test]
+fn a_pair_use_names_each_limit_but_the_clearance() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [("min_clearance", "0.8mm"), ("min_width", "0.2mm")];
+    let pair = "class == \"HV\" and other_class == \"LV\"";
+    let got = compile_layers(None, Some(&with_set_on(layer(text), &limits, &[pair])));
+    assert_eq!(got.messages.len(), 1, "{:?}", got.messages);
+    assert_eq!(
+        got.messages[0].id(),
+        Some(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN)
+    );
+    assert_eq!(
+        en_us(got.messages[0].clone()),
+        "DRC DSL (project): rule set 'HV' has the limit 'min_width', used between the classes 'HV' and 'LV'; only the clearance applies between two classes, so it is not checked there"
+    );
+    // Two pair uses, two lines; a class use beside them adds none.
+    let other = "class == \"HV\" and other_class == \"GND\"";
+    let two = with_set_on(layer(text), &limits, &[pair, other, "class == \"HV\""]);
+    assert_eq!(compile_layers(None, Some(&two)).messages.len(), 2);
+    // A clearance alone between two classes says nothing.
+    let clearance = with_set_on(layer(text), &limits[..1], &[pair]);
+    assert!(compile_layers(None, Some(&clearance)).messages.is_empty());
+}
