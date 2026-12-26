@@ -420,7 +420,9 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
   then come or go.
 
   A pour is cut by the pours filled before it, each grown by the clearance.
-  They grow ring by ring, and a ring the edit left alone is not grown again.
+  They grow ring by ring, and a ring the edit left alone is not grown again:
+  a board's fills carry what their rings grew to (`GrownByLayer`), and only
+  the rings those fills have, so it does not build up from edit to edit.
   A rounded corner is cut into 64 points a turn, so a grown edge lies between
   the clearance and the clearance plus its chord sag, 2 nm of margin and the
   library's rounding: at most 0.13 % past a clearance of 0.1 mm or more
