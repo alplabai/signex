@@ -23,6 +23,7 @@ mod reference_sign;
 mod removed_rings;
 mod same_net;
 mod self_crossing;
+mod unbuildable_pads;
 mod via_protection;
 mod via_protection_spec;
 

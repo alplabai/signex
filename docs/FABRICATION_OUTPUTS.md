@@ -541,3 +541,17 @@ test, the zone named by id and layer (its stack name, #2569), a panel's
 copies once. The canvas does not index such a zone, so it cannot be picked
 there: delete it by its id with `signex-cli` (`delete_selection`, operands `document`
 and `ids`), or correct its corners in the board file. A board that also has failed pours reports the pours first.
+
+A pad whose shape cannot be built (#4288, `FabError::PadsUnbuildable`): a
+trapezoid or custom pad whose parameters make no copper, as
+`pcb_pad_shape::pad_shape_fault` judges it (a custom pad with fewer than
+three corners, say). The board reader refuses such a pad (#2242), so only a
+board made in memory holds one. The Gerber images, the test netlist,
+IPC-2581 and ODB++ would leave the pad out, so a set with any of them
+writes nothing and names each pad: its number and its footprint's
+designator (a free pad by its id) and what is wrong with its shape, a
+whole panel's copies once. The drill files and the pick and place file
+read no pad shape and are written. A board that also has failed pours or
+zones reports those first. A part with no designator is named by its id, a
+panel copy by the board's own part. The Gerber Viewer's Compare with board
+refuses such a board the same way and names each pad.

@@ -8,9 +8,9 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, FillPlan, ItemRef, MissingFills, OneWorker, PieceIndex,
-    PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper,
-    zone_fills, zone_fills_after_on, zones_affected_by,
+    BoardIndex, CheckedCopper, CopperItem, FillPlan, GeomError, ItemRef, MissingFills, OneWorker,
+    PieceIndex, PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper,
+    ratsnest_with_copper, zone_fills, zone_fills_after_on, zones_affected_by,
 };
 
 use super::near::{midpoint, overlap_centre};
@@ -285,6 +285,10 @@ fn check_parts(
     // A solid zone the board index refused is listed once; a teardrop the
     // index does not hold is listed by the solid zone check (#4155).
     list_once(&mut skipped, solids.skipped);
+    // A pad whose shape cannot be built is named once, by its fault
+    // (#4288), not also as an item that did not convert.
+    let unbuildable_pads = super::unbuildable_pads(board);
+    skipped.retain(|rejected| !names_unbuildable_pad(rejected, &unbuildable_pads));
     DrcReport {
         rules: rules.clone(),
         violations,
@@ -293,8 +297,17 @@ fn check_parts(
         skipped_drawings: super::drawings::skipped_drawings(board),
         edge_unchecked,
         failed_fills: fills.failed_fills(),
+        unbuildable_pads,
         stale_stock_lands: super::stale_stock_lands(board),
     }
+}
+
+/// Whether `rejected` is a pad refused for its shape that `pads` lists.
+fn names_unbuildable_pad(rejected: &Rejected, pads: &[super::UnbuildablePad]) -> bool {
+    let (ItemRef::Pad { pad, .. } | ItemRef::FreePad(pad)) = rejected.item else {
+        return false;
+    };
+    matches!(rejected.error, GeomError::PadShape(_)) && pads.iter().any(|p| p.pad == pad)
 }
 
 /// Adds each of `more` to `skipped` unless its item is listed already.
