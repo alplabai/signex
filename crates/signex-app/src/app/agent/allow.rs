@@ -585,6 +585,7 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                "rules_set_unapply",
                 // #4123: Run DRC on the named board, kept as its last run.
                 "run_drc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,

@@ -10,6 +10,7 @@ const PLAY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" heigh
 const SEARCH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></svg>"#;
 const PLUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>"#;
 const INFO: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 5.1v.1"/></svg>"#;
+const CROSS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>"#;
 const TARGET: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="4.5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg>"#;
 
 /// Which icon.
@@ -20,6 +21,8 @@ pub(super) enum Icon {
     Plus,
     Info,
     Target,
+    /// Remove (a set's use, #4329).
+    Cross,
 }
 
 impl Icon {
@@ -30,7 +33,13 @@ impl Icon {
             Icon::Plus => PLUS,
             Icon::Info => INFO,
             Icon::Target => TARGET,
+            Icon::Cross => CROSS,
         }
+    }
+
+    /// The icon as an svg handle, for a kit button that tints it.
+    pub(super) fn handle(self) -> svg::Handle {
+        svg::Handle::from_memory(self.bytes())
     }
 }
 

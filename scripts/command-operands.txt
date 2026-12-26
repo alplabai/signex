@@ -1087,6 +1087,9 @@ rules_set_edit document document required
 rules_set_edit set text required
 rules_set_edit severity text optional
 rules_set_edit values text required
+rules_set_unapply document document required
+rules_set_unapply scope text required
+rules_set_unapply set text required
 run_drc document document optional
 run_notebook_cells cell text optional
 run_notebook_cells document document required

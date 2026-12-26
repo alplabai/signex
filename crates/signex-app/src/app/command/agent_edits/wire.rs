@@ -149,6 +149,10 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it writes the project's rule set, which no sheet's undo step covers",
     ),
     (
+        "rules_set_unapply",
+        "it writes the project's rule set, which no sheet's undo step covers",
+    ),
+    (
         "rules_preset_apply",
         "it writes the project's rule set, which no sheet's undo step covers",
     ),

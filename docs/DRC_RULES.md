@@ -496,7 +496,8 @@ step each and answer with data; refusals say why.
 | `rules_matrix_set class_a class_b [object_pair] [layer] [value]` | `change` (`added`, `changed`, `removed`, `unchanged`), `rule` and `cell`; no `value` clears the cell |
 | `rules_set_create name values [severity]` | `set`: `name`, `limits`, `severity`, `uses` (each `scope` and `rules`) |
 | `rules_set_edit set values [severity]` | `set`; every rule the set wrote follows; no `severity` keeps the set's |
-| `rules_set_apply set scope` | `set` and the `rules` written for `scope` |
+| `rules_set_apply set scope` | `set`, the `rules` written for `scope` and `notes`: on a class pair, one line per limit but the clearance, which a pair use does not apply (#4310, #4329) |
+| `rules_set_unapply set scope` | `set`; the use on `scope` and the rules it wrote are removed, the set and its other uses kept; a scope the set is not applied to is refused (#4329) |
 | `rules_preset_diff preset` | `preset`, `label`, `mode` (`merge` or `replace`), the counts `added`, `changed`, `removed`, `changes` (each `rule`, `change`, `from`, `to`), `other` (severity and rule-set lines) and `fab` (`manufacturer`, `process`, `source`, `published`, or null) |
 | `rules_preset_apply preset` | as `rules_preset_diff`, applied |
 
@@ -558,7 +559,12 @@ somewhere, each run says so in one not-checked note naming the set and the
 key (#4303; a board-wide key's note says it only applies board-wide, not in
 a rule set, #4305). A set used between two classes applies its clearance
 only there; each other scoped limit it holds is one such note per pair use,
-naming the set, the limit and the classes (#4310). So the check is not taken
+naming the set, the limit and the classes (#4310); applying the set there
+says the same lines at once (`rules_set_apply`'s `notes`, and Messages from
+the set card, #4329). One use is removed again with `rules_set_unapply` or
+the cross beside its scope on the set card: the rules that use wrote go,
+the set and its other uses stay, as one undo step, the exact inverse of
+applying it (#4329). So the check is not taken
 as complete: Validate fails, Run DRC's summary is a warning, and the DRC
 panel shows "N rule notes need a look; see Messages" in place of "No
 violations." (as it does for any incomplete rule note: an applied rule's

@@ -12,10 +12,13 @@ use signex_types::project::NamedRuleSet;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input};
 
+use iced::widget::tooltip::Position;
+
+use super::grid_icons::Icon;
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
 use crate::app::rules_tab::{RulesTabMsg, SetFormField};
-use crate::kit::{inset, surface};
+use crate::kit::{icon_button, inset, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti, tokens};
 
@@ -79,6 +82,7 @@ fn card<'a>(frame: &Frame<'a>, name: &str, set: &NamedRuleSet) -> Element<'a, Me
         );
         for used in &set.uses {
             head = head.push(scope_chip(frame, used.scope.clone()));
+            head = head.push(remove_use(frame, name, &used.scope));
         }
     }
     let severity = set.severity.clone().unwrap_or_else(|| "error".to_string());
@@ -131,6 +135,19 @@ fn scope_chip<'a>(frame: &Frame<'a>, scope: String) -> Element<'a, Message> {
             Radii::GRAPHITE.small,
         ))
         .boxed()
+}
+
+/// The button that removes set `name`'s use on `scope` (#4329): the set
+/// and its other uses stay.
+fn remove_use<'a>(frame: &Frame<'a>, name: &str, scope: &str) -> Element<'a, Message> {
+    let removed = RulesTabMsg::SetUseRemoved {
+        project_id: frame.id,
+        set: name.to_string(),
+        scope: scope.to_string(),
+    };
+    let button = icon_button(frame.tokens, Icon::Cross.handle(), Some(up(removed)));
+    let hint = t!(frame.i18n, ids::RULES_SETS_REMOVE_USE, "scope" => user(scope.to_string()));
+    crate::kit::tooltip(button, hint, frame.tokens, Position::Bottom)
 }
 
 fn input<'a>(

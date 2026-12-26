@@ -279,7 +279,8 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              right-click the project's row on the Start screen",
         ),
         "rules_add" | "rules_set" | "rules_remove" | "rules_enable" | "rules_matrix_set"
-        | "rules_set_create" | "rules_set_edit" | "rules_set_apply" | "rules_preset_apply" => Some(
+        | "rules_set_create" | "rules_set_edit" | "rules_set_apply" | "rules_set_unapply"
+        | "rules_preset_apply" => Some(
             "the `rules_*` edits need their operands — \
              use the Rules tab (Design ▸ Rules)",
         ),

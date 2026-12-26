@@ -37,6 +37,8 @@ mod palette_tests;
 #[cfg(test)]
 mod pour_clearance_tests;
 #[cfg(test)]
+mod set_use_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod text_bar_tests;
@@ -48,7 +50,7 @@ pub(crate) use commands::{rules_add, rules_enable, rules_remove, rules_set};
 pub(crate) use grid::RulesGrid;
 pub(crate) use matrix::rules_matrix_set;
 pub(crate) use presets::rules_preset_apply;
-pub(crate) use sets::{rules_set_apply, rules_set_create, rules_set_edit};
+pub(crate) use sets::{rules_set_apply, rules_set_create, rules_set_edit, rules_set_unapply};
 pub(crate) use source::{RulesOrigin, TEXT_UNAPPLIED};
 
 use iced::widget::text_editor;
@@ -388,6 +390,12 @@ pub enum RulesTabMsg {
     SetApplied {
         project_id: ProjectId,
         set: String,
+    },
+    /// Set `set`'s use on `scope` was removed from its card (#4329).
+    SetUseRemoved {
+        project_id: ProjectId,
+        set: String,
+        scope: String,
     },
     /// Read the rule profile library, for its profiles as presets.
     PresetsListRequested {

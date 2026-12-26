@@ -413,7 +413,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `show_used_layers_only`, `set_object_visible` and `set_object_transparency`
   (#2363; view state of the named board, no undo step), the Rules manager edits `rules_add`, `rules_set`,
   `rules_remove`, `rules_enable`, `rules_matrix_set`, `rules_set_create`,
-  `rules_set_edit`, `rules_set_apply` and `rules_preset_apply` (#2398;
+  `rules_set_edit`, `rules_set_apply`, `rules_set_unapply` (#4329) and
+  `rules_preset_apply` (#2398;
   `document` is the project or any document of it), the board's DRC
   results and net classes
   (#2399, #2400): `show_drc_violation`, `filter_drc_results`,
