@@ -1,8 +1,9 @@
 //! Silkscreen checks (#2435): silkscreen over or too near an exposed pad,
 //! and the silkscreen of two owners (two parts, or a part and a board
 //! drawing or string) too near each other. A part's silkscreen is measured
-//! by the strokes of its drawings; a board string by the box its glyphs
-//! fill. A part's own texts are not measured yet. Board-wide rules only.
+//! by the strokes of its drawings, and a filled drawing's area (#4326); a
+//! board string by the box its glyphs fill. A part's own texts are not
+//! measured yet. Board-wide rules only.
 
 use std::collections::HashMap;
 
