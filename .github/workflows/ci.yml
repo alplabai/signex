@@ -1432,6 +1432,32 @@ jobs:
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_catalog_ids.sh
 
+      # Agents and scripts send operands by name (#2326, ADR-0006 "operand
+      # lock"): against the base, scripts/command-operands.txt may not lose or
+      # change one, or gain a required one on an existing command. And
+      # scripts/untyped-replies.txt, the commands without an output schema,
+      # only shrinks. Hard gates.
+      - name: Operand lock and untyped replies
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure step: HEAD^1 for a pull_request or
+          # merge_group run, the tip before it for a push.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_command_operands.sh --no-growth "$base"
+          bash scripts/check_untyped_replies.sh --no-growth "$base"
+
+      - name: Operand lock and untyped replies controls
+        if: ${{ !cancelled() }}
+        run: |
+          bash scripts/test_check_command_operands.sh
+          bash scripts/test_check_untyped_replies.sh
+
       # The UI-free state ratchet itself runs in `check` on the Linux lint
       # facts; its controls run on canned facts here.
       - name: UI-free state ratchet controls

@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::project_name_tests::project_app;
+use crate::app::command::queries::typed_reply_tests::assert_typed;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::LOOSE_BOARD_WARNING;
 use crate::keymap::AppCommandId;
@@ -96,7 +97,7 @@ pub(super) fn check(app: &mut Signex, document: &Path, extra: &[&str]) -> Comman
 
 pub(super) fn report(app: &mut Signex, document: &Path, extra: &[&str]) -> Value {
     match check(app, document, extra) {
-        CommandOutcome::Answered(value) => value,
+        CommandOutcome::Answered(value) => assert_typed("check_drc", value),
         other => panic!("not answered: {other:?}"),
     }
 }

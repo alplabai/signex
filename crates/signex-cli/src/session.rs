@@ -126,6 +126,7 @@ impl Session {
         let before = self.snapshot();
         let windows_before = self.driver.dropped_window_actions();
         let dialogs_before = self.dialog_refusals();
+        self.app.begin_request_events();
         let (status, reason, data) = self.run(request);
         let code = self.app.take_refusal_code();
         let windows_dropped = self.driver.dropped_window_actions() > windows_before;
@@ -134,6 +135,7 @@ impl Session {
         let (status, reason) =
             honest_status(status, reason, &request.id, windows_dropped, dialog_refused);
         let changed = changed_between(&before, &self.snapshot());
+        let events = self.app.take_request_events(status, &changed);
         self.audit(seq, raw, status, reason.as_deref());
         ResultLine {
             id: Some(request.id.clone()),
@@ -144,6 +146,7 @@ impl Session {
             data,
             messages,
             changed,
+            events,
             ..self.blank(seq, status)
         }
     }
@@ -385,6 +388,7 @@ impl Session {
             data: None,
             messages: Vec::new(),
             changed: Vec::new(),
+            events: Vec::new(),
         }
     }
 }

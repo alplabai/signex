@@ -93,6 +93,7 @@ project_export_checklist_csv	reports	Export the design checklist as a CSV file	-
 project_checklist_link_choices	design	List what a design checklist item can link to	-	General	-	-	Always	-	document:document	read
 project_open_checklist_link	design	Show what a design checklist item links to	-	General	-	-	Always	-	document:document,item:text	read
 bom_lines	file	Read the bill of materials	-	General	-	-	Always	-	document:document,template:text?,variant:text?,grouping:text?	read
+describe	file	Describe a command	-	General	-	-	Always	-	command:text	read
 document_info	file	Document info	-	General	-	-	Always	-	document:document	read
 list_documents	file	List documents	-	General	-	-	Always	-	kind:text?,project:text?,name:text?,dirty:bool?	read
 read_document	file	Read document	-	General	-	-	Always	-	document:document,ids:text?,kinds:text?,region:text?,fields:text?,offset:text?,limit:text?	read
