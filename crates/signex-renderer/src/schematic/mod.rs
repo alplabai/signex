@@ -876,4 +876,33 @@ mod tests {
         assert_eq!(scene.texts[1].content, "VCC_IN");
         assert!(scene.texts[1].overbars.is_empty());
     }
+
+    /// #4317: an escaped overbar is drawn as its sigils, with no bar.
+    #[test]
+    fn an_escaped_overbar_is_emitted_as_written_without_a_bar() {
+        let snapshot = SchematicSnapshot {
+            pin_texts: vec![make_text("\\_~EN~_", 0.0)],
+            ..empty_snapshot()
+        };
+        let mut scene = Scene::default();
+        build_scene_with_default_theme(&snapshot, DirtyFlags::TEXT, &mut scene);
+        assert_eq!(scene.texts[0].content, "_~EN~_");
+        assert!(scene.texts[0].overbars.is_empty());
+    }
+
+    /// #4317: the canvas lowers only the overbar; every other sigil keeps the
+    /// content it had before.
+    #[test]
+    fn other_markup_keeps_its_content_on_the_canvas() {
+        let written = ["A*B*C", "x^2^", "[a](b)", "**B**", "\\*"];
+        let snapshot = SchematicSnapshot {
+            labels: written.iter().map(|text| make_text(text, 0.0)).collect(),
+            ..empty_snapshot()
+        };
+        let mut scene = Scene::default();
+        build_scene_with_default_theme(&snapshot, DirtyFlags::TEXT, &mut scene);
+        let drawn: Vec<&str> = scene.texts.iter().map(|t| t.content.as_str()).collect();
+        assert_eq!(drawn, written);
+        assert!(scene.texts.iter().all(|t| t.overbars.is_empty()));
+    }
 }

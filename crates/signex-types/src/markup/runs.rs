@@ -1,7 +1,8 @@
 //! Markup lowered to drawable runs: the text a renderer shows, without the
 //! sigils, and the stretches of it drawn at another scale, off the baseline
-//! or under an overbar. Every renderer that draws schematic text reads this,
-//! so the canvas and the exports agree on what a markup string looks like.
+//! or under an overbar. The exports draw [`lower_markup`]; the canvas lowers
+//! only the overbar ([`lower_overbars_only`], #4317), so the two agree on the
+//! bar and the canvas leaves every other sigil as written.
 
 use std::ops::Range;
 
@@ -119,16 +120,69 @@ pub fn shown_text(input: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// The text a markup string shows and the byte ranges of it drawn under an
-/// overbar ([`ShownText::overbar_byte_ranges`]). Text without markup costs
-/// one copy and no runs.
-pub fn shown_with_overbars(input: &str) -> (String, Vec<Range<usize>>) {
-    if !may_hold_markup(input) {
+/// `input` as the canvas draws it: only overbar markup is lowered. Each
+/// `_~…~_` becomes its text, whose byte range in the result is returned, and
+/// `\_~` is a literal `_~`; inside a bar, `\~`, `\_` and `\\` are literal.
+/// Every other sigil stays as written. Text without `_~` comes back as it is.
+pub fn lower_overbars_only(input: &str) -> (String, Vec<Range<usize>>) {
+    if !input.contains("_~") {
         return (input.to_owned(), Vec::new());
     }
-    let shown = lower_markup(input);
-    let overbars = shown.overbar_byte_ranges();
-    (shown.text, overbars)
+    let mut text = String::with_capacity(input.len());
+    let mut bars = Vec::new();
+    let mut at = 0usize;
+    while let Some(ch) = input[at..].chars().next() {
+        let rest = &input[at..];
+        if rest.starts_with("\\_~") {
+            text.push_str("_~");
+            at += 3;
+            continue;
+        }
+        if rest.starts_with("_~")
+            && let Some((body, next)) = overbar_body(input, at + 2)
+        {
+            let start = text.len();
+            text.push_str(&body);
+            bars.push(start..text.len());
+            at = next;
+            continue;
+        }
+        text.push(ch);
+        at += ch.len_utf8();
+    }
+    (text, bars)
+}
+
+/// [`lower_overbars_only`]'s text alone, borrowed when nothing is lowered.
+pub fn overbars_only_text(input: &str) -> std::borrow::Cow<'_, str> {
+    if input.contains("_~") {
+        std::borrow::Cow::Owned(lower_overbars_only(input).0)
+    } else {
+        std::borrow::Cow::Borrowed(input)
+    }
+}
+
+/// The text of an overbar whose body starts at byte `start`, past `_~`, and
+/// the byte after its closing `~_`; `None` when it is empty or never closed.
+fn overbar_body(input: &str, start: usize) -> Option<(String, usize)> {
+    let mut body = String::new();
+    let mut at = start;
+    while let Some(ch) = input[at..].chars().next() {
+        let rest = &input[at..];
+        if rest.starts_with("~_") {
+            return (!body.is_empty()).then_some((body, at + 2));
+        }
+        if ch == '\\'
+            && let Some(escaped @ ('~' | '_' | '\\')) = rest[1..].chars().next()
+        {
+            body.push(escaped);
+            at += 2;
+            continue;
+        }
+        body.push(ch);
+        at += ch.len_utf8();
+    }
+    None
 }
 
 fn plain_run(chars: Range<usize>) -> MarkupRun {
@@ -210,16 +264,28 @@ mod tests {
     }
 
     #[test]
-    fn shown_with_overbars_agrees_with_the_runs() {
-        for text in ["_~EN~_", "A_~ÖE~_x^2^", "VCC", "", "**B** _~CS~_ / _~WR~_"] {
-            let shown = lower_markup(text);
-            assert_eq!(
-                shown_with_overbars(text),
-                (shown.text.clone(), shown.overbar_byte_ranges()),
-                "{text}"
-            );
+    fn the_canvas_lowers_only_the_overbar() {
+        let lowered = |text: &str| lower_overbars_only(text);
+        assert_eq!(lowered("_~EN~_"), ("EN".into(), vec![0..2]));
+        assert_eq!(lowered("_~CS~_/_~WR~_"), ("CS/WR".into(), vec![0..2, 3..5]));
+        assert_eq!(lowered("A_~ÖE~_"), ("AÖE".into(), vec![1..4]));
+        assert_eq!(lowered("\\_~EN~_"), ("_~EN~_".into(), vec![]));
+        assert_eq!(lowered("_~A\\~_B~_"), ("A~_B".into(), vec![0..4]));
+        // Every other sigil, an empty and an open bar stay as written.
+        for text in [
+            "A*B*C", "x^2^", "[a](b)", "**B**", "~~s~~", "\\*", "_~~_", "_~EN", "",
+        ] {
+            assert_eq!(lowered(text), (text.into(), vec![]), "{text}");
+            assert_eq!(overbars_only_text(text), text);
         }
-        assert_eq!(shown_with_overbars("_~CS~_/_~WR~_").1, vec![0..2, 3..5]);
+        assert_eq!(
+            lowered("**B** _~CS~_ x^2^"),
+            ("**B** CS x^2^".into(), vec![6..8])
+        );
+        assert!(matches!(
+            overbars_only_text("A*B*C"),
+            std::borrow::Cow::Borrowed(_)
+        ));
     }
 
     #[test]

@@ -38,7 +38,10 @@ width_nm = 12345678
 Integers only (nanometres). `family` is the family the text asked for (its own,
 else the sheet default) and is left out when none was asked for. `size_nm` is
 the text height measured at. `text` is 16 lowercase hex characters of the
-SHA-256 of the exact UTF-8 measured. The width is the unrotated advance.
+SHA-256 of the exact UTF-8 measured. The width and the hash are of the text
+as the canvas shows it, with the overbar sigils (`_~…~_`) removed (#4317); a
+text without an overbar is measured and hashed as written. The width is the
+unrotated advance.
 
 A key that is not `<uuid>:<field>` and a negative width match nothing and are
 dropped on load.

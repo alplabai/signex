@@ -3,14 +3,21 @@
 //! A text's [`TextItem::overbars`] name the stretches of its shown text drawn
 //! under a bar. The bar is not a glyph: it is a line over the advance the
 //! canvas lays those characters out with, so the CPU replay, the GPU line
-//! pipeline and the scene SVG all draw it the same way. The layout is taken
-//! at [`REF_EM_PX`] and scaled, as the glyph meshes are (layout is linear in
-//! the size), to the em the replay draws the text at.
+//! pipeline and the scene SVG all draw it the same way.
+//!
+//! A text's bars are laid out once, in em from its anchor, by
+//! [`OverbarLayouts`]: a canvas keeps one, so a zoom, a pan rebuild or a
+//! redraw only scales and places them. Each scene then gets them in world
+//! millimetres, at the em its replay draws the text at.
 
-use iced::advanced::graphics::text::Paragraph;
-use iced::advanced::text::{Paragraph as _, Text};
+use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use iced::advanced::graphics::text::{Paragraph, Version};
+use iced::advanced::text::{Alignment, Paragraph as _, Text};
 use iced::alignment::Vertical;
-use iced::{Pixels, Size};
+use iced::{Font, Pixels, Size};
 use signex_gfx::pipeline::glyph_mesh::REF_EM_PX;
 use signex_gfx::primitive::line::LineSegment;
 use signex_gfx::primitive::text::{TextItem, TextSizePolicy, text_px_in};
@@ -51,42 +58,109 @@ impl OverbarView {
     }
 }
 
-/// `scene`, of a sheet, with a line over every overbar of its texts.
-pub(crate) fn with_overbar_lines(scene: Scene) -> Scene {
-    with_overbar_lines_in(scene, OverbarView::SHEET)
+/// The most texts whose bars are kept; the cache is emptied when full.
+const MAX_LAYOUTS: usize = 4096;
+
+/// Everything of a text but its size, place and colour that its bars depend
+/// on: what is drawn, which stretches are barred, the face and alignment.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct LayoutKey {
+    content: String,
+    overbars: Vec<Range<usize>>,
+    font: Font,
+    align_x: Alignment,
+    align_y: Vertical,
 }
 
-/// [`with_overbar_lines`] for a scene whose world y runs up on screen, drawn
-/// at `scale_px_per_mm` with its texts sized by `size`.
-pub(crate) fn with_overbar_lines_y_up(
-    scene: Scene,
-    scale_px_per_mm: f32,
-    size: TextSizePolicy,
-) -> Scene {
-    let view = OverbarView {
-        is_y_up: true,
-        scale_px_per_mm,
-        size,
-    };
-    with_overbar_lines_in(scene, view)
+/// The bars of the texts a canvas has drawn, in em, laid out once each.
+#[derive(Debug, Default)]
+pub(crate) struct OverbarLayouts {
+    bars: HashMap<LayoutKey, Arc<[OverbarEm]>>,
+    /// The fonts the bars were laid out with: a font loaded since can move
+    /// any of them.
+    fonts: Option<Version>,
+    /// How many texts were laid out, for the tests.
+    laid_out: u64,
 }
 
-/// `scene` with a line over every overbar of its texts added to its lines. A
-/// scene without overbars is returned as it is.
-fn with_overbar_lines_in(mut scene: Scene, view: OverbarView) -> Scene {
-    let bars: Vec<LineSegment> = scene
-        .texts
-        .iter()
-        .filter(|text| !text.overbars.is_empty())
-        .flat_map(|text| overbar_lines(text, view))
-        .collect();
-    scene.lines.extend(bars);
-    scene
+impl OverbarLayouts {
+    /// `scene`, of a sheet, with a line over every overbar of its texts.
+    pub(crate) fn sheet_lines(&mut self, scene: Scene) -> Scene {
+        self.with_lines(scene, OverbarView::SHEET)
+    }
+
+    /// [`Self::sheet_lines`] for a scene whose world y runs up on screen,
+    /// drawn at `scale_px_per_mm` with its texts sized by `size`.
+    pub(crate) fn y_up_lines(
+        &mut self,
+        scene: Scene,
+        scale_px_per_mm: f32,
+        size: TextSizePolicy,
+    ) -> Scene {
+        let view = OverbarView {
+            is_y_up: true,
+            scale_px_per_mm,
+            size,
+        };
+        self.with_lines(scene, view)
+    }
+
+    /// How many texts were laid out since this was made.
+    #[cfg(test)]
+    pub(crate) fn laid_out(&self) -> u64 {
+        self.laid_out
+    }
+
+    /// `scene` with a line over every overbar of its texts added to its
+    /// lines. A scene without overbars is returned as it is.
+    fn with_lines(&mut self, mut scene: Scene, view: OverbarView) -> Scene {
+        if scene.texts.iter().all(|text| text.overbars.is_empty()) {
+            return scene;
+        }
+        self.use_fonts(crate::scene_glyph_shader::font_version());
+        let mut bars = Vec::new();
+        for text in scene.texts.iter().filter(|text| !text.overbars.is_empty()) {
+            let em = self.bars_em(text);
+            bars.extend(overbar_lines(text, &em, view));
+        }
+        scene.lines.extend(bars);
+        scene
+    }
+
+    fn use_fonts(&mut self, version: Version) {
+        if self.fonts != Some(version) {
+            self.bars = HashMap::new();
+            self.fonts = Some(version);
+        }
+    }
+
+    /// The bars of `text` in em, laid out only the first time.
+    fn bars_em(&mut self, text: &TextItem) -> Arc<[OverbarEm]> {
+        let reference = canvas_text(text, String::new(), REF_EM_PX);
+        let key = LayoutKey {
+            content: text.content.clone(),
+            overbars: text.overbars.clone(),
+            font: reference.font,
+            align_x: reference.align_x,
+            align_y: reference.align_y,
+        };
+        if let Some(bars) = self.bars.get(&key) {
+            return Arc::clone(bars);
+        }
+        if self.bars.len() >= MAX_LAYOUTS {
+            // Replaced, not cleared, so that the table's memory goes too.
+            self.bars = HashMap::new();
+        }
+        let bars: Arc<[OverbarEm]> = overbars_em(text).into();
+        self.laid_out += 1;
+        self.bars.insert(key, Arc::clone(&bars));
+        bars
+    }
 }
 
-/// The overbars of `text` in world millimetres, turned with the text about
-/// its anchor, in its colour.
-pub(crate) fn overbar_lines(text: &TextItem, view: OverbarView) -> Vec<LineSegment> {
+/// The overbars `bars` (in em) of `text` in world millimetres, turned with
+/// the text about its anchor, in its colour.
+fn overbar_lines(text: &TextItem, bars: &[OverbarEm], view: OverbarView) -> Vec<LineSegment> {
     let em_mm = view.em_mm(text);
     let (sin, cos) = text.rotation.sin_cos();
     let down = if view.is_y_up { -1.0 } else { 1.0 };
@@ -97,8 +171,7 @@ pub(crate) fn overbar_lines(text: &TextItem, view: OverbarView) -> Vec<LineSegme
             text.position[1] + down * (u * sin + v * cos) * em_mm,
         ]
     };
-    overbars_em(text)
-        .into_iter()
+    bars.iter()
         .map(|bar| LineSegment {
             p0: place(bar.from),
             p1: place(bar.to),
@@ -111,10 +184,13 @@ pub(crate) fn overbar_lines(text: &TextItem, view: OverbarView) -> Vec<LineSegme
 }
 
 /// The overbars of `text`, one per overbar range and line, over the glyphs
-/// whose characters fall in the range. Placed as the canvas places the text
+/// whose characters fall in the range, in em from its anchor. Laid out at
+/// [`REF_EM_PX`] and divided by it, as the glyph meshes are: a layout is
+/// linear in the size. Placed as the canvas places the text
 /// (`canvas::Text::visit_glyphs`): the block is aligned by its laid-out size,
-/// each bar sits [`OVERBAR_RISE_EM`] above its line's baseline.
-pub(crate) fn overbars_em(text: &TextItem) -> Vec<OverbarEm> {
+/// each bar sits [`OVERBAR_RISE_EM`] above its line's baseline. Takes the
+/// font system's lock, as any layout does.
+fn overbars_em(text: &TextItem) -> Vec<OverbarEm> {
     if text.overbars.is_empty() {
         return Vec::new();
     }
@@ -133,8 +209,8 @@ pub(crate) fn overbars_em(text: &TextItem) -> Vec<OverbarEm> {
         hint_factor: None,
     });
     let left = match reference.align_x {
-        iced::advanced::text::Alignment::Center => -paragraph.min_width() / 2.0,
-        iced::advanced::text::Alignment::Right => -paragraph.min_width(),
+        Alignment::Center => -paragraph.min_width() / 2.0,
+        Alignment::Right => -paragraph.min_width(),
         _ => 0.0,
     };
     let top = match reference.align_y {

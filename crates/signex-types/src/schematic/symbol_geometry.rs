@@ -570,9 +570,9 @@ pub fn text_height_mm(font_size: f64) -> f64 {
 
 /// Box of `text` anchored at `anchor` with the given justification, rotated
 /// with the text about the anchor (Y-down). The width is the shaped advance
-/// of the shown text, without markup, in `family`, the resolved face the
-/// text draws in (`None` is the bundled default; see
-/// [`crate::font::drawn_width_mm_checked`]).
+/// of the text as the canvas shows it, its overbar sigils removed, in
+/// `family`, the resolved face the text draws in (`None` is the bundled
+/// default; see [`crate::font::drawn_width_mm_checked`]).
 pub fn text_aabb(
     text: &str,
     font_size: f64,

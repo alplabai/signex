@@ -99,11 +99,12 @@ pub(super) fn emit_drawings(snapshot: &SchematicSnapshot, scene: &mut Scene) {
         .extend_from_slice(&snapshot.drawings_front);
 }
 
-/// The texts as drawn: their markup lowered to the shown text and its
-/// overbars (#4317). Text without markup keeps its content as it is.
+/// The texts as drawn: their overbar markup lowered to the shown text and its
+/// overbars (#4317). Every other sigil is drawn as written, and text without
+/// an overbar keeps its content as it is.
 pub(super) fn emit_text_bucket(texts: &[TextInput], output: &mut Vec<TextItem>) {
     for text in texts {
-        let (content, overbars) = signex_types::markup::runs::shown_with_overbars(&text.content);
+        let (content, overbars) = signex_types::markup::runs::lower_overbars_only(&text.content);
         output.push(TextItem {
             content,
             overbars,
