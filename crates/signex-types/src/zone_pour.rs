@@ -71,8 +71,9 @@ impl Zone {
         own.unwrap_or_else(|| board.pour_clearance_mm())
     }
 
-    /// The smallest island, in mm², the pour keeps; `None` keeps every
-    /// island (0, or a value that is not a positive number).
+    /// The smallest island, in mm² of area inside its outline, the pour
+    /// keeps; `None` keeps every island (0, or a value that is not a
+    /// positive number).
     pub fn pour_min_island_mm2(&self) -> Option<f64> {
         let area = self.min_island_area;
         (area.is_finite() && area > 0.0).then_some(area)

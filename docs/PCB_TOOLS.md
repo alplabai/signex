@@ -839,7 +839,9 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   is set;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
-  removed, when it is above 0, and, with `remove_dead_islands`, every island
+  removed, when it is above 0. An island is measured by the area inside its
+  outline, its holes not subtracted (#4322), so an island with clearance
+  cut-outs counts its full area; and, with `remove_dead_islands`, every island
   that touches no pad, free pad, track, free copper arc, via or solid copper
   zone of the pour's net (a
   pour of no net keeps them). The fill counts the islands it removed.
