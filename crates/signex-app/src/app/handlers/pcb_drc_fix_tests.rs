@@ -475,10 +475,11 @@ fn fix_drc_and_check_drc_agree_on_what_is_incomplete() {
         assert_eq!(checked["incomplete"], true, "{case}: {checked}");
         assert_eq!(fixed["remaining"]["complete"], false, "{case}: {fixed}");
         assert_eq!(fixed["remaining"]["count"], Value::Null, "{case}: {fixed}");
+        // `check_drc`'s warnings, in its words and order, lead `fix_drc`'s.
         let listed = fixed["warnings"].as_array().expect("warnings");
-        for warning in checked["warnings"].as_array().expect("warnings") {
-            assert!(listed.contains(warning), "{case}: {warning} in {fixed}");
-        }
+        let said = checked["warnings"].as_array().expect("warnings");
+        assert!(listed.len() >= said.len(), "{case}: {checked} in {fixed}");
+        assert_eq!(&listed[..said.len()], &said[..], "{case}: {fixed}");
     }
     let (fixed, _) = fix_and_check(board(false), Some(unknown_set_limit()), as_set_up);
     let warnings = fixed["warnings"].as_array().expect("warnings");
