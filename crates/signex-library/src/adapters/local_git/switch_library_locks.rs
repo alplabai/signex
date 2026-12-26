@@ -11,10 +11,11 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
+
 use super::branch_switch::failed;
-use super::project_repo::SwitchRefusal;
 use crate::io_ports::LibraryLocks;
-use crate::repo_branches::{BranchTarget, target_commit};
+use crate::repo_branches::target_commit;
 
 /// The write locks a switch holds, and the trees they were chosen from.
 pub(crate) struct LockedLibraries<H> {

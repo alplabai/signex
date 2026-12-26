@@ -216,6 +216,9 @@ enum Seen {
     LastRecorded(signex_vcs::LastRecordedOutcome),
     HistoryViewed(signex_vcs::view::HistoryViewOutcome),
     Recorded(signex_vcs::RecordOutcome),
+    RepositoryChanged(signex_vcs::change::RepositoryChangeOutcome),
+    BranchSwitched(signex_vcs::change::SwitchOutcome),
+    BranchRead(signex_vcs::change::BranchReadOutcome),
     PathOperation(signex_io::OperationOutcome),
     Lost,
 }
@@ -287,6 +290,9 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::LastRecorded(outcome)) => Seen::LastRecorded(outcome),
             Ok(EffectResult::HistoryViewed(outcome)) => Seen::HistoryViewed(outcome),
             Ok(EffectResult::VersionRecorded(outcome)) => Seen::Recorded(outcome),
+            Ok(EffectResult::RepositoryChanged(outcome)) => Seen::RepositoryChanged(outcome),
+            Ok(EffectResult::BranchSwitched(outcome)) => Seen::BranchSwitched(outcome),
+            Ok(EffectResult::BranchRead(outcome)) => Seen::BranchRead(outcome),
             Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
             Err(Lost) => Seen::Lost,
         };
