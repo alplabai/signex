@@ -20,8 +20,10 @@ pub enum CopperLeftOut {
     NotFilled,
     /// A solid zone whose outline the geometry cannot hold.
     OutlineNotHeld,
-    /// A solid zone whose outline encloses no area (every corner on one
-    /// line), so it holds no copper (#4272).
+    /// A solid zone whose outline encloses no area (for example, every
+    /// corner on one line), so it holds no copper (#4272). The fabrication
+    /// outputs and the design rule check drop such a zone without a word;
+    /// the glTF export names it.
     NoArea,
 }
 
@@ -59,10 +61,14 @@ pub(super) fn missing_copper(
                 }
             } else {
                 // Normalised as the scene and the Gerber join it (#4155):
-                // an outline that encloses nothing holds no copper.
+                // an outline that encloses nothing holds no copper. A ring
+                // with a signed area beyond its holes' encloses some, so only
+                // one without is normalised to find out.
                 match zone_area(zone) {
                     None => CopperLeftOut::OutlineNotHeld,
-                    Some(area) if normalised(vec![area]).is_empty() => CopperLeftOut::NoArea,
+                    Some(area) if area.twice_area() <= 0 && normalised(vec![area]).is_empty() => {
+                        CopperLeftOut::NoArea
+                    }
                     Some(_) => return None,
                 }
             };

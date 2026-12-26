@@ -348,10 +348,13 @@ changes nothing. It has no menu item yet.
   not be computed (its outline, clearance or hatch is beyond what the
   geometry holds, #4012), of a pour not filled until the next Repour
   (#2506), of a solid zone whose outline has a corner beyond 1 km
-  (#4211), or of a solid zone whose outline encloses no area, every corner
-  on one line (#4272). The file is still written; `warnings` names each
-  such zone by its id and its layer's stack name (`L1 (Top)`, #2569), with
-  the pour's reason, as the fabrication outputs name them. A shelved pour
+  (#4211), or of a solid zone whose outline encloses no area (for example,
+  every corner on one line, #4272). The file is still written; `warnings`
+  names each such zone by its id and its layer's stack name (`L1 (Top)`,
+  #2569), with the pour's reason, as the fabrication outputs name the first
+  three; a zone that encloses no area is named by the glTF export only, as
+  the fabrication outputs and the design rule check drop it without a word.
+  A shelved pour
   holds no copper on purpose and is not named, nor is a zone on a copper
   layer the board's stack does not hold, since the scene draws no such
   layer. Each solid zone is copper as the Gerber writes it (#4155): a

@@ -559,6 +559,94 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
     }
 }
 
+/// #4272: the board 3D scene holds the copper the top copper Gerber holds
+/// for an uneven self-crossing solid zone with a track across it. The
+/// bowtie's edges cross at (35.75, 19.75): a small left lobe and a large
+/// right one, which wind opposite ways. (33, 19), on the track in the small
+/// lobe, is the probe the scene lacked before the fix.
+#[test]
+fn the_scene_and_the_copper_gerber_agree_on_a_self_crossing_solid_zone() {
+    use std::collections::HashMap;
+
+    use signex_gerber::{ObjectKind, Polarity, read_gerber};
+    use signex_output::fab::{FabExtras, FabFrame, FabOptions, generate};
+    use signex_renderer::board3d::{Board3dInput, build_board_scene};
+    use signex_renderer::pcb::PcbLayerView;
+    use signex_types::pcb::Point;
+
+    let mut pcb = board();
+    let bowtie = [(32.0, 16.0), (42.0, 26.0), (42.0, 16.0), (32.0, 22.0)];
+    pcb.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4272).to_string(),
+            "net": 1,
+            "net_name": "VCC",
+            "layer": "TopCopper",
+            "fill_type": "solid",
+            "outline": bowtie.map(|(x, y)| serde_json::json!({"x": x, "y": y})),
+        }))
+        .expect("a zone"),
+    ];
+    pcb.segments.push(
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4273).to_string(),
+            "start": {"x": 32.5, "y": 19.0}, "end": {"x": 41.0, "y": 19.0},
+            "width": 0.5, "layer": "TopCopper", "net": 1
+        }))
+        .expect("a track"),
+    );
+    // The fab side: the top copper image as the board house reads it.
+    let set = generate(&pcb, &FabExtras::of_board(&pcb), &FabOptions::all("fab"))
+        .expect("the fab outputs");
+    let text = (set.files.iter())
+        .find(|f| f.name == "fab-copper-l1-top.gbr")
+        .map(|f| f.contents.as_str())
+        .expect("the top copper image");
+    let image = read_gerber("fab-copper-l1-top.gbr", text);
+    let frame = FabFrame::of(&pcb);
+    let in_gerber = |x: f64, y: f64| {
+        let at = frame.of_mm(Point::new(x, y), "probe").expect("a point");
+        // The last object over a point decides: dark is copper, clear not.
+        (image.objects.iter()).fold(false, |copper, object| {
+            let covers = match &object.kind {
+                ObjectKind::Region { outline } => {
+                    pcb_geom::Polygon::new(outline.clone(), Vec::new()).contains_point(at)
+                }
+                _ => object.shapes.iter().any(|shape| shape.contains(at, 0)),
+            };
+            match covers {
+                true => object.polarity == Polarity::Dark,
+                false => copper,
+            }
+        })
+    };
+    // The 3D side: a ray down on the top copper and its finish.
+    let view = PcbLayerView::default();
+    let scene = build_board_scene(&Board3dInput {
+        board: &pcb,
+        view: &view,
+        models: &HashMap::new(),
+        colors: crate::pcb_canvas::layer_style::board_3d_colors(),
+        include_vias: false,
+    });
+    let in_scene = |x: f64, y: f64| {
+        let origin = [x as f32, -y as f32, scene.thickness_mm + 1.0];
+        (scene.layer_ranges.iter())
+            .filter(|(name, _)| ["Top/Copper", "Top/Finish"].contains(&name.as_str()))
+            .any(|(_, range)| {
+                (scene.scene)
+                    .ray_hit(range.clone(), origin, [0.0, 0.0, -1.0])
+                    .is_some()
+            })
+    };
+    for (x, y) in [(33.0, 19.0), (40.0, 19.0), (33.2, 18.0), (40.0, 22.0)] {
+        assert!(in_gerber(x, y), "the Gerber has copper at ({x}, {y})");
+        assert!(in_scene(x, y), "the scene has copper at ({x}, {y})");
+    }
+    // Outside the bowtie neither has copper.
+    assert!(!in_gerber(37.0, 25.0) && !in_scene(37.0, 25.0));
+}
+
 /// #4272: a part still on an old mirrored stock land (#4244) is warned of
 /// in the glTF export as the fabrication outputs note it, in the same
 /// words, in the answer and in the file.

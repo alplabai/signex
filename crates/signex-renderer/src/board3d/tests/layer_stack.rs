@@ -176,14 +176,19 @@ fn copper_lies_between_the_laminate_and_the_mask_on_both_sides() {
 }
 
 /// #4272: a self-crossing solid zone is copper as the Gerber writes it
-/// (`pcb_geom::normalised`, #4155): a bowtie whose two lobes wind opposite
-/// ways, with a track across both lobes. Joined raw, the lobe wound against
-/// the track cancelled the track there; normalised first, both lobes and the
-/// track are copper, as `normalised` gives the bowtie.
+/// (`pcb_geom::normalised`, #4155). The bowtie is uneven: its edges cross
+/// at (23.75, 8.75), a small left lobe (11.25 mm²) and a large right one
+/// (31.25 mm²). The layer's join winds each outer ring counter-clockwise by
+/// its total signed area, so the large lobe counts +1 and the small one -1;
+/// the track along y = 8 counts +1. Joined raw, the track inside the small
+/// lobe summed to 0 and was no copper: (21, 8) is the probe that fails
+/// without the fix. Normalised first, the bowtie is all it encloses and
+/// every probe is copper. The fab side is cross-checked in signex-app
+/// (`board_output::tests_glb`).
 #[test]
 fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
     let mut board = board();
-    let bowtie = [(20.0, 5.0), (30.0, 15.0), (30.0, 5.0), (20.0, 15.0)];
+    let bowtie = [(20.0, 5.0), (30.0, 15.0), (30.0, 5.0), (20.0, 11.0)];
     board.zones = vec![
         serde_json::from_value(serde_json::json!({
             "uuid": Uuid::from_u128(0x4272).to_string(),
@@ -197,8 +202,8 @@ fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
     ];
     board.segments = vec![Segment {
         uuid: Uuid::from_u128(0x4273),
-        start: Point::new(21.0, 10.0),
-        end: Point::new(29.0, 10.0),
+        start: Point::new(20.5, 8.0),
+        end: Point::new(29.0, 8.0),
         width: 0.5,
         layer: "TopCopper".into(),
         net: 1,
@@ -223,21 +228,11 @@ fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
             .chain(&art.top.finish)
             .any(|piece| piece.contains_point(at))
     };
-    // Both lobes, on the track and off it.
-    for (x, y) in [(22.0, 10.0), (28.0, 10.0), (21.5, 7.0), (28.5, 13.0)] {
+    // The track in the small lobe (the probe that fails unfixed), the track
+    // in the large lobe, and each lobe off the track.
+    for (x, y) in [(21.0, 8.0), (28.0, 8.0), (21.2, 7.0), (28.0, 11.0)] {
         assert!(copper(x, y), "copper at ({x}, {y})");
     }
-    // What the Gerber writes holds the same points (board frame, y down).
-    let drawn: Vec<PointNm> = bowtie
-        .iter()
-        .map(|&(x, y)| PointNm::new((x * 1e6) as i64, (y * 1e6) as i64))
-        .collect();
-    let written = pcb_geom::normalised(vec![pcb_geom::Polygon::new(drawn, Vec::new())]);
-    let in_gerber = |x: f64, y: f64| {
-        let at = PointNm::new((x * 1e6) as i64, (y * 1e6) as i64);
-        written.iter().any(|piece| piece.contains_point(at))
-    };
-    assert!(in_gerber(21.5, 7.0) && in_gerber(28.5, 13.0));
 }
 
 #[test]
