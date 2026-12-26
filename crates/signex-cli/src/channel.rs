@@ -185,9 +185,6 @@ fn within<T: Send + 'static>(
         .map_err(|_| format!("timed out after {} s", limit.as_secs_f32()))
 }
 
-/// Read the session token at `path`. It must be a plain file (never a link)
-/// of this user that no other user can read, holding 64 hex characters.
-
 #[cfg(unix)]
 type Stream = std::os::unix::net::UnixStream;
 
