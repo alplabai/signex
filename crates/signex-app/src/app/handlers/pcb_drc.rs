@@ -13,6 +13,7 @@ use signex_i18n::RenderTranslatable;
 #[cfg(test)]
 use signex_types::project::DrcRuleSet;
 
+use crate::app::state::{DrcAsker, DrcStart};
 use crate::app::{DrcRunResult, Message, PcbMsg, Signex};
 use crate::panels::DrcCategory;
 
@@ -179,11 +180,9 @@ fn start_pcb_drc(
     if app.pcb_drc_running(&path) {
         return Task::none();
     }
-    let project = app.document_state.board_project(&path, None);
-    let setup = app.document_state.drc_setup(project);
-    let input = app.document_state.drc_input(&path, project);
+    let DrcStart { generation, setup } =
+        app.document_state.start_drc(&path, None, DrcAsker::RunDrc);
     let loose = setup.is_loose;
-    let generation = app.document_state.begin_pcb_drc(input);
     app.refresh_panel_ctx();
     let libraries = app.session_library_roots();
     Task::perform(

@@ -64,20 +64,16 @@ fn check_drc(
         Ok(libraries) => libraries,
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
     };
-    let job = app.drc_check_run_job_with(&board, project, libraries);
-    let open = app.document_state.pcb_board(&board).is_some();
-    let drc = app.document_state.drc_input(&board, project);
     let target = CheckTarget {
         check: DRC_CHECK,
         document: board.clone(),
-        scope: board,
+        scope: board.clone(),
     };
     // A check of an open board is its last DRC run too (#4093); a closed
     // board has no DRC state to keep it in.
-    if open {
-        return app.start_drc_check(command, args, target, drc, job);
+    if app.document_state.pcb_board(&board).is_some() {
+        return app.start_drc_check(command, args, target, named.as_deref(), libraries);
     }
-    app.start_check(command, args, target, move || {
-        job().map(|(report, _)| report)
-    })
+    let job = app.drc_check_job_with(&board, project, libraries);
+    app.start_check(command, args, target, job)
 }

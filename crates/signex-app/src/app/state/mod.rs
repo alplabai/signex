@@ -152,6 +152,7 @@ pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState}
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
 pub(crate) use pcb_board_job_slot::JobTicket;
+pub(crate) use pcb_drc::{DrcAsker, DrcSetup, DrcStart};
 pub(crate) use pcb_ratsnest::{DrawnBoard, PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,

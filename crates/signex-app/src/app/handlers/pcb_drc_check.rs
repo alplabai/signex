@@ -25,7 +25,7 @@ use super::pcb_drc::{land_drc, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
 use crate::app::command::queries::CheckFinished;
-use crate::app::state::LoadedProject;
+use crate::app::state::{DrcSetup, LoadedProject};
 
 /// The DRC run behind a check: its report and the board's net names, what
 /// the board's last run keeps (#4093).
@@ -64,15 +64,17 @@ impl Signex {
         drc_check_job_with(self, board, project, libraries)
     }
 
-    /// [`Self::drc_check_job_with`], handing back the run itself too, so a
-    /// check of an open board can keep it as the board's last run (#4093).
+    /// [`Self::drc_check_job_with`] on the `setup` the run began with, handing
+    /// back the run itself too, so a check of an open board can keep it as
+    /// the board's last run (#4093).
     pub(crate) fn drc_check_run_job_with(
         &self,
         board: &Path,
         project: Option<&LoadedProject>,
+        setup: DrcSetup,
         libraries: DrcLibraries,
     ) -> impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static {
-        drc_check_run_job_with(self, board, project, libraries)
+        drc_check_run_job_with(self, board, project, (setup, libraries))
     }
 
     /// A check that began the board's DRC run `finished.request.drc_run`
@@ -115,7 +117,8 @@ fn drc_check_job_with(
     project: Option<&LoadedProject>,
     libraries: DrcLibraries,
 ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-    let job = drc_check_run_job_with(app, board, project, libraries);
+    let setup = app.document_state.drc_setup(project);
+    let job = drc_check_run_job_with(app, board, project, (setup, libraries));
     move || job().map(|(report, _)| report)
 }
 
@@ -132,10 +135,9 @@ fn drc_check_run_job_with(
     app: &Signex,
     board: &Path,
     project: Option<&LoadedProject>,
-    libraries: DrcLibraries,
+    (setup, libraries): (DrcSetup, DrcLibraries),
 ) -> impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static {
     let open = app.document_state.pcb_board(board).cloned();
-    let setup = app.document_state.drc_setup(project);
     let stored = project.and_then(|p| p.data.rules.as_ref());
     let confine = app.document_read_confinement(project.map(LoadedProject::dir), board);
     let confined = confine.is_some();

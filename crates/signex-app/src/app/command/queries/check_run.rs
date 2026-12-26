@@ -7,7 +7,7 @@
 //! `check_drc` and `check_requirements` differ only in what they check. See
 //! `docs/CLI.md`, "Checks on demand".
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
@@ -18,7 +18,8 @@ use super::text_operand;
 use crate::app::agent::AgentMsg;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::DrcRunOutput;
-use crate::app::state::DrcInput;
+use crate::app::handlers::pcb_drc_bodies::DrcLibraries;
+use crate::app::state::{DrcAsker, DrcStart};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -72,18 +73,18 @@ impl Signex {
         start_check(self, command, args, target, job)
     }
 
-    /// [`Self::start_check`] of a DRC run on an open board, begun as that
-    /// board's DRC run on `drc` (#4093): it lands as the board's last run
-    /// unless a newer run begins before it lands.
+    /// [`Self::start_check`] of the open board `target` names, in the project
+    /// `named`, begun as that board's DRC run (#4093): it lands as the
+    /// board's last run unless a newer run begins before it lands.
     pub(super) fn start_drc_check(
         &mut self,
         command: &AppCommandId,
         args: &CommandArgs,
         target: CheckTarget,
-        drc: DrcInput,
-        job: impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static,
+        named: Option<&Path>,
+        libraries: DrcLibraries,
     ) -> (CommandOutcome, Task<Message>) {
-        start_drc_check(self, command, args, (target, drc), job)
+        start_drc_check(self, command, args, target, (named, libraries))
     }
 
     /// The answer to a finished run: numbered, kept and compared with its
@@ -104,27 +105,20 @@ fn start_check(
     target: CheckTarget,
     job: impl FnOnce() -> Result<CheckReport, String> + Send + 'static,
 ) -> (CommandOutcome, Task<Message>) {
+    let baseline = match baseline_operand(args) {
+        Ok(baseline) => baseline,
+        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+    };
     let job = move || job().map(|report| (report, None::<DrcRunOutput>));
-    start_check_run(app, command, args, (target, None), job)
+    start_check_run(app, command, args, (target, baseline, None), job)
 }
 
 fn start_drc_check(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
-    (target, drc): (CheckTarget, DrcInput),
-    job: impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static,
-) -> (CommandOutcome, Task<Message>) {
-    let job = move || job().map(|(report, run)| (report, Some(run)));
-    start_check_run(app, command, args, (target, Some(drc)), job)
-}
-
-fn start_check_run(
-    app: &mut Signex,
-    command: &AppCommandId,
-    args: &CommandArgs,
-    (target, drc): (CheckTarget, Option<DrcInput>),
-    job: impl FnOnce() -> Result<CheckOutput, String> + Send + 'static,
+    target: CheckTarget,
+    (named, libraries): (Option<&Path>, DrcLibraries),
 ) -> (CommandOutcome, Task<Message>) {
     let baseline = match baseline_operand(args) {
         Ok(baseline) => baseline,
@@ -132,10 +126,29 @@ fn start_check_run(
     };
     // Begun only once the request is taken, so a refused one leaves no run
     // in flight.
-    let drc_run = drc.map(|input| app.document_state.begin_pcb_drc_check(input));
-    if drc_run.is_some() {
-        app.refresh_panel_ctx();
-    }
+    let DrcStart { generation, setup } =
+        app.document_state
+            .start_drc(&target.document, named, DrcAsker::Check);
+    app.refresh_panel_ctx();
+    let project = app.document_state.board_project(&target.document, named);
+    let job = app.drc_check_run_job_with(&target.document, project, setup, libraries);
+    let job = move || job().map(|(report, run)| (report, Some(run)));
+    start_check_run(
+        app,
+        command,
+        args,
+        (target, baseline, Some(generation)),
+        job,
+    )
+}
+
+fn start_check_run(
+    app: &mut Signex,
+    command: &AppCommandId,
+    args: &CommandArgs,
+    (target, baseline, drc_run): (CheckTarget, Option<u64>, Option<u64>),
+    job: impl FnOnce() -> Result<CheckOutput, String> + Send + 'static,
+) -> (CommandOutcome, Task<Message>) {
     let edits = &mut app.document_state.agent_edits;
     edits.tickets += 1;
     edits.in_flight += 1;
