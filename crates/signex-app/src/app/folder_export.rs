@@ -105,6 +105,18 @@ impl Signex {
         refuse_export_folder(self, folder)
     }
 
+    /// [`Self::refuse_export_folder`] for the folder `export_assembly_svg`
+    /// or `export_sheet_png` names: its last name also keeps the #4254 rule
+    /// of a file's name ([`protected_target`], any `.snx*`), so a folder
+    /// such as `out.snx_backup` is refused there (Caner, #4313).
+    ///
+    /// [`protected_target`]: crate::app::notebook_project::protected_target
+    pub(crate) fn refuse_command_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
+        let named = signex_types::lexical_path::normalize_clamped(folder);
+        crate::app::notebook_project::protected_target(&named)?;
+        refuse_export_folder(self, folder)
+    }
+
     /// Admit the window's person's one export into the folder they picked.
     /// The grant needs the folder dialog's own answer.
     pub(crate) fn admit_picked_folder(&self, pick: FolderPick) -> FolderTarget {

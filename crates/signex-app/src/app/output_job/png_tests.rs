@@ -134,6 +134,24 @@ fn a_design_file_as_the_folder_is_refused_and_keeps_its_bytes() {
     );
 }
 
+/// Caner, #4313: a folder whose name only starts with `snx`
+/// (`out.snx_backup`, any case) is refused by the command, as the #4254
+/// rule refuses it, before any folder is made.
+#[test]
+fn a_snx_named_folder_is_refused_by_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let sheet = format!("document={}", dir.path().join("main.snxsch").display());
+    for name in ["out.snx_backup", "Pages.SNX_OLD"] {
+        let folder = dir.path().join(name);
+        let path = format!("path={}", folder.display());
+        let refused = headless(&mut app, "export_sheet_png", &[&sheet, &path, "dpi=50"]);
+        let reason = refusal(&refused);
+        assert!(reason.contains("Signex document"), "{name}: {reason}");
+        assert!(!folder.exists(), "{name}: nothing made");
+    }
+}
+
 /// The palette row opens the folder picker and writes every page at the
 /// default resolution.
 #[test]

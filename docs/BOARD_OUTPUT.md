@@ -196,10 +196,9 @@ and its Messages line says "Replaced" instead of "Wrote". Headless and CLI:
 `sides` (`top`, `bottom`; both when left out), `mirror_bottom` (on when left
 out) and `monochrome`; the answer lists each file's side, path and mirror.
 A `path` inside a `.git` folder is refused.
-So is a folder named with one of Signex's document extensions (any letter
-case: `.snxsch`, `.snxpcb`, `.snxprj`, `.snxlib` and the rest of
-`project_vcs_files::is_document_extension`; `out.snx_backup` is not one),
-before any folder is made; the document is left as it is. Since #4287 so is a folder below such a name
+So is a folder whose name ends in `.snx` and anything (any letter case, the
+#4254 rule of a file's name: `.snxsch`, `.snxpcb`, `.snxlib`, and also
+`out.snx_backup`, #4313), before any folder is made; the document is left as it is. Since #4287 so is a folder below such a name
 (`board.snxpcb/out`, `parts.snxlib/out`; a `..` is taken out first, so
 `board.snxpcb/../out` is `out`), and a place of a library the app knows (an
 open one, one an open project lists, a global or installed one, the stock

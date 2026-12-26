@@ -419,10 +419,10 @@ the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
 `apertures`) and is refused for an output that is not a Gerber output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
-`export_sheet_png` refuses a `path` inside a `.git` folder or a folder named
-with one of Signex's document extensions (any letter case, `.snxlib`
-included; the closed list of `project_vcs_files::is_document_extension`, so
-`out.snx_backup` is not one), before any folder is made; the document is
+`export_sheet_png` refuses a `path` inside a `.git` folder or a folder whose
+name ends in `.snx` and anything (any letter case, `.snxlib` included, and
+also `out.snx_backup`: the #4254 rule of a file's name, #4313), before any
+folder is made; the document is
 left as it is.
 Since #4287 it also refuses a folder below such a name (`board.snxpcb/out`,
 `parts.snxlib/out`, after a `..` is taken out) and a place of a library the

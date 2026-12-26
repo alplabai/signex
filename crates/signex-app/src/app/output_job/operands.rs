@@ -120,7 +120,8 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// of the sheet's project (or the open loose sheets) as PNG files in the
 /// folder, drawn and written off the UI thread, then answered with the
 /// files ([`CommandOutcome::Deferred`]). A folder no export writes into
-/// ([`Signex::refuse_export_folder`]) is refused before anything is made.
+/// ([`Signex::refuse_command_export_folder`]) is refused before anything is
+/// made.
 pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |reason: String| (png_refusal(reason), Task::none());
     let source = match app.named_png_sheet(args) {
@@ -130,7 +131,7 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = path_operand(args) else {
         return refused("needs the operand `path`".to_string());
     };
-    if let Err(reason) = app.refuse_export_folder(&folder) {
+    if let Err(reason) = app.refuse_command_export_folder(&folder) {
         return (CommandOutcome::Disabled { reason }, Task::none());
     }
     let dpi = match parse_dpi(text_operand(args, "dpi")) {

@@ -2995,10 +2995,10 @@ enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
 of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
-`path` inside a `.git` folder is refused, and so is a folder named with one
-of Signex's document extensions (any letter case, `.snxlib` included; the
-closed list of `project_vcs_files::is_document_extension`, so
-`out.snx_backup` is not one), before any folder is made; the document is
+`path` inside a `.git` folder is refused, and so is a folder whose name
+ends in `.snx` and anything (any letter case, `.snxlib` included, and also
+`out.snx_backup`: the #4254 rule of a file's name, #4313), before any
+folder is made; the document is
 left as it is. A folder below such a name (`board.snxpcb/out`) and a place of a library the
 app knows (its own folder, unless it is an open project's folder, or one
 inside the folders a library delete takes, `classes/`, `symbols/`,

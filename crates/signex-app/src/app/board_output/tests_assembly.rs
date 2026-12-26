@@ -429,11 +429,12 @@ fn the_picker_refuses_a_folder_no_export_writes_into() {
 
 /// #4287: the rule refuses only a library's own places and documents'
 /// names: a project's `Outputs/` beside an open project library
-/// (`P/Lib.snxlib`), that project folder itself, a name that only starts
-/// with `snx` and a path that climbs out of a document's name
-/// (`old.snxpcb/../out`, read as `out`) are written.
+/// (`P/Lib.snxlib`), that project folder itself and a path that climbs out
+/// of a document's name (`old.snxpcb/../out`, read as `out`) are written.
+/// A name that only starts with `snx` (`out.snx_backup`) is refused by the
+/// command, by the #4254 rule (Caner, #4313).
 #[test]
-fn folders_beside_a_library_or_only_named_like_a_document_are_written() {
+fn folders_beside_a_library_are_written_and_a_snx_named_one_is_refused() {
     use crate::app::handlers::menu::export::tests::open_library_in;
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
@@ -444,13 +445,21 @@ fn folders_beside_a_library_or_only_named_like_a_document_are_written() {
     let named = dir.path().join("old.snxpcb");
     std::fs::create_dir(&named).unwrap();
     let climbed = named.join("..").join("out");
+
+    let backup = dir.path().join("out.snx_backup");
+    let path = format!("path={}", backup.display());
+    let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+    settle(&mut app, task);
+    let CommandOutcome::Disabled { reason } = &outcome else {
+        panic!("{}: {outcome:?}", backup.display());
+    };
+    let said = reason.render_en_us();
+    assert!(said.contains("Signex document"), "{said}");
+    assert!(!backup.exists(), "nothing made");
+
     let cases = [
         (project.join("Outputs"), project.join("Outputs")),
         (project.clone(), project.clone()),
-        (
-            dir.path().join("out.snx_backup"),
-            dir.path().join("out.snx_backup"),
-        ),
         (climbed, dir.path().join("out")),
     ];
     for (folder, lands) in cases {
