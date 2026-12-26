@@ -143,6 +143,16 @@ fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[U
                 }
             })))
         }
+        // A copy of a pad whose opening cannot be built, too (#4328).
+        FabError::OpeningsUnbuildable(openings) => {
+            FabError::OpeningsUnbuildable(each_once((openings.into_iter()).map(|opening| {
+                super::UnbuildableOpening {
+                    pad: source_pad(opening.pad),
+                    designator: opening.designator.map(source_part),
+                    ..opening
+                }
+            })))
+        }
         other => other,
     }
 }

@@ -37,6 +37,9 @@ pub(super) fn of_board(board: &PcbBoard) -> Result<Option<Package>, CompareRefus
         Err(FabError::PadsUnbuildable(pads)) => {
             return Err(CompareRefusal::PadsUnbuildable(pads));
         }
+        Err(FabError::OpeningsUnbuildable(openings)) => {
+            return Err(CompareRefusal::OpeningsUnbuildable(openings));
+        }
         Err(_) => return Ok(None),
     };
     let files = set
