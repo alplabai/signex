@@ -120,3 +120,25 @@ fn a_changed_zone_count_replaces_its_kept_value_on_save() {
         "[extras.sheet.frame]\nshow_border = \"no\"\nhorizontal_zones = 12\n"
     );
 }
+
+/// Change, save, undo, save: the second save writes the kept value again,
+/// as the setting is back at the value it was read as.
+#[test]
+fn an_undone_zone_change_writes_the_kept_value_again() {
+    let (mut app, path, recorder) = app_on_file();
+    let engine = app.document_state.engines.get_mut(&path).expect("engine");
+    let settings = SheetFrameSettings {
+        horizontal_zones: 12,
+        ..engine.document().frame
+    };
+    engine
+        .execute(signex_engine::Command::SetSheetFrame { settings })
+        .expect("the frame is set");
+    assert!(saved_table(&mut app, &recorder).contains("horizontal_zones = 12\n"));
+
+    let engine = app.document_state.engines.get_mut(&path).expect("engine");
+    engine.undo().expect("undo").expect("a step was undone");
+    assert_eq!(engine.document().frame.horizontal_zones, 52);
+    app.document_state.mark_document_dirty(&path);
+    assert_eq!(saved_table(&mut app, &recorder), TABLE);
+}

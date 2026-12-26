@@ -3,7 +3,9 @@
 //! A `.snxsch` / `.snxpcb` written by a newer Signex may carry keys the
 //! current schema has never heard of. Without a catch-all, serde drops
 //! them at parse time and the next save silently destroys them.
-//! [`UnknownFields`] is that catch-all.
+//! [`UnknownFields`] is that catch-all. The page and frame bags also hold a
+//! known setting's value this build cannot use as written (#2034, #4304),
+//! kept so a save writes it back.
 //!
 //! # Contract
 //!
@@ -83,7 +85,8 @@ pub struct SheetUnknown {
     /// Keys inside `[extras.sheet]`.
     #[serde(default, skip_serializing_if = "UnknownFields::is_empty")]
     pub extras: UnknownFields,
-    /// Keys inside `[extras.sheet.frame]` (#1134).
+    /// Keys inside `[extras.sheet.frame]` (#1134), and a frame setting's
+    /// value this build cannot use as written, kept as read (#4304).
     #[serde(default, skip_serializing_if = "UnknownFields::is_empty")]
     pub frame: UnknownFields,
     /// Keys inside `[extras.sheet.page]` (#2034).
