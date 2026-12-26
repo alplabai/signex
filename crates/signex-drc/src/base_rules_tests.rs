@@ -344,6 +344,8 @@ fn a_per_layer_pad_meets_a_via_at_its_size_on_that_layer() {
     assert_eq!(found[0].measured_nm, 0);
     // Its base size alone keeps clear of the via.
     assert!(via_pad_findings(&["TopCopper"], 0.3, 0.3).is_empty());
+    // A bottom-only pad is measured at its bottom (base) size, not its top.
+    assert!(via_pad_findings(&["BottomCopper"], 1.5, 0.3).is_empty());
 }
 
 /// #4309: a pad whose two faces both reach the via, at two sizes, is one
@@ -356,6 +358,16 @@ fn a_pad_reaching_a_via_on_two_faces_is_one_finding() {
     let both = (1 << pcb_geom::layer_bit(CopperLayer::Top))
         | (1 << pcb_geom::layer_bit(CopperLayer::Bottom));
     assert_eq!(found[0].layers & both, both, "{:b}", found[0].layers);
+    // The closest face decides the gap: the top covers the via's edge.
+    assert_eq!(found[0].measured_nm, 0);
+    // With the top at its base size only the 1.2 mm bottom face reaches
+    // the via, 0.1 mm off its edge: measured at the bottom's own size.
+    let found = via_pad_findings(&["TopCopper", "BottomCopper"], 0.3, 1.2);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        (99_000..=101_000).contains(&found[0].measured_nm),
+        "{found:?}"
+    );
 }
 
 #[test]
