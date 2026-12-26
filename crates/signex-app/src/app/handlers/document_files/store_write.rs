@@ -8,13 +8,14 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use signex_io::{DocumentWrite, Expect, Failure, StoreKey, VersionToken, WriteOutcome};
-use signex_vcs::{VersionFailure, VersionRead};
+use signex_vcs::VersionRead;
 
 use super::page_save::is_page_path;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::images::reencode::ReencodedWrite;
 use crate::app::root_binding::{NoEffectAnswer, perform_here};
+use crate::app::store_failure::no_version;
 use crate::persist::{ContentHash, DiskDrift, Landing, SaveOutcome, SharedBytes};
 
 /// The store refused a reference outside the folder it bound at open: the
@@ -269,22 +270,6 @@ impl StoreWrite {
 
     pub(super) fn failed(&self, why: &str) -> String {
         write_failed(&self.path, why)
-    }
-}
-
-/// Why a version could not be read.
-pub(super) fn no_version(failure: &VersionFailure) -> String {
-    match failure {
-        VersionFailure::NoHistory(why) => {
-            format!("the project folder has no version history that opens ({why})")
-        }
-        VersionFailure::UnknownRevision(why) => format!("there is no such version ({why})"),
-        VersionFailure::NotInRevision => "the file is not in that version".into(),
-        VersionFailure::Store(failure) => {
-            let unnamed = "the version could not be read";
-            crate::app::store_failure::failure_text(failure, "the project folder", unnamed)
-        }
-        _ => "the version could not be read".into(),
     }
 }
 

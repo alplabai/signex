@@ -13,6 +13,7 @@ mod bound_roots;
 mod command_folder;
 mod consent;
 mod delete;
+mod history_view;
 mod journal_grant;
 mod journal_read_grant;
 mod loose_roots;
@@ -302,6 +303,9 @@ pub(crate) mod delete_tests;
 mod fact_space_tests;
 #[cfg(test)]
 mod golden_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod history_view_tests;
 #[cfg(test)]
 mod holder_tests;
 #[cfg(test)]

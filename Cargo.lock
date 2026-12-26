@@ -6927,6 +6927,7 @@ dependencies = [
  "signex-library",
  "signex-sketch",
  "signex-types",
+ "signex-vcs",
  "tantivy",
  "tempfile",
  "thiserror 2.0.18",
@@ -7099,6 +7100,7 @@ dependencies = [
 name = "signex-vcs"
 version = "26.12.2"
 dependencies = [
+ "chrono",
  "signex-io",
 ]
 

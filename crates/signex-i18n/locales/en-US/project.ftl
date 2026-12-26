@@ -284,6 +284,7 @@ project-erc-open-dialog = Open Electrical Rules Check…
 project-vcs-state-present = Present
 project-vcs-state-absent = None
 project-vcs-state-checking = Checking…
+project-vcs-state-folder-missing = Folder not found
 project-vcs-status = Status
 project-vcs-open-history = Open History panel
 

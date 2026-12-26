@@ -1,7 +1,10 @@
 //! Enable Version Control flow for the project-navigation dock.
 
 use super::*;
+use signex_vcs::view::{HistoryAnswer, HistoryQuery};
+
 use crate::app::contracts::{CommitAuthor, TrackKind};
+use crate::app::history_port::look_at;
 use crate::library::server_gate::ServerFeature;
 
 /// The generated-outputs folder; its row starts unticked (mockup row 26).
@@ -34,12 +37,29 @@ impl CommitAuthor {
 
 /// Ask git, off the UI thread, whether it resolves a commit author; the
 /// dialog asks for one only when it does not (mockup row 26). A probe that
-/// fails asks too.
+/// fails asks too. For a project's folder it is the `VersionHistory` port
+/// that is asked.
+fn probe_project_author(app: &Signex, project_dir: std::path::PathBuf) -> Task<Message> {
+    let look = look_at(app, &project_dir);
+    author_probe_task(project_dir, move || {
+        let answer = look.map(|look| look.ask(HistoryQuery::NewAuthor));
+        matches!(answer, Some(Ok(Some(HistoryAnswer::NewAuthor(Some(_))))))
+    })
+}
+
+/// [`probe_project_author`] for a library's own folder, asked of the library.
 fn probe_commit_author(project_dir: std::path::PathBuf) -> Task<Message> {
+    author_probe_task(project_dir, || {
+        signex_library::git_identity::identity_for_default_config().is_ok()
+    })
+}
+
+fn author_probe_task(
+    project_dir: std::path::PathBuf,
+    has_author: impl FnOnce() -> bool + Send + 'static,
+) -> Task<Message> {
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(|| {
-            signex_library::git_identity::identity_for_default_config().is_ok()
-        }),
+        crate::app::path_op_jobs::run_blocking(has_author),
         move |joined| {
             Message::EnableVersionControl(crate::app::EnableVersionControlMsg::AuthorProbed {
                 project_dir: project_dir.clone(),
@@ -179,8 +199,10 @@ fn open_enable_version_control_dialog(app: &mut Signex, tree_path: Vec<usize>) -
     let Some(project_dir) = project.path.parent().map(std::path::Path::to_path_buf) else {
         return Task::none();
     };
-    if !app.document_state.project_fs.facts.lacks_git(&project_dir) {
-        // Already version-controlled (or not probed yet) — nothing to enable.
+    let facts = &app.document_state.project_fs.facts;
+    if !facts.may_enable_git(&project_dir) {
+        // Already version-controlled, not probed yet, or gone: nothing to
+        // enable.
         return Task::none();
     }
     let items = collect_track_items(project, &project_dir);
@@ -199,7 +221,7 @@ fn open_enable_version_control_dialog(app: &mut Signex, tree_path: Vec<usize>) -
         scanning: false,
         author: CommitAuthor::Probing,
     });
-    probe_commit_author(project_dir)
+    probe_project_author(app, project_dir)
 }
 
 fn handle_enable_version_control_author_probed(
