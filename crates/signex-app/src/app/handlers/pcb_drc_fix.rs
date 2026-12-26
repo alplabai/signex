@@ -126,11 +126,11 @@ impl Signex {
         &mut self,
         id: &str,
         args: &CommandArgs,
-        board: PathBuf,
+        target: FixTarget,
         scope: FixScope,
         dry_run: bool,
     ) -> Result<(CommandOutcome, Task<Message>), String> {
-        start_fix_drc(self, id, args, board, scope, dry_run)
+        start_fix_drc(self, id, args, target, scope, dry_run)
     }
 
     /// The fixes a waiting run worked out landed: make them as one undo step
@@ -150,11 +150,18 @@ impl Signex {
     }
 }
 
+/// The board a fix run works on and the project its target was named
+/// through (`None`: the board's own, as a check with no project named).
+pub(crate) struct FixTarget {
+    pub board: PathBuf,
+    pub project: Option<PathBuf>,
+}
+
 fn start_fix_drc(
     app: &mut Signex,
     id: &str,
     args: &CommandArgs,
-    board: PathBuf,
+    FixTarget { board, project }: FixTarget,
     scope: FixScope,
     dry_run: bool,
 ) -> Result<(CommandOutcome, Task<Message>), String> {
@@ -164,14 +171,16 @@ fn start_fix_drc(
         .pcb_board(&board)
         .cloned()
         .ok_or_else(not_open)?;
-    let (rules, _) = app.board_design_rules(&board, &pcb)?;
+    // The project `check_drc` checks this target in (#4332): the one the
+    // target was named through, else the board's own.
+    let project = app.document_state.board_project(&board, project.as_deref());
+    let rules = super::pcb_drc::board_design_rules_in(app, project, &pcb)?;
     let expected_revision = app
         .document_state
         .board_engine(&board)
         .ok_or_else(not_open)?
         .revision();
     let command = AppCommandId::new(id).map_err(|e| e.to_string())?;
-    let project = app.document_state.board_project(&board, None);
     let project_dir = project.map(|p| p.dir().to_path_buf());
     // What `check_drc` says before the run's notes, so the two agree.
     let leading =
@@ -333,3 +342,7 @@ fn remaining_json(report: &DrcReport, board: &PcbBoard) -> Value {
 #[cfg(test)]
 #[path = "pcb_drc_fix_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "pcb_drc_fix_project_tests.rs"]
+mod project_tests;
