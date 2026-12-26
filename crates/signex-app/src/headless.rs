@@ -26,15 +26,13 @@ use signex_types::project::RuleProfile;
 use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
-    ChangeSnapshot, MessageLine, Status, changed_between, client as agent_client,
-    is_agent_window_command, journal as agent_journal, messages_since, names_document_on_channel,
-    outcome_verdict,
+    ChangeSnapshot, changed_between, client as agent_client, is_agent_window_command,
+    journal as agent_journal, messages_since, names_document_on_channel, outcome_verdict,
 };
 pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
-    CommandArgs, CommandOutcome, CommandRequest, EditSpec, MAX_EDITS, OperandError, OperandValue,
-    RefusalCause, RequestOutcome, RequestSurface, edit_list_text, edit_refusal, operand_text,
-    parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
+    CommandArgs, CommandOutcome, CommandRequest, OperandError, OperandValue, RefusalCause,
+    RequestOutcome, RequestSurface, edit_refusal,
 };
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 pub use crate::app::document_ids::DocumentTarget;
@@ -227,6 +225,11 @@ impl std::fmt::Display for HeadlessBootError {
 
 impl std::error::Error for HeadlessBootError {}
 
+#[cfg(any(test, feature = "__internal_tests"))]
+fn answer_window_dialogs(app: &mut Signex, answers: crate::io_ports::HeadlessAnswers) {
+    app.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+}
+
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
     /// and checking a project that stores no rules with `rules`, standing in
@@ -248,12 +251,24 @@ impl Signex {
 
     /// The headless configurator's one step for the IO ports and the
     /// confine rule together: dialogs answered from `answers`, launches
-    /// refused, no git ([`crate::io_ports::IoPorts::headless`]), and the
-    /// confine rule narrowed so a person reaches only the project folder, as
-    /// an agent does (ADR-0006 N12).
+    /// refused ([`crate::io_ports::IoPorts::headless`]), the confine rule
+    /// narrowed so a person reaches only the project folder, as an agent does
+    /// (ADR-0006 N12), and no version recorder: one installed before is
+    /// dropped here, one installed after by [`Self::configure_ports`].
     pub fn configure_headless(&mut self, answers: crate::io_ports::HeadlessAnswers) {
         self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
         self.document_state.confine_to_project();
+        if let Some(ports) = &self.effect_ports {
+            ports.drop_version_recorder();
+        }
+    }
+
+    /// The window's app for a test: its dialogs answered from `answers`, its
+    /// person confined as in the window, so a file picked anywhere may be
+    /// written. [`Self::configure_headless`] narrows that person too.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn answer_window_dialogs(&mut self, answers: crate::io_ports::HeadlessAnswers) {
+        answer_window_dialogs(self, answers)
     }
 
     /// The configurator's step for the host clock: a test pins it here
@@ -535,8 +550,8 @@ impl Signex {
 
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
-    /// config root override, native dialogs, launches not refused, git
-    /// commits not skipped, or a confine rule that lets a person past the
+    /// config root override, native dialogs, launches not refused, a version
+    /// recorder installed, or a confine rule that lets a person past the
     /// project folder) nothing runs: [`CommandOutcome::NotHeadless`].
     pub fn dispatch_command_headless(
         &mut self,
@@ -546,7 +561,7 @@ impl Signex {
         if !crate::config_root::is_override_active()
             || self.headless_answers().is_none()
             || self.ui_state.io.opener != crate::io_ports::Opener::Refuse
-            || self.ui_state.io.git != crate::io_ports::GitCommits::Skip
+            || (self.effect_ports.as_ref()).is_some_and(|ports| ports.records_versions())
             || !self.confines_every_subject_to_project()
         {
             return (CommandOutcome::NotHeadless, Task::none());

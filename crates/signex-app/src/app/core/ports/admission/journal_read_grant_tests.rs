@@ -17,10 +17,13 @@ use signex_commands::permission::AgentPermissionMode;
 use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
-    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink,
-    OriginClass, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots,
-    VersionToken, WriteOutcome,
+    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry,
+    Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
+    WriteOutcome,
 };
+use signex_vcs::view::{HistoryQuery, HistoryRead};
+use signex_vcs::{RecordedContent, VersionRead, VersionRecord};
 
 use super::bound_roots::Recorded;
 use super::stamp::NotAdmitted;
@@ -86,7 +89,7 @@ fn exceeds() -> Option<IssueRefused> {
 /// One effect of every kind, each at the granted project's own key, so no
 /// refusal of them comes from a wrong key. `ReadJournal` is the granted
 /// read itself.
-fn one_of_each(now: Instant) -> Vec<Effect> {
+pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
     let effects = vec![
         Effect::WriteDocument(DocumentWrite {
             key: root(),
@@ -95,9 +98,24 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
             deadline: now,
         }),
         Effect::ReadDocument(root()),
+        Effect::ListFolder(root()),
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
+            replace: true,
+        }),
+        Effect::WritePickedFile(ArtifactWrite {
+            key: root(),
+            bytes: b"x".to_vec(),
+            replace: true,
+        }),
+        Effect::WritePickedFolder(PickedFolderWrite {
+            folder: root(),
+            files: Vec::new(),
+        }),
+        Effect::WriteFolderByPath(PickedFolderWrite {
+            folder: root(),
+            files: Vec::new(),
         }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
@@ -121,6 +139,35 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
         },
         Effect::Probe(1),
         Effect::ProbeWrite(1),
+        Effect::MakeDocumentFolder(root()),
+        Effect::TakeBack(Made::Folder(root())),
+        Effect::ReadVersion(VersionRead {
+            document: root(),
+            revision: "r1".into(),
+            deadline: now,
+        }),
+        Effect::RetargetEntry(RetargetEntry {
+            moving: None,
+            entry: None,
+            parents: Vec::new(),
+            deadline: now,
+        }),
+        Effect::RemoveEntry(RemoveEntry {
+            entry: None,
+            to_bin: vec![ToBin::WholeFolder(root())],
+            folders: Vec::new(),
+            deadline: now,
+        }),
+        Effect::RecordVersion(VersionRecord {
+            document: root(),
+            content: RecordedContent::WorkingFile,
+            message: "Save".into(),
+        }),
+        Effect::ReadLastRecorded(root()),
+        Effect::ViewHistory(HistoryRead {
+            document: root(),
+            query: HistoryQuery::Versions,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -133,7 +180,7 @@ fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 11;
+const VARIANTS_LAST: usize = 23;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -152,6 +199,18 @@ fn variant(effect: &Effect) -> usize {
         Effect::RebindRoot { .. } => 9,
         Effect::Probe(_) => 10,
         Effect::ProbeWrite(_) => 11,
+        Effect::WritePickedFile(_) => 12,
+        Effect::WritePickedFolder(_) => 13,
+        Effect::MakeDocumentFolder(_) => 14,
+        Effect::TakeBack(_) => 15,
+        Effect::ReadVersion(_) => 16,
+        Effect::WriteFolderByPath(_) => 17,
+        Effect::RetargetEntry(_) => 18,
+        Effect::RemoveEntry(_) => 19,
+        Effect::ListFolder(_) => 20,
+        Effect::RecordVersion(_) => 21,
+        Effect::ReadLastRecorded(_) => 22,
+        Effect::ViewHistory(_) => 23,
     }
 }
 
@@ -405,6 +464,28 @@ impl StoreRoots for Seen {
 impl ArtifactSink for Seen {
     fn write(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("artifact write");
+        drop(reply);
+    }
+    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        self.saw("picked file write");
+        drop(reply);
+    }
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.saw("picked folder write");
+        drop(reply);
+    }
+    fn write_folder_by_path(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.saw("folder write by path");
         drop(reply);
     }
     fn make_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ArtifactOutcome>) {

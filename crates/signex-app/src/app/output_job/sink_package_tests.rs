@@ -2,22 +2,23 @@
 //! admission, the run's performer and the installed `ArtifactSink` over the
 //! project's bound root. Driven as the app drives it: the palette's
 //! `run_output_job` picks the job and every task settles, against a real
-//! folder. Each refusal case is one the old direct write would have written
-//! (an unbound project, a link at an output's name), so a file appearing
-//! there would mean the old path ran.
+//! folder. Each refusal case is one a direct write would have written (an
+//! unbound project, a link at an output's name). The other ways a run
+//! starts: `trigger_sink_tests.rs`.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ProbeOutcome, Reply,
-    StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFolderOutcome,
+    PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_native::{
-    NativeArtifactSink, NativeDocumentStore, NativeJournalSink, NativeRoots, ScopedFs,
+    NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
+    ScopedFs,
 };
-use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind, RunTrigger};
+use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
 
 use signex_i18n::RenderTranslatable;
 
@@ -69,37 +70,11 @@ fn run_by_person(app: &mut Signex, job: &Path) {
 
 /// Why the run of `job` stopped at package: the reason its end says in
 /// Messages (`finish.rs`, `say_run_ended`: "Export Job … wrote nothing: …").
-fn stopped_because(app: &Signex, job: &Path) -> String {
+pub(super) fn stopped_because(app: &Signex, job: &Path) -> String {
     let run = app.output_jobs().runs.latest(job).expect("the run");
     let stopped = run.stopped.as_ref().expect("the run stopped");
     assert_eq!(stopped.at, "package", "it stopped at package");
     stopped.reason.clone()
-}
-
-/// The person's run writes the same files and the same zip, byte for byte,
-/// as the CLI's run of the same job writes on the direct file system.
-#[test]
-fn a_persons_run_writes_the_same_package_through_the_sink() {
-    let dir = tempfile::tempdir().expect("a temp folder");
-    let mut app = project_app(dir.path());
-    let job = write_job(dir.path(), &job());
-    let operand = format!("path={}", job.display());
-    let outcome = headless(&mut app, "run_output_job", &[&operand]);
-    assert!(
-        matches!(outcome, CommandOutcome::Answered(_)),
-        "{outcome:?}"
-    );
-    let out = dir.path().join("out");
-    let zip = dir.path().join("out.zip");
-    let by_cli = (tree(&out), std::fs::read(&zip).expect("the CLI's zip"));
-    std::fs::remove_dir_all(&out).expect("cleared");
-    std::fs::remove_file(&zip).expect("cleared");
-
-    run_by_person(&mut app, &job);
-
-    let by_person = (tree(&out), std::fs::read(&zip).expect("the person's zip"));
-    assert_eq!(by_person, by_cli);
-    assert!(by_person.0.contains_key(BOM), "{:?}", by_person.0.keys());
 }
 
 /// A project whose folder is not bound: the person's run is refused, says
@@ -246,21 +221,49 @@ fn a_link_at_the_third_place_writes_no_output_at_all() {
     assert!(!said.contains("stopped part-way"), "{said}");
 }
 
-/// A sink that fails its second output write and passes every other call
-/// to the native sink.
-struct FailingSecondWrite {
+/// A sink that fails its output write numbered `failing` and passes every
+/// other call to the native sink.
+struct FailingWrite {
     inner: NativeArtifactSink,
+    failing: usize,
     writes: AtomicUsize,
 }
 
-impl ArtifactSink for FailingSecondWrite {
+impl ArtifactSink for FailingWrite {
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
-        match self.writes.fetch_add(1, Ordering::SeqCst) {
-            1 => reply.send(Err(Failure::Io("the disk is full".into()))),
-            _ => self.inner.write(scope, write, reply),
+        match self.writes.fetch_add(1, Ordering::SeqCst) == self.failing {
+            true => reply.send(Err(Failure::Io("the disk is full".into()))),
+            false => self.inner.write(scope, write, reply),
         }
     }
 
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        self.inner.write_picked(scope, write, reply);
+    }
+
+    fn write_picked_folder(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.inner.write_picked_folder(scope, write, reply);
+    }
+
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.inner.write_folder_by_path(scope, write, reply);
+    }
+
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         self.inner.make_folder(scope, folder, reply);
     }
@@ -270,91 +273,31 @@ impl ArtifactSink for FailingSecondWrite {
     }
 }
 
-/// The native ports with a sink that fails the second output write.
-fn ports_failing_the_second_write() -> PortSet {
+/// The native ports with a sink that fails the output write numbered
+/// `failing`, from 0.
+fn ports_failing_write(failing: usize) -> PortSet {
     let held = Arc::new(ScopedFs::default());
-    let sink = FailingSecondWrite {
+    let sink = FailingWrite {
         inner: NativeArtifactSink::new(Arc::clone(&held)),
+        failing,
         writes: AtomicUsize::new(0),
     };
+    ports_over(held, sink)
+}
+
+/// The native ports over `held`, with `sink` as the artifact sink.
+pub(super) fn ports_over(held: Arc<ScopedFs>, sink: impl ArtifactSink + 'static) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
-        .with_journal_reader(Box::new(signex_io_native::NativeJournalReader::new(
-            Arc::clone(&held),
-        )))
+        .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
-}
-
-/// A sink that counts every call and passes it to the native sink.
-struct CountingSink {
-    inner: NativeArtifactSink,
-    calls: Arc<AtomicUsize>,
-}
-
-impl ArtifactSink for CountingSink {
-    fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        self.inner.write(scope, write, reply);
-    }
-
-    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        self.inner.make_folder(scope, folder, reply);
-    }
-
-    fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
-        self.calls.fetch_add(1, Ordering::SeqCst);
-        self.inner.probe(scope, key, reply);
-    }
-}
-
-/// The native ports with a sink that counts its calls into `calls`.
-fn ports_counting_sink_calls(calls: &Arc<AtomicUsize>) -> PortSet {
-    let held = Arc::new(ScopedFs::default());
-    let sink = CountingSink {
-        inner: NativeArtifactSink::new(Arc::clone(&held)),
-        calls: Arc::clone(calls),
-    };
-    PortSet::default()
-        .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
-        .with_artifact_sink(Box::new(sink))
-        .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
-        .with_journal_reader(Box::new(signex_io_native::NativeJournalReader::new(
-            Arc::clone(&held),
-        )))
-        .with_store_roots(Box::new(NativeRoots::new(held)))
-}
-
-/// A run a command asks for (the CLI, an agent, a headless script) is not
-/// a person's: it is not admitted as one, and its package is written
-/// directly as before, so the sink, which every stamped package effect
-/// goes through, sees no call.
-#[test]
-fn a_commands_run_writes_its_package_without_the_persons_sink() {
-    let dir = tempfile::tempdir().expect("a temp folder");
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut app = project_app_with(dir.path(), ports_counting_sink_calls(&calls));
-    let job = write_job(dir.path(), &job());
-    let operand = format!("path={}", job.display());
-
-    let outcome = headless(&mut app, "run_output_job", &[&operand]);
-
-    assert!(
-        matches!(outcome, CommandOutcome::Answered(_)),
-        "{outcome:?}"
-    );
-    let run = app.output_jobs().runs.latest(&job).expect("the run");
-    assert_eq!(run.trigger, RunTrigger::Command);
-    assert!(dir.path().join("out").join(BOM).is_file(), "written");
-    assert!(dir.path().join("out.zip").is_file(), "zipped");
-    assert_eq!(calls.load(Ordering::SeqCst), 0, "no sink call");
 }
 
 /// The person presses Run on the job's tab, as the window does: no picker
 /// is answered, so the confine stays the window's whole store.
-fn run_from_tab(app: &mut Signex, job: &Path) {
+pub(super) fn run_from_tab(app: &mut Signex, job: &Path) {
     let task = app.open_output_job_tab(job.to_path_buf());
     settle(app, task);
     let task = app.update(Message::from(super::JobTabMsg::RunPressed {
@@ -362,28 +305,6 @@ fn run_from_tab(app: &mut Signex, job: &Path) {
         selected: false,
     }));
     settle(app, task);
-}
-
-/// The tab's Run under the window's whole-store confine: the person's run
-/// is admitted and its package goes through the sink.
-#[test]
-fn a_persons_run_from_the_tab_writes_through_the_sink_under_the_windows_confine() {
-    let dir = tempfile::tempdir().expect("a temp folder");
-    let calls = Arc::new(AtomicUsize::new(0));
-    let mut app = project_app_with(dir.path(), ports_counting_sink_calls(&calls));
-    let job = write_job(dir.path(), &job());
-
-    run_from_tab(&mut app, &job);
-
-    assert!(
-        !app.confines_every_subject_to_project(),
-        "the window's confine"
-    );
-    let run = app.output_jobs().runs.latest(&job).expect("the run");
-    assert_eq!(run.trigger, RunTrigger::Manual);
-    assert!(dir.path().join("out").join(BOM).is_file(), "written");
-    assert!(dir.path().join("out.zip").is_file(), "zipped");
-    assert!(calls.load(Ordering::SeqCst) > 0, "through the sink");
 }
 
 /// The tab's Run when another folder is bound but the project's own is
@@ -425,7 +346,7 @@ fn a_persons_run_from_the_tab_with_only_another_root_bound_writes_nothing() {
 #[test]
 fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
     let dir = tempfile::tempdir().expect("a temp folder");
-    let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
+    let mut app = project_app_with(dir.path(), ports_failing_write(1));
     let job = write_job(dir.path(), &job());
 
     run_by_person(&mut app, &job);
@@ -466,7 +387,7 @@ fn notice_text(app: &Signex) -> String {
 #[test]
 fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
     let dir = tempfile::tempdir().expect("a temp folder");
-    let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
+    let mut app = project_app_with(dir.path(), ports_failing_write(1));
     let main = dir.path().join("main.snxsch");
     let child = sheet_with_net("R2", "NET_B", &[]);
     open_with(
@@ -493,7 +414,7 @@ fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
         ..OutputJob::default()
     };
     let job = write_job(dir.path(), &job);
-    let saved = app.auto_runs_after_save(&main);
+    let saved = app.auto_runs_after_save(&main, Some(app.window_subject()));
     settle(&mut app, saved);
     let stale = |app: &Signex| app.output_jobs().auto.stale_count(&job, &["Pages".into()]);
     assert_eq!(stale(&app), 1, "the save made Pages out of date");
@@ -533,9 +454,9 @@ fn an_output_written_in_part_stays_out_of_date_and_is_not_called_written() {
 #[test]
 fn a_zip_failing_stops_the_run_before_clear_deletes_anything() {
     let dir = tempfile::tempdir().expect("a temp folder");
-    let mut app = project_app_with(dir.path(), ports_failing_the_second_write());
-    // The CLI's run writes on the direct file system, so the sink's first
-    // write is the person's BOM and its second the zip.
+    // The earlier run writes the BOM and the netlist, so the person's BOM is
+    // write 2 and their zip write 3.
+    let mut app = project_app_with(dir.path(), ports_failing_write(3));
     let earlier = write_job(dir.path(), &job_where(|profile| profile.zip = false));
     let operand = format!("path={}", earlier.display());
     let outcome = headless(&mut app, "run_output_job", &[&operand]);

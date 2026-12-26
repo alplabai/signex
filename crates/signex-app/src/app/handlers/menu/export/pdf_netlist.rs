@@ -34,7 +34,7 @@ impl Signex {
     pub(crate) fn handle_export_pdf_finished(
         &mut self,
         request: Box<crate::app::state::PdfExportRequest>,
-        result: Result<PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     ) -> Task<Message> {
         handle_export_pdf_finished(self, request, result)
     }
@@ -46,7 +46,7 @@ impl Signex {
     pub(crate) fn handle_export_netlist_finished(
         &mut self,
         source: PathBuf,
-        result: Result<PathBuf, String>,
+        result: Result<crate::io_ports::SavePick, String>,
     ) -> Task<Message> {
         handle_export_netlist_finished(self, source, result)
     }
@@ -110,14 +110,8 @@ fn handle_export_pdf_open_dialog(app: &mut Signex) -> iced::Task<Message> {
 fn handle_export_pdf_finished(
     app: &mut Signex,
     request: Box<crate::app::state::PdfExportRequest>,
-    result: Result<PathBuf, String>,
+    result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
-    let crate::app::state::PdfExportRequest {
-        source,
-        mut options,
-        files,
-        descended_placement,
-    } = *request;
     let save_path = match result {
         Ok(p) => p,
         Err(e) => {
@@ -125,23 +119,41 @@ fn handle_export_pdf_finished(
             return Task::none();
         }
     };
+    match pdf_job(app, *request) {
+        // Building the PDF and writing it both run off the UI thread.
+        Ok(job) => app.export_pdf(job, save_path),
+        Err(reason) => {
+            app.refuse_export(reason);
+            Task::none()
+        }
+    }
+}
+
+/// The pages and options `request` prints, from its document as it is now,
+/// or why there is nothing to print.
+pub(super) fn pdf_job(
+    app: &mut Signex,
+    request: crate::app::state::PdfExportRequest,
+) -> Result<super::write::PdfJob, signex_i18n::Translatable> {
+    let crate::app::state::PdfExportRequest {
+        source,
+        mut options,
+        files,
+        descended_placement,
+    } = request;
 
     // The pages print the date of this export (`read_clock`).
     app.read_clock();
     let templates = app.ui_state.sheet_templates.set().clone();
     let (mut ctx, issues) =
-        match super::build_export_scope_for_source(&app.document_state, &source, &templates) {
-            Some(c) => c,
-            None => {
-                app.refuse_export(
-                    signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_SOURCE_CLOSED)
-                        .arg("path", source.display().to_string()),
-                );
-                return Task::none();
-            }
-        };
-    if app.refused_for_channel_naming(&issues) {
-        return Task::none();
+        super::build_export_scope_for_source(&app.document_state, &source, &templates).ok_or_else(
+            || {
+                signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PDF_SOURCE_CLOSED)
+                    .arg("path", source.display().to_string())
+            },
+        )?;
+    if issues.channel_naming_unreadable {
+        return Err(signex_i18n::ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE.into());
     }
     app.finish_pdf_options(&mut options, &source, &ctx, &issues);
     // Human-consumed deliverable: a partial PDF beats a refusal — the
@@ -165,13 +177,14 @@ fn handle_export_pdf_finished(
             .retain(|s| files.contains(&(s.path.clone(), s.placement.clone())));
     }
     if ctx.sheets.is_empty() {
-        app.refuse_export(signex_i18n::ids::NOTICE_PDF_NO_FILES);
-        return Task::none();
+        return Err(signex_i18n::ids::NOTICE_PDF_NO_FILES.into());
     }
     super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
-
-    // Building the PDF and writing it both run off the UI thread.
-    app.export_pdf(ctx, options, save_path, source)
+    Ok(super::write::PdfJob {
+        ctx,
+        options,
+        source,
+    })
 }
 
 fn handle_export_netlist_requested(app: &mut Signex) -> Option<Task<Message>> {
@@ -223,7 +236,7 @@ fn handle_export_netlist_requested(app: &mut Signex) -> Option<Task<Message>> {
 fn handle_export_netlist_finished(
     app: &mut Signex,
     source: PathBuf,
-    result: Result<PathBuf, String>,
+    result: Result<crate::io_ports::SavePick, String>,
 ) -> Task<Message> {
     let save_path = match result {
         Ok(p) => p,

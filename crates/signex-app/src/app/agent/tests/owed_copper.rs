@@ -144,6 +144,7 @@ fn a_switch_to_another_document_leaves_the_answer_as_it_is() {
 fn a_save_before_the_check_lands_leaves_the_answer_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let in_flight = app.document_state.agent_edits.in_flight;
     let pending = call_pending(&mut app, "place_board_quick_route", route(&path));
     let document = json!({"document": path.display().to_string()});

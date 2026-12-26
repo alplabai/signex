@@ -150,6 +150,34 @@ fn a_listed_project_local_library_saves_for_an_agent_and_a_person() {
     }
 }
 
+/// In a project whose folder is not bound, nobody's footprint save is
+/// written another way: the typed refusal comes back and the edit stays.
+/// Once the folder is bound the same save lands.
+#[test]
+fn a_save_in_an_unbound_project_is_refused_until_the_folder_is_bound() {
+    use crate::app::agent::journal::tests_support::{bound_project, with_native_ports};
+    use crate::app::handlers::document_files::UnboundSave;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path, _) = project_with_library_footprint(dir.path(), true);
+    with_native_ports(&mut app);
+
+    let person = app.save_primitive_tab_explicitly(&path);
+    let agent = app.with_origin(Origin::agent(Some(7)), |app| {
+        app.save_primitive_tab_at(&path)
+    });
+    for refused in [person, agent] {
+        let error = refused.expect_err("refused");
+        assert!(UnboundSave::find(&error).is_some(), "{error:#}");
+    }
+    assert_eq!(description_on_disk(&path), "", "nothing was written");
+    assert!(app.document_state.is_document_dirty(&path));
+
+    bound_project(&mut app, dir.path());
+    person_saves(&mut app, &path);
+    assert_eq!(description_on_disk(&path), "edited");
+    assert!(!app.document_state.is_document_dirty(&path));
+}
+
 /// The completion a container save task emits.
 fn completion(task: iced::Task<crate::app::Message>) -> crate::persist::PrimitiveSaveDone {
     match outputs(task).pop() {

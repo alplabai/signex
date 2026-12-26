@@ -176,13 +176,13 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
 /// Why `meta`, a command that reaches the network, is refused, or `None`.
 /// [`NETWORK_READ_GRANT`] is the person's grant (#3686): `person_grants`
 /// says whether they gave it for the request's project. The request's
-/// `client_grants` (#3065, as `signex-cli --allow network-read` sends them)
+/// `claimed_rights` (#3065, as `signex-cli --allow network-read` sends them)
 /// can only narrow it: both must name it, so the channel stays offline
 /// unless the person and the client both opt in.
 pub(super) fn network_refusal(
     meta: &CommandMetadata,
     person_grants: impl FnOnce() -> bool,
-    client_grants: &[String],
+    claimed_rights: &[String],
 ) -> Option<String> {
     if !signex_commands::capability::reaches_network(meta) {
         return None;
@@ -193,14 +193,14 @@ pub(super) fn network_refusal(
             "`{id}` reads from the network; the person has not granted `{NETWORK_READ_GRANT}` to agents on its project"
         ));
     }
-    if client_grants
+    if claimed_rights
         .iter()
         .any(|grant| grant == NETWORK_READ_GRANT)
     {
         return None;
     }
     Some(format!(
-        "`{id}` reads from the network; the request's grants must name `{NETWORK_READ_GRANT}`"
+        "`{id}` reads from the network; the rights the request claims must name `{NETWORK_READ_GRANT}`"
     ))
 }
 
@@ -230,7 +230,7 @@ mod tests {
         let why = network_refusal(&query, || true, &["read".into(), "edit".into()])
             .expect("refused without the client's grant");
         assert!(
-            why.contains("the request's grants must name `network-read`"),
+            why.contains("the rights the request claims must name `network-read`"),
             "{why}"
         );
         assert_eq!(network_refusal(&query, || true, &[]), Some(why));
@@ -264,7 +264,10 @@ mod tests {
     fn a_client_that_does_not_claim_network_read_narrows_the_persons_grant() {
         let why = network_refusal(&network_query(), || true, &["read".into()])
             .expect("the client narrowed the grant");
-        assert!(why.contains("the request's grants must name"), "{why}");
+        assert!(
+            why.contains("the rights the request claims must name"),
+            "{why}"
+        );
     }
 
     /// The person's grant is only asked for a command that reaches the
@@ -702,6 +705,7 @@ mod tests {
             "export_assembly_svg",
             "export_block_diagram",
             "export_board_step",
+            "export_board_glb",
             "save_document_as",
         ] {
             let why = refusal(&id(name)).unwrap_or_else(|| panic!("`{name}` was accepted"));

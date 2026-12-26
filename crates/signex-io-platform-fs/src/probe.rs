@@ -3,6 +3,7 @@
 //! `ArtifactSink` probe, IO grant series S3). It opens nothing and changes
 //! nothing; containment is decided as [`Root::write`] decides it.
 
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 use crate::ConfineError;
@@ -63,6 +64,33 @@ impl Root {
             .map_err(|_| ConfineError::Outside)?
             .to_path_buf();
         Ok(Probed { below, kind, link })
+    }
+
+    /// The names in the folder `folder` and what each is itself: a link is
+    /// `Other`, whatever it leads to. The folder is found as [`Self::probe`]
+    /// finds it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::probe`], and a place that is not a folder.
+    pub fn list(&self, folder: &Path) -> Result<Vec<(OsString, PlaceKind)>, ConfineError> {
+        let below = self.probe(folder)?.below;
+        let entries = std::fs::read_dir(self.path.join(below)).map_err(ConfineError::from_io)?;
+        entries
+            .map(|entry| {
+                let entry = entry?;
+                let of = entry.file_type()?;
+                let kind = if of.is_file() {
+                    PlaceKind::File
+                } else if of.is_dir() {
+                    PlaceKind::Folder
+                } else {
+                    PlaceKind::Other
+                };
+                Ok((entry.file_name(), kind))
+            })
+            .collect::<std::io::Result<_>>()
+            .map_err(ConfineError::from_io)
     }
 }
 
@@ -139,5 +167,30 @@ mod tests {
         );
         let away = root.probe(&dir.path().join("away/a.gbr"));
         assert!(matches!(away, Err(ConfineError::Outside)), "{away:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_listing_names_each_entry_as_itself_and_stays_inside() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let other = tempfile::tempdir().expect("a temp folder");
+        std::fs::create_dir(dir.path().join("sub")).expect("a folder");
+        std::fs::write(dir.path().join("a.txt"), b"x").expect("a file");
+        std::os::unix::fs::symlink(other.path(), dir.path().join("away")).expect("a link");
+        let root = Root::open(dir.path()).expect("the root opens");
+
+        let mut listed = root.list(dir.path()).expect("listed");
+        listed.sort_by(|a, b| a.0.cmp(&b.0));
+        let expected = [
+            ("a.txt", PlaceKind::File),
+            ("away", PlaceKind::Other),
+            ("sub", PlaceKind::Folder),
+        ];
+        assert_eq!(listed, expected.map(|(name, kind)| (name.into(), kind)));
+        let away = root.list(&dir.path().join("away"));
+        assert!(matches!(away, Err(ConfineError::Outside)), "{away:?}");
+        assert!(root.list(&dir.path().join("a.txt")).is_err());
+        let gone = root.list(&dir.path().join("gone"));
+        assert!(matches!(gone, Err(ConfineError::NotFound)), "{gone:?}");
     }
 }

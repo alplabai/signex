@@ -1,7 +1,8 @@
 //! A timing block's drawing as SVG (#3522, mockup row 230, Q-N8): the print
 //! theme on a transparent background, as the PDF shows it. The same text
-//! is what Copy as SVG puts on the clipboard, what Save SVG… writes and
-//! what `notebook_timing_svg` answers or writes to its `path`.
+//! is what Copy as SVG puts on the clipboard, what Save SVG… writes to the
+//! picked file and what `notebook_timing_svg` answers or writes to its
+//! `path`.
 
 use std::path::Path;
 
@@ -10,6 +11,7 @@ use signex_i18n::{Translatable, ids};
 use signex_notebook::NotebookSources;
 use signex_notebook::timing::{TimingSvgError, timing_svg};
 
+use crate::app::command_export::{CommandRoute, write_admitted};
 use crate::app::notebook_measurements::{NotebookPlace, write_bytes};
 use crate::app::notebook_project::because;
 
@@ -38,30 +40,37 @@ pub(crate) fn svg_of(sources: &NotebookSources, label: &str) -> Result<String, T
     Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_TIMING_NO_LABEL).arg("value", label.to_string()))
 }
 
-/// Blocking: write `svg` to `path`, replacing a file that is there; with
-/// `confine` (a headless or agent run) only inside that project folder,
-/// through no link. The notebook jobs' one writer.
-pub(crate) fn write_svg(confine: Option<&Path>, path: &Path, svg: &str) -> Result<(), String> {
+/// Blocking: write `svg` to `path` as `route` says, replacing a file that is
+/// there.
+fn write_svg(route: CommandRoute, path: &Path, svg: &str) -> Result<(), String> {
+    let confine = match route {
+        CommandRoute::Project(export) => {
+            return write_admitted(export, path, svg.as_bytes(), true)
+                .map_err(|refusal| refusal.worded(|why| why));
+        }
+        CommandRoute::Direct { confine } => confine,
+    };
     let place = NotebookPlace {
         folder: path.parent().unwrap_or(path),
-        confine,
+        confine: confine.as_deref(),
+        // An export: it is written where the caller named it.
+        plans_writes: false,
     };
     write_bytes(&place, path.to_path_buf(), svg.as_bytes().to_vec()).map_err(|e| e.to_string())
 }
 
 /// Blocking: `notebook_timing_svg`'s answer for `sources`: `{label, svg}`
-/// without a `path`, `{label, path, bytes}` once it is written there.
+/// without a `target`, `{label, path, bytes}` once it is written there.
 pub(crate) fn timing_svg_answer(
     sources: &NotebookSources,
     label: &str,
-    path: Option<&Path>,
-    confine: Option<&Path>,
+    target: Option<(&Path, CommandRoute)>,
 ) -> Result<Value, Translatable> {
     let svg = svg_of(sources, label)?;
-    let Some(path) = path else {
+    let Some((path, route)) = target else {
         return Ok(json!({ "label": label, "svg": svg }));
     };
-    write_svg(confine, path, &svg).map_err(|why| {
+    write_svg(route, path, &svg).map_err(|why| {
         because(format!(
             "the timing diagram {label} was not written to {}: {why}",
             path.display()

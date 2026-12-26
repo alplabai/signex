@@ -325,6 +325,7 @@ fn render_snapshot_at_rest_after_a_history_restore() {
     signex_library::git_identity::test_identity::install();
     let mut fx = fixture();
     let a = fx.a.clone();
+    let opened = std::fs::read(&a).expect("the file as opened");
     std::fs::write(&a, sheet_text(1)).expect("the version to restore");
     let repo = signex_library::adapters::local_git_project::LocalGitProjectAdapter::open_or_init(
         a.parent().expect("the project folder").to_path_buf(),
@@ -335,7 +336,7 @@ fn render_snapshot_at_rest_after_a_history_restore() {
         .expect("commit")
         .expect("a commit is made")
         .to_string();
-    std::fs::write(&a, sheet_text(0)).expect("the file as open");
+    std::fs::write(&a, opened).expect("the file as open");
     let restore = fx.adapter.restore(&a, &sha).expect("the restore starts");
     fx.adapter.deliver(restore).expect("the restore finishes");
     assert_eq!(fx.labels(&a), 2, "the restored version is open");

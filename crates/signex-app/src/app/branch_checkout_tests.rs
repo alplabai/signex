@@ -356,7 +356,7 @@ fn an_export_started_during_the_checkout_is_refused_and_not_replayed() {
     let mut fx = checking_out();
     let report = fx.root.join("erc-report.txt");
     let start = Message::Export(crate::app::ExportMsg::ErcReportPathChosen(Ok(
-        report.clone()
+        crate::io_ports::SavePick::for_test(report.clone()),
     )));
     assert_refused(&mut fx, start, "an export start");
 
@@ -927,6 +927,7 @@ fn an_export_jobs_results_are_held_and_its_starts_are_refused() {
         })),
         job(J::Auto(AutoMsg::JobsScanned {
             saved: PathBuf::from("/p/a.snxsch"),
+            asked_by: None,
             jobs: Vec::new(),
         })),
     ];
@@ -1023,7 +1024,14 @@ fn edit_task_results_are_held_and_edit_actions_refused() {
             table: uuid::Uuid::nil(),
             picked: None,
         })),
-        edit(EditMsg::Tables(TablesMsg::CsvExported(None))),
+        edit(EditMsg::Tables(TablesMsg::CsvExportPicked {
+            path: crate::io_ports::SavePick::for_test("/p/table.csv"),
+            text: String::new(),
+        })),
+        edit(EditMsg::Tables(TablesMsg::CsvExported {
+            path: PathBuf::from("/p/table.csv"),
+            result: Ok(()),
+        })),
         edit(EditMsg::Images(ImagesMsg::FilePicked(None))),
         edit(EditMsg::Images(ImagesMsg::FolderShown(Ok(())))),
         edit(EditMsg::Images(ImagesMsg::Dialog(PlaceDialogMsg::Listed {

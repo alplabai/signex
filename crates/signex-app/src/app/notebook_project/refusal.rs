@@ -140,10 +140,34 @@ pub(crate) fn export_target(
     Ok(target)
 }
 
+/// `path`'s extension in lower case, empty without one: a file extension,
+/// not UI text, so ASCII in every language.
+fn extension_of(path: &std::path::Path) -> String {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default()
+}
+
+/// Refuse a write target that names a Signex document (`.snx*`, any case).
+fn document_target(target: &std::path::Path) -> Result<(), Translatable> {
+    if extension_of(target).starts_with("snx") {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET)
+            .arg("value", target.display().to_string()));
+    }
+    Ok(())
+}
+
+/// Refuse a file no export writes, whatever its format: a Signex document
+/// ([`document_target`]) or a reserved place ([`reserved_target`]).
+pub(crate) fn protected_target(target: &std::path::Path) -> Result<(), Translatable> {
+    document_target(target)?;
+    reserved_target(target)
+}
+
 /// `path` resolved against the project folder `project_dir`, without
-/// looking at the disk: refused unless its extension is `extension`, when it
-/// names a Signex document (`.snx*`) or a reserved place
-/// ([`reserved_target`]).
+/// looking at the disk: refused unless its extension is `extension`, and
+/// when no export writes it ([`protected_target`]).
 pub(crate) fn export_path(
     project_dir: &std::path::Path,
     path: &std::path::Path,
@@ -154,23 +178,24 @@ pub(crate) fn export_path(
     } else {
         project_dir.join(path)
     };
-    let shown = target.display().to_string();
-    // A file extension, not UI text: ASCII lowercase in every language.
-    let ext = target
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-    if ext.starts_with("snx") {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET).arg("value", shown));
-    }
-    reserved_target(&target)?;
-    if ext != extension {
-        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
-            .arg("ext", format!(".{extension}"))
-            .arg("value", shown));
-    }
+    protected_target(&target)?;
+    target_extension(&target, &[extension])?;
     Ok(target)
+}
+
+/// Refuse `target` unless its extension, in any case, is one of
+/// `extensions`; the refusal names them all (`.step/.stp`).
+pub(crate) fn target_extension(
+    target: &std::path::Path,
+    extensions: &[&str],
+) -> Result<(), Translatable> {
+    if extensions.contains(&extension_of(target).as_str()) {
+        return Ok(());
+    }
+    let named: Vec<String> = extensions.iter().map(|ext| format!(".{ext}")).collect();
+    Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TARGET_EXT)
+        .arg("ext", named.join("/"))
+        .arg("value", target.display().to_string()))
 }
 
 impl Signex {

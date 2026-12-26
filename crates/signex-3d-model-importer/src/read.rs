@@ -80,6 +80,16 @@ pub fn read_text_capped(path: &Path, max: u64) -> io::Result<String> {
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
+/// Model bytes already in memory (one a footprint file embeds) as UTF-8
+/// text, refused over `max` bytes: the cap [`read_text_capped`] puts on a
+/// file, with the same message.
+pub fn text_within(bytes: &[u8], max: u64) -> io::Result<&str> {
+    if bytes.len() as u64 > max {
+        return Err(too_large(max));
+    }
+    std::str::from_utf8(bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+}
+
 fn too_large(max: u64) -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidInput,
@@ -99,6 +109,18 @@ mod tests {
         assert_eq!(read_capped(&f, 10).unwrap().len(), 10);
         assert!(read_capped(&f, 9).is_err());
         assert!(read_capped(dir.path(), 100).is_err(), "directory refused");
+    }
+
+    #[test]
+    fn text_in_memory_has_the_file_cap() {
+        assert_eq!(text_within(b"0123456789", 10).unwrap(), "0123456789");
+        let refused = text_within(b"0123456789", 9).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            too_large(9).to_string(),
+            "the message a file over the cap gets"
+        );
+        assert!(text_within(&[0xff, 0xfe], 10).is_err(), "not UTF-8");
     }
 
     #[test]

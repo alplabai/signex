@@ -131,7 +131,7 @@ fn the_filter_and_the_sort_are_view_only_and_export_writes_the_same_bytes() {
             BoardOutputMsg::CsvPathChosen {
                 board: board.clone(),
                 kind: BoardReportKind::Components,
-                path: path.clone(),
+                path: crate::io_ports::SavePick::for_test(path.clone()),
             },
         );
         settle(app, task);

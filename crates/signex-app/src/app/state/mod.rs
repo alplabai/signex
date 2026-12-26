@@ -30,7 +30,9 @@ pub(crate) mod document_memos;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
+mod edit_checks;
 mod edit_preview;
+mod effect_admission;
 mod erc_run;
 mod error_notice;
 #[cfg(test)]
@@ -38,6 +40,7 @@ mod error_notice_tests;
 mod exclude_saves;
 mod extension_drafts;
 mod fast_grids;
+mod file_writes;
 mod footprint_owner;
 mod history_restore;
 mod interaction;
@@ -57,6 +60,7 @@ mod omitted_page;
 mod output_jobs;
 mod owed_sketch;
 pub(crate) mod ownership_index;
+mod page_saves;
 mod pane_canvases;
 mod parameter_table;
 mod pcb_board;
@@ -96,9 +100,11 @@ pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 mod step_provenance;
+mod store_saves;
 mod tab_placements;
 mod ui;
 pub(crate) mod untrusted_file;
+mod version_commits;
 pub(crate) mod volume_case;
 #[cfg(test)]
 mod window_fullscreen_tests;
@@ -130,6 +136,7 @@ pub(crate) use document_load::SheetInstall;
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
+pub(crate) use file_writes::FileWriteLanding;
 pub(crate) use footprint_owner::FootprintRefusal;
 pub use interaction::{ClickedPin, InteractionState};
 pub use keymap_recorder::KeymapRecorderState;
@@ -142,7 +149,7 @@ pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState}
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
 pub(crate) use pcb_board_job_slot::JobTicket;
-pub(crate) use pcb_ratsnest::{PcbRatsnest, RatsnestKey, RouteRatsKey};
+pub(crate) use pcb_ratsnest::{DrawnBoard, PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,
     colour_hex,
@@ -197,6 +204,12 @@ pub struct Signex {
     /// configurator set up (a unit test). Never core state.
     pub(crate) effect_ports:
         Option<std::sync::Arc<crate::app::core::ports::effect::InstalledPorts>>,
+    /// The file creations waiting for their folder's bind (Stage D of
+    /// docs/architecture/write-ledger.md).
+    pub(crate) creations_waiting:
+        Vec<crate::app::handlers::document_files::store_create::HeldCreation>,
+    /// The renames and deletes waiting for the saves of their files.
+    pub(crate) held_path_ops: Vec<crate::app::held_path_ops::HeldPathOp>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
 }
@@ -429,7 +442,7 @@ pub use crate::app::core::loaded_project::LoadedProject;
 #[derive(Debug, Clone)]
 pub struct NetlistIncompletePrompt {
     /// Where the file dialog said to write the `.net`.
-    pub save_path: PathBuf,
+    pub save_path: crate::io_ports::SavePick,
     /// One user-facing line per omitted / uncovered page — the same
     /// `ExportIssues::messages()` logged as a warning when the user exports
     /// anyway.
@@ -491,7 +504,7 @@ pub struct DocumentState {
     /// Symbol editors opened so far; see [`DocumentState::next_symbol_history_base`].
     pub symbol_editors_opened: u64,
     /// Off-thread document writes: per-path ordering, in-flight tracking and
-    /// the quit barrier (#859); see `handlers/document_files/save_async.rs`.
+    /// quit's wait (#859); see `handlers/document_files/save_async.rs`.
     pub document_saves: crate::persist::DocumentSaves,
     /// A Save All's settle that ran while rows of its batch were still
     /// writing, by batch id; resumed by the last of those writes (#1728).
@@ -585,6 +598,10 @@ pub struct DocumentState {
     /// its earlier-run recovery copy checked (#1208). `open_schematic_tab`
     /// queues the path, `update` starts the check.
     pub recovery_check_due: Vec<std::path::PathBuf>,
+    /// The open sheets of no open project that the person opened, showed
+    /// or saved: their folders are bound while one is held
+    /// (`loose_binding.rs`; written only in `store_saves.rs`).
+    pub(crate) person_loose_documents: std::collections::BTreeSet<std::path::PathBuf>,
     /// Dirty documents that no editor draft holds; see `dirty.rs`, the only
     /// reader and writer. Ask `is_document_dirty`, never this field.
     pub(crate) dirty_docs: crate::app::core::dirty_documents::DirtyDocuments,
@@ -641,38 +658,15 @@ pub struct DocumentState {
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
     /// The rule-profile writes in order; written in `state/profile_writes.rs`.
     pub profile_writes: crate::app::core::checks::profile_writes::ProfileWriteOrder,
+    /// The last checks run for an edit's answer, reused as the next edit's
+    /// check before it (#4139); written through `state/edit_checks.rs`.
+    pub(crate) edit_checks: crate::app::core::checks::edit_checks::EditChecks,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,
-    /// v0.23 — Async git commit work queue. Save handlers push tuples
-    /// here; `finish_update` drains them into `Task::perform` calls
-    /// that run the actual commit on a tokio `spawn_blocking`. Each
-    /// completion routes through `Message::Project(ProjectMsg::GitCommitDone)`.
-    pub pending_git_commits: Vec<PendingGitCommit>,
-    /// v0.23 — Set of `(project_root, rel_path)` pairs whose commits
-    /// are currently queued or in flight. Drives the status bar's
-    /// "Saving…" pill — when non-empty the user sees an indicator.
-    /// An entry lands here as soon as
-    /// [`Signex::commit_save_to_project_git`] enqueues the work and
-    /// clears on `Message::Project(ProjectMsg::GitCommitDone)`.
-    pub inflight_git_commits: std::collections::HashSet<(PathBuf, PathBuf)>,
-    /// The subset of `inflight_git_commits` whose commit reads the working
-    /// file when its worker starts instead of holding the bytes it records
-    /// (primitive-editor saves, project-file saves, renames). A History
-    /// restore of such a file waits, or the commit would record the restored
-    /// bytes under its own label; commits that carry their bytes never block it.
-    pub unbound_git_commits: std::collections::HashSet<(PathBuf, PathBuf)>,
-    /// The newest save sequence queued for a commit, per `(project_root,
-    /// rel_path)`; a commit of an older write is dropped.
-    pub git_commit_sequences: std::collections::HashMap<(PathBuf, PathBuf), u64>,
-    /// #833 — repo roots with a commit currently running. At most one
-    /// commit per repo is in flight; the rest wait in
-    /// `pending_git_commits` so concurrent tasks never race on the
-    /// repo's index lock. Cleared per repo by `GitCommitDone`.
-    pub active_git_repos: std::collections::HashSet<PathBuf>,
-    /// #1205 — project folders whose auto-commit the guard refused to
-    /// initialise; each is announced once, not on every save.
-    pub paused_git_projects: std::collections::HashSet<PathBuf>,
+    /// The project commits asked for and not finished; written through
+    /// `state/version_commits.rs`.
+    pub version_queue: crate::app::core::version_queue::VersionQueue,
     /// #478 review — paths whose async schematic/PCB read+parse
     /// (`open_schematic_file` / `open_pcb_file`) has been spawned but
     /// hasn't completed yet. Without this, firing the same open twice
@@ -738,9 +732,6 @@ pub struct DocumentState {
     /// aimed there before the move is refused, or it would recreate the old
     /// folder as an orphan.
     pub moved_project_dirs: Vec<MovedProjectDir>,
-    /// Commits asked for while their project folder moved, run once the move
-    /// has finished.
-    pub deferred_git_commits: Vec<DeferredGitCommit>,
     /// The open block diagrams (mockup row 171); their slice owns them.
     pub block_diagrams: crate::app::core::block_diagram_editor::BlockDiagrams,
     /// Each project's Design Notebook (mockup row 195) as a document being
@@ -769,20 +760,6 @@ pub struct MovedProjectDir {
     pub fold: CaseFold,
 }
 
-/// A project commit asked for while the project folder moved; the paths are
-/// as they were named then.
-#[derive(Debug, Clone)]
-pub struct DeferredGitCommit {
-    pub project: ProjectId,
-    pub file_path: PathBuf,
-    pub message: String,
-    pub replace_message: bool,
-    pub removed_path: Option<PathBuf>,
-    /// Whether the commit may carry the agent edit summary (#2253); a restore
-    /// never does.
-    pub with_summary: bool,
-}
-
 /// An Altium import on the blocking pool (#1123).
 #[derive(Debug, Clone)]
 pub struct AltiumImportRun {
@@ -798,36 +775,6 @@ impl PartialEq for AltiumImportRun {
     }
 }
 
-/// v0.23 — One queued commit for the async git pipeline. Stays
-/// resident in `DocumentState.pending_git_commits` until
-/// `finish_update` drains it into a `Task::perform`.
-#[derive(Debug, Clone)]
-pub struct PendingGitCommit {
-    pub project_root: PathBuf,
-    pub rel_path: PathBuf,
-    /// A project-relative path the same commit removes, so a move reads as
-    /// a rename in the history (#1219).
-    pub removed_rel_path: Option<PathBuf>,
-    pub message: String,
-    /// The exact bytes to commit for `rel_path`: what a save wrote or a
-    /// restore read back. `None` commits the working file as it is when the
-    /// worker runs (callers that hold no copy of what they wrote).
-    pub content: Option<crate::persist::SharedBytes>,
-    /// The project whose edit journal the message's summary lists, when its
-    /// "Summarise agent changes in the commit message" was on as the commit
-    /// was queued (#2253); `None`: no summary.
-    pub summary: Option<crate::app::ProjectId>,
-}
-
-impl PendingGitCommit {
-    /// Whether the worker reads the working file when it runs: it holds no
-    /// bytes, or it is a rename commit, which stages the file from disk and
-    /// ignores any bytes.
-    pub fn reads_working_file(&self) -> bool {
-        self.content.is_none() || self.removed_rel_path.is_some()
-    }
-}
-
 /// The bytes a commit records and the order of the write they came from.
 /// Saves of one file can report completion out of order; a commit of an
 /// older write must never replace, or queue behind, a newer one's.
@@ -837,4 +784,8 @@ pub struct CommitBytes {
     /// The write's position in its document-save ledger; `0` is exempt from
     /// ordering (a restore).
     pub sequence: u64,
+    /// Who asked for the save, when it carries its asker: what the save
+    /// triggers (its commit and that commit's summary read) goes as that
+    /// subject. `None`: the window's person.
+    pub asked_by: Option<signex_commands::admission::Subject>,
 }

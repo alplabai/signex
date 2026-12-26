@@ -10,7 +10,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use signex_commands::admission::Subject;
+
 use crate::app::core::case_probe::CaseProbeOutcome;
+
+/// A save parked until its directory answers: its path and who asked.
+pub(crate) type DeferredSave = (PathBuf, Subject);
 
 /// What the identity probes of loose directories reported, and what waits.
 #[derive(Debug, Default)]
@@ -21,8 +26,9 @@ pub struct DirCases {
     inflight: HashSet<PathBuf>,
     /// Opens held back until their directory answers.
     deferred_opens: Vec<PathBuf>,
-    /// Saves held back until their directory answers.
-    deferred_saves: Vec<PathBuf>,
+    /// Saves held back until their directory answers, each with who asked
+    /// (`None` for a save that runs on the old route and admits nobody).
+    deferred_saves: Vec<DeferredSave>,
     /// Directories already told about a fold assumed for want of an answer.
     assumed_noted: HashSet<PathBuf>,
 }
@@ -69,9 +75,15 @@ impl DirCases {
         self.inflight.contains(dir)
     }
 
-    pub(crate) fn defer_save(&mut self, path: PathBuf) {
-        if !self.deferred_saves.contains(&path) {
-            self.deferred_saves.push(path);
+    /// Park a save of `path` asked by `asked_by`. A save already parked for
+    /// the path keeps its asker: it encodes the sheet when it runs.
+    pub(crate) fn defer_save(&mut self, path: PathBuf, asked_by: Subject) {
+        if !self
+            .deferred_saves
+            .iter()
+            .any(|(parked, _)| *parked == path)
+        {
+            self.deferred_saves.push((path, asked_by));
         }
     }
 
@@ -79,8 +91,12 @@ impl DirCases {
         take_under(&mut self.deferred_opens, dir)
     }
 
-    pub(crate) fn take_deferred_saves(&mut self, dir: &Path) -> Vec<PathBuf> {
-        take_under(&mut self.deferred_saves, dir)
+    pub(crate) fn take_deferred_saves(&mut self, dir: &Path) -> Vec<DeferredSave> {
+        let (mine, rest) = std::mem::take(&mut self.deferred_saves)
+            .into_iter()
+            .partition(|(path, _)| path.parent() == Some(dir));
+        self.deferred_saves = rest;
+        mine
     }
 
     /// True the first time it is asked about `dir`.
@@ -115,5 +131,26 @@ mod tests {
             cases.answer(dir),
             Some(CaseProbeOutcome::Decided(false))
         ));
+    }
+
+    /// A save that waits for its directory keeps who asked: an agent's save
+    /// does not resume as the window's person.
+    #[test]
+    fn a_parked_save_keeps_its_asker() {
+        let dir = Path::new("/w/asker");
+        let agent = Subject::agent(signex_io::ActorId::opaque("agent").expect("an id"));
+        let person = Subject::person(signex_io::ActorId::opaque("person").expect("an id"));
+        let mut cases = DirCases::default();
+        cases.defer_save(dir.join("a.snxsch"), agent.clone());
+        cases.defer_save(dir.join("b.snxsch"), person.clone());
+        let taken = cases.take_deferred_saves(dir);
+        assert_eq!(
+            taken,
+            vec![
+                (dir.join("a.snxsch"), agent),
+                (dir.join("b.snxsch"), person)
+            ]
+        );
+        assert!(cases.take_deferred_saves(dir).is_empty());
     }
 }

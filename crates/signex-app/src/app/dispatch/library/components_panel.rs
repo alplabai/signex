@@ -634,9 +634,15 @@ fn handle_components_panel_add_library(
         &app.ui_state.i18n,
         signex_i18n::ids::FILE_DIALOG_ADD_LIBRARY,
     );
-    Task::perform(async move { dialog.pick_folder().await }, move |path| {
-        Message::Library(LibraryMessage::ComponentsPanelAddLibraryAt { source, path })
-    })
+    Task::perform(
+        async move {
+            dialog
+                .pick_folder()
+                .await
+                .map(crate::io_ports::FolderPick::into_path)
+        },
+        move |path| Message::Library(LibraryMessage::ComponentsPanelAddLibraryAt { source, path }),
+    )
 }
 
 fn handle_components_panel_add_library_at(

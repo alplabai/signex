@@ -165,6 +165,7 @@ fn tasks_survive_a_save_and_a_read_of_the_project() {
     let id = first_id(&app);
     send(&mut app, TodoMsg::DoneToggled { id, done: true });
     let project = app.document_state.projects[0].id;
+    crate::test_adapter::saves_to_disk(&mut app);
     let task = app.begin_project_save(project).expect("the save starts");
     crate::app::path_ops::settle_task(&mut app, task);
     assert!(!dirty(&app), "saved");

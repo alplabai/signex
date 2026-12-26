@@ -13,11 +13,13 @@ use crate::app::state::UnreadableCause;
 
 mod bom;
 mod class_styles;
+pub(crate) mod command_file;
 #[cfg(test)]
 mod current_page_tests;
 mod erc_report;
 #[cfg(test)]
 mod filter_names_tests;
+pub(crate) mod folder_files;
 pub(crate) mod job_outputs;
 mod loose_bom;
 mod omitted;

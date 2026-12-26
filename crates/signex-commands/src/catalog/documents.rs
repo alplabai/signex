@@ -449,6 +449,19 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         operands: super::operands::BOARD_STEP,
         ..CommandMetadata::DEFAULT
     },
+    // The board and its parts as binary glTF, from operands only: it writes
+    // `document` to `path` and has no menu item.
+    CommandMetadata {
+        id: "export_board_glb",
+        category: "reports",
+        label: command_ids::CMD_EXPORT_BOARD_GLB,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::NONE,
+        operands: super::operands::BOARD_GLB,
+        ..CommandMetadata::DEFAULT
+    },
     // #2923, mockup row 4: Tools ▸ Reports ▸ Board Print… opens Board Print /
     // PDF as `export_board_pdf` does in a window; Export Net Lengths (CSV)…
     // is `export_board_report` with the Net Lengths table. Window only: the

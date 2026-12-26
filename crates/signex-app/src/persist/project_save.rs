@@ -62,7 +62,11 @@ pub struct ProjectSaveDone {
 }
 
 /// The blocking half of a project save. Run it off the UI thread.
-pub fn run_project_write(plan: ProjectWritePlan, job: DocumentSaveJob) -> ProjectSaveDone {
+pub fn run_project_write(
+    plan: ProjectWritePlan,
+    job: DocumentSaveJob,
+    write: impl FnOnce(DocumentSaveJob) -> Result<SaveOutcome, String>,
+) -> ProjectSaveDone {
     let ProjectWritePlan {
         project_id,
         path,
@@ -92,7 +96,7 @@ pub fn run_project_write(plan: ProjectWritePlan, job: DocumentSaveJob) -> Projec
     }
     let (bytes, result) = match signex_types::project::encode_project(&data) {
         Ok(bytes) => {
-            let result = job.with_bytes(bytes.clone()).run();
+            let result = write(job.with_bytes(bytes.clone()));
             (bytes, result)
         }
         Err(error) => (

@@ -195,7 +195,8 @@ mod tests {
             result: Ok(crate::persist::SaveOutcome::Written),
             recovery_hold: None,
         };
-        let _ = app.update(Message::File(crate::app::FileMsg::DocumentSaved(done)));
+        let _ = app
+            .update(crate::app::handlers::document_files::save_async_tests::save_ended(&app, done));
         assert!(
             app.document_state.project_fs.probe_running(),
             "the update started a probe"

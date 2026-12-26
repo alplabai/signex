@@ -223,7 +223,7 @@ severity := "error" | "warning" | "info"
 | `track` | `width >=`, `width <=` | none | checked |
 | `via` | `diameter >=`, `drill >=`, `pad_gap >=` | none | checked |
 | `hole` | `diameter >=`, `diameter <=`, `annular >=`, `spacing >=` | none | checked (#2435): every via and pad hole |
-| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net included (#2515) |
+| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net (#2515), solid zones and pour fills (#4257) included |
 | `silk`, `mask`, `paste`, `courtyard` | see `DRC_RULES.md`, "The base rules" | none | checked; board-wide only (no `when`) |
 
 | Condition | Scope | Net-scope rank |
@@ -361,11 +361,113 @@ invalid rule (#2335), so one track never gives two findings of one rule.
 
 ## How it stays fast
 
-Candidate pairs come from the `BoardIndex` R-tree: one bounding-box query per
-item, grown by the largest rule, then the exact test on the pairs it returns.
+Candidate pairs come from an R-tree over the checked copper itself
+(`pcb_geom::PieceIndex`): one bounding-box query per piece, grown by the
+largest rule, then the exact test on the pairs it returns. Before #4139 they
+came from `BoardIndex`, which holds what can be picked: a via or pad with
+per-layer sizes is in it by its base size only, so two vias whose inner rings
+are wider than that base could be too near and not be found.
 `crates/signex-drc/tests/drc_corpus.rs` times a 10,000-track board in both a
 clean and a 29,502-violation run and asserts a loose bound (10 s in debug CI;
 a debug run takes about 0.35 s).
+
+The slow parts of a check run on several cores (#4138): the pour fills (one
+job per copper layer), the copper measured against the pours, and the
+question which copper a pour joins; the keepout check, one job, runs beside
+the last two. `pcb-geom` and `signex-drc` name the jobs
+and start no thread (ADR-0006); the caller passes a `Workers`. The app's is
+`io_ports::cores`, for the window and `signex-cli` alike: one check uses up to
+the number chosen in Preferences ▸ General (`check_cores` in `prefs.json`),
+from the next job on. Automatic, the default, is the machine's cores but one;
+a stage takes no more of them than it has jobs. `SIGNEX_DRC_WORKERS`, when
+set, beats the preference. A headless run never reads the user's preferences,
+so there it is that variable or Automatic. Checks that run together, and the board view's fill
+and ratsnest job (#4139), share its helper threads. A check borrows the helpers that are free and never waits for one.
+`signex-batch` and `fix_drc` pass `OneWorker`. Results are put back in job
+order before findings are kept, so the report is the same with any number of
+workers. `SIGNEX_DRC_WORKERS=1` runs each of the app's checks, and the board
+view's job, on one core.
+
+An edit that moves copper the board already had compares two checks: the
+board after it and the board before it. The app keeps the last two complete
+checks of an edit's answer (`core::checks::edit_checks`, #4139), each with
+the board and the compiled rules it was made from. A check is used again only
+when the path, the rules and the whole board are equal, so the board before
+an edit is usually not checked twice, also after an undo. An incomplete check
+and the board of a dry run are not kept, and a board's checks go when its tab
+closes or its file is renamed. `SIGNEX_DRC_REUSE=0` runs every check in full.
+
+### Checking an edit
+
+A check the app cannot take whole starts from the newest kept one
+(`signex_drc::run_after`, #4139). Its report is the one a check in full
+gives, up to the rounding named below. Two parts are taken from the earlier check:
+
+- **Pour fills.** Only the pours the edit can reach fill again, a pour cut by
+  one of those included (`pcb_geom::zone_fills_after_on`, #3957). Such a pour
+  is cut again only near the edit (`zone_fill::nearby`): the copper there is
+  worked out twice, from what cut it before and from what cuts it now, and the
+  ring edges that differ are replaced in the earlier fill (`zone_fill::splice`).
+  A hatched pour, a change that takes in half of what cuts the pour, a change
+  at a slanted edge of the pour or the board, and edges that do not close or
+  meet another ring at a changed corner leave the pour to a fill in full. Both
+  ways put a fill's pieces, holes and ring starts in one order, so the fills
+  are equal, not just the same shape. One limit: the polygon library can round
+  a corner to the next nm when copper elsewhere in the pour changes, so a
+  corner far from the edit may stay 1 to 3 nm from where a fill in full puts
+  it (once in 19,200 random edits, never on the corpus boards). A gap measured
+  to such a corner differs by as much, so a finding exactly at its limit could
+  then come or go.
+
+  A pour is cut by the pours filled before it, each grown by the clearance.
+  They grow ring by ring, and a ring the edit left alone is not grown again:
+  a board's fills carry what their rings grew to (`GrownByLayer`), and only
+  the rings those fills have, so it does not build up from edit to edit.
+  A rounded corner is cut into 64 points a turn, so a grown edge lies between
+  the clearance and the clearance plus its chord sag, 2 nm of margin and the
+  library's rounding: at most 0.13 % past a clearance of 0.1 mm or more
+  (0.25 µm at 0.2 mm). Within that band the edge can sit elsewhere than when
+  the pour is grown whole, so an exported pour edge can too. It never comes
+  nearer than the clearance. Two tests measure this edge to edge, not with the
+  polygon library: `zone_fill/clearance_tests.rs` holds the grown edge to the
+  band, and `signex-engine`'s `tests/routing/pour_clearance_corpus.rs` holds
+  the finished pours to their clearance. A PR runs that one on the fixed
+  boards with pours laid over their zones (`fixtures::poured_boards`; as stored
+  they have none); its run on every corpus board is started by hand, in release
+  with `--run-ignored all`. Measured once on those boards (2026-12-25), a
+  grown edge lay at most 0.124 % past the clearance. Hairs under 4 nm wide that the library leaves in a grown ring are
+  closed, or a pour with no minimum thickness could touch the copper there.
+  The check in full and the exports work the copper out the same way.
+- **Shorts and clearance between copper.** An item is changed when its net,
+  layers or shape differ, or only one of the boards has it. A finding of two
+  unchanged items is kept; every pair with a changed item is measured again.
+  The search from a changed item reaches as far as the rule of any net asks,
+  since the other item of the pair is not searched from.
+
+The board view works out the same pour fills and ratsnest. When it has done
+so for the very board to check, the check takes them
+(`signex_drc::run_known`); the worker compares the whole boards first. That is
+every edit of a headless run, which fills the view before it answers. There the
+view also keeps what it had before its last change (`PcbRatsnest::drawn_before`),
+for the board before an edit when no check of it is kept: the first edit after
+opening, or one after a move that dragged no copper. A Repour, another board
+in view or closing the tab drops it. In the
+window the view's job usually still runs, and the check of the board after
+makes its own.
+
+Everything else (copper against pours, solid zones, unconnected nets,
+keepouts, holes, edge, silkscreen, mask, courtyards, bodies) runs in full. So
+does the whole check when there is no complete earlier one, when the compiled rules differ,
+when a footprint became or stopped being a net tie, or when the edit changed
+more than copper (an outline, a pour, a cutout). `CheckScope` says which.
+
+The report does not depend on where the search started: pairs are measured
+in the order of the copper list, and of two equally bad places the first in
+that order is reported. Of equally near edges of a pour, the one whose nearest
+place is leftmost is reported, then lowest in y (`pcb_geom::FillIndex`), so
+copper elsewhere in the pour does not move the marker. Along one edge the
+place is the one `Shape::separation` gives, as for other copper: beside a long
+edge, the end a track was drawn from.
 
 ## In the app
 
@@ -547,9 +649,53 @@ pocket cuts, and less copper can make no short. The check measures that
 copper as the outputs write it. Only the canvas's Messages say such a
 pocket today, once per board.
 
-Solid zones (Fill, Solid Region) are still no
-`Clearance` or `Short` party; the islands a pour keeps that join nothing are
-not reported.
+**Solid zones are checked (#4155).** A solid zone (Fill, Solid Region,
+teardrop, or any other copper zone that is neither a pour nor a rule area)
+is copper of its net, written whole to the Gerbers, and a `Clearance` or
+`Short` party named by the zone (`ItemRef::Zone`): kind Fills or Regions as
+the selection filter names it, kind Other for a teardrop and any other zone
+the selection index does not hold, as the board extent names them. Picking
+such a finding selects its other party only. Its area is its outline less
+its usable holes (`pcb_geom::zone_area`), on its layer, under the non-zero
+rule (`pcb_geom::normalised`): the outline taken alone, so a self-crossing
+outline holds all it encloses whatever the winding of each lobe, less each
+hole taken alone, the area the Gerbers write. A zone whose area holds no
+copper (corners on one line) converts, so it is no finding and is not
+listed as not checked; the Gerbers write no region for it. A solid zone whose
+outline or a usable hole does not convert is an item not checked, listed
+once whether or not the board index refused it too; one of fewer than
+three corners has no area and is left out. It is checked against:
+
+- every item of another net on its layer, as tracks and pads are paired:
+  tracks, arcs, pads and free pads at their size on that layer (a
+  through-hole pad on every layer), vias, and the copper of no net, at the
+  clearance the copper rules ask between the two nets (net classes and
+  written rules included, `DrcRules::required_between_sides`);
+- every other solid zone of another net on a shared layer, at that same
+  clearance;
+- the fill of every pour on a shared layer that keeps clear of it, at the
+  pour's clearance, the gap the fill keeps (a pour clears a solid zone of
+  another net, and a pour of no net clears every solid zone).
+
+Copper of the zone's own net is never a pair. A solid zone of no net is
+paired as other copper of no net is: against every net's copper, never
+against copper of no net. The copper is looked up in a
+`pcb_geom::FillIndex` of the solid zones alone; the solid zones and the
+pour fills on their layers go into a second one for the zone pairs, built
+only when there are two solid zones or a fill. On a board without a solid
+zone the check builds no index (`crates/signex-drc/src/solid_zones.rs`).
+
+**Zones are held to the edge clearance (#4257).** Where a rule sets one
+(`on edge`), the area of each solid zone and the fill of each pour, the same
+the checks above read, are measured against the sides of the saved outline
+through the `pcb_geom::FillIndex` the pour check built for the fills and one
+of the solid zones alone (`crates/signex-drc/src/edge.rs`): one
+finding per zone, at its closest point, at the limit of the zone's net and
+layer. Copper across the outline is at 0 mm. A fill is cut at the outline
+and not pulled back from it, so a pour drawn up to the outline or past it is
+a finding.
+
+The islands a pour keeps that join nothing are not reported.
 
 ## Keepouts
 
@@ -581,10 +727,60 @@ board's own (#2883) and a footprint's own (#2912). A `no_copper` keepout
 does not report a footprint's copper drawing or a copper logo inside it;
 a `no_components` keepout still reports the footprint by its body.
 
+## Old mirrored stock lands
+
+Eight stock lands were drawn mirrored before 0.0.2 (`docs/STOCK_LIBRARY.md`,
+"Multi-pad lands are drawn as seen from the top (0.0.2)"). A board keeps the
+pads it placed, so the run names each footprint that still has one
+(`signex_drc::stale_stock_lands`, #4244): its `footprint_id` is the land's
+name, or the land's name with the ` (2)`, ` (3)`, ... suffix a library copy
+gets when the name is taken (`signex_library::unique_copy_name`), and its
+pads are the 0.0.1 land's numbers, each once, at the same place to the
+micrometre (`Point::um_key`). The places of the numbers are what make the
+land mirrored, so pad size and pad rotation are not compared: a pad resized
+or turned by hand is still named. The pads are compared in the footprint's
+own frame, as the board stores them, so the part's rotation and side do not
+matter. A land with a pad added, removed, moved or renumbered is not named,
+nor is the redrawn 0.0.2 land or a copy given another name. The table of
+old pad numbers and places is `signex-drc`'s `stale_stock_lands.rs`, copied
+from the 0.0.1 files.
+
+Each is listed in `DrcReport::stale_stock_lands` and is a caution
+(`NoteLevel::Caution`), not a gap: `is_clean()` stays true, the check report
+(Validate in the app and headless, `check_drc`) lists `DRC: footprint
+<designator> has the mirrored stock land <land>, footprint version 0.0.1:
+the part's pins land on the wrong pads. ...` in `warnings` without making
+the run incomplete (it never sets `check_drc`'s `incomplete` by itself),
+Validate counts it as a warning and passes, and Run DRC's Messages say the
+same line as a warning, whole (`log_worded_warning`, past the 160-byte
+cap), on a clean run too. The DRC panel shows a warning notice for each
+such footprint in the same words (`drc-panel-stale-stock-land`) and no "No
+violations." banner while one is there; the status bar's DRC popover shows
+one line with their count that points to the DRC panel
+(`board-status-drc-stale-stock-lands`) and no "No violations" line
+(`DrcList` carries the footprints), and the Health Check tab's Design rules
+card adds them to the violations it counts, never clean: the error icon
+with any violation, the warning icon when they are the only findings. A
+part from the Stock library is fixed by ticking its Update PCB row and
+executing; a part without a library
+reference is replaced by hand; a copy in the user's own library keeps the
+mirrored pads and is redrawn there before the footprint is replaced
+(`docs/STOCK_LIBRARY.md`). A routed board is rerouted after the
+replacement and checked again. The three texts share one catalog entry,
+`drc-note-stale-stock-land-detail`.
+
+The fabrication outputs (`signex_output::fab::build_files`: File ▸
+Fabrication Outputs, an Export Job, `signex-batch outjob`) still write
+every file of such a board, and carry a `FabNote::StaleStockLand` for each
+footprint, named on the board itself, not on each panel copy. The note comes
+with every board output, also when only the assembly PDF, the assembly SVG
+or the STEP model is asked for. An Export Job's Messages line of a note is
+kept whole (`log_worded_warning`), as Run DRC's is.
+
 ## Not checked yet
 
 Keepouts against copper drawings and strings, a board's and a footprint's
-(see "Keepouts" above). Solid zone clearance (pour clearance is checked, #3616), clearance between copper and holes
+(see "Keepouts" above). Clearance between copper and holes
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a

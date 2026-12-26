@@ -239,9 +239,9 @@ are variant-free.
   same checks. The zip holds the same files under the same names, with a
   fixed date, beside the folder; the zip of the job's own folder goes inside
   it, never beside the project.
-  A run the person starts in the window (Run, Run Selected, a job picked
-  from the palette) writes its package through the project's folder Signex
-  bound when the project opened, and also follows these rules: when that
+  Every run, however it starts (the window, a save, a project's close, the
+  command line, an agent), writes its package through the project's folder
+  Signex bound when the project opened, and also follows these rules: when that
   folder is not bound, the run writes nothing and Messages says why; an
   output whose name is a link is not written, and the link and the file it
   leads to are left as they are; a folder inside the output folder that is
@@ -252,9 +252,9 @@ are variant-free.
   Messages which ones and why it stopped, and lists them, with any files
   Clear deleted, in its report. Such a run's outputs stay out of date, and
   the files it wrote are added to the job's list only when it stopped while
-  Clear deleted, after the list was written. Runs on save, before
-  close, to keep outputs up to date, from the command line and by an agent
-  still write directly.
+  Clear deleted, after the list was written. A run still going when its
+  project closes goes on and writes its package; Signex lets go of the
+  project's folder when the last such run ends.
 - **Reading the job**: only a regular file is read (a link, a device or a
   pipe is refused unopened, and on Unix the open itself follows no link and
   never blocks, the opened handle judged again), and never past 1 MiB. A run's history record
@@ -419,6 +419,9 @@ the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
 `apertures`) and is refused for an output that is not a Gerber output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
+`export_sheet_png` refuses a `path` inside a `.git` folder or one whose last
+name is a Signex document (`.snx*`, any letter case, a folder named
+`*.snxlib` included), before any folder is made; the document is left as it is.
 `run_output_job` answers, once the run ends, with:
 
 ```json

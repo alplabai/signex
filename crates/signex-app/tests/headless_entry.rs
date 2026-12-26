@@ -176,6 +176,7 @@ fn net_colors() {
     set_config_root_override(isolated.path().to_path_buf()).expect("override");
     install_before_boot(FontSet::BundledOnly).expect("fonts");
     let (mut app, boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
+    signex_app::test_adapter::saves_in_run_folder(&mut app, isolated.path());
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
 
@@ -394,12 +395,13 @@ fn run() {
         app.dispatch_command_headless(&id("toggle_visible_grid"), CommandArgs::none());
     assert_eq!(outcome, CommandOutcome::NotHeadless);
     app.ui_state.io.opener = signex_app::io_ports::Opener::Refuse;
-    // Headless dialogs and launches but native git commits: not headless either.
-    app.ui_state.io.git = signex_app::io_ports::GitCommits::Native;
-    let (outcome, _task) =
-        app.dispatch_command_headless(&id("toggle_visible_grid"), CommandArgs::none());
-    assert_eq!(outcome, CommandOutcome::NotHeadless);
-    app.ui_state.io.git = signex_app::io_ports::GitCommits::Skip;
+    // A headless app stays one when a desktop's ports are installed: it keeps
+    // no version recorder.
+    let (mut late, _boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
+    late.configure_ports(signex_app::configure::native::native_ports())
+        .expect("every required port");
+    let (outcome, _task) = late.dispatch_command_headless(&id("unselect_all"), CommandArgs::none());
+    assert_eq!(outcome, CommandOutcome::Ran);
 
     let grid_before = app.ui_state.grid_visible;
     // A command that only works in a window is refused and changes nothing

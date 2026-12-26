@@ -1,39 +1,65 @@
-//! Project git-commit handlers. Split from `handlers/document_files.rs`.
+//! Project git-commit handlers: which writes ask for a commit, whose turn it
+//! is, and what its answer comes to. The commit itself is `git_record.rs`;
+//! the rules of the queue are `core/version_queue.rs`.
 
-use anyhow::Result;
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::RenderTranslatable;
 
 use super::super::super::*;
+use super::git_record::{Turn, commit_task, turn_of};
+use crate::app::core::version_queue::{DeferredCommit, Enqueued, OnMerge, QueuedCommit, RepoFile};
+use crate::app::state::CommitBytes;
+
+/// A commit of one file asked for by the write that just ended. The paths
+/// are absolute.
+pub(crate) struct CommitRequest<'a> {
+    pub file: &'a Path,
+    pub message: &'a str,
+    pub on_merge: OnMerge,
+    /// The path the file moved from, which the same commit removes.
+    pub removed: Option<&'a Path>,
+    /// The bytes written; `None` commits the file as it is when the commit
+    /// runs.
+    pub content: Option<CommitBytes>,
+    /// Whether the message may carry the agent edit summary.
+    pub may_summarise: bool,
+    /// Who asked for the write; `None`: the window's person.
+    pub asked_by: Option<Subject>,
+}
+
+impl<'a> CommitRequest<'a> {
+    /// The commit of a write by `asked_by` that kept no copy of its bytes.
+    pub(crate) fn of_write(file: &'a Path, message: &'a str, asked_by: Option<Subject>) -> Self {
+        Self {
+            file,
+            message,
+            on_merge: OnMerge::Relabel,
+            removed: None,
+            content: None,
+            may_summarise: true,
+            asked_by,
+        }
+    }
+
+    /// The commit of `content`, for whoever asked for its write.
+    fn of_bytes(file: &'a Path, message: &'a str, content: CommitBytes) -> Self {
+        Self {
+            asked_by: content.asked_by.clone(),
+            content: Some(content),
+            ..Self::of_write(file, message, None)
+        }
+    }
+}
 
 impl Signex {
-    /// v0.22 Phase 8.4 — auto-commit a saved file into the owning
-    /// project's local Git repo when `enable_git` is on.
-    ///
-    /// Walks `document_state.projects` looking for the project whose
-    /// `data.dir` is a prefix of `file_path`. If found AND
-    /// `data.enable_git == true`, opens
-    /// [`signex_library::adapters::local_git::project::LocalGitProjectAdapter`] and runs `commit_path`.
-    ///
-    /// Failure is best-effort: logged + surfaced as a non-modal
-    /// status warning, never blocks the save. The user's data is on
-    /// disk regardless of whether git captures it.
-    ///
-    /// v0.23 — Async pipeline. The save-handler synchronously
-    /// resolves the owning project + relative path (cheap — just
-    /// walks `DocumentState.projects`), then pushes a
-    /// [`crate::app::state::PendingGitCommit`] onto
-    /// `pending_git_commits` and adds the pair to
-    /// `inflight_git_commits` so the status bar's "Saving…" pill
-    /// shows immediately. The actual `git2` work runs in
-    /// `finish_update`'s [`Self::drain_pending_git_commits`] which
-    /// emits one `Task::perform` per queued commit. Result lands as
-    /// `Message::Project(ProjectMsg::GitCommitDone)`; the handler clears
-    /// the inflight entry.
-    pub fn commit_save_to_project_git(
-        &mut self,
-        file_path: &std::path::Path,
-        default_message: &str,
-    ) {
+    /// Commit a saved file to the owning project's local Git repository when
+    /// its `enable_git` is on, for the window's person. Best effort: the save
+    /// stands whether or not git captures it, and a commit that is not made
+    /// is said in Messages.
+    pub fn commit_save_to_project_git(&mut self, file_path: &Path, default_message: &str) {
         commit_save_to_project_git(self, file_path, default_message)
     }
 
@@ -43,9 +69,9 @@ impl Signex {
     /// cannot change what the commit says it saved.
     pub fn commit_bytes_to_project_git(
         &mut self,
-        file_path: &std::path::Path,
+        file_path: &Path,
         default_message: &str,
-        content: crate::app::state::CommitBytes,
+        content: CommitBytes,
     ) {
         commit_bytes_to_project_git(self, file_path, default_message, content)
     }
@@ -54,12 +80,11 @@ impl Signex {
     /// old path is removed and the new one added in the same commit, so
     /// the history shows a rename and `git status` has no stray deletion
     /// (#1219). Both paths are absolute and lie under the owning project's
-    /// directory (as it is named now). Shares the in-flight tracking and
-    /// per-repo ordering of every other project commit.
+    /// directory (as it is named now).
     pub fn commit_project_rename_to_git(
         &mut self,
-        old_path: &std::path::Path,
-        new_path: &std::path::Path,
+        old_path: &Path,
+        new_path: &Path,
         message: &str,
     ) {
         commit_project_rename_to_git(self, old_path, new_path, message)
@@ -70,432 +95,232 @@ impl Signex {
     /// last commit (docs/AGENT_JOURNALS.md, "Commit message summary").
     pub fn commit_restore_to_project_git(
         &mut self,
-        file_path: &std::path::Path,
+        file_path: &Path,
         message: &str,
-        content: Option<crate::app::state::CommitBytes>,
+        content: Option<CommitBytes>,
     ) {
         commit_restore_to_project_git(self, file_path, message, content)
     }
 
-    /// Like [`Self::commit_save_to_project_git`], but never replaces the
-    /// message of a commit of this file that is already pending: it (a
-    /// History "Restore X") is not this save's to replace. A commit of this
-    /// file that is already running does not hide this one; it is queued
-    /// behind it.
-    pub fn commit_save_to_project_git_if_unqueued(
-        &mut self,
-        file_path: &std::path::Path,
-        default_message: &str,
-    ) {
-        commit_save_to_project_git_if_unqueued(self, file_path, default_message)
-    }
-
-    pub(crate) fn queue_project_git_commit(
-        &mut self,
-        file_path: &std::path::Path,
-        default_message: &str,
-        replace_message: bool,
-        removed_path: Option<&std::path::Path>,
-        content: Option<crate::app::state::CommitBytes>,
-        with_summary: bool,
-    ) {
-        queue_project_git_commit(
-            self,
-            file_path,
-            default_message,
-            replace_message,
-            removed_path,
-            content,
-            with_summary,
-        )
+    pub(crate) fn queue_project_git_commit(&mut self, request: CommitRequest<'_>) {
+        queue_project_git_commit(self, request)
     }
 
     /// The deepest open project that owns `path`, when it is git-enabled: the
     /// one a commit of `path` is queued under. A History restore's guard
     /// resolves the file through here too, so both name the same repo and key.
-    pub(crate) fn git_project_for(
-        &self,
-        path: &std::path::Path,
-    ) -> Option<&crate::app::LoadedProject> {
+    pub(crate) fn git_project_for(&self, path: &Path) -> Option<&LoadedProject> {
         git_project_for(self, path)
     }
 
     /// `path` relative to `project`'s folder, matched under the project's
     /// case folding; `None` when the folder does not hold it.
-    pub(crate) fn path_in_project(
-        project: &crate::app::LoadedProject,
-        path: &std::path::Path,
-    ) -> Option<std::path::PathBuf> {
+    pub(crate) fn path_in_project(project: &LoadedProject, path: &Path) -> Option<PathBuf> {
         path_in_project(project, path)
     }
 
-    /// v0.23 — Drain the pending-commit queue. Returns a
-    /// `Task::batch` of `Task::perform` calls that each open the
-    /// project's git adapter and run `commit_path` on a tokio
-    /// `spawn_blocking`. Each completion routes through
-    /// `Message::Project(ProjectMsg::GitCommitDone)` which clears the
-    /// matching `inflight_git_commits` entry. Returns `Task::none()` when the
-    /// queue is empty.
-    ///
-    /// **Ordering:** commits are serialised per repository (#833). Each
-    /// task opens its own `LocalGitProjectAdapter`, so the adapter's
-    /// mutex never contends across tasks and two concurrent commits
-    /// would race on `.git/index.lock`. Instead the dispatcher keeps
-    /// at most one commit in flight per repo root
-    /// (`active_git_repos`); later commits for that repo stay queued,
-    /// in save order, until [`Self::handle_project_git_commit_done`]
-    /// releases the repo and drains again. Different repos still run
-    /// in parallel.
-    pub(crate) fn drain_pending_git_commits(&mut self) -> iced::Task<crate::app::Message> {
+    /// Start the queued commits whose turn it is, each admitted now, and let
+    /// go of the closed projects' folders no commit or run holds any more.
+    /// Runs at the end of every update, so a commit queued beside a bind
+    /// (a folder rename) sees that bind running and waits for it.
+    pub(crate) fn drain_pending_git_commits(&mut self) -> Task<Message> {
         drain_pending_git_commits(self)
     }
 
-    /// v0.23 — Handler for [`ProjectMsg::GitCommitDone`]. Clears
-    /// the matching `inflight_git_commits` entry, logs the result, and
-    /// releases the repo so its next queued commit (if any) starts —
-    /// the returned task.
+    /// The commit of `rel_path` in `project_root` ended with `result`: say
+    /// it, and start the repository's next one.
     pub(crate) fn handle_project_git_commit_done(
         &mut self,
-        project_root: std::path::PathBuf,
-        rel_path: std::path::PathBuf,
-        result: Result<Option<String>, crate::app::GitCommitFailure>,
-    ) -> iced::Task<crate::app::Message> {
+        project_root: PathBuf,
+        rel_path: PathBuf,
+        result: Result<Option<String>, GitCommitFailure>,
+    ) -> Task<Message> {
         handle_project_git_commit_done(self, project_root, rel_path, result)
     }
 
     /// Auto-commit was refused for a save. Every refusal is logged; the
     /// notice card is raised once per project until a commit succeeds or the
     /// project closes (#1205).
-    fn report_git_paused(
-        &mut self,
-        project_root: &std::path::Path,
-        rel_path: &std::path::Path,
-        reason: &str,
-    ) {
+    fn report_git_paused(&mut self, project_root: &Path, rel_path: &Path, reason: &str) {
         report_git_paused(self, project_root, rel_path, reason)
     }
 }
 
-fn commit_save_to_project_git(
-    app: &mut Signex,
-    file_path: &std::path::Path,
-    default_message: &str,
-) {
-    app.queue_project_git_commit(file_path, default_message, true, None, None, true);
+fn commit_save_to_project_git(app: &mut Signex, file: &Path, message: &str) {
+    app.queue_project_git_commit(CommitRequest::of_write(file, message, None));
 }
 
-fn commit_bytes_to_project_git(
-    app: &mut Signex,
-    file_path: &std::path::Path,
-    default_message: &str,
-    content: crate::app::state::CommitBytes,
-) {
-    app.queue_project_git_commit(file_path, default_message, true, None, Some(content), true);
+fn commit_bytes_to_project_git(app: &mut Signex, file: &Path, message: &str, content: CommitBytes) {
+    app.queue_project_git_commit(CommitRequest::of_bytes(file, message, content));
 }
 
-fn commit_project_rename_to_git(
-    app: &mut Signex,
-    old_path: &std::path::Path,
-    new_path: &std::path::Path,
-    message: &str,
-) {
-    app.queue_project_git_commit(new_path, message, true, Some(old_path), None, true);
+fn commit_project_rename_to_git(app: &mut Signex, from: &Path, to: &Path, message: &str) {
+    app.queue_project_git_commit(CommitRequest {
+        removed: Some(from),
+        ..CommitRequest::of_write(to, message, None)
+    });
 }
 
 fn commit_restore_to_project_git(
     app: &mut Signex,
-    file_path: &std::path::Path,
+    file: &Path,
     message: &str,
-    content: Option<crate::app::state::CommitBytes>,
+    content: Option<CommitBytes>,
 ) {
-    app.queue_project_git_commit(file_path, message, true, None, content, false);
+    let asked_by = content.as_ref().and_then(|c| c.asked_by.clone());
+    app.queue_project_git_commit(CommitRequest {
+        content,
+        may_summarise: false,
+        ..CommitRequest::of_write(file, message, asked_by)
+    });
 }
 
-fn commit_save_to_project_git_if_unqueued(
-    app: &mut Signex,
-    file_path: &std::path::Path,
-    default_message: &str,
-) {
-    app.queue_project_git_commit(file_path, default_message, false, None, None, true);
-}
-
-fn queue_project_git_commit(
-    app: &mut Signex,
-    file_path: &std::path::Path,
-    default_message: &str,
-    replace_message: bool,
-    removed_path: Option<&std::path::Path>,
-    content: Option<crate::app::state::CommitBytes>,
-    with_summary: bool,
-) {
-    let Some(project) = app.git_project_for(file_path) else {
+fn queue_project_git_commit(app: &mut Signex, request: CommitRequest<'_>) {
+    let Some(project) = app.git_project_for(request.file) else {
         return;
     };
-    if app.ui_state.io.git == crate::io_ports::GitCommits::Skip {
+    // A host without a recorder keeps no history: where a repository is (a
+    // `gitdir:` file, a link, config includes) is the project folder's say,
+    // not the caller's.
+    if !(app.effect_ports.as_ref()).is_some_and(|ports| ports.records_versions()) {
         crate::diagnostics::log_info(format!(
             "[git] commit skipped in a headless run: {}",
-            super::save::file_label(file_path)
+            super::save::file_label(request.file)
         ));
         return;
     }
-    // While the folder moves, `data.dir` still names the old folder and
-    // opening a repository there could `git init` a fresh one. The
-    // commit runs once the move has finished.
-    if app
-        .document_state
-        .project_folder_renames
-        .contains(&project.id)
-    {
-        let project = project.id;
-        app.document_state
-            .deferred_git_commits
-            .push(crate::app::state::DeferredGitCommit {
-                project,
-                file_path: file_path.to_path_buf(),
-                message: default_message.to_string(),
-                replace_message,
-                removed_path: removed_path.map(std::path::Path::to_path_buf),
-                with_summary,
-            });
+    // While the folder moves, `data.dir` still names the old folder, where a
+    // commit could start a fresh repository: it is queued once the move has
+    // finished.
+    let id = project.id;
+    if app.document_state.project_folder_renames.contains(&id) {
+        app.document_state.defer_version(deferred(id, request));
         return;
     }
-    let project_root = std::path::PathBuf::from(&project.data.dir);
-    let summary =
-        (with_summary && project.data.agent_journal.summarise_in_commit).then_some(project.id);
-    let Some(rel_path) = Signex::path_in_project(project, file_path) else {
+    let sequence = request.content.as_ref().map_or(0, |c| c.sequence);
+    let on_merge = request.on_merge;
+    let Some(commit) = queued(project, request) else {
         return;
     };
-    let removed_rel_path = removed_path.and_then(|p| Signex::path_in_project(project, p));
-
-    // Saves of one file can complete out of order. A commit of an older
-    // write than one already queued would record bytes the file no longer
-    // holds as the newest version, so it is dropped.
-    let key = (project_root.clone(), rel_path.clone());
-    let sequence = content.as_ref().map_or(0, |c| c.sequence);
-    if sequence != 0 {
-        let newest = app
-            .document_state
-            .git_commit_sequences
-            .entry(key.clone())
-            .or_insert(0);
-        if sequence < *newest {
-            crate::diagnostics::log_info(format!(
-                "[git] skipped committing an older save of {}: a newer save is already recorded",
-                super::save::file_label(&rel_path)
-            ));
-            return;
-        }
-        *newest = sequence;
+    let label = super::save::file_label(&commit.file.path);
+    if app.document_state.queue_version(commit, sequence, on_merge) == Enqueued::Outdated {
+        crate::diagnostics::log_info(format!(
+            "[git] skipped committing an older save of {label}: a newer save is already recorded"
+        ));
     }
-    let content_bytes = content.map(|c| c.bytes);
-
-    // A (project_root, rel_path) still queued has not started, so the
-    // newest write takes its bytes (even "read the file", or the newer
-    // write would never be committed) and, unless the caller must not
-    // relabel, its message. The newest queued entry of the file is the
-    // one that merges. A commit already running is not touched: this one
-    // queues behind it (commits of one repo run in order) and holds its
-    // own bytes, so nothing landing after the running commit read the
-    // file is left without a version.
-    //
-    // The exception is a History restore (sequence 0 with bytes) meeting
-    // a queued entry that carries bytes: those are a save's snapshot,
-    // possibly the user's last saved version, and merging would replace
-    // them with the restored revision, leaving that save in neither the
-    // file nor git. The restore queues behind it instead.
-    let is_restore = sequence == 0 && content_bytes.is_some();
-    if let Some(queued) = app
-        .document_state
-        .pending_git_commits
-        .iter_mut()
-        .rev()
-        .find(|c| c.project_root == project_root && c.rel_path == rel_path)
-        .filter(|queued| !(is_restore && queued.content.is_some()))
-    {
-        if replace_message {
-            queued.message = default_message.to_string();
-            // The message and its summary go together.
-            queued.summary = summary;
-        }
-        queued.content = content_bytes;
-        if removed_rel_path.is_some() {
-            queued.removed_rel_path = removed_rel_path;
-        }
-        if queued.reads_working_file() {
-            app.document_state.unbound_git_commits.insert(key);
-        }
-        return;
-    }
-    if content_bytes.is_none() || removed_rel_path.is_some() {
-        app.document_state.unbound_git_commits.insert(key.clone());
-    }
-    app.document_state.inflight_git_commits.insert(key);
-    app.document_state
-        .pending_git_commits
-        .push(crate::app::state::PendingGitCommit {
-            project_root,
-            rel_path,
-            removed_rel_path,
-            message: default_message.to_string(),
-            content: content_bytes,
-            summary,
-        });
 }
 
-fn git_project_for<'app>(
-    app: &'app Signex,
-    path: &std::path::Path,
-) -> Option<&'app crate::app::LoadedProject> {
+fn deferred(project: ProjectId, request: CommitRequest<'_>) -> DeferredCommit {
+    DeferredCommit {
+        project,
+        file: request.file.to_path_buf(),
+        removed: request.removed.map(Path::to_path_buf),
+        message: request.message.to_string(),
+        on_merge: request.on_merge,
+        may_summarise: request.may_summarise,
+        asked_by: request.asked_by,
+    }
+}
+
+/// `request` as the queue keeps it; `None` when `project`'s folder does not
+/// hold the file.
+fn queued(project: &LoadedProject, request: CommitRequest<'_>) -> Option<QueuedCommit> {
+    Some(QueuedCommit {
+        project: project.id,
+        file: RepoFile {
+            root: PathBuf::from(&project.data.dir),
+            path: path_in_project(project, request.file)?,
+        },
+        removed: (request.removed).and_then(|from| path_in_project(project, from)),
+        message: request.message.to_string(),
+        content: request.content.map(|content| content.bytes),
+        with_summary: request.may_summarise && project.data.agent_journal.summarise_in_commit,
+        asked_by: request.asked_by,
+        admitted_at_close: None,
+    })
+}
+
+fn git_project_for<'app>(app: &'app Signex, path: &Path) -> Option<&'app LoadedProject> {
     app.document_state
         .project_owning(path)
         .filter(|p| p.data.enable_git)
 }
 
-fn path_in_project(
-    project: &crate::app::LoadedProject,
-    path: &std::path::Path,
-) -> Option<std::path::PathBuf> {
-    let root = std::path::Path::new(&project.data.dir);
+fn path_in_project(project: &LoadedProject, path: &Path) -> Option<PathBuf> {
+    let root = Path::new(&project.data.dir);
     crate::app::state::scope::path_is_under(path, root, project.case_fold)
-        .then(|| crate::app::state::scope::rebase_under(path, root, std::path::Path::new("")))
+        .then(|| crate::app::state::scope::rebase_under(path, root, Path::new("")))
 }
 
-fn drain_pending_git_commits(app: &mut Signex) -> iced::Task<crate::app::Message> {
+fn drain_pending_git_commits(app: &mut Signex) -> Task<Message> {
     app.forget_unused_closing_reads();
-    if app.document_state.pending_git_commits.is_empty() {
-        return iced::Task::none();
+    if app.document_state.version_queue.queued().is_empty() {
+        app.hold_quit_for_commits();
+        return app.release_closed_folders();
     }
-    let queued = std::mem::take(&mut app.document_state.pending_git_commits);
-    let mut drained = Vec::new();
-    // A repository whose commit waits for its summary's journal keeps its
-    // later commits queued too, so they run in order.
-    let mut waiting = std::collections::HashSet::new();
-    for pending in queued {
-        let root = pending.project_root.clone();
-        let is_free =
-            !waiting.contains(&root) && !app.document_state.active_git_repos.contains(&root);
-        // `None` while it waits; else its summary's read, if it has one.
-        let started = is_free
-            .then(|| match pending.summary {
-                Some(project) => app.summary_read(project, &root).map(Some),
-                None => Some(None),
-            })
-            .flatten();
-        match started {
-            Some(summary) => {
-                app.document_state.active_git_repos.insert(root);
-                drained.push((pending, summary));
-            }
-            None => {
-                waiting.insert(root);
-                app.document_state.pending_git_commits.push(pending);
+    let mut tasks = Vec::new();
+    // A refused commit frees its repository at once, so the next one's turn
+    // comes in the same pass.
+    loop {
+        let mut was_refused = false;
+        for (commit, turn) in start_commits(app) {
+            match turn {
+                Turn::Runs(run) => tasks.push(commit_task(commit, *run)),
+                Turn::Refused(why) => {
+                    refuse_commit(app, &commit.file, &why);
+                    was_refused = true;
+                }
             }
         }
+        if !was_refused {
+            break;
+        }
     }
-    let tasks: Vec<iced::Task<crate::app::Message>> = drained
-            .into_iter()
-            .map(|(pending, summary)| {
-                let project_root = pending.project_root.clone();
-                let rel_path = pending.rel_path.clone();
-                let removed_rel_path = pending.removed_rel_path.clone();
-                let message = pending.message.clone();
-                let content = pending.content.clone();
-                let journal = app.agent.journal.mark(&project_root);
-                let response_root = project_root.clone();
-                let response_rel = rel_path.clone();
-                iced::Task::perform(
-                    async move {
-                        crate::io_ports::worker::run_job(move || {
-                            let adapter = signex_library::adapters::local_git_project::LocalGitProjectAdapter::open_or_init(
-                                project_root.clone(),
-                            )
-                            .map_err(|e| match e {
-                                signex_library::LibraryError::VersionControlRefused(reason) => {
-                                    crate::app::GitCommitFailure::Refused(reason)
-                                }
-                                e => crate::app::GitCommitFailure::Failed(format!(
-                                    "open_or_init({}) failed: {e}",
-                                    project_root.display()
-                                )),
-                            })?;
-                            // Agent edits in the body: docs/AGENT_JOURNALS.md, "Commit message summary".
-                            let message = match summary {
-                                Some(read) => crate::app::agent::journal::summary::message_with_agent_summary(
-                                    &project_root,
-                                    &rel_path,
-                                    &message,
-                                    adapter.last_commit_time_for(&rel_path),
-                                    &journal,
-                                    || read.read(),
-                                ),
-                                None => message,
-                            };
-                            let committed = match (&removed_rel_path, &content) {
-                                (Some(removed), _) => {
-                                    adapter.commit_rename(removed, &rel_path, &message)
-                                }
-                                (None, Some(bytes)) => {
-                                    adapter.commit_path_with_bytes(&rel_path, bytes, &message)
-                                }
-                                (None, None) => adapter.commit_path(&rel_path, &message),
-                            };
-                            committed
-                                .map(|oid| oid.map(|oid| oid.to_string()))
-                                .map_err(|e| {
-                                    crate::app::GitCommitFailure::Failed(format!(
-                                        "commit_path({}) failed: {e}",
-                                        rel_path.display()
-                                    ))
-                                })
-                        })
-                        .await
-                        .unwrap_or_else(|e| Err(crate::app::GitCommitFailure::Failed(e)))
-                    },
-                    move |result| {
-                        crate::app::Message::Project(crate::app::ProjectMsg::GitCommitDone {
-                            project_root: response_root.clone(),
-                            rel_path: response_rel.clone(),
-                            result,
-                        })
-                    },
-                )
-            })
-            .collect();
-    iced::Task::batch(tasks)
+    app.hold_quit_for_commits();
+    tasks.push(app.release_closed_folders());
+    Task::batch(tasks)
+}
+
+/// Take out the commits whose turn it is, each with what it runs under.
+fn start_commits(app: &mut Signex) -> Vec<(QueuedCommit, Turn)> {
+    let mut queue = app.document_state.lend_version_queue();
+    let started = queue.start(|commit| turn_of(app, commit));
+    app.document_state.return_version_queue(queue);
+    started
+}
+
+/// The commit of `file`, whose turn came, is not made.
+fn refuse_commit(app: &mut Signex, file: &RepoFile, why: &str) {
+    app.document_state.version_ended(&file.root);
+    say_not_committed(file, why);
+}
+
+/// The commit of `file` is not made: the file stands as it was written, and
+/// Messages says why, whole however long the folder's path is.
+pub(crate) fn say_not_committed(file: &RepoFile, why: &str) {
+    crate::diagnostics::log_worded_warning(format!(
+        "[git] {} in {} was not committed: {why}",
+        file.path.display(),
+        file.root.display()
+    ));
 }
 
 fn handle_project_git_commit_done(
     app: &mut Signex,
-    project_root: std::path::PathBuf,
-    rel_path: std::path::PathBuf,
-    result: Result<Option<String>, crate::app::GitCommitFailure>,
-) -> iced::Task<crate::app::Message> {
-    let key = (project_root.clone(), rel_path.clone());
-    app.document_state.inflight_git_commits.remove(&key);
-    app.document_state.unbound_git_commits.remove(&key);
-    app.document_state.active_git_repos.remove(&project_root);
-    // A save that landed while this commit ran is queued behind it and
-    // still counts as in flight (and as unbound if it holds no bytes).
-    if let Some(queued) = app
-        .document_state
-        .pending_git_commits
-        .iter()
-        .find(|c| c.project_root == project_root && c.rel_path == rel_path)
-    {
-        if queued.reads_working_file() {
-            app.document_state.unbound_git_commits.insert(key.clone());
-        }
-        app.document_state.inflight_git_commits.insert(key);
-    }
+    project_root: PathBuf,
+    rel_path: PathBuf,
+    result: Result<Option<String>, GitCommitFailure>,
+) -> Task<Message> {
+    app.document_state.version_ended(&project_root);
     // A commit that worked means the folder is fine now: a later refusal
     // is news again.
     if result.is_ok() {
-        app.document_state.paused_git_projects.remove(&project_root);
+        app.document_state.forget_version_pause(&project_root);
     }
     let reload = if matches!(result, Ok(Some(_))) {
         app.reload_history_if_showing(&project_root.join(&rel_path))
     } else {
-        iced::Task::none()
+        Task::none()
     };
     match result {
         Ok(Some(oid)) => crate::diagnostics::log_info(format!(
@@ -509,32 +334,23 @@ fn handle_project_git_commit_done(
             rel_path.display(),
             project_root.display(),
         )),
-        Err(crate::app::GitCommitFailure::Refused(reason)) => {
+        Err(GitCommitFailure::Refused(reason)) => {
             app.report_git_paused(&project_root, &rel_path, &reason);
         }
-        Err(crate::app::GitCommitFailure::Failed(e)) => {
+        Err(GitCommitFailure::Failed(e)) => {
             crate::diagnostics::log_warning(format!("[git] {e}"));
         }
     }
-    iced::Task::batch([reload, app.drain_pending_git_commits()])
+    Task::batch([reload, app.drain_pending_git_commits()])
 }
 
-fn report_git_paused(
-    app: &mut Signex,
-    project_root: &std::path::Path,
-    rel_path: &std::path::Path,
-    reason: &str,
-) {
+fn report_git_paused(app: &mut Signex, project_root: &Path, rel_path: &Path, reason: &str) {
     crate::diagnostics::log_info(format!(
         "[git] {} in {} was not committed: {reason}",
         rel_path.display(),
         project_root.display()
     ));
-    if !app
-        .document_state
-        .paused_git_projects
-        .insert(project_root.to_path_buf())
-    {
+    if !app.document_state.pause_versions(project_root) {
         return;
     }
     let message = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_VCS_PAUSED)

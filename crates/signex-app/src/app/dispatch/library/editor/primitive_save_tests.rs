@@ -30,6 +30,7 @@ fn app_with_symbol_named(dir: &Path, stem: &str) -> (Signex, PathBuf) {
         project_id: None,
         kind: TabKind::SymbolEditor(path.clone()),
     });
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path)
 }
 
@@ -66,9 +67,12 @@ fn a_saved_primitive_still_commits_to_the_project_git_repo() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dirty_symbol(dir.path());
     let task = app.save_primitive_tab_at(&path).expect("save starts");
-    assert!(app.document_state.inflight_git_commits.is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
     land(&mut app, task);
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -96,7 +100,7 @@ fn a_failed_write_reaches_the_messages_panel_and_keeps_the_draft_dirty() {
     assert!(app.document_state.symbol_editors[&path].is_dirty());
     assert!(app.document_state.is_document_dirty(&path));
     assert!(app.document_view.error_notice.is_some());
-    assert!(app.document_state.inflight_git_commits.is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
     let path_text = path.display().to_string();
     assert!(
         app.document_view
@@ -183,7 +187,7 @@ fn quit_waits_for_a_running_container_write() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dirty_symbol(dir.path());
     let task = app.save_primitive_tab_at(&path).expect("save starts");
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
@@ -439,7 +443,10 @@ fn a_late_completion_still_commits_the_landed_bytes_to_project_git() {
 
     land(&mut app, task);
 
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
     assert_replaced_editor_untouched(&app, &path, "Restored");
 }
 
@@ -450,14 +457,15 @@ fn a_late_completion_keeps_a_pending_restore_commit_message() {
     let task = app.save_primitive_tab_at(&path).expect("save starts");
     // A History restore of this file is queued behind another commit that
     // holds the project root.
-    let root = dir.path().to_path_buf();
-    app.document_state.active_git_repos.insert(root.clone());
+    let other = dir.path().join("Other.snxsym");
+    app.commit_save_to_project_git(&other, "Save Other.snxsym");
+    let _runs = app.drain_pending_git_commits();
     app.commit_save_to_project_git(&path, "Restore Lib.snxsym");
     replace_editor(&mut app, &path, "Restored");
 
     land(&mut app, task);
 
-    let pending = &app.document_state.pending_git_commits;
+    let pending = app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].message, "Restore Lib.snxsym");
 }

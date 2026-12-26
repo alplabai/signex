@@ -84,6 +84,7 @@ pub(super) fn start(app: &mut Signex, job: &Path, content: OutputJob, trigger: R
             trigger: Some(trigger),
             ..RunAsk::default()
         },
+        asked_by: app.window_subject(),
         trigger,
         waiting: None,
     });

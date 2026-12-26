@@ -400,7 +400,7 @@ fn save_png_asks_for_a_path_and_writes_the_png() {
     let mut f = in_3d();
     let target = f.path.with_file_name("board-3d.png");
     let answers = HeadlessAnswers::default();
-    f.app.configure_headless(answers.clone());
+    f.app.answer_window_dialogs(answers.clone());
     answers.replace_all([("path".to_string(), target.display().to_string())]);
 
     f.view_3d(Board3dMsg::ScreenshotSaveRequested);
@@ -413,7 +413,7 @@ fn save_png_asks_for_a_path_and_writes_the_png() {
         Some(Action::Window(iced_runtime::window::Action::Screenshot(..)))
     ));
     f.view_3d(Board3dMsg::ScreenshotTaken {
-        save_to: Some(target.clone()),
+        save_to: Some(signex_app::io_ports::SavePick::for_test(target.clone())),
         shot: Some(red_shot()),
     });
     let png = image::open(&target).expect("the PNG is written").to_rgba8();

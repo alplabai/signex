@@ -431,7 +431,7 @@ pub(crate) fn failure_of(error: ConfineError) -> Failure {
 /// The path `key` names: its root, then each name as one plain component. A
 /// part the platform cannot hold, or a name the platform reads as more than
 /// one plain component, gives `None`.
-fn path_of(key: &StoreKey) -> Option<PathBuf> {
+pub(crate) fn path_of(key: &StoreKey) -> Option<PathBuf> {
     let mut path = PathBuf::from(os_string(key.root_bytes())?);
     for name in key.names() {
         let name = os_string(name)?;

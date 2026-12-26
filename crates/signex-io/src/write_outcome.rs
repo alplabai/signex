@@ -63,6 +63,13 @@ pub enum Failure {
     /// a root it is not granted. `NativeDocumentStore` answers
     /// `RefusedReference` for an unbound key, as before.
     NotBound,
+    /// The volume keeps no stable identity for the picked file's folder, so
+    /// the store cannot hold that folder for the write
+    /// (`ArtifactSink::write_picked`); nothing was written.
+    NoStableIdentity,
+    /// The place the key is on has no bin (a network share on Windows), and
+    /// a store never removes a document permanently instead.
+    NoBin,
     /// The deadline passed before the store could do the write.
     TimedOut,
     /// Any other store failure.

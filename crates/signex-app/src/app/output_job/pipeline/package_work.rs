@@ -1,39 +1,31 @@
-//! Which disk a run's package goes through (IO grant series S3). A run the
-//! person started in the window (Run, Run Selected, the palette's picked
-//! job) is admitted on the update thread as the window's person's
-//! `run_output_job` over the bound roots, and its job writes through the
-//! `ArtifactSink` with that one stamp. A run nobody is there to ask (on
-//! save, keep up to date, before close, the CLI, an agent) keeps the direct
-//! file system: those shells install no ports yet (`disk.rs`).
+//! The admission of a run's package (IO grant series S3, every trigger since
+//! slice 5a). A run is admitted on the update thread as `run_output_job`
+//! over the bound roots, for the subject that asked for it, and its job
+//! writes through the `ArtifactSink` with that one stamp.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_commands::admission::ScopeTarget;
 use signex_i18n::{Translatable, ids};
-use signex_types::output_job::RunTrigger;
 
-use super::Layout;
 use super::disk::{LocalDisk, outside_project};
 use super::package::{Packaged, write_package};
 use super::sink_disk::SinkDisk;
+use super::{JobRun, Layout};
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget};
 use crate::app::core::ports::effect::{InstalledPorts, Performer};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 use crate::app::root_binding::folder_key;
 
-/// The catalog row a person's run is admitted as.
+/// The catalog row every run is admitted as.
 const RUN_OUTPUT_JOB: &str = "run_output_job";
 
-/// How a run's package is written.
-pub(super) enum PackageWork {
-    /// The direct file system: a run nobody is there to ask.
-    Local,
-    /// The `ArtifactSink`, under the person's admitted run.
-    Sink {
-        ports: Arc<InstalledPorts>,
-        admitted: Admitted,
-    },
+/// How a run's package is written: the installed ports, under the run's own
+/// stamp.
+pub(crate) struct PackageWork {
+    ports: Arc<InstalledPorts>,
+    admitted: Admitted,
 }
 
 impl PackageWork {
@@ -44,15 +36,12 @@ impl PackageWork {
         layout: &Layout,
         files: Vec<JobFile>,
     ) -> Result<Packaged, Translatable> {
-        match self {
-            Self::Local => write_package(&LocalDisk, &LocalDisk, layout, files),
-            Self::Sink { ports, admitted } => Performer::within(&ports, admitted, |performer| {
-                let bound = write_bound(layout);
-                let disk = SinkDisk::open(performer, &layout.project_dir, &layout.folder, &bound)?;
-                // Clear deletes on the direct file system on every run.
-                write_package(&disk, &LocalDisk, layout, files)
-            }),
-        }
+        Performer::within(&self.ports, self.admitted, |performer| {
+            let bound = write_bound(layout);
+            let disk = SinkDisk::open(performer, &layout.project_dir, &layout.folder, &bound)?;
+            // Clear deletes on the direct file system on every run.
+            write_package(&disk, &LocalDisk, layout, files)
+        })
     }
 }
 
@@ -63,7 +52,7 @@ impl PackageWork {
 /// `Effect::issue` refuses any key outside it. It bounds keys, not where
 /// links lead: `SinkDisk` holds every place under the output folder to where
 /// that folder really lies, and every other place to where this one does.
-pub(super) fn write_bound(layout: &Layout) -> std::path::PathBuf {
+pub(super) fn write_bound(layout: &Layout) -> PathBuf {
     let zip_beside = layout.zip && layout.release.is_none() && layout.folder != layout.job_dir;
     match (zip_beside, layout.folder.parent()) {
         (true, Some(above)) => above.to_path_buf(),
@@ -71,29 +60,16 @@ pub(super) fn write_bound(layout: &Layout) -> std::path::PathBuf {
     }
 }
 
-/// Whether the person started the run in the window.
-pub(super) fn by_person(trigger: RunTrigger, waiting: bool) -> bool {
-    !waiting && matches!(trigger, RunTrigger::Manual | RunTrigger::Selected)
-}
-
-/// The package work of a run the person started: admitted over the roots
-/// bound now, or refused with why (nothing is written then).
-pub(super) fn admit_person_package(
-    app: &Signex,
-    layout: &Layout,
-) -> Result<PackageWork, Translatable> {
+/// The package work of `run`: admitted for the subject that asked for it,
+/// over the roots bound now, or refused with why (nothing is written then).
+pub(super) fn admit_package(app: &Signex, run: &JobRun) -> Result<PackageWork, Translatable> {
+    let layout = &run.layout;
     let refused =
         |why: String| Translatable::new(ids::OUTPUT_JOB_PACKAGE_NOT_ADMITTED).arg("why", why);
     let ports = app
         .effect_ports
         .clone()
         .ok_or_else(|| refused("no ports are installed".to_string()))?;
-    let project = app
-        .document_state
-        .projects
-        .iter()
-        .find(|project| project.path.parent() == Some(layout.project_dir.as_path()))
-        .map(|project| project.id);
     let bound = folder_key(&write_bound(layout))
         .ok_or_else(|| refused("its output folder cannot be named as a store key".into()))?;
     // The stamp names a folder under the project's own root key only, so
@@ -105,13 +81,12 @@ pub(super) fn admit_person_package(
     let action = Action::of(crate::command::catalog::metadata_for_str(RUN_OUTPUT_JOB));
     let admitted = app
         .document_state
-        .admit_person_command(
-            &app.window_subject(),
+        .admit_in_project(
+            &run.asked_by,
             &action,
-            project,
-            ScopeTarget::ProjectReference,
+            run.project,
             EffectTarget::Under(bound),
         )
         .map_err(|why| refused(why.to_string()))?;
-    Ok(PackageWork::Sink { ports, admitted })
+    Ok(PackageWork { ports, admitted })
 }

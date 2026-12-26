@@ -59,6 +59,7 @@ pub(super) fn click(app: &mut Signex, id: ProjectId, label: &str) -> Task<Messag
 pub(super) fn app_as_jberg() -> (Signex, ProjectId, tempfile::TempDir) {
     let (mut app, id, dir) = app();
     app.ui_state.validation_panels.identity = crate::panels::UserIdentity::Known("j.berg".into());
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     (app, id, dir)
 }
 
@@ -269,7 +270,7 @@ fn export_csv_writes_the_items_from_the_menu_and_the_command() {
     let (mut app, id, dir) = app_as_jberg();
     start(&mut app, id, ChecklistTemplate::PrototypeBuild);
     let answers = HeadlessAnswers::default();
-    app.configure_headless(answers.clone());
+    app.answer_window_dialogs(answers.clone());
     let menu_file = dir.path().join("from-menu.csv");
     answers.replace_all([("path".to_string(), menu_file.display().to_string())]);
     let _ = click(&mut app, id, "More");

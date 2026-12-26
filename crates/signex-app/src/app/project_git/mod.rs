@@ -7,6 +7,7 @@
 //! both surfaces call. Unsaved edits stop it: Signex saves only when the user
 //! presses Save and switch, which a branch with another project file offers.
 
+mod missing_folders;
 mod reopen;
 mod rollback;
 mod switch;
@@ -27,9 +28,12 @@ mod tests;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use signex_library::adapters::local_git::project_repo::{RepoFacts, SwitchRefusal};
+use signex_library::adapters::local_git::project_repo::SwitchRefusal;
 use signex_library::repo_branches::BranchTarget;
+use signex_vcs::repository::RepoFacts;
 
+use self::missing_folders::MissingFolders;
+pub(in crate::app) use self::missing_folders::{folder_reached, tell_folder_missing};
 use crate::app::state::ProjectId;
 use crate::app::state::sheet_refs::SheetRefs;
 
@@ -136,6 +140,7 @@ pub struct ProjectGitState {
     /// Boards reopening after a switch that had a Layer Stack tab, and
     /// whether that tab was the active one.
     reopened_stacks: HashMap<PathBuf, bool>,
+    missing: MissingFolders,
 }
 
 impl ProjectGitState {
@@ -195,6 +200,12 @@ pub enum ProjectGitMsg {
         project_id: ProjectId,
         generation: u64,
         result: Result<RepoFacts, String>,
+    },
+    /// A read found the project folder gone.
+    RepoFolderMissing {
+        project_id: ProjectId,
+        generation: u64,
+        folder: PathBuf,
     },
     /// The branch button was pressed: the switcher opens or closes.
     SwitcherToggled { project_id: ProjectId },

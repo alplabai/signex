@@ -23,6 +23,7 @@ signex-engine = { workspace = true }
 signex-history = { workspace = true }
 signex-commands = { workspace = true }
 signex-io = { workspace = true }
+signex-vcs = { workspace = true }
 # The native ports, named only by the configurator file
 # `src/configure/native.rs` (scripts/io-census/adapter-users.txt).
 signex-io-native = { workspace = true }
@@ -83,8 +84,6 @@ signex-bake = { workspace = true }
 tracing = { workspace = true, features = ["log"] }
 chrono = { workspace = true }
 rfd = { workspace = true }
-# Delete moves files to the OS bin (#2652), through `io_ports::RecycleBin`.
-trash = { workspace = true }
 sha2 = { workspace = true }
 fontdb = "0.23"
 log = "0.4"

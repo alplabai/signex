@@ -140,6 +140,12 @@ impl ProjectData {
         self.unknown.newer_minor_source.is_some()
     }
 
+    /// The fingerprint of the file bytes this copy was read from; `None` for
+    /// a project no file was read for.
+    pub fn source_hash(&self) -> Option<[u8; 32]> {
+        self.unknown.source_hash.as_deref().copied()
+    }
+
     /// [`FormatVersion::refuse_save`] for the token the project was read as.
     pub fn refuse_save(&self) -> Result<(), FormatVersionError> {
         match &self.unknown.newer_minor_source {

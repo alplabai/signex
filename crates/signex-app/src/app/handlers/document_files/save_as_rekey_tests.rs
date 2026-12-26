@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use super::save_async_tests::save_ended;
 use crate::app::state::{RememberedPageSetup, WindowKind};
-use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
+use crate::app::{Signex, TabInfo, TabKind};
 use crate::persist::{DocumentSaveDone, SaveOutcome};
 
 /// An active, dirty schematic tab at `dir/a.snxsch` with a remembered page
@@ -59,15 +60,18 @@ fn a_save_as_rekey_moves_engine_tab_dirty_mark_and_windows_together() {
         .canvases
         .insert(window, crate::canvas::CanvasSlot::new());
 
-    let _ = app.update(Message::File(FileMsg::DocumentSaved(DocumentSaveDone {
-        path: to.clone(),
-        revision,
-        save_as_from: Some(from.clone()),
-        bytes: std::sync::Arc::new(b"saved".to_vec()),
-        sequence: 0,
-        result: Ok(SaveOutcome::Written),
-        recovery_hold: None,
-    })));
+    let _ = app.update(save_ended(
+        &app,
+        DocumentSaveDone {
+            path: to.clone(),
+            revision,
+            save_as_from: Some(from.clone()),
+            bytes: std::sync::Arc::new(b"saved".to_vec()),
+            sequence: 0,
+            result: Ok(SaveOutcome::Written),
+            recovery_hold: None,
+        },
+    ));
 
     let engines = &app.document_state.engines;
     assert!(
@@ -92,6 +96,28 @@ fn a_save_as_rekey_moves_engine_tab_dirty_mark_and_windows_together() {
         app.document_state.active_path.as_deref(),
         Some(to.as_path())
     );
+}
+
+#[test]
+fn a_superseded_save_as_neither_rekeys_nor_marks_clean() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, from, to, revision) = app_with_dirty_sheet(dir.path());
+    let done = DocumentSaveDone {
+        path: to.clone(),
+        revision,
+        save_as_from: Some(from.clone()),
+        bytes: std::sync::Arc::new(b"saved".to_vec()),
+        sequence: 0,
+        result: Ok(SaveOutcome::Superseded),
+        recovery_hold: None,
+    };
+
+    let _ = app.update(save_ended(&app, done));
+
+    assert_eq!(active_tab(&app).path, from);
+    assert!(!app.document_state.engines.contains_key(&to));
+    assert!(app.document_state.is_document_dirty(&from));
+    assert!(app.document_view.error_notice.is_some());
 }
 
 #[test]

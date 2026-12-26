@@ -8,6 +8,7 @@
 //! there is no undo step. Rules: `docs/BOARD_OUTPUT.md`.
 
 mod assembly;
+mod glb;
 mod operands;
 mod print;
 mod reports;
@@ -22,6 +23,7 @@ use signex_output::{
 };
 use signex_types::pcb_layer::BoardSide;
 
+pub use glb::{BoardGlbBuilt, GlbFailure, GlbRun};
 pub(crate) use print::{print_text, set_label};
 pub use reports::{ReportSort, shown_rows};
 pub use step::{BoardStepBuilt, StepExportRun};
@@ -30,7 +32,7 @@ pub(crate) use step::{StepContext, make_step_of, overall_percent};
 pub(crate) use assembly::{board_assembly_drawing, export_assembly_svg, side_operand};
 pub(crate) use operands::{
     board_report_bom, board_report_components, board_report_net_length, board_report_netlist,
-    export_board_pdf, export_board_report, export_board_step, output_board,
+    export_board_glb, export_board_pdf, export_board_report, export_board_step, output_board,
 };
 
 impl From<BoardOutputMsg> for crate::app::Message {
@@ -64,7 +66,7 @@ pub enum BoardOutputMsg {
     CsvPathChosen {
         board: PathBuf,
         kind: BoardReportKind,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     },
     /// `print` or `export_board_pdf` on a board: Board Print / PDF opens.
     PrintRequested,
@@ -84,7 +86,7 @@ pub enum BoardOutputMsg {
     PdfPathChosen {
         board: PathBuf,
         options: Box<BoardPrintOptions>,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     },
     /// The dialog's Export Assembly SVG or `export_assembly_svg`: the
     /// folder dialog.
@@ -95,7 +97,7 @@ pub enum BoardOutputMsg {
     SvgFolderChosen {
         board: PathBuf,
         options: Box<BoardPrintOptions>,
-        folder: PathBuf,
+        folder: crate::io_ports::FolderPick,
         replaced: Vec<PathBuf>,
     },
     /// Close, Esc or the header's close button.
@@ -106,7 +108,7 @@ pub enum BoardOutputMsg {
     /// The save dialog answered with `path` for `board`.
     StepPathChosen {
         board: PathBuf,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     },
     /// The STEP model of `board` was made off the update thread, or why it
     /// could not be; `path` is where it goes.
@@ -121,24 +123,13 @@ pub enum BoardOutputMsg {
     /// The status bar's STEP export segment was clicked: stop the export
     /// in flight; nothing is written.
     StepCancelRequested,
-    /// The file of `export_board_report` or `export_board_pdf` run from its
-    /// operands was written to `path`, or why not (#2470): the export's
-    /// Messages lines, then the command answered with `answer` or refused.
-    CommandWritten(Box<CommandWritten>),
-}
-
-/// What [`BoardOutputMsg::CommandWritten`] carries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CommandWritten {
-    pub(crate) waiting: crate::app::agent::WaitingCommand,
-    /// The board the command named.
-    pub(crate) board: PathBuf,
-    pub(crate) answer: serde_json::Value,
-    pub(crate) path: PathBuf,
-    /// `Err` holds the complete failure text of the write.
-    pub(crate) result: Result<(), String>,
-    pub(crate) success_log: String,
-    pub(crate) warnings: Vec<String>,
+    /// The glTF file of `board` was made off the update thread, or why it
+    /// could not be; `path` is where it goes.
+    GlbBuilt {
+        board: PathBuf,
+        path: PathBuf,
+        built: Result<Arc<BoardGlbBuilt>, GlbFailure>,
+    },
 }
 
 /// The on/off settings of a board print.
@@ -238,13 +229,15 @@ pub struct BoardPrintState {
 
 /// The slice's state in `UiState`: the open dialog, and the print options
 /// last used, which the next Board Print / PDF opens with.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Default)]
 pub struct BoardOutputState {
     pub dialog: Option<Box<BoardOutputDialog>>,
     pub print_options: BoardPrintOptions,
     /// The board STEP export in flight (#2498), one at a time; the status
     /// bar shows its progress and cancels it.
     pub step_export: Option<StepExportRun>,
+    /// The board glTF export in flight, one at a time.
+    pub glb_export: Option<Box<GlbRun>>,
 }
 
 impl crate::app::Signex {
@@ -297,23 +290,20 @@ impl crate::app::Signex {
                 options,
                 folder,
                 replaced,
-            } => return self.write_assembly_svgs(&board, &options, &folder, &replaced),
+            } => return self.write_assembly_svgs(&board, &options, folder, &replaced),
             M::Closed => self.ui_state.board_output.dialog = None,
             M::StepExportRequested => return self.request_board_step(),
             M::StepPathChosen { board, path } => {
-                return self.build_board_step(
-                    &board,
-                    path,
-                    signex_renderer::board3d::StepSchema::default(),
-                    false,
-                );
+                return self.build_board_step(&board, path);
             }
             M::StepBuilt { board, path, built } => {
                 return self.write_board_step(&board, path, built);
             }
             M::StepProgressed(percent) => self.step_export_progressed(percent),
             M::StepCancelRequested => self.cancel_board_step(),
-            M::CommandWritten(written) => return self.finish_command_export(*written),
+            M::GlbBuilt { board, path, built } => {
+                return self.write_board_glb(&board, &path, built);
+            }
         }
         iced::Task::none()
     }
@@ -351,6 +341,10 @@ mod tests;
 mod tests_assembly;
 #[cfg(test)]
 mod tests_dialogs;
+#[cfg(test)]
+mod tests_glb;
+#[cfg(test)]
+mod tests_glb_limits;
 #[cfg(test)]
 mod tests_not_fitted;
 #[cfg(test)]

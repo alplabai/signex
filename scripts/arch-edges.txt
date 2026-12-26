@@ -31,6 +31,7 @@ signex-app -> signex-renderer
 signex-app -> signex-req
 signex-app -> signex-sketch
 signex-app -> signex-types
+signex-app -> signex-vcs  # the version-history port a History restore reads through (ADR-0006, port table)
 signex-app -> signex-wavedrom  # the notebook's timing template cascade (#3522)
 signex-app -> signex-widgets
 signex-bake -> pcb-geom
@@ -51,6 +52,7 @@ signex-batch -> signex-types
 signex-bom -> signex-types
 signex-cell-runtime -> signex-notebook
 signex-cli -> signex-app
+signex-cli -> signex-commands  # the agent wire types, one definition for the client and the app (epic #2326 D11, S-A)
 signex-cli -> signex-i18n
 signex-cli -> signex-library
 signex-cli -> signex-renderer
@@ -88,12 +90,16 @@ signex-io-fs -> signex-library  # the read-only local library reader of the batc
 signex-io-fs -> signex-types
 signex-io-native -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io-platform-fs  # the io-block for its confined file access (decided 2026-12-17, Hakan)
+signex-io-native -> signex-library  # the project git adapter its VersionRecorder commits through (ADR-0006, port table, 5c)
+signex-io-native -> signex-types  # atomic_io, the crash-safe write by path, as signex-io-fs uses it (write-ledger.md, "A command's export")
+signex-io-native -> signex-vcs  # the version-history contract it implements (ADR-0006, port table)
 signex-library -> signex-3d-model-importer
 signex-library -> signex-bom  # the price and lifecycle books library rows fill (#3639)
 signex-library -> signex-drc  # the DRC body models a footprint's 3D model fills, for the app and the batch (#3663)
 signex-library -> signex-i18n-ids  # the unread-model DRC note as a message id + arguments, rendered by the app and signex-batch (#3663)
 signex-library -> signex-sketch
 signex-library -> signex-types
+signex-library -> signex-vcs  # the values its repository readers return, which the VersionHistory port carries (ADR-0006, port table, 5c)
 signex-library-server -> signex-library
 signex-net -> signex-types
 signex-notebook -> signex-expr  # a Calculation's compute: expression (#3219)
@@ -101,6 +107,7 @@ signex-notebook -> signex-types
 signex-notebook -> signex-wavedrom  # timing blocks drawn in the notebook (#3522)
 signex-output -> pcb-geom
 signex-output -> signex-bom
+signex-output -> signex-drc  # a fabrication note for each footprint with an old mirrored stock land, as DRC finds it (#4244)
 signex-output -> signex-erc  # the ERC report's rows and waivers from a run's findings (#1304)
 signex-output -> signex-i18n-ids  # fabrication notes and refusals as message ids + arguments, rendered by the app and signex-batch (#3646)
 signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
@@ -117,5 +124,6 @@ signex-req -> signex-types
 signex-sketch -> signex-expr
 signex-sketch -> signex-types
 signex-types -> signex-expr
+signex-vcs -> signex-io  # Reply, EffectScope and StoreKey in its port (ADR-0006, port table)
 signex-widgets -> signex-i18n
 signex-widgets -> signex-types

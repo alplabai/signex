@@ -71,6 +71,7 @@ pub fn fixture() -> Fixture {
         case_decided: false,
     });
     app.document_state.active_project = Some(id);
+    signex_app::test_adapter::saves_to_disk(&mut app);
     Fixture { app, prj, tmp }
 }
 
@@ -137,6 +138,7 @@ pub fn open_dirty_root_sheet(f: &mut Fixture) -> PathBuf {
     // What a tab switch to the sheet leaves behind.
     document.active_tab = document.tabs.len() - 1;
     document.active_path = Some(path.clone());
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     path
 }
 

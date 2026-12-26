@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::root::{BEFORE_LAND, FAIL_PERMISSION_COPY, TEMP_CREATED};
 use crate::tests::absent;
-use crate::{ConfineError, Landing, Links, RenameLanding, Root, WriteWarning};
+use crate::{ConfineError, Landing, Links, RenameLanding, Root, Unwritten, WriteWarning, Written};
 
 /// A project with `sheets/a.snxsch`, and a folder outside it holding a file
 /// of the same name.
@@ -338,8 +338,8 @@ fn a_cancelled_write_leaves_no_temporary_file() {
     for landing in [Landing::Replace, Landing::New] {
         let scene = Scene::new();
         let target = match landing {
-            Landing::Replace => scene.file(),
             Landing::New => scene.dir().join("sheets/new.snxsch"),
+            _ => scene.file(),
         };
         let root = scene.root();
         on_land(|| panic!("cancelled"));
@@ -450,8 +450,8 @@ fn a_temporary_file_is_private_from_the_start() {
         std::fs::set_permissions(scene.file(), std::fs::Permissions::from_mode(0o644))
             .expect("the mode is set");
         let target = match landing {
-            Landing::Replace => scene.file(),
             Landing::New => scene.dir().join("sheets/new.snxsch"),
+            _ => scene.file(),
         };
         let folder = scene.dir().join("sheets");
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -594,7 +594,7 @@ fn a_new_file_whose_mode_cannot_be_given_lands_private_with_a_warning() {
     let scene = Scene::new();
     let file = scene.dir().join("sheets/b.snxsch");
     let root = scene.root();
-    FAIL_PERMISSION_COPY.with(|fail| fail.set(true));
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(libc::EPERM)));
 
     let written = root
         .write(&file, b"new", Landing::New, Links::Refuse)
@@ -629,7 +629,7 @@ fn a_mode_that_cannot_be_copied_refuses_the_replace_and_keeps_the_old_file() {
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640))
         .expect("the mode is set");
     let root = scene.root();
-    FAIL_PERMISSION_COPY.with(|fail| fail.set(true));
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(libc::EPERM)));
 
     let write = root.write(&file, b"new", Landing::Replace, Links::Refuse);
 
@@ -645,6 +645,65 @@ fn a_mode_that_cannot_be_copied_refuses_the_replace_and_keeps_the_old_file() {
         & 0o7777;
     assert_eq!(mode, 0o640);
     assert_eq!(Scene::names(&scene.dir().join("sheets")), ["a.snxsch"]);
+}
+
+/// Replace a file of mode `old` with a picked export where setting a mode
+/// fails with `error`; the outcome, the bytes there and their mode.
+fn replaced_where_a_mode_fails(error: i32, old: u32) -> (Result<Written, Unwritten>, Vec<u8>, u32) {
+    let scene = Scene::new();
+    let file = scene.file();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(old)).expect("the mode is set");
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(error)));
+
+    let landing = Landing::ReplaceWhereModesAreFixed;
+    let written = scene.root().write(&file, b"new", landing, Links::Refuse);
+
+    let meta = std::fs::metadata(&file).expect("the file stats");
+    let mode = meta.permissions().mode() & 0o777;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("readable");
+    (written, std::fs::read(&file).expect("the file reads"), mode)
+}
+
+/// An export picked on a network mount that refuses `chmod` still replaces
+/// the one there (maintainer decision, 2026-12-23).
+#[test]
+fn a_volume_that_sets_no_modes_still_takes_a_picked_replace() {
+    let (written, bytes, mode) = replaced_where_a_mode_fails(libc::EPERM, 0o644);
+
+    let written = written.expect("it lands");
+    assert!(
+        matches!(written.warnings[..], [WriteWarning::ModeNotKept(_)]),
+        "{:?}",
+        written.warnings
+    );
+    assert_eq!(bytes, b"new");
+    assert_eq!(mode & !0o644, 0, "no wider than before: {mode:o}");
+}
+
+/// Data loss: a failure of the storage while the mode is set is not a volume
+/// without modes, so the old file is kept.
+#[test]
+fn a_storage_error_on_the_mode_refuses_a_picked_replace() {
+    let (written, bytes, mode) = replaced_where_a_mode_fails(libc::EIO, 0o644);
+
+    assert!(
+        matches!(written, Err(ref e) if matches!(e.cause, ConfineError::PermissionsNotKept(_))),
+        "{written:?}"
+    );
+    assert_eq!((&bytes[..], mode), (&b"inside"[..], 0o644));
+}
+
+/// Where the new file would let anyone do more than the old one did, the
+/// old one is kept.
+#[test]
+fn a_picked_replace_that_would_widen_the_mode_is_refused() {
+    let (written, bytes, mode) = replaced_where_a_mode_fails(libc::EPERM, 0o200);
+
+    assert!(
+        matches!(written, Err(ref e) if e.cause.to_string().contains("open to more people")),
+        "{written:?}"
+    );
+    assert_eq!((&bytes[..], mode), (&b"inside"[..], 0o200));
 }
 
 /// A link out of the root at a name being made is refused, not followed:

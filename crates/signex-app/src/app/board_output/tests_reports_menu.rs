@@ -51,7 +51,7 @@ fn export_net_lengths_csv_exports_the_net_lengths_table() {
         BoardOutputMsg::CsvPathChosen {
             board,
             kind: BoardReportKind::NetLength,
-            path: file.clone(),
+            path: crate::io_ports::SavePick::for_test(file.clone()),
         },
     );
     settle(&mut app, task);

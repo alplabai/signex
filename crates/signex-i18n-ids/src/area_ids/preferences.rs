@@ -246,6 +246,10 @@ define_ids! {
     PREFERENCES_PAGE_GENERAL = "preferences-page-general";
     PREFERENCES_GENERAL_HEADING = "preferences-general-heading";
     PREFERENCES_GENERAL_INTRO = "preferences-general-intro";
+    PREFERENCES_GENERAL_SECTION_PERFORMANCE = "preferences-general-section-performance";
+    PREFERENCES_CHECK_CORES_LABEL = "preferences-check-cores-label";
+    PREFERENCES_CHECK_CORES_AUTOMATIC = "preferences-check-cores-automatic";
+    PREFERENCES_CHECK_CORES_HELP = "preferences-check-cores-help";
     PREFERENCES_NET_HOVER_HELP_SUMMARY = "preferences-net-hover-help-summary";
     PREFERENCES_PROFILES_DELETE_ACTION = "preferences-profiles-delete-action";
     PREFERENCES_AGENT_MODE_LABEL = "preferences-agent-mode-label";

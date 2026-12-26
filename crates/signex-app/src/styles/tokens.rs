@@ -10,7 +10,7 @@
 //! so the same fill lightens a dark panel and darkens a light one.
 
 use iced::Color;
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeTokens, srgb_to_linear};
 use signex_widgets::SegmentedStyle;
 use signex_widgets::theme_ext::{self, SOFT_TINT_ALPHA};
 
@@ -122,14 +122,6 @@ pub fn accent_fill_hover(tokens: &ThemeTokens) -> Color {
 /// Pressed shade of [`accent_fill`]: 16 % toward black.
 pub fn accent_fill_pressed(tokens: &ThemeTokens) -> Color {
     composite_over(paint::black_at(0.16), accent_fill(tokens))
-}
-
-fn srgb_to_linear(v: f32) -> f32 {
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
 }
 
 fn linear_to_srgb(v: f32) -> f32 {

@@ -285,6 +285,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let drc = &mut app.document_state.pcb_drc;
@@ -333,9 +334,24 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
 /// The texts of the DRC popover after a run that found no violation but
 /// left something unchecked.
 fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<String> {
-    let (mut app, path, main) = app_with_board();
-    let revision = app.board_revision(&path);
-    let mut report = signex_drc::DrcReport {
+    let mut report = empty_drc_report();
+    edit(&mut report);
+    assert!(!report.is_clean());
+    popover_texts_after(report)
+}
+
+/// The texts of the DRC popover after a run that stays clean but has a
+/// remark the popover must still show (#4244).
+fn clean_drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<String> {
+    let mut report = empty_drc_report();
+    edit(&mut report);
+    assert!(report.is_clean());
+    popover_texts_after(report)
+}
+
+/// A report with no finding and nothing left unchecked.
+fn empty_drc_report() -> signex_drc::DrcReport {
+    signex_drc::DrcReport {
         rules: signex_drc::DrcRules::new(1),
         violations: Vec::new(),
         skipped: Vec::new(),
@@ -343,9 +359,31 @@ fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<Strin
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
-    };
-    edit(&mut report);
-    assert!(!report.is_clean());
+        stale_stock_lands: Vec::new(),
+    }
+}
+
+/// The window the DRC popover is laid out in.
+const POPOVER_WINDOW: iced::Size = iced::Size::new(1600.0, 900.0);
+
+/// A laid-out text without the isolation marks around its arguments.
+fn plain(text: &str) -> String {
+    text.replace(['\u{2068}', '\u{2069}'], "")
+}
+
+/// The texts of the DRC popover once `report` has landed on the board.
+fn popover_texts_after(report: signex_drc::DrcReport) -> Vec<String> {
+    popover_laid_out_after(report)
+        .into_iter()
+        .map(|t| plain(&t.text))
+        .collect()
+}
+
+/// The DRC popover's texts as laid out in [`POPOVER_WINDOW`] once `report`
+/// has landed on the board.
+fn popover_laid_out_after(report: signex_drc::DrcReport) -> Vec<crate::layout_probe::LaidOutText> {
+    let (mut app, path, main) = app_with_board();
+    let revision = app.board_revision(&path);
     let drc = &mut app.document_state.pcb_drc;
     let generation = drc.begin(DrcInput {
         path,
@@ -355,10 +393,7 @@ fn drc_popover_texts(edit: impl FnOnce(&mut signex_drc::DrcReport)) -> Vec<Strin
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
     click(&mut app, main, BoardCounter::Drc);
     let card = app.board_popover_card(main).expect("the DRC popover");
-    crate::layout_probe::lay_out_texts(card, iced::Size::new(1600.0, 900.0))
-        .into_iter()
-        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-        .collect()
+    crate::layout_probe::lay_out_texts(card, POPOVER_WINDOW)
 }
 
 /// #3764: a run that skipped the board-edge check is not shown clean; the
@@ -374,6 +409,82 @@ fn the_drc_popover_never_shows_a_skipped_board_edge_clean() {
             .iter()
             .any(|t| t == "Board-edge clearance was not checked"),
         "{texts:?}"
+    );
+}
+
+/// `count` footprints with an old mirrored stock land.
+fn stale_lands(count: u128) -> Vec<signex_drc::StaleStockLand> {
+    (0..count)
+        .map(|n| signex_drc::StaleStockLand {
+            footprint: Uuid::from_u128(0x4244_0000 + n),
+            designator: format!("Q{}", n + 1),
+            land: "SOT-23",
+        })
+        .collect()
+}
+
+/// #4244: a run whose only remark is a footprint that still has an old
+/// mirrored stock land stays clean, but the popover says so in one counted
+/// line that points to the DRC panel, and never says "No violations".
+#[test]
+fn the_drc_popover_never_shows_an_old_mirrored_stock_land_clean() {
+    let texts = clean_drc_popover_texts(|report| {
+        report.stale_stock_lands = stale_lands(1);
+    });
+    assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
+    let line = "1 old land pattern. See the DRC panel.";
+    let shown = texts.iter().filter(|t| *t == line).count();
+    assert_eq!(shown, 1, "{texts:?}");
+    // The advice for each footprint stays in the DRC panel.
+    assert!(
+        !texts.iter().any(|t| t.contains("mirrored stock land")),
+        "{texts:?}"
+    );
+}
+
+/// #4244: ten old mirrored stock lands make one counted line, not a
+/// paragraph each: the card still fits the window, its line shows whole,
+/// and Run DRC and Open Messages are still there.
+#[test]
+fn ten_old_mirrored_stock_lands_make_one_popover_line_and_keep_its_buttons() {
+    use iced::Widget as _;
+
+    let mut report = empty_drc_report();
+    report.stale_stock_lands = stale_lands(10);
+    assert!(report.is_clean());
+    let laid_out = popover_laid_out_after(report);
+    let texts: Vec<String> = laid_out.iter().map(|t| plain(&t.text)).collect();
+    let line = "10 old land patterns. See the DRC panel.";
+    let lines = texts.iter().filter(|t| *t == line).count();
+    assert_eq!(lines, 1, "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t.contains("mirrored stock land")),
+        "{texts:?}"
+    );
+    for button in ["Run DRC", "Open Messages"] {
+        assert!(texts.iter().any(|t| t == button), "{button}: {texts:?}");
+    }
+    for text in &laid_out {
+        let bounds = text.bounds;
+        assert!(
+            bounds.y >= 0.0 && bounds.y + bounds.height <= POPOVER_WINDOW.height,
+            "{text:?} is outside the window"
+        );
+    }
+    let shown = laid_out
+        .iter()
+        .find(|t| plain(&t.text) == line)
+        .expect("the counted line");
+    let whole = crate::layout_probe::natural::<BoardPopoverEvent>(
+        signex_widgets::text(signex_i18n::UserText::new(shown.text.clone()))
+            .size(crate::styles::TypeScale::DEFAULT.caption)
+            .boxed(),
+        &shown.text,
+    );
+    assert!(
+        shown.bounds.width + 0.5 >= whole.width,
+        "the line is cut: {:?} vs {whole:?}",
+        shown.bounds
     );
 }
 

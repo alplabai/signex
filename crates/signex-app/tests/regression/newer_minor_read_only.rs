@@ -36,6 +36,7 @@ fn saving_a_newer_minor_schematic_is_refused_and_stays_dirty() {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
     app.document_state.mark_document_dirty(&path);
+    signex_app::test_adapter::saves_to_disk(&mut app);
 
     let _ = app.update(Message::File(FileMsg::Save));
 

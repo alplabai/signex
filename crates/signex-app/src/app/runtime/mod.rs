@@ -11,11 +11,15 @@ mod designators;
 pub(crate) mod designators_tests;
 mod footprint_card;
 mod footprint_ctx;
+pub(in crate::app) mod footprint_fit;
 mod footprint_renumber;
 mod footprint_summaries;
 mod free_motion_summaries;
 mod history;
+#[cfg(test)]
+mod history_port_tests;
 mod history_repo;
+mod history_source;
 mod label_class_pick;
 pub(super) mod navigator_ctx;
 pub(in crate::app) mod net_class_styles;
@@ -281,10 +285,9 @@ fn finish_update(app: &mut Signex) -> Task<Message> {
     // themselves on mismatch.
     let history = Task::batch([app.refresh_history_panel(), app.refresh_window_histories()]);
     let dir_probes = app.warm_document_dir_probes();
-    // v0.23 — Drain any queued git commits onto the iced task
-    // pool so they run off the update thread. The "Saving…" pill
-    // in the status bar reads from `inflight_git_commits` until
-    // each Task::perform completion fires `ProjectGitCommitDone`.
+    // Start the queued git commits off the update thread. Only here, after
+    // everything this update issued: one queued beside a folder rename must
+    // see that folder's bind running, and wait for it.
     let commits = app.drain_pending_git_commits();
     let drift = app.drain_pending_drift_check();
     // Reload the Annotate preview if the documents changed under an open

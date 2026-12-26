@@ -96,8 +96,9 @@ struct Session {
 }
 
 impl Session {
-    fn boot() -> Self {
+    fn boot(run_folder: &Path) -> Self {
         let (mut app, boot) = Signex::boot_headless(Vec::new(), &rules()).expect("boot");
+        signex_app::test_adapter::saves_in_run_folder(&mut app, run_folder);
         let mut driver = TaskDriver::new();
         driver.settle(&mut app, boot).expect("boot settled");
         Self { app, driver }
@@ -277,7 +278,7 @@ fn ids_persist() {
     let project = write_project(&dir);
     let project_bytes = std::fs::read(&project).expect("project bytes");
 
-    let mut session = Session::boot();
+    let mut session = Session::boot(root.path());
     let opened = session.open(&project);
     assert_eq!(opened["kind"], "project");
     assert_eq!(opened["path"], project.display().to_string());
@@ -362,7 +363,7 @@ fn ids_persist() {
     );
 
     // A restart reads every id back.
-    let mut restarted = Session::boot();
+    let mut restarted = Session::boot(root.path());
     restarted.open(&project);
     assert_eq!(restarted.entry("P.snxprj")["id"], project_id.as_str());
     assert_eq!(restarted.entry("Top.snxsch")["id"], TOP);
@@ -378,7 +379,7 @@ fn by_document() {
     let b = root.path().join("b.snxsch");
     write_sheet(&a, TOP);
     write_sheet(&b, SUB);
-    let mut session = Session::boot();
+    let mut session = Session::boot(root.path());
     session.open(&a);
     session.open(&b); // b is the active tab
 
@@ -494,7 +495,7 @@ fn save_as_and_copies() {
     let root = isolated();
     let a = root.path().join("a.snxsch");
     write_sheet(&a, TOP);
-    let mut session = Session::boot();
+    let mut session = Session::boot(root.path());
     session.open(&a);
 
     let copy = root.path().join("copy.snxsch");
@@ -540,7 +541,7 @@ fn new_document_answers_with_the_project_it_made() {
 /// path and kind of the project it created.
 fn new_project() {
     let root = isolated();
-    let mut session = Session::boot();
+    let mut session = Session::boot(root.path());
     let chosen = root.path().join("Made.snxprj");
     session
         .app

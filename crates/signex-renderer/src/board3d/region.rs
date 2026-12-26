@@ -3,6 +3,8 @@
 //! holes is cut in half until each piece fills, so one awkward opening
 //! cannot close the others (a refused fill would cover them).
 
+use std::ops::Range;
+
 use pcb_geom::{PointNm, Polygon, intersection, mm_to_nm, nm_to_mm};
 use signex_gfx::ring_fill::triangulate_with_holes;
 use signex_gfx::scene3d::Scene3d;
@@ -55,11 +57,19 @@ pub(super) fn in_view_frame(polygon: &Polygon) -> Polygon {
     )
 }
 
-/// Fill `polygons` at height `z` in `color`.
-pub(super) fn append_polygons(scene: &mut Scene3d, polygons: &[Polygon], z: f32, color: [f32; 4]) {
+/// Fill `polygons` at height `z` in `color`. Returns the range of
+/// `scene.indices` they take.
+pub(super) fn append_polygons(
+    scene: &mut Scene3d,
+    polygons: &[Polygon],
+    z: f32,
+    color: [f32; 4],
+) -> Range<u32> {
+    let start = scene.indices.len() as u32;
     for polygon in polygons {
         append_polygon(scene, polygon, z, color, 0);
     }
+    start..scene.indices.len() as u32
 }
 
 fn append_polygon(scene: &mut Scene3d, polygon: &Polygon, z: f32, color: [f32; 4], cuts: u8) {

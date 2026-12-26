@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use chrono::{Duration, Utc};
+use chrono::{Duration, Local, TimeZone, Utc};
 use serde_json::{Value, json};
 use signex_i18n::RenderTranslatable;
 use signex_library::distributor::PriceBreak;
@@ -16,13 +16,14 @@ use signex_library::{
     RowPricing,
 };
 use signex_types::format::SnxSchematic;
-use signex_types::project::BomLineAlternates;
+use signex_types::project::{BomLineAlternates, VALUE_PARAMETER, VariantPart};
 use signex_types::schematic::Symbol;
 use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::project_name_tests::{child, project_app};
 use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::io_ports::Clock;
 use crate::keymap::AppCommandId;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 
@@ -166,6 +167,11 @@ fn part(reference: &str, value: &str, library: Uuid, row: Uuid) -> Symbol {
 /// The closed child sheet with R1 and R2 (the resistor), C1 (the
 /// capacitor, not fitted in variant `Lite`) and U1 (the regulator).
 fn write_child(dir: &tempfile::TempDir, rows: &Rows) {
+    write_child_with_regulator(dir, rows, "LDO");
+}
+
+/// [`write_child`] with U1's value written as `regulator`.
+fn write_child_with_regulator(dir: &tempfile::TempDir, rows: &Rows, regulator: &str) {
     let mut sheet = child();
     sheet
         .symbols
@@ -178,7 +184,7 @@ fn write_child(dir: &tempfile::TempDir, rows: &Rows) {
     sheet.symbols.push(c1);
     sheet
         .symbols
-        .push(part("U1", "LDO", rows.library, rows.regulator));
+        .push(part("U1", regulator, rows.library, rows.regulator));
     let text = SnxSchematic::new(sheet).write_string().expect("encode");
     std::fs::write(dir.path().join("child.snxsch"), text).expect("write sheet");
 }
@@ -313,6 +319,112 @@ fn query_bom_of_a_variant_leaves_out_its_unfitted_parts() {
     assert!(reason.contains("no variant `Pro`"), "{reason}");
     let reason = refusal(&mut app, "query_bom", &[&document, "quantity=0"]);
     assert!(reason.contains("whole number from 1"), "{reason}");
+}
+
+/// The designators of each line of `bom`, in order.
+fn designators(bom: &Value) -> Vec<Value> {
+    bom["lines"]
+        .as_array()
+        .expect("lines")
+        .iter()
+        .map(|line| line["designators"].clone())
+        .collect()
+}
+
+#[test]
+fn query_bom_follows_a_fit_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _rows, document) = bom_app(&dir);
+    // R2 is fitted on its sheet; the Variant Manager leaves it out of Lite.
+    app.document_state.projects[0]
+        .data
+        .variant_settings
+        .parts
+        .push(VariantPart {
+            variant: "Lite".into(),
+            designator: "R2".into(),
+            fitted: Some(false),
+            ..Default::default()
+        });
+    let bom = answer(&mut app, "query_bom", &[&document, "variant=Lite"]);
+    assert_eq!(designators(&bom), [json!(["R1"]), json!(["U1"])]);
+    // The base design has no such setting: R2 stays.
+    let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
+    assert_eq!(line(&base, &["R1", "R2"])["quantity"], 2);
+}
+
+#[test]
+fn query_bom_follows_a_value_set_in_the_projects_variant_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _rows, document) = bom_app(&dir);
+    let mut regulator = VariantPart {
+        variant: "Lite".into(),
+        designator: "U1".into(),
+        ..Default::default()
+    };
+    regulator
+        .parameters
+        .insert(VALUE_PARAMETER.to_string(), "LDO-1V8".to_string());
+    app.document_state.projects[0]
+        .data
+        .variant_settings
+        .parts
+        .push(regulator);
+    let bom = answer(&mut app, "query_bom", &[&document, "variant=Lite"]);
+    assert_eq!(line(&bom, &["U1"])["value"], "LDO-1V8");
+    let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
+    assert_eq!(line(&base, &["U1"])["value"], "LDO");
+}
+
+/// A value that reads `active_variant` shows the variant the BOM is built
+/// for, not the project's active one, as print and PDF do (#2430).
+#[test]
+fn query_bom_of_another_variant_names_that_variant_in_its_values() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, rows, document) = bom_app(&dir);
+    write_child_with_regulator(&dir, &rows, "LDO-${active_variant}");
+    let data = &mut app.document_state.projects[0].data;
+    data.variant_definitions.push("Full".into());
+    data.active_variant = Some("Lite".into());
+    let active = answer(&mut app, "query_bom", &[&document]);
+    assert_eq!(line(&active, &["U1"])["value"], "LDO-Lite");
+    let full = answer(&mut app, "query_bom", &[&document, "variant=Full"]);
+    assert_eq!(full["variant"], "Full");
+    assert_eq!(line(&full, &["U1"])["value"], "LDO-Full");
+    let base = answer(&mut app, "query_bom", &[&document, "variant=Base"]);
+    let value = line(&base, &["U1"])["value"].to_string();
+    assert!(
+        !value.contains("Lite"),
+        "Base shows no trace of Lite: {value}"
+    );
+}
+
+/// A value written over a project parameter evaluates in `query_bom`, as it
+/// does in the BOM export.
+#[test]
+fn query_bom_reads_a_project_parameter_in_a_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, rows, document) = bom_app(&dir);
+    write_child_with_regulator(&dir, &rows, "LDO-${RAIL}");
+    app.document_state.projects[0]
+        .data
+        .parameters
+        .insert("RAIL".into(), "3V3".into());
+    let bom = answer(&mut app, "query_bom", &[&document]);
+    assert_eq!(line(&bom, &["U1"])["value"], "LDO-3V3");
+}
+
+/// A value that reads `CurrentDate` shows the date of the query's clock, as
+/// the BOM export does.
+#[test]
+fn query_bom_prints_the_clock_in_a_value_that_reads_the_current_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, rows, document) = bom_app(&dir);
+    write_child_with_regulator(&dir, &rows, "LDO-${CurrentDate}");
+    let noon = Local.with_ymd_and_hms(2026, 11, 18, 12, 0, 0).unwrap();
+    app.configure_clock(Clock::Fixed(noon));
+    let bom = answer(&mut app, "query_bom", &[&document]);
+    assert_eq!(line(&bom, &["U1"])["value"], "LDO-2026-11-18");
 }
 
 #[test]
