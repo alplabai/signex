@@ -56,6 +56,12 @@ pub(crate) enum Purpose {
     /// window only, which no command row gives and which issues the history
     /// questions about that document and no other effect.
     HistoryView,
+    /// One git write a person starts in one repository: the stamp
+    /// `Admission::admit_repository_write` alone makes, for the person in
+    /// the window only, which no command row gives and which issues the
+    /// repository's changes, the branch switch, what a switch reads first,
+    /// and no other effect.
+    RepositoryWrite,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -85,8 +91,8 @@ impl EffectTarget {
 /// lifecycle on the roots its scope names, a journal line in the project
 /// at one root, a read of one journal of one project, the write of one
 /// picked file, one export's files under one folder, picked or named by a
-/// command, one delete or one commit of files below a project's root, or a
-/// look at one document's history.
+/// command, one delete or one commit of files below a project's root, a
+/// look at one document's history, or a write to one repository.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -99,6 +105,7 @@ enum Grant {
     Delete { project: StoreKey },
     VersionRecord { project: StoreKey },
     HistoryView(StoreKey),
+    RepositoryWrite(StoreKey),
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -221,6 +228,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of a write to the repository at `folder`, and
+    /// nothing else.
+    pub(super) fn stamp_repository_write(scope: EffectScope, folder: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::RepositoryWrite(folder),
+        }
+    }
+
     /// The journal a read stamp was made for; `None` for any other stamp,
     /// which the purpose check keeps from reading a journal at all. The
     /// project is checked as a key ([`Self::holds`]).
@@ -235,7 +252,8 @@ impl Admitted {
             | Grant::CommandFolder(_)
             | Grant::Delete { .. }
             | Grant::VersionRecord { .. }
-            | Grant::HistoryView(_) => None,
+            | Grant::HistoryView(_)
+            | Grant::RepositoryWrite(_) => None,
         }
     }
 
@@ -260,18 +278,22 @@ impl Admitted {
             Grant::Delete { .. } => Purpose::Delete,
             Grant::VersionRecord { .. } => Purpose::VersionRecord,
             Grant::HistoryView(_) => Purpose::HistoryView,
+            Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
         }
     }
 
     /// Whether an effect under this stamp may touch `key`: a command's
     /// within its target, a root grant's only at a root its scope names, a
     /// journal stamp's (append or read) only at its project's root, a
-    /// picked file's and a history look's only at that file, a picked folder's and a command
-    /// folder's only under it, a delete's and a commit's only below its
-    /// project's root, never the root itself.
+    /// picked file's, a history look's and a repository write's only at that
+    /// file or folder, a picked folder's and a command folder's only under
+    /// it, a delete's and a commit's only below its project's root, never
+    /// the root itself.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
-            Grant::PickedFile(file) | Grant::HistoryView(file) => key == file,
+            Grant::PickedFile(own) | Grant::HistoryView(own) | Grant::RepositoryWrite(own) => {
+                key == own
+            }
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),

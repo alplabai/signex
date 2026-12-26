@@ -18,6 +18,7 @@ mod journal_grant;
 mod journal_read_grant;
 mod loose_roots;
 mod picked_file;
+mod repository_write;
 mod root_grants;
 mod stamp;
 mod standalone_read;
@@ -319,6 +320,9 @@ mod monotonicity_tests;
 mod picked_file_tests;
 #[cfg(test)]
 mod refusal_table_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod repository_write_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]
