@@ -20,7 +20,9 @@
 #             is the only pair. The handler may use no other function of the
 #             module, nobody else (a listed wrapper included) may use the
 #             operation, and a registration whose handler or operation is gone
-#             fails (docs/DECISIONS.md, 2026-12-26).
+#             fails (docs/DECISIONS.md, 2026-12-26). The pair goes when Reload
+#             and History restore get their command registry entries in
+#             slice 6; until then no second handler is added.
 #   gui_names The module names no GUI state, not the diagnostics log (nor
 #             `projector`, `log_notice` or `tracing`), not `catch_unwind`, and
 #             none of the helpers that log directly (`log_sheet_repairs`,
