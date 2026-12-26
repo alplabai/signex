@@ -73,6 +73,7 @@ fn a_diagram_rename_onto_an_unsaved_diagram_is_refused() {
     for is_renamed_one_open in [true, false] {
         let root = tempfile::tempdir().expect("tempdir");
         let mut fx = fixture(root.path(), "Foo", false);
+        crate::test_adapter::saves_to_disk(&mut fx.app);
         let project = fx.app.document_state.projects[0].id;
         let power = fx.folder.join("power.snxblk");
         let text = encode_block_diagram(&BlockDiagram::new()).expect("diagram text");
@@ -92,8 +93,9 @@ fn a_diagram_rename_onto_an_unsaved_diagram_is_refused() {
         let submit = fx.app.update(Message::Rename(RenameMsg::Submit));
         run_task(&mut fx.app, submit);
 
-        assert!(rename_error(&fx).contains("A block diagram with that name"));
         assert!(power.exists() && !unsaved.exists(), "nothing was moved");
+        let error = rename_error(&fx);
+        assert!(error.contains("A block diagram with that name"), "{error}");
         let held = &fx.app.document_state.block_diagrams.editors;
         assert_eq!(held.contains_key(&power), is_renamed_one_open);
         assert!(held.contains_key(&unsaved));
