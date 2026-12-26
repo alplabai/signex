@@ -11,11 +11,9 @@
 //! `docs/AGENT_SOCKET.md`.
 
 mod allow;
-pub mod client;
 mod consent;
 mod deferred;
 mod document_gate;
-mod files;
 mod footprint_gate;
 mod handler;
 pub mod journal;
@@ -24,7 +22,7 @@ mod origin;
 mod owed_copper;
 mod owed_solve;
 mod permission;
-mod registry;
+mod project_lease;
 mod reply;
 mod save_settled;
 mod state;

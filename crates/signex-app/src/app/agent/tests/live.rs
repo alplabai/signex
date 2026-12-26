@@ -10,16 +10,17 @@ use std::time::Duration;
 use iced::futures::StreamExt as _;
 use iced::futures::channel::mpsc;
 use serde_json::{Value, json};
-use signex_commands::agent::{MAX_REQUEST_BYTES, Reply, Status};
+use signex_commands::agent::{
+    MAX_REQUEST_BYTES, Reply, RequestForm, Status, parse_reply, request_line,
+};
+use signex_io::{ChannelAccess, ProjectHolder, answer_inline};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::UnixStream;
 
 use super::super::AgentMsg;
-use super::super::client::{self, Lookup};
-use super::super::listener::token_path;
 use super::super::listener::{ListenerConfig, serve};
-use super::super::registry::{self, FORMAT};
 use super::super::state::MAX_TOUCHED;
+use super::holders::{self, FORMAT};
 use super::{app_at_work, line, path, revision, snapshot};
 use crate::app::{Message, Signex};
 
@@ -35,12 +36,17 @@ fn mode(path: &Path) -> u32 {
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
+/// Where the token of the run `boot_id` is.
+fn token_path(dir: &Path, boot_id: &str) -> PathBuf {
+    dir.join(format!("{boot_id}.token"))
+}
+
 /// The app pointed at a runtime directory of its own, and the config the
 /// listener would run on.
 fn app_and_config(root: &Path) -> (Signex, ListenerConfig, PathBuf) {
     let dir = root.join("run");
     let mut app = app_at_work();
-    app.agent.runtime_dir = Ok(dir.clone());
+    app.agent.use_lease_in(dir.clone(), Vec::new());
     app.agent.endpoint = None;
     let config = app
         .agent
@@ -133,7 +139,7 @@ fn the_files_are_private_and_a_query_and_an_edit_run_while_the_person_is_mid_int
 
         assert_eq!(mode(&dir), 0o700, "the runtime folder");
         assert_eq!(mode(&socket), 0o600, "the socket");
-        let token_file = super::super::listener::token_path(&dir, &config.boot_id);
+        let token_file = token_path(&dir, &config.boot_id);
         assert_eq!(mode(&token_file), 0o600, "the token file");
         assert_eq!(
             std::fs::read_to_string(&token_file).unwrap(),
@@ -188,6 +194,44 @@ fn the_files_are_private_and_a_query_and_an_edit_run_while_the_person_is_mid_int
     });
 }
 
+/// A client as plain as it gets: the lease finds the app and reads its token,
+/// and each request is one line. (`signex-cli` has the real one.)
+struct PlainClient {
+    stream: std::io::BufReader<std::os::unix::net::UnixStream>,
+    form: RequestForm,
+    access: ChannelAccess,
+}
+
+impl PlainClient {
+    fn attach(dir: &Path, project: &Path) -> Result<Self, String> {
+        let ProjectHolder::App(app) = holders::lookup(dir, project) else {
+            return Err("no running app was found".into());
+        };
+        let form = RequestForm::for_app(app.protocol.as_deref());
+        let access = answer_inline(|reply| holders::lease_on(dir, &[]).channel_access(app, reply))
+            .map_err(|_| "no answer")??;
+        let stream = std::os::unix::net::UnixStream::connect(&access.endpoint)
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            stream: std::io::BufReader::new(stream),
+            form,
+            access,
+        })
+    }
+
+    fn ask(&mut self, id: &str, operands: &[(String, String)]) -> Result<Reply, String> {
+        use std::io::{BufRead as _, Write as _};
+        let token = self.access.token.as_str();
+        let request = request_line(self.form, token, id, operands, None, None)?;
+        writeln!(self.stream.get_mut(), "{request}").map_err(|error| error.to_string())?;
+        let mut text = String::new();
+        self.stream
+            .read_line(&mut text)
+            .map_err(|error| error.to_string())?;
+        parse_reply(text.trim_end())
+    }
+}
+
 /// What `signex-cli` does when a person has the project open: it finds the
 /// app through the registry, reads the token file, and its query and edit run
 /// in the app while the person's own state is untouched.
@@ -206,19 +250,14 @@ fn the_client_attaches_through_the_registry_and_its_query_and_edit_change_the_ru
     rt.block_on(async {
         let (server, mut messages, _socket) = start(&mut app, &config).await;
         // The write the app's own worker makes once the listener is up.
-        let owner = app.agent.owner().expect("the app is listening");
-        registry::sync(&dir, &owner, std::slice::from_ref(&project)).unwrap();
+        let endpoint = app.agent.endpoint.clone().expect("the app is listening");
+        holders::list(&dir, &config.boot_id, Some(&endpoint), &project);
         // And the window's lock on the open project, taken when it opened.
-        let _window = registry::claim_shared(&dir, &std::fs::canonicalize(&project).unwrap())
-            .ok()
-            .expect("the window's lock");
+        let _window = holders::claim(&dir, &project);
 
         let (client_dir, client_project, client_doc) = (dir.clone(), project.clone(), doc.clone());
         let attached = std::thread::spawn(move || -> Result<Vec<Reply>, String> {
-            let Lookup::Gui(peer) = client::lookup(&client_dir, &client_project)? else {
-                return Err("no running app was found".into());
-            };
-            let mut connection = peer.connect()?;
+            let mut connection = PlainClient::attach(&client_dir, &client_project)?;
             let on = |name: &str, text: String| (name.to_string(), text);
             let edits = json!([{"id": "place_junction", "args": {"at": [20, 20]}}]).to_string();
             Ok(vec![
@@ -340,7 +379,7 @@ fn turning_the_setting_off_closes_the_socket_and_drops_the_connections() {
         // off; aborting the task drops it the same way.
         server.abort();
         assert!(server.await.unwrap_err().is_cancelled());
-        let token_file = super::super::listener::token_path(&dir, &config.boot_id);
+        let token_file = token_path(&dir, &config.boot_id);
         (socket, token_file, client)
     });
     rt.block_on(async {
@@ -455,12 +494,10 @@ fn the_registry_is_written_for_open_projects_and_removed_on_close_and_on_exit() 
     std::fs::create_dir_all(project.parent().unwrap()).unwrap();
     std::fs::write(&project, "{}").unwrap();
     let canonical = std::fs::canonicalize(&project).unwrap();
-    let entry = dir
-        .join(super::super::files::REGISTRY_DIR)
-        .join(registry::entry_file_name(&canonical));
+    let entry = holders::entry_file(&dir, &project);
     let mut driver = crate::task_driver::TaskDriver::new();
     // The listener made the folder before it said it was up.
-    super::super::files::prepare_dir(&dir).expect("the runtime folder");
+    holders::prepare(&dir);
 
     // The listener reports it is up: the open project gets its entry.
     let boot_id = app.agent.boot_id().unwrap().to_string();
@@ -471,13 +508,12 @@ fn the_registry_is_written_for_open_projects_and_removed_on_close_and_on_exit() 
     driver
         .settle(&mut app, task)
         .expect("the registry write ran");
-    let written: registry::Entry =
-        serde_json::from_str(&std::fs::read_to_string(&entry).expect("an entry")).unwrap();
-    assert_eq!(written.format, FORMAT);
-    assert_eq!(written.project, canonical.to_string_lossy());
-    assert_eq!(written.pid, std::process::id());
-    assert_eq!(written.socket, "/run/test.sock");
-    assert_eq!(written.boot_id.len(), 16);
+    let written = holders::read_entry(&entry).expect("an entry");
+    assert_eq!(written["format"], FORMAT);
+    assert_eq!(written["project"], json!(canonical.to_string_lossy()));
+    assert_eq!(written["pid"], std::process::id());
+    assert_eq!(written["socket"], "/run/test.sock");
+    assert_eq!(written["boot_id"].as_str().map(str::len), Some(16));
     assert_eq!(mode(&entry), 0o600);
 
     // A project that closes loses its entry on the next update.
@@ -507,12 +543,8 @@ fn quitting_with_the_setting_off_removes_an_entry_of_this_run_that_outlived_its_
     let project = app.document_state.projects[0].path.clone();
     std::fs::create_dir_all(project.parent().unwrap()).unwrap();
     std::fs::write(&project, "{}").unwrap();
-    let entry = dir
-        .join(super::super::files::REGISTRY_DIR)
-        .join(registry::entry_file_name(
-            &std::fs::canonicalize(&project).unwrap(),
-        ));
-    super::super::files::prepare_dir(&dir).unwrap();
+    let entry = holders::entry_file(&dir, &project);
+    holders::prepare(&dir);
     let mut driver = crate::task_driver::TaskDriver::new();
     let boot_id = app.agent.boot_id().unwrap().to_string();
     let task = app.update(Message::Agent(AgentMsg::ListenerStarted {
@@ -527,31 +559,6 @@ fn quitting_with_the_setting_off_removes_an_entry_of_this_run_that_outlived_its_
     let quit = app.flush_quit_writes_then(iced::Task::none());
     driver.settle(&mut app, quit).unwrap();
     assert!(!entry.exists(), "the quit path removed it");
-}
-
-#[test]
-fn cleanup_waits_for_a_registry_write_in_flight() {
-    use std::sync::{Arc, Mutex, mpsc};
-    let dir = scratch();
-    let lock = Arc::new(Mutex::new(0_u64));
-    let held = lock.lock().unwrap();
-    let (done, finished) = mpsc::channel();
-    let worker = {
-        let (dir, lock) = (dir.path().to_path_buf(), lock.clone());
-        std::thread::spawn(move || {
-            super::super::listener::cleanup(&dir, "0123456789abcdef", &lock, true);
-            done.send(()).unwrap();
-        })
-    };
-    assert!(
-        finished.recv_timeout(Duration::from_millis(300)).is_err(),
-        "cleanup ran while a registry write held the lock"
-    );
-    drop(held);
-    finished
-        .recv_timeout(Duration::from_secs(10))
-        .expect("cleanup runs once the lock is free");
-    worker.join().unwrap();
 }
 
 #[test]
@@ -626,26 +633,14 @@ fn a_project_another_instance_held_is_registered_once_it_quits() {
     let project = app.document_state.projects[0].path.clone();
     std::fs::create_dir_all(project.parent().unwrap()).unwrap();
     std::fs::write(&project, "{}").unwrap();
-    let canonical = std::fs::canonicalize(&project).unwrap();
-    let entry = dir
-        .join(super::super::files::REGISTRY_DIR)
-        .join(registry::entry_file_name(&canonical));
-    super::super::files::prepare_dir(&dir).unwrap();
+    let entry = holders::entry_file(&dir, &project);
+    holders::prepare(&dir);
     // Instance B (process 1, a socket that answers) registered the project first.
     let boot_id = "cccccccccccccccc";
-    let socket = super::super::transport::endpoint_name(&dir, boot_id);
+    let socket = format!("{}/{boot_id}.sock", dir.display());
     let _answers = std::os::unix::net::UnixListener::bind(&socket).unwrap();
-    let other = registry::Owner {
-        pid: 1,
-        boot_id: boot_id.into(),
-        endpoint: socket,
-    };
-    registry::sync(&dir, &other, std::slice::from_ref(&project)).unwrap();
-    let pid_in = |entry: &Path| {
-        serde_json::from_str::<registry::Entry>(&std::fs::read_to_string(entry).unwrap())
-            .unwrap()
-            .pid
-    };
+    holders::plant_app(&dir, &project, 1, boot_id, &socket);
+    let pid_in = |entry: &Path| holders::read_entry(entry).expect("an entry")["pid"].clone();
 
     let mut driver = crate::task_driver::TaskDriver::new();
     let boot_id = app.agent.boot_id().unwrap().to_string();
@@ -688,7 +683,7 @@ fn a_failed_listener_is_restarted_with_new_ids_a_few_times_and_then_stays_off() 
     use super::super::handler::{MAX_RESTARTS, restart_delay};
     let mut app = app_at_work();
     // Listing the open project is another task of an update: no folder, no task.
-    app.agent.runtime_dir = Err("not under test".into());
+    app.agent.lease = None;
     assert_eq!(restart_delay(0), Some(Duration::from_secs(2)));
     assert_eq!(restart_delay(4), Some(Duration::from_secs(32)));
     assert_eq!(restart_delay(MAX_RESTARTS), None);
@@ -760,7 +755,7 @@ fn a_failed_listener_is_restarted_with_new_ids_a_few_times_and_then_stays_off() 
 fn a_listener_that_starts_and_fails_every_time_is_restarted_at_most_five_times() {
     use super::super::handler::MAX_RESTARTS;
     let mut app = app_at_work();
-    app.agent.runtime_dir = Err("not under test".into());
+    app.agent.lease = None;
     let mut scheduled = 0;
     for _round in 0..12 {
         let boot_id = app.agent.boot_id().unwrap().to_string();
@@ -810,12 +805,8 @@ fn a_late_registry_write_of_an_ended_listener_is_removed_on_quit() {
     let project = app.document_state.projects[0].path.clone();
     std::fs::create_dir_all(project.parent().unwrap()).unwrap();
     std::fs::write(&project, "{}").unwrap();
-    let entry = dir
-        .join(super::super::files::REGISTRY_DIR)
-        .join(registry::entry_file_name(
-            &std::fs::canonicalize(&project).unwrap(),
-        ));
-    super::super::files::prepare_dir(&dir).unwrap();
+    let entry = holders::entry_file(&dir, &project);
+    holders::prepare(&dir);
     let old = app.agent.boot_id().unwrap().to_string();
     let _t = app.update(Message::Agent(AgentMsg::ListenerStarted {
         boot_id: old.clone(),
@@ -827,12 +818,7 @@ fn a_late_registry_write_of_an_ended_listener_is_removed_on_quit() {
         reason: "gone".into(),
     }));
     app.agent.rotate_ids();
-    let late = registry::Owner {
-        pid: std::process::id(),
-        boot_id: old,
-        endpoint: "/run/old.sock".into(),
-    };
-    registry::sync(&dir, &late, std::slice::from_ref(&project)).unwrap();
+    holders::list(&dir, &old, Some("/run/old.sock"), &project);
     assert!(entry.exists());
 
     let mut driver = crate::task_driver::TaskDriver::new();
@@ -938,35 +924,4 @@ fn a_retry_tick_waits_for_a_registry_write_still_running() {
     assert!(!app.agent.registry_in_flight);
     let tick = app.update(Message::Agent(AgentMsg::RegistryRetryTick));
     assert!(tick.units() > 0);
-}
-
-/// A project that fails to resolve for a moment is still open: its entry is
-/// not removed with the entries of the closed ones.
-#[test]
-fn a_project_that_fails_to_resolve_keeps_its_registry_entry() {
-    let root = scratch();
-    let (app, _config, dir) = app_and_config(root.path());
-    let project = app.document_state.projects[0].path.clone();
-    std::fs::create_dir_all(project.parent().unwrap()).unwrap();
-    std::fs::write(&project, "{}").unwrap();
-    let canonical = std::fs::canonicalize(&project).unwrap();
-    let entry = dir
-        .join(super::super::files::REGISTRY_DIR)
-        .join(registry::entry_file_name(&canonical));
-    let owner = registry::Owner {
-        pid: std::process::id(),
-        boot_id: "dddddddddddddddd".into(),
-        endpoint: String::new(),
-    };
-    registry::sync(&dir, &owner, std::slice::from_ref(&project)).unwrap();
-    assert!(entry.exists());
-
-    let moved = project.with_extension("away");
-    std::fs::rename(&project, &moved).unwrap();
-    assert!(registry::sync(&dir, &owner, std::slice::from_ref(&project)).is_err());
-    assert!(entry.exists(), "the open project's entry survived");
-
-    std::fs::rename(&moved, &project).unwrap();
-    registry::sync(&dir, &owner, &[]).unwrap();
-    assert!(!entry.exists(), "a closed project's entry is removed");
 }

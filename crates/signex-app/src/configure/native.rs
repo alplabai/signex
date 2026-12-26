@@ -3,12 +3,13 @@
 //! Every port shares one set of held roots, so a document or an output is
 //! written only under a root the root store bound.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_io::{BindEpoch, Failure, StoreKey};
+use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_native::{
     Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativeRoots, NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
+    NativeProjectLease, NativeRoots, NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
@@ -47,6 +48,34 @@ pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
 /// The path, or the folder it is named in, does not resolve.
 pub(crate) fn named_project_folder(named: &std::path::Path) -> Result<std::path::PathBuf, String> {
     signex_io_native::named_project_folder(named)
+}
+
+/// The lease the user's windows and `signex-cli` runs hold projects by, in
+/// the user's runtime folder (`docs/AGENT_SOCKET.md`, "Files"). Not in the
+/// [`PortSet`]: a shell holds a project before its core starts (ADR-0006,
+/// the port table's `ProjectLease` row).
+///
+/// # Errors
+///
+/// The user has no runtime folder.
+pub fn native_project_lease() -> Result<Arc<dyn ProjectLease>, String> {
+    Ok(Arc::new(NativeProjectLease::of_user()?))
+}
+
+/// [`native_project_lease`] in `folder` instead, with `others` as the user's
+/// other runtime folders: a test's own, so nothing of the user is looked at.
+pub fn native_project_lease_in(folder: PathBuf, others: Vec<PathBuf>) -> Arc<dyn ProjectLease> {
+    Arc::new(NativeProjectLease::in_folder(folder, others))
+}
+
+/// The key those leases know the project file at `path` by.
+///
+/// # Errors
+///
+/// No key can name the path.
+pub fn project_key(path: &std::path::Path) -> Result<StoreKey, String> {
+    StoreKey::root(path.as_os_str().as_encoded_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The document store's bin (#2652): the platform's, or a test's stand-in.

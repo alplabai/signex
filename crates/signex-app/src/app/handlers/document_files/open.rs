@@ -621,19 +621,18 @@ fn load_or_activate_project(
     if let Err((pid, entry)) = app.claim_project(project_path) {
         // A run that has the lock and has not written its entry yet has no
         // process to name, and no entry to remove.
-        if pid == 0 {
+        let Some(pid) = pid else {
             anyhow::bail!(
                 "{} is being edited by another signex-cli run, so it was not opened. \
                      Open it again when that run has ended.",
                 super::save::file_label(project_path)
             );
-        }
+        };
         anyhow::bail!(
             "{} is being edited by a headless signex-cli run (process {pid}), so it was \
                  not opened. Open it again when that run has ended; if none is running, \
-                 remove {}",
-            super::save::file_label(project_path),
-            entry.display()
+                 remove {entry}",
+            super::save::file_label(project_path)
         );
     }
     let mut data = signex_types::project::parse_project(project_path)

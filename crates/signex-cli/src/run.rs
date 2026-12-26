@@ -10,6 +10,7 @@ use signex_app::diagnostics;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 
 use crate::attach::Attached;
+use crate::channel::Connection;
 use crate::cli::RunOptions;
 use crate::confine::canonical;
 use crate::input::{Line, read_line};
@@ -141,7 +142,7 @@ pub fn run(
 
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
-        Placement::Attach(peer) => {
+        Placement::Attach { lease, app } => {
             if !options.trust_origins.is_empty() {
                 return Err(
                     "--trust-origin applies to a headless run; a running Signex uses the \
@@ -159,7 +160,7 @@ pub fn run(
             // The app writes the access and edit journals; `Attached` names
             // this program, its rights and the policy's mode to it so they
             // are recorded there.
-            let connection = peer.connect()?;
+            let connection = Connection::to(&*lease, &app)?;
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }

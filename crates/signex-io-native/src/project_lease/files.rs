@@ -19,11 +19,6 @@ pub(super) const REGISTRY_DIR: &str = "registry";
 /// launch and a shell without it agree; elsewhere `temp_dir()`); on Windows the
 /// user's local application data. Only reads the environment.
 pub(super) fn runtime_dir() -> Result<PathBuf, String> {
-    // The app's own unit tests list their open projects here (a project open is
-    // listed whether or not agents may connect): never in the user's folder.
-    if cfg!(test) {
-        return Ok(fallback_test_runtime_dir());
-    }
     #[cfg(unix)]
     {
         let xdg = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
@@ -43,31 +38,13 @@ pub(super) fn runtime_dir() -> Result<PathBuf, String> {
     }
 }
 
-/// A runtime directory of a test run of its own, never the user's, and the
-/// temporary folder that holds it: removed when the app that owns it is
-/// dropped, so a test run leaves nothing behind. Only if no temporary folder
-/// can be made, a fixed name for the process (which is then left behind).
-pub(super) fn test_runtime_dir() -> (PathBuf, Option<tempfile::TempDir>) {
-    match tempfile::Builder::new()
-        .prefix("signex-agent-test-")
-        .tempdir()
-    {
-        Ok(root) => (root.path().join("run"), Some(root)),
-        Err(_) => (fallback_test_runtime_dir(), None),
-    }
-}
-
-fn fallback_test_runtime_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("signex-agent-test-{}", std::process::id()))
-}
-
 /// The other places a runtime directory of this user may be (an app started
 /// with another environment than this process): a lock held there still counts
-/// (see `client::lookup` and `client::hold`). Only those that exist now.
-#[cfg_attr(not(all(unix, not(test))), allow(unused_variables))]
+/// (see `lookup::lookup_with` and `lookup::hold_with`). Only those that exist
+/// now. Asked only for the user's own folder, never for one a test names.
+#[cfg_attr(not(unix), allow(unused_variables))]
 pub(super) fn alternate_dirs(primary: &Path) -> Vec<PathBuf> {
-    // The unit tests never look outside their own folders.
-    #[cfg(all(unix, not(test)))]
+    #[cfg(unix)]
     {
         let xdg = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
         let run_user = cfg!(target_os = "linux").then_some(Path::new("/run/user"));
@@ -80,7 +57,7 @@ pub(super) fn alternate_dirs(primary: &Path) -> Vec<PathBuf> {
             unix::own_uid(),
         )
     }
-    #[cfg(not(all(unix, not(test))))]
+    #[cfg(not(unix))]
     {
         Vec::new()
     }
@@ -209,7 +186,7 @@ mod unix {
     use std::path::{Path, PathBuf};
 
     /// The effective user id of this process.
-    pub(in crate::app::agent) fn own_uid() -> u32 {
+    pub(in crate::project_lease) fn own_uid() -> u32 {
         // SAFETY: `geteuid` takes no arguments, cannot fail and touches no memory.
         unsafe { libc::geteuid() }
     }
@@ -322,7 +299,7 @@ mod unix {
 
     /// Whether a folder of owner `owner` and `mode` is fit to hold the
     /// socket and the token for the user `own_uid`.
-    pub(in crate::app::agent) fn dir_verdict(
+    pub(in crate::project_lease) fn dir_verdict(
         owner: u32,
         mode: u32,
         own_uid: u32,
@@ -343,7 +320,7 @@ mod unix {
 }
 
 #[cfg(unix)]
-pub(in crate::app::agent) use unix::own_uid;
+pub(in crate::project_lease) use unix::own_uid;
 
 #[cfg(all(test, unix))]
 mod tests {
@@ -459,7 +436,7 @@ mod tests {
         }
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args([
-                "app::agent::files::tests::macos_names_the_runtime_folder_from_confstr",
+                "project_lease::files::tests::macos_names_the_runtime_folder_from_confstr",
                 "--exact",
                 "--nocapture",
                 "--test-threads=1",
