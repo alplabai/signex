@@ -69,7 +69,7 @@ fn refused(row: usize, field: &str, message: impl Into<String>) -> FormatError {
 /// The rooms of the file; none when it has no `[[rooms]]`. A room that
 /// cannot be read is refused, naming its row. So is a room with a key this
 /// build does not know (Caner, #4209), unless the file is from a newer
-/// minor: that opens read-only, the key kept and saving blocked (Caner,
+/// minor: that opens read-only, the key kept in the file and saving blocked (Caner,
 /// 2026-12-26).
 pub(in crate::format) fn read(
     raw: Option<Vec<RoomRaw>>,
