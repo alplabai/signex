@@ -1,0 +1,39 @@
+# Length-factor ratchet baseline (scripts/check_length_factors.sh, epic #4001 A5).
+# `<rule>\t<file>\t<matched text>`, one site per line, no line numbers. It equals the
+# sites: a new site fails, and so does a gone site until the PR that removes it
+# (A2/A4 of #4001) removes its line too. Every site has a
+# `# what: ..; evidence: ..; principle: ..` line right above it.
+# Rules and counts: docs/architecture/length-factors.md.
+
+# what: footprint editor status bar shows a length in mil; evidence: status.rs length(), Unit::Mil arm; principle: display conversion belongs to signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-app/src/library/editor/footprint/status.rs	mm / 0.0254
+# what: footprint editor status bar shows a length in inch; evidence: status.rs length(), Unit::Inch arm; principle: display conversion belongs to signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-app/src/library/editor/footprint/status.rs	mm / 25.4
+# what: notebook export PT_PER_MM const; evidence: export/mod.rs, same factor as note/mod.rs PT_PER_MM; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-notebook/src/export/mod.rs	72.0 / 25.4
+# what: notebook note PT_PER_MM const; evidence: note/mod.rs, a public copy of the export factor; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-notebook/src/note/mod.rs	72.0 / 25.4
+# what: PDF bookmark mm-to-pt local; evidence: bookmarks/mod.rs, its comment says it matches pdf::MM_TO_PT; principle: a "matches X" copy is the drift this ratchet stops, migrate in A2/A4.
+no-length-factor-arith	crates/signex-output/src/pdf/bookmarks/mod.rs	72.0 / 25.4
+# what: PDF MM_TO_PT const; evidence: pdf/mod.rs, 1 pt = 1/72 inch; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-output/src/pdf/mod.rs	72.0 / 25.4
+# what: preview pixels per mm from a DPI; evidence: rasterize.rs preview_raster_size(); principle: DPI-to-mm belongs to signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-output/src/preview/rasterize.rs	dpi / 25.4
+# what: image size unit "mm" in pixels; evidence: image_asset.rs size parser, per_unit match; principle: DPI-to-mm belongs to signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-types/src/image_asset.rs	IMAGE_FILE_DPI / 25.4
+# what: image pixels to mm; evidence: image_asset.rs px_to_mm(); principle: DPI-to-mm belongs to signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-types/src/image_asset.rs	f64::from(px) * 25.4
+# what: drawing dimension shown in mil; evidence: drawing_dimension.rs from_mm(), Self::Mil arm; principle: a second unit table beside signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-types/src/schematic/drawing_dimension.rs	mm / 0.0254
+# what: drawing dimension shown in inch; evidence: drawing_dimension.rs from_mm(), Self::In arm; principle: a second unit table beside signex_types::measure, migrate in A2/A4.
+no-length-factor-arith	crates/signex-types/src/schematic/drawing_dimension.rs	mm / 25.4
+# what: notebook export PT_PER_MM const; evidence: export/mod.rs, also a no-length-factor-arith site; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-pt-factor-arith	crates/signex-notebook/src/export/mod.rs	72.0 / 25.4
+# what: notebook note PT_PER_MM const; evidence: note/mod.rs, also a no-length-factor-arith site; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-pt-factor-arith	crates/signex-notebook/src/note/mod.rs	72.0 / 25.4
+# what: PDF bookmark mm-to-pt local; evidence: bookmarks/mod.rs, also a no-length-factor-arith site; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-pt-factor-arith	crates/signex-output/src/pdf/bookmarks/mod.rs	72.0 / 25.4
+# what: PDF MM_TO_PT const; evidence: pdf/mod.rs, also a no-length-factor-arith site; principle: one point-per-mm factor in signex_types::measure, migrate in A2/A4.
+no-pt-factor-arith	crates/signex-output/src/pdf/mod.rs	72.0 / 25.4
+# what: image size unit "pt" in pixels; evidence: image_asset.rs size parser, per_unit match; principle: DPI-to-point belongs to signex_types::measure, migrate in A2/A4.
+no-pt-factor-arith	crates/signex-types/src/image_asset.rs	IMAGE_FILE_DPI / 72.0
