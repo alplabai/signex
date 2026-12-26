@@ -25,7 +25,10 @@ command/agent_edits/single.rs run_as_one_step -
 command/agent_edits/joined.rs join_agent_step -
 # The other callers of the helpers that move with row 8 (commit, rollback, the
 # recorded step, the joined sheets): `apply_edits` and its preview, and the
-# landing of `revert` and `restore_revisions`.
+# landing of `revert` and `restore_revisions`. `begin_all` and `run_edits` use
+# those helpers too and are left out on purpose: only `run_judged` and
+# `run_listed` call them, so with row 8 the first moves into the core and the
+# second hands the joined sheets back to them.
 command/agent_edits/group_run.rs run_judged -
 command/agent_edits/group_run.rs run_listed -
 command/agent_edits/group_run.rs finish -
