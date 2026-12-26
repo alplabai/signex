@@ -243,7 +243,8 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
 }
 
 /// The own solder mask and paste expansion of each placed pad (#3228),
-/// measured as its smaller per-edge growth, against the kinds `checks`
+/// measured as the edge movement the outline uses too
+/// (`signex_types::pcb_pad_mask::MaskValue::edge_mm`, #4327), against the kinds `checks`
 /// turns on. A pad that follows the rule has none of its own.
 fn pad_expansions(
     board: &PcbBoard,

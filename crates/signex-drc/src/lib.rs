@@ -263,6 +263,8 @@ mod edge_zone_tests;
 #[cfg(test)]
 mod edit_findings_tests;
 #[cfg(test)]
+mod expansion_edge_tests;
+#[cfg(test)]
 mod explain_tests;
 #[cfg(test)]
 mod face_size_tests;

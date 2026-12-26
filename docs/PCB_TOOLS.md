@@ -2357,7 +2357,9 @@ rule existed. A placed pad may set its own (`Pad::mask`).
 the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel
 shows what is fabricated. The DRC expansion range check measures a pad's
-own value by its smaller per-edge growth; a pad that follows the rule has
+own value as the edge movement a custom pad's opening is drawn with
+(`MaskValue::edge_mm`, #4327): a length itself, a percentage its per-axis
+movement nearest zero over the pad's size; a pad that follows the rule has
 no value of its own to check. A grown pad keeps its shape.
 
 A custom pad's opening is its outline offset by the expansion, on each
