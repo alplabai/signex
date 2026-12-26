@@ -165,8 +165,8 @@ crates/signex-cli/src/main.rs
 # evidence: channel.rs connects to the endpoint the ProjectLease port names,
 #   writes request lines and reads reply lines on a thread of its own. The
 #   registry, the locks and the token file are the port adapter's, not its.
-# principle: the transport of a driving adapter is shell-own. Proposed
-#   2026-12-26, pending maintainer approval (docs/DECISIONS.md).
+# principle: the transport of a driving adapter is shell-own. Approved by
+#   Hakan, 2026-12-26 (docs/DECISIONS.md).
 crates/signex-cli/src/channel.rs
 
 # what: the batch command line's entry point.
