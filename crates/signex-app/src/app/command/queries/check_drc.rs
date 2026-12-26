@@ -55,11 +55,11 @@ fn check_drc(
         );
         return (CommandOutcome::disabled(reason), Task::none());
     }
+    let named = entry.named_project();
     let Some(board) = entry.path else {
         let reason = format!("{} has no file to check", entry.name);
         return (CommandOutcome::disabled(reason), Task::none());
     };
-    let named = entry.named_project();
     let project = app.document_state.board_project(&board, named.as_deref());
     let libraries = match app.drc_library_roots(args, project.map(|p| p.dir()), &board) {
         Ok(libraries) => libraries,
