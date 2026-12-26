@@ -5,87 +5,16 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use signex_vcs::repository::{
+    RepoBranch, RepoCommit, RepoFileChange, RepoFileChangeKind, RepoRefKind, RepoRefTip,
+    RepoSnapshot,
+};
 
 use crate::adapter::{HistoryEntry, LibraryError};
 use crate::git_history::{commit_touches_path, head_walk};
 
 /// Most commits one snapshot lists, newest first.
 pub const MAX_GRAPH_COMMITS: usize = 500;
-
-/// One commit of the repository graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoCommit {
-    pub sha: String,
-    /// First parent first.
-    pub parents: Vec<String>,
-    pub author_name: String,
-    pub author_email: String,
-    pub time: DateTime<Utc>,
-    pub subject: String,
-    /// Reachable from HEAD.
-    pub on_head: bool,
-    /// Changed the file the snapshot was taken for.
-    pub touches_file: bool,
-    /// Holds that file, so it can be restored from this commit.
-    pub has_file: bool,
-}
-
-/// What a ref tip is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RepoRefKind {
-    Branch { is_current: bool },
-    Tag,
-}
-
-/// A branch or tag and the commit it points at.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoRefTip {
-    pub sha: String,
-    /// Short name: `main`, `origin/main`, `v1.0`.
-    pub name: String,
-    pub kind: RepoRefKind,
-}
-
-/// One row of the branch switcher.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoBranch {
-    /// Short name: `main`, `origin/main`.
-    pub name: String,
-    pub is_remote: bool,
-    pub is_current: bool,
-    /// Commits on this branch that HEAD lacks.
-    pub ahead: usize,
-    /// Commits on HEAD that this branch lacks.
-    pub behind: usize,
-}
-
-/// The repository as the History panel shows it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RepoSnapshot {
-    pub commits: Vec<RepoCommit>,
-    pub tips: Vec<RepoRefTip>,
-    pub branches: Vec<RepoBranch>,
-    /// `None` on a detached or unborn HEAD.
-    pub current_branch: Option<String>,
-    pub head_sha: Option<String>,
-}
-
-/// How a commit changed a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RepoFileChangeKind {
-    Modified,
-    Added,
-    Deleted,
-}
-
-/// One changed file of a commit.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoFileChange {
-    pub kind: RepoFileChangeKind,
-    /// Relative to the repository root, forward slashes.
-    pub path: String,
-}
 
 fn backend(what: &str, e: git2::Error) -> LibraryError {
     LibraryError::Backend(format!("{what}: {e}"))

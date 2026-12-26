@@ -97,7 +97,7 @@ pub(super) fn section_badge(section: ProjectSection, facts: &SectionFacts) -> Op
         ProjectSection::VersionControl => match facts.repository {
             Repository::Present => Some(SectionBadge::On),
             Repository::Absent => Some(SectionBadge::Off),
-            Repository::Unknown => None,
+            Repository::FolderMissing | Repository::Unknown => None,
         },
         ProjectSection::Requirements if facts.requirements_failed > 0 => {
             Some(SectionBadge::Failed(facts.requirements_failed))

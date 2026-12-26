@@ -13,7 +13,6 @@ use signex_commands::admission::{RootRole, ScopeRefusal, Subject};
 use signex_io::StoreKey;
 use signex_vcs::{NotRecorded, Recorded, RecordedContent, VersionRecord};
 
-use super::store_write::no_version;
 use crate::app::agent::journal::queue::JournalMark;
 use crate::app::agent::journal::summary::message_with_agent_summary;
 use crate::app::agent::journal::summary_read::SummaryRead;
@@ -23,6 +22,7 @@ use crate::app::core::ports::effect::{
 };
 use crate::app::core::version_queue::{QueuedCommit, RepoFile};
 use crate::app::root_binding::folder_key;
+use crate::app::store_failure::no_version;
 use crate::app::{GitCommitFailure, Message, ProjectMsg, Signex};
 use crate::io_ports::worker::run_job;
 

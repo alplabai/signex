@@ -20,6 +20,7 @@ use signex_io::{
     ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
     Unsupported, WriteOutcome,
 };
+use signex_vcs::view::{HistoryRead, HistoryViewOutcome};
 use signex_vcs::{
     LastRecordedOutcome, RecordOutcome, RecordedContent, VersionHistory, VersionRead,
     VersionReadOutcome, VersionRecord, VersionRecorder,
@@ -50,6 +51,9 @@ pub(crate) enum Effect {
     ReadVersion(VersionRead),
     /// Read when a document was last recorded in its project's history.
     ReadLastRecorded(StoreKey),
+    /// Ask one thing of the history a document is kept in, for the person
+    /// who looks at it.
+    ViewHistory(HistoryRead),
     /// Record a document in its project's history.
     RecordVersion(VersionRecord),
     /// Make one folder for new documents, in a folder that is there.
@@ -110,6 +114,8 @@ pub(crate) enum EffectResult {
     VersionRead(VersionReadOutcome),
     /// When a document was last recorded, or why that could not be read.
     LastRecorded(LastRecordedOutcome),
+    /// What a document's history was asked, or why it could not be read.
+    HistoryViewed(HistoryViewOutcome),
     /// The version recorded, or why none was.
     VersionRecorded(RecordOutcome),
     /// Whether a document folder was made, or a creation taken back.
@@ -401,6 +407,7 @@ impl Effect {
             | Self::ListFolder(_)
             | Self::ReadVersion(_)
             | Self::ReadLastRecorded(_)
+            | Self::ViewHistory(_)
             | Self::ReadJournal(_)
             | Self::ProbeArtifact(_)
             | Self::BindRoot { .. }
@@ -428,6 +435,7 @@ impl Effect {
             Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
             Self::RemoveEntry(_) => &[Purpose::Delete],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
+            Self::ViewHistory(_) => &[Purpose::HistoryView],
             Self::RetargetEntry(_)
             | Self::WriteDocument(_)
             | Self::ReadDocument(_)
@@ -448,6 +456,7 @@ impl Effect {
         match self {
             Self::WriteDocument(write) => vec![&write.key],
             Self::ReadVersion(read) => vec![&read.document],
+            Self::ViewHistory(read) => vec![&read.document],
             Self::RecordVersion(record) => match &record.content {
                 RecordedContent::MovedFrom(from) => vec![&record.document, from],
                 RecordedContent::Bytes(_) | RecordedContent::WorkingFile => {
@@ -540,6 +549,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             Some(history) => {
                 history.last_recorded(scope, document, reply.map(EffectResult::LastRecorded));
             }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ViewHistory(read) => match &ports.version_history {
+            Some(history) => history.view(scope, read, reply.map(EffectResult::HistoryViewed)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::RecordVersion(record) => match ports.version_recorder() {

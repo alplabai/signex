@@ -204,6 +204,7 @@ define_ids! {
     PROJECT_VCS_STATE_PRESENT = "project-vcs-state-present";
     PROJECT_VCS_STATE_ABSENT = "project-vcs-state-absent";
     PROJECT_VCS_STATE_CHECKING = "project-vcs-state-checking";
+    PROJECT_VCS_STATE_FOLDER_MISSING = "project-vcs-state-folder-missing";
     PROJECT_VCS_STATUS = "project-vcs-status";
     PROJECT_VCS_OPEN_HISTORY = "project-vcs-open-history";
     // Branch, last commit and author (mockup rows 35 and 39).

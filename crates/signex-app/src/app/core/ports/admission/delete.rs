@@ -3,7 +3,7 @@
 //! it reaches one project's own root, tied to that project's bind, and
 //! issues a removal and no other effect.
 
-use signex_commands::admission::{ConfineReach, Decision, RootRole, RuleId, ScopeRefusal, Subject};
+use signex_commands::admission::{RootRole, ScopeRefusal, Subject};
 use signex_commands::capability::Capability;
 use signex_io::{Confine, EffectScope, OriginClass};
 
@@ -30,10 +30,7 @@ impl Admission {
         project: ProjectId,
     ) -> Result<Admitted, NotAdmitted> {
         let (_, actor) = self.allowed(subject, &DELETE, None)?;
-        let in_window = self.confine.reach(subject) == ConfineReach::WholeStore;
-        if subject.origin() != OriginClass::Person || !in_window {
-            return Err(NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly)));
-        }
+        self.only_the_person_in_the_window(subject)?;
         let (root, bind) = self
             .roots
             .project_binding(project)

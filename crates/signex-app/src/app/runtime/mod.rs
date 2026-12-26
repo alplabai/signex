@@ -16,7 +16,10 @@ mod footprint_renumber;
 mod footprint_summaries;
 mod free_motion_summaries;
 mod history;
+#[cfg(test)]
+mod history_port_tests;
 mod history_repo;
+mod history_source;
 mod label_class_pick;
 pub(super) mod navigator_ctx;
 pub(in crate::app) mod net_class_styles;
