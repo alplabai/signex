@@ -218,6 +218,19 @@ pub struct UnreadFrameValue {
 }
 
 impl super::SchematicSheet {
+    /// Set the frame to `frame`. A setting it changes drops the value kept
+    /// unread for it (#4304), for good: changing it back writes the setting,
+    /// not the kept value, as a kept project setting goes on its first
+    /// change (#4210). An undo restores the sheet whole, kept value too.
+    pub fn set_frame(&mut self, frame: SheetFrameSettings) {
+        for key in SHEET_FRAME_KEYS {
+            if self.frame.setting_text(key) != frame.setting_text(key) {
+                self.unknown.frame.remove(key);
+            }
+        }
+        self.frame = frame;
+    }
+
     /// The frame settings whose stored value is kept unread and still
     /// stands for the value in use, in written order.
     pub fn unread_frame_values(&self) -> Vec<UnreadFrameValue> {

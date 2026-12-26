@@ -2,8 +2,10 @@
 //! this build cannot use as written, kept raw so a save writes it back
 //! unchanged (#4304): a key a newer build added, or a setting's value of the
 //! wrong type or out of range. Such a value reads by the settings' lenient
-//! rules (the default, or the zone count clamped) and is written back for as
-//! long as the setting keeps the value it was read as; a change replaces it.
+//! rules (the default, or the zone count clamped) and is written back until
+//! the person changes that setting: the change drops it for good
+//! (`SchematicSheet::set_frame`), so changing the setting back writes the
+//! setting, not the kept value.
 
 use std::collections::BTreeMap;
 

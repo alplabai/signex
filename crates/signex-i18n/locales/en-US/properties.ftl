@@ -588,7 +588,7 @@ properties-zones-dropped = Properties: a typed zone count was dropped, its sheet
 # of range. $file is the sheet file's name, $setting the key (show_border,
 # show_title_block, horizontal_zones or vertical_zones), $value the value as
 # the file holds it and $used the value in use instead.
-properties-frame-unread-on-open = { $file }: this version cannot use the sheet frame setting { $setting } = { $value }, so { $used } is in use. A save keeps the value as it is until that setting has another value.
+properties-frame-unread-on-open = { $file }: this version cannot use the sheet frame setting { $setting } = { $value }, so { $used } is in use. A save keeps the value as it is until you change that setting.
 # Short name of the paper width field.
 properties-paper-w-short = W
 # Short name of the paper height field.

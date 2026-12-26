@@ -121,6 +121,38 @@ fn a_changed_zone_count_replaces_its_kept_value_on_save() {
     );
 }
 
+/// #4304, Caner after the review of #4313: change, change back, save: the
+/// kept value went with the first change, as #4210's does, so the save
+/// writes the setting, and the file reopened keeps no unread zone count.
+#[test]
+fn a_zone_count_changed_and_changed_back_drops_its_kept_value_for_good() {
+    let (mut app, path, recorder) = app_on_file();
+    for zones in [12, 52] {
+        let engine = app.document_state.engines.get_mut(&path).expect("engine");
+        let settings = SheetFrameSettings {
+            horizontal_zones: zones,
+            ..engine.document().frame
+        };
+        engine
+            .execute(signex_engine::Command::SetSheetFrame { settings })
+            .expect("the frame is set");
+    }
+    app.document_state.mark_document_dirty(&path);
+    let table = saved_table(&mut app, &recorder);
+    assert_eq!(
+        table,
+        "[extras.sheet.frame]\nshow_border = \"no\"\nhorizontal_zones = 52\n"
+    );
+
+    let written = recorder.0.lock().unwrap().last().cloned().expect("saved");
+    let reopened = SnxSchematic::parse(&written).expect("reads").sheet;
+    let unread: Vec<_> = (reopened.unread_frame_values().iter())
+        .map(|value| value.key)
+        .collect();
+    assert_eq!(unread, ["show_border"]);
+    assert_eq!(reopened.frame.horizontal_zones, 52);
+}
+
 /// Change, save, undo, save: the second save writes the kept value again,
 /// as the setting is back at the value it was read as.
 #[test]
