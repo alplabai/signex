@@ -149,23 +149,24 @@ fn extension_of(path: &std::path::Path) -> String {
         .unwrap_or_default()
 }
 
-/// The extensions of Signex's documents, folders and files alike: the
-/// native text formats (`signex_types::project_vcs_files`), the
-/// simulation model, the notebook, the BOM template, the sheet frame, the
-/// rule profile, the package, the net classes and the config. A name that
-/// only starts with `snx` (`out.snx_backup`) is not one (#4287).
-const SIGNEX_EXTENSIONS: &[&str] = &[
-    "snxsch", "snxpcb", "snxprj", "snxmat", "snxnet", "snxbom", "snxout", "snxsym", "snxfpt",
-    "snxlib", "snxmod", "snxblk", "snxsim", "snxnbk", "snxbomt", "snxsht", "snxrules", "snxpkg",
-    "snxcls", "snxcfg",
-];
-
-/// Refuse a write target that names a Signex document (one of
-/// [`SIGNEX_EXTENSIONS`], any case).
+/// Refuse a write target that names a Signex document (`.snx*`, any case).
 fn document_target(target: &std::path::Path) -> Result<(), Translatable> {
-    if SIGNEX_EXTENSIONS.contains(&extension_of(target).as_str()) {
+    if extension_of(target).starts_with("snx") {
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET)
             .arg("value", target.display().to_string()));
+    }
+    Ok(())
+}
+
+/// Refuse a folder named with one of Signex's document extensions (a
+/// closed list, `signex_types::project_vcs_files::is_document_extension`,
+/// any case): a folder only named like one (`out.snx_backup`) is not a
+/// document and takes an export (#4287). A file's name keeps the wider
+/// `.snx*` rule of [`document_target`].
+fn document_folder(folder: &std::path::Path) -> Result<(), Translatable> {
+    if signex_types::project_vcs_files::is_document_extension(&extension_of(folder)) {
+        return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET)
+            .arg("value", folder.display().to_string()));
     }
     Ok(())
 }
@@ -178,12 +179,12 @@ pub(crate) fn protected_target(target: &std::path::Path) -> Result<(), Translata
 }
 
 /// Refuse a folder no export writes into (#4287), from its path alone: one
-/// named as a Signex document ([`document_target`]), one below such a name
+/// named as a Signex document ([`document_folder`]), one below such a name
 /// (`board.snxpcb/out`, `parts.snxlib/out`), or a reserved place
 /// ([`reserved_target`]). The folder exports' commands and pickers and the
 /// fabrication outputs' folder.
 pub(crate) fn protected_folder(folder: &std::path::Path) -> Result<(), Translatable> {
-    document_target(folder)?;
+    document_folder(folder)?;
     let inside = (folder.ancestors().skip(1))
         .filter(|up| {
             matches!(
@@ -191,7 +192,7 @@ pub(crate) fn protected_folder(folder: &std::path::Path) -> Result<(), Translata
                 Some(std::path::Component::Normal(_))
             )
         })
-        .any(|up| document_target(up).is_err());
+        .any(|up| document_folder(up).is_err());
     if inside {
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_INSIDE)
             .arg("value", folder.display().to_string()));

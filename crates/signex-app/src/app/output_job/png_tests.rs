@@ -343,6 +343,11 @@ fn the_cli_refuses_a_folder_below_a_document_or_a_library_folder() {
         let said = refusal(&headless(&mut app, "export_sheet_png", &[&sheet, &path]));
         assert!(said.contains(why), "{why}: {said}");
         assert!(!folder.join("ProjectA-1.png").exists(), "{why}");
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(std::fs::read(own.join("Lib.snxlib")).unwrap(), b"");
         assert_eq!(names_in(&library), library_names, "{why}");
         assert_eq!(names_in(&own), own_names, "{why}");
     }

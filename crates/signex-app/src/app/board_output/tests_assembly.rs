@@ -404,6 +404,10 @@ fn the_picker_refuses_a_folder_no_export_writes_into() {
     open_library_in(&mut app, &open);
     folders.push((open.clone(), "a place of the library"));
     folders.push((open.join("symbols"), "a place of the library"));
+    folders.push((
+        open.join("assets").join("datasheets"),
+        "a place of the library",
+    ));
     let library_names = names_in(&library);
     let open_names = names_in(&open);
     for (folder, why) in folders {

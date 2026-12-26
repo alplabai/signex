@@ -338,6 +338,7 @@ fn the_dialog_refuses_a_library_folder_and_keeps_it() {
             std::fs::read(library.join("R.snxsym")).unwrap(),
             b"a symbol"
         );
+        assert_eq!(std::fs::read(own.join("Lib.snxlib")).unwrap(), b"");
         assert_eq!(names_in(&library), library_names, "{why}");
         assert_eq!(names_in(&own), own_names, "{why}");
     }
