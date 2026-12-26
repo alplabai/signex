@@ -2,8 +2,10 @@
 //! (`signex-cli`), with the command id first. A reader ignores a field it does
 //! not know, so the app may add one.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use super::Event;
 
 /// The longest reply line a client reads, in bytes, newline included. An
 /// answer that would not fit is refused by the command that makes it
@@ -49,10 +51,12 @@ struct WireReply<'a> {
     data: Option<&'a Value>,
     messages: &'a [MessageLine],
     changed: &'a [String],
+    #[serde(skip_serializing_if = "<[Event]>::is_empty")]
+    events: &'a [Event],
 }
 
 /// One reply line, without its newline. `code` is the name of a refusal
-/// that has one.
+/// that has one; `events` says how the documents of `changed` changed.
 pub fn reply_line(
     id: Option<&str>,
     status: Status,
@@ -60,7 +64,7 @@ pub fn reply_line(
     code: Option<&str>,
     data: Option<&Value>,
     messages: &[MessageLine],
-    changed: &[String],
+    (changed, events): (&[String], &[Event]),
 ) -> String {
     let reply = WireReply {
         id,
@@ -70,6 +74,7 @@ pub fn reply_line(
         data,
         messages,
         changed,
+        events,
     };
     serde_json::to_string(&reply).unwrap_or_else(|error| {
         format!(r#"{{"id":null,"status":"failed","reason":"reply not encodable: {error}","messages":[],"changed":[]}}"#)
@@ -87,6 +92,8 @@ pub struct Reply {
     pub data: Option<Value>,
     pub messages: Vec<MessageLine>,
     pub changed: Vec<String>,
+    /// How the documents of `changed` changed, where the app says it.
+    pub events: Vec<Event>,
 }
 
 /// One reply line of the app. Anything that is not the documented shape is an
@@ -130,6 +137,14 @@ pub fn parse_reply(line: &str) -> Result<Reply, String> {
         .iter()
         .map(|item| text(Some(item)).ok_or_else(|| bad("a changed entry that is not text")))
         .collect::<Result<_, String>>()?;
+    // A newer app may send an event this client does not know: left out.
+    let events = object
+        .get("events")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|event| Event::deserialize(event).ok())
+        .collect();
     Ok(Reply {
         id: text(object.get("id")),
         status,
@@ -138,6 +153,7 @@ pub fn parse_reply(line: &str) -> Result<Reply, String> {
         data: object.remove("data"),
         messages,
         changed,
+        events,
     })
 }
 
@@ -184,5 +200,40 @@ mod tests {
         let newer = r#"{"id":"x","status":"ran","events":[1],"messages":[],"changed":[]}"#;
         assert_eq!(parse_reply(newer), parse_reply(known));
         assert!(parse_reply(newer).is_ok());
+    }
+
+    /// The bytes of an event, there and back; one of a kind this client does
+    /// not know is left out and the rest still read.
+    #[test]
+    fn an_event_is_read_as_it_was_written_and_an_unknown_one_is_left_out() {
+        let document = signex_io::StoreKey::root("/")
+            .and_then(|root| root.join("p"))
+            .and_then(|folder| folder.join("a.snxsch"))
+            .expect("a key");
+        let events = [Event::DocumentChanged {
+            document,
+            collections: vec!["wires".into(), "junctions".into()],
+            cause: crate::agent::EventCause::Edit,
+        }];
+        let changed = ["/p/a.snxsch".to_string()];
+        let line = reply_line(
+            Some("x"),
+            Status::Ran,
+            None,
+            None,
+            None,
+            &[],
+            (&changed, &events),
+        );
+        let event = r#"{"event":"document_changed","document":{"root":"/","names":["p","a.snxsch"]},"collections":["wires","junctions"],"cause":"edit"}"#;
+        assert_eq!(
+            line,
+            format!(
+                r#"{{"id":"x","status":"ran","messages":[],"changed":["/p/a.snxsch"],"events":[{event}]}}"#
+            )
+        );
+        assert_eq!(parse_reply(&line).expect("reads").events, events);
+        let newer = line.replace(event, &format!(r#"{{"event":"later"}},{event}"#));
+        assert_eq!(parse_reply(&newer).expect("reads").events, events);
     }
 }

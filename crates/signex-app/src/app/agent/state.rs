@@ -156,6 +156,8 @@ pub(crate) struct AgentState {
     /// undo group is looked for only after this mark (#3615). Taken when
     /// the request's group is read.
     pub(crate) drafts_landed: Option<signex_engine::StepMark>,
+    /// What the agent's request running now changed so far.
+    pub(crate) request_events: super::request_events::RequestEvents,
     /// The person's permission modes, the session allowances and the
     /// requests waiting for the person's answer (#2274).
     pub(crate) permission: super::permission::PermissionState,
@@ -241,6 +243,7 @@ impl AgentState {
             owed_copper: std::collections::HashMap::new(),
             notebook_read: None,
             drafts_landed: None,
+            request_events: super::request_events::RequestEvents::default(),
             permission: super::permission::PermissionState::default(),
         }
     }

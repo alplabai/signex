@@ -107,6 +107,37 @@ its `protocol`:
   registry entry ("Registry" below). An app from before the versions advertises
   none and refuses the field, so `signex-cli` sends it the form without one.
 
+**Events** (#2326). `changed` says which documents a request changed;
+`events` says how:
+
+```
+"events": [{"event": "document_changed",
+            "document": {"root": "/", "names": ["home", "ada", "p", "main.snxsch"]},
+            "collections": ["wires", "junctions"], "cause": "edit"}]
+```
+
+| Field | Meaning |
+|---|---|
+| `event` | `document_changed`, the only one so far |
+| `document` | the document's store key: its file system root and the names under it |
+| `collections` | what changed on it: `symbols`, `wires`, `labels`, `text_notes`, `buses`, `bus_entries`, `junctions`, `no_connects`, `child_sheets`, `drawings`, `lib_symbols`, `paper`, `no_erc_directives`, `font_family`, `net_colors`, `directives`, `harness`, `unions`, `net_parameters` |
+| `cause` | `edit`, or `step` for an undo step taken back or made again |
+
+- They come with the reply to the request that made the change, one entry per
+  document and cause. There is no subscription, and a client never sees what
+  another client or the person changed. Text the person was typing that the
+  request landed first is not in them, though `changed` names its sheet.
+- A `revert` of the newest step says `step`. One that lands as a new step says
+  `edit`: an older step (`allow_older`), several groups, or chosen `edits`. So
+  does `restore_revisions`.
+- Schematic sheets are the only documents that have events today. A change to
+  a board, a library part or a project file is in `changed` alone, so
+  `changed` stays the complete list.
+- A reply with none has no `events` field: a query, a refusal, a preview. A
+  client leaves out an event or a field it does not know.
+- A headless `signex-cli` run writes the same field in its result line. An
+  attached run writes only those of documents inside its own folders.
+
 **`hello`** asks what the app speaks. It is a request with the id `hello`, the
 token and no `args`, in either form, and no catalog command:
 
@@ -332,7 +363,8 @@ by Caner on 2026-11-27). Four modes:
 Derived from the command catalog (`allow.rs`), not listed by hand:
 
 - the #2172 queries: `list_documents`, `document_info`, `resolve`, `find_items`,
-  `read_document`, `query_pins`, the checks `check_erc` and `check_drc`
+  `read_document`, `query_pins`, `describe` (#2326, the schemas of one command:
+  [CLI.md](CLI.md), "Command schemas"), the checks `check_erc` and `check_drc`
   (#2199) and `check_requirements` (#2339), each answered once its run lands,
   like an edit waiting for its reads
   ([CLI.md](CLI.md), "Checks on demand" and "Requirement checks"), and the Rules manager reads

@@ -408,6 +408,7 @@ mod tests {
                 data: Some(self.0.clone()),
                 messages: Vec::new(),
                 changed: Vec::new(),
+                events: Vec::new(),
             }
         }
     }

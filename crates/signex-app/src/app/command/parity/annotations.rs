@@ -499,6 +499,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "bom_lines",
             // #2949: the named project's variants and sheets.
             "compare_variants",
+            // #2326: the catalog row and the reply type, no document.
+            "describe",
             "find_items",
             "find_similar_items",
             // #1116: the named sheet's project, scanned off the UI thread.

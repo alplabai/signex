@@ -80,6 +80,15 @@ fn an_agent_applies_one_step_against_its_revision_and_reverts_only_that_step() {
         "Command client: place_junction, place_no_connect, place_net_label"
     );
     assert!(names_the_sheet(&applied["changed"]), "{applied}");
+    // The events an attached run's reply has too.
+    let event = &applied["events"][0];
+    assert_eq!(event["cause"], "edit", "{applied}");
+    let names = event["document"]["names"].as_array().expect("a key");
+    assert_eq!(names.last(), Some(&json!("main.snxsch")), "{applied}");
+    let collections = event["collections"].as_array().expect("a list");
+    for changed in ["junctions", "no_connects", "labels"] {
+        assert!(collections.contains(&json!(changed)), "{applied}");
+    }
     let group = applied["data"]["group"].as_u64().expect("a group id");
     let now = agent.revision();
     assert_eq!(applied["data"]["revision"], now);
