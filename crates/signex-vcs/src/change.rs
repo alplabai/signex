@@ -14,7 +14,7 @@ use signex_io::{Failure, StoreKey};
 
 use crate::view::Author;
 
-/// One change of the repository at `folder`, all of it or none.
+/// One change of the repository at `folder`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepositoryChange {
     pub folder: StoreKey,
