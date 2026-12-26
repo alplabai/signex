@@ -540,6 +540,7 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
         left_out: vec!["U7".to_owned()],
         missing_copper: Vec::new(),
         outline_from_copper: false,
+        stale_stock_lands: Vec::new(),
         warnings: Vec::new(),
     };
     let warnings = super::glb::glb_warnings(&app.ui_state.i18n, &built);
@@ -556,6 +557,53 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
     for (n, line) in in_file.iter().enumerate().filter(|(n, _)| *n != 2) {
         assert_eq!(*line, warnings[n], "the other lines are the answer's");
     }
+}
+
+/// #4272: a part still on an old mirrored stock land (#4244) is warned of
+/// in the glTF export as the fabrication outputs note it, in the same
+/// words, in the answer and in the file.
+#[test]
+fn a_part_on_an_old_mirrored_stock_land_is_warned_of_as_fab_notes_it() {
+    use signex_types::pcb::Point;
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = app_with_board(dir.path());
+    let mut q1 = board().footprints[0].clone();
+    q1.reference = "Q1".into();
+    q1.footprint_id = "SOT-23".into();
+    let pad = q1.pads[0].clone();
+    q1.pads = [(1, -0.95, -1.0), (2, 0.95, -1.0), (3, 0.0, 1.0)]
+        .map(|(n, x, y): (u128, f64, f64)| signex_types::pcb::Pad {
+            number: n.to_string(),
+            position: Point::new(x, y),
+            uuid: Uuid::from_u128(0x4272_0000 + n),
+            ..pad.clone()
+        })
+        .to_vec();
+    let mut stale = board();
+    stale.footprints = vec![q1];
+    let notes = signex_output::fab::stale_stock_land_notes(&stale);
+    assert_eq!(notes.len(), 1, "Q1 is the old SOT-23 land");
+    let fab_words = signex_output::fab::note_message(&notes[0])
+        .to_translatable()
+        .render(&*app.ui_state.i18n);
+    let built = super::BoardGlbBuilt {
+        bytes: Vec::new(),
+        parts: 0,
+        dropped_holes: 0,
+        pockets_left_out: 0,
+        unread_models: Vec::new(),
+        unread_model_parts: Vec::new(),
+        left_out: Vec::new(),
+        missing_copper: Vec::new(),
+        outline_from_copper: false,
+        stale_stock_lands: notes,
+        warnings: Vec::new(),
+    };
+    let warnings = super::glb::glb_warnings(&app.ui_state.i18n, &built);
+    assert_eq!(warnings, [fab_words.clone()]);
+    assert!(fab_words.contains("Q1") && fab_words.contains("SOT-23"));
+    let in_file = super::glb::glb_file_warnings(&app.ui_state.i18n, &built);
+    assert_eq!(in_file, [fab_words]);
 }
 
 /// How tall the part `name` is in the file: its mesh's extent along the

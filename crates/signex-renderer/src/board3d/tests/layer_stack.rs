@@ -175,6 +175,71 @@ fn copper_lies_between_the_laminate_and_the_mask_on_both_sides() {
     );
 }
 
+/// #4272: a self-crossing solid zone is copper as the Gerber writes it
+/// (`pcb_geom::normalised`, #4155): a bowtie whose two lobes wind opposite
+/// ways, with a track across both lobes. Joined raw, the lobe wound against
+/// the track cancelled the track there; normalised first, both lobes and the
+/// track are copper, as `normalised` gives the bowtie.
+#[test]
+fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
+    let mut board = board();
+    let bowtie = [(20.0, 5.0), (30.0, 15.0), (30.0, 5.0), (20.0, 15.0)];
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4272).to_string(),
+            "net": 1,
+            "net_name": "GND",
+            "layer": "TopCopper",
+            "fill_type": "solid",
+            "outline": bowtie.map(|(x, y)| serde_json::json!({"x": x, "y": y})),
+        }))
+        .expect("a zone"),
+    ];
+    board.segments = vec![Segment {
+        uuid: Uuid::from_u128(0x4273),
+        start: Point::new(21.0, 10.0),
+        end: Point::new(29.0, 10.0),
+        width: 0.5,
+        layer: "TopCopper".into(),
+        net: 1,
+        unknown_columns: Default::default(),
+    }];
+    let every = PcbSnapshot::from_board(&board);
+    let view = PcbLayerView::default();
+    let shown = PcbSnapshot::from_board_with_view(&board, &view);
+    let heights = StackHeights::of(&board, 1.6);
+    let outline: [[f32; 2]; 4] = [[0.0, 0.0], [50.0, 0.0], [50.0, -30.0], [0.0, -30.0]];
+    let art = board_art(&ArtInput {
+        board: &board,
+        every: &every,
+        shown: &shown,
+        view: &view,
+        outline: &outline,
+        heights: &heights,
+    });
+    let copper = |x: f64, y: f64| {
+        let at = PointNm::new((x * 1e6) as i64, (-y * 1e6) as i64);
+        (art.top.covered_copper.iter())
+            .chain(&art.top.finish)
+            .any(|piece| piece.contains_point(at))
+    };
+    // Both lobes, on the track and off it.
+    for (x, y) in [(22.0, 10.0), (28.0, 10.0), (21.5, 7.0), (28.5, 13.0)] {
+        assert!(copper(x, y), "copper at ({x}, {y})");
+    }
+    // What the Gerber writes holds the same points (board frame, y down).
+    let drawn: Vec<PointNm> = bowtie
+        .iter()
+        .map(|&(x, y)| PointNm::new((x * 1e6) as i64, (y * 1e6) as i64))
+        .collect();
+    let written = pcb_geom::normalised(vec![pcb_geom::Polygon::new(drawn, Vec::new())]);
+    let in_gerber = |x: f64, y: f64| {
+        let at = PointNm::new((x * 1e6) as i64, (y * 1e6) as i64);
+        written.iter().any(|piece| piece.contains_point(at))
+    };
+    assert!(in_gerber(21.5, 7.0) && in_gerber(28.5, 13.0));
+}
+
 #[test]
 fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
     let board = board();
