@@ -24,6 +24,8 @@ mod switch_notebook_tests;
 mod switch_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_route_tests;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
