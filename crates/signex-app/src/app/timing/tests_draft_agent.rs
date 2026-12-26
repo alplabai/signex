@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use signex_commands::agent::{Event, Status};
 use signex_types::schematic::{
     FillType, Point, SchDrawing, SchematicSheet, SelectedItem, SelectedKind,
 };
@@ -287,10 +288,16 @@ fn an_agent_list_on_another_sheet_lands_the_typed_source_first() {
     select(&mut app, diagram_id());
     type_source(&mut app, TYPED);
     let junction = json!({"id": "place_junction", "args": {"at": [20.32, 20.32]}});
+    app.begin_request_events();
     let outcome = agent_list(&mut app, &other, json!([junction]));
     assert!(!is_refused(&outcome), "{outcome:?}");
     assert_eq!(junctions(&app, &other), 1, "the agent's edit landed");
     assert_eq!(stored_on(&app, &path), TYPED, "the draft landed first");
+    // #2326: the reply's events are the agent's, never the person's draft.
+    let changed = [&other, &path].map(|sheet| sheet.display().to_string());
+    let events = app.take_request_events(Status::Ran, &changed);
+    let sheets: Vec<_> = events.iter().map(Event::document_path).collect();
+    assert_eq!(sheets, [Some(other.clone())], "{events:?}");
     assert_eq!(field_text(&app).as_deref(), Some(TYPED));
     undo(&mut app);
     assert_eq!(stored_on(&app, &path), STORED, "as its own step");

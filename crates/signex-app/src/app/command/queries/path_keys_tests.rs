@@ -167,6 +167,7 @@ fn operands_for(id: &str) -> Vec<String> {
         .iter()
         .any(|operand| operand.name == "document");
     match id {
+        "describe" => vec!["command=list_documents".to_string()],
         "resolve" => vec![format!("id={}", uid(WIRE_A))],
         "find_items" => vec!["designator=U3".to_string()],
         "rules_get" => vec![sheet, "id=sig_b".to_string()],

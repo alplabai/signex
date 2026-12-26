@@ -173,6 +173,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `cycle_wiring_mode` | Change wiring mode while dragging connected electrical objects | interactive | `Ctrl+Space`, `Shift+Tab` (macOS) | — |
 | `delete_module` | Delete a module | design | — | — |
 | `delete_selection` | Delete selection | edit | `Backspace`, `Delete` | `Backspace`, `Delete` |
+| `describe` | Describe a command | file | — | — |
 | `document_info` | Document info | file | — | — |
 | `drag_keep_connections` | Drag while keeping connections | modify | — | `G` |
 | `duplicate` | Duplicate | edit | `Mod+D` | `Mod+D` |

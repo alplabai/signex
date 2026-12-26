@@ -5,6 +5,7 @@
 //! "Wire format".
 
 mod edit_list;
+mod event;
 mod hello;
 mod operand_text;
 mod reply;
@@ -14,6 +15,7 @@ pub use edit_list::{
     EditSpec, MAX_EDITS, edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions,
     parse_revisions,
 };
+pub use event::{Event, EventCause};
 pub use hello::{HELLO, Hello};
 pub use operand_text::operand_text;
 pub use reply::{MAX_REPLY_BYTES, MessageLine, Reply, Status, parse_reply, reply_line};

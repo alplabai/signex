@@ -47,6 +47,7 @@ cmd-cycle-wire-bus-graphic-mode = Cycle the wire/bus corner mode: 90 degrees, 45
 cmd-cycle-wiring-mode = Change wiring mode while dragging connected electrical objects
 cmd-delete-selection = Delete selection
 cmd-menu-delete-selection = Delete
+cmd-describe = Describe a command
 cmd-document-info = Document info
 cmd-drag-keep-connections = Drag while keeping connections
 cmd-duplicate = Duplicate
