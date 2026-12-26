@@ -260,11 +260,10 @@ the room's row. A key this build does not know in a room refuses the file
 the same way, naming block `rooms`, the room's row and name, and the key;
 the file is left as it is (Caner, 2026-12-22, #4209). The format keeps no
 unknown keys (Caner, 2026-11-08, #2207), so a save would drop the key: before
-#4209 a room was read without it and saved without a word.
-
-Implementation note (not a decision of Caner's; to confirm): a board whose
+#4209 a room was read without it and saved without a word. A board whose
 token is a newer minor than this build writes still opens with such a key,
-read-only, so no save can drop it.
+read-only: the key is kept in the file and saving is blocked (Caner,
+2026-12-26).
 
 A board with rooms writes the format token `snxpcb/1.6` (`snxpcb_token`, from
 content), so a build that reads only up to `snxpcb/1.5` opens it read-only
