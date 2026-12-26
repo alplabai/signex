@@ -66,10 +66,12 @@ pub(super) fn missing_copper(
                 // one without is normalised to find out.
                 match zone_area(zone) {
                     None => CopperLeftOut::OutlineNotHeld,
-                    Some(area) if area.twice_area() <= 0 && normalised(vec![area]).is_empty() => {
+                    Some(area) => {
+                        if area.twice_area() > 0 || !normalised(vec![area]).is_empty() {
+                            return None;
+                        }
                         CopperLeftOut::NoArea
                     }
-                    Some(_) => return None,
                 }
             };
             Some(MissingCopper {
