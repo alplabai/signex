@@ -146,7 +146,7 @@ fn remove_use<'a>(frame: &Frame<'a>, name: &str, scope: &str) -> Element<'a, Mes
         scope: scope.to_string(),
     };
     let button = icon_button(frame.tokens, Icon::Cross.handle(), Some(up(removed)));
-    let hint = t!(frame.i18n, ids::RULES_SETS_REMOVE_USE, "scope" => user(scope.to_string()));
+    let hint = t!(frame.i18n, ids::RULES_SETS_REMOVE_USE, "scope" => scope.to_string());
     crate::kit::tooltip(button, hint, frame.tokens, Position::Bottom)
 }
 
