@@ -1046,7 +1046,7 @@ impl SnxPcb {
             free: board_free::read(raw.free)?,
             sketch,
             stackup: stack,
-            rooms: pcb_rooms::read(raw.rooms)?,
+            rooms: pcb_rooms::read(raw.rooms, snxpcb_opens_read_only(&format))?,
             options: board_options::read(raw.board_options, snxpcb_opens_read_only(&format))?,
             unknown: BoardUnknown {
                 manifest: raw.unknown,

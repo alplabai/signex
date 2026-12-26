@@ -60,11 +60,13 @@ The ticks of a board its project names are saved in the project: the
 `assembly_pdf`, `assembly_svg`, `step`; a missing one takes its default).
 The key is absent while the ticks are the defaults, so a project that never
 changed them re-saves byte-identical; a value that cannot be read opens as
-the defaults. A tick change is a project edit like the Project tab's: one
-undo step in the project's General history, the project marked dirty, and
-nothing written until Save. The dialog always shows the project's ticks,
-so an undo shows at once. A board no project names keeps its ticks in the
-open dialog only. The name and the folder are the board's own each time.
+the defaults, is named in Messages and is written back unchanged until a
+tick changes (#4210, `docs/PROJECT_SETUP.md`). A tick change is a project
+edit like the Project tab's: one undo step in the project's General
+history, the project marked dirty, and nothing written until Save. The
+dialog always shows the project's ticks, so an undo shows at once. A board
+no project names keeps its ticks in the open dialog only. The name and the
+folder are the board's own each time.
 
 Generate makes every ticked file first and only then writes them, so a file
 that cannot be made (no outline, a bad name, a drawing or a model that

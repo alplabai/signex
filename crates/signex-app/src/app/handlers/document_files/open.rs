@@ -648,13 +648,9 @@ fn load_or_activate_project(
             project_path.display()
         ));
     }
-    // A parameter named `pi` keeps its value and is said once (#2684).
-    let reserved = crate::app::reserved_variables::project_lines(
-        &data.name,
-        &data.parameters,
-        &app.ui_state.i18n,
-    );
-    crate::app::reserved_variables::report(reserved);
+    // A parameter named `pi` (#2684) and a setting this build cannot read
+    // (#4210) keep their values and are said once.
+    crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
     // A project an older build wrote has no id yet: it gets one now and
     // the next save writes it (#2172). Not an edit, so not dirty.
     data.document_id

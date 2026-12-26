@@ -96,7 +96,12 @@ fn settings_changes(before: &GeneralSnapshot, after: &GeneralSnapshot) -> Object
         before.project_defaults != after.project_defaults,
     );
     setting("agent_journal", before.agent_journal != after.agent_journal);
-    setting("fab_outputs", before.fab_outputs != after.fab_outputs);
+    // A tick that replaces an unread value changes the setting (#4210).
+    setting(
+        "fab_outputs",
+        before.fab_outputs != after.fab_outputs
+            || before.fab_outputs_unread != after.fab_outputs_unread,
+    );
     setting(
         "diff_pair_classes",
         before.diff_pair_classes != after.diff_pair_classes,

@@ -7,6 +7,8 @@
 //! only 1.5 opens it read-only. Lengths are integer nm like every other
 //! on-disk geometry. See `docs/PCB_ROOMS.md`, "File format".
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -49,6 +51,10 @@ pub(in crate::format) struct RoomRaw {
     margin: i64,
     #[serde(default)]
     locked: bool,
+    /// Keys this build does not know. A room with one is refused rather
+    /// than saved without it (#4209); never written.
+    #[serde(default, flatten, skip_serializing)]
+    unknown: BTreeMap<String, toml::Value>,
 }
 
 fn refused(row: usize, field: &str, message: impl Into<String>) -> FormatError {
@@ -61,16 +67,30 @@ fn refused(row: usize, field: &str, message: impl Into<String>) -> FormatError {
 }
 
 /// The rooms of the file; none when it has no `[[rooms]]`. A room that
-/// cannot be read is refused, naming its row.
-pub(in crate::format) fn read(raw: Option<Vec<RoomRaw>>) -> Result<Vec<Room>, FormatError> {
+/// cannot be read is refused, naming its row. So is a room with a key this
+/// build does not know (Caner, #4209), unless the file is from a newer
+/// minor: that opens read-only, the key kept in the file and saving blocked (Caner,
+/// 2026-12-26).
+pub(in crate::format) fn read(
+    raw: Option<Vec<RoomRaw>>,
+    from_newer_minor: bool,
+) -> Result<Vec<Room>, FormatError> {
     raw.unwrap_or_default()
         .into_iter()
         .enumerate()
-        .map(|(row, r)| read_room(row, r))
+        .map(|(row, r)| read_room(row, r, from_newer_minor))
         .collect()
 }
 
-fn read_room(row: usize, r: RoomRaw) -> Result<Room, FormatError> {
+fn read_room(row: usize, r: RoomRaw, from_newer_minor: bool) -> Result<Room, FormatError> {
+    if let Some(key) = r.unknown.keys().next().filter(|_| !from_newer_minor) {
+        let message = format!(
+            "room {:?} holds the key {key:?}, which this build does not know; the board is \
+             not read, so no save can drop it",
+            r.name
+        );
+        return Err(refused(row, key, message));
+    }
     let source = match r.sheet {
         Some(text) => Some(RoomSource {
             sheet: InstancePath::parse(&text)
@@ -189,6 +209,7 @@ fn write_room(room: &Room) -> Result<RoomRaw, NonFiniteField> {
         keep_parts_inside: room.keep_parts_inside,
         margin: mm_to_nm(room.margin_mm, "margin")?,
         locked: room.locked,
+        unknown: BTreeMap::new(),
     })
 }
 

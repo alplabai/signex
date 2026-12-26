@@ -112,9 +112,11 @@ format declares only its own table row below.
   and offer a discard that drops only its unsaved settings (#2904). The one
   write of such a project is File ▸ Save Project As… (#2908): a copy in a new
   folder whose `.snxprj` is written in this build's format. Unknown keys are
-  kept where the object holding them has a bag for them. A key the copy
-  would still leave out or change (a leniently read value such as
-  `fab_outputs`, or a field of an object with no such bag) is listed in the
+  kept where the object holding them has a bag for them, and a setting
+  whose value this build cannot read (`fab_outputs`, `router_tool_diameter`,
+  `rules.min_slot`) is kept as read and not listed (#4210). A key the copy
+  would still leave out or change (a field of an object with no such bag,
+  such as an unknown field inside a readable `fab_outputs`) is listed in the
   dialog, and nothing is written until the person agrees to go without it
   (`docs/PROJECT_SETUP.md`, "Save Project As"). A newer-minor sheet or board
   is copied byte for byte, so it stays read-only in the copy.

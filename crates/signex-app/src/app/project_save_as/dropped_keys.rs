@@ -1,7 +1,8 @@
 //! What the copy of a newer-minor project would not keep (#2908). This build
-//! reads some keys leniently (an unreadable value reads as absent) and some
-//! objects with no bag for keys it does not know, so re-encoding such a
-//! project can drop or change a key without an error. Before the copy is
+//! reads some objects with no bag for keys it does not know (such as
+//! `fab_outputs`), so re-encoding such a project can drop or change a key
+//! without an error; a setting whose value it cannot read is kept as read
+//! (#4210) and is not named. Before the copy is
 //! written, the source file is read again and copied as this build reads it,
 //! and every key of the source that this copy leaves out or changes is named.
 //! The copy of the file on disk, not the one written: the written copy holds

@@ -126,6 +126,7 @@ mod power_tree;
 pub(crate) mod project_bodies;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
+pub(crate) mod project_open_notes;
 pub(crate) mod project_save_as;
 mod project_tab;
 pub(crate) mod projector;
