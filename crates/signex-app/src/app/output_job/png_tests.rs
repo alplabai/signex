@@ -324,6 +324,31 @@ fn the_cli_sheet_png_follows_the_stored_variant() {
     assert!(!base.texts.iter().any(|t| t == "4k7"), "{:?}", base.texts);
 }
 
+/// #4287: the command refuses a library folder, a folder below a
+/// document's name and an open library's own folder, and writes nothing.
+#[test]
+fn the_cli_refuses_a_folder_below_a_document_or_a_library_folder() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let sheet = format!("document={}", dir.path().join("main.snxsch").display());
+    let library = dir.path().join("parts.SNXLIB");
+    let mut folders = document_folders(dir.path());
+    let own = dir.path().join("Lib");
+    open_library_in(&mut app, &own);
+    folders.push((own.clone(), "a place of the library"));
+    let (library_names, own_names) = (names_in(&library), names_in(&own));
+    for (folder, why) in folders {
+        let path = format!("path={}", folder.display());
+        let said = refusal(&headless(&mut app, "export_sheet_png", &[&sheet, &path]));
+        assert!(said.contains(why), "{why}: {said}");
+        assert!(!folder.join("ProjectA-1.png").exists(), "{why}");
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&own), own_names, "{why}");
+    }
+    assert!(!dir.path().join("board.snxpcb").join("out").exists());
+}
+
 /// #4287: the sheet PNG folder picker refuses what the command refuses,
 /// before anything is written: a library folder, a folder below a
 /// document's name, one inside `.git`, and an open library's folder.
@@ -338,7 +363,7 @@ fn the_picker_refuses_a_folder_no_export_writes_into() {
     folders.extend(reserved_folders(dir.path()));
     let open = dir.path().join("Lib");
     open_library_in(&mut app, &open);
-    folders.push((open.clone(), "open library"));
+    folders.push((open.clone(), "a place of the library"));
     let library_names = names_in(&library);
     let open_names = names_in(&open);
     for (folder, why) in folders {

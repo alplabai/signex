@@ -303,6 +303,46 @@ fn a_bad_kind_or_a_board_without_an_outline_writes_nothing() {
     assert!(!out.exists(), "nothing written");
 }
 
+/// #4287: the dialog's Generate refuses a library folder and a library's
+/// own folder as its folder: nothing is written into either and the
+/// refusal is the outcome the dialog shows.
+#[test]
+fn the_dialog_refuses_a_library_folder_and_keeps_it() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _board) = app_with_board(dir.path(), true);
+    let library = dir.path().join("parts.SNXLIB");
+    let _ = document_folders(dir.path());
+    let own = dir.path().join("Lib");
+    open_library_in(&mut app, &own);
+    let (library_names, own_names) = (names_in(&library), names_in(&own));
+    for (folder, why) in [
+        (&library, "Signex document"),
+        (&own, "a place of the library"),
+    ] {
+        let task = app.update(Message::Menu(MenuMessage::command("fabrication_outputs")));
+        settle(&mut app, task);
+        for msg in [
+            FabOutputsMsg::FolderEdited(folder.display().to_string()),
+            FabOutputsMsg::GenerateRequested,
+        ] {
+            let task = app.update(Message::from(msg));
+            settle(&mut app, task);
+        }
+        let shown = app.ui_state.fab_outputs.as_ref().expect("the dialog");
+        let outcome = format!("{:?}", shown.outcome);
+        assert!(matches!(shown.outcome, Some(Err(_))), "{why}: {outcome}");
+        assert!(outcome.contains(why), "{why}: {outcome}");
+        let _ = app.update(Message::from(FabOutputsMsg::CancelRequested));
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&own), own_names, "{why}");
+    }
+}
+
 /// #4287: the command's folder follows the folder exports' rule: a library
 /// folder (`parts.SNXLIB/`), a folder below a document's name and an open
 /// library's folder are refused, as `.git` was, and nothing is written.
@@ -316,7 +356,7 @@ fn a_library_folder_or_one_below_a_document_is_refused_and_kept() {
     let mut folders = document_folders(dir.path());
     let open = dir.path().join("Lib");
     open_library_in(&mut app, &open);
-    folders.push((open.clone(), "open library"));
+    folders.push((open.clone(), "a place of the library"));
     let library_names = names_in(&library);
     let open_names = names_in(&open);
     for (folder, why) in folders {

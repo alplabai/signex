@@ -21,6 +21,7 @@ use super::store_failure::{failure_text, unanswered};
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
+use crate::app::state::scope::{CaseFold, path_is_under};
 use crate::io_ports::FolderPick;
 
 /// One made file and its name in the folder, `/`-separated when it goes
@@ -92,11 +93,14 @@ struct FolderGrant {
 }
 
 impl Signex {
-    /// Refuse a folder no folder export writes into (#4287): what its path
-    /// says ([`protected_folder`](crate::app::notebook_project::protected_folder):
+    /// Refuse a folder no folder export writes into (#4287), its `..` taken
+    /// out first: what its path says
+    /// ([`protected_folder`](crate::app::notebook_project::protected_folder):
     /// a Signex document's name, or a folder below one, or a reserved
-    /// place), and the folder of an open library or a folder inside it. A
-    /// library that is not open is not known here, so it is not refused.
+    /// place), and a known library's own places (`library_place`). Only
+    /// the path and the app's library lists are read, never the disk, so a
+    /// library that is neither open nor listed is not refused (#4306), and
+    /// a link into a library is not followed.
     pub(crate) fn refuse_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
         refuse_export_folder(self, folder)
     }
@@ -120,14 +124,67 @@ impl Signex {
 }
 
 fn refuse_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable> {
-    crate::app::notebook_project::protected_folder(folder)?;
-    let fold = app.identity_fold_for(folder);
-    match app.library.containing_library_with(folder, fold) {
-        Some(library) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
-            .arg("library", library.display_name.as_str())
+    let folder = signex_types::lexical_path::normalize_clamped(folder);
+    crate::app::notebook_project::protected_folder(&folder)?;
+    let fold = app.identity_fold_for(&folder);
+    let refused = (known_library_files(app).iter()).find(|file| library_place(file, &folder, fold));
+    match refused {
+        Some(file) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
+            .arg(
+                "library",
+                file.file_stem()
+                    .map_or_else(String::new, |s| s.to_string_lossy().into_owned()),
+            )
             .arg("value", folder.display().to_string())),
         None => Ok(()),
     }
+}
+
+/// The `.snxlib` file of every library the app knows, from its lists only:
+/// the open ones, the open projects' listed ones, the global and installed
+/// ones and the stock library.
+fn known_library_files(app: &Signex) -> Vec<PathBuf> {
+    let library = &app.library;
+    let open = (library.open_libraries.iter()).map(|open| open.root.clone());
+    let listed = (app.document_state.projects.iter()).flat_map(|project| {
+        (project.data.libraries.iter()).map(|entry| project.data.resolve_library_path(entry))
+    });
+    let global = (library.global_libraries.iter()).map(|entry| entry.path.clone());
+    let installed = library.installed_libraries.iter().cloned();
+    let stock = library.stock_library.iter().cloned();
+    open.chain(listed)
+        .chain(global)
+        .chain(installed)
+        .chain(stock)
+        .collect()
+}
+
+/// The folders a library keeps its documents in, under its root.
+const LIBRARY_KIND_DIRS: [&str; 4] = [
+    signex_library::writer::SYMBOLS_DIR,
+    signex_library::writer::FOOTPRINTS_DIR,
+    signex_library::writer::SIMS_DIR,
+    signex_library::writer::STEP_DIR,
+];
+
+/// Whether `folder` is one of the places of the library whose `.snxlib`
+/// file is `file`: inside one of its kind folders (`symbols/`,
+/// `footprints/`, `sims/`, `step/`), or its root when the root is the
+/// library's own folder (`<Name>/` holding `<Name>.snxlib`). Any other
+/// folder under the root, such as a project's `Outputs/` beside a project
+/// library, is not the library's.
+fn library_place(file: &Path, folder: &Path, fold: CaseFold) -> bool {
+    let Some(root) = file.parent() else {
+        return false;
+    };
+    let inside_kind =
+        (LIBRARY_KIND_DIRS.iter()).any(|kind| path_is_under(folder, &root.join(kind), fold));
+    let is_root = path_is_under(folder, root, fold) && path_is_under(root, folder, fold);
+    let own_folder = match (root.file_name(), file.file_stem()) {
+        (Some(name), Some(stem)) => name.eq_ignore_ascii_case(stem),
+        _ => false,
+    };
+    inside_kind || (is_root && own_folder)
 }
 
 fn admit_picked_folder(app: &Signex, pick: FolderPick) -> FolderTarget {
@@ -198,7 +255,7 @@ fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, 
     // A picked folder no export writes into is refused before anything
     // lands, as a command's is (#4287).
     app.refuse_export_folder(folder)
-        .map_err(|why| why.render_en_us())?;
+        .map_err(|why| why.render(&*app.ui_state.i18n))?;
     let ports = ports_of(app).ok_or("no ports are installed")?;
     let key = folder_key(folder).ok_or("it is not a full folder path without `..`")?;
     let admitted = app

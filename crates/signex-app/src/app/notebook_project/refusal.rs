@@ -149,9 +149,21 @@ fn extension_of(path: &std::path::Path) -> String {
         .unwrap_or_default()
 }
 
-/// Refuse a write target that names a Signex document (`.snx*`, any case).
+/// The extensions of Signex's documents, folders and files alike: the
+/// native text formats (`signex_types::project_vcs_files`), the
+/// simulation model, the notebook, the BOM template, the sheet frame, the
+/// rule profile, the package, the net classes and the config. A name that
+/// only starts with `snx` (`out.snx_backup`) is not one (#4287).
+const SIGNEX_EXTENSIONS: &[&str] = &[
+    "snxsch", "snxpcb", "snxprj", "snxmat", "snxnet", "snxbom", "snxout", "snxsym", "snxfpt",
+    "snxlib", "snxmod", "snxblk", "snxsim", "snxnbk", "snxbomt", "snxsht", "snxrules", "snxpkg",
+    "snxcls", "snxcfg",
+];
+
+/// Refuse a write target that names a Signex document (one of
+/// [`SIGNEX_EXTENSIONS`], any case).
 fn document_target(target: &std::path::Path) -> Result<(), Translatable> {
-    if extension_of(target).starts_with("snx") {
+    if SIGNEX_EXTENSIONS.contains(&extension_of(target).as_str()) {
         return Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_SNX_TARGET)
             .arg("value", target.display().to_string()));
     }

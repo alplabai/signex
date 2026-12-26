@@ -199,10 +199,15 @@ A `path` inside a `.git` folder is refused.
 So is a `path` whose last name is a Signex document (`.snx*`, any letter
 case, a folder named `*.snxlib` included), before any folder is made; the
 document is left as it is. Since #4287 so is a folder below such a name
-(`board.snxpcb/out`, `parts.snxlib/out`) and the folder of an open library
-or any folder in it; the Assembly drawings folder picker refuses the same
-folders, `.git` included, before anything is written. A library that is not
-open is not known, so its folder is not refused yet.
+(`board.snxpcb/out`, `parts.snxlib/out`; a `..` is taken out first, so
+`board.snxpcb/../out` is `out`), and a place of a library the app knows (an
+open one, one an open project lists, a global or installed one, the stock
+library): its own folder (`<Name>/` holding `<Name>.snxlib`) or a folder
+inside its `symbols/`, `footprints/`, `sims/` or `step/`; any other folder
+beside the `.snxlib` is written. The Assembly drawings folder picker refuses
+the same folders, `.git` included, before anything is written. A library
+the app does not know is not caught yet, and a link into a library is not
+followed (#4306).
 CLI only (`export` capability). Agents: `board_assembly_drawing
 document=<board> side=<top|bottom>` with the same switches answers
 `{document, side, mirrored, extent_mm, svg}` and writes nothing; in a window
