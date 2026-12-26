@@ -12,9 +12,11 @@ use signex_i18n::RenderTranslatable;
 use super::super::{CommandArgs, CommandOutcome, Ran};
 use super::run_as_one_step;
 use crate::app::Signex;
+use crate::app::agent::Origin;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, top};
-use crate::app::command::operand_handlers::OperandHandler;
+use crate::app::command::operand_handlers::{OperandHandler, refused};
 use crate::app::command::project_name_tests::{child, project_app};
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::edit_tail_seam_tests::messages::{
     crossing_sheet, kept_move, sheet_path, short_unique,
 };
@@ -163,6 +165,81 @@ fn a_one_sheet_step_whose_commit_fails_is_refused_with_the_engines_words() {
         format!("{engine_says}. Nothing was applied")
     );
     assert_nothing_applied(&app, &dir, revision);
+}
+
+/// The handler brings the child in and answers with the join's refusal, as
+/// `sync_sheet_entries` does.
+fn refused_the_child(app: &mut Signex, _: &CommandArgs) -> Ran {
+    let child_path = (app.document_state.edit_path())
+        .expect("the step's sheet")
+        .with_file_name("child.snxsch");
+    match app.join_agent_step("test", &child_path, Some(&child())) {
+        Ok(_) => ran(),
+        Err(why) => refused(why),
+    }
+}
+
+/// Pins the lease check of `join_agent_step` on the one-step route: the
+/// command names only its own sheet, so the check on that sheet never asked
+/// about the child. A child an extension holds is refused with the
+/// extension's reason, is never loaded, and the step applies nothing.
+#[test]
+fn a_child_an_extension_holds_does_not_join_the_running_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (host, book) = holder_host();
+    let mut app = project_app(&dir).with_extensions(host);
+    let top = top(&dir);
+    hold(&book, &kid(&dir));
+    let revision = app.document_state.engines[&top].revision();
+
+    let ran = one_step(&mut app, &top, refused_the_child);
+
+    let reason = refusal(ran.0);
+    assert!(reason.contains(HELD_REASON), "{reason}");
+    assert_nothing_applied(&app, &dir, revision);
+}
+
+/// Pins who gets the one-step transaction: only a request on the command
+/// client's socket (`agent.serving`). The same command run headless has an
+/// agent's origin too, but its step carries no undo group and no label. (The
+/// headless front end may group the plain steps after the run, as a
+/// `Command` group: `request/undo_group.rs`.)
+#[test]
+fn a_headless_edit_stays_ungrouped_where_the_socket_makes_one_labelled_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let top = top(&dir);
+    let id = command();
+    let args = |at: &str| {
+        let operands = [format!("document={}", top.display()), format!("at={at}")];
+        let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+        CommandArgs::parse_operands(&id, &refs).expect("operands parse")
+    };
+    let agent = Origin::agent(None);
+
+    let headless = app.with_origin(agent.clone(), |app| {
+        app.run_operands_settled(&id, &args("50.8,50.8")).0
+    });
+
+    assert_eq!(headless, CommandOutcome::Ran);
+    let engine = &app.document_state.engines[&top];
+    assert!(engine.can_undo(), "the junction landed");
+    assert_eq!(engine.next_undo_group(), None);
+    assert!(app.document_state.agent_edits.labels.is_empty());
+
+    app.agent.serving = true;
+    let socket = app.with_origin(agent, |app| {
+        app.run_operands_settled(&id, &args("60.96,50.8")).0
+    });
+    app.agent.serving = false;
+
+    assert_eq!(socket, CommandOutcome::Ran);
+    let group = (app.document_state.engines[&top].next_undo_group())
+        .expect("the socket's edit is one grouped step");
+    assert_eq!(
+        app.document_state.agent_edits.labels.get(&group),
+        Some(&"Command client: place_junction on top.snxsch".to_string())
+    );
 }
 
 /// The one-step handler that moves the part of `crossing_sheet` and keeps
