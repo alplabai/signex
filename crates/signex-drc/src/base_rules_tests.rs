@@ -310,6 +310,54 @@ fn a_via_is_checked_against_the_near_pads_of_its_net() {
     assert!((99_000..=101_000).contains(&gaps[1].1), "{gaps:?}");
 }
 
+/// The via-in-pad findings of a via (0.6 mm at (5, 0)) and one surface pad
+/// of its net at (6, 0), 0.3 mm at its base: `faces` its copper layers and
+/// its sizes on the top and the bottom.
+fn via_pad_findings(faces: &[&str], top: f64, bottom: f64) -> Vec<Violation> {
+    use signex_types::pcb::{LayerSizes, Point};
+    let mut layered = pad(1, (6.0, 0.0), 1, PadType::Smd, "TopCopper");
+    layered.layers = faces.iter().map(|face| face.to_string()).collect();
+    layered.size = Point::new(0.3, 0.3);
+    layered.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: Point::new(top, top),
+        middle: Point::new(0.3, 0.3),
+        bottom: Point::new(bottom, bottom),
+    });
+    let b = board(
+        vec![footprint(1, vec![layered])],
+        vec![],
+        vec![via(1, (5.0, 0.0), 1)],
+    );
+    let found = report(&b, vec![rule("vip", vec![Limit::MinViaPadGap(200_000)])]);
+    (found.violations.into_iter())
+        .filter(|v| v.kind == ViolationKind::ViaInPad)
+        .collect()
+}
+
+/// #4309: a pad is measured on each layer at its size there. Its base
+/// (0.3 mm) leaves 0.55 mm to the via, but its 1.5 mm top face covers the
+/// via's edge.
+#[test]
+fn a_per_layer_pad_meets_a_via_at_its_size_on_that_layer() {
+    let found = via_pad_findings(&["TopCopper"], 1.5, 0.3);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].measured_nm, 0);
+    // Its base size alone keeps clear of the via.
+    assert!(via_pad_findings(&["TopCopper"], 0.3, 0.3).is_empty());
+}
+
+/// #4309: a pad whose two faces both reach the via, at two sizes, is one
+/// finding on both layers, not one per face.
+#[test]
+fn a_pad_reaching_a_via_on_two_faces_is_one_finding() {
+    use signex_types::pcb_layer::CopperLayer;
+    let found = via_pad_findings(&["TopCopper", "BottomCopper"], 1.5, 1.2);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let both = (1 << pcb_geom::layer_bit(CopperLayer::Top))
+        | (1 << pcb_geom::layer_bit(CopperLayer::Bottom));
+    assert_eq!(found[0].layers & both, both, "{:b}", found[0].layers);
+}
+
 #[test]
 fn a_positive_sub_nm_mask_strip_is_a_sliver_but_contact_is_not() {
     use super::tests::track;
