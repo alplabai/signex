@@ -14,7 +14,8 @@ use signex_types::pcb_pad_mask::MaskKind;
 
 use pcb_geom::{
     ItemRef, PickKind, Shape, board_graphic_placement, board_graphic_strokes,
-    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, text_shape,
+    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_openings_on,
+    pad_shape, text_shape,
 };
 
 use crate::near::{gap_under, near_pairs};
@@ -177,24 +178,34 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut add =
         |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
-            let shape = if grown {
-                let opening = board.pad_opening(pad, MaskKind::Solder);
-                pad_shape(footprint, &opening)
-            } else {
-                pad_shape(footprint, pad)
-            };
-            let Ok(shape) = shape else {
-                return;
-            };
             let layers = pad_layers(footprint, pad);
             let net = pad.net_number();
-            for (bit, side) in [(top, BoardSide::Top), (bottom, BoardSide::Bottom)] {
-                if layers & bit != 0 {
+            let faces = [
+                (top, BoardSide::Top, CopperLayer::Top),
+                (bottom, BoardSide::Bottom, CopperLayer::Bottom),
+            ];
+            for (bit, side, copper) in faces {
+                if layers & bit == 0 {
+                    continue;
+                }
+                // Each face's shape at that face's size (#4308), as the mask
+                // image and the 3D view draw it: grown, the openings of
+                // that face, none where the expansion closes it (#4298),
+                // each piece of a custom pad's offset outline (#4311).
+                let pads = if grown {
+                    pad_openings_on(board, pad, MaskKind::Solder, copper)
+                } else {
+                    vec![pad.clone()]
+                };
+                for opening in pads {
+                    let Ok(shape) = pad_shape(footprint, &opening.sized_on(copper)) else {
+                        continue;
+                    };
                     out.push(Piece {
                         owner,
                         net,
                         side,
-                        shape: shape.clone(),
+                        shape,
                     });
                 }
             }

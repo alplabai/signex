@@ -13,7 +13,7 @@ use signex_types::pcb_stack::board_copper_layers;
 
 use pcb_geom::{
     GeomError, ItemRef, PointNm, Rejected, Shape, layer_bit, mm_to_nm, pad_drill_slot,
-    pad_hole_shape, pad_layers, pad_removed_layers, pad_shape, pad_world_center, via_layers,
+    pad_hole_shape, pad_layers, pad_pieces_full, pad_removed_layers, pad_world_center, via_layers,
     via_pieces, via_removed_layers,
 };
 
@@ -318,14 +318,21 @@ fn shared(a: u32, b: u32) -> u32 {
 /// A via whose copper meets, or comes closer than its limit to, a
 /// surface-mount pad of its own net (or of no net) on a shared layer.
 fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
-    let mut pads: Vec<(ItemRef, u32, u32, Shape)> = Vec::new();
+    // Each pad's copper as one piece per size it has on its layers
+    // (`pad_pieces_full`, #4309): the pad, its net, its layers, the layers
+    // of the piece, and the piece's shape.
+    let mut owners: Vec<(ItemRef, u32, u32)> = Vec::new();
+    let mut pads: Vec<(usize, u32, Shape)> = Vec::new();
     let mut add = |footprint: &Footprint, pad: &Pad, item: ItemRef| {
         if pad.pad_type != PadType::Smd {
             return;
         }
-        if let Ok(shape) = pad_shape(footprint, pad) {
-            let net = pad.net_number();
-            pads.push((item, net, pad_layers(footprint, pad), shape));
+        let Ok(copper) = pad_pieces_full(footprint, pad) else {
+            return;
+        };
+        owners.push((item, pad.net_number(), pad_layers(footprint, pad)));
+        for (on, shape) in copper {
+            pads.push((owners.len() - 1, on, shape));
         }
     };
     for footprint in &board.footprints {
@@ -371,24 +378,22 @@ fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) 
     for (p, s) in near_pairs(&shapes, reach, |i, j| i < n && j >= n) {
         let piece = &pieces[s - n];
         let via = &board.vias[piece.via];
-        let (_, net, pad_layers, shape) = &pads[p];
-        if via_layers(via) & pad_layers == 0
-            || (*net != 0 && *net != via.net)
-            || piece.on & pad_layers == 0
-        {
+        let (owner, on, shape) = &pads[p];
+        let net = owners[*owner].1;
+        if via_layers(via) & on == 0 || (net != 0 && net != via.net) || piece.on & on == 0 {
             continue;
         }
         let Some((gap, at)) = gap_under(&shapes[s], shape, piece.limit) else {
             continue;
         };
-        let held = closest.entry((piece.via, p)).or_insert((gap, s, at));
+        let held = closest.entry((piece.via, *owner)).or_insert((gap, s, at));
         if (gap, s) < (held.0, held.1) {
             *held = (gap, s, at);
         }
     }
-    for ((v, p), (gap, s, at)) in closest {
+    for ((v, owner), (gap, s, at)) in closest {
         let (via, piece) = (&board.vias[v], &pieces[s - n]);
-        let (pad, _, pad_layers, _) = &pads[p];
+        let (pad, _, pad_layers) = &owners[owner];
         let mut items = vec![ItemRef::Via(via.uuid), *pad];
         items.sort_unstable();
         found.push(Violation {

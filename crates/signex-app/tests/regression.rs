@@ -447,6 +447,9 @@ mod external_change_followups;
 #[path = "regression/open_document_disk_poll.rs"]
 mod open_document_disk_poll;
 
+#[path = "regression/pcb_room_unknown_key.rs"]
+mod pcb_room_unknown_key;
+
 #[path = "regression/rename_preserves_references.rs"]
 mod rename_preserves_references;
 
@@ -805,6 +808,9 @@ mod padded_net_names;
 // #1079 — the canvas draws the sheet frame, zones and title block.
 #[path = "regression/sheet_frame_canvas.rs"]
 mod sheet_frame_canvas;
+// #4304 — a frame value this build cannot use is saved back unchanged.
+#[path = "regression/sheet_frame_unread.rs"]
+mod sheet_frame_unread;
 
 // #1249 / #1251 — planned Active Bar tools arm and place nothing; Generate
 // BOM opens the BOM dialog.

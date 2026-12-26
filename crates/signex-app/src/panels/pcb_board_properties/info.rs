@@ -426,6 +426,15 @@ pub(super) fn drc_violations(form: &Form<'_>) -> Option<usize> {
     Some(drc.rows.len() + drc.hidden)
 }
 
+/// What the rules of the board's last design rule check ask that it did not
+/// check (#4303, `DrcPanel::rule_gaps`): cautions, so the card is never
+/// shown clean; 0 before a run.
+pub(super) fn drc_rule_gaps(form: &Form<'_>) -> usize {
+    (form.ctx.pcb_drc.as_ref())
+        .filter(|d| d.ran)
+        .map_or(0, |d| d.rule_gaps())
+}
+
 /// The footprints the board's last design rule check named for an old
 /// mirrored stock land (#4244): cautions, not violations; 0 before a run.
 pub(super) fn drc_stale_stock_lands(form: &Form<'_>) -> usize {

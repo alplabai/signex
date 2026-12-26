@@ -19,7 +19,9 @@ use signex_types::pcb_origin::BoardOrigin;
 use crate::drawings::skipped_drawing_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
-use crate::{DrcReport, DrcRules, SkippedKeepout, StaleStockLand, Violation, ViolationKind};
+use crate::{
+    DrcReport, DrcRules, SkippedKeepout, StaleStockLand, UnbuildablePad, Violation, ViolationKind,
+};
 
 /// The id a report names its check by.
 pub const DRC_CHECK: &str = "drc";
@@ -115,8 +117,9 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// [`rule_notes`], then each keepout and each item it could not check,
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
-/// could not be computed (#4013), then each footprint that still has a
-/// mirrored stock land (#4244). The remarks included:
+/// could not be computed (#4013), then each pad whose shape cannot be built
+/// (#4288), then each footprint that still has a mirrored stock land
+/// (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -151,6 +154,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unbuildable_pads.iter())
+            .map(unbuildable_pad_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -158,10 +166,25 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
     out
 }
 
+/// Whether `report`'s run checked everything it says: no
+/// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
+/// clearance taken from the default, a keepout, item or drawing skipped,
+/// the board edge, a fill or a pad not checked). The answer `check_drc`'s
+/// `incomplete` gives (#4313 review); `fix_drc`'s `complete` reads it too.
+pub fn run_is_complete(report: &DrcReport) -> bool {
+    !(run_notes_by_level(report).iter()).any(|(level, _)| *level == NoteLevel::Incomplete)
+}
+
 /// A footprint that still has a stock land drawn mirrored before 0.0.2
 /// (#4244); shared with Run DRC's Messages.
 pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {
     notes::stale_stock_land(&stale.designator, stale.land)
+}
+
+/// A pad whose shape cannot be built (#4288); shared with Run DRC's
+/// Messages.
+pub fn unbuildable_pad_warning(pad: &UnbuildablePad) -> Translatable {
+    notes::pad_not_checked(crate::unbuildable_pad_item(pad, None))
 }
 
 /// A pour whose fill could not be computed (#4013); shared with Run DRC's
@@ -488,11 +511,14 @@ pub enum NoteLevel {
     Remark,
 }
 
-/// The notes of [`DrcRules::notes`] that warn about the rules chosen.
-const CAUTIONS: [MessageId; 3] = [
+/// The notes of [`DrcRules::notes`] that warn about the rules chosen, and
+/// the rule language's warnings that leave nothing unchecked (a clearance
+/// over 10 mm on an applied rule, a disabled rule's warning).
+const CAUTIONS: [MessageId; 4] = [
     ids::DRC_NOTE_LOWERS_CLASS,
     ids::DRC_NOTE_LOWERS_SETUP,
     ids::DRC_NOTE_BELOW_FAB_FLOOR,
+    ids::DRC_DSL_CAUTION,
 ];
 
 /// The level of `note`, one of [`DrcRules::notes`]: a caution by its
@@ -525,6 +551,51 @@ pub fn rule_notes(rules: &DrcRules) -> Vec<(NoteLevel, Translatable)> {
     }
     out.extend(default_clearance_note(rules).map(incomplete));
     out
+}
+
+/// How many of [`rule_notes`] are incomplete notes a caller does not count
+/// on its own (#4303): unrecognised severity entries, and the rule text's
+/// incomplete notes other than a skipped rule's and an unparsed text's
+/// line and the warning of a rule not applied, which
+/// [`DrcRules::rules_not_applied`] and [`DrcRules::texts_not_applied`]
+/// count. Those left are a rule set limit this version does not know, a
+/// known board-wide limit in a rule set (#4305), a rule set limit a class
+/// pair use does not apply (#4310), an applied rule's warning (a zero
+/// limit), a class a rule names that does not exist and a 3D model that
+/// could not be read. Cautions are not counted (a clearance over 10 mm,
+/// a disabled rule's warning), nor the default clearance note: it has its
+/// own notice.
+pub fn rule_notes_not_checked(rules: &DrcRules) -> usize {
+    let counted = [
+        ids::DRC_DSL_RULE_SKIPPED,
+        ids::DRC_DSL_TEXT_NOT_APPLIED,
+        ids::DRC_DSL_WARNING_NOT_APPLIED,
+    ];
+    let notes = (rules.notes.iter())
+        .filter(|note| note.id().is_none_or(|id| !counted.contains(&id)))
+        .filter(|note| written_note_level(note) == NoteLevel::Incomplete)
+        .count();
+    rules.severities.unrecognised.len() + notes
+}
+
+/// What the rules ask that a run with `rules` did not check (#4303): the
+/// written rules not applied, one for a rule text not parsed, and
+/// [`rule_notes_not_checked`]. The one answer to "did the rules leave a
+/// gap?" (ADR-0006): Run DRC's Messages and `fix_drc` read it, the panel
+/// its parts through [`rule_gap_count`]; a run with any is shown clean
+/// nowhere and complete nowhere.
+pub fn rule_gaps(rules: &DrcRules) -> usize {
+    rule_gap_count(
+        rules.rules_not_applied,
+        rules.texts_not_applied > 0,
+        rule_notes_not_checked(rules),
+    )
+}
+
+/// [`rule_gaps`] from its parts, for a caller that keeps them apart (the
+/// DRC panel says each in its own notice).
+pub fn rule_gap_count(rules_not_applied: usize, text_unparsed: bool, notes: usize) -> usize {
+    rules_not_applied + usize::from(text_unparsed) + notes
 }
 
 /// The [`rule_notes`] that are warnings (incomplete or cautions), in their

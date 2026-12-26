@@ -502,6 +502,16 @@ impl Pad {
             .unwrap_or(self.size)
     }
 
+    /// The pad with its copper size on `layer` (#2401) as its size: the
+    /// shape it has on that face, for a reader that draws one face from
+    /// [`Self::size`] (the 3D view, the design rule check, #4308).
+    pub fn sized_on(&self, layer: CopperLayer) -> Pad {
+        Pad {
+            size: self.size_on(layer),
+            ..self.clone()
+        }
+    }
+
     /// The number of the pad's net; 0, no net, when it has none.
     pub fn net_number(&self) -> u32 {
         self.net.as_ref().map_or(0, |net| net.number)

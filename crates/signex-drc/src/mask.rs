@@ -36,12 +36,13 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
 
 /// Each pair of openings on one side whose mask strip between them is
 /// wider than nothing and narrower than `limit`; openings that touch or
-/// overlap leave no strip.
+/// overlap leave no strip. An item opens once per side, but a custom pad
+/// its expansion shrinks apart opens each piece (#4311): the web between
+/// two pieces of one pad is measured too, a finding naming that pad once.
 fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> {
     let shapes: Vec<Shape> = openings.iter().map(|p| p.shape.clone()).collect();
-    let pairs = near_pairs(&shapes, *limit, |i, j| {
-        openings[i].side == openings[j].side && openings[i].owner != openings[j].owner
-    });
+    // `near_pairs` never pairs an opening with itself.
+    let pairs = near_pairs(&shapes, *limit, |i, j| openings[i].side == openings[j].side);
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
     for (i, j) in pairs {
         if shapes[i].overlaps(&shapes[j]) {
@@ -57,6 +58,7 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
         let (a, b) = (&openings[i], &openings[j]);
         let mut items = vec![a.owner, b.owner];
         items.sort_unstable();
+        items.dedup();
         if worst.get(&items).is_some_and(|v| v.measured_nm <= width) {
             continue;
         }

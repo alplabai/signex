@@ -583,6 +583,12 @@ properties-zones-not-written = Properties: a typed zone count was not written, {
 properties-zones-clamped-written = Properties: a typed zone count was out of range (0 to { $max }); { $used } was written on { $sheet }
 # A typed zone count could not be written because its sheet is no longer open.
 properties-zones-dropped = Properties: a typed zone count was dropped, its sheet is no longer open: { $sheet }
+# Said once when a sheet opens whose [extras.sheet.frame] holds a value this
+# version cannot use as written (#4304): of the wrong type, or a zone count out
+# of range. $file is the sheet file's name, $setting the key (show_border,
+# show_title_block, horizontal_zones or vertical_zones), $value the value as
+# the file holds it and $used the value in use instead.
+properties-frame-unread-on-open = { $file }: this version cannot use the sheet frame setting { $setting } = { $value }, so { $used } is in use. A save keeps the value as it is until you change that setting.
 # Short name of the paper width field.
 properties-paper-w-short = W
 # Short name of the paper height field.

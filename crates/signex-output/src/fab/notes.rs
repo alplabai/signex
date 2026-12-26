@@ -73,8 +73,9 @@ pub enum FabNote {
 }
 
 /// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
-/// has an old mirrored stock land, in board order.
-pub(crate) fn stale_stock_land_notes(board: &PcbBoard) -> Vec<FabNote> {
+/// has an old mirrored stock land, in board order. The glTF export says the
+/// same notes (#4272).
+pub fn stale_stock_land_notes(board: &PcbBoard) -> Vec<FabNote> {
     (signex_drc::stale_stock_lands(board).into_iter())
         .map(|stale| FabNote::StaleStockLand {
             designator: stale.designator,

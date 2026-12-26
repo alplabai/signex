@@ -103,7 +103,8 @@ fn violation_row<'a>(
 /// panel's run-on punctuation does not suit a line of its own; else clean
 /// when it found nothing.
 /// A run that left anything unchecked is never shown clean (#3764), nor one
-/// that found an old mirrored stock land (#4244).
+/// that found an old mirrored stock land (#4244), nor one whose rules ask
+/// something it did not check (#4303).
 fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     if list.running {
         return vec![t!(i18n, ids::BOARD_STATUS_DRC_RUNNING)];
@@ -121,6 +122,9 @@ fn notes(list: &DrcList, i18n: &I18n) -> Vec<Localized> {
     }
     if unchecked.items > 0 {
         notes.push(t!(i18n, ids::DRC_SKIPPED, "count" => unchecked.items));
+    }
+    if unchecked.rules > 0 {
+        notes.push(t!(i18n, ids::BOARD_STATUS_DRC_RULES_NOT_CHECKED, "count" => unchecked.rules));
     }
     if list.rows.is_empty() && unchecked.is_none() && list.stale_stock_lands.is_empty() {
         notes.push(t!(i18n, ids::BOARD_STATUS_DRC_CLEAN));
