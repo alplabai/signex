@@ -119,13 +119,16 @@ impl Signex {
     /// `job_dir` (#4315): the reserved places (`.git`, a name Windows would
     /// change) on `relative` alone, as before, so a parent folder of the job
     /// is never judged by them; a document's place and a known library's
-    /// place on the whole resolved folder, as [`Self::refuse_export_folder`].
+    /// place on the whole resolved folder, as [`Self::refuse_export_folder`],
+    /// and on the zip's folder when `packaging` puts the zip beside the run's
+    /// folder.
     pub(crate) fn refuse_job_folder(
         &self,
         job_dir: &Path,
         relative: &Path,
+        packaging: &signex_types::output_job::Packaging,
     ) -> Result<(), Translatable> {
-        refuse_job_folder(self, job_dir, relative)
+        refuse_job_folder(self, job_dir, relative, packaging)
     }
 
     /// Admit the window's person's one export into the folder they picked.
@@ -158,9 +161,26 @@ fn refuse_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable>
     refuse_library_place(app, &folder)
 }
 
-fn refuse_job_folder(app: &Signex, job_dir: &Path, relative: &Path) -> Result<(), Translatable> {
+fn refuse_job_folder(
+    app: &Signex,
+    job_dir: &Path,
+    relative: &Path,
+    packaging: &signex_types::output_job::Packaging,
+) -> Result<(), Translatable> {
     crate::app::notebook_project::reserved_target(relative)?;
-    let folder = signex_types::lexical_path::normalize_clamped(&job_dir.join(relative));
+    refuse_place_of_another(app, &job_dir.join(relative))?;
+    // A folder below the job file's has the zip beside it, in its parent
+    // (Package's `build_zip`); the job's own folder has it inside.
+    match (packaging.zips_beside_folder(), relative.parent()) {
+        (true, Some(parent)) => refuse_place_of_another(app, &job_dir.join(parent)),
+        _ => Ok(()),
+    }
+}
+
+/// Refuse `folder` when it is a Signex document's place or a known
+/// library's, its `..` taken out first.
+fn refuse_place_of_another(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    let folder = signex_types::lexical_path::normalize_clamped(folder);
     crate::app::notebook_project::document_folder(&folder)?;
     refuse_library_place(app, &folder)
 }

@@ -87,6 +87,15 @@ pub(super) fn load(
         .map_or_else(|| project.dir.clone(), Path::to_path_buf);
     let target = target_folder(files, &dir, &run, args.out.as_deref())?;
     refuse_place_of_another(project, &target)?;
+    // A folder below the job file's has the zip beside it, in its parent
+    // (`package::build_zip`); any other has it inside.
+    let beside = target != dir && target.starts_with(&dir);
+    if let (true, Some(parent)) = (
+        beside && run.packaging.zips_beside_folder(),
+        target.parent(),
+    ) {
+        refuse_place_of_another(project, parent)?;
+    }
     let release = match run.packaging.release_folder {
         true => Some(release_name(&named, &rev, date)?),
         false => None,

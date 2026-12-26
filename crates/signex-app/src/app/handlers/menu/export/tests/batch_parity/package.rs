@@ -44,6 +44,7 @@ struct Case {
     file: &'static str,
     group_folders: bool,
     release_folder: bool,
+    zip: bool,
     /// How many release folders of the run's name exist: `name`, `name-2`...
     taken_releases: usize,
     /// `--out` (the app's Layout folder) is a folder outside the project.
@@ -68,6 +69,7 @@ impl Case {
             file: "flat.NET",
             group_folders: false,
             release_folder: false,
+            zip: false,
             taken_releases: 0,
             outside: false,
             link: None,
@@ -94,6 +96,11 @@ impl Case {
 
     fn grouped(mut self) -> Self {
         self.group_folders = true;
+        self
+    }
+
+    fn zipped(mut self) -> Self {
+        self.zip = true;
         self
     }
 
@@ -139,8 +146,8 @@ fn job_text(case: &Case) -> String {
         "format = \"snxout/1\"\nfolder = \"{}\"\ndefault_profile = \"p\"\n\
          [[outputs]]\nname = \"Nets\"\nkind = \"netlist\"\nfile = \"{}\"\n\
          [[profiles]]\nname = \"p\"\noutputs = [\"Nets\"]\nvalidate = false\n\
-         group_folders = {}\nrelease_folder = {}\n",
-        case.folder, case.file, case.group_folders, case.release_folder
+         group_folders = {}\nrelease_folder = {}\nzip = {}\n",
+        case.folder, case.file, case.group_folders, case.release_folder, case.zip
     )
 }
 
@@ -203,6 +210,22 @@ fn cases() -> Vec<Case> {
         Case::new("a folder beside a listed library", true)
             .folder("Lib/Outputs")
             .with_library(),
+        Case::new(
+            "a zip beside the folder in a listed library's own folder",
+            false,
+        )
+        .folder("Lib/Outputs")
+        .zipped()
+        .with_library(),
+        Case::new(
+            "a zip inside a release folder beside a listed library",
+            true,
+        )
+        .folder("Lib/Outputs")
+        .release(0)
+        .zipped()
+        .with_library(),
+        Case::new("a zip beside an ordinary folder", true).zipped(),
     ];
     // Links need the platform's symlinks; the app side makes real ones.
     if cfg!(unix) {
@@ -283,7 +306,7 @@ fn app_accepts(case: &Case) -> bool {
         return false;
     };
     if job_app(case, root)
-        .refuse_job_folder(root, &relative)
+        .refuse_job_folder(root, &relative, &plan.packaging)
         .is_err()
     {
         return false;
@@ -304,7 +327,7 @@ fn app_accepts(case: &Case) -> bool {
         folder,
         release: plan.packaging.release_folder.then(release_name),
         groups: plan.packaging.group_folders.then_some(groups),
-        zip: false,
+        zip: plan.packaging.zip,
         clear: false,
         job: root.join("fab.snxout"),
         written_lists: None,

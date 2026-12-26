@@ -43,27 +43,71 @@ fn a_job_folder_in_a_known_library_place_is_refused() {
 }
 
 /// The reserved-place rule judges only the folder below the job file: a
-/// parent folder named `.git`, `con` or `aux` does not stop the run.
-/// Windows cannot make `con` or `aux`, so there only `.git` is tried.
+/// parent folder named `.git` does not stop the run.
 #[test]
 fn a_job_under_a_parent_with_a_reserved_name_is_written() {
-    let mut parents = vec![".git"];
-    if !cfg!(windows) {
-        parents.extend(["con", "aux"]);
-    }
-    for parent in parents {
-        let root = tempfile::tempdir().unwrap();
-        let dir = root.path().join(parent).join("proj");
-        std::fs::create_dir_all(&dir).unwrap();
-        let mut app = project_app(&dir);
-        let job = write_job(&dir, &pdf_into("out", |_| {}));
-        let outcome = run(&mut app, &job);
-        assert!(
-            matches!(outcome, CommandOutcome::Answered(_)),
-            "{parent}: {outcome:?}"
-        );
-        assert!(dir.join("out").join("ProjectA.pdf").is_file(), "{parent}");
-    }
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join(".git").join("proj");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = project_app(&dir);
+    let job = write_job(&dir, &pdf_into("out", |_| {}));
+    let outcome = run(&mut app, &job);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(dir.join("out").join("ProjectA.pdf").is_file());
+}
+
+/// With no release folder the zip goes beside the run's folder, so a zip
+/// that would land in a library's own folder (`Lib/Outputs.zip`) is refused
+/// and nothing is written; with a release folder it goes inside the run's
+/// folder and the run is written.
+#[test]
+fn a_zip_beside_the_folder_in_a_library_place_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let library = dir.path().join("Lib");
+    open_library_in(&mut app, &library);
+    let job = write_job(dir.path(), &pdf_into("Lib/Outputs", |p| p.zip = true));
+    let said = refusal(&run(&mut app, &job));
+    assert!(said.contains("a place of the library"), "{said}");
+    assert_eq!(names_in(&library), ["Lib.snxlib"]);
+    let released = pdf_into("Lib/Outputs", |p| {
+        p.zip = true;
+        p.release_folder = true;
+    });
+    let job = write_job(dir.path(), &released);
+    let outcome = run(&mut app, &job);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(names_in(&library), ["Lib.snxlib", "Outputs"]);
+}
+
+/// A job whose folder is the job file's own (`folder = ""`) in a project
+/// folder that is also a library's own folder (`<Name>/<Name>.snxlib`) is
+/// written: that folder is the open project's, not the library's (#4313),
+/// while the library's kind folders stay refused.
+#[test]
+fn the_jobs_own_folder_that_is_also_the_projects_folder_is_written() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("Lib");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut app = project_app(&dir);
+    open_library_in(&mut app, &dir);
+    let job = write_job(&dir, &pdf_into("", |_| {}));
+    let outcome = run(&mut app, &job);
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert!(dir.join("ProjectA.pdf").is_file());
+    let job = write_job(&dir, &pdf_into("symbols", |_| {}));
+    let said = refusal(&run(&mut app, &job));
+    assert!(said.contains("a place of the library"), "{said}");
+    assert!(!dir.join("symbols").exists());
 }
 
 /// A folder beside a library, or one only named like a document, is

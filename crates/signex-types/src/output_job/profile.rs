@@ -211,6 +211,15 @@ pub struct Packaging {
     pub clear_folder: bool,
 }
 
+impl Packaging {
+    /// Whether the zip goes beside the run's folder, in its parent: with no
+    /// release folder, when the folder is below the job file's (with one,
+    /// it goes beside the release folder, inside the run's folder).
+    pub fn zips_beside_folder(&self) -> bool {
+        self.zip && !self.release_folder
+    }
+}
+
 /// What a run asks for.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RunRequest<'a> {
