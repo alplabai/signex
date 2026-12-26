@@ -5,6 +5,7 @@
 
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
+use std::path::PathBuf;
 
 use tokio::net::{UnixListener, UnixStream};
 
@@ -48,8 +49,9 @@ impl Listener {
     /// still unreachable to others, because its folder is ours and mode 0700
     /// (which the lease checked before this runs).
     pub(in crate::app::agent) fn bind(endpoint: &str) -> io::Result<Self> {
-        let inner = UnixListener::bind(endpoint)?;
-        std::fs::set_permissions(endpoint, std::fs::Permissions::from_mode(0o600))?;
+        let path = PathBuf::from(endpoint);
+        let inner = UnixListener::bind(&path)?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
         Ok(Self {
             inner,
             own_uid: own_uid(),
