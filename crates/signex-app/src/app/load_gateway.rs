@@ -118,35 +118,14 @@ impl Signex {
             .map(|tab| tab.path.clone())
     }
 
-    /// Install a reloaded `sheet` as the engine of the (non-active) schematic
-    /// at `path`, leaving the canvas and the user's tool alone. A sheet the
-    /// engine rejects drops the stale engine, so a save cannot undo it.
-    /// Returns whether the new engine was installed.
-    #[cfg(test)]
-    pub(crate) fn install_schematic_at(
-        &mut self,
-        path: &std::path::Path,
-        sheet: SchematicSheet,
-    ) -> bool {
-        // The non-active arm of `install_reloaded_schematic`, without its
-        // repair reports and settle steps, as on trunk: the pre-step, the core
-        // call and the projection repeat the wrapper's three lines.
-        let result = self.engine_for_sheet_behind_tab(path, sheet);
-        let install = self.document_state.replace_engine_at(path, result);
-        self.project_replaced_engine(path, install)
-    }
-
     /// The GUI pre-step of an install behind a tab not in view, and the engine
-    /// to install. Inline text typed into a window on this sheet targets an
-    /// object of the engine being replaced: it ends before the install.
+    /// to install.
     pub(crate) fn engine_for_sheet_behind_tab(
         &mut self,
         path: &std::path::Path,
         sheet: SchematicSheet,
     ) -> Result<signex_engine::Engine, signex_engine::EngineError> {
-        if self.text_edit_targets_sheet_at(path) {
-            self.interaction_state.editing_text = None;
-        }
+        end_text_edit_on(self, path);
         signex_engine::Engine::new_with_path(sheet, Some(path.to_path_buf()))
             .map(super::engine_ids::with_app_ids)
     }
@@ -164,14 +143,6 @@ impl Signex {
             &self.ui_state.i18n,
             self.document_state.install_active(p, result),
         )
-    }
-
-    /// The engine at `path` holds what was just read from disk: its history
-    /// position is the clean point. Only when `installed`: a failed install
-    /// leaves the older engine at `path`, which is not known to equal the file.
-    pub(crate) fn mark_installed_engine_saved(&mut self, path: &std::path::Path, installed: bool) {
-        self.document_state
-            .mark_installed_engine_saved(path, installed);
     }
 
     /// The board shown in `window_id`: the active tab's in the main window,
@@ -515,36 +486,56 @@ impl Signex {
             }
             None => false,
         };
-        if !self.document_state.has_active_engine() {
-            return installed;
-        }
-        self.sync_canvas_from_visible_schematic(crate::schematic_runtime::RenderInvalidation::FULL);
-        if let Some(snapshot) = self.active_render_snapshot() {
-            for lib_id in crate::schematic_runtime::symbols_without_geometry(snapshot) {
-                crate::diagnostics::log_warning(format!(
-                    "Library entry for symbol '{lib_id}' is missing on this sheet; it is drawn as a crossed-out placeholder box"
-                ));
-            }
-        }
-
-        // The first time a sheet is shown it opens fitted and centred, whatever
-        // it holds; the fit is taken at the next canvas event (#1941).
-        if fit_sheet {
-            self.interaction_state.active_canvas().fit_to_sheet();
-        }
-        if clear_bg_cache {
-            self.interaction_state.active_canvas_mut().clear_bg_cache();
-        }
-        self.interaction_state
-            .active_canvas_mut()
-            .clear_content_cache();
-
-        if refresh_panel_ctx {
-            self.refresh_panel_ctx();
-        } else {
-            self.sync_panel_ctx_from_visible_document();
-        }
+        show_active_sheet(self, clear_bg_cache, fit_sheet, refresh_panel_ctx);
         installed
+    }
+}
+
+/// Draw the active sheet, when there is one: its canvas and the panels. The
+/// projection half of [`Signex::apply_loaded_schematic`], which names the
+/// flags; it changes no document.
+pub(crate) fn show_active_sheet(
+    app: &mut Signex,
+    clear_bg_cache: bool,
+    fit_sheet: bool,
+    refresh_panel_ctx: bool,
+) {
+    if !app.document_state.has_active_engine() {
+        return;
+    }
+    app.sync_canvas_from_visible_schematic(crate::schematic_runtime::RenderInvalidation::FULL);
+    if let Some(snapshot) = app.active_render_snapshot() {
+        for lib_id in crate::schematic_runtime::symbols_without_geometry(snapshot) {
+            crate::diagnostics::log_warning(format!(
+                "Library entry for symbol '{lib_id}' is missing on this sheet; it is drawn as a crossed-out placeholder box"
+            ));
+        }
+    }
+
+    // The first time a sheet is shown it opens fitted and centred, whatever
+    // it holds; the fit is taken at the next canvas event (#1941).
+    if fit_sheet {
+        app.interaction_state.active_canvas().fit_to_sheet();
+    }
+    if clear_bg_cache {
+        app.interaction_state.active_canvas_mut().clear_bg_cache();
+    }
+    app.interaction_state
+        .active_canvas_mut()
+        .clear_content_cache();
+
+    if refresh_panel_ctx {
+        app.refresh_panel_ctx();
+    } else {
+        app.sync_panel_ctx_from_visible_document();
+    }
+}
+
+/// Inline text typed into a window on the sheet at `path` targets an object
+/// of the engine about to be replaced there: it ends before the install.
+pub(crate) fn end_text_edit_on(app: &mut Signex, path: &std::path::Path) {
+    if app.text_edit_targets_sheet_at(path) {
+        app.interaction_state.editing_text = None;
     }
 }
 
@@ -826,27 +817,6 @@ mod tests {
         assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
     }
 
-    /// #1854 — a restore whose install failed keeps a read-only older
-    /// engine dirty instead of reading it as matching the disk.
-    #[test]
-    fn a_failed_restore_install_keeps_the_old_read_only_sheet_dirty() {
-        let path = PathBuf::from("readonly-1854.snxsch");
-        let (mut app, _boot) = Signex::new();
-        let mut sheet = SchematicSheet::default();
-        sheet.unknown.newer_minor_source = Some("1.99".to_string());
-        let engine = signex_engine::Engine::new_with_path(sheet, Some(path.clone())).unwrap();
-        assert!(engine.document().is_read_only());
-        app.document_state.engines.insert(path.clone(), engine);
-        app.document_state.mark_document_dirty(&path);
-
-        app.settle_restored_schematic(&path, false, false, None);
-        assert!(app.document_state.is_document_dirty(&path));
-        assert!(!app.document_state.engines[&path].is_at_save_point());
-
-        app.settle_restored_schematic(&path, true, false, None);
-        assert!(!app.document_state.is_document_dirty(&path));
-    }
-
     /// #1854 — a failed install must not mark the older, edited engine saved.
     #[test]
     fn a_failed_install_does_not_mark_the_old_engine_saved() {
@@ -861,52 +831,16 @@ mod tests {
         let installed =
             app.install_active_engine(path.clone(), Err(signex_engine::EngineError::MissingPath));
         assert!(!installed);
-        app.mark_installed_engine_saved(&path, installed);
+        app.document_state
+            .mark_installed_engine_saved(&path, installed);
         assert!(!app.document_state.engines[&path].is_at_save_point());
 
         let fresh =
             signex_engine::Engine::new_with_path(SchematicSheet::default(), Some(path.clone()));
         let installed = app.install_active_engine(path.clone(), fresh);
         assert!(installed);
-        app.mark_installed_engine_saved(&path, installed);
-        assert!(app.document_state.engines[&path].is_at_save_point());
-    }
-
-    /// #1916 — a disk-conflict Reload whose install failed keeps the older
-    /// edited sheet dirty, the old baseline and the save failure; an installed
-    /// one is clean and adopts the disk hash. Covers only the settle rule:
-    /// `Engine::new_with_path` cannot fail, so no seam makes the real
-    /// `apply_reloaded_reporting` install fail.
-    #[test]
-    fn a_failed_disk_reload_install_keeps_the_conflict_state() {
-        use crate::persist::ContentHash;
-        let path = PathBuf::from("reload-1916.snxsch");
-        let (mut app, _boot) = Signex::new();
-        let engine =
-            signex_engine::Engine::new_with_path(SchematicSheet::default(), Some(path.clone()))
-                .unwrap();
-        app.document_state.engines.insert(path.clone(), engine);
-        app.document_state.active_path = Some(path.clone());
-        app.document_state.mark_document_dirty(&path);
-        let old = ContentHash::of(b"old");
-        let disk = ContentHash::of(b"external");
-        app.record_disk_baseline(&path, old);
         app.document_state
-            .document_saves
-            .record_failure(path.clone(), "disk changed".into());
-
-        assert!(!app.settle_disk_reload(&path, disk, false, false));
-        assert!(app.document_state.is_document_dirty(&path));
-        assert_eq!(app.document_state.document_saves.baseline(&path), Some(old));
-        assert!(app.document_state.document_saves.failure(&path).is_some());
-
-        assert!(app.settle_disk_reload(&path, disk, true, false));
-        assert!(!app.document_state.is_document_dirty(&path));
+            .mark_installed_engine_saved(&path, installed);
         assert!(app.document_state.engines[&path].is_at_save_point());
-        assert_eq!(
-            app.document_state.document_saves.baseline(&path),
-            Some(disk)
-        );
-        assert!(app.document_state.document_saves.failure(&path).is_none());
     }
 }

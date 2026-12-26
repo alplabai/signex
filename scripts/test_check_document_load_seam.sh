@@ -49,6 +49,7 @@ run_case() {
     printf '%s\n' "$7" > "$tree/$APP/$6"
   fi
   DOCUMENT_LOAD_SEAM_MAX=1 DOCUMENT_LOAD_SEAM_CKSUM=3247644973 DOCUMENT_LOAD_SEAM_ROOT="$tree" \
+    DOCUMENT_LOAD_SEAM_HANDLER="${HANDLER:-}" \
     bash "$GATE" >/dev/null 2>&1 || status=$?
   if [[ "$expect" == fail && $status -ne 1 ]] || [[ "$expect" == pass && $status -ne 0 ]]; then
     echo "FAIL  $name — expected $expect, gate exit $status"
@@ -70,6 +71,27 @@ run_case in_assert_macro fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/open.rs 
 run_case pub_super fail "$CORE_OK" "$LIST_OK" "$WRAPPER" state/other.rs 'fn f() { helper_notice(); }'
 run_case pub_self pass "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/open.rs 'fn f() { self_only(); private_step(); }'
 run_case field_of_that_name pass "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/open.rs 'fn f(s: &S) -> bool { s.install_active }'
+# The registered handler (ADR-0006 command inventory, question 14): the one
+# pair passes; an unregistered caller, a direct shell call, a wrapper using the
+# operation, the handler using another core fn, and a dead registration fail.
+HANDLER='handlers/reload_sheet.rs land_reloaded_sheet'
+CORE_OP="$CORE_OK
+impl DocumentState { pub(crate) fn replace_reloaded_sheet(&mut self) -> bool { true } }"
+LAND='fn land_reloaded_sheet(app: &mut Signex) { let _ = app.document_state.replace_reloaded_sheet(); }'
+run_case handler_registered pass "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/reload_sheet.rs "$LAND"
+run_case handler_unregistered_caller fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/reload_sheet.rs "$LAND
+fn land_other_sheet(app: &mut Signex) { let _ = app.document_state.replace_reloaded_sheet(); }"
+run_case handler_direct_shell_call fail "$CORE_OP" "$LIST_OK" "$WRAPPER
+fn update(app: &mut Signex) { app.document_state.replace_reloaded_sheet(); }" handlers/reload_sheet.rs "$LAND"
+run_case handler_op_in_wrapper fail "$CORE_OP" "$LIST_OK" 'impl Signex {
+    fn apply_loaded_schematic(&mut self) { let _ = self.document_state.install_active(); let _ = self.document_state.replace_reloaded_sheet(); }
+}' handlers/reload_sheet.rs "$LAND"
+run_case handler_calls_other_core_fn fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/reload_sheet.rs \
+  'fn land_reloaded_sheet(app: &mut Signex) { let _ = app.document_state.replace_reloaded_sheet(); let _ = app.document_state.install_active(); }'
+run_case handler_gone fail "$CORE_OP" "$LIST_OK" "$WRAPPER"
+run_case handler_op_gone fail "$CORE_OK" "$LIST_OK" "$WRAPPER" handlers/reload_sheet.rs "$LAND"
+HANDLER=''
+run_case handler_none_registered fail "$CORE_OP" "$LIST_OK" "$WRAPPER" handlers/reload_sheet.rs "$LAND"
 # Test code may call the core half.
 run_case cfg_test_fn pass "$CORE_OK" "$LIST_OK" "$WRAPPER
 impl Signex {

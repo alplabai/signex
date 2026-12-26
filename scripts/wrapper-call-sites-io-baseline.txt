@@ -1,13 +1,13 @@
-# Wrapper call-site count of the load wrappers that end in slices 5b and 5c
+# Wrapper call-site count of the load wrappers that end in slice 5b
 # (scripts/check_wrapper_call_sites.sh, ADR-0006 "Consequences", #2704). A
 # number of its own: it is not part of the slice 6 count in
 # scripts/wrapper-call-sites-baseline.txt, and the two are never added. It
 # only bounds these wrappers until their slice removes them: exact, and only
 # lowered; nothing raises it. A public or behind form is counted toward the
-# wrapper it ends in; calls inside the 28 functions of the slice 6 inventory
+# wrapper it ends in; calls inside the 27 functions of the slice 6 inventory
 # (and in apply_engine_commands_noticing, not defined yet) are not counted.
 # Every line has a comment block right above it with what:,
-# evidence: and principle:. When the last of the three is gone the file cannot
+# evidence: and principle:. When the last of the two is gone the file cannot
 # simply be deleted: the slice that removes it deletes this file, IO_FORMS,
 # every BASELINE_IO use of the script (the existence loop, the second
 # check_group call, check_growth and the io_total echo) and its controls, in
@@ -23,8 +23,3 @@ open_schematic_tab 6
 # evidence: 1 on trunk e33264217 (inventory 1.2).
 # principle: removed in slice 5b; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
 restore_loaded 1
-
-# what: calls of install_reloaded_schematic.
-# evidence: 1 on trunk e33264217 (inventory 1.2).
-# principle: removed in slice 5c; that slice deletes this line and the wrapper's IO_FORMS entry in the script together.
-install_reloaded_schematic 1
