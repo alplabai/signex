@@ -363,6 +363,30 @@ pub(crate) fn pad_openings(footprint: &Footprint, pad: &Pad) -> Vec<FabLayer> {
     }
 }
 
+/// The mask and paste openings `pad` makes, each at its size: the layers of
+/// [`pad_openings`], each sized from the copper of its face by the pad's
+/// resolved expansion (#3228). One that its expansion shrinks to nothing
+/// opens nothing and is left out. The images draw these, and the test
+/// netlist marks a pad uncovered on a face only when one is there (#4298).
+pub(crate) fn pad_mask_openings(
+    board: &PcbBoard,
+    footprint: &Footprint,
+    pad: &Pad,
+) -> Vec<(FabLayer, Point)> {
+    pad_openings(footprint, pad)
+        .into_iter()
+        .filter_map(|layer| {
+            let kind = match layer {
+                FabLayer::Paste(_) => MaskKind::Paste,
+                _ => MaskKind::Solder,
+            };
+            let copper = pad.size_on(face_copper(layer));
+            let size = board.pad_mask_value(pad, kind).opens(copper)?;
+            Some((layer, size))
+        })
+        .collect()
+}
+
 /// A pad's aperture at `size` (its size on the layer flashed, #2401) and
 /// its centre in the fabrication frame.
 pub(crate) fn pad_aperture(
@@ -448,17 +472,8 @@ fn pad_marks(
         .collect::<Result<Vec<_>, GeomError>>()?;
     // Each opening is the copper grown by the pad's resolved expansion
     // (#3228); one shrunk to nothing opens nothing.
-    let openings = pad_openings(footprint, pad)
+    let openings = pad_mask_openings(board, footprint, pad)
         .into_iter()
-        .filter_map(|layer| {
-            let kind = match layer {
-                FabLayer::Paste(_) => MaskKind::Paste,
-                _ => MaskKind::Solder,
-            };
-            let copper = pad.size_on(face_copper(layer));
-            let size = board.pad_mask_value(pad, kind).opening(copper);
-            (size.x > 0.0 && size.y > 0.0).then_some((layer, size))
-        })
         .map(|(layer, size)| Ok((layer, pad_aperture(frame, footprint, pad, size)?)))
         .collect::<Result<Vec<_>, GeomError>>()?;
     let function = pad_function(pad);

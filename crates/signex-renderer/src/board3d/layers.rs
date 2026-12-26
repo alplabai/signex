@@ -459,9 +459,12 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         Face::Bottom => CopperLayer::Bottom,
     };
     each_pad(board, |footprint, pad| {
-        if pad_opens(footprint, pad, face) {
-            // Grown from the pad's copper on this face, as fabrication does.
-            let opening = board.pad_opening(pad, MaskKind::Solder);
+        if !pad_opens(footprint, pad, face) {
+            return;
+        }
+        // Grown from the pad's copper on this face, as fabrication does; an
+        // expansion that shrinks it to nothing there opens nothing (#4298).
+        if let Some(opening) = board.pad_opening_on(pad, MaskKind::Solder, face_copper) {
             out.extend(pad_polygon(footprint, &pad_on(&opening, face_copper)));
         }
     });

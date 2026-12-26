@@ -177,26 +177,36 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut add =
         |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
-            let shape = if grown {
-                let opening = board.pad_opening(pad, MaskKind::Solder);
-                pad_shape(footprint, &opening)
-            } else {
-                pad_shape(footprint, pad)
-            };
-            let Ok(shape) = shape else {
-                return;
-            };
             let layers = pad_layers(footprint, pad);
             let net = pad.net_number();
-            for (bit, side) in [(top, BoardSide::Top), (bottom, BoardSide::Bottom)] {
-                if layers & bit != 0 {
-                    out.push(Piece {
-                        owner,
-                        net,
-                        side,
-                        shape: shape.clone(),
-                    });
+            let faces = [
+                (top, BoardSide::Top, CopperLayer::Top),
+                (bottom, BoardSide::Bottom, CopperLayer::Bottom),
+            ];
+            for (bit, side, copper) in faces {
+                if layers & bit == 0 {
+                    continue;
                 }
+                let shape = if grown {
+                    // An expansion that shrinks the pad to nothing on this
+                    // face opens nothing there (#4298), a custom pad's
+                    // outline included.
+                    let Some(opening) = board.pad_opening_on(pad, MaskKind::Solder, copper) else {
+                        continue;
+                    };
+                    pad_shape(footprint, &opening)
+                } else {
+                    pad_shape(footprint, pad)
+                };
+                let Ok(shape) = shape else {
+                    continue;
+                };
+                out.push(Piece {
+                    owner,
+                    net,
+                    side,
+                    shape,
+                });
             }
         };
     for footprint in &board.footprints {
