@@ -11,10 +11,11 @@ use signex_types::schematic::{Point, SchematicSheet, Wire};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::operand_handlers::{handled_ids, operand_handler};
+use super::operand_handlers::{built_in_commands, handled_ids, operand_handler};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::state::command_registry::CommandRoute;
 use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
 use crate::keymap::AppCommandId;
 
@@ -411,6 +412,21 @@ fn run_operands_refuses_the_nets_commands_of_the_window() {
                 if reason.render_en_us() == "operands are declared but not run yet (#1934)"),
             "{name}: {outcome:?}"
         );
+    }
+}
+
+/// `run_operands` takes its handler from the registry, the agent edits take
+/// theirs from `operand_handler`: both give each catalog id the same one.
+#[test]
+fn the_registry_and_the_handler_table_agree_on_every_command() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
+    for name in all_command_ids() {
+        let registered = match commands.route(name) {
+            Some(CommandRoute::Handler(handler)) => Some(*handler as usize),
+            Some(CommandRoute::GuiOnly) | None => None,
+        };
+        let listed = operand_handler(&id(name)).map(|handler| handler as usize);
+        assert_eq!(registered, listed, "{name}");
     }
 }
 

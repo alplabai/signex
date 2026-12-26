@@ -16,6 +16,7 @@ mod branch_switch_holds;
 mod case_fold_tests;
 mod channel_views;
 mod command_refusal;
+pub(crate) mod command_registry;
 mod confine;
 mod consent;
 #[cfg(test)]
@@ -214,6 +215,9 @@ pub struct Signex {
     pub(crate) held_path_ops: Vec<crate::app::held_path_ops::HeldPathOp>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
+    /// The registered commands (`state/command_registry/`), filled once
+    /// while the app is made; `run_operands` takes its handlers from it.
+    pub(crate) commands: command_registry::CommandRegistry<crate::app::command::OperandHandler>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
