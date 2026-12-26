@@ -135,7 +135,7 @@ the same items, with the client name `"signex-cli"`.
 
 | Item | What it does |
 |---|---|
-| `signex_cli::Attached::new(connection, client, policy, run_id, project)` | A run attached to a running Signex (`agent_client::lookup`, then `GuiPeer::connect`). `client` is your program's name: it rides on every request and the app records it in its access journal with the run's rights. `execute(seq, &request)` checks the command against the policy, sends it and returns the scrubbed answer as a `ResultLine`; `reject(seq, reason)` reports a line that is not a command. The connection sends the policy's mode (`Policy::mode`), set here over any `Connection::with_mode` (#3513): a Manual policy is given Edit and Save on an attached run because the app asks its person, so the app must be told the run is Manual. |
+| `signex_cli::Attached::new(connection, client, policy, run_id, project)` | A run attached to a running Signex (`ProjectLease::look_up`, then `signex_cli::Connection::to`). `client` is your program's name: it rides on every request and the app records it in its access journal with the run's rights. `execute(seq, &request)` checks the command against the policy, sends it and returns the scrubbed answer as a `ResultLine`; `reject(seq, reason)` reports a line that is not a command. The connection sends the policy's mode (`Policy::mode`), set here over any `Connection::with_mode` (#3513): a Manual policy is given Edit and Save on an attached run because the app asks its person, so the app must be told the run is Manual. |
 | `signex_cli::policy::{Policy, Approved}` | The run's capabilities, permission mode and extra folders; `authorize` and `authorize_attached` turn a `Request` into an `Approved` command or a refusal. |
 | `signex_cli::protocol::{Request, ResultLine, Status, Mode}` | The command and the result line, as `docs/CLI.md` describes them. |
 | `signex_cli::folder_and_roots(project)` | The project's folder and the roots a run may name paths in (the folder alone; nothing the project file lists widens it). |
@@ -145,7 +145,16 @@ the same items, with the client name `"signex-cli"`.
 | `signex_cli::scrub_command(meta, data, inside)` | An answer without what names a file `inside` refuses, judged by the keys the command's catalog row declares (`CommandMetadata::path_keys`). `scrub_data` does the same for an answer whose command is not known, using every row's keys; `scrub_changed` filters a `changed` list. |
 
 ```rust
-let connection = peer.connect()?; // sends `policy.mode`, see above
+use signex_app::configure::native::{native_project_lease, project_key};
+use signex_io::{ProjectHolder, answer_inline};
+
+let lease = native_project_lease()?;
+let key = project_key(&project)?;
+let holder = answer_inline(|reply| lease.look_up(key, reply)).map_err(|_| "no answer")??;
+let ProjectHolder::App(app) = holder else {
+    return Err("no running Signex has the project open".into());
+};
+let connection = signex_cli::Connection::to(&*lease, &app)?; // `Attached` sends `policy.mode`, see above
 let mut run = signex_cli::Attached::new(connection, "my-tool", policy, run_id, &project)?;
 let line = run.execute(1, &request); // one ResultLine, confined to the project folder
 ```

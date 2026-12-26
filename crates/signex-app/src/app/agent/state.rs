@@ -1,14 +1,16 @@
 //! What the app keeps for the agent channel (#1924): this boot's id and token,
-//! where the runtime directory is, and what the listener has reported. Nothing
-//! here opens a file or a socket; that happens in the listener's subscription.
+//! the lease that holds its projects, and what the listener has reported.
+//! Nothing here opens a file or a socket; the lease and the listener's
+//! subscription do.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use super::files;
+use signex_io::{ProjectHold, ProjectLease};
+
 use super::journal::queue::{JournalQueue, Lane};
 use super::listener::ListenerConfig;
-use super::registry::Owner;
+use super::project_lease::test_lease;
 use super::token::{Token, boot_id};
 
 /// How many boot ids the quit path remembers (restarts and toggles each add
@@ -21,14 +23,13 @@ pub(super) type SeenRights = (Option<String>, Vec<String>);
 pub(crate) struct AgentState {
     /// `None` when the system gave no randomness: the listener never starts.
     ids: Option<(String, Token)>,
-    pub(super) runtime_dir: Result<PathBuf, String>,
+    /// Holds and lists this window's projects (`Signex::boot` gives the window
+    /// its own); `None` in an app that is not the person's window, and for a
+    /// user with no runtime folder.
+    pub(super) lease: Option<Arc<dyn ProjectLease>>,
     /// The temporary folder a test run's runtime directory is in, removed with
-    /// the app (see `files::test_runtime_dir`); `None` outside tests.
-    _test_dir: Option<tempfile::TempDir>,
-    /// The user's other possible runtime folders to look in for a headless
-    /// run's lock; `None` asks `files::alternate_dirs` each time (a test names
-    /// its own).
-    pub(super) alternates: Option<Vec<PathBuf>>,
+    /// the app (see `project_lease::test_lease`); `None` outside tests.
+    pub(super) _test_dir: Option<tempfile::TempDir>,
     /// The socket (or pipe) the listener reported once it was up; `None`
     /// while it is not listening.
     pub(super) endpoint: Option<String>,
@@ -106,14 +107,12 @@ pub(crate) struct AgentState {
     /// person works in (`Signex::boot`) does. An app made otherwise (a test, a
     /// headless run, which holds its project itself) does not.
     pub(crate) lists_projects: bool,
-    /// Serialises registry writes and removals, which run on worker threads;
-    /// holds the number of the last write that ran (`registry::sync_in_order`).
-    pub(super) registry_lock: Arc<Mutex<u64>>,
-    /// The number of the last write started.
+    /// The number of the last registry write started: they run on worker
+    /// threads, and the lease drops one older than the last that ran.
     pub(super) registry_seq: u64,
     /// The shared lock this window holds on each project it has open, by the
     /// project's path, for as long as it stays open (see `claim_project`).
-    pub(super) project_locks: std::collections::BTreeMap<PathBuf, std::fs::File>,
+    pub(super) project_locks: std::collections::BTreeMap<PathBuf, Box<dyn ProjectHold>>,
     /// The open projects whose lock could not be made (it failed, or a run
     /// took the project first): not tried again at every update, only at the
     /// registry retry tick.
@@ -191,19 +190,20 @@ impl AgentState {
 
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
-        let (runtime_dir, test_dir) = if cfg!(test) {
-            let (dir, root) = files::test_runtime_dir();
-            (Ok(dir), root)
+        // A test's app lists its open projects and listens too, however it was
+        // made: never in the user's folder.
+        let (lease, test_dir) = if crate::config_root::is_test_redirect_active() {
+            let (lease, root) = test_lease();
+            (Some(lease), root)
         } else {
-            (files::runtime_dir(), None)
+            (None, None)
         };
         let journal = JournalQueue::default();
         let admission_journal = journal.sharing_gate();
         Self {
             ids,
-            runtime_dir,
+            lease,
             _test_dir: test_dir,
-            alternates: None,
             endpoint: None,
             registered: None,
             serving: false,
@@ -228,7 +228,6 @@ impl AgentState {
             connections: std::collections::BTreeMap::new(),
             session: uuid::Uuid::now_v7().to_string(),
             lists_projects: false,
-            registry_lock: Arc::default(),
             registry_seq: 0,
             project_locks: std::collections::BTreeMap::new(),
             lock_failed: std::collections::BTreeSet::new(),
@@ -263,21 +262,6 @@ impl AgentState {
         }
     }
 
-    /// Use the runtime directory of a test run (an integration test boots the
-    /// real window): it must never list its projects in the user's registry.
-    pub(crate) fn use_test_runtime_dir(&mut self) {
-        let (dir, root) = files::test_runtime_dir();
-        self.runtime_dir = Ok(dir);
-        self._test_dir = root;
-    }
-
-    /// The other runtime folders to look in for a headless run's lock.
-    pub(super) fn alternate_dirs(&self, primary: &std::path::Path) -> Vec<PathBuf> {
-        self.alternates
-            .clone()
-            .unwrap_or_else(|| files::alternate_dirs(primary))
-    }
-
     pub(super) fn token(&self) -> Option<&Token> {
         self.ids.as_ref().map(|(_, token)| token)
     }
@@ -288,39 +272,17 @@ impl AgentState {
         self.token().map(Token::as_str)
     }
 
-    pub(super) fn runtime_dir(&self) -> Result<&PathBuf, &str> {
-        self.runtime_dir.as_ref().map_err(String::as_str)
-    }
-
-    /// [`Self::runtime_dir`] for tests outside the agent module.
-    #[cfg(test)]
-    pub(crate) fn runtime_dir_for_tests(&self) -> Result<&PathBuf, &str> {
-        self.runtime_dir()
-    }
-
     /// What the listener's subscription runs on, `None` while the setting is
-    /// off (nothing is then created) or this boot has no ids or directory.
+    /// off (nothing is then created) or this boot has no ids or lease.
     pub(super) fn listener_config(&self, enabled: bool) -> Option<ListenerConfig> {
         if !enabled {
             return None;
         }
         let (boot_id, token) = self.ids.as_ref()?;
         Some(ListenerConfig {
-            dir: self.runtime_dir.as_ref().ok()?.clone(),
             boot_id: boot_id.clone(),
             token: token.clone(),
-            registry_lock: self.registry_lock.clone(),
-        })
-    }
-
-    /// This run as the registry entries name it. Its endpoint is empty while no
-    /// listener is up: the entries then say the app has the project open and
-    /// does not listen.
-    pub(super) fn owner(&self) -> Option<Owner> {
-        Some(Owner {
-            pid: std::process::id(),
-            boot_id: self.ids.as_ref()?.0.clone(),
-            endpoint: self.endpoint.clone().unwrap_or_default(),
+            lease: self.lease.clone()?,
         })
     }
 

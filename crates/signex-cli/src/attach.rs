@@ -14,12 +14,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use signex_app::headless::agent_client::Connection;
 use signex_app::headless::names_document_on_channel;
 use signex_commands::agent::Reply;
 
 use signex_app::command::catalog::OperandKind;
 
+use crate::channel::Connection;
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};

@@ -8,19 +8,26 @@ use iced::{Subscription, Task};
 use serde_json::Value;
 use signex_commands::agent::{self as wire, Request, Status};
 
+use signex_io::{Lost, OpenProjects, ProjectClaim, answer_inline};
+
 use super::journal::record::rights_within;
 use super::journal::{AccessEntry, Lane};
 use super::reply::{RequestMessages, changed_between};
 use super::wire::request_refusal;
-use super::{AgentCall, AgentMsg, Input, allow, listener, registry};
+use super::{AgentCall, AgentMsg, Input, allow, listener};
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface,
 };
 use crate::app::{Message, Signex};
+use crate::configure::native::project_key;
 use crate::keymap::AppCommandId;
 
 /// What running one request came to: the status, its reason and its data.
 pub(super) type Verdict = (Status, Option<String>, Option<Value>);
+
+/// The headless run that holds a project: its process, `None` while it has
+/// not written its registry entry, and where that entry is.
+pub(crate) type HeldByRun = (Option<u32>, String);
 
 /// The longest reason or command text the Messages line repeats.
 const LOGGED_TEXT_CHARS: usize = 200;
@@ -116,10 +123,7 @@ impl Signex {
     /// project file here is. Only the window lists (and claims): an app made
     /// for a test, and the headless run itself, do not. A lock that cannot be
     /// made for another reason is said in Messages and the project opens.
-    pub(crate) fn claim_project(
-        &mut self,
-        project: &std::path::Path,
-    ) -> Result<(), (u32, std::path::PathBuf)> {
+    pub(crate) fn claim_project(&mut self, project: &std::path::Path) -> Result<(), HeldByRun> {
         claim_project(self, project)
     }
 
@@ -477,8 +481,8 @@ fn sync_agent_registry(app: &mut Signex) -> Option<Task<Message>> {
     if !app.agent.lists_projects {
         return None;
     }
-    let owner = app.agent.owner()?;
-    let dir = app.agent.runtime_dir().ok().cloned()?;
+    let boot_id = app.agent.boot_id()?.to_string();
+    let lease = app.agent.lease.clone()?;
     let mut projects: Vec<_> = app
         .document_state
         .projects
@@ -507,11 +511,10 @@ fn sync_agent_registry(app: &mut Signex) -> Option<Task<Message>> {
             // made: said once, as its own warning.
             if app.agent.lock_warned.insert(project.clone()) {
                 // A run that has not written its entry yet has no pid.
-                let run = if pid == 0 {
-                    "another signex-cli run".to_string()
-                } else {
-                    format!("a signex-cli run (pid {pid})")
-                };
+                let run = pid.map_or_else(
+                    || "another signex-cli run".to_string(),
+                    |pid| format!("a signex-cli run (pid {pid})"),
+                );
                 crate::diagnostics::log_warning(format!(
                     "Agent registry: {run} now holds {}, which is open here. Save your work \
                          and reopen the project after the run ends.",
@@ -542,12 +545,25 @@ fn sync_agent_registry(app: &mut Signex) -> Option<Task<Message>> {
     app.agent.registry_in_flight = true;
     app.agent.registry_seq += 1;
     let seq = app.agent.registry_seq;
-    let lock = app.agent.registry_lock.clone();
-    let boot_id = owner.boot_id.clone();
+    // No endpoint while no listener is up: the entries then say the app has
+    // the project open and does not listen.
+    let endpoint = app.agent.endpoint.clone();
+    let listed_as = boot_id.clone();
     Some(Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                registry::sync_in_order(&dir, &owner, &projects, seq, &lock)
+                let open = OpenProjects {
+                    seq,
+                    boot_id: listed_as,
+                    endpoint,
+                    protocol: wire::PROTOCOL.to_string(),
+                    projects: projects
+                        .iter()
+                        .map(|project| project_key(project))
+                        .collect::<Result<_, _>>()?,
+                };
+                answer_inline(|reply| lease.list(open, reply))
+                    .unwrap_or_else(|Lost| Err("the registry write did not answer".to_string()))
             })
             .await
             .unwrap_or_else(|error| Err(format!("the registry write did not finish: {error}")))
@@ -571,7 +587,7 @@ fn agent_cleanup_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
     {
         ids.push(current.to_string());
     }
-    let Ok(dir) = app.agent.runtime_dir().cloned() else {
+    let Some(lease) = app.agent.lease.clone() else {
         return next;
     };
     if ids.is_empty() {
@@ -585,12 +601,11 @@ fn agent_cleanup_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
     // and library writes of the quit path: dropping them here would let a
     // run read a project whose last save is still being written.
     let locks = std::mem::take(&mut app.agent.project_locks);
-    let lock = app.agent.registry_lock.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 for id in &ids {
-                    listener::cleanup(&dir, id, &lock, true);
+                    listener::cleanup(&*lease, id, true);
                 }
                 drop(locks);
             })
@@ -602,59 +617,47 @@ fn agent_cleanup_then(app: &mut Signex, next: Task<Message>) -> Task<Message> {
     .chain(next)
 }
 
-fn claim_project(
-    app: &mut Signex,
-    project: &std::path::Path,
-) -> Result<(), (u32, std::path::PathBuf)> {
+fn claim_project(app: &mut Signex, project: &std::path::Path) -> Result<(), HeldByRun> {
     if !app.agent.lists_projects || app.agent.project_locks.contains_key(project) {
         return Ok(());
     }
-    let (Ok(dir), canonical) = (
-        app.agent.runtime_dir().cloned(),
-        std::fs::canonicalize(project),
-    ) else {
+    let Some(lease) = app.agent.lease.clone() else {
         return Ok(());
     };
+    let claim = match project_key(project) {
+        Ok(key) => answer_inline(|reply| lease.claim(key, reply))
+            .unwrap_or_else(|Lost| ProjectClaim::Failed("the lock did not answer".to_string())),
+        Err(why) => ProjectClaim::Failed(why),
+    };
     // Not asked again at every update: see `sync_agent_registry`.
-    let Ok(canonical) = canonical else {
+    if matches!(claim, ProjectClaim::Unresolved) {
         app.agent
             .unresolved
             .insert(project.to_path_buf(), app.ui_state.io.clock.now());
         return Ok(());
-    };
+    }
     app.agent.unresolved.remove(project);
-    // The lock here first, then a look at the user's other runtime folders
-    // for a headless run holding the project (another environment): a run
-    // that locks its own folder meanwhile is then seen by one of the two.
-    let alternates = app.agent.alternate_dirs(&dir);
-    let claimed = registry::claim_checked(
-        &dir,
-        &canonical,
-        &alternates,
-        || registry::claim_shared(&dir, &canonical),
-        || {},
-    );
-    match claimed {
-        Ok(lock) => {
+    let why = match claim {
+        ProjectClaim::Held(hold) => {
             app.agent.lock_failed.remove(project);
             app.agent.lock_warned.remove(project);
-            app.agent.project_locks.insert(project.to_path_buf(), lock);
-            Ok(())
+            app.agent.project_locks.insert(project.to_path_buf(), hold);
+            return Ok(());
         }
-        Err(registry::ClaimFailure::Run(pid, entry)) => Err((pid, entry)),
-        Err(registry::ClaimFailure::Other(why)) => {
-            // Said once, and not tried again before the retry tick.
-            if app.agent.lock_warned.insert(project.to_path_buf()) {
-                crate::diagnostics::log_warning(format!(
-                    "Agent registry: {} could not be locked: {why}; trying again every {} s",
-                    project.display(),
-                    REGISTRY_RETRY.as_secs()
-                ));
-            }
-            app.agent.lock_failed.insert(project.to_path_buf());
-            Ok(())
-        }
+        ProjectClaim::HeldByRun { pid, listing } => return Err((pid, listing)),
+        ProjectClaim::Failed(why) => why,
+        other => format!("{other:?}"),
+    };
+    // Said once, and not tried again before the retry tick.
+    if app.agent.lock_warned.insert(project.to_path_buf()) {
+        crate::diagnostics::log_warning(format!(
+            "Agent registry: {} could not be locked: {why}; trying again every {} s",
+            project.display(),
+            REGISTRY_RETRY.as_secs()
+        ));
     }
+    app.agent.lock_failed.insert(project.to_path_buf());
+    Ok(())
 }
 
 fn handle_agent_request(app: &mut Signex, call: AgentCall) -> Task<Message> {

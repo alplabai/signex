@@ -26,8 +26,8 @@ use signex_types::project::RuleProfile;
 use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
-    ChangeSnapshot, changed_between, client as agent_client, is_agent_window_command,
-    journal as agent_journal, messages_since, names_document_on_channel, outcome_verdict,
+    ChangeSnapshot, changed_between, is_agent_window_command, journal as agent_journal,
+    messages_since, names_document_on_channel, outcome_verdict,
 };
 pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
@@ -358,7 +358,7 @@ impl Signex {
         app.ui_state.preferences_draft_agent_connections_enabled = false;
         // No window to mark: `check_erc` is a headless run's check (#1288).
         app.ui_state.live_erc.runs_here = false;
-        // And lists no project: the run holds its own (`agent_client::hold`).
+        // And lists no project: the run holds its own (`ProjectLease::hold`).
         app.agent.lists_projects = false;
         // Without `rules` nothing is read: the built-in defaults stand, and a
         // check report says no profile was named.
