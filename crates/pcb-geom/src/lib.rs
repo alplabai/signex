@@ -103,7 +103,7 @@ pub use free::{
 pub use gloss::{GlossDirections, GlossRules, Glossed, StrictGloss, gloss, gloss_with};
 pub use graphic::{
     GraphicShape, PlacedGraphic, board_graphic_placement, board_text_placement, circle_radius,
-    footprint_graphic_placement, is_polygon_token,
+    footprint_graphic_placement, is_polygon_token, solid_area,
 };
 pub use graphic_index::graphic_strokes;
 pub use index::{

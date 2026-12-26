@@ -1542,7 +1542,7 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active layer), Width (`PCB_DEFAULT_GRAPHIC_WIDTH_MM` until set), and for a
   text frame its text and text height. Tab pauses placing to edit them.
 - **Placed drawings.** A drawing is picked on its stroke (a text frame also
-  inside its box) under the selection filter's Other kind (Texts for a text
+  inside its box, a filled rectangle or circle inside its area, #4326) under the selection filter's Other kind (Texts for a text
   frame); Properties edits its layer, width, corners (line, rectangle, text
   frame) or centre and radius (arc, circle), and a text frame's text and
   text height, one undo step per field

@@ -138,9 +138,13 @@ keepouts alone.
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
 of its drawings, and a part's own texts are not measured; a board string is
-the box its glyphs fill. A mask opening is a pad's copper grown by its
-resolved expansion (#3228), a via not tented on that side grown by its manual
-expansion, or a track with a manual mask expansion. A pad is measured on each
+the box its glyphs fill. A filled drawing, a part's or the board's, is
+measured by its area too, the one the Gerber fills (`pcb_geom::solid_area`,
+#4326): a silkscreen block over a pad is silkscreen on the pad though its
+outline is clear. A mask opening is a pad's copper grown by its resolved
+expansion (#3228), a via not tented on that side grown by its manual
+expansion, a track with a manual mask expansion, or a filled drawing on a
+solder mask layer, over its area (#4326). A pad is measured on each
 side at its size on that side's copper (#4308), as the mask image and the 3D
 view draw it, its opening and its copper alike; its opening only on the
 sides the mask image opens it (#4335: the mask layers it lists, or its

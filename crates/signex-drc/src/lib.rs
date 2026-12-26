@@ -283,6 +283,8 @@ mod face_size_tests;
 #[cfg(test)]
 mod failed_fills_tests;
 #[cfg(test)]
+mod filled_drawing_tests;
+#[cfg(test)]
 mod findings_tests;
 #[cfg(test)]
 mod footprint_copper_tests;

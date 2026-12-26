@@ -13,7 +13,8 @@ use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 
 use pcb_geom::{
     ItemRef, PickKind, Rejected, Shape, board_graphic_placement, board_graphic_strokes,
-    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, text_shape,
+    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, solid_area,
+    text_shape,
 };
 
 use crate::grown::GrownOpenings;
@@ -118,7 +119,10 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
             let Ok(Some(placed)) = footprint_graphic_placement(footprint, graphic) else {
                 continue;
             };
-            out.extend(graphic_strokes(&placed).into_iter().map(|shape| Piece {
+            // A filled drawing is measured by its area too (#4326).
+            let mut shapes = graphic_strokes(&placed);
+            shapes.extend(solid_area(&placed));
+            out.extend(shapes.into_iter().map(|shape| Piece {
                 owner: ItemRef::Footprint(footprint.uuid),
                 net: 0,
                 side,
@@ -137,8 +141,9 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
             graphic: graphic.uuid,
             kind: PickKind::of_graphic(kind),
         };
-        let strokes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
-        out.extend(strokes.into_iter().map(|shape| Piece {
+        let mut shapes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
+        shapes.extend(solid_area(&placed));
+        out.extend(shapes.into_iter().map(|shape| Piece {
             owner,
             net: 0,
             side,
