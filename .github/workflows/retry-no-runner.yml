@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: FSL-1.1-ALv2
+#
+# Tries a trunk run again when GitHub had no free runner for one of its jobs
+# (#4276), so the macOS check still happens and trunk is not left red with
+# nothing wrong. A run with any real failure is left alone. The decision and
+# its controls: scripts/ci_no_runner.sh.
+
+name: retry without a runner
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [trunk]
+  # The later attempts: a re-run started with the workflow token may not raise
+  # `workflow_run` again, and a pause gives a runner time to come free.
+  schedule:
+    - cron: "13,43 * * * *"
+
+# One at a time, so two of them never retry the same run.
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    name: retry · no free runner
+    # `branches` also matches a fork's branch named trunk.
+    if: github.event_name == 'schedule' || github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      # The default branch, never the code of the run that finished.
+      - uses: actions/checkout@v5
+
+      - name: Retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci_no_runner.sh retry

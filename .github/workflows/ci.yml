@@ -1153,6 +1153,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_ci_platform_tests.sh
 
+      - name: No-runner controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_ci_no_runner.sh
+
       - name: Check formatting
         if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
@@ -1779,10 +1783,12 @@ jobs:
   # is caught here, up to a week after it lands. It fails when the merged
   # totals exceed the baseline, and then opens (or comments on) one issue.
   # Not part of `ci · required`. docs/architecture/io-census.md, "CI".
+  # Only when every check job ran: with no macOS runner there are no macOS
+  # facts, which is not an IO finding (#4276).
   io-census-os:
     name: io census · every OS (weekly)
     needs: [changes, check]
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'failure') && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -1828,15 +1834,22 @@ jobs:
 
   # A red weekly full test or a red trunk run opens (or comments on) one issue
   # with the jobs that did not pass (#4236). io-census-os opens its own.
+  # A job that found no runner is not a red trunk (#4276): retry-no-runner.yml
+  # tries it again, and only the last attempt is reported, under its own title.
+  # `abandoned` is the result GitHub gives `needs` for such a job.
   report-red:
     name: report a red run
     needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes, test-os-build-windows, test-os-windows, test-os-build-macos, test-os-macos, library-server-pg]
-    if: ${{ always() && github.ref == 'refs/heads/trunk' && (github.event_name == 'schedule' || github.event_name == 'push') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    if: ${{ always() && github.ref == 'refs/heads/trunk' && (github.event_name == 'schedule' || github.event_name == 'push') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'abandoned')) }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      checks: read
+      contents: read
       issues: write
     steps:
+      - uses: actions/checkout@v5
+
       - name: Report on an issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1845,12 +1858,21 @@ jobs:
           RULE: ${{ github.event_name == 'schedule' && 'No release until a full test is green.' || 'Its fix goes in before any other merge.' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          jobs="$(gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | "- `\(.name)`: \(.conclusion)"')" \
-            || jobs="(The job list could not be read; see the run.)"
+          rows="$(bash scripts/ci_no_runner.sh jobs "$GITHUB_RUN_ID")" || rows=""
+          jobs="$(awk -F '\t' 'NF { print "- `" $2 "`: " ($1 == "no-runner" ? "no free runner, nothing ran" : $3) }' <<<"$rows")"
+          if [ -z "$rows" ]; then
+            jobs="(The job list could not be read; see the run.)"
+          elif ! grep '^failed' <<<"$rows" >/dev/null; then
+            if [ "$GITHUB_RUN_ATTEMPT" -lt "$(bash scripts/ci_no_runner.sh max-attempts)" ]; then
+              echo "::notice title=No free runner::Nothing failed. retry-no-runner.yml tries these jobs again: $(cut -f 2 <<<"$rows" | paste -sd , -)"
+              exit 0
+            fi
+            TITLE="Trunk is not fully checked: no free runner"
+            RULE="Nothing failed, but these jobs never ran, in $GITHUB_RUN_ATTEMPT attempts. Re-run the failed jobs when runners are free."
+          fi
           {
             printf '%s on `%s`: %s\n\n%s\n\n' "$TITLE" "$GITHUB_SHA" "$RUN_URL" "$jobs"
-            printf '%s A `cancelled` job may only have found no free runner: re-run it first.\n' "$RULE"
+            printf '%s\n' "$RULE"
             printf 'Rules: docs/branching-and-merge-policy.md, "When a run is red".\n'
           } > body.md
           number="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
@@ -1872,6 +1894,10 @@ jobs:
     # ever been a required check.
     needs: [changes, check, test-build, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      checks: read
+      contents: read
     steps:
       - name: All required jobs passed or were skipped by the path filter
         env:
@@ -1886,8 +1912,29 @@ jobs:
                 and ((.value.result == "skipped" and $build == "false"
                       and .key != "changes" and .key != "lint") | not)
               )
-            | .key')
+            | "\(.key) (\(.value.result))"')
           if [ -n "$bad" ]; then
             echo "::error::Required jobs did not pass: $(echo "$bad" | tr '\n' ' ')"
             exit 1
           fi
+
+      # Still a failure, since nothing checked that platform, but not one of the
+      # code (#4276). These steps only explain; they decide nothing.
+      - uses: actions/checkout@v5
+        if: failure()
+        continue-on-error: true
+
+      - name: Say which jobs found no runner
+        if: failure()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          bash scripts/ci_no_runner.sh jobs "$GITHUB_RUN_ID" | while IFS=$'\t' read -r kind name conclusion; do
+            if [ "$kind" = no-runner ]; then
+              echo "::error title=No free runner::$name never ran: GitHub had no free runner. This is not a code failure. Re-run the failed jobs."
+            else
+              echo "$name: $conclusion"
+            fi
+          done
