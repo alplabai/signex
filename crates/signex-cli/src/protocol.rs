@@ -57,7 +57,7 @@ pub fn request_from_args(id: &str, args: &[String]) -> Result<Request, String> {
 
 /// The statuses and the log line are the app's: the running app's agent
 /// channel (#1924) answers with the same ones.
-pub use signex_commands::agent::{MessageLine, Status};
+pub use signex_commands::agent::{Event, MessageLine, Status};
 
 /// Where a command ran: in this process with no window, or in a running
 /// Signex that has the project open (#1924).
@@ -89,6 +89,9 @@ pub struct ResultLine {
     pub messages: Vec<MessageLine>,
     /// Documents whose content or unsaved state differs after the command.
     pub changed: Vec<String>,
+    /// How the documents of `changed` changed, where the app says it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<Event>,
 }
 
 #[cfg(test)]
@@ -187,6 +190,7 @@ mod tests {
                 message: "m".into(),
             }],
             changed: vec!["a".into()],
+            events: Vec::new(),
         };
         assert_eq!(
             serde_json::to_value(&line).unwrap(),
