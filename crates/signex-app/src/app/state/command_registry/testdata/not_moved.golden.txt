@@ -116,6 +116,7 @@ delete_layer_set
 delete_module
 delete_net_class
 delete_selection
+describe
 distribute_horizontally
 distribute_vertically
 document_info
