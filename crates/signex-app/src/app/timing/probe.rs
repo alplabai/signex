@@ -278,7 +278,7 @@ fn lit_stamp(app: &Signex, nets: &[(ProjectId, String)]) -> u64 {
     let mut hasher = std::hash::DefaultHasher::new();
     nets.hash(&mut hasher);
     app.ui_state.timing.renders.revision().hash(&mut hasher);
-    let closed = app.ui_state.timing.closed_nets.revision();
+    let closed = app.document_state.closed_lane_nets_revision();
     closed.hash(&mut hasher);
     let mut engines: Vec<_> = (app.document_state.engines.iter())
         .map(|(path, engine)| (path, engine.revision()))
@@ -322,7 +322,7 @@ fn lit_timing_lanes(app: &Signex, nets: &[(ProjectId, String)]) -> LitLanes {
         if names.is_empty() {
             continue;
         }
-        let scope = app.lane_net_names(path);
+        let scope = docs.lane_net_names(path);
         for diagram in engine.document().timing_diagrams() {
             let drawn = app.shown_timing_drawing(path, diagram.uuid);
             let lanes = super::lanes::lanes_of(diagram, drawn);

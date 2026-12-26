@@ -256,7 +256,10 @@ fn closed_sheet_reads_during_a_branch_switch_are_held_and_say_nothing() {
 fn an_update_that_changes_no_input_keeps_the_walk() {
     let mut s = scope_with(Vec::new());
     s.close_child();
-    let walk_of = |app: &Signex| app.project_walk(&app.document_state.projects[0]);
+    let walk_of = |app: &Signex| {
+        let docs = &app.document_state;
+        docs.project_walk(&docs.projects[0])
+    };
     let walk = walk_of(&s.app);
     s.read_scope();
     assert!(Arc::ptr_eq(&walk, &walk_of(&s.app)), "kept");
@@ -268,7 +271,7 @@ fn an_update_that_changes_no_input_keeps_the_walk() {
 
 /// Whether no closed sheet is read or being read.
 fn reads_nothing(s: &Scope) -> bool {
-    let cache = &s.app.ui_state.timing.closed_nets;
+    let cache = &s.app.document_state.lane_nets.closed;
     cache.read.is_empty() && cache.reading.is_empty()
 }
 

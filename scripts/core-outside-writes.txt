@@ -279,3 +279,10 @@ field owed_work rail_rename
 # principle: owed work is core state (ADR-0006 slice table).
 group git 0
 field git version_queue
+
+# what: the net names a timing diagram's lanes may link to (#3522, #3626).
+# evidence: 0 since app/core/schematic/lane_nets.rs owns them (they were
+#   ui_state.timing before) and app/state/lane_nets.rs holds its core ops.
+# principle: a command's refusal reads core state only (ADR-0006 slice 6).
+group lane_nets 0
+field lane_nets lane_nets
