@@ -6749,6 +6749,7 @@ dependencies = [
  "signex-commands",
  "signex-engine",
  "signex-i18n",
+ "signex-io",
  "signex-library",
  "signex-renderer",
  "signex-types",
@@ -6944,7 +6945,13 @@ dependencies = [
 name = "signex-io-native"
 version = "26.12.2"
 dependencies = [
+ "dirs",
+ "getrandom 0.4.2",
  "git2",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "signex-io",
  "signex-io-platform-fs",
  "signex-library",
@@ -6953,6 +6960,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "trash",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

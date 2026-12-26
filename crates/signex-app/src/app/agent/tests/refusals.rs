@@ -99,9 +99,8 @@ fn while_the_setting_is_off_nothing_is_served_and_no_socket_file_exists() {
     // Off in Preferences: the listener has no subscription and no files.
     app.ui_state.agent_connections_enabled = false;
     assert_eq!(app.agent_listener_subscription().units(), 0);
-    let dir = app.agent.runtime_dir().expect("a directory").clone();
-    let socket = super::super::transport::endpoint_name(&dir, "anything");
-    assert!(!std::path::Path::new(&socket).exists());
+    let socket = app.agent.runtime_dir_for_tests().join("anything.sock");
+    assert!(!socket.exists());
 
     let request = line(&app, "list_documents", json!({}));
     refuse_line(

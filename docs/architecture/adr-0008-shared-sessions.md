@@ -93,7 +93,7 @@ The earlier collaboration design was op-based: engine commands as ops, merged pe
   - A *member* is an acting user whom the shell's policy source has admitted (D6).
   - A desktop session has one member.
 - **Desktop instances.** Several desktop processes may hold one project at once, as today.
-  - The registry lock is shared among windows and processes, and exclusive only for a headless run (`crates/signex-app/src/app/agent/registry.rs:270-289`).
+  - The registry lock is shared among windows and processes, and exclusive only for a headless run (`Lock` in `crates/signex-io-native/src/project_lease/registry.rs`).
   - Each desktop process is its own one-member session. Their writes meet through today's compare-and-swap on content (ADR-0006 l.572), not through a shared session.
   - Excluding a second writing instance (D11) applies only to a shell that serves several people.
 - **Sync between instances is git** (ADR-0007 D3).

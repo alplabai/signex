@@ -54,6 +54,7 @@ signex-cell-runtime -> signex-notebook
 signex-cli -> signex-app
 signex-cli -> signex-commands  # the agent wire types, one definition for the client and the app (epic #2326 D11, S-A)
 signex-cli -> signex-i18n
+signex-cli -> signex-io  # the ProjectLease port a run looks up and holds its project through (ADR-0006, S-A)
 signex-cli -> signex-library
 signex-cli -> signex-renderer
 signex-cli -> signex-types

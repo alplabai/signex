@@ -7,8 +7,7 @@
 //! app's state. See `docs/AGENT_SOCKET.md`.
 
 use std::hash::{Hash, Hasher};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced::Subscription;
@@ -16,14 +15,13 @@ use iced::futures::channel::mpsc;
 use iced::futures::stream::FuturesUnordered;
 use iced::futures::{SinkExt as _, Stream, StreamExt as _};
 use signex_commands::agent::MAX_REQUEST_BYTES;
+use signex_io::{ChannelToken, Lost, ProjectLease, answer_inline};
 use tokio::io::{
     AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, BufReader,
 };
 
-use super::files;
-use super::registry::{self, Owner};
 use super::token::Token;
-use super::transport::{Accepted, Listener, endpoint_name};
+use super::transport::{Accepted, Listener};
 use super::{AgentCall, AgentMsg, AgentReply, ConnectionId, Input};
 use crate::app::Message;
 
@@ -46,20 +44,17 @@ pub(super) const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_ACCEPT_FAILURES: u32 = 20;
 
 /// What one run of the listener is made from. Its identity (the subscription's)
-/// is the folder, the boot id and the token: a new boot or token is a new
-/// listener.
+/// is the boot id and the token: a new boot or token is a new listener.
 #[derive(Clone)]
 pub(super) struct ListenerConfig {
-    pub(super) dir: PathBuf,
     pub(super) boot_id: String,
     pub(super) token: Token,
-    /// Held while the registry is written or removed.
-    pub(super) registry_lock: Arc<Mutex<u64>>,
+    /// Keeps the token where clients read it, and names the endpoint.
+    pub(super) lease: Arc<dyn ProjectLease>,
 }
 
 impl Hash for ListenerConfig {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.dir.hash(state);
         self.boot_id.hash(state);
         self.token.hash(state);
     }
@@ -81,71 +76,52 @@ fn run(config: ListenerConfig) -> impl Stream<Item = Message> {
 /// ends, however it ends: the setting went off, the app is quitting or the
 /// runtime dropped the task.
 struct Guard {
-    dir: PathBuf,
     boot_id: String,
-    registry_lock: Arc<Mutex<u64>>,
+    lease: Arc<dyn ProjectLease>,
 }
 
 impl Drop for Guard {
     /// The entries stay: the app still has its projects open, and the next
     /// registry write makes them the entries of an app that does not listen.
     fn drop(&mut self) {
-        cleanup(&self.dir, &self.boot_id, &self.registry_lock, false);
+        cleanup(&*self.lease, &self.boot_id, false);
     }
 }
 
 /// Remove the token and the socket of `boot_id`, and with `entries` the
-/// registry entries of this process (the app is quitting), under
-/// the registry lock so it does not interleave with a write. A write that runs
-/// after it can still land; the quit path cleans again. Safe to repeat; what
-/// cannot be removed is said in Messages.
-pub(super) fn cleanup(
-    dir: &std::path::Path,
-    boot_id: &str,
-    registry_lock: &Mutex<u64>,
-    entries: bool,
-) {
-    let owner = Owner {
-        pid: std::process::id(),
-        boot_id: boot_id.to_string(),
-        endpoint: endpoint_name(dir, boot_id),
-    };
-    let _held = registry_lock.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut results = vec![
-        files::remove_if_ours(&token_path(dir, boot_id)),
-        Listener::remove(dir, boot_id),
-    ];
-    if entries {
-        results.push(registry::remove_all(dir, &owner));
-    }
-    for why in results.into_iter().filter_map(Result::err) {
+/// registry entries of this process (the app is quitting). A registry write
+/// that runs after it can still land; the quit path cleans again. Safe to
+/// repeat; what cannot be removed is said in Messages.
+pub(super) fn cleanup(lease: &dyn ProjectLease, boot_id: &str, entries: bool) {
+    let left = answer_inline(|reply| lease.close_channel(boot_id.to_string(), entries, reply))
+        .unwrap_or_else(|Lost| vec!["the removal did not answer".to_string()]);
+    for why in left {
         crate::diagnostics::log_warning(format!("Agent connections: cleanup: {why}"));
     }
 }
 
-/// Where the session token of `boot_id` is stored, beside the socket.
-pub(super) fn token_path(dir: &std::path::Path, boot_id: &str) -> PathBuf {
-    dir.join(format!("{boot_id}.token"))
-}
-
-/// Prepare the folder, store the token and bind, off the update thread. The
-/// guard is made before the first file, so a failure part way removes it.
-async fn start(config: &ListenerConfig) -> Result<(Listener, Guard), String> {
+/// Store the token and bind the endpoint, off the update thread. The guard is
+/// made before the bind, so a failure there removes the token.
+async fn start(config: &ListenerConfig) -> Result<(Listener, Guard, String), String> {
     let config = config.clone();
     crate::io_ports::worker::run_job(move || {
-        files::prepare_dir(&config.dir)?;
+        let token = ChannelToken::new(config.token.as_str());
+        let endpoint = answer_inline(|reply| {
+            config
+                .lease
+                .open_channel(config.boot_id.clone(), token, reply);
+        })
+        .map_err(|Lost| "the runtime folder did not answer".to_string())??;
         let guard = Guard {
-            dir: config.dir.clone(),
             boot_id: config.boot_id.clone(),
-            registry_lock: config.registry_lock.clone(),
+            lease: Arc::clone(&config.lease),
         };
-        files::write_private(
-            &token_path(&config.dir, &config.boot_id),
-            config.token.as_str().as_bytes(),
-        )?;
-        let listener = Listener::bind(&config.dir, &config.boot_id)
-            .map_err(|error| format!("cannot listen: {error}"))?;
-        Ok((listener, guard))
+        let listener =
+            Listener::bind(&endpoint).map_err(|error| format!("cannot listen: {error}"))?;
+        answer_inline(|reply| config.lease.protect_channel(config.boot_id.clone(), reply))
+            .map_err(|Lost| "the runtime folder did not answer".to_string())?
+            .map_err(|why| format!("cannot listen: {why}"))?;
+        Ok((listener, guard, endpoint))
     })
     .await
     .map_err(|error| format!("the listener's start did not finish: {error}"))?
@@ -154,7 +130,7 @@ async fn start(config: &ListenerConfig) -> Result<(Listener, Guard), String> {
 /// Run the listener until its future is dropped (or it fails): bind, say so,
 /// then accept and serve connections.
 pub(super) async fn serve(config: ListenerConfig, mut out: mpsc::Sender<Message>) {
-    let (mut listener, _guard) = match start(&config).await {
+    let (mut listener, _guard, endpoint) = match start(&config).await {
         Ok(started) => started,
         Err(reason) => {
             let boot_id = config.boot_id.clone();
@@ -162,7 +138,6 @@ pub(super) async fn serve(config: ListenerConfig, mut out: mpsc::Sender<Message>
             return;
         }
     };
-    let endpoint = endpoint_name(&config.dir, &config.boot_id);
     let boot_id = config.boot_id.clone();
     if !say(&mut out, AgentMsg::ListenerStarted { boot_id, endpoint }).await {
         return;

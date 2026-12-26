@@ -27,11 +27,7 @@ impl Signex {
         app.agent.lists_projects = true;
         // And journals what agents do in its projects (#2253).
         app.agent.journals_on = true;
-        // A test run that boots the real window lists into a folder of its own,
-        // as the config files go to a redirect (see `config_root`).
-        if crate::config_root::is_test_redirect_active() {
-            app.agent.use_test_runtime_dir();
-        }
+        app.agent.use_window_lease();
         let task = Self::boot_from(&mut app, boot_task, startup_paths);
         (app, task)
     }

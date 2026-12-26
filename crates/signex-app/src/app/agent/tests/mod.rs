@@ -12,8 +12,6 @@ mod channel_writers;
 mod check_drc;
 mod check_erc;
 mod check_requirements;
-#[cfg(unix)]
-mod client;
 mod closed_connection;
 mod command_log_script;
 mod consent;
@@ -25,6 +23,8 @@ mod footprint_project;
 mod hello;
 #[cfg(unix)]
 mod hold;
+#[cfg(unix)]
+mod holders;
 mod journal;
 mod layout_plan;
 mod lease;
