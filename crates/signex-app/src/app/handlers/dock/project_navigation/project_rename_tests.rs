@@ -866,6 +866,8 @@ fn a_folder_rename_carries_an_unsaved_block_diagram() {
         assert!(!docs.is_document_dirty(&old));
         assert_eq!(fx.app.block_diagram_tab(&new).is_some(), tab_open);
         assert_eq!(fx.app.block_diagram_tab(&old), None);
+        let views = &fx.app.document_view.block_diagrams;
+        assert!(views.contains_key(&new) && !views.contains_key(&old));
 
         let save = fx.app.begin_document_path_save(&new).expect("the save");
         run_task(&mut fx.app, save);

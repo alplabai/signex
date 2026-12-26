@@ -3,7 +3,7 @@
 //! while a project folder is being renamed, while another path op overlaps a
 //! project rename, and while a delete is in flight.
 
-use super::project_rename_tests::{Fixture, fixture, rename_error, submit_rename};
+use super::project_rename_tests::{Fixture, fixture, rename_error, run_task, submit_rename};
 use crate::app::path_ops::PathOpKind;
 use crate::app::state::scope::CaseFold;
 use crate::app::{
@@ -62,6 +62,37 @@ fn a_file_rename_is_refused_while_a_project_folder_move_is_in_flight() {
     assert!(rename_error(&fx).contains("project folder is being renamed"));
     assert!(fx.app.document_state.pending_path_ops.is_empty());
     assert!(fx.sheet.exists(), "nothing was moved");
+}
+
+/// #4307: a diagram never saved exists only in memory once its tab is
+/// closed, so the disk cannot refuse another diagram taking its name.
+#[test]
+fn a_diagram_rename_onto_an_unsaved_diagram_is_refused() {
+    use signex_types::block_diagram::{BlockDiagram, encode_block_diagram};
+
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = fixture(root.path(), "Foo", false);
+    let project = fx.app.document_state.projects[0].id;
+    let power = fx.folder.join("power.snxblk");
+    let text = encode_block_diagram(&BlockDiagram::new()).expect("diagram text");
+    std::fs::write(&power, text).expect("diagram file");
+    let open = fx.app.open_block_diagram_file(power.clone());
+    run_task(&mut fx.app, open);
+    let unsaved = fx.app.new_block_diagram_in(project, Some("spare"));
+    let unsaved = unsaved.expect("a new diagram");
+    let idx = fx.app.block_diagram_tab(&unsaved).expect("its tab");
+    drop(fx.app.close_block_diagram_tab(idx, false));
+
+    let mut dialog = file_rename_dialog_for(&fx, "spare.snxblk");
+    dialog.target_path = power.clone();
+    fx.app.ui_state.rename_dialog = Some(Box::new(dialog));
+    let submit = fx.app.update(Message::Rename(RenameMsg::Submit));
+    run_task(&mut fx.app, submit);
+
+    assert!(rename_error(&fx).contains("A block diagram with that name"));
+    assert!(power.exists() && !unsaved.exists(), "nothing was moved");
+    let held = &fx.app.document_state.block_diagrams.editors;
+    assert!(held.contains_key(&power) && held.contains_key(&unsaved));
 }
 
 #[test]
