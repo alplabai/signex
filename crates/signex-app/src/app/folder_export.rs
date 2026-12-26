@@ -128,7 +128,10 @@ fn refuse_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable>
     crate::app::notebook_project::protected_folder(&folder)?;
     let fold = app.identity_fold_for(&folder);
     let files = known_library_files(app);
-    let refused = files.iter().find(|file| library_place(file, &folder, fold));
+    let projects: Vec<&Path> = (app.document_state.projects.iter())
+        .filter_map(|project| project.path.parent())
+        .collect();
+    let refused = (files.iter()).find(|file| library_place(file, &folder, &projects, fold));
     match refused {
         Some(file) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
             .arg(
@@ -160,29 +163,29 @@ fn known_library_files(app: &Signex) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The folders a library keeps its documents in, under its root.
-const LIBRARY_KIND_DIRS: [&str; 5] = [
-    signex_library::writer::SYMBOLS_DIR,
-    signex_library::writer::FOOTPRINTS_DIR,
-    signex_library::writer::SIMS_DIR,
-    signex_library::writer::STEP_DIR,
-    signex_library::datasheet_asset::DATASHEET_ASSET_DIR,
-];
-
 /// Whether `folder` is one of the places of the library whose `.snxlib`
-/// file is `file`: inside one of its kind folders (`symbols/`,
-/// `footprints/`, `sims/`, `step/`, `assets/datasheets/`), or its root when
-/// the root is the library's own folder (`<Name>/` holding
-/// `<Name>.snxlib`, the names compared by the identity rule `fold`). Any
-/// other folder under the root, such as a project's `Outputs/` beside a
-/// project library, is not the library's.
-fn library_place(file: &Path, folder: &Path, fold: CaseFold) -> bool {
+/// file is `file`: inside one of the folders a library delete knows
+/// (`library_delete::known_folders`: `classes/`, `symbols/`, `footprints/`,
+/// `sims/`, `3dmodels/`, `assets/datasheets/`) or the writer's `step/`, or
+/// its root when the root is the library's own folder (`<Name>/` holding
+/// `<Name>.snxlib`, the names compared by the identity rule `fold`) and not
+/// the folder of a project in `projects`, as a library delete takes such a
+/// folder for the project's. Any other folder under the root, such as a
+/// project's `Outputs/` beside a project library, is not the library's.
+pub(super) fn library_place(
+    file: &Path,
+    folder: &Path,
+    projects: &[&Path],
+    fold: CaseFold,
+) -> bool {
     let Some(root) = file.parent() else {
         return false;
     };
-    let inside_kind =
-        (LIBRARY_KIND_DIRS.iter()).any(|kind| path_is_under(folder, &root.join(kind), fold));
-    let is_root = path_is_under(folder, root, fold) && path_is_under(root, folder, fold);
+    let same = |a: &Path, b: &Path| path_is_under(a, b, fold) && path_is_under(b, a, fold);
+    let known = super::library_delete::known_folders();
+    let mut kinds = (known.iter().map(|(kind, _)| *kind)).chain([signex_library::writer::STEP_DIR]);
+    let inside_kind = kinds.any(|kind| path_is_under(folder, &root.join(kind), fold));
+    let is_root = same(folder, root) && !projects.iter().any(|project| same(root, project));
     let own_folder = match (root.file_name(), file.file_stem()) {
         (Some(name), Some(stem)) => {
             let key =
