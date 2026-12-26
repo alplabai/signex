@@ -1,8 +1,9 @@
 //! Fix DRC findings on a named board (#2940): `fix_drc_violation` one
 //! finding by its waiver key, `fix_drc` every finding of one rule kind. The
 //! fixes are `signex_engine::pcb::drc_fix`, worked out off the UI thread on
-//! a copy of the board with Run DRC's rules (`board_design_rules`) and the
-//! parts' 3D bodies (`pcb_drc_bodies`), as `check_drc` checks them. They
+//! a copy of the board with the rules of the project the target was named
+//! through (`board_design_rules_in`) and the parts' 3D bodies
+//! (`pcb_drc_bodies`), as `check_drc` checks them. They
 //! land as one undo step built on the revision they were worked out from,
 //! so a board edited meanwhile refuses them. The answer's shape:
 //! `docs/CLI.md`, "Fixing DRC findings".
