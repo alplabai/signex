@@ -197,6 +197,10 @@ impl ProjectLease for NativeProjectLease {
         reply.send(channel::open(&self.dir, &boot_id, &token));
     }
 
+    fn protect_channel(&self, boot_id: String, reply: Reply<Result<(), String>>) {
+        reply.send(channel::protect(&self.dir, &boot_id));
+    }
+
     fn channel_access(&self, app: RunningApp, reply: Reply<Result<ChannelAccess, String>>) {
         reply.send(if channel::is_boot_id(&app.boot_id) {
             channel::access(&self.folder_of(&app), &app.boot_id)

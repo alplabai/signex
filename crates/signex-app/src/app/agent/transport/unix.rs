@@ -4,8 +4,6 @@
 //! ours.
 
 use std::io;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
 
 use tokio::net::{UnixListener, UnixStream};
 
@@ -40,18 +38,17 @@ pub(in crate::app::agent) struct Listener {
 }
 
 impl Listener {
-    /// Bind the socket at `endpoint` and make it 0600. The lease made way for
-    /// it: a stale file of ours there is gone (`ProjectLease::open_channel`).
+    /// Bind the socket at `endpoint`. The lease made way for it: a stale file
+    /// of ours there is gone (`ProjectLease::open_channel`).
     ///
-    /// The socket is made with the process's umask and `chmod`ed right after.
+    /// The socket is made with the process's umask, and the lease `chmod`s it
+    /// 0600 right after (`ProjectLease::protect_channel`, called by `start`).
     /// A `umask` call would be process-wide and race every other thread that
     /// creates a file, so it is not used: until the `chmod` the socket is
     /// still unreachable to others, because its folder is ours and mode 0700
     /// (which the lease checked before this runs).
     pub(in crate::app::agent) fn bind(endpoint: &str) -> io::Result<Self> {
-        let path = PathBuf::from(endpoint);
-        let inner = UnixListener::bind(&path)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        let inner = UnixListener::bind(endpoint)?;
         Ok(Self {
             inner,
             own_uid: own_uid(),
@@ -124,6 +121,9 @@ mod tests {
             .unwrap();
         let _guard = rt.enter();
         let _listener = Listener::bind(&endpoint).expect("bound");
+        signex_io::answer_inline(|reply| lease.protect_channel("bound".into(), reply))
+            .expect("answered")
+            .expect("made private");
         let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&dir), 0o700);
         assert_eq!(mode(Path::new(&endpoint)), 0o600);

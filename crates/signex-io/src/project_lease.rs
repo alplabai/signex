@@ -140,6 +140,10 @@ pub trait ProjectLease: Send + Sync {
         reply: Reply<Result<String, String>>,
     );
 
+    /// Make the endpoint of `boot_id`, which the app has just bound, this
+    /// user's alone. Called before the app accepts a connection.
+    fn protect_channel(&self, boot_id: String, reply: Reply<Result<(), String>>);
+
     /// The endpoint and the token of `app`, each checked to be this user's.
     fn channel_access(&self, app: RunningApp, reply: Reply<Result<ChannelAccess, String>>);
 

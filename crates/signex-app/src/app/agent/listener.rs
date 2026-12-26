@@ -118,6 +118,9 @@ async fn start(config: &ListenerConfig) -> Result<(Listener, Guard, String), Str
         };
         let listener =
             Listener::bind(&endpoint).map_err(|error| format!("cannot listen: {error}"))?;
+        answer_inline(|reply| config.lease.protect_channel(config.boot_id.clone(), reply))
+            .map_err(|Lost| "the runtime folder did not answer".to_string())?
+            .map_err(|why| format!("cannot listen: {why}"))?;
         Ok((listener, guard, endpoint))
     })
     .await

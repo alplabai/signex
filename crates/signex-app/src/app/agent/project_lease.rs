@@ -2,37 +2,21 @@
 //! projects it has open and lists them for `signex-cli`. The window calls the
 //! port itself, outside `perform`, because an open waits for its claim.
 
+#[cfg(test)]
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_io::ProjectLease;
 
+use super::files;
 use super::state::AgentState;
 use crate::configure::native::{native_project_lease, native_project_lease_in};
 
-/// A lease in the [`test_runtime_dir`] of a test run, and the temporary folder
-/// that holds it.
+/// A lease in the [`files::test_runtime_dir`] of a test run, and the temporary
+/// folder that holds it.
 pub(super) fn test_lease() -> (Arc<dyn ProjectLease>, Option<tempfile::TempDir>) {
-    let (dir, root) = test_runtime_dir();
+    let (dir, root) = files::test_runtime_dir();
     (native_project_lease_in(dir, Vec::new()), root)
-}
-
-/// A runtime directory of a test run of its own, never the user's, and the
-/// temporary folder that holds it: removed when the app that owns it is
-/// dropped, so a test run leaves nothing behind. Only if no temporary folder
-/// can be made, a fixed name for the process (which is then left behind).
-fn test_runtime_dir() -> (PathBuf, Option<tempfile::TempDir>) {
-    match tempfile::Builder::new()
-        .prefix("signex-agent-test-")
-        .tempdir()
-    {
-        Ok(root) => (root.path().join("run"), Some(root)),
-        Err(_) => (fallback_test_runtime_dir(), None),
-    }
-}
-
-fn fallback_test_runtime_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("signex-agent-test-{}", std::process::id()))
 }
 
 impl AgentState {
@@ -54,7 +38,7 @@ impl AgentState {
         self.lease = Some(native_project_lease_in(dir, others));
     }
 
-    /// The runtime folder [`test_runtime_dir`] gave this app.
+    /// The runtime folder [`files::test_runtime_dir`] gave this app.
     #[cfg(test)]
     pub(crate) fn runtime_dir_for_tests(&self) -> PathBuf {
         let root = self._test_dir.as_ref().expect("a test app's own folder");

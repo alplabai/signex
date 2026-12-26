@@ -69,6 +69,24 @@ pub(super) fn open(dir: &Path, boot_id: &str, token: &ChannelToken) -> Result<St
     Ok(endpoint_name(dir, boot_id))
 }
 
+/// Make the bound socket of `boot_id` 0600.
+#[cfg(unix)]
+pub(super) fn protect(dir: &Path, boot_id: &str) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let private = std::fs::Permissions::from_mode(0o600);
+    std::fs::set_permissions(socket_path(dir, boot_id), private).map_err(|error| error.to_string())
+}
+
+/// A pipe is made with its access list.
+#[cfg(not(unix))]
+#[allow(
+    clippy::unnecessary_wraps,
+    reason = "one signature with the Unix twin, which can fail"
+)]
+pub(super) fn protect(_dir: &Path, _boot_id: &str) -> Result<(), String> {
+    Ok(())
+}
+
 /// Remove the token and the socket of `boot_id`; what could not be removed.
 pub(super) fn close(dir: &Path, boot_id: &str) -> Vec<String> {
     [

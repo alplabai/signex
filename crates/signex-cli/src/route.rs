@@ -23,14 +23,6 @@ pub enum Placement {
 
 /// Decide for `project` (canonical) from the user's own registry.
 pub fn place(route: Route, project: &Path) -> Result<Placement, String> {
-    place_in(route, native_project_lease(), project)
-}
-
-fn place_in(
-    route: Route,
-    lease: Result<Arc<dyn ProjectLease>, String>,
-    project: &Path,
-) -> Result<Placement, String> {
     let name = project.display();
     let no_gui = |why: String| format!("--attach: no running Signex has {name} open ({why})");
     // What cannot be read cannot be trusted: a run that cannot tell who holds
@@ -42,7 +34,7 @@ fn place_in(
             format!("cannot look for a running Signex or a run that holds {name}: {why}")
         }
     };
-    let lease = lease.map_err(cannot_look)?;
+    let lease = native_project_lease().map_err(cannot_look)?;
     let key = project_key(project).map_err(cannot_look)?;
     let found = look_up(&*lease, &key).map_err(cannot_look)?;
     match found {

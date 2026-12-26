@@ -109,6 +109,10 @@ impl ProjectLease for MemoryLease {
         reply.send(Err("nothing to listen at".to_string()));
     }
 
+    fn protect_channel(&self, _boot: String, reply: Reply<Result<(), String>>) {
+        reply.send(Err("nothing listens".to_string()));
+    }
+
     fn channel_access(&self, _app: RunningApp, reply: Reply<Result<ChannelAccess, String>>) {
         reply.send(Err("nothing listens".to_string()));
     }
