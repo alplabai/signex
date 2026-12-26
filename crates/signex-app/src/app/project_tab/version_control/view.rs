@@ -5,8 +5,8 @@
 use iced::widget::{Column, Space, container, row};
 use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
-use signex_library::adapters::local_git::project_repo::LastCommit;
 use signex_types::theme::ThemeTokens;
+use signex_vcs::repository::LastCommit;
 use signex_widgets::{ToggleSwitchStyle, text, text_input, toggle_switch};
 
 use super::super::ProjectTabMsg;
@@ -32,6 +32,7 @@ pub(super) fn repository_pill(repository: Repository) -> (MessageId, PillTone) {
     match repository {
         Repository::Present => (ids::PROJECT_VCS_STATE_PRESENT, PillTone::Ok),
         Repository::Absent => (ids::PROJECT_VCS_STATE_ABSENT, PillTone::Neutral),
+        Repository::FolderMissing => (ids::PROJECT_VCS_STATE_FOLDER_MISSING, PillTone::Warn),
         Repository::Unknown => (ids::PROJECT_VCS_STATE_CHECKING, PillTone::Neutral),
     }
 }
@@ -62,7 +63,7 @@ pub(in crate::app::project_tab) fn view<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let body = vec![
-        repository_card(project.id, facts.repository, git, i18n, tokens),
+        repository_card(project, facts.repository, git, i18n, tokens),
         commit_card(project, facts, git.state.repo(project.id), i18n, tokens),
     ];
     section(
@@ -200,9 +201,10 @@ fn present_body<'a>(
 }
 
 /// The Repository card: the state pill in the header; the rows of
-/// [`present_body`] with a repository, Enable Version Control… without one.
+/// [`present_body`] with a repository, Enable Version Control… without one,
+/// and why nothing can be read while the project folder is not there.
 fn repository_card<'a>(
-    project_id: ProjectId,
+    project: &LoadedProject,
     repository: Repository,
     git: GitView<'_>,
     i18n: &I18n,
@@ -218,8 +220,14 @@ fn repository_card<'a>(
             tokens,
         )],
     };
-    let muted = |id: MessageId| text(t!(i18n, id)).size(TS.body).color(resolve(tokens).ink3);
+    let project_id = project.id;
+    let quiet = |words: Localized| text(words).size(TS.body).color(resolve(tokens).ink3);
+    let muted = |id: MessageId| quiet(t!(i18n, id));
     let body = match repository {
+        Repository::FolderMissing => {
+            let words = crate::panels::history::folder_missing_words(i18n, project.dir());
+            quiet(words).width(Length::Fill).boxed()
+        }
         Repository::Present => present_body(project_id, git, i18n, tokens),
         Repository::Absent => {
             let enable = tab_message(ProjectTabMsg::EnableVersionControlRequested { project_id });
@@ -311,7 +319,8 @@ fn commit_card<'a>(
             tokens,
         ))
         .spacing(SP.m + SP.xs);
-    if !may_toggle {
+    // Enabling version control is no way out while the folder is missing.
+    if !may_toggle && facts.repository == Repository::Absent {
         body = body.push(warn_line(
             Glyph::Info,
             text(t!(i18n, ids::PROJECT_VCS_AUTO_COMMIT_NEEDS_REPO))

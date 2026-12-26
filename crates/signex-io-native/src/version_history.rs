@@ -1,7 +1,8 @@
 //! The native [`VersionHistory`]: a document of a root bound in [`ScopedFs`]
 //! at one commit of the git repository that root holds, and when it was last
 //! committed there. A root without a repository gets none, and nothing is
-//! checked out.
+//! checked out. What the History view asks is in `history_view`, which needs
+//! no bound root.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -10,12 +11,13 @@ use std::time::{Instant, SystemTime};
 use git2::{ErrorCode, Oid, Repository};
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
+use signex_vcs::view::{HistoryRead, HistoryViewOutcome};
 use signex_vcs::{
     LastRecordedOutcome, VersionFailure, VersionHistory, VersionRead, VersionReadOutcome,
 };
 
 use crate::scoped_fs::failure_of;
-use crate::{Scoped, ScopedFs};
+use crate::{Scoped, ScopedFs, history_view};
 
 /// The native version history: the repositories at the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -121,5 +123,9 @@ impl VersionHistory for NativeVersionHistory {
         reply: Reply<LastRecordedOutcome>,
     ) {
         reply.send(self.last_recorded_now(scope, &document));
+    }
+
+    fn view(&self, scope: &EffectScope, read: HistoryRead, reply: Reply<HistoryViewOutcome>) {
+        reply.send(history_view::answer(scope, &read));
     }
 }

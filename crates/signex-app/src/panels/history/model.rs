@@ -7,9 +7,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_library::adapters::local_git::project_repo::SwitchRefusal;
-use signex_library::repo_diff::FileDiff;
-use signex_library::repo_graph::{
-    RepoFileChange, RepoFileChangeKind, RepoRefKind, RepoRefTip, RepoSnapshot,
+use signex_vcs::repository::{
+    FileDiff, RepoFileChange, RepoFileChangeKind, RepoRefKind, RepoRefTip, RepoSnapshot,
 };
 use signex_widgets::branch_switcher::BranchRow;
 use signex_widgets::history_graph::{ChangedFile, FileStatus, GraphCommit, RefPill};
@@ -347,6 +346,12 @@ pub enum HistoryRepoEvent {
         sha: String,
         path: String,
         result: Result<Arc<FileDiff>, String>,
+    },
+    /// A commit's files or differences found `folder`, where the file the
+    /// panel follows lies, gone.
+    FolderMissing {
+        generation: u32,
+        folder: std::path::PathBuf,
     },
     RefCreated(Result<(), String>),
     SwitchFinished(Result<crate::app::project_git::SwitchDone, SwitchRefusal>),

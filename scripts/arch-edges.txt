@@ -99,6 +99,7 @@ signex-library -> signex-drc  # the DRC body models a footprint's 3D model fills
 signex-library -> signex-i18n-ids  # the unread-model DRC note as a message id + arguments, rendered by the app and signex-batch (#3663)
 signex-library -> signex-sketch
 signex-library -> signex-types
+signex-library -> signex-vcs  # the values its repository readers return, which the VersionHistory port carries (ADR-0006, port table, 5c)
 signex-library-server -> signex-library
 signex-net -> signex-types
 signex-notebook -> signex-expr  # a Calculation's compute: expression (#3219)

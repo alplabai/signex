@@ -5,69 +5,15 @@
 
 use std::path::Path;
 
+use signex_vcs::repository::{
+    DiffHunk, DiffLine, DiffLineKind, FileDiff, FileDiffBody, MAX_DIFF_LINES,
+};
+
 use crate::adapter::LibraryError;
 use crate::primitive::footprint::summarise_footprint_text;
 
-/// Most lines one diff carries; the rest is cut and the diff says so.
-pub const MAX_DIFF_LINES: usize = 2000;
-
 /// Unchanged lines kept around each change.
 const CONTEXT_LINES: u32 = 3;
-
-/// What a line of a diff is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DiffLineKind {
-    Context,
-    Added,
-    Removed,
-}
-
-/// One line of a diff.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiffLine {
-    pub kind: DiffLineKind,
-    /// Its number in the parent's file; `None` for an added line.
-    pub old_line: Option<u32>,
-    /// Its number in the commit's file; `None` for a removed line.
-    pub new_line: Option<u32>,
-    /// The line without its line ending.
-    pub text: String,
-}
-
-/// A run of changed lines with their context.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiffHunk {
-    pub old_start: u32,
-    pub new_start: u32,
-    pub lines: Vec<DiffLine>,
-}
-
-/// What can be shown of the file's change.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FileDiffBody {
-    /// No hunks: the commit changed no line of the file.
-    Text {
-        hunks: Vec<DiffHunk>,
-        /// More than [`MAX_DIFF_LINES`] lines; the rest is not listed.
-        truncated: bool,
-    },
-    /// Not text, so there are no lines to compare.
-    Binary,
-}
-
-/// The change `sha` made to one file against its first parent.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileDiff {
-    /// Relative to the repository root, forward slashes.
-    pub path: String,
-    pub added: usize,
-    pub removed: usize,
-    pub body: FileDiffBody,
-    /// The two sides differ only inside an embedded model's data, in a way
-    /// its summary line does not show (the same inflated bytes), so `body`
-    /// is the plain diff of the file (#3109).
-    pub inside_model_data: bool,
-}
 
 fn backend(what: &str, e: git2::Error) -> LibraryError {
     LibraryError::Backend(format!("{what}: {e}"))

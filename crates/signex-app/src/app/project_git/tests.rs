@@ -1,7 +1,8 @@
 //! Mockup rows 35 and 39: the switcher state, the refusals and the author.
 
 use signex_i18n::I18n;
-use signex_library::adapters::local_git::project_repo::{BranchFacts, RepoFacts, SwitchRefusal};
+use signex_library::adapters::local_git::project_repo::SwitchRefusal;
+use signex_vcs::repository::{BranchFacts, RepoFacts};
 
 use super::view::{block_words, distance_words};
 use super::{AuthorProblem, ProjectGitMsg, SwitchBlock};

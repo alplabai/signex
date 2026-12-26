@@ -5,42 +5,10 @@
 
 use std::path::Path;
 
+use signex_vcs::repository::{BranchFacts, LastCommit, RepoFacts};
+
 use crate::adapter::LibraryError;
 use crate::git_identity::identity_for_repo;
-
-/// One local branch, counted against the branch checked out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BranchFacts {
-    pub name: String,
-    pub is_current: bool,
-    /// Commits on this branch the current one lacks.
-    pub ahead: usize,
-    /// Commits on the current branch this one lacks.
-    pub behind: usize,
-}
-
-/// The newest commit of the branch checked out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LastCommit {
-    pub short_sha: String,
-    pub subject: String,
-    /// Commit time, in seconds since the Unix epoch.
-    pub seconds: i64,
-}
-
-/// A project repository as last read.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct RepoFacts {
-    /// The branch checked out; `None` on a detached HEAD.
-    pub branch: Option<String>,
-    /// Local branches by name. An unborn current branch is listed too.
-    pub branches: Vec<BranchFacts>,
-    /// `None` before the first commit.
-    pub last_commit: Option<LastCommit>,
-    /// `Name <email>` commits are written as; `None` when git has no
-    /// identity for this repository.
-    pub author: Option<String>,
-}
 
 /// Why a branch switch did not happen. The project and the working tree are
 /// as they were, except after [`SwitchRefusal::NotRestored`].

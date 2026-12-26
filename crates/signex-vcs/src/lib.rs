@@ -1,12 +1,18 @@
 //! `signex-vcs`: the version-control contracts (ADR-0006, port table).
 //! [`VersionHistory`] reads one document at one revision, for the History
-//! restore (write-ledger.md, B8); [`VersionRecorder`] records one document
-//! after its write. Implementations live in `signex-io-*` crates.
+//! restore (write-ledger.md, B8), and answers what the History view asks
+//! ([`view`]); [`VersionRecorder`] records one document after its write.
+//! Implementations live in `signex-io-*` crates.
 
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
+
+pub mod repository;
+pub mod view;
+
+use view::{HistoryRead, HistoryViewOutcome};
 
 /// A read of `document` as `revision` held it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +35,10 @@ pub enum VersionFailure {
     UnknownRevision(String),
     /// The revision does not hold the document as a file.
     NotInRevision,
+    /// The document's folder is not there, for example because its drive was
+    /// taken out. Said only when that is certain; any other trouble reaching
+    /// it is a [`Self::Store`] failure.
+    FolderMissing,
     /// The document cannot be reached, or the read failed.
     Store(Failure),
 }
@@ -64,6 +74,13 @@ pub trait VersionHistory: Send + Sync {
         document: StoreKey,
         reply: Reply<LastRecordedOutcome>,
     );
+
+    /// Answer `read.query` about the repository `read.document` lies in,
+    /// which may be started in a folder above it. The document must lie
+    /// within `scope`'s read confine, whose root need not be bound. Nothing
+    /// is written or created anywhere. It has no deadline: a long history
+    /// takes as long as it takes.
+    fn view(&self, scope: &EffectScope, read: HistoryRead, reply: Reply<HistoryViewOutcome>);
 }
 
 /// One new version of `document`. It has no deadline: a large file may take

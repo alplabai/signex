@@ -22,6 +22,7 @@ use signex_io::{
     Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
     WriteOutcome,
 };
+use signex_vcs::view::{HistoryQuery, HistoryRead};
 use signex_vcs::{RecordedContent, VersionRead, VersionRecord};
 
 use super::bound_roots::Recorded;
@@ -163,6 +164,10 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             message: "Save".into(),
         }),
         Effect::ReadLastRecorded(root()),
+        Effect::ViewHistory(HistoryRead {
+            document: root(),
+            query: HistoryQuery::Versions,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -175,7 +180,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 22;
+const VARIANTS_LAST: usize = 23;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -205,6 +210,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::ListFolder(_) => 20,
         Effect::RecordVersion(_) => 21,
         Effect::ReadLastRecorded(_) => 22,
+        Effect::ViewHistory(_) => 23,
     }
 }
 
