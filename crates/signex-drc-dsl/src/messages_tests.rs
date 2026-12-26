@@ -375,8 +375,34 @@ fn a_pair_use_names_each_limit_but_the_clearance() {
     // Two pair uses, two lines; a class use beside them adds none.
     let other = "class == \"HV\" and other_class == \"GND\"";
     let two = with_set_on(layer(text), &limits, &[pair, other, "class == \"HV\""]);
-    assert_eq!(compile_layers(None, Some(&two)).messages.len(), 2);
+    let two = compile_layers(None, Some(&two)).messages;
+    assert_eq!(two.len(), 2);
+    assert!(en_us(two[1].clone()).contains("'HV' and 'GND'"), "{two:?}");
     // A clearance alone between two classes says nothing.
     let clearance = with_set_on(layer(text), &limits[..1], &[pair]);
     assert!(compile_layers(None, Some(&clearance)).messages.is_empty());
+}
+
+/// #4310: on a pair use, an unknown key keeps its #4303 note and a
+/// board-wide key its #4305 note, with no pair note for either; the pair
+/// notes come after them.
+#[test]
+fn a_pair_use_adds_no_pair_note_to_an_unknown_or_board_wide_key() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [
+        ("creepage_min", "2.0mm"),
+        ("min_silk_pad", "0.1mm"),
+        ("min_width", "0.2mm"),
+    ];
+    let pair = "class == \"HV\" and other_class == \"LV\"";
+    let got = compile_layers(None, Some(&with_set_on(layer(text), &limits, &[pair])));
+    let got: Vec<_> = got.messages.iter().map(|m| m.id()).collect();
+    assert_eq!(
+        got,
+        [
+            Some(ids::DRC_DSL_SET_LIMIT_NOT_CHECKED),
+            Some(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE),
+            Some(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN),
+        ]
+    );
 }
