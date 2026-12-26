@@ -24,8 +24,8 @@ mod panel;
 pub(crate) mod place;
 // #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
 mod bind;
-// #3626: the closed project sheets' nets, read in a task.
-mod closed_nets;
+// #3626: the closed project sheets' nets, read in a task; kept in
+// `core/schematic/lane_nets.rs`.
 mod closed_nets_sync;
 mod lanes;
 mod lanes_view;
@@ -84,6 +84,7 @@ pub use state::{
 };
 
 use crate::app::branch_checkout::DuringCheckout;
+use crate::app::core::schematic::lane_nets::{ChangedSheet, LandedSheet};
 use crate::app::{EditMsg, Message, Signex};
 
 /// What happened to the sheets' timing diagrams. Namespaced under
@@ -100,15 +101,11 @@ pub enum TimingMsg {
     PlaceRequested,
     /// Closed sheets of the lane scope were read, each with the token its
     /// read started with (#3626).
-    ClosedNetsRead {
-        reads: Arc<Vec<closed_nets_sync::LandedSheet>>,
-    },
+    ClosedNetsRead { reads: Arc<Vec<LandedSheet>> },
     /// The disk poll of the closed sheets read ticked.
     ClosedNetsPollTicked,
     /// The poll's stat landed: the read sheets whose file changed.
-    ClosedNetsChanged {
-        changed: Arc<Vec<closed_nets_sync::ChangedSheet>>,
-    },
+    ClosedNetsChanged { changed: Arc<Vec<ChangedSheet>> },
 }
 
 impl TimingMsg {

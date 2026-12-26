@@ -10,8 +10,10 @@ a project a headless run holds) is "Client" below and in [CLI.md](CLI.md).
 
 Code: the wire types and their text form are `signex_commands::agent`, one
 definition for both sides. The app's side is `crates/signex-app/src/app/agent/`;
-the client half is `client.rs`, which `signex-cli` uses through
-`signex_app::headless::agent_client`.
+the client's connection is `crates/signex-cli/src/channel.rs`. The runtime
+folder (the files, the registry, the locks and the token) belongs to neither:
+both reach it through the `ProjectLease` port of `signex-io`, whose adapter is
+`crates/signex-io-native/src/project_lease/`.
 
 ## Off by default
 
@@ -826,7 +828,7 @@ is the user's own real folder, so a desktop app and such a shell name one
 folder; else `<user temp>/signex-agent-<uid>` (macOS: the system's per-user
 temp dir from `confstr(_CS_DARWIN_USER_TEMP_DIR)`, which does not depend on
 `TMPDIR`, so a Finder launch and a shell without it agree; elsewhere
-`temp_dir()`); on Windows `%LOCALAPPDATA%\Signex\agent`. A client (`lookup`,
+`temp_dir()`); on Windows `%LOCALAPPDATA%\Signex\agent`. A client (`look_up`,
 `hold`) also looks at the user's other possible folders, and so does the
 window when it opens a project (for a headless run's exclusive lock), each only
 if it is a real folder of the user that nobody else can enter; a lock held
@@ -972,18 +974,18 @@ that have ended stay in the quit path's list, which keeps the last 32.
 
 ## Client
 
-`signex-cli run` (PR B of #1924, behaviour in [CLI.md](CLI.md)) uses
-`client.rs`:
+`signex-cli run` (PR B of #1924, behaviour in [CLI.md](CLI.md)) uses the
+`ProjectLease` port and a `Connection` of its own:
 
-- `lookup` reads the entry of a project (the directory must pass the same
-  owner and mode check as the app's) and answers `Free`, `Stale`, `Gui` or
-  `Headless`. `StaleEntry::remove` re-reads the entry and removes it only if it
-  is unchanged and the user's own plain file.
-- `GuiPeer::connect` reads the token file, which must be a plain file of this
-  user with no group or other permission, opened without following a link
-  (`O_NOFOLLOW`); it checks the endpoint is a socket of this user and connects
-  to the endpoint the boot id names. On Windows the pipe is opened for
-  identification only.
+- `ProjectLease::look_up` reads the entry of a project (the directory must pass
+  the same owner and mode check as the app's) and answers `Free`, `Stale`,
+  `App`, `HeadlessRun` or `NotListening`. `remove_stale` looks again and removes
+  the entry only if it is still stale and the user's own plain file.
+- `ProjectLease::channel_access` reads the token file, which must be a plain
+  file of this user with no group or other permission, opened without following
+  a link (`O_NOFOLLOW`), and checks the endpoint the boot id names is a socket
+  of this user. `Connection::to` connects to it. On Windows the pipe is opened
+  for identification only.
 - `Connection::ask` sends one request line and reads one reply line, in the
   wire format above. A reply that is not the documented shape is an error.
   Replies are read by a thread of their own and awaited for at most 120 s on
@@ -992,12 +994,12 @@ that have ended stay in the quit path's list, which keeps the last 32.
   all, the connection is broken for good (a late reply must never be taken for
   the next answer) and every later `ask` fails; a reply that names another
   command than the one asked is a failure too.
-- `hold` takes the project's lock first (a few attempts, 5 x 20 ms: a reader's
+- `ProjectLease::hold` takes the project's lock first (a few attempts, 5 x 20 ms: a reader's
   momentary lock must not fail a starting run; and the path must still name the
   locked file), then writes the `headless` entry (one format, the app's file
   writer). It fails if another run holds the lock or a window has the project
   open (its shared lock; its entry, when one is written, names it); a dead
-  run's entry is replaced. Dropping the `Hold`
+  run's entry is replaced. Dropping the hold
   removes the entry (only if it is still the run's own). The lock file is never
   deleted: an empty 0600 file is harmless, and deleting a locked file would let
   a second run lock the unlinked one.

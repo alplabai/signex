@@ -4,28 +4,19 @@
 //! ours.
 
 use std::io;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
 
 use tokio::net::{UnixListener, UnixStream};
-
-use super::super::files;
-
-/// The socket's path for this boot, as text: the endpoint a registry entry
-/// names.
-pub(in crate::app::agent) fn endpoint_name(dir: &Path, boot_id: &str) -> String {
-    socket_path(dir, boot_id).to_string_lossy().into_owned()
-}
-
-fn socket_path(dir: &Path, boot_id: &str) -> PathBuf {
-    dir.join(format!("{boot_id}.sock"))
-}
 
 /// Whether a connection from user `peer_uid` may be served by a process of
 /// user `own_uid`: only the same user. The one decision, apart from reading
 /// the ids, so it is tested alone.
 pub(in crate::app::agent) fn peer_allowed(peer_uid: u32, own_uid: u32) -> bool {
     peer_uid == own_uid
+}
+
+fn own_uid() -> u32 {
+    // SAFETY: `geteuid` takes no arguments, cannot fail and touches no memory.
+    unsafe { libc::geteuid() }
 }
 
 pub(in crate::app::agent) enum Accepted {
@@ -47,23 +38,20 @@ pub(in crate::app::agent) struct Listener {
 }
 
 impl Listener {
-    /// Bind the socket for `boot_id` in `dir` and make it 0600. A stale file
-    /// at the path is removed only if it is our own plain file or socket; a
-    /// link or another user's file stops the start.
+    /// Bind the socket at `endpoint`. The lease made way for it: a stale file
+    /// of ours there is gone (`ProjectLease::open_channel`).
     ///
-    /// The socket is made with the process's umask and `chmod`ed right after.
+    /// The socket is made with the process's umask, and the lease `chmod`s it
+    /// 0600 right after (`ProjectLease::protect_channel`, called by `start`).
     /// A `umask` call would be process-wide and race every other thread that
     /// creates a file, so it is not used: until the `chmod` the socket is
-    /// still unreachable to others, because `dir` is ours and mode 0700
-    /// (checked by `files::prepare_dir` before this runs).
-    pub(in crate::app::agent) fn bind(dir: &Path, boot_id: &str) -> io::Result<Self> {
-        let path = socket_path(dir, boot_id);
-        files::remove_if_ours(&path).map_err(io::Error::other)?;
-        let inner = UnixListener::bind(&path)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    /// still unreachable to others, because its folder is ours and mode 0700
+    /// (which the lease checked before this runs).
+    pub(in crate::app::agent) fn bind(endpoint: &str) -> io::Result<Self> {
+        let inner = UnixListener::bind(endpoint)?;
         Ok(Self {
             inner,
-            own_uid: files::own_uid(),
+            own_uid: own_uid(),
         })
     }
 
@@ -92,15 +80,12 @@ impl Listener {
             })
         }
     }
-
-    /// Remove the socket file of `boot_id` (the listener is closing).
-    pub(in crate::app::agent) fn remove(dir: &Path, boot_id: &str) -> Result<(), String> {
-        files::remove_if_ours(&socket_path(dir, boot_id))
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     /// The peer's user comes from the kernel; faking another one in a test is
@@ -124,16 +109,24 @@ mod tests {
             .tempdir()
             .unwrap();
         let dir = root.path().join("run");
-        files::prepare_dir(&dir).unwrap();
+        let lease = crate::configure::native::native_project_lease_in(dir.clone(), Vec::new());
+        let token = signex_io::ChannelToken::new("a token");
+        let endpoint =
+            signex_io::answer_inline(|reply| lease.open_channel("bound".into(), token, reply))
+                .expect("answered")
+                .expect("made way");
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
         let _guard = rt.enter();
-        let _listener = Listener::bind(&dir, "bound").expect("bound");
+        let _listener = Listener::bind(&endpoint).expect("bound");
+        signex_io::answer_inline(|reply| lease.protect_channel("bound".into(), reply))
+            .expect("answered")
+            .expect("made private");
         let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&dir), 0o700);
-        assert_eq!(mode(&socket_path(&dir, "bound")), 0o600);
+        assert_eq!(mode(Path::new(&endpoint)), 0o600);
     }
 
     #[test]
@@ -147,8 +140,8 @@ mod tests {
             .build()
             .unwrap();
         rt.block_on(async {
-            let mut listener = Listener::bind(dir.path(), "peer").expect("bound");
-            let socket = socket_path(dir.path(), "peer");
+            let socket = dir.path().join("peer.sock").to_string_lossy().into_owned();
+            let mut listener = Listener::bind(&socket).expect("bound");
             let client = tokio::net::UnixStream::connect(&socket).await.unwrap();
             let accepted = listener.accept().await.unwrap();
             let Accepted::Connection { pid, .. } = accepted else {

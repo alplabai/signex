@@ -10,6 +10,7 @@
 
 use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The effect's reply was dropped unsent: the work never answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +87,23 @@ impl<T> Drop for Reply<T> {
             post(Err(Lost));
         }
     }
+}
+
+/// Make one port call and take its answer at once, for a caller outside the
+/// core that needs it before it goes on (a [`ProjectLease`] claim inside the
+/// update that opens the project). Never waits: an adapter that has not
+/// answered when `call` returns is `Lost` here, and its late answer is
+/// dropped.
+///
+/// [`ProjectLease`]: crate::ProjectLease
+pub fn answer_inline<T: Send + 'static>(call: impl FnOnce(Reply<T>)) -> Result<T, Lost> {
+    let slot = Arc::new(Mutex::new(None));
+    let post = Arc::clone(&slot);
+    call(Reply::new(move |answer| {
+        *post.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+    }));
+    let answer = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+    answer.unwrap_or(Err(Lost))
 }
 
 impl<T> fmt::Debug for Reply<T> {

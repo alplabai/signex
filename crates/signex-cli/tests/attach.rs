@@ -17,8 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use signex_app::headless::agent_client::entry_path;
-use support::{Fixture, Live, fixture, jsonl, run_cli_env, snapshot, temp_root};
+use support::{Fixture, Live, agent_entry_file, fixture, jsonl, run_cli_env, snapshot, temp_root};
 
 /// Boot ids of the right form.
 const CC: &str = "cccccccccccccccc";
@@ -71,7 +70,7 @@ impl World {
     }
 
     fn entry_file(&self) -> PathBuf {
-        entry_path(&self.dir, &self.fx.project).expect("an entry path")
+        agent_entry_file(&self.dir, &self.fx.project)
     }
 
     fn entry(&self) -> Option<Value> {

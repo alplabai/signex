@@ -11,6 +11,7 @@ mod extension_id;
 mod journal_reader;
 mod journal_sink;
 mod path_operation;
+mod project_lease;
 mod reply;
 mod scope;
 mod store_key;
@@ -38,7 +39,11 @@ pub use path_operation::{
     Destination, DiskState, EndReason, MoveIntent, NotDone, Observed, OperationOutcome,
     RemoveEntry, RetargetEntry, Rewrite, ToBin,
 };
-pub use reply::{Lost, Reply, Unsupported};
+pub use project_lease::{
+    ChannelAccess, ChannelToken, LeaseFence, OpenProjects, ProjectClaim, ProjectHold,
+    ProjectHolder, ProjectLease, RunningApp,
+};
+pub use reply::{Lost, Reply, Unsupported, answer_inline};
 pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
 pub use store_key::{SeparatorRule, StoreKey, StoreKeyError};
 pub use store_roots::{BindOutcome, BindRefusal, StoreRoots};

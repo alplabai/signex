@@ -27,11 +27,7 @@ impl Signex {
         app.agent.lists_projects = true;
         // And journals what agents do in its projects (#2253).
         app.agent.journals_on = true;
-        // A test run that boots the real window lists into a folder of its own,
-        // as the config files go to a redirect (see `config_root`).
-        if crate::config_root::is_test_redirect_active() {
-            app.agent.use_test_runtime_dir();
-        }
+        app.agent.use_window_lease();
         let task = Self::boot_from(&mut app, boot_task, startup_paths);
         (app, task)
     }
@@ -733,6 +729,7 @@ impl Signex {
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 version_queue: Default::default(),
+                lane_nets: Default::default(),
                 pending_opens: Default::default(),
                 pending_restores: Default::default(),
                 branch_switch: None,
@@ -1078,6 +1075,8 @@ impl Signex {
             creations_waiting: Vec::new(),
             held_path_ops: Vec::new(),
             profile_write_gate: Default::default(),
+            commands: crate::app::command::built_in_commands()
+                .expect("no built-in command is registered twice"),
         });
         // The PCB canvas starts from the loaded grid state, not its own
         // defaults, so the first frame honours a saved "grid off" (#682).

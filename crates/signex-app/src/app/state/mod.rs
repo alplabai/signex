@@ -16,6 +16,7 @@ mod branch_switch_holds;
 mod case_fold_tests;
 mod channel_views;
 mod command_refusal;
+pub(crate) mod command_registry;
 mod confine;
 mod consent;
 #[cfg(test)]
@@ -48,6 +49,7 @@ mod interaction;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
+mod lane_nets;
 pub(crate) mod library_entry;
 mod link_policy;
 mod machine_rules;
@@ -213,6 +215,9 @@ pub struct Signex {
     pub(crate) held_path_ops: Vec<crate::app::held_path_ops::HeldPathOp>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
+    /// The registered commands (`state/command_registry/`), filled once
+    /// while the app is made; `run_operands` takes its handlers from it.
+    pub(crate) commands: command_registry::CommandRegistry<crate::app::command::OperandHandler>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -668,6 +673,9 @@ pub struct DocumentState {
     /// The project commits asked for and not finished; written through
     /// `state/version_commits.rs`.
     pub version_queue: crate::app::core::version_queue::VersionQueue,
+    /// The net names a timing diagram's lanes may link to (#3522, #3626);
+    /// written through `state/lane_nets.rs`.
+    pub(crate) lane_nets: crate::app::core::schematic::lane_nets::LaneNets,
     /// #478 review — paths whose async schematic/PCB read+parse
     /// (`open_schematic_file` / `open_pcb_file`) has been spawned but
     /// hasn't completed yet. Without this, firing the same open twice
