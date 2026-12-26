@@ -207,6 +207,8 @@ fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
         width: 0.5,
         layer: "TopCopper".into(),
         net: 1,
+        locked: false,
+        attributes: Default::default(),
         unknown_columns: Default::default(),
     }];
     let every = PcbSnapshot::from_board(&board);
