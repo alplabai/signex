@@ -42,7 +42,7 @@ pub struct DrcFixComputed {
 pub struct WorkedFixes {
     pub(crate) run: FixRun,
     /// What `check_drc` lists of the check behind the fixes, in its order:
-    /// its leading warnings (`Signex::drc_leading_warnings`), then the run's
+    /// its leading warnings (`pcb_drc_check::drc_leading_warnings`), then the run's
     /// notes but the remarks (`run_notes_by_level`), in Run DRC's words.
     pub(crate) rule_warnings: Vec<String>,
     /// The 3D models that could not be read: those parts were judged on
@@ -78,7 +78,7 @@ pub(crate) fn fix_refused(why: impl Into<String>) -> CommandOutcome {
 
 /// The fixes of `scope` on `board`, with the models of its parts read
 /// first when a rule measures a body, and what Run DRC would say beside
-/// them: `leading` (`Signex::drc_leading_warnings`), the run's notes and
+/// them: `leading` (`pcb_drc_check::drc_leading_warnings`), the run's notes and
 /// the models it could not read (#2986). Blocking IO and many DRC passes:
 /// a worker's job.
 fn fixes_off_thread(
@@ -174,7 +174,8 @@ fn start_fix_drc(
     let project = app.document_state.board_project(&board, None);
     let project_dir = project.map(|p| p.dir().to_path_buf());
     // What `check_drc` says before the run's notes, so the two agree.
-    let leading = app.drc_leading_warnings(project, &mut serde_json::Map::new());
+    let leading =
+        super::pcb_drc_check::drc_leading_warnings(app, project, &mut serde_json::Map::new());
     let libraries = app
         .drc_library_roots(args, project_dir.as_deref(), &board)
         .map_err(|reason| reason.render_en_us())?;

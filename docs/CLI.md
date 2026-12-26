@@ -2384,7 +2384,7 @@ The answer:
   part's 3D model could not be read (that part was judged on its stored
   height); or a keepout, item or drawing, the board edge, a pour's fill or
   a pad's shape could not be checked. Both commands read the same leading
-  warnings (`Signex::drc_leading_warnings`) and the same run notes
+  warnings (`pcb_drc_check::drc_leading_warnings`) and the same run notes
   (`signex_drc::findings::run_is_complete`). A caution (a clearance over
   10 mm, a disabled rule's warning, a mirrored stock land) leaves the
   check complete, and so does a headless run without `--rules`: `check_drc`

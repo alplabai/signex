@@ -112,9 +112,7 @@ impl Signex {
     ///
     /// [`protected_target`]: crate::app::notebook_project::protected_target
     pub(crate) fn refuse_command_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
-        let named = signex_types::lexical_path::normalize_clamped(folder);
-        crate::app::notebook_project::protected_target(&named)?;
-        refuse_export_folder(self, folder)
+        refuse_command_export_folder(self, folder)
     }
 
     /// Admit the window's person's one export into the folder they picked.
@@ -133,6 +131,12 @@ impl Signex {
     ) -> FolderTarget {
         admit_command_folder(self, waiting, folder, confine)
     }
+}
+
+fn refuse_command_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    let named = signex_types::lexical_path::normalize_clamped(folder);
+    crate::app::notebook_project::protected_target(&named)?;
+    refuse_export_folder(app, folder)
 }
 
 fn refuse_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable> {

@@ -435,7 +435,7 @@ fn hermetic(app: &mut Signex) {
 }
 
 /// #4313 review: `fix_drc`'s `complete` is `check_drc`'s answer (its
-/// leading warnings, `Signex::drc_leading_warnings`, and
+/// leading warnings, `pcb_drc_check::drc_leading_warnings`, and
 /// `signex_drc::findings::run_is_complete`): a rule set limit this version
 /// does not know, a clearance taken from the default, an item the run could
 /// not check, a board in no open project and an unreadable rule profile
