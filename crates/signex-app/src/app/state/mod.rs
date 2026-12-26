@@ -48,6 +48,7 @@ mod interaction;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
+mod lane_nets;
 pub(crate) mod library_entry;
 mod link_policy;
 mod machine_rules;
@@ -668,6 +669,9 @@ pub struct DocumentState {
     /// The project commits asked for and not finished; written through
     /// `state/version_commits.rs`.
     pub version_queue: crate::app::core::version_queue::VersionQueue,
+    /// The net names a timing diagram's lanes may link to (#3522, #3626);
+    /// written through `state/lane_nets.rs`.
+    pub(crate) lane_nets: crate::app::core::schematic::lane_nets::LaneNets,
     /// #478 review — paths whose async schematic/PCB read+parse
     /// (`open_schematic_file` / `open_pcb_file`) has been spawned but
     /// hasn't completed yet. Without this, firing the same open twice

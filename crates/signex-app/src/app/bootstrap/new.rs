@@ -733,6 +733,7 @@ impl Signex {
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),
                 version_queue: Default::default(),
+                lane_nets: Default::default(),
                 pending_opens: Default::default(),
                 pending_restores: Default::default(),
                 branch_switch: None,

@@ -324,7 +324,7 @@ fn bind_timing_lane_refuses_a_net_the_design_lacks() {
 fn a_pick_and_keep_accept_a_net_the_design_lacks() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_dq2_on(dir.path(), "GONE");
-    let names = app.lane_net_names(&path);
+    let names = app.document_state.lane_net_names(&path);
     assert!(names.is_complete(), "every sheet is known");
     assert!(!names.contains("GONE") && !names.contains("NOPE"));
 

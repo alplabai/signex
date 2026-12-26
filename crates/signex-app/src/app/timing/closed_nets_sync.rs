@@ -8,30 +8,21 @@
 //! While a read is pending the sheet counts as not read, so no binding
 //! flips on a partial scope.
 
-use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::slice::from_ref;
 use std::sync::Arc;
 
 use iced::{Subscription, Task};
-use signex_types::schematic::SchTimingDiagram;
 
 use super::TimingMsg;
-use super::closed_nets::{ClosedSheetNets, ClosedSheetRead, ProjectWalk, scope_key, walk_project};
+use crate::app::core::schematic::lane_nets::{
+    ChangedSheet, ClosedSheetNets, ClosedSheetRead, LandedSheet,
+};
 use crate::app::project_sheets::load_sheet_file;
-use crate::app::sheet_hierarchy::normalised_key;
 use crate::app::sheet_sync::{ChildRead, read_child};
-use crate::app::state::project_case::fold_of;
-use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, Signex};
 use crate::io_ports::worker::run_job;
-use crate::library::closed_sheets::{FileStamp, changed_since_read};
-
-/// A sheet read: its path, the token its read started with, what was read.
-pub type LandedSheet = (PathBuf, u64, ClosedSheetNets);
-
-/// A read sheet whose file changed, with the stamp it was read under.
-pub type ChangedSheet = (PathBuf, Option<FileStamp>);
+use crate::library::closed_sheets::changed_since_read;
 
 impl Signex {
     /// Start reading the closed sheets the lane scope of an open diagram
@@ -39,21 +30,6 @@ impl Signex {
     /// after every update; nothing is read here.
     pub(super) fn sync_closed_lane_nets(&mut self) -> Task<Message> {
         sync_closed_lane_nets(self)
-    }
-
-    /// Walk each project an open sheet holding a timing diagram belongs
-    /// to and keep the walks under `key`. Answers the closed sheets to
-    /// read: those of the projects where an open diagram has a bound lane,
-    /// as only a bound net is checked against them (maintainer, #3626).
-    fn walk_projects(&mut self, key: u64) -> HashSet<PathBuf> {
-        walk_projects(self, key)
-    }
-
-    /// The walk of `project`: the one the last sync kept while its inputs
-    /// are unchanged, else made now. The scope `lane_net_names` and the
-    /// lanes view read.
-    pub(crate) fn project_walk(&self, project: &LoadedProject) -> Arc<ProjectWalk> {
-        project_walk(self, project)
     }
 
     /// Reads landed: keep each that is still the newest of its sheet.
@@ -96,129 +72,44 @@ fn sync_closed_lane_nets(app: &mut Signex) -> Task<Message> {
     if app.checkout_branch().is_some() {
         return Task::none();
     }
-    let key = scope_key(&app.document_state, &app.ui_state.timing.closed_nets);
-    if app.ui_state.timing.closed_nets.synced == Some(key) {
+    let reads = app.document_state.start_closed_lane_reads();
+    if reads.is_empty() {
         return Task::none();
     }
-    let mut reached = app.walk_projects(key);
-    let cache = &mut app.ui_state.timing.closed_nets;
-    cache.synced = Some(key);
-    cache.keep_only(&reached);
-    reached.retain(|path| !cache.holds(path));
-    if reached.is_empty() {
-        return Task::none();
-    }
-    let mut wanted: Vec<PathBuf> = reached.into_iter().collect();
-    wanted.sort();
-    let reads: Vec<(PathBuf, u64)> = (wanted.into_iter())
-        .map(|path| (path.clone(), cache.start(path)))
-        .collect();
     read_task(reads)
 }
 
-fn walk_projects(app: &mut Signex, key: u64) -> HashSet<PathBuf> {
-    let docs = &app.document_state;
-    let cache = &app.ui_state.timing.closed_nets;
-    let mut walks: HashMap<ProjectId, (u64, Arc<ProjectWalk>)> = HashMap::new();
-    let mut bound: HashSet<ProjectId> = HashSet::new();
-    for (path, engine) in &docs.engines {
-        if engine.document().timing_diagrams().next().is_none() {
-            continue;
-        }
-        let Some(project) = docs.document_project(path) else {
-            continue;
-        };
-        if engine.document().timing_diagrams().any(has_bound_lane) {
-            bound.insert(project.id);
-        }
-        let walk = || (key, Arc::new(walk_project(docs, project, cache)));
-        walks.entry(project.id).or_insert_with(walk);
-    }
-    let reached = (walks.iter())
-        .filter(|(id, _)| bound.contains(*id))
-        .flat_map(|(_, (_, walk))| walk.closed.reached.iter().cloned())
-        .collect();
-    app.ui_state.timing.closed_nets.walks = walks;
-    reached
-}
-
-fn project_walk(app: &Signex, project: &LoadedProject) -> Arc<ProjectWalk> {
-    let docs = &app.document_state;
-    let cache = &app.ui_state.timing.closed_nets;
-    let key = scope_key(docs, cache);
-    match cache.walks.get(&project.id) {
-        Some((held, walk)) if *held == key => Arc::clone(walk),
-        _ => Arc::new(walk_project(docs, project, cache)),
-    }
-}
-
 fn closed_nets_read(app: &mut Signex, reads: &[LandedSheet]) {
-    let cache = &mut app.ui_state.timing.closed_nets;
-    for (path, token, nets) in reads {
-        cache.land(path, *token, nets.clone());
-    }
+    app.document_state.land_closed_lane_nets(reads);
 }
 
 fn forget_saved_closed_sheet(app: &mut Signex, path: &Path) {
-    let fold = fold_of(app.document_state.document_project(path));
-    let key = normalised_key(path, fold);
-    let cache = &mut app.ui_state.timing.closed_nets;
-    let spellings = cache.read.keys().chain(cache.reading.keys());
-    let gone: Vec<PathBuf> = spellings
-        .filter(|held| normalised_key(held, fold) == key)
-        .cloned()
-        .collect();
-    for path in gone {
-        cache.forget(&path);
-    }
+    app.document_state.forget_closed_lane_sheet(path);
 }
 
 fn forget_closed_lane_nets(app: &mut Signex) {
-    app.ui_state.timing.closed_nets.clear();
+    app.document_state.clear_closed_lane_nets();
 }
 
 fn closed_nets_poll_ticked(app: &mut Signex) -> Task<Message> {
-    let cache = &mut app.ui_state.timing.closed_nets;
-    if cache.polling || cache.read.is_empty() {
-        return Task::none();
-    }
-    let held: Vec<ChangedSheet> = (cache.read.iter())
-        .filter(|(_, read)| is_polled(read))
-        .map(|(path, read)| (path.clone(), read.stamp))
-        .collect();
+    let held = app.document_state.start_closed_lane_poll();
     if held.is_empty() {
         return Task::none();
     }
-    cache.polling = true;
     Task::perform(run_job(move || changed_files(held)), changed_message)
 }
 
 fn closed_nets_changed(app: &mut Signex, changed: &[ChangedSheet]) -> bool {
-    let cache = &mut app.ui_state.timing.closed_nets;
-    cache.polling = false;
-    let mut dropped = false;
-    for (path, stamp) in changed {
-        let held = cache.read.get(path).map(|read| read.stamp);
-        if held == Some(*stamp) {
-            cache.forget(path);
-            dropped = true;
-        }
-    }
-    dropped
+    app.document_state.drop_changed_lane_nets(changed)
 }
 
 fn timing_closed_nets_subscription(app: &Signex) -> Subscription<Message> {
-    let idle = app.ui_state.timing.closed_nets.read.is_empty();
+    let idle = !app.document_state.has_closed_lane_nets();
     if idle || app.checkout_branch().is_some() {
         return Subscription::none();
     }
     let every = crate::library::external_poll::POLL_INTERVAL;
     iced::time::every(every).map(|_| Message::from(TimingMsg::ClosedNetsPollTicked))
-}
-
-/// Whether a lane of `diagram` is bound to a net.
-fn has_bound_lane(diagram: &SchTimingDiagram) -> bool {
-    diagram.bindings.iter().any(|b| !b.net.trim().is_empty())
 }
 
 /// Read `reads` on the blocking pool, one job per sheet, so a sheet whose
@@ -277,13 +168,6 @@ fn is_absent(path: &Path) -> bool {
     matches!(load_sheet_file(path), Ok(None))
 }
 
-/// Whether the disk poll stats `nets`: not an unreadable sheet, which has
-/// no stamp and would read as changed on every tick; a save, a reopen or a
-/// checkout reads it again.
-fn is_polled(nets: &ClosedSheetNets) -> bool {
-    nets.read != ClosedSheetRead::Unreadable
-}
-
 /// The sheets of `held` whose file no longer has the stamp it was read
 /// under (an absent one that appeared included). The stat is
 /// `changed_since_read`'s. Blocking.
@@ -322,7 +206,7 @@ mod tests {
         assert_eq!(token, 1);
         assert_eq!(nets.read, ClosedSheetRead::Unreadable);
         assert_eq!(nets.stamp, None, "unstated");
-        assert!(!is_polled(&nets), "the poll leaves it out");
+        assert!(!nets.is_polled(), "the poll leaves it out");
     }
 
     /// A file that is not there reads as absent, and the poll sees it
@@ -333,7 +217,7 @@ mod tests {
         let path = dir.path().join("later.snxsch");
         let (_, _, nets) = read_closed_sheet((path.clone(), 1), read_child);
         assert_eq!(nets.read, ClosedSheetRead::Absent);
-        assert!(is_polled(&nets));
+        assert!(nets.is_polled());
         let held = vec![(path.clone(), nets.stamp)];
         assert!(changed_files(held.clone()).is_empty(), "still absent");
         std::fs::write(&path, "now here").expect("write");
