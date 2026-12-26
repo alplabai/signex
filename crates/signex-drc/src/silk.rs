@@ -187,6 +187,8 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
                 if layers & bit == 0 {
                     continue;
                 }
+                // Each face's shape at that face's size (#4308), as the mask
+                // image and the 3D view draw it.
                 let shape = if grown {
                     // An expansion that shrinks the pad to nothing on this
                     // face opens nothing there (#4298), a custom pad's
@@ -194,9 +196,9 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
                     let Some(opening) = board.pad_opening_on(pad, MaskKind::Solder, copper) else {
                         continue;
                     };
-                    pad_shape(footprint, &opening)
+                    pad_shape(footprint, &opening.sized_on(copper))
                 } else {
-                    pad_shape(footprint, pad)
+                    pad_shape(footprint, &pad.sized_on(copper))
                 };
                 let Ok(shape) = shape else {
                     continue;

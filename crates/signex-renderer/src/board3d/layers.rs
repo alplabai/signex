@@ -227,11 +227,10 @@ fn via_across(via: &Via, drawn: &ViaInput, layer: CopperLayer) -> f32 {
     }
 }
 
-/// `pad` with its copper size on `layer` (#2401) as its size.
+/// `pad` with its copper size on `layer` (#2401) as its size
+/// (`Pad::sized_on`, which the design rule check reads too).
 fn pad_on(pad: &Pad, layer: CopperLayer) -> Pad {
-    let mut on = pad.clone();
-    on.size = pad.size_on(layer);
-    on
+    pad.sized_on(layer)
 }
 
 /// Each via of the board. `every.vias` holds them in board order, with the
