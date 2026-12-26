@@ -297,6 +297,16 @@ impl DocumentState {
         self.sync_block_diagram_dirty(path);
     }
 
+    /// Move the diagram held at `from` to `to`, its history with it (#4307).
+    /// `opening` and `saving` stay: the running read or write answers with
+    /// the path it began with.
+    pub(crate) fn rekey_block_diagram(&mut self, from: &std::path::Path, to: &std::path::Path) {
+        let editors = &mut self.block_diagrams.editors;
+        if let Some(editor) = editors.remove(from) {
+            editors.insert(to.to_path_buf(), editor);
+        }
+    }
+
     /// Let go of the diagram at `path` (a restore that could not be read
     /// back): nothing is left for a save to write over the restored file.
     pub(crate) fn drop_block_diagram(&mut self, path: &std::path::Path) {

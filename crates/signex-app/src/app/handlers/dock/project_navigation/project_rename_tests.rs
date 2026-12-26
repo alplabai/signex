@@ -831,6 +831,52 @@ fn a_folder_rename_retitles_the_project_tab_by_the_new_project_name() {
     assert_eq!(tab.title, "Motor — Project");
 }
 
+/// #4307: an unsaved block diagram follows its project folder, with its tab
+/// open or closed, and its next save writes the file in the new folder.
+#[test]
+fn a_folder_rename_carries_an_unsaved_block_diagram() {
+    use crate::app::block_diagram::{BlockDiagramMsg, TabEvent};
+    use signex_types::block_diagram::{BlockDiagram, encode_block_diagram, parse_block_diagram};
+
+    for tab_open in [true, false] {
+        let root = tempfile::tempdir().expect("tempdir");
+        let mut fx = fixture(root.path(), "Foo", false);
+        crate::test_adapter::saves_to_disk(&mut fx.app);
+        let old = fx.folder.join("power.snxblk");
+        let saved = encode_block_diagram(&BlockDiagram::new()).expect("diagram text");
+        std::fs::write(&old, &saved).expect("diagram file");
+        let open = fx.app.open_block_diagram_file(old.clone());
+        run_task(&mut fx.app, open);
+        let _ = fx.app.update(Message::BlockDiagram(BlockDiagramMsg::Tab {
+            path: old.clone(),
+            event: TabEvent::AddBlockPressed,
+        }));
+        assert!(fx.app.document_state.is_document_dirty(&old), "edited");
+        if !tab_open {
+            let idx = fx.app.block_diagram_tab(&old).expect("the tab");
+            let _ = fx.app.close_block_diagram_tab(idx, false);
+        }
+
+        let task = submit_rename(&mut fx.app, &fx.folder.join("Foo.snxprj"), "Bar");
+        run_task(&mut fx.app, task);
+
+        let new = root.path().join("Bar").join("power.snxblk");
+        let docs = &fx.app.document_state;
+        assert!(docs.is_document_dirty(&new), "tab open {tab_open}");
+        assert!(!docs.is_document_dirty(&old));
+        assert_eq!(fx.app.block_diagram_tab(&new).is_some(), tab_open);
+        assert_eq!(fx.app.block_diagram_tab(&old), None);
+
+        let save = fx.app.begin_document_path_save(&new).expect("the save");
+        run_task(&mut fx.app, save);
+        let text = std::fs::read_to_string(&new).expect("the moved file");
+        let written = parse_block_diagram(&text).expect("the saved diagram");
+        assert_eq!(written.diagram.blocks.len(), 1, "the edit is in the file");
+        assert!(!fx.app.document_state.is_document_dirty(&new));
+        assert!(!fx.folder.exists(), "the old folder is not made again");
+    }
+}
+
 /// #3076: a project a branch switch left behind its file keeps refusing a
 /// save after Rename Project moves it, by its file alone or with its folder.
 #[test]

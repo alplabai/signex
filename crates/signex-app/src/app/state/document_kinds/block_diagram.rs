@@ -111,6 +111,18 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    /// Nothing today: the held diagram stays at its old path.
-    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        app.document_state.rekey_block_diagram(old, new);
+        let views = &mut app.document_view.block_diagrams;
+        if let Some(view) = views.remove(old) {
+            views.insert(new.to_path_buf(), view);
+        }
+        for tab in app.document_state.tabs.iter_mut() {
+            if let TabKind::BlockDiagram(path) = &mut tab.kind
+                && path == old
+            {
+                *path = new.to_path_buf();
+            }
+        }
+    }
 }
