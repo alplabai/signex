@@ -122,8 +122,11 @@ pub fn shown_text(input: &str) -> std::borrow::Cow<'_, str> {
 
 /// `input` as the canvas draws it: only overbar markup is lowered. Each
 /// `_~…~_` becomes its text, whose byte range in the result is returned, and
-/// `\_~` is a literal `_~`; inside a bar, `\~`, `\_` and `\\` are literal.
-/// Every other sigil stays as written. Text without `_~` comes back as it is.
+/// `\_~` is a literal `_~`. Outside a bar any other `\X` pair is written as
+/// it is (so `\\_~A~_` keeps `\\` and bars A); inside one, every `\X` is
+/// unescaped as the exports read a bar. Every other sigil stays as written,
+/// also around a bar: `**_~A~_**` draws `**A**` with A under a bar. Text
+/// without `_~` comes back as it is.
 pub fn lower_overbars_only(input: &str) -> (String, Vec<Range<usize>>) {
     if !input.contains("_~") {
         return (input.to_owned(), Vec::new());
@@ -138,8 +141,16 @@ pub fn lower_overbars_only(input: &str) -> (String, Vec<Range<usize>>) {
             at += 3;
             continue;
         }
+        if ch == '\\'
+            && let Some(escaped) = rest[1..].chars().next()
+        {
+            text.push(ch);
+            text.push(escaped);
+            at += 1 + escaped.len_utf8();
+            continue;
+        }
         if rest.starts_with("_~")
-            && let Some((body, next)) = overbar_body(input, at + 2)
+            && let Some((body, next)) = super::read_overbar(input, at + 2)
         {
             let start = text.len();
             text.push_str(&body);
@@ -160,29 +171,6 @@ pub fn overbars_only_text(input: &str) -> std::borrow::Cow<'_, str> {
     } else {
         std::borrow::Cow::Borrowed(input)
     }
-}
-
-/// The text of an overbar whose body starts at byte `start`, past `_~`, and
-/// the byte after its closing `~_`; `None` when it is empty or never closed.
-fn overbar_body(input: &str, start: usize) -> Option<(String, usize)> {
-    let mut body = String::new();
-    let mut at = start;
-    while let Some(ch) = input[at..].chars().next() {
-        let rest = &input[at..];
-        if rest.starts_with("~_") {
-            return (!body.is_empty()).then_some((body, at + 2));
-        }
-        if ch == '\\'
-            && let Some(escaped @ ('~' | '_' | '\\')) = rest[1..].chars().next()
-        {
-            body.push(escaped);
-            at += 2;
-            continue;
-        }
-        body.push(ch);
-        at += ch.len_utf8();
-    }
-    None
 }
 
 fn plain_run(chars: Range<usize>) -> MarkupRun {
@@ -286,6 +274,35 @@ mod tests {
             overbars_only_text("A*B*C"),
             std::borrow::Cow::Borrowed(_)
         ));
+    }
+
+    /// An escaped backslash outside a bar is written as it is and does not
+    /// escape the bar after it.
+    #[test]
+    fn the_canvas_keeps_an_escape_pair_before_a_bar() {
+        assert_eq!(
+            lower_overbars_only("\\\\_~A~_"),
+            ("\\\\A".into(), vec![2..3])
+        );
+        assert_eq!(lower_overbars_only("\\*_~A~_"), ("\\*A".into(), vec![2..3]));
+    }
+
+    /// Inside a bar every escape is read as the exports read it.
+    #[test]
+    fn the_canvas_unescapes_inside_a_bar_as_the_exports_do() {
+        assert_eq!(lower_overbars_only("_~\\*A~_"), ("*A".into(), vec![0..2]));
+        assert_eq!(lower_markup("_~\\*A~_").overbar_byte_ranges(), vec![0..2]);
+        assert_eq!(lower_markup("_~\\*A~_").text, "*A");
+    }
+
+    /// A bar inside another sigil is barred on the canvas, its sigils kept:
+    /// the canvas lowers only the overbar.
+    #[test]
+    fn the_canvas_bars_an_overbar_inside_bold() {
+        assert_eq!(
+            lower_overbars_only("**_~A~_**"),
+            ("**A**".into(), vec![2..3])
+        );
     }
 
     #[test]
