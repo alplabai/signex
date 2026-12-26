@@ -688,7 +688,7 @@ fn a_part_on_an_old_mirrored_stock_land_is_warned_of_as_fab_notes_it() {
         warnings: Vec::new(),
     };
     let warnings = super::glb::glb_warnings(&app.ui_state.i18n, &built);
-    assert_eq!(warnings, [fab_words.clone()]);
+    assert_eq!(warnings, std::slice::from_ref(&fab_words));
     assert!(fab_words.contains("Q1") && fab_words.contains("SOT-23"));
     let in_file = super::glb::glb_file_warnings(&app.ui_state.i18n, &built);
     assert_eq!(in_file, [fab_words]);
