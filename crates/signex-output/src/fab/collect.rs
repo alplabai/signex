@@ -17,7 +17,7 @@ use signex_types::pcb_pad_mask::MaskKind;
 use super::draw::{Drawing, Drawn, Pen, draw};
 use super::end_caps::capped_marks;
 use super::frame::{FabFrame, fab_angle_udeg, is_quarter_turn, swaps_axes};
-use super::layers::{CopperStack, FabLayer, Face};
+use super::layers::{CopperStack, FabLayer};
 use super::marks::{ApertureShape, Attributes, Function, Mark, PadKey, Step, doubled_area};
 use super::net_names::NetNames;
 use super::notes::{DrawnCopperItem, Tally};
@@ -336,38 +336,24 @@ fn pad_copper(footprint: &Footprint, pad: &Pad) -> u32 {
     reach & !pad_removed_layers(footprint, pad)
 }
 
-/// The mask openings and paste of a pad, as images: the one rule Run DRC
-/// reads too (`signex_drc::pad_opening_faces`, #4335).
-pub(crate) fn pad_openings(footprint: &Footprint, pad: &Pad) -> Vec<FabLayer> {
-    (signex_drc::pad_opening_faces(footprint, pad).into_iter())
-        .map(|(kind, side)| match kind {
-            MaskKind::Solder => FabLayer::Mask(side.into()),
-            MaskKind::Paste => FabLayer::Paste(side.into()),
-        })
-        .collect()
-}
-
-/// The mask and paste openings `pad` makes, each a pad to flash at its size
-/// on its face: on the layers of [`pad_openings`], what
-/// [`pcb_geom::pad_openings_on`] opens there (#3228, #4311), so a custom
-/// pad whose outline shrinks apart opens each piece. A face its expansion
+/// The mask and paste openings `pad` makes, each on its image with the
+/// outer copper whose size it flashes at: the one sweep Run DRC reads too
+/// (`signex_drc::grown_openings`, #4335), so a custom pad whose outline
+/// shrinks apart opens each piece (#3228, #4311) and a face its expansion
 /// closes has none. The images draw these, and the test netlist marks a
 /// pad uncovered on a face only when one is there (#4298).
 pub(crate) fn pad_mask_openings(
     board: &PcbBoard,
     footprint: &Footprint,
     pad: &Pad,
-) -> Vec<(FabLayer, Pad)> {
-    pad_openings(footprint, pad)
-        .into_iter()
-        .flat_map(|layer| {
-            let kind = match layer {
-                FabLayer::Paste(_) => MaskKind::Paste,
-                _ => MaskKind::Solder,
+) -> Vec<(FabLayer, CopperLayer, Pad)> {
+    (signex_drc::grown_openings(board, footprint, pad).into_iter())
+        .map(|grown| {
+            let layer = match grown.kind {
+                MaskKind::Solder => FabLayer::Mask(grown.side.into()),
+                MaskKind::Paste => FabLayer::Paste(grown.side.into()),
             };
-            pcb_geom::pad_openings_on(board, pad, kind, face_copper(layer))
-                .into_iter()
-                .map(move |opening| (layer, opening))
+            (layer, grown.copper, grown.opening)
         })
         .collect()
 }
@@ -421,15 +407,6 @@ pub(crate) fn pad_aperture(
     Ok((shape, at))
 }
 
-/// The outer copper layer under a mask or paste opening: the one whose pad
-/// size the opening follows.
-fn face_copper(layer: FabLayer) -> CopperLayer {
-    match layer {
-        FabLayer::Mask(Face::Bottom) | FabLayer::Paste(Face::Bottom) => CopperLayer::Bottom,
-        _ => CopperLayer::Top,
-    }
-}
-
 /// A round-rect pad's corner radius in nm, as `pcb_geom::pad_shape` reads it.
 fn round_radius(pad: &Pad, w: i64, h: i64) -> i64 {
     let short = w.min(h);
@@ -460,8 +437,8 @@ fn pad_marks(
     // (#3228, #4311); one shrunk to nothing opens nothing.
     let openings = pad_mask_openings(board, footprint, pad)
         .into_iter()
-        .map(|(layer, opening)| {
-            let size = opening.size_on(face_copper(layer));
+        .map(|(layer, copper, opening)| {
+            let size = opening.size_on(copper);
             Ok((layer, pad_aperture(frame, footprint, &opening, size)?))
         })
         .collect::<Result<Vec<_>, GeomError>>();

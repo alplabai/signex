@@ -73,58 +73,105 @@ pub fn opening_copper(side: BoardSide) -> CopperLayer {
     }
 }
 
-/// Each opening of `board` that the images flash ([`pad_opening_faces`],
-/// [`pad_openings_on`]) and that cannot be built, on a pad whose copper
-/// can: the footprints' pads in board order, then the free pads. An
-/// opening is judged at its size on its own face, as the image flashes it;
-/// the inner sizes no opening flashes on are not read.
-pub fn unbuildable_openings(board: &PcbBoard) -> Vec<UnbuildableOpening> {
-    let free = Footprint {
-        pads: board.free.pads.clone(),
-        ..signex_types::pcb_free::free_pad_frame()
-    };
-    let footprints = (board.footprints.iter())
-        .map(|footprint| {
-            let designator = match footprint.reference.trim() {
-                "" => footprint.uuid.to_string(),
-                named => named.to_string(),
-            };
-            (footprint, Some(designator))
-        })
-        .chain(std::iter::once((&free, None)));
-    let mut out = Vec::new();
-    for (footprint, designator) in footprints {
-        for pad in &footprint.pads {
-            if pad_shape_fault(pad).is_some() {
-                // Its copper refuses already (`unbuildable_pads`).
-                continue;
-            }
-            for (kind, side) in pad_opening_faces(footprint, pad) {
-                let copper = opening_copper(side);
-                for opening in pad_openings_on(board, pad, kind, copper) {
-                    let flashed = Pad {
-                        layer_sizes: None,
-                        ..opening.sized_on(copper)
-                    };
-                    let Some(fault) = pad_shape_fault(&flashed) else {
-                        continue;
-                    };
-                    let found = UnbuildableOpening {
-                        pad: pad.uuid,
-                        designator: designator.clone(),
-                        number: pad.number.clone(),
-                        kind,
-                        side,
-                        fault,
-                    };
-                    if !out.contains(&found) {
-                        out.push(found);
-                    }
+/// One mask or paste opening a pad makes: on a face [`pad_opening_faces`]
+/// names, a piece [`pad_openings_on`] opens there, with the outer copper
+/// whose size it follows.
+#[derive(Debug, Clone)]
+pub struct GrownOpening {
+    pub kind: MaskKind,
+    pub side: BoardSide,
+    pub copper: CopperLayer,
+    pub opening: Pad,
+}
+
+/// Every opening `pad` makes, face by face in [`pad_opening_faces`] order:
+/// the one sweep the fabrication images and a run read (#4335). A face its
+/// expansion closes has none.
+pub fn grown_openings(board: &PcbBoard, footprint: &Footprint, pad: &Pad) -> Vec<GrownOpening> {
+    #[cfg(test)]
+    crate::grown::count_sweep();
+    (pad_opening_faces(footprint, pad).into_iter())
+        .flat_map(|(kind, side)| {
+            let copper = opening_copper(side);
+            (pad_openings_on(board, pad, kind, copper).into_iter()).map(move |opening| {
+                GrownOpening {
+                    kind,
+                    side,
+                    copper,
+                    opening,
                 }
-            }
+            })
+        })
+        .collect()
+}
+
+/// Each opening of `board` that the images flash ([`grown_openings`]) and
+/// that cannot be built, on a pad whose copper can: the footprints' pads in
+/// board order, then the free pads. An opening is judged at its size on its
+/// own face, as the image flashes it; the inner sizes no opening flashes on
+/// are not read.
+pub fn unbuildable_openings(board: &PcbBoard) -> Vec<UnbuildableOpening> {
+    let frame = signex_types::pcb_free::free_pad_frame();
+    let footprints =
+        (board.footprints.iter()).flat_map(|f| (f.pads.iter()).map(move |pad| (f, pad, Some(f))));
+    let free = (board.free.pads.iter()).map(|pad| (&frame, pad, None));
+    let mut out = Vec::new();
+    for (footprint, pad, placed_on) in footprints.chain(free) {
+        if pad_shape_fault(pad).is_some() {
+            // Its copper refuses already: no sweep (`unbuildable_pads`).
+            continue;
         }
+        let openings = grown_openings(board, footprint, pad);
+        push_faults(pad, placed_on, &openings, &mut out);
     }
     out
+}
+
+/// [`unbuildable_openings`] from a run's one sweep.
+pub(crate) fn unbuildable_openings_in(
+    grown: &crate::grown::GrownOpenings,
+) -> Vec<UnbuildableOpening> {
+    let mut out = Vec::new();
+    for at in &grown.pads {
+        let openings = at.openings.iter().map(|o| &o.grown);
+        push_faults(at.pad, at.footprint, openings, &mut out);
+    }
+    out
+}
+
+/// The openings of `pad` that cannot be built, each once, added to `out`;
+/// none for a pad whose copper refuses already (`unbuildable_pads`). Each
+/// is named by `placed_on`'s designator (`designator_of`); `None` for a
+/// free pad.
+fn push_faults<'o>(
+    pad: &Pad,
+    placed_on: Option<&Footprint>,
+    openings: impl IntoIterator<Item = &'o GrownOpening>,
+    out: &mut Vec<UnbuildableOpening>,
+) {
+    if pad_shape_fault(pad).is_some() {
+        return;
+    }
+    for grown in openings {
+        let flashed = Pad {
+            layer_sizes: None,
+            ..grown.opening.sized_on(grown.copper)
+        };
+        let Some(fault) = pad_shape_fault(&flashed) else {
+            continue;
+        };
+        let found = UnbuildableOpening {
+            pad: pad.uuid,
+            designator: placed_on.map(crate::designator_of),
+            number: pad.number.clone(),
+            kind: grown.kind,
+            side: grown.side,
+            fault,
+        };
+        if !out.contains(&found) {
+            out.push(found);
+        }
+    }
 }
 
 /// The opening as a list item: "the paste opening of pad 3 of R1 on the

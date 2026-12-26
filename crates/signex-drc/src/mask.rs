@@ -19,16 +19,22 @@ use pcb_geom::{
     track_shape, via_layers, via_removed_layers, via_shape,
 };
 
+use crate::grown::GrownOpenings;
 use crate::limits::Object;
 use crate::near::near_pairs;
-use crate::silk::{Piece, pad_mask_openings};
+use crate::silk::{Piece, mask_openings_in};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
-pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
+/// The mask checks, the pads' openings read from the run's one sweep.
+pub(crate) fn violations(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    grown: &GrownOpenings,
+) -> Vec<Violation> {
     let mut found = Vec::new();
     if let Some(limit) = rules.board_limit(LimitKind::MinMaskSliver) {
-        found.extend(slivers(&openings(board), &limit));
+        found.extend(slivers(&openings(board, grown), &limit));
     }
     expansions(board, rules, &mut found);
     found
@@ -85,8 +91,8 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
     worst.into_values().collect()
 }
 
-pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
-    let mut out = pad_mask_openings(board);
+pub(crate) fn openings(board: &PcbBoard, grown: &GrownOpenings) -> Vec<Piece> {
+    let mut out = mask_openings_in(grown);
     for via in &board.vias {
         let Ok(Shape::Disc { center, radius }) = via_shape(via) else {
             continue;

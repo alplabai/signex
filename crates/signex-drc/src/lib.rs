@@ -20,6 +20,7 @@ mod explain;
 mod fab_floor;
 pub mod findings;
 mod flags;
+mod grown;
 mod holes;
 mod keepout;
 pub mod layout_plan;
@@ -69,11 +70,11 @@ pub use severity::{
 };
 pub use stale_stock_lands::{StaleStockLand, old_stock_land, stale_stock_lands};
 pub use unbuildable_openings::{
-    UnbuildableOpening, opening_copper, pad_opening_faces, unbuildable_opening_item,
-    unbuildable_openings, unbuildable_openings_list,
+    GrownOpening, UnbuildableOpening, grown_openings, opening_copper, pad_opening_faces,
+    unbuildable_opening_item, unbuildable_openings, unbuildable_openings_list,
 };
 pub use unbuildable_pads::{
-    UnbuildablePad, pad_shape_fault_message, unbuildable_pad_item, unbuildable_pads,
+    UnbuildablePad, designator_of, pad_shape_fault_message, unbuildable_pad_item, unbuildable_pads,
     unbuildable_pads_list,
 };
 use user_rules::USER_RULE_ID_PREFIX;
@@ -285,6 +286,8 @@ mod failed_fills_tests;
 mod findings_tests;
 #[cfg(test)]
 mod footprint_copper_tests;
+#[cfg(test)]
+mod grown_sweep_tests;
 #[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]

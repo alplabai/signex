@@ -267,8 +267,11 @@ fn check_parts(
         }
         Err(error) => Some(error),
     };
+    // The pads' grown mask and paste openings, swept once for the mask
+    // checks and both opening lists below (#4335).
+    let grown = super::grown::GrownOpenings::of(board);
     violations.extend(super::silk::violations(board, rules));
-    violations.extend(super::mask::violations(board, rules));
+    violations.extend(super::mask::violations(board, rules, &grown));
     violations.extend(super::courtyard::violations(board, rules));
     violations.extend(super::pockets::violations(board));
     let (outside_rooms, unmeasured) = super::rooms::violations(board);
@@ -297,8 +300,8 @@ fn check_parts(
     // A solder mask opening the mask and silkscreen checks could not build
     // is named, not skipped (#4335); one the fabrication outputs refuse is
     // named once, as that opening.
-    let unbuildable_openings = super::unbuildable_openings(board);
-    list_once(&mut skipped, super::silk::unmeasured_mask_openings(board));
+    let unbuildable_openings = super::unbuildable_openings::unbuildable_openings_in(&grown);
+    list_once(&mut skipped, super::silk::unmeasured_mask_openings(&grown));
     skipped.retain(|rejected| {
         !names_unbuildable_pad(rejected, &unbuildable_pads)
             && !names_unbuildable_opening(rejected, &unbuildable_openings)

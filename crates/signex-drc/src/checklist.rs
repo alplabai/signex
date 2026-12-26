@@ -168,7 +168,12 @@ fn off_copper_items(board: &PcbBoard, sets: &dyn Fn(&[LimitKind]) -> bool) -> Ve
         LimitKind::MaxMaskExpansion,
     ];
     if sets(&mask) {
-        out.extend(crate::mask::openings(board).into_iter().map(|p| p.owner));
+        let grown = crate::grown::GrownOpenings::of(board);
+        out.extend(
+            crate::mask::openings(board, &grown)
+                .into_iter()
+                .map(|p| p.owner),
+        );
     }
     if sets(&[LimitKind::MinPasteExpansion, LimitKind::MaxPasteExpansion]) {
         let manual =
