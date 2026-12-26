@@ -466,6 +466,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
+| `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
 and do what the menu entry does after its dialog. `open_document` also takes

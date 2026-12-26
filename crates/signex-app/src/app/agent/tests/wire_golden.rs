@@ -41,7 +41,7 @@ fn a_reply_line_of_each_status_keeps_its_bytes() {
             None,
             None,
             &said,
-            &changed
+            (&changed, &[])
         ),
         r#"{"id":"color_net","status":"ran","messages":[{"level":"WARN","message":"one \"line\""}],"changed":["/p/a.snxsch"]}"#
     );
@@ -54,7 +54,7 @@ fn a_reply_line_of_each_status_keeps_its_bytes() {
             None,
             Some(&data),
             &[],
-            &[]
+            (&[], &[])
         ),
         r#"{"id":"apply_edits","status":"answered","data":{"applied":1,"revision":3},"messages":[],"changed":[]}"#
     );
@@ -66,7 +66,7 @@ fn a_reply_line_of_each_status_keeps_its_bytes() {
             Some("later-step"),
             None,
             &[],
-            &[]
+            (&[], &[])
         ),
         r#"{"id":"revert","status":"refused","reason":"why","code":"later-step","messages":[],"changed":[]}"#
     );
@@ -78,7 +78,7 @@ fn a_reply_line_of_each_status_keeps_its_bytes() {
             None,
             None,
             &[],
-            &[]
+            (&[], &[])
         ),
         r#"{"id":null,"status":"failed","reason":"it did not finish","messages":[],"changed":[]}"#
     );
