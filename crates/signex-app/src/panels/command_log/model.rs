@@ -432,7 +432,7 @@ fn point_of(value: &Value) -> Option<(f64, f64)> {
 
 /// An operand value as the text the CLI's `--arg` takes: a string as it is,
 /// a number or flag as written, a point as `x,y`, anything else as JSON. The
-/// same forms the socket turns its JSON into (`agent_edits::wire::operand_text`).
+/// same forms the socket turns its JSON into (`signex_commands::agent::operand_text`).
 pub fn operand_text(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),

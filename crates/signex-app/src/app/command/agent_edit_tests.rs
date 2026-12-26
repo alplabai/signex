@@ -885,7 +885,7 @@ fn a_batch_equals_the_same_edits_made_one_by_one_through_the_same_ids() {
             .unwrap()
             .iter()
             .map(|(name, value)| {
-                let text = super::operand_text(name, value).unwrap();
+                let text = signex_commands::agent::operand_text(name, value).unwrap();
                 format!("{name}={text}")
             })
             .collect();

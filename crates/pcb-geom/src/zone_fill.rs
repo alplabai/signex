@@ -43,7 +43,7 @@ use uuid::Uuid;
 use crate::copper::layer_mask;
 use crate::region::{Polygon, difference, intersection, offset};
 use crate::units::{PointNm, mm_to_nm};
-use obstacles::{GrownFills, Obstacles};
+use obstacles::{GrownByLayer, GrownFills, Obstacles};
 
 /// The fill of one pour.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +130,8 @@ pub struct ZoneFills {
     /// The pockets whose depth the stack cannot place (#3206), which took
     /// the copper of every layer; empty on a board with no pour to fill.
     unresolved_pockets: Vec<Uuid>,
+    /// What a refill of these starts from beside them (#4136).
+    grown: GrownByLayer,
 }
 
 impl ZoneFills {

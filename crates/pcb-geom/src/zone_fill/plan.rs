@@ -14,7 +14,7 @@ use std::sync::{Mutex, PoisonError};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use super::obstacles::GrownFills;
+use super::obstacles::{GrownByDistance, GrownByLayer, GrownFills};
 use super::{PourRun, Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
 use crate::copper::layer_mask;
 use crate::region::Polygon;
@@ -54,6 +54,7 @@ struct ChainFills {
     at: usize,
     fills: Vec<ZoneFill>,
     unfilled: Vec<(usize, Uuid, Unfilled)>,
+    grown: GrownByDistance,
 }
 
 /// Parts of a [`FillPlan`] have no result, so the board's fills are not
@@ -174,9 +175,11 @@ impl<'a> FillPlan<'a> {
     fn assemble(&self, parts: impl Iterator<Item = ChainFills>) -> ZoneFills {
         let mut fills = Vec::new();
         let mut unfilled = Vec::new();
+        let mut grown = Vec::with_capacity(self.chains.len());
         for part in parts {
             fills.extend(part.fills);
             unfilled.extend(part.unfilled);
+            grown.push(part.grown);
         }
         fills.sort_by_key(|fill| fill.index);
         unfilled.sort_by_key(|(index, _, _)| *index);
@@ -189,6 +192,7 @@ impl<'a> FillPlan<'a> {
             fills,
             unfilled,
             unresolved_pockets,
+            grown: GrownByLayer::new(grown),
         }
     }
 }
@@ -206,7 +210,8 @@ impl FillChain<'_> {
     ) -> ChainFills {
         let board = self.plan.board;
         let inside = self.plan.inside.as_deref();
-        let grown = GrownFills::default();
+        let kept_grown = before.map(|before| before.fills.grown.of(self.at));
+        let grown = GrownFills::from_kept(kept_grown.unwrap_or_default());
         let mut fills: Vec<ZoneFill> = Vec::with_capacity(self.pours.len());
         let mut unfilled = Vec::new();
         for (place, &index) in self.pours.iter().enumerate() {
@@ -243,6 +248,7 @@ impl FillChain<'_> {
         }
         ChainFills {
             at: self.at,
+            grown: grown.kept_for(&fills),
             fills,
             unfilled,
         }

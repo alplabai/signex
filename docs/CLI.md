@@ -2949,7 +2949,10 @@ enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
 of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
-`path` inside a `.git` folder is refused. A schematic of the project must be
+`path` inside a `.git` folder is refused, and so is one whose last name is a
+Signex document (`.snx*`, any letter case, a folder named `*.snxlib`
+included), before any folder is made; the document is left as it is. A
+schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
@@ -5121,8 +5124,8 @@ is enforced before the app sees a command.
   asked not to. No runnable command declares it yet; the window-only rows
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
-  and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` or the person has not granted it on the project
+  and the agent socket refuses such a command when the rights the request
+  claims lack `network-read` or the person has not granted it on the project
   (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on

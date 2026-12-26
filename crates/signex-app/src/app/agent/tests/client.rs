@@ -69,6 +69,7 @@ impl Fixture {
             pid,
             socket,
             boot_id: boot_id.into(),
+            protocol: None,
         }
     }
 

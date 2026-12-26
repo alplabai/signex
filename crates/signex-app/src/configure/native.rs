@@ -8,7 +8,7 @@ use std::sync::Arc;
 use signex_io::{BindEpoch, Failure, StoreKey};
 use signex_io_native::{
     Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativeRoots, NativeVersionHistory, OsBin, ScopedFs,
+    NativeRoots, NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
@@ -17,14 +17,25 @@ use crate::io_ports::BinRefusal;
 use crate::io_ports::RecycleBin;
 
 /// The native document store, artifact sink, journal sink, journal reader,
-/// version history and root store over one set of held roots.
+/// version history, version recorder and root store over one set of held
+/// roots.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
 
+/// [`native_ports`] without the version recorder: a headless run opens,
+/// creates and commits to no repository. Where a repository is (a `gitdir:`
+/// file, a link, config includes) is the project folder's say, not the
+/// caller's.
+pub fn headless_ports() -> PortSet {
+    ports_over(Arc::new(ScopedFs::default()), RecycleBin::default())
+}
+
 /// [`native_ports`] whose deletes go to `bin`.
 pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
-    ports_over(Arc::new(ScopedFs::default()), bin)
+    let held = Arc::new(ScopedFs::default());
+    ports_over(Arc::clone(&held), bin)
+        .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
 }
 
 /// The folder of the project `named` on a command line, resolved by the
@@ -52,7 +63,7 @@ impl Bin for RecycleBin {
     }
 }
 
-/// [`native_ports`] holding the one folder `root`, bound here before the
+/// [`headless_ports`] holding the one folder `root`, bound here before the
 /// core starts (ADR-0006 N12: confine roots are configurator input), and
 /// the epoch of that bind. For a standalone read of a journal in it; no
 /// later bind is made through these ports by that read.

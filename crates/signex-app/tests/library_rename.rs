@@ -1259,12 +1259,10 @@ fn a_git_enabled_project_queues_a_commit_of_the_patched_project_file() {
         let _follow_up_commit = f.app.update(message);
     }
 
-    let key = (
-        f.prj.parent().unwrap().to_path_buf(),
-        PathBuf::from("proj.snxprj"),
-    );
+    let folder = f.prj.parent().unwrap();
+    let mut committing = f.app.document_state.version_queue.files();
     assert!(
-        f.app.document_state.inflight_git_commits.contains(&key),
+        committing.any(|file| file.root == folder && file.path == Path::new("proj.snxprj")),
         "the patched project file was not queued for commit"
     );
 }
@@ -1273,7 +1271,7 @@ fn a_git_enabled_project_queues_a_commit_of_the_patched_project_file() {
 fn a_project_without_git_queues_no_commit() {
     let mut f = fixture();
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
-    assert!(f.app.document_state.inflight_git_commits.is_empty());
+    assert!(f.app.document_state.version_queue.files().next().is_none());
 }
 
 /// Duplicate entries for one library all follow, in memory and on disk.

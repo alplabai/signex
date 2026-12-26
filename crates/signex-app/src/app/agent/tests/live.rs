@@ -10,17 +10,16 @@ use std::time::Duration;
 use iced::futures::StreamExt as _;
 use iced::futures::channel::mpsc;
 use serde_json::{Value, json};
+use signex_commands::agent::{MAX_REQUEST_BYTES, Reply, Status};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::UnixStream;
 
 use super::super::AgentMsg;
-use super::super::client::{self, Lookup, Reply};
+use super::super::client::{self, Lookup};
 use super::super::listener::token_path;
 use super::super::listener::{ListenerConfig, serve};
 use super::super::registry::{self, FORMAT};
-use super::super::reply::Status;
 use super::super::state::MAX_TOUCHED;
-use super::super::wire::MAX_REQUEST_BYTES;
 use super::{app_at_work, line, path, revision, snapshot};
 use crate::app::{Message, Signex};
 

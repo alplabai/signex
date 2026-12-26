@@ -11,7 +11,7 @@ use signex_types::output_job::{MAX_PNG_DPI, MIN_PNG_DPI, OUTPUT_JOB_EXTENSION, R
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
-use crate::app::notebook_project::reserved_target;
+use crate::app::notebook_project::protected_target;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -120,7 +120,8 @@ pub(crate) fn run_output_job(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]`: the pages
 /// of the sheet's project (or the open loose sheets) as PNG files in the
 /// folder, drawn and written off the UI thread, then answered with the
-/// files ([`CommandOutcome::Deferred`]).
+/// files ([`CommandOutcome::Deferred`]). A folder no export writes into
+/// ([`protected_target`]) is refused before anything is made.
 pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |reason: String| (png_refusal(reason), Task::none());
     let source = match app.named_png_sheet(args) {
@@ -130,7 +131,7 @@ pub(crate) fn export_sheet_png(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = path_operand(args) else {
         return refused("needs the operand `path`".to_string());
     };
-    if let Err(reason) = reserved_target(&folder) {
+    if let Err(reason) = protected_target(&folder) {
         return (CommandOutcome::Disabled { reason }, Task::none());
     }
     let dpi = match parse_dpi(text_operand(args, "dpi")) {

@@ -31,6 +31,7 @@ fn open_tab(dir: &Path, path: &Path) -> Signex {
         kind: TabKind::FootprintEditor(path.to_path_buf()),
     });
     app.document_state.active_tab = 0;
+    crate::test_adapter::saves_to_disk(&mut app);
     app
 }
 
@@ -57,7 +58,7 @@ fn restore_is_refused_while_a_save_commit_is_queued() {
     assert_eq!(task.units(), 0, "no worker started");
 
     assert_eq!(std::fs::read_to_string(&path).expect("read"), new);
-    let pending = &app.document_state.pending_git_commits;
+    let pending = &app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].message, "Save part.snxfpt");
     assert!(app.document_view.error_notice.is_some(), "user is told");
@@ -75,7 +76,7 @@ fn restore_runs_when_no_commit_is_pending() {
     super::restore_commit_tests::restore(&mut app, &sha);
 
     assert_eq!(std::fs::read_to_string(&path).expect("read"), old);
-    let pending = &app.document_state.pending_git_commits;
+    let pending = &app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1);
     assert!(pending[0].message.starts_with("Restore "));
 }

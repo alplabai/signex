@@ -199,7 +199,7 @@ fn a_save_merged_into_a_queued_one_follows_the_setting_as_it_is_now() {
         .agent_journal
         .summarise_in_commit = false;
     queue_save(&mut app, dir.path(), "a.snxsch", "Save 2", "two");
-    assert_eq!(app.document_state.pending_git_commits.len(), 1, "merged");
+    assert_eq!(app.document_state.version_queue.queued().len(), 1, "merged");
     let task = app.drain_pending_git_commits();
     crate::app::handlers::menu::export::settle(&mut app, task);
 
@@ -326,4 +326,17 @@ pub(super) fn said_since(before: Option<u64>, text: &str) -> bool {
         .any(|entry| {
             entry.message.contains("without the agent edit summary") && entry.message.contains(text)
         })
+}
+
+/// The reasons Messages gave, since `before`, for each commit of the project
+/// in `dir` that was not made. The ring is shared by every test, so the
+/// folder scopes them.
+pub(super) fn refusals_since(before: Option<u64>, dir: &Path) -> Vec<String> {
+    let marker = format!(" in {} was not committed: ", dir.display());
+    crate::diagnostics::entries_since(before)
+        .entries
+        .iter()
+        .filter_map(|entry| entry.message.split_once(&marker))
+        .map(|(_, why)| why.to_string())
+        .collect()
 }

@@ -52,6 +52,7 @@ signex-batch -> signex-types
 signex-bom -> signex-types
 signex-cell-runtime -> signex-notebook
 signex-cli -> signex-app
+signex-cli -> signex-commands  # the agent wire types, one definition for the client and the app (epic #2326 D11, S-A)
 signex-cli -> signex-i18n
 signex-cli -> signex-library
 signex-cli -> signex-renderer
@@ -89,6 +90,7 @@ signex-io-fs -> signex-library  # the read-only local library reader of the batc
 signex-io-fs -> signex-types
 signex-io-native -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io-platform-fs  # the io-block for its confined file access (decided 2026-12-17, Hakan)
+signex-io-native -> signex-library  # the project git adapter its VersionRecorder commits through (ADR-0006, port table, 5c)
 signex-io-native -> signex-types  # atomic_io, the crash-safe write by path, as signex-io-fs uses it (write-ledger.md, "A command's export")
 signex-io-native -> signex-vcs  # the version-history contract it implements (ADR-0006, port table)
 signex-library -> signex-3d-model-importer

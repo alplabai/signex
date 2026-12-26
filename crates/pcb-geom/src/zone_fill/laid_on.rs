@@ -43,6 +43,7 @@ impl ZoneFills {
             fills,
             unfilled,
             unresolved_pockets: self.unresolved_pockets.clone(),
+            grown: self.grown.clone(),
         })
     }
 }

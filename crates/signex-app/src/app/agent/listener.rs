@@ -15,6 +15,7 @@ use iced::Subscription;
 use iced::futures::channel::mpsc;
 use iced::futures::stream::FuturesUnordered;
 use iced::futures::{SinkExt as _, Stream, StreamExt as _};
+use signex_commands::agent::MAX_REQUEST_BYTES;
 use tokio::io::{
     AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _, BufReader,
 };
@@ -23,7 +24,6 @@ use super::files;
 use super::registry::{self, Owner};
 use super::token::Token;
 use super::transport::{Accepted, Listener, endpoint_name};
-use super::wire::MAX_REQUEST_BYTES;
 use super::{AgentCall, AgentMsg, AgentReply, ConnectionId, Input};
 use crate::app::Message;
 

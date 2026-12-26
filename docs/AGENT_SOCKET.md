@@ -8,8 +8,10 @@ side: the listener, its security and the registry. The CLI side (connect when a
 live entry exists, otherwise run headless and hold the project; a GUI refusing
 a project a headless run holds) is "Client" below and in [CLI.md](CLI.md).
 
-Code: `crates/signex-app/src/app/agent/`; the client half is `client.rs`,
-which `signex-cli` uses through `signex_app::headless::agent_client`.
+Code: the wire types and their text form are `signex_commands::agent`, one
+definition for both sides. The app's side is `crates/signex-app/src/app/agent/`;
+the client half is `client.rs`, which `signex-cli` uses through
+`signex_app::headless::agent_client`.
 
 ## Off by default
 
@@ -77,8 +79,49 @@ background worker logged meanwhile that the request did not cause are not
 included (#3687). `changed` the documents
 whose content or unsaved state differ. `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
-of a command's outcome are `signex_app::headless::{Status, outcome_verdict}`,
-shared with `signex-cli`: one mapping, never a fake `ran`.
+of a command's outcome are `signex_commands::agent::Status` and
+`signex_app::headless::outcome_verdict`, shared with `signex-cli`: one mapping,
+never a fake `ran`.
+
+**Versions** (ADR-0006, "Compatibility"). The wire has a version of its own,
+`signex-agent/1`, apart from the app's. A request says which form it is in by
+its `protocol`:
+
+| Field | No `protocol` | `"protocol": "signex-agent/1"` |
+|---|---|---|
+| `token`, `id` | required | required |
+| `args`, `client`, `if_revision`, `mode` | optional | optional, the same meaning |
+| what the client says it may do | `grants` | `claimed_rights` |
+
+- A request is read strictly in its form: a field that form does not have is
+  refused, `claimed_rights` without a `protocol` and `grants` with one
+  included. Another `protocol` is refused with the versions the app reads.
+- The form without a `protocol` is the one every client wrote before there was
+  a version. It is accepted unchanged and gets no new field. Dropping it is a
+  decision of its own.
+- A reply has one form for both. A client ignores a field of it that it does
+  not know.
+- A client picks the form before its first line, from the `protocol` of the
+  registry entry ("Registry" below). An app from before the versions advertises
+  none and refuses the field, so `signex-cli` sends it the form without one.
+
+**`hello`** asks what the app speaks. It is a request with the id `hello`, the
+token and no `args`, in either form, and no catalog command:
+
+```
+{"protocol": "signex-agent/1", "token": "<session token>", "id": "hello"}
+{"id": "hello", "status": "answered", "data": {"app_version": "...", "features": [], "protocols": ["signex-agent/1"]}, "messages": [], "changed": []}
+```
+
+`features` names the optional parts of the protocol the app has; there are none
+yet. `hello` runs no command and changes nothing. It leaves the Messages line
+every request does ("Security" below), but no Command Log row and no journal
+line, the `grants` line of the access journal included. An `if_revision` and a
+`mode` have no effect on it. With a wrong token it is refused and recorded as
+any other request.
+
+The text below calls the claimed rights `grants`; in a `signex-agent/1`
+request they are `claimed_rights`.
 
 Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
@@ -111,7 +154,8 @@ path").
 **Admission** (ADR-0008 SS-0b, #3720). Every request on this channel is
 stamped as an agent acting for the app's one person; no field of the request
 (`client`, `mode`, `grants`) makes it the person. Admission decides each
-request once, in this order, and a denial wins over everything after it:
+request but `hello`, which runs no command, once, in this order, and a denial
+wins over everything after it:
 the subject, the command's catalog row, the acting user's ceiling, then the
 permission mode ("Permission modes" below). So a request admission denies
 is refused at once and never waits for the person's answer. Each edit of an
@@ -791,7 +835,8 @@ entry and the name holds no path text.
   "project": "/canonical/path/Demo.snxprj",
   "pid": 4242,
   "socket": "/run/user/1000/signex-agent/3f9c0d1e5a7b2c44.sock",
-  "boot_id": "3f9c0d1e5a7b2c44"
+  "boot_id": "3f9c0d1e5a7b2c44",
+  "protocol": "signex-agent/1"
 }
 ```
 
@@ -803,6 +848,10 @@ the project is not to be edited behind it. Format 2 added `kind`; an entry
 without one is a format 1 entry and reads as `gui`. Format 3 added the
 `gui` entry without a socket, which a format 2 reader would misjudge as
 stale, so it reads a format 3 entry as one it does not know.
+
+`protocol` is the version of the wire a running app speaks ("Versions" above).
+It is optional and the format stays 3: an older reader ignores it, and an entry
+without it is an older app's, or a headless run's, which speaks none.
 
 **The lock decides who has the project open.** Every window that has a project
 open holds a SHARED lock on `registry/<digest>.lock`, beside the entry, from

@@ -25,6 +25,7 @@ fn app_with_engine(dir: &Path) -> (Signex, PathBuf, u64) {
     let engine = signex_engine::Engine::new(sheet).expect("engine");
     let revision = engine.revision();
     app.document_state.engines.insert(path.clone(), engine);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path, revision)
 }
 
@@ -58,7 +59,10 @@ fn a_completion_for_the_current_revision_commits_to_git() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path, revision) = app_with_engine(dir.path());
     land(&mut app, &path, revision);
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -68,7 +72,10 @@ fn an_empty_undo_while_the_write_runs_still_lands_the_save() {
     let engine = app.document_state.engines.get_mut(&path).expect("engine");
     assert_eq!(engine.undo().expect("undo"), None);
     land(&mut app, &path, revision);
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
     assert!(
         !app.document_state.engines.contains_key(&path),
         "a clean parked engine is dropped once its save lands"
@@ -80,8 +87,8 @@ fn a_completion_for_another_revision_makes_no_save_commit() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path, revision) = app_with_engine(dir.path());
     land(&mut app, &path, revision.wrapping_add(1));
-    assert!(app.document_state.inflight_git_commits.is_empty());
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
+    assert!(app.document_state.version_queue.queued().is_empty());
 }
 
 #[test]
@@ -109,7 +116,10 @@ fn a_pcb_completion_requests_the_project_git_commit() {
     let (mut app, path) = app_with_pcb(dir.path());
     let revision = app.document_state.pcb_revisions[&path];
     land(&mut app, &path, revision);
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -119,7 +129,10 @@ fn a_pcb_completion_commits_even_when_its_tab_closed_mid_write() {
     let revision = app.document_state.pcb_revisions[&path];
     app.document_state.tabs.clear();
     land(&mut app, &path, revision);
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -170,7 +183,10 @@ fn a_renamed_pcb_tab_still_saves_clean_and_commits() {
             .is_document_dirty(&app.document_state.tabs[0].path)
     );
     assert!(!app.document_state.is_document_dirty(&renamed));
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -185,7 +201,10 @@ fn a_pcb_tab_with_no_revision_entry_still_saves_clean() {
         !app.document_state
             .is_document_dirty(&app.document_state.tabs[0].path)
     );
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -246,8 +265,7 @@ pub(crate) fn begin_save(app: &mut Signex) -> Vec<Message> {
 }
 
 pub(crate) fn no_commit_requested(app: &Signex) -> bool {
-    app.document_state.inflight_git_commits.is_empty()
-        && app.document_state.pending_git_commits.is_empty()
+    app.document_state.version_queue.files().next().is_none()
 }
 
 #[test]
@@ -260,7 +278,10 @@ fn ctrl_s_on_a_dirty_pcb_writes_the_board_and_queues_the_commit() {
         std::fs::read(&path).expect("board written"),
         encoded(&empty_board_with(&app))
     );
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
     assert!(!app.document_state.is_document_dirty(&path));
 }
 
@@ -285,7 +306,10 @@ fn an_edit_during_a_pcb_write_stays_dirty_and_queues_no_stale_commit() {
     assert!(no_commit_requested(&app));
     press_save(&mut app);
     assert!(!app.document_state.is_document_dirty(&path));
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -477,7 +501,10 @@ fn a_parked_board_that_saves_is_released() {
     land(&mut app, &path, revision);
     assert!(!app.document_state.is_document_dirty(&path));
     assert!(!app.document_state.holds_pcb(&path));
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 /// A rename moves a parked board with its dirty mark.
@@ -517,7 +544,10 @@ fn a_board_with_an_upper_case_extension_saves_clean_and_commits() {
         encoded(&empty_board_with(&app))
     );
     assert!(!app.document_state.is_document_dirty(&path));
-    assert_eq!(app.document_state.inflight_git_commits.len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
 }
 
 #[test]
@@ -537,9 +567,9 @@ fn ctrl_s_after_a_successful_restore_keeps_the_restored_bytes() {
     restore(&mut app, &old);
     assert!(app.document_view.error_notice.is_none());
     assert!(!app.document_state.is_document_dirty(&path));
-    assert_eq!(app.document_state.pending_git_commits.len(), 1);
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
     assert!(
-        app.document_state.pending_git_commits[0]
+        app.document_state.version_queue.queued()[0]
             .message
             .starts_with("Restore ")
     );
