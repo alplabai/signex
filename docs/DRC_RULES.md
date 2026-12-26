@@ -564,7 +564,8 @@ says the same lines at once (`rules_set_apply`'s `notes`, and Messages from
 the set card, #4329). One use is removed again with `rules_set_unapply` or
 the cross beside its scope on the set card: the rules that use wrote go,
 the set and its other uses stay, as one undo step, the exact inverse of
-applying it (#4329). So the check is not taken
+applying it when the rule text ends in a newline; otherwise the newline
+applying added stays (#4329). So the check is not taken
 as complete: Validate fails, Run DRC's summary is a warning, and the DRC
 panel shows "N rule notes need a look; see Messages" in place of "No
 violations." (as it does for any incomplete rule note: an applied rule's
