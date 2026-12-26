@@ -334,4 +334,8 @@ fn a_board_wide_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
     // Scoped limits alone say nothing.
     let scoped = with_set(layer(text), &limits[..2]);
     assert!(compile_layers(None, Some(&scoped)).messages.is_empty());
+    // A set applied nowhere asks nothing of the board.
+    let mut unused = with_set(layer(text), &limits);
+    unused.sets.get_mut("HV").expect("the set").uses.clear();
+    assert!(compile_layers(None, Some(&unused)).messages.is_empty());
 }

@@ -13,8 +13,8 @@ drc-dsl-warning = DRC DSL ({ $layer }): { $said }
 # (a hand-edited file, or one from a newer version). The file keeps it.
 drc-dsl-set-limit-not-checked = DRC DSL ({ $layer }): rule set '{ $set }' has the limit '{ $limit }', which this version does not know; it is not checked
 # #4305: a known limit in a named rule set whose rule kind is board-wide
-# (silkscreen, mask, paste, courtyard): a set writes scoped rules only. The
-# file keeps it.
+# (silkscreen, mask, paste, courtyard or component): a set writes scoped
+# rules only. The file keeps it.
 drc-dsl-set-limit-board-wide = DRC DSL ({ $layer }): rule set '{ $set }' has the limit '{ $limit }', which only applies board-wide, not in a rule set; it is not checked
 
 # Where a message is; $line and $column are digits, not locale numbers.
