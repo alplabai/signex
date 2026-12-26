@@ -51,8 +51,8 @@ impl Signex {
         unsaved_set(self)
     }
 
-    /// Is anything unsaved? [`Self::unsaved_set`]'s `!is_empty()`, without
-    /// building and sorting the lists.
+    /// Is anything unsaved? [`Self::unsaved_set`]'s `!is_empty()`, but it stops
+    /// at the first unsaved document and sorts nothing.
     pub(crate) fn has_unsaved(&self) -> bool {
         has_unsaved(self)
     }
