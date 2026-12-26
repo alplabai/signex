@@ -545,7 +545,22 @@ A constraint set holds limits written once (`min_clearance=0.8mm,
 min_width=0.3mm`) and a severity. It is stored beside the rule text in
 `rules.drc.sets` and is not a rule itself. It takes clearance, track, via,
 hole and edge limits only; a board-wide limit (silkscreen, mask, paste,
-courtyard) has no scope to apply to and is refused. Apply writes, for one scope (a
+courtyard) has no scope to apply to and is refused. A limit key in a stored
+set that no limit of this version knows (a hand-edited file, or one from a
+newer version, such as `creepage_min`) writes no rule and is never checked:
+when the set is applied somewhere, each run says so in one not-checked note
+naming the set and the key (#4303), so the check is not taken as complete:
+Validate fails, Run DRC's summary is a warning, and the DRC panel shows
+"N rule notes need a look; see Messages" in place of "No violations." (as
+it does for any incomplete rule note: a rule language warning, a class a
+rule names that does not exist, a 3D model not read, an unrecognised
+severity entry; a written rule not applied and a rule text not parsed keep
+their own notices, and no longer "No violations." beside them); the
+status bar's DRC popover and the Health Check tab's Design rules card are
+not shown clean either. A clearance taken from the default keeps its own
+notice and "No violations.", though Validate counts it. A set
+applied nowhere says nothing. The file keeps the key as read until the set
+is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set
 limits, named `<set>_<scope>_<kind>`; applying it again to the same scope
 writes those rules anew. Giving the set new limits rewrites every rule it

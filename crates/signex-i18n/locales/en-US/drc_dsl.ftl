@@ -9,6 +9,9 @@ drc-dsl-layer-project = project
 drc-dsl-text-not-applied = DRC DSL ({ $layer }): { $said }; no rule of this text is applied
 drc-dsl-rule-skipped = DRC DSL ({ $layer }): { $said }; the rule is skipped
 drc-dsl-warning = DRC DSL ({ $layer }): { $said }
+# #4303: a limit in a named rule set that no limit of this version knows
+# (a hand-edited file, or one from a newer version). The file keeps it.
+drc-dsl-set-limit-not-checked = DRC DSL ({ $layer }): rule set '{ $set }' has the limit '{ $limit }', which this version does not know; it is not checked
 
 # Where a message is; $line and $column are digits, not locale numbers.
 drc-dsl-at = line { $line }, column { $column }: { $message }
