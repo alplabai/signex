@@ -71,8 +71,8 @@ pub fn text_hash(text: &str) -> String {
 }
 
 /// The hash a record of `text` carries: of what is measured, the text as the
-/// canvas shows it with its overbar sigils removed (#4317). Text without an
-/// overbar hashes as written.
+/// canvas shows it with its overbar sigils removed (#4317). Text without `_~`
+/// hashes as written.
 fn measured_hash(text: &str) -> String {
     text_hash(&crate::markup::runs::overbars_only_text(text))
 }
