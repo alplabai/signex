@@ -33,6 +33,7 @@ mod error;
 mod extras;
 mod finite_toml;
 mod foreign_blanket;
+mod frame_extras;
 mod header_id;
 mod image_rows;
 mod length_groups;

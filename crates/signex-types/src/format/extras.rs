@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::frame_extras::FrameExtras;
 use super::page_extras::PageExtras;
 use super::unknown::UnknownFields;
 use crate::pcb::{ComponentAttributes, Footprint, Pad, PcbBoard, Point as PcbPoint};
@@ -550,10 +551,7 @@ impl SheetExtras {
                 .collect(),
             note_formats: super::note_format_extras::encode(s),
             note_layouts: super::note_layout_extras::encode(s),
-            frame: FrameExtras {
-                settings: s.frame,
-                unknown: s.unknown.frame.clone(),
-            },
+            frame: FrameExtras::of(s.frame, &s.unknown.frame),
             page: PageExtras::of(s.page, s.page_template.clone(), &s.unknown.page),
             variables: s.variables.clone(),
             harness_connectors: s.harness.connectors.clone(),
@@ -812,21 +810,5 @@ impl SheetExtras {
             .filter(|id| self.drawings.iter().any(|d| d.uuid() == *id))
             .map(|id| (id, crate::schematic::DrawingPlacement::Above))
             .collect()
-    }
-}
-
-/// `[extras.sheet.frame]`: the sheet's frame settings, plus any key a newer
-/// build wrote there, kept so a save does not drop it.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub(in crate::format) struct FrameExtras {
-    #[serde(flatten)]
-    pub(in crate::format) settings: crate::schematic::SheetFrameSettings,
-    #[serde(flatten)]
-    pub(in crate::format) unknown: UnknownFields,
-}
-
-impl FrameExtras {
-    pub(in crate::format) fn is_default(&self) -> bool {
-        self.settings.is_default() && self.unknown.is_empty()
     }
 }

@@ -51,6 +51,11 @@ impl UnknownFields {
         self.0.iter()
     }
 
+    /// The raw value captured under `key`.
+    pub(crate) fn get(&self, key: &str) -> Option<&toml::Value> {
+        self.0.get(key)
+    }
+
     /// Whether `key` was captured.
     pub fn contains_key(&self, key: &str) -> bool {
         self.0.contains_key(key)
