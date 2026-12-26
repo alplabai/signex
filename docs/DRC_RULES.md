@@ -553,7 +553,9 @@ naming the set and the key (#4303), so the check is not taken as complete:
 Validate fails, Run DRC's summary is a warning, and the DRC panel shows
 "N things the rules ask were not checked; see Messages" in place of "No
 violations." (as it does for any rule note that says something was not
-checked, a written rule not applied, or a rule text not parsed). A set
+checked, a written rule not applied, or a rule text not parsed); the
+status bar's DRC popover and the Health Check tab's Design rules card are
+not shown clean either. A set
 applied nowhere says nothing. The file keeps the key as read until the set
 is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set

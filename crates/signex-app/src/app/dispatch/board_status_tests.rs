@@ -442,6 +442,22 @@ fn the_drc_popover_never_shows_an_old_mirrored_stock_land_clean() {
     );
 }
 
+/// #4303: a run whose rules ask something it did not check (here a rule
+/// set limit this version does not know, and a written rule not applied)
+/// is never shown clean in the popover; the line counts both.
+#[test]
+fn the_drc_popover_never_shows_a_rule_gap_clean() {
+    use signex_drc_dsl::messages::{RuleLayer, set_limit_not_checked};
+    let texts = clean_drc_popover_texts(|report| {
+        let note = set_limit_not_checked(RuleLayer::Project, "HV", "creepage_min");
+        report.rules.notes.push(note);
+        report.rules.rules_not_applied = 1;
+    });
+    assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
+    let line = "2 things the rules ask were not checked";
+    assert_eq!(texts.iter().filter(|t| *t == line).count(), 1, "{texts:?}");
+}
+
 /// #4244: ten old mirrored stock lands make one counted line, not a
 /// paragraph each: the card still fits the window, its line shows whole,
 /// and Run DRC and Open Messages are still there.

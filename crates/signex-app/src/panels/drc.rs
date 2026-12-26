@@ -115,6 +115,14 @@ impl DrcPanel {
     pub fn run_drc_waits(&self) -> bool {
         self.running && !self.by_check
     }
+
+    /// What the rules ask that the run did not check (#4303): written rules
+    /// not applied, a rule text not parsed, and the rule notes that say so.
+    /// A run with any is shown clean nowhere: the panel, the status bar's
+    /// DRC popover and the Design rules card read this one count.
+    pub fn rule_gaps(&self) -> usize {
+        self.rules_not_applied + usize::from(self.rule_text_unparsed) + self.rule_notes_not_checked
+    }
 }
 
 /// The name of a copper layer of `drc`'s board, from the shared layer-name

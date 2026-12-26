@@ -53,6 +53,7 @@ define_ids! {
     BOARD_STATUS_DRC_RUNNING = "board-status-drc-running";
     BOARD_STATUS_DRC_CLEAN = "board-status-drc-clean";
     BOARD_STATUS_DRC_EDGE_NOT_CHECKED = "board-status-drc-edge-not-checked";
+    BOARD_STATUS_DRC_RULES_NOT_CHECKED = "board-status-drc-rules-not-checked";
     BOARD_STATUS_DRC_KEEPOUTS_SKIPPED = "board-status-drc-keepouts-skipped";
     BOARD_STATUS_DRC_STALE_STOCK_LANDS = "board-status-drc-stale-stock-lands";
     BOARD_STATUS_DRC_MORE = "board-status-drc-more";

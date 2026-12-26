@@ -531,9 +531,7 @@ fn notices<'a>(
         && drc.skipped_keepouts == 0
         && !drc.edge_unchecked
         && drc.stale_stock_lands.is_empty()
-        && drc.rules_not_applied == 0
-        && !drc.rule_text_unparsed
-        && drc.rule_notes_not_checked == 0
+        && drc.rule_gaps() == 0
     {
         col = col.push(banner(
             Tone::Ok,
