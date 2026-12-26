@@ -62,8 +62,8 @@ pub(super) fn missing_copper(
             } else {
                 // Normalised as the scene and the Gerber join it (#4155):
                 // an outline that encloses nothing holds no copper. A ring
-                // with a signed area beyond its holes' encloses some, so only
-                // one without is normalised to find out.
+                // whose signed area, less its holes, is above zero holds some;
+                // only a ring at or below zero is normalised to find out.
                 match zone_area(zone) {
                     None => CopperLeftOut::OutlineNotHeld,
                     Some(area) => {
