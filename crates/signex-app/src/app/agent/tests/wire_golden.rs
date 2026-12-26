@@ -5,6 +5,7 @@ use serde_json::json;
 use signex_commands::agent::{MessageLine, Status, reply_line};
 
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work};
+use crate::app::root_binding::folder_key;
 use crate::app::{Message, Signex};
 
 /// The reply line to `text`, as it goes back on the socket.
@@ -145,9 +146,13 @@ fn an_unversioned_request_with_every_field_is_served() {
         reply.starts_with(r#"{"id":"apply_edits","status":"answered","data":{"#),
         "{reply}"
     );
+    // `events` is the one field a reply gained since: it has one form for both
+    // requests, and a client ignores a field it does not know.
+    let key = folder_key(&super::path("a.snxsch")).expect("a key");
+    let key = serde_json::to_string(&key).expect("a key is JSON");
     assert!(
         reply.ends_with(&format!(
-            r#""messages":[{{"level":"INFO","message":"Command client: place_junction: 1 edit(s) applied to a.snxsch (undo group 0)"}}],"changed":[{doc}]}}"#
+            r#""messages":[{{"level":"INFO","message":"Command client: place_junction: 1 edit(s) applied to a.snxsch (undo group 0)"}}],"changed":[{doc}],"events":[{{"event":"document_changed","document":{key},"collections":["junctions"],"cause":"edit"}}]}}"#
         )),
         "{reply}"
     );
