@@ -248,6 +248,8 @@ mod edit_findings_tests;
 #[cfg(test)]
 mod explain_tests;
 #[cfg(test)]
+mod face_size_tests;
+#[cfg(test)]
 mod failed_fills_tests;
 #[cfg(test)]
 mod findings_tests;

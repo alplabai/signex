@@ -137,9 +137,12 @@ keepouts alone.
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
 of its drawings, and a part's own texts are not measured; a board string is
-the box its glyphs fill. A mask opening is a pad's copper (a pad has no
-expansion of its own), a via not tented on that side grown by its manual
-expansion, or a track with a manual mask expansion. A courtyard is the turned
+the box its glyphs fill. A mask opening is a pad's copper grown by its
+resolved expansion (#3228), a via not tented on that side grown by its manual
+expansion, or a track with a manual mask expansion. A pad is measured on each
+side at its size on that side's copper (#4308), as the mask image and the 3D
+view draw it, its opening and its copper alike; a pad with per-layer sizes is
+no longer measured at its base size. A courtyard is the turned
 box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.

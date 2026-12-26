@@ -177,26 +177,31 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut add =
         |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
-            let shape = if grown {
-                let opening = board.pad_opening(pad, MaskKind::Solder);
-                pad_shape(footprint, &opening)
-            } else {
-                pad_shape(footprint, pad)
+            let pad = match grown {
+                true => board.pad_opening(pad, MaskKind::Solder),
+                false => pad.clone(),
             };
-            let Ok(shape) = shape else {
-                return;
-            };
-            let layers = pad_layers(footprint, pad);
+            let layers = pad_layers(footprint, &pad);
             let net = pad.net_number();
-            for (bit, side) in [(top, BoardSide::Top), (bottom, BoardSide::Bottom)] {
-                if layers & bit != 0 {
-                    out.push(Piece {
-                        owner,
-                        net,
-                        side,
-                        shape: shape.clone(),
-                    });
+            let faces = [
+                (top, BoardSide::Top, CopperLayer::Top),
+                (bottom, BoardSide::Bottom, CopperLayer::Bottom),
+            ];
+            for (bit, side, copper) in faces {
+                if layers & bit == 0 {
+                    continue;
                 }
+                // Each face's shape at that face's size (#4308), as the mask
+                // image and the 3D view draw it.
+                let Ok(shape) = pad_shape(footprint, &pad.sized_on(copper)) else {
+                    continue;
+                };
+                out.push(Piece {
+                    owner,
+                    net,
+                    side,
+                    shape,
+                });
             }
         };
     for footprint in &board.footprints {
