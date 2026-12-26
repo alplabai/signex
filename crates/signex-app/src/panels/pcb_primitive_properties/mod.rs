@@ -156,6 +156,11 @@ pub enum PcbPrimitiveMsg {
         target: PrimitiveTarget,
         cap: EndCap,
     },
+    /// A drawing's Filled box was ticked or cleared (#4324): one undo step.
+    GraphicFilledToggled {
+        target: PrimitiveTarget,
+        on: bool,
+    },
     /// A pour's Thermal Relief switch was turned on or off (#2580).
     ThermalReliefToggled {
         target: PrimitiveTarget,

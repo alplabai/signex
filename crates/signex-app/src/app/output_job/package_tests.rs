@@ -16,13 +16,13 @@ use super::tests::{headless, project_app, refusal};
 use crate::app::command::CommandOutcome;
 use crate::app::handlers::menu::export::settle;
 
-fn run(app: &mut crate::app::Signex, job: &Path) -> CommandOutcome {
+pub(super) fn run(app: &mut crate::app::Signex, job: &Path) -> CommandOutcome {
     let operand = format!("path={}", job.display());
     headless(app, "run_output_job", &[&operand])
 }
 
 /// Profile `Release` writing the PDF into `folder`, with nothing else on.
-fn pdf_into(folder: &str, set: impl FnOnce(&mut JobProfile)) -> OutputJob {
+pub(super) fn pdf_into(folder: &str, set: impl FnOnce(&mut JobProfile)) -> OutputJob {
     let mut release = JobProfile::new("Release", vec!["PDF".into()]);
     release.validate = false;
     release.folder = Some(folder.into());

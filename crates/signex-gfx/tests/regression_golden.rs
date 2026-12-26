@@ -287,6 +287,7 @@ fn build_upload_fixture_scene() -> Scene {
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
         family: None,
+        overbars: Vec::new(),
     });
     scene.texts.push(TextItem {
         content: "FAR_TEXT".to_string(),
@@ -299,6 +300,7 @@ fn build_upload_fixture_scene() -> Scene {
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
         family: None,
+        overbars: Vec::new(),
     });
 
     scene.overlay_lines.push(LineSegment {

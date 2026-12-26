@@ -129,15 +129,18 @@ impl SchematicCanvas<'_> {
         let ghost = layer.pending.as_ref()?;
         let transform = self.screen_transform();
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        crate::schematic_runtime::render_schematic(
-            &mut frame,
-            &ghost.sheet,
-            &transform,
-            &self.prefs.canvas_colors,
-            crate::schematic_runtime::frame_local_bounds(bounds),
-            None,
-            self.scene_overrides(),
-        );
+        self.with_overbar_layouts(|overbars| {
+            crate::schematic_runtime::render_schematic_with(
+                &mut frame,
+                &ghost.sheet,
+                &transform,
+                &self.prefs.canvas_colors,
+                crate::schematic_runtime::frame_local_bounds(bounds),
+                None,
+                self.scene_overrides(),
+                overbars,
+            );
+        });
         let pending = MarkLayer {
             inputs: ghost.marks(),
             ink: layer.ink,

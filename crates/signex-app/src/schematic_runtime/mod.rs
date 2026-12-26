@@ -52,6 +52,9 @@ mod repeat_stack;
 pub mod rich_note;
 mod scene_cache;
 pub mod selection;
+mod sheet_scene;
+pub use sheet_scene::{build_schematic_scene, render_schematic};
+pub(crate) use sheet_scene::{build_schematic_scene_with, render_schematic_with};
 mod snapshot;
 mod symbol;
 pub(crate) mod text_width;
@@ -368,45 +371,10 @@ pub struct SceneOverrides<'a> {
     pub directive_nets: Option<&'a DirectiveNets>,
 }
 
-pub fn render_schematic(
-    frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
-    transform: &ScreenTransform,
-    colors: &CanvasColors,
-    bounds: Rectangle,
-    focus_set: Option<&FocusSet>,
-    overrides: SceneOverrides<'_>,
-) {
-    render_schematic_with_renderer(
-        frame,
-        snapshot,
-        transform,
-        colors,
-        frame_local_bounds(bounds),
-        focus_set,
-        overrides,
-    );
-}
-
-fn render_schematic_with_renderer(
-    frame: &mut canvas::Frame,
-    snapshot: &SchematicRenderSnapshot,
-    transform: &ScreenTransform,
-    colors: &CanvasColors,
-    bounds: Rectangle,
-    focus_set: Option<&FocusSet>,
-    overrides: SceneOverrides<'_>,
-) {
-    if let Some(scene) =
-        build_schematic_scene(snapshot, transform, colors, bounds, focus_set, overrides)
-    {
-        draw_built_scene(frame, &scene, transform, iced::Point::ORIGIN);
-    }
-}
-
-/// Lower `snapshot` to a world-space [`Scene`]; `None` when nothing is drawn.
-/// Items outside `bounds` (screen space under `transform`) are culled.
-pub fn build_schematic_scene(
+/// Lower `snapshot` to a world-space [`Scene`], without its overbar lines
+/// (`sheet_scene` adds them); `None` when nothing is drawn. Items outside
+/// `bounds` (screen space under `transform`) are culled.
+fn build_bare_schematic_scene(
     snapshot: &SchematicRenderSnapshot,
     transform: &ScreenTransform,
     colors: &CanvasColors,
@@ -547,6 +515,8 @@ fn draw_renderer_snapshot(
 ) {
     let mut scene = Scene::default();
     SchematicRenderer::build_scene(snapshot, theme, dirty, &mut scene);
+    // An overlay preview: drawn once per change, its bars laid out with it.
+    let scene = crate::text_overbar::OverbarLayouts::default().sheet_lines(scene);
     draw_built_scene(frame, &scene, transform, iced::Point::ORIGIN);
 }
 

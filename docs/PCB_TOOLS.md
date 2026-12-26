@@ -839,10 +839,13 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   is set;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
-  removed, when it is above 0, and, with `remove_dead_islands`, every island
+  removed, when it is above 0; and, with `remove_dead_islands`, every island
   that touches no pad, free pad, track, free copper arc, via or solid copper
-  zone of the pour's net (a
-  pour of no net keeps them). The fill counts the islands it removed.
+  zone of the pour's net removed (a
+  pour of no net keeps them). The fill counts the islands it removed. An
+  island is measured by the area inside its outline, its holes not subtracted
+  (#4322), so an island with clearance cut-outs counts its full area, and a
+  piece of a hatched pour counts its whole mesh outline.
 
 Pours fill in priority order (#2216): a higher `priority` first, equal
 priorities in board order. A pour of the same net may overlap an earlier one;
@@ -1481,6 +1484,19 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active. Full Circle, Rectangle and Text Frame on copper (Caner,
   2026-11-24, #2883) place a drawing whose stroked outline is copper with
   no net (a text frame's text too); Properties shows the drawing.
+- **Filled (#4324).** A placed rectangle, circle or polygon on a layer that
+  is not copper, the board outline or its margin has a Filled box in
+  Properties (after Width; one undo step). Filled, it covers its area: the
+  canvas and the PDF draw it so, and the Gerber writes a region (G36/G37)
+  on its layer, so a solder mask or paste opening or a silkscreen block
+  can be drawn as one shape; ODB++ and IPC-2581 write it as a surface. Its
+  outline is still drawn at its width. A filled drawing moved to copper or
+  the board outline is no longer filled (the Layer edit clears it): on
+  copper a drawing is copper along its stroke only. A sketch-owned drawing
+  keeps Filled across a re-bake. A board with a filled drawing is saved
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). For now the design rule
+  check and picking still use a filled drawing's outline, not its area
+  (#4326).
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by

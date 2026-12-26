@@ -70,6 +70,7 @@ fn text(content: &str, at: [f32; 2], em_mm: f32, color: [f32; 4]) -> TextItem {
         rotation: 0.0,
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
+        overbars: Vec::new(),
     }
 }
 

@@ -66,6 +66,12 @@ impl Polygon {
                 .sum::<i128>()
     }
 
+    /// Twice the area inside the outer ring, exact, holes not subtracted:
+    /// what a pour's island-area limit measures (#4322).
+    pub fn twice_outer_area(&self) -> i128 {
+        twice_signed_area(&self.outer).abs()
+    }
+
     /// The shape the overlay engine reads: outer ring counter-clockwise,
     /// holes clockwise, so a non-zero fill keeps a hole open even where it
     /// overlaps another polygon of the same operand.
