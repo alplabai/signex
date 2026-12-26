@@ -22,6 +22,13 @@
 # both maintainers own it, whatever overrides are added above.
 /scripts/catalog-ids.txt                         @hkngln @alpCaner
 
+# The operand lock and the commands without an output schema (#2326): a changed
+# operand breaks clients, and the second list only shrinks.
+/scripts/command-operands.txt                    @hkngln @alpCaner
+/scripts/check_command_operands.sh               @hkngln @alpCaner
+/scripts/untyped-replies.txt                     @hkngln @alpCaner
+/scripts/check_untyped_replies.sh                @hkngln @alpCaner
+
 # The UI-free state ratchet (ADR-0006, #2494): listing a module as UI-free or
 # raising the baseline needs a maintainer's approval.
 /scripts/uifree-state.txt                        @hkngln @alpCaner

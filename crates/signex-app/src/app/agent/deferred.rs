@@ -21,6 +21,7 @@ use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandOutcome, CommandRequest, ReadsLoaded, RequestOutcome,
     RequestSurface,
 };
+use crate::app::core::event::DocumentChanged;
 use crate::app::core::ports::admission::{ConsentProof, ConsentRequest, OwedMark};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -37,6 +38,9 @@ pub(crate) struct WaitingReply {
     pub(super) reply: AgentReply,
     pub(super) token: Option<String>,
     pub(super) if_revision: Option<u64>,
+    /// What it changed before it began to wait, for its reply. `None` while
+    /// it runs on.
+    pub(super) events: Option<Vec<DocumentChanged>>,
     /// Its connection (`reply`'s) closed while it waited (#3701): the gate
     /// turns it away. It stays in the queue, never read as a headless run's.
     pub(super) closed: bool,
@@ -606,7 +610,8 @@ fn rerun_in_full(
 
 fn move_waiting(app: &mut Signex, ticket: u64, next: u64) {
     match app.agent.waiting.remove(&ticket) {
-        Some(waiting) => {
+        Some(mut waiting) => {
+            waiting.events = Some(app.agent.request_events.end());
             app.agent.waiting.insert(next, waiting);
         }
         None => app.document_state.move_finished_edit(ticket, next),
@@ -629,6 +634,7 @@ fn run_after_approval(
 ) -> Task<Message> {
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
+    resume_events(app, ticket);
     // The request uses its consent ticket, once, and only while it still
     // hashes to what the person was asked (ADR-0008 D7).
     let operands = super::consent::consent_operands(&request);
@@ -679,7 +685,8 @@ fn run_after_approval(
         app.run_command_request(surface, subject, CommandRequest::new(command, args))
     });
     if let RequestOutcome::Waiting { ticket: next } = outcome {
-        if let Some(waiting) = app.agent.waiting.remove(&ticket) {
+        if let Some(mut waiting) = app.agent.waiting.remove(&ticket) {
+            waiting.events = Some(app.agent.request_events.end());
             app.agent.waiting.insert(next, waiting);
         }
         app.keep_copper_check_reply(next, caught, before);
@@ -687,6 +694,15 @@ fn run_after_approval(
     }
     app.answer_waiting(ticket, &id, caught, &before, Waited::Request(outcome));
     task
+}
+
+/// The socket request of `ticket` goes on: its events gather again, after
+/// those from before it waited. A headless run's gather over its whole run.
+fn resume_events(app: &mut Signex, ticket: u64) {
+    let waiting = app.agent.waiting.get_mut(&ticket);
+    if let Some(earlier) = waiting.and_then(|waiting| waiting.events.take()) {
+        app.agent.request_events.begin(earlier);
+    }
 }
 
 fn run_waiting(
@@ -698,6 +714,7 @@ fn run_waiting(
     (owed, origin): (OwedWork, &super::Origin),
     run: impl FnOnce(&mut Signex) -> (CommandOutcome, Task<Message>),
 ) -> (Waited, Task<Message>) {
+    resume_events(app, ticket);
     let ended = match app.agent_gate_closed(ticket, (command, args), owed, origin) {
         Some(reason) if owed == OwedWork::Written => Some(reason),
         Some(reason) => {
@@ -771,7 +788,14 @@ fn answer_waiting(
     outcome: Waited,
 ) {
     match app.agent.waiting.remove(&ticket) {
-        Some(waiting) => {
+        Some(mut waiting) => {
+            // Answered without going on, maybe while another request runs:
+            // each reply has its own events only.
+            let other = waiting.events.take().map(|earlier| {
+                let other = std::mem::take(&mut app.agent.request_events);
+                app.agent.request_events.begin(earlier);
+                other
+            });
             let verdict = match outcome {
                 Waited::Ran(outcome) => outcome_verdict(id, outcome, None),
                 Waited::RanAfterSessionEnded(outcome, why) => {
@@ -793,6 +817,9 @@ fn answer_waiting(
                 verdict,
                 &waiting.reply,
             );
+            if let Some(other) = other {
+                app.agent.request_events = other;
+            }
         }
         // A headless run's ticket. Only a socket request carries
         // `if_revision` or waits for the person, so its outcome is never

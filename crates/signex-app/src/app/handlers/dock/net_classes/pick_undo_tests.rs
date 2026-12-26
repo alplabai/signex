@@ -302,6 +302,27 @@ fn a_pick_stepped_by_path_leaves_the_erc_epoch_and_keeps_the_sheet_clean() {
     assert!(!sheet_dirty(&app) && project_dirty(&app));
 }
 
+/// #2326: a pick stepped by path is kept as a `step`. A reply carries it only
+/// when it lists the sheet as `changed`, which a pick alone does not make it.
+#[test]
+fn a_pick_stepped_by_path_is_kept_as_a_step() {
+    use signex_commands::agent::{Event, EventCause, Status};
+
+    let (mut app, _symbol) = app_with_sheet();
+    let path = app.document_state.active_path.clone().unwrap();
+    pick(&mut app, "GND", Some("Power"));
+    for undo in [true, false] {
+        app.begin_request_events();
+        assert_eq!(app.step_sheet_on(&path, undo), Ok(true));
+        let changed = [path.display().to_string()];
+        let events = app.take_request_events(Status::Answered, &changed);
+        let [Event::DocumentChanged { cause, .. }] = events.as_slice() else {
+            panic!("one event: {events:?}");
+        };
+        assert_eq!(*cause, EventCause::Step);
+    }
+}
+
 /// A pick changes the project, never the sheet: the sheet stays clean, the
 /// project reads dirty, and undoing the pick reads the project clean again.
 #[test]
