@@ -175,13 +175,77 @@ fn copper_lies_between_the_laminate_and_the_mask_on_both_sides() {
     );
 }
 
+/// #4272: a self-crossing solid zone is copper as the Gerber writes it
+/// (`pcb_geom::normalised`, #4155). The bowtie is uneven: its edges cross
+/// at (23.75, 8.75), a small left lobe (11.25 mm²) and a large right one
+/// (31.25 mm²). The layer's join winds each outer ring counter-clockwise by
+/// its total signed area, so the large lobe counts +1 and the small one -1;
+/// the track along y = 8 counts +1. Joined raw, the track inside the small
+/// lobe summed to 0 and was no copper: (21, 8) is the probe that fails
+/// without the fix. Normalised first, the bowtie is all it encloses and
+/// every probe is copper. The fab side is cross-checked in signex-app
+/// (`board_output::tests_glb`).
 #[test]
-fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
-    let board = board();
+fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
+    let mut board = board();
+    let bowtie = [(20.0, 5.0), (30.0, 15.0), (30.0, 5.0), (20.0, 11.0)];
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4272).to_string(),
+            "net": 1,
+            "net_name": "GND",
+            "layer": "TopCopper",
+            "fill_type": "solid",
+            "outline": bowtie.map(|(x, y)| serde_json::json!({"x": x, "y": y})),
+        }))
+        .expect("a zone"),
+    ];
+    board.segments = vec![Segment {
+        uuid: Uuid::from_u128(0x4273),
+        start: Point::new(20.5, 8.0),
+        end: Point::new(29.0, 8.0),
+        width: 0.5,
+        layer: "TopCopper".into(),
+        net: 1,
+        locked: false,
+        attributes: Default::default(),
+        unknown_columns: Default::default(),
+    }];
+    let every = PcbSnapshot::from_board(&board);
+    let view = PcbLayerView::default();
+    let shown = PcbSnapshot::from_board_with_view(&board, &view);
+    let heights = StackHeights::of(&board, 1.6);
+    let outline: [[f32; 2]; 4] = [[0.0, 0.0], [50.0, 0.0], [50.0, -30.0], [0.0, -30.0]];
+    let art = board_art(&ArtInput {
+        board: &board,
+        every: &every,
+        shown: &shown,
+        view: &view,
+        outline: &outline,
+        heights: &heights,
+    });
+    let copper = |x: f64, y: f64| {
+        let at = PointNm::new((x * 1e6) as i64, (-y * 1e6) as i64);
+        (art.top.covered_copper.iter())
+            .chain(&art.top.finish)
+            .any(|piece| piece.contains_point(at))
+    };
+    // The track in the small lobe (the probe that fails unfixed), the track
+    // in the large lobe, and each lobe off the track.
+    for (x, y) in [(21.0, 8.0), (28.0, 8.0), (21.2, 7.0), (28.0, 11.0)] {
+        assert!(copper(x, y), "copper at ({x}, {y})");
+    }
+}
+
+/// The top silk of the test board with U1's pad changed by `edit`, and a
+/// silk line across that pad (which spans x 9 to 11 at y 10), with the
+/// stack's heights.
+fn silk_across_u1(edit: impl FnOnce(&mut Pad)) -> (Vec<pcb_geom::Polygon>, StackHeights) {
+    let mut board = board();
+    edit(&mut board.footprints[0].pads[0]);
     let every = PcbSnapshot::from_board(&board);
     let view = PcbLayerView::default();
     let mut shown = PcbSnapshot::from_board_with_view(&board, &view);
-    // A line across U1's pad, which spans x 9 to 11 at y 10.
     shown.graphics.push(GraphicInput {
         shape: GraphicShapeInput::Line {
             p0: [5.0, 10.0],
@@ -203,14 +267,65 @@ fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
         outline: &outline,
         heights: &heights,
     });
-    let inked = |x_mm: i64| {
-        let at = PointNm::new(x_mm * 1_000_000, -10_000_000);
-        art.top.silk.iter().any(|piece| piece.contains_point(at))
-    };
-    assert!(inked(7), "beside the pad");
-    assert!(!inked(10), "not over the opening");
+    (art.top.silk, heights)
+}
+
+/// Whether `silk` inks the line's point at `x_mm`.
+fn inked(silk: &[pcb_geom::Polygon], x_mm: i64) -> bool {
+    let at = PointNm::new(x_mm * 1_000_000, -10_000_000);
+    silk.iter().any(|piece| piece.contains_point(at))
+}
+
+#[test]
+fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
+    let (silk, heights) = silk_across_u1(|_| {});
+    assert!(inked(&silk, 7), "beside the pad");
+    assert!(!inked(&silk, 10), "not over the opening");
     assert!(heights.silk(Face::Top) > heights.mask(Face::Top));
     assert!(heights.silk(Face::Bottom) < heights.mask(Face::Bottom));
+}
+
+/// U1's pad made a custom 2 x 2 mm outline; `closed` gives it an
+/// expansion that leaves no opening.
+fn custom(closed: bool) -> impl FnOnce(&mut Pad) {
+    move |pad: &mut Pad| {
+        pad.shape = PadShape::Custom;
+        pad.custom_outline = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, y)| Point::new(x, y))
+            .to_vec();
+        if closed {
+            pad.mask.solder = Some(signex_types::pcb_pad_mask::MaskValue::Percent { pct: -100.0 });
+        }
+    }
+}
+
+/// #4298: a custom pad whose own expansion leaves no opening opens no mask
+/// in the 3D view, as the mask Gerber has no opening for it: the silk is
+/// not cleared over it. With its opening the silk stays off it.
+#[test]
+fn a_custom_pad_whose_expansion_closes_its_opening_opens_no_mask() {
+    let (open, _) = silk_across_u1(custom(false));
+    assert!(!inked(&open, 10), "the open pad clears the silk");
+    let (closed, _) = silk_across_u1(custom(true));
+    assert!(inked(&closed, 10), "no opening to clear the silk");
+}
+
+/// #4298: the opening is decided on the face: a pad whose size on top stays
+/// open under its expansion opens the top, though its base size closes.
+#[test]
+fn a_pad_open_on_its_top_size_opens_the_top_though_its_base_closes() {
+    use signex_types::pcb::LayerSizes;
+    let (silk, _) = silk_across_u1(|pad: &mut Pad| {
+        let top = pad.size;
+        pad.size = Point::new(0.3, 0.3);
+        pad.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+            top,
+            middle: Point::new(0.3, 0.3),
+            bottom: Point::new(0.3, 0.3),
+        });
+        pad.mask.solder = Some(signex_types::pcb_pad_mask::MaskValue::Length { mm: -0.2 });
+    });
+    assert!(!inked(&silk, 10), "the top opening clears the silk");
 }
 
 /// Every vertex is one of the materials: nothing carries a layer colour.
@@ -309,5 +424,6 @@ fn the_explode_keeps_every_layer_in_stack_order() {
     assert!(bottom.windows(2).all(|p| p[0].0 > p[1].1), "{bottom:?}");
 }
 
+mod custom_pad_openings;
 mod layer_sizes;
 mod mounting_holes;

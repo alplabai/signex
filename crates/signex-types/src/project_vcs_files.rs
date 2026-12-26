@@ -72,10 +72,28 @@ pub fn sync_agent_journal_ignore(
 
 /// Extensions Signex's native text formats use; kept LF so collaborators on
 /// other platforms do not churn diffs.
-const TEXT_EXTENSIONS: &[&str] = &[
+pub const TEXT_EXTENSIONS: &[&str] = &[
     "snxsch", "snxpcb", "snxprj", "snxmat", "snxnet", "snxbom", "snxout", "snxsym", "snxfpt",
     "snxlib", "snxmod", "snxblk",
 ];
+
+/// Signex's other document extensions: the simulation model, the
+/// notebook, the BOM template, the sheet frame, the rule profile, the
+/// package, the net classes and the config. With [`TEXT_EXTENSIONS`], the
+/// closed list [`is_document_extension`] reads.
+pub const OTHER_DOCUMENT_EXTENSIONS: &[&str] = &[
+    "snxsim", "snxnbk", "snxbomt", "snxsht", "snxrules", "snxpkg", "snxcls", "snxcfg",
+];
+
+/// Whether `ext` (no dot, any case) is one of Signex's document
+/// extensions: a closed list, so a name that only starts with `snx`
+/// (`snx_backup`) is not one (#4287).
+pub fn is_document_extension(ext: &str) -> bool {
+    let ext = ext.to_ascii_lowercase();
+    (TEXT_EXTENSIONS.iter())
+        .chain(OTHER_DOCUMENT_EXTENSIONS)
+        .any(|known| *known == ext)
+}
 
 /// Attachments git must not diff or merge; the font files are the project
 /// fonts of `assets/fonts/` (#1178).

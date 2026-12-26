@@ -60,8 +60,8 @@ impl FabOutputKinds {
 }
 
 /// Read a stored `fab_outputs`. A value this build cannot read never makes
-/// the project unopenable: it reads as absent (the defaults) and a warning
-/// says so; the next save of a changed tick replaces it.
+/// the project unopenable: it reads as absent (the defaults), is kept unread
+/// and written back on save until a tick is changed (#4210, `unread`).
 pub(super) fn lenient_fab_outputs<'de, D>(
     deserializer: D,
 ) -> Result<Option<FabOutputKinds>, D::Error>
@@ -77,7 +77,7 @@ where
             tracing::warn!(
                 target: "signex::project",
                 "The project's fabrication output settings are not readable ({why}); the \
-                 defaults apply."
+                 defaults apply and the value is kept unchanged."
             );
             Ok(None)
         }

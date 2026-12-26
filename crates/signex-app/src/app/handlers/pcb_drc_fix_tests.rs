@@ -359,6 +359,154 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
 }
 
+/// The answers of a `fix_drc` dry run and of `check_drc` for `pcb`, open in
+/// the project with the stored `rules`, after `prepare` set the app up.
+fn fix_and_check(
+    pcb: PcbBoard,
+    rules: Option<signex_types::project::ProjectRules>,
+    prepare: fn(&mut Signex),
+) -> (Value, Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.ui_state.first_run_tour_open = false;
+    app.document_state.machine_rules.drc = Default::default();
+    app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
+    app.document_state.projects[0].data.rules = rules;
+    prepare(&mut app);
+    let path = dir.path().join(BOARD);
+    app.open_pcb_tab(path.clone(), BOARD.into(), pcb);
+    let fixed = answer(run(
+        &mut app,
+        "fix_drc",
+        &[&document(&path), "rule=clearance", "dry_run=true"],
+    ));
+    // `check_drc` is a query: run as the agent channel runs one.
+    let id = AppCommandId::new("check_drc").expect("a catalog id");
+    let named = document(&path);
+    let args = CommandArgs::parse_operands(&id, &[named.as_str()]).expect("operands parse");
+    let checked = match app.run_query(&id, &args).expect("a query") {
+        (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
+        (outcome, _) => outcome,
+    };
+    (fixed, answer(checked))
+}
+
+/// Rules whose set `HV`, applied to the class `HV`, holds a limit this
+/// version does not know.
+fn unknown_set_limit() -> signex_types::project::ProjectRules {
+    use signex_types::project::{DrcRuleSet, NamedRuleSet, ProjectRules, RuleSetUse};
+    let set = NamedRuleSet {
+        limits: [("creepage_min".to_string(), "2.0mm".to_string())].into(),
+        uses: vec![RuleSetUse {
+            scope: "class == \"HV\"".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    ProjectRules {
+        drc: DrcRuleSet {
+            sets: [("HV".to_string(), set)].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn as_set_up(_: &mut Signex) {}
+
+/// The board in no open project.
+fn loose(app: &mut Signex) {
+    app.document_state.projects[0].data.pcb_file = None;
+}
+
+/// A project with no stored rules on a machine whose `User Default` could
+/// not be read: the built-in defaults ran instead.
+fn unreadable_profile(app: &mut Signex) {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    let origin = MachineRulesOrigin::Unreadable("bad file".into());
+    app.document_state.set_machine_rules_origin(origin);
+}
+
+/// A headless run without `--rules` on a project with no stored rules.
+fn hermetic(app: &mut Signex) {
+    use crate::app::core::checks::machine_rules::MachineRulesOrigin;
+    app.document_state
+        .set_machine_rules_origin(MachineRulesOrigin::Hermetic);
+}
+
+/// #4313 review: `fix_drc`'s `complete` is `check_drc`'s answer (its
+/// leading warnings, `pcb_drc_check::drc_leading_warnings`, and
+/// `signex_drc::findings::run_is_complete`): a rule set limit this version
+/// does not know, a clearance taken from the default, an item the run could
+/// not check, a board in no open project and an unreadable rule profile
+/// each leave both incomplete, with no remaining count, and `fix_drc`
+/// names every warning `check_drc` gives; the whole check, also in a
+/// hermetic run, leaves both complete.
+/// One case: its name, the board, the project's rules and how the window is
+/// set up before both commands run.
+type IncompleteCase = (
+    &'static str,
+    PcbBoard,
+    Option<signex_types::project::ProjectRules>,
+    fn(&mut Signex),
+);
+
+#[test]
+fn fix_drc_and_check_drc_agree_on_what_is_incomplete() {
+    let _serial = drc_serial();
+    let mut from_default = board(false);
+    if let Some(setup) = from_default.setup.as_mut() {
+        setup.clearance = 0.0;
+    }
+    let mut item_skipped = board(false);
+    let mut broken = track(Uuid::from_u128(0x2003), 1, 5.0, false);
+    broken.end = Point::new(f64::NAN, 5.0);
+    item_skipped.segments.push(broken);
+    let cases: [IncompleteCase; 5] = [
+        (
+            "an unknown set limit",
+            board(false),
+            Some(unknown_set_limit()),
+            as_set_up,
+        ),
+        ("the default clearance", from_default, None, as_set_up),
+        ("an item not checked", item_skipped, None, as_set_up),
+        ("a loose board", board(false), None, loose),
+        (
+            "an unreadable rule profile",
+            board(false),
+            None,
+            unreadable_profile,
+        ),
+    ];
+    for (case, pcb, rules, prepare) in cases {
+        let (fixed, checked) = fix_and_check(pcb, rules, prepare);
+        assert_eq!(checked["incomplete"], true, "{case}: {checked}");
+        assert_eq!(fixed["remaining"]["complete"], false, "{case}: {fixed}");
+        assert_eq!(fixed["remaining"]["count"], Value::Null, "{case}: {fixed}");
+        // `check_drc`'s warnings, in its words and order, lead `fix_drc`'s.
+        let listed = fixed["warnings"].as_array().expect("warnings");
+        let said = checked["warnings"].as_array().expect("warnings");
+        assert!(listed.len() >= said.len(), "{case}: {checked} in {fixed}");
+        assert_eq!(&listed[..said.len()], &said[..], "{case}: {fixed}");
+    }
+    let (fixed, _) = fix_and_check(board(false), Some(unknown_set_limit()), as_set_up);
+    let warnings = fixed["warnings"].as_array().expect("warnings");
+    assert!(
+        (warnings.iter()).any(|w| w.as_str().is_some_and(|w| w.contains("creepage_min"))),
+        "{fixed}"
+    );
+
+    // A hermetic run names where its rules came from in `rule_set` only
+    // (`rule_source_note`): `check_drc` calls it complete, and so does
+    // `fix_drc`. So does the whole check.
+    for prepare in [as_set_up, hermetic] {
+        let (fixed, checked) = fix_and_check(board(false), None, prepare);
+        assert_eq!(checked["incomplete"], false, "{checked}");
+        assert_eq!(fixed["remaining"]["complete"], true, "{fixed}");
+    }
+}
+
 /// #3919: a rule scoped to a net the board lacks is a remark, info only: it
 /// is not in the fix answer's warnings, and the run's notes still say it.
 #[test]

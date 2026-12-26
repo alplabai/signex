@@ -44,7 +44,7 @@ use signex_types::agent_journal::AgentJournalSettings;
 use signex_types::designator::DesignatorStandard;
 use signex_types::project::{
     AnnotationState, FabOutputKinds, PcbField, ProjectData, ProjectDefaults, ProjectRules,
-    SchematicDefaultField, SchematicDefaultOverrides,
+    SchematicDefaultField, SchematicDefaultOverrides, UnreadSetting, UnreadValue,
 };
 
 pub use bom_alternates::ProjectBomCommand;
@@ -156,6 +156,8 @@ struct GeneralSnapshot {
     project_defaults: ProjectDefaults,
     agent_journal: AgentJournalSettings,
     fab_outputs: Option<FabOutputKinds>,
+    /// A stored `fab_outputs` this build could not read (#4210).
+    fab_outputs_unread: Option<UnreadValue>,
     diff_pair_classes: Vec<signex_types::diff_pair_class::DiffPairClass>,
     /// The font list as stored (#1178), read or not.
     fonts: Option<serde_json::Value>,
@@ -177,6 +179,7 @@ impl GeneralSnapshot {
             project_defaults: data.project_defaults.clone(),
             agent_journal: data.agent_journal,
             fab_outputs: data.fab_outputs,
+            fab_outputs_unread: data.unread(UnreadSetting::FabOutputs).cloned(),
             diff_pair_classes: data.schematic_design.diff_pair_classes.clone(),
             fonts: data.project_fonts_raw().cloned(),
             board_text_font: data.board_text_font_raw().cloned(),
@@ -205,7 +208,7 @@ impl GeneralSnapshot {
         data.schematic_defaults = self.schematic_defaults;
         data.project_defaults = self.project_defaults;
         data.agent_journal = self.agent_journal;
-        data.fab_outputs = self.fab_outputs;
+        data.restore_fab_outputs(self.fab_outputs, self.fab_outputs_unread);
         data.schematic_design.diff_pair_classes = self.diff_pair_classes;
         data.restore_project_fonts_raw(self.fonts);
         data.restore_board_text_font_raw(self.board_text_font);
@@ -370,7 +373,7 @@ impl ProjectGeneralHistory {
                 data.project_defaults = defaults;
                 data.rules = Some(*rules);
             }
-            ProjectGeneralCommand::SetFabOutputs(kinds) => data.fab_outputs = kinds,
+            ProjectGeneralCommand::SetFabOutputs(kinds) => data.set_fab_outputs(kinds),
             ProjectGeneralCommand::SetDiffPairClasses(classes) => {
                 // An unreadable section is never replaced (DECISIONS 2026-11-23),
                 // and a set with a blank or doubled name is never stored
