@@ -21,8 +21,9 @@ use crate::units::{PointNm, mm_to_nm};
 /// that splits opens every piece, one pad each; one that vanishes opens
 /// nothing, and a piece that is no simple outline is left out. A
 /// percentage moves the outline by its per-edge movement nearest zero
-/// over the pad's size on `face`. Per-layer sizes do not change a custom
-/// pad's outline, so they only decide whether the face opens.
+/// over the pad's size on `face`. Per-layer sizes do not reshape a custom
+/// pad's outline: they decide whether the face opens and, for a
+/// percentage, the size it is taken of.
 pub fn pad_openings_on(board: &PcbBoard, pad: &Pad, kind: MaskKind, face: CopperLayer) -> Vec<Pad> {
     let Some(opening) = board.pad_box_opening_on(pad, kind, face) else {
         return Vec::new();

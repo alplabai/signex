@@ -2368,8 +2368,9 @@ image, the test netlist and the 3D view alike). Zero leaves the outline
 as drawn. The offset is the one pours use (`pcb_geom::offset`): grown
 corners are rounded, 64 points to a full turn. A percentage moves the
 outline by the per-edge movement nearest zero over the pad's size on
-that face (the smaller growth, or the smaller shrink), so a pad a
-rectangle of the same box would leave open stays open. Per-layer sizes
+that face (the smaller growth, or the smaller shrink), so a percentage
+never moves the outline further than the box's shorter-moving edge; a
+thin outline can still vanish while its box stays open. Per-layer sizes
 do not reshape the outline: they decide whether a face opens and, for a
 percentage, the size it is taken of. A piece that is not a simple
 outline (two lobes meeting at a corner) is left out. A grown outline that

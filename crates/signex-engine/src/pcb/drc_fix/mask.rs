@@ -46,7 +46,7 @@ pub(super) fn mask_sliver(board: &PcbBoard, v: &Violation) -> Result<Vec<Plan>, 
     found(
         plans,
         locked,
-        "both openings are pads, whose mask openings come from their footprints",
+        "the openings are pads, whose mask openings come from their footprints",
     )
 }
 
