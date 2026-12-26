@@ -175,6 +175,68 @@ fn copper_lies_between_the_laminate_and_the_mask_on_both_sides() {
     );
 }
 
+/// #4272: a self-crossing solid zone is copper as the Gerber writes it
+/// (`pcb_geom::normalised`, #4155). The bowtie is uneven: its edges cross
+/// at (23.75, 8.75), a small left lobe (11.25 mm²) and a large right one
+/// (31.25 mm²). The layer's join winds each outer ring counter-clockwise by
+/// its total signed area, so the large lobe counts +1 and the small one -1;
+/// the track along y = 8 counts +1. Joined raw, the track inside the small
+/// lobe summed to 0 and was no copper: (21, 8) is the probe that fails
+/// without the fix. Normalised first, the bowtie is all it encloses and
+/// every probe is copper. The fab side is cross-checked in signex-app
+/// (`board_output::tests_glb`).
+#[test]
+fn a_self_crossing_solid_zone_is_the_copper_the_gerber_writes() {
+    let mut board = board();
+    let bowtie = [(20.0, 5.0), (30.0, 15.0), (30.0, 5.0), (20.0, 11.0)];
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4272).to_string(),
+            "net": 1,
+            "net_name": "GND",
+            "layer": "TopCopper",
+            "fill_type": "solid",
+            "outline": bowtie.map(|(x, y)| serde_json::json!({"x": x, "y": y})),
+        }))
+        .expect("a zone"),
+    ];
+    board.segments = vec![Segment {
+        uuid: Uuid::from_u128(0x4273),
+        start: Point::new(20.5, 8.0),
+        end: Point::new(29.0, 8.0),
+        width: 0.5,
+        layer: "TopCopper".into(),
+        net: 1,
+        locked: false,
+        attributes: Default::default(),
+        unknown_columns: Default::default(),
+    }];
+    let every = PcbSnapshot::from_board(&board);
+    let view = PcbLayerView::default();
+    let shown = PcbSnapshot::from_board_with_view(&board, &view);
+    let heights = StackHeights::of(&board, 1.6);
+    let outline: [[f32; 2]; 4] = [[0.0, 0.0], [50.0, 0.0], [50.0, -30.0], [0.0, -30.0]];
+    let art = board_art(&ArtInput {
+        board: &board,
+        every: &every,
+        shown: &shown,
+        view: &view,
+        outline: &outline,
+        heights: &heights,
+    });
+    let copper = |x: f64, y: f64| {
+        let at = PointNm::new((x * 1e6) as i64, (-y * 1e6) as i64);
+        (art.top.covered_copper.iter())
+            .chain(&art.top.finish)
+            .any(|piece| piece.contains_point(at))
+    };
+    // The track in the small lobe (the probe that fails unfixed), the track
+    // in the large lobe, and each lobe off the track.
+    for (x, y) in [(21.0, 8.0), (28.0, 8.0), (21.2, 7.0), (28.0, 11.0)] {
+        assert!(copper(x, y), "copper at ({x}, {y})");
+    }
+}
+
 /// The top silk of the test board with U1's pad changed by `edit`, and a
 /// silk line across that pad (which spans x 9 to 11 at y 10), with the
 /// stack's heights.

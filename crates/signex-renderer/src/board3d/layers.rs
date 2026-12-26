@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use pcb_geom::{
-    Polygon, Side, difference, intersection, layer_bit, layer_mask, pad_layers, pad_removed_layers,
-    pad_shape, union, via_layers, via_removed_layers, zone_area,
+    Polygon, Side, difference, intersection, layer_bit, layer_mask, normalised, pad_layers,
+    pad_removed_layers, pad_shape, union, via_layers, via_removed_layers, zone_area,
 };
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
@@ -332,7 +332,15 @@ fn copper_by_layer(input: &ArtInput<'_>) -> BTreeMap<CopperLayer, Vec<Polygon>> 
                     .iter()
                     .filter_map(|piece| view_polygon(&piece.vertices, &piece.holes)),
             ),
-            None => slot.extend(view_polygon(&zone.vertices, &zone.holes)),
+            // A solid zone is normalised alone before the layer's union, as
+            // the Gerber writes it (#4155, #4272): a self-crossing outline is
+            // all it encloses, so a lobe drawn the other way round cancels
+            // no other copper.
+            None => slot.extend(
+                view_polygon(&zone.vertices, &zone.holes)
+                    .map(|zone| normalised(vec![zone]))
+                    .unwrap_or_default(),
+            ),
         }
     }
     for trace in &input.shown.traces {

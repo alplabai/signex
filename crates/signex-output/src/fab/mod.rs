@@ -62,7 +62,7 @@ pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
     refused_message, unbuildable_pads_list,
 };
-pub use notes::{DrawnCopperItem, FabNote};
+pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes};
 pub use pcb_geom::DrawnCopperFault;
 
 use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};

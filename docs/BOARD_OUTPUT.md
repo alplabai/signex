@@ -358,12 +358,24 @@ changes nothing. It has no menu item yet.
 - **Copper left out**: the scene holds no copper of a pour whose fill could
   not be computed (its outline, clearance or hatch is beyond what the
   geometry holds, #4012), of a pour not filled until the next Repour
-  (#2506), or of a solid zone whose outline has a corner beyond 1 km
-  (#4211). The file is still written; `warnings` names each such zone by
-  its id and its layer's stack name (`L1 (Top)`, #2569), with the pour's
-  reason, as the fabrication outputs name them. A shelved pour holds no
-  copper on purpose and is not named, nor is a zone on a copper layer the
-  board's stack does not hold, since the scene draws no such layer.
+  (#2506), of a solid zone whose outline has a corner beyond 1 km
+  (#4211), or of a solid zone whose outline encloses no area (for example,
+  every corner on one line, #4272). The file is still written; `warnings`
+  names each such zone by its id and its layer's stack name (`L1 (Top)`,
+  #2569), with the pour's reason, as the fabrication outputs name the first
+  three; a zone that encloses no area is named by the glTF export only, as
+  the fabrication outputs and the design rule check drop it without a word.
+  A shelved pour
+  holds no copper on purpose and is not named, nor is a zone on a copper
+  layer the board's stack does not hold, since the scene draws no such
+  layer. Each solid zone is copper as the Gerber writes it (#4155): a
+  self-crossing outline is all it encloses, normalised before the layer's
+  copper is joined, so the scene and the file hold the copper the images
+  hold.
+- **Old mirrored stock lands**: a part still on one of the stock lands
+  drawn mirrored before 0.0.2 (#4244) is drawn on those pads and warned of
+  in `warnings` and in the file, in the fabrication outputs' own words
+  (#4272).
 - **Nodes**: one root node named by the board file's stem. Its children are
   a node `PCB` and one node per part. `PCB` has one child node per board
   layer, each with its own mesh and material(s), in drawing order:

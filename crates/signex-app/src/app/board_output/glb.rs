@@ -64,6 +64,9 @@ pub struct BoardGlbBuilt {
     /// Whether the board body is the box round the copper, the board having
     /// no outline.
     pub outline_from_copper: bool,
+    /// The footprints still on an old mirrored stock land (#4244), as the
+    /// fabrication outputs note them (`fab::stale_stock_land_notes`, #4272).
+    pub stale_stock_lands: Vec<signex_output::fab::FabNote>,
     /// What the command's answer warns of, the full reasons given. The
     /// file's `asset.extras` holds its own wording of the same warnings
     /// (`glb_file_warnings`), which never holds a local path.
@@ -280,6 +283,11 @@ fn worded_warnings(i18n: &I18n, built: &BoardGlbBuilt, unread: Vec<String>) -> V
     for missing in &built.missing_copper {
         warnings.push(missing_copper_warning(i18n, missing));
     }
+    // In the fabrication outputs' own words (#4272): the same pads are drawn.
+    for note in &built.stale_stock_lands {
+        let note = signex_output::fab::note_message(note).to_translatable();
+        warnings.push(note.render(i18n));
+    }
     warnings.extend(unread);
     for name in &built.left_out {
         warnings.push(format!(
@@ -309,6 +317,9 @@ fn missing_copper_warning(i18n: &I18n, missing: &MissingCopper) -> String {
         }
         CopperLeftOut::OutlineNotHeld => format!(
             "glTF export: solid zone {zone} on {layer} is left out: its outline has a corner more than 1 km from the board file's zero point"
+        ),
+        CopperLeftOut::NoArea => format!(
+            "glTF export: solid zone {zone} on {layer} is left out: its outline encloses no area"
         ),
     }
 }
@@ -390,6 +401,7 @@ fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
         left_out: left_out_parts(&job.board, &scene),
         missing_copper: scene.missing_copper.clone(),
         outline_from_copper: scene.outline_from_copper,
+        stale_stock_lands: signex_output::fab::stale_stock_land_notes(&job.board),
         warnings: Vec::new(),
     };
     built.warnings = glb_warnings(&job.i18n, &built);
