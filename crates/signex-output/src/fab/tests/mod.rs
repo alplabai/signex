@@ -17,6 +17,7 @@ mod layer_sizes;
 mod mask_cover;
 mod odb;
 mod odb_eda;
+mod opening_faults;
 mod origin;
 mod oval_barrel;
 mod panel;

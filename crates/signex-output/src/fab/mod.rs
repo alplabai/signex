@@ -34,6 +34,7 @@ mod naming;
 mod net_names;
 mod notes;
 mod odb;
+mod opening_faults;
 mod parts;
 mod pockets;
 mod roles;
@@ -315,15 +316,18 @@ fn check_failed_copper(
     }
 }
 
-/// Refuse the set when a pad's shape cannot be built (#4288) and an output
-/// that draws or places pads is chosen: the images, the test netlist,
-/// IPC-2581 and ODB++ would leave the pad out. The drill files and the
-/// pick-and-place file read no pad shape.
+/// Refuse the set when a pad's shape (#4288) or one of its mask or paste
+/// openings (#4328) cannot be built and an output that draws or places
+/// pads is chosen: the images, the test netlist, IPC-2581 and ODB++ would
+/// leave it out. The drill files and the pick-and-place file read no pad
+/// shape.
 fn check_pad_shapes(board: &PcbBoard, options: &FabOptions) -> Result<(), FabError> {
     let draws_pads =
         options.gerber || options.test_netlist || options.ipc2581 || options.odb.is_some();
     let unbuildable = match draws_pads {
-        true => signex_drc::unbuildable_pads(board),
+        true => (signex_drc::unbuildable_pads(board).into_iter())
+            .chain(opening_faults::opening_faults(board))
+            .collect(),
         false => Vec::new(),
     };
     match unbuildable.is_empty() {

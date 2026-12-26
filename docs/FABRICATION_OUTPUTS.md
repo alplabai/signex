@@ -563,3 +563,10 @@ read no pad shape and are written. A board that also has failed pours or
 zones reports those first. A part with no designator is named by its id, a
 panel copy by the board's own part. The Gerber Viewer's Compare with board
 refuses such a board the same way and names each pad.
+
+A pad whose mask or paste opening cannot be built (#4328) is refused the
+same way, named with what is wrong with the opening's shape: a trapezoid
+whose expansion shrinks it past what its edge delta allows (a 1.0 x 1.2 mm
+trapezoid with a 0.1 mm narrow edge at -0.05 mm paste, say), from values a
+board file can hold. The openings checked are the ones the images flash.
+The pad's copper is never left out of an image for its opening.
