@@ -23,6 +23,7 @@ mod journal_sink;
 mod named_folder;
 mod path_operation;
 mod picked_folder;
+mod repository_change;
 mod roots;
 mod scoped_fs;
 mod version_history;
@@ -46,6 +47,8 @@ mod tests_journal_reader;
 mod tests_path_operation;
 #[cfg(test)]
 mod tests_ports;
+#[cfg(test)]
+mod tests_repository_change;
 #[cfg(test)]
 mod tests_version_history;
 #[cfg(test)]

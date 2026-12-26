@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_library::adapters::local_git::project_repo::SwitchRefusal;
+use signex_vcs::change::SwitchRefusal;
 use signex_vcs::repository::{
     FileDiff, RepoFileChange, RepoFileChangeKind, RepoRefKind, RepoRefTip, RepoSnapshot,
 };
@@ -236,7 +236,7 @@ pub struct HistoryDiff {
 /// Whether the find field's text can name a new local branch.
 pub fn can_create_branch(branches: &[BranchRow], query: &str) -> bool {
     let name = query.trim();
-    signex_library::repo_graph::is_valid_branch_name(name)
+    signex_vcs::names::is_valid_branch_name(name)
         && !branches.iter().any(|b| !b.is_remote && b.name == name)
 }
 

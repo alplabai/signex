@@ -30,8 +30,7 @@ mod write_route_tests;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use signex_library::adapters::local_git::project_repo::SwitchRefusal;
-use signex_library::repo_branches::BranchTarget;
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
 use signex_vcs::repository::RepoFacts;
 
 use self::missing_folders::MissingFolders;
@@ -51,7 +50,7 @@ pub enum SwitchSurface {
 }
 
 /// One asked-for branch switch. GUI adapter state (ADR-0006 H7): the
-/// switch itself is `repo_branches::switch(root, target, held)`.
+/// switch itself is a `signex_vcs::change::BranchSwitch`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchRequest {
     pub surface: SwitchSurface,

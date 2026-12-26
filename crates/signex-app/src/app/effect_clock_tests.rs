@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use crate::app::core::ports::admission::delete_tests as delete;
 use crate::app::core::ports::admission::history_view_tests as history_view;
 use crate::app::core::ports::admission::journal_read_grant_tests as journal_read;
+use crate::app::core::ports::admission::repository_write_tests as repository;
 use crate::app::core::ports::admission::version_grant_tests as version;
 use crate::app::core::ports::effect::{SAVE_OVERDUE_AFTER, tests as effect};
 use crate::io_ports::TimeLimit;
@@ -21,6 +22,16 @@ fn a_history_view_stamp_issues_no_other_effect() {
 #[test]
 fn no_other_stamp_looks_at_a_history() {
     history_view::no_other_stamp_looks_at_a_history(Instant::now());
+}
+
+#[test]
+fn a_repository_write_stamp_issues_no_other_effect() {
+    repository::the_stamp_issues_no_other_effect(Instant::now());
+}
+
+#[test]
+fn no_other_stamp_writes_to_a_repository() {
+    repository::no_other_stamp_writes_to_a_repository(Instant::now());
 }
 
 #[test]

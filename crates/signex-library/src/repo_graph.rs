@@ -20,16 +20,6 @@ fn backend(what: &str, e: git2::Error) -> LibraryError {
     LibraryError::Backend(format!("{what}: {e}"))
 }
 
-/// Whether `name` can name a new local branch.
-pub fn is_valid_branch_name(name: &str) -> bool {
-    git2::Branch::name_is_valid(name).unwrap_or(false)
-}
-
-/// Whether `name` can name a new tag.
-pub fn is_valid_tag_name(name: &str) -> bool {
-    !name.is_empty() && git2::Reference::is_valid_name(&format!("refs/tags/{name}"))
-}
-
 /// Read the graph of the repository at `project_dir`, with each commit's
 /// relation to `rel_path` (forward slashes). An unborn HEAD is an empty
 /// snapshot.
@@ -196,6 +186,8 @@ pub fn commit_file_changes(
 
 #[cfg(test)]
 mod tests {
+    use signex_vcs::names::{is_valid_branch_name, is_valid_tag_name};
+
     use super::*;
 
     fn commit_file(repo: &git2::Repository, path: &str, body: &str, msg: &str) -> git2::Oid {
@@ -277,5 +269,24 @@ mod tests {
         assert!(is_valid_tag_name("v1.0"));
         assert!(!is_valid_tag_name(""));
         assert!(!is_valid_tag_name("bad..name"));
+    }
+
+    /// `signex_vcs::names` knows git's rules without git: it takes a name
+    /// exactly when git does.
+    #[test]
+    fn a_name_is_taken_exactly_when_git_takes_it() {
+        let names = [
+            "", "a", "HEAD", "head", "-a", "a-", "@", "a@b", "@{", "a@{1}", ".", ".a", "a.", "..",
+            "a..b", "a.b", "a/b", "/a", "a/", "a//b", "a/.b", "a./b", "a/HEAD", "a/-b", "a.lock",
+            "a.lock/b", "a.locked", "a b", " a", "a\tb", "a\0b", "a\u{7f}b", "a~b", "a^b", "a:b",
+            "a\\b", "a?b", "a*b", "a[b", "a]b", "a{b", "ünal", "修正", "a\u{a0}b", "a'b", "a\"b",
+        ];
+        for name in names {
+            let branch = git2::Branch::name_is_valid(name).unwrap_or(false);
+            assert_eq!(is_valid_branch_name(name), branch, "branch {name:?}");
+            let tag = !name.contains('\0')
+                && git2::Reference::is_valid_name(&format!("refs/tags/{name}"));
+            assert_eq!(is_valid_tag_name(name), tag, "tag {name:?}");
+        }
     }
 }

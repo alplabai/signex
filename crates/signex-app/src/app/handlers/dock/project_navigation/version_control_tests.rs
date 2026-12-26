@@ -672,7 +672,7 @@ fn a_missing_author_withholds_enable_until_both_fields_are_filled() {
 }
 
 /// Mockup row 26: a typed author git would refuse withholds Enable, checked
-/// by the repo-config writer's own `parse_author`.
+/// by the `Author::parse` the History panel asks too.
 #[test]
 fn an_author_git_would_refuse_withholds_enable() {
     let typed = |name: &str, email: &str| {
@@ -713,27 +713,17 @@ fn an_author_git_would_refuse_withholds_enable() {
 fn the_typed_author_signs_the_first_commit_and_is_stored_in_the_repository() {
     let tmp = tempfile::TempDir::new().unwrap();
     std::fs::write(tmp.path().join("demo.snxprj"), "x").unwrap();
+    let mut app = open_dialog_on(tmp.path());
+    app.ui_state.enable_version_control.as_mut().unwrap().author =
+        crate::app::contracts::CommitAuthor::Missing {
+            name: "Ada Lovelace".into(),
+            email: "ada@example.org".into(),
+        };
 
-    let outcome = enable_version_control_blocking(
-        crate::app::VersionControlScope::Project,
-        tmp.path(),
-        Some("demo"),
-        false,
-        None,
-        true,
-        FirstCommit {
-            message: "Initial version of demo",
-            author: Some(("Ada Lovelace", "ada@example.org")),
-        },
-    );
+    confirm(&mut app);
 
-    assert!(
-        matches!(
-            outcome,
-            crate::app::EnableVersionControlOutcome::Created { .. }
-        ),
-        "{outcome:?}"
-    );
+    let refused = app.ui_state.enable_version_control.as_ref();
+    assert_eq!(refused.and_then(|dialog| dialog.error.clone()), None);
     let repo = git2::Repository::open(tmp.path()).expect("a repository");
     let local = repo
         .config()

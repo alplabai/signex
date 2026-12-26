@@ -5,10 +5,9 @@
 use std::path::Path;
 
 use iced::Task;
-use signex_library::adapters::local_git::project_repo::{parse_author, write_author};
-use signex_library::repo_branches::BranchTarget;
+use signex_vcs::change::{BranchTarget, Change};
 use signex_vcs::repository::RepoFacts;
-use signex_vcs::view::{HistoryAnswer, HistoryQuery};
+use signex_vcs::view::{Author, HistoryAnswer, HistoryQuery};
 
 use super::{
     AuthorProblem, ProjectGitMsg, SwitchRequest, SwitchSurface, folder_reached, tell_folder_missing,
@@ -16,6 +15,7 @@ use super::{
 use crate::app::ProjectSection;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::history_port::{HistoryLook, NoLook, look_at, unexpected};
+use crate::app::repository_port::write_to;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::io_ports::worker::run_job;
@@ -280,8 +280,8 @@ fn write_project_author(app: &mut Signex, project_id: ProjectId) -> Task<Message
     let author = if typed.is_empty() {
         None
     } else {
-        match parse_author(&typed) {
-            Some(pair) => Some(pair),
+        match Author::parse(&typed) {
+            Some(author) => Some(author),
             None => {
                 repo.author_problem = Some(AuthorProblem::Unreadable);
                 return Task::none();
@@ -289,11 +289,9 @@ fn write_project_author(app: &mut Signex, project_id: ProjectId) -> Task<Message
         }
     };
     repo.author_problem = None;
+    let write = write_to(app, &root);
     Task::perform(
-        on_blocking_pool(move || {
-            let pair = author.as_ref().map(|(n, e)| (n.as_str(), e.as_str()));
-            write_author(&root, pair).map_err(|e| e.to_string())
-        }),
+        on_blocking_pool(move || write?.change(Change::SetAuthor(author))),
         move |result| {
             Message::from(ProjectGitMsg::AuthorWritten {
                 project_id,

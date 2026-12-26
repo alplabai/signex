@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_library::repo_branches::BranchTarget;
+use signex_vcs::change::BranchTarget;
 
 use super::save_async_tests::empty_board;
 use super::save_port_tests::{Scene, ctrl_s, edit, foo_scene, rename};

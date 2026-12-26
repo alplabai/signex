@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use git2::{BranchType, IndexAddOption, Repository, Signature};
-use signex_library::adapters::local_git::project_repo::SwitchRefusal;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::SchematicSheet;
+use signex_vcs::change::SwitchRefusal;
 
 use super::{ProjectGitMsg, SwitchBlock};
 use crate::app::core::version_queue::{DeferredCommit, OnMerge, QueuedCommit, RepoFile};
@@ -295,14 +295,13 @@ fn a_switch_is_refused_while_a_commit_is_queued_running_or_deferred() {
             asked_by: None,
         });
     };
-    let cases: [(&str, &dyn Fn(&mut Signex, ProjectId)); 3] = [
-        ("queued", &queued),
-        ("running", &running),
-        ("deferred", &deferred),
-    ];
-    for (what, make_busy) in cases {
+    for what in ["queued", "running", "deferred"] {
         let (mut app, id) = disk.open();
-        make_busy(&mut app, id);
+        match what {
+            "queued" => queued(&mut app, id),
+            "running" => running(&mut app, id),
+            _ => deferred(&mut app, id),
+        }
 
         let task = app.dispatch_project_git_message(ProjectGitMsg::BranchPicked {
             project_id: id,
