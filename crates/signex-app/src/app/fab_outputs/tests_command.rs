@@ -337,7 +337,9 @@ fn a_tick_replaces_an_unread_fab_outputs_and_undo_brings_it_back() {
     let stored = unread.clone();
     let project = &mut app.document_state.projects[0];
     let reread = crate::app::project_open_notes::tests::reread;
-    project.data = reread(&project.data, &project.path, |v| v["fab_outputs"] = stored);
+    project.data = reread(&project.data, &project.path, |v: &mut serde_json::Value| {
+        v["fab_outputs"] = stored;
+    });
     let (id, path) = (project.id, project.path.clone());
     let unread_of = |app: &Signex| {
         let data = &app.document_state.projects[0].data;

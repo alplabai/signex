@@ -20,7 +20,7 @@ fn app_with_unread(dir: &tempfile::TempDir) -> (Signex, crate::app::state::Proje
     let (mut app, id) = app_with_board(dir);
     let project = &mut app.document_state.projects[0];
     let reread = crate::app::project_open_notes::tests::reread;
-    project.data = reread(&project.data, &project.path, |v| {
+    project.data = reread(&project.data, &project.path, |v: &mut serde_json::Value| {
         v["router_tool_diameter"] = json!("wide");
         v["rules"]["min_slot"] = json!("0.8 mm");
     });
