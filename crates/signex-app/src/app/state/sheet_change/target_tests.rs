@@ -1,12 +1,33 @@
 //! The core half of a run from operands on its own (#2704): what
-//! `admit_edit` answers. The projected behaviour is pinned by
-//! `command/placement_refusal_tests.rs`.
+//! `admit_edit` answers, and what a run on a named sheet puts back. The
+//! projected behaviour is pinned by `command/placement_refusal_tests.rs` and
+//! `command/edit_target_tests.rs`.
 
-use signex_engine::Engine;
+use signex_engine::{Command, DocumentPatch, Engine};
 
 use crate::app::Signex;
+use crate::app::command::CommandOutcome;
 use crate::app::command::queries::tests::{app_with, path, sheet};
-use crate::app::core::event::NoticeLevel;
+use crate::app::core::event::{ChangeCause, CoreEvent, NoticeLevel};
+use crate::keymap::AppCommandId;
+
+fn place_junction_on(app: &mut Signex, file: &str) -> CommandOutcome {
+    let command = AppCommandId::new("place_junction").expect("a valid id");
+    let document = format!("document={}", path(file).display());
+    let args = crate::app::command::CommandArgs::parse_operands(
+        &command,
+        &[document.as_str(), "at=50.8,50.8"],
+    )
+    .expect("operands parse");
+    app.run_operands_settled(&command, &args).0
+}
+
+fn set_paper(app: &mut Signex) -> bool {
+    let command = Command::SetPaperSize {
+        paper_size: "A3".to_string(),
+    };
+    app.apply_engine_command(command, true, true)
+}
 
 /// `a` active and `b` open behind it.
 fn two_sheets() -> Signex {
@@ -64,4 +85,75 @@ fn a_read_only_target_is_refused_with_one_notice() {
     let second = app.document_state.admit_edit().expect_err("read-only");
     assert_eq!(second.reason, first.reason);
     assert!(second.notice.is_none(), "{:?}", second.notice);
+}
+
+/// The previous target comes back on every way out of a run on a named sheet:
+/// a change, nothing done, the edit's own refusal, and a refusal before the
+/// edit (read-only). With no target before the run and with an edit list's.
+#[test]
+fn the_previous_target_comes_back_on_every_way_out() {
+    for previous in [None, Some(path("a.snxsch"))] {
+        let mut app = two_sheets();
+        app.document_state.agent_edits.target = previous.clone();
+        let b = path("b.snxsch");
+
+        assert!(app.on_edit_target(&b, set_paper), "changed");
+        assert_eq!(app.document_state.agent_edits.target, previous, "changed");
+
+        app.on_edit_target(&b, |app| {
+            assert_eq!(app.document_state.edit_path(), Some(b.as_path()));
+        });
+        assert_eq!(app.document_state.agent_edits.target, previous, "idle");
+
+        let refused: Result<(), String> = app.on_edit_target(&b, |_| Err("no".to_string()));
+        assert!(refused.is_err());
+        assert_eq!(app.document_state.agent_edits.target, previous, "refused");
+
+        make_read_only(&mut app, "b.snxsch", 101);
+        let outcome = place_junction_on(&mut app, "b.snxsch");
+        assert!(matches!(outcome, CommandOutcome::Disabled { .. }));
+        assert_eq!(app.document_state.agent_edits.target, previous, "read-only");
+    }
+}
+
+/// On its own the run owns the repaint: a patch left over from before is
+/// dropped, and its own is settled on the named sheet once.
+#[test]
+fn a_run_of_its_own_settles_only_what_it_owes() {
+    let mut app = two_sheets();
+    let b = path("b.snxsch");
+    app.document_state.agent_edits.owed = DocumentPatch::FULL;
+    let turn = app.document_state.begin_edit_target(&b);
+    assert_eq!(app.document_state.agent_edits.owed, DocumentPatch::NONE);
+    app.document_state.agent_edits.owed = DocumentPatch::NET_COLORS;
+
+    let events = app.document_state.finish_edit_target(turn);
+
+    assert!(
+        matches!(events.as_slice(), [CoreEvent::DocumentChanged(changed)]
+            if changed.path == b
+                && changed.patch == DocumentPatch::NET_COLORS
+                && changed.cause == ChangeCause::Edit),
+        "{events:?}"
+    );
+    assert_eq!(app.document_state.agent_edits.owed, DocumentPatch::NONE);
+}
+
+/// Inside an edit list the list owns the repaint: what it owed stays owed,
+/// the run's patch joins it, and the run settles nothing itself.
+#[test]
+fn a_run_inside_an_edit_list_leaves_the_repaint_to_the_list() {
+    let mut app = two_sheets();
+    app.document_state.agent_edits.target = Some(path("a.snxsch"));
+    app.document_state.agent_edits.owed = DocumentPatch::NET_COLORS;
+
+    let turn = app.document_state.begin_edit_target(&path("b.snxsch"));
+    app.document_state.agent_edits.owed |= DocumentPatch::PAPER;
+    let events = app.document_state.finish_edit_target(turn);
+
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(
+        app.document_state.agent_edits.owed,
+        DocumentPatch::NET_COLORS | DocumentPatch::PAPER
+    );
 }
