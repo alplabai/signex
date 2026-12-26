@@ -297,16 +297,15 @@ impl DocumentState {
         self.sync_block_diagram_dirty(path);
     }
 
-    /// Would moving the diagram held at `from` to `to` meet another one held
-    /// there, its tab open or not? Such a rename is refused before the file
-    /// moves, so neither diagram's edits are lost (#4307).
+    /// Would renaming the file at `from` to `to` meet a diagram held there,
+    /// its tab open or not? Such a rename is refused before the file moves,
+    /// so the held diagram keeps its edits and its name (#4307).
     pub(crate) fn block_diagram_path_clash(
         &self,
         from: &std::path::Path,
         to: &std::path::Path,
     ) -> bool {
-        let editors = &self.block_diagrams.editors;
-        from != to && editors.contains_key(from) && editors.contains_key(to)
+        from != to && self.block_diagrams.editors.contains_key(to)
     }
 
     /// Move the diagram held at `from` to `to`, its history with it (#4307).
