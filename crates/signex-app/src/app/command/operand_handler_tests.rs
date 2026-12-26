@@ -385,6 +385,35 @@ fn run_operands_refuses_a_command_with_operands_and_no_handler() {
     );
 }
 
+/// The `nets` ids that only open a panel or move a highlight have no operand
+/// form: `run_operands` refuses each in the same words.
+#[test]
+fn run_operands_refuses_the_nets_commands_of_the_window() {
+    let (mut app, _task) = Signex::new();
+    for name in [
+        "clear_net_highlighting",
+        "go_to_net_partner",
+        "highlight_net_under_cursor",
+        "highlight_related_net_objects",
+        "next_highlighted_net_item",
+        "open_compiled_design",
+        "open_diff_pair_classes",
+        "open_harness_definitions",
+        "open_net_classes",
+        "open_net_classes_panel",
+        "open_net_color_palette",
+        "open_net_inspector",
+        "previous_highlighted_net_item",
+    ] {
+        let (outcome, _) = app.run_operands(&id(name), &CommandArgs::none());
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason }
+                if reason.render_en_us() == "operands are declared but not run yet (#1934)"),
+            "{name}: {outcome:?}"
+        );
+    }
+}
+
 /// A command that declares operands has a handler or is refused as not run
 /// yet; a handler on a command that declares none is a handler nobody can
 /// reach. Adding either without the other fails here.
