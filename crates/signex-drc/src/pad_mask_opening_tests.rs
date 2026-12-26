@@ -28,6 +28,27 @@ fn a_custom_pad_whose_expansion_closes_its_opening_opens_nothing() {
     assert!(pad_mask_openings(&with_custom_pad(true)).is_empty());
 }
 
+/// The opening is decided on each face: a pad whose base size closes under
+/// its expansion but whose top size stays open opens the top, as the top
+/// mask image flashes it.
+#[test]
+fn a_pad_open_on_its_top_size_opens_the_top_though_its_base_closes() {
+    use signex_types::pcb::LayerSizes;
+    use signex_types::pcb_layer::BoardSide;
+    let mut layered = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    layered.size = Point::new(0.3, 0.3);
+    layered.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: Point::new(1.5, 1.5),
+        middle: Point::new(0.3, 0.3),
+        bottom: Point::new(0.3, 0.3),
+    });
+    layered.mask.solder = Some(MaskValue::Length { mm: -0.2 });
+    let b = board(vec![footprint(1, vec![layered])], vec![], vec![]);
+    let openings = pad_mask_openings(&b);
+    assert_eq!(openings.len(), 1);
+    assert_eq!(openings[0].side, BoardSide::Top);
+}
+
 /// A rectangular pad shrunk to nothing opens nothing either.
 #[test]
 fn a_pad_shrunk_to_nothing_opens_nothing() {

@@ -67,6 +67,30 @@ fn a_pad_whose_expansion_closes_its_opening_is_covered_in_the_netlist() {
     assert_eq!(mask_of(netlist, "317", "J1    -1"), "S3");
 }
 
+/// The opening is decided on each face: J1's drilled pad, 1.6 mm on top and
+/// 1 mm on the bottom with every edge pulled in 0.5 mm, opens the top
+/// (0.6 mm) and not the bottom, in the mask images and in the netlist (S2).
+#[test]
+fn a_drilled_pad_closed_on_the_bottom_is_open_on_the_top_only() {
+    use signex_types::pcb::{LayerSizes, Point};
+    let mut board = fixture_board();
+    let j1 = (board.footprints.iter_mut())
+        .find(|f| f.reference == "J1")
+        .expect("J1");
+    let pad = &mut j1.pads[0];
+    pad.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: Point::new(1.6, 1.6),
+        middle: Point::new(1.6, 1.6),
+        bottom: Point::new(1.0, 1.0),
+    });
+    pad.mask.solder = Some(MaskValue::Length { mm: -0.5 });
+    let set = generated(&board);
+    assert_eq!(flashes(file(&set, "fab-soldermask-top.gbr")).len(), 3);
+    assert!(flashes(file(&set, "fab-soldermask-bottom.gbr")).is_empty());
+    let netlist = file(&set, "fab-netlist.ipc");
+    assert_eq!(mask_of(netlist, "317", "J1    -1"), "S2");
+}
+
 /// A board whose pads keep their openings writes the marks it always did:
 /// an SMD pad open on top, a drilled pad open on both faces.
 #[test]

@@ -175,13 +175,15 @@ fn copper_lies_between_the_laminate_and_the_mask_on_both_sides() {
     );
 }
 
-#[test]
-fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
-    let board = board();
+/// The top silk of the test board with U1's pad changed by `edit`, and a
+/// silk line across that pad (which spans x 9 to 11 at y 10), with the
+/// stack's heights.
+fn silk_across_u1(edit: impl FnOnce(&mut Pad)) -> (Vec<pcb_geom::Polygon>, StackHeights) {
+    let mut board = board();
+    edit(&mut board.footprints[0].pads[0]);
     let every = PcbSnapshot::from_board(&board);
     let view = PcbLayerView::default();
     let mut shown = PcbSnapshot::from_board_with_view(&board, &view);
-    // A line across U1's pad, which spans x 9 to 11 at y 10.
     shown.graphics.push(GraphicInput {
         shape: GraphicShapeInput::Line {
             p0: [5.0, 10.0],
@@ -203,57 +205,36 @@ fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
         outline: &outline,
         heights: &heights,
     });
-    let inked = |x_mm: i64| {
-        let at = PointNm::new(x_mm * 1_000_000, -10_000_000);
-        art.top.silk.iter().any(|piece| piece.contains_point(at))
-    };
-    assert!(inked(7), "beside the pad");
-    assert!(!inked(10), "not over the opening");
+    (art.top.silk, heights)
+}
+
+/// Whether `silk` inks the line's point at `x_mm`.
+fn inked(silk: &[pcb_geom::Polygon], x_mm: i64) -> bool {
+    let at = PointNm::new(x_mm * 1_000_000, -10_000_000);
+    silk.iter().any(|piece| piece.contains_point(at))
+}
+
+#[test]
+fn silk_stands_on_the_mask_and_stays_out_of_its_openings() {
+    let (silk, heights) = silk_across_u1(|_| {});
+    assert!(inked(&silk, 7), "beside the pad");
+    assert!(!inked(&silk, 10), "not over the opening");
     assert!(heights.silk(Face::Top) > heights.mask(Face::Top));
     assert!(heights.silk(Face::Bottom) < heights.mask(Face::Bottom));
 }
 
-/// Whether silk across U1, its pad made a custom 2 x 2 mm outline, inks the
-/// pad's middle; `closed` gives the pad an expansion that leaves no
-/// opening.
-fn silk_over_a_custom_pad(closed: bool) -> bool {
-    use signex_types::pcb::PadShape;
-    use signex_types::pcb_pad_mask::MaskValue;
-    let mut board = board();
-    let pad = &mut board.footprints[0].pads[0];
-    pad.shape = PadShape::Custom;
-    pad.custom_outline = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
-        .map(|(x, y)| Point::new(x, y))
-        .to_vec();
-    if closed {
-        pad.mask.solder = Some(MaskValue::Percent { pct: -100.0 });
+/// U1's pad made a custom 2 x 2 mm outline; `closed` gives it an
+/// expansion that leaves no opening.
+fn custom(closed: bool) -> impl FnOnce(&mut Pad) {
+    move |pad: &mut Pad| {
+        pad.shape = PadShape::Custom;
+        pad.custom_outline = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, y)| Point::new(x, y))
+            .to_vec();
+        if closed {
+            pad.mask.solder = Some(signex_types::pcb_pad_mask::MaskValue::Percent { pct: -100.0 });
+        }
     }
-    let every = PcbSnapshot::from_board(&board);
-    let view = PcbLayerView::default();
-    let mut shown = PcbSnapshot::from_board_with_view(&board, &view);
-    shown.graphics.push(GraphicInput {
-        shape: GraphicShapeInput::Line {
-            p0: [5.0, 10.0],
-            p1: [15.0, 10.0],
-        },
-        layer: PcbLayer::Technical(TechnicalLayer::SilkscreenTop),
-        width_mm: 0.2,
-        filled: false,
-        dimmed: false,
-        flat_ends: false,
-    });
-    let heights = StackHeights::of(&board, 1.6);
-    let outline: [[f32; 2]; 4] = [[0.0, 0.0], [50.0, 0.0], [50.0, -30.0], [0.0, -30.0]];
-    let art = board_art(&ArtInput {
-        board: &board,
-        every: &every,
-        shown: &shown,
-        view: &view,
-        outline: &outline,
-        heights: &heights,
-    });
-    let at = PointNm::new(10_000_000, -10_000_000);
-    art.top.silk.iter().any(|piece| piece.contains_point(at))
 }
 
 /// #4298: a custom pad whose own expansion leaves no opening opens no mask
@@ -261,11 +242,28 @@ fn silk_over_a_custom_pad(closed: bool) -> bool {
 /// not cleared over it. With its opening the silk stays off it.
 #[test]
 fn a_custom_pad_whose_expansion_closes_its_opening_opens_no_mask() {
-    assert!(
-        !silk_over_a_custom_pad(false),
-        "the open pad clears the silk"
-    );
-    assert!(silk_over_a_custom_pad(true), "no opening to clear the silk");
+    let (open, _) = silk_across_u1(custom(false));
+    assert!(!inked(&open, 10), "the open pad clears the silk");
+    let (closed, _) = silk_across_u1(custom(true));
+    assert!(inked(&closed, 10), "no opening to clear the silk");
+}
+
+/// #4298: the opening is decided on the face: a pad whose size on top stays
+/// open under its expansion opens the top, though its base size closes.
+#[test]
+fn a_pad_open_on_its_top_size_opens_the_top_though_its_base_closes() {
+    use signex_types::pcb::LayerSizes;
+    let (silk, _) = silk_across_u1(|pad: &mut Pad| {
+        let top = pad.size;
+        pad.size = Point::new(0.3, 0.3);
+        pad.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+            top,
+            middle: Point::new(0.3, 0.3),
+            bottom: Point::new(0.3, 0.3),
+        });
+        pad.mask.solder = Some(signex_types::pcb_pad_mask::MaskValue::Length { mm: -0.2 });
+    });
+    assert!(!inked(&silk, 10), "the top opening clears the silk");
 }
 
 /// Every vertex is one of the materials: nothing carries a layer colour.
