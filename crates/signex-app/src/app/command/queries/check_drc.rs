@@ -18,7 +18,6 @@ use super::check_run::CheckTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::DRC_CHECK;
-use crate::app::state::DrcInput;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -65,16 +64,9 @@ fn check_drc(
         Ok(libraries) => libraries,
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
     };
-    let classes = project
-        .map(|p| p.data.net_classes.clone())
-        .unwrap_or_default();
     let job = app.drc_check_run_job_with(&board, project, libraries);
     let open = app.document_state.pcb_board(&board).is_some();
-    let drc = DrcInput {
-        path: board.clone(),
-        revision: app.board_revision(&board),
-        net_classes: classes,
-    };
+    let drc = app.document_state.drc_input(&board, project);
     let target = CheckTarget {
         check: DRC_CHECK,
         document: board.clone(),

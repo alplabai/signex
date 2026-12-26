@@ -2,11 +2,11 @@
 //! https://github.com/alplabai/signex/issues/2199#issuecomment-6817821301 and
 //! https://github.com/alplabai/signex/issues/2199#issuecomment-6818011610):
 //! Run DRC's checks and rule-layer choice (`pcb_drc::run_check_with`,
-//! `drc_layers`) over one board, with the net classes and rules of the
-//! board's own project (else this machine's layer and a loose-board
-//! warning; Run DRC takes the same project, #2332). An open board is read
-//! from memory, in the GUI process, in headless runs and over the agent
-//! channel (#2331). A closed board is read off the UI thread. The job
+//! `DocumentState::drc_setup`) over one board, with the net classes and
+//! rules of the board's own project (else this machine's layer and a
+//! loose-board warning; Run DRC takes the same project, #2332). An open
+//! board is read from memory, in the GUI process, in headless runs and over
+//! the agent channel (#2331). A closed board is read off the UI thread. The job
 //! changes no DRC state and says nothing in Messages; what it found comes
 //! back as a `signex_types::check` report, the board's own waivers applied
 //! (#2307). A check of an open board lands as that board's last DRC run
@@ -15,14 +15,13 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use signex_types::check::CheckReport;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::ProjectRules;
 
-use super::pcb_drc::{Layers, drc_layers, run_check_with};
+use super::pcb_drc::{land_drc, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
 use crate::app::command::queries::CheckFinished;
@@ -124,22 +123,8 @@ fn land_drc_check_run(app: &mut Signex, finished: &CheckFinished) {
     let Some(generation) = finished.request.drc_run else {
         return;
     };
-    match &finished.drc_run {
-        Some(run) => {
-            let (report, names) = Arc::unwrap_or_clone(Arc::clone(run));
-            // Read through the clock port, as Run DRC reads it.
-            let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
-            if app
-                .document_state
-                .finish_pcb_drc(generation, report, names, now)
-            {
-                app.ui_state.board_status.now = Some(now);
-            }
-        }
-        None => {
-            app.document_state.abandon_pcb_drc(generation);
-        }
-    }
+    // Kept or superseded, a check says nothing in Messages.
+    land_drc(app, generation, finished.drc_run.as_deref().cloned());
     app.refresh_panel_ctx();
 }
 
@@ -150,20 +135,13 @@ fn drc_check_run_job_with(
     libraries: DrcLibraries,
 ) -> impl FnOnce() -> Result<(CheckReport, DrcRunOutput), String> + Send + 'static {
     let open = app.document_state.pcb_board(board).cloned();
-    let classes = project
-        .map(|p| p.data.net_classes.clone())
-        .unwrap_or_default();
+    let setup = app.document_state.drc_setup(project);
     let stored = project.and_then(|p| p.data.rules.as_ref());
-    let (profile, project_layer) = drc_layers(stored, &app.document_state.machine_rules.drc);
-    let layers = Layers {
-        profile: profile.cloned(),
-        project: project_layer.cloned(),
-    };
     let confine = app.document_read_confinement(project.map(LoadedProject::dir), board);
     let confined = confine.is_some();
     let mut rule_set = app.drc_rule_set(project, stored);
-    let mut warnings: Vec<String> = project
-        .is_none()
+    let mut warnings: Vec<String> = setup
+        .is_loose
         .then(|| LOOSE_BOARD_WARNING.to_string())
         .into_iter()
         .collect();
@@ -181,7 +159,8 @@ fn drc_check_run_job_with(
         } else {
             libraries
         };
-        let (report, names) = run_check_with(&board, &classes, &layers, &libraries)?;
+        let (report, names) =
+            run_check_with(&board, &setup.net_classes, &setup.layers, &libraries)?;
         let name = path.display().to_string();
         // An agent's answer: the run's notes in en-US, as Messages says them.
         let en_us = signex_i18n::I18n::en_us();
