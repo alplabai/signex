@@ -422,6 +422,11 @@ Properties drafts first, as `export_schematic_pdf` does (#3247).
 `export_sheet_png` refuses a `path` inside a `.git` folder or one whose last
 name is a Signex document (`.snx*`, any letter case, a folder named
 `*.snxlib` included), before any folder is made; the document is left as it is.
+Since #4287 it also refuses a folder below such a name (`board.snxpcb/out`,
+`parts.snxlib/out`) and the folder of an open library or any folder in it,
+and the sheet PNG folder picker refuses the same folders, `.git` included,
+before anything is written. A library that is not open is not known, so its
+folder is not refused yet.
 `run_output_job` answers, once the run ends, with:
 
 ```json

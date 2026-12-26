@@ -198,7 +198,11 @@ out) and `monochrome`; the answer lists each file's side, path and mirror.
 A `path` inside a `.git` folder is refused.
 So is a `path` whose last name is a Signex document (`.snx*`, any letter
 case, a folder named `*.snxlib` included), before any folder is made; the
-document is left as it is.
+document is left as it is. Since #4287 so is a folder below such a name
+(`board.snxpcb/out`, `parts.snxlib/out`) and the folder of an open library
+or any folder in it; the Assembly drawings folder picker refuses the same
+folders, `.git` included, before anything is written. A library that is not
+open is not known, so its folder is not refused yet.
 CLI only (`export` capability). Agents: `board_assembly_drawing
 document=<board> side=<top|bottom>` with the same switches answers
 `{document, side, mirrored, extent_mm, svg}` and writes nothing; in a window

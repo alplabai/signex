@@ -92,6 +92,15 @@ struct FolderGrant {
 }
 
 impl Signex {
+    /// Refuse a folder no folder export writes into (#4287): what its path
+    /// says ([`protected_folder`](crate::app::notebook_project::protected_folder):
+    /// a Signex document's name, or a folder below one, or a reserved
+    /// place), and the folder of an open library or a folder inside it. A
+    /// library that is not open is not known here, so it is not refused.
+    pub(crate) fn refuse_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
+        refuse_export_folder(self, folder)
+    }
+
     /// Admit the window's person's one export into the folder they picked.
     /// The grant needs the folder dialog's own answer.
     pub(crate) fn admit_picked_folder(&self, pick: FolderPick) -> FolderTarget {
@@ -107,6 +116,17 @@ impl Signex {
         confine: Option<&Path>,
     ) -> FolderTarget {
         admit_command_folder(self, waiting, folder, confine)
+    }
+}
+
+fn refuse_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    crate::app::notebook_project::protected_folder(folder)?;
+    let fold = app.identity_fold_for(folder);
+    match app.library.containing_library_with(folder, fold) {
+        Some(library) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
+            .arg("library", library.display_name.as_str())
+            .arg("value", folder.display().to_string())),
+        None => Ok(()),
     }
 }
 
@@ -175,6 +195,10 @@ fn outside_confine(folder: &Path) -> String {
 }
 
 fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, String> {
+    // A picked folder no export writes into is refused before anything
+    // lands, as a command's is (#4287).
+    app.refuse_export_folder(folder)
+        .map_err(|why| why.render_en_us())?;
     let ports = ports_of(app).ok_or("no ports are installed")?;
     let key = folder_key(folder).ok_or("it is not a full folder path without `..`")?;
     let admitted = app

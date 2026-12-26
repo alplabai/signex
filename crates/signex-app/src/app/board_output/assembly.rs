@@ -19,7 +19,6 @@ use super::{BoardOutputDialog, BoardOutputMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::folder_export::FolderFile;
 use crate::app::handlers::menu::export::folder_files::ExportedFile;
-use crate::app::notebook_project::protected_target;
 use crate::app::{Message, Signex};
 use crate::io_ports::FolderPick;
 
@@ -230,7 +229,7 @@ fn look(args: &CommandArgs) -> AssemblySvgOptions {
 /// `export_assembly_svg document=<board> path=<folder> [sides] [...]`: the
 /// drawings written off the UI thread; answered with the files once they are
 /// written, or refused with why they were not. A folder no export writes
-/// into ([`protected_target`]) is refused before anything is made.
+/// into ([`Signex::refuse_export_folder`]) is refused before anything is made.
 pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -239,7 +238,7 @@ pub(crate) fn export_assembly_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(folder) = file(args) else {
         return refused("needs the operand `path`");
     };
-    if let Err(reason) = protected_target(&folder) {
+    if let Err(reason) = app.refuse_export_folder(&folder) {
         return (CommandOutcome::Disabled { reason }, Task::none());
     }
     let sides = match text(args, "sides") {

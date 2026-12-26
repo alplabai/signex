@@ -303,6 +303,36 @@ fn a_bad_kind_or_a_board_without_an_outline_writes_nothing() {
     assert!(!out.exists(), "nothing written");
 }
 
+/// #4287: the command's folder follows the folder exports' rule: a library
+/// folder (`parts.SNXLIB/`), a folder below a document's name and an open
+/// library's folder are refused, as `.git` was, and nothing is written.
+#[test]
+fn a_library_folder_or_one_below_a_document_is_refused_and_kept() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path(), true);
+    let document = operand("document", board.display());
+    let library = dir.path().join("parts.SNXLIB");
+    let mut folders = document_folders(dir.path());
+    let open = dir.path().join("Lib");
+    open_library_in(&mut app, &open);
+    folders.push((open.clone(), "open library"));
+    let library_names = names_in(&library);
+    let open_names = names_in(&open);
+    for (folder, why) in folders {
+        let path = operand("path", folder.display());
+        let reason = refusal(headless(&mut app, &[&document, &path]));
+        assert!(reason.contains(why), "{why}: {reason}");
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&open), open_names, "{why}");
+    }
+    assert!(!dir.path().join("board.snxpcb").join("out").exists());
+}
+
 /// #3076: the dialog's ticks are the project file's, so a held one keeps
 /// them as they are.
 #[test]

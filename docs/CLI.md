@@ -2952,6 +2952,8 @@ of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
 `path` inside a `.git` folder is refused, and so is one whose last name is a
 Signex document (`.snx*`, any letter case, a folder named `*.snxlib`
 included), before any folder is made; the document is left as it is. A
+folder below such a name (`board.snxpcb/out`) and an open library's folder
+or a folder in it are refused too (#4287), as for `export_assembly_svg`. A
 schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
@@ -4609,7 +4611,12 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
   the folder on a file's way (a `<name>-odb` folder link, or a link left
   in place of one output file) refuses the whole run before anything is
   written (#2983); a link swapped in between that check and the write is
-  not caught.
+  not caught. A folder no folder export writes into is refused before
+  anything is written (#4287): one inside a `.git` folder, one named as a
+  Signex document (a `*.snxlib` library folder) or below such a name
+  (`board.snxpcb/out`), the folder of an open library or one in it, and on
+  Windows a name ending in a dot or a space or holding `:`. The Fabrication
+  Outputs dialog's folder is checked the same way.
 - `kinds` lists what to write, comma separated: `gerber`, `drill` (Excellon,
   with its drill table), `centroid` (pick and place), `test_netlist`
   (IPC-D-356), `ipc2581`, `odb` (the ODB++ archive), `odb_folder` (the ODB++

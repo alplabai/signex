@@ -323,3 +323,37 @@ fn the_cli_sheet_png_follows_the_stored_variant() {
     assert!(base.texts.iter().any(|t| t == "10k"), "{:?}", base.texts);
     assert!(!base.texts.iter().any(|t| t == "4k7"), "{:?}", base.texts);
 }
+
+/// #4287: the sheet PNG folder picker refuses what the command refuses,
+/// before anything is written: a library folder, a folder below a
+/// document's name, one inside `.git`, and an open library's folder.
+#[test]
+fn the_picker_refuses_a_folder_no_export_writes_into() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let sheet = dir.path().join("main.snxsch");
+    let library = dir.path().join("parts.SNXLIB");
+    let mut folders = document_folders(dir.path());
+    folders.extend(reserved_folders(dir.path()));
+    let open = dir.path().join("Lib");
+    open_library_in(&mut app, &open);
+    folders.push((open.clone(), "open library"));
+    let library_names = names_in(&library);
+    let open_names = names_in(&open);
+    for (folder, why) in folders {
+        let task = app.update(Message::from(OutputJobMsg::PngFolderPicked {
+            source: sheet.clone(),
+            folder: Some(FolderPick::for_test(&folder)),
+        }));
+        settle(&mut app, task);
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&open), open_names, "{why}");
+        assert!(!folder.join("ProjectA-1.png").exists(), "{why}");
+    }
+    assert!(!dir.path().join("board.snxpcb").join("out").exists());
+}
