@@ -2367,10 +2367,17 @@ that shrinks to nothing opens nothing (the face is covered in the mask
 image, the test netlist and the 3D view alike). Zero leaves the outline
 as drawn. The offset is the one pours use (`pcb_geom::offset`): grown
 corners are rounded, 64 points to a full turn. A percentage moves the
-outline by its smaller per-edge growth over the pad's size on that face.
-Per-layer sizes only decide whether a face opens; they do not move the
-outline. A grown outline that closes round a gap opens over the gap as
-well, since a pad holds one ring. `pcb_geom::pad_openings_on` is the one
+outline by the per-edge movement nearest zero over the pad's size on
+that face (the smaller growth, or the smaller shrink), so a pad a
+rectangle of the same box would leave open stays open. Per-layer sizes
+do not reshape the outline: they decide whether a face opens and, for a
+percentage, the size it is taken of. A piece that is not a simple
+outline (two lobes meeting at a corner) is left out. A grown outline that
+closes round a gap opens over the gap as well, since a pad holds one
+ring. The mask sliver check measures the web between two pieces of one
+pad too, as one finding naming that pad.
+`PcbBoard::pad_box_opening_on` sizes only the pad's box and keeps a
+custom outline. `pcb_geom::pad_openings_on` is the one
 rule: the mask and paste images, the test netlist, the 3D view and the
 mask and silkscreen checks all read it. Open question: which join an
 imported board's source design uses for a grown custom opening (rounded,

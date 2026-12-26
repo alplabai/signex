@@ -181,14 +181,14 @@ impl PcbBoard {
     }
 
     /// `pad` sized as its `kind` opening on the outer copper `face`: every
-    /// copper size grown by the resolved expansion. A custom pad keeps its
-    /// outline here; outputs read `pcb_geom::pad_openings_on`, which offsets
-    /// it (#4311). `None` when the expansion shrinks the
+    /// copper size, its box, grown by the resolved expansion. A custom pad
+    /// keeps its outline here; outputs read `pcb_geom::pad_openings_on`,
+    /// which offsets it (#4311). `None` when the expansion shrinks the
     /// pad's size on `face` to nothing ([`MaskValue::opens`]), as the mask
     /// image of that face then has no opening: for a custom pad too, whose
     /// outline would otherwise stay open (#4298). A pad with per-layer
     /// sizes may open on one face and not the other.
-    pub fn pad_opening_on(&self, pad: &Pad, kind: MaskKind, face: CopperLayer) -> Option<Pad> {
+    pub fn pad_box_opening_on(&self, pad: &Pad, kind: MaskKind, face: CopperLayer) -> Option<Pad> {
         let value = self.pad_mask_value(pad, kind);
         value.opens(pad.size_on(face))?;
         let mut opening = pad.clone();
