@@ -125,8 +125,5 @@ fn an_inner_size_no_opening_flashes_on_refuses_nothing() {
         .expect("R1");
     r1.pads.push(tht);
     let refused = generated(&board);
-    assert!(
-        !matches!(refused, Err(FabError::OpeningsUnbuildable(_))),
-        "{refused:?}"
-    );
+    assert!(refused.is_ok(), "{refused:?}");
 }
