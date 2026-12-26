@@ -226,3 +226,43 @@ fn unread_models_reach_the_notes_as_catalog_lines() {
     let pseudo = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
     assert_ne!(said(one, &pseudo), one_text);
 }
+
+/// #4303: a rule set limit no limit field knows is listed by the DRC report
+/// as not checked: one incomplete note of the run, so Validate does not pass
+/// the board as checked against it. Without it the run says nothing new.
+#[test]
+fn an_unknown_rule_set_limit_is_a_not_checked_note_of_the_run() {
+    use signex_drc::findings::{NoteLevel, run_notes_by_level};
+    let board = BaseRule::Clearance.board(false);
+    let run = |limits: &[(&str, &str)]| {
+        let mut project = dsl(WIDTH);
+        let set = signex_types::project::NamedRuleSet {
+            limits: (limits.iter())
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            ..Default::default()
+        };
+        project.sets.insert("HV".into(), set);
+        let layers = Layers {
+            profile: None,
+            project: Some(project),
+        };
+        run_check(&board, &[], &layers, &BodyModels::new())
+            .unwrap()
+            .0
+    };
+    let of_sets = |report: &DrcReport| -> Vec<NoteLevel> {
+        (run_notes_by_level(report).into_iter())
+            .filter(|(_, note)| note.id() == Some(ids::DRC_DSL_SET_LIMIT_NOT_CHECKED))
+            .map(|(level, _)| level)
+            .collect()
+    };
+    let unknown = run(&[("min_width", "0.2mm"), ("creepage_min", "2.0mm")]);
+    assert_eq!(of_sets(&unknown), [NoteLevel::Incomplete]);
+    let known = run(&[("min_width", "0.2mm")]);
+    assert!(of_sets(&known).is_empty());
+    assert_eq!(
+        signex_drc::findings::run_notes(&known).len() + 1,
+        signex_drc::findings::run_notes(&unknown).len()
+    );
+}

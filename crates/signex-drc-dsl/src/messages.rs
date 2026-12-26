@@ -40,6 +40,15 @@ pub fn layer_line(layer: RuleLayer, d: &Diagnostic, src: &str) -> Translatable {
         .arg("said", d.render(src))
 }
 
+/// A limit `limit` of `layer`'s named rule set `set` that no limit field
+/// knows (#4303): it writes no rule, so nothing checks it.
+pub fn set_limit_not_checked(layer: RuleLayer, set: &str, limit: &str) -> Translatable {
+    Translatable::new(ids::DRC_DSL_SET_LIMIT_NOT_CHECKED)
+        .arg("layer", layer.name())
+        .arg("set", set)
+        .arg("limit", limit)
+}
+
 /// `message` at 1-based `line` and `column`, of rule `rule` when it has
 /// one. The numbers are text, so they read as digits without grouping.
 pub fn at(line: usize, column: usize, rule: Option<&str>, message: Translatable) -> Translatable {

@@ -329,6 +329,23 @@ fn a_malformed_drc_section_is_kept_and_marks_the_rules_unreadable() {
     }
 }
 
+/// #4303: a rule set limit no limit field of this build knows is opened and
+/// saved back as it was read: the file keeps it until the set is changed.
+#[test]
+fn an_unknown_rule_set_limit_is_saved_back_as_read() {
+    let text = project_with_rules(
+        r#"{"schema":1,"drc":{"sets":{"HV":{"limits":
+            {"creepage_min":"2.0mm","min_clearance":"0.8mm"}}}}}"#,
+    );
+    let (data, saved) = open_and_resave(&text);
+    let rules = data.rules.as_ref().expect("the rules are read");
+    assert_eq!(rules.drc.sets["HV"].limits["creepage_min"], "2.0mm");
+    assert_eq!(
+        saved["rules"]["drc"]["sets"]["HV"]["limits"],
+        rules_of(&text)["drc"]["sets"]["HV"]["limits"]
+    );
+}
+
 /// #2398: named rule sets ride in `drc.sets`, keep keys a newer build
 /// added, and leave a `drc` without sets byte-stable (no `sets` key).
 #[test]

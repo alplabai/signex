@@ -262,3 +262,41 @@ fn a_layer_line_is_built_from_the_diagnostic() {
         "DRC DSL (project): line 1, column 33: rule 'a': unknown unit 'in' (mm, mil, um or nm); the rule is skipped"
     );
 }
+
+/// `layer` with a rule set `HV` whose limits are `limits`.
+fn with_set(mut layer: DrcRuleSet, limits: &[(&str, &str)]) -> DrcRuleSet {
+    let set = signex_types::project::NamedRuleSet {
+        limits: (limits.iter())
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+        ..Default::default()
+    };
+    layer.sets.insert("HV".into(), set);
+    layer
+}
+
+/// #4303: a rule set limit no limit field knows (a hand-edited file, or one
+/// from a newer version) is one line naming the set and the key; a known
+/// key says nothing.
+#[test]
+fn an_unknown_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [("min_clearance", "0.8mm"), ("creepage_min", "2.0mm")];
+    let got = compile_layers(None, Some(&with_set(layer(text), &limits)));
+    assert_eq!(got.messages.len(), 1, "{:?}", got.messages);
+    assert_eq!(
+        got.messages[0].id(),
+        Some(ids::DRC_DSL_SET_LIMIT_NOT_CHECKED)
+    );
+    assert_eq!(
+        en_us(got.messages[0].clone()),
+        "DRC DSL (project): rule set 'HV' has the limit 'creepage_min', which this version does not know; it is not checked"
+    );
+    // Said also for a layer with no rule text.
+    let no_text = with_set(DrcRuleSet::default(), &limits);
+    assert_eq!(compile_layers(Some(&no_text), None).messages.len(), 1);
+    // A set of known keys, and no set, say nothing.
+    let known = with_set(layer(text), &limits[..1]);
+    assert!(compile_layers(None, Some(&known)).messages.is_empty());
+    assert!(compile_layers(None, Some(&layer(text))).messages.is_empty());
+}
