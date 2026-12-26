@@ -97,10 +97,11 @@ impl Signex {
     /// out first: what its path says
     /// ([`protected_folder`](crate::app::notebook_project::protected_folder):
     /// a Signex document's name, or a folder below one, or a reserved
-    /// place), and a known library's own places (`library_place`). Only
-    /// the path and the app's library lists are read, never the disk, so a
-    /// library that is neither open nor listed is not refused (#4306), and
-    /// a link into a library is not followed.
+    /// place), and a known library's own places (`library_place`, named by
+    /// signex-library's `library_places`). Only the path and the app's
+    /// library lists are read, never the disk, so a library that is neither
+    /// open nor listed is not refused (#4306), and a link into a library is
+    /// not followed.
     pub(crate) fn refuse_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
         refuse_export_folder(self, folder)
     }
@@ -180,37 +181,27 @@ fn known_library_files(app: &Signex) -> Vec<PathBuf> {
 }
 
 /// Whether `folder` is one of the places of the library whose `.snxlib`
-/// file is `file`: inside one of the folders a library delete knows
-/// (`library_delete::known_folders`: `classes/`, `symbols/`, `footprints/`,
-/// `sims/`, `3dmodels/`, `assets/datasheets/`) or the writer's `step/`, or
-/// its root when the root is the library's own folder (`<Name>/` holding
-/// `<Name>.snxlib`, the names compared by the identity rule `fold`) and not
-/// the folder of a project in `projects`, as a library delete takes such a
-/// folder for the project's. Any other folder under the root, such as a
-/// project's `Outputs/` beside a project library, is not the library's.
+/// file is `file` (`signex_library::writer::library_places`): inside one of
+/// its kind folders, or its own folder itself, compared by the identity
+/// rule `fold`, unless that own folder is the folder of a project in
+/// `projects`, as a library delete takes such a folder for the project's.
+/// Any other folder under the root, such as a project's `Outputs/` beside a
+/// project library, is not the library's.
 pub(super) fn library_place(
     file: &Path,
     folder: &Path,
     projects: &[&Path],
     fold: CaseFold,
 ) -> bool {
-    let Some(root) = file.parent() else {
+    let Some(places) = signex_library::writer::library_places(file, fold) else {
         return false;
     };
     let same = |a: &Path, b: &Path| path_is_under(a, b, fold) && path_is_under(b, a, fold);
-    let known = super::library_delete::known_folders();
-    let mut kinds = (known.iter().map(|(kind, _)| *kind)).chain([signex_library::writer::STEP_DIR]);
-    let inside_kind = kinds.any(|kind| path_is_under(folder, &root.join(kind), fold));
-    let is_root = same(folder, root) && !projects.iter().any(|project| same(root, project));
-    let own_folder = match (root.file_name(), file.file_stem()) {
-        (Some(name), Some(stem)) => {
-            let key =
-                |s: &std::ffi::OsStr| signex_types::path_key::fold_name(&s.to_string_lossy(), fold);
-            key(name) == key(stem)
-        }
-        _ => false,
-    };
-    inside_kind || (is_root && own_folder)
+    let inside_kind = (places.kind_folders.iter()).any(|kind| path_is_under(folder, kind, fold));
+    let is_own = (places.own_folder.as_deref()).is_some_and(|root| {
+        same(folder, root) && !projects.iter().any(|project| same(root, project))
+    });
+    inside_kind || is_own
 }
 
 fn admit_picked_folder(app: &Signex, pick: FolderPick) -> FolderTarget {

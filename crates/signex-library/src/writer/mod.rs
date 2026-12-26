@@ -40,6 +40,59 @@ pub const SIMS_DIR: &str = "sims";
 /// Folder of the STEP models named by their SHA-256.
 pub const STEP_DIR: &str = "step";
 
+/// The folders a library keeps its documents in, relative to its root: the
+/// folders beside a `.snxlib` that a library delete knows
+/// (`LIBRARY_SUBFOLDERS` and `assets/datasheets/`) and the STEP folder.
+pub const LIBRARY_KIND_DIRS: [&str; 7] = {
+    let [classes, symbols, footprints, sims, models] =
+        crate::adapters::local_git::LIBRARY_SUBFOLDERS;
+    [
+        classes,
+        symbols,
+        footprints,
+        sims,
+        models,
+        crate::datasheet_asset::DATASHEET_ASSET_DIR,
+        STEP_DIR,
+    ]
+};
+
+/// The places of one library, named from its `.snxlib` path by
+/// [`library_places`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryPlaces {
+    /// The root when it is the library's own folder (`<Name>/` holding
+    /// `<Name>.snxlib`): that folder itself is the library's, while other
+    /// folders below it that are not kind folders are not.
+    pub own_folder: Option<PathBuf>,
+    /// Each kind folder under the root ([`LIBRARY_KIND_DIRS`]); every
+    /// folder inside one is the library's.
+    pub kind_folders: Vec<PathBuf>,
+}
+
+/// The places of the library whose `.snxlib` file is `file`, from the path
+/// alone: the folder and file names are compared under `fold`, the
+/// identity rule of the volume. `None` when `file` has no parent.
+pub fn library_places(
+    file: &Path,
+    fold: signex_types::path_key::CaseFold,
+) -> Option<LibraryPlaces> {
+    let root = file.parent()?;
+    let key =
+        |name: &std::ffi::OsStr| signex_types::path_key::fold_name(&name.to_string_lossy(), fold);
+    let is_own = match (root.file_name(), file.file_stem()) {
+        (Some(name), Some(stem)) => key(name) == key(stem),
+        _ => false,
+    };
+    Some(LibraryPlaces {
+        own_folder: is_own.then(|| root.to_path_buf()),
+        kind_folders: LIBRARY_KIND_DIRS
+            .iter()
+            .map(|kind| root.join(kind))
+            .collect(),
+    })
+}
+
 /// One part table as the writer holds it.
 #[derive(Debug, Clone, Default)]
 pub struct TableDraft {
@@ -222,5 +275,72 @@ impl LibraryWriter {
 
     fn snxlib_file_name(&self) -> String {
         format!("{}.snxlib", self.file_stem)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use signex_types::path_key::CaseFold;
+
+    use super::{LibraryPlaces, library_places};
+
+    fn kinds(root: &Path) -> Vec<PathBuf> {
+        [
+            "classes",
+            "symbols",
+            "footprints",
+            "sims",
+            "3dmodels",
+            "assets/datasheets",
+            "step",
+        ]
+        .iter()
+        .map(|kind| root.join(kind))
+        .collect()
+    }
+
+    /// `<Name>/<Name>.snxlib`: the root is the library's own folder, and
+    /// each kind folder is named below it.
+    #[test]
+    fn a_library_in_its_own_folder_names_that_folder_and_each_kind_folder() {
+        let root = Path::new("/w/Parts");
+        let places = library_places(&root.join("Parts.snxlib"), CaseFold::PRESERVE);
+        assert_eq!(
+            places,
+            Some(LibraryPlaces {
+                own_folder: Some(root.to_path_buf()),
+                kind_folders: kinds(root),
+            })
+        );
+    }
+
+    /// A `.snxlib` beside other files (a project library): only its kind
+    /// folders are its places.
+    #[test]
+    fn a_library_beside_other_files_names_only_its_kind_folders() {
+        let root = Path::new("/w/Project");
+        let places = library_places(&root.join("Lib.snxlib"), CaseFold::PRESERVE)
+            .expect("the file has a folder");
+        assert_eq!(places.own_folder, None);
+        assert_eq!(places.kind_folders, kinds(root));
+    }
+
+    /// The folder and file names are compared by the volume's identity
+    /// rule: one case apart they are one name where case folds only.
+    #[test]
+    fn the_own_folder_test_follows_the_case_rule() {
+        let file = Path::new("/w/parts/PARTS.snxlib");
+        let folded = library_places(file, CaseFold::case_only()).expect("a folder");
+        assert_eq!(folded.own_folder, Some(PathBuf::from("/w/parts")));
+        let kept = library_places(file, CaseFold::PRESERVE).expect("a folder");
+        assert_eq!(kept.own_folder, None);
+    }
+
+    /// A path with no parent names no places.
+    #[test]
+    fn a_path_without_a_folder_names_no_places() {
+        assert_eq!(library_places(Path::new("/"), CaseFold::PRESERVE), None);
     }
 }
