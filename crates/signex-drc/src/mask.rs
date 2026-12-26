@@ -243,9 +243,9 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
 }
 
 /// The own solder mask and paste expansion of each placed pad (#3228),
-/// measured as its opening's edges move (`limit_edge_mm`, #4327), against
-/// the kinds `checks` turns on. A pad that follows the rule has none of its
-/// own.
+/// measured as its opening's edges move (`limit_edges_mm`, #4327), against
+/// the kinds `checks` turns on, one row per pad and kind. A pad that
+/// follows the rule has none of its own.
 fn pad_expansions(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -274,13 +274,19 @@ fn pad_expansions(
                 let Some(value) = pad.mask.get(kind).filter(|_| on) else {
                     continue;
                 };
-                for edge in limit_edges_mm(footprint, pad, value) {
-                    let Some(nm) = manual_nm(Some(edge)) else {
-                        continue;
-                    };
-                    for limit in kinds {
-                        object.check(rules, limit, nm, found);
+                let edges: Vec<i64> = (limit_edges_mm(footprint, pad, value).into_iter())
+                    .filter_map(|edge| manual_nm(Some(edge)))
+                    .collect();
+                for limit in kinds {
+                    // One row per pad: the face that breaks the limit
+                    // worst (#4335), never one per face that reads alike.
+                    let mut broken = Vec::new();
+                    for &nm in &edges {
+                        object.check(rules, limit, nm, &mut broken);
                     }
+                    found.extend(
+                        (broken.into_iter()).max_by_key(|v| (v.measured_nm - v.required_nm).abs()),
+                    );
                 }
             }
         }

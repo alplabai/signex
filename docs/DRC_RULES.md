@@ -142,7 +142,9 @@ the box its glyphs fill. A mask opening is a pad's copper grown by its
 resolved expansion (#3228), a via not tented on that side grown by its manual
 expansion, or a track with a manual mask expansion. A pad is measured on each
 side at its size on that side's copper (#4308), as the mask image and the 3D
-view draw it, its opening and its copper alike. A courtyard is the turned
+view draw it, its opening and its copper alike; its opening only on the
+sides the mask image opens it (#4335: the mask layers it lists, or its
+type's default), so a paste-only pad has none. A courtyard is the turned
 box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.

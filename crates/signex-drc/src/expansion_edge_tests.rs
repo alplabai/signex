@@ -101,6 +101,13 @@ fn a_custom_pad_without_a_copper_token_is_measured_on_its_footprints_side() {
 /// 0.4 mm breaks a -0.3 mm limit, the top's 0.2 mm does not.
 #[test]
 fn a_drilled_custom_pad_is_measured_on_each_face() {
+    let found = paste_findings(&drilled_sized_custom(), -300_000);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].measured_nm, -400_000);
+}
+
+/// The drilled custom pad of [`a_drilled_custom_pad_is_measured_on_each_face`].
+fn drilled_sized_custom() -> PcbBoard {
     let mut b = custom_at_minus_40();
     let pad = sized_custom(&mut b);
     pad.pad_type = PadType::Thru;
@@ -109,7 +116,15 @@ fn a_drilled_custom_pad_is_measured_on_each_face() {
         shape: "circle".into(),
         slot: None,
     });
-    let found = paste_findings(&b, -300_000);
+    b
+}
+
+/// #4335 review: when both faces break the limit (-0.2 and -0.4 mm against
+/// -0.1 mm) the pad gets one row, at the face that breaks it worst, not two
+/// rows that read alike.
+#[test]
+fn both_faces_breaking_a_limit_give_one_row_at_the_worst_face() {
+    let found = paste_findings(&drilled_sized_custom(), -100_000);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].measured_nm, -400_000);
 }

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 use signex_types::pcb_pad_mask::MaskKind;
@@ -19,6 +19,7 @@ use pcb_geom::{
 };
 
 use crate::near::{gap_under, near_pairs};
+use crate::unbuildable_openings::{opening_copper, pad_opening_faces};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -166,8 +167,8 @@ pub(crate) fn exposed_pads(board: &PcbBoard) -> Vec<Piece> {
     outer_pads(board, false)
 }
 
-/// Every pad's solder mask opening on each outer side it has copper on:
-/// the copper grown by the pad's resolved expansion (#3228).
+/// Every pad's solder mask opening on each side the fabrication images open
+/// it (#4335): the copper grown by the pad's resolved expansion (#3228).
 pub(crate) fn pad_mask_openings(board: &PcbBoard) -> Vec<Piece> {
     outer_pads(board, true)
 }
@@ -180,6 +181,27 @@ pub(crate) fn unmeasured_mask_openings(board: &PcbBoard) -> Vec<Rejected> {
     unmeasured
 }
 
+/// The faces a pad is measured on, each with its outer copper: grown, the
+/// faces whose solder mask it opens, by the rule the fabrication images
+/// read (`pad_opening_faces`, #4335); as copper, each outer face it has
+/// copper on.
+fn faces(footprint: &Footprint, pad: &Pad, grown: bool) -> Vec<(BoardSide, CopperLayer)> {
+    if grown {
+        return (pad_opening_faces(footprint, pad).into_iter())
+            .filter(|(kind, _)| *kind == MaskKind::Solder)
+            .map(|(_, side)| (side, opening_copper(side)))
+            .collect();
+    }
+    let layers = pad_layers(footprint, pad);
+    [
+        (BoardSide::Top, CopperLayer::Top),
+        (BoardSide::Bottom, CopperLayer::Bottom),
+    ]
+    .into_iter()
+    .filter(|(_, copper)| layers & (1 << layer_bit(*copper)) != 0)
+    .collect()
+}
+
 fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
     outer_pads_with(board, grown, &mut Vec::new())
 }
@@ -187,21 +209,11 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
 /// The outer pads, as [`outer_pads`]; each pad a shape could not be built
 /// for is added to `unmeasured`, once.
 fn outer_pads_with(board: &PcbBoard, grown: bool, unmeasured: &mut Vec<Rejected>) -> Vec<Piece> {
-    let top = 1 << layer_bit(CopperLayer::Top);
-    let bottom = 1 << layer_bit(CopperLayer::Bottom);
     let mut out = Vec::new();
     let mut add =
         |footprint: &signex_types::pcb::Footprint, pad: &signex_types::pcb::Pad, owner: ItemRef| {
-            let layers = pad_layers(footprint, pad);
             let net = pad.net_number();
-            let faces = [
-                (top, BoardSide::Top, CopperLayer::Top),
-                (bottom, BoardSide::Bottom, CopperLayer::Bottom),
-            ];
-            for (bit, side, copper) in faces {
-                if layers & bit == 0 {
-                    continue;
-                }
+            for (side, copper) in faces(footprint, pad, grown) {
                 // Each face's shape at that face's size (#4308), as the mask
                 // image and the 3D view draw it: grown, the openings of
                 // that face, none where the expansion closes it (#4298),

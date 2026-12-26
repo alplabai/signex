@@ -82,19 +82,37 @@ fn openings_that_build_list_none() {
     );
 }
 
-/// The mask and silkscreen checks name a pad whose solder mask opening they
-/// could not build when the fabrication check does not list it (here a
-/// pad whose mask the images do not open, its paste the only opening).
+/// A pad that lists its solder mask opening, with a shrink it cannot take:
+/// the mask and silkscreen checks read the same faces as the images, so the
+/// opening is named once, as the fabrication check names it, and the run is
+/// not clean.
 #[test]
-fn a_mask_opening_the_checks_cannot_build_is_named_not_skipped() {
+fn a_listed_mask_opening_that_cannot_be_built_is_named_once() {
+    let mut b = with_trapezoid(-0.05);
+    let pad = &mut b.footprints[0].pads[0];
+    pad.layers = vec!["TopCopper".into(), "TopSolderMask".into()];
+    pad.mask.paste = None;
+    let report = report_of(&b);
+    let kinds: Vec<MaskKind> = (report.unbuildable_openings.iter())
+        .map(|o| o.kind)
+        .collect();
+    assert_eq!(kinds, [MaskKind::Solder]);
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert_eq!(report.items_not_checked(), 1);
+    assert!(!report.is_clean());
+}
+
+/// A pad whose only opening is its paste (it lists `TopPaste` and no mask
+/// layer): the images open no solder mask, so a solder shrink it could not
+/// take is never measured, and the run stays clean.
+#[test]
+fn a_solder_shrink_on_a_pad_with_no_mask_opening_stays_clean() {
     let mut b = with_trapezoid(-0.05);
     let pad = &mut b.footprints[0].pads[0];
     pad.layers = vec!["TopCopper".into(), "TopPaste".into()];
     pad.mask.paste = None;
     let report = report_of(&b);
     assert!(report.unbuildable_openings.is_empty());
-    let named = (report.skipped.iter())
-        .any(|r| matches!(r.item, pcb_geom::ItemRef::Pad { pad, .. } if pad == id(1)));
-    assert!(named, "{:?}", report.skipped);
-    assert!(!report.is_clean());
+    assert!(report.skipped.is_empty(), "{:?}", report.skipped);
+    assert!(report.is_clean(), "{report:?}");
 }
