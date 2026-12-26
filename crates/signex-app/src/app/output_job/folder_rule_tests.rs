@@ -1,6 +1,7 @@
-//! #4315: an Output Job's folder, resolved against the job file, follows
-//! the folder exports' one rule (`Signex::refuse_export_folder`, #4287)
-//! before anything is written.
+//! #4315: an Output Job's folder, resolved against the job file, is
+//! refused as the folder exports refuse theirs (#4287) before anything is
+//! written (`Signex::refuse_job_folder`), with the reserved-place rule on
+//! the part below the job file only.
 
 use super::package_tests::{pdf_into, run};
 use super::pipeline_tests::write_job;
@@ -38,6 +39,30 @@ fn a_job_folder_in_a_known_library_place_is_refused() {
         let said = refusal(&run(&mut app, &job));
         assert!(said.contains("a place of the library"), "{folder}: {said}");
         assert_eq!(names_in(&library), ["Lib.snxlib"], "{folder}");
+    }
+}
+
+/// The reserved-place rule judges only the folder below the job file: a
+/// parent folder named `.git`, `con` or `aux` does not stop the run.
+/// Windows cannot make `con` or `aux`, so there only `.git` is tried.
+#[test]
+fn a_job_under_a_parent_with_a_reserved_name_is_written() {
+    let mut parents = vec![".git"];
+    if !cfg!(windows) {
+        parents.extend(["con", "aux"]);
+    }
+    for parent in parents {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(parent).join("proj");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = project_app(&dir);
+        let job = write_job(&dir, &pdf_into("out", |_| {}));
+        let outcome = run(&mut app, &job);
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{parent}: {outcome:?}"
+        );
+        assert!(dir.join("out").join("ProjectA.pdf").is_file(), "{parent}");
     }
 }
 

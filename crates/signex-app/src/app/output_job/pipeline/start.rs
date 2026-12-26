@@ -116,12 +116,11 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
             run_plan.folder
         )
     })?;
-    let folder = job_dir.join(relative);
-    // The folder exports' one rule, on the folder resolved against the job
-    // file (#4315): a Signex document's name or a folder below one, a known
-    // library's place, a `.git` folder, a name Windows would change (#3247).
-    app.refuse_export_folder(&folder)
+    // A `.git` folder or a name Windows would change below the job file
+    // (#3247), and a document's or a known library's place (#4315).
+    app.refuse_job_folder(&job_dir, &relative)
         .map_err(|why| why.render(&app.ui_state.i18n))?;
+    let folder = job_dir.join(relative);
     // The host clock (`IoPorts::clock`) dates the release folder.
     let now = app.ui_state.io.clock.now();
     let packaging = &run_plan.packaging;

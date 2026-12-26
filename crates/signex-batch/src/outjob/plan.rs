@@ -9,12 +9,13 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_library::writer::is_library_place;
 use signex_output::context::{UnknownVariant, printed_variant_name};
 use signex_types::lexical_path::lexically_normalize;
 use signex_types::output_job::{
-    MAX_OUTPUT_JOB_BYTES, OUTPUT_JOB_EXTENSION, OutputJob, OutputKind, RunPlan, RunRequest,
-    SkippedOutput, expand_naming, folder_below, is_plain_name, parse_output_job, project_revision,
-    release_folder_name,
+    DocumentFolder, MAX_OUTPUT_JOB_BYTES, OUTPUT_JOB_EXTENSION, OutputJob, OutputKind, RunPlan,
+    RunRequest, SkippedOutput, document_folder, expand_naming, folder_below, is_plain_name,
+    parse_output_job, project_revision, release_folder_name,
 };
 
 use crate::args::OutjobArgs;
@@ -85,6 +86,7 @@ pub(super) fn load(
         .parent()
         .map_or_else(|| project.dir.clone(), Path::to_path_buf);
     let target = target_folder(files, &dir, &run, args.out.as_deref())?;
+    refuse_place_of_another(project, &target)?;
     let release = match run.packaging.release_folder {
         true => Some(release_name(&named, &rev, date)?),
         false => None,
@@ -205,6 +207,43 @@ fn target_folder(
         ))
     })?;
     Ok(job_dir.join(relative))
+}
+
+/// Refuse a target folder that is another thing's place, as the app's Output
+/// Job refuses it (#4315): named as a Signex document or below such a name
+/// (`document_folder`), or a place of a library the project file lists
+/// (`is_library_place`, under the project's key rules; the project's own
+/// folder is never a library's own folder). Only the path and
+/// the project file's list are read. The app also knows its open, global,
+/// installed and stock libraries, which a headless run has no list of.
+fn refuse_place_of_another(project: &Project, folder: &Path) -> Result<(), Outcome> {
+    let folder = lexically_normalize(folder);
+    let shown = folder.display();
+    match document_folder(&folder) {
+        Some(DocumentFolder::Named) => {
+            return Err(Outcome::usage(format!(
+                "the folder {shown} is a Signex document; pick another place"
+            )));
+        }
+        Some(DocumentFolder::Below) => {
+            return Err(Outcome::usage(format!(
+                "the folder {shown} is inside a Signex document; pick another place"
+            )));
+        }
+        None => {}
+    }
+    let data = &project.data;
+    let mut listed = (data.libraries.iter()).map(|entry| data.resolve_library_path(entry));
+    // The project's folder stays the project's, as in the app.
+    let others = [project.dir.as_path()];
+    match listed.find(|file| is_library_place(file, &folder, &others, project.fold)) {
+        Some(file) => Err(Outcome::usage(format!(
+            "the folder {shown} is a place of the library {}; pick another place",
+            file.file_stem()
+                .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned())
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The release folder's name, one plain folder name: a revision or a naming

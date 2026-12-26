@@ -93,6 +93,43 @@ pub fn library_places(
     })
 }
 
+impl LibraryPlaces {
+    /// Whether `folder` is one of these places: inside a kind folder, or the
+    /// own folder itself, the paths compared as keys under `fold`
+    /// (`path_key::fold_key`, component by component). Any other folder
+    /// under the root, such as a project's `Outputs/` beside a project
+    /// library, is not the library's.
+    pub fn holds(&self, folder: &Path, fold: signex_types::path_key::CaseFold) -> bool {
+        let key = |path: &Path| PathBuf::from(signex_types::path_key::fold_key(path, fold));
+        let folder = key(folder);
+        let inside_kind = (self.kind_folders.iter()).any(|kind| folder.starts_with(key(kind)));
+        let is_own = (self.own_folder.as_deref()).is_some_and(|own| folder == key(own));
+        inside_kind || is_own
+    }
+}
+
+/// Whether `folder` is a place of the library whose `.snxlib` file is
+/// `file` ([`library_places`], [`LibraryPlaces::holds`]). A root named as
+/// the library's that is one of `others` (folders the caller knows belong
+/// to something else, such as a project's folder) is not its own folder;
+/// its kind folders stay its places. Path only, never the disk.
+pub fn is_library_place(
+    file: &Path,
+    folder: &Path,
+    others: &[&Path],
+    fold: signex_types::path_key::CaseFold,
+) -> bool {
+    let Some(mut places) = library_places(file, fold) else {
+        return false;
+    };
+    let key = |path: &Path| PathBuf::from(signex_types::path_key::fold_key(path, fold));
+    let taken = |own: &Path| others.iter().any(|other| key(other) == key(own));
+    if places.own_folder.as_deref().is_some_and(taken) {
+        places.own_folder = None;
+    }
+    places.holds(folder, fold)
+}
+
 /// One part table as the writer holds it.
 #[derive(Debug, Clone, Default)]
 pub struct TableDraft {
@@ -336,6 +373,53 @@ mod tests {
         assert_eq!(folded.own_folder, Some(PathBuf::from("/w/parts")));
         let kept = library_places(file, CaseFold::PRESERVE).expect("a folder");
         assert_eq!(kept.own_folder, None);
+    }
+
+    /// A folder inside a kind folder, or the own folder itself, is a place;
+    /// another folder under the root, or one beside it, is not.
+    #[test]
+    fn a_place_is_inside_a_kind_folder_or_the_own_folder_itself() {
+        let file = Path::new("/w/Parts/Parts.snxlib");
+        let place = |folder: &str| {
+            super::is_library_place(file, Path::new(folder), &[], CaseFold::PRESERVE)
+        };
+        assert!(place("/w/Parts"));
+        assert!(place("/w/Parts/footprints"));
+        assert!(place("/w/Parts/footprints/gerbers"));
+        assert!(place("/w/Parts/assets/datasheets/x"));
+        assert!(place("/w/Parts/classes"));
+        assert!(place("/w/Parts/3dmodels/x"));
+        assert!(!place("/w/Parts/Outputs"));
+        assert!(!place("/w/Parts/assets"));
+        assert!(!place("/w"));
+        assert!(!place("/w/Parts2"));
+        let project = Path::new("/w/P/Lib.snxlib");
+        assert!(!super::is_library_place(
+            project,
+            Path::new("/w/P"),
+            &[],
+            CaseFold::PRESERVE
+        ));
+        assert!(super::is_library_place(
+            project,
+            Path::new("/w/P/SYMBOLS/a"),
+            &[],
+            CaseFold::case_only()
+        ));
+    }
+
+    /// A root named as the library's that is one of `others` (a project's
+    /// folder) is not its own folder; its kind folders stay its places.
+    #[test]
+    fn an_own_folder_that_belongs_to_another_is_not_a_place() {
+        let file = Path::new("/w/Parts/Parts.snxlib");
+        let others = [Path::new("/w/parts")];
+        let place = |folder: &str, fold| {
+            super::is_library_place(file, Path::new(folder), &others, fold)
+        };
+        assert!(!place("/w/Parts", CaseFold::case_only()));
+        assert!(place("/w/Parts/symbols", CaseFold::case_only()));
+        assert!(place("/w/Parts", CaseFold::PRESERVE));
     }
 
     /// A path with no parent names no places.

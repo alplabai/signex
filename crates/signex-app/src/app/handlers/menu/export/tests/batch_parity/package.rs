@@ -6,7 +6,8 @@
 //! accept or both refuse, and that this is what the table says.
 //!
 //! The app side is what the app does for a job: the plan (`run_plan`), the
-//! folder (`folder_below`, `reserved_target`) and `write_package` over a real
+//! folder (`folder_below`, `Signex::refuse_job_folder` over the project as
+//! loaded, #4315) and `write_package` over a real
 //! temporary project. The batch side is `signex_batch::run` over a second real
 //! temporary project laid out the same way, through the real file-system
 //! adapter (`disk::DiskPort`, what `main.rs` builds), so the probes of both
@@ -51,8 +52,13 @@ struct Case {
     link: Option<(&'static str, LinkTo)>,
     /// Folders in the project beforehand, by path below it.
     folders: &'static [&'static str],
+    /// The project file lists the project library [`LIBRARY`].
+    library: bool,
     accept: bool,
 }
+
+/// The project library a case may list, below the project folder.
+const LIBRARY: &str = "Lib/Lib.snxlib";
 
 impl Case {
     fn new(name: &'static str, accept: bool) -> Self {
@@ -66,8 +72,14 @@ impl Case {
             outside: false,
             link: None,
             folders: &[],
+            library: false,
             accept,
         }
+    }
+
+    fn with_library(mut self) -> Self {
+        self.library = true;
+        self
     }
 
     fn folder(mut self, folder: &'static str) -> Self {
@@ -179,6 +191,18 @@ fn cases() -> Vec<Case> {
         Case::new("a folder outside with release folders", false)
             .outside()
             .release(0),
+        Case::new("a folder named as a document", false).folder("Board.snxpcb"),
+        Case::new("a folder below a document's name", false).folder("Board.snxpcb/out"),
+        Case::new("a folder only named like a document", true).folder("out.snx_backup"),
+        Case::new("a folder in a listed library's kind folder", false)
+            .folder("Lib/footprints/gerbers")
+            .with_library(),
+        Case::new("a listed library's own folder", false)
+            .folder("Lib")
+            .with_library(),
+        Case::new("a folder beside a listed library", true)
+            .folder("Lib/Outputs")
+            .with_library(),
     ];
     // Links need the platform's symlinks; the app side makes real ones.
     if cfg!(unix) {
@@ -215,6 +239,11 @@ fn symlink(_from: &Path, _to: &Path) {
 fn lay_out(case: &Case, root: &Path, outside: &Path) {
     for folder in case.folders {
         std::fs::create_dir_all(root.join(folder)).expect("a folder");
+    }
+    if case.library {
+        let file = root.join(LIBRARY);
+        std::fs::create_dir_all(file.parent().expect("its folder")).expect("a folder");
+        std::fs::write(file, b"").expect("the library file");
     }
     for n in 1..=case.taken_releases {
         std::fs::create_dir_all(root.join("out").join(release_folder_of(n))).expect("a folder");
@@ -253,7 +282,10 @@ fn app_accepts(case: &Case) -> bool {
     let Some(relative) = folder_below(&plan.folder) else {
         return false;
     };
-    if crate::app::notebook_project::reserved_target(&relative).is_err() {
+    if job_app(case, root)
+        .refuse_job_folder(root, &relative)
+        .is_err()
+    {
         return false;
     }
     let folder = match case.outside {
@@ -290,6 +322,38 @@ fn app_accepts(case: &Case) -> bool {
     package_for_parity(&layout, files).is_ok()
 }
 
+/// The app with the project of `root` loaded, listing [`LIBRARY`] when
+/// `case` does: what the run's folder check reads.
+fn job_app(case: &Case, root: &Path) -> crate::app::Signex {
+    use signex_types::project::{LibraryEntry, LibraryEntryKind};
+    let mut app = super::super::app_workspace(&root.to_string_lossy(), &[]);
+    if case.library {
+        app.document_state.projects[0]
+            .data
+            .libraries
+            .push(LibraryEntry {
+                path: PathBuf::from(LIBRARY),
+                kind: LibraryEntryKind::ProjectLocal,
+                library_id: None,
+                unknown: Default::default(),
+            });
+    }
+    app
+}
+
+/// The project file of the flat fixture, listing [`LIBRARY`] when `case`
+/// does.
+fn project_file(case: &Case, bytes: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8(bytes.to_vec()).expect("the fixture is text");
+    let none = r#""libraries": []"#;
+    assert!(text.contains(none), "the fixture lists no library");
+    let listed = format!(r#""libraries": [{{ "path": "{LIBRARY}", "kind": "project_local" }}]"#);
+    match case.library {
+        true => text.replace(none, &listed).into_bytes(),
+        false => text.into_bytes(),
+    }
+}
+
 /// Whether `signex-batch outjob` writes the files of `case`, over a real copy
 /// of the flat fixture in its own temporary folder, through the real
 /// file-system adapter ([`DiskPort`]), the tree laid out as the app's is.
@@ -304,6 +368,10 @@ fn batch_accepts(case: &Case) -> bool {
         .expect("a folder outside");
     let root = project.path();
     for (name, bytes) in Fixture::Flat.files() {
+        let bytes = match name.ends_with(".snxprj") {
+            true => project_file(case, bytes),
+            false => bytes.to_vec(),
+        };
         std::fs::write(root.join(name), bytes).expect("a project file");
     }
     std::fs::write(root.join(JOB_FILE), job_text(case)).expect("the job file");
