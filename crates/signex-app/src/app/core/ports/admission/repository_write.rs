@@ -1,5 +1,5 @@
 //! The grant of one git write a person starts (ADR-0006, port table:
-//! `VersionRecorder`; proposed 2026-12-26): a repository's setup, its
+//! `VersionRecorder`; 2026-12-26): a repository's setup, its
 //! author, a new branch or tag, or a branch switch. Only admission makes it,
 //! here, apart from every command row, and only for the person in the
 //! window: the repository may start above the project's folder, and a switch
