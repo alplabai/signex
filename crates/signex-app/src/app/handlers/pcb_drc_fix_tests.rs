@@ -359,44 +359,25 @@ fn fix_drc_says_the_rule_text_it_did_not_apply() {
     assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
 }
 
-/// #4313 review: a rule set limit this version does not know is a gap the
-/// check could not vouch for, in `fix_drc` as in `check_drc`: the remaining
-/// count is not complete and not a 0 (`signex_drc::findings::rule_gaps`).
-#[test]
-fn fix_drc_and_check_drc_agree_a_set_limit_not_checked_is_incomplete() {
-    use signex_types::project::{DrcRuleSet, NamedRuleSet, ProjectRules, RuleSetUse};
-    let _serial = drc_serial();
+/// The answers of a `fix_drc` dry run and of `check_drc` for `pcb`, open in
+/// the project with the stored `rules`.
+fn fix_and_check(
+    pcb: PcbBoard,
+    rules: Option<signex_types::project::ProjectRules>,
+) -> (Value, Value) {
     let dir = tempfile::tempdir().unwrap();
-    let (mut app, path) = board_app(&dir, false);
-    let set = NamedRuleSet {
-        limits: [("creepage_min".to_string(), "2.0mm".to_string())].into(),
-        uses: vec![RuleSetUse {
-            scope: "class == \"HV\"".into(),
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    app.document_state.projects[0].data.rules = Some(ProjectRules {
-        drc: DrcRuleSet {
-            sets: [("HV".to_string(), set)].into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
-    let got = answer(run(
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    app.ui_state.first_run_tour_open = false;
+    app.document_state.machine_rules.drc = Default::default();
+    app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
+    app.document_state.projects[0].data.rules = rules;
+    let path = dir.path().join(BOARD);
+    app.open_pcb_tab(path.clone(), BOARD.into(), pcb);
+    let fixed = answer(run(
         &mut app,
         "fix_drc",
         &[&document(&path), "rule=clearance", "dry_run=true"],
     ));
-    assert_eq!(got["remaining"]["complete"], false, "{got}");
-    assert_eq!(got["remaining"]["count"], Value::Null, "{got}");
-    let warnings = got["warnings"].as_array().expect("warnings");
-    assert!(
-        warnings
-            .iter()
-            .any(|w| w.as_str().is_some_and(|w| w.contains("creepage_min"))),
-        "{got}"
-    );
     // `check_drc` is a query: run as the agent channel runs one.
     let id = AppCommandId::new("check_drc").expect("a catalog id");
     let named = document(&path);
@@ -405,8 +386,71 @@ fn fix_drc_and_check_drc_agree_a_set_limit_not_checked_is_incomplete() {
         (CommandOutcome::Deferred { ticket }, task) => app.settle_deferred(ticket, task).0,
         (outcome, _) => outcome,
     };
-    let checked = answer(checked);
-    assert_eq!(checked["incomplete"], true, "{checked}");
+    (fixed, answer(checked))
+}
+
+/// Rules whose set `HV`, applied to the class `HV`, holds a limit this
+/// version does not know.
+fn unknown_set_limit() -> signex_types::project::ProjectRules {
+    use signex_types::project::{DrcRuleSet, NamedRuleSet, ProjectRules, RuleSetUse};
+    let set = NamedRuleSet {
+        limits: [("creepage_min".to_string(), "2.0mm".to_string())].into(),
+        uses: vec![RuleSetUse {
+            scope: "class == \"HV\"".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    ProjectRules {
+        drc: DrcRuleSet {
+            sets: [("HV".to_string(), set)].into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// #4313 review: `fix_drc`'s `complete` is `check_drc`'s answer
+/// (`signex_drc::findings::run_is_complete`): a rule set limit this version
+/// does not know, a clearance taken from the default and an item the run
+/// could not check each leave both incomplete, with no remaining count; the
+/// whole check leaves both complete.
+#[test]
+fn fix_drc_and_check_drc_agree_on_what_is_incomplete() {
+    let _serial = drc_serial();
+    let mut from_default = board(false);
+    if let Some(setup) = from_default.setup.as_mut() {
+        setup.clearance = 0.0;
+    }
+    let mut item_skipped = board(false);
+    let mut broken = track(Uuid::from_u128(0x2003), 1, 5.0, false);
+    broken.end = Point::new(f64::NAN, 5.0);
+    item_skipped.segments.push(broken);
+    let cases = [
+        (
+            "an unknown set limit",
+            board(false),
+            Some(unknown_set_limit()),
+        ),
+        ("the default clearance", from_default, None),
+        ("an item not checked", item_skipped, None),
+    ];
+    for (case, pcb, rules) in cases {
+        let (fixed, checked) = fix_and_check(pcb, rules);
+        assert_eq!(checked["incomplete"], true, "{case}: {checked}");
+        assert_eq!(fixed["remaining"]["complete"], false, "{case}: {fixed}");
+        assert_eq!(fixed["remaining"]["count"], Value::Null, "{case}: {fixed}");
+    }
+    let (fixed, _) = fix_and_check(board(false), Some(unknown_set_limit()));
+    let warnings = fixed["warnings"].as_array().expect("warnings");
+    assert!(
+        (warnings.iter()).any(|w| w.as_str().is_some_and(|w| w.contains("creepage_min"))),
+        "{fixed}"
+    );
+
+    let (fixed, checked) = fix_and_check(board(false), None);
+    assert_eq!(checked["incomplete"], false, "{checked}");
+    assert_eq!(fixed["remaining"]["complete"], true, "{fixed}");
 }
 
 /// #3919: a rule scoped to a net the board lacks is a remark, info only: it

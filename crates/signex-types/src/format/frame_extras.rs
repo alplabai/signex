@@ -29,7 +29,8 @@ impl FrameExtras {
 
     /// The table for `settings` and the raw keys kept from the file. A kept
     /// value of a setting is written while the setting is still the value
-    /// it reads as; once the setting differs, the setting is written.
+    /// it reads as; once the setting differs, the setting is written. The
+    /// fallback for a frame set without `SchematicSheet::set_frame`.
     pub(in crate::format) fn of(settings: SheetFrameSettings, kept: &UnknownFields) -> Self {
         let mut unknown = kept.clone();
         for (key, value) in kept.entries() {

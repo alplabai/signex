@@ -247,7 +247,7 @@ spaces (`0.2 mm`); after a space only these unit words count, so `0.2 and`
 is a missing unit, not a unit called `and`. There is no expression
 arithmetic (#1984, #1989). A limit of 0 is a warning where it checks nothing
 (a gap or a minimum expansion of 0 still checks, `DRC_RULES.md`); a
-clearance over 10 mm is a warning and one over 100 mm is refused, since a
+clearance over 10 mm is a caution and one over 100 mm is refused, since a
 clearance widens the search around every copper item it covers.
 
 ### Precedence

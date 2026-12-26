@@ -426,8 +426,10 @@ included; the closed list of `project_vcs_files::is_document_extension`, so
 left as it is.
 Since #4287 it also refuses a folder below such a name (`board.snxpcb/out`,
 `parts.snxlib/out`, after a `..` is taken out) and a place of a library the
-app knows (its own folder, or a folder inside its `symbols/`, `footprints/`,
-`sims/`, `step/` or `assets/datasheets/`), as `export_assembly_svg` does (`BOARD_OUTPUT.md`), and
+app knows (its own folder, unless it is an open project's folder, or a
+folder inside the folders a library delete takes, `classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the library
+writer's `step/`; #4313), as `export_assembly_svg` does (`BOARD_OUTPUT.md`), and
 the sheet PNG folder picker refuses the same folders, `.git` included,
 before anything is written. A library the app does not know is not caught
 yet, and a link into a library is not followed (#4306).

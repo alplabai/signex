@@ -166,6 +166,15 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
     out
 }
 
+/// Whether `report`'s run checked everything it says: no
+/// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
+/// clearance taken from the default, a keepout, item or drawing skipped,
+/// the board edge, a fill or a pad not checked). The answer `check_drc`'s
+/// `incomplete` gives (#4313 review); `fix_drc`'s `complete` reads it too.
+pub fn run_is_complete(report: &DrcReport) -> bool {
+    !(run_notes_by_level(report).iter()).any(|(level, _)| *level == NoteLevel::Incomplete)
+}
+
 /// A footprint that still has a stock land drawn mirrored before 0.0.2
 /// (#4244); shared with Run DRC's Messages.
 pub fn stale_stock_land_caution(stale: &StaleStockLand) -> Translatable {

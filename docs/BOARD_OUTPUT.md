@@ -203,12 +203,13 @@ before any folder is made; the document is left as it is. Since #4287 so is a fo
 (`board.snxpcb/out`, `parts.snxlib/out`; a `..` is taken out first, so
 `board.snxpcb/../out` is `out`), and a place of a library the app knows (an
 open one, one an open project lists, a global or installed one, the stock
-library): its own folder (`<Name>/` holding `<Name>.snxlib`) or a folder
-inside its `symbols/`, `footprints/`, `sims/`, `step/` or
-`assets/datasheets/`; any other folder
-beside the `.snxlib` is written. The Assembly drawings folder picker refuses
-the same folders, `.git` included, before anything is written. A library
-the app does not know is not caught yet, and a link into a library is not
+library): its own folder (`<Name>/` holding `<Name>.snxlib`), unless that
+folder is an open project's (as a library delete takes it, #4313), or a
+folder inside the folders a library delete takes (`classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/`, `assets/datasheets/`) or the library
+writer's `step/`; any other folder beside the `.snxlib` is written. The
+Assembly drawings folder picker refuses the same folders, `.git` included,
+before anything is written. A library the app does not know is not caught yet, and a link into a library is not
 followed (#4306).
 CLI only (`export` capability). Agents: `board_assembly_drawing
 document=<board> side=<top|bottom>` with the same switches answers

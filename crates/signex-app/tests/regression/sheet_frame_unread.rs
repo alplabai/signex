@@ -154,7 +154,7 @@ fn a_zone_count_changed_and_changed_back_drops_its_kept_value_for_good() {
 }
 
 /// Change, save, undo, save: the second save writes the kept value again,
-/// as the setting is back at the value it was read as.
+/// as the undo restores the sheet's snapshot, kept value included.
 #[test]
 fn an_undone_zone_change_writes_the_kept_value_again() {
     let (mut app, path, recorder) = app_on_file();

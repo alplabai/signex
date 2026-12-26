@@ -2373,15 +2373,17 @@ The answer:
 - `remaining`: a check of the board after the fixes (for a dry run, of the
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
-  When a part's 3D model could not be read, that part was judged on its
-  stored height; when the rule text was not applied (a syntax error), a
-  written rule was not applied, or the rules ask what the check does not
-  (a rule set limit this version does not know, a rule's warning that
-  something is not checked), those rules were not checked. Either way
   `complete` is `false` and `count` is `null`, never a 0 the check could
-  not vouch for (#2986, #3044); `check_drc` calls the same run incomplete
-  (`signex_drc::findings::rule_gaps`). A caution (a clearance over 10 mm,
-  a disabled rule's warning) leaves the run complete.
+  not vouch for (#2986, #3044), exactly when `check_drc` would call that
+  check incomplete (`signex_drc::findings::run_is_complete`, #4313), or a
+  part's 3D model could not be read (that part was judged on its stored
+  height). So: the rule text not applied (a syntax error), a written rule
+  not applied, the rules asking what the check does not (a rule set limit
+  this version does not know, a rule's warning that something is not
+  checked), a clearance taken from the default, and a keepout, item or
+  drawing, the board edge, a pour's fill or a pad's shape the check could
+  not check. A caution (a clearance over 10 mm, a disabled rule's warning,
+  a mirrored stock land) leaves the check complete.
 - `warnings`: what the check behind the fixes could not judge, in Run
   DRC's words: the rule text's notes, rule text not applied (a syntax
   error), written rules not applied, and each 3D model it could not read.
@@ -2998,8 +3000,10 @@ of Signex's document extensions (any letter case, `.snxlib` included; the
 closed list of `project_vcs_files::is_document_extension`, so
 `out.snx_backup` is not one), before any folder is made; the document is
 left as it is. A folder below such a name (`board.snxpcb/out`) and a place of a library the
-app knows (its own folder, or one inside its `symbols/`, `footprints/`,
-`sims/`, `step/` or `assets/datasheets/`) are refused too (#4287), as for `export_assembly_svg`;
+app knows (its own folder, unless it is an open project's folder, or one
+inside the folders a library delete takes, `classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+library writer's `step/`) are refused too (#4287, #4313), as for `export_assembly_svg`;
 a library the app does not know is not caught yet, and a link into one is
 not followed (#4306). A schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
@@ -4665,8 +4669,10 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
   anything is written (#4287): one inside a `.git` folder, one named as a
   Signex document (a `*.snxlib` library folder) or below such a name
   (`board.snxpcb/out`, after a `..` is taken out), a place of a library the
-  app knows (its own folder, or one inside its `symbols/`, `footprints/`,
-  `sims/`, `step/` or `assets/datasheets/`), and on Windows a name ending in a dot or a space or
+  app knows (its own folder, unless it is an open project's folder, or one
+  inside the folders a library delete takes, `classes/`, `symbols/`,
+  `footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+  library writer's `step/`; #4313), and on Windows a name ending in a dot or a space or
   holding `:`. The Fabrication Outputs dialog's folder is checked the same
   way. A library the app does not know is not caught yet, and a link into
   one is not followed (#4306).

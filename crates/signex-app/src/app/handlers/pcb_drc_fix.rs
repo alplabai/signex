@@ -47,8 +47,10 @@ pub struct WorkedFixes {
     /// The 3D models that could not be read: those parts were judged on
     /// their stored height.
     pub(crate) unread_models: Vec<String>,
-    /// Whether every rule was applied: rule text with a syntax error or a
-    /// written rule left out makes the check behind the fixes partial (#3044).
+    /// Whether the check behind the fixes checked everything, as
+    /// `check_drc` judges it (`findings::run_is_complete`): a rule gap, a
+    /// clearance from the default or an item not checked makes it partial
+    /// (#3044, #4313).
     pub(crate) rules_applied: bool,
 }
 
@@ -99,11 +101,13 @@ fn fixes_off_thread(
         .iter()
         .map(RenderTranslatable::render_en_us)
         .collect();
+    // Complete exactly when `check_drc` calls the same check complete.
+    let rules_applied = signex_drc::findings::run_is_complete(&run.report);
     Ok(WorkedFixes {
         run,
         rule_warnings,
         unread_models,
-        rules_applied: signex_drc::findings::rule_gaps(rules) == 0,
+        rules_applied,
     })
 }
 
