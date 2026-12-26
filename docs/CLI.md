@@ -2317,8 +2317,9 @@ copper with `delete_selection document=<board> ids=<track or via ids>`.
 What each fix changes: `docs/DRC_RULES.md`, "Fixing findings" (#2940).
 
 The board must be open (`open_document` first in a headless run). The
-check uses Run DRC's rules for the board and the parts' 3D bodies, as
-`check_drc` does. The fixes are worked out off the UI thread on a copy of
+check reads the rules of the project the target was named through (else
+the board's own project) and the parts' 3D bodies, as `check_drc` does
+(#4332). The fixes are worked out off the UI thread on a copy of
 the board and the answer comes when they land; a board edited meanwhile
 refuses the run with nothing changed (run it again). A fix never
 waives a finding and never changes a locked item; one it cannot make, or

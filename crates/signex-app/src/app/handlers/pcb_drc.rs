@@ -228,6 +228,17 @@ fn drc_inputs(
     path: &std::path::Path,
 ) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
     let project = app.document_state.board_project(path, None);
+    let (classes, layers) = drc_inputs_in(app, project);
+    (project.is_none(), classes, layers)
+}
+
+/// The net classes and rule layers a check in `project` (`None`: a loose
+/// board) reads: the one reading `check_drc`, `fix_drc` and Run DRC share
+/// (#4332).
+pub(crate) fn drc_inputs_in(
+    app: &Signex,
+    project: Option<&crate::app::state::LoadedProject>,
+) -> (Vec<signex_types::net_class::NetClass>, Layers) {
     let classes = project
         .map(|p| p.data.net_classes.clone())
         .unwrap_or_default();
@@ -239,7 +250,7 @@ fn drc_inputs(
         profile: profile.cloned(),
         project: project_layer.cloned(),
     };
-    (project.is_none(), classes, layers)
+    (classes, layers)
 }
 
 fn board_design_rules(
@@ -250,6 +261,18 @@ fn board_design_rules(
     let (_, classes, layers) = app.drc_inputs(path);
     let rules = compile_rules(board, &classes, &layers)?;
     Ok((rules, classes))
+}
+
+/// The rules a check of `board` in `project` applies (#4332): as
+/// [`Signex::board_design_rules`], in the project the target was named
+/// through rather than the board's first.
+pub(crate) fn board_design_rules_in(
+    app: &Signex,
+    project: Option<&crate::app::state::LoadedProject>,
+    board: &signex_types::pcb::PcbBoard,
+) -> Result<DrcRules, String> {
+    let (classes, layers) = drc_inputs_in(app, project);
+    compile_rules(board, &classes, &layers)
 }
 
 fn handle_pcb_drc_finished(
