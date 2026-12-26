@@ -1,6 +1,9 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Boundary code asks [`document_kinds`] and names no
-//! kind; a new kind is one line in [`KINDS`] and one [`OpenDocumentKind`].
+//! "Stage C", slice 6). Save, close, discard, recovery copies and re-key ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! and an arm at each boundary not moved yet (status, settle, saved, undo,
+//! open and others). Extensions cannot add a kind yet: [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer

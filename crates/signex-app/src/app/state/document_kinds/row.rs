@@ -40,7 +40,8 @@ impl OpenDocumentKind for RowKind {
         Err(not_saved_by_path())
     }
 
-    /// The row is saved from its own Save; Ctrl+S here saves the project.
+    /// The row is saved by its own Save or by Save All; Ctrl+S here saves the
+    /// project.
     fn begin_tab_save(
         &self,
         app: &mut Signex,
