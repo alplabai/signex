@@ -1490,10 +1490,13 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   canvas and the PDF draw it so, and the Gerber writes a region (G36/G37)
   on its layer, so a solder mask or paste opening or a silkscreen block
   can be drawn as one shape; ODB++ and IPC-2581 write it as a surface. Its
-  outline is still drawn at its width. A filled drawing moved to copper
-  keeps the setting but is drawn as its outline there: on copper a drawing
-  is copper along its stroke only. A board with a filled drawing is saved
-  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`).
+  outline is still drawn at its width. A filled drawing moved to copper or
+  the board outline is no longer filled (the Layer edit clears it): on
+  copper a drawing is copper along its stroke only. A sketch-owned drawing
+  keeps Filled across a re-bake. A board with a filled drawing is saved
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). For now the design rule
+  check and picking still use a filled drawing's outline, not its area
+  (#4326).
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by

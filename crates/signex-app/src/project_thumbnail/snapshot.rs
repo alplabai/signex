@@ -9,8 +9,8 @@
 //! in world mm ([`board_view_art`], [`sheet_view_art`]).
 
 use pcb_geom::{
-    GraphicShape, PointNm, Shape, board_graphic_placement, footprint_graphic_placement, layer_bit,
-    nm_to_mm, pad_layers, pad_shape,
+    GraphicShape, PlacedGraphic, PointNm, Shape, board_graphic_placement,
+    footprint_graphic_placement, layer_bit, nm_to_mm, pad_layers, pad_shape,
 };
 use signex_renderer::pcb::BOARD_OUTLINE;
 use signex_types::pcb::{Footprint, Pad, PcbBoard};
@@ -169,7 +169,7 @@ fn board_world_art(board: &PcbBoard) -> Vec<WorldPrimitive> {
             continue;
         };
         if let Ok(Some(placed)) = board_graphic_placement(graphic) {
-            push_placed(&mut art, ink, &placed.shape);
+            push_placed(&mut art, ink, &placed);
         }
     }
     art
@@ -187,7 +187,7 @@ fn footprint_art(footprint: &Footprint, art: &mut Vec<WorldPrimitive>) {
             continue;
         };
         if let Ok(Some(placed)) = footprint_graphic_placement(footprint, graphic) {
-            push_placed(art, ink, &placed.shape);
+            push_placed(art, ink, &placed);
         }
     }
 }
@@ -302,7 +302,21 @@ fn capsule_box(a: [f64; 2], b: [f64; 2], radius: f64) -> WorldGeometry {
 
 /// A placed drawing as line art; text is left out (it is noise at tile
 /// size).
-fn push_placed(art: &mut Vec<WorldPrimitive>, ink: Ink, shape: &GraphicShape) {
+/// A placed drawing as line art; a filled circle or polygon (a footprint's
+/// `fill = "solid"`, a board drawing's `filled`, #4324) as an area.
+fn push_placed(art: &mut Vec<WorldPrimitive>, ink: Ink, placed: &PlacedGraphic) {
+    let from = art.len();
+    push_shape(art, ink, &placed.shape);
+    let area = matches!(
+        placed.shape,
+        GraphicShape::Circle { .. } | GraphicShape::Polygon { .. }
+    );
+    if placed.filled && area {
+        art[from..].iter_mut().for_each(|p| p.filled = true);
+    }
+}
+
+fn push_shape(art: &mut Vec<WorldPrimitive>, ink: Ink, shape: &GraphicShape) {
     match shape {
         GraphicShape::Line { a, b } => art.push(WorldPrimitive::line(ink, nm_xy(*a), nm_xy(*b))),
         GraphicShape::Arc {

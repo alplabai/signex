@@ -94,6 +94,12 @@ pub fn apply_graphic_edit(
             if parse_pcb_layer(&graphic.layer) != Some(*layer) {
                 graphic.layer = pcb_layer_token(*layer);
             }
+            // On copper (or the board outline) a drawing is no area: its
+            // Filled row is gone, so is the setting (#4324), or it would
+            // hold the board on a format it no longer needs.
+            if !takes_fill(&graphic.graphic_type, &graphic.layer) {
+                graphic.filled = false;
+            }
         }
         GraphicEdit::Width(w) => graphic.width = at_least_zero(*w)?,
         GraphicEdit::StartX(x) if corners => set_x(&mut graphic.start, finite(*x)?),

@@ -136,3 +136,20 @@ fn only_a_closed_drawing_takes_filled() {
     });
     assert!(!edited(&back, CIRCLE, GraphicEdit::Filled(false)).filled);
 }
+
+/// #4324 review: a filled circle moved to copper is no longer filled, so it
+/// holds the board on no format it does not need; moved to another layer
+/// off copper it stays filled.
+#[test]
+fn a_filled_drawing_moved_to_copper_is_no_longer_filled() {
+    let mut b = board();
+    b.graphics.iter_mut().for_each(|g| {
+        if g.uuid == Uuid::from_u128(CIRCLE) {
+            g.filled = true;
+        }
+    });
+    let copper = GraphicEdit::Layer(PcbLayer::Copper(CopperLayer::Top));
+    assert!(!edited(&b, CIRCLE, copper).filled);
+    let fab = GraphicEdit::Layer(PcbLayer::Technical(TechnicalLayer::FabTop));
+    assert!(edited(&b, CIRCLE, fab).filled);
+}
