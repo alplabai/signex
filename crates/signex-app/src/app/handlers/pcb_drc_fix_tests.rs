@@ -442,6 +442,15 @@ fn hermetic(app: &mut Signex) {
 /// each leave both incomplete, with no remaining count, and `fix_drc`
 /// names every warning `check_drc` gives; the whole check, also in a
 /// hermetic run, leaves both complete.
+/// One case: its name, the board, the project's rules and how the window is
+/// set up before both commands run.
+type IncompleteCase = (
+    &'static str,
+    PcbBoard,
+    Option<signex_types::project::ProjectRules>,
+    fn(&mut Signex),
+);
+
 #[test]
 fn fix_drc_and_check_drc_agree_on_what_is_incomplete() {
     let _serial = drc_serial();
@@ -453,7 +462,7 @@ fn fix_drc_and_check_drc_agree_on_what_is_incomplete() {
     let mut broken = track(Uuid::from_u128(0x2003), 1, 5.0, false);
     broken.end = Point::new(f64::NAN, 5.0);
     item_skipped.segments.push(broken);
-    let cases: [(&str, PcbBoard, _, fn(&mut Signex)); 5] = [
+    let cases: [IncompleteCase; 5] = [
         (
             "an unknown set limit",
             board(false),
