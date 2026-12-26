@@ -19,7 +19,7 @@ use crate::panels::history::{HistoryLoad, HistoryRepoView, changed_files};
 /// The source of one read of one document's history.
 pub(super) enum HistorySource {
     Library,
-    Port(HistoryLook),
+    Port(Box<HistoryLook>),
 }
 
 /// The source for `document`, the file the panel tracks. `None` when only
@@ -28,7 +28,7 @@ pub(super) fn source_of(app: &Signex, document: &Path) -> Option<HistorySource> 
     if reads_library(app) {
         return Some(HistorySource::Library);
     }
-    look_at(app, document).map(HistorySource::Port)
+    look_at(app, document).map(|look| HistorySource::Port(Box::new(look)))
 }
 
 /// Whether the panel's file is a library's own.
