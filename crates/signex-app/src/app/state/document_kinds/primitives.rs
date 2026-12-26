@@ -46,9 +46,7 @@ impl OpenDocumentKind for SymbolKind {
         tab: &TabKind,
         path: &Path,
     ) -> anyhow::Result<Task<Message>> {
-        refuse_tab_save(app, path)?;
-        let symbol = tab.as_symbol_editor().map_or(path, PathBuf::as_path);
-        Ok(app.save_primitive_document(symbol.to_path_buf()))
+        begin_draft_tab_save(app, path, tab.as_symbol_editor())
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -170,9 +168,7 @@ impl OpenDocumentKind for FootprintKind {
         tab: &TabKind,
         path: &Path,
     ) -> anyhow::Result<Task<Message>> {
-        refuse_tab_save(app, path)?;
-        let footprint = tab.as_footprint_editor().map_or(path, PathBuf::as_path);
-        Ok(app.save_primitive_document(footprint.to_path_buf()))
+        begin_draft_tab_save(app, path, tab.as_footprint_editor())
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -286,6 +282,18 @@ impl RecoveryCopies for FootprintKind {
     fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
         app.autosave_primitive_snapshot_task(dir, path)
     }
+}
+
+/// Ctrl+S on the tab at `tab_path`: save the draft at `editor`, or at the
+/// tab's own path when the tab is a page of it (the Pin table).
+fn begin_draft_tab_save(
+    app: &mut Signex,
+    tab_path: &Path,
+    editor: Option<&PathBuf>,
+) -> anyhow::Result<Task<Message>> {
+    refuse_tab_save(app, tab_path)?;
+    let path = editor.map_or(tab_path, PathBuf::as_path).to_path_buf();
+    Ok(app.save_primitive_document(path))
 }
 
 /// Drop the editor of the closing tab at `path`, unless the user asked to
