@@ -54,13 +54,32 @@ pub fn parse_engineering_number(text: &str) -> Result<f64, NumberRefused> {
         .ok_or(NumberRefused::NotANumber)
 }
 
+/// Millimetres per inch: exactly 25.4 by definition (international yard and
+/// pound agreement, 1959).
+pub const MM_PER_INCH: f64 = 25.4;
+
+/// Millimetres per mil (thou), 1/1000 inch. Written as the literal `0.0254`,
+/// the value every existing site uses.
+pub const MM_PER_MIL: f64 = 0.0254;
+
+/// Micrometres per millimetre (SI prefix ratio).
+pub const UM_PER_MM: f64 = 1000.0;
+
+/// Typographic points per millimetre. A typographic point is 1/72 inch, the
+/// PDF user space unit (ISO 32000-1) and the Typst `pt`; NOT the schematic
+/// text point, which is 0.127 mm ([`crate::schematic::SCHEMATIC_PT_TO_MM`]).
+/// Written as `72.0 / 25.4`, the operation the PDF and notebook sites use,
+/// so moving them onto it keeps their operation order.
+pub const TYPOGRAPHIC_POINTS_PER_MM: f64 = 72.0 / MM_PER_INCH;
+
 /// Millimetres per display unit.
 pub fn mm_per(unit: Unit) -> f64 {
     match unit {
         Unit::Mm => 1.0,
-        Unit::Mil => 0.0254,
-        Unit::Inch => 25.4,
-        Unit::Micrometer => 0.001,
+        Unit::Mil => MM_PER_MIL,
+        Unit::Inch => MM_PER_INCH,
+        // Correctly rounded 1/1000 is the literal 0.001 (pinned in tests).
+        Unit::Micrometer => 1.0 / UM_PER_MM,
     }
 }
 
@@ -242,6 +261,77 @@ mod tests {
             m.describe(Unit::Inch),
             "dx 0.10000 in  dy 0.00000 in  dist 0.10000 in"
         );
+    }
+
+    /// #4001 A1: each named factor is the exact f64 the existing sites use.
+    #[test]
+    fn length_factors_are_bit_identical_to_the_literals_in_use() {
+        assert_eq!(MM_PER_INCH.to_bits(), 25.4_f64.to_bits());
+        assert_eq!(MM_PER_MIL.to_bits(), 0.0254_f64.to_bits());
+        assert_eq!(UM_PER_MM.to_bits(), 1000.0_f64.to_bits());
+        assert_eq!(
+            TYPOGRAPHIC_POINTS_PER_MM.to_bits(),
+            (72.0_f64 / 25.4).to_bits()
+        );
+    }
+
+    /// #4001 A1: `mm_per` keeps the trunk literal of every arm.
+    #[test]
+    fn mm_per_keeps_each_units_trunk_value() {
+        assert_eq!(mm_per(Unit::Mm).to_bits(), 1.0_f64.to_bits());
+        assert_eq!(mm_per(Unit::Mil).to_bits(), 0.0254_f64.to_bits());
+        assert_eq!(mm_per(Unit::Inch).to_bits(), 25.4_f64.to_bits());
+        assert_eq!(mm_per(Unit::Micrometer).to_bits(), 0.001_f64.to_bits());
+    }
+
+    /// #4001 A1: shown text and the value it reads back as, pinned per unit.
+    /// The read-back is the trunk operation: typed number times the trunk
+    /// literal for the unit.
+    #[test]
+    fn lengths_format_and_read_back_as_on_trunk() {
+        let cases: [(Unit, f64, [&str; 5]); 4] = [
+            (
+                Unit::Mm,
+                1.0,
+                ["0.000 mm", "1.270 mm", "0.025 mm", "25.400 mm", "-2.540 mm"],
+            ),
+            (
+                Unit::Mil,
+                0.0254,
+                [
+                    "0.00 mil",
+                    "50.00 mil",
+                    "1.00 mil",
+                    "1000.00 mil",
+                    "-100.00 mil",
+                ],
+            ),
+            (
+                Unit::Inch,
+                25.4,
+                [
+                    "0.00000 in",
+                    "0.05000 in",
+                    "0.00100 in",
+                    "1.00000 in",
+                    "-0.10000 in",
+                ],
+            ),
+            (
+                Unit::Micrometer,
+                0.001,
+                ["0.0 um", "1270.0 um", "25.4 um", "25400.0 um", "-2540.0 um"],
+            ),
+        ];
+        for (unit, trunk_mm_per, shown) in cases {
+            for (mm, text) in [0.0, 1.27, 0.0254, 25.4, -2.54].into_iter().zip(shown) {
+                assert_eq!(format_length_mm(mm, unit), text, "{mm} in {unit}");
+                let field = length_field_text(mm, unit);
+                let typed: f64 = field.parse().unwrap();
+                let read = parse_length_field(&field, unit).unwrap();
+                assert_eq!(read.to_bits(), (typed * trunk_mm_per).to_bits(), "{field}");
+            }
+        }
     }
 
     #[test]
