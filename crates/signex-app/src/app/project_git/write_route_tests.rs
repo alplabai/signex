@@ -11,6 +11,7 @@ use signex_types::schematic::SchematicSheet;
 use signex_vcs::change::SwitchRefusal;
 
 use super::{ProjectGitMsg, SwitchBlock};
+use crate::app::core::origin::Origin;
 use crate::app::core::version_queue::{DeferredCommit, OnMerge, QueuedCommit, RepoFile};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::path_ops::settle_task;
@@ -234,6 +235,51 @@ fn a_switch_that_fails_halfway_leaves_files_and_open_documents_as_they_were() {
 
     pick_side(&mut app, id);
     assert_eq!(disk.head(), "side", "the next one lands");
+}
+
+/// An extension holds the open sheet, which differs on the other branch.
+#[test]
+fn a_switch_that_would_change_a_held_sheet_is_refused() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let disk = TwoBranches::new("");
+    let (app, id) = disk.open();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &disk.sheet());
+
+    pick_side(&mut app, id);
+
+    assert_eq!(
+        block(&app, id),
+        Some(SwitchBlock::Refused(SwitchRefusal::HeldFileDiffers(
+            SHEET.into()
+        )))
+    );
+    disk.assert_as_it_was(&app);
+}
+
+#[test]
+fn a_switch_an_agent_caused_does_not_start() {
+    let disk = TwoBranches::new("");
+    let (mut app, id) = disk.open();
+
+    let task = app.with_origin(Origin::agent(Some(7)), |app| {
+        app.dispatch_project_git_message(ProjectGitMsg::BranchPicked {
+            project_id: id,
+            name: "side".into(),
+        })
+    });
+
+    assert_eq!(task.units(), 0, "nothing starts");
+    let refused = block(&app, id);
+    assert!(
+        matches!(
+            refused,
+            Some(SwitchBlock::Refused(SwitchRefusal::Failed(_)))
+        ),
+        "{refused:?}"
+    );
+    disk.assert_as_it_was(&app);
 }
 
 #[test]
