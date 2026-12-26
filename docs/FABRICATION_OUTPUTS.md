@@ -171,8 +171,11 @@ a pad's flash on a mask or paste image is `Other,PadOpening`.
 - Mask and paste: the mask and paste layers a pad lists; a pad that lists
   none opens the mask (and takes paste, for a surface pad) on its
   footprint's side, a hole on both faces. An opening takes the pad's size on
-  the outer copper layer of its face. No expansion is applied: the board
-  has no mask or paste rule yet. Vias are tented. A panel fiducial lists the
+  the outer copper layer of its face, grown by the pad's resolved
+  expansion (#3228); a custom pad's opening is its outline offset by it,
+  each piece flashed when it shrinks apart, none when it vanishes (#4311,
+  `pcb_geom::pad_openings_on`; rules in `docs/PCB_TOOLS.md`, "Pad mask
+  and paste expansion"). Vias are tented. A panel fiducial lists the
   top mask, so it opens the mask and takes no paste.
 - Tracks are drawn with a round aperture of their width; vias flashed on
   every copper layer they span, at their diameter there (#2401).

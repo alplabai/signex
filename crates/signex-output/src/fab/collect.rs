@@ -363,26 +363,27 @@ pub(crate) fn pad_openings(footprint: &Footprint, pad: &Pad) -> Vec<FabLayer> {
     }
 }
 
-/// The mask and paste openings `pad` makes, each at its size: the layers of
-/// [`pad_openings`], each sized from the copper of its face by the pad's
-/// resolved expansion (#3228). One that its expansion shrinks to nothing
-/// opens nothing and is left out. The images draw these, and the test
-/// netlist marks a pad uncovered on a face only when one is there (#4298).
+/// The mask and paste openings `pad` makes, each a pad to flash at its size
+/// on its face: on the layers of [`pad_openings`], what
+/// [`pcb_geom::pad_openings_on`] opens there (#3228, #4311), so a custom
+/// pad whose outline shrinks apart opens each piece. A face its expansion
+/// closes has none. The images draw these, and the test netlist marks a
+/// pad uncovered on a face only when one is there (#4298).
 pub(crate) fn pad_mask_openings(
     board: &PcbBoard,
     footprint: &Footprint,
     pad: &Pad,
-) -> Vec<(FabLayer, Point)> {
+) -> Vec<(FabLayer, Pad)> {
     pad_openings(footprint, pad)
         .into_iter()
-        .filter_map(|layer| {
+        .flat_map(|layer| {
             let kind = match layer {
                 FabLayer::Paste(_) => MaskKind::Paste,
                 _ => MaskKind::Solder,
             };
-            let copper = pad.size_on(face_copper(layer));
-            let size = board.pad_mask_value(pad, kind).opens(copper)?;
-            Some((layer, size))
+            pcb_geom::pad_openings_on(board, pad, kind, face_copper(layer))
+                .into_iter()
+                .map(move |opening| (layer, opening))
         })
         .collect()
 }
@@ -471,10 +472,13 @@ fn pad_marks(
         })
         .collect::<Result<Vec<_>, GeomError>>()?;
     // Each opening is the copper grown by the pad's resolved expansion
-    // (#3228); one shrunk to nothing opens nothing.
+    // (#3228, #4311); one shrunk to nothing opens nothing.
     let openings = pad_mask_openings(board, footprint, pad)
         .into_iter()
-        .map(|(layer, size)| Ok((layer, pad_aperture(frame, footprint, pad, size)?)))
+        .map(|(layer, opening)| {
+            let size = opening.size_on(face_copper(layer));
+            Ok((layer, pad_aperture(frame, footprint, &opening, size)?))
+        })
         .collect::<Result<Vec<_>, GeomError>>()?;
     let function = pad_function(pad);
     let pin = (!footprint.reference.is_empty())

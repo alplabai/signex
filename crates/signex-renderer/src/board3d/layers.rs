@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use pcb_geom::{
     Polygon, Side, difference, intersection, layer_bit, layer_mask, normalised, pad_layers,
-    pad_removed_layers, pad_shape, union, via_layers, via_removed_layers, zone_area,
+    pad_openings_on, pad_removed_layers, pad_shape, union, via_layers, via_removed_layers,
+    zone_area,
 };
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
@@ -469,9 +470,9 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         if !pad_opens(footprint, pad, face) {
             return;
         }
-        // Grown from the pad's copper on this face, as fabrication does; an
-        // expansion that shrinks it to nothing there opens nothing (#4298).
-        if let Some(opening) = board.pad_opening_on(pad, MaskKind::Solder, face_copper) {
+        // The openings fabrication flashes on this face (#4298, #4311): none
+        // where the expansion shrinks the pad to nothing.
+        for opening in pad_openings_on(board, pad, MaskKind::Solder, face_copper) {
             out.extend(pad_polygon(footprint, &pad_on(&opening, face_copper)));
         }
     });

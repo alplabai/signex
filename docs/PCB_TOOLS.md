@@ -2358,8 +2358,25 @@ the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel
 shows what is fabricated. The DRC expansion range check measures a pad's
 own value by its smaller per-edge growth; a pad that follows the rule has
-no value of its own to check. A grown pad keeps its shape; a custom pad's
-outline is not grown.
+no value of its own to check. A grown pad keeps its shape.
+
+A custom pad's opening is its outline offset by the expansion, on each
+face (#4311): a positive value grows it outward, a negative one shrinks
+it, every piece of an outline that shrinks apart opens, and an outline
+that shrinks to nothing opens nothing (the face is covered in the mask
+image, the test netlist and the 3D view alike). Zero leaves the outline
+as drawn. The offset is the one pours use (`pcb_geom::offset`): grown
+corners are rounded, 64 points to a full turn. A percentage moves the
+outline by its smaller per-edge growth over the pad's size on that face.
+Per-layer sizes only decide whether a face opens; they do not move the
+outline. A grown outline that closes round a gap opens over the gap as
+well, since a pad holds one ring. `pcb_geom::pad_openings_on` is the one
+rule: the mask and paste images, the test netlist, the 3D view and the
+mask and silkscreen checks all read it. Open question: which join an
+imported board's source design uses for a grown custom opening (rounded,
+as here, or mitred) is not known. A trapezoid pad's opening is its
+corners rebuilt from its grown width and height with the same edge
+difference, not an offset.
 
 In the Pad panel (mockup row 97), Source Rule shows the value the rule
 gives the pad, read-only; Manual starts at that value and Expansion edits

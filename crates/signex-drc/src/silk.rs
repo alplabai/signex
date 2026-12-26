@@ -14,7 +14,8 @@ use signex_types::pcb_pad_mask::MaskKind;
 
 use pcb_geom::{
     ItemRef, PickKind, Shape, board_graphic_placement, board_graphic_strokes,
-    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, text_shape,
+    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_openings_on,
+    pad_shape, text_shape,
 };
 
 use crate::near::{gap_under, near_pairs};
@@ -188,27 +189,25 @@ fn outer_pads(board: &PcbBoard, grown: bool) -> Vec<Piece> {
                     continue;
                 }
                 // Each face's shape at that face's size (#4308), as the mask
-                // image and the 3D view draw it.
-                let shape = if grown {
-                    // An expansion that shrinks the pad to nothing on this
-                    // face opens nothing there (#4298), a custom pad's
-                    // outline included.
-                    let Some(opening) = board.pad_opening_on(pad, MaskKind::Solder, copper) else {
+                // image and the 3D view draw it: grown, the openings of
+                // that face, none where the expansion closes it (#4298),
+                // each piece of a custom pad's offset outline (#4311).
+                let pads = if grown {
+                    pad_openings_on(board, pad, MaskKind::Solder, copper)
+                } else {
+                    vec![pad.clone()]
+                };
+                for opening in pads {
+                    let Ok(shape) = pad_shape(footprint, &opening.sized_on(copper)) else {
                         continue;
                     };
-                    pad_shape(footprint, &opening.sized_on(copper))
-                } else {
-                    pad_shape(footprint, &pad.sized_on(copper))
-                };
-                let Ok(shape) = shape else {
-                    continue;
-                };
-                out.push(Piece {
-                    owner,
-                    net,
-                    side,
-                    shape,
-                });
+                    out.push(Piece {
+                        owner,
+                        net,
+                        side,
+                        shape,
+                    });
+                }
             }
         };
     for footprint in &board.footprints {

@@ -40,6 +40,7 @@ mod net_length;
 mod net_report;
 mod obstacle;
 mod off_board;
+mod pad_opening;
 pub mod panel;
 mod pick_filter;
 mod piece_index;
@@ -125,6 +126,7 @@ pub use off_board::{
     OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
     off_board_footprints, parts_off_board,
 };
+pub use pad_opening::pad_openings_on;
 pub use pick_filter::{PickFilter, PickKind};
 pub use piece_index::PieceIndex;
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};

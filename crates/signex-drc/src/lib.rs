@@ -253,6 +253,8 @@ mod base_rules_tests;
 #[cfg(test)]
 mod class_pair_tests;
 #[cfg(test)]
+mod custom_pad_opening_tests;
+#[cfg(test)]
 mod drawn_copper_tests;
 #[cfg(test)]
 mod edge_clearance_tests;

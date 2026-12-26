@@ -4,6 +4,7 @@
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
 mod copper_drawings;
+mod custom_pad_openings;
 mod drill_slots;
 mod end_caps;
 mod failed_fills;
