@@ -527,14 +527,20 @@ pub fn rule_notes(rules: &DrcRules) -> Vec<(NoteLevel, Translatable)> {
     out
 }
 
-/// How many of [`rule_notes`] say that something the rules ask was not
-/// checked (incomplete), besides the ones a caller counts on its own (rules
-/// not applied, a rule text not parsed, the clearance taken from the
-/// default): unrecognised severity entries and the rule text's incomplete
-/// notes, such as a rule set limit this version does not know (#4303). A
-/// run with any is not shown as clean.
+/// How many of [`rule_notes`] are incomplete notes a caller does not count
+/// on its own (#4303): unrecognised severity entries, and the rule text's
+/// incomplete notes other than a skipped rule's and an unparsed text's
+/// line, which [`DrcRules::rules_not_applied`] and
+/// [`DrcRules::texts_not_applied`] count. Those left are a rule set limit
+/// this version does not know, a rule language warning (an object or a
+/// zero limit not checked, a clearance over 10 mm), a class a rule names
+/// that does not exist and a 3D model that could not be read. The default
+/// clearance note is not counted: it has its own notice. A run with any is
+/// not shown as clean.
 pub fn rule_notes_not_checked(rules: &DrcRules) -> usize {
+    let counted = [ids::DRC_DSL_RULE_SKIPPED, ids::DRC_DSL_TEXT_NOT_APPLIED];
     let notes = (rules.notes.iter())
+        .filter(|note| note.id().is_none_or(|id| !counted.contains(&id)))
         .filter(|note| written_note_level(note) == NoteLevel::Incomplete)
         .count();
     rules.severities.unrecognised.len() + notes

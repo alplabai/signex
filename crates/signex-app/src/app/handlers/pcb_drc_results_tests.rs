@@ -446,8 +446,65 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
 
     let texts = panel_texts(&app);
     assert!(!texts.iter().any(|t| t == "No violations."), "{texts:?}");
-    let said = "1 thing the rules ask was not checked;";
+    let said = "1 rule note needs a look;";
     assert!(texts.iter().any(|t| t == said), "{texts:?}");
+}
+
+/// One rule that does not compile is one gap, said once: its own notice,
+/// not also as a rule note, though its Messages line is a rule note too.
+#[test]
+fn one_skipped_rule_is_one_gap_and_one_notice() {
+    use signex_drc_dsl::fixture::BaseRule;
+    use signex_drc_dsl::hermetic::{Layers, compile_rules};
+    let project = signex_types::project::DrcRuleSet {
+        dsl: Some("rule bad on via require drill >= 2in then error".into()),
+        ..Default::default()
+    };
+    let layers = Layers {
+        profile: None,
+        project: Some(project),
+    };
+    let rules = compile_rules(&BaseRule::Clearance.board(false), &[], &layers).expect("compiled");
+    assert_eq!(rules.rules_not_applied, 1);
+    assert_eq!(signex_drc::findings::rule_notes_not_checked(&rules), 0);
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = board_app(&dir);
+    let revision = app.board_revision(&path);
+    let drc = &mut app.document_state.pcb_drc;
+    let generation = drc.begin(crate::app::state::DrcInput {
+        path,
+        revision,
+        net_classes: Vec::new(),
+    });
+    let report = signex_drc::DrcReport {
+        rules,
+        violations: Vec::new(),
+        skipped: Vec::new(),
+        skipped_keepouts: Vec::new(),
+        skipped_drawings: Vec::new(),
+        edge_unchecked: None,
+        failed_fills: Vec::new(),
+        stale_stock_lands: Vec::new(),
+    };
+    assert!(drc.finish(
+        generation,
+        report,
+        std::collections::BTreeMap::new(),
+        std::time::SystemTime::now()
+    ));
+    app.refresh_panel_ctx();
+    let panel = app
+        .document_view
+        .panel_ctx
+        .pcb_drc
+        .as_ref()
+        .expect("a panel");
+    assert_eq!(panel.rule_gaps(), 1);
+    let texts = panel_texts(&app);
+    let own = "1 written rule was not applied;";
+    assert_eq!(texts.iter().filter(|t| *t == own).count(), 1, "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("rule note")), "{texts:?}");
+    assert!(!texts.iter().any(|t| t == "No violations."), "{texts:?}");
 }
 
 /// The same run without the gap is shown clean, as before.

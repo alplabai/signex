@@ -74,13 +74,13 @@ drc-panel-rules-not-applied =
        *[other] { $count } written rules were not applied;
     }
 drc-panel-rule-text-unparsed = The rule text has a syntax error and was not applied;
-# #4303: the rules ask something the run did not check (a rule set limit
-# this version does not know, an unrecognised severity entry, a rule's
-# warning); Messages names each.
+# #4303: rule notes Messages names (a rule set limit this version does
+# not know, an unrecognised severity entry, a rule language warning, a
+# class a rule names that does not exist, a 3D model not read).
 drc-panel-rule-notes-not-checked =
     { $count ->
-        [one] 1 thing the rules ask was not checked;
-       *[other] { $count } things the rules ask were not checked;
+        [one] 1 rule note needs a look;
+       *[other] { $count } rule notes need a look;
     }
 drc-panel-keepouts-skipped =
     { $count ->

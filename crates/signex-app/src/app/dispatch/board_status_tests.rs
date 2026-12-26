@@ -442,19 +442,41 @@ fn the_drc_popover_never_shows_an_old_mirrored_stock_land_clean() {
     );
 }
 
-/// #4303: a run whose rules ask something it did not check (here a rule
-/// set limit this version does not know, and a written rule not applied)
-/// is never shown clean in the popover; the line counts both.
+/// Rules compiled as a run compiles them from a project whose text has one
+/// rule that does not compile and whose rule set `HV`, applied to the class
+/// `HV`, holds a limit this version does not know (#4303).
+pub(crate) fn rules_with_two_gaps() -> signex_drc::DrcRules {
+    use signex_drc_dsl::fixture::BaseRule;
+    use signex_drc_dsl::hermetic::{Layers, compile_rules};
+    use signex_types::project::{DrcRuleSet, NamedRuleSet, RuleSetUse};
+    let set = NamedRuleSet {
+        limits: [("creepage_min".to_string(), "2.0mm".to_string())].into(),
+        uses: vec![RuleSetUse {
+            scope: "class == \"HV\"".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let project = DrcRuleSet {
+        dsl: Some("rule bad on via require drill >= 2in then error".into()),
+        sets: [("HV".to_string(), set)].into(),
+        ..DrcRuleSet::default()
+    };
+    let layers = Layers {
+        profile: None,
+        project: Some(project),
+    };
+    compile_rules(&BaseRule::Clearance.board(false), &[], &layers).expect("compiled")
+}
+
+/// #4303: a run whose rules have a gap (here a rule that did not compile
+/// and a rule set limit this version does not know) is never shown clean
+/// in the popover; the line counts each once.
 #[test]
 fn the_drc_popover_never_shows_a_rule_gap_clean() {
-    use signex_drc_dsl::messages::{RuleLayer, set_limit_not_checked};
-    let texts = clean_drc_popover_texts(|report| {
-        let note = set_limit_not_checked(RuleLayer::Project, "HV", "creepage_min");
-        report.rules.notes.push(note);
-        report.rules.rules_not_applied = 1;
-    });
+    let texts = clean_drc_popover_texts(|report| report.rules = rules_with_two_gaps());
     assert!(!texts.iter().any(|t| t == "No violations"), "{texts:?}");
-    let line = "2 things the rules ask were not checked";
+    let line = "2 rule notes need a look. See Messages.";
     assert_eq!(texts.iter().filter(|t| *t == line).count(), 1, "{texts:?}");
 }
 

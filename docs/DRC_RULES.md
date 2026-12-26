@@ -551,11 +551,14 @@ newer version, such as `creepage_min`) writes no rule and is never checked:
 when the set is applied somewhere, each run says so in one not-checked note
 naming the set and the key (#4303), so the check is not taken as complete:
 Validate fails, Run DRC's summary is a warning, and the DRC panel shows
-"N things the rules ask were not checked; see Messages" in place of "No
-violations." (as it does for any rule note that says something was not
-checked, a written rule not applied, or a rule text not parsed); the
+"N rule notes need a look; see Messages" in place of "No violations." (as
+it does for any incomplete rule note: a rule language warning, a class a
+rule names that does not exist, a 3D model not read, an unrecognised
+severity entry; a written rule not applied and a rule text not parsed keep
+their own notices, and no longer "No violations." beside them); the
 status bar's DRC popover and the Health Check tab's Design rules card are
-not shown clean either. A set
+not shown clean either. A clearance taken from the default keeps its own
+notice and "No violations.", though Validate counts it. A set
 applied nowhere says nothing. The file keeps the key as read until the set
 is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set
