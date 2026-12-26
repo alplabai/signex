@@ -192,6 +192,13 @@ pub fn family_width_mm_checked(text: &str, family: Option<&str>, size_mm: f64) -
     )
 }
 
+/// [`family_width_mm_checked`] of `text` as it is drawn: its markup lowered
+/// to the shown text ([`crate::markup::runs::shown_text`]), so `_~EN~_`
+/// measures as "EN" (#4317).
+pub fn drawn_width_mm_checked(text: &str, family: Option<&str>, size_mm: f64) -> (f64, bool) {
+    family_width_mm_checked(&crate::markup::runs::shown_text(text), family, size_mm)
+}
+
 /// Picks the face a text draws in: `(item family, document family)` to the
 /// installed family, `None` for the bundled default.
 pub type FamilyResolver = fn(Option<&str>, Option<&str>) -> Option<String>;

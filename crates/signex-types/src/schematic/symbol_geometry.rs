@@ -570,8 +570,9 @@ pub fn text_height_mm(font_size: f64) -> f64 {
 
 /// Box of `text` anchored at `anchor` with the given justification, rotated
 /// with the text about the anchor (Y-down). The width is the shaped advance
-/// in `family`, the resolved face the text draws in (`None` is the bundled
-/// default; see [`crate::font::family_width_mm`]).
+/// of the shown text, without markup, in `family`, the resolved face the
+/// text draws in (`None` is the bundled default; see
+/// [`crate::font::drawn_width_mm_checked`]).
 pub fn text_aabb(
     text: &str,
     font_size: f64,
@@ -581,7 +582,7 @@ pub fn text_aabb(
     v_align: VAlign,
     family: Option<&str>,
 ) -> Aabb {
-    let w = crate::font::family_width_mm(text, family, text_height_mm(font_size));
+    let w = crate::font::drawn_width_mm_checked(text, family, text_height_mm(font_size)).0;
     let lines = crate::font::line_count(text);
     text_aabb_lines(
         w,

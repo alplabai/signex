@@ -860,4 +860,20 @@ mod tests {
         assert_eq!(scene.top_polygons.len(), 1);
         assert_eq!(scene.top_polygons[0].fill_color, [1.0, 1.0, 1.0, 1.0]);
     }
+
+    /// #4317: a pin name in overbar markup is drawn as its letters with one
+    /// overbar over both; plain text is emitted as written.
+    #[test]
+    fn an_overbar_pin_name_is_emitted_as_its_letters_with_one_bar() {
+        let snapshot = SchematicSnapshot {
+            pin_texts: vec![make_text("_~EN~_", 0.0), make_text("VCC_IN", 0.0)],
+            ..empty_snapshot()
+        };
+        let mut scene = Scene::default();
+        build_scene_with_default_theme(&snapshot, DirtyFlags::TEXT, &mut scene);
+        assert_eq!(scene.texts[0].content, "EN");
+        assert_eq!(scene.texts[0].overbars, vec![0..2]);
+        assert_eq!(scene.texts[1].content, "VCC_IN");
+        assert!(scene.texts[1].overbars.is_empty());
+    }
 }

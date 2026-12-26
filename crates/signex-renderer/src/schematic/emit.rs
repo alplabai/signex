@@ -99,10 +99,14 @@ pub(super) fn emit_drawings(snapshot: &SchematicSnapshot, scene: &mut Scene) {
         .extend_from_slice(&snapshot.drawings_front);
 }
 
+/// The texts as drawn: their markup lowered to the shown text and its
+/// overbars (#4317). Text without markup keeps its content as it is.
 pub(super) fn emit_text_bucket(texts: &[TextInput], output: &mut Vec<TextItem>) {
     for text in texts {
+        let (content, overbars) = signex_types::markup::runs::shown_with_overbars(&text.content);
         output.push(TextItem {
-            content: text.content.clone(),
+            content,
+            overbars,
             position: text.position,
             size_mm: text.size_mm,
             color: text.color,

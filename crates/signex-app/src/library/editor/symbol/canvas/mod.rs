@@ -572,7 +572,7 @@ impl<'a> SymbolCanvas<'a> {
         let oy = self.camera.offset.y;
         crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
             frame,
-            &scene,
+            &crate::text_overbar::with_overbar_lines_y_up(scene, scale, SYMBOL_TEXT_SIZE),
             |point| iced::Point::new(ox + point[0] * scale, oy - point[1] * scale),
             self.draw_options(scale),
         );

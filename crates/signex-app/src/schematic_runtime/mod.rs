@@ -443,7 +443,7 @@ pub fn build_schematic_scene(
             | DirtyFlags::TEXT,
         &mut scene,
     );
-    Some(scene)
+    Some(crate::text_overbar::with_overbar_lines(scene))
 }
 
 /// Sheet text is its true size at every zoom, no on-screen clamp (#2022, docs/DECISIONS.md).
@@ -547,6 +547,7 @@ fn draw_renderer_snapshot(
 ) {
     let mut scene = Scene::default();
     SchematicRenderer::build_scene(snapshot, theme, dirty, &mut scene);
+    let scene = crate::text_overbar::with_overbar_lines(scene);
     draw_built_scene(frame, &scene, transform, iced::Point::ORIGIN);
 }
 
