@@ -346,6 +346,23 @@ fn an_unknown_rule_set_limit_is_saved_back_as_read() {
     );
 }
 
+/// #4305: a known limit of a board-wide kind in a rule set, which no set
+/// applies, is opened and saved back as it was read.
+#[test]
+fn a_board_wide_rule_set_limit_is_saved_back_as_read() {
+    let text = project_with_rules(
+        r#"{"schema":1,"drc":{"sets":{"HV":{"limits":
+            {"min_silk_pad":"0.1mm","min_clearance":"0.8mm"}}}}}"#,
+    );
+    let (data, saved) = open_and_resave(&text);
+    let rules = data.rules.as_ref().expect("the rules are read");
+    assert_eq!(rules.drc.sets["HV"].limits["min_silk_pad"], "0.1mm");
+    assert_eq!(
+        saved["rules"]["drc"]["sets"]["HV"]["limits"],
+        rules_of(&text)["drc"]["sets"]["HV"]["limits"]
+    );
+}
+
 /// #2398: named rule sets ride in `drc.sets`, keep keys a newer build
 /// added, and leave a `drc` without sets byte-stable (no `sets` key).
 #[test]

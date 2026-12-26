@@ -208,8 +208,10 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
     let mut out = LayeredRules::default();
     let layers = [(RuleLayer::Profile, profile), (RuleLayer::Project, project)];
     for (layer, set) in layers {
-        out.messages
-            .extend(set.into_iter().flat_map(|s| unknown_set_limits(layer, s)));
+        out.messages.extend(
+            set.into_iter()
+                .flat_map(|s| set_limits_not_checked(layer, s)),
+        );
         let Some(src) = set.and_then(|s| s.dsl.as_deref()) else {
             continue;
         };
@@ -226,17 +228,23 @@ pub fn compile_layers(profile: Option<&DrcRuleSet>, project: Option<&DrcRuleSet>
     out
 }
 
-/// One line per limit of `set`'s applied named rule sets that no limit
-/// field knows (#4303), set by set and key by key: such a limit writes no
-/// rule, so the check never reads it. A set applied nowhere asks nothing of
-/// the board and says nothing. The file keeps the key
+/// One line per limit of `set`'s applied named rule sets that writes no
+/// rule, set by set and key by key: a key no limit field knows (#4303), or
+/// a known one of a board-wide kind, which a set never applies (#4305).
+/// The check never reads such a limit. A set applied nowhere asks nothing
+/// of the board and says nothing. The file keeps the key
 /// (`NamedRuleSet::limits`) until the set is changed.
-fn unknown_set_limits(layer: RuleLayer, set: &DrcRuleSet) -> Vec<Translatable> {
+fn set_limits_not_checked(layer: RuleLayer, set: &DrcRuleSet) -> Vec<Translatable> {
     (set.sets.iter())
         .filter(|(_, named)| !named.uses.is_empty())
         .flat_map(|(name, named)| named.limits.keys().map(move |key| (name, key)))
-        .filter(|(_, key)| table::LimitField::from_id(key).is_none())
-        .map(|(name, key)| messages::set_limit_not_checked(layer, name, key))
+        .filter_map(|(name, key)| match table::LimitField::from_id(key) {
+            None => Some(messages::set_limit_not_checked(layer, name, key)),
+            Some(field) if !field.kind().is_scoped() => {
+                Some(messages::set_limit_board_wide(layer, name, key))
+            }
+            Some(_) => None,
+        })
         .collect()
 }
 

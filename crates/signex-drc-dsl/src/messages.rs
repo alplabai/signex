@@ -49,6 +49,16 @@ pub fn set_limit_not_checked(layer: RuleLayer, set: &str, limit: &str) -> Transl
         .arg("limit", limit)
 }
 
+/// A known limit `limit` of `layer`'s named rule set `set` whose rule kind
+/// is board-wide (#4305): a set writes scoped rules only, so nothing
+/// checks it.
+pub fn set_limit_board_wide(layer: RuleLayer, set: &str, limit: &str) -> Translatable {
+    Translatable::new(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE)
+        .arg("layer", layer.name())
+        .arg("set", set)
+        .arg("limit", limit)
+}
+
 /// `message` at 1-based `line` and `column`, of rule `rule` when it has
 /// one. The numbers are text, so they read as digits without grouping.
 pub fn at(line: usize, column: usize, rule: Option<&str>, message: Translatable) -> Translatable {

@@ -309,3 +309,29 @@ fn an_unknown_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
     unused.sets.get_mut("HV").expect("the set").uses.clear();
     assert!(compile_layers(None, Some(&unused)).messages.is_empty());
 }
+
+/// #4305: a known limit of a board-wide kind (silkscreen) in a rule set is
+/// one line naming the set and the key, as a set writes scoped rules only;
+/// the scoped limits beside it say nothing.
+#[test]
+fn a_board_wide_limit_in_a_rule_set_is_one_line_naming_the_set_and_the_key() {
+    let text = "rule a on via require drill >= 0.2mm then error";
+    let limits = [
+        ("min_clearance", "0.8mm"),
+        ("min_width", "0.2mm"),
+        ("min_silk_pad", "0.1mm"),
+    ];
+    let got = compile_layers(None, Some(&with_set(layer(text), &limits)));
+    assert_eq!(got.messages.len(), 1, "{:?}", got.messages);
+    assert_eq!(
+        got.messages[0].id(),
+        Some(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE)
+    );
+    assert_eq!(
+        en_us(got.messages[0].clone()),
+        "DRC DSL (project): rule set 'HV' has the limit 'min_silk_pad', which only applies board-wide, not in a rule set; it is not checked"
+    );
+    // Scoped limits alone say nothing.
+    let scoped = with_set(layer(text), &limits[..2]);
+    assert!(compile_layers(None, Some(&scoped)).messages.is_empty());
+}

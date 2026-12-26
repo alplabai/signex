@@ -230,6 +230,7 @@ fn unread_models_reach_the_notes_as_catalog_lines() {
 /// #4303: a rule set limit no limit field knows is listed by the DRC report
 /// as not checked: one incomplete note of the run, so Validate does not pass
 /// the board as checked against it. Without it the run says nothing new.
+/// A known board-wide limit in a set is listed the same way (#4305).
 #[test]
 fn an_unknown_rule_set_limit_is_a_not_checked_note_of_the_run() {
     use signex_drc::findings::{NoteLevel, run_notes_by_level};
@@ -268,5 +269,17 @@ fn an_unknown_rule_set_limit_is_a_not_checked_note_of_the_run() {
     assert_eq!(
         signex_drc::findings::run_notes(&known).len() + 1,
         signex_drc::findings::run_notes(&unknown).len()
+    );
+    // #4305: a known board-wide limit in the set is the same kind of gap,
+    // on the same path: one incomplete note of the run.
+    let board_wide = run(&[("min_width", "0.2mm"), ("min_silk_pad", "0.1mm")]);
+    let of_board_wide: Vec<NoteLevel> = (run_notes_by_level(&board_wide).into_iter())
+        .filter(|(_, note)| note.id() == Some(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE))
+        .map(|(level, _)| level)
+        .collect();
+    assert_eq!(of_board_wide, [NoteLevel::Incomplete]);
+    assert_eq!(
+        signex_drc::findings::run_notes(&known).len() + 1,
+        signex_drc::findings::run_notes(&board_wide).len()
     );
 }
