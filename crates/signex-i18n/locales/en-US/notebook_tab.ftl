@@ -181,6 +181,12 @@ notebook-tab-cmd-not-found = { $what } is not in the notebook any more
 notebook-tab-cmd-in-chapter = { $what } is in the chapter { $file }: edit it there
 notebook-tab-cmd-bad-target-ext = `path` is a { $ext } file, not { $value }
 notebook-tab-cmd-snx-target = `path` names a { -brand-name } document ({ $value }): pick another path
+# #4287: an export folder below a document's name (`board.snxpcb/out`,
+# `parts.snxlib/out`).
+notebook-tab-cmd-snx-inside = `path` is inside a { -brand-name } document ({ $value }): pick another place
+# #4287: a known library's own folder (`<Name>/` holding `<Name>.snxlib`)
+# or a folder inside one of its kind folders (`symbols/`, `footprints/`, ...).
+notebook-tab-cmd-library-folder = `path` is a place of the library { $library } ({ $value }): pick another place
 notebook-tab-cmd-target-exists = { $value } exists: pass overwrite=true to replace it
 # An export's target is a folder, a device or a pipe (#3250).
 notebook-tab-cmd-target-not-file = { $value } is not a regular file, so it is not replaced

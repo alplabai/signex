@@ -419,9 +419,18 @@ the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
 `apertures`) and is refused for an output that is not a Gerber output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
-`export_sheet_png` refuses a `path` inside a `.git` folder or one whose last
-name is a Signex document (`.snx*`, any letter case, a folder named
-`*.snxlib` included), before any folder is made; the document is left as it is.
+`export_sheet_png` refuses a `path` inside a `.git` folder or a folder named
+with one of Signex's document extensions (any letter case, `.snxlib`
+included; the closed list of `project_vcs_files::is_document_extension`, so
+`out.snx_backup` is not one), before any folder is made; the document is
+left as it is.
+Since #4287 it also refuses a folder below such a name (`board.snxpcb/out`,
+`parts.snxlib/out`, after a `..` is taken out) and a place of a library the
+app knows (its own folder, or a folder inside its `symbols/`, `footprints/`,
+`sims/`, `step/` or `assets/datasheets/`), as `export_assembly_svg` does (`BOARD_OUTPUT.md`), and
+the sheet PNG folder picker refuses the same folders, `.git` included,
+before anything is written. A library the app does not know is not caught
+yet, and a link into a library is not followed (#4306).
 `run_output_job` answers, once the run ends, with:
 
 ```json
