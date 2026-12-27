@@ -13,7 +13,7 @@ use signex_i18n::RenderTranslatable;
 #[cfg(test)]
 use signex_types::project::DrcRuleSet;
 
-use crate::app::state::DrcInput;
+use crate::app::state::{DrcAsker, DrcStart};
 use crate::app::{DrcRunResult, Message, PcbMsg, Signex};
 use crate::panels::DrcCategory;
 
@@ -51,17 +51,6 @@ impl Signex {
         board: signex_types::pcb::PcbBoard,
     ) -> Task<Message> {
         start_pcb_drc(self, path, board)
-    }
-
-    /// What a check of the board at `path` reads: whether the board is in
-    /// no open project, its net classes and its rule layers. The board's
-    /// own project, as `check_drc` takes it (#2332): a loose board gets this
-    /// machine's layer and no net classes, and says so.
-    fn drc_inputs(
-        &self,
-        path: &std::path::Path,
-    ) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
-        drc_inputs(self, path)
     }
 
     /// The rules a check of `board` (the board at `path`) applies, and its
@@ -188,27 +177,18 @@ fn start_pcb_drc(
     path: std::path::PathBuf,
     board: signex_types::pcb::PcbBoard,
 ) -> Task<Message> {
-    let revision = app
-        .document_state
-        .pcb_revisions
-        .get(&path)
-        .copied()
-        .unwrap_or(0);
     if app.pcb_drc_running(&path) {
         return Task::none();
     }
-    let (loose, classes, layers) = app.drc_inputs(&path);
-    let generation = app.document_state.begin_pcb_drc(DrcInput {
-        path,
-        revision,
-        net_classes: classes.clone(),
-    });
+    let DrcStart { generation, setup } =
+        app.document_state.start_drc(&path, None, DrcAsker::RunDrc);
+    let loose = setup.is_loose;
     app.refresh_panel_ctx();
     let libraries = app.session_library_roots();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
-                run_check_with(&board, &classes, &layers, &libraries)
+                run_check_with(&board, &setup.net_classes, &setup.layers, &libraries)
             })
             .await
             .unwrap_or_else(|e| Err(format!("DRC worker failed: {e}")))
@@ -223,44 +203,15 @@ fn start_pcb_drc(
     )
 }
 
-fn drc_inputs(
-    app: &Signex,
-    path: &std::path::Path,
-) -> (bool, Vec<signex_types::net_class::NetClass>, Layers) {
-    let project = app.document_state.board_project(path, None);
-    let (classes, layers) = drc_inputs_in(app, project);
-    (project.is_none(), classes, layers)
-}
-
-/// The net classes and rule layers a check in `project` (`None`: a loose
-/// board) reads: the one reading `check_drc`, `fix_drc` and Run DRC share
-/// (#4332).
-pub(crate) fn drc_inputs_in(
-    app: &Signex,
-    project: Option<&crate::app::state::LoadedProject>,
-) -> (Vec<signex_types::net_class::NetClass>, Layers) {
-    let classes = project
-        .map(|p| p.data.net_classes.clone())
-        .unwrap_or_default();
-    let (profile, project_layer) = drc_layers(
-        project.and_then(|p| p.data.rules.as_ref()),
-        &app.document_state.machine_rules.drc,
-    );
-    let layers = Layers {
-        profile: profile.cloned(),
-        project: project_layer.cloned(),
-    };
-    (classes, layers)
-}
-
 fn board_design_rules(
     app: &Signex,
     path: &std::path::Path,
     board: &signex_types::pcb::PcbBoard,
 ) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
-    let (_, classes, layers) = app.drc_inputs(path);
-    let rules = compile_rules(board, &classes, &layers)?;
-    Ok((rules, classes))
+    let project = app.document_state.board_project(path, None);
+    let setup = app.document_state.drc_setup(project);
+    let rules = compile_rules(board, &setup.net_classes, &setup.layers)?;
+    Ok((rules, setup.net_classes))
 }
 
 /// The rules a check of `board` in `project` applies (#4332): as
@@ -271,8 +222,27 @@ pub(crate) fn board_design_rules_in(
     project: Option<&crate::app::state::LoadedProject>,
     board: &signex_types::pcb::PcbBoard,
 ) -> Result<DrcRules, String> {
-    let (classes, layers) = drc_inputs_in(app, project);
-    compile_rules(board, &classes, &layers)
+    let setup = app.document_state.drc_setup(project);
+    compile_rules(board, &setup.net_classes, &setup.layers)
+}
+
+/// Run `generation` landed with what it `found` (`None`: no report), from
+/// Run DRC or `check_drc`. False when a newer run superseded it.
+pub(super) fn land_drc(
+    app: &mut Signex,
+    generation: u64,
+    found: Option<super::DrcRunOutput>,
+) -> bool {
+    // The clock is read here, once: the status bar and its DRC popover say
+    // how long ago this was (#2460). Read through the app's clock port, so
+    // this handler does no IO (ADR-0006).
+    let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
+    let has_report = found.is_some();
+    let is_current = app.document_state.land_pcb_drc(generation, found, now);
+    if is_current && has_report {
+        app.ui_state.board_status.now = Some(now);
+    }
+    is_current
 }
 
 fn handle_pcb_drc_finished(
@@ -283,20 +253,12 @@ fn handle_pcb_drc_finished(
 ) {
     match Arc::unwrap_or_clone(result) {
         Err(reason) => {
-            if app.document_state.abandon_pcb_drc(generation) {
+            if land_drc(app, generation, None) {
                 crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
             }
         }
-        Ok((report, net_names)) => {
-            // The clock is read here, once: the status bar and its DRC
-            // popover say how long ago this was (#2460). Read through the
-            // app's clock port, so this handler does no IO (ADR-0006).
-            let now = std::time::SystemTime::from(app.ui_state.io.clock.now());
-            if app
-                .document_state
-                .finish_pcb_drc(generation, report, net_names, now)
-            {
-                app.ui_state.board_status.now = Some(now);
+        Ok(found) => {
+            if land_drc(app, generation, Some(found)) {
                 if loose {
                     // As `check_drc` words it in its report's warnings.
                     crate::diagnostics::log_warning(super::LOOSE_BOARD_WARNING);

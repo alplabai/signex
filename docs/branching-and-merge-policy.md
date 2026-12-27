@@ -86,11 +86,12 @@ What the aggregated jobs run:
 but are not part of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
 annotate a PR and do not block it.
 
-`check · macos-latest` and `check · windows-latest` run the same check and
-clippy on every PR that builds, but are not part of `ci · required` either
-(#4236, decision 5): with no free macOS runner the job is cancelled, and that
-must not hold a merge. Do not wait for them. If one has already failed on a
-real error, fix it before the merge.
+`check · windows-latest` runs the same check and clippy on every PR that
+builds, and `check · macos-latest` on a PR with the label `ci:macos`. Both run
+on every push to `trunk`. Neither is part of `ci · required` (#4236,
+decision 5): with no free macOS runner the job is cancelled, and that must not
+hold a merge. Do not wait for them. If one has already failed on a real error,
+fix it before the merge.
 
 **Clippy is half a gate, by design.** It has no status-check context of its
 own; it is a step inside the three `check` jobs. Clippy's deny-by-default
