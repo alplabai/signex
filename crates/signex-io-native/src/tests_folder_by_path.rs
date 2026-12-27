@@ -137,6 +137,33 @@ fn a_granted_folder_is_listed_one_level_by_name() {
     );
 }
 
+/// A link in the folder is listed as `Other`, whatever it leads to, so a
+/// link named like a library's file is still seen by name.
+#[cfg(unix)]
+#[test]
+fn a_link_is_listed_as_other() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let elsewhere = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(elsewhere.path().join("A.snxlib"), b"library").expect("a file");
+    std::os::unix::fs::symlink(
+        elsewhere.path().join("A.snxlib"),
+        dir.path().join("A.snxlib"),
+    )
+    .expect("a link to a file");
+    std::os::unix::fs::symlink(elsewhere.path(), dir.path().join("lib")).expect("a link");
+
+    let mut listed = list(&agent_in(dir.path()), &key_in(dir.path(), &[])).expect("listed");
+    listed.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let names: Vec<(&str, ListedKind)> = (listed.iter())
+        .map(|entry| (entry.name.as_str(), entry.kind))
+        .collect();
+    assert_eq!(
+        names,
+        [("A.snxlib", ListedKind::Other), ("lib", ListedKind::Other)]
+    );
+}
+
 /// A folder that is not there is `NotFound`; one beside the confine is
 /// refused, whether it is there or not.
 #[test]

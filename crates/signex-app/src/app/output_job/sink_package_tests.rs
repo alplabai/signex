@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFolderOutcome,
-    PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ListOutcome,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -270,6 +270,10 @@ impl ArtifactSink for FailingWrite {
 
     fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
         self.inner.probe(scope, key, reply);
+    }
+
+    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+        self.inner.list_folder(scope, folder, reply);
     }
 }
 

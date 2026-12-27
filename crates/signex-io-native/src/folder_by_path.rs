@@ -60,10 +60,12 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
         return Err(Failure::RefusedReference);
     }
     let entries = std::fs::read_dir(&path).map_err(|error| list_failure(&error))?;
+    // Only the folder itself missing is `NotFound`: an entry that fails,
+    // even one removed while the folder is read, fails the listing.
     entries
         .map(|entry| {
-            let entry = entry.map_err(|error| list_failure(&error))?;
-            let kind = entry.file_type().map_err(|error| list_failure(&error))?;
+            let entry = entry.map_err(|error| io_failure(&error))?;
+            let kind = entry.file_type().map_err(|error| io_failure(&error))?;
             Ok(Listed {
                 name: entry.file_name().to_string_lossy().into_owned(),
                 kind: if kind.is_file() {
@@ -78,8 +80,8 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
         .collect()
 }
 
-/// A folder that is not there is `NotFound`, so the write that makes it
-/// may follow; any other failure in the system's words.
+/// The folder not there when it is opened is `NotFound`, so the write that
+/// makes it may follow; any other failure in the system's words.
 fn list_failure(error: &io::Error) -> Failure {
     match error.kind() {
         io::ErrorKind::NotFound => Failure::NotFound,

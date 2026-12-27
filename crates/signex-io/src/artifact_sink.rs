@@ -130,10 +130,12 @@ pub trait ArtifactSink: Send + Sync {
     /// a folder the person picked or a command named, which no root store
     /// bound, reached as [`Self::write_folder_by_path`] reaches it (#4306).
     /// A folder that is not there is `Failure::NotFound`; one `scope` does
-    /// not reach, `Failure::RefusedReference`. The default lists an empty
-    /// folder, for test stores; a store that writes picked folders lists
-    /// them for real.
+    /// not reach, `Failure::RefusedReference`. A store that lists nothing
+    /// says so, and the export that asked is refused: a sink that writes
+    /// picked folders must list them.
     fn list_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ListOutcome>) {
-        reply.send(Ok(Vec::new()));
+        reply.send(Err(Failure::Io(
+            "the store does not list folders".to_string(),
+        )));
     }
 }

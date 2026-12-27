@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, NotLanded,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ListOutcome, NotLanded,
     PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_native::NativeArtifactSink;
@@ -59,6 +59,11 @@ impl ArtifactSink for NoIdentitySink {
 
     fn probe(&self, _: &EffectScope, _: StoreKey, reply: Reply<ProbeOutcome>) {
         reply.send(Err(Failure::NoStableIdentity));
+    }
+
+    /// A listing by path needs no identity either (#4306).
+    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+        NativeArtifactSink::new(Arc::default()).list_folder(scope, folder, reply);
     }
 }
 

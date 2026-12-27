@@ -33,16 +33,26 @@ fn both_targets(app: &Signex, folder: &Path) -> [FolderTarget; 2] {
     ]
 }
 
-/// A library's own folder, `X/` holding `X.snxlib`, below `dir`.
+/// A library's own folder, `Strobe/` holding `Strobe.snxlib`, below `dir`.
 fn library_folder(dir: &Path) -> std::path::PathBuf {
-    let folder = dir.join("X");
+    let folder = dir.join("Strobe");
     std::fs::create_dir_all(&folder).expect("the library folder");
-    std::fs::write(folder.join("X.snxlib"), b"library").expect("the library");
+    std::fs::write(folder.join("Strobe.snxlib"), b"library").expect("the library");
     folder
 }
 
-/// A folder holding `X.snxlib` is refused for a pick and for the Outside
-/// command route, and no file lands.
+/// `why` is #4287's refusal of a place of the library `library`, not the
+/// refusal of a folder that could not be listed.
+fn refused_as_library(why: &str, library: &str) {
+    let isolate = |c: &char| matches!(u32::from(*c), 0x2068 | 0x2069);
+    let plain: String = why.chars().filter(|c| !isolate(c)).collect();
+    let said = format!("is a place of the library {library} (");
+    assert!(plain.contains(&said), "{why}");
+    assert!(!why.contains("could not be checked"), "{why}");
+}
+
+/// A folder holding `Strobe.snxlib` is refused for a pick and for the
+/// Outside command route, and no file lands.
 #[test]
 fn a_library_folder_is_refused_with_nothing_written() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -52,16 +62,49 @@ fn a_library_folder_is_refused_with_nothing_written() {
         let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
 
         assert_eq!(refused.landed, 0, "target {at}");
-        assert!(refused.why.contains('X'), "target {at}: {}", refused.why);
-        assert!(
-            refused.why.contains("library"),
-            "target {at}: {}",
-            refused.why
-        );
+        refused_as_library(&refused.why, "Strobe");
         assert!(
             !folder.join("b.gbr").exists(),
             "target {at}: nothing written"
         );
+    }
+}
+
+/// A command's path that names the library's folder through `..`
+/// (`Strobe/symbols/..`) is judged with the `..` taken out, so it is
+/// refused as the folder itself is.
+#[test]
+fn a_library_folder_named_through_dot_dot_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let folder = library_folder(dir.path());
+    std::fs::create_dir(folder.join("symbols")).expect("a kind folder");
+    let named = folder.join("symbols").join("..");
+
+    let target = FolderTarget::outside_projects(&named);
+    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+
+    assert_eq!(refused.landed, 0);
+    refused_as_library(&refused.why, "Strobe");
+    assert!(!folder.join("b.gbr").exists(), "nothing written");
+}
+
+/// Only a library's own folder is refused, as #4287 refuses a known one: a
+/// folder holding a library's file under another name (`out/Foo.snxlib`)
+/// takes the export.
+#[test]
+fn a_folder_holding_a_library_file_of_another_name_takes_the_export() {
+    let app = window_app();
+    for at in 0..2 {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let out = dir.path().join("out");
+        std::fs::create_dir(&out).expect("the folder");
+        std::fs::write(out.join("Foo.snxlib"), b"library").expect("a library file");
+        let target = both_targets(&app, &out).into_iter().nth(at);
+
+        let written = target.expect("a target").write(vec![made("b.gbr")]);
+
+        assert_eq!(written, Ok(()), "target {at}");
+        assert!(out.join("b.gbr").is_file(), "target {at}");
     }
 }
 
@@ -187,6 +230,26 @@ fn a_project_folder_holding_an_unlisted_library_is_refused() {
     let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
 
     assert_eq!(refused.landed, 0);
-    assert!(refused.why.contains("library"), "{}", refused.why);
+    refused_as_library(&refused.why, "Strobe");
     assert!(!folder.join("b.gbr").exists(), "nothing written");
+}
+
+/// The exemption `is_library_place` keeps: an open project's own folder
+/// `Amp/` holding an unlisted `Amp.snxlib` is the project's folder, so an
+/// export into it still lands.
+#[test]
+fn an_open_projects_folder_holding_its_named_library_takes_the_export() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    std::fs::create_dir_all(&amp).expect("the project folder");
+    let mut app = app_workspace(&amp.to_string_lossy(), &[]);
+    bind_projects(&mut app);
+    std::fs::write(amp.join("Amp.snxlib"), b"library").expect("the library");
+    let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+    let waiting = app.wait_for_command(&command, &CommandArgs::default());
+    let target = app.admit_command_folder(&waiting, amp.clone(), None);
+    assert!(matches!(target, FolderTarget::Project { .. }));
+
+    assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
+    assert!(amp.join("b.gbr").is_file());
 }

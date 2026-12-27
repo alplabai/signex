@@ -48,6 +48,9 @@ impl LibraryFolderCheck {
             Err(Failure::NotFound) => return Ok(()),
             Err(failure) => return Err(unlisted(&failure)),
         };
+        // `X/symbols/..` names `X/`: judged with its `..` taken out, as
+        // `refuse_export_folder` judges a folder.
+        let folder = &signex_types::lexical_path::normalize_clamped(folder);
         let projects: Vec<&Path> = self.projects.iter().map(PathBuf::as_path).collect();
         let library = (entries.iter())
             .filter(|entry| entry.kind != ListedKind::Folder && is_library_file(&entry.name))
