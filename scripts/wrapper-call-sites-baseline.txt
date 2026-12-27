@@ -12,9 +12,10 @@
 
 # what: calls of apply_engine_commands_reporting, of apply_engine_commands and
 # of apply_engine_commands_noticing (0: no such function yet).
-# evidence: 21 + 24 on trunk e33264217 (inventory 1.2).
+# evidence: 21 + 24 on trunk e33264217 (inventory 1.2), less row 189 (a timing
+# lane's binding, #2704), whose command the core's `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_commands_reporting 45
+apply_engine_commands_reporting 44
 
 # what: calls of apply_engine_command (77), apply_engine_command_reporting (14)
 # and apply_engine_command_unrecorded (1).

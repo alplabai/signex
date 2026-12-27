@@ -131,9 +131,25 @@ fn on_edit_target<T>(
 /// What a handler wants done on the edit target: the engine commands the core
 /// runs for it, one undo step, and what it keeps for its answer. A handler
 /// that still edits by itself returns no commands.
-pub(super) struct Planned<T> {
+pub(crate) struct Planned<T> {
     pub commands: Vec<Command>,
     pub kept: T,
+}
+
+/// Run what a Properties row planned. A row names the lock, the channel view
+/// and the lease before a read-only sheet, which [`run_on_target`] asks
+/// about first.
+pub(crate) fn run_from_row<T>(
+    app: &mut Signex,
+    planned: Planned<T>,
+) -> Result<(T, Vec<EngineNotice>), String> {
+    let barred = app
+        .refuse_if_channel_view()
+        .or_else(|| app.refuse_edit_path_if_leased());
+    match barred {
+        Some(reason) => Err(reason),
+        None => run_on_target(app, |_| Ok(planned)),
+    }
 }
 
 /// Ask `plan` what to do on the edit target, if the core admits an edit there

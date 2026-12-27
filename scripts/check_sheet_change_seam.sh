@@ -27,8 +27,13 @@
 #             over `<file> <fn>`), and each function on it must exist. A line
 #             with `-` names no operation yet: until its inventory row moves,
 #             the rule only says that the function exists and calls no core
-#             half. It ends when handlers registered in the command registry
-#             join the rule; the list then goes away.
+#             half. It ends area by area, as handlers move into the core and
+#             join the next rule; the list then goes away.
+#   handlers  A handler registered in the core's command table (CORE_COMMANDS
+#             of app/state/commands/mod.rs) and defined under
+#             app/state/commands/ may call the operations of HANDLER_OPS, and
+#             nothing else of the module. A function there that is not in the
+#             table may call none: the folder alone permits nothing.
 #   gui_names The module names no GUI state and not the diagnostics log (M6):
 #             no `diagnostics`, `projector`, `log_notice`, `tracing`,
 #             `ui_state`, `interaction_state`, `panel_ctx` or
@@ -61,6 +66,8 @@ WRAPPERS_CKSUM="${SHEET_CHANGE_SEAM_CKSUM:-3410406772}"
 # operation on a line changes neither value. Never raise or swap.
 MAX_ENTRIES="${SHEET_CHANGE_SEAM_ENTRIES_MAX:-7}"
 ENTRIES_CKSUM="${SHEET_CHANGE_SEAM_ENTRIES_CKSUM:-344095547}"
+# The operations a registered handler of the core may call, one a line.
+HANDLER_OPS="run_edit_commands"
 
 ROOT="${SHEET_CHANGE_SEAM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 NAMES_RULE="$(cd "$(dirname "$0")" && pwd)/sheet-change-seam.yml"
@@ -68,6 +75,7 @@ LIST="scripts/sheet-change-wrappers.txt"
 ENTRIES="scripts/sheet-change-entries.txt"
 APP="crates/signex-app/src/app"
 CORE="$APP/state/sheet_change"
+COMMANDS="$APP/state/commands"
 
 cd "$ROOT"
 for tool in ast-grep jq; do
@@ -221,13 +229,52 @@ if [[ -n "$gone" ]]; then
   fail=1
 fi
 
-# Each operation is called by the entries that name it, and by nobody else.
-ops="$(cut -d' ' -f3 <<<"$entries" | tr ',' '\n' | awk 'NF && $0 != "-"' | sort -u)"
+# The registered handlers, as `<file> <fn>`: the functions under $COMMANDS that
+# its command table names.
+registered=""
+if [[ -f "$COMMANDS/mod.rs" ]]; then
+  if ! table="$(ast-grep scan --json=compact --inline-rules "
+id: sheet-change-command-table
+language: rust
+rule:
+  any: [{kind: identifier}, {kind: scoped_identifier}]
+  inside:
+    kind: tuple_expression
+    inside:
+      stopBy: end
+      kind: const_item
+      has: {field: name, regex: '^CORE_COMMANDS\$'}" "$COMMANDS/mod.rs")" || ! fns="$(ast-grep scan --json=compact --inline-rules "
+id: sheet-change-command-fn
+language: rust
+rule:
+  kind: function_item
+  $NOT_IN_TEST" "$COMMANDS")"; then
+    echo "Sheet-change seam guard: FAIL — ast-grep could not read $COMMANDS."
+    exit 2
+  fi
+  handlers="$(jq -r '.[].text | split("::") | last' <<<"$table" | sort -u)"
+  registered="$(jq -r --arg app "$APP/" --arg handlers "$handlers" "$PRODUCTION
+    | (.file | ltrimstr(\$app)) as \$f | (.text | $FN_NAME) as \$n
+    | select(\$handlers | split(\"\n\") | index(\$n)) | \"\(\$f) \(\$n)\"" <<<"$fns" | sort -u)"
+fi
+
+# Each operation is called by the entries that name it, by the registered
+# handlers when it is one of theirs, and by nobody else.
+ops="$({
+  cut -d' ' -f3 <<<"$entries" | tr ',' '\n' | awk 'NF && $0 != "-"'
+  grep -xF "$HANDLER_OPS" <<<"$visible" || true
+} | sort -u)"
 while read -r op; do
   [[ -n "$op" ]] || continue
-  check_callers "$op" "$(awk -v op="$op" '{ n = split($3, o, ","); for (i = 1; i <= n; i++) if (o[i] == op) print $1 " " $2 }' <<<"$entries")"
+  callers_of_op="$(awk -v op="$op" '{ n = split($3, o, ","); for (i = 1; i <= n; i++) if (o[i] == op) print $1 " " $2 }' <<<"$entries")"
+  if grep -qxF "$op" <<<"$HANDLER_OPS"; then
+    callers_of_op="$(printf '%s\n%s\n' "$callers_of_op" "$registered" | sed '/^$/d' | sort -u)"
+  fi
+  check_callers "$op" "$callers_of_op"
+  # A registered handler may call its operations; it need not.
+  stale="$(comm -23 <(printf '%s\n' "$stale") <(printf '%s\n' "$registered"))"
   if [[ -n "$outside" ]]; then
-    echo "Sheet-change seam guard: FAIL — $op is called outside the entry functions that name it in $ENTRIES:"
+    echo "Sheet-change seam guard: FAIL — $op is called outside the entry functions that name it in $ENTRIES and the handlers registered for it:"
     printf '%s\n' "$outside" | awk '{ print "  " $0 }'
     echo "  Call the entry function instead; it runs the GUI steps around the operation."
     fail=1
@@ -282,4 +329,4 @@ fi
 if (( fail )); then
   exit 1
 fi
-echo "Sheet-change seam guard: OK — the core half is called only by the $count listed wrappers (#2704), and the operations of the shared edit path only by its $n_entries entry functions; no GUI names, traits or macro_rules! in $CORE."
+echo "Sheet-change seam guard: OK — the core half is called only by the $count listed wrappers (#2704), and the operations of the shared edit path only by its $n_entries entry functions and the registered handlers ($(grep -c . <<<"$registered" || true)); no GUI names, traits or macro_rules! in $CORE."

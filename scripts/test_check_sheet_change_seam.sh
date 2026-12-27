@@ -189,6 +189,36 @@ printf '%s\n' 'fn run_other(s: &mut DocumentState) { s.begin_step(); }' > "$TMP/
 run_case entries_share_an_op pass "$CORE_OPS" "$LIST_OK" "$WRAPPER" handlers/run.rs \
   'fn run_entry(s: &mut DocumentState) { s.begin_step(); s.finish_step(); }'
 
+# The registered handlers of the core (question 14): the command table of
+# state/commands/ gives a function its call, not the folder and not the name.
+ENTRIES='handlers/run.rs run_entry run_edit_commands'
+ENTRIES_MAX=1
+ENTRIES_CKSUM=1692385316
+CORE_RUN="$CORE_OK
+impl DocumentState { pub(crate) fn run_edit_commands(&mut self) {} }"
+TABLE='pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] =
+    &[("bind_lane", DocumentState::plan_bind)];'
+HANDLER='impl DocumentState { fn plan_bind(&mut self) { self.run_edit_commands(); } }'
+# handler_case <name> <expected> <state/commands/lanes.rs> [<file under app> <body>]
+handler_case() {
+  local at="$TMP/$1/$APP"
+  mkdir -p "$at/state/commands" "$at/handlers"
+  printf '%s\n' "$TABLE" > "$at/state/commands/mod.rs"
+  printf '%s\n' "$3" > "$at/state/commands/lanes.rs"
+  printf '%s\n' 'fn run_entry(s: &mut DocumentState) { s.run_edit_commands(); }' > "$at/handlers/run.rs"
+  run_case "$1" "$2" "$CORE_RUN" "$LIST_OK" "$WRAPPER" "${@:4}"
+}
+handler_case handler_permitted_core_call pass "$HANDLER"
+handler_case handler_that_only_plans pass 'impl DocumentState { fn plan_bind(&self) {} }'
+handler_case handler_unregistered_caller fail "$HANDLER
+impl DocumentState { fn plan_other(&mut self) { self.run_edit_commands(); } }"
+handler_case handler_direct_shell_call fail "$HANDLER" handlers/net_colors.rs \
+  'fn f(app: &mut Signex) { app.document_state.run_edit_commands(); }'
+handler_case handler_name_in_the_shell fail "$HANDLER" handlers/net_colors.rs \
+  'fn plan_bind(app: &mut Signex) { app.document_state.run_edit_commands(); }'
+handler_case handler_calls_other_core_fn fail \
+  'impl DocumentState { fn plan_bind(&mut self) { let _ = self.settle_sheet_at(); } }'
+
 # A tree without the core module is an error, never a pass.
 mkdir -p "$TMP/no_core/$APP" "$TMP/no_core/scripts"
 printf '%s\n' "$LIST_OK" > "$TMP/no_core/scripts/sheet-change-wrappers.txt"

@@ -19,7 +19,9 @@ use serde_json::{Value, json};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, TextNoteFormat};
 
 use super::placed_move::{Kept, plan_keeping_wires, plan_move};
-use super::placement_operands::{Planned, run_edit, run_on_document, run_on_target, text};
+use super::placement_operands::{
+    Planned, run_edit, run_from_row, run_on_document, run_on_target, text,
+};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::mutation_gateway::MutationOutcome as Applied;
@@ -432,16 +434,7 @@ fn set_placed_rotation(
     keep_wires: bool,
 ) -> Placed {
     let planned = plan_rotation(app, item, degrees, keep_wires)?;
-    // The row names the lock, the channel view and the lease before a
-    // read-only sheet, which `run_on_target` asks about first.
-    let barred = app
-        .refuse_if_channel_view()
-        .or_else(|| app.refuse_edit_path_if_leased());
-    let ran = match barred {
-        Some(reason) => Err(reason),
-        None => run_on_target(app, |_| Ok(planned)),
-    };
-    let (kept, notices) = ran.map_err(|reason| PlacedRefusal {
+    let (kept, notices) = run_from_row(app, planned).map_err(|reason| PlacedRefusal {
         reason,
         logged: true,
     })?;
