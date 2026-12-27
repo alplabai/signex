@@ -536,7 +536,8 @@ jobs:
 
   # `check` on macOS and Windows. It runs whenever `check` does but is not in
   # `ci · required`: a macOS job that finds no free runner is cancelled, and
-  # that alone held PRs back (#4236, decision 5).
+  # that alone held PRs back (#4236, decision 5). A PR runs macOS only with the
+  # label ci:macos; trunk pushes, the weekly run and manual runs always do.
   check-os:
     name: check · ${{ matrix.os }}
     needs: changes
@@ -545,7 +546,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.macos_tests != 'true' && '["windows-latest"]' || '["windows-latest", "macos-latest"]') }}
     permissions:
       contents: read
       actions: read
