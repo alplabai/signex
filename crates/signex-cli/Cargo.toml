@@ -55,6 +55,11 @@ signex-engine.workspace = true
 # The timestamps of a library row the library tests seed.
 chrono.workspace = true
 
+[target.'cfg(windows)'.dev-dependencies]
+# The stand-in app's named pipe in the client's pipe test (#4195); already in
+# the workspace for the app's own listener.
+tokio.workspace = true
+
 [lints]
 workspace = true
 

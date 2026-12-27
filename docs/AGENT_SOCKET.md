@@ -993,8 +993,12 @@ that have ended stay in the quit path's list, which keeps the last 32.
   for identification only.
 - `Connection::ask` sends one request line and reads one reply line, in the
   wire format above. A reply that is not the documented shape is an error.
-  Replies are read by a thread of their own and awaited for at most 120 s on
-  every platform; a connect is bounded to 5 s (a full backlog blocks it).
+  Replies are read by a thread of their own, which reads a reply only once its
+  request is written: Windows runs the calls on one pipe one at a time, copies
+  of its handle included, so a read that waited first would hold the request
+  back. Dropping the connection ends that thread and closes the pipe once no
+  read is pending. Replies are awaited for at most 120 s on every platform; a
+  connect is bounded to 5 s (a full backlog blocks it).
   Replies are matched to requests by order: after any failure, a timeout above
   all, the connection is broken for good (a late reply must never be taken for
   the next answer) and every later `ask` fails; a reply that names another
@@ -1071,8 +1075,8 @@ reason that names a file outside its folders with the generic refusal.
 - The lock is a file lock (`flock`, `LockFileEx`): on a runtime folder on a
   network file system whose locks are not honoured, a hold is not seen.
 - A sheet opened loose, without its project, is not listed and not refused.
-- On Windows the client has not been run against a real app here (it is
-  compiled and linted for `x86_64-pc-windows-msvc`).
+- On Windows the client is tested over a real pipe against a stand-in server,
+  not against the app.
 - The Windows code (`transport/windows.rs`) is compiled and linted for
   `x86_64-pc-windows-msvc` on its own, and has transport-level tests that run
   on the Windows CI job (a round trip, a hundred clients that connect and close
