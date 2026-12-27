@@ -188,6 +188,9 @@ fn apply_variant_manager_edit(
         return false;
     };
     tab.variant_problem = outcome.as_ref().err().cloned();
+    if matches!(outcome, Ok(true)) {
+        tab.variant_unread_refused = None;
+    }
     matches!(outcome, Ok(true))
 }
 

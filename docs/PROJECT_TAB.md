@@ -722,7 +722,13 @@ unread parts, and the unread channels' copies would differ. Nothing is
 changed and no undo step is added. A copy of Base takes no sheet fit and
 is still made; an edit of one part the read lists stays allowed. The
 Alternate part picker opened from the Variant Manager then sets only the
-copy shown and offers no every-channel scope.
+copy shown and offers no every-channel scope. The canvas takes a part's
+channel copies from the last compile, which drops such sheets too: while
+it could not read one, the In variant "All channels" rows are greyed with
+the reason, the fit key on Editor changes nothing and says why in
+Messages, and the Alternate part picker and Edit value popover offer no
+every-channel scope on a channel tab and do not open on Editor. "This
+channel only" still sets the shown copy.
 
 A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which

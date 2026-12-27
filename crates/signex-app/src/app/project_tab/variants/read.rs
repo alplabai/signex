@@ -191,6 +191,10 @@ fn install_variant_parts(
         return;
     }
     tab.variant_parts = Some(parts);
+    // Every sheet read: a whole-list refusal said before no longer holds.
+    if unread.is_empty() {
+        tab.variant_unread_refused = None;
+    }
     tab.variant_parts_unread = unread;
     tab.variant_parts_epoch = epoch;
     tab.variant_parts_reading = false;

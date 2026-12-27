@@ -150,15 +150,52 @@ fn duplicate_in_the_window_is_refused_while_a_sheet_is_unread() {
     assert!(shown[0].contains("unread.snxsch"), "{shown:?}");
 }
 
+/// The refusal shown under the list goes once an edit lands, and with every
+/// sheet read again the list names nothing.
+#[test]
+fn the_refusal_goes_after_an_edit_lands_and_a_read_takes_every_sheet() {
+    let (mut app, id, dir) = project_with(None, false);
+    open_manager(&mut app, id);
+    let from = Some("Lite".to_string());
+    let task = manage(&mut app, id, VariantManagerMsg::DuplicateRequested { from });
+    settle(&mut app, task);
+    assert_eq!(lines(&app, id).len(), 2, "the refusal and the list");
+
+    let one = VariantManagerMsg::FitPicked {
+        cell: cell(Some("Lite"), "R1"),
+        fitted: Some(false),
+    };
+    let task = manage(&mut app, id, one);
+    settle(&mut app, task);
+    let shown = lines(&app, id);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert!(!shown[0].contains("Nothing was changed"), "{shown:?}");
+
+    let from = Some("Lite".to_string());
+    let task = manage(&mut app, id, VariantManagerMsg::DuplicateRequested { from });
+    settle(&mut app, task);
+    assert_eq!(lines(&app, id).len(), 2);
+    let sheet = SchematicSheet::default();
+    open_with(
+        &mut app.document_state,
+        &dir.path().join("unread.snxsch"),
+        sheet,
+    );
+    let task = app.read_variant_parts(id, true);
+    settle(&mut app, task);
+    assert!(lines(&app, id).is_empty(), "{:?}", lines(&app, id));
+}
+
 /// The duplicate command is refused the same way; a copy of Base, which
 /// takes no sheet fit, is still made.
 #[test]
 fn the_duplicate_command_is_refused_while_a_sheet_is_unread() {
-    let (mut app, _id, _dir) = project_with(None, false);
+    let (mut app, id, _dir) = project_with(None, false);
     let refused = refusal(&mut app, "project_duplicate_variant", &["name=Lite"]);
     assert!(refused.contains("Duplicate variant"), "{refused}");
     assert!(refused.contains("unread.snxsch"), "{refused}");
     assert_eq!(data(&app).variant_definitions, ["Lite"]);
+    assert!(!app.project_tab_history_available(id).0);
 
     let spare = answer(
         &mut app,
@@ -205,7 +242,7 @@ fn an_every_channel_fit_in_the_window_is_refused_while_a_sheet_is_unread() {
 /// a value, naming the sheet; one copy, and R1, are still set.
 #[test]
 fn every_channel_commands_are_refused_while_a_sheet_is_unread() {
-    let (mut app, _id, _dir) = project_with(None, true);
+    let (mut app, id, _dir) = project_with(None, true);
     let channels = [
         (
             "project_set_variant_fit",
@@ -240,6 +277,7 @@ fn every_channel_commands_are_refused_while_a_sheet_is_unread() {
         let refused = refusal(&mut app, command, operands);
         assert!(refused.contains("every channel"), "{command}: {refused}");
         assert!(refused.contains("unread.snxsch"), "{command}: {refused}");
+        assert!(!app.project_tab_history_available(id).0, "{command}");
     }
     assert!(settings(&app).is_empty());
 

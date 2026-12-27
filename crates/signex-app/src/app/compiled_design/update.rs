@@ -28,6 +28,16 @@ impl Signex {
         compile_target(self)
     }
 
+    /// Whether the target project's last compile could not read a sheet
+    /// (#4221): the channel strip may miss channels' copies, so no edit of
+    /// every channel's copy is made from it.
+    pub(crate) fn compile_left_sheets_unread(&self) -> bool {
+        let results = &self.document_state.compiled_design.results;
+        (self.compile_target())
+            .and_then(|project| results.get(&project))
+            .is_some_and(|result| result.has_unread_sheets)
+    }
+
     /// Expand All (`open`) or Collapse All of the Compiled Design panel, over
     /// the rows of the target project's last compile: repeated rows show or
     /// hide their channels, sheet instances their parts and nets.

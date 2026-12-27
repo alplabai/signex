@@ -487,9 +487,15 @@ variant-command-no-copy-name = The project has no free name for the copy; name i
 variant-sheets-unread = Nothing was changed: { $edit ->
     [duplicate] Duplicate variant
    *[channels] an edit of every channel
-} needs the parts of every sheet, and { $count } sheet(s) could not be read: { $sheets }
+} needs the parts of every sheet, and { $count ->
+    [one] one sheet
+   *[other] { $count } sheets
+} could not be read: { $sheets }
 # The Variant Manager's line while some sheets could not be read (#4221).
-variant-sheets-unread-listed = The parts of { $count } sheet(s) are not listed, because they could not be read: { $sheets }
+variant-sheets-unread-listed = { $count ->
+    [one] The parts of one sheet are not listed, because it could not be read: { $sheets }
+   *[other] The parts of { $count } sheets are not listed, because they could not be read: { $sheets }
+}
 # One unread sheet of those lists.
 variant-sheet-unreadable = { $path } { $why }
 variant-sheet-missing = { $path } is not there

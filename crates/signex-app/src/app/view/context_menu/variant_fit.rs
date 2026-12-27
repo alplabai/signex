@@ -57,7 +57,10 @@ fn canvas_menu_channel_copies(app: &Signex, window_id: iced::window::Id) -> Opti
         .engine_for_window(window_id, &app.ui_state)?;
     let canvas = app.interaction_state.canvas_for_window(window_id);
     let symbol = crate::app::handlers::placed_part::selected_placed_symbol(engine, canvas)?;
-    Some(strip.copies_of(symbol.uuid))
+    Some(ChannelCopies {
+        sheets_unread: app.compile_left_sheets_unread(),
+        ..strip.copies_of(symbol.uuid)
+    })
 }
 
 /// The catalog command whose key toggles the selected parts' fit (#3137);
@@ -104,13 +107,18 @@ pub(super) fn channel_fit_rows(
             menu_ids::CTX_IN_VARIANT_ALL_CHANNELS,
             &[("fit", fit.into())],
         );
+        // A sheet the compile could not read may hold channels' copies the
+        // strip does not list (#4221): every channel is not set from it.
+        let all_reason = reason.or(copies
+            .sheets_unread
+            .then_some(menu_ids::CTX_IN_VARIANT_SHEETS_UNREAD));
         rows.push(fit_row(
             i18n,
             label,
             copies.all.clone(),
             fitted,
             key,
-            reason,
+            all_reason,
         ));
     }
     rows
