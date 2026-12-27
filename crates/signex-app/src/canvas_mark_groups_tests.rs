@@ -49,7 +49,7 @@ fn triangles(paint: impl FnOnce(&mut canvas::Frame<MeshOnly>)) -> Vec<[Point; 3]
             let [x, y] = buffers.vertices[i as usize].position;
             Point::new(x, y)
         };
-        for corner in buffers.indices.chunks_exact(3) {
+        for corner in buffers.indices.as_chunks::<3>().0 {
             found.push([at(corner[0]), at(corner[1]), at(corner[2])]);
         }
     }
