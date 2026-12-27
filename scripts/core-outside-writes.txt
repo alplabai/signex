@@ -98,10 +98,10 @@ group accessors 8
 # evidence: 105 on slice 6 (107 on rv2/b01-i3734: a re-key moves a board's
 #   save revision through a DocumentState op, two writes fewer). One of the 105
 #   is in the `impl DocumentState` block of app/compiled_design/stale.rs,
-#   outside app/state/. 97 once a command client's step opens, lands and rolls
-#   back its sheets in app/state/sheet_change/step.rs (#2704).
+#   outside app/state/. 96 once a command client's step opens, lands and rolls
+#   back its sheets in app/state/sheet_change/ (step.rs, agent_step.rs, #2704).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 97
+group documents 96
 field documents document_ids
 field documents engines
 field documents boards
@@ -189,8 +189,9 @@ field histories undo_depth
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).
-# evidence: 28 once the sheets that join a step are kept in
-#   app/state/sheet_change/step_joined.rs (#2704); mostly
+# evidence: 26 once a command client's step and the sheets that join it are
+#   kept in app/state/sheet_change/ (agent_step.rs, step_joined.rs, #2704);
+#   mostly
 #   app/command/agent_edits/. 30 once the edit target of `on_edit_target` is
 #   set and put back in app/state/sheet_change/target.rs (#2704). 33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go through
 #   DocumentState::record_agent_step since #3895, so the copies in
@@ -198,7 +199,7 @@ field histories undo_depth
 #   through with_gui_reads, which already sets and clears
 #   `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 28
+group agent_journal 26
 field agent_journal agent_edits
 field agent_journal command_refusal
 

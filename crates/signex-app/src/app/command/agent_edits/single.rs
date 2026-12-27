@@ -2,16 +2,14 @@
 //! (#2253): the same group, label and repaint rules as `apply_edits`, for a
 //! command the agent runs on its own. See `docs/AGENT_EDITS.md`, "Origin".
 
-use std::collections::HashMap;
-
 use iced::Task;
-use signex_engine::DocumentPatch;
+use signex_engine::StepOrigin;
 
 use crate::app::Signex;
 use crate::app::command::document_operands::named_sheet;
 use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::projector::RefreshScope;
-use crate::app::state::sheet_change::StepLanding;
+use crate::app::state::sheet_change::{StepEnd, StepStart};
 use crate::keymap::AppCommandId;
 
 use super::apply::file_name;
@@ -45,48 +43,22 @@ pub(crate) fn run_as_one_step(
     let Ok(path) = named_sheet(app, args, "the command") else {
         return handler(app, args);
     };
-    let Some(engine) = app.document_state.engines.get_mut(&path) else {
-        return handler(app, args);
-    };
-    if let Err(error) = engine.begin_transaction() {
-        // A read-only sheet: the handler's own check gives the person's
+    // `run_operands` calls this only while the socket is served
+    // (`agent.serving`).
+    let step = match (app.document_state).open_agent_step(&path, StepOrigin::Socket) {
+        StepStart::Open(step) => step,
+        // A read-only sheet too: the handler's own check gives the person's
         // reason and the once-per-sheet Messages warning.
-        if matches!(error, signex_engine::EngineError::ReadOnly) {
-            return handler(app, args);
-        }
-        return (CommandOutcome::disabled(error.to_string()), Task::none());
-    }
-    let edits = &mut app.document_state.agent_edits;
-    let previous = edits.target.replace(path.clone());
-    edits.owed = DocumentPatch::NONE;
+        StepStart::Plain => return handler(app, args),
+        StepStart::Refused(why) => return (CommandOutcome::disabled(why), Task::none()),
+    };
     let ran = handler(app, args);
-    let edits = &mut app.document_state.agent_edits;
-    let owed = std::mem::take(&mut edits.owed);
-    edits.target = previous;
-    if !app.document_state.engines.contains_key(&path) {
-        app.document_state.roll_back_sheets(&[]);
-        return (
-            CommandOutcome::disabled("the sheet is not loaded"),
-            Task::none(),
-        );
-    }
-    let sheets = [path];
-    if !matches!(ran.0, CommandOutcome::Ran | CommandOutcome::Answered(_)) {
-        app.document_state.roll_back_sheets(&sheets);
-        return ran;
-    }
-    let label = super::step_label::command_on(command.as_str(), &file_name(&sheets[0]));
-    let landed = app.document_state.land_step(StepLanding {
-        sheets: &sheets,
-        // The refresh owed is the command's own sheet's; a joined one is
-        // refreshed whole.
-        owed: HashMap::from([(sheets[0].clone(), owed)]),
-        label: label.clone(),
-        origin: &app.agent.origin,
-        says_notices: true,
-    });
-    match landed {
-        Ok(step) => {
+    let done = matches!(ran.0, CommandOutcome::Ran | CommandOutcome::Answered(_));
+    let label = super::step_label::command_on(command.as_str(), &file_name(&path));
+    let end = (app.document_state).close_agent_step(step, done, label.clone(), &app.agent.origin);
+    match end {
+        StepEnd::RolledBack => ran,
+        StepEnd::Landed(step) => {
             app.project_events(step.events, RefreshScope::Sheet);
             if !step.changed.is_empty() {
                 let group = step.group.get();
@@ -94,10 +66,9 @@ pub(crate) fn run_as_one_step(
             }
             ran
         }
-        Err(refusal) => {
+        StepEnd::Refused(refusal) => {
             app.project_events(refusal.events, RefreshScope::Sheet);
-            let why = format!("{}. Nothing was applied", refusal.reason);
-            (CommandOutcome::disabled(why), Task::none())
+            (CommandOutcome::disabled(refusal.reason), Task::none())
         }
     }
 }
