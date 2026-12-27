@@ -42,6 +42,12 @@ pub fn keepout_not_checked(keepout: &str, error: &str) -> Translatable {
         .arg("error", error)
 }
 
+/// A keepout that forbids no kind, as a file can hold it: nothing was
+/// checked against it (#4355).
+pub fn keepout_keeps_nothing(keepout: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_KEEPOUT_KEEPS_NOTHING).arg("keepout", keepout)
+}
+
 /// A keepout that forbids pours or copper with a solid copper area near it
 /// on its layers: copper areas are not checked against keepouts yet
 /// (#4355; the check is #4356).

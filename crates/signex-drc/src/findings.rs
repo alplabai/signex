@@ -647,6 +647,7 @@ pub fn skipped_keepout_warning(skipped: &SkippedKeepout) -> Translatable {
             notes::keepout_not_checked(&keepout, &error.to_string())
         }
         crate::KeepoutGap::CopperAreas => notes::keepout_copper_areas_not_checked(&keepout),
+        crate::KeepoutGap::KeepsNothing => notes::keepout_keeps_nothing(&keepout),
     }
 }
 

@@ -235,6 +235,10 @@ pub enum KeepoutGap {
     /// Its boundary did not convert, so nothing was checked against it
     /// (#2300).
     Geometry(GeomError),
+    /// It forbids no kind, as a file can hold it (every flag off): it keeps
+    /// nothing out, so nothing was checked against it, and the run says so
+    /// as for a keepout with no area (#4355).
+    KeepsNothing,
     /// It forbids pours or copper and a solid copper area (a zone that is
     /// neither a pour nor a keepout) on one of its layers overlaps its
     /// bounding box: copper areas are not checked against keepouts yet

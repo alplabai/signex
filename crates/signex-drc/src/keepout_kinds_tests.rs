@@ -242,3 +242,28 @@ fn a_keepout_that_forbids_neither_pours_nor_copper_gives_no_note() {
     b.zones.push(zone(1, "solid", (25.0, 25.0, 35.0, 35.0)));
     assert!(copper_area_gaps(&b).is_empty());
 }
+
+/// A keepout a file saves with no kind forbidden still loads, keeps
+/// nothing out, and is listed as not checked with its note, so the run is
+/// not complete; a via inside it is no finding.
+#[test]
+fn a_keepout_that_keeps_nothing_out_is_noted_and_the_run_is_incomplete() {
+    let inside = via(1, (25.0, 22.0), 2);
+    let b = keep_out(board(vec![], vec![], vec![inside]), KeepoutKinds::default());
+    let report = run(&b, &DrcRules::new(200_000));
+    assert_eq!(
+        report.skipped_keepouts,
+        vec![SkippedKeepout {
+            keepout: id(KEEPOUT),
+            reason: KeepoutGap::KeepsNothing,
+        }]
+    );
+    assert_eq!(report.count(ViolationKind::Keepout), 0);
+    assert!(!super::findings::run_is_complete(&report));
+    let said: Vec<String> = (run_notes(&report).iter())
+        .map(|note| note.render_en_us())
+        .collect();
+    let named = id(KEEPOUT).to_string();
+    let notes = (said.iter()).filter(|n| n.contains("keeps nothing out") && n.contains(&named));
+    assert_eq!(notes.count(), 1, "{said:?}");
+}

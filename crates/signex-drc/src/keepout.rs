@@ -55,6 +55,16 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
     let keepouts = pcb_geom::board_keepouts(board);
     let copper = LazyCell::new(|| copper_of(board));
     for (keepout, areas) in &keepouts {
+        // One with no copper layer forbids nothing this check sees, as
+        // before; one on copper that forbids no kind is said (#4355).
+        let on_copper = keepout.layers.iter().any(|layer| layer.copper().is_some());
+        if on_copper && keepout.forbids.is_empty() {
+            out.keepouts.push(SkippedKeepout {
+                keepout: keepout.uuid,
+                reason: KeepoutGap::KeepsNothing,
+            });
+            continue;
+        }
         match Area::of(keepout, areas) {
             Ok(Some(area)) => area.check(board, &copper, &mut out),
             Ok(None) => {}
