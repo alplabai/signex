@@ -4,9 +4,10 @@
 
 use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills_for_output};
 use signex_types::pcb::{PcbBoard, Point, Zone};
-use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
 
+use super::collect::used_copper;
+use super::layers::CopperStack;
 use super::{FabExtras, FailedZone, FilledRegion};
 
 impl FabExtras {
@@ -17,21 +18,24 @@ impl FabExtras {
     /// (#4211); either refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
         let fills = zone_fills_for_output(board);
-        let order = board.copper_order();
-        FabExtras {
+        let mut extras = FabExtras {
             zone_fills: zone_regions(board, &fills),
             strokes: Vec::new(),
             failed_fills: fills.failed_fills(),
-            failed_zones: (board.zones.iter())
-                .filter_map(|zone| failed_zone(zone, &order))
-                .collect(),
+            failed_zones: board.zones.iter().filter_map(failed_zone).collect(),
+        };
+        // Numbered by the stack a set of these extras is built with (#4232).
+        let stack = CopperStack::of(board, used_copper(board, &extras).into_iter());
+        for failed in &mut extras.failed_zones {
+            failed.number = stack.name_number(failed.copper);
         }
+        extras
     }
 }
 
-/// `zone` when it is solid copper with no area [`zone_regions`] can draw,
-/// its layer numbered by `order`.
-fn failed_zone(zone: &Zone, order: &CopperOrder) -> Option<FailedZone> {
+/// `zone` when it is solid copper with no area [`zone_regions`] can draw;
+/// [`FabExtras::of_board`] numbers its layer.
+fn failed_zone(zone: &Zone) -> Option<FailedZone> {
     let copper = zone.pcb_layer()?.copper()?;
     if zone.is_rule_area() || zone.is_pour() || zone_area(zone).is_some() {
         return None;
@@ -39,7 +43,7 @@ fn failed_zone(zone: &Zone, order: &CopperOrder) -> Option<FailedZone> {
     Some(FailedZone {
         zone: zone.uuid,
         copper,
-        number: order.number(copper),
+        number: 0,
     })
 }
 

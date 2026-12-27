@@ -281,6 +281,7 @@ pub fn check_job<'a>(board: &PcbBoard, name: &'a str) -> Result<&'a str, FabErro
 fn check_failed_copper(
     board: &PcbBoard,
     extras: &FabExtras,
+    stack: &CopperStack,
     options: &FabOptions,
 ) -> Result<(), FabError> {
     let every_copper = options.ipc2581 || options.odb.is_some();
@@ -306,9 +307,14 @@ fn check_failed_copper(
     if !refused.is_empty() {
         return Err(FabError::PourFillsFailed(refused));
     }
+    // Each zone is named by its layer's number in the stack the set is
+    // built with, so the refusal and the file names agree (#4232).
     let refused: Vec<FailedZone> = (extras.failed_zones.iter())
         .filter(|failed| written(failed.copper))
-        .cloned()
+        .map(|failed| FailedZone {
+            number: stack.name_number(failed.copper),
+            ..failed.clone()
+        })
         .collect();
     match refused.is_empty() {
         true => Ok(()),
@@ -344,9 +350,9 @@ pub fn generate(
     }
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
-    check_failed_copper(board, extras, options)?;
-    check_pad_shapes(board, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
+    check_failed_copper(board, extras, &stack, options)?;
+    check_pad_shapes(board, options)?;
     let mut tally = Tally::default();
     let mut skipped = 0;
     let mut files = Vec::new();

@@ -151,6 +151,12 @@ impl CopperStack {
     pub(crate) fn name(&self, layer: CopperLayer) -> String {
         self.order.name(layer)
     }
+
+    /// The number in [`Self::name`]: what a message names `layer` by, so it
+    /// agrees with the file names (#4232).
+    pub(crate) fn name_number(&self, layer: CopperLayer) -> u32 {
+        self.order.number(layer)
+    }
 }
 
 /// The X2 `.FileFunction` value of an image.

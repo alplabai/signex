@@ -7,12 +7,13 @@
 
 use signex_types::output_job::GerberSettings;
 use signex_types::pcb::{PcbBoard, Zone};
+use signex_types::pcb_layer::{CopperLayer, InnerCopper};
 use signex_types::zone_pour::POUR_FILL;
 use signex_types::zone_pour_shape::PourFillMode;
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
-use super::{FabExtras, FabOptions, FabSet, file, zone};
+use super::{FabError, FabExtras, FabOptions, FabSet, file, zone};
 use crate::fab::generate;
 
 /// A GND pour on Inner1 hatched finer than the fill draws: its fill fails.
@@ -120,4 +121,51 @@ fn an_ordinary_board_keeps_its_count() {
     );
     let job = file(&set, "fab-job.gbrjob").expect("job file");
     assert!(job.contains("\"LayerNumber\": 2,"), "{job}");
+}
+
+/// A track on unlisted Inner1 and an unconvertible solid zone on unlisted
+/// Inner2: the stack is top, Inner1, Inner2, bottom, so Inner2 is L3. The
+/// board's own layer list alone would have numbered it 2.
+fn zone_under_an_unlisted_track() -> PcbBoard {
+    let mut board = board_with(Zone {
+        layer: "Inner2Copper".into(),
+        ..unconvertible_zone()
+    });
+    let mut track = board.segments[0].clone();
+    track.uuid = Uuid::from_u128(31);
+    track.layer = "Inner1Copper".into();
+    board.segments.push(track);
+    board
+}
+
+#[test]
+fn a_refused_zone_is_numbered_as_the_set_names_its_layer() {
+    let board = zone_under_an_unlisted_track();
+    let failed = FabExtras::of_board(&board).failed_zones;
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].number, 3);
+    let refused = generate(
+        &board,
+        &FabExtras::of_board(&board),
+        &FabOptions::all("fab"),
+    );
+    let Err(FabError::ZoneOutlinesFailed(zones)) = refused else {
+        panic!("refused for the zone: {refused:?}");
+    };
+    assert_eq!(zones.len(), 1);
+    assert_eq!(
+        (zones[0].copper, zones[0].number),
+        (CopperLayer::Inner(inner(2)), 3)
+    );
+    // The set that is still written names the layers by the same stack.
+    let set = set_of(&board, &bottom_copper_only());
+    assert!(
+        file(&set, "fab-copper-l4-bottom.gbr").is_some(),
+        "{:?}",
+        set.files.iter().map(|f| &f.name).collect::<Vec<_>>()
+    );
+}
+
+fn inner(n: u8) -> InnerCopper {
+    InnerCopper::new(n).expect("an inner layer")
 }
