@@ -321,3 +321,61 @@ fn the_grid_lands_on_device_pixels_at_one_and_a_half_times() {
     }
     assert!(dots_checked > 10, "only {dots_checked} dots were found");
 }
+
+/// The solid vertices (position, colour) `paint_paper_and_grid` draws for
+/// an A4 sheet in the middle of a 1024 px canvas, `over_canvas` or not.
+fn paper_vertices(over_canvas: bool) -> (Vec<([f32; 2], [f32; 4])>, super::paper::PaperLook) {
+    let look = super::paper::PaperLook {
+        backdrop: Color::from_rgb(0.1, 0.1, 0.1),
+        paper: Color::from_rgb(0.9, 0.9, 0.9),
+        grid: Color::from_rgb(0.5, 0.2, 0.2),
+        grid_visible: true,
+        grid_mm: 2.54,
+        grid_style: GridStyle::Dots,
+        device_px_per_logical_px: 1.0,
+        border: true,
+        fine_dots: true,
+        over_canvas,
+    };
+    let camera = Camera {
+        offset: iced::Point::new(215.0, 302.0),
+        scale: 2.0,
+    };
+    let bounds = Rectangle::with_size(Size::new(1024.0, 1024.0));
+    let mut frame = canvas::Frame::<MeshOnly>::new(&MeshOnly, bounds.size());
+    super::paper::paint_paper_and_grid(&mut frame, &camera, bounds, (297.0, 210.0), &look);
+    let Geometry::Live { sections } = frame.into_geometry() else {
+        panic!("a fresh frame is live geometry");
+    };
+    let vertices = sections
+        .iter()
+        .flat_map(|section| section.meshes.iter())
+        .filter_map(|mesh| match mesh {
+            Mesh::Solid { buffers, .. } => Some(buffers.vertices.iter()),
+            Mesh::Gradient { .. } => None,
+        })
+        .flatten()
+        .map(|v| (v.position, v.color.components()))
+        .collect();
+    (vertices, look)
+}
+
+/// #4188: a plain sheet paints no paper fill and no paper border, and its
+/// grid has dots outside the paper (here, above it). A framed sheet paints
+/// the paper and keeps every grid dot on it.
+#[test]
+fn a_plain_sheet_paints_no_paper_and_grids_the_whole_canvas() {
+    let (plain, look) = paper_vertices(true);
+    let paper = pack(look.paper).components();
+    let grid = pack(look.grid).components();
+    assert!(plain.iter().all(|(_, c)| *c != paper), "no paper fill");
+    let above = |(p, c): &&([f32; 2], [f32; 4])| *c == grid && p[1] < 302.0;
+    assert!(plain.iter().any(|v| above(&v)), "grid above the paper");
+
+    let (framed, _) = paper_vertices(false);
+    assert!(framed.iter().any(|(_, c)| *c == paper), "a framed paper");
+    assert!(
+        !framed.iter().any(|v| above(&v)),
+        "no framed grid off the paper"
+    );
+}

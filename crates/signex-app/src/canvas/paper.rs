@@ -26,6 +26,9 @@ pub(crate) struct PaperLook {
     pub border: bool,
     /// Draw grid dots 1 px wide whatever the zoom.
     pub fine_dots: bool,
+    /// A plain sheet (#4188): no paper fill and no border, and the grid over
+    /// the whole canvas, keeping the paper origin's pitch.
+    pub over_canvas: bool,
 }
 
 /// The inks of the sheet frame: its lines and its text.
@@ -163,6 +166,18 @@ pub(crate) fn paint_paper_and_grid<R: GeometryRenderer>(
     let paper_br = camera.world_to_screen(Point::new(paper_mm.0, paper_mm.1), bounds);
     let paper_w = paper_br.x - paper_tl.x;
     let paper_h = paper_br.y - paper_tl.y;
+    if look.over_canvas {
+        if look.grid_visible {
+            let glyphs = grid::GridGlyphs {
+                style: look.grid_style,
+                color: look.grid,
+                device_px_per_logical_px: look.device_px_per_logical_px,
+                fine_dots: look.fine_dots,
+            };
+            grid::draw_grid_over_canvas(frame, camera, look.grid_mm, bounds, glyphs);
+        }
+        return;
+    }
     if paper_w > 0.0 && paper_h > 0.0 {
         frame.fill_rectangle(paper_tl, Size::new(paper_w, paper_h), look.paper);
         if look.border {
