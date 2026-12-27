@@ -21,6 +21,16 @@ const PID: u32 = 4242;
 fn two_projects(dir: &Path) -> (Signex, PathBuf, ProjectId, ProjectId) {
     let mut app = app_in(dir);
     app.agent.permission.project_modes.clear();
+    let (board, first, b) = board_in_two_projects(&mut app, dir);
+    (app, board, first, b)
+}
+
+/// Make the app's project in `dir` list `board.snxpcb`, open a second
+/// project B in the same folder listing it too, and open the board's tab.
+pub(super) fn board_in_two_projects(
+    app: &mut Signex,
+    dir: &Path,
+) -> (PathBuf, ProjectId, ProjectId) {
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
     let first = app.document_state.projects[0].id;
     let mut second = app.document_state.projects[0].clone();
@@ -33,10 +43,10 @@ fn two_projects(dir: &Path) -> (Signex, PathBuf, ProjectId, ProjectId) {
     let empty: signex_types::pcb::PcbBoard =
         serde_json::from_value(json!({ "uuid": uuid::Uuid::from_u128(1) })).expect("a board");
     app.open_pcb_tab(board.clone(), "board".into(), empty);
-    (app, board, first, b)
+    (board, first, b)
 }
 
-fn tab_project(app: &mut Signex, board: &Path, id: Option<ProjectId>) {
+pub(super) fn tab_project(app: &mut Signex, board: &Path, id: Option<ProjectId>) {
     let tab = (app.document_state.tabs.iter_mut())
         .find(|tab| tab.path == board)
         .expect("the board's tab");
@@ -44,7 +54,7 @@ fn tab_project(app: &mut Signex, board: &Path, id: Option<ProjectId>) {
 }
 
 /// The agent adds a line to the board; the reply waits here.
-fn ask_add_line(app: &mut Signex, board: &Path) -> oneshot::Receiver<String> {
+pub(super) fn ask_add_line(app: &mut Signex, board: &Path) -> oneshot::Receiver<String> {
     let args = json!({
         "document": board.display().to_string(), "kind": "line",
         "start": [1, 1], "end": [5, 1], "layer": "TopSilkscreen",
@@ -62,7 +72,7 @@ fn ask_add_line(app: &mut Signex, board: &Path) -> oneshot::Receiver<String> {
 
 /// The one request waiting for the person, and the project its ticket was
 /// opened on.
-fn waiting(app: &Signex) -> (u64, Option<PathBuf>) {
+pub(super) fn waiting(app: &Signex) -> (u64, Option<PathBuf>) {
     let (ticket, pending) = (app.agent.permission.pending.iter())
         .next()
         .expect("a request waits");
