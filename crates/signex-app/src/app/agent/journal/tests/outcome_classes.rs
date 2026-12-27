@@ -47,6 +47,7 @@ fn a_line_refused_for_a_root_not_bound_names_no_bind_state() {
 fn a_line_written_whose_rotation_failed_is_said_written() {
     let said = said(appended(Ok(Appended {
         rotation: Some(Failure::PermissionNeeded("denied".into())),
+        cleanup: None,
     })))
     .expect("the rotation's failure is said");
 
@@ -61,7 +62,27 @@ fn a_line_written_whose_rotation_failed_is_said_written() {
 
 #[test]
 fn a_line_written_and_rotated_says_nothing() {
-    assert_eq!(said(appended(Ok(Appended { rotation: None }))), None);
+    let done = Appended {
+        rotation: None,
+        cleanup: None,
+    };
+    assert_eq!(said(appended(Ok(done))), None);
+}
+
+/// #4173: a leftover of an interrupted rotation that could not be removed
+/// is said, with the line said written.
+#[test]
+fn a_line_written_whose_leftover_stayed_is_said_written() {
+    let said = said(appended(Ok(Appended {
+        rotation: None,
+        cleanup: Some(Failure::PermissionNeeded("denied".into())),
+    })))
+    .expect("the cleanup's failure is said");
+
+    assert!(said.contains("was written"), "{said}");
+    assert!(said.contains("temporary file"), "{said}");
+    assert!(said.contains("denied"), "{said}");
+    assert!(!said.contains("not written"), "{said}");
 }
 
 #[test]
