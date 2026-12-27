@@ -720,6 +720,8 @@ fn report_opened_sheet(app: &Signex, path: &std::path::Path, sheet: &mut Schemat
     // Rows kept under a net number no label names load as they are (#3529).
     let unnamed = super::unnamed_net_parameters::sheet_lines(path, sheet, &app.ui_state.i18n);
     super::reserved_variables::report(unnamed);
+    // A frame value this build cannot use is kept and said once (#4304).
+    super::sheet_frame_notes::report(path, sheet, &app.ui_state.i18n);
     // A read-only sheet cannot be saved, so a repair to it stays a report.
     super::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs())
         && !sheet.is_read_only()

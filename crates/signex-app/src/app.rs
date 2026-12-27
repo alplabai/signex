@@ -126,6 +126,7 @@ mod power_tree;
 pub(crate) mod project_bodies;
 pub mod project_entry_disk;
 pub(crate) mod project_git;
+pub(crate) mod project_open_notes;
 pub(crate) mod project_save_as;
 mod project_tab;
 pub(crate) mod projector;
@@ -155,6 +156,7 @@ mod rules_tab;
 pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;
+pub(crate) mod sheet_frame_notes;
 pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;

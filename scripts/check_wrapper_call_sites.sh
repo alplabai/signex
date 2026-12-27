@@ -32,9 +32,10 @@
 # call change no count. The module of a `#[cfg(test)] mod name;` is read the
 # same way. A call inside the body of one of
 # the 28 functions of the inventory (the wrappers, their forms and the 5b/5c
-# load wrappers), or of `apply_engine_commands_noticing` (the batch form of
-# `apply_engine_command_noticing`; no function of that name exists yet, so it
-# counts 0), is delegation inside the set and is not counted.
+# load wrappers), or of `apply_engine_commands_noticing`, is delegation inside
+# the set and is not counted. Neither that name nor
+# `apply_engine_command_noticing` (removed with #2704) has a function; both
+# stay listed, so a new function of either name is counted at once.
 #
 # Each count must equal its line `<wrapper> <count>` in its baseline file:
 # above it fails (map the new site in the inventory and route it to a catalog

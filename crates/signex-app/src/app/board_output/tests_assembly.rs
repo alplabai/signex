@@ -373,3 +373,133 @@ fn the_assembly_drawings_print_the_shown_designators() {
         .expect("open board");
     assert!(files[0].svg.contains(&label), "Outputs drawing");
 }
+
+/// The SVGs into `folder` as the folder picker answers.
+fn picked(app: &mut Signex, board: &std::path::Path, folder: &std::path::Path) {
+    let task = output(
+        app,
+        BoardOutputMsg::SvgFolderChosen {
+            board: board.to_path_buf(),
+            options: Box::new(BoardPrintOptions::default()),
+            folder: FolderPick::for_test(folder),
+            replaced: Vec::new(),
+        },
+    );
+    settle(app, task);
+}
+
+/// #4287: the folder picker refuses what the command refuses, before
+/// anything is written: a library folder, a folder below a document's name,
+/// one inside `.git`, and an open library's folder; the library's file
+/// keeps its bytes and no entry appears.
+#[test]
+fn the_picker_refuses_a_folder_no_export_writes_into() {
+    use crate::app::handlers::menu::export::tests::{document_folders, names_in, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let library = dir.path().join("parts.SNXLIB");
+    let mut folders = document_folders(dir.path());
+    folders.extend(reserved_folders(dir.path()));
+    let open = dir.path().join("Lib");
+    open_library_in(&mut app, &open);
+    folders.push((open.clone(), "a place of the library"));
+    folders.push((open.join("symbols"), "a place of the library"));
+    folders.push((
+        open.join("assets").join("datasheets"),
+        "a place of the library",
+    ));
+    let library_names = names_in(&library);
+    let open_names = names_in(&open);
+    for (folder, why) in folders {
+        picked(&mut app, &board, &folder);
+        assert_eq!(
+            std::fs::read(library.join("R.snxsym")).unwrap(),
+            b"a symbol"
+        );
+        assert_eq!(names_in(&library), library_names, "{why}");
+        assert_eq!(names_in(&open), open_names, "{why}");
+        assert!(
+            !folder.join("board-assembly-top.svg").exists(),
+            "{why}: {}",
+            folder.display()
+        );
+    }
+    assert!(!dir.path().join("board.snxpcb").join("out").exists());
+}
+
+/// #4287: the rule refuses only a library's own places and documents'
+/// names: a project's `Outputs/` beside an open project library
+/// (`P/Lib.snxlib`), that project folder itself and a path that climbs out
+/// of a document's name (`old.snxpcb/../out`, read as `out`) are written.
+/// A name that only starts with `snx` (`out.snx_backup`) is refused by the
+/// command, by the #4254 rule (Caner, #4313).
+#[test]
+fn folders_beside_a_library_are_written_and_a_snx_named_one_is_refused() {
+    use crate::app::handlers::menu::export::tests::open_library_in;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let project = dir.path().join("P");
+    open_library_in(&mut app, &project);
+    // A folder named like a document, so the system can climb out of it.
+    let named = dir.path().join("old.snxpcb");
+    std::fs::create_dir(&named).unwrap();
+    let climbed = named.join("..").join("out");
+
+    let backup = dir.path().join("out.snx_backup");
+    let path = format!("path={}", backup.display());
+    let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+    settle(&mut app, task);
+    let CommandOutcome::Disabled { reason } = &outcome else {
+        panic!("{}: {outcome:?}", backup.display());
+    };
+    let said = reason.render_en_us();
+    assert!(said.contains("Signex document"), "{said}");
+    assert!(!backup.exists(), "nothing made");
+
+    let cases = [
+        (project.join("Outputs"), project.join("Outputs")),
+        (project.clone(), project.clone()),
+        (climbed, dir.path().join("out")),
+    ];
+    for (folder, lands) in cases {
+        let path = format!("path={}", folder.display());
+        let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+        settle(&mut app, task);
+        assert!(
+            matches!(outcome, CommandOutcome::Answered(_)),
+            "{}: {outcome:?}",
+            folder.display()
+        );
+        assert!(
+            lands.join("board-assembly-top.svg").exists(),
+            "{}",
+            lands.display()
+        );
+    }
+}
+
+/// #4287: the command refuses a folder below a document's name, not only
+/// one named as a document, and an open library's folder.
+#[test]
+fn the_cli_refuses_a_folder_below_a_document_or_in_an_open_library() {
+    use crate::app::handlers::menu::export::tests::{document_folders, open_library_in};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let document = format!("document={}", board.display());
+    let open = dir.path().join("Lib");
+    open_library_in(&mut app, &open);
+    let mut folders = document_folders(dir.path());
+    folders.push((open.clone(), "a place of the library"));
+    for (folder, why) in folders {
+        let path = format!("path={}", folder.display());
+        let (outcome, task) = headless(&mut app, "export_assembly_svg", &[&document, &path]);
+        settle(&mut app, task);
+        let CommandOutcome::Disabled { reason } = &outcome else {
+            panic!("{why}: {outcome:?}");
+        };
+        let said = reason.render_en_us();
+        assert!(said.contains(why), "{why}: {said}");
+        assert!(!folder.join("board-assembly-top.svg").exists(), "{why}");
+    }
+}

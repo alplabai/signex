@@ -162,12 +162,7 @@ fn drc_check_run_job_with(
     let confine = app.document_read_confinement(project.map(LoadedProject::dir), board);
     let confined = confine.is_some();
     let mut rule_set = app.drc_rule_set(project, stored);
-    let mut warnings: Vec<String> = project
-        .is_none()
-        .then(|| LOOSE_BOARD_WARNING.to_string())
-        .into_iter()
-        .collect();
-    warnings.extend(app.insert_rule_source(stored.is_some(), &mut rule_set));
+    let warnings = drc_leading_warnings(app, project, &mut rule_set);
     let path = board.to_path_buf();
     move || {
         let board = match open {
@@ -190,6 +185,27 @@ fn drc_check_run_job_with(
         );
         Ok((checked, (report, names)))
     }
+}
+
+/// What a check of a board in `project` (`None`: a loose board) says
+/// before the run's notes: the board is in no open project, and the
+/// machine's rule profile could not be read when the project stores no
+/// rules (`insert_rule_source`, which names every rule source in
+/// `rule_set`). Each makes the check incomplete; `check_drc` and
+/// `fix_drc` both read this (#4313).
+pub(super) fn drc_leading_warnings(
+    app: &Signex,
+    project: Option<&LoadedProject>,
+    rule_set: &mut Map<String, Value>,
+) -> Vec<String> {
+    let stored = project.and_then(|p| p.data.rules.as_ref());
+    let mut warnings: Vec<String> = project
+        .is_none()
+        .then(|| LOOSE_BOARD_WARNING.to_string())
+        .into_iter()
+        .collect();
+    warnings.extend(app.insert_rule_source(stored.is_some(), rule_set));
+    warnings
 }
 
 fn drc_rule_set(

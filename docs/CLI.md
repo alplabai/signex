@@ -2373,14 +2373,26 @@ The answer:
 - `remaining`: a check of the board after the fixes (for a dry run, of the
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
-  When a part's 3D model could not be read, that part was judged on its
-  stored height; when the rule text was not applied (a syntax error) or a
-  written rule was not applied, those rules were not checked. Either way
   `complete` is `false` and `count` is `null`, never a 0 the check could
-  not vouch for (#2986, #3044).
-- `warnings`: what the check behind the fixes could not judge, in Run
-  DRC's words: the rule text's notes, rule text not applied (a syntax
-  error), written rules not applied, and each 3D model it could not read.
+  not vouch for (#2986, #3044), exactly when `check_drc` would call that
+  check incomplete (#4313): the board is in no open project; the project
+  stores no rules and the machine's rule profile could not be read, so the
+  built-in defaults ran; the rule text was not applied (a syntax error), a
+  written rule was not applied, or the rules ask what the check does not
+  (a rule set limit this version does not know, a rule's warning that
+  something is not checked); a clearance was taken from the default; a
+  part's 3D model could not be read (that part was judged on its stored
+  height); or a keepout, item or drawing, the board edge, a pour's fill or
+  a pad's shape could not be checked. Both commands read the same leading
+  warnings (`pcb_drc_check::drc_leading_warnings`) and the same run notes
+  (`signex_drc::findings::run_is_complete`). A caution (a clearance over
+  10 mm, a disabled rule's warning, a mirrored stock land) leaves the
+  check complete, and so does a headless run without `--rules`: `check_drc`
+  names where its rules came from in `rule_set.rule_source_note` only.
+- `warnings`: every reason the check behind the fixes is incomplete, and
+  its cautions, in `check_drc`'s words and order: the leading warnings
+  (no open project, an unreadable rule profile), then the run's
+  notes (`run_notes_by_level`), then each 3D model it could not read.
   A remark (a rule scoped to a net the board lacks, or to a net class with
   no net on this board) is not here; Run DRC says it as info (#3919).
 
@@ -2989,10 +3001,17 @@ enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
 of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
-`path` inside a `.git` folder is refused, and so is one whose last name is a
-Signex document (`.snx*`, any letter case, a folder named `*.snxlib`
-included), before any folder is made; the document is left as it is. A
-schematic of the project must be
+`path` inside a `.git` folder is refused, and so is a folder whose name
+ends in `.snx` and anything (any letter case, `.snxlib` included, and also
+`out.snx_backup`: the #4254 rule of a file's name, #4313), before any
+folder is made; the document is
+left as it is. A folder below such a name (`board.snxpcb/out`) and a place of a library the
+app knows (its own folder, unless it is an open project's folder, or one
+inside the folders a library delete takes, `classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+library writer's `step/`) are refused too (#4287, #4313), as for `export_assembly_svg`;
+a library the app does not know is not caught yet, and a link into one is
+not followed (#4306). A schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
@@ -3238,7 +3257,10 @@ The answer:
   `applied`; with no row to apply the list is empty (#3060).
 - Each change has a `kind`: `add_footprint`, `remove_footprint`,
   `change_footprint` (a footprint swap, with `reason` `footprint` or
-  `other_version`; another library version starts unticked),
+  `other_version`; another library version starts unticked, and one whose
+  pads move adds `pads_move`, the count of pad numbers at another place,
+  added or removed, #4244; [UPDATE_PCB.md](UPDATE_PCB.md), "Another library
+  version whose pads move"),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
   `rename_net` (with the board `net` number), `pad_net` (a pad's net,
   with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net
@@ -4649,7 +4671,17 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
   the folder on a file's way (a `<name>-odb` folder link, or a link left
   in place of one output file) refuses the whole run before anything is
   written (#2983); a link swapped in between that check and the write is
-  not caught.
+  not caught. A folder no folder export writes into is refused before
+  anything is written (#4287): one inside a `.git` folder, one named as a
+  Signex document (a `*.snxlib` library folder) or below such a name
+  (`board.snxpcb/out`, after a `..` is taken out), a place of a library the
+  app knows (its own folder, unless it is an open project's folder, or one
+  inside the folders a library delete takes, `classes/`, `symbols/`,
+  `footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+  library writer's `step/`; #4313), and on Windows a name ending in a dot or a space or
+  holding `:`. The Fabrication Outputs dialog's folder is checked the same
+  way. A library the app does not know is not caught yet, and a link into
+  one is not followed (#4306).
 - `kinds` lists what to write, comma separated: `gerber`, `drill` (Excellon,
   with its drill table), `centroid` (pick and place), `test_netlist`
   (IPC-D-356), `ipc2581`, `odb` (the ODB++ archive), `odb_folder` (the ODB++
