@@ -176,6 +176,41 @@ fn an_edit_keeps_what_it_does_not_name() {
     );
 }
 
+/// #4365: the edit has no skew operand, so a rename, a new tolerance and a
+/// new member list each keep the skew the board file carries.
+#[test]
+fn an_edit_keeps_the_groups_skew() {
+    let mut board = with(&board(), &ddr(), 100);
+    board.options.length_groups[0].skew_mm = Some(0.25);
+    let edits = [
+        GroupEdit {
+            name: "DDR_DQ".into(),
+            rename: Some("DDR_DATA".into()),
+            ..GroupEdit::default()
+        },
+        GroupEdit {
+            name: "DDR_DATA".into(),
+            tolerance_mm: Some(0.5),
+            ..GroupEdit::default()
+        },
+        GroupEdit {
+            name: "DDR_DATA".into(),
+            members: Some(vec!["DDR_DQ0".into(), "DDR_DQ6".into()]),
+            ..GroupEdit::default()
+        },
+    ];
+    for edit in &edits {
+        board = with(&board, edit, 999);
+        let group = &board.options.length_groups[0];
+        assert_eq!(group.uuid, Uuid::from_u128(100), "the same group");
+        assert_eq!(group.skew_mm, Some(0.25), "after {edit:?}");
+    }
+    let group = &board.options.length_groups[0];
+    assert_eq!(group.name, "DDR_DATA");
+    assert_eq!(group.tolerance_mm, 0.5);
+    assert_eq!(group.members, ["DDR_DQ0", "DDR_DQ6"]);
+}
+
 #[test]
 fn listing_a_net_of_another_group_moves_it() {
     let board = with(&board(), &ddr(), 100);

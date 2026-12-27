@@ -182,8 +182,9 @@ negative or whose topology is unknown refuses the file.
   delete rule" removes a rule of that name only when the rule text already
   writes one.
 - The skew has no field in the tab and no `set_length_group` operand, and
-  the `length_matching` answer does not carry it yet. Only the importer
-  sets it today; setting it from the tab or a command is a follow-up.
+  the `length_matching` answer does not carry it yet. Only a board file
+  that carries `skew` sets it today (for example from a binary layout
+  import); setting it from the tab or a command is a follow-up.
 - xSignals (a member through a series part) and From xSignals… are not
   built: a member that is an xSignal needs its own place in the board file,
   which waits on a format decision (#3462).

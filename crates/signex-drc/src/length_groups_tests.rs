@@ -99,6 +99,35 @@ fn a_spread_over_the_skew_is_one_finding() {
     );
 }
 
+/// With both a target and a skew set, both are checked: B over its band
+/// and the pair over the skew give one finding of each rule.
+#[test]
+fn a_group_with_a_target_and_a_skew_checks_both() {
+    let b = with_groups(
+        10.0,
+        10.343,
+        vec![group(&["A", "B"], 10.0, 0.25, Some(0.25))],
+    );
+    let found = length_findings(&b);
+    let kinds: Vec<_> = found.iter().map(|v| v.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            ViolationKind::MatchedLength,
+            ViolationKind::MatchedLengthSkew
+        ],
+        "{found:?}"
+    );
+    assert_eq!(found[0].nets, (2, 2), "B is the member over");
+    assert_eq!(
+        messages(&b),
+        [
+            "B in length group DDR is over: 10.343 mm, +0.343 mm from its target 10 ± 0.25 mm",
+            "length group DDR spreads 0.343 mm from B (10.343 mm) to A (10 mm), needs at most 0.25 mm",
+        ]
+    );
+}
+
 /// A spread equal to the skew passes: compared in whole nm.
 #[test]
 fn a_spread_on_the_skew_is_no_finding() {
