@@ -22,8 +22,8 @@ use super::linked::{
 };
 use super::pour_shape;
 use super::rows::{
-    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
-    with_tip,
+    Look, Section, chip, dropdown, field, fixed_checkbox, labelled, live_checkbox, mm_field,
+    net_row, stack, with_tip,
 };
 use super::{
     PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField as F, PrimitiveTarget, SP, TS, ZoneFacts,
@@ -176,7 +176,17 @@ fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Ele
     use signex_types::zone_keepout::keepout_kind_flag;
     let shown = f.keepout_kinds;
     let base = shown.unwrap_or(KeepoutKinds::ALL_COPPER);
+    // No copper covers tracks, vias and both pad kinds: while it is on,
+    // they show ticked and take no click, so the boxes show what is kept
+    // out (review of #4355).
+    let covered = |name: &str| {
+        shown.is_some_and(|k| k.no_copper)
+            && matches!(name, "routing" | "vias" | "smd_pads" | "th_pads")
+    };
     let boxes = KEEPS_OUT.iter().map(|&(name, label)| {
+        if covered(name) {
+            return fixed_checkbox(look, label, true);
+        }
         let checked = shown.and_then(|mut kinds| keepout_kind_flag(&mut kinds, name).map(|on| *on));
         let target = common.target.clone();
         live_checkbox(look, common, label, checked, move |on| {
