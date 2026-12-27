@@ -1998,6 +1998,10 @@ set_length_group	headless_missing_operand	needs `document`	core	none	routing
 set_library_document_options	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 set_library_document_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_library_document_options	headless_missing_operand	needs `library`	gui	none	routing
+set_mechanical_pair	operand_handler	run_operands: named document	core	origin	handler
+set_mechanical_pair	refusal_needs	Pcb	core	active document,window	routing
+set_mechanical_pair	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_mechanical_pair	headless_missing_operand	needs `document`	core	none	routing
 set_module_core	operand_handler	run_operands: named document	core	origin	handler
 set_module_core	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_module_core	headless_missing_operand	needs `document`	core	none	routing

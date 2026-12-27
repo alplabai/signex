@@ -555,6 +555,7 @@ set_layer_tab_names	Pcb	119d310e454dd5e4
 set_layer_visible	Pcb	119d310e454dd5e4
 set_length_group	Pcb	0cb63c9a2aad9cbf
 set_library_document_options	-	f2929686b07ef725
+set_mechanical_pair	Pcb	0cb63c9a2aad9cbf
 set_module_core	-	4e7c417219dca1bf
 set_net_class_rules	-	4e7c417219dca1bf
 set_net_drawing_policy	-	4e7c417219dca1bf
