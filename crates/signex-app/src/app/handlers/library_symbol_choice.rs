@@ -18,8 +18,10 @@ use iced::Task;
 use std::path::PathBuf;
 use uuid::Uuid;
 
+use super::super::command::RunShown;
 use super::super::contracts::Message;
 use super::super::state::Signex;
+use super::dock::row_edit::row_edit;
 use crate::library::drift::split_lib_id;
 use crate::library::messages::{LibraryMessage, ResolvedSymbolChoice};
 use crate::library::place::{lib_id_of, resolve_symbol_choice};
@@ -304,7 +306,7 @@ fn handle_symbol_choice_resolved(
         },
     ];
     // An engine error is already logged by the gateway.
-    app.apply_engine_commands(commands, true, true);
+    row_edit(app, RunShown::COMMAND, commands);
     Task::none()
 }
 

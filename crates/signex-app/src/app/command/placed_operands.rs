@@ -24,7 +24,6 @@ use super::placement_operands::{
 };
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome as Applied;
 
 use super::Ran;
 
@@ -334,14 +333,25 @@ fn apply_placed_edit(
     if let Some(reason) = engine.lock_refusal(&command) {
         return Err(PlacedRefusal::new(reason));
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    match outcome {
-        Applied::Changed | Applied::Unchanged => Ok(()),
-        Applied::Failed => Err(PlacedRefusal {
-            reason: reason.unwrap_or_else(|| "the engine refused the edit".into()),
+    run_placed_edits(app, vec![command])
+}
+
+/// Run `commands`, which no lock holds, as one undo step.
+fn run_placed_edits(
+    app: &mut Signex,
+    commands: Vec<signex_engine::Command>,
+) -> Result<(), PlacedRefusal> {
+    let planned = Planned {
+        commands,
+        kept: (),
+        step: None,
+    };
+    run_from_row(app, planned)
+        .map(|_| ())
+        .map_err(|reason| PlacedRefusal {
+            reason,
             logged: true,
-        }),
-    }
+        })
 }
 
 fn end_parameter_typing_run(app: &mut Signex) {

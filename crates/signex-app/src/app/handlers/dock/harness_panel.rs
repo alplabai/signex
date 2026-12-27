@@ -10,6 +10,8 @@ use iced::Task;
 use signex_i18n::{ids, t};
 
 use super::super::super::*;
+use super::row_edit::row_edit;
+use crate::app::command::RunShown;
 use crate::panels::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
 use signex_types::schematic::{
     HarnessDefinition, HarnessDefinitionEntry, SelectedKind, harness_type_uses,
@@ -444,14 +446,14 @@ fn add_harness_entry(app: &mut Signex, id: uuid::Uuid) -> bool {
         return false;
     };
     app.end_directive_edit_run();
-    let done = app.apply_engine_command(
-        signex_engine::Command::PlaceHarnessEntry {
+    let done = row_edit(
+        app,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        vec![signex_engine::Command::PlaceHarnessEntry {
             connector_id: id,
             entry,
             index,
-        },
-        false,
-        true,
+        }],
     );
     app.end_directive_edit_run();
     done

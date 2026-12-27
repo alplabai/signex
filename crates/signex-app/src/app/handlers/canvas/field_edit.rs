@@ -8,6 +8,7 @@ use iced::widget::operation;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::super::super::*;
+use crate::app::handlers::dock::row_edit::refuse_early;
 
 /// The editor's placeholder, which names the field being edited; none for
 /// a label or a text note.
@@ -271,7 +272,7 @@ fn request_text_edit(app: &mut Signex, target: TextEditTarget) -> Task<Message> 
         crate::diagnostics::log_warning("Edit in place works on a schematic sheet");
         return Task::none();
     }
-    if let Some(reason) = app.refuse_if_active_read_only() {
+    if let Some(reason) = refuse_early(app) {
         crate::diagnostics::log_warning(reason);
         return Task::none();
     }

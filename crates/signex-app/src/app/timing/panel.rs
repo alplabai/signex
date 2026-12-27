@@ -17,6 +17,8 @@ use super::bind::TimingLaneMsg;
 use super::edit::TimingEdit;
 use super::place::template_named;
 use super::scale::timing_diagram_in;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::{Message, Signex};
 use crate::panels::{TimingField, TimingPanelState, TimingReadOnly, TimingSource};
 
@@ -237,8 +239,7 @@ fn timing_lock_toggled(app: &mut Signex, id: Uuid, locked: bool) {
         item: SelectedItem::new(id, SelectedKind::Drawing),
         locked,
     };
-    let (_, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    if let Some(reason) = reason {
+    if let Err(reason) = row_edit_reporting(app, RunShown::COMMAND, vec![command]) {
         crate::diagnostics::log_warning(reason);
     }
 }
