@@ -394,7 +394,7 @@ fn handle_primitive_editor_event(
         // the Save-As dialog instead so the user picks where it lands
         // — same gate as the top-level `Message::File(FileMsg::Save)` path uses.
         PrimitiveEdit::Save => {
-            if !path.exists() {
+            if crate::io_ports::is_nothing_at(&path) {
                 return crate::app::handlers::document_files::spawn_save_as_for_primitive(
                     app.ui_state.io.picker.clone(),
                     &app.ui_state.i18n,
