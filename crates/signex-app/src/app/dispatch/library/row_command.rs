@@ -114,10 +114,7 @@ impl Change {
                 }
             }
             Self::Footprint(footprint) => {
-                if row.footprint_ref != Some(*footprint) {
-                    row.footprint_ref = Some(*footprint);
-                    row.footprint_version.clear();
-                }
+                row.bind_footprint(*footprint);
             }
             Self::PartNumber(pn) => row.internal_pn = InternalPn::new(pn.as_str()),
             Self::Class(class) => row.class = ComponentClass::new(class.as_str()),
