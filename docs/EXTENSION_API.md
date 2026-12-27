@@ -657,6 +657,17 @@ does not see the key. `None`, the default, leaves it to the keymap, so a
 view that does not implement the method changes nothing. A Start-screen
 section, a title bar item and a Project Options section are not asked.
 
+#### The text pointer {#surface-text-pointer}
+
+An extension's text boxes get the app's text pointer with nothing to do
+(#4194). On Windows, when the person has no text pointer of their own, the
+host shows its own outlined I-beam over every widget in any window that asks
+for `mouse::Interaction::Text` (`text_input`, `text_editor`, a combo box), in
+a dropdown or menu the view opens too. A view does not set the pointer itself
+for a text box; a view that asks for another pointer keeps it, except in a
+nested or overlapping sibling overlay over a text box (a known limit:
+`docs/RENDERING_RULES.md`, "Text pointer").
+
 ### Dock panels
 
 ```rust

@@ -238,6 +238,9 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     # Resuming the converter started suspended once it is in its job.
     "Win32_System_Diagnostics_ToolHelp",
+    # The person's text pointer and pointer size, read once at start
+    # (#4194, `src/chrome/text_pointer/source.rs`).
+    "Win32_System_Registry",
 ] }
 
 # NOT `[lints] workspace = true` — cargo rejects mixing inheritance with
