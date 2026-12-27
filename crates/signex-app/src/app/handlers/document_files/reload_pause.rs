@@ -4,6 +4,7 @@
 use iced::Task;
 
 use super::super::super::*;
+use super::reload_sheet::FinishedRead;
 use crate::app::restore_job::{RestoreFailure, RestoreJobDocument};
 
 impl Signex {
@@ -14,10 +15,9 @@ impl Signex {
         &mut self,
         idx: usize,
         outcome: Result<RestoreJobDocument, RestoreFailure>,
-        restored_bytes: Option<crate::app::state::CommitBytes>,
-        commit: bool,
+        read: FinishedRead,
     ) -> (Task<Message>, bool, bool) {
-        apply_reloaded_reporting(self, idx, outcome, restored_bytes, commit)
+        apply_reloaded_reporting(self, idx, outcome, read)
     }
 }
 
@@ -25,13 +25,11 @@ fn apply_reloaded_reporting(
     app: &mut Signex,
     idx: usize,
     outcome: Result<RestoreJobDocument, RestoreFailure>,
-    restored_bytes: Option<crate::app::state::CommitBytes>,
-    commit: bool,
+    read: FinishedRead,
 ) -> (Task<Message>, bool, bool) {
     let path = app.document_state.tabs.get(idx).map(|tab| tab.path.clone());
     let is_dropped = matches!(outcome, Err(RestoreFailure::NotReloaded { .. }));
-    let (task, installed, repaired) =
-        app.install_reload_outcome(idx, outcome, restored_bytes, commit);
+    let (task, installed, repaired) = app.install_reload_outcome(idx, outcome, read);
     let ended = match path {
         Some(path) if installed || is_dropped => app.end_pause_on_sheet(|sheet| sheet == path),
         _ => Task::none(),
