@@ -81,7 +81,8 @@ fn picking_another_footprint_clears_the_pin_and_the_part_places_with_it() {
         resolved.as_ref().err()
     );
     let mut app = app_with_library(&f);
-    complete(&mut app, &f, "rebind-4247.snxsch", resolved.map(Box::new));
+    // The sheet `app_with_library` makes active; another one is refused.
+    complete(&mut app, &f, "place-364.snxsch", resolved.map(Box::new));
     click(&mut app, PLACE_AT);
     assert_eq!(doc(&app).symbols[0].footprint, "SOIC-8 (2)");
 }
