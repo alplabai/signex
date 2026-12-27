@@ -122,7 +122,10 @@ fn a_missing_sheet_is_named_with_why() {
 
 #[test]
 fn a_newer_format_sheet_is_named_with_why() {
-    names_the_sheet(Some(b"format = \"snxsch/9\"\n"), "newer Signex");
+    // The header is whole but for its token, so the version check is what
+    // refuses it.
+    let sheet = b"format = \"snxsch/9\"\nschematic_id = \"00000000-0000-0000-0000-000000000000\"\n";
+    names_the_sheet(Some(sheet), "newer Signex");
 }
 
 /// A project whose sheets all read shows no such line.
