@@ -91,6 +91,11 @@ impl BoardFeaturesInput {
                 fault: c.pocket_cut_depth(thickness).err(),
             })
             .collect();
+        // The board sketch's keepouts, then each placed part's own (#4357),
+        // where the part puts them: mirrored on a bottom part.
+        let owned = (board.footprints.iter())
+            .flat_map(|fp| fp.placed_keepouts())
+            .map(|k| polygon(&k.boundary));
         if let Some(sketch) = board.sketch.as_ref() {
             features.keepouts = sketch
                 .keepouts
@@ -106,6 +111,7 @@ impl BoardFeaturesInput {
                 })
                 .collect();
         }
+        features.keepouts.extend(owned);
         features
     }
 }
@@ -364,5 +370,54 @@ mod tests {
         let mut scene = Scene::default();
         emit(&features, &palette, &mut scene);
         assert!(scene.overlay_lines.iter().all(|l| l.color == edge));
+    }
+
+    /// A board with one part at (10, 5), turned 0, on `layer`, owning a
+    /// keepout over its local (1, 0)..(3, 2).
+    fn board_with_owned_keepout(layer: &str) -> PcbBoard {
+        serde_json::from_value(serde_json::json!({
+            "uuid": "00000000-0000-0000-0000-000000000001",
+            "footprints": [{
+                "uuid": "00000000-0000-0000-0000-000000000010",
+                "reference": "ANT1", "footprint_id": "ANT",
+                "position": {"x": 10.0, "y": 5.0}, "rotation": 0.0, "layer": layer,
+                "keepouts": [{
+                    "uuid": "00000000-0000-0000-0000-000000000011",
+                    "boundary": [{"x": 1.0, "y": 0.0}, {"x": 3.0, "y": 0.0},
+                                 {"x": 3.0, "y": 2.0}, {"x": 1.0, "y": 2.0}],
+                    "layers": ["TopCopper"],
+                    "forbids": {"no_vias": true}
+                }]
+            }]
+        }))
+        .expect("a board")
+    }
+
+    /// #4357: a part's own keepout is drawn like a board keepout, where the
+    /// part puts it: moved with the part on the top, mirrored about the
+    /// part's origin on the bottom.
+    #[test]
+    fn an_owned_keepout_is_drawn_where_its_part_puts_it() {
+        let top = BoardFeaturesInput::from_board(&board_with_owned_keepout("TopCopper"));
+        assert_eq!(top.keepouts.len(), 1);
+        assert!(top.keepouts[0].contains(&[11.0, 5.0]), "{:?}", top.keepouts);
+        assert!(top.keepouts[0].contains(&[13.0, 7.0]), "{:?}", top.keepouts);
+
+        let bottom = BoardFeaturesInput::from_board(&board_with_owned_keepout("BottomCopper"));
+        assert_eq!(bottom.keepouts.len(), 1);
+        assert!(
+            bottom.keepouts[0].contains(&[9.0, 5.0]),
+            "{:?}",
+            bottom.keepouts
+        );
+        assert!(
+            bottom.keepouts[0].contains(&[7.0, 7.0]),
+            "{:?}",
+            bottom.keepouts
+        );
+
+        let mut scene = Scene::default();
+        emit(&top, &ResolvedTheme::builtin_default(), &mut scene);
+        assert!(!scene.overlay_lines.is_empty(), "outlined and hatched");
     }
 }
