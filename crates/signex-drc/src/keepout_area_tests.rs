@@ -91,3 +91,41 @@ fn a_via_touching_the_holes_edge_is_reported() {
     let hits = keepout_hits(&via_and((23.1, 25.0), keepout_zone(&SQUARE, &[&HOLE])));
     assert_eq!(hits.len(), 1, "{hits:?}");
 }
+
+/// A keepout drawn flat (its corners on one line) encloses no area, and no
+/// area holds no copper: it keeps nothing out, so a via on it is not
+/// reported, and the run says it was not checked, naming the keepout
+/// (Caner, 2026-12-27: "off, with a note"). Before, the line was a thin
+/// barrier and the via was reported.
+#[test]
+fn a_keepout_with_no_area_keeps_nothing_out_and_is_noted() {
+    use signex_i18n::RenderTranslatable as _;
+
+    let line = [(20.0, 25.0), (25.0, 25.0), (30.0, 25.0)];
+    let report = run(
+        &via_and((25.0, 25.0), keepout_zone(&line, &[])),
+        &DrcRules::new(200_000),
+    );
+
+    let hits: Vec<_> = (report.violations.iter())
+        .filter(|v| v.kind == ViolationKind::Keepout)
+        .collect();
+    assert!(hits.is_empty(), "{hits:?}");
+    assert_eq!(
+        report.skipped_keepouts,
+        vec![SkippedKeepout {
+            keepout: id(KEEPOUT),
+            error: pcb_geom::GeomError::NoArea,
+        }]
+    );
+    let notes: Vec<String> = (super::findings::run_notes(&report).iter())
+        .map(|note| note.render_en_us())
+        .collect();
+    let named = id(KEEPOUT).to_string();
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains(&named) && note.contains("encloses no area")),
+        "{notes:?}"
+    );
+}

@@ -18,6 +18,7 @@
 //! (#2300); a track, via or pad that does not convert is already in the
 //! copper index's `skipped`.
 
+use std::borrow::Cow;
 use std::cell::LazyCell;
 
 use signex_types::pcb::{Footprint, Pad, PcbBoard};
@@ -55,7 +56,9 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
         .flat_map(|stored| stored.keepouts.iter())
         .map(|keepout| (keepout, None));
     let copper = LazyCell::new(|| copper_of(board));
-    let drawn = drawn.iter().map(|(keepout, area)| (keepout, area.clone()));
+    let drawn = drawn
+        .iter()
+        .map(|(keepout, area)| (keepout, area.as_deref()));
     for (keepout, area) in sketch.chain(drawn) {
         match Area::of(keepout, area) {
             Ok(Some(area)) => area.check(board, &copper, &mut out),
@@ -183,19 +186,21 @@ struct Area<'a> {
     keepout: &'a PcbKeepout,
     /// What it keeps copper out of: a sketch keepout's boundary as drawn; a
     /// keepout zone's area as picking reads it, holes open (#4345).
-    areas: Vec<Polygon>,
+    areas: Cow<'a, [Polygon]>,
     bounds: RectNm,
     /// Bit mask of the copper layers listed (see `pcb_geom::layer_bit`).
     layers: u32,
 }
 
 impl<'a> Area<'a> {
-    /// `Ok(None)` for a keepout with no copper layer, no corner or no area:
-    /// it can forbid nothing this check sees. An error for a corner the
-    /// geometry cannot hold: the keepout is not checked, and the run says
-    /// so. `area` is a keepout zone's area (`pcb_geom::zone_area_pieces`);
-    /// without it the boundary is read as drawn.
-    fn of(keepout: &'a PcbKeepout, area: Option<Vec<Polygon>>) -> Result<Option<Self>, GeomError> {
+    /// `Ok(None)` for a keepout with no copper layer or no corner: it can
+    /// forbid nothing this check sees. An error for a corner the geometry
+    /// cannot hold, and for a keepout zone with no area (Caner 2026-12-27:
+    /// it keeps nothing out, with a note): the keepout is not checked, and
+    /// the run says so. `area` is a keepout zone's area
+    /// (`pcb_geom::zone_area_pieces`); without it the boundary is read as
+    /// drawn.
+    fn of(keepout: &'a PcbKeepout, area: Option<&'a [Polygon]>) -> Result<Option<Self>, GeomError> {
         let layers = keepout
             .layers
             .iter()
@@ -205,12 +210,13 @@ impl<'a> Area<'a> {
             return Ok(None);
         }
         let areas = match area {
-            Some(pieces) => pieces,
+            Some([]) => return Err(GeomError::NoArea),
+            Some(pieces) => Cow::Borrowed(pieces),
             None => {
                 let polygon = (keepout.boundary.iter())
                     .map(|&p| PointNm::from_mm(p, "keepout.boundary"))
                     .collect::<Result<Vec<_>, _>>()?;
-                vec![Polygon::new(polygon, Vec::new())]
+                Cow::Owned(vec![Polygon::new(polygon, Vec::new())])
             }
         };
         let corners = areas.iter().flat_map(|area| area.outer.iter().copied());
