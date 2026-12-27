@@ -296,6 +296,43 @@ fn queries_answer_with_data_and_a_document_is_named_by_id_or_by_path() {
     assert_eq!(snapshot(&root), before, "a query writes nothing");
 }
 
+/// #4186, #4187: a headless run's `document_info` and `project_settings` on
+/// the project list its sheet, though the call named only the project file.
+/// Before, both lists came back empty.
+#[test]
+fn a_headless_run_lists_the_projects_sheets() {
+    let (_guard, root) = temp_root();
+    let fx = fixture(&root);
+    let project = fx.project.to_str().unwrap();
+    let sheet = fx.sheet.display().to_string();
+
+    let out = run_cli(
+        &["run", project],
+        jsonl(&[
+            json!({"id": "document_info", "args": {"document": project}}),
+            json!({"id": "project_settings", "args": {"document": project}}),
+        ]),
+    );
+
+    assert_eq!(
+        statuses(&out.lines),
+        ["answered"; 2],
+        "{}\n{}",
+        out.stdout,
+        out.stderr
+    );
+    let info = out.lines[0]["data"]["sheets"].as_array().unwrap();
+    assert!(
+        info.iter().any(|s| s["path"] == sheet.as_str()),
+        "{}",
+        out.stdout
+    );
+    let settings = out.lines[1]["data"]["sheets"].as_array().unwrap();
+    assert_eq!(settings.len(), 1, "{}", out.stdout);
+    assert_eq!(settings[0]["file"], "main.snxsch", "{}", out.stdout);
+    assert_eq!(settings[0]["path"], sheet.as_str(), "{}", out.stdout);
+}
+
 /// #2199: `query_pins` answers with a part's pins and their tips, and refuses
 /// a designator the sheet does not have.
 #[test]

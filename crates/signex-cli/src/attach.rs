@@ -151,7 +151,12 @@ impl Attached {
         if let Some(mut data) = reply.data.take() {
             // First: a `sheets` entry outside the call's named files is dropped
             // here, not left to make the whole answer refused below.
-            scrub_sheets(&mut data, &named_by_call);
+            scrub_sheets(
+                approved.command.as_str(),
+                &mut data,
+                &named_by_call,
+                &inside,
+            );
             reply.data = match scrub_command(approved.meta, data, &inside) {
                 // `save_writes` is for this check alone (made on the raw reply):
                 // it can list files outside the run's folders, so it is never printed.
