@@ -179,6 +179,7 @@ fn pad(uuid: &str, number: &str) -> Pad {
 fn footprint(uuid: &str, reference: &str, pad: Pad) -> Footprint {
     Footprint {
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

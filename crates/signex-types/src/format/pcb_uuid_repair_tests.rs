@@ -118,6 +118,7 @@ fn pad(n: u128, number: &str) -> Pad {
 fn footprint(n: u128, reference: &str, pads: Vec<Pad>) -> Footprint {
     Footprint {
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

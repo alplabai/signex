@@ -89,6 +89,7 @@ fn board(relief: bool, rotation: f64, pad: Pad) -> PcbBoard {
         layer: "TopCopper".into(),
         locked: false,
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

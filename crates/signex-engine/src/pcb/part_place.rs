@@ -115,6 +115,13 @@ impl PartToPlace {
             cutout.uuid =
                 stable_uuid(&[b"placed-cutout", uuid.as_bytes(), &(i as u64).to_le_bytes()]);
         }
+        for (i, keepout) in fp.keepouts.iter_mut().enumerate() {
+            keepout.uuid = stable_uuid(&[
+                b"placed-keepout",
+                uuid.as_bytes(),
+                &(i as u64).to_le_bytes(),
+            ]);
+        }
         if self.bottom {
             pcb_geom::flip_footprint(&mut fp, pairs);
         }

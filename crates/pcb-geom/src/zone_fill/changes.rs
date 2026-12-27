@@ -61,9 +61,11 @@ impl Changes {
     }
 
     /// A footprint's pads and copper drawings; `None` for one with a cutout
-    /// or pocket, which the board area and every pour's pockets read.
+    /// or pocket, which the board area and every pour's pockets read, or
+    /// with a keepout of its own, which every pour on its layers reads
+    /// (#4355).
     fn footprint(&mut self, footprint: &Footprint) -> Option<()> {
-        if !footprint.cutouts.is_empty() {
+        if !footprint.cutouts.is_empty() || !footprint.keepouts.is_empty() {
             return None;
         }
         for pad in &footprint.pads {

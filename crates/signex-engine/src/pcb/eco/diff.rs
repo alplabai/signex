@@ -306,6 +306,12 @@ fn change_row(
 ) -> EcoRow {
     let mut with = resolved.footprint.clone();
     with.library_ref = Some(resolved.source.clone());
+    // A library footprint holds no keepouts yet (#4355): the part keeps
+    // its own through the update, in the template's top-side form, as the
+    // replace flips the template for a bottom-side part.
+    if with.keepouts.is_empty() {
+        with.keepouts = top_side_keepouts(fp);
+    }
     remint_pads_and_cutouts(&mut with, fp.uuid, &resolved.source);
     for pad in unmatched_pads(fp, &with) {
         if pad.net_locked {
@@ -525,9 +531,9 @@ fn new_footprint_uuid(key: &EcoKey) -> uuid::Uuid {
     }
 }
 
-/// Give `fp`'s pads, cutouts and pockets (#3201) uuids that depend only on
-/// the board footprint they are for, the library footprint they come from
-/// and their place in it.
+/// Give `fp`'s pads, cutouts and pockets (#3201) and keepouts (#4355) uuids
+/// that depend only on the board footprint they are for, the library
+/// footprint they come from and their place in it.
 pub(crate) fn remint_pads_and_cutouts(
     fp: &mut Footprint,
     owner: uuid::Uuid,
@@ -552,6 +558,31 @@ pub(crate) fn remint_pads_and_cutouts(
             &(i as u64).to_le_bytes(),
         ]);
     }
+    for (i, keepout) in fp.keepouts.iter_mut().enumerate() {
+        keepout.uuid = stable_uuid(&[
+            b"eco-keepout",
+            owner.as_bytes(),
+            source.as_bytes(),
+            &(i as u64).to_le_bytes(),
+        ]);
+    }
+}
+
+/// `fp`'s own keepouts with the layers a top-side copy of it has: flipped
+/// back when `fp` sits on the bottom. A keepout keeps copper or a keep-out
+/// layer clear, which the board's mechanical pairs (#4331) never move, so
+/// the plain flip is the one the replace undoes.
+fn top_side_keepouts(fp: &Footprint) -> Vec<signex_types::pcb_sketch::PcbKeepout> {
+    let mut keepouts = fp.keepouts.clone();
+    if fp.is_bottom_side() {
+        for keepout in &mut keepouts {
+            keepout
+                .layers
+                .iter_mut()
+                .for_each(|layer| *layer = layer.flipped());
+        }
+    }
+    keepouts
 }
 
 fn empty_footprint() -> Footprint {
@@ -568,6 +599,7 @@ fn empty_footprint() -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

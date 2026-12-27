@@ -15,6 +15,7 @@ fn footprint(rotation: f64, layer: &str) -> Footprint {
         graphics: Vec::new(),
         properties: Vec::new(),
         cutouts: Vec::new(),
+        keepouts: Vec::new(),
         schematic_link: None,
         library_ref: None,
         component: Default::default(),

@@ -306,8 +306,29 @@ fn needs_1_23(board: &PcbBoard) -> bool {
     board.graphics.iter().any(|g| g.filled)
 }
 
+/// Written while a keepout says what it keeps out (#4355): a keepout zone
+/// with a set of its own, a keepout that forbids surface or drilled pads
+/// alone, or a keepout a footprint owns. A build that knows only 1.23 would
+/// read a partial keepout as all copper and would not see an owned one at
+/// all, so it opens the board read-only. A board without any keeps its
+/// token, byte for byte.
+pub const SNXPCB_FORMAT_V1_24: &str = "snxpcb/1.24";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_24`] carries.
+fn needs_1_24(board: &PcbBoard) -> bool {
+    let pad_kinds = |k: &crate::sketch::attr::KeepoutKinds| k.no_smd_pads || k.no_th_pads;
+    let sketch = (board.sketch.iter())
+        .flat_map(|stored| stored.keepouts.iter())
+        .any(|keepout| pad_kinds(&keepout.forbids));
+    board.zones.iter().any(|zone| zone.has_keepout_kinds())
+        || board.has_footprint_keepouts()
+        || sketch
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a filled drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
+/// first: a keepout with a set of its own or a footprint's keepout needs
+/// [`SNXPCB_FORMAT_V1_24`]; a filled drawing needs
+/// [`SNXPCB_FORMAT_V1_23`]; a board angle
 /// step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
 /// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
 /// #2906 dimension kind or key needs [`SNXPCB_FORMAT_V1_20`]; a
@@ -342,7 +363,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_23(board) {
+    if needs_1_24(board) {
+        SNXPCB_FORMAT_V1_24
+    } else if needs_1_23(board) {
         SNXPCB_FORMAT_V1_23
     } else if needs_1_22(board) {
         SNXPCB_FORMAT_V1_22
@@ -392,7 +415,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_23,
+    current: SNXPCB_FORMAT_V1_24,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -418,6 +441,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_21,
         SNXPCB_FORMAT_V1_22,
         SNXPCB_FORMAT_V1_23,
+        SNXPCB_FORMAT_V1_24,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -450,6 +474,9 @@ mod graphic_fill_tests;
 #[cfg(test)]
 #[path = "item_lock_token_tests.rs"]
 mod item_lock_token_tests;
+#[cfg(test)]
+#[path = "keepout_kinds_tests.rs"]
+mod keepout_kinds_tests;
 #[cfg(test)]
 #[path = "track_tenting_tests.rs"]
 mod track_tenting_tests;

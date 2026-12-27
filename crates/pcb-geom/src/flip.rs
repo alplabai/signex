@@ -8,11 +8,11 @@ use signex_types::sketch::attr::PocketSide;
 
 /// Flip `footprint` to the other face about its own y axis.
 ///
-/// The footprint, its pads, graphics and property texts swap their sided layers
-/// (top <-> bottom), and a layer in one of the board's mechanical `pairs`
-/// moves to its partner (#4331); an unpaired mechanical layer, and a layer
-/// this build does not know, is left alone. Every path that changes a
-/// footprint's side calls this with its board's pairs. Its
+/// The footprint, its pads, graphics, property texts and own keepouts (#4355)
+/// swap their sided layers (top <-> bottom), and a layer in one of the board's
+/// mechanical `pairs` moves to its partner (#4331); an unpaired mechanical
+/// layer, and a layer this build does not know, is left alone. Every path that
+/// changes a footprint's side calls this with its board's pairs. Its
 /// pockets swap the face they are cut from (#3201); a through cutout has no
 /// face. Local coordinates are untouched: the world transform mirrors them.
 /// Rotation becomes `-rotation` (mod 360), which keeps every pad where a
@@ -30,6 +30,14 @@ pub fn flip_footprint(footprint: &mut Footprint, pairs: &MechanicalPairs) {
     }
     for graphic in &mut footprint.graphics {
         flip_layer(&mut graphic.layer);
+    }
+    // The part's own keepouts (#4355) keep their layers as the board reads
+    // them, like the pads.
+    for keepout in &mut footprint.keepouts {
+        keepout
+            .layers
+            .iter_mut()
+            .for_each(|layer| *layer = pairs.flip(*layer));
     }
     for pocket in footprint.cutouts.iter_mut().filter(|c| !c.through) {
         pocket.side = match pocket.side {
@@ -128,6 +136,7 @@ mod tests {
             graphics: Vec::new(),
             properties: Vec::new(),
             cutouts: Vec::new(),
+            keepouts: Vec::new(),
             schematic_link: None,
             library_ref: None,
             component: Default::default(),
