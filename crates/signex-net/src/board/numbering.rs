@@ -86,6 +86,8 @@ pub(super) fn number_nets(
     };
     let with_pads: HashSet<NetId> = assigned.values().copied().collect();
     for net in &netlist.nets {
+        // A guard: no matched net is unusable today (an auto name never
+        // matches by name, and matching by pad needs a pad).
         if !matched.contains_key(&net.id) && unusable_on_board(net, &with_pads) {
             continue;
         }

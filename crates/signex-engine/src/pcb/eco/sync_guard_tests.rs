@@ -276,8 +276,9 @@ fn unresolved_notes(list: &EcoChangeList) -> usize {
 }
 
 /// Check, Update PCB, check, three times: nothing is listed or applied in
-/// any pass, the pad keeps `NC_U1_4`, and the unresolved part is noted once
-/// each pass.
+/// any pass, the board-vs-schematic report is empty, the pad keeps
+/// `NC_U1_4`, and the unresolved part is the one note (no net note beside
+/// it) each pass.
 #[test]
 fn update_pcb_leaves_no_difference_on_a_board_with_an_unconnected_pin() {
     let mut design = unconnected_pin();
@@ -285,9 +286,14 @@ fn update_pcb_leaves_no_difference_on_a_board_with_an_unconnected_pin() {
         let list = design.diff();
         assert!(list.rows.is_empty(), "pass {pass}: {}", report_text(&list));
         assert_eq!(unresolved_notes(&list), 1, "pass {pass}");
-        if !list.rows.is_empty() {
-            execute(&mut design, &list);
-        }
+        assert!(
+            !list.notes.iter().any(|n| matches!(n, EcoNote::Net(_))),
+            "pass {pass}: {}",
+            report_text(&list)
+        );
+        let report = compare(&list, &BackChangeList::default());
+        assert!(report.rows.is_empty(), "pass {pass}: {:?}", report.rows);
+        execute(&mut design, &list);
         assert!(design.diff().rows.is_empty(), "pass {pass}: checked after");
         assert_eq!(net_of(&design.board, "U1", "4"), Some("NC_U1_4"));
         let nets: Vec<&str> = design.board.nets.iter().map(|n| n.name.as_str()).collect();
