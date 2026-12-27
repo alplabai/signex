@@ -76,9 +76,15 @@ fn every_real_board_matches_its_pinned_drc_counts() {
         ]
         .map(|kind| report.count(kind));
         let other = report.violations.len() - counts.iter().sum::<usize>();
-        let found = (counts, other, report.skipped.len());
+        // A pour whose fill failed is named, not left to show as unconnected.
+        let found = (
+            counts,
+            other,
+            report.skipped.len(),
+            report.failed_fills.len(),
+        );
         let skipped_keepouts = report.skipped_keepouts.len();
-        let expected = ([short, clearance, unconnected, keepout], 0, 0);
+        let expected = ([short, clearance, unconnected, keepout], 0, 0, 0);
         if found == expected && skipped_keepouts == 0 {
             continue;
         }
