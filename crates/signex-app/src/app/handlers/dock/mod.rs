@@ -52,6 +52,7 @@ mod property_row_tests;
 mod quit_prompt_mark;
 #[cfg(test)]
 mod quit_prompt_mark_tests;
+pub(crate) mod row_edit;
 mod sch_library;
 mod search_prefs_persist;
 #[cfg(test)]

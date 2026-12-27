@@ -7,6 +7,7 @@
 //! leaving the box on such text restores the value from before the edit.
 
 use super::super::super::*;
+use super::row_edit::refuse_early;
 use crate::app::agent::outside_request_events;
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
 use crate::app::projector::RefreshScope;
@@ -165,7 +166,7 @@ fn preview_drawing_field(app: &mut Signex, field: DrawingFieldId, value: f64) {
     let Some(path) = app.document_state.edit_path().map(|p| p.to_path_buf()) else {
         return;
     };
-    if app.refuse_if_read_only_at(&path).is_some() {
+    if refuse_early(app).is_some() {
         return;
     }
     let Some(next) = app.drawing_with_edit(target, field.edit(value)) else {

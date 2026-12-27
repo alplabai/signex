@@ -2,6 +2,8 @@ use iced::Task;
 use signex_types::schematic::SheetSize;
 
 use super::super::super::*;
+use super::row_edit::row_edit;
+use crate::app::command::RunShown;
 
 impl Signex {
     /// Push the effective paper dimensions from PanelContext into the canvas so
@@ -128,20 +130,20 @@ fn apply_page_dimensions_to_canvas(app: &mut Signex) {
 fn set_sheet_paper_token(app: &mut Signex, token: String) {
     app.document_view.panel_ctx.paper_size = token.clone();
     app.apply_page_dimensions_to_canvas();
-    app.apply_engine_command(
-        signex_engine::Command::SetPaperSize { paper_size: token },
-        false,
-        true,
+    row_edit(
+        app,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        vec![signex_engine::Command::SetPaperSize { paper_size: token }],
     );
 }
 
 fn apply_sheet_frame_edit(app: &mut Signex, edit: crate::panels::SheetFrameEdit) {
     if let Some(engine) = app.document_state.active_engine() {
         let settings = edit.apply(engine.document().frame);
-        app.apply_engine_command(
-            signex_engine::Command::SetSheetFrame { settings },
-            false,
-            false,
+        row_edit(
+            app,
+            RunShown::PLACED,
+            vec![signex_engine::Command::SetSheetFrame { settings }],
         );
     }
 }
@@ -153,13 +155,13 @@ fn commit_title_block_field(app: &mut Signex, field: crate::panels::TitleBlockFi
     let Some(draft) = app.document_view.drafts.take_title_block(&sheet, field) else {
         return;
     };
-    app.apply_engine_command(
-        signex_engine::Command::SetTitleBlockField {
+    row_edit(
+        app,
+        RunShown::PLACED,
+        vec![signex_engine::Command::SetTitleBlockField {
             key: field.key().to_string(),
             value: draft.text.trim().to_string(),
-        },
-        false,
-        false,
+        }],
     );
 }
 
@@ -185,13 +187,13 @@ fn commit_title_block_drafts_where(app: &mut Signex, matches: impl Fn(&std::path
         );
     }
     for draft in mine {
-        app.apply_engine_command(
-            signex_engine::Command::SetTitleBlockField {
+        row_edit(
+            app,
+            RunShown::PLACED,
+            vec![signex_engine::Command::SetTitleBlockField {
                 key: draft.field.key().to_string(),
                 value: draft.text.trim().to_string(),
-            },
-            false,
-            false,
+            }],
         );
     }
     // Sheet-variable values typed but not entered commit with them (#1987).
@@ -577,45 +579,45 @@ fn handle_dock_panel_control_message(
             app.document_view.panel_ctx.wire_color_picker = crate::panels::WireColorPicker::Closed;
         }
         crate::panels::PanelMsg::EditWireWidth(wire_id, preset) => {
-            app.apply_engine_command(
-                signex_engine::Command::SetWireWidth {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetWireWidth {
                     wire_id: *wire_id,
                     width_mm: preset.stroke_mm(),
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditWireColor(wire_id, color) => {
             app.document_view.panel_ctx.wire_color_picker = crate::panels::WireColorPicker::Closed;
-            app.apply_engine_command(
-                signex_engine::Command::SetWireColor {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetWireColor {
                     wire_id: *wire_id,
                     color: *color,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditBusWidth(bus_id, preset) => {
-            app.apply_engine_command(
-                signex_engine::Command::SetBusWidth {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetBusWidth {
                     bus_id: *bus_id,
                     width_mm: preset.stroke_mm(),
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditBusColor(bus_id, color) => {
             app.document_view.panel_ctx.wire_color_picker = crate::panels::WireColorPicker::Closed;
-            app.apply_engine_command(
-                signex_engine::Command::SetBusColor {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetBusColor {
                     bus_id: *bus_id,
                     color: *color,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::ToggleWireColorPicker => {
@@ -762,10 +764,10 @@ fn handle_dock_panel_control_message(
         crate::panels::PanelMsg::SetPageFormatMode(mode) => {
             // Stored in the sheet, so it is saved and undoes (#3482).
             app.document_view.panel_ctx.page_format_mode = *mode;
-            app.apply_engine_command(
-                signex_engine::Command::SetPageFormat { format: *mode },
-                false,
-                false,
+            row_edit(
+                app,
+                RunShown::PLACED,
+                vec![signex_engine::Command::SetPageFormat { format: *mode }],
             );
             app.apply_page_dimensions_to_canvas();
         }
@@ -794,10 +796,10 @@ fn handle_dock_panel_control_message(
         }
         crate::panels::PanelMsg::SetPageOrigin(origin) => {
             // The Position rows read from the origin: refresh them.
-            app.apply_engine_command(
-                signex_engine::Command::SetPageOrigin { origin: *origin },
-                false,
-                true,
+            row_edit(
+                app,
+                RunShown::ONE_EDIT_OVERLAY_KEPT,
+                vec![signex_engine::Command::SetPageOrigin { origin: *origin }],
             );
         }
         crate::panels::PanelMsg::CustomPaperEdgeTyping(edge, text) => {
@@ -809,12 +811,12 @@ fn handle_dock_panel_control_message(
             app.commit_custom_paper_edge(*edge);
         }
         crate::panels::PanelMsg::SetSheetColor(color) => {
-            app.apply_engine_command(
-                signex_engine::Command::SetSheetColor {
+            row_edit(
+                app,
+                RunShown::PLACED,
+                vec![signex_engine::Command::SetSheetColor {
                     color: color.stored(),
-                },
-                false,
-                false,
+                }],
             );
         }
         crate::panels::PanelMsg::ToggleSelectionFilter(filter) => {

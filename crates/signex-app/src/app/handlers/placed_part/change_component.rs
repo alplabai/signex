@@ -14,7 +14,9 @@ use uuid::Uuid;
 
 use super::change_session::compare_rows;
 use super::{PlacedPart, part_name};
+use crate::app::command::RunShown;
 use crate::app::contracts::Message;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::project_sheets::{project_pages, resolve_child_reference_quiet};
 use crate::app::state::Signex;
 use crate::app::state::scope::path_key_with;
@@ -413,7 +415,7 @@ fn confirm_change_component(app: &mut Signex) -> Task<Message> {
         .map(|(command, name, preview)| (command, (name, preview)))
         .unzip();
     // A refusal (a locked part) is logged by the gateway.
-    if !app.apply_engine_commands(commands, true, true) {
+    if !row_edit(app, RunShown::COMMAND, commands) {
         return Task::none();
     }
     crate::diagnostics::log_info(format!(
