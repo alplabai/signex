@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
 use crate::app::state::project_case::{
     CaseProbeOutcome, probe_case_outcome, undecided_identity_fold, undecided_message,
@@ -154,15 +155,20 @@ impl Signex {
     /// save is not refused for a volume that keeps the spellings apart.
     /// Several under a folding rule: write only if they all encode alike,
     /// else refuse (logged, both documents stay dirty).
-    pub(crate) fn guard_spelling_save(&mut self, path: &Path) -> anyhow::Result<SaveGuard> {
-        guard_spelling_save(self, path)
+    /// `asked_by` is who asked; a save that waits keeps it.
+    pub(crate) fn guard_spelling_save(
+        &mut self,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<SaveGuard> {
+        guard_spelling_save(self, path, asked_by)
     }
 
     /// Run a Ctrl+S that waited for its directory's rule, if that document is
     /// still the one in front of the user: the main window's active one, or
-    /// the one an undocked window shows.
-    fn resume_deferred_save(&mut self, path: PathBuf) -> Task<Message> {
-        resume_deferred_save(self, path)
+    /// the one an undocked window shows. It runs as the subject that asked.
+    fn resume_deferred_save(&mut self, path: PathBuf, asked_by: Subject) -> Task<Message> {
+        resume_deferred_save(self, path, asked_by)
     }
 
     /// Say what a first answer for `dir` means for the user: an undecided
@@ -288,31 +294,36 @@ fn handle_dir_case_probed(
         .into_iter()
         .map(|request| app.reopen_deferred(request))
         .collect();
-    for path in app.document_state.dir_case.take_deferred_saves(&dir) {
-        tasks.push(app.resume_deferred_save(path));
+    for (path, asked_by) in app.document_state.dir_case.take_deferred_saves(&dir) {
+        tasks.push(app.resume_deferred_save(path, asked_by));
     }
     Task::batch(tasks)
 }
 
-fn guard_spelling_save(app: &mut Signex, path: &Path) -> anyhow::Result<SaveGuard> {
+fn guard_spelling_save(
+    app: &mut Signex,
+    path: &Path,
+    asked_by: Subject,
+) -> anyhow::Result<SaveGuard> {
     let held = app.held_spellings(path, app.identity_fold_for(path));
     if held.len() < 2 {
         return Ok(SaveGuard::Clear);
     }
     if app.identity_answer(path).is_none() {
         let probe = app.probe_dir_case_if_unknown(path);
-        app.document_state.dir_case.defer_save(path.to_path_buf());
+        app.document_state
+            .dir_case
+            .defer_save(path.to_path_buf(), asked_by);
         return Ok(SaveGuard::Waiting(probe));
     }
     app.ensure_variants_agree(&held)?;
     Ok(SaveGuard::Clear)
 }
 
-fn resume_deferred_save(app: &mut Signex, path: PathBuf) -> Task<Message> {
+fn resume_deferred_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
     if app.document_state.active_path.as_deref() != Some(path.as_path()) {
         if let Some(window) = app.undocked_schematic_window(&path) {
-            return app
-                .run_in_window_document(window, |app| app.handle_active_document_save_requested());
+            return app.run_in_window_document(window, |app| run_waited_save(app, path, asked_by));
         }
         let message = save_skipped_message(&path);
         crate::diagnostics::log_warning(&message);
@@ -323,7 +334,26 @@ fn resume_deferred_save(app: &mut Signex, path: PathBuf) -> Task<Message> {
         }
         return Task::none();
     }
-    app.handle_active_document_save_requested()
+    run_waited_save(app, path, asked_by)
+}
+
+/// The sheet save that waited, as the subject that asked; the project file
+/// was saved when it was asked. A save with no asker (the old route) runs
+/// as that route did, admitting nobody.
+fn run_waited_save(app: &mut Signex, path: PathBuf, asked_by: Subject) -> Task<Message> {
+    // The answer may be a folding rule whose spellings disagree: checked again.
+    let guard = app
+        .refuse_save_while_restoring(&path)
+        .and_then(|()| guard_spelling_save(app, &path, asked_by.clone()));
+    let started = match guard {
+        Ok(SaveGuard::Waiting(probe)) => Ok(probe),
+        Ok(SaveGuard::Clear) => app.begin_schematic_save_asked(path, asked_by),
+        Err(refused) => Err(refused),
+    };
+    started.unwrap_or_else(|error| {
+        app.report_save_failure("Failed to save active document", &error);
+        Task::none()
+    })
 }
 
 fn report_dir_case_answer(app: &Signex, dir: &Path, answer: &CaseProbeOutcome) {

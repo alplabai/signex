@@ -51,6 +51,7 @@ fn ctrl_s_writes_the_description_off_thread_and_clears_dirty() {
     open_tab(&mut f.app);
     edit_description(&mut f.app, "Motor controller");
 
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::File(FileMsg::Save));
     assert_eq!(
         on_disk(&f.prj).description,
@@ -151,6 +152,7 @@ fn a_writer_during_an_in_flight_save_keeps_the_project_dirty() {
     let mut f = fixture();
     open_tab(&mut f.app);
     edit_description(&mut f.app, "first");
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::File(FileMsg::Save));
     // Another writer lands while the snapshot is being written.
     add_net_class(&mut f.app);

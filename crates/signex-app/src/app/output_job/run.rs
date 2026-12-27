@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 use signex_types::output_job::{OUTPUT_JOB_EXTENSION, RunTrigger};
 
@@ -14,11 +15,13 @@ use super::write::JobReport;
 use super::{JobRead, OutputJobMsg};
 use crate::app::agent::WaitingCommand;
 use crate::app::output_job::file::read_output_job;
+use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
 /// The project a job belongs to and the open sheet its outputs are built
 /// from.
 pub(super) struct JobScope {
+    pub(super) project: ProjectId,
     pub(super) project_dir: PathBuf,
     /// The project's file name, which names the default files.
     pub(super) stem: String,
@@ -44,6 +47,7 @@ pub struct RunAsk {
 pub(super) fn read_job(
     job: PathBuf,
     ask: RunAsk,
+    asked_by: Subject,
     waiting: Option<WaitingCommand>,
 ) -> Task<Message> {
     let reading = job.clone();
@@ -60,6 +64,7 @@ pub(super) fn read_job(
             Message::from(OutputJobMsg::JobRead(Box::new(JobRead {
                 job,
                 ask,
+                asked_by,
                 waiting,
                 result,
             })))
@@ -136,6 +141,7 @@ fn output_job_scope(app: &Signex, job: &Path) -> Result<JobScope, String> {
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_else(|| project.data.name.clone());
     Ok(JobScope {
+        project: id,
         project_dir: project.dir().to_path_buf(),
         stem,
         rev: signex_types::output_job::project_revision(&project.data.parameters),
@@ -187,13 +193,15 @@ fn start_picked_output_job(app: &mut Signex, job: PathBuf) -> Task<Message> {
         trigger: Some(RunTrigger::Manual),
         ..RunAsk::default()
     };
-    read_job(job, ask, None)
+    let asked_by = app.command_subject();
+    read_job(job, ask, asked_by, None)
 }
 
 fn handle_output_job_read(app: &mut Signex, read: JobRead) -> Task<Message> {
     let JobRead {
         job,
         ask,
+        asked_by,
         waiting,
         result,
     } = read;
@@ -206,6 +214,7 @@ fn handle_output_job_read(app: &mut Signex, read: JobRead) -> Task<Message> {
             job_path: job,
             job: loaded,
             ask,
+            asked_by,
             trigger,
             waiting,
         }),
@@ -229,8 +238,10 @@ pub(super) fn log_report(what: &str, report: &JobReport) {
         report.file_count(),
         report.folder
     );
+    // Kept whole: a fabrication note can carry its advice past the 160-byte
+    // cap (#4244). Same code as a plain warning line.
     for warning in &report.warnings {
-        crate::diagnostics::log_warning(format!("{what}: {warning}"));
+        crate::diagnostics::log_worded_warning(format!("{what}: {warning}"));
     }
     for name in &report.skipped {
         crate::diagnostics::log_warning(format!(

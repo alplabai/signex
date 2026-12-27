@@ -194,6 +194,20 @@ fn a_missing_location_is_reported() {
     );
 }
 
+/// The store names a folder by its full path, so a location with `..` is
+/// refused while it is typed, not after Create.
+#[test]
+fn a_location_with_a_step_up_disables_create() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("sub")).unwrap();
+    let typed = tmp.path().join("sub").join("..").display().to_string();
+    let status = check_target("P", &typed, true);
+    assert!(
+        matches!(&status, TargetStatus::Problem(TargetProblem::Other(why)) if why.contains("full path")),
+        "{status:?}"
+    );
+}
+
 #[test]
 fn the_menu_opens_the_dialog_with_the_suggested_name_and_default_location() {
     let (mut app, _t) = Signex::new();

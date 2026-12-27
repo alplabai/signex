@@ -167,8 +167,14 @@ fn a_failed_check_before_keeps_the_after_findings_as_partial() {
     let board: PcbBoard = serde_json::from_value(board(crossing)).unwrap();
     let rules = DrcRules::for_board(&board, &[]).expect("rules");
     let en_us = signex_i18n::I18n::en_us();
-    let after =
-        check_report_in_memory(&board, &rules, "/b/board.snxpcb", &*en_us).expect("the after pass");
+    let after = check_report_in_memory(
+        &board,
+        &rules,
+        "/b/board.snxpcb",
+        &*en_us,
+        &signex_drc::OneWorker,
+    )
+    .expect("the after pass");
     let copper = BTreeSet::from([Uuid::from_u128(21).to_string()]);
     let failed = CheckFailure::new(CheckFailure::CHECK_FAILED, "the before check failed");
     let checked = copper_findings::edit_findings_of(&after, Some(Err(failed)), &copper);

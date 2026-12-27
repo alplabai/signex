@@ -317,7 +317,8 @@ fn a_tree_symbol_read_the_store_never_answers_is_overdue() {
     let set = PortSet::default()
         .with_document_store(Box::new(keeping::KeepingStore::default()))
         .with_store_roots(Box::new(keeping::NoRoots))
-        .with_journal_sink(Box::new(crate::app::core::ports::effect::tests::NoJournal));
+        .with_journal_sink(Box::new(crate::app::core::ports::effect::tests::NoJournal))
+        .with_journal_reader(Box::new(crate::app::core::ports::effect::tests::NoJournal));
     let ports = InstalledPorts::install(set).expect("every required port is given");
     let path = Path::new("/g.snxsym");
 

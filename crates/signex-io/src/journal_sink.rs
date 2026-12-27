@@ -6,6 +6,9 @@
 //! the caller gets no rename, delete or other write through it.
 //! Completion-style, like every driven port.
 
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
 use crate::{EffectScope, Failure, Reply, StoreKey};
 
 /// The folder of a project's agent files, under the project root.
@@ -55,7 +58,41 @@ pub struct JournalAppend {
     /// The line, without its newline.
     pub line: String,
     pub max_lines: u32,
+    /// When the caller stops waiting for it.
+    pub cutoff: AppendCutoff,
 }
+
+/// When the caller stops waiting for a project's appends: a quit, or the
+/// project's close. The time is given (ADR-0006, S3); the sink holds it
+/// against its own clock. Shared by every append it covers and set at any
+/// time, the earliest kept, so an append already waiting sees it. A sink
+/// waiting for the journals' lock stops at it, and writes nothing once it
+/// has come: the line is `Refused(Failure::TimedOut)`. Never set, the sink
+/// waits for the lock as long as it is held.
+#[derive(Debug, Clone, Default)]
+pub struct AppendCutoff(Arc<Mutex<Option<Instant>>>);
+
+impl AppendCutoff {
+    /// The appends stop at `at`, or at the earlier time already set.
+    pub fn cut_at(&self, at: Instant) {
+        let mut set = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        *set = Some(set.map_or(at, |earlier| earlier.min(at)));
+    }
+
+    /// Has the cutoff come by `now`?
+    pub fn has_passed(&self, now: Instant) -> bool {
+        (self.0.lock().unwrap_or_else(PoisonError::into_inner)).is_some_and(|at| now >= at)
+    }
+}
+
+/// Two cutoffs are equal when they are the same one.
+impl PartialEq for AppendCutoff {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for AppendCutoff {}
 
 /// A line appended, or why it is not known to be.
 pub type JournalOutcome = Result<Appended, NotAppended>;

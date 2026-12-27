@@ -315,6 +315,7 @@ fn an_open_started_during_the_save_as_write_refuses_the_rekey_and_reports_it() {
         "fixture: A is dirty"
     );
 
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(FileMsg::SaveAs {
         from_path: a.clone(),
         to_path: p.clone(),
@@ -509,6 +510,7 @@ fn a_tab_switch_during_save_as_does_not_warn_about_a_stale_tab() {
     let _ = open_active(&mut app, &a, uuid::Uuid::now_v7());
     second_tab(&mut app, &b);
 
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(FileMsg::SaveAs {
         from_path: a.clone(),
         to_path: p.clone(),
@@ -539,6 +541,7 @@ fn an_open_during_the_save_as_write_of_that_path_is_refused() {
     let (mut app, _boot) = Signex::new();
     let a_uuid = open_active(&mut app, &a, uuid::Uuid::now_v7());
 
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(FileMsg::SaveAs {
         from_path: a.clone(),
         to_path: p.clone(),
@@ -816,6 +819,7 @@ fn a_save_as_that_could_not_re_key_adopts_no_id() {
     let (mut app, _boot) = Signex::new();
     let old = open_active(&mut app, &a, uuid::Uuid::now_v7());
     push_waiver_project(&mut app, tmp.path(), old, uuid::Uuid::now_v7());
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let task = app.update(Message::File(FileMsg::SaveAs {
         from_path: a.clone(),
         to_path: target.clone(),

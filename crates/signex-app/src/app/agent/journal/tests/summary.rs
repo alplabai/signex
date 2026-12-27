@@ -17,6 +17,11 @@ fn time(text: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(text).unwrap().to_utc()
 }
 
+/// The edit journal of the project in `root`, read through the adapter.
+pub(super) fn read_edits_in(root: &Path) -> Result<Option<Vec<u8>>, String> {
+    super::super::tests_support::sink_bytes(&root.join(".signex").join(Journal::Edits.file_name()))
+}
+
 /// A journal in `root` holding `entries`, one line each.
 fn journal(root: &Path, entries: Vec<EditEntry>) {
     let dir = root.join(".signex");
@@ -42,6 +47,7 @@ fn message(root: &Path, file: &str, since: Option<&str>) -> String {
         "Save it",
         Ok::<_, Infallible>(since.map(time)),
         &JournalMark::settled(),
+        || read_edits_in(root),
     )
 }
 
@@ -220,6 +226,7 @@ fn an_unreadable_last_commit_keeps_the_plain_message_and_says_why() {
         "Save it",
         Err::<Option<DateTime<Utc>>, _>("git open: boom"),
         &JournalMark::settled(),
+        || read_edits_in(root.path()),
     );
 
     assert_eq!(text, "Save it");
@@ -374,6 +381,7 @@ fn an_edit_still_on_the_journal_queue_is_listed() {
             "Save it",
             Ok::<_, Infallible>(None),
             &mark,
+            || read_edits_in(&dir),
         )
     });
     // The write has not run: a worker that does not wait reads nothing.

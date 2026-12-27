@@ -9,15 +9,13 @@ use signex_commands::capability::Capability;
 use signex_i18n::{I18n, Translatable};
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope,
-    OriginClass, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
+    OriginClass, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply,
+    StoreKey,
 };
 
 use super::SinkDisk;
 use crate::app::core::ports::admission::{Admitted, EffectTarget};
 use crate::app::core::ports::effect::{InstalledPorts, Performer};
-use crate::app::output_job::pipeline::disk::PackageDisk;
-#[cfg(unix)]
-use crate::app::output_job::pipeline::disk::{LocalDisk, owned_folder_refusal};
 use crate::app::root_binding::folder_key;
 use crate::configure::native::native_ports;
 
@@ -36,6 +34,34 @@ impl ArtifactSink for PlacingSink {
     fn write(&self, _scope: &EffectScope, _write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         self.wrote.store(true, Ordering::SeqCst);
         reply.send(Ok(()));
+    }
+
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        self.write(scope, write, reply);
+    }
+
+    fn write_picked_folder(
+        &self,
+        _: &EffectScope,
+        _: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.wrote.store(true, Ordering::SeqCst);
+        reply.send(Ok(()));
+    }
+
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.write_picked_folder(scope, write, reply);
     }
 
     fn make_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
@@ -150,31 +176,6 @@ fn a_run_folder_the_sink_puts_under_another_bound_root_does_not_open() {
         assert!(why.contains("not inside the project folder"), "{why}");
     });
     assert!(!wrote.load(Ordering::SeqCst), "nothing was written");
-}
-
-/// The direct disk's inline owned-folder rule and the sink disk's shared
-/// one refuse the same folders: dot folders and the project's own content
-/// folders (any case), and no other.
-#[cfg(unix)]
-#[test]
-fn the_direct_and_the_sink_disk_refuse_the_same_owned_folders() {
-    let project = tempfile::tempdir().expect("a temp folder");
-    let project = std::fs::canonicalize(project.path()).expect("a real path");
-    for below in [
-        "out",
-        ".git/out",
-        ".signex",
-        "Assets/out",
-        "library",
-        "my-library",
-        "",
-    ] {
-        let folder = project.join(below);
-        std::fs::create_dir_all(&folder).expect("the folder");
-        let direct = LocalDisk.refuse_owned_folder(&folder, &project).is_err();
-        let shared = owned_folder_refusal(&folder, Some(below.into())).is_err();
-        assert_eq!(direct, shared, "{below:?}");
-    }
 }
 
 #[test]

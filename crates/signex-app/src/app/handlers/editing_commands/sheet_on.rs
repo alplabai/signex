@@ -16,6 +16,7 @@ use std::path::Path;
 use signex_engine::DocumentPatch;
 
 use crate::app::Signex;
+use crate::app::agent::as_step_events;
 use crate::app::core::event::{ChangeCause, DocumentChanged};
 use crate::app::core::mutation_outcome::MutationOutcome;
 use crate::app::projector::RefreshScope;
@@ -59,7 +60,9 @@ impl Signex {
             return Err(reason);
         }
         if self.step_net_class_pick_on(path, undo) {
-            self.after_sheet_change(path, DocumentPatch::NET_COLORS);
+            as_step_events(self, |app| {
+                app.after_sheet_change(path, DocumentPatch::NET_COLORS);
+            });
             return Ok(true);
         }
         let step = self.document_state.step_history_at(path, undo);

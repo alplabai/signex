@@ -6,7 +6,6 @@
 
 use std::io::Read as _;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use signex_types::output_job::{
     MAX_OUTPUT_JOB_BYTES, OutputJob, OutputJobError, RunRecord, check_output_job_size,
@@ -14,22 +13,6 @@ use signex_types::output_job::{
 };
 
 use crate::persist::ContentHash;
-
-/// The session's lock on job-file edits: a run's history record and a
-/// command's edit each read, change and write a job file, and one held at a
-/// time keeps the other's change (#3247). The Model holds it; each task
-/// takes a clone.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct JobFileLock(Arc<Mutex<()>>);
-
-impl JobFileLock {
-    /// Hold the lock until the guard drops. A task that panicked while it
-    /// held the lock wrote nothing half-way (each write is atomic), so the
-    /// lock is taken again.
-    pub(crate) fn hold(&self) -> MutexGuard<'_, ()> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
 
 fn io_error(path: &Path, e: impl std::fmt::Display) -> OutputJobError {
     OutputJobError::Io(format!("{}: {e}", path.display()))
@@ -92,10 +75,11 @@ fn read_text(path: &Path) -> Result<String, OutputJobError> {
     file.read_text(path)
 }
 
-/// Write `text` to `path` crash-safely (temp, fsync, rename).
-fn write_text(path: &Path, text: &str) -> Result<(), OutputJobError> {
-    signex_types::atomic_io::atomic_write(path, text.as_bytes())
-        .map_err(|e| OutputJobError::Io(e.to_string()))
+/// The text `found`, the bytes the document store read from `path`; refused
+/// like [`JobFileRead::read_text`] when it is larger than an Export Job.
+fn text_of(path: &Path, found: Vec<u8>) -> Result<String, OutputJobError> {
+    check_output_job_size(path, found.len() as u64)?;
+    String::from_utf8(found).map_err(|e| io_error(path, e))
 }
 
 /// Read the job file at `path`.
@@ -113,54 +97,41 @@ pub(crate) fn read_output_job_hashed(
     Ok((job, ContentHash::of(text.as_bytes())))
 }
 
-/// Write the job to `path` atomically.
+/// Put the job at `path`, as another program would.
+#[cfg(test)]
 pub(crate) fn write_output_job(path: &Path, job: &OutputJob) -> Result<(), OutputJobError> {
-    write_text(path, &encode_output_job(job)?)
+    signex_types::atomic_io::atomic_write(path, encode_output_job(job)?.as_bytes())
+        .map_err(|e| OutputJobError::Io(e.to_string()))
 }
 
-/// Write the job as a new file at `path`, whole or not at all. `Ok(false)`
-/// when something is there, a link included, which is never replaced
-/// (#3750).
-pub(crate) fn create_output_job(path: &Path, job: &OutputJob) -> Result<bool, OutputJobError> {
-    let text = encode_output_job(job)?;
-    match crate::io_ports::write_new(path, text.as_bytes(), true) {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(e) => Err(OutputJobError::Io(e.to_string())),
-    }
-}
-
-/// Read the job file at `path`, apply `edit` and write it back, all under
-/// `lock`; what `edit` answers.
-pub(crate) fn edit_output_job<T>(
-    lock: &JobFileLock,
+/// The file's bytes once `edit` changed the job `found` at `path`, and what
+/// `edit` answers.
+pub(crate) fn edited_job<T>(
     path: &Path,
+    found: Vec<u8>,
     edit: impl FnOnce(&mut OutputJob) -> Result<T, String>,
-) -> Result<T, String> {
-    let _held = lock.hold();
-    let mut content = read_output_job(path).map_err(|e| e.to_string())?;
+) -> Result<(T, Vec<u8>), String> {
+    let mut content = text_of(path, found)
+        .and_then(|text| parse_output_job(&text))
+        .map_err(|e| e.to_string())?;
     let answer = edit(&mut content)?;
-    write_output_job(path, &content).map_err(|e| e.to_string())?;
-    Ok(answer)
+    let text = encode_output_job(&content).map_err(|e| e.to_string())?;
+    Ok((answer, text.into_bytes()))
 }
 
-/// Add `record` to the history of the job file at `path` under `lock`,
-/// keeping the rest of the file, comments too, as it is on disk. A file
-/// whose newest record is `record` already (a Save of the open draft that
-/// carries it landed first) is written back as it is (`with_run_record`).
-pub(crate) fn append_run_record(
-    lock: &JobFileLock,
+/// The file's bytes with `record` in the history of the job `found` at
+/// `path`, the rest of the file, comments too, as it is. A file whose newest
+/// record is `record` already (a Save of the open draft that carries it
+/// landed first) comes back as it is (`with_run_record`).
+pub(crate) fn recorded_job(
     path: &Path,
+    found: Vec<u8>,
     record: RunRecord,
-) -> Result<RecordWrite, OutputJobError> {
-    let _held = lock.hold();
-    let found = read_text(path)?;
-    let text = with_run_record(&found, record)?;
-    write_text(path, &text)?;
-    Ok(RecordWrite {
-        before: ContentHash::of(found.as_bytes()),
-        after: ContentHash::of(text.as_bytes()),
-    })
+) -> Result<Vec<u8>, String> {
+    text_of(path, found)
+        .and_then(|text| with_run_record(&text, record))
+        .map(String::into_bytes)
+        .map_err(|e| e.to_string())
 }
 
 /// What a run record's write found in the job file and left there: a save

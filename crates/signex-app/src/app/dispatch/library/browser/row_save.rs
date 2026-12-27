@@ -64,6 +64,15 @@ fn start_modal_row_save(
             return Task::none();
         }
     }
+    let permit = match app.permit_library_write(library_path) {
+        Ok(permit) => permit,
+        Err(refusal) => {
+            if let Some(modal) = app.edit_modal_mut(library_path) {
+                modal.error = Some(refusal);
+            }
+            return Task::none();
+        }
+    };
     if let Some(modal) = app.edit_modal_mut(library_path) {
         modal.error = None;
         modal.saving = Some(SavingSnapshot {
@@ -86,7 +95,7 @@ fn start_modal_row_save(
         sim: None,
         message: "edit row",
     };
-    row_edit_task(&mut app.library, library_path, kind, edit)
+    row_edit_task(&mut app.library, library_path, permit, kind, edit)
 }
 
 fn edit_modal_mut<'app>(

@@ -3,13 +3,33 @@
 use signex_i18n::RenderTranslatable;
 use std::path::PathBuf;
 
+use crate::app::agent::journal::tests_support::{bound_project, with_native_ports};
+use crate::app::core::version_queue::RepoFile;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectMsg, Signex};
 
-fn git_app(dir: &std::path::Path) -> Signex {
+/// A git project in `dir`, its folder not bound: its commits are queued but
+/// none can be made.
+fn unbound_git_app(dir: &std::path::Path) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.document_state.projects[0].data.enable_git = true;
+    with_native_ports(&mut app);
     app
+}
+
+fn git_app(dir: &std::path::Path) -> Signex {
+    let mut app = unbound_git_app(dir);
+    bound_project(&mut app, dir);
+    app
+}
+
+/// Start the first queued commit without running its worker: the file it is
+/// of.
+pub(crate) fn start_first_commit(app: &mut Signex) -> RepoFile {
+    let file = app.document_state.version_queue.queued()[0].file.clone();
+    drop(app.drain_pending_git_commits());
+    assert!(app.document_state.version_queue.files().any(|f| *f == file));
+    file
 }
 
 #[test]
@@ -24,12 +44,13 @@ fn two_rapid_saves_to_one_repo_commit_in_order_one_at_a_time() {
     let _first_task = app.drain_pending_git_commits();
 
     assert_eq!(
-        app.document_state.pending_git_commits.len(),
+        app.document_state.version_queue.queued().len(),
         1,
         "only one commit may be in flight for a repo; the second must wait"
     );
     assert_eq!(
-        app.document_state.pending_git_commits[0].message, "Save b",
+        app.document_state.version_queue.queued()[0].message,
+        "Save b",
         "the waiting commit is the later save"
     );
 
@@ -40,7 +61,7 @@ fn two_rapid_saves_to_one_repo_commit_in_order_one_at_a_time() {
         result: Ok(Some("deadbeef".to_string())),
     }));
     assert!(
-        app.document_state.pending_git_commits.is_empty(),
+        app.document_state.version_queue.queued().is_empty(),
         "the second commit is released by the update that handled the first's completion"
     );
 }
@@ -138,7 +159,7 @@ fn a_successful_commit_lifts_the_pause() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = git_app(dir.path());
     refused(&mut app, dir.path());
-    assert!(app.document_state.paused_git_projects.contains(dir.path()));
+    assert!(app.document_state.version_queue.is_paused(dir.path()));
     app.document_view.error_notice = None;
 
     let _ = app.handle_project_git_commit_done(
@@ -146,7 +167,7 @@ fn a_successful_commit_lifts_the_pause() {
         PathBuf::from("a.snxsch"),
         Ok(None),
     );
-    assert!(app.document_state.paused_git_projects.is_empty());
+    assert!(!app.document_state.version_queue.is_paused(dir.path()));
 
     refused(&mut app, dir.path());
     assert!(app.document_view.error_notice.is_some());
@@ -163,7 +184,7 @@ fn a_git_failure_is_not_reported_as_paused() {
         Err(crate::app::GitCommitFailure::Failed("boom".into())),
     );
     assert!(app.document_view.error_notice.is_none());
-    assert!(app.document_state.paused_git_projects.is_empty());
+    assert!(!app.document_state.version_queue.is_paused(dir.path()));
 }
 
 /// #858 / #893: a document commit that cannot take the repository commit lock
@@ -224,22 +245,22 @@ fn a_commit_in_a_nested_project_goes_to_the_inner_repository() {
 
     app.commit_save_to_project_git(&inner.join("a.snxsch"), "Save a");
 
-    let queued = &app.document_state.pending_git_commits;
+    let queued = &app.document_state.version_queue.queued();
     assert_eq!(queued.len(), 1);
-    assert_eq!(queued[0].project_root, inner);
-    assert_eq!(queued[0].rel_path, PathBuf::from("a.snxsch"));
+    assert_eq!(queued[0].file.root, inner);
+    assert_eq!(queued[0].file.path, PathBuf::from("a.snxsch"));
 }
 
 /// app-handlers-1-3: on a case-folding volume a path spelled in another case
 /// still belongs to the project, so its commit is queued, not skipped.
 #[test]
 fn a_commit_of_a_differently_cased_path_is_queued_on_a_folding_volume() {
-    let mut app = git_app(std::path::Path::new("/w/Proj"));
+    let mut app = unbound_git_app(std::path::Path::new("/w/Proj"));
     app.document_state.projects[0].case_fold = signex_types::path_key::CaseFold::from_probe(true);
 
     app.commit_save_to_project_git(std::path::Path::new("/w/proj/Sub/a.snxsch"), "Save a");
 
-    let queued = &app.document_state.pending_git_commits;
+    let queued = &app.document_state.version_queue.queued();
     assert_eq!(queued.len(), 1, "the commit was skipped");
-    assert_eq!(queued[0].rel_path, PathBuf::from("Sub/a.snxsch"));
+    assert_eq!(queued[0].file.path, PathBuf::from("Sub/a.snxsch"));
 }

@@ -93,6 +93,7 @@ fn admission_failure(app: &mut Signex, folder: &Path, owner: ProjectId, failure:
         owner: Some(owner),
         lane: Lane::Admission,
         failures: vec![failure.to_string()],
+        kept: None,
     }));
 }
 

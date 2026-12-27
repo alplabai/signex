@@ -52,6 +52,11 @@ pub(super) fn app_runs(fixture: Fixture, job: &[u8], root: &Path) -> CommandOutc
     let job_path = root.join(JOB_FILE);
     std::fs::write(&job_path, job).expect("the job file");
     let mut app = gui::open_at(fixture, root);
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("every required port");
+    let project = app.document_state.projects[0].id;
+    let bind = app.bind_project_root(project, root);
+    settle(&mut app, bind);
     let command = AppCommandId::new("run_output_job").expect("a command id");
     let operand = format!("path={}", job_path.display());
     let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands parse");

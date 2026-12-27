@@ -169,6 +169,7 @@ fn a_draft_stays_unsaved_while_its_write_is_in_flight() {
     write_footprint_file(&app, &path);
     edit_footprint(&mut app, &path, "renamed");
 
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(FileMsg::Save));
     assert!(
         !std::fs::read_to_string(&path).unwrap().contains("renamed"),
@@ -190,6 +191,7 @@ fn a_stale_save_completion_does_not_clean_a_newer_edit() {
     crate::primitive_dirty_quit::open_footprint_editor(&mut app, &path);
     write_footprint_file(&app, &path);
     edit_footprint(&mut app, &path, "first");
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(FileMsg::Save));
 
     edit_footprint(&mut app, &path, "second");

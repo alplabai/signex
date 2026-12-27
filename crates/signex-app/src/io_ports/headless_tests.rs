@@ -30,6 +30,15 @@ fn headless_app(answers: &HeadlessAnswers) -> (Signex, std::sync::MutexGuard<'st
     (app, serial)
 }
 
+/// The same dialogs with the window's person behind them, whose picked file
+/// is written wherever it is: a kept file is then the dialog's doing.
+fn window_app(answers: &HeadlessAnswers) -> (Signex, std::sync::MutexGuard<'static, ()>) {
+    let serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut app, _boot) = Signex::new();
+    app.answer_window_dialogs(answers.clone());
+    (app, serial)
+}
+
 /// Make the active shortcut profile a custom one, which is the only kind
 /// Export Keyboard Shortcuts writes: the file-writing save dialog these tests
 /// drive.
@@ -205,7 +214,7 @@ fn a_save_answer_naming_an_existing_file_needs_overwrite() {
     let existing = dir.path().join("shortcuts.toml");
     std::fs::write(&existing, b"keep me").expect("seed");
     let answers = HeadlessAnswers::default();
-    let (mut app, _serial) = headless_app(&answers);
+    let (mut app, _serial) = window_app(&answers);
     with_custom_profile(&mut app);
     answers.set("path", existing.display().to_string());
     // The ring shortens long lines, so the needle stops at the path.
@@ -311,7 +320,7 @@ fn a_refused_save_does_not_leave_overwrite_behind() {
     let existing = dir.path().join("shortcuts.toml");
     std::fs::write(&existing, b"keep me").expect("seed");
     let answers = HeadlessAnswers::default();
-    let (mut app, _serial) = headless_app(&answers);
+    let (mut app, _serial) = window_app(&answers);
     with_custom_profile(&mut app);
     answers.set("path", "relative/shortcuts.toml");
     answers.set("overwrite", "true");
@@ -331,7 +340,7 @@ fn an_open_dialog_takes_overwrite_with_it() {
     let existing = dir.path().join("shortcuts.toml");
     std::fs::write(&existing, b"keep me").expect("seed");
     let answers = HeadlessAnswers::default();
-    let (mut app, _serial) = headless_app(&answers);
+    let (mut app, _serial) = window_app(&answers);
     with_custom_profile(&mut app);
     answers.set("overwrite", "true");
     let task = app.update(Message::Menu(MenuMessage::OpenProject));
@@ -391,7 +400,7 @@ fn a_commands_answers_replace_what_an_earlier_command_left() {
     let existing = dir.path().join("shortcuts.toml");
     std::fs::write(&existing, b"keep me").expect("seed");
     let answers = HeadlessAnswers::default();
-    let (mut app, _serial) = headless_app(&answers);
+    let (mut app, _serial) = window_app(&answers);
     with_custom_profile(&mut app);
     answers.replace_all([("overwrite".to_string(), "true".to_string())]);
     // No active sheet: Export Netlist returns before any dialog.

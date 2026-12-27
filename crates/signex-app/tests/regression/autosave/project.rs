@@ -161,6 +161,7 @@ fn restore_brings_back_the_edits_as_unsaved_and_never_writes_the_file() {
     assert_eq!(std::fs::read(&f.prj).unwrap(), on_disk);
     assert!(sidecar_of(&f).exists(), "the copy stays until a save");
 
+    signex_app::test_adapter::saves_to_disk(&mut next);
     let task = next.update(Message::File(FileMsg::Save));
     complete(&mut next, task);
     assert!(!next.document_state.is_document_dirty(&f.prj));
@@ -187,6 +188,7 @@ fn saving_the_project_removes_the_sidecar_with_autosave_off() {
     assert!(sidecar_of(&f).exists());
 
     f.app.ui_state.autosave_enabled = false;
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::File(FileMsg::Save));
     complete(&mut f.app, task);
 

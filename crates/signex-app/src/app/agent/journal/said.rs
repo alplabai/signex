@@ -72,6 +72,30 @@ fn path_of(folder: &Path, journal: Journal) -> PathBuf {
         .join(journal.file_name())
 }
 
+/// Why a journal could not be read, in Messages' words; as for a write, a
+/// refused reference names no bind.
+pub(crate) fn read_failure_words(failure: &Failure) -> String {
+    match failure {
+        Failure::LinkAtName => "the journal is a symbolic link or has multiple hard links".into(),
+        Failure::RefusedReference | Failure::NotBound => UNREACHABLE.into(),
+        other => crate::app::store_failure::failure_text(
+            other,
+            "the project's folder",
+            "the journal could not be read",
+        ),
+    }
+}
+
+/// The journal of `journal` in `folder` could not be read, and `why`. The
+/// reason comes before the path, so a Messages line cut at its length
+/// limit still says it.
+pub(crate) fn unread(folder: &Path, journal: Journal, why: &str) -> String {
+    format!(
+        "the journal could not be read: {why} ({})",
+        path_of(folder, journal).display()
+    )
+}
+
 /// Why, in Messages' words. A refused reference names no bind: it says the
 /// journal is out of reach, never whether a folder is bound (Hakan
 /// 2026-12-21).
@@ -81,6 +105,10 @@ pub(super) fn failure_words(failure: &Failure) -> String {
             "the journal or its lock file is a symbolic link or has multiple hard links".into()
         }
         Failure::RefusedReference | Failure::NotBound => UNREACHABLE.into(),
+        // The sink's wait for the journals' lock reached the cutoff (#4223).
+        Failure::TimedOut => {
+            "the time allowed for the journal ran out before it could be written".into()
+        }
         other => crate::app::store_failure::failure_text(
             other,
             "the project's folder",

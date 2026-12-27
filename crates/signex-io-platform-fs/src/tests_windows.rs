@@ -58,7 +58,7 @@ fn a_landed_write_releases_its_handles() {
 fn a_replace_refused_inside_the_hold_keeps_the_old_file_and_releases_its_handles() {
     let (_base, parent, project) = nested();
     let root = Root::open(&project).expect("the root opens");
-    FAIL_PERMISSION_COPY.with(|fail| fail.set(true));
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(1)));
 
     let written = root.write(
         &project.join("a.snxsch"),

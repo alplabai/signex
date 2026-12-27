@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::command::project_name_tests::{child, parent, project_app};
+use crate::app::command::queries::typed_reply_tests::assert_typed;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::diagnostics::DiagnosticLevel;
 use crate::keymap::AppCommandId;
@@ -72,7 +73,7 @@ fn check(app: &mut Signex, sheet: &Path, extra: &[&str]) -> CommandOutcome {
 
 fn report(app: &mut Signex, sheet: &Path, extra: &[&str]) -> Value {
     match check(app, sheet, extra) {
-        CommandOutcome::Answered(value) => value,
+        CommandOutcome::Answered(value) => assert_typed("check_erc", value),
         other => panic!("not answered: {other:?}"),
     }
 }

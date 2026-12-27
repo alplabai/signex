@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use signex_commands::reply::{DocumentProject, DocumentRow};
 use signex_types::document_id::DocumentId;
 
 use crate::app::document::{Document as _, DocumentKey};
@@ -111,23 +112,29 @@ pub(crate) struct DocumentEntry {
 }
 
 impl DocumentEntry {
+    /// The entry as a reply names it.
+    pub(crate) fn row(&self) -> DocumentRow {
+        DocumentRow {
+            id: self.id.map(|id| id.to_string()),
+            kind: self.kind.as_str(),
+            path: self.path.as_ref().map(|p| p.display().to_string()),
+            name: self.name.clone(),
+            project: self.project.as_ref().map(|p| DocumentProject {
+                id: p.id.map(|id| id.to_string()),
+                path: p.path.display().to_string(),
+                name: p.name.clone(),
+            }),
+            loaded: self.loaded,
+            dirty: self.dirty,
+            read_only: self.read_only,
+            saving: self.saving,
+            open_in_window: self.open_in_window,
+        }
+    }
+
+    /// [`Self::row`] in an answer that has no reply type yet.
     pub(crate) fn to_json(&self) -> Value {
-        json!({
-            "id": self.id.map(|id| id.to_string()),
-            "kind": self.kind.as_str(),
-            "path": self.path.as_ref().map(|p| p.display().to_string()),
-            "name": self.name,
-            "project": self.project.as_ref().map(|p| json!({
-                "id": p.id.map(|id| id.to_string()),
-                "path": p.path.display().to_string(),
-                "name": p.name,
-            })),
-            "loaded": self.loaded,
-            "dirty": self.dirty,
-            "read_only": self.read_only,
-            "saving": self.saving,
-            "open_in_window": self.open_in_window,
-        })
+        json!(self.row())
     }
 }
 

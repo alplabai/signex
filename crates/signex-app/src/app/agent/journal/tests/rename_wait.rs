@@ -83,7 +83,7 @@ fn recovery_files(scene: &Scene) -> Vec<(std::path::PathBuf, std::time::SystemTi
 
 /// The command of each line in the edit journal of `dir`, in file order,
 /// by which of `commands` it names.
-fn commands_in<'a>(dir: &Path, commands: &[&'a str]) -> Vec<&'a str> {
+pub(super) fn commands_in<'a>(dir: &Path, commands: &[&'a str]) -> Vec<&'a str> {
     (edits_in(dir).iter())
         .filter_map(|line| {
             (commands.iter())
@@ -95,7 +95,7 @@ fn commands_in<'a>(dir: &Path, commands: &[&'a str]) -> Vec<&'a str> {
 
 /// Run `task` (a journal write already started) on a thread of its own
 /// after [`WRITE_DELAY`], and hand back the messages it produced.
-fn run_later(task: Task<Message>) -> JoinHandle<Vec<Message>> {
+pub(super) fn run_later(task: Task<Message>) -> JoinHandle<Vec<Message>> {
     std::thread::spawn(move || {
         std::thread::sleep(WRITE_DELAY);
         let Some(stream) = iced_runtime::task::into_stream(task) else {
@@ -114,7 +114,7 @@ fn run_later(task: Task<Message>) -> JoinHandle<Vec<Message>> {
 
 /// Hand the messages of the write run by [`run_later`] to the app, then
 /// run what waited behind it.
-fn deliver(scene: &mut Scene, later: JoinHandle<Vec<Message>>) {
+pub(super) fn deliver(scene: &mut Scene, later: JoinHandle<Vec<Message>>) {
     for message in later.join().expect("the write ran") {
         let task = scene.app.update(message);
         settle(&mut scene.app, task);
@@ -157,7 +157,7 @@ fn a_line_made_while_the_folder_moves_waits_and_is_written_once_in_order() {
     let all = ["before", "queued", "during"];
     assert_eq!(commands_in(&scene.new, &all), all);
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
@@ -298,7 +298,7 @@ fn a_rebind_not_issued_after_the_move_says_each_waiting_line_and_holds_nothing()
     assert_eq!(said_anywhere(&scene) - said, 1);
     assert!(commands_in(&scene.new, &["during"]).is_empty());
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn a_first_bind_landing_mid_rename_stamps_nothing_until_the_rename_ends() {
 /// The person closes the project: it leaves the list, then its root is
 /// released, as Close Project does. The task that writes its lines and
 /// releases the root.
-fn close(scene: &mut Scene) -> Task<Message> {
+pub(super) fn close(scene: &mut Scene) -> Task<Message> {
     let project = scene.project;
     (scene.app.document_state.projects).retain(|open| open.id != project);
     (scene.app.release_project_root(project)).expect("a bound root")
@@ -353,7 +353,7 @@ fn a_close_mid_rename_before_the_move_writes_the_lines_once_in_order() {
     assert_eq!(said_anywhere(&scene), said, "nothing was said unwritten");
     assert!(scene.app.agent.journal_waiting.is_empty());
     assert!(scene.app.agent.journal_binds_running.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
     settle(&mut scene.app, rename);
 }
 
@@ -379,7 +379,7 @@ fn a_close_mid_rename_after_the_move_says_each_line_once() {
     assert_eq!(commands_in(&scene.new, &all), ["before"]);
     assert_eq!(said_anywhere(&scene) - said, 2);
     assert!(scene.app.agent.journal_waiting.is_empty());
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 
     // Opened and bound again in the new folder, a new instance: its line
     // is written there; the refused lines are not tried again or said again.
@@ -486,7 +486,7 @@ fn the_quit_taking_lines_behind_a_stuck_write_releases_their_hold() {
         commands_in(&scene.old, &["stuck", "after"]),
         ["stuck", "after"]
     );
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 /// ... and when a close takes them.
@@ -503,7 +503,7 @@ fn a_close_taking_lines_behind_a_stuck_write_releases_their_hold() {
         commands_in(&scene.old, &["stuck", "after"]),
         ["stuck", "after"]
     );
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 /// ... and when a rename takes them back.
@@ -519,7 +519,7 @@ fn a_rename_taking_back_lines_behind_a_stuck_write_releases_their_hold() {
 
     let all = ["before", "stuck", "after"];
     assert_eq!(commands_in(&scene.new, &all), all);
-    assert!(scene.app.agent.journal.take_for_quit().is_idle());
+    assert!(scene.app.agent.journal.is_settled());
 }
 
 /// A project closed after the quit took its line queued behind a write in

@@ -49,10 +49,15 @@ pub(crate) struct Fixture {
 
 /// The board open in the active tab, with Stock mounted.
 pub(crate) fn open() -> Fixture {
+    open_with(board())
+}
+
+/// `board` open in the active tab, with Stock mounted.
+pub(crate) fn open_with(board: PcbBoard) -> Fixture {
     let _ = diagnostics::init_logging();
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("board.snxpcb");
-    std::fs::write(&path, SnxPcb::new(board()).write_string().unwrap()).unwrap();
+    std::fs::write(&path, SnxPcb::new(board).write_string().unwrap()).unwrap();
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     let task = app.update(Message::File(FileMsg::Opened(Some(path))));
@@ -87,7 +92,7 @@ pub(crate) fn placed(app: &Signex) -> Vec<Footprint> {
 }
 
 /// Right-click the row and pick Place, as the panel does.
-fn place(app: &mut Signex, key: &ComponentsPanelRowKey) {
+pub(crate) fn place(app: &mut Signex, key: &ComponentsPanelRowKey) {
     settle(
         app,
         Message::Library(LibraryMessage::ComponentsPanelRowRightClicked(key.clone())),

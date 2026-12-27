@@ -1,7 +1,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 
-use super::{Lost, Reply};
+use super::{Lost, Reply, answer_inline};
 
 type Posts = Arc<Mutex<Vec<Result<u32, Lost>>>>;
 
@@ -128,6 +128,21 @@ fn a_panicking_post_during_an_unwind_does_not_abort() {
         Some(&"the adapter panicked")
     );
     assert_eq!(calls(&unwind_calls), 1);
+}
+
+/// The answer given before the call returns, `Lost` for a dropped or a kept
+/// reply; a value that comes after that is dropped, not left held.
+#[test]
+fn an_inline_answer_is_the_ports_or_lost_and_a_late_one_is_dropped() {
+    assert_eq!(answer_inline(|reply| reply.send(7)), Ok(7));
+    assert_eq!(answer_inline::<u32>(drop), Err(Lost));
+
+    let mut kept = None;
+    let early = answer_inline::<Arc<()>>(|reply| kept = Some(reply));
+    assert_eq!(early, Err(Lost));
+    let late = Arc::new(());
+    kept.expect("the reply was kept").send(Arc::clone(&late));
+    assert_eq!(Arc::strong_count(&late), 1, "the late answer is still held");
 }
 
 #[test]

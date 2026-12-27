@@ -1,6 +1,7 @@
 //! The blocking half of a block diagram export: read the `.snxblk`, draw
-//! it, write the SVG or PDF crash-safely. A PDF prints the pages asked for
-//! (the diagram, the power tree, the budget table) on the paper asked for.
+//! it, hand the SVG or PDF to the caller's write. A PDF prints the pages
+//! asked for (the diagram, the power tree, the budget table) on the paper
+//! asked for.
 //! Plain data in and out, no `Signex` state, run on the blocking pool; the
 //! result goes back to `update` as a message.
 
@@ -68,11 +69,12 @@ pub struct Exported {
 }
 
 /// Run `job`, with the power tree its pages need (read on this worker
-/// before): the reason text when nothing was written.
+/// before): what the file holds and its bytes, for the caller to write, or
+/// the reason text when it cannot be made.
 pub fn run(
     job: &ExportJob,
     power: Option<Result<PowerTreeRead, String>>,
-) -> Result<Exported, String> {
+) -> Result<(Exported, Vec<u8>), String> {
     let size = std::fs::metadata(&job.diagram)
         .map_err(|e| e.to_string())?
         .len();
@@ -122,8 +124,7 @@ pub fn run(
             )
         }
     };
-    signex_types::atomic_io::atomic_write(&job.path, &bytes).map_err(|e| e.to_string())?;
-    Ok(Exported {
+    let made = Exported {
         blocks: diagram.blocks.len(),
         connections: diagram.connections.len(),
         groups: diagram.groups.len(),
@@ -133,5 +134,6 @@ pub fn run(
         uncovered_chars,
         read_only: read.is_read_only(),
         page_count,
-    })
+    };
+    Ok((made, bytes))
 }

@@ -35,7 +35,7 @@ run_case at_baseline pass "$APP/x_tests.rs" 'fn t(app: &mut Signex) { app.ui_sta
 run_case below_baseline fail "$APP/x_tests.rs" 'fn t() {}' 1
 run_case read_only pass "$APP/ui.rs" 'fn f(&self) -> bool { self.ui_state.io.opener == Opener::Refuse }' 0
 run_case other_field pass "$APP/ui.rs" 'fn f(&mut self) { self.job.ios = Vec::new(); }' 0
-run_case configurator pass signex-app/src/headless.rs 'fn f(&mut self) { self.ui_state.io.git = GitCommits::Skip; }' 0
+run_case configurator pass signex-app/src/headless.rs 'fn f(&mut self) { self.ui_state.io.opener = Opener::Refuse; }' 0
 run_case negative_control pass signex-app/tests/headless_entry.rs 'fn t(app: &mut Signex) { app.ui_state.io.opener = Opener::Native; }' 0
 
 # A tree without the sources is an error, never a pass.

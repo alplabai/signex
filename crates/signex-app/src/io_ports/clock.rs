@@ -25,6 +25,12 @@ impl TimeLimit {
     pub(crate) fn left(&self) -> Duration {
         self.0.saturating_duration_since(Instant::now())
     }
+
+    /// When it ends, on the monotonic clock: what a port that holds a time
+    /// against its own clock is given (a journal append's cutoff).
+    pub(crate) fn ends_at(&self) -> Instant {
+        self.0
+    }
 }
 
 /// Where the app's wall-clock reads come from.

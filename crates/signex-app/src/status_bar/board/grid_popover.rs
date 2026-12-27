@@ -1,7 +1,7 @@
 //! The board's Grid & Snap popover (mockup rows 164 and 6): the cycle key, a
 //! modest line-art drawing of the board's grid and snap (#2698), the pitch
 //! presets and the current pitch with it checked, a Custom… row whose field
-//! takes any pitch in mm on Enter, the Visible grid switch, and the footer's
+//! takes a pitch in mm on Enter, the Visible grid switch, and the footer's
 //! Snap to grid switch and Grids…. The drawing has no handle and no editing:
 //! editable drawings stay in document tabs, dialogs and the Rules tab.
 

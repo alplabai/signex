@@ -548,22 +548,11 @@ fn a_rename_refuses_a_read_only_target() {
 /// A rename that does not replace keeps that promise itself, past the
 /// check: a file put at the target after the names were checked, right
 /// before the platform's rename, is refused (`AlreadyExists`) and stays, and
-/// the source stays where it was. Only the platform's exclusive rename
-/// (`renameat2`, `renameatx_np`, a no-replace `FileRenameInfo`) holds this;
-/// where the platform has none (musl, the BSDs), the rename fails closed
-/// with `NoReplaceUnsupported` and nothing is replaced either.
+/// the source stays where it was. The platform's exclusive rename
+/// (`renameat2`, `renameatx_np`, a no-replace `FileRenameInfo`) holds this,
+/// and where there is none (musl, the BSDs) the hard link that stands in.
 #[test]
 fn a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check() {
-    /// What the rename must answer on this platform.
-    const EXPECTED: ConfineKind = if cfg!(any(
-        windows,
-        target_os = "macos",
-        all(target_os = "linux", target_env = "gnu")
-    )) {
-        ConfineKind::AlreadyExists
-    } else {
-        ConfineKind::NoReplaceUnsupported
-    };
     let dir = tempfile::tempdir().expect("a temp folder");
     let (from, to) = (dir.path().join("j.jsonl"), dir.path().join("j.1.jsonl"));
     std::fs::write(&from, b"journal").expect("the file is written");
@@ -579,7 +568,7 @@ fn a_rename_without_replacing_never_replaces_a_file_put_there_after_the_check() 
 
     assert_eq!(
         renamed.as_ref().map_err(ConfineError::kind),
-        Err(EXPECTED),
+        Err(ConfineKind::AlreadyExists),
         "{renamed:?}"
     );
     assert_eq!(std::fs::read(&to).expect("reads"), b"planted");
@@ -608,6 +597,32 @@ fn a_rename_without_replacing_lands_only_where_nothing_is() {
     assert_eq!(std::fs::read(&to).expect("reads"), b"kept");
     assert_eq!(std::fs::read(&free).expect("reads"), b"new");
     assert!(absent(&from));
+}
+
+/// Another file, a second hard link included, is not a respelling, whatever
+/// its name; another case of one name is, where the folder folds case.
+#[test]
+fn only_another_spelling_of_one_entry_is_a_respelling() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let from = dir.path().join("Power.snxsch");
+    std::fs::write(&from, b"sheet").expect("the file is written");
+    std::fs::write(dir.path().join("other.snxsch"), b"sheet").expect("the file is written");
+    std::fs::hard_link(&from, dir.path().join("twin.snxsch")).expect("the hard link is made");
+    let lower = dir.path().join("power.snxsch");
+    let folds = !absent(&lower);
+    let root = root(&dir);
+    let respelled = |name: &str| root.is_respelled(&from, &dir.path().join(name));
+
+    assert!(matches!(respelled("other.snxsch"), Ok(false)));
+    assert!(matches!(respelled("twin.snxsch"), Ok(false)));
+    if folds {
+        assert!(matches!(respelled("power.snxsch"), Ok(true)));
+    } else {
+        assert!(matches!(
+            respelled("power.snxsch"),
+            Err(ConfineError::NotFound)
+        ));
+    }
 }
 
 #[test]

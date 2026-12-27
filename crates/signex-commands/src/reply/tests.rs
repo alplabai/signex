@@ -1,0 +1,97 @@
+use std::collections::BTreeSet;
+
+use serde_json::{Value, json};
+
+use super::{describe, output_schema, typed_command_ids};
+use crate::catalog::{all_metadata, metadata_for_str};
+
+fn described(id: &str) -> Value {
+    let command = metadata_for_str(id).expect("a catalog command");
+    serde_json::to_value(describe(command)).expect("serialises")
+}
+
+fn names(object: &Value) -> BTreeSet<&str> {
+    let object = object.as_object().expect("an object");
+    object.keys().map(String::as_str).collect()
+}
+
+fn listed(array: &Value) -> BTreeSet<&str> {
+    let array = array.as_array().expect("a list");
+    array
+        .iter()
+        .map(|item| item.as_str().expect("text"))
+        .collect()
+}
+
+#[test]
+fn a_reply_type_answers_catalog_commands_and_no_command_has_two() {
+    let mut seen = BTreeSet::new();
+    for id in typed_command_ids() {
+        assert!(metadata_for_str(id).is_some(), "`{id}` is no command");
+        assert!(seen.insert(id), "`{id}` has two reply types");
+    }
+}
+
+#[test]
+fn describe_answers_for_every_command_and_says_whether_its_reply_has_a_schema() {
+    let typed: BTreeSet<&str> = typed_command_ids().collect();
+    for command in all_metadata() {
+        let reply = described(command.id);
+        assert_eq!(reply["protocol"], "signex-agent/1");
+        assert_eq!(reply["id"], command.id);
+        assert_eq!(reply["typed"], typed.contains(command.id), "{}", command.id);
+        assert_eq!(
+            reply["output_schema"].is_object(),
+            typed.contains(command.id),
+            "{}",
+            command.id
+        );
+        let input = &reply["input_schema"];
+        let operands: BTreeSet<&str> = command.operands.iter().map(|op| op.name).collect();
+        assert_eq!(names(&input["properties"]), operands, "{}", command.id);
+        let required = command.operands.iter().filter(|op| op.required);
+        let required: BTreeSet<&str> = required.map(|op| op.name).collect();
+        assert_eq!(listed(&input["required"]), required, "{}", command.id);
+        assert_eq!(input["additionalProperties"], false);
+    }
+}
+
+#[test]
+fn the_input_schema_says_each_operand_s_text_and_json_forms() {
+    let schema = described("set_footprint_position")["input_schema"].clone();
+    let properties = &schema["properties"];
+    assert_eq!(properties["document"]["type"], "string");
+    assert_eq!(properties["at"]["type"], json!(["string", "array"]));
+    assert_eq!(properties["ids"]["type"], json!(["string", "array"]));
+    let ids = properties["ids"]["description"].as_str().expect("text");
+    assert!(ids.contains("designators"), "{ids}");
+}
+
+/// A field that is always written is required, `null` or not.
+#[test]
+fn the_schema_of_list_documents_requires_every_key_of_a_document() {
+    let schema = output_schema("list_documents").expect("typed");
+    assert_eq!(
+        listed(&schema["required"]),
+        BTreeSet::from(["count", "documents"])
+    );
+    let row = &schema["$defs"]["DocumentRow"];
+    assert_eq!(listed(&row["required"]), names(&row["properties"]));
+    assert_eq!(row["properties"]["id"]["type"], json!(["string", "null"]));
+}
+
+/// The serde attributes of the report hold in its schema: a field not in the
+/// JSON is not in it, and one that may be left out is not required.
+#[test]
+fn the_schema_of_a_check_report_follows_its_serde_attributes() {
+    let schema = output_schema("check_erc").expect("typed");
+    let properties = names(&schema["properties"]);
+    for hidden in ["cautions", "gaps", "requirement_notes", "made_runs"] {
+        assert!(!properties.contains(hidden), "{hidden}");
+    }
+    let optional = BTreeSet::from(["baseline", "passed", "rule_set", "verdicts"]);
+    let required = listed(&schema["required"]);
+    let left: BTreeSet<&str> = properties.difference(&required).copied().collect();
+    assert_eq!(left, optional);
+    assert_eq!(output_schema("check_drc"), Some(schema.clone()));
+}

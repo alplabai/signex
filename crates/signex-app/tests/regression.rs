@@ -203,6 +203,10 @@ mod board_designators;
 // #2388: File ▸ Fabrication Outputs and its dialog.
 #[path = "regression/fab_outputs.rs"]
 mod fab_outputs;
+// Stock multi-pad lands placed on the top side, read back from the top
+// copper Gerber: pin numbers run counter-clockwise seen from above.
+#[path = "regression/stock_land_orientation.rs"]
+mod stock_land_orientation;
 // #2354: the board Component Properties view.
 #[path = "regression/pcb_component_properties.rs"]
 mod pcb_component_properties;
@@ -442,6 +446,9 @@ mod external_change_followups;
 
 #[path = "regression/open_document_disk_poll.rs"]
 mod open_document_disk_poll;
+
+#[path = "regression/pcb_room_unknown_key.rs"]
+mod pcb_room_unknown_key;
 
 #[path = "regression/rename_preserves_references.rs"]
 mod rename_preserves_references;
@@ -801,6 +808,9 @@ mod padded_net_names;
 // #1079 — the canvas draws the sheet frame, zones and title block.
 #[path = "regression/sheet_frame_canvas.rs"]
 mod sheet_frame_canvas;
+// #4304 — a frame value this build cannot use is saved back unchanged.
+#[path = "regression/sheet_frame_unread.rs"]
+mod sheet_frame_unread;
 
 // #1249 / #1251 — planned Active Bar tools arm and place nothing; Generate
 // BOM opens the BOM dialog.

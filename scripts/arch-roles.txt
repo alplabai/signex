@@ -38,5 +38,6 @@ signex-renderer            mixed
 signex-req                 domain
 signex-sketch              domain
 signex-types               domain
+signex-vcs                 domain
 signex-wavedrom            domain
 signex-widgets             mixed

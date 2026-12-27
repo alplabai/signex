@@ -641,7 +641,7 @@ mod tests {
             assert!(matches!(err, OperandError::Invalid { .. }), "{bad}: {err}");
         }
         // A bare JSON number reaches the parser as the same text.
-        let text = crate::app::command::operand_text("at", &serde_json::json!(1.5)).unwrap();
+        let text = signex_commands::agent::operand_text("at", &serde_json::json!(1.5)).unwrap();
         let err = parse("place_junction", &[&format!("at={text}")]).unwrap_err();
         assert_eq!(err.to_string(), "operand `at` must be x,y in mm, got `1.5`");
         // Spaces around a lone number do not make it a pin reference.

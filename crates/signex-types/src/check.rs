@@ -22,6 +22,7 @@ pub use verdict::{RequirementVerdict, VerdictStatus};
 
 /// One finding of a check.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Finding {
     /// The rule that fired, as the check names it (`builtin::unused_pin`).
     pub rule: String,
@@ -41,6 +42,7 @@ pub struct Finding {
 
 /// A finding a waiver hides, and that waiver.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct WaivedFinding {
     pub finding: Finding,
     pub waiver: Value,
@@ -53,6 +55,7 @@ pub struct WaivedFinding {
 /// `coverage` says why. Comparing two complete runs answers `{run, new,
 /// gone}` exactly as before. See `docs/CLI.md`, "Checks on demand".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BaselineDiff {
     /// The earlier run.
     pub run: u64,
@@ -77,6 +80,7 @@ pub struct BaselineDiff {
 
 /// Why a comparison is not exact, in the words of #4141's `drc_coverage`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BaselineCoverage {
     pub status: BaselineStatus,
     /// Whether `new` is established (the earlier run was complete).
@@ -90,6 +94,7 @@ pub struct BaselineCoverage {
 /// The coverage of a comparison that has an uncertain side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum BaselineStatus {
     Incomplete,
 }
@@ -97,6 +102,7 @@ pub enum BaselineStatus {
 /// Whether one side of a comparison is established.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum Certainty {
     Certain,
     Uncertain,
@@ -105,6 +111,7 @@ pub enum Certainty {
 /// Which run of a comparison a gap belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum ComparisonPass {
     /// The earlier run, the one `baseline=` names.
     Baseline,
@@ -114,6 +121,7 @@ pub enum ComparisonPass {
 
 /// A part of the design one run of a comparison did not cover.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct BaselineGap {
     pub pass: ComparisonPass,
     pub code: String,
@@ -149,8 +157,8 @@ impl KeptBaseline {
     }
 
     /// Whether an incremental check may reuse this run's results: only a
-    /// complete run's. No check reuses a kept run yet; #4139 must ask this
-    /// first, and check everything afresh when it is false.
+    /// complete run's. A check that would start from a kept one asks this
+    /// first (#4139), and checks everything afresh when it is false.
     pub fn is_reuse_eligible(&self) -> bool {
         self.is_complete()
     }
@@ -170,6 +178,7 @@ pub const UNCLASSIFIED_GAP: &str = "unclassified";
 
 /// One run of a check.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CheckReport {
     /// Which check ran (`erc`).
     pub check: String,

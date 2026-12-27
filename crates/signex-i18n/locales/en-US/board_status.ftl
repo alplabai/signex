@@ -83,10 +83,24 @@ board-status-drc-running = Checking the board…
 board-status-drc-clean = No violations
 # Popover lines of their own, without the DRC panel's run-on punctuation.
 board-status-drc-edge-not-checked = Board-edge clearance was not checked
+# #4303: written rules not applied, a rule text not parsed, and the rule
+# notes the DRC panel lists, counted as the panel counts them.
+board-status-drc-rules-not-checked =
+    { $count ->
+        [one] 1 rule note needs a look. See Messages.
+       *[other] { $count } rule notes need a look. See Messages.
+    }
 board-status-drc-keepouts-skipped =
     { $count ->
         [one] 1 keepout could not be checked
        *[other] { $count } keepouts could not be checked
+    }
+# { $count } footprints still have an old mirrored stock land; the DRC
+# panel has the advice for each.
+board-status-drc-stale-stock-lands =
+    { $count ->
+        [one] 1 old land pattern. See the DRC panel.
+       *[other] { $count } old land patterns. See the DRC panel.
     }
 # { $count } more violations are in the DRC panel.
 board-status-drc-more = { $count } more in the DRC panel

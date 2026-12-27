@@ -341,7 +341,7 @@ fn render_pages(
     let page_mm = options.page_size.dimensions_mm(options.orientation);
     let mut contents = Vec::with_capacity(plan.len());
     let mut pages = Vec::with_capacity(plan.len());
-    let fills = pcb_geom::zone_fills(board);
+    let fills = pcb_geom::zone_fills_for_output(board);
     let copper = board.copper_order();
     for (index, (sets, mirrored)) in plan.iter().enumerate() {
         let mut surface = PdfSurface::new(fonts);

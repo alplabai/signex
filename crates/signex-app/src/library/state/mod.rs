@@ -556,6 +556,10 @@ pub struct LibraryState {
     /// keyed by the save's generation: `(batch id, row)`. A settle step
     /// waits until its batch has none (#1728).
     pub batch_rows_in_flight: HashMap<u64, (u64, EditorAddress)>,
+    /// The permit of each row save whose staged PDFs are still being
+    /// stored, keyed by the save's generation: the row write that follows
+    /// goes out for the same asker, and the library stays claimed between.
+    pub staged_row_permits: HashMap<u64, crate::library::writes::WritePermit>,
     /// Bundled + per-library parameter templates. Reference-counted
     /// because both the editor and the validator borrow it. The
     /// Component Preview tab + the validator both read through this

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use signex_commands::admission::Subject;
 use signex_library::{FootprintFile, RowId, SymbolFile};
 use uuid::Uuid;
 
@@ -86,5 +87,7 @@ pub struct PrimitiveSaveDone {
     /// restore) leaves the new one alone.
     pub generation: u64,
     pub save_as: Option<SaveAsOrigin>,
+    /// Who asked for the save: its project commit goes as that subject.
+    pub asked_by: Subject,
     pub result: Result<PrimitiveSaveOutcome, String>,
 }

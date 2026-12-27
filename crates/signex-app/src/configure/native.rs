@@ -3,21 +3,117 @@
 //! Every port shares one set of held roots, so a document or an output is
 //! written only under a root the root store bound.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_native::{
-    NativeArtifactSink, NativeDocumentStore, NativeJournalSink, NativeRoots, ScopedFs,
+    Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
+    NativeProjectLease, NativeRoots, NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
+#[cfg(any(test, feature = "__internal_tests"))]
+use crate::io_ports::BinRefusal;
+use crate::io_ports::RecycleBin;
 
-/// The native document store, artifact sink, journal sink and root store
-/// over one set of held roots.
+/// The native document store, artifact sink, journal sink, journal reader,
+/// version history, version recorder and root store over one set of held
+/// roots.
 pub fn native_ports() -> PortSet {
+    native_ports_binning_into(RecycleBin::default())
+}
+
+/// [`native_ports`] without the version recorder: a headless run opens,
+/// creates and commits to no repository. Where a repository is (a `gitdir:`
+/// file, a link, config includes) is the project folder's say, not the
+/// caller's.
+pub fn headless_ports() -> PortSet {
+    ports_over(Arc::new(ScopedFs::default()), RecycleBin::default())
+}
+
+/// [`native_ports`] whose deletes go to `bin`.
+pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     let held = Arc::new(ScopedFs::default());
+    ports_over(Arc::clone(&held), bin)
+        .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
+}
+
+/// The folder of the project `named` on a command line, resolved by the
+/// native adapter before it is bound: the folder itself, or the folder a
+/// project file is named in; a path that does not exist is an error.
+///
+/// # Errors
+///
+/// The path, or the folder it is named in, does not resolve.
+pub(crate) fn named_project_folder(named: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    signex_io_native::named_project_folder(named)
+}
+
+/// The lease the user's windows and `signex-cli` runs hold projects by, in
+/// the user's runtime folder (`docs/AGENT_SOCKET.md`, "Files"). Not in the
+/// [`PortSet`]: a shell holds a project before its core starts (ADR-0006,
+/// the port table's `ProjectLease` row).
+///
+/// # Errors
+///
+/// The user has no runtime folder.
+pub fn native_project_lease() -> Result<Arc<dyn ProjectLease>, String> {
+    Ok(Arc::new(NativeProjectLease::of_user()?))
+}
+
+/// [`native_project_lease`] in `folder` instead, with `others` as the user's
+/// other runtime folders: a test's own, so nothing of the user is looked at.
+pub fn native_project_lease_in(folder: PathBuf, others: Vec<PathBuf>) -> Arc<dyn ProjectLease> {
+    Arc::new(NativeProjectLease::in_folder(folder, others))
+}
+
+/// The key those leases know the project file at `path` by.
+///
+/// # Errors
+///
+/// No key can name the path.
+pub fn project_key(path: &std::path::Path) -> Result<StoreKey, String> {
+    StoreKey::root(path.as_os_str().as_encoded_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The document store's bin (#2652): the platform's, or a test's stand-in.
+impl Bin for RecycleBin {
+    fn move_to_bin(&self, path: &std::path::Path) -> Result<(), Failure> {
+        match self {
+            Self::Native => OsBin.move_to_bin(path),
+            #[cfg(any(test, feature = "__internal_tests"))]
+            Self::Fake(fake) => fake.move_to_bin(path).map_err(|refusal| match refusal {
+                BinRefusal::NoBin => Failure::NoBin,
+                BinRefusal::Failed(reason) => Failure::Io(reason),
+            }),
+        }
+    }
+}
+
+/// [`headless_ports`] holding the one folder `root`, bound here before the
+/// core starts (ADR-0006 N12: confine roots are configurator input), and
+/// the epoch of that bind. For a standalone read of a journal in it; no
+/// later bind is made through these ports by that read.
+///
+/// # Errors
+///
+/// The store's failure when the folder cannot be held.
+pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch), Failure> {
+    let held = Arc::new(ScopedFs::default());
+    let epoch = held.bind(root).map_err(|refused| refused.failure)?;
+    Ok((ports_over(held, RecycleBin::default()), epoch))
+}
+
+fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
     PortSet::default()
-        .with_document_store(Box::new(NativeDocumentStore::new(Arc::clone(&held))))
+        .with_document_store(Box::new(
+            NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
+        ))
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
+        .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }

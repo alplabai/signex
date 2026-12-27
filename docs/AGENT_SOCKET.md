@@ -8,8 +8,12 @@ side: the listener, its security and the registry. The CLI side (connect when a
 live entry exists, otherwise run headless and hold the project; a GUI refusing
 a project a headless run holds) is "Client" below and in [CLI.md](CLI.md).
 
-Code: `crates/signex-app/src/app/agent/`; the client half is `client.rs`,
-which `signex-cli` uses through `signex_app::headless::agent_client`.
+Code: the wire types and their text form are `signex_commands::agent`, one
+definition for both sides. The app's side is `crates/signex-app/src/app/agent/`;
+the client's connection is `crates/signex-cli/src/channel.rs`. The runtime
+folder (the files, the registry, the locks and the token) belongs to neither:
+both reach it through the `ProjectLease` port of `signex-io`, whose adapter is
+`crates/signex-io-native/src/project_lease/`.
 
 ## Off by default
 
@@ -77,8 +81,80 @@ background worker logged meanwhile that the request did not cause are not
 included (#3687). `changed` the documents
 whose content or unsaved state differ. `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
-of a command's outcome are `signex_app::headless::{Status, outcome_verdict}`,
-shared with `signex-cli`: one mapping, never a fake `ran`.
+of a command's outcome are `signex_commands::agent::Status` and
+`signex_app::headless::outcome_verdict`, shared with `signex-cli`: one mapping,
+never a fake `ran`.
+
+**Versions** (ADR-0006, "Compatibility"). The wire has a version of its own,
+`signex-agent/1`, apart from the app's. A request says which form it is in by
+its `protocol`:
+
+| Field | No `protocol` | `"protocol": "signex-agent/1"` |
+|---|---|---|
+| `token`, `id` | required | required |
+| `args`, `client`, `if_revision`, `mode` | optional | optional, the same meaning |
+| what the client says it may do | `grants` | `claimed_rights` |
+
+- A request is read strictly in its form: a field that form does not have is
+  refused, `claimed_rights` without a `protocol` and `grants` with one
+  included. Another `protocol` is refused with the versions the app reads.
+- The form without a `protocol` is the one every client wrote before there was
+  a version. It is accepted unchanged and gets no new field. Dropping it is a
+  decision of its own.
+- A reply has one form for both. A client ignores a field of it that it does
+  not know.
+- A client picks the form before its first line, from the `protocol` of the
+  registry entry ("Registry" below). An app from before the versions advertises
+  none and refuses the field, so `signex-cli` sends it the form without one.
+
+**Events** (#2326). `changed` says which documents a request changed;
+`events` says how:
+
+```
+"events": [{"event": "document_changed",
+            "document": {"root": "/", "names": ["home", "ada", "p", "main.snxsch"]},
+            "collections": ["wires", "junctions"], "cause": "edit"}]
+```
+
+| Field | Meaning |
+|---|---|
+| `event` | `document_changed`, the only one so far |
+| `document` | the document's store key: its file system root and the names under it |
+| `collections` | what changed on it: `symbols`, `wires`, `labels`, `text_notes`, `buses`, `bus_entries`, `junctions`, `no_connects`, `child_sheets`, `drawings`, `lib_symbols`, `paper`, `no_erc_directives`, `font_family`, `net_colors`, `directives`, `harness`, `unions`, `net_parameters` |
+| `cause` | `edit`, or `step` for an undo step taken back or made again |
+
+- They come with the reply to the request that made the change, one entry per
+  document and cause. There is no subscription, and a client never sees what
+  another client or the person changed. Text the person was typing that the
+  request landed first is not in them, though `changed` names its sheet.
+- A `revert` of the newest step says `step`. One that lands as a new step says
+  `edit`: an older step (`allow_older`), several groups, or chosen `edits`. So
+  does `restore_revisions`.
+- Schematic sheets are the only documents that have events today. A change to
+  a board, a library part or a project file is in `changed` alone, so
+  `changed` stays the complete list.
+- A reply with none has no `events` field: a query, a refusal, a preview. A
+  client leaves out an event or a field it does not know.
+- A headless `signex-cli` run writes the same field in its result line. An
+  attached run writes only those of documents inside its own folders.
+
+**`hello`** asks what the app speaks. It is a request with the id `hello`, the
+token and no `args`, in either form, and no catalog command:
+
+```
+{"protocol": "signex-agent/1", "token": "<session token>", "id": "hello"}
+{"id": "hello", "status": "answered", "data": {"app_version": "...", "features": [], "protocols": ["signex-agent/1"]}, "messages": [], "changed": []}
+```
+
+`features` names the optional parts of the protocol the app has; there are none
+yet. `hello` runs no command and changes nothing. It leaves the Messages line
+every request does ("Security" below), but no Command Log row and no journal
+line, the `grants` line of the access journal included. An `if_revision` and a
+`mode` have no effect on it. With a wrong token it is refused and recorded as
+any other request.
+
+The text below calls the claimed rights `grants`; in a `signex-agent/1`
+request they are `claimed_rights`.
 
 Two optional request fields name the client for the agent journals (#2253,
 `docs/AGENT_JOURNALS.md`): `"client"` (a program name, `signex-cli`) and
@@ -111,7 +187,8 @@ path").
 **Admission** (ADR-0008 SS-0b, #3720). Every request on this channel is
 stamped as an agent acting for the app's one person; no field of the request
 (`client`, `mode`, `grants`) makes it the person. Admission decides each
-request once, in this order, and a denial wins over everything after it:
+request but `hello`, which runs no command, once, in this order, and a denial
+wins over everything after it:
 the subject, the command's catalog row, the acting user's ceiling, then the
 permission mode ("Permission modes" below). So a request admission denies
 is refused at once and never waits for the person's answer. Each edit of an
@@ -286,7 +363,8 @@ by Caner on 2026-11-27). Four modes:
 Derived from the command catalog (`allow.rs`), not listed by hand:
 
 - the #2172 queries: `list_documents`, `document_info`, `resolve`, `find_items`,
-  `read_document`, `query_pins`, the checks `check_erc` and `check_drc`
+  `read_document`, `query_pins`, `describe` (#2326, the schemas of one command:
+  [CLI.md](CLI.md), "Command schemas"), the checks `check_erc` and `check_drc`
   (#2199) and `check_requirements` (#2339), each answered once its run lands,
   like an edit waiting for its reads
   ([CLI.md](CLI.md), "Checks on demand" and "Requirement checks"), and the Rules manager reads
@@ -568,7 +646,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   path that is not absolute or holds `..` by its text (`write_target.rs`);
   whether it lies in the project is decided when the file is written, with
   the folder and the target both resolved and links followed
-  (`confined_write`, the rule an agent's notebook export follows), so a
+  (`confined_write`, the rule an agent's notebook export follows; for the
+  fabrication folder the output store applies the same rule), so a
   folder in the project that links out of it writes nothing, and a project
   reached through a link (macOS `/var`, a linked home) is not refused for
   its spelling. The CSV and the PDF follow the one export rule
@@ -578,7 +657,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   with `overwrite=true`; the fabrication folder may not be inside `.git`
   either. All three are answered once their files are written, so a write
   that is refused is refused on the socket too. They need the `export`
-  capability in `signex-cli`. `export_assembly_svg`, `export_board_step`,
+  capability in `signex-cli`. `export_board_glb` writes under the same
+  export rule, but it is not one of the board writers open to this channel
+  yet, so it is CLI only. `export_assembly_svg`, `export_board_step`,
   `export_block_diagram` and `export_schematic_pdf` still take a path the
   channel does not check, so they are CLI only, as are the PNG pages
   `export_sheet_png`, an Export Job run `run_output_job` and the Export Job
@@ -747,7 +828,7 @@ is the user's own real folder, so a desktop app and such a shell name one
 folder; else `<user temp>/signex-agent-<uid>` (macOS: the system's per-user
 temp dir from `confstr(_CS_DARWIN_USER_TEMP_DIR)`, which does not depend on
 `TMPDIR`, so a Finder launch and a shell without it agree; elsewhere
-`temp_dir()`); on Windows `%LOCALAPPDATA%\Signex\agent`. A client (`lookup`,
+`temp_dir()`); on Windows `%LOCALAPPDATA%\Signex\agent`. A client (`look_up`,
 `hold`) also looks at the user's other possible folders, and so does the
 window when it opens a project (for a headless run's exclusive lock), each only
 if it is a real folder of the user that nobody else can enter; a lock held
@@ -788,7 +869,8 @@ entry and the name holds no path text.
   "project": "/canonical/path/Demo.snxprj",
   "pid": 4242,
   "socket": "/run/user/1000/signex-agent/3f9c0d1e5a7b2c44.sock",
-  "boot_id": "3f9c0d1e5a7b2c44"
+  "boot_id": "3f9c0d1e5a7b2c44",
+  "protocol": "signex-agent/1"
 }
 ```
 
@@ -800,6 +882,10 @@ the project is not to be edited behind it. Format 2 added `kind`; an entry
 without one is a format 1 entry and reads as `gui`. Format 3 added the
 `gui` entry without a socket, which a format 2 reader would misjudge as
 stale, so it reads a format 3 entry as one it does not know.
+
+`protocol` is the version of the wire a running app speaks ("Versions" above).
+It is optional and the format stays 3: an older reader ignores it, and an entry
+without it is an older app's, or a headless run's, which speaks none.
 
 **The lock decides who has the project open.** Every window that has a project
 open holds a SHARED lock on `registry/<digest>.lock`, beside the entry, from
@@ -888,18 +974,18 @@ that have ended stay in the quit path's list, which keeps the last 32.
 
 ## Client
 
-`signex-cli run` (PR B of #1924, behaviour in [CLI.md](CLI.md)) uses
-`client.rs`:
+`signex-cli run` (PR B of #1924, behaviour in [CLI.md](CLI.md)) uses the
+`ProjectLease` port and a `Connection` of its own:
 
-- `lookup` reads the entry of a project (the directory must pass the same
-  owner and mode check as the app's) and answers `Free`, `Stale`, `Gui` or
-  `Headless`. `StaleEntry::remove` re-reads the entry and removes it only if it
-  is unchanged and the user's own plain file.
-- `GuiPeer::connect` reads the token file, which must be a plain file of this
-  user with no group or other permission, opened without following a link
-  (`O_NOFOLLOW`); it checks the endpoint is a socket of this user and connects
-  to the endpoint the boot id names. On Windows the pipe is opened for
-  identification only.
+- `ProjectLease::look_up` reads the entry of a project (the directory must pass
+  the same owner and mode check as the app's) and answers `Free`, `Stale`,
+  `App`, `HeadlessRun` or `NotListening`. `remove_stale` looks again and removes
+  the entry only if it is still stale and the user's own plain file.
+- `ProjectLease::channel_access` reads the token file, which must be a plain
+  file of this user with no group or other permission, opened without following
+  a link (`O_NOFOLLOW`), and checks the endpoint the boot id names is a socket
+  of this user. `Connection::to` connects to it. On Windows the pipe is opened
+  for identification only.
 - `Connection::ask` sends one request line and reads one reply line, in the
   wire format above. A reply that is not the documented shape is an error.
   Replies are read by a thread of their own and awaited for at most 120 s on
@@ -908,12 +994,12 @@ that have ended stay in the quit path's list, which keeps the last 32.
   all, the connection is broken for good (a late reply must never be taken for
   the next answer) and every later `ask` fails; a reply that names another
   command than the one asked is a failure too.
-- `hold` takes the project's lock first (a few attempts, 5 x 20 ms: a reader's
+- `ProjectLease::hold` takes the project's lock first (a few attempts, 5 x 20 ms: a reader's
   momentary lock must not fail a starting run; and the path must still name the
   locked file), then writes the `headless` entry (one format, the app's file
   writer). It fails if another run holds the lock or a window has the project
   open (its shared lock; its entry, when one is written, names it); a dead
-  run's entry is replaced. Dropping the `Hold`
+  run's entry is replaced. Dropping the hold
   removes the entry (only if it is still the run's own). The lock file is never
   deleted: an empty 0600 file is harmless, and deleting a locked file would let
   a second run lock the unlinked one.

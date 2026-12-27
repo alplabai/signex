@@ -68,8 +68,10 @@ crate would be the "kept in step" pair ADR-0005 bans.
 ## Cost
 
 The pour fills, then the lines, then the connection counts are one board
-job (#3971, `pcb_geom::fills_and_rats`), keyed by `(tab path, pcb
-revision)`, so a camera move or a net toggle does not recompute. The end
+job (#3971, `pcb_geom::fills_and_rats_on`), keyed by `(tab path, pcb
+revision)`, so a camera move or a net toggle does not recompute. It borrows
+the helper threads the design rule check uses (#4139,
+[pcb-drc.md](pcb-drc.md)). The end
 of `update` starts the job the board in view owes (`Signex::sync_board_work`,
 one per board in flight) and runs it on the blocking pool; its
 `PcbMsg::BoardWorkDone` installs the result only if that revision is still

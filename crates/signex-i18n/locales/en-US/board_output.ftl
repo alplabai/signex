@@ -117,3 +117,12 @@ board-step-failed = The board STEP model could not be made: { $why }
 board-step-progress = STEP export { $percent }% ✕
 board-step-cancelled = The STEP export of { $board } was cancelled; nothing was written.
 board-step-running = A STEP export is already running; cancel it in the status bar or wait for it.
+board-glb-failed = The board glTF model could not be made: { $why }
+board-glb-running = A glTF export is already running; wait for it.
+# $why is the reason the project's parts read gave (a full sentence).
+board-glb-sheets-unread = The board glTF model was not written, because which parts are fitted is unknown. { $why }
+# A sheet of the project the glTF export could not take. $why is the
+# reader's own words, e.g. "could not be read (permission denied)".
+board-glb-sheet-unreadable = The sheet { $path } { $why }.
+board-glb-sheet-missing = The sheet { $path } is not there.
+board-glb-sheet-refused = The sheet { $parent } places the child sheet { $reference }, which is outside its folder, so it is not read.

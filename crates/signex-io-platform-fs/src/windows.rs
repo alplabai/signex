@@ -58,8 +58,8 @@ use windows_sys::Wdk::Storage::FileSystem::{
 
 use crate::files::WriteOpen;
 use crate::root::{
-    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
-    before_reopen, permission_copy_fault, temp_created, temp_name,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
+    before_reopen, permission_copy_fault, read_capped, temp_created, temp_name,
 };
 use crate::windows_dacl::Dacl;
 use crate::windows_handle::{
@@ -180,10 +180,100 @@ pub(crate) fn create_folder(
     name: &OsStr,
 ) -> Result<Folder, ConfineError> {
     before_land();
+    open_child(folder, name, FILE_OPEN_IF)
+}
+
+/// Make the folder `name` in `folder`: `true` when this call made it, `false`
+/// when a folder (never a link) was there already.
+pub(crate) fn make_folder(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    before_land();
+    match open_child(folder, name, FILE_CREATE) {
+        Ok(_) => Ok(true),
+        Err(ConfineError::AlreadyExists) => open_child(folder, name, FILE_OPEN).map(|_| false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Remove the file `name` in `folder` when `is_same` says so of its bytes,
+/// read and deleted through one handle that shares neither writing nor
+/// deleting, so the file deleted is the file read.
+pub(crate) fn remove_file_if(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+    max_bytes: u64,
+    is_same: impl FnOnce(&[u8]) -> bool,
+) -> Result<bool, ConfineError> {
+    let how = How {
+        access: GENERIC_READ_FILE | DELETE,
+        share: FILE_SHARE_READ,
+        disposition: FILE_OPEN,
+        options: FILE_NON_DIRECTORY_FILE,
+        as_itself: true,
+    };
+    let file = open_in(&folder.held, name, how)
+        .map_err(ConfineError::from_io)?
+        .file;
+    if kind_of(&file)?.1 {
+        return Err(ConfineError::Link);
+    }
+    require_in(folder, &file)?;
+    let read = file.try_clone().map_err(ConfineError::from_io)?;
+    if !is_same(&read_capped(read, max_bytes)?) {
+        return Ok(false);
+    }
+    delete_by_handle(&file)
+        .map(|()| true)
+        .map_err(ConfineError::from_io)
+}
+
+/// Remove the folder `name` in `folder` when it is empty.
+pub(crate) fn remove_empty_folder(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    let how = How {
+        access: DELETE | FILE_READ_ATTRIBUTES,
+        share: SHARE_ALL,
+        disposition: FILE_OPEN,
+        options: FILE_DIRECTORY_FILE,
+        as_itself: true,
+    };
+    let held = open_in(&folder.held, name, how)
+        .map_err(ConfineError::from_io)?
+        .file;
+    if kind_of(&held)?.1 {
+        return Err(ConfineError::Link);
+    }
+    require_in(folder, &held)?;
+    match delete_by_handle(&held) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
+        Err(error) => Err(ConfineError::from_io(error)),
+    }
+}
+
+/// Open the folder `name` in the root, held as itself and never made:
+/// nothing there is `NotFound`, a link `Link`, anything else `NotAFile`.
+pub(crate) fn open_folder_in(root: &Root, name: &OsStr) -> Result<Folder, ConfineError> {
+    open_child(&open_folder(root, &root.path)?, name, FILE_OPEN)
+}
+
+/// Open, or with `FILE_OPEN_IF` make, the folder `name` in `folder` and
+/// hold it as itself (see [`create_folder`]).
+fn open_child(folder: &Folder, name: &OsStr, disposition: u32) -> Result<Folder, ConfineError> {
     let how = How {
         access: FOLDER_ACCESS | FILE_READ_ATTRIBUTES,
         share: FILE_SHARE_READ | FILE_SHARE_WRITE,
-        disposition: FILE_OPEN_IF,
+        disposition,
         options: FILE_DIRECTORY_FILE,
         as_itself: true,
     };
@@ -523,8 +613,9 @@ pub(crate) fn write(
     _path: &Path,
     name: &OsStr,
     bytes: &mut dyn io::Read,
-    new: bool,
+    landing: Landing,
 ) -> Result<Written, Unwritten> {
+    let new = landing == Landing::New;
     let mut notes = Vec::new();
     let (dacl, target) = if new {
         (None, name.to_os_string())

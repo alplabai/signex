@@ -14,14 +14,14 @@ use signex_app::panels::{
     PageFormatMode, PageOrigin, PanelMsg, PaperEdge, SchematicSheetColor, SheetColor,
     SheetFrameEdit, TitleBlockField,
 };
-use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_app::test_adapter::{DocumentWrites, record_saves};
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{SchematicSheet, SheetOrientation};
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0
             .lock()
@@ -32,7 +32,7 @@ impl DocumentSink for Recorder {
 }
 
 fn clean_app() -> (Signex, PathBuf, Arc<Recorder>) {
-    let path = PathBuf::from("doc-options.snxsch");
+    let path = std::env::temp_dir().join("doc-options.snxsch");
     let sheet = SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
         paper_size: "A4".to_string(),
@@ -52,7 +52,7 @@ fn clean_app() -> (Signex, PathBuf, Arc<Recorder>) {
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     (app, path, recorder)
 }
 

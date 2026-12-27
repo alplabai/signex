@@ -161,8 +161,10 @@ impl<'de> Deserialize<'de> for ThemeId {
 
 mod board_layers;
 mod selected_segment;
+mod srgb;
 pub use board_layers::BoardLayerPalette;
 pub use selected_segment::SelectedSegmentLook;
+pub use srgb::srgb_to_linear;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThemeTokens {

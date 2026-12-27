@@ -2,17 +2,26 @@
 //! and the author write. Every git call runs on the blocking pool; the
 //! switch itself is in `switch`.
 
-use iced::Task;
-use signex_library::adapters::local_git::project_repo::{
-    RepoFacts, parse_author, read_repo_facts, write_author,
-};
-use signex_library::repo_branches::BranchTarget;
+use std::path::Path;
 
-use super::{AuthorProblem, ProjectGitMsg, SwitchRequest, SwitchSurface};
+use iced::Task;
+use signex_vcs::change::{BranchTarget, Change};
+use signex_vcs::repository::RepoFacts;
+use signex_vcs::view::{Author, HistoryAnswer, HistoryQuery};
+
+use super::{
+    AuthorProblem, ProjectGitMsg, SwitchRequest, SwitchSurface, folder_reached, tell_folder_missing,
+};
 use crate::app::ProjectSection;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
+use crate::app::history_port::{HistoryLook, NoLook, look_at, unexpected};
+use crate::app::repository_port::write_to;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::io_ports::worker::run_job;
+
+/// Said when the repository went away after the last probe saw it.
+const NO_REPOSITORY: &str = "the project folder has no Git repository";
 
 impl Signex {
     pub(crate) fn dispatch_project_git_message(&mut self, msg: ProjectGitMsg) -> Task<Message> {
@@ -79,6 +88,14 @@ fn dispatch_project_git_message(app: &mut Signex, msg: ProjectGitMsg) -> Task<Me
             app.install_repo_read(project_id, generation, result);
             Task::none()
         }
+        M::RepoFolderMissing {
+            project_id,
+            generation,
+            folder,
+        } => {
+            note_folder_missing(app, project_id, generation, &folder);
+            Task::none()
+        }
         M::SwitcherToggled { project_id } => app.toggle_branch_switcher(project_id),
         M::BranchPicked { project_id, name } => app.pick_project_branch(project_id, name),
         M::BranchSwitched { project_id, result } => {
@@ -116,26 +133,63 @@ fn read_project_repo(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
         return Task::none();
     };
     let root = project.dir().to_path_buf();
-    if app.document_state.project_fs.facts.lacks_git(&root) {
+    // A folder known to be missing is asked about too: the person is told.
+    if app.document_state.project_fs.facts.may_enable_git(&root) {
         return Task::none();
     }
+    let is_reading = (app.ui_state.project_git.repo(project_id)).is_some_and(|r| r.is_reading);
+    if is_reading {
+        return Task::none();
+    }
+    // A command client's visit reads nothing; the person's next poll does.
+    let Some(look) = look_at(app, &root) else {
+        return Task::none();
+    };
     let repo = app.ui_state.project_git.repo_mut(project_id);
-    if repo.is_reading {
-        return Task::none();
-    }
     repo.is_reading = true;
     repo.generation += 1;
     let generation = repo.generation;
-    Task::perform(
-        on_blocking_pool(move || read_repo_facts(&root).map_err(|e| e.to_string())),
-        move |result| {
-            Message::from(ProjectGitMsg::RepoRead {
-                project_id,
-                generation,
-                result,
-            })
-        },
-    )
+    let job = run_job(move || read_facts(look));
+    Task::perform(job, move |read| {
+        let result = match read.unwrap_or_else(|why| Err(NoLook::Failed(why))) {
+            Ok(facts) => Ok(facts),
+            Err(NoLook::Failed(why)) => Err(why),
+            Err(NoLook::FolderMissing) => {
+                return Message::from(ProjectGitMsg::RepoFolderMissing {
+                    project_id,
+                    generation,
+                    folder: root.clone(),
+                });
+            }
+        };
+        Message::from(ProjectGitMsg::RepoRead {
+            project_id,
+            generation,
+            result,
+        })
+    })
+}
+
+fn read_facts(look: HistoryLook) -> Result<RepoFacts, NoLook> {
+    match look.ask(HistoryQuery::Facts)? {
+        Some(HistoryAnswer::Facts(facts)) => Ok(facts),
+        Some(_) => Err(unexpected()),
+        None => Err(NoLook::Failed(NO_REPOSITORY.into())),
+    }
+}
+
+/// The folder is gone: the section says so from the probe, and what was read
+/// before it went stays for when it is back.
+fn note_folder_missing(app: &mut Signex, project_id: ProjectId, generation: u64, folder: &Path) {
+    if app.document_state.project_by_id(project_id).is_none() {
+        app.ui_state.project_git.repos.remove(&project_id);
+        return;
+    }
+    let repo = app.ui_state.project_git.repo_mut(project_id);
+    if repo.generation == generation {
+        repo.is_reading = false;
+        tell_folder_missing(app, folder);
+    }
 }
 
 fn reread_shown_project_repos(app: &mut Signex) -> Task<Message> {
@@ -155,10 +209,11 @@ fn install_repo_read(
     generation: u64,
     result: Result<RepoFacts, String>,
 ) {
-    if app.document_state.project_by_id(project_id).is_none() {
+    let Some(project) = app.document_state.project_by_id(project_id) else {
         app.ui_state.project_git.repos.remove(&project_id);
         return;
-    }
+    };
+    let folder = project.dir().to_path_buf();
     let repo = app.ui_state.project_git.repo_mut(project_id);
     if repo.generation != generation {
         return;
@@ -168,6 +223,7 @@ fn install_repo_read(
         Ok(facts) => {
             repo.facts = Some(facts);
             repo.read_error = None;
+            folder_reached(app, &folder);
         }
         Err(why) => repo.read_error = Some(why),
     }
@@ -224,8 +280,8 @@ fn write_project_author(app: &mut Signex, project_id: ProjectId) -> Task<Message
     let author = if typed.is_empty() {
         None
     } else {
-        match parse_author(&typed) {
-            Some(pair) => Some(pair),
+        match Author::parse(&typed) {
+            Some(author) => Some(author),
             None => {
                 repo.author_problem = Some(AuthorProblem::Unreadable);
                 return Task::none();
@@ -233,11 +289,9 @@ fn write_project_author(app: &mut Signex, project_id: ProjectId) -> Task<Message
         }
     };
     repo.author_problem = None;
+    let write = write_to(app, &root);
     Task::perform(
-        on_blocking_pool(move || {
-            let pair = author.as_ref().map(|(n, e)| (n.as_str(), e.as_str()));
-            write_author(&root, pair).map_err(|e| e.to_string())
-        }),
+        on_blocking_pool(move || write?.change(Change::SetAuthor(author))),
         move |result| {
             Message::from(ProjectGitMsg::AuthorWritten {
                 project_id,

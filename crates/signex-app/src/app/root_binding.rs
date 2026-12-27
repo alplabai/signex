@@ -26,7 +26,7 @@ use crate::io_ports::worker::run_job;
 use super::state::ProjectId;
 
 /// The host's path separators, a shell fact (ADR-0006, "Host facts").
-const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
+pub(super) const HOST_SEPARATORS: SeparatorRule = if cfg!(windows) {
     SeparatorRule::SlashAndBackslash
 } else {
     SeparatorRule::Slash
@@ -97,6 +97,22 @@ impl Signex {
         release_project_root(self, project)
     }
 
+    /// The rest of [`Self::release_project_root`] once the bind its commits
+    /// waited for answered: admit them, then release the root after them and
+    /// after `journal`, the close's lines still to be written.
+    pub(crate) fn close_bound_root(
+        &mut self,
+        project: ProjectId,
+        journal: Option<Task<Message>>,
+    ) -> Option<Task<Message>> {
+        close_bound_root(self, project, journal)
+    }
+
+    /// Run a release that was held after its project closed.
+    pub(crate) fn run_root_release(&self, owed: OwedRelease) -> Task<Message> {
+        run_release(self, owed)
+    }
+
     /// The release of the bind of `root` at `epoch` finished: owed no
     /// longer once the store answered it; otherwise said in Messages and
     /// owed still, so the person's next open or close tries it again.
@@ -111,7 +127,13 @@ impl Signex {
 }
 
 fn configure_ports(app: &mut Signex, ports: PortSet) -> Result<(), MissingPort> {
-    app.effect_ports = Some(Arc::new(InstalledPorts::install(ports)?));
+    let ports = InstalledPorts::install(ports)?;
+    // The other half of the rule `configure_headless` enforces, for a host
+    // made headless before its ports are installed.
+    if app.confines_every_subject_to_project() {
+        ports.drop_version_recorder();
+    }
+    app.effect_ports = Some(Arc::new(ports));
     Ok(())
 }
 
@@ -146,7 +168,7 @@ fn bind_project_root(app: &mut Signex, project: ProjectId, folder: &Path) -> Tas
 /// still owed; they run before the bind, so a key is never held twice
 /// for long. `Err` (said in Messages) when the release of a bind of
 /// `root` itself stays owed: the bind waits. Either way, the releases.
-fn release_owed_before_binding(
+pub(super) fn release_owed_before_binding(
     app: &mut Signex,
     root: &StoreKey,
 ) -> Result<Task<Message>, Task<Message>> {
@@ -236,6 +258,7 @@ fn handle_root_bound(
     result: Result<BindCompletion, String>,
 ) -> Task<Message> {
     let recorded = record_root_bound(app, project, result);
+    let recorded = Task::batch([recorded, app.close_bind_answered(project)]);
     if app.document_state.project_folder_renames.contains(&project) {
         // A bind that lands while the folder moves stamps nothing: the
         // lines wait until the rename ends (`journal_rename_ended`).
@@ -243,7 +266,9 @@ fn handle_root_bound(
         return recorded;
     }
     let is_bound = is_bound_where_it_is(app, project);
-    Task::batch([recorded, app.journal_bind_finished(project, is_bound)])
+    let journal = app.journal_bind_finished(project, is_bound);
+    // The saves that waited for a bind run now; refused when it was not.
+    Task::batch([recorded, journal, app.saves_after_bind()])
 }
 
 /// Is the root recorded for `project` the key of the folder it is in now?
@@ -264,7 +289,8 @@ fn journal_rename_ended(app: &mut Signex, project: ProjectId) -> Task<Message> {
         return Task::none();
     }
     let is_bound = is_bound_where_it_is(app, project);
-    app.journal_bind_finished(project, is_bound)
+    let journal = app.journal_bind_finished(project, is_bound);
+    Task::batch([journal, app.saves_after_bind()])
 }
 
 fn record_root_bound(
@@ -282,7 +308,12 @@ fn record_root_bound(
         }
     };
     let current = project_folder(app, project);
-    let current_key = current.as_deref().and_then(folder_key);
+    // A closed project whose commits wait for this bind still takes it: its
+    // release follows them.
+    let current_key = match current.as_deref() {
+        Some(folder) => folder_key(folder),
+        None => app.agent.commit_waits.closing_folder(project).cloned(),
+    };
     let recorded = app.document_state.record_project_bind(
         &app.window_subject(),
         project,
@@ -425,18 +456,42 @@ fn bind_inline(app: &Signex, root: StoreKey) -> Result<BindCompletion, String> {
 
 fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Message>> {
     app.effect_ports.as_ref()?;
+    // Asked before the flush, which forgets the bind running.
+    let awaited = app.bind_awaited_at_close(project);
     // The project's journal lines are taken while its bind is still the
     // project's, and written before its release runs: the release is the
     // step that cannot be undone, so it comes last (Hakan, 2026-12-21).
-    let journal = app.journal_close_flush(project);
+    // The commits that want a summary read the journal once more, after
+    // the flush and before the release (S5a).
+    let closing = app.closing_summary_read(project);
+    let journal = app.journal_close_flush(project, closing);
+    // An Export Job run still going writes under a stamp minted here, and
+    // holds the release until it ends (`output_job/pipeline/closing.rs`).
+    app.admit_closing_runs(project);
+    match awaited {
+        Some(folder) => Some(app.hold_close_for_bind(project, folder, journal)),
+        None => close_bound_root(app, project, journal),
+    }
+}
+
+fn close_bound_root(
+    app: &mut Signex,
+    project: ProjectId,
+    journal: Option<Task<Message>>,
+) -> Option<Task<Message>> {
+    // The commits still queued run under a stamp minted here, and hold the
+    // release as the runs do.
+    app.admit_closing_commits(project);
     let owed = retry_owed_releases(app);
     let closed = app
         .document_state
-        .close_project_root(&app.window_subject(), project)
-        .map(|release| run_release(app, release));
+        .close_project_root(&app.window_subject(), project);
     let closed = match (journal, closed) {
-        (Some(journal), Some(release)) => Some(journal.chain(release)),
-        (journal, release) => journal.or(release),
+        (journal, Some(release)) if app.is_root_in_use(project) => {
+            Some(app.hold_release(project, release, journal))
+        }
+        (Some(journal), Some(release)) => Some(journal.chain(run_release(app, release))),
+        (journal, release) => journal.or(release.map(|release| run_release(app, release))),
     };
     if owed.is_none() && closed.is_none() {
         return None;
@@ -447,7 +502,7 @@ fn release_project_root(app: &mut Signex, project: ProjectId) -> Option<Task<Mes
 /// Run `owed`'s release on the blocking pool; its answer comes back as
 /// `ProjectMsg::RootReleased`. A release that could not be stamped is
 /// said in Messages and stays owed.
-fn run_release(app: &Signex, owed: OwedRelease) -> Task<Message> {
+pub(super) fn run_release(app: &Signex, owed: OwedRelease) -> Task<Message> {
     let OwedRelease {
         root,
         epoch,
@@ -518,15 +573,45 @@ pub(crate) async fn run_effect(
     let Some(ports) = ports else {
         return Err("no ports are installed".into());
     };
-    let (answer, answered) = iced::futures::channel::oneshot::channel();
+    run_job(move || perform_here(&ports, issued).map_err(|lost| lost.to_string())).await?
+}
+
+/// Why an effect performed here came back without its answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoEffectAnswer {
+    /// The port dropped its reply unsent: whether its work happened is not
+    /// known.
+    Lost,
+    /// The reply went away without an answer or a drop.
+    NeverArrived,
+}
+
+impl std::fmt::Display for NoEffectAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Lost => "the port lost its work",
+            Self::NeverArrived => "the port's answer never arrived",
+        })
+    }
+}
+
+/// Perform `issued` on this thread and wait, unbounded, for its one
+/// completion: the effect runner's worker half, which keeps what the effect
+/// holds (a save's in-flight token and order slot) until the port answers.
+/// The deadline is a separate timer's (write-ledger.md, Stage C).
+pub(crate) fn perform_here(
+    ports: &InstalledPorts,
+    issued: Issued,
+) -> Result<EffectResult, NoEffectAnswer> {
+    let (answer, answered) = std::sync::mpsc::channel();
     let reply = Reply::new(move |done: Result<EffectResult, Lost>| {
-        answer.send(done).ignore("the waiting future was dropped");
+        answer.send(done).ignore("the waiting worker was dropped");
     });
-    run_job(move || perform(&ports, issued, reply)).await?;
-    match answered.await {
+    perform(ports, issued, reply);
+    match answered.recv() {
         Ok(Ok(result)) => Ok(result),
-        Ok(Err(Lost)) => Err("the port lost its work".into()),
-        Err(_) => Err("the port's answer never arrived".into()),
+        Ok(Err(Lost)) => Err(NoEffectAnswer::Lost),
+        Err(_) => Err(NoEffectAnswer::NeverArrived),
     }
 }
 

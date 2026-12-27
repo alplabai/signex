@@ -124,6 +124,7 @@ fn the_flow_of_a_stopped_run_and_the_summary_of_a_complete_one() {
             trigger: Some(RunTrigger::Manual),
             ..RunAsk::default()
         },
+        asked_by: app.window_subject(),
         trigger: RunTrigger::Manual,
         waiting: None,
     });

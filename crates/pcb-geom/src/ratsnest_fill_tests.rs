@@ -80,16 +80,69 @@ fn the_copper_and_index_passed_in_are_the_ones_used() {
     let board = two_pads_with(vec![joined], Vec::new(), Vec::new());
     let fills = ZoneFills::default();
     let copper = collect_copper(&board);
-    let index = BoardIndex::build(&board);
-    assert!(ratsnest_with_copper(&board, &fills, &copper, &index).is_empty());
+    let index = PieceIndex::new(&copper);
+    assert!(ratsnest_with_copper(&board, &fills, &copper, &index, &OneWorker).is_empty());
 
     let mut bare = board.clone();
     bare.footprints.clear();
     bare.segments.clear();
-    let other_index = BoardIndex::build(&bare);
+    let other_index = PieceIndex::new(&collect_copper(&bare));
     assert_eq!(
-        ratsnest_with_copper(&board, &fills, &copper, &other_index),
+        ratsnest_with_copper(&board, &fills, &copper, &other_index, &OneWorker),
         apart()
     );
-    assert!(ratsnest_with_copper(&board, &fills, &[], &index).is_empty());
+    assert!(ratsnest_with_copper(&board, &fills, &[], &index, &OneWorker).is_empty());
+}
+
+/// A track that reaches only a via's wider inner ring is joined to it: the
+/// via is found by its ring on that layer, not by its size on top (#4139).
+#[test]
+fn a_track_on_a_vias_wider_inner_ring_is_joined_to_it() {
+    let mut board = two_pads_with(
+        vec![
+            track(1, (0.0, 0.0), (3.0, 0.0), 1, "TopCopper"),
+            track(2, (3.5, 0.0), (20.0, 0.0), 1, "Inner1Copper"),
+        ],
+        vec![via(1, (3.0, 0.0), 1)],
+        Vec::new(),
+    );
+    board.vias[0].layer_sizes = Some(signex_types::pcb::LayerSizes::TopMiddleBottom {
+        top: 0.6,
+        middle: 1.2,
+        bottom: 0.6,
+    });
+    board.footprints[0].pads[1].layers = vec!["Inner1Copper".into()];
+    assert!(ratsnest(&board).is_empty());
+
+    board.vias[0].layer_sizes = None;
+    assert_eq!(ratsnest(&board).len(), 1);
+}
+
+/// Workers whose last job ends first.
+struct LastFirst;
+
+impl Workers for LastFirst {
+    fn run(&self, count: usize, job: &(dyn Fn(usize) + Sync)) {
+        (0..count).rev().for_each(job);
+    }
+}
+
+/// 100 short tracks on a pour cut in two by a wall: more pairs than one job
+/// takes, and the pads on either side of the wall stay apart.
+#[test]
+fn copper_measured_in_groups_gives_the_same_ratsnest() {
+    let wall = track(9, (10.0, -6.0), (10.0, 6.0), 2, "TopCopper");
+    let spots = (0u32..100).map(|n| {
+        let x = f64::from(n % 25) - 3.0;
+        let y = f64::from(n / 25) * 1.2 - 3.0;
+        track(100 + u128::from(n), (x, y), (x + 0.1, y), 1, "TopCopper")
+    });
+    let tracks = std::iter::once(wall).chain(spots).collect();
+    let board = two_pads_with(tracks, Vec::new(), vec![pour(0.2)]);
+    let (fills, copper) = (zone_fills(&board), collect_copper(&board));
+    let index = PieceIndex::new(&copper);
+    let one = ratsnest_with_copper(&board, &fills, &copper, &index, &OneWorker);
+    assert!(!one.is_empty());
+    let grouped = ratsnest_with_copper(&board, &fills, &copper, &index, &LastFirst);
+    assert_eq!(grouped, one);
 }

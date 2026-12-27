@@ -895,4 +895,31 @@ mod tests {
              each: {unlisted:?}"
         );
     }
+
+    /// The compiled operands and `scripts/command-operands.txt` are the same
+    /// (#2326); `scripts/check_command_operands.sh` holds the list against
+    /// the base branch.
+    #[test]
+    fn compiled_operands_match_the_accepted_list() {
+        use std::collections::BTreeSet;
+        const LIST: &str = include_str!("../../../../scripts/command-operands.txt");
+        let listed: BTreeSet<String> = LIST
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_string)
+            .collect();
+        let compiled: BTreeSet<String> = all_metadata()
+            .flat_map(|meta| meta.operands.iter().map(move |op| (meta.id, op)))
+            .map(|(id, op)| {
+                let need = if op.required { "required" } else { "optional" };
+                format!("{id} {} {} {need}", op.name, op.kind.name())
+            })
+            .collect();
+        let gone: Vec<_> = listed.difference(&compiled).collect();
+        let new: Vec<_> = compiled.difference(&listed).collect();
+        assert!(
+            gone.is_empty() && new.is_empty(),
+            "scripts/command-operands.txt is off the catalog: remove {gone:?}, add {new:?}"
+        );
+    }
 }

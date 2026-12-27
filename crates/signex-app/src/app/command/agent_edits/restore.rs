@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Map, Value, json};
+use signex_commands::agent::{parse_expect_revisions, parse_revisions};
 use signex_engine::Engine;
 use signex_engine::pcb::BoardEngine;
 use signex_types::schematic::SchematicSheet;
@@ -19,7 +20,6 @@ use signex_types::schematic::SchematicSheet;
 use super::apply::file_name;
 use super::land::land_sheets;
 use super::restore_board::{BoardRestoreRefusal, board_busy, restore_board};
-use super::wire::{parse_expect_revisions, parse_revisions};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;

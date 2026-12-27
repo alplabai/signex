@@ -120,7 +120,7 @@ fn opening_a_case_variant_opens_two_tabs_when_the_directory_preserves_case() {
 #[derive(Default)]
 struct CountingSink(std::sync::Mutex<Vec<PathBuf>>);
 
-impl crate::persist::DocumentSink for CountingSink {
+impl crate::test_adapter::DocumentWrites for CountingSink {
     fn write(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         self.0.lock().unwrap().push(path.to_path_buf());
         std::fs::write(path, bytes)
@@ -129,7 +129,9 @@ impl crate::persist::DocumentSink for CountingSink {
 
 fn count_writes(app: &mut Signex) -> std::sync::Arc<CountingSink> {
     let sink = std::sync::Arc::new(CountingSink::default());
-    app.document_state.document_saves = crate::persist::DocumentSaves::new(sink.clone());
+    crate::test_adapter::record_saves(app, sink.clone());
+    // The binds ran the probe of the directory too: each test answers it.
+    app.document_state.dir_case = Default::default();
     sink
 }
 

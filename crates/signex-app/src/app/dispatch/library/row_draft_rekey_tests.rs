@@ -119,6 +119,7 @@ fn rename_refusal(f: &Fixture) -> Option<String> {
 /// included (`apply_library_rename`).
 fn relocate(f: &mut Fixture) -> PathBuf {
     list_in_project(f);
+    crate::test_adapter::saves_to_disk(&mut f.app);
     let task = submit_rename(f);
     run_task(&mut f.app, task);
     assert!(

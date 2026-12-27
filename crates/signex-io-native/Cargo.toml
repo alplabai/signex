@@ -17,11 +17,44 @@ signex-io.workspace = true
 # The handle-based confined file access, the io-block adapters share
 # (ADR-0006, "Where the adapters live"; decided 2026-12-17, Hakan).
 signex-io-platform-fs.workspace = true
+# The crash-safe write by path (`atomic_io`), for a folder that cannot be held
+# (write-ledger.md, "A command's export").
+signex-types.workspace = true
+# The version-history contract, and git, which its history is read from.
+signex-vcs.workspace = true
+git2 = { workspace = true }
+# The project git adapter the recorder commits through: its guard, author and
+# LFS rules stay the ones a library's commits follow (ADR-0006, 5c).
+signex-library = { workspace = true, features = ["local-git"] }
+# A delete moves files to the OS bin (#2652), through `OsBin`.
+trash = { workspace = true }
 # An IO crate logs what it cannot return: cleanup that failed after a write
 # landed (ADR-0006 N13: only shells and IO crates log).
 tracing = { workspace = true }
+# The registry entries of `ProjectLease` (docs/AGENT_SOCKET.md, "Registry"):
+# their JSON, their file names and the boot id of a headless run. Moved here
+# with the code from signex-app, at its versions.
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+getrandom = "0.4"
+
+# The runtime folder and the locks of `ProjectLease`: the user's id and temp
+# folder, link-safe opens and the liveness probes.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(unix))'.dependencies]
+dirs = "6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
+signex-library = { workspace = true, features = ["test-identity"] }
 tempfile = "3"
 
 [lints]

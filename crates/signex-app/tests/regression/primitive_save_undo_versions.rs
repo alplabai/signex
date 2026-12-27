@@ -180,6 +180,7 @@ fn undo_of_an_edit_made_during_the_symbol_write_reads_clean_at_the_saved_state()
         &path,
         PrimitiveEdit::Symbol(SymbolEditorMsg::AddPin { x: 0.0, y: 0.0 }),
     );
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let write = f.app.update(Message::File(FileMsg::Save));
     edit(
         &mut f.app,
@@ -301,6 +302,7 @@ fn undo_of_an_edit_made_during_the_footprint_write_reads_clean_at_the_saved_stat
         &path,
         PrimitiveEdit::Footprint(FootprintEditorMsg::SetName("F-edited".into())),
     );
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let write = f.app.update(Message::File(FileMsg::Save));
     edit(
         &mut f.app,
@@ -383,6 +385,7 @@ fn undo_of_a_drag_whose_solve_lands_after_the_footprint_write_reads_clean_at_the
         &path,
         PrimitiveEdit::Footprint(FootprintEditorMsg::SetName("F-edited".into())),
     );
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let write = f.app.update(Message::File(FileMsg::Save));
     let solve = f
         .app

@@ -4,7 +4,8 @@
 //! path and one holding `..`, so `update` reads no disk; whether it lies in
 //! the project is decided by the job that writes, which resolves both the
 //! folder and the target, links followed (`notebook_project::confined_write`,
-//! the rule an agent's notebook export follows), so a folder reached through
+//! the rule an agent's notebook export follows, and for the fabrication
+//! folder the same rule in the output store), so a folder reached through
 //! a link (`/var` and `/private/var` on macOS, a linked home) is not refused
 //! by its spelling. See `docs/AGENT_SOCKET.md`, "Allowlist".
 

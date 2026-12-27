@@ -51,12 +51,12 @@ Two of them placed different features at v1.4 and v1.5. A fourth axis
 
 Honesty first, because the previous revision of this document did not
 have this section and drifted six versions away from reality as a result.
-| Fact | State (2026-12-15) |
+| Fact | State (2026-12-24) |
 |------|--------------------|
-| Latest tagged release | **v26.12.0** (2026-12-09), the Design Data release. **v26.11.1** (2026-11-25) was the PCB Design release. **v26.11.0** (2026-11-17) was the Community Preview release and the first full CalVer release; the schematic and PCB editors are the supported surface. **v26.11.0-rc.1** (2026-11-07) was its release candidate; **v1.0.0-rc.1** (2026-10-29) was the **last SemVer tag**, and `1.0.0` final is never cut |
-| Next tag | **v26.12.1**, an update release (the mouse fix beside the welcome card and floating panels), cut from this release-prep PR as a final, with no release candidate |
-| `workspace.package.version` | **26.12.1** |
-| Latest CHANGELOG section | **26.12.1** — dated 2026-12-15 |
+| Latest tagged release | **v26.12.2** (2026-12-24), an update release (stock multi-pad footprints placed as seen from the top, and a DRC caution on boards that still have the old mirrored ones). **v26.12.1** (2026-12-15) was an update to the Design Data release **v26.12.0** (2026-12-09). **v26.11.1** (2026-11-25) was the PCB Design release. **v26.11.0** (2026-11-17) was the Community Preview release and the first full CalVer release; the schematic and PCB editors are the supported surface. **v26.11.0-rc.1** (2026-11-07) was its release candidate; **v1.0.0-rc.1** (2026-10-29) was the **last SemVer tag**, and `1.0.0` final is never cut |
+| Next tag | Not set |
+| `workspace.package.version` | **26.12.2** |
+| Latest CHANGELOG section | **26.12.2** — dated 2026-12-24 |
 | Current work | Community Preview milestone: open issues are tracked on [the milestone](https://github.com/alplabai/signex/milestone/12) (a dated issue list here goes stale). AI Design work runs alongside (§8) |
 
 Phases 0–6 below (the original v0.1 → v0.8 schematic-editor plan) are

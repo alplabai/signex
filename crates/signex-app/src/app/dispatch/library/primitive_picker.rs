@@ -412,6 +412,9 @@ fn apply_primitive_pick_to_browser_row(
         }
     }
     // 4. Persist via the adapter, on a worker.
+    let Ok(permit) = app.permit_library_write(&address.library_path) else {
+        return Task::none();
+    };
     let commit_msg = bind_message(kind);
     let table = address.table.clone();
     let library_path = address.library_path.clone();
@@ -437,7 +440,7 @@ fn apply_primitive_pick_to_browser_row(
         sim: None,
         message: commit_msg,
     };
-    row_edit_task(&mut app.library, &library_path, kind_done, edit)
+    row_edit_task(&mut app.library, &library_path, permit, kind_done, edit)
 }
 
 fn cached_browser_row(
@@ -492,6 +495,9 @@ fn replace_symbol_in_browser_row(
         }
     }
     let library_path = address.library_path.clone();
+    let Ok(permit) = app.permit_library_write(&library_path) else {
+        return Task::none();
+    };
     let patch: RowPatch = Box::new(move |stored| {
         stored.replace_symbol(&old, new, &version);
     });
@@ -508,7 +514,7 @@ fn replace_symbol_in_browser_row(
         address,
         kind: PrimitiveKind::Symbol,
     };
-    row_edit_task(&mut app.library, &library_path, done, edit)
+    row_edit_task(&mut app.library, &library_path, permit, done, edit)
 }
 
 fn read_symbol_version_then(
@@ -639,6 +645,9 @@ fn apply_primitive_pick_to_preview(
     if app.say_bind_table_renaming(&address).is_some() {
         return Task::none();
     }
+    let Ok(permit) = app.permit_library_write(&address.library_path) else {
+        return Task::none();
+    };
     let Some(state) = row_editor_mut(
         &mut app.document_state.row_drafts,
         &mut app.library.editors,
@@ -731,7 +740,7 @@ fn apply_primitive_pick_to_preview(
         sim: None,
         message: msg,
     };
-    row_edit_task(&mut app.library, &library_path, done, edit)
+    row_edit_task(&mut app.library, &library_path, permit, done, edit)
 }
 
 fn preview_row_bound(

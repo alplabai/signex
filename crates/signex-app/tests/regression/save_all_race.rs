@@ -87,6 +87,7 @@ fn project_with_two_sheets(dir: &Path) -> Signex {
             app.document_state.mark_document_dirty(&path);
         }
     }
+    signex_app::test_adapter::saves_to_disk(&mut app);
     app
 }
 

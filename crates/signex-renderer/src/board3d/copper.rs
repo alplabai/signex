@@ -26,18 +26,27 @@ const NO_OUTLINE_MARGIN_MM: f32 = 1.0;
 /// and a drill in its floor runs through the floor only (#2595). Empty
 /// when there is nothing to frame. A hole that meets one cut before it
 /// (two vias at one point, a drill in a cutout) is left out, so one such
-/// pair cannot cost every hole; the openings count them.
+/// pair cannot cost every hole; the openings count them. Without
+/// `include_vias` the via drills are left out, as the STEP file leaves
+/// them; the vias still frame a board with no outline.
 pub(super) fn append_board_slab(
     scene: &mut Scene3d,
     every: &PcbSnapshot,
     heights: &StackHeights,
     colors: &Board3dColors,
+    include_vias: bool,
 ) -> (Range<u32>, SlabOpenings) {
     let start = scene.indices.len() as u32;
     let Some(outline) = slab_outline(every) else {
         return (start..start, SlabOpenings::default());
     };
-    let slab = slab_openings(every, &outline, heights.thickness);
+    let slab = if include_vias {
+        slab_openings(every, &outline, heights.thickness)
+    } else {
+        let mut drilled = every.clone();
+        drilled.vias.clear();
+        slab_openings(&drilled, &outline, heights.thickness)
+    };
     let rings: Vec<Vec<[f32; 2]>> = slab.openings.iter().map(Opening::ring).collect();
     for (z, bottom) in [(heights.bottom_core, true), (heights.top_core, false)] {
         let holes: Vec<Vec<[f32; 2]>> = (0..rings.len())

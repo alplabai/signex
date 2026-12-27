@@ -142,7 +142,7 @@ fn fabrication_outputs_refuses_a_link_inside_its_folder() {
     let line = &out.lines[1];
     assert_eq!(line["status"], "refused", "{}\n{}", out.stdout, out.stderr);
     let reason = line["reason"].as_str().unwrap_or_default();
-    assert!(reason.contains("symbolic link"), "{reason}");
+    assert!(reason.contains("lies outside the project"), "{reason}");
     let landed: Vec<_> = std::fs::read_dir(elsewhere.path()).expect("list").collect();
     assert!(
         landed.is_empty(),

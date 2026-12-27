@@ -153,6 +153,7 @@ fn start_tab_run(app: &mut Signex, job: &Path, selected: bool) -> Task<Message> 
         job_path: job.to_path_buf(),
         job: draft,
         ask,
+        asked_by: app.window_subject(),
         trigger,
         waiting: None,
     })

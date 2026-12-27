@@ -78,7 +78,7 @@ fn assert_the_quit_asks_with(driver: &TaskDriver, app: &Signex, preferences_open
     );
 }
 
-/// The write fails, and its result arrives before the quit's wait ends.
+/// The write fails, and its result arrives before quit's wait ends.
 #[test]
 fn a_write_failing_at_quit_asks_when_its_result_comes_first() {
     let _root = IsolatedConfigRoot::new();
@@ -93,7 +93,7 @@ fn a_write_failing_at_quit_asks_when_its_result_comes_first() {
     assert_the_quit_asks(&driver, &app);
 }
 
-/// The write fails, and the quit's wait ends before its result arrives.
+/// The write fails, and quit's wait ends before its result arrives.
 #[test]
 fn a_write_failing_at_quit_asks_when_its_result_comes_last() {
     let _root = IsolatedConfigRoot::new();

@@ -751,10 +751,14 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   clipped to the board and kept out of mask openings and holes.
 - **Parts.** One per footprint whose face's 3D Body layer is shown. The
   model is the library footprint's (`library_ref`), read off the update
-  thread: its attached model, the STEP its footprint file embeds
+  thread: its attached model, the one its footprint file embeds
   (`[[models]]`, #3107), else the file `step/<hash>.step` beside a library
-  written before (a `.wrl` or `.vrml` name there reads VRML), in the file's
-  units taken as mm, the model's y up the
+  written before. An embedded model is read as STEP or VRML by its first
+  bytes (an `ISO-10303-21` or a `#VRML` header), else by the attached name
+  (a `.wrl` or `.vrml` name reads VRML, any other STEP), and one that gives
+  no triangles is a failure; a side file is read by the attached name
+  alone. A STEP model is read in the length unit its file declares (mm
+  without one) and VRML numbers are taken as mm, the model's y up the
   board, turned by the attachment's x, y, z angles and moved by its offset;
   else its 3D Body (outline, height, offset, colours; a neutral body colour
   when it has none). A footprint with no
@@ -763,6 +767,53 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   (1 mm when unset). Parts are placed by `pcb_geom::Placement`; a bottom part
   hangs below the bottom face, x mirrored and z flipped, which turns it over.
   The component's body opacity scales its alpha.
+- **GLB export.** `board3d::board_glb` writes this same scene as a binary
+  glTF file: one node per entry of `BoardScene3d::layer_ranges` and one per
+  part; see
+  `docs/BOARD_OUTPUT.md`, "GLB export".
+
+**STEP assemblies** (#4271, `signex_3d_model_importer::step::assembly`). A
+part's shape representation is placed in its assembly's by a
+`REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION` (a complex instance in any
+record order, or a simple one) whose `ITEM_DEFINED_TRANSFORMATION` maps the
+part's `AXIS2_PLACEMENT_3D` onto the assembly's, or by a `MAPPED_ITEM` of a
+shape representation (its `REPRESENTATION_MAP` origin onto its target).
+Neither placement is taken as identity: a point goes through the inverse of
+the part's frame, then the assembly's. Which representation is the
+assembly's comes from the product structure (the
+`CONTEXT_DEPENDENT_SHAPE_REPRESENTATION`, its `NEXT_ASSEMBLY_USAGE_OCCURRENCE`
+and the `SHAPE_DEFINITION_REPRESENTATION`s of both product definitions), so
+a relationship that lists the assembly's first places the same. A
+relationship its usage does not decide takes the order most usage-decided
+ones in the file have (an exporter writes them all alike); with none, the
+standard order holds, the part's listed first, and nothing is guessed from
+the shape of the graph. Each item belongs to the representation listed at
+its position; when the items fit only the other way round, a decided
+relationship takes the items where they are, and an undecided one takes
+the side of the first item as the part's. An item's location takes the
+length unit of the representation that holds it. Representations tied by a relationship
+without a transformation share one frame. Nested assemblies compose outer
+after inner, from every assembly no placement places. A part is drawn once
+per placement path (copies at the same transform drawn once). A placement
+that cannot be read, or whose copy leaves the f32 range, is left out with
+an `ASSEMBLY (…)` line naming the part or the placing line; the part's
+other copies stay. Only a part with no placement read, or that only a cycle
+places, is drawn where its file puts it, with a warning. These lines go to
+the reader's warnings (`StepMeshResult::unsupported_entities`; the board 3D
+view and DRC do not show them yet). A representation that nothing ties to
+the assembly (a property shape of a part's solid) adds no copy of faces an
+assembly places. Units: each placement's location is scaled by the length
+unit of the representation that holds it, each face by its own, once.
+Limits, once at least one placement is read: 32 levels below the root (a
+part 32 placements deep is drawn), 10,000 placed copies, 1,000,000
+placements looked at and 2,000,000 triangles; past them the rest is left
+out, with a warning. Only parts an assembly reaches but the cut walk did
+not are left out; a part no assembly reaches is still drawn where its file
+puts it, and reported. Past 20,000,000 entities walked from the parts down to
+their faces, every part is drawn where its file puts it, with a warning. A
+file without a placed relationship or mapped item reads to the same bytes
+as before; one whose assembly records place nothing draws the same
+triangles, with the warnings added.
 
 **Toolbar** (mockup rows 109 and 175): one floating toolbar at the top
 centre of the view, always shown: the "3D View" title; 2D | 3D with the cube

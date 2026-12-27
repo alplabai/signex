@@ -226,7 +226,7 @@ fn delete_file(app: &mut Signex, target: &Path) {
         display_name: target.file_name().unwrap().to_string_lossy().into_owned(),
         is_outside_project: false,
         unsaved_prompt: false,
-        is_directory_package: false,
+        is_directory_package: target.is_dir(),
         choice: None,
     });
     crate::settle_support::settle(

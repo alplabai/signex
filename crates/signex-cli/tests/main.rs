@@ -8,6 +8,7 @@ mod support;
 
 mod agent_edits;
 mod agent_journals;
+mod agent_log_read;
 mod attach;
 mod block_diagram;
 mod block_diagram_export;

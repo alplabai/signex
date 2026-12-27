@@ -33,6 +33,7 @@ fn app_showing(dir: &Path, path: &Path) -> Signex {
         .position(|tab| matches!(&tab.kind, TabKind::BlockDiagram(p) if p == path))
         .expect("the diagram has a tab");
     app.document_state.active_tab = tab;
+    crate::test_adapter::saves_to_disk(&mut app);
     app
 }
 
@@ -60,7 +61,7 @@ fn history_offers_the_diagram_file_and_restores_it() {
     assert!(!editor.is_dirty(), "it matches the restored file");
     assert!(editor.undo.is_empty(), "a new history");
     assert!(!app.document_state.is_document_dirty(&path));
-    let pending = &app.document_state.pending_git_commits;
+    let pending = &app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1, "exactly one commit queued");
     assert!(pending[0].message.starts_with("Restore "));
 }
@@ -104,36 +105,4 @@ fn restoring_over_unsaved_edits_asks_first_and_then_replaces_them() {
     assert_eq!(std::fs::read_to_string(&path).expect("read"), DCDC);
     assert!(has_block(&app, &path, "Power In"));
     assert!(!app.document_state.block_diagrams.editors[&path].is_dirty());
-}
-
-#[test]
-fn a_restored_file_that_does_not_parse_drops_the_diagram_instead_of_overwriting_it() {
-    let _ = crate::diagnostics::init_logging();
-    let dir = tempfile::tempdir().expect("tempdir");
-    let (sha, path) = two_revisions(dir.path(), "not a block diagram\n", DCDC);
-    let mut app = app_showing(dir.path(), &path);
-    assert!(
-        app.document_state
-            .block_diagrams
-            .editors
-            .contains_key(&path)
-    );
-
-    restore(&mut app, &sha);
-
-    assert_eq!(
-        std::fs::read_to_string(&path).expect("read"),
-        "not a block diagram\n",
-        "the restored bytes stay as they are"
-    );
-    assert!(
-        !app.document_state
-            .block_diagrams
-            .editors
-            .contains_key(&path),
-        "no old diagram is left for a save to write back"
-    );
-    assert!(app.document_state.tabs.iter().all(|tab| tab.path != path));
-    assert!(app.document_view.error_notice.is_some());
-    assert!(!app.document_state.is_document_dirty(&path));
 }

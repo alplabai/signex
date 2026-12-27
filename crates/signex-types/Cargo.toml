@@ -6,11 +6,17 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[features]
+# JSON schemas of the types a command answers with. Only signex-commands turns
+# it on; signex-cell-worker, which has a lock file of its own, builds without.
+schema = ["dep:schemars"]
+
 [dependencies]
 serde = { workspace = true }
 # Library symbol bodies in the .snxprj must read back exactly (#2212);
 # extension data is kept byte for byte as raw JSON (#3074).
 serde_json = { workspace = true, features = ["float_roundtrip", "raw_value"] }
+schemars = { workspace = true, optional = true }
 signex-expr = { workspace = true }
 sha2 = { workspace = true }
 toml = { workspace = true }

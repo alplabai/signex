@@ -48,7 +48,7 @@ pub enum BomColumnSetMsg {
     TemplateSavePicked {
         columns: Vec<signex_output::BomColumn>,
         text: String,
-        path: Option<PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     },
     /// The template file's write landed. Carries the columns it holds.
     TemplateWritten {

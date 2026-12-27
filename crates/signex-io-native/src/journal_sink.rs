@@ -9,14 +9,16 @@
 //! which follows no link at a name and refuses a hard-linked file. See
 //! `docs/AGENT_JOURNALS.md`, "Append".
 
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use signex_io::{
-    Appended, EffectScope, Failure, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES,
-    JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalOutcome, JournalSink, NotAppended, Reply,
+    AppendCutoff, Appended, EffectScope, Failure, JOURNAL_FOLDER, JOURNAL_LOCK_FILE,
+    JOURNAL_MAX_LINE_BYTES, JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalOutcome, JournalSink,
+    NotAppended, Reply,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind, Root};
 
@@ -25,6 +27,9 @@ use crate::scoped_fs::failure_of;
 
 /// How much is read at a time while counting or skipping lines.
 const CHUNK: usize = 64 * 1024;
+
+/// How often a held journal lock is tried again.
+const LOCK_POLL: Duration = Duration::from_millis(20);
 
 /// The native journal sink: the journals under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -53,7 +58,12 @@ impl NativeJournalSink {
             .map_err(NotAppended::Refused)?;
         let root = scoped.root();
         let journal = scoped.path();
-        let (lock, bytes) = prepare(root, journal, &append.line).map_err(NotAppended::Refused)?;
+        let (lock, bytes) =
+            prepare(root, journal, &append.line, &append.cutoff).map_err(NotAppended::Refused)?;
+        // The caller may have stopped waiting while the lock was taken.
+        if append.cutoff.has_passed(Instant::now()) {
+            return Err(NotAppended::Refused(Failure::TimedOut));
+        }
         line_written(append_racing(root, journal, &bytes))?;
         let rotation = rotate_if_over(root, journal, append.max_lines).err();
         drop(lock);
@@ -91,13 +101,17 @@ pub(crate) fn line_written(written: Result<(), ConfineError>) -> Result<(), NotA
 /// Everything before the line's own write: the `.signex` folder, the shared
 /// lock taken (returned, held until the append and its rotation are done),
 /// and the bytes to write, a newline first when a crash cut the last line.
-fn prepare(root: &Root, journal: &Path, line: &str) -> Result<(File, Vec<u8>), Failure> {
+fn prepare(
+    root: &Root,
+    journal: &Path,
+    line: &str,
+    cutoff: &AppendCutoff,
+) -> Result<(File, Vec<u8>), Failure> {
     let folder = journal.parent().ok_or(Failure::UnsupportedKey)?;
     make_folder(root, folder)?;
     let lock_path = folder.join(JOURNAL_LOCK_FILE);
     let lock = racing(|| root.open_lock(&lock_path)).map_err(journal_failure)?;
-    lock.lock()
-        .map_err(|error| Failure::Io(format!("cannot lock the journals: {error}")))?;
+    wait_for_lock(&lock, cutoff)?;
     let mut bytes = Vec::with_capacity(line.len() + 2);
     if ends_mid_line(root, journal)? {
         bytes.push(b'\n');
@@ -105,6 +119,23 @@ fn prepare(root: &Root, journal: &Path, line: &str) -> Result<(File, Vec<u8>), F
     bytes.extend_from_slice(line.as_bytes());
     bytes.push(b'\n');
     Ok((lock, bytes))
+}
+
+/// Take the journals' lock, waiting while another holder has it, until
+/// `cutoff` comes: then `Failure::TimedOut`, nothing written.
+fn wait_for_lock(lock: &File, cutoff: &AppendCutoff) -> Result<(), Failure> {
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(TryLockError::WouldBlock) if cutoff.has_passed(Instant::now()) => {
+                return Err(Failure::TimedOut);
+            }
+            Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_POLL),
+            Err(TryLockError::Error(error)) => {
+                return Err(Failure::Io(format!("cannot lock the journals: {error}")));
+            }
+        }
+    }
 }
 
 impl JournalSink for NativeJournalSink {
@@ -144,7 +175,7 @@ fn require_folder(root: &Root, folder: &Path) -> Result<(), Failure> {
     }
 }
 
-fn not_a_folder(folder: &Path) -> Failure {
+pub(crate) fn not_a_folder(folder: &Path) -> Failure {
     Failure::Io(format!("{} is not a folder", folder.display()))
 }
 
@@ -166,7 +197,7 @@ fn racing<T>(open: impl Fn() -> Result<T, ConfineError>) -> Result<T, ConfineErr
 /// A failure at the journal's or the lock's own name: a link there, or a
 /// file with a second name, is said as such, not as a reference out of the
 /// confine.
-fn journal_failure(error: ConfineError) -> Failure {
+pub(crate) fn journal_failure(error: ConfineError) -> Failure {
     match error {
         ConfineError::Link => Failure::LinkAtName,
         other => failure_of(other),

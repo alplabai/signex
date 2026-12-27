@@ -403,11 +403,7 @@ pub fn pad_pieces_full(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Sha
     }
     let mut pieces: Vec<(u32, Shape)> = Vec::new();
     for layer in copper_layers(layers) {
-        let sized = Pad {
-            size: pad.size_on(layer),
-            ..pad.clone()
-        };
-        let shape = pad_shape(footprint, &sized)?;
+        let shape = pad_shape(footprint, &pad.sized_on(layer))?;
         let bit = 1 << layer_bit(layer);
         match pieces.iter_mut().find(|(_, s)| *s == shape) {
             Some((mask, _)) => *mask |= bit,

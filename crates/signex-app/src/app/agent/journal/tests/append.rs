@@ -5,7 +5,8 @@ use std::io::Write as _;
 
 use super::sink_append;
 use super::{CAP, Journal, access, edit, journal_path, read_edits};
-use crate::app::agent::journal::{AccessEntry, read_journal};
+use crate::app::agent::journal::AccessEntry;
+use crate::app::agent::journal::tests_support::sink_read;
 
 #[test]
 fn lines_are_appended_in_order_and_read_back_whole() {
@@ -47,7 +48,7 @@ fn the_two_journals_are_separate_files_under_one_lock() {
     .unwrap();
 
     let access: crate::app::agent::journal::Report<AccessEntry> =
-        read_journal(&journal_path(dir.path(), Journal::Access)).unwrap();
+        sink_read(&journal_path(dir.path(), Journal::Access)).unwrap();
     assert_eq!(access.entries.len(), 1);
     assert_eq!(read_edits(dir.path()).entries.len(), 1);
     assert!(dir.path().join(".signex/agent-journal.lock").is_file());

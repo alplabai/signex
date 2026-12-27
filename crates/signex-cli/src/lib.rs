@@ -10,6 +10,7 @@
 pub mod agent_log;
 mod attach;
 pub mod catalog;
+mod channel;
 pub mod cli;
 pub mod confine;
 mod edits;
@@ -30,6 +31,9 @@ pub use run::{RunReport, run};
 
 /// A run attached to a running Signex, under a client name the caller picks.
 pub use attach::Attached;
+/// One open connection to a running Signex, which an [`Attached`] run sends
+/// its commands on.
+pub use channel::Connection;
 /// Authorizes each edit of an `apply_edits` call as a command of its own.
 pub use edits::authorize_edits;
 /// The files the `document` operands of a command name, each confined.

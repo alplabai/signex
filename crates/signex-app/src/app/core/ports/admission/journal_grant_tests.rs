@@ -40,6 +40,7 @@ fn append_to(project: StoreKey) -> Effect {
         kind: JournalKind::Edits,
         line: "{}".into(),
         max_lines: 100,
+        cutoff: signex_io::AppendCutoff::default(),
     })
 }
 

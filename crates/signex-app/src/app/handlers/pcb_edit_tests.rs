@@ -59,6 +59,7 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board());
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, path)
 }
 
@@ -687,7 +688,9 @@ fn restore_finished(app: &mut Signex, path: &Path, generation: u64, edit_stamp: 
         document: RestoreJobDocument::Pcb(Box::new(board())),
         bytes: std::sync::Arc::new(Vec::new()),
     };
+    let asked_by = app.window_subject();
     let _ = app.update(Message::File(FileMsg::HistoryRestoreFinished {
+        asked_by,
         request: ReadRequest {
             path: path.to_path_buf(),
             generation,

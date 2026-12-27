@@ -42,6 +42,7 @@ pub(super) fn app_with_two_dirty_documents(dir: &Path) -> (Signex, PathBuf, Path
         project_id: None,
         kind: TabKind::Schematic,
     });
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, symbol_path, sheet_path)
 }
 
@@ -54,6 +55,7 @@ fn save_all_probed(
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: paths.to_vec(),
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes,
@@ -67,6 +69,7 @@ pub(super) fn save_all(app: &mut Signex, paths: &[PathBuf]) -> iced::Task<Messag
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: paths.to_vec(),
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes,
@@ -135,7 +138,7 @@ fn a_failed_write_keeps_signex_open_and_names_the_file_and_the_reason() {
     app.document_state.mark_document_dirty(&blocked);
 
     let task = save_all(&mut app, &[symbol.clone(), blocked.clone()]);
-    feed(&mut app, outputs(task));
+    crate::app::path_ops::settle_task(&mut app, task);
 
     assert!(symbol.exists(), "the other file still saved");
     assert!(app.document_state.is_document_dirty(&blocked));
@@ -188,7 +191,7 @@ fn quit_waits_for_the_writes_of_a_running_save_all() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, symbol, sheet) = app_with_two_dirty_documents(dir.path());
     let task = save_all(&mut app, &[symbol.clone(), sheet.clone()]);
-    let barrier = app.document_state.document_saves.barrier();
+    let barrier = app.document_state.document_saves.quit_drain();
     let observer = barrier.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let waiter = std::thread::spawn(move || {
@@ -269,39 +272,41 @@ fn quit_save_all_with_nothing_edited_meanwhile_closes() {
 }
 
 #[test]
-fn a_save_all_write_superseded_by_a_later_ctrl_s_does_not_quit_before_that_save_lands() {
+fn a_ctrl_s_during_a_running_save_all_is_written_before_the_quit_goes_on() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, symbol, sheet) = app_with_two_dirty_documents(dir.path());
     let save_all_task = save_all(&mut app, &[symbol, sheet.clone()]);
-    // Ctrl+S on the sheet while Save All runs: the newer snapshot.
+    // Edited and Ctrl+S on the sheet while Save All runs: it waits.
+    app.document_state
+        .engines
+        .get_mut(&sheet)
+        .expect("engine")
+        .execute(signex_engine::Command::SetPaperSize {
+            paper_size: "A3".into(),
+        })
+        .expect("edit");
     let ctrl_s = app
         .begin_schematic_save(sheet.clone(), None)
         .expect("ctrl+s starts");
-    // The Ctrl+S write lands first; its completion is not handled yet.
-    let ctrl_s_done = outputs(ctrl_s);
-    let save_all_messages = outputs(save_all_task);
-    assert!(
-        save_all_messages.iter().any(|m| matches!(
-            m,
-            Message::File(FileMsg::DocumentSaved(done))
-                if done.path == sheet
-                    && matches!(done.result, Ok(crate::persist::SaveOutcome::Superseded))
-        )),
-        "the older Save All snapshot is superseded"
-    );
+    assert_eq!(ctrl_s.units(), 0, "it waits for the running write");
 
-    let after = feed_then_settle(&mut app, save_all_messages);
-    // Exactly one cancelled system quit request: no exit, no window close.
-    crate::task_driver::assert_quit_declined(after);
+    let mut later = Vec::new();
+    for message in outputs(save_all_task) {
+        later.push(app.update(message));
+    }
+    assert_eq!(
+        app.document_state.parked_save_all_settles.len(),
+        1,
+        "the quit waits for the Ctrl+S"
+    );
     assert!(app.document_state.is_document_dirty(&sheet));
-    let notice = app.document_view.error_notice.as_ref().expect("notice");
-    assert!(
-        notice.detail.render_en_us().contains("Sheet.snxsch"),
-        "{notice:?}"
-    );
 
-    feed(&mut app, ctrl_s_done);
+    crate::app::path_ops::settle_task(&mut app, iced::Task::batch(later));
     assert!(!app.document_state.is_document_dirty(&sheet));
+    assert!(app.document_state.parked_save_all_settles.is_empty());
+    assert!(app.document_view.error_notice.is_none());
+    let on_disk = std::fs::read_to_string(&sheet).expect("the sheet");
+    assert!(on_disk.contains("A3"), "the later save is on disk");
 }
 
 #[test]
@@ -367,6 +372,7 @@ pub(super) fn app_with_two_engine_variants(
         app.document_state.engines.insert(path.clone(), engine);
         app.document_state.mark_document_dirty(path);
     }
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, upper, lower)
 }
 
@@ -470,7 +476,7 @@ fn loose_identical_variants(dir: &Path) -> (Signex, PathBuf, PathBuf) {
 #[derive(Default)]
 pub(super) struct CountingSink(pub(super) std::sync::Mutex<Vec<PathBuf>>);
 
-impl crate::persist::DocumentSink for CountingSink {
+impl crate::test_adapter::DocumentWrites for CountingSink {
     fn write(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         self.0.lock().unwrap().push(path.to_path_buf());
         std::fs::write(path, bytes)
@@ -483,7 +489,7 @@ impl crate::persist::DocumentSink for CountingSink {
 #[derive(Default)]
 struct RecordingSink(std::sync::Mutex<Vec<PathBuf>>);
 
-impl crate::persist::DocumentSink for RecordingSink {
+impl crate::test_adapter::DocumentWrites for RecordingSink {
     fn write(&self, path: &Path, _bytes: &[u8]) -> std::io::Result<()> {
         self.0.lock().unwrap().push(path.to_path_buf());
         Ok(())
@@ -492,13 +498,15 @@ impl crate::persist::DocumentSink for RecordingSink {
 
 fn record_writes(app: &mut Signex) -> std::sync::Arc<RecordingSink> {
     let sink = std::sync::Arc::new(RecordingSink::default());
-    app.document_state.document_saves = crate::persist::DocumentSaves::new(sink.clone());
+    crate::test_adapter::record_saves(app, sink.clone());
     sink
 }
 
 pub(super) fn count_writes(app: &mut Signex) -> std::sync::Arc<CountingSink> {
     let sink = std::sync::Arc::new(CountingSink::default());
-    app.document_state.document_saves = crate::persist::DocumentSaves::new(sink.clone());
+    crate::test_adapter::record_saves(app, sink.clone());
+    // The binds ran the probe of the directory too: each test answers it.
+    app.document_state.dir_case = Default::default();
     sink
 }
 
@@ -552,6 +560,30 @@ fn loose_identical_variants_stay_apart_when_the_directory_probe_says_so() {
     assert_eq!(written, vec![upper, lower]);
 }
 
+/// Where the volume folds case, a document saved under a second spelling
+/// finds what this app itself just wrote under the first: no outside change.
+#[test]
+fn a_second_spelling_saves_over_this_apps_own_write() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    if !crate::app::state::volume_case::directory_ignores_case(dir.path()) {
+        return;
+    }
+    let (mut app, upper, lower) = loose_identical_variants(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
+
+    for path in [upper, lower] {
+        let probes = HashMap::from([(dir.path().to_path_buf(), false)]);
+        let task = save_all_probed(&mut app, std::slice::from_ref(&path), probes);
+        crate::app::path_ops::settle_task(&mut app, task);
+        assert!(
+            !app.document_state.is_document_dirty(&path),
+            "{} was not saved: {:?}",
+            path.display(),
+            app.document_view.error_notice
+        );
+    }
+}
+
 /// The whole product path, probe task included, on the real volume.
 #[test]
 fn begin_save_all_probes_the_loose_directory_then_saves_both_spellings() {
@@ -603,6 +635,7 @@ fn an_undecided_directory_writes_once_and_keeps_the_other_spelling_dirty() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: vec![upper.clone(), lower.clone()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes: HashMap::new(),
@@ -648,6 +681,7 @@ fn an_undecided_project_keeps_the_other_spelling_dirty_too() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: vec![upper.clone(), lower.clone()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Quit,
         probes: HashMap::new(),

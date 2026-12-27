@@ -71,6 +71,9 @@ mod main_window;
 mod new;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;
+pub(crate) mod standalone_journal;
+#[cfg(test)]
+mod standalone_journal_tests;
 #[cfg(test)]
 mod submenu_hover_subscription_tests;
 mod subscription;

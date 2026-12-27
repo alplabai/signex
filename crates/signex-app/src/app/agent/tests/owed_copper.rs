@@ -12,7 +12,8 @@ use uuid::Uuid;
 
 use super::{app_in, call_pending, call_settled, settle_pending};
 use crate::app::Signex;
-use crate::app::agent::journal::{EditEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{EditEntry, Journal, Report};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 
 /// A footprint `P<n>` holding one round 1 mm top pad of net A at `x`.
@@ -143,6 +144,7 @@ fn a_switch_to_another_document_leaves_the_answer_as_it_is() {
 fn a_save_before_the_check_lands_leaves_the_answer_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let in_flight = app.document_state.agent_edits.in_flight;
     let pending = call_pending(&mut app, "place_board_quick_route", route(&path));
     let document = json!({"document": path.display().to_string()});
@@ -286,7 +288,7 @@ fn a_journaled_route_is_one_ran_line_and_one_undo_group() {
     let reply = settle_pending(&mut app, pending);
     assert_eq!(reply["status"], "answered", "{reply}");
     let journal = dir.path().join(".signex").join(Journal::Edits.file_name());
-    let report: Report<EditEntry> = read_journal(&journal).expect("the edit journal");
+    let report: Report<EditEntry> = sink_read(&journal).expect("the edit journal");
     let entries = report.entries;
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0].command, "place_board_quick_route");

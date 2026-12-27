@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use signex_app::command::catalog::OperandKind;
-use signex_app::headless::{
+use signex_commands::agent::{
     edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
 };
 

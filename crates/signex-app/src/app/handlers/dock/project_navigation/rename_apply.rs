@@ -103,6 +103,7 @@ impl Signex {
                     .file_name()
                     .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
             ),
+            &request.asked_by,
         );
         if owner_idx.is_none() {
             // The project closed meanwhile, but the saved parents already name
@@ -213,6 +214,10 @@ fn report_file_rename_failure(
             "A file with that name already exists.".to_string(),
             "A file with that name already exists".to_string(),
         ),
+        (RenameIoError::Linked | RenameIoError::ChangedOutside(_), _) => (
+            format!("Rename cancelled: {error}. Nothing was changed."),
+            format!("Rename cancelled: {error}. Nothing was changed"),
+        ),
         (RenameIoError::Os(e), _) => (format!("Rename failed: {e}"), format!("Rename failed: {e}")),
         (RenameIoError::ProjectNotPatched { reason, moved_back }, _) => {
             let shown = match moved_back {
@@ -272,9 +277,9 @@ fn report_entry_patch(
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
     };
     let (old, new) = (leaf(&request.from), leaf(&request.to));
-    if let EntryPatch::Patched(bytes) = patch {
+    if let EntryPatch::Patched(bytes, read) = patch {
         app.document_state
-            .note_project_bytes_on_disk(project_file, bytes.to_vec(), true);
+            .note_project_patched(project_file, &bytes, read);
         let other_edits = app.document_state.is_document_dirty(project_file);
         crate::diagnostics::log_info(format!(
             "Renamed {old} to {new}; the saved project file now lists the new name{}.",
@@ -287,7 +292,11 @@ fn report_entry_patch(
         app.commit_bytes_to_project_git(
             project_file,
             &format!("Rename sheet {old} to {new}"),
-            crate::app::state::CommitBytes { bytes, sequence: 0 },
+            crate::app::state::CommitBytes {
+                bytes,
+                sequence: 0,
+                asked_by: Some(request.asked_by.clone()),
+            },
         );
     } else if repointed {
         app.document_state.mark_document_dirty(project_file);

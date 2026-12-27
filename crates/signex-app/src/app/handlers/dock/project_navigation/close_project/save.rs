@@ -1,6 +1,7 @@
 //! Saving the dirty files a project close or app quit holds, one path and its case spellings at a time.
 
 use super::*;
+use crate::app::state::document_kinds::document_kinds;
 
 impl Signex {
     /// Attempt to save a single dirty path during a Save-All flow
@@ -117,9 +118,6 @@ impl Signex {
         self.refuse_during_branch_switch(path)?;
         self.refuse_while_path_op(path, "saved")?;
         self.refuse_save_while_restoring(path)?;
-        // A write still running for this sheet could land after the one
-        // below and put older content on disk; let it finish first.
-        self.document_state.document_saves.barrier().wait();
         if self.document_state.engines.contains_key(path) {
             self.refuse_if_disk_drifted(path)?;
             // The pictures it shows that wait for their copy land first, as
@@ -151,12 +149,7 @@ impl Signex {
         {
             return self.save_primitive_tab_blocking(path);
         }
-        if self.notebook_at_path(path).is_some() {
-            return self.save_notebook_blocking(path);
-        }
-        if self.generated_report_at(path).is_some() {
-            return self.save_generated_report_blocking(path);
-        }
+
         anyhow::bail!("no open editor or engine backs this file — it can't be saved automatically")
     }
 }
@@ -219,15 +212,10 @@ fn ensure_variants_agree(app: &Signex, held: &[std::path::PathBuf]) -> anyhow::R
 
 fn held_spellings(app: &Signex, path: &std::path::Path, fold: CaseFold) -> Vec<std::path::PathBuf> {
     let key = path_key_with(path, fold);
-    let doc = &app.document_state;
-    let mut held: Vec<std::path::PathBuf> = doc
-        .engines
-        .keys()
-        .chain(doc.symbol_editors.keys())
-        .chain(doc.footprint_editors.keys())
-        .chain(doc.projects.iter().map(|p| &p.path))
+    let mut held: Vec<std::path::PathBuf> = document_kinds()
+        .into_iter()
+        .flat_map(|kind| kind.case_variant_paths(&app.document_state))
         .filter(|held| path_key_with(held, fold) == key)
-        .cloned()
         .collect();
     held.sort();
     held.dedup();

@@ -29,8 +29,9 @@ pub enum RenameLanding {
     /// Only where nothing is: the platform's rename that never replaces
     /// (Linux `renameat2(RENAME_NOREPLACE)`, macOS
     /// `renameatx_np(RENAME_EXCL)`, Windows `FileRenameInformation` without
-    /// `ReplaceIfExists`); `AlreadyExists` when something is, and
-    /// `NoReplaceUnsupported` where the platform or file system has none.
+    /// `ReplaceIfExists`), on Unix without one a hard link and the removal
+    /// of the old name; `AlreadyExists` when something is, and
+    /// `NoReplaceUnsupported` where the file system has neither.
     NoReplace,
 }
 
@@ -119,6 +120,35 @@ impl Root {
         }
         imp::require_one_link(&file)?;
         Ok(file)
+    }
+
+    /// Whether `to` is another spelling of the regular file at `from`, in
+    /// the same folder: the same file, and no entry of its own in the
+    /// folder's listing. A case-insensitive folder lists only the stored
+    /// spelling, while a second hard link is listed under its own name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::open_read_own`] for either name (a second hard link is not
+    /// an error), or a folder that cannot be listed.
+    pub fn is_respelled(&self, from: &Path, to: &Path) -> Result<bool, ConfineError> {
+        require_plain_names(from)?;
+        require_plain_names(to)?;
+        imp::root_in_place(self)?;
+        let (one, other) = (self.hold_parent(from)?, self.hold_parent(to)?);
+        if one.folder != other.folder {
+            return Ok(false);
+        }
+        let file = |at: &Parent<'_>| imp::open_file(&at.held, at.name);
+        if imp::identity(&file(&one)?)? != imp::identity(&file(&other)?)? {
+            return Ok(false);
+        }
+        for entry in std::fs::read_dir(&other.folder).map_err(ConfineError::from_io)? {
+            if entry.map_err(ConfineError::from_io)?.file_name() == other.name {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Rename the regular file at `from` to `to`, both inside the root, as

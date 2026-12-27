@@ -78,9 +78,9 @@ fn a_hard_linked_journal_is_not_read() {
     std::fs::create_dir(dir.path().join(".signex")).unwrap();
     std::fs::hard_link(&target, dir.path().join(".signex/agent-edits.jsonl")).unwrap();
 
-    let read = crate::app::agent::journal::read_journal::<crate::app::agent::journal::EditEntry>(
-        &dir.path().join(".signex/agent-edits.jsonl"),
-    );
+    let read = crate::app::agent::journal::tests_support::sink_read::<
+        crate::app::agent::journal::EditEntry,
+    >(&dir.path().join(".signex/agent-edits.jsonl"));
 
     assert!(read.unwrap_err().contains("links"));
 }

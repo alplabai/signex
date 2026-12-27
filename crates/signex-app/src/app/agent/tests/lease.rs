@@ -117,6 +117,7 @@ fn save_of_a_held_sheet_on_the_agent_socket_is_not_blocked() {
     let dir = tempfile::tempdir().expect("temp dir");
     let (host, book) = holder_host();
     let mut app = app_in(dir.path()).with_extensions(host);
+    crate::test_adapter::saves_to_disk(&mut app);
     let a = dir.path().join("a.snxsch");
     let started = app.document_state.engines[&a].revision();
     let edits = json!([{"id": "place_junction", "args": {"at": [20, 20]}}]);

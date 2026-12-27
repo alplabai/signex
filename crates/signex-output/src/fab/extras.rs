@@ -2,7 +2,7 @@
 //! computed fill (#2216) and any other copper zone filled solid, the same
 //! copper the canvas and the board PDF show.
 
-use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills};
+use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills_for_output};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
@@ -16,7 +16,7 @@ impl FabExtras {
     /// (#4012) and a solid zone the geometry cannot hold in `failed_zones`
     /// (#4211); either refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
-        let fills = zone_fills(board);
+        let fills = zone_fills_for_output(board);
         let order = board.copper_order();
         FabExtras {
             zone_fills: zone_regions(board, &fills),

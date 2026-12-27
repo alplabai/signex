@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use crate::files::WriteOpen;
 use crate::handle::openat;
 use crate::root::{
-    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land, before_mode,
-    permission_copy_fault, temp_created, temp_name,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land,
+    before_mode, permission_copy_fault, read_capped, temp_created, temp_name,
 };
 use crate::{ConfineError, RenameLanding};
 
@@ -85,18 +85,109 @@ pub(crate) fn create_folder(
     path: &Path,
     name: &OsStr,
 ) -> Result<Folder, ConfineError> {
+    make_or_keep(root, folder, path, name).map(|(child, _)| child)
+}
+
+/// [`create_folder`], saying whether this call made the folder.
+pub(crate) fn make_folder(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    make_or_keep(root, folder, path, name).map(|(_, made)| made)
+}
+
+fn make_or_keep(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<(Folder, bool), ConfineError> {
     let c = c_name(name)?;
     still_in_place(root, folder, path)?;
     // SAFETY: the folder handle is open and `c` is a valid C string.
-    let made = unsafe { libc::mkdirat(folder.handle.as_raw_fd(), c.as_ptr(), 0o777) };
-    if made != 0 {
+    let made = unsafe { libc::mkdirat(folder.handle.as_raw_fd(), c.as_ptr(), 0o777) } == 0;
+    if !made {
         let error = io::Error::last_os_error();
         if error.kind() != io::ErrorKind::AlreadyExists {
             return Err(ConfineError::from_io(error));
         }
     }
+    Ok((open_child(folder, name, &c)?, made))
+}
+
+/// Remove the file `name` in `folder` (found at `path`) when `is_same` says
+/// so of its bytes and the name still is the file that was read. The check
+/// and the unlink are two calls (the limit [`Temp`] states).
+pub(crate) fn remove_file_if(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+    max_bytes: u64,
+    is_same: impl FnOnce(&[u8]) -> bool,
+) -> Result<bool, ConfineError> {
+    let file = open_file(folder, name)?;
+    let meta = file.metadata().map_err(ConfineError::from_io)?;
+    if !is_same(&read_capped(file, max_bytes)?) {
+        return Ok(false);
+    }
+    still_in_place(root, folder, path)?;
+    let c = c_name(name)?;
+    match stat_at(folder, &c).map_err(ConfineError::from_io)? {
+        Some(stat) if same_file(&stat, (meta.dev(), meta.ino())) => unlink_at(folder, &c)
+            .map(|()| true)
+            .map_err(ConfineError::from_io),
+        _ => Ok(false),
+    }
+}
+
+/// Remove the folder `name` in `folder` (found at `path`) when it is empty.
+pub(crate) fn remove_empty_folder(
+    root: &Root,
+    folder: &Folder,
+    path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    let c = c_name(name)?;
+    still_in_place(root, folder, path)?;
+    // SAFETY: the folder handle is open and `c` is a valid C string.
+    let done = unsafe { libc::unlinkat(folder.handle.as_raw_fd(), c.as_ptr(), libc::AT_REMOVEDIR) };
+    if done == 0 {
+        return Ok(true);
+    }
+    let error = io::Error::last_os_error();
+    match error.kind() {
+        // Some systems answer `EEXIST` for a folder that holds something.
+        io::ErrorKind::DirectoryNotEmpty
+        | io::ErrorKind::AlreadyExists
+        | io::ErrorKind::NotFound => Ok(false),
+        _ => Err(ConfineError::from_io(error)),
+    }
+}
+
+/// Open the folder `name` in the held root, never through a link and never
+/// made: nothing there is `NotFound`, a link `Link`, anything else
+/// `NotAFile`.
+pub(crate) fn open_folder_in(root: &Root, name: &OsStr) -> Result<Folder, ConfineError> {
+    let held = Folder {
+        handle: root.handle.try_clone().map_err(ConfineError::from_io)?,
+    };
+    open_child(&held, name, &c_name(name)?)
+}
+
+/// Whether two held folders are the same folder.
+pub(crate) fn same_folder(one: &Folder, other: &Folder) -> Result<bool, ConfineError> {
+    let one = one.handle.metadata().map_err(ConfineError::from_io)?;
+    let other = other.handle.metadata().map_err(ConfineError::from_io)?;
+    Ok((one.dev(), one.ino()) == (other.dev(), other.ino()))
+}
+
+/// Open the folder `name` (`c`) in `folder`, never through a link.
+fn open_child(folder: &Folder, name: &OsStr, c: &CStr) -> Result<Folder, ConfineError> {
     let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    match openat(&folder.handle, &c, flags, 0) {
+    match openat(&folder.handle, c, flags, 0) {
         Ok(handle) => Ok(Folder { handle }),
         // Linux answers `ELOOP` for a link, macOS `ENOTDIR`: ask what is there.
         Err(error) if matches!(error.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) => {
@@ -167,7 +258,7 @@ pub(crate) fn rename(
                 return Err(ConfineError::from_io(io::Error::last_os_error()));
             }
         }
-        RenameLanding::NoReplace => rename_no_replace(from_fd, &old, to_fd, &new)?,
+        RenameLanding::NoReplace => move_no_replace(&from.held, &old, &to.held, &new)?,
     }
     let mut written = Written::default();
     for folder in [&to.held, &from.held] {
@@ -181,6 +272,21 @@ pub(crate) fn rename(
 /// The errors that mean the file system cannot rename without replacing.
 const NO_RENAME_EXCL: [libc::c_int; 4] =
     [libc::EINVAL, libc::ENOSYS, libc::ENOTSUP, libc::EOPNOTSUPP];
+
+/// Move `old` to `new` only where nothing is: the platform's rename that
+/// never replaces, else (NFS on Linux, musl) a hard link and the removal of
+/// the old name. An old name that cannot go takes the new one back.
+fn move_no_replace(from: &Folder, old: &CStr, to: &Folder, new: &CStr) -> Result<(), ConfineError> {
+    if matches!(link_new(from, old, to, new)?, Landed::Moved) {
+        return Ok(());
+    }
+    unlink_at(from, old).map_err(|error| match unlink_at(to, new) {
+        Ok(()) => ConfineError::from_io(error),
+        Err(left) => ConfineError::Io(io::Error::other(format!(
+            "{error}; the file now has both names ({left})"
+        ))),
+    })
+}
 
 /// The rename that never replaces: `EEXIST` is `AlreadyExists`, and a file
 /// system that cannot do it is `NoReplaceUnsupported`.
@@ -368,8 +474,8 @@ pub(crate) fn entry(folder: &Folder, name: &OsStr) -> Result<Entry, ConfineError
 }
 
 /// Write `bytes` to `name` in `folder` (found at `path`) through a temporary
-/// file: renamed over the name, or with `new` put in by a create-only
-/// primitive (`link_new`). The held folder is checked to be still at `path`
+/// file: renamed over the name, or for [`Landing::New`] put in by a
+/// create-only primitive (`link_new`). The held folder is checked to be still at `path`
 /// right before it lands; a move after that check still lands the file in
 /// the moved folder (module doc, B6).
 pub(crate) fn write(
@@ -378,7 +484,7 @@ pub(crate) fn write(
     path: &Path,
     name: &OsStr,
     bytes: &mut dyn io::Read,
-    new: bool,
+    landing: Landing,
 ) -> Result<Written, Unwritten> {
     let target = c_name(name)?;
     let mut notes = Vec::new();
@@ -399,7 +505,13 @@ pub(crate) fn write(
         }
         // Permission bits only: setuid, setgid and sticky are never carried
         // onto bytes this write made.
-        Some(stat) => Some(FinalMode::Kept(u32::from(stat.st_mode & 0o777))),
+        Some(stat) => {
+            let bits = u32::from(stat.st_mode & 0o777);
+            Some(match landing {
+                Landing::ReplaceWhereModesAreFixed => FinalMode::KeptOrNarrower(bits),
+                Landing::Replace | Landing::New => FinalMode::Kept(bits),
+            })
+        }
         None => match default_mode(folder, name, &mut notes) {
             Ok(mode) => Some(FinalMode::Default(mode)),
             Err(cause) => {
@@ -410,8 +522,8 @@ pub(crate) fn write(
     };
     let temp = write_temp(folder, name, bytes, mode, &mut notes, &mut warnings)?;
     let landed = still_in_place(root, folder, path).and_then(|()| {
-        if new {
-            link_new(folder, temp.name(), &target)
+        if landing == Landing::New {
+            link_new(folder, temp.name(), folder, &target)
         } else {
             rename_at(folder, temp.name(), &target)
                 .map(|()| Landed::Moved)
@@ -443,6 +555,9 @@ pub(crate) fn write(
 enum FinalMode {
     /// The replaced file's mode: given, or the replace is refused.
     Kept(u32),
+    /// [`Self::Kept`], but where the volume refuses to set a mode the one
+    /// the new file has stands when it is no wider, with a warning.
+    KeptOrNarrower(u32),
     /// What a plain create in the folder gives: given, or the new file stays
     /// owner-only with a warning.
     Default(u32),
@@ -461,17 +576,50 @@ fn give_mode(
     let Some(mode) = mode else {
         return Ok(());
     };
-    let (FinalMode::Kept(bits) | FinalMode::Default(bits)) = mode;
+    let (FinalMode::Kept(bits) | FinalMode::KeptOrNarrower(bits) | FinalMode::Default(bits)) = mode;
     let given = permission_copy_fault()
         .and_then(|()| file.set_permissions(std::fs::Permissions::from_mode(bits)));
     match (mode, given) {
         (_, Ok(())) => Ok(()),
-        (FinalMode::Kept(_), Err(error)) => Err(ConfineError::PermissionsNotKept(error)),
+        (FinalMode::KeptOrNarrower(_), Err(error)) if volume_refuses_modes(&error) => {
+            if !is_no_wider(file, bits)? {
+                return Err(ConfineError::PermissionsNotKept(io::Error::other(
+                    "the volume sets no permissions, and the new file would be open to more people than the old one",
+                )));
+            }
+            warnings.push(WriteWarning::ModeNotKept(error));
+            Ok(())
+        }
+        (FinalMode::Kept(_) | FinalMode::KeptOrNarrower(_), Err(error)) => {
+            Err(ConfineError::PermissionsNotKept(error))
+        }
         (FinalMode::Default(_), Err(error)) => {
             warnings.push(WriteWarning::LeftPrivate(ConfineError::Io(error)));
             Ok(())
         }
     }
+}
+
+/// Whether a failed mode change of a file this write made is the volume
+/// saying it sets no modes, not a failure of the storage.
+fn volume_refuses_modes(error: &io::Error) -> bool {
+    const REFUSALS: [i32; 6] = [
+        libc::EPERM,
+        libc::EACCES,
+        libc::ENOSYS,
+        libc::ENOTSUP,
+        libc::EOPNOTSUPP,
+        libc::EINVAL,
+    ];
+    error
+        .raw_os_error()
+        .is_some_and(|code| REFUSALS.contains(&code))
+}
+
+/// Whether the mode `file` has now lets nobody do more than `bits` does.
+fn is_no_wider(file: &File, bits: u32) -> Result<bool, ConfineError> {
+    let has = file.metadata().map_err(ConfineError::from_io)?;
+    Ok(has.permissions().mode() & 0o777 & !bits == 0)
 }
 
 /// The mode a plain create of a file in `folder` gives (the umask and the
@@ -649,12 +797,17 @@ enum Landed {
 /// there). A file system with neither answers `NoReplaceUnsupported`; there
 /// is no claim-then-rename fallback, which could replace a file another
 /// program put at the name.
-fn link_new(folder: &Folder, temp: &CStr, target: &CStr) -> Result<Landed, ConfineError> {
-    let fd = folder.handle.as_raw_fd();
+fn link_new(
+    from: &Folder,
+    temp: &CStr,
+    to: &Folder,
+    target: &CStr,
+) -> Result<Landed, ConfineError> {
+    let (from_fd, to_fd) = (from.handle.as_raw_fd(), to.handle.as_raw_fd());
     let renamed = if unsupported_in_test(&FORCE_NO_RENAME_EXCL) {
         Err(ConfineError::NoReplaceUnsupported)
     } else {
-        rename_no_replace(fd, temp, fd, target)
+        rename_no_replace(from_fd, temp, to_fd, target)
     };
     match renamed {
         Ok(()) => return Ok(Landed::Moved),
@@ -664,8 +817,8 @@ fn link_new(folder: &Folder, temp: &CStr, target: &CStr) -> Result<Landed, Confi
     if unsupported_in_test(&FORCE_NO_HARD_LINKS) {
         return Err(ConfineError::NoReplaceUnsupported);
     }
-    // SAFETY: the folder handle is open and both names are valid C strings.
-    let done = unsafe { libc::linkat(fd, temp.as_ptr(), fd, target.as_ptr(), 0) };
+    // SAFETY: the folder handles are open and both names are valid C strings.
+    let done = unsafe { libc::linkat(from_fd, temp.as_ptr(), to_fd, target.as_ptr(), 0) };
     if done == 0 {
         return Ok(Landed::Linked);
     }

@@ -68,12 +68,17 @@ fn start_pricing_refresh(app: &mut Signex, row: crate::app::LibraryRowRef) -> Ta
         ));
         return Task::none();
     }
+    // A refusal is said there.
+    let Ok(permit) = app.permit_library_write(&row.root) else {
+        return Task::none();
+    };
     let cancel = Arc::new(AtomicBool::new(false));
     let finished = Arc::new(AtomicBool::new(false));
     app.library.pricing_refresh = Some(PricingRefreshRun {
         library_path: row.root.clone(),
         cancel: Arc::clone(&cancel),
         finished: Arc::clone(&finished),
+        claim: permit.claim,
     });
     crate::diagnostics::log_info(format!("Refresh All Pricing started for {name}."));
     let enabled = app.library.settings.preferred_order.clone();

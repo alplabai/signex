@@ -10,18 +10,70 @@ use super::{
     AdapterCascade, CascadeOutcome, Level, SavedKind, SavedPrimitive, cascade_in_adapter, cut,
     log_lines, saves_in,
 };
-use crate::library::writes::{CascadedElsewhere, OwnRevisions};
-use signex_library::{LibraryAdapter, SimModel};
-use std::path::Path;
+use crate::app::Signex;
+use crate::library::writes::{CascadedElsewhere, Turn};
+use signex_commands::admission::Subject;
+use signex_library::{LibraryAdapter, LibraryError, PrimitiveSave, SimModel};
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
+
+/// An other open library as the update thread leaves it to the cascade: its
+/// `.snxlib` file, and its place in its write order or why the subject that
+/// asked for the save may not write it.
+pub(in crate::app::dispatch::library) type CascadeTarget = (PathBuf, Result<Turn, String>);
+
+/// `target` for the cascade; `wait` takes its place in its write order.
+pub(in crate::app::dispatch::library) fn other_library<'a>(
+    (root, turn): &'a CascadeTarget,
+    wait: &'a dyn Fn(&Turn) -> bool,
+) -> OtherLibrary<'a> {
+    let place = turn.as_ref().ok();
+    OtherLibrary {
+        root,
+        turn: place,
+        refused: turn.as_ref().err().map(String::as_str),
+        ready: Box::new(move || place.is_some_and(wait)),
+    }
+}
+
+impl Signex {
+    /// Every open, writable library except those at `except`, for a cascade
+    /// into their rows (#2004): each is admitted for `asked_by` on its own
+    /// and claimed until the cascade is done with it.
+    pub(in crate::app::dispatch::library) fn cascade_targets(
+        &mut self,
+        except: &[&Path],
+        asked_by: &Subject,
+    ) -> Vec<CascadeTarget> {
+        cascade_targets(self, except, asked_by)
+    }
+}
+
+fn cascade_targets(app: &mut Signex, except: &[&Path], asked_by: &Subject) -> Vec<CascadeTarget> {
+    let roots: Vec<PathBuf> = (app.library.open_libraries.iter())
+        .map(|lib| lib.root.clone())
+        .filter(|root| !except.contains(&root.as_path()) && !app.library.is_read_only(root))
+        .collect();
+    let mut targets = Vec::with_capacity(roots.len());
+    for root in roots {
+        let turn = match app.admit_library_write(&root, asked_by.clone()) {
+            Ok(permit) => Ok(app.library.writes.library_write_turn(&root, permit)),
+            Err(error) => Err(format!("{error:#}")),
+        };
+        targets.push((root, turn));
+    }
+    targets
+}
 
 /// An open library other than the one the primitive was saved in.
 pub(in crate::app::dispatch::library) struct OtherLibrary<'a> {
     /// Its `.snxlib` file.
     pub root: &'a Path,
-    /// The ledger of this app's writes to it, when the save holds a place in
-    /// its write order.
-    pub own: Option<&'a OwnRevisions>,
+    /// The save's place in its write order, when it holds one.
+    pub turn: Option<&'a Turn>,
+    /// Why the library may not be written: it is left alone, and the cascade
+    /// is owed when it holds a row to move.
+    pub refused: Option<&'a str>,
     /// Waits for that place; `false` when it did not come in time: nothing
     /// is then written to the library and the cascade is owed. Called only
     /// when the cascade is about to write.
@@ -69,6 +121,18 @@ fn library_name(root: &Path) -> String {
     )
 }
 
+/// Whether the library at `root`, which may not be written, holds a row the
+/// cascade would move. Read only; unknown counts as yes, unless the library
+/// cannot be opened for good.
+fn holds_rows_to_move(root: &Path, primitive_library: Uuid, saves: &[PrimitiveSave]) -> bool {
+    let holds = || -> Result<bool, LibraryError> {
+        let adapter = crate::library::read_open::open_local_to_read(root)?;
+        Ok(adapter.manifest().library.library_id != primitive_library
+            && signex_library::cascade_would_move_rows(&adapter, saves)?)
+    };
+    holds().unwrap_or_else(|e| !signex_library::retry_cannot_fix(&e))
+}
+
 /// Move the rows of every `others` library that bind a saved primitive of
 /// library `primitive_library`. Rows moved are added to `outcome`; a library
 /// a retry can still bring up to date makes the whole cascade owed, and so
@@ -87,6 +151,18 @@ pub(super) fn cascade_into(
     let saves = saves_in(kind, primitive_library, saved);
     for other in others {
         let name = library_name(other.root);
+        if let Some(reason) = other.refused {
+            if holds_rows_to_move(other.root, primitive_library, &saves) {
+                outcome.owed = saved.iter().map(|p| p.uuid).collect();
+                lines.push((
+                    Level::Warn,
+                    cut(format!(
+                        "Save again once library {name} can be written; its rows that use {label} were not updated ({reason})"
+                    )),
+                ));
+            }
+            continue;
+        }
         if !(other.ready)() {
             outcome.owed = saved.iter().map(|p| p.uuid).collect();
             lines.push((
@@ -126,7 +202,7 @@ pub(super) fn cascade_into(
         } = cascade_in_adapter(
             &adapter,
             &saves,
-            other.own,
+            other.turn,
             &format!("{label} in {name}"),
             version,
         );

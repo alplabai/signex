@@ -2,7 +2,7 @@
 //! the PDF.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 use signex_i18n::{I18n, MessageId, Translatable, ids, t};
@@ -128,7 +128,7 @@ impl Signex {
         &mut self,
         board: &Path,
         options: &BoardPrintOptions,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     ) -> Task<Message> {
         match self.board_pdf_of(board, options) {
             Ok(output) => self.write_pdf_file(output, path),
@@ -179,7 +179,7 @@ impl Signex {
     pub(super) fn write_pdf_file(
         &mut self,
         output: BoardPdfOutput,
-        path: PathBuf,
+        path: crate::io_ports::SavePick,
     ) -> Task<Message> {
         let log = pdf_written_log(&output, &path);
         let warnings = pdf_warnings(&output);

@@ -72,7 +72,17 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::ZoneOutlinesFailed(failed) => FabMessage::new(ids::FAB_OUTPUTS_ZONES_FAILED)
             .arg("count", failed.len())
             .arg("zones", failed_zones_list(failed)),
+        FabError::PadsUnbuildable(pads) => FabMessage::new(ids::FAB_OUTPUTS_PADS_UNBUILDABLE)
+            .arg("count", pads.len())
+            .arg("pads", unbuildable_pads_list(pads)),
     }
+}
+
+/// Pads whose shape cannot be built (#4288) as one message, each pad by its
+/// number and designator (a free pad by its id) and its fault, as Run DRC
+/// names it. Empty for no pad.
+pub fn unbuildable_pads_list(pads: &[signex_drc::UnbuildablePad]) -> Arg {
+    signex_drc::unbuildable_pads_list(pads).map_or_else(|| Arg::from(""), Arg::from)
 }
 
 /// Solid zones the geometry cannot hold (#4211) as one message: each zone's
@@ -176,6 +186,11 @@ pub fn note_message(note: &FabNote) -> FabMessage {
             FabMessage::new(ids::FAB_OUTPUTS_NOTE_POCKET_IMAGE)
                 .arg("side", side)
                 .arg("layer", layer)
+        }
+        FabNote::StaleStockLand { designator, land } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_STALE_STOCK_LAND)
+                .arg("designator", designator.as_str())
+                .arg("land", *land)
         }
     }
 }

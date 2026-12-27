@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use signex_app::command::catalog::{
     CommandMetadata, PathKey, PathShape, all_command_ids, metadata_for_str,
 };
+use signex_commands::agent::Event;
 use signex_types::lexical_path::resolve_declared;
 
 /// Whether a listed object may be shown, given what is inside.
@@ -164,6 +165,19 @@ fn library_ok(library: &Value, dir: Option<&Path>, inside: &dyn Fn(&str) -> bool
 /// The files a `changed` list names that `inside` accepts.
 pub fn scrub_changed(changed: Vec<String>, inside: &dyn Fn(&str) -> bool) -> Vec<String> {
     changed.into_iter().filter(|path| inside(path)).collect()
+}
+
+/// The `events` of a reply whose document `inside` accepts, by the rule of
+/// [`scrub_changed`]. Fail closed: a document whose path is not text is left
+/// out.
+pub(crate) fn scrub_events(events: Vec<Event>, inside: &dyn Fn(&str) -> bool) -> Vec<Event> {
+    events
+        .into_iter()
+        .filter(|event| {
+            let path = event.document_path();
+            path.as_deref().and_then(Path::to_str).is_some_and(inside)
+        })
+        .collect()
 }
 
 /// What a refusal says when its text names a file outside the run's folders.
@@ -676,5 +690,21 @@ mod tests {
     fn changed_keeps_only_files_inside() {
         let kept = scrub_changed(vec!["/a/x".into(), "/b/y".into()], &inside);
         assert_eq!(kept, ["/a/x"]);
+    }
+
+    #[test]
+    fn events_keep_only_those_of_files_inside() {
+        let event = |folder: &str| -> Event {
+            serde_json::from_value(json!({
+                "event": "document_changed",
+                "document": {"root": "/", "names": [folder, "x"]},
+                "collections": ["wires"],
+                "cause": "edit",
+            }))
+            .expect("an event")
+        };
+        let in_a = |path: &str| Path::new(path).starts_with("/a");
+        let kept = scrub_events(vec![event("a"), event("b")], &in_a);
+        assert_eq!(kept, [event("a")]);
     }
 }

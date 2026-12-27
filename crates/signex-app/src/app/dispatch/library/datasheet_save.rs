@@ -313,7 +313,7 @@ fn start_plain_row_save(
     state.draft.begin_save();
     state.draft.saving_generation = generation;
     state.draft.saving_batch = None;
-    app.begin_row_write(address, &[], batch)
+    app.begin_row_write(address, &[], None, batch)
 }
 
 fn start_staged_store(
@@ -326,13 +326,12 @@ fn start_staged_store(
     }
     let library_path = address.library_path.clone();
     app.refuse_unstorable(&library_path)?;
-    app.refuse_while_project_moves(&library_path, "save")?;
-    app.refuse_during_branch_switch(&library_path)?;
     // A rename or delete of the library would be raced by the PDF write
     // (#859).
     app.refuse_while_path_op(&library_path, "saved")?;
     // So would a rename of the row's table (#3260).
     app.refuse_while_table_renames(address)?;
+    let permit = app.admit_library_write(&library_path, app.command_subject())?;
     // A typed number still in its edit buffer is part of this save;
     // the copy saved is the row as it is now.
     let Some(mut state) = row_editor_mut(
@@ -355,6 +354,9 @@ fn start_staged_store(
             .insert(generation, (batch, address.clone()));
     }
     let staged = state.draft.staged_assets_in_use();
+    // The PDFs go in under the library's order slot, as its row writes do.
+    let claim = permit.claim.clone();
+    app.library.staged_row_permits.insert(generation, permit);
     let in_flight = app
         .document_state
         .document_saves
@@ -365,7 +367,7 @@ fn start_staged_store(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _in_flight = in_flight;
-                store_assets(&file, &staged)
+                crate::persist::hold_claimed(claim.as_ref(), || store_assets(&file, &staged))
             })
             .await
             .map_err(|join_error| format!("the datasheet store task failed: {join_error}"))
@@ -391,6 +393,7 @@ fn finish_staged_asset_store(
     app.document_state
         .document_saves
         .finish(&address.library_path);
+    let permit = app.library.staged_row_permits.remove(&generation);
     // The save this store belonged to is gone when its editor was
     // closed (and maybe reopened, even saved again) meanwhile: the
     // editor now holds a different live row, or a newer save, so this
@@ -406,6 +409,8 @@ fn finish_staged_asset_store(
                 "Save abandoned: the editor was closed before its datasheet PDFs were stored",
             ),
         }
+        // The library is free before what waits on this save resumes.
+        drop(permit);
         let batch = app.library.batch_rows_in_flight.remove(&generation);
         return app.resume_parked_settle(batch.map(|(batch, _)| batch));
     }
@@ -419,7 +424,7 @@ fn finish_staged_asset_store(
             }
         })
         .map_err(anyhow::Error::msg);
-    let started = stored.and_then(|written| app.begin_row_write(address, &written, batch));
+    let started = stored.and_then(|written| app.begin_row_write(address, &written, permit, batch));
     match started {
         // `preview_row_saved` ends this row's part of the batch.
         Ok(task) => task,

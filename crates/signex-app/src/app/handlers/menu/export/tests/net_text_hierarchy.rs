@@ -103,7 +103,7 @@ fn a_child_placed_twice_is_refused_and_nothing_is_written() {
     let out = std::env::temp_dir().join(format!("signex-netlist-twice-{}.NET", Uuid::now_v7()));
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(!out.exists(), "a refused export must not write a file");
@@ -165,7 +165,7 @@ fn a_child_holding_only_power_ports_placed_twice_is_not_refused() {
         let out = std::env::temp_dir().join(format!("signex-netlist-pwr-{}.NET", Uuid::now_v7()));
         let task = app.handle_export_netlist_finished(
             app.document_state.active_path.clone().expect("active"),
-            Ok(out.clone()),
+            Ok(crate::io_ports::SavePick::for_test(out.clone())),
         );
         crate::app::handlers::menu::export::settle(&mut app, task);
         assert!(app.document_view.error_notice.is_none(), "{leaf_ref}");
@@ -216,7 +216,7 @@ fn a_child_placed_by_two_different_parents_is_refused_and_nothing_is_written() {
     let out = std::env::temp_dir().join(format!("signex-netlist-parents-{}.NET", Uuid::now_v7()));
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(!out.exists(), "a refused export must not write a file");

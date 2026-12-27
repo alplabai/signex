@@ -18,6 +18,7 @@ use signex_library::{
 
 use crate::library::http_transport::ReqwestTransport;
 use crate::library::settings::digikey_oauth;
+use crate::persist::SaveClaim;
 
 /// Redirect URI handed to `DigiKeyAuth` for the refresh-token grant. The
 /// grant never redirects; the value only has to be a valid URL.
@@ -34,6 +35,8 @@ pub struct PricingRefreshRun {
     /// a quitting app can wait for an in-flight save and commit to finish
     /// instead of exiting in the middle of one.
     pub finished: Arc<AtomicBool>,
+    /// Counts the walk as saving its library until its end was handled.
+    pub claim: Option<SaveClaim>,
 }
 
 /// Sets the flag when dropped, including on a panic.

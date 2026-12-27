@@ -298,7 +298,8 @@ impl Signex {
                 Task::none()
             };
         }
-        let started = self.begin_generated_report_save_at(&path);
+        let asked_by = self.window_subject();
+        let started = self.begin_generated_report_save_at(&path, asked_by);
         let Some(tab) = self.ui_state.notebook_generate.reports.get_mut(&id) else {
             return started.unwrap_or_else(|_| Task::none());
         };
@@ -310,6 +311,8 @@ impl Signex {
             }
             Err(error) => {
                 tab.problem = Some(error.to_string());
+                // The card offers Save Project As for an unbound folder.
+                self.report_save_failure("Failed to save the design report", &error);
                 Task::none()
             }
         }

@@ -31,7 +31,8 @@ use signex_types::check::CheckReport;
 
 use crate::app::agent::WaitingCommand;
 
-pub(crate) use update::generate_design_notebook;
+pub(crate) use pending::generated_report_landed;
+pub(crate) use update::{generate_design_notebook, generated_report_written};
 
 /// The command line that does what the dialog does, as its footer names it.
 pub const GENERATE_COMMAND_LINE: &str = "signex-cli notebook generate";

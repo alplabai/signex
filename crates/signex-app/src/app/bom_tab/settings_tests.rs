@@ -181,6 +181,7 @@ fn enter_in_an_untyped_line_box_changes_nothing() {
 fn the_settings_survive_a_save_and_a_read_of_the_project_file() {
     let tmp = tempfile::tempdir().unwrap();
     let (mut app, id) = studio_in(tmp.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let _ = app.open_bom_studio_tab(id);
     send(&mut app, id, TabEvent::BuildQtyEdited("40".into()));
     send(&mut app, id, TabEvent::OverageEdited("4".into()));
