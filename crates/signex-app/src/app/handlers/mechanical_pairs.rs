@@ -77,26 +77,34 @@ impl Signex {
         path: &Path,
         edit: impl FnOnce(&MechanicalPairs) -> Result<MechanicalPairs, String>,
     ) -> Result<(), String> {
-        let Some(engine) = self.document_state.board_engine(path) else {
-            return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
-        };
-        let board = engine.board();
-        if board.unknown.newer_minor_source.is_some() {
-            return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
-        }
-        let pairs = edit(&board.options.mechanical_pairs)?;
-        let commands = mechanical_pairs::set_mechanical_pairs(board, pairs);
-        if commands.is_empty() {
-            return Ok(());
-        }
-        let revision = engine.revision();
-        let label = t!(self.ui_state.i18n, ids::PCB_BOARD_OPTIONS_UNDO).into_string();
-        let step = CheckedStep {
-            label: &label,
-            expected_revision: revision,
-        };
-        self.execute_board_commands(path, commands, Some(step))
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        edit_mechanical_pairs(self, path, edit)
     }
+}
+
+fn edit_mechanical_pairs(
+    app: &mut Signex,
+    path: &Path,
+    edit: impl FnOnce(&MechanicalPairs) -> Result<MechanicalPairs, String>,
+) -> Result<(), String> {
+    let Some(engine) = app.document_state.board_engine(path) else {
+        return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
+    };
+    let board = engine.board();
+    if board.unknown.newer_minor_source.is_some() {
+        return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+    }
+    let pairs = edit(&board.options.mechanical_pairs)?;
+    let commands = mechanical_pairs::set_mechanical_pairs(board, pairs);
+    if commands.is_empty() {
+        return Ok(());
+    }
+    let revision = engine.revision();
+    let label = t!(app.ui_state.i18n, ids::PCB_BOARD_OPTIONS_UNDO).into_string();
+    let step = CheckedStep {
+        label: &label,
+        expected_revision: revision,
+    };
+    app.execute_board_commands(path, commands, Some(step))
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
