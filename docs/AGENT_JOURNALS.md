@@ -282,8 +282,8 @@ includes "access is denied" and a file still being deleted
 deny an open; a refusal that lasts past the attempts is still reported as
 a missing permission, with its own code and text. A missing `.signex` or
 journal is the empty journal; a journal that cannot be read is a refusal,
-never the empty journal. The bytes
-are parsed in `journal/read.rs` (`report`): a trailing partial line, a line
+never the empty journal. The bytes are parsed in `journal/read.rs`
+(`report`): a trailing partial line, a line
 of a newer `v` and a whole line that is not an entry are skipped, and each
 is reported (`Report::problems`).
 

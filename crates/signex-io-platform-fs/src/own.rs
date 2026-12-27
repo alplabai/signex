@@ -80,7 +80,7 @@ impl Root {
         after_own_hold();
         let entry = match imp::entry(&held, name) {
             Ok(entry) => entry,
-            // The file a rotation just replaced, still being deleted.
+            // A refusal a rotation's replace can cause for a moment (see `may_be_rotation_race`).
             Err(error) if may_be_rotation_race(&error) => return Ok(Lookup::Again(error)),
             Err(error) => return Err(in_file(error)),
         };
