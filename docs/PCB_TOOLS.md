@@ -837,6 +837,13 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   callers pass the compiled rules, every fill keeps none;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
+- with every neck narrower than the zone's `neck_width` (mm) cut away, when
+  it is above 0 (#4371): the same opening as `min_thickness`, the pieces
+  shrunk by half the width and grown back, so copper wider than the width
+  keeps its shape up to the rounding of its convex corners. A pour with both
+  set opens by the wider of them. The neck cut comes before the islands go, so
+  a piece it leaves small is then removed by `min_island_area`; the thermal
+  spokes join after it, and the dead-copper rule runs last;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
   removed, when it is above 0; and, with `remove_dead_islands`, every island
@@ -989,12 +996,12 @@ the pours are hatched, showing the default for a stored 0), Clearance,
 Minimum Width, Thermal Relief (the switch over Spoke / Gap in mm, live,
 #2580; the illustration draws the gap and spokes while on), Corners (Sharp, Rounded or
 Chamfer, #2578) and Corner Size in mm (greyed at 0 while Sharp), Priority (a
-whole number from 0), Remove Islands (below an area in mm²), Remove Dead
-Copper, and the Copper card. Each edit is one undo step; on a board that
+whole number from 0), Remove Islands (below an area in mm²), Remove Necks
+(below a width in mm, #4371), Remove Dead Copper, and the Copper card. Each edit is one undo step; on a board that
 cannot be edited the Fill Mode and Corners segments send nothing. The same
 rows set the values the Polygon Pour tool places with while it is armed.
-`min_island_area` and `remove_dead_islands` are written to the file only
-when set. Fill Mode's None is the outline-only state, Shelve (#3380): it
+`min_island_area`, `neck_width` and `remove_dead_islands` are written to the
+file only when set; a pour with a `neck_width` makes the board `snxpcb/1.24`. Fill Mode's None is the outline-only state, Shelve (#3380): it
 is on while the pours are shelved (Solid and Hatched are then off),
 picking it shelves them, and picking Solid or Hatched on shelved pours
 unshelves them and sets the mode in one undo step. None is not a stored

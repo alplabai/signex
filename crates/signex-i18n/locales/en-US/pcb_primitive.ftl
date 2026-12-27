@@ -445,6 +445,10 @@ pcb-prim-pour-corners-tip = Shapes the convex corners of the pour's outline: a R
 # The label of the island rule; the field says "below" and the unit is mm².
 pcb-prim-pour-remove-islands = Remove Islands
 pcb-prim-pour-below = below
+# Neck removal (#4371): copper of the fill narrower than the width is cut
+# away before islands are removed.
+pcb-prim-pour-remove-necks = Remove Necks
+pcb-prim-neck-width = Remove Necks Below (mm)
 pcb-prim-pour-shelved-value = shelved · no copper
 pcb-prim-pour-repour = Repour
 pcb-prim-pour-repour-shelved-tip = Unshelve the pour before repouring it

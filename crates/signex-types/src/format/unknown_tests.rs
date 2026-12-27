@@ -448,6 +448,7 @@ fn unknown_zone_keys_survive_a_round_trip() {
         clearance: 0.0,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
         shelved: false,
         unfilled: false,

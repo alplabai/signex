@@ -91,5 +91,5 @@ fn an_older_build_opens_a_1_23_board_read_only() {
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_23).is_err());
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_23);
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_POUR_NECKS);
 }
