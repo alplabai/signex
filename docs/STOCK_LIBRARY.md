@@ -457,12 +457,15 @@ traps:
   `signex-library` `part_footprint.rs`), so a part linked to the new copy
   (0.0.2) while its row still pins the old copy's version (0.0.1, or later
   if the copy was edited) can be refused.
-- Copy to Library into a library that already holds a copy finds the old
-  copy and makes no new one, and the old copy cannot be deleted in the app
-  when it is its file's only footprint (the footprint editor refuses to
-  delete the last footprint in a file:
-  `app/handlers/dock/sch_library/footprint/library.rs`). So copy into
-  another library.
+- Copy to Library into a library that already holds a copy reuses that
+  copy only when its footprint is not older than the stock footprint
+  (#4249). A copy made before the fix (0.0.1) is older than the fixed stock
+  footprint (0.0.2), so a new copy is made beside it at 0.0.2, Messages
+  names the old copy and both versions, and the old copy is left as it is.
+  A copy edited past the stock version is reused. The old copy cannot be
+  deleted in the app when it is its file's only footprint (the footprint
+  editor refuses to delete the last footprint in a file:
+  `app/handlers/dock/sch_library/footprint/library.rs`).
 
 DRC names each board footprint that still has one of the eight old lands
 (#4244): its name is the land's, or the land's with the suffix a copy gets

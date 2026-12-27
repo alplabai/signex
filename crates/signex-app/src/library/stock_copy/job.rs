@@ -61,6 +61,9 @@ pub struct StockCopyOutcome {
     pub created_library: bool,
     /// An existing copy was found, so nothing was written.
     pub reused: bool,
+    /// A copy the target already held but older than the stock footprint
+    /// (#4249): a new copy was made instead, and this one left as it is.
+    pub older_copy: Option<OlderCopy>,
     /// The copy's file, or why there is none.
     pub result: Result<PathBuf, String>,
     /// Whether registering a created library in `global_libraries.toml`
@@ -68,6 +71,24 @@ pub struct StockCopyOutcome {
     /// created. Carries no list: the handler merges `library` into the
     /// live list, which may have changed while the copy ran (#1758).
     pub registered_global: Option<Result<(), String>>,
+}
+
+/// An existing copy of a stock footprint at an older version than the stock
+/// footprint now is (#4249).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OlderCopy {
+    pub path: PathBuf,
+    /// The copy's footprint version.
+    pub version: String,
+    /// The stock footprint's version.
+    pub stock_version: String,
+}
+
+/// What [`StockCopyJob::copy`] did.
+struct Copied {
+    path: PathBuf,
+    reused: bool,
+    older: Option<OlderCopy>,
 }
 
 impl StockCopyJob {
@@ -80,6 +101,7 @@ impl StockCopyJob {
             library: library.clone(),
             created_library: false,
             reused: false,
+            older_copy: None,
             result: Err(String::new()),
             registered_global: None,
         };
@@ -100,9 +122,10 @@ impl StockCopyJob {
             outcome.registered_global = Some(registered);
         }
         outcome.result = match self.copy() {
-            Ok((path, reused)) => {
-                outcome.reused = reused;
-                Ok(path)
+            Ok(copied) => {
+                outcome.reused = copied.reused;
+                outcome.older_copy = copied.older;
+                Ok(copied.path)
             }
             Err(e) => Err(e.to_string()),
         };
@@ -126,7 +149,7 @@ impl StockCopyJob {
         }
     }
 
-    fn copy(self) -> Result<(PathBuf, bool), LibraryError> {
+    fn copy(self) -> Result<Copied, LibraryError> {
         let library_file = match &self.target {
             CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
         };
@@ -142,20 +165,29 @@ impl StockCopyJob {
             .to_path_buf();
 
         let bytes = std::fs::read(self.source_path()?)?;
-        let source_uuid = match self.kind {
+        let (source_uuid, stock_version) = match self.kind {
             StockPrimitiveKind::Symbol => {
-                SymbolFile::from_bytes(&bytes).map_err(backend)?.file_uuid
+                let file = SymbolFile::from_bytes(&bytes).map_err(backend)?;
+                (file.file_uuid, None)
             }
             StockPrimitiveKind::Footprint => {
-                FootprintFile::from_bytes(&bytes)
-                    .map_err(backend)?
-                    .file_uuid
+                let file = FootprintFile::from_bytes(&bytes).map_err(backend)?;
+                (file.file_uuid, footprint_version(&file))
             }
         };
-        if !self.copy_again
-            && let Some(existing) = find_existing_copy(&target_dir, self.kind, source_uuid)
-        {
-            return Ok((existing, true));
+        let mut older = None;
+        if !self.copy_again {
+            match reusable_copy(&target_dir, self.kind, source_uuid, stock_version) {
+                Reuse::Copy(path) => {
+                    return Ok(Copied {
+                        path,
+                        reused: true,
+                        older: None,
+                    });
+                }
+                Reuse::OnlyOlder(found) => older = Some(found),
+                Reuse::None => {}
+            }
         }
 
         // The names the library holds now, read from its files, so the
@@ -229,7 +261,11 @@ impl StockCopyJob {
         let library = adapter.manifest().library.name.clone();
         crate::library::held_back::report_held_back(&library, &adapter);
         written?;
-        Ok((destination, false))
+        Ok(Copied {
+            path: destination,
+            reused: false,
+            older,
+        })
     }
 }
 
@@ -247,16 +283,72 @@ fn files_in(directory: &Path, kind: StockPrimitiveKind) -> Vec<PathBuf> {
     files
 }
 
-/// The copy of the stock file `source_uuid` already in `target_dir`, if any.
-fn find_existing_copy(
+/// What the target already holds of a stock file.
+enum Reuse {
+    /// A copy to open instead of making one.
+    Copy(PathBuf),
+    /// Only copies older than the stock footprint (#4249): a new copy is
+    /// made, and this one, the first found, is named as older.
+    OnlyOlder(OlderCopy),
+    None,
+}
+
+/// The copy of the stock file `source_uuid` in `target_dir` to reuse: the
+/// first one whose footprint is not older than `stock_version`. A symbol,
+/// a version that does not read as `X.Y.Z` and a copy that does not read
+/// are never older, so such a copy is reused as before.
+fn reusable_copy(
     target_dir: &Path,
     kind: StockPrimitiveKind,
     source_uuid: Uuid,
-) -> Option<PathBuf> {
+    stock_version: Option<String>,
+) -> Reuse {
     let needle = format!("copied_from = \"{source_uuid}\"");
-    files_in(&target_dir.join(kind.directory()), kind)
+    let copies = files_in(&target_dir.join(kind.directory()), kind)
         .into_iter()
-        .find(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains(&needle)))
+        .filter_map(|path| {
+            let text = std::fs::read_to_string(&path).ok()?;
+            text.contains(&needle).then_some((path, text))
+        });
+    let mut older = None;
+    for (path, text) in copies {
+        let copy_version = (stock_version.is_some())
+            .then(|| FootprintFile::from_bytes(text.as_bytes()).ok())
+            .flatten()
+            .and_then(|file| footprint_version(&file));
+        match (&stock_version, copy_version) {
+            (Some(stock), Some(copy)) if is_later_version(stock, &copy) => {
+                older.get_or_insert(OlderCopy {
+                    path,
+                    version: copy,
+                    stock_version: stock.clone(),
+                });
+            }
+            _ => return Reuse::Copy(path),
+        }
+    }
+    older.map_or(Reuse::None, Reuse::OnlyOlder)
+}
+
+/// The version of the file's first footprint: a stock footprint file holds
+/// one.
+fn footprint_version(file: &FootprintFile) -> Option<String> {
+    file.footprints.first().map(|f| f.version.clone())
+}
+
+/// Whether `stock` is a later `X.Y.Z` version than `copy`; false when
+/// either does not read as one.
+fn is_later_version(stock: &str, copy: &str) -> bool {
+    match (version_parts(stock), version_parts(copy)) {
+        (Some(stock), Some(copy)) => stock > copy,
+        _ => false,
+    }
+}
+
+fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.trim().split('.').map(|p| p.parse::<u64>().ok());
+    let read = (parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(read)
 }
 
 fn backend(error: impl std::fmt::Display) -> LibraryError {
@@ -390,5 +482,18 @@ mod tests {
             free_file(dir.path(), "R", "snxsym"),
             dir.path().join("R (2).snxsym")
         );
+    }
+
+    /// #4249: only a stock version read as later than the copy's makes a
+    /// new copy; one that does not read as `X.Y.Z` keeps the old reuse.
+    #[test]
+    fn a_stock_version_is_later_only_when_both_read() {
+        assert!(is_later_version("0.0.2", "0.0.1"));
+        assert!(is_later_version("0.1.0", "0.0.9"));
+        assert!(is_later_version("1.0.0", "0.10.10"));
+        assert!(!is_later_version("0.0.2", "0.0.2"));
+        assert!(!is_later_version("0.0.2", "0.0.3"));
+        assert!(!is_later_version("0.0.2", "draft"));
+        assert!(!is_later_version("0.0.2.1", "0.0.1"));
     }
 }

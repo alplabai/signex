@@ -11,7 +11,7 @@ use super::*;
 use crate::app::state::ErrorNotice;
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 use crate::library::refresh::{RefreshFollowUp, refresh_task};
-use crate::library::stock_copy::job::{StockCopyJob, StockCopyOutcome, StockSource};
+use crate::library::stock_copy::job::{OlderCopy, StockCopyJob, StockCopyOutcome, StockSource};
 use crate::library::stock_copy::{CopyTarget, StockCopyMsg, StockCopyState, StockPrimitiveKind};
 
 impl Signex {
@@ -248,6 +248,7 @@ fn start_stock_copy(
         library,
         created_library: false,
         reused: false,
+        older_copy: None,
         result: Err("the copy worker stopped before it finished".to_string()),
         registered_global: None,
     };
@@ -310,6 +311,9 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             copy_path.display()
         ));
     }
+    if let Some(older) = &outcome.older_copy {
+        crate::diagnostics::log_info(older_copy_line(older, &copy_path));
+    }
     if app.library.stock_copy_target.as_deref() != Some(outcome.library.as_path()) {
         app.library.stock_copy_target = Some(outcome.library.clone());
         let remembered = outcome.library.clone();
@@ -327,6 +331,18 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
     }
     tasks.push(app.handle_open_primitive(copy_path));
     Task::batch(tasks)
+}
+
+/// The Messages line for a new copy made because the library's copy was
+/// older than the stock footprint (#4249); the old copy is left as it is.
+fn older_copy_line(older: &OlderCopy, new_copy: &Path) -> String {
+    format!(
+        "Your copy {} is at version {}, older than the stock footprint ({}). Made a new copy, {}; the old copy is left as it is.",
+        older.path.display(),
+        older.version,
+        older.stock_version,
+        new_copy.display()
+    )
 }
 
 fn source_library_dir(app: &Signex, source: &StockSource) -> PathBuf {
