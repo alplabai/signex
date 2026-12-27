@@ -15,6 +15,7 @@ use super::apply::{Prepared, Ran, file_name, refused};
 use super::end_cuts::Cuts;
 use super::final_state::{ListedRun, open_end_refusal};
 use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
+use super::land::land_as_served;
 use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
 use crate::app::projector::RefreshScope;
 use crate::app::state::sheet_change::{LandedStep, StepLanding, StepRefused};
@@ -190,13 +191,15 @@ fn run_listed(
         return refused(format!("{reason}. Nothing was applied"));
     }
     ran.nets = settle_list_nets(app, &ran.runs, &ran.touched, &mut ran.results);
-    let landed = app.document_state.land_step(StepLanding {
-        sheets,
-        owed: std::mem::take(&mut ran.owed),
-        label: label.clone(),
-        origin: &app.agent.origin,
-        // The notices the edits raised were held until now: they are real.
-        says_notices: true,
+    let landed = land_as_served(app, |state, origin| {
+        state.land_step(StepLanding {
+            sheets,
+            owed: std::mem::take(&mut ran.owed),
+            label: label.clone(),
+            origin,
+            // The notices the edits raised were held until now: they are real.
+            says_notices: true,
+        })
     });
     match landed {
         Ok(landed) => finish(app, call_path, landed, ran, edits.len(), &label),

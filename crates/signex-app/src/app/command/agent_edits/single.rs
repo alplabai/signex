@@ -13,6 +13,7 @@ use crate::app::state::sheet_change::{StepEnd, StepStart};
 use crate::keymap::AppCommandId;
 
 use super::apply::file_name;
+use super::land::land_as_served;
 use super::wire::step_refusal;
 
 use super::super::{CommandArgs, CommandOutcome};
@@ -55,7 +56,9 @@ pub(crate) fn run_as_one_step(
     let ran = handler(app, args);
     let done = matches!(ran.0, CommandOutcome::Ran | CommandOutcome::Answered(_));
     let label = super::step_label::command_on(command.as_str(), &file_name(&path));
-    let end = (app.document_state).close_agent_step(step, done, label.clone(), &app.agent.origin);
+    let end = land_as_served(app, |state, origin| {
+        state.close_agent_step(step, done, label.clone(), origin)
+    });
     match end {
         StepEnd::RolledBack => ran,
         StepEnd::Landed(step) => {

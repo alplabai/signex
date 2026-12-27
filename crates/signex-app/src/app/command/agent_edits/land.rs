@@ -10,11 +10,23 @@ use signex_engine::{Engine, UndoGroupId};
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::Signex;
+use crate::app::core::origin::Origin;
 use crate::app::projector::RefreshScope;
+use crate::app::state::DocumentState;
 use crate::app::state::sheet_change::StepLanding;
 
 /// The group a landing made, and each sheet with the revision it left.
 pub(super) type Landed = (UndoGroupId, Vec<(PathBuf, u64)>);
+
+/// Run `land` with the origin of the request being served, which the step it
+/// lands is recorded with. The one ambient read of the landings: a handler
+/// is not given its origin yet (ADR-0008 D3).
+pub(super) fn land_as_served<T>(
+    app: &mut Signex,
+    land: impl FnOnce(&mut DocumentState, &Origin) -> T,
+) -> T {
+    land(&mut app.document_state, &app.agent.origin)
+}
 
 /// Install every sheet of `sheets` as its path's new state, one undo step
 /// under one new group labelled `label`. Nothing changes on a refusal.
@@ -25,14 +37,16 @@ pub(super) fn land_sheets(
 ) -> Result<Landed, String> {
     let paths: Vec<PathBuf> = sheets.iter().map(|(path, _)| path.clone()).collect();
     app.document_state.stage_sheet_replacements(sheets)?;
-    let landed = app.document_state.land_step(StepLanding {
-        sheets: &paths,
-        owed: HashMap::new(),
-        label,
-        origin: &app.agent.origin,
-        // As before #2704: what an engine says of an installed sheet comes
-        // with that sheet's next edit.
-        says_notices: false,
+    let landed = land_as_served(app, |state, origin| {
+        state.land_step(StepLanding {
+            sheets: &paths,
+            owed: HashMap::new(),
+            label,
+            origin,
+            // As before #2704: what an engine says of an installed sheet
+            // comes with that sheet's next edit.
+            says_notices: false,
+        })
     });
     let landed = match landed {
         Ok(landed) => landed,
