@@ -1,6 +1,6 @@
 //! Where the History panel reads a document's history from: a library's own
 //! files from the library, every other document through the `VersionHistory`
-//! port. Each read blocks, so a job calls it.
+//! port. Each read runs on a worker.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -11,6 +11,7 @@ use signex_vcs::view::{DocumentVersion, HistoryAnswer, HistoryQuery};
 use signex_widgets::history_graph::ChangedFile;
 
 use super::history::{load_history, locate_in_repo, tracked_file};
+use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::history_port::{HistoryLook, NoLook, look_at, unexpected};
 use crate::app::project_git::folder_reached;
 use crate::app::{Signex, TabKind};
@@ -61,31 +62,34 @@ pub(super) fn folder_of(document: &Path) -> PathBuf {
 
 impl HistorySource {
     /// The versions of `target`, newest first.
-    pub(super) fn versions(self, target: &Path) -> Result<HistoryLoad, String> {
+    pub(super) async fn versions(self, target: PathBuf) -> Result<HistoryLoad, String> {
         let look = match self {
-            Self::Library => return load_history(target),
+            Self::Library => return on_blocking_pool(move || load_history(&target)).await,
             Self::Port(look) => look,
         };
-        match look.ask(HistoryQuery::Versions) {
+        match look.ask(HistoryQuery::Versions).await {
             Ok(Some(HistoryAnswer::Versions(versions))) => {
                 let entries = versions.into_iter().map(entry_of).collect();
                 Ok(HistoryLoad::Entries(entries))
             }
             Ok(None) => Ok(HistoryLoad::NoRepo),
             Ok(Some(_)) => Err(words(unexpected())),
-            Err(NoLook::FolderMissing) => Ok(HistoryLoad::FolderMissing(folder_of(target))),
+            Err(NoLook::FolderMissing) => Ok(HistoryLoad::FolderMissing(folder_of(&target))),
             Err(NoLook::Failed(why)) => Err(why),
         }
     }
 
     /// The repository graph around `target`; `None` outside a repository.
     /// The file list beside it reports a missing folder.
-    pub(super) fn graph(self, target: &Path) -> Result<Option<Arc<HistoryRepoView>>, String> {
+    pub(super) async fn graph(
+        self,
+        target: PathBuf,
+    ) -> Result<Option<Arc<HistoryRepoView>>, String> {
         let look = match self {
-            Self::Library => return load_repo_view(target),
+            Self::Library => return on_blocking_pool(move || load_repo_view(&target)).await,
             Self::Port(look) => look,
         };
-        let graph = match look.ask(HistoryQuery::Graph) {
+        let graph = match look.ask(HistoryQuery::Graph).await {
             Ok(Some(HistoryAnswer::Graph(graph))) => graph,
             Ok(None) | Err(NoLook::FolderMissing) => return Ok(None),
             Ok(Some(_)) => return Err(words(unexpected())),
@@ -99,17 +103,20 @@ impl HistorySource {
     }
 
     /// The files `revision` changed in the repository at `root`.
-    pub(super) fn changes(
+    pub(super) async fn changes(
         self,
         root: PathBuf,
         revision: String,
     ) -> Result<Vec<ChangedFile>, NoLook> {
         let look = match self {
-            Self::Library => return library_changes(root, revision).map_err(NoLook::Failed),
+            Self::Library => {
+                let read = on_blocking_pool(move || library_changes(root, revision));
+                return read.await.map_err(NoLook::Failed);
+            }
             Self::Port(look) => look,
         };
         let query = HistoryQuery::Changes { revision };
-        match look.ask(query)? {
+        match look.ask(query).await? {
             Some(HistoryAnswer::Changes(changes)) => Ok(changed_files(changes)),
             Some(_) => Err(unexpected()),
             None => Err(repository_gone()),
@@ -117,7 +124,7 @@ impl HistorySource {
     }
 
     /// What `revision` changed in `path`, a file of the repository at `root`.
-    pub(super) fn difference(
+    pub(super) async fn difference(
         self,
         root: PathBuf,
         revision: String,
@@ -125,12 +132,13 @@ impl HistorySource {
     ) -> Result<Arc<FileDiff>, NoLook> {
         let look = match self {
             Self::Library => {
-                return library_difference(root, revision, path).map_err(NoLook::Failed);
+                let read = on_blocking_pool(move || library_difference(root, revision, path));
+                return read.await.map_err(NoLook::Failed);
             }
             Self::Port(look) => look,
         };
         let query = HistoryQuery::Difference { revision, path };
-        match look.ask(query)? {
+        match look.ask(query).await? {
             Some(HistoryAnswer::Difference(diff)) => Ok(Arc::new(diff)),
             Some(_) => Err(unexpected()),
             None => Err(repository_gone()),

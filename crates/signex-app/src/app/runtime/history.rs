@@ -247,21 +247,14 @@ fn start_loads(app: &Signex, target: std::path::PathBuf) -> Option<Task<Message>
     let generation = app.document_view.history.generation;
     let response_path = target.clone();
     let window = app.interaction_state.acting_window;
-    let entries = Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || source.versions(&target))
-                .await
-                .unwrap_or_else(Err)
-        },
-        move |result| {
-            Message::Ui(UiMsg::HistoryLoaded {
-                window,
-                generation,
-                path: response_path.clone(),
-                result,
-            })
-        },
-    );
+    let entries = Task::perform(source.versions(target), move |result| {
+        Message::Ui(UiMsg::HistoryLoaded {
+            window,
+            generation,
+            path: response_path.clone(),
+            result,
+        })
+    });
     Some(Task::batch([entries, graph]))
 }
 
