@@ -29,6 +29,9 @@ pub struct DirectiveDrawing {
     /// Solid strokes: a stem, a box, a glyph.
     pub strokes: Vec<(Point, Point)>,
     pub texts: Vec<DirectiveText>,
+    /// The directive's own colour (#4358), drawn instead of the theme's
+    /// directive colour; `None` draws in the theme's.
+    pub color: Option<crate::theme::Color>,
 }
 
 impl DirectiveDrawing {
@@ -70,7 +73,10 @@ pub fn directive_drawing(
     net: Option<&str>,
     glyph_scale: f64,
 ) -> DirectiveDrawing {
-    let mut out = DirectiveDrawing::default();
+    let mut out = DirectiveDrawing {
+        color: directive.color(),
+        ..DirectiveDrawing::default()
+    };
     let at = directive.anchor();
     match (directive, directive.display()) {
         (SchDirective::CompileMask { .. }, _) => {}

@@ -119,6 +119,23 @@ fn a_classed_blanket_prints_its_outline_and_its_flag_in_the_directive_colour() {
     assert!(strokes(&out) > 8, "{}", strokes(&out));
 }
 
+/// #4358: a flag with its own colour prints in it, strokes and text alike.
+#[test]
+fn a_flag_with_its_own_colour_prints_in_it() {
+    let mut directive = net_parameters();
+    directive.set_color(Some(signex_types::theme::Color::new(0, 128, 255, 255)));
+    let out = drawn(&sheet(vec![directive]), &PdfOptions::default());
+    let ink = (0.0, 128.0 / 255.0, 1.0);
+    assert!(!out.is_empty());
+    for e in &out {
+        match e {
+            SvgElement::Path { style, .. } => assert_eq!(style.stroke_rgb, Some(ink)),
+            SvgElement::Text { fill_rgb, .. } => assert_eq!(*fill_rgb, ink),
+            SvgElement::Image { .. } => panic!("a directive draws no image"),
+        }
+    }
+}
+
 #[test]
 fn a_net_parameters_flag_prints_its_lines_where_the_canvas_draws_them() {
     let directive = net_parameters();
