@@ -64,9 +64,9 @@ group without a skew checks no spread.
 The tab shows a skew group's spread against its skew as a pill in the
 group header, "skew 0.343 / 0.25 mm", red when over and green when
 within; while fewer than two members are routed it reads "skew max
-0.25 mm". The Out of band filter keeps a group over its skew. There is no
-field to set the skew in the tab or a `set_length_group` operand yet; it
-is read from and written to the board file.
+0.25 mm". The Out of band filter keeps a group over its skew. The skew is
+set with the `set_length_group` operand `skew` (see Commands); the tab has
+no field for it yet.
 
 ## Design rule check
 
@@ -149,13 +149,19 @@ rebuilt, so the bars follow each committed piece of the route.
 | Command | Operands | Answer |
 |---|---|---|
 | `length_matching` | `document` | `{document, groups: [group]}` |
-| `set_length_group` | `document`, `name`, `rename?`, `target?`, `tolerance?`, `topology?` (`star`, `chain`, `fly_by`, `t`), `members?` (comma separated) | `{document, groups: [the group]}` |
+| `set_length_group` | `document`, `name`, `rename?`, `target?`, `tolerance?`, `skew?` (mm; empty clears), `topology?` (`star`, `chain`, `fly_by`, `t`), `members?` (comma separated) | `{document, groups: [the group]}` |
 | `remove_length_group` | `document`, `name` | `{document, groups: [the rest], removed}` |
 
 A group in an answer is `{name, rule, target_mm, tolerance_mm, topology,
-out_of_band, unrouted, members: [{net, length_mm, delta_mm, status}]}`.
-`set_length_group` makes the group when the board has none of that name;
-then `target` and `tolerance` are both needed. Each edit is one undo step
+skew_mm, spread_mm, out_of_band, unrouted, members: [{net, length_mm,
+delta_mm, status}]}`. `skew_mm` is `null` for a group with no skew;
+`spread_mm` is the longest minus the shortest measured member, the same
+spread the skew is checked against, and `null` while fewer than two members
+are routed. `set_length_group` makes the group when the board has none of
+that name; then `target` and `tolerance` are both needed. `skew=0.25` sets
+the skew, `skew=` clears it and an edit without `skew` keeps it; a skew
+below zero or not a number the board can store is refused with "the skew
+cannot be negative", the board file's own wording. Each edit is one undo step
 on the named board. Without operands (the palette) the two edits say to
 use the tab.
 
@@ -181,10 +187,8 @@ negative or whose topology is unknown refuses the file.
   and names its rule; moving them into the rule waits on that kind. "Also
   delete rule" removes a rule of that name only when the rule text already
   writes one.
-- The skew has no field in the tab and no `set_length_group` operand, and
-  the `length_matching` answer does not carry it yet. Only a board file
-  that carries `skew` sets it today (for example from a binary layout
-  import); setting it from the tab or a command is a follow-up.
+- The skew has no field in the tab yet (#4366); the `set_length_group`
+  command and a board file set it.
 - xSignals (a member through a series part) and From xSignals… are not
   built: a member that is an xSignal needs its own place in the board file,
   which waits on a format decision (#3462).

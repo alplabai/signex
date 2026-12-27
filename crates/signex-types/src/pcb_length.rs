@@ -93,6 +93,10 @@ impl LengthGroup {
     }
 }
 
+/// Why a skew is refused: the board file and the `set_length_group`
+/// command say it the same way.
+pub const SKEW_NEGATIVE: &str = "the skew cannot be negative";
+
 /// Whether `spread` is over `skew`, both mm, compared in whole nanometres
 /// as [`is_out_of_band`] compares, so a spread equal to the skew passes. A
 /// spread that is not a number is over; a negative skew counts as zero.

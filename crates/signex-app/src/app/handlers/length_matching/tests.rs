@@ -293,6 +293,75 @@ fn an_agent_makes_reads_and_removes_a_group() {
     assert!(board(&app, &path).options.length_groups.is_empty());
 }
 
+/// #4366: `skew` sets, clears and keeps a group's skew, a negative one is
+/// refused with the board file's wording, and the answer carries the skew
+/// and the spread of the routed members (DQ0 28.40, DQ6 28.91; DQ7 none).
+#[test]
+fn an_agent_sets_clears_and_is_refused_a_skew() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let set = |app: &mut Signex, extra: &str| {
+        headless(
+            app,
+            "set_length_group",
+            &[
+                &document,
+                "name=DDR_DQ",
+                "target=28.5",
+                "tolerance=1",
+                extra,
+            ],
+        )
+    };
+    let made = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[
+            &document,
+            "name=DDR_DQ",
+            "target=28.5",
+            "tolerance=1",
+            "members=DDR_DQ0,DDR_DQ6,DDR_DQ7",
+        ],
+    ));
+    assert!(made["groups"][0]["skew_mm"].is_null(), "{made}");
+    let spread = made["groups"][0]["spread_mm"].as_f64().expect("a spread");
+    assert!((spread - 0.51).abs() < 1e-9, "{made}");
+
+    let skewed = answered(set(&mut app, "skew=0.25mm"));
+    assert_eq!(skewed["groups"][0]["skew_mm"], 0.25, "{skewed}");
+    assert_eq!(
+        board(&app, &path).options.length_groups[0].skew_mm,
+        Some(0.25)
+    );
+
+    let kept = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=DDR_DQ", "tolerance=0.5"],
+    ));
+    assert_eq!(kept["groups"][0]["skew_mm"], 0.25, "{kept}");
+
+    for bad in ["skew=-0.1", "skew=NaN"] {
+        let refused = set(&mut app, bad);
+        assert!(
+            matches!(&refused, CommandOutcome::Disabled { reason }
+                if signex_i18n::RenderTranslatable::render_en_us(reason)
+                    .contains(signex_types::pcb_length::SKEW_NEGATIVE)),
+            "{bad}: {refused:?}"
+        );
+    }
+    assert_eq!(
+        board(&app, &path).options.length_groups[0].skew_mm,
+        Some(0.25),
+        "a refused edit changes nothing"
+    );
+
+    let cleared = answered(set(&mut app, "skew="));
+    assert!(cleared["groups"][0]["skew_mm"].is_null(), "{cleared}");
+    assert_eq!(board(&app, &path).options.length_groups[0].skew_mm, None);
+}
+
 // #3462: drag between groups, Show on board, the Delete group confirm.
 
 /// A second group, CLK at 10 ± 0.5 mm; the DDR group stays.

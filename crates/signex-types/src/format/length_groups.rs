@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::FormatError;
 use super::units::{NonFiniteField, checked_nm_to_mm, mm_to_nm};
-use crate::pcb_length::{LengthGroup, LengthTopology};
+use crate::pcb_length::{LengthGroup, LengthTopology, SKEW_NEGATIVE};
 
 const BLOCK: &str = "board_options.length_groups";
 
@@ -64,7 +64,7 @@ fn read_group(row: usize, g: LengthGroupRaw) -> Result<LengthGroup, FormatError>
         ));
     }
     if g.skew.is_some_and(|skew| skew < 0) {
-        return Err(refused(row, "skew", "the skew cannot be negative"));
+        return Err(refused(row, "skew", SKEW_NEGATIVE));
     }
     let topology = LengthTopology::from_token(&g.topology).ok_or_else(|| {
         refused(

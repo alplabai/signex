@@ -3083,6 +3083,21 @@ folder, not a regular file, or too large), `too_large`, `not_a_file`,
 `read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
 It is `[]` when every sheet was read.
 
+## Length matching groups
+
+`length_matching document=<board>` answers the board's groups, and
+`set_length_group document=<board> name=<group>` makes or changes one as
+one undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md), "Commands").
+Its operands are `rename`, `target`, `tolerance`, `topology`, `members` and
+`skew` (#4366), the most the longest and shortest member may differ, in mm.
+A `skew` that is a number sets it, `skew=` with nothing after it clears it,
+and leaving `skew` out keeps it. A skew below zero, or not a number the
+board can store, is refused with the board file's own wording, "the skew
+cannot be negative". Each group in the answer carries `skew_mm` (`null`
+with none) and `spread_mm`, the longest minus the shortest measured member
+(`null` while fewer than two members are routed), the spread Run DRC checks
+against the skew.
+
 ## Design Notebook
 
 `notebook <verb>` runs a Design Notebook command by its own name, as `run`

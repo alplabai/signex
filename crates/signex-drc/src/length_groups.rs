@@ -119,6 +119,23 @@ impl GroupReport {
     /// missing members are left out: they are reported on their own.
     pub fn skew(&self) -> Option<Skew> {
         let skew_mm = self.group.skew_mm?;
+        let spread = self.extremes()?;
+        Some(Skew {
+            is_over: self.group.is_over_skew(spread.spread_mm),
+            skew_mm,
+            ..spread
+        })
+    }
+
+    /// Longest minus shortest measured member, mm, whatever the group's
+    /// skew; `None` with fewer than two measured members.
+    pub fn spread_mm(&self) -> Option<f64> {
+        self.extremes().map(|spread| spread.spread_mm)
+    }
+
+    /// The longest and shortest measured members; `skew_mm` and `is_over`
+    /// are not judged here, [`Self::skew`] fills them.
+    fn extremes(&self) -> Option<Skew> {
         let mut measured = (self.members.iter())
             .filter_map(|m| m.measured_mm().map(|length| (m.net.as_str(), length)));
         let first = measured.next()?;
@@ -142,8 +159,8 @@ impl GroupReport {
             shortest: shortest.0.to_string(),
             shortest_mm: shortest.1,
             spread_mm,
-            skew_mm,
-            is_over: self.group.is_over_skew(spread_mm),
+            skew_mm: self.group.skew_mm.unwrap_or(0.0),
+            is_over: false,
         })
     }
 }

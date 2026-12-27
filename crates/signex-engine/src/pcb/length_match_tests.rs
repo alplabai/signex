@@ -4,7 +4,7 @@
 
 use serde_json::json;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_length::LengthTopology;
+use signex_types::pcb_length::{LengthTopology, SKEW_NEGATIVE};
 use uuid::Uuid;
 
 use super::*;
@@ -209,6 +209,29 @@ fn an_edit_keeps_the_groups_skew() {
     assert_eq!(group.name, "DDR_DATA");
     assert_eq!(group.tolerance_mm, 0.5);
     assert_eq!(group.members, ["DDR_DQ0", "DDR_DQ6"]);
+}
+
+/// #4366: a skew is set, kept by an edit without one, cleared, and refused
+/// when negative or not a number, with the board file's wording.
+#[test]
+fn a_skew_is_set_cleared_and_refused() {
+    let skew = |value| GroupEdit {
+        name: "DDR_DQ".into(),
+        skew_mm: Some(value),
+        ..GroupEdit::default()
+    };
+    let board = with(&board(), &ddr(), 100);
+    let board = with(&board, &skew(Some(0.25)), 0);
+    assert_eq!(board.options.length_groups[0].skew_mm, Some(0.25));
+    let board = with(&board, &skew(Some(0.0)), 0);
+    assert_eq!(board.options.length_groups[0].skew_mm, Some(0.0));
+    let board = with(&board, &skew(None), 0);
+    assert_eq!(board.options.length_groups[0].skew_mm, None);
+    for bad in [-0.1, f64::NAN, f64::INFINITY] {
+        let refusal = set_group(&board, &skew(Some(bad)), Uuid::nil).unwrap_err();
+        assert_eq!(refusal, LengthGroupRefusal::SkewNegative, "{bad}");
+        assert_eq!(refusal.to_string(), SKEW_NEGATIVE);
+    }
 }
 
 #[test]

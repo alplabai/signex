@@ -9,7 +9,7 @@
 use signex_drc::length_groups::member_net;
 use signex_types::format::mm_as_stored_nm;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_length::{LengthGroup, LengthTopology};
+use signex_types::pcb_length::{LengthGroup, LengthTopology, SKEW_NEGATIVE};
 use signex_types::pcb_options::BoardOptions;
 use uuid::Uuid;
 
@@ -30,6 +30,10 @@ pub enum LengthGroupRefusal {
     TargetNotPositive,
     #[error("the tolerance must be a length of zero or more that the board file can store")]
     ToleranceNegative,
+    /// A skew below zero, not a number or past what the file stores; the
+    /// board file's own wording.
+    #[error("{}", SKEW_NEGATIVE)]
+    SkewNegative,
     #[error("the board has no net called `{0}`")]
     UnknownNet(String),
 }
@@ -43,6 +47,9 @@ pub struct GroupEdit {
     pub target_mm: Option<f64>,
     pub tolerance_mm: Option<f64>,
     pub topology: Option<LengthTopology>,
+    /// `None` keeps the skew, `Some(None)` clears it, `Some(Some(mm))` sets
+    /// it (#4366).
+    pub skew_mm: Option<Option<f64>>,
     /// The whole member list, by net name. A net that sits in another
     /// group moves here, in the same step.
     pub members: Option<Vec<String>>,
@@ -101,6 +108,14 @@ pub fn set_group(
             return Err(LengthGroupRefusal::ToleranceNegative);
         }
         groups[at].tolerance_mm = tolerance;
+    }
+    if let Some(skew) = edit.skew_mm {
+        if let Some(mm) = skew
+            && !(mm >= 0.0 && mm_as_stored_nm(mm).is_some_and(|nm| nm >= 0))
+        {
+            return Err(LengthGroupRefusal::SkewNegative);
+        }
+        groups[at].skew_mm = skew;
     }
     if let Some(topology) = edit.topology {
         groups[at].topology = topology;
