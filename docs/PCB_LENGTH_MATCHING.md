@@ -71,8 +71,9 @@ tolerance and before the topology, typed like target and tolerance (#4366):
 Enter commits it as one undo step, an empty field clears it, and a negative
 or not finite value is refused with "the skew cannot be negative", the board
 file's own wording, leaving the board as it was. The header also reads the
-group's current spread, "spread 0.51 mm", with or without a skew; it is a
-dash while fewer than two members are routed. The command sets the same
+group's current spread, "spread 0.51 mm", for a group with no skew (a
+group with one shows it in the skew pill); it is a dash while fewer than
+two members are routed. The command sets the same
 value with the `set_length_group` operand `skew` (see Commands). The
 rule box's skew and the spread readout depart from frame #107, which has
 neither (DECISIONS, 2026-12-27).

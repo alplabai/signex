@@ -144,7 +144,8 @@ fn a_skew_group_shows_its_spread_and_is_out_of_band_when_over() {
 }
 
 /// #4366: the rule box carries a Skew label and the header reads the
-/// group's spread from `spread_mm`, a dash while there is none.
+/// group's spread from `spread_mm`, a dash while there is none; a group
+/// with a skew shows the spread once, in its pill.
 #[test]
 fn the_header_shows_the_skew_field_and_the_spread() {
     let mut rows = facts();
@@ -152,8 +153,18 @@ fn the_header_shows_the_skew_field_and_the_spread() {
     assert!(shows(&shown, "Skew"), "{shown:?}");
     assert!(shows(&shown, "spread 0.51 mm"), "{shown:?}");
     rows.groups[0].spread_mm = None;
-    let shown = texts(tab_view(&context(Some(rows))));
+    let shown = texts(tab_view(&context(Some(rows.clone()))));
     assert!(shows(&shown, "spread -"), "{shown:?}");
+
+    let group = &mut rows.groups[0];
+    group.skew_mm = Some(0.25);
+    group.spread_mm = Some(0.51);
+    let shown = texts(tab_view(&context(Some(rows))));
+    assert!(shows(&shown, "skew max 0.25 mm"), "the pill: {shown:?}");
+    assert!(
+        !shown.iter().any(|t| t.starts_with("spread ")),
+        "no separate readout: {shown:?}"
+    );
 }
 
 #[test]

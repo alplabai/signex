@@ -557,8 +557,11 @@ fn fixed(mm: f64) -> String {
 
 /// The group's current spread, longest minus shortest measured member,
 /// beside its other readouts (#4366); a dash while fewer than two members
-/// are routed.
+/// are routed. Nothing for a group with a skew: its pill shows the spread.
 fn spread_readout<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    if group.skew_mm.is_some() {
+        return Space::new().boxed();
+    }
     let label = match group.spread_mm {
         Some(mm) => {
             let spread = LengthFormat::new(&ctx.i18n, Unit::Mm).number_rounded(mm, 3);
