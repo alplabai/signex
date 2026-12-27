@@ -282,6 +282,40 @@ fn a_blanket_command_between_two_typed_values_is_a_step_of_its_own() {
     }
 }
 
+/// An `edit_blanket` the engine refuses, or one that changes nothing, ends
+/// the typing run too: the next keystroke is an undo step of its own.
+#[test]
+fn a_blanket_command_that_changes_nothing_still_ends_the_typing_run() {
+    use crate::panels::{BlanketEdit, PanelMsg};
+    let (a, b) = (grid(8.0, 16.0), grid(24.0, 24.0));
+    let flat = format!("end={},{}", b.x, a.y);
+    for operand in ["class=H", flat.as_str()] {
+        let mut app = tool_app();
+        bar(&mut app, ActiveBarAction::PlaceBlanket);
+        for at in [a, b] {
+            click(&mut app, (at.x, at.y));
+        }
+        let id = doc(&app).directives[0].uuid();
+        let typed = |app: &mut Signex, class: &str| {
+            let edit = BlanketEdit::NetClass(class.to_string());
+            let msg = PanelMsg::EditBlanket(id, edit);
+            let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+        };
+        typed(&mut app, "H");
+        let outcome = run(&mut app, "edit_blanket", &[&format!("id={id}"), operand]);
+        assert!(
+            matches!(outcome, CommandOutcome::Disabled { .. }),
+            "{operand}: {outcome:?}"
+        );
+        typed(&mut app, "Hi");
+
+        for class in [Some("Hi"), Some("H"), None] {
+            assert_eq!(doc(&app).directives[0].net_class(), class, "{operand}");
+            undo(&mut app);
+        }
+    }
+}
+
 #[test]
 fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
     use super::queries::tests::{app_with_grid, path};

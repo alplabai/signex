@@ -1,7 +1,7 @@
 # Wrapper call-site count (scripts/check_wrapper_call_sites.sh, ADR-0006
 # "Consequences", #2704). Production call sites of the edit-tail wrappers and
 # of the load wrappers that end in slice 6, a public form or forwarding method
-# counted toward the wrapper it ends in; calls inside the 28 functions of the
+# counted toward the wrapper it ends in; calls inside the 26 functions of the
 # slice 6 inventory (and in apply_engine_commands_noticing, not defined yet)
 # are not counted. Exact, and only lowered: the PR that
 # removes a call lowers its line; nothing raises it. The three load wrappers
@@ -12,11 +12,11 @@
 
 # what: calls of apply_engine_commands_reporting, of apply_engine_commands and
 # of apply_engine_commands_noticing (0: no such function yet).
-# evidence: 21 + 24 on trunk e33264217 (inventory 1.2), less row 28 of the first
-# and rows 63 and 164 of the second (#2704), whose commands the core's
-# `run_edit_commands` runs.
+# evidence: 21 + 24 on trunk e33264217 (inventory 1.2), less row 28 of the first,
+# rows 63 and 164 of the second, and row 189 (a timing lane's binding) (#2704),
+# whose commands the core's `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_commands_reporting 42
+apply_engine_commands_reporting 41
 
 # what: calls of apply_engine_command (74), apply_engine_command_reporting (13)
 # and apply_engine_command_unrecorded (1).

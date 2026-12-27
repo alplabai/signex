@@ -171,8 +171,10 @@ The layer ratchet fails when a count changes in either direction. If your
 change removes a counted copy or import, run
 `bash scripts/check_layer_ratchet.sh --generate` and commit the new baseline
 in the same PR.
-Clippy runs in CI with `-D warnings`, so any clippy warning fails the job and
-blocks the merge (it feeds the required `ci · required` context). Run it with the
+Clippy runs in CI with `-D warnings`, so any clippy warning fails the job. On
+Linux that blocks the merge (it feeds the required `ci · required` context); a
+warning only macOS or Windows shows is fixed before the merge too, but GitHub
+does not enforce it. Run it with the
 same `--all-targets --all-features` CI uses, or your local run will silently skip
 `tests/`, `benches/`, `examples/`, inline `#[cfg(test)] mod tests`, and every
 feature-gated module. Because the toolchain is pinned (`rust-toolchain.toml`,
@@ -440,8 +442,8 @@ In short:
   Conversations must be resolved and the branch up to date with `trunk`.
 - Branch protection requires three status contexts: **`ci · required`**,
   **`license guard · clean-room`** and **`PR-description self-declaration`**.
-  `ci · required` aggregates `check · <os>` (check + clippy `-D warnings` on
-  Linux, macOS and Windows), `test build · workspace`, the six
+  `ci · required` aggregates `check · ubuntu-latest` (check + clippy
+  `-D warnings`), `test build · workspace`, the six
   `test · workspace` parts and `lint · repo gates`
   (rustfmt, `cargo deny` licenses and bans, `arch guard`
   (`scripts/check_arch_guard.sh`: checks crate dependency edges against
@@ -462,7 +464,8 @@ In short:
   `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
   block; the advisories step stays informational.
 - The Windows test jobs run only on the PRs that need them, the macOS ones only
-  with the label `ci:macos`, and all three platforms weekly; `check · <os>` still runs on every PR. The rules are
+  with the label `ci:macos`, and all three platforms weekly. `check · macos-latest` and `check · windows-latest` still run on every
+  PR but do not hold the merge. The rules are
   in `docs/branching-and-merge-policy.md`, "Platform tests". When a PR touches
   platform behaviour they miss (window chrome, keymaps, file paths), add the
   label `ci:windows` or `ci:macos`, then "Re-run all jobs" (or push).

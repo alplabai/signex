@@ -65,20 +65,20 @@ fn board_app(dir: &tempfile::TempDir, locked: bool) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, command: &str, operands: &[&str]) -> CommandOutcome {
     let id = AppCommandId::new(command).expect("a catalog id");
     let args = CommandArgs::parse_operands(&id, operands).expect("operands parse");
     app.run_operands_settled(&id, &args).0
 }
 
-fn answer(outcome: CommandOutcome) -> Value {
+pub(super) fn answer(outcome: CommandOutcome) -> Value {
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("not answered: {other:?}"),
     }
 }
 
-fn document(path: &Path) -> String {
+pub(super) fn document(path: &Path) -> String {
     format!("document={}", path.display())
 }
 

@@ -376,5 +376,6 @@ fn route(index: usize, line: &PanelSegment) -> BoardGraphic {
         font_size: 0.0,
         locked: false,
         end_cap: Default::default(),
+        filled: false,
     }
 }

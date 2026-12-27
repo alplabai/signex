@@ -21,7 +21,7 @@
 //! and buses are checked before they land and answer with a report
 //! (`wire_runs`); they still commit through the click's `apply_engine_commands`.
 
-use crate::app::engine_ids::app_ids;
+use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
 use signex_engine::{Command, EngineNotice};
 use signex_i18n_ids::{MessageId, ids};
@@ -191,7 +191,7 @@ pub(crate) struct Landed<T> {
 /// Run what a Properties row planned. A row names the lock, the channel view
 /// and the lease before a read-only sheet, which [`run_on_target`] asks
 /// about first.
-pub(super) fn run_from_row<T>(
+pub(crate) fn run_from_row<T>(
     app: &mut Signex,
     planned: Planned<T>,
 ) -> Result<(T, Vec<EngineNotice>), String> {
@@ -710,7 +710,7 @@ fn place_at_from_operands(
         Placement::NoErc => {
             let at = app.grid_point(args, "at")?;
             let rules = super::directive_operands::rule_ids(args, "rules")?;
-            let mut directive = NoErcDirective::new(uuid::Uuid::now_v7(), at);
+            let mut directive = NoErcDirective::new(next_app_id(), at);
             directive.rules = rules.unwrap_or_default();
             Ok(vec![no_erc_command(directive)])
         }

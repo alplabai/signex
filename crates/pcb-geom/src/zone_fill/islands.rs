@@ -1,5 +1,6 @@
 //! Island removal of a pour's fill (#2216): the pieces below the pour's
-//! minimum island area, and with `remove_dead_islands` the pieces that touch
+//! minimum island area, measured inside each piece's outline with its holes
+//! not subtracted (#4322), and with `remove_dead_islands` the pieces that touch
 //! no copper of the pour's net (dead copper). A pour with no net keeps its
 //! islands under the second rule: no copper is "its net".
 
@@ -42,7 +43,8 @@ pub(super) fn drop_islands(
         NetCopper::default()
     };
     pieces.into_iter().partition(|piece| {
-        min_twice.is_none_or(|min| piece.twice_area() >= min) && (!dead || anchors.touches(piece))
+        min_twice.is_none_or(|min| piece.twice_outer_area() >= min)
+            && (!dead || anchors.touches(piece))
     })
 }
 

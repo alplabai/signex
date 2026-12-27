@@ -70,6 +70,13 @@ pub fn text_hash(text: &str) -> String {
         .collect()
 }
 
+/// The hash a record of `text` carries: of what is measured, the text as the
+/// canvas shows it with its overbar sigils removed (#4317). Text without `_~`
+/// hashes as written.
+fn measured_hash(text: &str) -> String {
+    text_hash(&crate::markup::runs::overbars_only_text(text))
+}
+
 /// What a text is measured from; the inputs a record is checked against.
 #[derive(Clone, Copy, Debug)]
 pub struct TextProbe<'a> {
@@ -110,7 +117,7 @@ impl TextExtents {
         let size_nm = mm_as_stored_nm(probe.size_mm)?;
         self.0
             .get(&(probe.id, probe.field))
-            .filter(|rec| rec.matches(probe.requested, size_nm, &text_hash(probe.text)))
+            .filter(|rec| rec.matches(probe.requested, size_nm, &measured_hash(probe.text)))
     }
 
     /// The records still valid for `sheet`, with `measure`'s fresh widths
@@ -135,7 +142,7 @@ impl TextExtents {
                     width_nm,
                     size_nm,
                     family: probe.requested.map(str::to_string),
-                    text_hash: text_hash(probe.text),
+                    text_hash: measured_hash(probe.text),
                 });
             if let Some(record) = fresh.or_else(|| self.matching(&probe).cloned()) {
                 out.insert((probe.id, probe.field), record);

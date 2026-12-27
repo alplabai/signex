@@ -116,9 +116,10 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
             run_plan.folder
         )
     })?;
-    // A `.git` folder, or a name Windows would change, is no place to
-    // write, as for the fabrication outputs (#3247).
-    crate::app::notebook_project::reserved_target(&relative)
+    // A `.git` folder or a name Windows would change below the job file
+    // (#3247), and a document's or a known library's place, for the folder
+    // and the zip beside it (#4315).
+    app.refuse_job_folder(&job_dir, &relative, &run_plan.packaging)
         .map_err(|why| why.render(&app.ui_state.i18n))?;
     let folder = job_dir.join(relative);
     // The host clock (`IoPorts::clock`) dates the release folder.

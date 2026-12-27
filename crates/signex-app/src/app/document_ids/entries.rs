@@ -136,6 +136,13 @@ impl DocumentEntry {
     pub(crate) fn to_json(&self) -> Value {
         json!(self.row())
     }
+
+    /// The folder file of the project the entry was named through, for
+    /// `DocumentState::board_project`: the one resolution `check_drc` and
+    /// `fix_drc` share (#4332).
+    pub(crate) fn named_project(&self) -> Option<PathBuf> {
+        self.project.as_ref().map(|named| named.path.clone())
+    }
 }
 
 fn file_stem(path: &Path) -> String {

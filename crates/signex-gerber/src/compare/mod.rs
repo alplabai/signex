@@ -42,6 +42,10 @@ pub enum CompareRefusal {
     /// miss them.
     #[error("the shape of {} pad(s) cannot be built", .0.len())]
     PadsUnbuildable(Vec<signex_output::fab::UnbuildablePad>),
+    /// Mask or paste openings that cannot be built (#4328): the board's
+    /// images would miss them.
+    #[error("{} mask or paste opening(s) cannot be built", .0.len())]
+    OpeningsUnbuildable(Vec<signex_output::fab::UnbuildableOpening>),
 }
 
 /// The default tolerance: 0.010 mm.
