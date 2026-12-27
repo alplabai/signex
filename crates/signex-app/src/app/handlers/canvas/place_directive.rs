@@ -301,7 +301,7 @@ impl Signex {
         id: uuid::Uuid,
         color: Option<signex_types::theme::Color>,
     ) {
-        edit_directive_look(self, id, |d| d.set_color(color))
+        edit_directive_color(self, id, color)
     }
 
     /// The way the flag of Net Parameters directive `id` points, picked in
@@ -311,7 +311,7 @@ impl Signex {
         id: uuid::Uuid,
         direction: signex_types::schematic::FlagDirection,
     ) {
-        edit_directive_look(self, id, |d| d.set_flag_direction(direction))
+        edit_directive_direction(self, id, direction)
     }
 
     /// Commit an edited directive: a typed value continues the typing run,
@@ -458,6 +458,22 @@ fn edit_directive_display(
     let mut edited = directive;
     edited.set_display(display);
     app.commit_directive_edit(edited, false);
+}
+
+fn edit_directive_color(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    color: Option<signex_types::theme::Color>,
+) {
+    edit_directive_look(app, id, |d| d.set_color(color));
+}
+
+fn edit_directive_direction(
+    app: &mut Signex,
+    id: uuid::Uuid,
+    direction: signex_types::schematic::FlagDirection,
+) {
+    edit_directive_look(app, id, |d| d.set_flag_direction(direction));
 }
 
 /// Apply `change` to the look of directive `id` as one undo step; a
