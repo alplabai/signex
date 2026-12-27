@@ -68,11 +68,15 @@ the key.
   core, whichever project is in view (`owed_live_erc_inputs`, #4363); the
   core stays their one source, nothing is copied. When that project has
   closed by the time the check would start, or that loose sheet's tab, the
-  check is dropped unrun. A check with no edit noted (a template change)
-  reads the project in view. Open point: edits in two projects before one
-  check are judged by the newer edit's project, and an edit is placed in the
-  project of the document in view when it is noted
-  (`active_document_project`), not by the sheets it changed.
+  check is dropped unrun, unless another open sheet still differs from its
+  live baseline (an older edit): then it runs with the project in view. The
+  note goes when nothing is owed any more (the check lands with no newer
+  wait, a Run ERC drops the check out with no wait owed, a Clear). A check
+  with no edit noted (a template change) reads the project in view. Open
+  point: edits in two projects before one check are judged by the newer
+  edit's project, and an edit is placed in the project of the document in
+  view when it is noted (`active_document_project`), not by the sheets it
+  changed.
 - Closing a project drops the findings and page frames of the sheets that
   close with it, decided as its engine sweep decides
   (`closes_with_project` in `close_project/mod.rs`; `ErcRun::forget_sheets`).

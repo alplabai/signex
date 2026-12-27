@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced::{Subscription, Task};
+use signex_erc::live::edit_scope;
 
 use super::super::erc_job::ErcRunInputs;
 use super::job::{self, LiveErcInputs, LiveErcOutcome};
@@ -46,7 +47,7 @@ impl Signex {
     /// Capture a live check's inputs (memory only, no IO, no Messages line)
     /// and claim its token. The ERC panel does not show it as running.
     /// `None`, with the owed check dropped, when the project of its edit
-    /// closed ([`Self::owed_live_erc_inputs`]).
+    /// closed and no open sheet is owed one ([`Self::owed_live_erc_inputs`]).
     pub(super) fn begin_live_erc(&mut self) -> Option<(u64, LiveErcInputs)> {
         begin_live_erc(self)
     }
@@ -54,7 +55,9 @@ impl Signex {
     /// What the check owed to the newest edit reads: the rules, waivers,
     /// pages and root of the project the edit was made in, not of the
     /// project in view (#4363). With no edit noted, the document in view's.
-    /// `None` when that project closed, or that loose sheet did.
+    /// When that project closed, or that loose sheet did, the document in
+    /// view's if another open sheet still changed since the last check (an
+    /// older edit), else `None`.
     fn owed_live_erc_inputs(&self) -> Option<ErcRunInputs> {
         owed_live_erc_inputs(self)
     }
@@ -193,16 +196,28 @@ fn owed_live_erc_inputs(app: &Signex) -> Option<ErcRunInputs> {
         return Some(app.erc_run_inputs(app.active_erc_rule_settings()));
     };
     let ds = &app.document_state;
-    let project = match edit.project {
-        Some(id) => Some(ds.project_by_id(id)?),
-        None => None,
+    let project = edit.project.and_then(|id| ds.project_by_id(id));
+    let closed = match edit.project {
+        Some(_) => project.is_none(),
+        None => (edit.sheet.as_ref()).is_some_and(|s| !ds.engines.contains_key(s)),
     };
-    let loose_sheet_closed = (edit.sheet.as_ref()).is_some_and(|s| !ds.engines.contains_key(s));
-    if project.is_none() && loose_sheet_closed {
-        return None;
+    if closed {
+        // An older edit of a sheet still open is owed a check of the sheets
+        // left open; with none, nothing is owed.
+        return open_sheet_changed(app).then(|| app.erc_run_inputs(app.active_erc_rule_settings()));
     }
     let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
     Some(app.erc_run_inputs_of(project, edit.sheet.clone(), (overrides, pin_matrix)))
+}
+
+/// Whether an open sheet differs from what the last applied check read of
+/// it; a sheet with no baseline is new to live ERC and counts as changed.
+fn open_sheet_changed(app: &Signex) -> bool {
+    let baselines = &app.ui_state.live_erc.baselines;
+    (app.document_state.engines.iter()).any(|(path, engine)| match baselines.get(path) {
+        Some(Some(before)) => !edit_scope(Some(&**before), engine.document()).is_empty(),
+        _ => true,
+    })
 }
 
 fn apply_live_erc_result(

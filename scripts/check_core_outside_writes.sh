@@ -197,7 +197,8 @@ parse_groups() {
       else if (kind == "group" && n == 3 && w[3] ~ /^[0-9]+$/) row = "group\t" w[2] "\t" w[3]
       else if (kind == "counted-method" && n == 3) row = "counted\t" w[2] "\t" w[3]
       else if (kind == "approved" && n == 4) {
-        if (w[4] !~ /^https:\/\/github\.com\/alplabai\/signex\/(issues|pull)\/[0-9]+(#(issuecomment|pullrequestreview)-[0-9]+)?$/) {
+        if (w[4] !~ /^https:\/\/github\.com\/alplabai\/signex\/(issues|pull)\/[0-9]+(#issuecomment-[0-9]+)?$/ &&
+            w[4] !~ /^https:\/\/github\.com\/alplabai\/signex\/pull\/[0-9]+#pullrequestreview-[0-9]+$/) {
           bad("needs an issue, comment or review URL on github.com/alplabai/signex"); block = ""; next
         }
         if (!(w[2] ~ /^(core|test|stays|uncount)$/ && w[3] !~ /:/ ||

@@ -265,6 +265,48 @@ fn the_edits_project_outlives_a_restart_until_its_check_lands() {
     assert_eq!(live.edited_in(), None, "and notes none while off");
 }
 
+/// #4363 review: a Run ERC that drops the check out with no wait owed
+/// leaves no note, so a later template change's recheck reads the project
+/// in view, not the edit's (closed) project. A restart with nothing owed
+/// drops the note too; one with the check out keeps it.
+#[test]
+fn a_run_erc_over_the_check_out_leaves_no_note_for_a_later_recheck() {
+    let edit_in = super::EditedIn {
+        project: Some(crate::app::state::ProjectId::test_id(1)),
+        sheet: Some(PathBuf::from("p.snxsch")),
+    };
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit of P");
+    live.note_edited_in(edit_in.clone());
+    let token = live.pending().expect("its wait");
+    assert!(live.take_elapsed(token));
+    let _check = live.begin();
+    live.supersede();
+    assert_eq!(live.edited_in(), None, "Run ERC: nothing is owed");
+    live.restart_owed();
+    assert_eq!(live.pending(), None, "P's close owes nothing");
+    live.recheck_every_sheet();
+    assert!(live.pending().is_some(), "the template change owes a check");
+    assert_eq!(live.edited_in(), None, "of the project in view");
+
+    assert!(live.observe(2), "an edit owed while a Run ERC starts");
+    live.note_edited_in(edit_in.clone());
+    live.supersede();
+    assert_eq!(live.edited_in(), Some(&edit_in), "its wait is still owed");
+
+    let mut live = LiveErc::new(true);
+    live.note_edited_in(edit_in.clone());
+    live.restart_owed();
+    assert_eq!(live.edited_in(), None, "nothing owed: no note");
+    assert!(live.observe(1));
+    live.note_edited_in(edit_in.clone());
+    let token = live.pending().expect("its wait");
+    assert!(live.take_elapsed(token));
+    let _check = live.begin();
+    live.restart_owed();
+    assert_eq!(live.edited_in(), Some(&edit_in), "the check out: kept");
+}
+
 #[test]
 fn a_live_check_marks_only_what_the_edit_touched() {
     let (mut app, path, old) = app_with_a_dangling_wire();

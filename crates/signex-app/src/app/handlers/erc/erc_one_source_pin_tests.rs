@@ -1154,9 +1154,9 @@ fn close_project_discarding(rig: &mut Rig, project_id: ProjectId) {
 }
 
 /// #4363 (Hakan): Run ERC on `a`'s project P, a finding waived, Run ERC
-/// again; then Run ERC with the second project Q in view, dropped by
-/// bringing P back before it lands. P's id, Q's id, `b1` and P's kept facts.
-fn kept_run_then_a_dropped_run_of_another_project(
+/// again, with the second project Q open. P's id, Q's id, `b1` and P's
+/// kept facts.
+fn a_kept_run_with_a_waiver(
     rig: &mut Rig,
     dir: &Path,
 ) -> (ProjectId, ProjectId, PathBuf, RunFacts) {
@@ -1171,7 +1171,17 @@ fn kept_run_then_a_dropped_run_of_another_project(
     assert!(before.rule_set.is_some(), "the fixture: a rule set");
     assert_ne!(before.waived_findings, "[]", "the fixture: a waiver fact");
     assert!(before.checked.is_some(), "the fixture: checked counts");
+    (own, other, b1, before)
+}
 
+/// [`a_kept_run_with_a_waiver`], then Run ERC with Q in view, dropped by
+/// bringing P back before it lands.
+fn kept_run_then_a_dropped_run_of_another_project(
+    rig: &mut Rig,
+    dir: &Path,
+) -> (ProjectId, ProjectId, PathBuf, RunFacts) {
+    let (own, other, b1, before) = a_kept_run_with_a_waiver(rig, dir);
+    let (a, b) = (rig.a.clone(), rig.b.clone());
     rig.select_tab(b1.clone());
     let run = rig.app.update(Message::Erc(ErcMsg::Run));
     let erc = &rig.app.document_state.erc;
@@ -1225,6 +1235,89 @@ fn closing_the_kept_runs_project_after_another_projects_run_was_dropped_drops_it
     assert!(erc.lapsed_waivers.is_empty());
     let checked = &rig.app.ui_state.validation_panels.erc_checked;
     assert!(checked.is_none(), "no clean banner with its counts");
+}
+
+/// #4363 review: a newer run of Q that fails while Q is in view keeps
+/// nothing, so the kept results stay P's and closing Q leaves them.
+#[test]
+fn closing_another_project_after_its_run_failed_keeps_the_kept_runs_facts() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (own, other, b1, before) = a_kept_run_with_a_waiver(&mut rig, elsewhere.path());
+    rig.select_tab(b1);
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    for message in collect_messages(run) {
+        let message = match message {
+            Message::Erc(ErcMsg::RunFinished { generation, .. }) => {
+                let result = std::sync::Arc::new(Err("ERC worker failed: probe".to_owned()));
+                Message::Erc(ErcMsg::RunFinished { generation, result })
+            }
+            unchanged => unchanged,
+        };
+        let _ = rig.app.update(message);
+    }
+    let erc = &rig.app.document_state.erc;
+    assert!(!erc.running, "the run ended");
+    assert_eq!(erc.run_project, Some(other), "the fixture: a run of Q");
+    assert_eq!(erc.kept_project, Some(own), "a failed run keeps nothing");
+
+    close_project_of(&mut rig, other);
+
+    let (a, b) = (rig.a.clone(), rig.b.clone());
+    assert_eq!(
+        run_facts(&rig.app, &[&a, &b]),
+        before,
+        "P's findings, rule set, waiver facts and checked counts stay"
+    );
+}
+
+/// #4363 review: a Run ERC over the live check out leaves no note of the
+/// edit, so after the edit's project closes a template change's recheck
+/// runs on the project in view.
+#[test]
+fn a_recheck_after_a_run_erc_and_the_edits_project_closing_runs_in_view() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.live_on();
+    let _ = draw_loose_wire(&mut rig, 300.0);
+    let _stale = rig.live_check_out();
+    run_erc(&mut rig.app);
+    assert!(rig.app.ui_state.live_erc.edited_in().is_none(), "no note");
+    let own = rig.app.document_state.projects[0].id;
+    close_project_discarding(&mut rig, own);
+    rig.select_tab(b1.clone());
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+
+    rig.app.ui_state.live_erc.recheck_every_sheet();
+    assert!(rig.app.ui_state.live_erc.edited_in().is_none());
+    rig.live_check();
+
+    assert!(!rig.filed(&b1).is_empty(), "Q's sheet keeps its findings");
+}
+
+/// #4363 review: an edit of P, then one of Q before the wait ends, then Q
+/// closes: P's edit is still owed its check, of the sheets left open.
+#[test]
+fn an_older_edit_is_still_checked_when_the_newer_edits_project_closes() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.live_on();
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    rig.select_tab(b1);
+    let _ = draw_loose_wire(&mut rig, 400.0);
+    rig.select_tab(rig.a.clone());
+    let live = &rig.app.ui_state.live_erc;
+    let noted = live.edited_in().and_then(|e| e.project);
+    assert_eq!(noted, Some(other), "the newer edit was made in Q");
+
+    close_project_discarding(&mut rig, other);
+    rig.live_check();
+
+    let filed = rig.filed(&rig.a);
+    assert!(filed.iter().any(|v| finds(v, &drawn)), "P's edit checked");
 }
 
 /// #4363 (Hakan): an edit of P owed a check when Q comes into view is
@@ -1290,6 +1383,8 @@ fn the_owed_live_check_after_a_switch_judges_by_the_edits_projects_rules() {
     });
     rig.live_on();
     let drawn = draw_loose_wire(&mut rig, 300.0);
+    // The maintainer's steps: the switch comes while the check is out.
+    let _stale = rig.live_check_out();
     rig.select_tab(b1);
     let in_view = rig.app.document_state.active_document_project();
     assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");

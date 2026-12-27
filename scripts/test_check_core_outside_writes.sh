@@ -291,6 +291,9 @@ approved raise documents:1 https://example.com/x" app/handlers.rs "$PLAIN" "need
 run_tree approved_bad_fragment 1 "$(groups 0 0 0)
 $WHY
 approved raise documents:1 https://github.com/alplabai/signex/pull/1#discussion_r2" app/handlers.rs "$PLAIN" "needs an issue, comment or review URL on github.com/alplabai/signex"
+run_tree approved_review_on_an_issue 1 "$(groups 0 0 0)
+$WHY
+approved raise documents:1 https://github.com/alplabai/signex/issues/1#pullrequestreview-2" app/handlers.rs "$PLAIN" "needs an issue, comment or review URL on github.com/alplabai/signex"
 run_tree approved_bad_subject 1 "$(groups 0 0 0)
 $WHY
 approved raise documents $URL" app/handlers.rs "$PLAIN" "is not .approved raise <group>:<count>"

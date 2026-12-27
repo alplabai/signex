@@ -156,10 +156,22 @@ impl LiveErc {
         self.generation
     }
 
-    /// A full ERC run started: a live check still out is dropped.
+    /// A full ERC run started: a live check still out is dropped. With no
+    /// wait owed, nothing is owed any more, so the edit's note goes too.
     pub(crate) fn supersede(&mut self) {
         self.generation += 1;
         self.running = false;
+        if self.pending.is_none() {
+            self.edited_in = None;
+        }
+    }
+
+    /// Drop the check out and wait again for the same edit, its note kept.
+    fn supersede_and_rearm(&mut self) {
+        let noted = self.edited_in.take();
+        self.supersede();
+        self.rearm();
+        self.edited_in = noted;
     }
 
     /// ERC was cleared (#4198): the wait still owed and a check still out
@@ -177,10 +189,10 @@ impl LiveErc {
     /// check after a new wait, of the project the edit was made in.
     pub(crate) fn restart_owed(&mut self) {
         if self.pending.is_none() && !self.running {
+            self.edited_in = None;
             return;
         }
-        self.supersede();
-        self.rearm();
+        self.supersede_and_rearm();
     }
 
     /// A live check `generation` finished: true when it is the newest. With
@@ -222,7 +234,6 @@ impl LiveErc {
         for baseline in self.baselines.values_mut() {
             *baseline = None;
         }
-        self.supersede();
-        self.rearm();
+        self.supersede_and_rearm();
     }
 }
