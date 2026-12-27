@@ -118,7 +118,7 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
 /// could not be computed (#4013), then each pad whose shape cannot be built
-/// (#4288), then each item on an unknown layer name (#4341), then each
+/// (#4288), then each unknown layer name with its items (#4341), then each
 /// footprint that still has a mirrored stock land
 /// (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
@@ -160,8 +160,8 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
-        (report.unknown_layers.iter())
-            .map(crate::unknown_layer_warning)
+        crate::unknown_layer_notes(&report.unknown_layers)
+            .into_iter()
             .map(incomplete),
     );
     out.extend(

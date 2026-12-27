@@ -45,7 +45,7 @@ mod user_rules;
 mod waiver;
 
 pub use unknown_layers::{
-    UnknownLayerItem, UnknownLayerKind, unknown_layer_items, unknown_layer_warning,
+    UnknownLayerItem, UnknownLayerKind, unknown_layer_items, unknown_layer_notes,
 };
 
 use uuid::Uuid;
