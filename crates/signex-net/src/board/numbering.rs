@@ -84,7 +84,13 @@ pub(super) fn number_nets(
             .filter(|n| copper.contains(n) && !kept_pad_nets.contains(n))
             .collect(),
     };
+    let with_pads: HashSet<NetId> = assigned.values().copied().collect();
     for net in &netlist.nets {
+        // A guard: no matched net is unusable today (an auto name never
+        // matches by name, and matching by pad needs a pad).
+        if !matched.contains_key(&net.id) && unusable_on_board(net, &with_pads) {
+            continue;
+        }
         let (number, name) = match matched.get(&net.id) {
             Some(&number) => {
                 let old = old_name.get(&number).copied().unwrap_or_default();
@@ -121,6 +127,17 @@ pub(super) fn number_nets(
     }
     out.table.extend(retained.into_iter().cloned());
     out
+}
+
+/// Whether `net` is an unlabelled net the sync gives no pad (#4260): every
+/// pin of it is on a footprint the sync leaves alone or on no board pad.
+/// Nothing on the board could hold it, and it has no name of its own to
+/// keep, so it gets no board net: adding one would leave an empty net that
+/// no later sync matches (the auto name is never matched by name), and each
+/// Update PCB would drop it and add it again under a new number. Its pins
+/// are reported as before.
+fn unusable_on_board(net: &signex_types::net::Net, with_pads: &HashSet<NetId>) -> bool {
+    is_auto_name(&net.name, net.id) && !with_pads.contains(&net.id)
 }
 
 /// The unlabelled-net name the netlist generates from its id.
