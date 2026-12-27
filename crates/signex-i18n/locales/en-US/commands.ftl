@@ -810,6 +810,7 @@ cmd-length-matching = Open the Length Matching tab of the board: each length-mat
 cmd-menu-length-matching = Length Matching…
 cmd-set-length-group = Make or change a length-matching group of a board: its target, tolerance, topology and member nets
 cmd-remove-length-group = Remove a length-matching group of a board; its nets stay
+cmd-set-mechanical-pair = Pair two mechanical layers of a board, or clear a layer's pair: a footprint's graphics on one layer of a pair move to the other when it changes side
 cmd-change-footprint = Change the footprint of the selected components
 cmd-menu-change-footprint = Change Footprint…
 cmd-board-report-bom = Show the board's bill of materials: its components grouped by value and footprint

@@ -93,6 +93,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("set_diff_pair_width", BOARD_EDIT),
     ("set_length_group", BOARD_EDIT),
     ("remove_length_group", BOARD_EDIT),
+    // #4331: a board's mechanical layer pairs.
+    ("set_mechanical_pair", BOARD_EDIT),
     ("set_layer_sizes", BOARD_EDIT),
     ("set_pad_shape", BOARD_EDIT),
     ("set_pour_corners", BOARD_EDIT),

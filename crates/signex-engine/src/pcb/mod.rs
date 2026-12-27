@@ -88,6 +88,8 @@ mod footprint_cutouts_tests;
 #[cfg(test)]
 mod grid_tests;
 #[cfg(test)]
+mod mechanical_pair_flip_tests;
+#[cfg(test)]
 mod pad_shape_tests;
 #[cfg(test)]
 mod pad_uuid_restore_tests;

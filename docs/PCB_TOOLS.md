@@ -54,7 +54,13 @@ Decided by Caner on 2026-11-25 (`docs/DECISIONS.md`).
   drawn by the board renderer and dimmed. Space turns it a quarter
   counter-clockwise, Shift+Space clockwise; L (Flip Selection) moves it to
   the other side, pads and graphics with it, and so do `mirror_x` and
-  `mirror_y` (the latter with a half turn). Each click places a copy as one board undo step
+  `mirror_y` (the latter with a half turn). A graphic on a paired
+  mechanical layer moves to the other layer of the pair, an unpaired one
+  stays (#4331; see "Mechanical layer pairs" in
+  [PCB_BOARD_OPTIONS.md](PCB_BOARD_OPTIONS.md)). Every side change (this
+  flip, the Component view's side, `set_footprint_side`, a reuse block, a
+  library update of a bottom part) goes through `pcb_geom::flip_footprint`
+  with the board's pairs. Each click places a copy as one board undo step
   (`BoardCommand::AddItems`) with the next designator of its prefix on the
   board, and the part stays on the cursor for the next copy. Esc, a
   right-click, a tab switch or a newer pick ends it.

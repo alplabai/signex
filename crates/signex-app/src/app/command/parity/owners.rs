@@ -950,6 +950,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_layer_sizes",
     "set_layer_stack",
     "set_length_group",
+    "set_mechanical_pair",
     "set_net_class_rules",
     "set_net_tie",
     "set_object_position",

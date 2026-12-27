@@ -98,7 +98,7 @@ fn a_silkscreen_line_lands_turned_and_moved_on_top_overlay() {
 #[test]
 fn a_flipped_footprint_draws_its_silk_mirrored_on_bottom_overlay() {
     let mut flipped = board();
-    pcb_geom::flip_footprint(&mut flipped.footprints[0]);
+    pcb_geom::flip_footprint(&mut flipped.footprints[0], &Default::default());
     let shown = snapshot(&flipped, &PcbLayerView::default());
     assert!(on(&shown, TOP_OVERLAY).is_empty());
     let silk = on(&shown, BOTTOM_OVERLAY);

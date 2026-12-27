@@ -738,6 +738,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_layer_tab_names` | Name the layer tabs short, medium or long | view | — | — |
 | `set_layer_visible` | Show or hide one layer of the board view | view | — | — |
 | `set_length_group` | Make or change a length-matching group of a board: its target, tolerance, topology and member nets | pcb | — | — |
+| `set_mechanical_pair` | Pair two mechanical layers of a board, or clear a layer's pair: a footprint's graphics on one layer of a pair move to the other when it changes side | pcb | — | — |
 | `set_net_class_rules` | Set the color and board rules of a net class | design | — | — |
 | `set_object_transparency` | Set how transparent one kind of object is drawn | view | — | — |
 | `set_object_visible` | Show or hide one kind of object in the board view | view | — | — |

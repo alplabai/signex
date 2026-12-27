@@ -536,6 +536,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("length_matching", length::length_matching),
     ("set_length_group", length::set_length_group),
     ("remove_length_group", length::remove_length_group),
+    // #4331: a board's mechanical layer pairs.
+    (
+        "set_mechanical_pair",
+        crate::app::handlers::mechanical_pairs::set_mechanical_pair,
+    ),
     ("panelize_board", crate::app::board_panel::panelize_board),
     (
         "remove_board_panel",
