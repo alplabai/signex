@@ -164,13 +164,22 @@ impl Signex {
 
 /// Place by a click what one `command` places; whether the sheet changed.
 /// The run logs a refusal itself.
-fn place_by_click(app: &mut Signex, command: signex_engine::Command) -> bool {
+pub(super) fn place_by_click(app: &mut Signex, command: signex_engine::Command) -> bool {
+    place_all_by_click(app, RunShown::PLACED, vec![command])
+}
+
+/// [`place_by_click`] for what `commands` place together, shown as `shown`.
+fn place_all_by_click(
+    app: &mut Signex,
+    shown: RunShown,
+    commands: Vec<signex_engine::Command>,
+) -> bool {
     let planned = Planned {
-        commands: vec![command],
+        commands,
         kept: (),
         step: None,
     };
-    run_click(app, RunShown::PLACED, planned).is_ok_and(|landed| landed.changed)
+    run_click(app, shown, planned).is_ok_and(|landed| landed.changed)
 }
 
 fn place_power_from_form(app: &mut Signex, at: Point, net_name: &str, lib_id: &str) -> bool {
@@ -185,7 +194,7 @@ fn place_power_from_form(app: &mut Signex, at: Point, net_name: &str, lib_id: &s
             }
         }
     }
-    app.apply_engine_commands(commands, false, false)
+    place_all_by_click(app, RunShown::PLACED_BATCH, commands)
 }
 
 fn place_no_connect_at(app: &mut Signex, at: Point) -> bool {

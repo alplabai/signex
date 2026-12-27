@@ -1,10 +1,10 @@
 //! The operand handlers of the 17 placement commands (#2155): a CLI or an
 //! agent names the point(s) and text, and the edit makes the same engine
 //! commands a canvas click makes, so undo, the dirty flag and the Messages
-//! log behave as for a click. A power port, a junction, a no-connect and a
-//! No-ERC flag are planned here and run by the core (#2704); the others go
-//! through the click's `place_*_at`. Nothing click-only follows: no tool
-//! arming or reset, no repeat-placement memory, no wire continuation, no
+//! log behave as for a click. A power port, a junction, a no-connect, a
+//! No-ERC flag and a text are planned here and run by the core (#2704); the
+//! others go through the click's `place_*_at`. Nothing click-only follows: no
+//! tool arming or reset, no repeat-placement memory, no wire continuation, no
 //! shape anchor.
 //!
 //! The points are explicit input in mm and are not snapped: one the snap would
@@ -63,7 +63,9 @@ use super::Ran;
 
 fn run(app: &mut Signex, args: &CommandArgs, placement: Placement) -> Ran {
     let shown = match placement {
-        Placement::NoConnect | Placement::Junction | Placement::NoErc => RunShown::PLACED,
+        Placement::NoConnect | Placement::Junction | Placement::NoErc | Placement::Text => {
+            RunShown::PLACED
+        }
         _ => RunShown::PLACED_BATCH,
     };
     run_on_document(app, args, |app| {
@@ -549,7 +551,7 @@ impl Signex {
     }
 
     /// The placements at one point: the commands the core runs, none for a
-    /// label or a text, which still edit by themselves.
+    /// label, which still edits by itself.
     fn place_at_from_operands(
         &mut self,
         placement: Placement,
@@ -783,7 +785,9 @@ fn place_at_from_operands(
             Ok(vec![no_erc_command(directive)])
         }
         Placement::Text => {
-            placed(app.place_text_at(app.grid_point(args, "at")?, text(args, "text")?))
+            let at = app.grid_point(args, "at")?;
+            let text_note = app.text_note_from_defaults(at, text(args, "text")?);
+            Ok(vec![Command::PlaceTextNote { text_note }])
         }
         Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => {
             Err("a segment placement is not a point placement".to_string())
