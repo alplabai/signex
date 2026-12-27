@@ -112,10 +112,18 @@ pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 /// byte.
 pub const SNXSCH_FORMAT_FIELD_TEXTS: &str = "snxsch/1.14";
 
+/// Written while a Net Parameters directive or a Differential Pair has a
+/// colour of its own, or a Net Parameters flag points other than up
+/// (`color`, `direction`, #4358), refs-only or embedding, whatever else the
+/// sheet holds (1.15 is 1.14 plus the flag look). A build that reads up to
+/// 1.14 would drop the keys on save, so it opens 1.15 read-only. A sheet
+/// without them keeps its token, byte for byte.
+pub const SNXSCH_FORMAT_DIRECTIVE_LOOK: &str = "snxsch/1.15";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_FIELD_TEXTS,
+    current: SNXSCH_FORMAT_DIRECTIVE_LOOK,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -132,6 +140,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
         SNXSCH_FORMAT_DEVICE_SHEETS,
         SNXSCH_FORMAT_FIELD_TEXTS,
+        SNXSCH_FORMAT_DIRECTIVE_LOOK,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -187,7 +196,14 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
     sheet.symbols.iter().any(|s| !s.field_texts.is_empty())
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
+/// Whether a directive of `sheet` has a flag look of its own (#4358).
+fn has_directive_look(sheet: &SchematicSheet) -> bool {
+    sheet.directives.iter().any(SchDirective::needs_look_format)
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] while
+/// a directive has a flag look of its own, else
+/// [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
 /// part carries a parameter text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
 /// a sheet symbol links a device schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] while it holds a timing diagram, else
@@ -198,7 +214,9 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_directive_look(sheet) {
+        SNXSCH_FORMAT_DIRECTIVE_LOOK
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
@@ -218,6 +236,8 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] when a directive has a flag look of its
+/// own, else
 /// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
 /// schematic, else
@@ -237,7 +257,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_directive_look(sheet) {
+        SNXSCH_FORMAT_DIRECTIVE_LOOK
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
