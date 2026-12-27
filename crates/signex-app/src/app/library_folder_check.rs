@@ -51,6 +51,11 @@ impl LibraryFolderCheck {
         // `X/symbols/..` names `X/`: judged with its `..` taken out, as
         // `refuse_export_folder` judges a folder.
         let folder = &signex_types::lexical_path::normalize_clamped(folder);
+        // A relative `a/../..` keeps a leading `..`: no folder name to judge
+        // by, so nothing is written rather than nothing checked.
+        if !is_judgeable(folder) {
+            return Err(unlisted(&Failure::RefusedReference));
+        }
         let projects: Vec<&Path> = self.projects.iter().map(PathBuf::as_path).collect();
         let library = (entries.iter())
             .filter(|entry| entry.kind != ListedKind::Folder && is_library_file(&entry.name))
@@ -61,6 +66,13 @@ impl LibraryFolderCheck {
             None => Ok(()),
         }
     }
+}
+
+/// Whether a folder with its `..` taken out still has a name of its own and
+/// no `..` left, so its listing can be judged against it.
+fn is_judgeable(folder: &Path) -> bool {
+    folder.file_name().is_some()
+        && !(folder.components()).any(|part| part == std::path::Component::ParentDir)
 }
 
 /// A library's file, as the library code finds one: its `.snxlib` name.
@@ -78,4 +90,37 @@ fn unlisted(failure: &Failure) -> String {
         "the store could not list it",
     );
     format!("it could not be checked for a library's files, so nothing was written: {why}")
+}
+
+#[cfg(test)]
+mod judge_tests {
+    use super::*;
+
+    fn check() -> LibraryFolderCheck {
+        LibraryFolderCheck {
+            projects: Vec::new(),
+            fold: CaseFold::PRESERVE,
+        }
+    }
+
+    /// A relative folder that is only `..` once its `..` are taken out has
+    /// no name to judge its listing by: refused, nothing written.
+    #[test]
+    fn a_folder_left_as_dot_dot_is_refused_unchecked() {
+        let listed = vec![Listed {
+            name: "Lib.snxlib".into(),
+            kind: ListedKind::File,
+        }];
+        let why = check()
+            .judge(Path::new("a/../.."), Ok(listed))
+            .expect_err("a folder named only by `..` was judged");
+        assert!(why.contains("could not be checked"), "{why}");
+    }
+
+    /// A plain relative folder is still judged and passes when it holds no
+    /// library of its own.
+    #[test]
+    fn a_plain_relative_folder_is_judged() {
+        assert_eq!(check().judge(Path::new("out/fab"), Ok(Vec::new())), Ok(()));
+    }
 }
