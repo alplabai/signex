@@ -11,6 +11,7 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::ProjectSectionCommand;
 use signex_types::designator::NumberingScheme;
+use signex_types::lexical_path::normalize_clamped;
 use signex_types::project::{AnnotateUndo, LibraryEntryKind, ListMove};
 
 use super::erc_annotation::ErcSource;
@@ -317,12 +318,19 @@ fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value 
     };
     let data = &project.data;
     match section {
+        // `file` as the project stores it; `path` resolved against the
+        // project folder, so a command client can judge it (#4187).
         Section::Sheets => {
+            let dir = project.dir();
             let sheets: Vec<Value> = data
                 .sheets
                 .iter()
                 .enumerate()
-                .map(|(index, s)| json!({ "page": index + 1, "name": s.name, "file": s.filename }))
+                .map(|(index, s)| {
+                    let path = normalize_clamped(&dir.join(&s.filename));
+                    json!({ "page": index + 1, "name": s.name, "file": s.filename,
+                        "path": path.display().to_string() })
+                })
                 .collect();
             json!({ "sheets": sheets })
         }

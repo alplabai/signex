@@ -4950,6 +4950,14 @@ in the middle of continues.
   `global` one (the app reads it from its working folder) and one that does
   not resolve (no or an empty `path`, or no project folder to read a
   relative one from) are not.
+  The `sheets` of `document_info` and `project_settings` on a project list
+  the project's sheets: each is kept when its `path` is inside the run's
+  folders, headless and attached, though the call named only the project
+  file (#4186, #4187). `project_settings` gives each sheet its `file` as
+  the project stores it and its `path`, that file read from the project
+  folder; an entry with no `path` is not shown. The `sheets` of any other
+  command (`apply_edits`, `revert`, one added later) keep only the sheets
+  the call named itself.
   Every query whose answer names a document as an object declares it, among
   them `render_view` and `query_provenance` (#3516). A test runs every query
   on one fixture and fails for an answer with an undeclared top-level
