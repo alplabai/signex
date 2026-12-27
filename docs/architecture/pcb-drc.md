@@ -733,12 +733,14 @@ copper, not a net.
 | `no_th_pads` | drilled pads on a listed layer (#4355) |
 | `no_drilling` | vias and drilled pads, whatever their layers |
 | `no_components` | a footprint whose body (`footprint_body`) meets the keepout, when the outer copper layer of its side is listed |
-| `no_pours` (or `no_copper`) | not measured against copper areas yet (#4356): when a solid copper zone (neither a pour nor a keepout) on a listed layer overlaps the keepout's bounding box, the keepout is listed as not checked in full (`KeepoutGap::CopperAreas`, `drc-note-keepout-copper-areas-not-checked`) and the run is not complete. A pour is cut by the keepout as it fills. |
+| `no_pours` (or `no_copper`) | a solid copper zone (a Fill, a Solid Region or a teardrop: neither a pour nor a rule area), any net, whose area overlaps the keepout's on a listed layer (#4356): the overlap of the two areas, holes open, below a thousandth of a square micrometre counted as none, so touching is no finding. A pour is not tested: it is cut by the keepout as it fills. |
 
 Besides the sketch's, the check reads keepouts drawn on the board (a keepout
 zone's own set, all copper without one) and the keepouts a placed footprint
 owns, placed with it (#4355); a footprint's own keepout forbids its own pads
-too. One rule per kind is shared with the router and the stitching, teardrop
+too, not its own body. A keepout on copper that forbids no kind, as a file
+can hold it, keeps nothing out and is listed as not checked
+(`KeepoutGap::KeepsNothing`, `drc-note-keepout-keeps-nothing`). One rule per kind is shared with the router and the stitching, teardrop
 and gloss obstacles (`KeepoutKinds::forbids_*`).
 
 An item meets a keepout when its copper touches the keepout polygon or lies
