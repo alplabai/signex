@@ -13,7 +13,7 @@ use crate::app::{Message, Signex};
 use crate::canvas_marks::MarkInk;
 use crate::extension::points::LegendIcon;
 use crate::kit::canvas_legend::{
-    CornerWidget, LegendGlyph, LegendRow, canvas_legend, canvas_legend_clear_of,
+    CornerWidget, LegendCorners, LegendGlyph, LegendRow, canvas_legend, canvas_legend_clear_of,
 };
 
 impl Signex {
@@ -66,15 +66,14 @@ fn canvas_legend_rows(app: &Signex, path: Option<&Path>) -> Vec<LegendRow<'stati
 }
 
 fn canvas_legend_layer<'a>(app: &'a Signex, path: Option<&Path>) -> Element<'a, Message> {
-    legend_layer(app, path, None)
+    legend_layer(app, path, LegendCorners::default())
 }
 
-/// The legend layer of the canvas showing `path`, clear of `corner` in
-/// its bottom-right corner when there is one.
+/// The legend layer of the canvas showing `path`, clear of `corners`.
 fn legend_layer<'a>(
     app: &'a Signex,
     path: Option<&Path>,
-    corner: Option<CornerWidget>,
+    corners: LegendCorners,
 ) -> Element<'a, Message> {
     let rows = app.canvas_legend_rows(path);
     if rows.is_empty() {
@@ -82,17 +81,24 @@ fn legend_layer<'a>(
     }
     let tokens = &app.document_view.panel_ctx.tokens;
     let scale = app.ui_state.text_scale;
-    match corner {
-        Some(corner) => canvas_legend_clear_of(tokens, scale, rows, corner),
-        None => canvas_legend(tokens, scale, rows),
+    if corners == LegendCorners::default() {
+        return canvas_legend(tokens, scale, rows);
     }
+    canvas_legend_clear_of(tokens, scale, rows, corners)
+}
+
+/// A canvas for reading the cluster's corners off `cluster_rects`. Its size
+/// does not matter: the cluster is anchored to the canvas's bottom corners,
+/// so a widget's size and edge gap are the same on any canvas.
+fn probe_canvas() -> iced::Rectangle {
+    iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0))
 }
 
 /// The zoom cluster in a canvas's bottom-right corner (#4191): Home and the
 /// zoom pill, read off the cluster's own placement (`cluster_rects`), so the
 /// legend keeps clear of both and cannot drift from them.
 pub(super) fn zoom_cluster_corner() -> CornerWidget {
-    let canvas = iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
+    let canvas = probe_canvas();
     let rects = super::overlays::zoom_cluster_rects(canvas, None);
     let right = rects.pill.x + rects.pill.width;
     CornerWidget {
@@ -104,11 +110,36 @@ pub(super) fn zoom_cluster_corner() -> CornerWidget {
     }
 }
 
-/// The zoom cluster's corner for the canvas `window_id` shows: the main
-/// window draws the pill and Home over its canvas; an undocked window draws
-/// neither.
-fn cluster_corner_of(app: &Signex, window_id: iced::window::Id) -> Option<CornerWidget> {
-    (app.ui_state.main_window_id == Some(window_id)).then(zoom_cluster_corner)
+/// The orientation tile of `tile_size` in a board canvas's bottom-left
+/// corner (#4350), read off `cluster_rects` as the cluster places it.
+pub(super) fn orientation_tile_corner(tile_size: (f32, f32)) -> Option<CornerWidget> {
+    let canvas = probe_canvas();
+    let tile = super::overlays::zoom_cluster_rects(canvas, Some(tile_size)).tile?;
+    Some(CornerWidget {
+        size: tile.size(),
+        edge_gap: canvas.height - (tile.y + tile.height),
+    })
+}
+
+/// The corners the canvas `window_id` shows the cluster in: only a canvas
+/// with a cluster, the main window's sheet or 2D board
+/// (`view_orientation`), keeps its legend clear of it: Home and the pill in
+/// the bottom-right corner, and a board's orientation tile, when shown, in
+/// the bottom-left. Any other canvas, undocked or in Board Sketch, has none.
+fn cluster_corners_of(app: &Signex, window_id: iced::window::Id) -> LegendCorners {
+    if app.ui_state.main_window_id != Some(window_id) {
+        return LegendCorners::default();
+    }
+    let Some(orientation) = app.view_orientation(window_id) else {
+        return LegendCorners::default();
+    };
+    let tile = orientation
+        .tile_shown()
+        .then(|| super::overlays::orientation_tile_size(orientation, &app.ui_state.i18n));
+    LegendCorners {
+        bottom_right: Some(zoom_cluster_corner()),
+        bottom_left: tile.and_then(orientation_tile_corner),
+    }
 }
 
 fn sheet_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
@@ -118,7 +149,7 @@ fn sheet_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_,
     legend_layer(
         app,
         path.map(|p| p.as_path()),
-        cluster_corner_of(app, window_id),
+        cluster_corners_of(app, window_id),
     )
 }
 
@@ -126,5 +157,5 @@ fn board_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_,
     let path = app
         .undocked_pcb_path(window_id)
         .or_else(|| app.active_tab_path());
-    legend_layer(app, path.as_deref(), cluster_corner_of(app, window_id))
+    legend_layer(app, path.as_deref(), cluster_corners_of(app, window_id))
 }

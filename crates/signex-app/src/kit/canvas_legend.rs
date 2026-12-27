@@ -45,30 +45,52 @@ pub(crate) fn canvas_legend<'a, M: 'a>(
     legend_cards(tokens, scale, rows, padding, Wrapping::None)
 }
 
-/// A widget in the canvas's bottom-right corner that the legend keeps clear
-/// of (#4191), such as the zoom pill: its size, and its gap from the
-/// canvas's right and bottom edges.
+/// A widget in one of the canvas's bottom corners that the legend keeps
+/// clear of, such as the zoom pill (#4191) or the orientation tile (#4350):
+/// its size, and its gap from the canvas's side and bottom edges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct CornerWidget {
     pub(crate) size: Size,
     pub(crate) edge_gap: f32,
 }
 
-/// [`canvas_legend`] on a canvas whose bottom-right corner holds `corner`:
-/// the cards keep clear of it, by [`legend_padding`] for the canvas's size
+/// The widgets in a canvas's two bottom corners the legend keeps clear of.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct LegendCorners {
+    pub(crate) bottom_right: Option<CornerWidget>,
+    pub(crate) bottom_left: Option<CornerWidget>,
+}
+
+/// [`canvas_legend`] on a canvas whose bottom corners hold `corners`: the
+/// cards keep clear of them, by [`legend_padding_in`] for the canvas's size
 /// at layout, and a card's text wraps inside the room left.
 pub(crate) fn canvas_legend_clear_of<'a, M: 'a>(
     tokens: &ThemeTokens,
     scale: TextScale,
     rows: Vec<LegendRow<'a>>,
-    corner: CornerWidget,
+    corners: LegendCorners,
 ) -> Element<'a, M> {
     let tokens = *tokens;
     iced::widget::responsive(move |canvas: Size| -> Element<'a, M> {
-        let padding = legend_padding(canvas, scale, Some(corner));
+        let padding = legend_padding_in(canvas, scale, corners);
         legend_cards(&tokens, scale, rows.clone(), padding, Wrapping::WordOrGlyph)
     })
     .boxed()
+}
+
+/// [`legend_padding`] for the bottom-right widget, with the legend's bottom
+/// one body size above the bottom-left widget's top when there is one
+/// (#4350): the legend starts in that corner, so it goes over the widget.
+pub(crate) fn legend_padding_in(canvas: Size, scale: TextScale, corners: LegendCorners) -> Padding {
+    let padding = legend_padding(canvas, scale, corners.bottom_right);
+    let Some(left) = corners.bottom_left else {
+        return padding;
+    };
+    let over_left = left.edge_gap + left.size.height + scale.type_scale.body;
+    Padding {
+        bottom: padding.bottom.max(over_left),
+        ..padding
+    }
 }
 
 /// The legend's padding in a canvas of size `canvas` (#4191): one body

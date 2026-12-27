@@ -204,6 +204,59 @@ const PILL: CornerWidget = CornerWidget {
     edge_gap: 12.0,
 };
 
+/// The pill alone, in the bottom-right corner.
+const RIGHT: LegendCorners = LegendCorners {
+    bottom_right: Some(PILL),
+    bottom_left: None,
+};
+
+/// An orientation tile's size and gap, as a board puts it in its
+/// bottom-left corner.
+const TILE: CornerWidget = CornerWidget {
+    size: iced::Size::new(56.0, 64.0),
+    edge_gap: 12.0,
+};
+
+/// #4350: with a tile in the bottom-left corner, the legend's room starts
+/// one body size above the tile's top, on a wide canvas and a narrow one,
+/// and still keeps clear of the pill. Before, the legend sat over the tile.
+#[test]
+fn the_legend_keeps_clear_of_a_tile_in_the_bottom_left_corner() {
+    let (tokens, scale) = (theme_tokens(ThemeId::GraphiteDark), TextScale::DEFAULT);
+    let body = scale.type_scale.body;
+    let corners = LegendCorners {
+        bottom_right: Some(PILL),
+        bottom_left: Some(TILE),
+    };
+    for size in [
+        iced::Size::new(1400.0, 600.0),
+        iced::Size::new(460.0, 300.0),
+    ] {
+        let tile = iced::Rectangle::new(
+            iced::Point::new(
+                TILE.edge_gap,
+                size.height - TILE.edge_gap - TILE.size.height,
+            ),
+            TILE.size,
+        );
+        let today = lay_out_texts(canvas_legend::<()>(&tokens, scale, rows()), size);
+        let first = find(&today, "Second").bounds;
+        assert!(
+            first.intersects(&tile),
+            "the case: today's card is on the tile"
+        );
+
+        let padding = legend_padding_in(size, scale, corners);
+        assert_eq!(size.height - padding.bottom, tile.y - body, "{size:?}");
+        let given = room(size, padding);
+        assert!(!given.intersects(&tile) && !given.intersects(&pill_on(size)));
+        let clear = canvas_legend_clear_of::<()>(&tokens, scale, rows(), corners);
+        for text in lay_out_texts(clear, size) {
+            assert!(!text.bounds.intersects(&tile), "{text:?} on the tile");
+        }
+    }
+}
+
 /// The pill's bounds on a canvas of `size`.
 fn pill_on(size: iced::Size) -> iced::Rectangle {
     iced::Rectangle::new(
@@ -246,7 +299,7 @@ fn a_narrow_canvas_keeps_the_legend_clear_of_the_pill() {
     assert_eq!(size.width - padding.right, pill.x - body, "beside the pill");
     assert!(!room(size, padding).intersects(&pill));
     let clear = lay_out_texts(
-        canvas_legend_clear_of::<()>(&tokens, scale, long_rows(), PILL),
+        canvas_legend_clear_of::<()>(&tokens, scale, long_rows(), RIGHT),
         size,
     );
     for text in &clear {
@@ -293,7 +346,7 @@ fn a_wide_canvas_keeps_the_legend_where_it_is() {
     let size = iced::Size::new(1400.0, 600.0);
     let today = lay_out_texts(canvas_legend::<()>(&tokens, scale, rows()), size);
     let clear = lay_out_texts(
-        canvas_legend_clear_of::<()>(&tokens, scale, rows(), PILL),
+        canvas_legend_clear_of::<()>(&tokens, scale, rows(), RIGHT),
         size,
     );
     assert_eq!(clear, today);
