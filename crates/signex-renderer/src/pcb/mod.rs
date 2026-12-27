@@ -320,6 +320,9 @@ impl ViewRenderer for PcbRenderer {
 mod holes_tests;
 
 #[cfg(test)]
+mod zone_copper_tests;
+
+#[cfg(test)]
 mod copper_ink_tests;
 
 #[cfg(test)]

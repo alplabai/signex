@@ -168,6 +168,41 @@ pub(super) fn zone_from_board_zone(
     })
 }
 
+/// One piece of a zone's copper as the canvas draws it: its outline and its
+/// holes.
+pub(super) type ZonePiece = (Vec<[f32; 2]>, Vec<Vec<[f32; 2]>>);
+
+/// The copper a solid zone's outline holds as the design rule check and the
+/// Gerber writer read it (#4339, `pcb_geom::drawn_or_normalised`): `None`
+/// when the outline is drawn as it is (a plain outline, a pour, whose
+/// computed fill is drawn instead, a rule area, or one the geometry cannot
+/// hold), else each piece's outline and holes, and no piece for an outline
+/// with no area. Run when the snapshot is built, not per frame.
+pub(super) fn solid_zone_pieces(zone: &Zone) -> Option<Vec<ZonePiece>> {
+    if zone.is_rule_area() || zone.is_pour() {
+        return None;
+    }
+    let drawn = pcb_geom::zone_area(zone)?;
+    let pieces = pcb_geom::drawn_or_normalised(drawn.clone());
+    if pieces.as_slice() == std::slice::from_ref(&drawn) {
+        return None;
+    }
+    let ring = |ring: &[pcb_geom::PointNm]| -> Vec<[f32; 2]> {
+        ring.iter()
+            .map(|point| point_to_xy(point.to_mm()))
+            .collect()
+    };
+    let pieces = (pieces.iter())
+        .map(|piece| {
+            (
+                ring(&piece.outer),
+                piece.holes.iter().map(|h| ring(h)).collect(),
+            )
+        })
+        .collect();
+    Some(pieces)
+}
+
 pub(super) fn layer_rank_index(board: &PcbBoard) -> HashMap<String, u16> {
     let mut index = HashMap::with_capacity(board.layers.len());
 

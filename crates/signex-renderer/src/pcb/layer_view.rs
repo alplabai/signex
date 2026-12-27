@@ -16,12 +16,12 @@ use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use super::board_paint::{BoardObject, BoardPaint};
 use super::emit::{
     arc_traces, is_through_pad, layer_rank_index, pad_from_footprint, segment_traces,
-    sort_zone_stack, via_from_board_via, zone_from_board_zone,
+    solid_zone_pieces, sort_zone_stack, via_from_board_via, zone_from_board_zone,
 };
 use super::footprint_text::footprint_texts;
 use super::graphics::{Drawings, board_drawings, footprint_drawings};
 use super::layer_sets::ShownLayerSet;
-use super::{CopperInk, PadInput, PcbSnapshot};
+use super::{CopperInk, PadInput, PcbSnapshot, ZonePolygonInput};
 
 /// Alpha factor for copper that is not on the active layer, and for a hidden
 /// layer's swatch in the Layers panel.
@@ -686,7 +686,22 @@ impl PcbSnapshot {
                 zone_emphasis[source_order] = how;
                 input.ink = ink;
                 input.dimmed = zone_emphasis[source_order] == Emphasis::Dimmed;
-                zones.push(input);
+                // A self-crossing outline as the copper it holds, one input
+                // per piece; an outline with no area draws nothing (#4339).
+                match solid_zone_pieces(zone) {
+                    None => zones.push(input),
+                    Some(pieces) => {
+                        zones.extend(
+                            pieces
+                                .into_iter()
+                                .map(|(vertices, holes)| ZonePolygonInput {
+                                    vertices,
+                                    holes,
+                                    ..input.clone()
+                                }),
+                        )
+                    }
+                }
             }
         }
         // The layer stack order first, then the active layer on top; the
