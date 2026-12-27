@@ -349,6 +349,8 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
             ));
         }
     }
+    // A call that changed nothing answers `edit_steps: []`, an empty list
+    // included (#4208, docs/AGENT_EDITS.md).
     if edits.is_empty() {
         let revision = app
             .document_state
@@ -357,7 +359,7 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
             .map_or(0, signex_engine::Engine::revision);
         return (
             CommandOutcome::Answered(
-                json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": []}),
+                json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []}),
             ),
             Task::none(),
         );

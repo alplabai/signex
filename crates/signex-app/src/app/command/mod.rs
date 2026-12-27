@@ -153,6 +153,8 @@ mod operand_handler_tests;
 mod operand_handlers;
 pub(crate) mod operand_mm;
 mod operand_reasons;
+#[cfg(test)]
+mod operand_reasons_tests;
 mod operands;
 #[cfg(test)]
 mod parity;

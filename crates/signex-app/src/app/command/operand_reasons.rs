@@ -181,7 +181,7 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         ),
         // #3522: a person binds a lane in Properties ▸ Lanes and nets.
         "bind_timing_lane" => Some(
-            "`bind_timing_lane` needs the operands `document`, `uuid` and `lane` — \
+            "`bind_timing_lane` needs the operands `document`, `id` and `lane` — \
              select the timing diagram and use Lanes and nets in Properties",
         ),
         // #1277: no Properties row yet; a part placed from a Net Tie library
