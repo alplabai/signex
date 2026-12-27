@@ -18,7 +18,7 @@ use crate::diagnostics::logged_count;
 
 /// A short name no other test uses: Messages keeps 160 bytes of a line, so
 /// the unique part must sit early in it.
-fn short_unique(stem: &str) -> String {
+pub(in crate::app) fn short_unique(stem: &str) -> String {
     format!("{stem}{:08x}", uuid::Uuid::now_v7().as_u128() as u32)
 }
 
@@ -41,7 +41,7 @@ fn says_once(line: &str, act: impl FnOnce()) {
     assert_eq!(logged_count(&needle), before + 1, "expected once: {line}");
 }
 
-fn sheet_path(name: &str) -> PathBuf {
+pub(in crate::app) fn sheet_path(name: &str) -> PathBuf {
     std::env::temp_dir().join("edit-tail-seam").join(name)
 }
 
@@ -552,7 +552,7 @@ fn one_pin_part() -> LibSymbol {
 /// The engine's own "kept pin" case: wires of two nets overlap at (40..60,
 /// 40); `reference`'s pin, wired to J3, moved onto that overlap with "keep
 /// wires" raises one legacy warning and one typed notice, both naming it.
-fn crossing_sheet(reference: &str) -> (SchematicSheet, uuid::Uuid) {
+pub(in crate::app) fn crossing_sheet(reference: &str) -> (SchematicSheet, uuid::Uuid) {
     let mut sheet = SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
         paper_size: "A4".to_string(),
@@ -569,7 +569,7 @@ fn crossing_sheet(reference: &str) -> (SchematicSheet, uuid::Uuid) {
     (sheet, part)
 }
 
-fn kept_move(part: uuid::Uuid) -> Command {
+pub(in crate::app) fn kept_move(part: uuid::Uuid) -> Command {
     Command::MoveSelection {
         items: vec![SelectedItem::new(part, SelectedKind::Symbol)],
         dx: 0.0,
