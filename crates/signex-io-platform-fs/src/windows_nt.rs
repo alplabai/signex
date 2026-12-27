@@ -74,6 +74,26 @@ fn nt_error(status: i32) -> io::Error {
     io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(i32::MAX))
 }
 
+#[cfg(all(test, windows))]
+mod nt_error_tests {
+    use super::*;
+    use crate::ConfineError;
+
+    /// #4264: a file being deleted keeps `ERROR_DELETE_PENDING` and is still
+    /// a missing permission; access denied stays 5.
+    #[test]
+    fn a_file_being_deleted_keeps_its_own_code_and_is_a_missing_permission() {
+        let pending = nt_error(STATUS_DELETE_PENDING);
+        assert_eq!(pending.raw_os_error(), Some(303));
+        assert!(matches!(
+            ConfineError::from_io(pending),
+            ConfineError::PermissionNeeded(_)
+        ));
+        let denied = nt_error(windows_sys::Win32::Foundation::STATUS_ACCESS_DENIED);
+        assert_eq!(denied.raw_os_error(), Some(5));
+    }
+}
+
 /// Open (or create, as `how` says) `name` in the folder `dir` holds,
 /// relative to that handle.
 pub(crate) fn open_in(dir: &File, name: &OsStr, how: How) -> io::Result<Opened> {

@@ -80,9 +80,7 @@ impl Root {
         after_own_hold();
         let entry = match imp::entry(&held, name) {
             Ok(entry) => entry,
-            // A refusal a rotation's replace can cause for a moment (see `may_be_rotation_race`).
-            Err(error) if may_be_rotation_race(&error) => return Ok(Lookup::Again(error)),
-            Err(error) => return Err(in_file(error)),
+            Err(error) => return entry_again_or_refused(error),
         };
         match entry {
             Entry::File { .. } => {}
@@ -156,6 +154,17 @@ fn retry_lookups(
         }
     }
     Err((OwnName::File, last))
+}
+
+/// A failed look at what is at the file's name (`imp::entry`): made again
+/// only for a refusal a rotation's replace can cause for a moment (see
+/// [`may_be_rotation_race`]), else the refusal, about the file.
+fn entry_again_or_refused(error: ConfineError) -> Result<Lookup, (OwnName, ConfineError)> {
+    if may_be_rotation_race(&error) {
+        Ok(Lookup::Again(error))
+    } else {
+        Err((OwnName::File, error))
+    }
 }
 
 /// A failed open of the file a lookup found: made again when a rename may
@@ -269,15 +278,49 @@ mod retry_tests {
         }
     }
 
-    /// A lookup whose open of the file keeps failing with `code`, through
-    /// the same mapping as [`Root::look_up`]'s open; how many were made.
-    fn lasting(code: i32) -> (usize, Result<Option<Vec<u8>>, (OwnName, ConfineError)>) {
+    type Answer = Result<Option<Vec<u8>>, (OwnName, ConfineError)>;
+
+    /// A lookup that keeps failing with `error` through `mapping` (one of
+    /// [`Root::look_up`]'s: the entry's or the open's); how many were made.
+    fn lasting_with(
+        mapping: fn(ConfineError) -> Result<Lookup, (OwnName, ConfineError)>,
+        error: impl Fn() -> ConfineError,
+    ) -> (usize, Answer) {
         let mut calls = 0;
         let answer = retry_lookups(|| {
             calls += 1;
-            again_or_refused(refusal(code))
+            mapping(error())
         });
         (calls, answer)
+    }
+
+    /// A lookup whose open of the file keeps failing with `code`.
+    fn lasting(code: i32) -> (usize, Answer) {
+        lasting_with(again_or_refused, || refusal(code))
+    }
+
+    /// On Windows the entry's lookup is made again on "access is denied"
+    /// and "being deleted" as the open's is, a bounded number of times;
+    /// elsewhere at once. Any other entry refusal, a link or a busy file
+    /// among them (which the open makes again), comes back at once.
+    #[test]
+    fn the_entry_lookup_is_made_again_only_on_a_rotation_refusal() {
+        for code in [DENIED, BEING_DELETED] {
+            let (calls, answer) = lasting_with(entry_again_or_refused, || refusal(code));
+            let want = if cfg!(windows) { OWN_READ_ATTEMPTS } else { 1 };
+            assert_eq!(calls, want, "{code}");
+            assert_eq!(code_of(&answer), Some(code), "{code}: {answer:?}");
+        }
+        let (calls, answer) = lasting_with(entry_again_or_refused, || refusal(OTHER));
+        assert_eq!((calls, code_of(&answer)), (1, Some(OTHER)), "{answer:?}");
+        let (calls, answer) = lasting_with(entry_again_or_refused, || ConfineError::Link);
+        assert_eq!(calls, 1, "{answer:?}");
+        assert!(matches!(answer, Err((OwnName::File, ConfineError::Link))));
+        let busy = || ConfineError::Busy(std::io::Error::from_raw_os_error(32));
+        let (calls, _) = lasting_with(entry_again_or_refused, busy);
+        assert_eq!(calls, 1, "the entry is not made again on a busy file");
+        let (calls, _) = lasting_with(again_or_refused, busy);
+        assert_eq!(calls, OWN_READ_ATTEMPTS, "the open is");
     }
 
     #[test]
