@@ -17,6 +17,7 @@ mod case_fold_tests;
 mod channel_views;
 mod command_refusal;
 pub(crate) mod command_registry;
+pub(crate) mod commands;
 mod confine;
 mod consent;
 #[cfg(test)]

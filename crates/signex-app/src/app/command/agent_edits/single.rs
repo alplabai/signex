@@ -7,7 +7,6 @@ use signex_engine::StepOrigin;
 
 use crate::app::Signex;
 use crate::app::command::document_operands::named_sheet;
-use crate::app::command::operand_handlers::OperandHandler;
 use crate::app::projector::RefreshScope;
 use crate::app::state::sheet_change::{StepEnd, StepStart};
 use crate::keymap::AppCommandId;
@@ -38,7 +37,7 @@ pub(crate) fn run_as_one_step(
     app: &mut Signex,
     command: &AppCommandId,
     args: &CommandArgs,
-    handler: OperandHandler,
+    handler: impl FnOnce(&mut Signex, &CommandArgs) -> Ran,
 ) -> Ran {
     // No sheet named or loaded: the handler says so itself.
     let Ok(path) = named_sheet(app, args, "the command") else {

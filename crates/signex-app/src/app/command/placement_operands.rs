@@ -191,7 +191,7 @@ pub(crate) struct Landed<T> {
 /// Run what a Properties row planned. A row names the lock, the channel view
 /// and the lease before a read-only sheet, which [`run_on_target`] asks
 /// about first.
-pub(super) fn run_from_row<T>(
+pub(crate) fn run_from_row<T>(
     app: &mut Signex,
     planned: Planned<T>,
 ) -> Result<(T, Vec<EngineNotice>), String> {
