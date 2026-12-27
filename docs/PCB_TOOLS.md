@@ -315,7 +315,13 @@ board".
   (`signex_engine::pcb::route::pad_end`, `join_pads`). A leg ending on a
   pad that does not reach its layer (a Top pad while routing on an inner
   layer) ends with a via there, checked like a layer change's via. Track
-  runs end on such a pad with a via too.
+  runs end on such a pad with a via too. Where a via of the route's net
+  already joins its layer to the pad there, the leg ends on that via and
+  adds none; a via of another net, or one that stops short of the layer
+  or of the pad, does not count (#4240). A route of a given net (`net=`,
+  or the tool's form) started on copper of that net off the active layer
+  (a pad or a track) starts with a via there, as one of no net does
+  (#4240).
 - **Rules.** The route reads the rules the Design Rule Check of this board
   reads (`DrcRules`, the same project layers and net classes, compiled once
   when the route starts): the clearance between each pair of items
