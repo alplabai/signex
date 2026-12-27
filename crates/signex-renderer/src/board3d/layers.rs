@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 
 use pcb_geom::{
-    Polygon, Side, difference, intersection, layer_bit, layer_mask, pad_layers, pad_removed_layers,
-    pad_shape, union, via_layers, via_removed_layers, zone_area,
+    Polygon, Side, difference, intersection, layer_bit, layer_mask, normalised, pad_layers,
+    pad_openings_on, pad_removed_layers, pad_shape, union, via_layers, via_removed_layers,
+    zone_area,
 };
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
@@ -227,11 +228,10 @@ fn via_across(via: &Via, drawn: &ViaInput, layer: CopperLayer) -> f32 {
     }
 }
 
-/// `pad` with its copper size on `layer` (#2401) as its size.
+/// `pad` with its copper size on `layer` (#2401) as its size
+/// (`Pad::sized_on`, which the design rule check reads too).
 fn pad_on(pad: &Pad, layer: CopperLayer) -> Pad {
-    let mut on = pad.clone();
-    on.size = pad.size_on(layer);
-    on
+    pad.sized_on(layer)
 }
 
 /// Each via of the board. `every.vias` holds them in board order, with the
@@ -333,7 +333,15 @@ fn copper_by_layer(input: &ArtInput<'_>) -> BTreeMap<CopperLayer, Vec<Polygon>> 
                     .iter()
                     .filter_map(|piece| view_polygon(&piece.vertices, &piece.holes)),
             ),
-            None => slot.extend(view_polygon(&zone.vertices, &zone.holes)),
+            // A solid zone is normalised alone before the layer's union, as
+            // the Gerber writes it (#4155, #4272): a self-crossing outline is
+            // all it encloses, so a lobe drawn the other way round cancels
+            // no other copper.
+            None => slot.extend(
+                view_polygon(&zone.vertices, &zone.holes)
+                    .map(|zone| normalised(vec![zone]))
+                    .unwrap_or_default(),
+            ),
         }
     }
     for trace in &input.shown.traces {
@@ -459,9 +467,12 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         Face::Bottom => CopperLayer::Bottom,
     };
     each_pad(board, |footprint, pad| {
-        if pad_opens(footprint, pad, face) {
-            // Grown from the pad's copper on this face, as fabrication does.
-            let opening = board.pad_opening(pad, MaskKind::Solder);
+        if !pad_opens(footprint, pad, face) {
+            return;
+        }
+        // The openings fabrication flashes on this face (#4298, #4311): none
+        // where the expansion shrinks the pad to nothing.
+        for opening in pad_openings_on(board, pad, MaskKind::Solder, face_copper) {
             out.extend(pad_polygon(footprint, &pad_on(&opening, face_copper)));
         }
     });

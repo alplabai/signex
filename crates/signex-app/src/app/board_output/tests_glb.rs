@@ -540,6 +540,7 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
         left_out: vec!["U7".to_owned()],
         missing_copper: Vec::new(),
         outline_from_copper: false,
+        stale_stock_lands: Vec::new(),
         warnings: Vec::new(),
     };
     let warnings = super::glb::glb_warnings(&app.ui_state.i18n, &built);
@@ -556,6 +557,141 @@ fn warnings_name_holes_pockets_models_and_parts_left_out() {
     for (n, line) in in_file.iter().enumerate().filter(|(n, _)| *n != 2) {
         assert_eq!(*line, warnings[n], "the other lines are the answer's");
     }
+}
+
+/// #4272: the board 3D scene holds the copper the top copper Gerber holds
+/// for an uneven self-crossing solid zone with a track across it. The
+/// bowtie's edges cross at (35.75, 19.75): a small left lobe and a large
+/// right one, which wind opposite ways. (33, 19), on the track in the small
+/// lobe, is the probe the scene lacked before the fix.
+#[test]
+fn the_scene_and_the_copper_gerber_agree_on_a_self_crossing_solid_zone() {
+    use std::collections::HashMap;
+
+    use signex_gerber::{ObjectKind, Polarity, read_gerber};
+    use signex_output::fab::{FabExtras, FabFrame, FabOptions, generate};
+    use signex_renderer::board3d::{Board3dInput, build_board_scene};
+    use signex_renderer::pcb::PcbLayerView;
+    use signex_types::pcb::Point;
+
+    let mut pcb = board();
+    let bowtie = [(32.0, 16.0), (42.0, 26.0), (42.0, 16.0), (32.0, 22.0)];
+    pcb.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4272).to_string(),
+            "net": 1,
+            "net_name": "VCC",
+            "layer": "TopCopper",
+            "fill_type": "solid",
+            "outline": bowtie.map(|(x, y)| serde_json::json!({"x": x, "y": y})),
+        }))
+        .expect("a zone"),
+    ];
+    pcb.segments.push(
+        serde_json::from_value(serde_json::json!({
+            "uuid": Uuid::from_u128(0x4273).to_string(),
+            "start": {"x": 32.5, "y": 19.0}, "end": {"x": 41.0, "y": 19.0},
+            "width": 0.5, "layer": "TopCopper", "net": 1
+        }))
+        .expect("a track"),
+    );
+    // The fab side: the top copper image as the board house reads it.
+    let set = generate(&pcb, &FabExtras::of_board(&pcb), &FabOptions::all("fab"))
+        .expect("the fab outputs");
+    let text = (set.files.iter())
+        .find(|f| f.name == "fab-copper-l1-top.gbr")
+        .map(|f| f.contents.as_str())
+        .expect("the top copper image");
+    let image = read_gerber("fab-copper-l1-top.gbr", text);
+    let frame = FabFrame::of(&pcb);
+    let in_gerber = |x: f64, y: f64| {
+        let at = frame.of_mm(Point::new(x, y), "probe").expect("a point");
+        // The last object over a point decides: dark is copper, clear not.
+        (image.objects.iter()).fold(false, |copper, object| {
+            let covers = match &object.kind {
+                ObjectKind::Region { outline } => {
+                    pcb_geom::Polygon::new(outline.clone(), Vec::new()).contains_point(at)
+                }
+                _ => object.shapes.iter().any(|shape| shape.contains(at, 0)),
+            };
+            match covers {
+                true => object.polarity == Polarity::Dark,
+                false => copper,
+            }
+        })
+    };
+    // The 3D side: a ray down on the top copper and its finish.
+    let view = PcbLayerView::default();
+    let scene = build_board_scene(&Board3dInput {
+        board: &pcb,
+        view: &view,
+        models: &HashMap::new(),
+        colors: crate::pcb_canvas::layer_style::board_3d_colors(),
+        include_vias: false,
+    });
+    let in_scene = |x: f64, y: f64| {
+        let origin = [x as f32, -y as f32, scene.thickness_mm + 1.0];
+        (scene.layer_ranges.iter())
+            .filter(|(name, _)| ["Top/Copper", "Top/Finish"].contains(&name.as_str()))
+            .any(|(_, range)| {
+                (scene.scene)
+                    .ray_hit(range.clone(), origin, [0.0, 0.0, -1.0])
+                    .is_some()
+            })
+    };
+    for (x, y) in [(33.0, 19.0), (40.0, 19.0), (33.2, 18.0), (40.0, 22.0)] {
+        assert!(in_gerber(x, y), "the Gerber has copper at ({x}, {y})");
+        assert!(in_scene(x, y), "the scene has copper at ({x}, {y})");
+    }
+    // Outside the bowtie neither has copper.
+    assert!(!in_gerber(37.0, 25.0) && !in_scene(37.0, 25.0));
+}
+
+/// #4272: a part still on an old mirrored stock land (#4244) is warned of
+/// in the glTF export as the fabrication outputs note it, in the same
+/// words, in the answer and in the file.
+#[test]
+fn a_part_on_an_old_mirrored_stock_land_is_warned_of_as_fab_notes_it() {
+    use signex_types::pcb::Point;
+    let dir = tempfile::tempdir().unwrap();
+    let (app, _) = app_with_board(dir.path());
+    let mut q1 = board().footprints[0].clone();
+    q1.reference = "Q1".into();
+    q1.footprint_id = "SOT-23".into();
+    let pad = q1.pads[0].clone();
+    q1.pads = [(1, -0.95, -1.0), (2, 0.95, -1.0), (3, 0.0, 1.0)]
+        .map(|(n, x, y): (u128, f64, f64)| signex_types::pcb::Pad {
+            number: n.to_string(),
+            position: Point::new(x, y),
+            uuid: Uuid::from_u128(0x4272_0000 + n),
+            ..pad.clone()
+        })
+        .to_vec();
+    let mut stale = board();
+    stale.footprints = vec![q1];
+    let notes = signex_output::fab::stale_stock_land_notes(&stale);
+    assert_eq!(notes.len(), 1, "Q1 is the old SOT-23 land");
+    let fab_words = signex_output::fab::note_message(&notes[0])
+        .to_translatable()
+        .render(&*app.ui_state.i18n);
+    let built = super::BoardGlbBuilt {
+        bytes: Vec::new(),
+        parts: 0,
+        dropped_holes: 0,
+        pockets_left_out: 0,
+        unread_models: Vec::new(),
+        unread_model_parts: Vec::new(),
+        left_out: Vec::new(),
+        missing_copper: Vec::new(),
+        outline_from_copper: false,
+        stale_stock_lands: notes,
+        warnings: Vec::new(),
+    };
+    let warnings = super::glb::glb_warnings(&app.ui_state.i18n, &built);
+    assert_eq!(warnings, std::slice::from_ref(&fab_words));
+    assert!(fab_words.contains("Q1") && fab_words.contains("SOT-23"));
+    let in_file = super::glb::glb_file_warnings(&app.ui_state.i18n, &built);
+    assert_eq!(in_file, [fab_words]);
 }
 
 /// How tall the part `name` is in the file: its mesh's extent along the

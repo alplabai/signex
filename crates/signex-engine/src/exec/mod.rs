@@ -74,6 +74,8 @@ mod reorder_tests;
 #[cfg(test)]
 mod replace_lib_symbol_tests;
 #[cfg(test)]
+mod sheet_frame_tests;
+#[cfg(test)]
 mod sheet_page_tests;
 #[cfg(test)]
 mod sheet_variable_tests;

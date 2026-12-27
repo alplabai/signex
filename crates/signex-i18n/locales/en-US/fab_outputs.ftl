@@ -102,6 +102,10 @@ fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid z
 # next zones, $rest.
 fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
 fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
+# Pads whose shape cannot be built (#4288); $pads is the list of
+# drc-note-pad-unbuildable-item items. Only a board made in memory holds
+# one: the board reader refuses such a pad.
+fab-outputs-pads-unbuildable = Nothing was written: the shape of { $count } pad(s) cannot be built, and the files would leave the pad out: { $pads }. Correct each pad's shape, or delete the pad.
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.

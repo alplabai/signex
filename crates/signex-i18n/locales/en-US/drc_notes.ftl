@@ -32,6 +32,17 @@ drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stoc
 # What the DRC caution, the DRC panel's notice and the fabrication note say
 # after the footprint's designator: one wording for the three (#4244).
 drc-note-stale-stock-land-detail = has the mirrored stock land { $land }, footprint version 0.0.1: the part's pins land on the wrong pads. For a part from the Stock library, tick its row in Update PCB and execute. A part without a library reference: replace its footprint by hand. A copy in your own library is still mirrored: redraw it there, then replace the footprint. A routed board needs rerouting after the replacement, then a new DRC run.
+# A pad whose shape cannot be built (#4288), so its copper was not checked;
+# $pad is one drc-note-pad-unbuildable-item or free-pad item.
+drc-note-pad-unbuildable = DRC: { $pad } was not checked, its shape cannot be built
+# One pad of that kind, also listed in the fabrication refusal: its number,
+# its footprint's designator and what is wrong ($fault, a sketch warning
+# fault). The -then forms are followed by the next pads, $rest.
+drc-note-pad-unbuildable-item = pad { $number } of { $designator } ({ $fault })
+drc-note-pad-unbuildable-item-then = pad { $number } of { $designator } ({ $fault }); { $rest }
+# A free pad (#2373) has no footprint: it is named by its id.
+drc-note-free-pad-unbuildable-item = free pad { $pad } ({ $fault })
+drc-note-free-pad-unbuildable-item-then = free pad { $pad } ({ $fault }); { $rest }
 # A footprint's copper drawing (#2912) left out of the check; $index is its
 # place among the footprint's drawings (digits), $id its
 # `<footprint>/graphic/<n>` id, $why the geometry error when $fault is other.
