@@ -59,8 +59,8 @@ MAX_WRAPPERS="${SHEET_CHANGE_SEAM_MAX:-9}"
 WRAPPERS_CKSUM="${SHEET_CHANGE_SEAM_CKSUM:-3410406772}"
 # The same for scripts/sheet-change-entries.txt, over `<file> <fn>`: naming an
 # operation on a line changes neither value. Never raise or swap.
-MAX_ENTRIES="${SHEET_CHANGE_SEAM_ENTRIES_MAX:-8}"
-ENTRIES_CKSUM="${SHEET_CHANGE_SEAM_ENTRIES_CKSUM:-3620096131}"
+MAX_ENTRIES="${SHEET_CHANGE_SEAM_ENTRIES_MAX:-7}"
+ENTRIES_CKSUM="${SHEET_CHANGE_SEAM_ENTRIES_CKSUM:-344095547}"
 
 ROOT="${SHEET_CHANGE_SEAM_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 NAMES_RULE="$(cd "$(dirname "$0")" && pwd)/sheet-change-seam.yml"

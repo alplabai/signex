@@ -18,7 +18,8 @@ pub(super) use text::set_object_text;
 use serde_json::{Value, json};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, TextNoteFormat};
 
-use super::placement_operands::{run_edit, text};
+use super::placed_move::{Kept, plan_keeping_wires, plan_move};
+use super::placement_operands::{Planned, run_edit, run_on_document, run_on_target, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::mutation_gateway::MutationOutcome as Applied;
@@ -48,27 +49,44 @@ type Placed = Result<Value, PlacedRefusal>;
 /// A wire's or bus's position is its start, and setting it stretches the
 /// start only, the end kept, as the Properties Start row does (#2640).
 pub(super) fn set_object_position(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    run_keeping_wires(app, args, |app| {
         let item = app.placed_item_operand(args)?;
         let at = coordinate(args, "at")?;
         let wiring = super::placed_move::wiring(args)?;
         let keep_wires = super::placed_move::keep_wires(args);
         if matches!(item.kind, SelectedKind::Wire | SelectedKind::Bus) {
-            return answered(app.set_run_end(item, true, at));
+            let answer = app.set_run_end(item, true, at).map_err(|r| r.reason)?;
+            return Ok(Planned {
+                commands: Vec::new(),
+                kept: Kept::Answer(answer),
+            });
         }
-        answered(app.move_placed(item, at, keep_wires, wiring))
+        plan_move(app, item, at, keep_wires, wiring).map_err(|r| r.reason)
+    })
+}
+
+/// A move or a turn from operands: `plan` on the sheet the edit targets, its
+/// commands run by the core, and the answer with the wires that changed.
+fn run_keeping_wires(
+    app: &mut Signex,
+    args: &CommandArgs,
+    plan: impl FnOnce(&mut Signex) -> Result<Planned<Kept>, String>,
+) -> Ran {
+    run_on_document(app, args, |app| {
+        let (kept, notices) = run_on_target(app, plan)?;
+        answered(kept.answer(app, &notices))
     })
 }
 
 /// `set_object_rotation id=.. rotation=deg [keep_wires=..] [document=..]`.
 pub(super) fn set_object_rotation(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    run_keeping_wires(app, args, |app| {
         let item = app.placed_item_operand(args)?;
         let Some(OperandValue::Angle(degrees)) = args.operand("rotation") else {
             return Err("operand `rotation` is missing".to_string());
         };
         let keep_wires = super::placed_move::keep_wires(args);
-        answered(app.set_placed_rotation(item, *degrees, keep_wires))
+        plan_rotation(app, item, *degrees, keep_wires).map_err(|r| r.reason)
     })
 }
 
@@ -254,10 +272,9 @@ impl Signex {
     }
 
     /// Turn the part or label `item` to `degrees` (stored, counter-clockwise),
-    /// a part's wires following when `keep_wires`: the Rotation row passes the
-    /// person's "keep wires" preference, an operand run its `keep_wires`.
-    /// The answer adds `moved_wires`, `removed_wires` and `fallbacks`, as a
-    /// move does (#2947).
+    /// a part's wires following when `keep_wires`: the Rotation row, which
+    /// passes the person's "keep wires" preference. The answer adds
+    /// `moved_wires`, `removed_wires` and `fallbacks`, as a move does (#2947).
     pub(crate) fn set_placed_rotation(
         &mut self,
         item: SelectedItem,
@@ -414,12 +431,36 @@ fn set_placed_rotation(
     degrees: f64,
     keep_wires: bool,
 ) -> Placed {
-    let command = app
-        .document_state
-        .edit_engine()
-        .and_then(|e| signex_engine::rotate_to_command(e.document(), &item, degrees, keep_wires))
-        .ok_or_else(|| PlacedRefusal::new("only a part or a label has a rotation to set"))?;
-    app.apply_reporting_wires(item, command)
+    let planned = plan_rotation(app, item, degrees, keep_wires)?;
+    // The row names the lock, the channel view and the lease before a
+    // read-only sheet, which `run_on_target` asks about first.
+    let barred = app
+        .refuse_if_channel_view()
+        .or_else(|| app.refuse_edit_path_if_leased());
+    let ran = match barred {
+        Some(reason) => Err(reason),
+        None => run_on_target(app, |_| Ok(planned)),
+    };
+    let (kept, notices) = ran.map_err(|reason| PlacedRefusal {
+        reason,
+        logged: true,
+    })?;
+    kept.answer(app, &notices)
+}
+
+/// The command that turns `item` to `degrees`, a part's wires following when
+/// `keep_wires`.
+fn plan_rotation(
+    app: &Signex,
+    item: SelectedItem,
+    degrees: f64,
+    keep_wires: bool,
+) -> Result<Planned<Kept>, PlacedRefusal> {
+    let refused = || PlacedRefusal::new("only a part or a label has a rotation to set");
+    let engine = app.document_state.edit_engine().ok_or_else(refused)?;
+    let command = signex_engine::rotate_to_command(engine.document(), &item, degrees, keep_wires)
+        .ok_or_else(refused)?;
+    plan_keeping_wires(engine, item, command)
 }
 
 fn set_sheet_symbol_size_body(app: &mut Signex, item: SelectedItem, size: (f64, f64)) -> Placed {
