@@ -169,6 +169,105 @@ fn reloading_a_background_sheet_replaces_only_its_engine() {
     );
 }
 
+/// The bytes on disk are gone when the read runs: the sheet keeps its
+/// engine, its edits and the failed save.
+#[test]
+fn a_reload_that_cannot_read_the_file_keeps_the_sheet_and_its_edits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("reload_unreadable.snxsch");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    open(&mut app, &path, IN_MEMORY);
+    save_found_drift(&mut app, &path);
+    let revision = app.document_state.engines[&path].revision();
+
+    let messages = click_reload(&mut app);
+    deliver(&mut app, messages);
+
+    assert_eq!(app.document_state.engines[&path].revision(), revision);
+    assert!(app.document_state.is_document_dirty(&path));
+    assert!(app.document_state.document_saves.failure(&path).is_some());
+}
+
+/// An edit of a sheet behind another tab counts as one in view does.
+#[test]
+fn an_edit_of_a_background_sheet_during_the_read_survives() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("reload_background_edited.snxsch");
+    let other = dir.path().join("reload_in_view.snxsch");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    open(&mut app, &path, IN_MEMORY);
+    write_disk_revision(&path);
+    save_found_drift(&mut app, &path);
+    open(&mut app, &other, IN_MEMORY);
+
+    let messages = click_reload(&mut app);
+    let edit = wire(0xED18, 20.32);
+    let engine = app.document_state.engines.get_mut(&path).expect("open");
+    engine
+        .execute(signex_engine::Command::PlaceWireSegment { wire: edit.clone() })
+        .expect("the edit");
+    deliver(&mut app, messages);
+
+    assert_eq!(
+        wire_ids(&app, &path),
+        vec![uuid::Uuid::from_u128(IN_MEMORY), edit.uuid]
+    );
+    assert!(app.document_state.is_document_dirty(&path));
+}
+
+/// A failed restore dropped the sheet and left its tab: a Reload fills it.
+#[test]
+fn a_reload_brings_back_a_sheet_that_a_failed_restore_dropped() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("reload_dropped.snxsch");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    open(&mut app, &path, IN_MEMORY);
+    let failure = crate::app::restore_job::RestoreFailure::NotReloaded {
+        why: "could not be read".into(),
+        unreadable: true,
+    };
+    let _ = app.apply_reloaded(app.document_state.active_tab, Err(failure), None);
+    assert!(!app.document_state.engines.contains_key(&path), "dropped");
+    write_disk_revision(&path);
+
+    let read = collect_messages(app.start_disk_reload(path.clone()));
+    deliver(&mut app, read);
+
+    assert_eq!(wire_ids(&app, &path), vec![uuid::Uuid::from_u128(ON_DISK)]);
+    assert!(!app.document_state.is_document_dirty(&path));
+}
+
+/// A repair made while reading is not in the file, so a sheet reloaded behind
+/// another tab stays modified and still compares with the file just read.
+#[test]
+fn a_repaired_reload_behind_a_tab_stays_modified() {
+    let mut app = app_workspace("/w/proj", &[]);
+    let path = PathBuf::from("/w/proj/reload_repaired_behind.snxsch");
+    open(&mut app, &path, IN_MEMORY);
+    open(
+        &mut app,
+        Path::new("/w/proj/reload_repaired_front.snxsch"),
+        IN_MEMORY,
+    );
+    let hash = ContentHash::of(b"with a repeated id");
+    let reloaded = super::ReloadedFile {
+        document: crate::app::restore_job::RestoreJobDocument::Schematic(Box::new(
+            crate::app::sheet_repairs::tests::repaired_sheet(false),
+        )),
+        hash,
+    };
+    let stamp = app.edit_stamp(&path);
+
+    let _ = app.handle_disk_reload_finished(path.clone(), stamp, Ok(Box::new(reloaded)));
+
+    assert!(app.document_state.is_document_dirty(&path));
+    assert!(wire_ids(&app, &path).is_empty(), "the read sheet is in");
+    assert_eq!(
+        app.document_state.document_saves.baseline(&path),
+        Some(hash)
+    );
+}
+
 #[test]
 fn an_edit_made_while_the_file_is_read_refuses_the_reload_and_survives() {
     let _ = crate::diagnostics::init_logging();
