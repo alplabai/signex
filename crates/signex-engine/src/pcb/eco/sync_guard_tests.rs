@@ -276,9 +276,9 @@ fn unresolved_notes(list: &EcoChangeList) -> usize {
 }
 
 /// Check, Update PCB, check, three times: nothing is listed or applied in
-/// any pass, the board-vs-schematic report is empty, the pad keeps
-/// `NC_U1_4`, and the unresolved part is the one note (no net note beside
-/// it) each pass.
+/// any pass, the update-PCB half of the report is empty (the fixture has no
+/// sheets for a back list), the pad keeps `NC_U1_4`, and the unresolved
+/// part is the one note (no net note beside it) each pass.
 #[test]
 fn update_pcb_leaves_no_difference_on_a_board_with_an_unconnected_pin() {
     let mut design = unconnected_pin();
