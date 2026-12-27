@@ -39,6 +39,7 @@ mod severity;
 mod silk;
 mod solid_zones;
 mod stale_stock_lands;
+mod unbuildable_pads;
 mod user_rules;
 mod waiver;
 
@@ -66,6 +67,10 @@ pub use severity::{
     resolve_severities_with, written_rule_override,
 };
 pub use stale_stock_lands::{StaleStockLand, old_stock_land, stale_stock_lands};
+pub use unbuildable_pads::{
+    UnbuildablePad, pad_shape_fault_message, unbuildable_pad_item, unbuildable_pads,
+    unbuildable_pads_list,
+};
 use user_rules::USER_RULE_ID_PREFIX;
 pub use user_rules::{CopperObject, Limit, LimitKind, NetScope, UserRule};
 pub use waiver::{WaiverState, fingerprint, rule_id, waiver_json, waiver_key, waiver_state};
@@ -191,6 +196,9 @@ pub struct DrcReport {
     /// Pours whose fill could not be computed (#4013), in board order: their
     /// copper was not checked. A shelved or unfilled pour is not one.
     pub failed_fills: Vec<FailedFill>,
+    /// Pads whose shape cannot be built (#4288), footprints' pads in board
+    /// order then the free pads: their copper was not checked.
+    pub unbuildable_pads: Vec<UnbuildablePad>,
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
@@ -216,13 +224,18 @@ impl DrcReport {
             && self.skipped_drawings.is_empty()
             && self.edge_unchecked.is_none()
             && self.failed_fills.is_empty()
+            && self.unbuildable_pads.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
-    /// out (#2912) and pours whose fill could not be computed (#4013).
+    /// out (#2912), pours whose fill could not be computed (#4013) and pads
+    /// whose shape cannot be built (#4288).
     pub fn items_not_checked(&self) -> usize {
-        self.skipped.len() + self.skipped_drawings.len() + self.failed_fills.len()
+        self.skipped.len()
+            + self.skipped_drawings.len()
+            + self.failed_fills.len()
+            + self.unbuildable_pads.len()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -240,6 +253,8 @@ mod base_rules_tests;
 #[cfg(test)]
 mod class_pair_tests;
 #[cfg(test)]
+mod custom_pad_opening_tests;
+#[cfg(test)]
 mod drawn_copper_tests;
 #[cfg(test)]
 mod edge_clearance_tests;
@@ -249,6 +264,8 @@ mod edge_zone_tests;
 mod edit_findings_tests;
 #[cfg(test)]
 mod explain_tests;
+#[cfg(test)]
+mod face_size_tests;
 #[cfg(test)]
 mod failed_fills_tests;
 #[cfg(test)]
@@ -265,6 +282,8 @@ mod no_net_copper_tests;
 mod note_level_tests;
 #[cfg(test)]
 mod notes_tests;
+#[cfg(test)]
+mod pad_mask_opening_tests;
 #[cfg(test)]
 mod per_layer_pairs_tests;
 #[cfg(test)]
@@ -289,6 +308,8 @@ mod solid_zone_tests;
 mod stale_stock_lands_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unbuildable_pads_tests;
 #[cfg(test)]
 mod user_rules_tests;
 #[cfg(test)]

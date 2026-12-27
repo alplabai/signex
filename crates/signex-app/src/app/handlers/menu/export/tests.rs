@@ -194,6 +194,64 @@ pub(crate) fn reserved_folders(dir: &std::path::Path) -> Vec<(PathBuf, &'static 
     folders
 }
 
+/// Folders no folder export writes into (#4287), made in `dir`, each with a
+/// word of its reason: a library folder named `parts.SNXLIB` holding one
+/// file, a folder below it and one below a board file's name. The file
+/// `parts.SNXLIB/R.snxsym` is the one whose bytes must stay.
+pub(crate) fn document_folders(dir: &std::path::Path) -> Vec<(PathBuf, &'static str)> {
+    let library = dir.join("parts.SNXLIB");
+    std::fs::create_dir_all(&library).expect("a library folder");
+    std::fs::write(library.join("R.snxsym"), b"a symbol").expect("a symbol");
+    vec![
+        (library.clone(), "Signex document"),
+        (library.join("out"), "inside a Signex document"),
+        (
+            dir.join("board.snxpcb").join("out"),
+            "inside a Signex document",
+        ),
+    ]
+}
+
+/// Open a library whose `.snxlib` file is `<dir>/Lib.snxlib`, as the
+/// Libraries panel does, without reading it: what a folder export checks
+/// is that the library is open (#4287).
+pub(crate) fn open_library_in(app: &mut Signex, dir: &std::path::Path) {
+    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+    std::fs::create_dir_all(dir).expect("the library's folder");
+    std::fs::write(dir.join("Lib.snxlib"), b"").expect("the library file");
+    app.library.open_libraries.push(OpenLibrary {
+        root: dir.join("Lib.snxlib"),
+        display_name: "Lib".into(),
+        library_id: Uuid::now_v7(),
+        tables: HashMap::new(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        dangling: Default::default(),
+        pricing: Default::default(),
+        alternate_supply: Default::default(),
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
+    });
+}
+
+/// The names in `dir`, sorted; none when it is not there.
+pub(crate) fn names_in(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|entries| {
+            (entries.filter_map(Result::ok))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 /// A `Signex` with one loaded, *active* project whose persisted sheet list is
 /// `listed`. Sheets are not opened here — callers add the engines they need
 /// with [`open`].

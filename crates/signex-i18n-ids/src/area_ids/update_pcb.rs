@@ -94,4 +94,6 @@ define_ids! {
     // #3394: Compare's Extra on board row of a footprint placed without a part
     UPDATE_PCB_PROBLEM_PLACED_WITHOUT_PART = "update-pcb-problem-placed-without-part";
     UPDATE_PCB_BLOCKED_PLACED_WITHOUT_PART = "update-pcb-blocked-placed-without-part";
+    // #4244: another library version whose pads move
+    UPDATE_PCB_PADS_MOVE = "update-pcb-pads-move";
 }

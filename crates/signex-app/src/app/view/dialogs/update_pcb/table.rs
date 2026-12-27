@@ -18,7 +18,7 @@ use super::{SP, TS, texts, up};
 use crate::app::update_pcb::table::{Summary, group_ticks, object, rows_of};
 use crate::app::update_pcb::{RowAction, TableGroup, UpdatePcbState};
 use crate::app::{Message, UpdatePcbMsg};
-use crate::styles::{PillTone, tokens};
+use crate::styles::{PillTone, ti, tokens};
 
 /// Every group with a shown row: its header, then its rows unless folded;
 /// the Notes group last.
@@ -184,7 +184,7 @@ fn row_view<'a>(
                 state.table.focused.as_ref() == Some(&r.key),
                 tokens,
             ),
-            caption: None,
+            caption: texts::pads_move(i18n, &r.change).map(|words| (words, ti(tokens.warning))),
             status,
             status_tip: Some(status_tip),
             sentence: Some(texts::change(i18n, copper, &r.change)),

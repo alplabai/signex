@@ -142,7 +142,7 @@ impl Signex {
             loaded.data.rules = state.rules;
             loaded
                 .data
-                .set_router_tool_diameter(state.router_tool_diameter);
+                .restore_router_tool_diameter(state.router_tool_diameter, state.router_tool_unread);
         }
         ds.sync_project_history_dirty(id, true);
         if fab_moved {
@@ -273,6 +273,7 @@ fn rule_state_of(app: &Signex, id: ProjectId) -> Option<RuleState> {
     Some(RuleState {
         rules: data.rules.clone(),
         router_tool_diameter: data.router_tool_diameter(),
+        router_tool_unread: RuleState::router_tool_unread_of(data),
     })
 }
 
@@ -296,16 +297,13 @@ fn replace_rules_of(
     rules: Option<ProjectRules>,
     record: bool,
 ) -> Result<(), String> {
-    let Some(router_tool_diameter) = app
-        .document_state
-        .project_by_id(id)
-        .map(|p| p.data.router_tool_diameter())
-    else {
+    let Some(data) = app.document_state.project_by_id(id).map(|p| &p.data) else {
         return Ok(());
     };
     let state = RuleState {
         rules,
-        router_tool_diameter,
+        router_tool_diameter: data.router_tool_diameter(),
+        router_tool_unread: RuleState::router_tool_unread_of(data),
     };
     app.replace_rule_state_of(id, state, record)
 }
