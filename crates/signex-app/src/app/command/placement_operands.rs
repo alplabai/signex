@@ -640,17 +640,25 @@ fn place_from_operands(
     placement: Placement,
     args: &CommandArgs,
 ) -> Result<Planned<CommandOutcome>, String> {
-    let (commands, kept) = match placement {
-        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => (
-            Vec::new(),
-            app.place_segment_from_operands(placement, args)?,
-        ),
-        _ => (
-            app.place_at_from_operands(placement, args)?,
-            CommandOutcome::Ran,
-        ),
+    let commands = match placement {
+        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => Vec::new(),
+        _ => app.place_at_from_operands(placement, args)?,
     };
+    let kept = place_if_segment(app, placement, args)?;
     Ok(Planned { commands, kept })
+}
+
+/// A segment still edits by itself and answers for itself; a point placement
+/// has its commands run after this.
+fn place_if_segment(
+    app: &mut Signex,
+    placement: Placement,
+    args: &CommandArgs,
+) -> Result<CommandOutcome, String> {
+    if let Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle = placement {
+        return app.place_segment_from_operands(placement, args);
+    }
+    Ok(CommandOutcome::Ran)
 }
 
 fn place_at_from_operands(
