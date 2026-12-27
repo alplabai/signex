@@ -57,6 +57,10 @@ images-export-symbol-pictures = Export: { $count ->
         [one] 1 symbol picture is not drawn yet; only its border is exported
        *[other] { $count } symbol pictures are not drawn yet; only their borders are exported
     }.
+# A Personal-mode library update applied when a sheet opens does not copy
+# symbol pictures yet (#4367), so a body that holds one waits for Update from
+# library; { $part } is the placed part's designator.
+images-symbol-picture-not-auto-updated = { $part } was not updated automatically: its symbol holds a picture; use Update from library to copy it.
 # The file was read but its picture could not be decoded (to flip it for
 # a mirrored part); { $sheet } is the sheet's file name.
 images-undecodable = Image file on { $sheet } could not be decoded: { $file } ({ $error }). A placeholder is drawn.

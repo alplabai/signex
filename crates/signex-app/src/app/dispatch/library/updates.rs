@@ -270,13 +270,16 @@ impl Signex {
                         .then(|| self.project_followers(sheet, &fresh, closed))
                         .flatten();
                     // The fresh body's pictures wait to be copied into the
-                    // project (#4367); a copy no sheet names is never written.
+                    // project once the body has landed (#4367).
                     let part =
                         (self.library.drift).display_name(&r.lib_id, &self.library.open_libraries);
-                    self.note_library_pictures(sheet, &part, &r.pictures);
                     if let Some(followers) = followers {
-                        all_applied &=
+                        let adopted =
                             self.adopt_across_project(sheet, fresh, stamps, part_syncs, followers);
+                        if adopted {
+                            self.note_library_pictures(sheet, &part, &r.pictures);
+                        }
+                        all_applied &= adopted;
                         continue;
                     }
                     // An Update of every placement makes the body its project's
@@ -298,6 +301,7 @@ impl Signex {
                         true,
                     );
                     if landed {
+                        self.note_library_pictures(sheet, &part, &r.pictures);
                         lines.iter().for_each(crate::diagnostics::log_info);
                         if whole {
                             self.adopt_into_project_table(sheet, &body);
@@ -727,6 +731,18 @@ fn collect_personal_update(
         .entry(symbol.lib_id.clone())
         .or_insert_with(|| app.read_library_symbol(&symbol.lib_id));
     match read {
+        // This path reads on the UI thread and copies no picture, so a body
+        // with one is left to Update from library, which does (#4367).
+        Ok(fresh) if fresh.has_images() => {
+            let line = signex_i18n::t!(
+                &app.ui_state.i18n,
+                signex_i18n::ids::IMAGES_SYMBOL_PICTURE_NOT_AUTO_UPDATED,
+                "part" => symbol.reference.as_str()
+            )
+            .into_string();
+            crate::diagnostics::log_part_warning(line, sheet, symbol.uuid);
+            false
+        }
         Ok(fresh) => {
             let entry = queue
                 .entry(symbol.lib_id.clone())

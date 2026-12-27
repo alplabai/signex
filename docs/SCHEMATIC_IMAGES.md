@@ -356,8 +356,11 @@ body is `snxsch/1.15`, and a project that keeps it in its body table is
 `snxprj/1.9`; content without one keeps its token and bytes. Change
 Component (the dialog and `change_component`) and an applied Update from
 library note the new body's pictures the same way; the Update reads them on
-its worker. The Personal-mode update applied when a sheet opens reads its
-symbols on the UI thread (#893) and does not read pictures yet.
+its worker, and notes them only once the body has landed. The Personal-mode
+update applied when a sheet opens reads its symbols on the UI thread (#893)
+and reads no picture, so it does not apply a fresh body that holds one: the
+part keeps its body and version, the update stays pending, and Messages says
+per part to use Update from library, which copies the picture.
 
 **A copy under another name.** A symbol picture's copy is never sent to a
 free name. When another file with other content holds its path in the
@@ -408,4 +411,6 @@ Not yet covered, each a follow-up:
   `assets/images/`, so it is reported missing;
 - the alternate-drawing switch of a placed part, which does not copy the
   new drawing's pictures;
-- the Personal-mode update applied when a sheet opens (see Placing the part).
+- the Personal-mode update applied when a sheet opens, which leaves a body
+  with a picture pending for Update from library rather than copy the
+  picture itself (see Placing the part).
