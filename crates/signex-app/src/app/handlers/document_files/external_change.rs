@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
+use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::{ErrorNotice, NoticeAction};
@@ -247,21 +248,6 @@ impl Signex {
     /// document's edits are dropped only when the read succeeds.
     pub(crate) fn start_disk_reload(&mut self, path: PathBuf) -> Task<Message> {
         start_disk_reload(self, path)
-    }
-
-    /// The reloaded document matches disk only when it was installed: a
-    /// failed install leaves the older, possibly edited engine at `path`
-    /// dirty (#1854). Then the conflict state survives untouched: the old
-    /// baseline and the save failure stay, so the next Save still asks.
-    /// Returns whether the reload was applied.
-    pub(crate) fn settle_disk_reload(
-        &mut self,
-        path: &std::path::Path,
-        hash: ContentHash,
-        installed: bool,
-        repaired: bool,
-    ) -> bool {
-        settle_disk_reload(self, path, hash, installed, repaired)
     }
 
     pub(crate) fn handle_disk_reload_finished(
@@ -624,18 +610,12 @@ fn start_disk_reload(app: &mut Signex, path: PathBuf) -> Task<Message> {
     )
 }
 
-fn settle_disk_reload(
-    app: &mut Signex,
-    path: &std::path::Path,
-    hash: ContentHash,
-    installed: bool,
-    repaired: bool,
-) -> bool {
-    if !installed {
-        return false;
-    }
+/// The board, block diagram, symbol or footprint at `path` was reloaded and
+/// installed: it matches disk. A sheet is settled where it is installed, in
+/// the core (`replace_reloaded_sheet`).
+fn settle_disk_reload(app: &mut Signex, path: &Path, hash: ContentHash, repaired: bool) {
     app.document_state.mark_document_clean(path);
-    // A repair made while parsing is not in the file: the sheet stays modified.
+    // A repair made while parsing is not in the file: it stays modified.
     if repaired {
         app.document_state.mark_document_dirty(path);
     }
@@ -645,7 +625,6 @@ fn settle_disk_reload(
     if !is_primitive(reload_kind(path)) {
         app.record_disk_baseline(path, hash);
     }
-    true
 }
 
 fn handle_disk_reload_finished(
@@ -695,12 +674,22 @@ fn handle_disk_reload_finished(
         return Task::none();
     }
     let ReloadedFile { document, hash } = *reloaded;
-    let (task, installed, repaired) = app.apply_reloaded_reporting(idx, Ok(document), None, false);
-    if !app.settle_disk_reload(&path, hash, installed, repaired) {
+    let is_sheet = matches!(document, RestoreJobDocument::Schematic(_));
+    let read = FinishedRead {
+        read_from: edit_stamp,
+        source: ReadSource::Disk(hash),
+    };
+    let (task, installed, repaired) = app.apply_reloaded_reporting(idx, Ok(document), read);
+    // The conflict state survives a failed install untouched (#1854): the old
+    // baseline and the save failure stay, so the next Save still asks.
+    if !installed {
         crate::diagnostics::log_warning(format!(
             "[reload] {name} could not be applied; the document keeps its edits"
         ));
         return task;
+    }
+    if !is_sheet {
+        settle_disk_reload(app, &path, hash, repaired);
     }
     crate::diagnostics::log_info(format!("[reload] Reloaded {name} from disk"));
     app.refresh_panel_ctx();

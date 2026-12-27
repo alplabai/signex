@@ -214,6 +214,18 @@ fn board_design_rules(
     Ok((rules, setup.net_classes))
 }
 
+/// The rules a check of `board` in `project` applies (#4332): as
+/// [`Signex::board_design_rules`], in the project the target was named
+/// through rather than the board's first.
+pub(crate) fn board_design_rules_in(
+    app: &Signex,
+    project: Option<&crate::app::state::LoadedProject>,
+    board: &signex_types::pcb::PcbBoard,
+) -> Result<DrcRules, String> {
+    let setup = app.document_state.drc_setup(project);
+    compile_rules(board, &setup.net_classes, &setup.layers)
+}
+
 /// Run `generation` landed with what it `found` (`None`: no report), from
 /// Run DRC or `check_drc`. False when a newer run superseded it.
 pub(super) fn land_drc(
@@ -620,6 +632,9 @@ fn log_report(
     }
     for pad in &report.unbuildable_pads {
         crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
+    }
+    for fills in &report.unchecked_fills {
+        crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

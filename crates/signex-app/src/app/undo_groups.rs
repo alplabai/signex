@@ -60,9 +60,7 @@ impl crate::app::state::DocumentState {
 impl Signex {
     /// Allocate a group id for a project-wide step.
     pub(super) fn mint_undo_group(&mut self) -> signex_engine::UndoGroupId {
-        let id = signex_engine::UndoGroupId::new(self.document_state.next_undo_group);
-        self.document_state.next_undo_group += 1;
-        id
+        self.document_state.mint_undo_group()
     }
 
     /// Record which sheets a group touched, once the run knows.

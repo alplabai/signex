@@ -294,6 +294,7 @@ fn drawing(n: u128, kind: &str, x: f64) -> crate::pcb::BoardGraphic {
         font_size: 0.0,
         locked: false,
         end_cap: Default::default(),
+        filled: false,
     }
 }
 

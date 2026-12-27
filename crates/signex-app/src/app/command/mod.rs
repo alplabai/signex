@@ -55,6 +55,7 @@ mod change_component_operand_tests;
 mod change_component_operands;
 mod component_operand;
 mod copper_findings;
+mod core_route;
 #[cfg(test)]
 mod curve_operand_tests;
 mod curve_operands;
@@ -74,6 +75,8 @@ mod edit_read_list_tests;
 #[cfg(test)]
 mod edit_read_tests;
 mod edit_reads;
+#[cfg(test)]
+mod edit_target_tests;
 pub(crate) mod enablement;
 #[cfg(test)]
 pub(crate) mod failed_pour_fixture;
@@ -132,8 +135,8 @@ mod need_context;
 mod needs;
 #[cfg(test)]
 mod needs_reason_tests;
-// #3522 W6: a timing lane bound to a net.
-mod timing_lane_operands;
+#[cfg(test)]
+mod timing_lane_tests;
 /// The enablement gate, for the hostile-operand test's not-reached set.
 #[cfg(test)]
 pub(crate) use needs::needs as enablement_gate;
@@ -172,6 +175,8 @@ mod placed_operands;
 #[cfg(test)]
 mod placed_rotation_tests;
 #[cfg(test)]
+mod placed_run_order_tests;
+#[cfg(test)]
 mod placed_value_operand_tests;
 #[cfg(test)]
 mod placement_defaults_tests;
@@ -181,6 +186,8 @@ mod placement_extras_operands;
 #[cfg(test)]
 mod placement_operand_tests;
 mod placement_operands;
+#[cfg(test)]
+mod placement_refusal_tests;
 mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
@@ -273,6 +280,7 @@ pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
+pub(crate) use placement_operands::{Planned, run_from_row};
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

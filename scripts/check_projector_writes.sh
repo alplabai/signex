@@ -60,9 +60,8 @@ MARKS="insert_engine remove_engine clear_active_engine mark_saved forget_save_po
   clear_document_dirty mark_documents_clean_where mark_active_document_dirty
   mark_installed_engine_saved mark_board_saved"
 # The load wrappers (#2705; they end in slices 5b and 6).
-LOAD_WRAPPERS="open_schematic_tab install_reloaded_schematic restore_loaded
-  apply_loaded_schematic attach_parked_schematic_tab
-  sync_visible_document_from_active_tab clear_schematic_ui_state"
+LOAD_WRAPPERS="open_schematic_tab restore_loaded apply_loaded_schematic
+  attach_parked_schematic_tab sync_visible_document_from_active_tab clear_schematic_ui_state"
 # The forms that delegate to the edit-tail wrappers.
 DELEGATING="apply_engine_command apply_engine_command_checked
   apply_engine_command_reporting apply_engine_command_unrecorded
@@ -70,8 +69,10 @@ DELEGATING="apply_engine_command apply_engine_command_checked
   apply_engine_redo refuse_if_active_read_only"
 # load_gateway functions that write core state: not load wrappers (#2705 names
 # seven), but callers of clear_schematic_ui_state that stay out of the
-# projector until 3.B splits that write.
-CORE_WRITING_LOADS="apply_loaded_pcb_document apply_loaded_empty_document"
+# projector until 3.B splits that write; and the registered reload handler
+# (scripts/check_document_load_seam.sh).
+CORE_WRITING_LOADS="apply_loaded_pcb_document apply_loaded_empty_document
+  land_reloaded_sheet"
 
 cd "$ROOT"
 for tool in ast-grep jq; do

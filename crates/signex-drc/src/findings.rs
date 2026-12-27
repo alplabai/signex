@@ -17,6 +17,7 @@ use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_origin::BoardOrigin;
 
 use crate::drawings::skipped_drawing_warning;
+use crate::filled_drawings::unchecked_fills_warning;
 use crate::notes;
 use crate::waiver::{WaiverState, hash_identity, short_hex, waiver_json, waiver_key, waiver_state};
 use crate::{
@@ -118,8 +119,9 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// then each footprint copper drawing left out (#2912), then the
 /// board-edge check when it was skipped (#3764), then each pour whose fill
 /// could not be computed (#4013), then each pad whose shape cannot be built
-/// (#4288), then each footprint that still has a mirrored stock land
-/// (#4244). The remarks included:
+/// (#4288), then each layer whose filled board drawings' area was not
+/// checked (#4324), then each footprint that still has a mirrored stock
+/// land (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -159,6 +161,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unchecked_fills.iter())
+            .map(unchecked_fills_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -169,8 +176,9 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
 /// Whether `report`'s run checked everything it says: no
 /// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
 /// clearance taken from the default, a keepout, item or drawing skipped,
-/// the board edge, a fill or a pad not checked). The answer `check_drc`'s
-/// `incomplete` gives (#4313 review); `fix_drc`'s `complete` reads it too.
+/// the board edge, a fill, a pad or a filled drawing's area not checked).
+/// The answer `check_drc`'s `incomplete` gives (#4313 review); `fix_drc`'s
+/// `complete` reads it too.
 pub fn run_is_complete(report: &DrcReport) -> bool {
     !(run_notes_by_level(report).iter()).any(|(level, _)| *level == NoteLevel::Incomplete)
 }

@@ -770,6 +770,7 @@ fn a_pour_keeps_its_clearance_from_a_copper_rectangle() {
         font_size: 0.0,
         locked: false,
         end_cap: Default::default(),
+        filled: false,
     };
     let filled = |b: &PcbBoard, x: f64| {
         let p = PointNm::from_mm(Point::new(x, 0.0), "p").unwrap();

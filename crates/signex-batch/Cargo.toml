@@ -33,9 +33,10 @@ signex-erc-dsl.workspace = true
 signex-i18n.workspace = true
 # The BOM's library columns (`bom_books`), the rows and the 3D models the
 # library port hands back, and the DRC bodies built from those models
-# (`footprint_model::body_models`, #3663). No feature: reading a library
-# file is the port's, filled by signex-io-fs.
-signex-library.workspace = true
+# (`footprint_model::body_models`, #3663). Reading a library file is the
+# port's, filled by signex-io-fs. `local-git` for `writer::is_library_place`,
+# the folder rule's library places (#4315), which reads paths only.
+signex-library = { workspace = true, features = ["local-git"] }
 signex-net.workspace = true
 signex-output.workspace = true
 signex-types.workspace = true

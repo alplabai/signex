@@ -14,6 +14,7 @@ fn item(rotation: f32) -> TextItem {
         h_align: TextHAlign::Right,
         v_align: TextVAlign::Bottom,
         family: None,
+        overbars: Vec::new(),
     }
 }
 

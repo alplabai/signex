@@ -146,6 +146,7 @@ impl TextMark {
             rotation,
             h_align,
             v_align,
+            overbars,
         } = text;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         content.hash(&mut hasher);
@@ -157,6 +158,7 @@ impl TextMark {
         rotation.to_bits().hash(&mut hasher);
         std::mem::discriminant(h_align).hash(&mut hasher);
         std::mem::discriminant(v_align).hash(&mut hasher);
+        overbars.hash(&mut hasher);
         Self {
             at: position.map(f32::to_bits),
             reach: text_reach_mm(content, *size_mm).to_bits(),

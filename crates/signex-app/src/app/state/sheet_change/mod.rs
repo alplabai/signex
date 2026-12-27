@@ -3,10 +3,18 @@
 //! (dirty mark, ERC epoch, the agent's owed refresh) and return what happened
 //! as events. The GUI half is `app::projector`.
 //!
-//! Only the tail wrappers in `scripts/sheet-change-wrappers.txt` call in here
-//! (#2704); `scripts/check_sheet_change_seam.sh` keeps it that way and keeps
-//! this module off the GUI's state and the diagnostics log.
+//! Only the tail wrappers in `scripts/sheet-change-wrappers.txt`, and the
+//! entry functions in `scripts/sheet-change-entries.txt` for the operations
+//! named there, call in here (#2704); `scripts/check_sheet_change_seam.sh`
+//! keeps it that way and keeps this module off the GUI's state and the
+//! diagnostics log.
 
+mod agent_step;
+#[cfg(test)]
+mod agent_step_tests;
+mod edit_commands;
+#[cfg(test)]
+mod edit_commands_tests;
 mod execute;
 mod group;
 #[cfg(test)]
@@ -17,6 +25,13 @@ mod notices_tests;
 mod run;
 #[cfg(test)]
 mod run_tests;
+mod step;
+mod step_joined;
+#[cfg(test)]
+mod step_tests;
+mod target;
+#[cfg(test)]
+mod target_tests;
 #[cfg(test)]
 mod tests;
 
@@ -31,8 +46,10 @@ use crate::app::core::event::{
 };
 use crate::app::core::mutation_outcome::MutationOutcome;
 
+pub(crate) use agent_step::{StepEnd, StepStart};
 pub(crate) use group::GroupStep;
 pub(crate) use run::SheetRun;
+pub(crate) use step::{LandedStep, StepLanding, StepRefused};
 
 /// An edit run by the core half: its outcome, the refusal text of a failed
 /// one, and the events to project.
@@ -72,11 +89,11 @@ pub(crate) struct SheetStep {
     pub(crate) events: Vec<CoreEvent>,
 }
 
-/// A read-only sheet refused an edit: the reason, and the Messages line the
-/// first refusal of that engine raises.
+/// An edit refused before it ran: the reason, and the Messages line it raises
+/// (the first refusal of a read-only sheet's engine does).
 #[derive(Debug)]
 #[must_use = "log the notice"]
-pub(crate) struct ReadOnlyRefusal {
+pub(crate) struct EditRefusal {
     pub(crate) reason: String,
     pub(crate) notice: Option<Notice>,
 }
@@ -147,7 +164,7 @@ impl DocumentState {
 
     /// `Some(reason)` when the open sheet at `path` is read-only; the notice
     /// comes once per opened engine (`instance_id`).
-    pub(crate) fn refuse_read_only_at(&mut self, path: &Path) -> Option<ReadOnlyRefusal> {
+    pub(crate) fn refuse_read_only_at(&mut self, path: &Path) -> Option<EditRefusal> {
         // A library device sheet says so (#3511); the others name the token.
         let (reason, line) = match self.sheet_read_only_at(path)? {
             SheetReadOnly::LibraryDevice(library) => (
@@ -164,7 +181,7 @@ impl DocumentState {
             .read_only_refusal_noted
             .insert(instance)
             .then(|| Notice::new(NoticeLevel::Warning, line));
-        Some(ReadOnlyRefusal { reason, notice })
+        Some(EditRefusal { reason, notice })
     }
 
     /// The one edit tail (#2645): settle `patch` on the sheet at `path`, the

@@ -212,6 +212,7 @@ fn a_board_drawing_stays_where_it_is_saved() {
         font_size: 0.0,
         locked: false,
         end_cap: Default::default(),
+        filled: false,
     };
     let at = board_graphic_placement(&edge).unwrap().unwrap();
     let GraphicShape::Arc {
@@ -226,6 +227,36 @@ fn a_board_drawing_stays_where_it_is_saved() {
     assert_eq!(mm(center), (40.0, 10.0));
     assert_eq!(radius, 10_000_000);
     assert!((start_deg + 90.0).abs() < 1e-9 && (sweep_deg - 90.0).abs() < 1e-9);
+}
+
+/// #4324: a board rectangle set filled on a paste layer is placed filled,
+/// so the canvas, the PDF and the outputs draw its area; on copper, where
+/// a drawing is copper along its stroke, it is placed as an outline.
+#[test]
+fn a_filled_board_drawing_is_placed_filled_off_copper() {
+    let rect = |layer: &str| BoardGraphic {
+        uuid: Uuid::nil(),
+        graphic_type: "rect".into(),
+        layer: layer.into(),
+        width: 0.0,
+        start: Some(Point::new(1.0, 1.0)),
+        end: Some(Point::new(3.0, 2.0)),
+        center: None,
+        radius: 0.0,
+        points: Vec::new(),
+        text: String::new(),
+        font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
+        filled: true,
+    };
+    let paste = board_graphic_placement(&rect("TopPaste")).unwrap().unwrap();
+    assert!(paste.filled);
+    assert!(matches!(paste.shape, GraphicShape::Polygon { ref points } if points.len() == 4));
+    let copper = board_graphic_placement(&rect("TopCopper"))
+        .unwrap()
+        .unwrap();
+    assert!(!copper.filled);
 }
 
 #[test]
