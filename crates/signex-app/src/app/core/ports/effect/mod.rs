@@ -16,9 +16,9 @@ use std::time::Duration;
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
     EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
-    JournalSink, ListOutcome, Made, OperationOutcome, PickedFolderOutcome, PickedFolderWrite,
-    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
-    Unsupported, WriteOutcome,
+    JournalSink, ListOutcome, Made, OperationOutcome, PickedFileReader, PickedFolderOutcome,
+    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
+    StoreRoots, Unsupported, WriteOutcome,
 };
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
@@ -49,8 +49,23 @@ pub(crate) enum Effect {
     WriteDocument(DocumentWrite),
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
+    /// Read the one file a person picked, in a folder no root is bound for.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "slice 5b's open route issues it first")
+    )]
+    ReadPickedFile(StoreKey),
     /// List what one folder holds.
     ListFolder(StoreKey),
+    /// List the folder of one export no root is bound for, by its path.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the fabrication outputs issue it when slice 5d moves them"
+        )
+    )]
+    ListFolderByPath(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
     /// Read when a document was last recorded in its project's history.
@@ -193,6 +208,7 @@ pub struct PortSet {
     document_store: Option<Box<dyn DocumentStore>>,
     store_roots: Option<Box<dyn StoreRoots>>,
     artifact_sink: Option<Box<dyn ArtifactSink>>,
+    picked_files: Option<Box<dyn PickedFileReader>>,
     journal_sink: Option<Box<dyn JournalSink>>,
     journal_reader: Option<Box<dyn JournalReader>>,
     version_history: Option<Box<dyn VersionHistory>>,
@@ -283,6 +299,15 @@ impl PortSet {
         }
     }
 
+    /// The optional `PickedFileReader` (ADR-0006, port table: "Required: no").
+    #[must_use]
+    pub fn with_picked_files(self, reader: Box<dyn PickedFileReader>) -> Self {
+        Self {
+            picked_files: Some(reader),
+            ..self
+        }
+    }
+
     /// The optional `VersionHistory` (ADR-0006, port table: "Required: no").
     #[must_use]
     pub fn with_version_history(self, history: Box<dyn VersionHistory>) -> Self {
@@ -311,6 +336,7 @@ pub(crate) struct InstalledPorts {
     document_store: Box<dyn DocumentStore>,
     store_roots: Box<dyn StoreRoots>,
     artifact_sink: Option<Box<dyn ArtifactSink>>,
+    picked_files: Option<Box<dyn PickedFileReader>>,
     journal_sink: Box<dyn JournalSink>,
     journal_reader: Box<dyn JournalReader>,
     version_history: Option<Box<dyn VersionHistory>>,
@@ -328,6 +354,7 @@ impl InstalledPorts {
             document_store,
             store_roots,
             artifact_sink,
+            picked_files,
             journal_sink,
             journal_reader,
             version_history,
@@ -339,6 +366,7 @@ impl InstalledPorts {
             journal_sink: journal_sink.ok_or(MissingPort(RequiredPort::JournalSink))?,
             journal_reader: journal_reader.ok_or(MissingPort(RequiredPort::JournalReader))?,
             artifact_sink,
+            picked_files,
             version_history,
             version_recorder: Mutex::new(version_recorder.map(Arc::from)),
             #[cfg(test)]
@@ -424,7 +452,9 @@ impl Effect {
             | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
+            | Self::ReadPickedFile(_)
             | Self::ListFolder(_)
+            | Self::ListFolderByPath(_)
             | Self::ReadVersion(_)
             | Self::ReadLastRecorded(_)
             | Self::ViewHistory(_)
@@ -442,8 +472,9 @@ impl Effect {
     }
 
     /// What a stamp must be for to issue this effect: a root's lifecycle
-    /// only under a person's root grant, a folder's files by path only under
-    /// the two folder grants, everything else only under a command's stamp.
+    /// only under a person's root grant, a folder's files and its listing by
+    /// path only under the two folder grants, everything else only under a
+    /// command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -453,7 +484,10 @@ impl Effect {
             Self::ReadJournal(_) => &[Purpose::JournalRead],
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
-            Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
+            Self::ReadPickedFile(_) => &[Purpose::PickedRead],
+            Self::WriteFolderByPath(_) | Self::ListFolderByPath(_) => {
+                &[Purpose::PickedFolder, Purpose::CommandFolder]
+            }
             Self::RemoveEntry(_) => &[Purpose::Delete],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::ViewHistory(_) => &[Purpose::HistoryView],
@@ -502,8 +536,10 @@ impl Effect {
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
             Self::ReadDocument(key)
+            | Self::ReadPickedFile(key)
             | Self::ReadLastRecorded(key)
             | Self::ListFolder(key)
+            | Self::ListFolderByPath(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
@@ -568,6 +604,16 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::FolderListed);
             ports.document_store.list(scope, folder, reply);
         }
+        Effect::ReadPickedFile(file) => match &ports.picked_files {
+            Some(reader) => reader.read_picked(scope, file, reply.map(EffectResult::ReadDocument)),
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ListFolderByPath(folder) => match &ports.artifact_sink {
+            Some(sink) => {
+                sink.list_folder_by_path(scope, folder, reply.map(EffectResult::FolderListed));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::ReadVersion(read) => match &ports.version_history {
             Some(history) => history.read(scope, read, reply.map(EffectResult::VersionRead)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),

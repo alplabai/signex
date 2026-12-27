@@ -9,7 +9,8 @@ use std::sync::Arc;
 use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_native::{
     Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativeProjectLease, NativeRoots, NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
+    NativePickedFiles, NativeProjectLease, NativeRoots, NativeVersionHistory,
+    NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
@@ -19,7 +20,7 @@ use crate::io_ports::RecycleBin;
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
-/// roots.
+/// roots, and the reader of picked files, which holds none.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
@@ -112,6 +113,7 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
             NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
         ))
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
+        .with_picked_files(Box::new(NativePickedFiles))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
