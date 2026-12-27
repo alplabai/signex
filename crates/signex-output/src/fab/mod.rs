@@ -166,7 +166,8 @@ pub struct FabExtras {
 pub struct FailedZone {
     pub zone: Uuid,
     pub copper: CopperLayer,
-    /// The stack number of `copper` on the board (#2569).
+    /// The number of `copper` in the stack the set is built with, the one
+    /// in its file names (#2569, #4232).
     pub number: u32,
 }
 
@@ -280,10 +281,12 @@ pub fn check_job<'a>(board: &PcbBoard, name: &'a str) -> Result<&'a str, FabErro
 /// solid zone the geometry cannot hold (#4211), is on copper it writes:
 /// IPC-2581 and ODB++ write every copper layer, the Gerber images the copper
 /// its layer list names. Neither clears anything, so the other layers hold
-/// what they would hold anyway.
+/// what they would hold anyway, and their numbers too: the layer of such
+/// copper still counts toward the stack (`collect::used_copper`, #4232).
 fn check_failed_copper(
     board: &PcbBoard,
     extras: &FabExtras,
+    stack: &CopperStack,
     options: &FabOptions,
 ) -> Result<(), FabError> {
     let every_copper = options.ipc2581 || options.odb.is_some();
@@ -309,9 +312,14 @@ fn check_failed_copper(
     if !refused.is_empty() {
         return Err(FabError::PourFillsFailed(refused));
     }
+    // Each zone is named by its layer's number in the stack the set is
+    // built with, so the refusal and the file names agree (#4232).
     let refused: Vec<FailedZone> = (extras.failed_zones.iter())
         .filter(|failed| written(failed.copper))
-        .cloned()
+        .map(|failed| FailedZone {
+            number: stack.name_number(failed.copper),
+            ..failed.clone()
+        })
         .collect();
     match refused.is_empty() {
         true => Ok(()),
@@ -353,9 +361,9 @@ pub fn generate(
     }
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
-    check_failed_copper(board, extras, options)?;
-    check_pad_shapes(board, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
+    check_failed_copper(board, extras, &stack, options)?;
+    check_pad_shapes(board, options)?;
     let mut tally = Tally::default();
     let mut skipped = 0;
     let mut files = Vec::new();

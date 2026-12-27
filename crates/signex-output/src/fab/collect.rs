@@ -69,8 +69,8 @@ pub(crate) fn collect(
     tracks(&mut images, board, &names, frame, tally);
     arcs(&mut images, board, &names, frame, tally);
     vias(&mut images, board, &names, stack, frame, tally);
-    board_graphics(&mut images, board, frame, tally);
-    super::text::texts(&mut images, (board, &names), frame, tally);
+    board_graphics(&mut images, board, stack, frame, tally);
+    super::text::texts(&mut images, (board, &names), stack, frame, tally);
     extra_strokes(&mut images, extras, frame, tally);
     profile(&mut images, board, frame, tally);
     super::pockets::pockets(&mut images, board, frame, tally);
@@ -120,7 +120,10 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
         .map(|f| f.layer)
         .chain(extras.strokes.iter().map(|s| s.layer))
         .filter_map(PcbLayer::copper);
-    named.chain(extra).collect()
+    named
+        .chain(extra)
+        .chain(super::layers::uncomputed_copper(board, extras))
+        .collect()
 }
 
 pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
@@ -249,7 +252,7 @@ fn footprint_marks(
                 match copper.iter().find(|drawing| drawing.index == at) {
                     Some(drawing) => names.get(drawing.net),
                     None => {
-                        tally.skip_footprint_copper((footprint, at), (on, &board.copper_order()));
+                        tally.skip_footprint_copper((footprint, at), (on, stack.order()));
                         continue;
                     }
                 }
@@ -625,7 +628,13 @@ fn via_flash(via: &Via, copper: CopperLayer, frame: FabFrame) -> Result<(PointNm
     Ok((at, mm_to_nm(via.diameter_on(copper), "via.diameter")?.abs()))
 }
 
-fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+fn board_graphics(
+    images: &mut Images,
+    board: &PcbBoard,
+    stack: &CopperStack,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
     let board_to_fab = |p: Point| frame.of_mm(p, "graphic");
     for graphic in &board.graphics {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
@@ -640,7 +649,7 @@ fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally:
                 id: graphic.uuid,
                 kind: graphic.kind(),
             };
-            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
+            tally.skip_drawn_copper(item, (copper, stack.order()), fault);
             continue;
         }
         let pen = Pen {
