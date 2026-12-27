@@ -3,8 +3,8 @@
 //! variant (`canvas/grips.rs`) and its arm here.
 
 use super::super::super::*;
-use super::commit_edit;
 use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::canvas::GripDrop;
 
 impl Signex {
@@ -24,14 +24,14 @@ fn grip_dropped(app: &mut Signex, drop: GripDrop) -> bool {
             changed
         }
         // Its own undo step: the engine records every drawing update apart.
-        GripDrop::Drawing(drawing) => commit_edit(
+        GripDrop::Drawing(drawing) => row_edit(
             app,
             RunShown::ONE_EDIT,
             vec![signex_engine::Command::UpdateSchDrawing { drawing }],
         ),
         // New bounds; with the top-left kept, the Size row's resize. The
         // engine moves the entries; a refusal is reported by the gateway.
-        GripDrop::ChildSheet(child) => commit_edit(
+        GripDrop::ChildSheet(child) => row_edit(
             app,
             RunShown::ONE_EDIT,
             vec![signex_engine::Command::SetChildSheetBounds {

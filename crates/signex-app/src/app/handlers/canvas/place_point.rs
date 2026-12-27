@@ -6,8 +6,9 @@
 use signex_types::object_id::IdSource;
 use signex_types::schematic::{Junction, NoConnect, NoErcDirective, Point, SchematicSheet};
 
-use crate::app::command::{Planned, RunShown, run_click};
+use crate::app::command::RunShown;
 use crate::app::engine_ids::app_ids;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::panels::NoErcRuleEdit;
 
 use super::super::super::*;
@@ -162,26 +163,6 @@ impl Signex {
     }
 }
 
-/// Place by a click what one `command` places; whether the sheet changed.
-/// The run logs a refusal itself.
-pub(super) fn place_by_click(app: &mut Signex, command: signex_engine::Command) -> bool {
-    place_all_by_click(app, RunShown::PLACED, vec![command])
-}
-
-/// [`place_by_click`] for what `commands` place together, shown as `shown`.
-fn place_all_by_click(
-    app: &mut Signex,
-    shown: RunShown,
-    commands: Vec<signex_engine::Command>,
-) -> bool {
-    let planned = Planned {
-        commands,
-        kept: (),
-        step: None,
-    };
-    run_click(app, shown, planned).is_ok_and(|landed| landed.changed)
-}
-
 fn place_power_from_form(app: &mut Signex, at: Point, net_name: &str, lib_id: &str) -> bool {
     let mut commands = power_commands(at, net_name, lib_id, &mut app_ids());
     if let Some(pp) = app.document_view.panel_ctx.pre_placement.as_ref() {
@@ -194,11 +175,11 @@ fn place_power_from_form(app: &mut Signex, at: Point, net_name: &str, lib_id: &s
             }
         }
     }
-    place_all_by_click(app, RunShown::PLACED_BATCH, commands)
+    row_edit(app, RunShown::PLACED_BATCH, commands)
 }
 
 fn place_no_connect_at(app: &mut Signex, at: Point) -> bool {
-    place_by_click(app, no_connect_command(at))
+    row_edit(app, RunShown::PLACED, vec![no_connect_command(at)])
 }
 
 fn junction_already_at(app: &Signex, at: Point) -> Option<uuid::Uuid> {
@@ -209,12 +190,12 @@ fn place_junction_at(app: &mut Signex, at: Point) -> bool {
     if junction_already_at(app, at).is_some() {
         return false;
     }
-    place_by_click(app, junction_command(at))
+    row_edit(app, RunShown::PLACED, vec![junction_command(at)])
 }
 
 fn place_no_erc_directive_at(app: &mut Signex, at: Point) -> bool {
     let directive = NoErcDirective::new(crate::app::engine_ids::next_app_id(), at);
-    place_by_click(app, no_erc_command(directive))
+    row_edit(app, RunShown::PLACED, vec![no_erc_command(directive)])
 }
 
 fn edit_no_erc_rules(app: &mut Signex, id: uuid::Uuid, edit: &NoErcRuleEdit) {

@@ -21,7 +21,7 @@ use signex_types::schematic::{ChildSheet, SchematicSheet};
 use super::open::{LABEL, entries_of, previews_of};
 use super::{SheetSyncMsg, SheetSyncPreviews, SheetSyncProblem};
 use crate::app::command::RunShown;
-use crate::app::handlers::canvas::try_commit_edit;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal, disk_changed};
 use crate::app::{Message, Signex, UndoGroupKind};
 
@@ -191,7 +191,7 @@ impl Signex {
         let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
         let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
         let ran = self.on_edit_target(&parent_path, |app| {
-            try_commit_edit(app, RunShown::COMMAND, vec![command])
+            row_edit_reporting(app, RunShown::COMMAND, vec![command])
         });
         if let Err(reason) = ran {
             crate::diagnostics::log_warning(format!("{LABEL}: {reason}"));

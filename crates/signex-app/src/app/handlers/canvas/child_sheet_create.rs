@@ -16,9 +16,9 @@ use super::super::dock::project_navigation::add_io;
 use super::child_sheet_path::{
     escapes_through_symlink, reference_from, relative_within, resolve_new_sheet_path,
 };
-use super::try_commit_edit;
 use crate::app::command::RunShown;
 use crate::app::contracts::CreateChildSheetConfirmState;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::state::{NoticeAction, ProjectId, untranslated};
 use add_io::ChildSheetWriteError;
@@ -742,7 +742,7 @@ fn point_symbol_at_file(
         filename: Some(reference),
     };
     // The engine words its own refusals (#2060).
-    try_commit_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command])
+    row_edit_reporting(app, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command])
         .map(|_| ())
         .map_err(untranslated)
 }

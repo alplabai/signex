@@ -14,7 +14,8 @@ use signex_types::schematic::{Point, SchematicSheet, symbol_crossed_by};
 use super::project_names::{aliases_of, needing_merge, project_change_refusal};
 use super::{CommandArgs, CommandOutcome, OperandValue, RunShown};
 use crate::app::Signex;
-use crate::app::handlers::canvas::{DEFAULT_WIRE_STYLE, bus_commands, commit_edit, wire_commands};
+use crate::app::handlers::canvas::{DEFAULT_WIRE_STYLE, bus_commands, wire_commands};
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::state::PlacedRun;
 
 /// How many touched items a refusal names before it says "and N more".
@@ -445,7 +446,7 @@ fn run_segment_operands(
         app.plan_wire(args, start, end)?
     };
     let dry_run = flag(args, "dry_run");
-    if !dry_run && !commit_edit(app, RunShown::PLACED_BATCH, commands) {
+    if !dry_run && !row_edit(app, RunShown::PLACED_BATCH, commands) {
         return Err("nothing was placed".to_string());
     }
     if let Some(run) = placed {

@@ -1,5 +1,6 @@
 use super::super::*;
-use crate::app::command::{CommandOutcome, OperandValue, Planned, RunShown, run_click, translator};
+use super::dock::row_edit::row_edit;
+use crate::app::command::{CommandOutcome, OperandValue, RunShown, translator};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 impl Signex {
@@ -88,12 +89,7 @@ pub(crate) fn run_one_edit(
     shown: RunShown,
     command: signex_engine::Command,
 ) -> bool {
-    let planned = Planned {
-        commands: vec![command],
-        kept: (),
-        step: None,
-    };
-    run_click(app, shown, planned).is_ok_and(|landed| landed.changed)
+    row_edit(app, shown, vec![command])
 }
 
 fn delete_sheet_selection(app: &mut Signex) -> Task<Message> {

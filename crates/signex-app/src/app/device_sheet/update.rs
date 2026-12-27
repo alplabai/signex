@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::stale::DeviceSymbolStatus;
 use crate::app::Signex;
 use crate::app::command::RunShown;
-use crate::app::handlers::canvas::try_commit_edit;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 
 /// What a device sheet symbol's menu rows and Properties section show.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,7 +163,7 @@ impl Signex {
             Ok(command) => command,
             Err(why) => return refused(t!(i18n, why).into_string()),
         };
-        match try_commit_edit(self, RunShown::COMMAND, vec![command]) {
+        match row_edit_reporting(self, RunShown::COMMAND, vec![command]) {
             Ok(true) => {}
             Ok(false) => {
                 return refused(t!(i18n, ids::SHEET_SYNC_DEVICE_WHY_CURRENT).into_string());

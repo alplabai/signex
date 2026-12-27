@@ -1,9 +1,9 @@
 use iced::Task;
 
 use super::super::super::*;
-use super::commit_edit;
 use super::shape_tool::ClickKind;
 use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 
 /// What a Wire tool point does to the wire in progress
 /// (docs/DECISIONS.md, 2026-11-24).
@@ -173,7 +173,7 @@ fn handle_canvas_clicked(
                     }
                 };
                 let items = app.interaction_state.active_canvas_mut().selected.clone();
-                commit_edit(
+                row_edit(
                     app,
                     RunShown::ONE_EDIT_OVERLAY_KEPT,
                     vec![signex_engine::Command::ReorderObjects { items, direction }],

@@ -1,5 +1,6 @@
-//! One edit from a Properties row or a side panel (#2326): the row makes the
-//! engine commands, the core runs them as one undo step.
+//! One edit from a Properties row, a side panel, a canvas tool or a dialog
+//! (#2326): the caller makes the engine commands, the core runs them as one
+//! undo step.
 
 use signex_engine::Command;
 
@@ -9,16 +10,19 @@ use crate::app::command::{OwnStep, Planned, RunShown, run_click, run_on_target};
 /// Run `commands`, shown as `shown`, and whether the sheet changed. A refusal
 /// is in Messages when this returns; no command does and says nothing.
 pub(crate) fn row_edit(app: &mut Signex, shown: RunShown, commands: Vec<Command>) -> bool {
-    !commands.is_empty() && row_edit_reporting(app, shown, commands) == Ok(true)
+    row_edit_reporting(app, shown, commands) == Ok(true)
 }
 
-/// [`row_edit`] of at least one command, for a row that shows or answers the
-/// reason of a refusal itself.
+/// [`row_edit`], for a caller that shows or answers the reason of a refusal
+/// itself. Without commands nothing is asked and nothing changes.
 pub(crate) fn row_edit_reporting(
     app: &mut Signex,
     shown: RunShown,
     commands: Vec<Command>,
 ) -> Result<bool, String> {
+    if commands.is_empty() {
+        return Ok(false);
+    }
     let planned = Planned {
         commands,
         kept: (),

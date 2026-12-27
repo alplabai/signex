@@ -16,9 +16,9 @@ use signex_types::schematic::{
 };
 
 use super::super::super::*;
-use super::commit_edit;
 use crate::app::command::RunShown;
 use crate::app::engine_ids::next_app_id;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::canvas::ShapePreviewKind;
 
 /// How far outside a connector's body a Harness Entry click still picks it
@@ -173,7 +173,7 @@ fn place_harness_wire_at(
 ) -> (Point, bool) {
     let segments = rule.legs(start, end);
     let commands = harness_wire_commands(&segments);
-    let changed = !commands.is_empty() && commit_edit(app, RunShown::PLACED_BATCH, commands);
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
@@ -206,7 +206,7 @@ fn harness_connector_click(app: &mut Signex, at: Point) {
     app.set_shape_anchor(None);
     let (harness_type, entries) = next_connector_kind(app);
     let connector = connector_from_clicks(next_app_id(), anchor, at, harness_type.clone(), entries);
-    if commit_edit(
+    if row_edit(
         app,
         RunShown::ONE_EDIT_OVERLAY_KEPT,
         vec![signex_engine::Command::PlaceHarnessConnector { connector }],
@@ -249,7 +249,7 @@ fn harness_entry_click(app: &mut Signex, at: Point) {
         );
         return;
     };
-    commit_edit(
+    row_edit(
         app,
         RunShown::ONE_EDIT_OVERLAY_KEPT,
         vec![signex_engine::Command::PlaceHarnessEntry {
@@ -261,7 +261,7 @@ fn harness_entry_click(app: &mut Signex, at: Point) {
 }
 
 fn update_harness_connector(app: &mut Signex, connector: HarnessConnector) -> bool {
-    commit_edit(
+    row_edit(
         app,
         RunShown::ONE_EDIT,
         vec![signex_engine::Command::UpdateHarnessConnector {
@@ -272,7 +272,7 @@ fn update_harness_connector(app: &mut Signex, connector: HarnessConnector) -> bo
 }
 
 fn set_harness_entry_type(app: &mut Signex, pin: uuid::Uuid, harness_type: Option<String>) -> bool {
-    commit_edit(
+    row_edit(
         app,
         RunShown::ONE_EDIT,
         vec![signex_engine::Command::SetHarnessEntryType {

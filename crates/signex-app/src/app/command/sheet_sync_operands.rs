@@ -17,7 +17,7 @@ use super::hierarchy_operands::refuse_pin_ref;
 use super::placement_extras_operands::path_operand;
 use super::placement_operands::{RunShown, run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::handlers::canvas::try_commit_edit;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
 use crate::app::{Signex, UndoGroupKind};
@@ -273,7 +273,7 @@ fn place_symbol_from_sheet_file(
     if !allow_merge {
         app.refuse_child_names(&command, &path, at)?;
     }
-    if !try_commit_edit(app, RunShown::COMMAND_OVERLAY_KEPT, vec![command])? {
+    if !row_edit_reporting(app, RunShown::COMMAND_OVERLAY_KEPT, vec![command])? {
         return Err("nothing was placed".to_string());
     }
     Ok(placed)
@@ -356,7 +356,7 @@ fn sync_entries_to_symbol(
     let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
     let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
     app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
-    try_commit_edit(app, RunShown::COMMAND, vec![command]).map(|_| ())
+    row_edit_reporting(app, RunShown::COMMAND, vec![command]).map(|_| ())
 }
 
 fn sync_ports_to_sheet(

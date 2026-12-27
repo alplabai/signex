@@ -7,8 +7,8 @@
 //! command to the core's run so undo and netlist invalidation work like any
 //! other edit.
 
-use super::try_commit_edit;
 use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 
 /// One child file validated and ready to reconcile, with the state needed to
 /// report its result after the batch runs.
@@ -100,7 +100,7 @@ fn sync_selected_sheet_pins(app: &mut crate::app::Signex) {
         return;
     }
     let commands = syncs.iter().map(PendingFileSync::command).collect();
-    if let Err(reason) = try_commit_edit(app, RunShown::COMMAND, commands) {
+    if let Err(reason) = row_edit_reporting(app, RunShown::COMMAND, commands) {
         for sync in &syncs {
             crate::diagnostics::log_warning(format!(
                 "Sync Sheet Pins: could not update pins for '{}': {reason}",

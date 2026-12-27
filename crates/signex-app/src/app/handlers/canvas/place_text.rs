@@ -3,7 +3,8 @@
 use signex_types::schematic::{HAlign, Point, SCHEMATIC_PT_TO_MM, TextNote, VAlign};
 
 use super::super::super::*;
-use super::place_point::place_by_click;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 
 impl Signex {
     /// What a Text-tool click places: a note reading `text` at `at` in the
@@ -62,5 +63,9 @@ fn text_note_from_defaults(app: &Signex, at: Point, text: String) -> TextNote {
 }
 
 fn place_text_note(app: &mut Signex, text_note: TextNote) -> bool {
-    place_by_click(app, signex_engine::Command::PlaceTextNote { text_note })
+    row_edit(
+        app,
+        RunShown::PLACED,
+        vec![signex_engine::Command::PlaceTextNote { text_note }],
+    )
 }

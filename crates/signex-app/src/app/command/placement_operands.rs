@@ -19,7 +19,7 @@
 //! state and bends a run as it does a click run; a wire or bus that is still
 //! diagonal after the bend is refused. Wires
 //! and buses are checked before they land and answer with a report
-//! (`wire_runs`); they still commit through the click's `apply_engine_commands`.
+//! (`wire_runs`); the core runs their commands too, through `row_edit`.
 
 use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;

@@ -8,8 +8,8 @@ use signex_types::schematic::{
 };
 
 use super::super::super::*;
-use super::commit_edit;
 use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 
 /// The text settings the next dimension is placed with (the tool
 /// properties); Properties edits them while a dimension tool is armed.
@@ -207,7 +207,7 @@ fn dimension_tool_point(app: &mut Signex, tool: Tool, p: Point) {
 }
 
 fn place_sheet_dimension(app: &mut Signex, d: SchDimension) -> bool {
-    commit_edit(
+    row_edit(
         app,
         RunShown::PLACED,
         vec![signex_engine::Command::PlaceSchDrawing {

@@ -6,8 +6,8 @@ use signex_types::corner::CornerRule;
 use signex_types::schematic::{Bus, BusEntry, Point, Wire};
 
 use super::super::super::*;
-use super::commit_edit;
 use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 
 /// A wire's width in mm (0.0 = the default) and colour (`None` = the theme's).
 type WireStyle = (f64, Option<signex_types::theme::Color>);
@@ -121,7 +121,7 @@ fn place_wire_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) -
         app.interaction_state.wire_start_style,
     );
     let commands = wire_commands(&segments, style);
-    let changed = !commands.is_empty() && commit_edit(app, RunShown::PLACED_BATCH, commands);
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
@@ -137,7 +137,7 @@ fn place_wire_segment(app: &mut Signex, start: Point, end: Point) -> bool {
     };
     let style = inherited_style(app.wire_placement_style(), start_style);
     let commands = wire_commands(&[(start, end)], style);
-    commit_edit(app, RunShown::PLACED_BATCH, commands)
+    row_edit(app, RunShown::PLACED_BATCH, commands)
 }
 
 fn wire_style_at(app: &Signex, at: Point) -> Option<WireStyle> {
@@ -159,7 +159,7 @@ fn wire_placement_style(app: &Signex) -> (f64, Option<signex_types::theme::Color
 fn place_bus_at(app: &mut Signex, start: Point, end: Point, rule: CornerRule) -> (Point, bool) {
     let segments = rule.legs(start, end);
     let commands = bus_commands(&segments);
-    let changed = !commands.is_empty() && commit_edit(app, RunShown::PLACED_BATCH, commands);
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
@@ -180,7 +180,7 @@ fn place_bus_entry_at(app: &mut Signex, at: Point, size: (f64, f64)) -> bool {
         position,
         size,
     };
-    commit_edit(
+    row_edit(
         app,
         RunShown::PLACED,
         vec![signex_engine::Command::PlaceBusEntry { bus_entry }],
