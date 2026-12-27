@@ -23,6 +23,7 @@ pub mod ast;
 pub mod deps;
 pub mod dimension;
 pub mod eval;
+mod flat;
 mod format;
 mod func;
 mod lex;
