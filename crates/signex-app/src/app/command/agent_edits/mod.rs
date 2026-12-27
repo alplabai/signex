@@ -26,6 +26,8 @@ mod wire;
 #[cfg(test)]
 mod group_run_tests;
 #[cfg(test)]
+mod order_tests;
+#[cfg(test)]
 mod single_tests;
 
 pub(super) use apply::{apply_edits, listed_edits};
