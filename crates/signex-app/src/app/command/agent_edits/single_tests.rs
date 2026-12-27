@@ -111,8 +111,8 @@ fn assert_nothing_applied(app: &Signex, dir: &tempfile::TempDir, revision: u64) 
 
 /// Pins inventory row 8, `run_as_one_step` (the sheet-gone check of
 /// `close_agent_step`, `state/sheet_change/agent_step.rs`): the step's own
-/// sheet is gone when the handler returns, so the joined child is rolled back and dropped and the step is
-/// refused with "the sheet is not loaded".
+/// sheet is gone when the handler returns, so the joined child is rolled back
+/// and dropped and the step is refused with "the sheet is not loaded".
 #[test]
 fn a_step_whose_sheet_is_gone_rolls_back_the_joined_child_and_says_so() {
     let dir = tempfile::tempdir().unwrap();
@@ -127,8 +127,9 @@ fn a_step_whose_sheet_is_gone_rolls_back_the_joined_child_and_says_so() {
 }
 
 /// Pins inventory row 8, `run_as_one_step` (the readiness check of
-/// `land_step`, `state/sheet_change/step.rs`, with a joined sheet): one transaction cannot commit, so
-/// both are rolled back, nothing lands and the joined child is dropped.
+/// `land_step`, `state/sheet_change/step.rs`, with a joined sheet): one
+/// transaction cannot commit, so both are rolled back, nothing lands and the
+/// joined child is dropped.
 #[test]
 fn a_step_with_a_joined_sheet_that_cannot_commit_applies_nothing() {
     let dir = tempfile::tempdir().unwrap();
@@ -146,10 +147,10 @@ fn a_step_with_a_joined_sheet_that_cannot_commit_applies_nothing() {
 }
 
 /// Pins inventory row 8, `run_as_one_step` (the error arm of `commit_sheets`,
-/// `state/sheet_change/step.rs`): with the step's own sheet alone the readiness check is skipped, the
-/// commit itself refuses with the engine's words, and the sheet is rolled
-/// back. With a joined sheet this arm cannot be reached: the readiness check
-/// refuses first.
+/// `state/sheet_change/step.rs`): with the step's own sheet alone the
+/// readiness check is skipped, the commit itself refuses with the engine's
+/// words, and the sheet is rolled back. With a joined sheet this arm cannot be
+/// reached: the readiness check refuses first.
 #[test]
 fn a_one_sheet_step_whose_commit_fails_is_refused_with_the_engines_words() {
     let dir = tempfile::tempdir().unwrap();
