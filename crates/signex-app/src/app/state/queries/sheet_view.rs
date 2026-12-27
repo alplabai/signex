@@ -199,7 +199,7 @@ pub(super) fn sheet_elements(sheet: &SchematicSheet) -> Vec<Element> {
 /// touches the net, the smallest when several do; `None` for a net nothing
 /// names. Net membership is the connectivity core's, as for a colour pick;
 /// what a Compile Mask covers names nothing, as in the netlist.
-pub(super) fn net_name_of_wire(sheet: &SchematicSheet, wire: Uuid) -> Option<String> {
+pub(crate) fn net_name_of_wire(sheet: &SchematicSheet, wire: Uuid) -> Option<String> {
     let compiled = signex_net::compile_masked(sheet);
     let sheet: &SchematicSheet = &compiled;
     let flood = signex_net::flood_net_elements(sheet, wire)?;
@@ -230,7 +230,7 @@ pub(super) fn net_name_of_wire(sheet: &SchematicSheet, wire: Uuid) -> Option<Str
 /// Every element on the net called `name` (case-insensitive): the labels and
 /// power ports with that name, and every wire and junction joined to one.
 /// What a Compile Mask covers is on no net, as in the netlist.
-pub(super) fn elements_on_net(sheet: &SchematicSheet, name: &str) -> Vec<Uuid> {
+pub(crate) fn elements_on_net(sheet: &SchematicSheet, name: &str) -> Vec<Uuid> {
     let compiled = signex_net::compile_masked(sheet);
     let sheet: &SchematicSheet = &compiled;
     let wanted = name.to_lowercase();

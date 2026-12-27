@@ -6,11 +6,13 @@ use serde_json::{Value, json};
 use signex_types::pcb::{NetDef, PcbBoard, Point as BoardPoint, Segment};
 
 use super::pins_tests::pin_sheet;
+use super::query_command_ids;
 use super::tests::{SHEET, WIRE_A, answer, app_with, path, refusal, uid};
 use crate::app::Signex;
 use crate::app::agent::tests::app_at_work;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::state::WindowKind;
+use crate::app::state::queries::CORE_QUERIES;
 
 fn doc(file: &str) -> String {
     format!("document={}", path(file).display())
@@ -23,6 +25,28 @@ fn sheet_a() -> Value {
         "path": path("a.snxsch").display().to_string(),
         "name": "a",
     })
+}
+
+/// One id has one path: a query of the core is in the catalog once and has no
+/// arm of its own in `run_query`.
+#[test]
+fn a_query_of_the_core_has_no_arm_in_the_router() {
+    let source = include_str!("mod.rs");
+    let start = source.find("\nfn run_query(").expect("the router");
+    let end = source[start..]
+        .find("\n}\n")
+        .map(|len| start + len)
+        .expect("the router's end");
+    let router = &source[start..end];
+    // The slice read is the router's: it holds the arm of a query that stays.
+    assert!(router.contains("\"document_info\" =>"));
+    let mut seen = Vec::new();
+    for (id, _) in CORE_QUERIES {
+        assert!(!seen.contains(id), "`{id}` is in the table twice");
+        seen.push(*id);
+        assert!(query_command_ids().any(|query| query == *id), "`{id}`");
+        assert!(!router.contains(&format!("\"{id}\"")), "`{id}` has an arm");
+    }
 }
 
 #[test]

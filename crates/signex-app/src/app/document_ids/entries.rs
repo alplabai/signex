@@ -5,8 +5,9 @@
 //! a symbol or footprint editor, a component row, a project) and when an open
 //! project references its file without any of that. The second kind has no
 //! engine and no tab; its id was read from the file head in the background
-//! (`headers`). Only [`DocumentState`](crate::app::state::DocumentState) and
-//! the library are read; no window, tab order, focus or selection.
+//! (`headers`). Only [`DocumentState`] is read; no window, tab order, focus
+//! or selection. Which documents have a window of their own, and whether an
+//! agent asks, comes in with the call ([`QueryContext`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -15,9 +16,10 @@ use serde_json::{Value, json};
 use signex_commands::reply::{DocumentProject, DocumentRow};
 use signex_types::document_id::DocumentId;
 
-use crate::app::document::{Document as _, DocumentKey};
-use crate::app::state::LoadedProject;
+use crate::app::core::call_context::QueryContext;
+use crate::app::document::DocumentKey;
 use crate::app::state::scope::path_key_with;
+use crate::app::state::{DocumentState, LoadedProject};
 use crate::app::{Signex, TabKind};
 
 /// What a document is: a schematic sheet, a board, a library symbol,
@@ -151,39 +153,54 @@ fn file_stem(path: &Path) -> String {
 }
 
 impl Signex {
-    fn project_ref_of(&self, path: &Path) -> Option<ProjectRef> {
-        self.document_state.project_of(path).map(project_ref)
+    /// [`DocumentState::document_entries`] for the request being served.
+    pub(crate) fn document_entries(&self) -> Vec<DocumentEntry> {
+        document_entries(self)
     }
 
+    /// [`DocumentState::all_document_entries`] with the windows open now.
+    pub(crate) fn all_document_entries(&self) -> Vec<DocumentEntry> {
+        all_document_entries(self)
+    }
+}
+
+fn document_entries(app: &Signex) -> Vec<DocumentEntry> {
+    app.document_state.document_entries(&app.query_context())
+}
+
+fn all_document_entries(app: &Signex) -> Vec<DocumentEntry> {
+    app.document_state
+        .all_document_entries(&app.query_context().in_own_window)
+}
+
+impl DocumentState {
     /// The entry of the document held under `key`, listed with the id and
     /// kind the context reads (`held_document_id`, `DocumentKind::of_key`).
     fn entry_of_held(
         &self,
+        in_own_window: &[PathBuf],
         key: DocumentKey,
         path: Option<PathBuf>,
         name: String,
         read_only: bool,
     ) -> DocumentEntry {
-        let docs = &self.document_state;
         let saving = path
             .as_deref()
-            .is_some_and(|p| docs.document_saves.is_saving(p));
-        let open_in_window = path.as_deref().is_some_and(|p| {
-            self.ui_state.windows.values().any(|kind| {
-                matches!(kind, crate::app::state::WindowKind::UndockedTab { path: shown, .. } if shown == p)
-            })
-        });
+            .is_some_and(|p| self.document_saves.is_saving(p));
+        let open_in_window = path
+            .as_deref()
+            .is_some_and(|p| in_own_window.iter().any(|shown| shown == p));
         let loaded = !path
             .as_deref()
-            .is_some_and(|p| docs.document_ids.is_transient(p));
+            .is_some_and(|p| self.document_ids.is_transient(p));
         let project = match (&key, path.as_deref()) {
             (DocumentKey::Project(_), _) | (_, None) => None,
-            (_, Some(path)) => self.project_ref_of(path),
+            (_, Some(path)) => self.project_of(path).map(project_ref),
         };
         DocumentEntry {
             id: self.held_document_id(&key),
             kind: DocumentKind::of_key(&key),
-            dirty: self.document(&key).is_some_and(|doc| doc.is_dirty()),
+            dirty: self.is_held_dirty(&key),
             key: Some(key),
             path,
             name,
@@ -201,31 +218,33 @@ impl Signex {
     ///
     /// For an agent's request (#1924) only the documents of an open project:
     /// the queries and the `document` operand never see a loose sheet.
-    pub(crate) fn document_entries(&self) -> Vec<DocumentEntry> {
-        let mut entries = self.all_document_entries();
-        if self.agent.serving {
+    pub(crate) fn document_entries(&self, call: &QueryContext) -> Vec<DocumentEntry> {
+        let mut entries = self.all_document_entries(&call.in_own_window);
+        if call.project_documents_only {
             entries.retain(|entry| entry.project.is_some());
         }
         entries
     }
 
     /// [`Self::document_entries`] for every caller: the id repair reads all.
-    pub(crate) fn all_document_entries(&self) -> Vec<DocumentEntry> {
-        let docs = &self.document_state;
+    pub(crate) fn all_document_entries(&self, in_own_window: &[PathBuf]) -> Vec<DocumentEntry> {
+        let held = |key, path, name, read_only| {
+            self.entry_of_held(in_own_window, key, path, name, read_only)
+        };
         let mut entries = Vec::new();
-        for (path, engine) in &docs.engines {
+        for (path, engine) in &self.engines {
             let sheet = engine.document();
-            entries.push(self.entry_of_held(
+            entries.push(held(
                 DocumentKey::Schematic(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
                 sheet.is_read_only(),
             ));
         }
-        for (idx, tab) in docs.tabs.iter().enumerate() {
-            if let (TabKind::Pcb, Some(engine)) = (&tab.kind, docs.tab_board_engine(idx)) {
+        for (idx, tab) in self.tabs.iter().enumerate() {
+            if let (TabKind::Pcb, Some(engine)) = (&tab.kind, self.tab_board_engine(idx)) {
                 let board = engine.board();
-                entries.push(self.entry_of_held(
+                entries.push(held(
                     DocumentKey::Pcb(tab.path.clone()),
                     Some(tab.path.clone()),
                     tab.title.clone(),
@@ -235,41 +254,41 @@ impl Signex {
         }
         // A board parked by its closed dirty tab is still a loaded, dirty
         // document: it holds the unsaved edits (#2149).
-        for (path, engine) in &docs.parked_pcb_boards {
+        for (path, engine) in &self.parked_pcb_boards {
             let board = engine.board();
-            entries.push(self.entry_of_held(
+            entries.push(held(
                 DocumentKey::Pcb(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
                 board.unknown.newer_minor_source.is_some(),
             ));
         }
-        for path in docs.symbol_editors.keys() {
-            entries.push(self.entry_of_held(
+        for path in self.symbol_editors.keys() {
+            entries.push(held(
                 DocumentKey::Symbol(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
                 false,
             ));
         }
-        for path in docs.footprint_editors.keys() {
-            entries.push(self.entry_of_held(
+        for path in self.footprint_editors.keys() {
+            entries.push(held(
                 DocumentKey::Footprint(path.clone()),
                 Some(path.clone()),
                 file_stem(path),
                 false,
             ));
         }
-        for project in &docs.projects {
-            entries.push(self.entry_of_held(
+        for project in &self.projects {
+            entries.push(held(
                 DocumentKey::Project(project.id),
                 Some(project.path.clone()),
                 project.data.name.clone(),
                 false,
             ));
         }
-        for address in self.document_state.row_drafts.keys() {
-            let name = docs
+        for address in self.row_drafts.keys() {
+            let name = self
                 .tabs
                 .iter()
                 .find(|tab| {
@@ -277,7 +296,7 @@ impl Signex {
                         .is_some_and(|key| matches!(key, DocumentKey::Row(a) if a == *address))
                 })
                 .map_or_else(|| address.table.clone(), |tab| tab.title.clone());
-            entries.push(self.entry_of_held(DocumentKey::Row(address.clone()), None, name, false));
+            entries.push(held(DocumentKey::Row(address.clone()), None, name, false));
         }
         self.push_block_diagrams(&mut entries);
         self.push_referenced_files(&mut entries);
@@ -295,10 +314,9 @@ impl Signex {
     /// project is the open project whose folder holds it, not the one that
     /// lists it: a diagram is not listed in `.snxprj`.
     fn push_block_diagrams(&self, entries: &mut Vec<DocumentEntry>) {
-        let docs = &self.document_state;
-        let diagrams = &docs.block_diagrams;
+        let diagrams = &self.block_diagrams;
         for (path, editor) in &diagrams.editors {
-            let project = docs.project_of(path).map(project_ref);
+            let project = self.project_of(path).map(project_ref);
             entries.push(DocumentEntry {
                 id: Some(editor.diagram.id),
                 kind: DocumentKind::BlockDiagram,
@@ -327,7 +345,7 @@ impl Signex {
         {
             return None;
         }
-        let project = crate::app::block_diagram::project_holding(&self.document_state, path)?;
+        let project = crate::app::block_diagram::project_holding(self, path)?;
         Some(DocumentEntry {
             id: None,
             kind: DocumentKind::BlockDiagram,
@@ -346,9 +364,8 @@ impl Signex {
     /// The files an open project references that no loaded document covers,
     /// as entries with the id read from their head.
     fn push_referenced_files(&self, entries: &mut Vec<DocumentEntry>) {
-        let docs = &self.document_state;
         let mut taken: HashSet<DocumentId> = entries.iter().filter_map(|e| e.id).collect();
-        for project in &docs.projects {
+        for project in &self.projects {
             let known: HashSet<String> = entries
                 .iter()
                 .filter_map(|e| e.path.as_deref())
@@ -360,7 +377,7 @@ impl Signex {
                 }
                 // A head id another document already holds is not claimed
                 // twice: it is listed without one until a copy is renamed.
-                let id = docs
+                let id = self
                     .document_ids
                     .header(&path)
                     .flatten()
@@ -374,7 +391,7 @@ impl Signex {
                     loaded: false,
                     dirty: false,
                     read_only: false,
-                    saving: docs.document_saves.is_saving(&path),
+                    saving: self.document_saves.is_saving(&path),
                     open_in_window: false,
                     path: Some(path),
                 });
