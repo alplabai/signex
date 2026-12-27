@@ -94,6 +94,18 @@ impl Signex {
         erc_run_inputs(self, (overrides, pin_matrix_overrides))
     }
 
+    /// [`Self::erc_run_inputs`] for `project` (`None`: a loose sheet),
+    /// rooted from `source` instead of the document in view: the check owed
+    /// to an edit of a project no longer in view (#4363).
+    pub(super) fn erc_run_inputs_of(
+        &self,
+        project: Option<&crate::app::state::LoadedProject>,
+        source: Option<std::path::PathBuf>,
+        rules: (RuleOverrides, PinMatrixOverrides),
+    ) -> super::erc_job::ErcRunInputs {
+        erc_run_inputs_of(self, project, source, rules)
+    }
+
     /// A finished ERC run: apply it, then surface the ERC panel.
     pub(crate) fn handle_erc_run_finished(
         &mut self,
@@ -126,7 +138,7 @@ impl Signex {
     /// Before the project `project` closes: drop the findings of the sheets
     /// `gone` that close with it (a Run ERC still out will not file them
     /// either), a live check still out, which read them, and, when the
-    /// newest run was of this project, that run's rule set, waiver facts and
+    /// kept results are of this project, their rule set, waiver facts and
     /// checked counts. A Run ERC of this project still out is refused when
     /// it lands ([`crate::app::state::DocumentState::erc_run_lands_here`]).
     pub(crate) fn forget_erc_of_closing_project(
@@ -299,7 +311,19 @@ fn erc_run_inputs(
     app: &Signex,
     (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
 ) -> super::erc_job::ErcRunInputs {
-    let rule_set = app.current_rule_set_identity();
+    let ds = &app.document_state;
+    let project = ds.active_document_project();
+    let rules = (overrides, pin_matrix_overrides);
+    app.erc_run_inputs_of(project, ds.active_path.clone(), rules)
+}
+
+fn erc_run_inputs_of(
+    app: &Signex,
+    project: Option<&crate::app::state::LoadedProject>,
+    source: Option<std::path::PathBuf>,
+    (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
+) -> super::erc_job::ErcRunInputs {
+    let rule_set = app.rule_set_identity_of(project);
     let ds = &app.document_state;
     // `replace_engine_at`'s Err arm and an install failing after
     // `register_schematic_tab` leave a tab without an engine; this relies
@@ -316,38 +340,31 @@ fn erc_run_inputs(
         .filter(|t| ds.engines.contains_key(&t.path))
         .map(|t| t.path.clone())
         .collect();
-    let pages = crate::app::project_sheets::declared_pages(ds);
-    let root = ds
-        .active_path
-        .clone()
-        .map(|active| crate::app::project_sheets::resolve_netlist_root(ds).unwrap_or(active));
+    // The project's root sheet, else `source` (`resolve_netlist_root`).
+    let root = source.map(|source| {
+        project
+            .and_then(crate::app::project_sheets::project_root_sheet_path)
+            .unwrap_or(source)
+    });
+    let stored = project.and_then(|p| p.data.rules.as_ref());
     super::erc_job::ErcRunInputs {
         open: crate::app::project_sheets::open_sheets_snapshot(ds),
         tab_paths,
-        pages,
+        pages: crate::app::project_sheets::project_pages(project),
         root,
-        project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
+        project_dir: project.map(|p| p.dir().to_path_buf()),
         overrides,
         rule_set,
         config: signex_erc::project_rules::config_for(
-            ds.active_document_project().map(|p| &p.data),
+            project.map(|p| &p.data),
             &pin_matrix_overrides,
         ),
-        net_waivers: ds
-            .active_document_project()
-            .and_then(|p| p.data.rules.as_ref())
-            .map(|r| r.erc_net_waivers.clone())
-            .unwrap_or_default(),
-        violation_waivers: ds
-            .active_document_project()
-            .and_then(|p| p.data.rules.as_ref())
-            .map(|r| r.erc_waivers.clone())
-            .unwrap_or_default(),
-        channel_naming: ds
-            .active_document_project()
+        net_waivers: (stored.map(|r| r.erc_net_waivers.clone())).unwrap_or_default(),
+        violation_waivers: (stored.map(|r| r.erc_waivers.clone())).unwrap_or_default(),
+        channel_naming: project
             .map(|p| crate::app::saved_channel_naming::SavedChannelNaming::of(&p.data))
             .unwrap_or_default(),
-        fold: crate::app::state::project_case::fold_of(ds.active_document_project()),
+        fold: crate::app::state::project_case::fold_of(project),
         images: app.erc_images(),
         templates: app.ui_state.sheet_templates.set().clone(),
     }

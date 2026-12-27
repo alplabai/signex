@@ -35,10 +35,10 @@ impl DocumentState {
     }
 
     /// [`ErcRun::forget_run_facts`](crate::app::core::checks::erc::ErcRun::forget_run_facts)
-    /// when the newest run was of `project`, which is closing. Whether they
-    /// went.
+    /// when the kept results are of `project`, which is closing; a newer run
+    /// that was dropped or failed does not count. Whether they went.
     pub(crate) fn forget_erc_run_facts_of(&mut self, project: ProjectId) -> bool {
-        if self.erc.run_project != Some(project) {
+        if self.erc.kept_project != Some(project) {
             return false;
         }
         self.erc.forget_run_facts();

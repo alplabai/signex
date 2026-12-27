@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use iced::{Subscription, Task};
 
-use super::LiveErcMsg;
+use super::super::erc_job::ErcRunInputs;
 use super::job::{self, LiveErcInputs, LiveErcOutcome};
+use super::{EditedIn, LiveErcMsg};
 use crate::app::{ErcMsg, Message, Signex};
 
 impl Signex {
@@ -44,14 +45,26 @@ impl Signex {
 
     /// Capture a live check's inputs (memory only, no IO, no Messages line)
     /// and claim its token. The ERC panel does not show it as running.
-    pub(super) fn begin_live_erc(&mut self) -> (u64, LiveErcInputs) {
+    /// `None`, with the owed check dropped, when the project of its edit
+    /// closed ([`Self::owed_live_erc_inputs`]).
+    pub(super) fn begin_live_erc(&mut self) -> Option<(u64, LiveErcInputs)> {
         begin_live_erc(self)
+    }
+
+    /// What the check owed to the newest edit reads: the rules, waivers,
+    /// pages and root of the project the edit was made in, not of the
+    /// project in view (#4363). With no edit noted, the document in view's.
+    /// `None` when that project closed, or that loose sheet did.
+    fn owed_live_erc_inputs(&self) -> Option<ErcRunInputs> {
+        owed_live_erc_inputs(self)
     }
 
     /// Run a live check to completion on the calling thread - tests only.
     #[cfg(test)]
     pub(crate) fn run_live_erc_blocking(&mut self) -> bool {
-        let (generation, inputs) = self.begin_live_erc();
+        let Some((generation, inputs)) = self.begin_live_erc() else {
+            return false;
+        };
         let outcome = Ok(job::run_live_erc_job(inputs));
         self.apply_live_erc_result(generation, &outcome)
     }
@@ -75,6 +88,13 @@ fn sync_live_erc(app: &mut Signex) {
     let edited = live.observe(epoch);
     if !live.is_active() {
         return;
+    }
+    if edited {
+        let ds = &app.document_state;
+        live.note_edited_in(EditedIn {
+            project: ds.active_document_project().map(|p| p.id),
+            sheet: ds.active_path.clone(),
+        });
     }
     let engines = &app.document_state.engines;
     live.baselines.retain(|path, _| engines.contains_key(path));
@@ -139,7 +159,9 @@ fn handle_live_erc_due(app: &mut Signex, token: u64) -> Task<Message> {
     if app.document_state.engines.is_empty() {
         return Task::none();
     }
-    let (generation, inputs) = app.begin_live_erc();
+    let Some((generation, inputs)) = app.begin_live_erc() else {
+        return Task::none();
+    };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || job::run_live_erc_job(inputs))
@@ -155,13 +177,32 @@ fn handle_live_erc_due(app: &mut Signex, token: u64) -> Task<Message> {
     )
 }
 
-fn begin_live_erc(app: &mut Signex) -> (u64, LiveErcInputs) {
-    let rules = app.active_erc_rule_settings();
-    let run = app.erc_run_inputs(rules);
+fn begin_live_erc(app: &mut Signex) -> Option<(u64, LiveErcInputs)> {
+    let Some(run) = app.owed_live_erc_inputs() else {
+        app.ui_state.live_erc.drop_owed_edit();
+        return None;
+    };
     let live = &mut app.ui_state.live_erc;
     let generation = live.begin();
     let baselines = live.baselines.clone();
-    (generation, LiveErcInputs { run, baselines })
+    Some((generation, LiveErcInputs { run, baselines }))
+}
+
+fn owed_live_erc_inputs(app: &Signex) -> Option<ErcRunInputs> {
+    let Some(edit) = app.ui_state.live_erc.edited_in() else {
+        return Some(app.erc_run_inputs(app.active_erc_rule_settings()));
+    };
+    let ds = &app.document_state;
+    let project = match edit.project {
+        Some(id) => Some(ds.project_by_id(id)?),
+        None => None,
+    };
+    let loose_sheet_closed = (edit.sheet.as_ref()).is_some_and(|s| !ds.engines.contains_key(s));
+    if project.is_none() && loose_sheet_closed {
+        return None;
+    }
+    let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
+    Some(app.erc_run_inputs_of(project, edit.sheet.clone(), (overrides, pin_matrix)))
 }
 
 fn apply_live_erc_result(

@@ -18,9 +18,21 @@ use signex_types::schematic::SchematicSheet;
 
 pub(crate) use job::LiveErcOutcome;
 
+use crate::app::core::project_id::ProjectId;
+
 /// A sheet as the last live check read it; `None` when it was first seen in
 /// the update that edited it, so the next check takes all its findings.
 pub(crate) type Baseline = Option<Arc<SchematicSheet>>;
+
+/// Where the newest edit was made: the project of the document in view and
+/// that document. The check owed to it reads this project's rules, waivers,
+/// pages and root, whichever project is in view when it runs.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct EditedIn {
+    /// `None` for a sheet of no project.
+    pub project: Option<ProjectId>,
+    pub sheet: Option<PathBuf>,
+}
 
 /// Live ERC's messages, under `ErcMsg::Live`.
 #[derive(Debug, Clone)]
@@ -58,6 +70,9 @@ pub(crate) struct LiveErc {
     running: bool,
     /// Each open sheet as the last applied check read it.
     pub baselines: HashMap<PathBuf, Baseline>,
+    /// Where the edit still owed a check was made; `None` once it is
+    /// checked or dropped, and for a check with no edit (a template change).
+    edited_in: Option<EditedIn>,
 }
 
 impl LiveErc {
@@ -72,6 +87,7 @@ impl LiveErc {
             generation: 0,
             running: false,
             baselines: HashMap::new(),
+            edited_in: None,
         }
     }
 
@@ -92,6 +108,24 @@ impl LiveErc {
             self.pending = Some(self.debounce);
         }
         true
+    }
+
+    /// The new edit [`Self::observe`] saw was made in `at`: the check owed
+    /// to it reads that project, even after another one comes into view.
+    pub(crate) fn note_edited_in(&mut self, at: EditedIn) {
+        if self.is_active() {
+            self.edited_in = Some(at);
+        }
+    }
+
+    /// Where the edit still owed a check was made, if one is noted.
+    pub(crate) fn edited_in(&self) -> Option<&EditedIn> {
+        self.edited_in.as_ref()
+    }
+
+    /// The owed check is dropped unrun: the project of its edit closed.
+    pub(crate) fn drop_owed_edit(&mut self) {
+        self.edited_in = None;
     }
 
     /// The wait the subscription times, if any.
@@ -135,11 +169,12 @@ impl LiveErc {
         self.pending = None;
         self.supersede();
         self.baselines.clear();
+        self.edited_in = None;
     }
 
     /// The project in view changed or a project closed (#4198): a wait or a
     /// check from before is dropped, and the edit it was for is owed a new
-    /// check after a new wait.
+    /// check after a new wait, of the project the edit was made in.
     pub(crate) fn restart_owed(&mut self) {
         if self.pending.is_none() && !self.running {
             return;
@@ -148,12 +183,16 @@ impl LiveErc {
         self.rearm();
     }
 
-    /// A live check `generation` finished: true when it is the newest.
+    /// A live check `generation` finished: true when it is the newest. With
+    /// no newer edit waiting, its edit is checked.
     pub(crate) fn finish(&mut self, generation: u64) -> bool {
         if generation != self.generation {
             return false;
         }
         self.running = false;
+        if self.pending.is_none() {
+            self.edited_in = None;
+        }
         true
     }
 
@@ -169,6 +208,7 @@ impl LiveErc {
             self.pending = None;
             self.supersede();
             self.baselines.clear();
+            self.edited_in = None;
         }
     }
 

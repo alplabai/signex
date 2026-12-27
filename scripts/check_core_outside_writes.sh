@@ -83,8 +83,8 @@
 # `core`, `test` or `stays` line; a `counted-method` line the ref had and this
 # change drops; a field the ref counts in one group and this change counts in
 # another. The one way through is an `approved` line this change adds, naming
-# exactly that change and an issue or comment on github.com/alplabai/signex
-# where a maintainer approved it:
+# exactly that change and an issue, comment or PR review on
+# github.com/alplabai/signex where a maintainer approved it:
 #   approved raise <group>:<count> <url>    the group's new baseline
 #   approved core|test <path> <url>         the new scope line
 #   approved stays <field> <url>            the new stays line
@@ -197,8 +197,8 @@ parse_groups() {
       else if (kind == "group" && n == 3 && w[3] ~ /^[0-9]+$/) row = "group\t" w[2] "\t" w[3]
       else if (kind == "counted-method" && n == 3) row = "counted\t" w[2] "\t" w[3]
       else if (kind == "approved" && n == 4) {
-        if (w[4] !~ /^https:\/\/github\.com\/alplabai\/signex\/(issues|pull)\/[0-9]+(#issuecomment-[0-9]+)?$/) {
-          bad("needs an issue or comment URL on github.com/alplabai/signex"); block = ""; next
+        if (w[4] !~ /^https:\/\/github\.com\/alplabai\/signex\/(issues|pull)\/[0-9]+(#(issuecomment|pullrequestreview)-[0-9]+)?$/) {
+          bad("needs an issue, comment or review URL on github.com/alplabai/signex"); block = ""; next
         }
         if (!(w[2] ~ /^(core|test|stays|uncount)$/ && w[3] !~ /:/ ||
               w[2] == "raise" && w[3] ~ /^[A-Za-z_][A-Za-z0-9_]*:[0-9]+$/ ||

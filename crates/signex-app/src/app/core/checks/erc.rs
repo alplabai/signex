@@ -74,6 +74,9 @@ pub struct ErcRun {
     /// The project in view when the newest run began; `None` for a run on
     /// sheets of no project.
     pub run_project: Option<ProjectId>,
+    /// The project of the run whose results are kept, adopted from
+    /// `run_project` by `keep`; a dropped or failed run leaves it.
+    pub kept_project: Option<ProjectId>,
     /// Sheets forgotten while the newest run was out (their project
     /// closed); that run's result does not file them again.
     pub forgotten: BTreeSet<PathBuf>,
@@ -133,6 +136,7 @@ impl ErcRun {
         let forgotten = std::mem::take(&mut self.forgotten);
         self.rule_set = Some(outcome.rule_set.clone());
         self.epoch = self.run_epoch;
+        self.kept_project = self.run_project;
         self.violations_by_path = (outcome.by_path.iter())
             .filter(|(path, _)| !forgotten.contains(*path))
             .map(|(path, list)| (path.clone(), list.clone()))
@@ -185,6 +189,7 @@ impl ErcRun {
     /// Drop what the newest kept run says beside its findings (rule set,
     /// waiver facts), as when its project closes.
     pub fn forget_run_facts(&mut self) {
+        self.kept_project = None;
         self.rule_set = None;
         self.waived_hidden.clear();
         self.waived_findings.clear();
@@ -360,6 +365,23 @@ mod tests {
         );
     }
 
+    /// #4363 (Hakan): the kept results name their own project; a newer run
+    /// of another project that never lands leaves it.
+    #[test]
+    fn the_kept_project_is_the_kept_runs_not_the_newest_started() {
+        let (p, q) = (ProjectId::test_id(1), ProjectId::test_id(2));
+        let mut erc = ErcRun::default();
+        let run = erc.begin(1, Some(p));
+        assert!(erc.end(run));
+        erc.keep(&outcome_on(&[]));
+        assert_eq!(erc.kept_project, Some(p));
+
+        let dropped = erc.begin(2, Some(q));
+        assert!(erc.end(dropped));
+        assert_eq!(erc.run_project, Some(q));
+        assert_eq!(erc.kept_project, Some(p), "a run not kept leaves it");
+    }
+
     #[test]
     fn forgetting_the_run_facts_drops_the_rule_set_and_waiver_facts() {
         let mut erc = ErcRun::default();
@@ -372,6 +394,7 @@ mod tests {
         assert!(erc.rule_set.is_some());
 
         erc.forget_run_facts();
+        assert!(erc.kept_project.is_none());
         assert!(erc.rule_set.is_none());
         assert!(erc.waived_hidden.is_empty());
         assert!(erc.waived_findings.is_empty());

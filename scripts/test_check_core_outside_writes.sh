@@ -287,7 +287,10 @@ $WHY
 grup documents 0" app/handlers.rs "$PLAIN" "is not a .core., .test., .stays., .group., .field., .counted-method. or .approved. line"
 run_tree approved_bad_url 1 "$(groups 0 0 0)
 $WHY
-approved raise documents:1 https://example.com/x" app/handlers.rs "$PLAIN" "needs an issue or comment URL on github.com/alplabai/signex"
+approved raise documents:1 https://example.com/x" app/handlers.rs "$PLAIN" "needs an issue, comment or review URL on github.com/alplabai/signex"
+run_tree approved_bad_fragment 1 "$(groups 0 0 0)
+$WHY
+approved raise documents:1 https://github.com/alplabai/signex/pull/1#discussion_r2" app/handlers.rs "$PLAIN" "needs an issue, comment or review URL on github.com/alplabai/signex"
 run_tree approved_bad_subject 1 "$(groups 0 0 0)
 $WHY
 approved raise documents $URL" app/handlers.rs "$PLAIN" "is not .approved raise <group>:<count>"
@@ -357,6 +360,9 @@ growth_case raise_without_approved 1 "$(groups 0 0 0)" "$(groups 0 1 0)" "$ONE" 
   "the baseline of group documents grew from 0 in HEAD to 1"
 growth_case raise_with_approved 0 "$(groups 0 0 0)" "$(groups 0 1 0)
 $(approve raise documents:1)" "$ONE"
+growth_case raise_with_approved_review 0 "$(groups 0 0 0)" "$(groups 0 1 0)
+$WHY
+approved raise documents:1 https://github.com/alplabai/signex/pull/4363#pullrequestreview-6523582684" "$ONE"
 growth_case raise_approved_other_count 1 "$(groups 0 0 0)" "$(groups 0 2 0)
 $(approve raise documents:1)" "$TWO" HEAD "the baseline of group documents grew from 0 in HEAD to 2"
 growth_case lowered 0 "$(groups 0 2 0)" "$(groups 0 1 0)" "$ONE"

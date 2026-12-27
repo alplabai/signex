@@ -214,7 +214,7 @@ field settings settings
 #   from no group on trunk and needs no regroup line.
 # principle: Hakan's condition on #4199: a field not about history gets its
 #   own group.
-approved raise settings:1 https://github.com/alplabai/signex/issues/4199#issuecomment-7983367706
+approved raise settings:1 https://github.com/alplabai/signex/pull/4363#pullrequestreview-6523582684
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).

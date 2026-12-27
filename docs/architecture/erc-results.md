@@ -62,15 +62,25 @@ the key.
   check reads against the sheets as they are at the Clear, so it brings no
   finding of an edit made before it. Another project coming into view and a
   project close drop them too (`LiveErc::restart_owed`, as Hakan asked on
-  #4198); the edit is then owed a new check after a new wait. Open point:
-  that check, like every live check, reads `active_erc_rule_settings()`, the
-  rules of the project now in view, not of the project the edit was in.
+  #4198); the edit is then owed a new check after a new wait. The project
+  of the newest edit and its sheet are noted (`LiveErc::edited_in`), and the
+  owed check reads that project's rules, waivers, pages and root from the
+  core, whichever project is in view (`owed_live_erc_inputs`, #4363); the
+  core stays their one source, nothing is copied. When that project has
+  closed by the time the check would start, or that loose sheet's tab, the
+  check is dropped unrun. A check with no edit noted (a template change)
+  reads the project in view. Open point: edits in two projects before one
+  check are judged by the newer edit's project, and an edit is placed in the
+  project of the document in view when it is noted
+  (`active_document_project`), not by the sheets it changed.
 - Closing a project drops the findings and page frames of the sheets that
   close with it, decided as its engine sweep decides
   (`closes_with_project` in `close_project/mod.rs`; `ErcRun::forget_sheets`).
   A run still out records them in `ErcRun::forgotten` and does not file them
-  when it is kept. When the newest run was of the closing project, its rule
-  set, waiver facts and checked counts go too (`ErcRun::forget_run_facts`).
+  when it is kept. When the kept results are of the closing project
+  (`ErcRun::kept_project`, adopted from `run_project` by `keep`, so a newer
+  run that was dropped or failed does not count), their rule set, waiver
+  facts and checked counts go too (`ErcRun::forget_run_facts`).
 
 ## Run ERC and `check_erc`
 

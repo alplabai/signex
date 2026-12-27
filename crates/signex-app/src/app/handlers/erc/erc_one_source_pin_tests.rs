@@ -25,7 +25,9 @@ use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::document_files::restore_commit_tests::collect_messages;
 use crate::app::handlers::menu::export::tests::{add_project, app_workspace};
 use crate::app::state::{ProjectId, WindowKind};
-use crate::app::{EditMsg, ErcMsg, Message, ProjectMsg, Signex, UiMsg, WindowMsg};
+use crate::app::{
+    EditMsg, ErcMsg, Message, ProjectCloseChoice, ProjectMsg, Signex, UiMsg, WindowMsg,
+};
 use crate::diagnostics::DiagnosticLevel;
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
@@ -1134,6 +1136,197 @@ fn closing_another_project_leaves_the_newest_runs_findings_rule_set_waiver_facts
         before,
         "the open project's run is untouched"
     );
+}
+
+/// Close the project `project_id` as [`close_project_of`] does, answering
+/// Discard All when it asks about unsaved work (a waiver or an edit).
+fn close_project_discarding(rig: &mut Rig, project_id: ProjectId) {
+    let _ = rig.app.close_project_by_id(project_id, true);
+    let result = rig.app.resolve_sheet_refs_blocking();
+    let resolved = ProjectMsg::CloseRefsResolved { project_id, result };
+    let _ = rig.app.update(Message::Project(resolved));
+    if rig.app.ui_state.project_close_confirm.is_some() {
+        let discard = ProjectMsg::CloseConfirm(ProjectCloseChoice::DiscardAll);
+        let _ = rig.app.update(Message::Project(discard));
+    }
+    let ds = &rig.app.document_state;
+    assert!(ds.project_by_id(project_id).is_none(), "the project closed");
+}
+
+/// #4363 (Hakan): Run ERC on `a`'s project P, a finding waived, Run ERC
+/// again; then Run ERC with the second project Q in view, dropped by
+/// bringing P back before it lands. P's id, Q's id, `b1` and P's kept facts.
+fn kept_run_then_a_dropped_run_of_another_project(
+    rig: &mut Rig,
+    dir: &Path,
+) -> (ProjectId, ProjectId, PathBuf, RunFacts) {
+    let own = rig.app.document_state.projects[0].id;
+    let (other, b1) = open_a_second_project(rig, dir);
+    run_erc(&mut rig.app);
+    let kept = rig.kept;
+    waive_a_finding_on(rig, kept);
+    run_erc(&mut rig.app);
+    let (a, b) = (rig.a.clone(), rig.b.clone());
+    let before = run_facts(&rig.app, &[&a, &b]);
+    assert!(before.rule_set.is_some(), "the fixture: a rule set");
+    assert_ne!(before.waived_findings, "[]", "the fixture: a waiver fact");
+    assert!(before.checked.is_some(), "the fixture: checked counts");
+
+    rig.select_tab(b1.clone());
+    let run = rig.app.update(Message::Erc(ErcMsg::Run));
+    let erc = &rig.app.document_state.erc;
+    assert_eq!(erc.run_project, Some(other), "the fixture: a run of Q");
+    rig.select_tab(a.clone());
+    for message in collect_messages(run) {
+        let _ = rig.app.update(message);
+    }
+    assert!(!rig.app.document_state.erc.running);
+    assert_eq!(
+        run_facts(&rig.app, &[&a, &b]),
+        before,
+        "the fixture: Q's run was dropped"
+    );
+    (own, other, b1, before)
+}
+
+#[test]
+fn closing_another_project_after_its_run_was_dropped_keeps_the_kept_runs_facts() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (_own, other, b1, before) =
+        kept_run_then_a_dropped_run_of_another_project(&mut rig, elsewhere.path());
+
+    close_project_of(&mut rig, other);
+
+    assert!(rig.filed(&b1).is_empty(), "b1's findings went");
+    let (a, b) = (rig.a.clone(), rig.b.clone());
+    assert_eq!(
+        run_facts(&rig.app, &[&a, &b]),
+        before,
+        "P's findings, rule set, waiver facts and checked counts stay"
+    );
+}
+
+#[test]
+fn closing_the_kept_runs_project_after_another_projects_run_was_dropped_drops_its_facts() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (own, _other, _b1, _before) =
+        kept_run_then_a_dropped_run_of_another_project(&mut rig, elsewhere.path());
+
+    close_project_discarding(&mut rig, own);
+
+    let erc = &rig.app.document_state.erc;
+    assert!(!erc.violations_by_path.contains_key(&rig.a), "a's went");
+    assert!(!erc.violations_by_path.contains_key(&rig.b), "b's went");
+    assert!(erc.rule_set.is_none(), "no header from the closed project");
+    assert!(erc.waived_hidden.is_empty());
+    assert!(erc.waived_findings.is_empty());
+    assert!(erc.lapsed_waivers.is_empty());
+    let checked = &rig.app.ui_state.validation_panels.erc_checked;
+    assert!(checked.is_none(), "no clean banner with its counts");
+}
+
+/// #4363 (Hakan): an edit of P owed a check when Q comes into view is
+/// checked with P's waivers. A spare-wire finding is waived; the wire is
+/// deleted, checked, restored by Undo, and a loose wire is drawn; then Q
+/// comes into view and the owed check runs.
+#[test]
+fn the_owed_live_check_after_a_switch_keeps_the_edits_projects_waiver() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    run_erc(&mut rig.app);
+    let spare = rig.spare;
+    waive_a_finding_on(&mut rig, spare);
+    run_erc(&mut rig.app);
+    let waived: Vec<Violation> = (rig.app.document_state.erc.waived_findings.iter())
+        .filter(|w| w.path == rig.a && involves(&w.violation, spare))
+        .map(|w| w.violation.clone())
+        .collect();
+    assert!(!waived.is_empty(), "the fixture: a spare finding is waived");
+    let is_waived = |v: &Violation| {
+        involves(v, spare)
+            && waived.iter().any(|w| {
+                w.rule_id == v.rule_id
+                    && signex_net::pt_key(&w.location) == signex_net::pt_key(&v.location)
+            })
+    };
+    assert!(!rig.filed(&rig.a).iter().any(&is_waived), "the fixture");
+
+    rig.live_on();
+    rig.delete_wire(spare);
+    rig.live_check();
+    rig.undo();
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+    rig.live_check();
+
+    let filed = rig.filed(&rig.a);
+    assert!(filed.iter().any(|v| finds(v, &drawn)), "the check landed");
+    assert!(
+        !filed.iter().any(&is_waived),
+        "the waived finding stays waived"
+    );
+}
+
+/// #4363 (Hakan): with `dangling_wire` off in Q, an edit of P owed a check
+/// when Q comes into view still gets P's dangling-wire findings.
+#[test]
+fn the_owed_live_check_after_a_switch_judges_by_the_edits_projects_rules() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let q = (rig.app.document_state.project_by_id_mut(other)).expect("Q is open");
+    let severity = [("dangling_wire".to_owned(), "off".to_owned())];
+    q.data.rules = Some(signex_types::project::ProjectRules {
+        erc: signex_types::project::ErcRules {
+            severity: severity.into_iter().collect(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    rig.live_on();
+    let drawn = draw_loose_wire(&mut rig, 300.0);
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+    rig.live_check();
+
+    let dangling = |v: &Violation| v.rule == RuleKind::DanglingWire && finds(v, &drawn);
+    assert!(
+        rig.filed(&rig.a).iter().any(dangling),
+        "P's dangling findings of the new wire are reported"
+    );
+}
+
+/// #4363: the check owed to an edit of Q, after P came back into view, is
+/// dropped unrun when Q closes before its wait ends.
+#[test]
+fn the_owed_live_check_is_dropped_when_the_edits_project_closes() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.live_on();
+    rig.select_tab(b1);
+    let _ = draw_loose_wire(&mut rig, 300.0);
+    rig.select_tab(rig.a.clone());
+    let live = &rig.app.ui_state.live_erc;
+    let noted = live.edited_in().and_then(|e| e.project);
+    assert_eq!(noted, Some(other), "the edit was made in Q");
+
+    close_project_discarding(&mut rig, other);
+    let token = (rig.app.ui_state.live_erc.pending()).expect("a wait is owed");
+    let elapsed = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token)));
+    let started = collect_messages(rig.app.update(elapsed));
+
+    assert!(started.is_empty(), "no check of a closed project starts");
+    let live = &rig.app.ui_state.live_erc;
+    assert!(!live.is_running());
+    assert!(live.pending().is_none(), "nothing is owed");
+    assert!(live.edited_in().is_none(), "the owed check was dropped");
 }
 
 /// Select the main ERC panel's row of `wire` on `a`, as a click on it does.
