@@ -27,10 +27,16 @@ pub(crate) fn said_of_outcome(
     outcome: JournalOutcome,
 ) -> Option<String> {
     match outcome {
-        Ok(Appended { rotation: None }) => None,
-        Ok(Appended {
-            rotation: Some(failure),
-        }) => Some(rotation_failed(folder, journal, &failure_words(&failure))),
+        Ok(Appended { rotation, cleanup }) => {
+            let rotation =
+                rotation.map(|failure| rotation_failed(folder, journal, &failure_words(&failure)));
+            let cleanup =
+                cleanup.map(|failure| leftover_kept(folder, journal, &failure_words(&failure)));
+            match (rotation, cleanup) {
+                (Some(rotation), Some(cleanup)) => Some(format!("{rotation}; {cleanup}")),
+                (rotation, cleanup) => rotation.or(cleanup),
+            }
+        }
         Err(NotAppended::Refused(failure)) => {
             Some(not_written(folder, journal, &failure_words(&failure)))
         }
@@ -62,6 +68,16 @@ pub(crate) fn unconfirmed(folder: &Path, journal: Journal, why: &str) -> String 
 fn rotation_failed(folder: &Path, journal: Journal, why: &str) -> String {
     format!(
         "a line for {} was written, but the journal was not kept to its line limit: {why}",
+        path_of(folder, journal).display()
+    )
+}
+
+/// A line of `journal` in `folder` that was written, and why the temporary
+/// file an interrupted rotation of it left was not removed (#4173).
+fn leftover_kept(folder: &Path, journal: Journal, why: &str) -> String {
+    format!(
+        "a line for {} was written, but the temporary file an interrupted rotation \
+         of it left was not removed: {why}",
         path_of(folder, journal).display()
     )
 }

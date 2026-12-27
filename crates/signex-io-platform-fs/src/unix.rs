@@ -24,8 +24,8 @@ use std::path::{Path, PathBuf};
 use crate::files::WriteOpen;
 use crate::handle::openat;
 use crate::root::{
-    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, WriteWarning, Written, before_land,
-    before_mode, permission_copy_fault, read_capped, temp_created, temp_name,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, TempName, Unwritten, WriteWarning, Written,
+    before_land, before_mode, permission_copy_fault, read_capped, temp_created,
 };
 use crate::{ConfineError, RenameLanding};
 
@@ -130,6 +130,11 @@ pub(crate) fn remove_file_if(
 ) -> Result<bool, ConfineError> {
     let file = open_file(folder, name)?;
     let meta = file.metadata().map_err(ConfineError::from_io)?;
+    // A FIFO or device swapped in after the entry check reads no bytes, which
+    // a judge may take for an empty file: only a regular file is judged.
+    if !meta.is_file() {
+        return Err(ConfineError::NotAFile);
+    }
     if !is_same(&read_capped(file, max_bytes)?) {
         return Ok(false);
     }
@@ -485,6 +490,7 @@ pub(crate) fn write(
     name: &OsStr,
     bytes: &mut dyn io::Read,
     landing: Landing,
+    temp_named: TempName<'_>,
 ) -> Result<Written, Unwritten> {
     let target = c_name(name)?;
     let mut notes = Vec::new();
@@ -520,7 +526,8 @@ pub(crate) fn write(
             }
         },
     };
-    let temp = write_temp(folder, name, bytes, mode, &mut notes, &mut warnings)?;
+    let written = (&mut notes, &mut warnings);
+    let temp = write_temp(folder, (name, temp_named), bytes, mode, written)?;
     let landed = still_in_place(root, folder, path).and_then(|()| {
         if landing == Landing::New {
             link_new(folder, temp.name(), folder, &target)
@@ -631,7 +638,7 @@ fn default_mode(
     name: &OsStr,
     notes: &mut Vec<io::Error>,
 ) -> Result<u32, ConfineError> {
-    let probe = create_temp(folder, name, 0o666)?;
+    let probe = create_temp(folder, name, 0o666, TempName::Fresh)?;
     let mode = probe
         .file
         .metadata()
@@ -713,13 +720,12 @@ fn same_file(stat: &libc::stat, id: Identity) -> bool {
 /// written, then given `mode` (as [`give_mode`] says) and synced.
 fn write_temp<'a>(
     folder: &'a Folder,
-    name: &OsStr,
+    (name, temp_named): (&OsStr, TempName<'_>),
     bytes: &mut dyn io::Read,
     mode: Option<FinalMode>,
-    notes: &mut Vec<io::Error>,
-    warnings: &mut Vec<WriteWarning>,
+    (notes, warnings): (&mut Vec<io::Error>, &mut Vec<WriteWarning>),
 ) -> Result<Temp<'a>, Unwritten> {
-    let mut temp = create_temp(folder, name, PRIVATE)?;
+    let mut temp = create_temp(folder, name, PRIVATE, temp_named)?;
     temp_created();
     let written = io::copy(bytes, &mut temp.file)
         .map(drop)
@@ -839,10 +845,11 @@ fn create_temp<'a>(
     folder: &'a Folder,
     name: &OsStr,
     mode: libc::c_uint,
+    temp_named: TempName<'_>,
 ) -> Result<Temp<'a>, ConfineError> {
     let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
     for _ in 0..TEMP_ATTEMPTS {
-        let temp = c_name(&temp_name(name))?;
+        let temp = c_name(&temp_named.for_target(name))?;
         match openat(&folder.handle, &temp, flags, mode) {
             Ok(file) => {
                 let id = match identity(&file) {

@@ -120,15 +120,20 @@ admission stamped for the line:
    is taken, a cutoff that has come refuses the line too, so no line is
    written after the caller stopped waiting (#4223). Its handle is open to
    write, so the lock holds on a network file system too, and it shares
-   the file with every other opener, so two writers each open it. Nothing
-   is written to it. Every journal shares it.
+   the file with every other opener, so two writers each open it. Its
+   holder keeps one record per journal in it, the rotation under way (see
+   "A rotation's leftover"); nothing else is written to it. Every journal
+   shares it.
 3. If the journal ends without a newline (a crash cut its last line), the
    write starts with one.
 4. The line and its newline are appended in one write to the journal, made
    owner-only when it is new; a link or a hard-linked file at its name is
    refused and its target untouched. The append is not synced, as the
    journal writer before S4 did not sync it either.
-5. Still under the lock, the journal is rotated if it is over the cap.
+5. Still under the lock, the temporary file an interrupted rotation left
+   is removed when it is proven the sink's own (see "A rotation's
+   leftover"); a failure there leaves it and never stops the append.
+6. Still under the lock, the journal is rotated if it is over the cap.
 
 ### Failures
 
@@ -141,6 +146,9 @@ What Messages says of a line follows what is known of it (Hakan,
 - **Written, then the rotation failed**: "a line for `<path>` was written,
   but the journal was not kept to its line limit: `<why>`". The line is in
   the journal.
+- **Written, then a proven leftover could not be removed** (#4173): "a
+  line for `<path>` was written, but the temporary file an interrupted
+  rotation of it left was not removed: `<why>`". Said once; the file stays.
 - **Not known either way** (a write that began and did not finish, a lost
   or late answer from the sink, a write still running when the quit or a
   close stopped waiting, a worker that did not finish): "Journal write
@@ -193,11 +201,71 @@ Windows the rename replaces with POSIX semantics where the file system has
 them, so a reader holding the journal open (the agent log, the viewer) does
 not stop the rotation, as on Unix; it is the platform layer's one replace,
 which a document save and an export land through too. A temporary file a crash left behind is
-not removed (see "Not covered"). Memory stays constant, whatever the
-size, and there is no size at which rotation gives up. A reader sees the old
+removed by a later append only when it is proven the sink's own (see "A
+rotation's leftover"). Memory stays constant, whatever the
+size, and there is no size at which rotation gives up; the one exception is
+the cleanup, which reads a leftover whole (at most the journal's size). A
+reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
 they are while they are within the newest lines. Lines dropped stay in git
 history while the journals are kept in git; with git off they are discarded.
+
+## A rotation's leftover
+
+A rotation that a crash stops (between its temporary file and the rename)
+leaves that file in `.signex/`, holding a copy of the journal's newest
+lines (#4173). A process id or a file name alone never grants removing a
+file (Hakan, 2026-12-22), so the sink removes such a file only with three
+proofs (`journal_leftover` of `signex-io-native`):
+
+1. **A record.** Before it lands, a rotation writes in the journal's own
+   slot of `agent-journal.lock`, under the exclusive lock, a random 128-bit
+   mark and the journal offset its temporary file starts at; once the write
+   returned, landed or not, it sets the slot back to none. A slot is a
+   fixed 128 bytes written in place through the held lock handle in one
+   write, never truncated. A slot that does not parse (a torn write, an
+   older build's empty lock file) is no proof.
+2. **The marked name.** The rotation writes through a temporary file named
+   from the mark, `agent-*.jsonl.<mark>.tmp` (`Root::write_from_marked`),
+   so only a file at exactly the recorded name is a candidate.
+3. **Redundant bytes.** The candidate's bytes, read through the handle that
+   would remove it and at most the journal's bytes from the recorded
+   offset, are the journal's own bytes from there, the offset at a line's
+   start: the file holds nothing the journal does not, so removing it loses
+   nothing.
+
+Each append, after its line is written and before it rotates, reads its
+journal's slot. With a record, the candidate is removed when all three
+hold (`Root::remove_file_if`: opened without following a link, judged and
+removed as the same file), and kept otherwise: no file, a link or anything
+but a regular file at the name, more bytes than the journal's run, or other
+bytes. The slot is then set back to none, so a removal that failed is said
+once in Messages (see "Failures") and the file stays, never retried. The
+caller gets no delete through the port: this is the adapter's own, for
+this one file. A rotation that could not write its record, or found no
+randomness for a mark, writes through an unmarked temporary file as before,
+and a crash's leftover of it stays. The candidate is read into memory once,
+bounded by the journal's size.
+
+The removal works through the journal's own write grant: its `Root` removes
+a sibling name the journal's key does not cover, as the lock file is opened
+through it. The record's slot is cleared after every attempt; if that write
+fails, the failure is only logged when the file was removed, and a removal
+that failed behind such a record is said once per leftover.
+
+- **Residual race (Unix).** The bytes are judged through the handle opened
+  at the name, and the name is unlinked after a second look at its device
+  and inode, two calls apart: a write into the file between the read and
+  the unlink is lost with it, and a file renamed onto the name between that
+  second look and the unlink is removed in its place. Either needs a process
+  that knows the rotation's 128-bit mark and writes in `.signex/` at that
+  moment; a process of the same user racing inside the project folder is out
+  of scope, as in `docs/CLI.md`, "Residual race". On Windows the file is read
+  and removed through one handle that shares neither writing nor deleting.
+- **The journal replaced.** The journal the bytes are compared with is
+  opened by name before the candidate is judged; a journal replaced by
+  another program meanwhile is compared as it was opened, and a candidate
+  that matches the replaced journal is removed. That too needs the mark.
 
 ## Reading
 
@@ -494,10 +562,3 @@ it is a record, not a tamper-proof log. A link planted in a parent of the
 project folder is out of scope, as in `docs/CLI.md`, "Residual race"; the
 `.signex/` folder itself and what is in it are checked and opened through one
 handle, as above.
-
-A rotation that a crash stopped can leave its temporary file
-(`agent-*.jsonl.<pid>-<n>.tmp`) in `.signex/`; nothing removes it. The
-writer before S4 removed one left by a process with the same id; S4 does
-not, and a process id or a file name alone never grants removing a file
-(Hakan, 2026-12-22). Safe cleanup, its disk use and the privacy of the
-journal lines such a file holds are #4173.
