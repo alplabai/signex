@@ -135,6 +135,12 @@ impl ProjectLibSymbols {
         self.bodies.values().any(LibSymbol::has_images)
     }
 
+    /// The pictures of every held body (#4367): files the project's
+    /// `assets/images/` holds for them.
+    pub fn images(&self) -> impl Iterator<Item = &crate::schematic::SchImage> {
+        self.bodies.values().flat_map(LibSymbol::images)
+    }
+
     /// The body held under `body_ref`.
     pub fn get(&self, body_ref: &str) -> Option<&LibSymbol> {
         self.bodies.get(body_ref)

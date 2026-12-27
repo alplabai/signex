@@ -440,6 +440,9 @@ pub struct SymbolRead {
     /// An approved instance's row moved on since the approval: the copy and
     /// every stamp of this `lib_id` are held back.
     pub held_back: bool,
+    /// The pictures of the fresh symbol (#4367), read from its library as a
+    /// placement reads them: copied into the project once the update lands.
+    pub pictures: Vec<super::messages::LibraryPicture>,
 }
 
 /// What the off-thread read for an apply hands back to `update`.
@@ -721,25 +724,36 @@ pub fn read_symbols(input: ApplyInput, libs: &[MountedLibrary]) -> SymbolsRead {
                         .adapter
                         .get_symbol(symbol_id)
                         .map_err(|e| e.to_string())?;
-                    let shown = libs.iter().find(|l| l.id == library).map_or_else(
+                    let mounted = libs.iter().find(|l| l.id == library);
+                    let shown = mounted.map_or_else(
                         || symbol.name.clone(),
                         |l| format!("{}/{}", l.display_name, symbol.name),
                     );
-                    Ok((shown, symbol.to_lib_symbol(lib_id.clone())))
+                    let pictures = mounted
+                        .map(|l| super::place::read_pictures(&l.path, &symbol))
+                        .unwrap_or_default();
+                    Ok((shown, symbol.to_lib_symbol(lib_id.clone()), pictures))
                 });
             let held_back = !decided.moved.is_empty();
             if held_back {
-                let name = read.as_ref().map_or(lib_id.as_str(), |(n, _)| n.as_str());
+                let name = read
+                    .as_ref()
+                    .map_or(lib_id.as_str(), |(n, _, _)| n.as_str());
                 let line = held_back_summary(name, &decided.moved, &decided.left);
                 decided.skipped.push((None, line));
             }
+            let (symbol, pictures) = match read {
+                Ok((_, symbol, pictures)) => (Ok(symbol), pictures),
+                Err(why) => (Err(why), Vec::new()),
+            };
             SymbolRead {
                 lib_id: lib_id.clone(),
-                symbol: read.map(|(_, s)| s),
+                symbol,
                 stamps: decided.stamps,
                 part_syncs: decided.part_syncs,
                 skipped: decided.skipped,
                 held_back,
+                pictures,
             }
         })
         .collect();

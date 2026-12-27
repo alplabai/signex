@@ -150,9 +150,9 @@ pub struct SymbolCanvas<'a> {
     pub tool_epoch: u64,
     /// The editor's edge pan link (#2872). Set with [`Self::with_edge_pan`].
     pub edge_pan: Option<&'a crate::canvas::EdgePanLink>,
-    /// The pictures read so far and the ink of a missing one's placeholder
+    /// The pictures read so far, a missing one's ink and their library
     /// (#4367). Set with [`Self::with_pictures`].
-    pub pictures: Option<(&'a crate::app::images::ImageCache, Color)>,
+    pub pictures: Option<crate::app::images::EditorPictures<'a>>,
     /// Snap ▾ targets and the snap mark (#3506). Set with `with_snap_targets`.
     snap: snap::CanvasSnap<'a>,
 }
@@ -232,9 +232,9 @@ impl<'a> SymbolCanvas<'a> {
         self
     }
 
-    /// Draw the symbol's pictures from `cache`, a missing one in `warn`.
-    pub fn with_pictures(mut self, cache: &'a crate::app::images::ImageCache, warn: Color) -> Self {
-        self.pictures = Some((cache, warn));
+    /// Draw the symbol's pictures as `pictures` holds them.
+    pub fn with_pictures(mut self, pictures: crate::app::images::EditorPictures<'a>) -> Self {
+        self.pictures = Some(pictures);
         self
     }
 

@@ -14,6 +14,8 @@ use signex_types::schematic::{LibSymbol, LinkStamp};
 
 #[cfg(test)]
 mod lease_tests;
+#[cfg(test)]
+mod picture_tests;
 mod project;
 #[cfg(test)]
 mod project_lease_tests;
@@ -267,6 +269,11 @@ impl Signex {
                         .is_none()
                         .then(|| self.project_followers(sheet, &fresh, closed))
                         .flatten();
+                    // The fresh body's pictures wait to be copied into the
+                    // project (#4367); a copy no sheet names is never written.
+                    let part =
+                        (self.library.drift).display_name(&r.lib_id, &self.library.open_libraries);
+                    self.note_library_pictures(sheet, &part, &r.pictures);
                     if let Some(followers) = followers {
                         all_applied &=
                             self.adopt_across_project(sheet, fresh, stamps, part_syncs, followers);

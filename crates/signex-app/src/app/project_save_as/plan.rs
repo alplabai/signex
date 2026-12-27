@@ -51,6 +51,10 @@ pub(crate) struct CopyPlan {
     /// from memory places, from its engine, by the sheet's path below the
     /// project folder: taken in place of reading those bytes (#3660).
     pub open_sheet_pictures: Vec<OpenSheetPictures>,
+    /// The `(file, hash)` of each picture a body of the project's table
+    /// holds (#4367): the copy's `.snxprj` keeps those bodies, so it takes
+    /// their pictures too.
+    pub table_pictures: Vec<(String, String)>,
     /// The language the writer's Messages lines are worded in.
     pub i18n: Arc<I18n>,
     /// Set for a project read from a newer minor: its `.snxprj` is checked
@@ -163,6 +167,9 @@ pub(crate) fn plan_copy(
         unsaved,
         pictures: Vec::new(),
         open_sheet_pictures: Vec::new(),
+        table_pictures: (data.lib_symbols.images())
+            .map(|image| (image.file.clone(), image.hash.clone()))
+            .collect(),
         i18n: I18n::en_us(),
         keys_check,
     })

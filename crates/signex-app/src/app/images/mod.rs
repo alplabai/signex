@@ -35,7 +35,9 @@ mod tests_edit;
 #[cfg(test)]
 mod tests_relink;
 #[cfg(test)]
-mod tests_symbol;
+pub(crate) mod tests_symbol;
+#[cfg(test)]
+mod tests_symbol_copy;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -46,7 +48,7 @@ use signex_types::image_asset::{ImageFormat, ImageReadError, ImageRefusal, Pendi
 use signex_types::image_asset_report::AssetReport;
 
 pub(crate) use assets::{ErcImages, missing_images_by_sheet};
-pub(crate) use cache::{ImageCache, ImageEntry, ImageKey};
+pub(crate) use cache::{EditorPictures, ImageCache, ImageEntry, ImageKey, symbol_library_root};
 pub use copy::CopiesFor;
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;
@@ -82,6 +84,13 @@ pub enum ImagesMsg {
         key: ImageKey,
         sheet: PathBuf,
         read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
+    },
+    /// The picture of an image on `sheet` was read but could not be decoded
+    /// to flip it for a mirrored part (#4367): the decoder's words.
+    PictureUndecodable {
+        key: ImageKey,
+        sheet: PathBuf,
+        error: String,
     },
     /// The copies the save `save` made into the project landed, each with
     /// its result.
@@ -146,6 +155,10 @@ fn dispatch_images(app: &mut Signex, msg: ImagesMsg) -> Task<Message> {
         }
         ImagesMsg::PictureRead { key, sheet, read } => {
             app.picture_read(key, &sheet, read);
+            Task::none()
+        }
+        ImagesMsg::PictureUndecodable { key, sheet, error } => {
+            app.picture_undecodable(key, &sheet, &error);
             Task::none()
         }
         ImagesMsg::CopiesWritten { save, results } => {

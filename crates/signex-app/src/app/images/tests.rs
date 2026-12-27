@@ -309,6 +309,7 @@ fn a_missing_or_changed_file_draws_the_placeholder_and_is_said_once() {
         file: "assets/images/gone.png".into(),
         hash: "ab".into(),
         mirrored: false,
+        library: None,
     };
     assert!(matches!(cache.entry(&gone), Some(ImageEntry::Missing)));
     assert!(matches!(
@@ -335,6 +336,7 @@ fn a_present_file_is_read_off_the_ui_thread_into_the_cache() {
         file: "assets/images/ok.png".into(),
         hash: content_hash(&bytes),
         mirrored: false,
+        library: None,
     };
     assert!(matches!(
         app.ui_state.image_cache.entry(&key),

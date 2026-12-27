@@ -81,7 +81,9 @@ copy reported.
   appears while the copy is written) is never replaced: the copy is written
   to a temporary file and linked to its name only when that name is free. It
   then takes a free name beside it, as a pick does, and the open sheets'
-  images that named the old path point at the new one as one undo step. The
+  images that named the old path point at the new one as one undo step (a
+  picture a library body names is refused instead: "Images in library
+  symbols", A copy under another name). The
   sheet the save writes already names the new path: its bytes are encoded
   before the copies run, so when one is renamed the sheet is encoded again
   with its images following before the write (#3275), and a crash before the
@@ -351,7 +353,23 @@ a picked file (Copy on save above), and a file already there with the same
 content counts as written. The placed body names the project path, so the
 sheet and project stay readable without the library. A sheet with such a
 body is `snxsch/1.15`, and a project that keeps it in its body table is
-`snxprj/1.9`; content without one keeps its token and bytes.
+`snxprj/1.9`; content without one keeps its token and bytes. Change
+Component (the dialog and `change_component`) and an applied Update from
+library note the new body's pictures the same way; the Update reads them on
+its worker. The Personal-mode update applied when a sheet opens reads its
+symbols on the UI thread (#893) and does not read pictures yet.
+
+**A copy under another name.** A symbol picture's copy is never sent to a
+free name. When another file with other content holds its path in the
+project, nothing is written: Messages says the name is taken, the copy stays
+owed and the sheets that show it stay unsaved. Pointing the body at a free
+name would make it another version than its library's, which the project's
+body table refuses.
+
+**Save Project As.** The copy takes the pictures of the library bodies its
+sheets hold and of the bodies of the project's table, as it takes sheet
+images: a waiting one from memory, any other read from the project, and one
+that cannot be read is left out and said in Messages.
 
 **A missing library picture.** When the library cannot give the picture
 (the file is gone, refused, or no longer matches its hash), the part is still
@@ -364,19 +382,30 @@ parts and wires, as an image placed Above the circuit is. Unlike a sheet
 image, a symbol picture turns and mirrors with the part: its box follows
 the part's rotation and mirror (`symbol_image::picture_frame`), and a
 mirrored part draws the picture flipped left to right (the app keeps a
-flipped copy of the picture, `images/mirror.rs`). Only the picture's border
-line, when it has one, is drawn as part of the symbol body.
+flipped copy of the picture, `images/mirror.rs`; a picture that does not
+decode is drawn as the placeholder and said as "could not be decoded", not
+as missing). Only the picture's border line, when it has one, is drawn as
+part of the symbol body.
 
 **In the Symbol Editor.** The editor draws a picture upright in its box,
-with an outline, read from the library's `assets/images/`. A move, turn or
+with an outline, read from the library's `assets/images/` (its cache entry
+is keyed by the library folder, apart from a project's). A move, turn or
 flip of the selection moves the box and keeps the picture upright, as on a
 sheet. Creating or replacing a picture from the editor, resizing it with
 handles and editing its fields in Properties are a follow-up: today a
 picture comes from a library file written by a converter or by hand, and
 Properties shows only its file.
 
-Not yet covered, each a follow-up: the ERC check for a missing image file,
-the SVG and PDF exports (which draw a symbol picture's border only), a
-picture of a part in a database library (whose library folder holds no
-`assets/images/`, so it is reported missing), and the alternate-drawing
-switch of a placed part, which does not copy the new drawing's pictures.
+Not yet covered, each a follow-up:
+
+- the ERC check for a missing image file, and the asset report's counts
+  (the Projects tree's uses and the status bar's missing count), which see
+  sheet images only;
+- the SVG and PDF exports and the print preview (#4373), which draw a symbol
+  picture's border only; until then each export says in one Messages line
+  how many symbol pictures it left out;
+- a picture of a part in a database library, whose library folder holds no
+  `assets/images/`, so it is reported missing;
+- the alternate-drawing switch of a placed part, which does not copy the
+  new drawing's pictures;
+- the Personal-mode update applied when a sheet opens (see Placing the part).

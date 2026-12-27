@@ -90,6 +90,37 @@ mod tests {
         assert_eq!(flipped.get_pixel(1, 0), &image::Rgba([255, 0, 0, 255]));
     }
 
+    /// #4367 review: a JPEG decodes too (the `image` crate's `jpeg`
+    /// feature), so a mirrored part's JPEG picture is drawn, not missing.
+    #[test]
+    fn a_jpeg_picture_is_flipped_left_to_right() {
+        // 16 x 8, red on the left half and blue on the right: wide blocks,
+        // so the lossy encode keeps each half's colour.
+        let picture = image::RgbImage::from_fn(16, 8, |x, _| {
+            if x < 8 {
+                image::Rgb([255, 0, 0])
+            } else {
+                image::Rgb([0, 0, 255])
+            }
+        });
+        let mut jpeg = Vec::new();
+        image::DynamicImage::ImageRgb8(picture)
+            .write_to(&mut Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .expect("encode");
+
+        let (format, bytes) = mirrored(ImageFormat::Jpeg, &jpeg).expect("mirrored");
+
+        assert_eq!(format, ImageFormat::Png, "kept as PNG");
+        let flipped = image::load_from_memory(&bytes).expect("decode").to_rgb8();
+        assert_eq!(flipped.dimensions(), (16, 8));
+        let (left, right) = (flipped.get_pixel(2, 4), flipped.get_pixel(13, 4));
+        assert!(left[2] > 200 && left[0] < 60, "blue on the left: {left:?}");
+        assert!(
+            right[0] > 200 && right[2] < 60,
+            "red on the right: {right:?}"
+        );
+    }
+
     #[test]
     fn an_svg_picture_keeps_its_size_and_mirrors_its_content() {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="4"><rect x="1" y="1" width="2" height="2" fill="red"/></svg>"#;

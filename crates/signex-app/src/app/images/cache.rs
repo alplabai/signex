@@ -17,12 +17,16 @@ use super::ImagesMsg;
 use crate::app::{Message, Signex};
 
 /// Which picture an image shows: its file, the content it placed and, for a
-/// picture of a part placed mirrored (#4367), that it is flipped.
+/// picture of a part placed mirrored (#4367), that it is flipped. A picture
+/// the Symbol Editor reads from a library carries that library's folder
+/// (`library`), so a file missing in a project never reads as missing in
+/// the library, nor the other way round; a sheet's picture has none.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ImageKey {
     pub file: String,
     pub hash: String,
     pub mirrored: bool,
+    pub library: Option<PathBuf>,
 }
 
 impl ImageKey {
@@ -36,8 +40,33 @@ impl ImageKey {
             file: image.file.clone(),
             hash: image.hash.clone(),
             mirrored,
+            library: None,
         }
     }
+
+    /// The picture of `image` as the library in `root` holds it, upright.
+    pub(crate) fn in_library(image: &SchImage, root: &Path) -> Self {
+        Self {
+            library: Some(root.to_path_buf()),
+            ..Self::of(image)
+        }
+    }
+}
+
+/// What the Symbol Editor canvas draws a symbol's pictures from (#4367): the
+/// pictures read so far, the ink of a missing one's placeholder and the
+/// library folder they are read from ([`ImageKey::in_library`]).
+#[derive(Debug, Clone, Copy)]
+pub struct EditorPictures<'a> {
+    pub cache: &'a ImageCache,
+    pub warn: iced::Color,
+    pub library: &'a Path,
+}
+
+/// The library folder a symbol file at `path` reads its pictures from: a
+/// symbol file sits in its library's `symbols/` folder.
+pub(crate) fn symbol_library_root(path: &Path) -> &Path {
+    (path.parent().and_then(Path::parent)).unwrap_or(Path::new(""))
 }
 
 /// What the canvas has for one picture.
@@ -136,6 +165,12 @@ impl Signex {
     ) {
         picture_read(self, key, sheet, read)
     }
+
+    /// A picture was read but could not be decoded (to flip it for a
+    /// mirrored part): keep the placeholder and say so, never "missing".
+    pub(super) fn picture_undecodable(&mut self, key: ImageKey, sheet: &Path, error: &str) {
+        picture_undecodable(self, key, sheet, error)
+    }
 }
 
 fn image_roots(app: &Signex) -> HashMap<PathBuf, PathBuf> {
@@ -172,25 +207,23 @@ fn request_editor_picture_loads(app: &mut Signex) -> Task<Message> {
         return Task::none();
     };
     let cache = &app.ui_state.image_cache;
+    let root = symbol_library_root(&path);
     let mut seen = HashSet::new();
     let wanted: Vec<ImageKey> = (editor.primitive().images())
-        .map(ImageKey::of)
+        .map(|image| ImageKey::in_library(image, root))
         .filter(|key| cache.entry(key).is_none())
         .filter(|key| seen.insert(key.clone()))
         .collect();
     if wanted.is_empty() {
         return Task::none();
     }
-    let root = (path.parent().and_then(Path::parent))
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
     let mut tasks = Vec::new();
     for key in wanted {
         app.ui_state
             .image_cache
             .entries
             .insert(key.clone(), ImageEntry::Loading);
-        tasks.push(read_picture(root.clone(), path.clone(), key, None));
+        tasks.push(read_picture(root.to_path_buf(), path.clone(), key, None));
     }
     Task::batch(tasks)
 }
@@ -271,7 +304,7 @@ fn read_picture(
     Task::perform(
         async move {
             let (file, hash, mirrored) = (key.file.clone(), key.hash.clone(), key.mirrored);
-            let read = crate::io_ports::worker::run_job(move || {
+            let load = crate::io_ports::worker::run_job(move || {
                 let read = match pending {
                     Some(bytes) => signex_types::image_asset::sniff_format(&bytes)
                         .map(|format| (format, bytes))
@@ -281,16 +314,43 @@ fn read_picture(
                     None => super::read::read_placed_image(&root, &file, &hash),
                 };
                 match read {
-                    Ok((format, bytes)) if mirrored => super::mirror::mirrored(format, &bytes),
-                    read => read,
+                    Ok((format, bytes)) if mirrored => {
+                        match super::mirror::mirrored(format, &bytes) {
+                            Ok(flipped) => PictureLoad::Read(Ok(flipped)),
+                            Err(error) => PictureLoad::Undecodable(undecodable_reason(error)),
+                        }
+                    }
+                    read => PictureLoad::Read(read),
                 }
             })
             .await
-            .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
-            (key, sheet, read)
+            .unwrap_or_else(|error| {
+                PictureLoad::Read(Err(ImageReadError::Unreadable(error.to_string())))
+            });
+            (key, sheet, load)
         },
-        |(key, sheet, read)| ImagesMsg::PictureRead { key, sheet, read }.into(),
+        |(key, sheet, load)| match load {
+            PictureLoad::Read(read) => ImagesMsg::PictureRead { key, sheet, read }.into(),
+            PictureLoad::Undecodable(error) => {
+                ImagesMsg::PictureUndecodable { key, sheet, error }.into()
+            }
+        },
     )
+}
+
+/// What a picture read for the canvas came to.
+enum PictureLoad {
+    Read(Result<(ImageFormat, Arc<[u8]>), ImageReadError>),
+    /// The file was read but its picture could not be decoded to flip it.
+    Undecodable(String),
+}
+
+/// The decoder's words for a picture the mirror could not flip.
+fn undecodable_reason(error: ImageReadError) -> String {
+    match error {
+        ImageReadError::Unreadable(why) => why,
+        other => format!("{other:?}"),
+    }
 }
 
 fn picture_read(
@@ -321,6 +381,23 @@ fn picture_read(
             }
         }
     }
+}
+
+fn picture_undecodable(app: &mut Signex, key: ImageKey, sheet: &Path, error: &str) {
+    let cache = &mut app.ui_state.image_cache;
+    if !matches!(cache.entries.get(&key), Some(ImageEntry::Loading)) {
+        return;
+    }
+    cache.entries.insert(key.clone(), ImageEntry::Missing);
+    let name = sheet.file_name().map_or_else(
+        || sheet.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let i18n = &app.ui_state.i18n;
+    crate::diagnostics::log_warning(
+        t!(i18n, ids::IMAGES_UNDECODABLE, "sheet" => name, "file" => key.file, "error" => error)
+            .into_string(),
+    );
 }
 
 /// The folder `sheet`'s image paths are relative to, `project` owning it.

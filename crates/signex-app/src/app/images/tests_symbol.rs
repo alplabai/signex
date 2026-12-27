@@ -16,7 +16,7 @@ use super::{ImageEntry, ImageKey};
 use crate::library::messages::LibraryPicture;
 
 /// A real 4 x 2 PNG, so the picture decodes and can be flipped.
-fn png_bytes() -> Vec<u8> {
+pub(crate) fn png_bytes() -> Vec<u8> {
     let picture = image::RgbaImage::from_pixel(4, 2, image::Rgba([10, 20, 30, 255]));
     let mut png = Vec::new();
     image::DynamicImage::ImageRgba8(picture)
@@ -25,7 +25,7 @@ fn png_bytes() -> Vec<u8> {
     png
 }
 
-fn picture_of(bytes: &[u8]) -> SchImage {
+pub(crate) fn picture_of(bytes: &[u8]) -> SchImage {
     let hash = content_hash(bytes);
     SchImage::new(
         uuid::Uuid::from_u128(0x4367),
@@ -37,7 +37,7 @@ fn picture_of(bytes: &[u8]) -> SchImage {
 }
 
 /// A sheet holding the body `lib:logo` with `image`, and one part of it.
-fn sheet_with_part(image: &SchImage, mirror_y: bool) -> SchematicSheet {
+pub(crate) fn sheet_with_part(image: &SchImage, mirror_y: bool) -> SchematicSheet {
     let mut body: LibSymbol = serde_json::from_str(r#"{"id":"lib:logo"}"#).expect("body");
     body.graphics.push(LibGraphic {
         unit: 0,
@@ -58,7 +58,10 @@ fn sheet_with_part(image: &SchImage, mirror_y: bool) -> SchematicSheet {
     sheet
 }
 
-fn given(image: &SchImage, read: Result<Arc<[u8]>, ImageReadError>) -> Vec<LibraryPicture> {
+pub(crate) fn given(
+    image: &SchImage,
+    read: Result<Arc<[u8]>, ImageReadError>,
+) -> Vec<LibraryPicture> {
     vec![LibraryPicture {
         file: image.file.clone(),
         hash: image.hash.clone(),
@@ -183,4 +186,34 @@ fn a_mirrored_part_flips_the_waiting_copy() {
         app.ui_state.image_cache.entry(&flipped),
         Some(ImageEntry::Raster(_))
     ));
+}
+
+/// #4367 review: flipping the picture for a mirrored part never touches the
+/// waiting copy: the save writes the library's bytes, unflipped.
+#[test]
+fn a_mirrored_part_leaves_the_waiting_copy_bytes_unchanged() {
+    let project = tempfile::tempdir().unwrap();
+    let bytes = png_bytes();
+    let image = picture_of(&bytes);
+    let (mut app, sheet) = app_in(project.path(), sheet_with_part(&image, true));
+    let pictures = given(&image, Ok(bytes.clone().into()));
+    app.note_library_pictures(&sheet, "LOGO-4367", &pictures);
+
+    let task = app.request_image_loads();
+    land_image_messages(&mut app, task);
+    let flipped = ImageKey::shown(&image, true);
+    assert!(matches!(
+        app.ui_state.image_cache.entry(&flipped),
+        Some(ImageEntry::Raster(_))
+    ));
+
+    let [copy] = app.document_state.image_copies.as_slice() else {
+        panic!("one copy: {:?}", app.document_state.image_copies);
+    };
+    assert_eq!(&*copy.bytes, bytes.as_slice(), "the bytes are as given");
+    let copies = app.image_copies_for_save(&sheet, &sheet);
+    let results = super::copy::write_image_copies_keeping(copies, &app.body_pictures());
+    assert!(results.iter().all(|(_, r)| r.is_ok()), "{results:?}");
+    let written = std::fs::read(project.path().join(&image.file)).unwrap();
+    assert_eq!(written, bytes, "the project holds the unflipped picture");
 }

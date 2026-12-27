@@ -76,6 +76,31 @@ fn a_table_without_a_picture_keeps_its_token_and_bytes() {
     assert_eq!(std::fs::read(&path).unwrap(), first, "byte for byte");
 }
 
+/// #4367 review: the token follows the content, it does not stick. Once the
+/// table holds no picture any more, the save writes the lower token again.
+#[test]
+fn a_table_whose_last_picture_is_gone_writes_its_lower_token_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = project_file(dir.path());
+    let mut data = parse_project(&path).unwrap();
+    data.lib_symbols.adopt(body("L:B", true)).unwrap();
+    write_project(&path, &data).unwrap();
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_SYMBOL_IMAGES));
+
+    // The body leaves the table and a body without the picture takes its place.
+    let mut back = parse_project(&path).unwrap();
+    back.lib_symbols = Default::default();
+    back.lib_symbols.adopt(body("L:B", false)).unwrap();
+    assert!(!back.lib_symbols.has_symbol_images());
+    assert_eq!(snxprj_token(&back), SNXPRJ_FORMAT_LIB_SYMBOLS);
+    write_project(&path, &back).unwrap();
+
+    let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(saved["format"], json!(SNXPRJ_FORMAT_LIB_SYMBOLS), "lowered");
+    assert!(!parse_project(&path).unwrap().is_from_newer_minor());
+}
+
 /// A build that reads up to 1.8 sees 1.9 as a newer minor and refuses to save.
 #[test]
 fn a_build_before_1_9_opens_a_table_picture_read_only() {

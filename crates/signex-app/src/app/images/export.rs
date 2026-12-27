@@ -3,7 +3,9 @@
 //! and their checked bytes, read on the export's or the preview's blocking
 //! thread into `PdfOptions::images`. A pick not saved yet is taken from
 //! memory; a file that is missing, refused or changed is left out, its image
-//! prints as an empty box, and the export says so (#3249).
+//! prints as an empty box, and the export says so (#3249). The pictures of
+//! placed parts (#4367) are not drawn yet (#4373): the export counts them
+//! in one Messages line.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,6 +45,19 @@ pub(crate) struct ExportImageReads {
     reads: Vec<(PathBuf, String, String)>,
     /// `(file, hash, bytes)` of the picks a save will copy.
     ready: Vec<(String, String, Arc<[u8]>)>,
+    /// How many pictures the placed parts draw (#4367): the exports draw
+    /// only their borders until #4373, and say so.
+    symbol_pictures: usize,
+}
+
+/// The Messages line for the symbol pictures an export left out; `None`
+/// when there are none.
+pub(crate) fn symbol_pictures_warning(count: usize) -> Option<String> {
+    (count > 0).then(|| {
+        Translatable::new(ids::IMAGES_EXPORT_SYMBOL_PICTURES)
+            .arg("count", count)
+            .render_en_us()
+    })
 }
 
 impl ExportImageReads {
@@ -50,6 +65,8 @@ impl ExportImageReads {
     /// each that does not. Blocking: it reads the files.
     pub(crate) fn read(self) -> ReadImages {
         let mut out = ReadImages::default();
+        out.warnings
+            .extend(symbol_pictures_warning(self.symbol_pictures));
         for (file, hash, bytes) in self.ready {
             out.images.insert(file, hash, bytes);
         }
@@ -100,6 +117,7 @@ impl Signex {
 fn export_image_reads(app: &Signex, ctx: &signex_output::ExportContext) -> ExportImageReads {
     let mut out = ExportImageReads::default();
     for sheet in &ctx.sheets {
+        out.symbol_pictures += sheet.schematic.placed_symbol_images().len();
         let root = app.image_root(&sheet.path);
         for drawing in &sheet.schematic.drawings {
             let SchDrawing::Image(image) = drawing else {

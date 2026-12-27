@@ -14,9 +14,10 @@ impl SymbolCanvas<'_> {
         &self,
         frame: &mut canvas::Frame,
     ) {
-        let Some((cache, warn)) = self.pictures else {
+        let Some(pictures) = self.pictures else {
             return;
         };
+        let (cache, warn) = (pictures.cache, pictures.warn);
         let cam = self.camera;
         let (scale, ox, oy) = (cam.scale, cam.offset.x, cam.offset.y);
         // Library space is y up: the box's top edge is at its larger y.
@@ -36,7 +37,7 @@ impl SymbolCanvas<'_> {
                 top_left,
                 iced::Size::new(bottom_right.x - top_left.x, bottom_right.y - top_left.y),
             );
-            match cache.entry(&ImageKey::of(image)) {
+            match cache.entry(&ImageKey::in_library(image, pictures.library)) {
                 Some(ImageEntry::Raster(handle)) => frame.draw_image(
                     rect,
                     canvas::Image::new(handle.clone()).opacity(image.alpha()),

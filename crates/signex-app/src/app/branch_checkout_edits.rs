@@ -103,6 +103,7 @@ fn images_during_checkout(message: &ImagesMsg) -> DuringCheckout {
         ImagesMsg::FilePicked(_)
         | ImagesMsg::FileRead { .. }
         | ImagesMsg::PictureRead { .. }
+        | ImagesMsg::PictureUndecodable { .. }
         | ImagesMsg::AssetsScanned { .. }
         | ImagesMsg::RelinkPicked { .. }
         | ImagesMsg::RelinkRead { .. }

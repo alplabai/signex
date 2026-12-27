@@ -195,8 +195,8 @@ pub fn resolve_placement_of(
 /// The pictures of `symbol` (#4367), read from the library at
 /// `library_path`, whose folder holds them under the same `assets/images/`
 /// path a project does. A picture that cannot be read is carried with why:
-/// the part still places.
-fn read_pictures(
+/// the part still places. Update from library reads them the same way.
+pub(crate) fn read_pictures(
     library_path: &Path,
     symbol: &signex_library::primitive::Symbol,
 ) -> Vec<LibraryPicture> {

@@ -309,10 +309,14 @@ fn place_component_from_operands(
     app: &mut Signex,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
-    let (placed, ()) = place_from_payload(app, |app| Ok((component_commands(app, args)?, ())))?;
+    // The pictures are taken with the plan, so a failure refuses the edit
+    // before anything is placed.
+    let (placed, (part, pictures)) = place_from_payload(app, |app| {
+        let commands = component_commands(app, args)?;
+        Ok((commands, part_pictures(app, args)?))
+    })?;
     // The symbol's pictures wait to be copied into the project (#4367).
     if let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) {
-        let (part, pictures) = part_pictures(app, args)?;
         app.note_library_pictures(&sheet, &part, &pictures);
     }
     let sheet = app

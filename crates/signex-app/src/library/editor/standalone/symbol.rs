@@ -44,6 +44,11 @@ pub fn view_symbol<'a>(
     // symbol::active_bar::{bar_items, dropdown_overlay}. The body here
     // renders just toolbar + canvas; the bar is layered on top there,
     // which is also where the theme id for its icons is resolved.
+    let pictures = crate::app::images::EditorPictures {
+        cache: pictures,
+        warn: crate::styles::ti(tokens.warning),
+        library: crate::app::images::symbol_library_root(path),
+    };
     let canvas_widget = view_symbol_canvas(
         editor,
         panel_ctx,
@@ -303,10 +308,10 @@ fn view_symbol_canvas<'a>(
     display: LibraryDisplaySettings,
     device_px_per_logical_px: f32,
     edge_pan: Option<&'a crate::canvas::EdgePanLink>,
-    pictures: &'a crate::app::images::ImageCache,
+    pictures: crate::app::images::EditorPictures<'a>,
 ) -> Element<'a, LibraryMessage> {
-    let mut program = symbol_canvas(editor, panel_ctx, display, device_px_per_logical_px)
-        .with_pictures(pictures, crate::styles::ti(panel_ctx.tokens.warning));
+    let mut program =
+        symbol_canvas(editor, panel_ctx, display, device_px_per_logical_px).with_pictures(pictures);
     if let Some(link) = edge_pan {
         program = program.with_edge_pan(link);
     }
