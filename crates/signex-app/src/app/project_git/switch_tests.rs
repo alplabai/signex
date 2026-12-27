@@ -970,6 +970,47 @@ fn a_landed_switch_that_changed_files_makes_earlier_reads_stale() {
     );
 }
 
+/// #4338: a failed rollback that lost a board two open projects list marks
+/// both, whichever project the board's tab is in: A lists `../b/board`,
+/// B's folder holds it and lists it, and the tab is in B.
+#[test]
+fn a_failed_rollback_marks_every_project_listing_the_lost_board() {
+    let root = std::env::temp_dir().join(format!("signex-switch-{}", uuid::Uuid::now_v7()));
+    let mut app = app_workspace(&root.join("a").to_string_lossy(), &["a.snxsch"]);
+    app.document_state.projects[0].data.pcb_file = Some("../b/board.snxpcb".into());
+    let a = app.document_state.projects[0].id;
+    let mut second = app.document_state.projects[0].clone();
+    second.id = app.document_state.mint_project_id();
+    second.path = root.join("b").join("B.snxprj");
+    second.data.name = "B".into();
+    second.data.dir = root.join("b").to_string_lossy().into_owned();
+    second.data.sheets = Vec::new();
+    second.data.schematic_root = None;
+    second.data.pcb_file = Some("board.snxpcb".into());
+    let b = second.id;
+    app.document_state.projects.push(second);
+    let board = root.join("b").join("board.snxpcb");
+    let empty: signex_types::pcb::PcbBoard =
+        serde_json::from_value(serde_json::json!({ "uuid": uuid::Uuid::from_u128(1) })).unwrap();
+    app.open_pcb_tab(board.clone(), "board".into(), empty);
+    let tab = (app.document_state.tabs.iter_mut())
+        .find(|tab| tab.path == board)
+        .expect("the board's tab");
+    tab.project_id = Some(b);
+    app.document_state.branch_switch = Some(root.clone());
+
+    let _ = app.finish_branch_switch(
+        SwitchSurface::ProjectTab(b),
+        Err(SwitchRefusal::NotRestored(vec![
+            "b/board.snxpcb".to_string(),
+        ])),
+    );
+
+    let behind = &app.document_state.projects_behind_disk;
+    assert!(behind.contains(&a), "A lists the lost board");
+    assert!(behind.contains(&b), "B holds and lists it");
+}
+
 /// A refusal that moved nothing marks no project.
 #[test]
 fn a_refusal_that_moved_nothing_marks_no_project() {

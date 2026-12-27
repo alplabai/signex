@@ -234,13 +234,13 @@ impl DocumentState {
         let tab_project = (self.tabs.iter())
             .find(|tab| tab.path == path)
             .and_then(|tab| tab.project_id);
-        let listing_tab = tab_project.and_then(|id| {
-            let at = self.projects.iter().position(|p| p.id == id)?;
-            self.ownership_index()
-                .lists(at, path)
-                .then(|| &self.projects[at])
-        });
-        listing_tab.or_else(|| self.document_project(path))
+        // The index once, for both the tab's project and the owner.
+        let index = self.ownership_index();
+        let listing_tab = tab_project
+            .and_then(|id| self.projects.iter().position(|p| p.id == id))
+            .filter(|&at| index.lists(at, path))
+            .map(|at| &self.projects[at]);
+        listing_tab.or_else(|| index.owner(&self.projects, path))
     }
 
     /// The open project the document at `path` belongs to, whatever its

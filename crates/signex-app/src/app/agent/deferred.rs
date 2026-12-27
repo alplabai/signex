@@ -618,6 +618,19 @@ fn move_waiting(app: &mut Signex, ticket: u64, next: u64) {
     }
 }
 
+/// Why an answered request whose document changed project meanwhile is
+/// turned away (#4338).
+const PROJECT_MOVED: &str = "the document's project changed while you were asked; ask again";
+
+/// Whether the project `args` names now is not `asked`, the one its consent
+/// ticket was opened on (#4338).
+fn project_moved(app: &mut Signex, args: &CommandArgs, asked: Option<&Path>) -> bool {
+    let now = app
+        .agent_named_document(args)
+        .and_then(|(_, project)| project);
+    now.as_deref() != asked
+}
+
 fn answer_parked(app: &mut Signex, ticket: u64, id: &str, reason: signex_i18n::Translatable) {
     let caught = RequestMessages::begin();
     let before = app.change_snapshot();
@@ -658,6 +671,11 @@ fn run_after_approval(
             );
             Some(admission_reason(&command, rule))
         }
+        // The person was asked about the project the document was in then
+        // (#4338): which project an open board is in follows its tab, so a
+        // tab closed or opened meanwhile can move it. The request then runs
+        // nowhere; the agent asks again.
+        Ok(_) if project_moved(app, &args, project.as_deref()) => Some(PROJECT_MOVED.to_string()),
         Ok(proof) => {
             let answered = OwedWork::Answered(proof);
             app.agent_gate_closed(ticket, (&command, &args), answered, &origin)

@@ -233,7 +233,10 @@ impl Signex {
 
     /// The `document` a request names: its name and its project's file. A
     /// document with no file of its own (a component row) still resolves.
-    fn agent_named_document(&mut self, args: &CommandArgs) -> Option<(String, Option<PathBuf>)> {
+    pub(super) fn agent_named_document(
+        &mut self,
+        args: &CommandArgs,
+    ) -> Option<(String, Option<PathBuf>)> {
         agent_named_document(self, args)
     }
 

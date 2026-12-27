@@ -15,6 +15,7 @@ mod check_requirements;
 mod closed_connection;
 mod command_log_script;
 mod consent;
+mod consent_project;
 mod deferred;
 mod events;
 mod extension_read;

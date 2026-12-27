@@ -68,12 +68,28 @@ fn with_the_tab_in_the_second_project_every_command_works_in_it() {
         narrow.sha256_hex(),
         "{checked}"
     );
+    assert_eq!(checked["rule_set"]["source"], "project", "{checked}");
     let fixed = answer(run(&mut app, "fix_drc", &[&document(&path)]));
     assert!(
         !rules(&fixed["fixed"]).contains(&"user::wide".to_string()),
         "the first project's rule is not read: {fixed}"
     );
     assert_ne!(checked["rule_set"]["sha256"], wide().sha256_hex());
+    // fix_drc ran under the second project's rules: what it says remains
+    // is what check_drc, which reports B's rule set, finds afterwards.
+    let after = report(&mut app, &path, &[]);
+    assert_eq!(after["rule_set"]["sha256"], narrow.sha256_hex(), "{after}");
+    let remaining = &fixed["remaining"];
+    assert_eq!(
+        rules(&remaining["findings"]),
+        rules(&after["findings"]),
+        "{fixed}\n{after}"
+    );
+    assert_eq!(
+        remaining["complete"].as_bool(),
+        after["incomplete"].as_bool().map(|incomplete| !incomplete),
+        "{fixed}\n{after}"
+    );
 }
 
 /// A consent ticket hashes the revisions of the project the command's
