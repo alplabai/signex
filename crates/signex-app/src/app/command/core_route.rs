@@ -46,6 +46,14 @@ fn run_core(app: &mut Signex, handler: CoreHandler, args: &CommandArgs) -> Ran {
                 Err(PlanRefusal::Text(reason)) => Err(reason),
             }
         });
-        ran.map(|landed| landed.kept)
+        ran.map(|mut landed| {
+            // Whether the sheet changed is the run's to say, not the plan's.
+            if let CommandOutcome::Answered(answer) = &mut landed.kept
+                && let Some(changed) = answer.get_mut("changed")
+            {
+                *changed = landed.changed.into();
+            }
+            landed.kept
+        })
     })
 }

@@ -203,7 +203,7 @@ fn place_junction_at(app: &mut Signex, at: Point) -> bool {
 }
 
 fn place_no_erc_directive_at(app: &mut Signex, at: Point) -> bool {
-    let directive = NoErcDirective::new(uuid::Uuid::now_v7(), at);
+    let directive = NoErcDirective::new(crate::app::engine_ids::next_app_id(), at);
     place_by_click(app, no_erc_command(directive))
 }
 

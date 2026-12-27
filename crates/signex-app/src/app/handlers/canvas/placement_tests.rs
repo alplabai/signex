@@ -8,9 +8,8 @@ use signex_types::schematic::{
 };
 
 use super::super::super::*;
-use super::power_commands;
-use crate::app::command::{Planned, RunShown, run_click};
-use crate::app::engine_ids::app_ids;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::keymap::AppCommandId;
 use crate::panels::{PrePlacementData, PrePlacementKind};
 
 /// An off-grid click; it snaps to grid point (8, 16).
@@ -347,10 +346,12 @@ fn place_power_at_matches_a_power_click() {
         app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
     };
     assert_method_matches_click(Tool::Component, setup, |app, at| {
-        let commands = power_commands(at, "GND", "power:GND", &mut app_ids());
-        let planned = Planned { commands, kept: () };
-        let landed = run_click(app, RunShown::PLACED_BATCH, planned);
-        assert!(landed.is_ok_and(|landed| landed.changed));
+        let id = AppCommandId::new("place_power_symbol").expect("a catalog id");
+        let at = format!("at={},{}", at.x, at.y);
+        let operands = [at.as_str(), "net_name=GND", "lib_id=power:GND"];
+        let args = CommandArgs::parse_operands(&id, &operands).expect("operands");
+        let outcome = app.run_operands_settled(&id, &args).0;
+        assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
     });
 }
 
