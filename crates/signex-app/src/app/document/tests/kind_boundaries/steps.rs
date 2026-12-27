@@ -13,8 +13,9 @@ use crate::app::state::document_kinds::{
     agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order, step_histories,
 };
 use crate::app::{FileMsg, Message, Signex};
-use crate::io_ports::{HeadlessAnswers, Picker};
+use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
+use crate::library::messages::{LibraryMessage, PrimitiveEdit};
 
 /// The kinds with a [`DocumentKey`]; a notebook, a report and an Export Job
 /// have no undo by document.
@@ -361,17 +362,61 @@ fn a_tab_save_runs_whole_for_the_subject_it_is_handed() {
     }
 }
 
-/// Ctrl+S on the draft at `path`: whether all it did was ask where to save.
+/// Whether saving the draft at `path` only asks where to save. Ctrl+S and the
+/// editor's Save button have to answer the same; a write either one starts is
+/// run to its end.
 fn asks_where_to_save(app: &mut Signex, path: &std::path::Path) -> bool {
-    let answers = HeadlessAnswers::default();
-    answers.set("path", path.display().to_string());
-    app.ui_state.io.picker = Picker::Headless(answers);
-    let task = app.save_active_document().expect("it starts");
-    let sent = crate::persist::run_task::outputs(task);
-    matches!(
-        sent.as_slice(),
-        [Message::File(FileMsg::SavePrimitiveAs { from_path, .. })] if from_path.as_path() == path
-    )
+    let button = Message::Library(LibraryMessage::PrimitiveEditorEvent {
+        path: path.to_path_buf(),
+        msg: PrimitiveEdit::Save,
+    });
+    let [by_key, by_button] = [None, Some(button)].map(|button| {
+        let answers = HeadlessAnswers::default();
+        answers.set("path", path.display().to_string());
+        app.answer_window_dialogs(answers);
+        let task = match button {
+            Some(button) => app.update(button),
+            None => app.save_active_document().expect("it starts"),
+        };
+        let sent = crate::persist::run_task::outputs(task);
+        // The button's message also brings what every update adds.
+        let asks = sent.iter().any(|message| {
+            matches!(message, Message::File(FileMsg::SavePrimitiveAs { from_path, .. })
+                if from_path.as_path() == path)
+        });
+        let writes = sent
+            .iter()
+            .any(|message| matches!(message, Message::File(FileMsg::PrimitiveSaved(_))));
+        assert!(asks != writes, "it asks or it writes: {sent:?}");
+        if writes {
+            for message in sent {
+                let next = app.update(message);
+                askers(app, next);
+            }
+        }
+        asks
+    });
+    assert_eq!(by_key, by_button, "both ways to save answer the same");
+    by_key
+}
+
+/// Whether a file is there cannot be told: the save fails, and the dialog for
+/// a draft without a file stays closed.
+#[cfg(unix)]
+#[test]
+fn a_draft_whose_path_cannot_be_followed_fails_its_save_and_stays_unsaved() {
+    for doc in [Doc::Symbol, Doc::Footprint] {
+        let mut world = World::on_disk();
+        world.show(doc);
+        let path = world.path(doc);
+        std::fs::create_dir(path.parent().expect("its library")).unwrap();
+        std::os::unix::fs::symlink(&path, &path).unwrap();
+        let app = &mut world.app;
+        assert!(!asks_where_to_save(app, &path), "{doc:?}");
+        assert!(app.document_state.is_document_dirty(&path), "{doc:?}");
+        let there = std::fs::symlink_metadata(&path).unwrap();
+        assert!(there.is_symlink(), "{doc:?}: the link is not replaced");
+    }
 }
 
 #[test]
