@@ -243,3 +243,63 @@ fn a_bare_stub_on_a_harness_entry_gives_its_net_the_full_derives_id() {
     let base = NetBase::new(&sheet);
     assert_eq!(base.derive_at(&sheet, &[(end, false)]).1, full_at);
 }
+
+/// `flat_sheet` with a Global label `T` at each end of its harness wire: a
+/// Global harness port on each connector (#4374). Joining them by name
+/// across sheets is the project stitch's (`harness_global_tests`); a sheet's
+/// own derive, full or from a base, reads nothing of it and must agree.
+fn global_port_sheet() -> SchematicSheet {
+    let mut s = flat_sheet();
+    for at in [
+        s.harness.connectors[0].tip_point(),
+        s.harness.connectors[1].tip_point(),
+    ] {
+        s.labels.push(Label {
+            uuid: id(),
+            ..Label::new("T", at, LabelType::Global)
+        });
+    }
+    s
+}
+
+fn global_port_edits() -> Vec<Edit> {
+    let edits: [Edit; 4] = [
+        ("a Global port is renamed", |s| {
+            s.labels[1].text = "OTHER".into();
+        }),
+        ("a Global port becomes Hierarchical", |s| {
+            s.labels[1].label_type = LabelType::Hierarchical;
+        }),
+        ("a Global port is deleted", |s| {
+            s.labels.remove(2);
+        }),
+        ("the harness wire is deleted under the ports", |s| {
+            s.harness.wires.clear();
+        }),
+    ];
+    edits.to_vec()
+}
+
+#[test]
+fn a_global_harness_port_edit_derives_the_same_nets_as_the_full_derive() {
+    let sheet = global_port_sheet();
+    for (what, edit) in global_port_edits() {
+        let mut cand = sheet.clone();
+        edit(&mut cand);
+        assert_same(&sheet, &cand, what);
+    }
+    let mut cand = sheet.clone();
+    for (what, edit) in global_port_edits().into_iter().rev() {
+        edit(&mut cand);
+        assert_same(&sheet, &cand, what);
+    }
+}
+
+#[test]
+fn global_harness_ports_placed_and_removed_derive_from_the_base() {
+    let with = global_port_sheet();
+    let mut without = with.clone();
+    without.labels.truncate(1);
+    assert_same(&without, &with, "ports placed");
+    assert_same(&with, &without, "ports removed");
+}

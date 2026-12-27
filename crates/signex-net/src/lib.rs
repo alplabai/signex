@@ -128,6 +128,8 @@ pub use miniature::{MiniatureText, SheetMiniature, sheet_miniature};
 mod harness;
 #[cfg(test)]
 mod harness_fixture;
+#[cfg(test)]
+mod harness_global_tests;
 pub use harness::{
     HarnessBundle, HarnessLeaf, HarnessMismatch, HarnessPort, HarnessSheetEntry, harness_bundles,
     harness_mismatches, harness_segments_touch, on_harness,

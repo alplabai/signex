@@ -45,6 +45,11 @@ pub mod pin_matrix;
 #[cfg(test)]
 mod policy_fixtures;
 mod project_class_conflicts;
+mod project_global_harness_ports;
+#[cfg(test)]
+mod project_global_harness_ports_tests;
+#[cfg(test)]
+mod project_harness_fixtures;
 mod project_local_labels;
 mod project_names;
 pub mod project_rules;
@@ -72,6 +77,7 @@ pub use net_policy::project_net_policies;
 pub use overrides::apply_overrides;
 pub use pin_matrix::{ErcConfig, PinAxis, PinMatrix};
 pub use project_class_conflicts::{ProjectClassFindings, project_net_class_conflicts_named};
+pub use project_global_harness_ports::project_global_harness_ports;
 pub use project_local_labels::project_local_labels_off_global_nets;
 pub use project_names::{
     ProjectNetNames, project_net_multiple_names, project_net_multiple_names_named,
@@ -191,6 +197,13 @@ pub enum RuleKind {
     /// Connectors or sheet entries of two harness types share one harness
     /// (#1280).
     HarnessTypeConflict,
+    /// A Global harness port with no connector and no typed sheet entry on
+    /// its harness: it joins nothing (#4374).
+    HarnessPortUnjoined,
+    /// A Global harness port joined by name with other Global harness ports
+    /// of the project, across sheets or placements; listed for one release
+    /// since such ports did not join before (#4374).
+    HarnessPortJoined,
     /// Two directives (Net Parameters, Net Blanket) give one net different
     /// net classes; the net takes the class of the higher-ranked one (#2656).
     NetClassConflict,
@@ -279,6 +292,8 @@ impl RuleKind {
             RuleKind::RepeatEntryNeedsBus => "Repeat entry needs a bus",
             RuleKind::HarnessEntryMismatch => "Harness entry mismatch",
             RuleKind::HarnessTypeConflict => "Harness type conflict",
+            RuleKind::HarnessPortUnjoined => "Harness port joins nothing",
+            RuleKind::HarnessPortJoined => "Harness port joined by name",
             RuleKind::NetClassConflict => "Net class conflict",
             RuleKind::DiffPairPartnerMissing => "Differential pair partner missing",
             RuleKind::ImageFileMissing => "Image file missing",
@@ -318,7 +333,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 54] = [
+    pub const ALL: [RuleKind; 56] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -357,6 +372,8 @@ impl RuleKind {
         RuleKind::RepeatEntryNeedsBus,
         RuleKind::HarnessEntryMismatch,
         RuleKind::HarnessTypeConflict,
+        RuleKind::HarnessPortUnjoined,
+        RuleKind::HarnessPortJoined,
         RuleKind::NetClassConflict,
         RuleKind::DiffPairPartnerMissing,
         RuleKind::ImageFileMissing,
@@ -416,6 +433,7 @@ impl RuleKind {
             | RuleKind::SheetPinDirectionConflict
             | RuleKind::HarnessEntryMismatch
             | RuleKind::HarnessTypeConflict
+            | RuleKind::HarnessPortUnjoined
             | RuleKind::NetClassConflict
             | RuleKind::DiffPairPartnerMissing
             | RuleKind::ImageFileMissing
@@ -434,7 +452,7 @@ impl RuleKind {
             | RuleKind::NetPolicyPort
             | RuleKind::SheetMinSpacing
             | RuleKind::SheetKeepout => Severity::Warning,
-            RuleKind::NetMultipleNames => Severity::Info,
+            RuleKind::NetMultipleNames | RuleKind::HarnessPortJoined => Severity::Info,
             RuleKind::TimingLaneUnmatched | RuleKind::TimingLaneBindingStale => Severity::Info,
             RuleKind::MissingPowerFlag | RuleKind::SymbolOutsideSheet => Severity::Info,
             RuleKind::PartWithoutFootprint | RuleKind::PartWithoutValue | RuleKind::OffGrid => {

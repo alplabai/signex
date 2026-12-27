@@ -28,6 +28,10 @@ pub struct HarnessSheetEntry {
 pub struct HarnessPort {
     pub label: Uuid,
     pub name: String,
+    /// The label's kind: a Global port also joins every same-named Global
+    /// port of the project (#4374), a Hierarchical one only its parent's
+    /// typed entry.
+    pub label_type: LabelType,
 }
 
 /// One connected harness of a sheet.
@@ -389,6 +393,8 @@ pub(crate) struct SheetHarnessNets {
     pub(crate) pins: Vec<Vec<(String, Leaves)>>,
     /// Each harness port's name with the leaves of its bundle.
     pub(crate) ports: Vec<(String, Leaves)>,
+    /// The Global ones of `ports` (#4374): they join by name project-wide.
+    pub(crate) global_ports: Vec<(String, Leaves)>,
     /// The bundles that only pass a harness on; their ports and typed
     /// entries are listed here, not in `pins` / `ports`.
     pub(crate) carries: Vec<Carry>,
@@ -402,6 +408,8 @@ pub(crate) struct Carry {
     pub(crate) pins: Vec<(usize, String)>,
     /// The name of each harness port on it.
     pub(crate) ports: Vec<String>,
+    /// The names of the Global ones of `ports` (#4374).
+    pub(crate) global_ports: Vec<String>,
 }
 
 /// Sample `sheet`'s harness nets from the fully merged net union-find
@@ -459,15 +467,19 @@ pub(crate) fn sample(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) -> 
         let (Some(name), Some(class)) = (label.port_name(), topo.class_at(label.position)) else {
             continue;
         };
+        let global = label.label_type == LabelType::Global;
         if !topo.has_connector(class) && !nested.contains(&class) {
-            carries
-                .entry(class)
-                .or_default()
-                .ports
-                .push(name.to_string());
+            let carry = carries.entry(class).or_default();
+            carry.ports.push(name.to_string());
+            if global {
+                carry.global_ports.push(name.to_string());
+            }
             continue;
         }
         let leaves = root_leaves(&mut topo, class, parent);
+        if global {
+            out.global_ports.push((name.to_string(), leaves.clone()));
+        }
         out.ports.push((name.to_string(), leaves));
     }
     // A connector-less bundle that is not a carry has no leaves, so it joins
@@ -509,10 +521,12 @@ fn root_leaves(topo: &mut Topology<'_>, class: Key, parent: &mut HashMap<Key, Ke
 /// path. `edges` are the stitcher's `(parent occurrence, sheet symbol index,
 /// child occurrence)`; `harness_of` reads an occurrence's sampled harness.
 /// A sheet that only passes the harness on joins the sides it meets
-/// ([`join_through_carries`]).
+/// ([`join_through_carries`]). `occurrences` is how many there are: a Global
+/// harness port joins the same-named ones of all of them, edge or not.
 pub(crate) fn join_across_sheets<'a>(
     l2: &mut HashMap<(usize, Key), (usize, Key)>,
     edges: &[(usize, usize, usize)],
+    occurrences: usize,
     harness_of: impl Fn(usize) -> &'a SheetHarnessNets,
 ) {
     for &(parent_occ, cs_index, child_occ) in edges {
@@ -530,7 +544,7 @@ pub(crate) fn join_across_sheets<'a>(
             }
         }
     }
-    join_through_carries(l2, edges, &harness_of);
+    join_through_carries(l2, edges, occurrences, &harness_of);
 }
 
 /// One carry of one occurrence: `(occurrence, index in its carries)`.
@@ -545,10 +559,13 @@ type PathRoots<'a> = BTreeMap<&'a str, Vec<(usize, Key)>>;
 /// Join every side a chain of carries meets (#2657). Carries that face each
 /// other across an edge are one carry; each side with leaves (a parent's
 /// typed entry or a child's port on a bundle with connectors) is attached to
-/// it, and the attached sides' leaves of the same path are one net.
+/// it, and the attached sides' leaves of the same path are one net. A Global
+/// port's name is one more node of the chains (#4374): every carry and every
+/// side holding that name meets there.
 fn join_through_carries<'a>(
     l2: &mut HashMap<(usize, Key), (usize, Key)>,
     edges: &[(usize, usize, usize)],
+    occurrences: usize,
     harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
 ) {
     let mut chains: HashMap<CarryId, CarryId> = HashMap::new();
@@ -575,6 +592,7 @@ fn join_through_carries<'a>(
             }
         }
     }
+    join_global_names(&mut chains, &mut sides, occurrences, harness_of);
     // Chain root -> path -> the net roots of that path, in a fixed order.
     let mut joined: BTreeMap<CarryId, PathRoots<'_>> = BTreeMap::new();
     for (carry, (occ, leaves)) in sides {
@@ -590,6 +608,39 @@ fn join_through_carries<'a>(
         };
         for &node in rest {
             union(l2, first, node);
+        }
+    }
+}
+
+/// The occurrence of the chain nodes that stand for a Global port name, not
+/// for a carry: no real occurrence has this index.
+const NAME_NODE: usize = usize::MAX;
+
+/// Put each Global harness port name of the `occurrences` in the chains
+/// (#4374): a carry holding the Global port `N` joins the chain of `N`, and
+/// a port with leaves attaches them to it. Names compare as the ports hold
+/// them, already by join key. A port with no connector and no typed entry is
+/// neither a carry nor has leaves, so it never gets here.
+fn join_global_names<'a>(
+    chains: &mut HashMap<CarryId, CarryId>,
+    sides: &mut Vec<(CarryId, Side<'a>)>,
+    occurrences: usize,
+    harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
+) {
+    let mut names: BTreeMap<&'a str, usize> = BTreeMap::new();
+    for occ in 0..occurrences {
+        let nets = harness_of(occ);
+        for (index, carry) in nets.carries.iter().enumerate() {
+            for name in &carry.global_ports {
+                let next = names.len();
+                let node = *names.entry(name.as_str()).or_insert(next);
+                union(chains, (occ, index), (NAME_NODE, node));
+            }
+        }
+        for (name, leaves) in &nets.global_ports {
+            let next = names.len();
+            let node = *names.entry(name.as_str()).or_insert(next);
+            sides.push(((NAME_NODE, node), (occ, leaves)));
         }
     }
 }
@@ -672,6 +723,7 @@ pub fn harness_bundles(sheet: &SchematicSheet) -> Vec<HarnessBundle> {
         bundles.entry(class).or_default().ports.push(HarnessPort {
             label: label.uuid,
             name: name.to_string(),
+            label_type: label.label_type,
         });
     }
     let classes: Vec<Key> = bundles.keys().copied().collect();

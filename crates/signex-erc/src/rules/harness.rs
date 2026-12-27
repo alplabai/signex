@@ -1,14 +1,16 @@
 //! Signal harness rules (#1280): `harness_entry_mismatch` (an entry one side
 //! of a harness or its definition expects and the other lacks, named on both
 //! sides, on the entry that stands in its place) and `harness_type_conflict`
-//! (two types on one harness). Waivers and No-ERC directives work as for
+//! (two types on one harness), and `harness_port_unjoined` (a Global port
+//! that joins nothing, #4374). The checks across sheets are
+//! `crate::project_harness_ports`. Waivers and No-ERC directives work as for
 //! every rule. What each finding says: `docs/SIGNAL_HARNESSES.md`, "ERC".
 
 use std::collections::HashSet;
 
-use signex_net::{HarnessLeaf, HarnessMismatch, harness_mismatches};
+use signex_net::{HarnessBundle, HarnessLeaf, HarnessMismatch, harness_mismatches};
 use signex_types::schematic::{
-    HarnessConnector, HarnessDefinition, SelectedKind, harness_definition,
+    HarnessConnector, HarnessDefinition, LabelType, SelectedKind, harness_definition,
 };
 use uuid::Uuid;
 
@@ -47,6 +49,31 @@ pub(crate) fn harness_type_conflict(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
             d = d.with_peer(sel(other.uuid, SelectedKind::HarnessConnector));
         }
         out.push(d);
+    }
+}
+
+/// A Global harness port whose harness has no connector and no typed sheet
+/// entry joins nothing, by name or otherwise (#4374).
+pub(crate) fn harness_port_unjoined(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
+    let bare = |b: &&HarnessBundle| b.connectors.is_empty() && b.sheet_entries.is_empty();
+    for bundle in ctx.harness.bundles.iter().filter(bare) {
+        for port in bundle
+            .ports
+            .iter()
+            .filter(|p| p.label_type == LabelType::Global)
+        {
+            let Some(label) = ctx.labels.iter().find(|l| l.uuid == port.label) else {
+                continue;
+            };
+            let message = format!(
+                "Global harness port {} has no connector or typed sheet entry on its harness; it joins nothing",
+                port.name
+            );
+            out.push(
+                Diagnostic::new(RuleKind::HarnessPortUnjoined, message, label.position)
+                    .with_primary(sel(label.uuid, SelectedKind::Label)),
+            );
+        }
     }
 }
 
@@ -168,7 +195,11 @@ fn far_side_mismatches(ctx: &ErcContext, out: &mut Vec<Diagnostic>) {
                     .iter()
                     .filter(|l| l.connector == c.uuid)
                     .collect();
-                compare_with_far(c, &near, &far, (&symbol.name, entry.pin), out);
+                let side = FarSide::Sheet {
+                    name: &symbol.name,
+                    entry: entry.pin,
+                };
+                compare_with_far(c, &near, &far, side, out);
             }
         }
     }
@@ -203,19 +234,41 @@ fn far_leaves(child: &ErcContext, name: &str, depth: usize) -> Option<Vec<Harnes
     Some(out)
 }
 
-/// The leaf paths of `c` against the child's, both ways. A plain entry missing
-/// on one side pairs with a plain extra on the other, as a rename the panel
-/// can offer; a nested path never does, since renaming its entry would move
-/// every leaf under it. What stays unpaired is named on its own. `through`
-/// is the far sheet symbol's name and the sheet entry the harness leaves by.
-fn compare_with_far(
+/// Where the far side of a harness comparison is.
+pub(crate) enum FarSide<'a> {
+    /// The child behind the sheet symbol `name`, which the harness leaves by
+    /// its typed sheet entry `entry`.
+    Sheet { name: &'a str, entry: Uuid },
+    /// The same-named Global harness ports `name` of the rest of the project
+    /// (#4374): no sheet entry to name, and no rename the panel can offer.
+    Peers { name: &'a str },
+}
+
+/// The leaf paths of `c` against the far side's, both ways. A plain entry
+/// missing on one side pairs with a plain extra on the other, as a rename
+/// the panel can offer; a nested path never does, since renaming its entry
+/// would move every leaf under it. What stays unpaired is named on its own.
+pub(crate) fn compare_with_far(
     c: &HarnessConnector,
     near: &[&HarnessLeaf],
     far: &[HarnessLeaf],
-    through: (&str, Uuid),
+    side: FarSide<'_>,
     out: &mut Vec<Diagnostic>,
 ) {
-    let (sheet, sheet_entry) = through;
+    let (sheet, far_tag, extra_tag, sheet_entry) = match side {
+        FarSide::Sheet { name, entry } => (
+            name.to_string(),
+            format!("far:{name}"),
+            format!("extra:{name}"),
+            Some(entry),
+        ),
+        FarSide::Peers { name } => (
+            format!("Global port {name}"),
+            format!("peer:{name}"),
+            format!("peer-extra:{name}"),
+            None,
+        ),
+    };
     let near_paths: HashSet<String> = near.iter().map(|l| l.dotted()).collect();
     let far_paths: HashSet<String> = far.iter().map(HarnessLeaf::dotted).collect();
     let mut listed = HashSet::new();
@@ -243,8 +296,7 @@ fn compare_with_far(
     }));
     // The app reads the far side back from the tag
     // (`far:<sheet symbol>:<expected entry>`).
-    let tag = format!("far:{sheet}");
-    push_mismatches(c, sheet, found, &tag, Some(sheet_entry), out);
+    push_mismatches(c, &sheet, found, &far_tag, sheet_entry, out);
     for leaf in extra
         .iter()
         .filter(|l| !(l.is_plain() && paired.contains(&l.entry)))
@@ -259,8 +311,8 @@ fn compare_with_far(
             at,
         )
         .with_primary(sel(leaf.entry, SelectedKind::HarnessEntry))
-        .tagged(format!("extra:{sheet}:{name}"));
-        out.push(through_sheet_entry(finding, Some(sheet_entry)));
+        .tagged(format!("{extra_tag}:{name}"));
+        out.push(through_sheet_entry(finding, sheet_entry));
     }
 }
 

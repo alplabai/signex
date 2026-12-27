@@ -16,7 +16,9 @@ waivable like any other finding.
 |---|---|---|
 | `sheet_pin_unconnected` | Warning | A sheet symbol pin that joins nothing: no wire (end or interior), label, junction, No-Connect, power-port tip, bus end, or another sheet symbol's pin on the same point (the contacts `signex_net::SheetPinContacts` takes from the netlist). The child's port of that name floats. A bus-typed pin mid-bus is reported. |
 | `harness_entry_mismatch` | Warning | A harness connector entry its type's definition does not list, a definition entry it lacks, or a leaf entry only one side of a harness carries, nested entries included (`sensor expects entry CS_ADC; this harness has CS`, `sensor has no entry CS2`). See `docs/SIGNAL_HARNESSES.md`. |
-| `harness_type_conflict` | Warning | Connectors or harness-typed sheet entries of two types on one harness. |
+| `harness_type_conflict` | Warning | Connectors or harness-typed sheet entries of two types on one harness, or Global harness ports of one name whose harnesses are of two types (#4374). |
+| `harness_port_unjoined` | Warning | A Global harness port with no connector and no typed sheet entry on its harness: it joins nothing (#4374). |
+| `harness_port_joined` | Info | A Global harness port joined by name with other Global harness ports of the project, on other sheets or placements; listed for one release (#4374). |
 | `sheet_pin_direction_conflict` | Warning | Two or more `output` sheet pins on one net of the sheet. Scope is that one sheet: wires, junctions, same-name Global / local labels and power ports join nets; buses, hierarchical ports and other sheets do not. |
 
 `bad_hier_sheet_pin` also reports a hierarchical label in the child that no

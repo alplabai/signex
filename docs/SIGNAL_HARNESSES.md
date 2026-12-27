@@ -59,6 +59,24 @@ Across the hierarchy, a harness-typed sheet entry `N` on a sheet symbol joins
 the bundle it touches with the child sheet's bundle that carries the harness
 port `N`, entry by entry by path.
 
+A harness port that is a **Global** label (a Port) also joins every other
+Global harness port with the same name (#4374), across the whole project and
+including two placements of one child sheet: the scope a Global label has.
+No setting selects it. The join key is the port name alone, after the same
+trimming a net name gets; the type of the harness is not part of it. Members
+join leaf by leaf on the dotted path (`UART.TX` with `UART.TX`), each leaf its
+own net, named `<Type>.<path>` unless a label names it. Only the entries both
+sides have are joined: a leaf one port's harness has and its peers lack stays
+on its own sheet, and two types under one name join on the entries they
+share. A Hierarchical harness port keeps joining only through its parent's
+typed sheet entry, and a Global port and a Hierarchical one of one name do not
+join each other. A Global port also still binds to a parent's typed entry as
+before. A Global port with no connector and no typed sheet entry on its
+harness joins nothing; ERC says so. A Global port on a carrying sheet (below)
+joins the same-named Global ports as well, so the carry's sides meet them.
+Two Global ports of one name on one sheet are joined by the project's
+netlist, not by the sheet's own derive, as for the two placements of a child.
+
 A child that only passes a harness on to a grandchild **carries** it (#2657):
 a bundle with a harness port and a harness-typed sheet entry and no connector
 has no nets of its own, so the sides it meets (the parent's entry, the
@@ -94,7 +112,17 @@ other name the naming rule ranks, see `docs/NET_NAMING.md`) outranks it.
 | Rule | Severity | Finds |
 |---|---|---|
 | `harness_entry_mismatch` | Warning | An entry the far side of the harness carries and this connector lacks (`sensor expects entry CS_ADC; this harness has CS`), an entry only this connector carries (`sensor has no entry CS2`), compared by full path so nested entries count (`sensor has no entry UART.RX`) and reported on the parent sheet, a definition entry the connector lacks, or a connector entry its definition does not list. Located on the entry. |
-| `harness_type_conflict` | Warning | Connectors or typed sheet entries of two types on one harness. |
+| `harness_type_conflict` | Warning | Connectors or typed sheet entries of two types on one harness, or Global harness ports of one name whose harnesses are of two types (`Global harness port UART joins harnesses of types SERIAL and UART`), reported on each such port. |
+| `harness_port_unjoined` | Warning | A Global harness port whose harness has no connector and no typed sheet entry, so it joins nothing (`Global harness port UART has no connector or typed sheet entry on its harness; it joins nothing`). At the port. |
+| `harness_port_joined` | Info | A Global harness port joined by name with other Global harness ports of the project, on other sheets or in other placements of its sheet (`Global harness port UART is joined by name with 1 other Global harness port, on 'a.snxsch', 'b.snxsch'`). At the port. Listed for one release, since such ports did not join before #4374. |
+
+`harness_entry_mismatch` also compares each Global port's harness with the
+harnesses of all its same-named peers: an entry a peer carries and this
+connector lacks (`Global port UART expects entry CTS; this harness has RX`,
+or `lacks it`) and an entry only this connector carries (`Global port UART
+has no entry CTS`), on the entry, as for a far side. These findings offer no
+rename. The project run reports the three findings across sheets; a sheet
+checked alone has no peer.
 
 When the child only passes the harness on, the parent compares against the
 leaves of the connectors the carry reaches below it. When the carry reaches no

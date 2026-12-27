@@ -79,6 +79,11 @@ run whole on each derive; a sheet without connectors returns at once.
 
 A harness edit is therefore derived from the base, not in full (#2657).
 
+A Global harness port that joins the same-named ports of other sheets or
+placements (#4374) is a level-two join of the project's stitch, which no
+derive of one sheet makes. A sheet's own derive, full or from a base, reads
+the port as a label on a harness wire, as before, so it needs no step here.
+
 ## Queried points
 
 `derive_at` also answers where queried points sit. A point flagged as on a

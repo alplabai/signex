@@ -81,7 +81,9 @@ impl RuleKind {
             // A repeated sheet's entries (#1279) and harness entries (#1280).
             | RuleKind::RepeatEntryNeedsBus
             | RuleKind::HarnessEntryMismatch
-            | RuleKind::HarnessTypeConflict => RuleGroup::Hierarchy,
+            | RuleKind::HarnessTypeConflict
+            | RuleKind::HarnessPortUnjoined
+            | RuleKind::HarnessPortJoined => RuleGroup::Hierarchy,
             RuleKind::DuplicateRefDesignator
             | RuleKind::UnannotatedDesignator
             | RuleKind::PartWithoutFootprint
@@ -215,6 +217,8 @@ mod tests {
             (RuleKind::RepeatEntryNeedsBus, Hierarchy),
             (RuleKind::HarnessEntryMismatch, Hierarchy),
             (RuleKind::HarnessTypeConflict, Hierarchy),
+            (RuleKind::HarnessPortUnjoined, Hierarchy),
+            (RuleKind::HarnessPortJoined, Hierarchy),
             (RuleKind::NetClassConflict, Nets),
             (RuleKind::DiffPairPartnerMissing, Nets),
             (RuleKind::ImageFileMissing, Parts),
