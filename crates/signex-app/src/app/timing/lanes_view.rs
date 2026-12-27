@@ -54,7 +54,7 @@ fn timing_lanes_view(app: &Signex) -> Option<Arc<TimingLanesView>> {
     let path = app.document_state.active_path.as_deref()?;
     let sheet = app.document_state.engines.get(path)?.document();
     let diagram = sheet.timing_diagrams().find(|d| d.uuid == id)?;
-    let nets = app.lane_net_names(path);
+    let nets = app.document_state.lane_net_names(path);
     let lanes = lanes_of(diagram, app.shown_timing_drawing(path, id));
     let links = links_of(diagram, &lanes, &nets);
     let refs: Vec<(u32, &str)> = lanes.iter().map(|(i, n)| (*i, n.as_str())).collect();
@@ -111,7 +111,7 @@ fn lane_net_sheets(app: &Signex, path: &Path) -> BTreeMap<String, String> {
         }
     }
     if let Some(project) = docs.document_project(path) {
-        let walk = app.project_walk(project);
+        let walk = docs.project_walk(project);
         for (p, nets) in &walk.closed.sheets {
             let stem = stem_of(p);
             for net in nets.iter() {

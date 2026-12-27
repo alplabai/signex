@@ -157,7 +157,7 @@ fn the_prompt_lists_the_missing_child_it_refuses_over() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 

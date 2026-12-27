@@ -236,6 +236,7 @@ fn a_removed_connection_is_drawn_faded_and_slashed_until_re_sync() {
 fn a_pending_change_writes_nothing_and_an_export_draws_the_saved_diagram() {
     let dir = tempfile::tempdir().expect("dir");
     let (mut app, file, ends) = opened(dir.path());
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let bytes = std::fs::read(&file).expect("bytes");
     let export = |app: &mut Signex, name: &str| {
         let operands = [

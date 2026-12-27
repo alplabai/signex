@@ -8,7 +8,7 @@ use iced::Task;
 use signex_app::app::{FileMsg, LoadedProject, Message, Signex, TabInfo, TabKind};
 use signex_app::dock::DockMessage;
 use signex_app::panels::{NetClassMsg, PanelMsg};
-use signex_app::persist::{DocumentSaves, DocumentSink};
+use signex_app::test_adapter::{DocumentWrites, record_saves};
 use signex_types::format::SnxSchematic;
 use signex_types::net_class::{NetClass, NetLineStyle};
 use signex_types::project::{ProjectData, SheetEntry};
@@ -209,7 +209,7 @@ fn a_class_saved_for_vcc_styles_the_padded_label_joined_to_it() {
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0
             .lock()
@@ -260,7 +260,7 @@ fn an_edit_and_a_save_keep_the_padded_label_row_and_the_vcc_list() {
     let first = SnxSchematic::new(sheet).write_string().expect("serialise");
     let padded_row = row_of(&first, PADDED_LABEL);
 
-    let path = PathBuf::from("padded-net-names-3682.snxsch");
+    let path = std::env::temp_dir().join("padded-net-names-3682.snxsch");
     let recorder = Arc::new(Recorder::default());
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
@@ -275,7 +275,7 @@ fn an_edit_and_a_save_keep_the_padded_label_row_and_the_vcc_list() {
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
 
     let engine = app.document_state.engines.get_mut(&path).expect("engine");
     engine

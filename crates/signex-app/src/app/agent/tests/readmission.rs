@@ -104,6 +104,7 @@ fn save_from_the_window(app: &mut Signex) {
 fn owed_agent_work_denied_after_a_drop_to_plan_is_told_in_messages_and_never_saved() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut app = app_in(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let finished = finished_state(&app, dir.path());
     let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4261, Mode::AutoEdit);
     let project = dir.path().join("P.snxprj");

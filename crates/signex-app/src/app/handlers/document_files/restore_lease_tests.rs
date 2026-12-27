@@ -16,7 +16,7 @@ fn restoring_a_held_document_is_refused_and_writes_nothing() {
 
     assert!(messages.is_empty(), "no restore worker started");
     assert!(!app.document_state.pending_restores.contains(&path));
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert_eq!(std::fs::read_to_string(&path).expect("read"), before);
     let card = format!(
         "{:?}",

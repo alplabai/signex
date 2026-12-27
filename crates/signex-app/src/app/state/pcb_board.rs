@@ -19,6 +19,7 @@ use super::{DocumentState, ProjectId};
 use crate::app::{TabInfo, TabKind};
 use signex_engine::pcb::BoardEngine;
 use signex_types::designator::DesignatorStandard;
+use signex_types::document_id::DocumentId;
 use signex_types::pcb::PcbBoard;
 
 impl DocumentState {
@@ -87,6 +88,34 @@ impl DocumentState {
     pub(crate) fn forget_board_save_point(&mut self, path: &Path) {
         if let Some(engine) = self.board_bookkeeping_mut(path) {
             engine.forget_save_point();
+        }
+    }
+
+    /// The board at `path` goes on in a copy: what is recorded of its old
+    /// file, a refused save included, goes.
+    pub(crate) fn board_leaves_file(&mut self, path: &Path) {
+        self.document_saves.forget_disk_records(path);
+        self.document_saves.clear_failure(path);
+    }
+
+    /// The board moved to the copy at `path`, written with the id `copy_id`
+    /// (#2172); the file `holds_all` its edits, or an older board when it was
+    /// edited during the write.
+    pub(crate) fn board_saved_as(
+        &mut self,
+        path: &Path,
+        copy_id: Option<DocumentId>,
+        holds_all: bool,
+    ) {
+        self.document_saves.clear_failure(path);
+        if let (Some(id), Some(engine)) = (copy_id, self.board_bookkeeping_mut(path)) {
+            engine.reassign_document_id(id.as_uuid());
+        }
+        if holds_all {
+            self.mark_document_clean(path);
+        } else {
+            self.forget_board_save_point(path);
+            self.mark_document_dirty(path);
         }
     }
 

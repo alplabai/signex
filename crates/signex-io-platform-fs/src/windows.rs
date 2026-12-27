@@ -48,7 +48,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io;
 use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -56,9 +56,10 @@ use windows_sys::Wdk::Storage::FileSystem::{
     FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_IF,
 };
 
+use crate::files::WriteOpen;
 use crate::root::{
-    Entry, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
-    before_reopen, permission_copy_fault, temp_created, temp_name,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
+    before_reopen, permission_copy_fault, read_capped, temp_created, temp_name,
 };
 use crate::windows_dacl::Dacl;
 use crate::windows_handle::{
@@ -179,10 +180,100 @@ pub(crate) fn create_folder(
     name: &OsStr,
 ) -> Result<Folder, ConfineError> {
     before_land();
+    open_child(folder, name, FILE_OPEN_IF)
+}
+
+/// Make the folder `name` in `folder`: `true` when this call made it, `false`
+/// when a folder (never a link) was there already.
+pub(crate) fn make_folder(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    before_land();
+    match open_child(folder, name, FILE_CREATE) {
+        Ok(_) => Ok(true),
+        Err(ConfineError::AlreadyExists) => open_child(folder, name, FILE_OPEN).map(|_| false),
+        Err(error) => Err(error),
+    }
+}
+
+/// Remove the file `name` in `folder` when `is_same` says so of its bytes,
+/// read and deleted through one handle that shares neither writing nor
+/// deleting, so the file deleted is the file read.
+pub(crate) fn remove_file_if(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+    max_bytes: u64,
+    is_same: impl FnOnce(&[u8]) -> bool,
+) -> Result<bool, ConfineError> {
+    let how = How {
+        access: GENERIC_READ_FILE | DELETE,
+        share: FILE_SHARE_READ,
+        disposition: FILE_OPEN,
+        options: FILE_NON_DIRECTORY_FILE,
+        as_itself: true,
+    };
+    let file = open_in(&folder.held, name, how)
+        .map_err(ConfineError::from_io)?
+        .file;
+    if kind_of(&file)?.1 {
+        return Err(ConfineError::Link);
+    }
+    require_in(folder, &file)?;
+    let read = file.try_clone().map_err(ConfineError::from_io)?;
+    if !is_same(&read_capped(read, max_bytes)?) {
+        return Ok(false);
+    }
+    delete_by_handle(&file)
+        .map(|()| true)
+        .map_err(ConfineError::from_io)
+}
+
+/// Remove the folder `name` in `folder` when it is empty.
+pub(crate) fn remove_empty_folder(
+    _root: &Root,
+    folder: &Folder,
+    _path: &Path,
+    name: &OsStr,
+) -> Result<bool, ConfineError> {
+    let how = How {
+        access: DELETE | FILE_READ_ATTRIBUTES,
+        share: SHARE_ALL,
+        disposition: FILE_OPEN,
+        options: FILE_DIRECTORY_FILE,
+        as_itself: true,
+    };
+    let held = open_in(&folder.held, name, how)
+        .map_err(ConfineError::from_io)?
+        .file;
+    if kind_of(&held)?.1 {
+        return Err(ConfineError::Link);
+    }
+    require_in(folder, &held)?;
+    match delete_by_handle(&held) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
+        Err(error) => Err(ConfineError::from_io(error)),
+    }
+}
+
+/// Open the folder `name` in the root, held as itself and never made:
+/// nothing there is `NotFound`, a link `Link`, anything else `NotAFile`.
+pub(crate) fn open_folder_in(root: &Root, name: &OsStr) -> Result<Folder, ConfineError> {
+    open_child(&open_folder(root, &root.path)?, name, FILE_OPEN)
+}
+
+/// Open, or with `FILE_OPEN_IF` make, the folder `name` in `folder` and
+/// hold it as itself (see [`create_folder`]).
+fn open_child(folder: &Folder, name: &OsStr, disposition: u32) -> Result<Folder, ConfineError> {
     let how = How {
         access: FOLDER_ACCESS | FILE_READ_ATTRIBUTES,
         share: FILE_SHARE_READ | FILE_SHARE_WRITE,
-        disposition: FILE_OPEN_IF,
+        disposition,
         options: FILE_DIRECTORY_FILE,
         as_itself: true,
     };
@@ -207,22 +298,27 @@ pub(crate) fn create_folder(
     Ok(Folder { resolved, held })
 }
 
-/// Append `bytes` to `name` in `folder`, opened or created relative to the
-/// held handle (the folder's inherited DACL for a new file), never through a
-/// link or to a file with another link, and sync them. The opened handle is
-/// checked to lie in the folder before any byte is written. A failed append
-/// may leave part of the bytes in the file.
-pub(crate) fn append(
+/// Open `name` in `folder` to write as `open` says, opened or created
+/// relative to the held handle (the folder's inherited DACL for a new file),
+/// never through a link or to a file with another link. The opened handle
+/// is checked to lie in the folder; nothing is written or synced here. An
+/// append shares the file for reading only; a lock's handle shares it with
+/// every opener, so concurrent appends each open it.
+pub(crate) fn open_to_write(
     _root: &Root,
     folder: &Folder,
     _path: &Path,
     name: &OsStr,
-    bytes: &[u8],
-) -> Result<(), ConfineError> {
+    open: WriteOpen,
+) -> Result<File, ConfineError> {
     before_land();
+    let (access, share) = match open {
+        WriteOpen::Append => (APPEND_ONLY, FILE_SHARE_READ),
+        WriteOpen::Lock => (GENERIC_READ_FILE | APPEND_ONLY, SHARE_ALL),
+    };
     let how = How {
-        access: APPEND_ONLY | FILE_READ_ATTRIBUTES,
-        share: FILE_SHARE_READ,
+        access: access | FILE_READ_ATTRIBUTES,
+        share,
         disposition: FILE_OPEN_IF,
         options: FILE_NON_DIRECTORY_FILE,
         as_itself: true,
@@ -241,16 +337,14 @@ pub(crate) fn append(
     // Another reparse point (a cloud-file placeholder) is opened again so the
     // system serves it, as `open_file` does: never created, and only the file
     // the first handle opened.
-    let mut file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+    let file = if attributes & FILE_ATTRIBUTE_REPARSE_POINT == 0 {
         itself
     } else {
         reopen_same(itself, folder, name, how)?
     };
     require_in(folder, &file)?;
     require_one_link(&file)?;
-    file.write_all(bytes)
-        .and_then(|()| file.sync_data())
-        .map_err(ConfineError::from_io)
+    Ok(file)
 }
 
 /// Open `name` in `folder` again relative to the held handle, following a
@@ -286,7 +380,7 @@ pub(crate) fn reopen_same(
 
 /// Refuse a file with more than one name: a hard link can name a file kept
 /// outside the root.
-fn require_one_link(file: &File) -> Result<(), ConfineError> {
+pub(crate) fn require_one_link(file: &File) -> Result<(), ConfineError> {
     let links = information(file)
         .map_err(ConfineError::from_io)?
         .nNumberOfLinks;
@@ -518,9 +612,10 @@ pub(crate) fn write(
     folder: &Folder,
     _path: &Path,
     name: &OsStr,
-    bytes: &[u8],
-    new: bool,
+    bytes: &mut dyn io::Read,
+    landing: Landing,
 ) -> Result<Written, Unwritten> {
+    let new = landing == Landing::New;
     let mut notes = Vec::new();
     let (dacl, target) = if new {
         (None, name.to_os_string())
@@ -582,7 +677,7 @@ fn replaced(folder: &Folder, name: &OsStr) -> Result<Option<(Dacl, OsString)>, C
 fn write_temp(
     folder: &Folder,
     name: &OsStr,
-    bytes: &[u8],
+    bytes: &mut dyn io::Read,
     dacl: Option<&Dacl>,
     notes: &mut Vec<io::Error>,
 ) -> Result<Temp, Unwritten> {
@@ -600,8 +695,8 @@ fn write_temp(
             None => Ok(()),
         })
         .and_then(|()| {
-            file.write_all(bytes)
-                .and_then(|()| file.sync_all())
+            io::copy(bytes, &mut file)
+                .and_then(|_| file.sync_all())
                 .map_err(ConfineError::from_io)
         });
     if let Err(cause) = written {

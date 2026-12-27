@@ -7,6 +7,7 @@
 //! leaving the box on such text restores the value from before the edit.
 
 use super::super::super::*;
+use crate::app::agent::outside_request_events;
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
 use crate::app::projector::RefreshScope;
 use crate::app::state::{LiveDrawingEdit, WindowKind};
@@ -35,7 +36,7 @@ impl Signex {
         path: std::path::PathBuf,
         patch: signex_engine::DocumentPatch,
     ) {
-        project_drawing_preview(self, path, patch)
+        project_typed_drawing(self, path, patch)
     }
 
     /// [`Self::commit_live_drawing_edit`] when the open edit is on a sheet
@@ -195,6 +196,15 @@ fn preview_drawing_field(app: &mut Signex, field: DrawingFieldId, value: f64) {
             crate::diagnostics::log_warning(format!("Properties: {error}"));
         }
     }
+}
+
+/// Typed by the person, also when an agent's request settles it.
+fn project_typed_drawing(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    patch: signex_engine::DocumentPatch,
+) {
+    outside_request_events(app, |app| project_drawing_preview(app, path, patch));
 }
 
 fn project_drawing_preview(

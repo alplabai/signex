@@ -4,12 +4,16 @@
 //! (#859, `restore_job`); this file starts it and applies its result.
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
 use super::super::super::*;
+use super::reload_sheet::{FinishedRead, ReadSource, land_reloaded_sheet};
+use super::restore_store::{self, RestoreRoute};
 use crate::app::document_read::{Finished, ReadRequest};
 use crate::app::restore_job::{
-    EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile,
+    EditStamp, RestoreFailure, RestoreJob, RestoreJobDocument, RestoreKind, RestoredFile, Revision,
 };
+use crate::app::state::ReloadInput;
 use crate::library::server_gate::ServerFeature;
 
 #[cfg(any(test, feature = "__internal_tests"))]
@@ -129,10 +133,12 @@ impl Signex {
         };
         // A save still writing would be followed by its "Save X" commit,
         // which reads the file after this restore's write has landed and so
-        // records the restored bytes under the save's label. The worker also
-        // waits for the save (belt and braces), but waiting is not enough:
-        // `DocumentSaved` queues that commit only after the wait returns.
-        if self.document_state.document_saves.is_saving(&full_path) {
+        // records the restored bytes under the save's label. Waiting for the
+        // write is not enough: the save's completion queues that commit.
+        // A restore through the store is registered as a save too: a second
+        // click during it is answered below.
+        let is_restoring = self.document_state.pending_restores.contains(&full_path);
+        if !is_restoring && self.document_state.document_saves.is_saving(&full_path) {
             self.report_restore_failure(format!(
                 "{} is still saving, so the restore was refused. Try again later",
                 file_label(&full_path)
@@ -151,56 +157,18 @@ impl Signex {
             ));
             return Task::none();
         }
-        // A second click while this document's restore is running does
-        // nothing; the first one's completion is the only one applied.
-        let Some(generation) = self
-            .document_state
-            .pending_restores
-            .begin(full_path.clone())
-        else {
-            crate::diagnostics::log_warning(format!(
-                "[git] restore: A History restore of {} is still running",
-                file_label(&full_path)
-            ));
-            return Task::none();
-        };
-        let request = ReadRequest {
-            path: full_path.clone(),
-            generation,
-        };
-        let edit_stamp = self.edit_stamp(&full_path);
-        let job = RestoreJob {
+        let revision = Revision {
             project_root,
             rel_path,
             full_path,
             sha: sha.to_owned(),
             kind,
-            saves: self.document_state.document_saves.barrier(),
         };
-        let sha = sha.to_owned();
-        Task::perform(
-            async move {
-                crate::io_ports::worker::run_job(move || job.run())
-                    .await
-                    .unwrap_or_else(|e| {
-                        Err(RestoreFailure::NotRestored(format!(
-                            "The restore worker failed: {e}"
-                        )))
-                    })
-            },
-            move |result| {
-                Message::File(FileMsg::HistoryRestoreFinished {
-                    request,
-                    sha,
-                    edit_stamp,
-                    result,
-                })
-            },
-        )
+        start_restore(self, revision)
     }
 
     /// Whether a queued or running commit of `path` reads the file when its
-    /// worker starts (see `DocumentState::unbound_git_commits`). Resolved the
+    /// worker starts (`VersionQueue::files_read_from_disk`). Resolved the
     /// way the commit queue resolves it: the deepest git-enabled owner of the
     /// file, compared under that project's case folding.
     fn has_unbound_commit_of(&self, path: &std::path::Path) -> bool {
@@ -243,8 +211,26 @@ impl Signex {
         sha: &str,
         edit_stamp: EditStamp,
         result: Result<Box<RestoredFile>, RestoreFailure>,
+        asked_by: Subject,
     ) -> Task<Message> {
-        handle_history_restore_finished(self, request, sha, edit_stamp, result)
+        restore_finished(self, request, sha, edit_stamp, result, asked_by)
+    }
+
+    /// Apply the outcome of a restore whose read just finished, with no edit
+    /// since it started.
+    #[cfg(test)]
+    pub(crate) fn apply_reloaded(
+        &mut self,
+        idx: usize,
+        outcome: Result<RestoreJobDocument, RestoreFailure>,
+        restored_bytes: Option<crate::app::state::CommitBytes>,
+    ) -> Task<Message> {
+        let path = self.document_state.tabs[idx].path.clone();
+        let read = FinishedRead {
+            read_from: self.edit_stamp(&path),
+            source: ReadSource::Restore(restored_bytes),
+        };
+        self.apply_reloaded_reporting(idx, outcome, read).0
     }
 
     /// Whether the tab at `idx` has nothing unsaved.
@@ -300,28 +286,22 @@ impl Signex {
     ///   clean and with a new history (`install_restored_block_diagram`).
     /// - **LibraryBrowser / ComponentEditor**: reload from the mounted
     ///   library adapter (still on the UI thread; it needs the adapter).
-    pub(crate) fn apply_reloaded(
-        &mut self,
-        idx: usize,
-        outcome: Result<RestoreJobDocument, RestoreFailure>,
-        restored_bytes: Option<crate::persist::SharedBytes>,
-    ) -> Task<Message> {
-        apply_reloaded(self, idx, outcome, restored_bytes)
-    }
-
-    /// [`Self::apply_reloaded`] plus whether the reloaded document was
-    /// installed (`commit` false installs without a "Restore" commit: a
-    /// disk-conflict Reload restores nothing): false when a failure card replaced it or a schematic's new
-    /// engine could not start and the older one was kept.
+    ///
+    /// Returns whether the document was installed (false when a failure card
+    /// replaced it or a schematic's new engine could not start and the older
+    /// one was kept) and whether a repair left it differing from its file.
     pub(super) fn install_reload_outcome(
         &mut self,
         idx: usize,
         outcome: Result<RestoreJobDocument, RestoreFailure>,
-        restored_bytes: Option<crate::persist::SharedBytes>,
-        commit: bool,
+        read: FinishedRead,
     ) -> (Task<Message>, bool, bool) {
         let Some(tab) = self.document_state.tabs.get(idx) else {
             return (Task::none(), false, false);
+        };
+        let (commit, restored_bytes, disk) = match read.source {
+            ReadSource::Restore(bytes) => (true, bytes, None),
+            ReadSource::Disk(hash) => (false, None, Some(hash)),
         };
         let mut document_installed = true;
         let mut document_repaired = false;
@@ -342,13 +322,24 @@ impl Signex {
                 }
                 return (closing, false, false);
             }
-            Err(RestoreFailure::NotRestored(message)) => {
-                self.report_restore_failure(message);
+            Err(failure) => {
+                self.report_restore_failure(failure.reason());
                 return (Task::none(), false, false);
             }
             Ok(RestoreJobDocument::Schematic(sheet)) => {
+                let input = ReloadInput {
+                    in_view: idx == self.document_state.active_tab,
+                    read_from: read.read_from,
+                    disk,
+                };
                 (document_installed, document_repaired) =
-                    self.install_reloaded_schematic(idx, &path, *sheet, commit, restored_bytes);
+                    land_reloaded_sheet(self, &path, *sheet, input);
+                // The restored bytes are committed as they are, repaired or
+                // read-only (#1402) too, as the footprint and symbol restores
+                // do (#1025).
+                if document_installed && commit {
+                    self.commit_restore(&path, restored_bytes);
+                }
             }
             Ok(RestoreJobDocument::Pcb(mut board)) => {
                 crate::app::load_gateway::report_unusable_zone_holes(&path, &board);
@@ -442,20 +433,6 @@ impl Signex {
         reload_library_tab(self, kind)
     }
 
-    /// A restored sheet was just installed (`installed`) or the install
-    /// failed and an older engine still sits at `path`: only a fresh engine
-    /// is marked saved, reads clean and gets its "Restore" commit (#2668).
-    /// A sheet repaired on load stays modified: the caller marks it again.
-    pub(crate) fn settle_restored_schematic(
-        &mut self,
-        path: &std::path::Path,
-        installed: bool,
-        commit: bool,
-        restored_bytes: Option<crate::persist::SharedBytes>,
-    ) {
-        settle_restored_schematic(self, path, installed, commit, restored_bytes)
-    }
-
     /// Queue the project git commit for the restore, so a clean tab does not
     /// leave the restored revision uncommitted. With the bytes the restore
     /// wrote the commit records exactly that revision; without them (a test
@@ -463,7 +440,7 @@ impl Signex {
     fn commit_restore(
         &mut self,
         path: &std::path::Path,
-        restored: Option<crate::persist::SharedBytes>,
+        restored: Option<crate::app::state::CommitBytes>,
     ) {
         commit_restore(self, path, restored)
     }
@@ -517,27 +494,76 @@ impl Signex {
         fail_pcb_reload(self, path, active_idx, why, unreadable)
     }
 
-    /// Install a sheet read back from disk (Reload, History restore) into the
-    /// tab at `idx`, report what loading repaired, and decide the dirty mark.
-    /// Returns whether a repair left the sheet differing from its file, so a
-    /// caller that cleans the document afterwards can keep it modified.
-    pub(crate) fn install_reloaded_schematic(
-        &mut self,
-        idx: usize,
-        path: &std::path::Path,
-        sheet: signex_types::schematic::SchematicSheet,
-        commit: bool,
-        restored_bytes: Option<crate::persist::SharedBytes>,
-    ) -> (bool, bool) {
-        install_reloaded_schematic(self, idx, path, sheet, commit, restored_bytes)
-    }
-
     /// Records whether a document just reloaded from disk is dirty. Every
-    /// reload arm goes through here so a stale marker cannot outlive the
-    /// reload (#780).
+    /// reload arm but a sheet's, which the core settles
+    /// (`replace_reloaded_sheet`), goes through here so a stale marker cannot
+    /// outlive the reload (#780).
     fn set_reloaded_dirty(&mut self, path: &std::path::Path, dirty: bool) {
         set_reloaded_dirty(self, path, dirty)
     }
+}
+
+/// Claim the document of `revision` and restore it on a worker, by the route
+/// its kind writes through.
+fn start_restore(app: &mut Signex, revision: Revision) -> Task<Message> {
+    let path = revision.full_path.clone();
+    let still_running = |path: &std::path::Path| {
+        crate::diagnostics::log_warning(format!(
+            "[git] restore: A History restore of {} is still running",
+            file_label(path)
+        ));
+        Task::none()
+    };
+    // A second click while this document's restore is running does
+    // nothing; the first one's completion is the only one applied.
+    if app.document_state.pending_restores.contains(&path) {
+        return still_running(&path);
+    }
+    let route = match restore_store::admit_restore(app, &path, revision.kind) {
+        Ok(route) => route,
+        Err(refused) => {
+            restore_store::report_refused(app, &refused);
+            return Task::none();
+        }
+    };
+    let Some(generation) = app.document_state.pending_restores.begin(path.clone()) else {
+        return still_running(&path);
+    };
+    let edit_stamp = app.edit_stamp(&path);
+    let request = ReadRequest { path, generation };
+    let (asked_by, claim) = match route {
+        RestoreRoute::Library(asked_by, claim) => (asked_by, claim),
+        RestoreRoute::Store(save) => {
+            let asked = restore_store::AskedRestore {
+                request,
+                edit_stamp,
+                revision,
+            };
+            return restore_store::begin_store_restore(app, *save, asked);
+        }
+    };
+    let sha = revision.sha.clone();
+    let job = RestoreJob { revision, claim };
+    Task::perform(
+        async move {
+            crate::io_ports::worker::run_job(move || job.run())
+                .await
+                .unwrap_or_else(|e| {
+                    Err(RestoreFailure::NotRestored(format!(
+                        "The restore worker failed: {e}"
+                    )))
+                })
+        },
+        move |result| {
+            Message::File(FileMsg::HistoryRestoreFinished {
+                request,
+                sha,
+                edit_stamp,
+                result,
+                asked_by,
+            })
+        },
+    )
 }
 
 fn has_unbound_commit_of(app: &Signex, path: &std::path::Path) -> bool {
@@ -550,12 +576,8 @@ fn has_unbound_commit_of(app: &Signex, path: &std::path::Path) -> bool {
         return false;
     };
     let wanted = path_key_with(&rel, project.case_fold);
-    app.document_state
-        .unbound_git_commits
-        .iter()
-        .any(|(commit_root, commit_rel)| {
-            commit_root == root && path_key_with(commit_rel, project.case_fold) == wanted
-        })
+    (app.document_state.version_queue.files_read_from_disk())
+        .any(|file| file.root == root && path_key_with(&file.path, project.case_fold) == wanted)
 }
 
 fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::Result<()> {
@@ -569,12 +591,15 @@ fn refuse_save_while_restoring(app: &Signex, path: &std::path::Path) -> anyhow::
     )
 }
 
-fn handle_history_restore_finished(
+/// Apply a finished restore ([`Signex::handle_history_restore_finished`]);
+/// its commit goes as `asked_by`.
+pub(super) fn restore_finished(
     app: &mut Signex,
     request: ReadRequest,
     sha: &str,
     edit_stamp: EditStamp,
     result: Result<Box<RestoredFile>, RestoreFailure>,
+    asked_by: Subject,
 ) -> Task<Message> {
     let path = request.path;
     let finished = app
@@ -585,7 +610,7 @@ fn handle_history_restore_finished(
         log_cancelled_restore_finished(&path, sha, &result);
     }
     let tab_idx = app.document_state.tabs.iter().position(|t| t.path == path);
-    let wrote = !matches!(result, Err(RestoreFailure::NotRestored(_)));
+    let wrote = (result.as_ref()).map_or_else(RestoreFailure::may_have_written, |_| true);
     // The restore wrote these exact bytes outside the save ledger: the
     // next save compares with them, not with what the sheet was opened from.
     if let Ok(restored) = &result
@@ -605,51 +630,55 @@ fn handle_history_restore_finished(
         && wrote
         && tab_idx.is_some_and(|i| app.tab_holds_no_edits(i));
     let Some(idx) = tab_idx.filter(|_| finished == Finished::Current || reopened_clean) else {
-        // Cancelled (tab, project or all documents closed): the file may
-        // still have been rewritten, so say so.
-        tracing::debug!(path = %path.display(), "stale history restore");
-        // Edits survive a closed tab as a parked draft, so unsaved work
-        // is judged by the dirty marker, not only by an open tab.
-        let has_edits = wrote && (tab_idx.is_some() || app.document_state.is_document_dirty(&path));
-        // The file now holds the restored revision, but the engine that
-        // survives (open, or parked with its edits) was not given it: its
-        // save point names the file as it was before the restore, so
-        // undoing back to it must not read clean.
-        if wrote && let Some(engine) = app.document_state.engines.get_mut(&path) {
-            engine.forget_save_point();
-            app.document_state.mark_document_dirty(&path);
-        }
-        // The same for a board, open or parked with its edits.
-        if wrote && app.document_state.holds_pcb(&path) {
-            app.document_state.forget_board_save_point(&path);
-            app.document_state.mark_document_dirty(&path);
-        }
-        // Held or not, the rewritten file is a change (ADR-0008 D7).
-        if wrote {
-            app.document_state.note_document_changed(&path);
-        }
-        app.report_restore_without_tab(&path, sha, &result, has_edits);
+        restore_not_applied(app, &path, sha, &result, tab_idx.is_some());
         return Task::none();
     };
+    match &result {
+        Err(RestoreFailure::DiskChanged(drift)) => {
+            restore_found_disk_drift(app, path, *drift);
+            return Task::none();
+        }
+        Err(RestoreFailure::Unanswered(why)) => {
+            restore_not_answered(app, &path, why);
+            return Task::none();
+        }
+        _ => {}
+    }
     if finished == Finished::Current && wrote && app.edit_stamp(&path) != edit_stamp {
         app.report_restore_over_edits(&path, sha);
         return Task::none();
     }
-    // `apply_reloaded` installs by tab index and path, so the user's
-    // active tab, tool and half-finished input stay as they are.
+    // A tab reopened while the cancelled restore ran holds no edits: what it
+    // shows now is what the restored file replaces.
+    let read_from = if reopened_clean {
+        app.edit_stamp(&path)
+    } else {
+        edit_stamp
+    };
+    let land = |app: &mut Signex, outcome, restored| {
+        app.note_restored(&path, sha);
+        let read = FinishedRead {
+            read_from,
+            source: ReadSource::Restore(restored),
+        };
+        // Installs by tab index and path, so the user's active tab, tool and
+        // half-finished input stay as they are.
+        let (task, ..) = app.apply_reloaded_reporting(idx, outcome, read);
+        app.refresh_panel_ctx();
+        task
+    };
     let mut tasks = Vec::new();
     match result {
         Err(RestoreFailure::NotRestored(message)) => app.report_restore_failure(message),
-        Err(failure) => {
-            app.note_restored(&path, sha);
-            tasks.push(app.apply_reloaded(idx, Err(failure), None));
-            app.refresh_panel_ctx();
-        }
+        Err(failure) => tasks.push(land(app, Err(failure), None)),
         Ok(restored) => {
             let RestoredFile { document, bytes } = *restored;
-            app.note_restored(&path, sha);
-            tasks.push(app.apply_reloaded(idx, Ok(document), Some(bytes)));
-            app.refresh_panel_ctx();
+            let restored = crate::app::state::CommitBytes {
+                bytes,
+                sequence: 0,
+                asked_by: Some(asked_by),
+            };
+            tasks.push(land(app, Ok(document), Some(restored)));
         }
     }
     // The file was rewritten and the document replaced, so a recovery
@@ -663,6 +692,72 @@ fn handle_history_restore_finished(
         tasks.push(app.autosave_after_disk_write(&path));
     }
     Task::batch(tasks)
+}
+
+/// The restore's tab, project or all documents closed while it ran: the file
+/// may still have been rewritten, so say so.
+fn restore_not_applied(
+    app: &mut Signex,
+    path: &std::path::Path,
+    sha: &str,
+    result: &Result<Box<RestoredFile>, RestoreFailure>,
+    is_open: bool,
+) {
+    tracing::debug!(path = %path.display(), "stale history restore");
+    let wrote = (result.as_ref()).map_or_else(RestoreFailure::may_have_written, |_| true);
+    // Edits survive a closed tab as a parked draft, so unsaved work
+    // is judged by the dirty marker, not only by an open tab.
+    let has_edits = wrote && (is_open || app.document_state.is_document_dirty(path));
+    if wrote {
+        keep_as_unsaved(app, path);
+        // Held or not, the rewritten file is a change (ADR-0008 D7).
+        app.document_state.note_document_changed(path);
+    }
+    app.report_restore_without_tab(path, sha, result, has_edits);
+}
+
+/// The file holds, or may hold, the restored revision, but the sheet, board
+/// or block diagram that survives (open, or parked with its edits) was not given it:
+/// its save point names the file as it was before the restore, so undoing
+/// back to it must not read clean.
+fn keep_as_unsaved(app: &mut Signex, path: &std::path::Path) {
+    if let Some(engine) = app.document_state.engines.get_mut(path) {
+        engine.forget_save_point();
+        app.document_state.mark_document_dirty(path);
+    }
+    if app.document_state.holds_pcb(path) {
+        app.document_state.forget_board_save_point(path);
+        app.document_state.mark_document_dirty(path);
+    }
+    app.document_state.forget_block_diagram_save_point(path);
+}
+
+/// The file is not the version the open document was read from or saved as:
+/// nothing was restored, and the card asks as it does for a save.
+fn restore_found_disk_drift(
+    app: &mut Signex,
+    path: std::path::PathBuf,
+    drift: crate::persist::DiskDrift,
+) {
+    crate::diagnostics::log_warning(format!(
+        "[git] restore: {} {}; not restored, the open document is kept",
+        file_label(&path),
+        drift.describe()
+    ));
+    let card = crate::app::state::ErrorNotice::disk_changed(path, drift);
+    app.document_view.raise_or_queue_notice(card);
+}
+
+/// Whether the file was restored is not known: the open document is kept as
+/// unsaved, so neither version is taken for the other.
+fn restore_not_answered(app: &mut Signex, path: &std::path::Path, why: &str) {
+    keep_as_unsaved(app, path);
+    app.document_state.note_document_changed(path);
+    app.report_restore_failure(format!(
+        "It is not known whether {} was restored. The open document was kept, unsaved: \
+             save it to keep it, or close it without saving to see what the file holds. {why}",
+        file_label(path)
+    ));
 }
 
 fn tab_holds_no_edits(app: &Signex, idx: usize) -> bool {
@@ -689,6 +784,7 @@ fn report_restore_over_edits(app: &mut Signex, path: &std::path::Path, sha: &str
         engine.forget_save_point();
     }
     app.document_state.forget_board_save_point(path);
+    app.document_state.forget_block_diagram_save_point(path);
     app.document_state.mark_document_dirty(path);
     app.report_restore_failure(format!(
         "{} was edited while its restore to {sha} ran, so the unsaved edits were kept and \
@@ -708,6 +804,12 @@ fn report_restore_without_tab(
     let name = file_label(path);
     let text = match result {
         Err(RestoreFailure::NotRestored(message)) => message.clone(),
+        Err(failure @ RestoreFailure::DiskChanged(_)) => {
+            format!("{name} {}; it was not restored", failure.reason())
+        }
+        Err(RestoreFailure::Unanswered(why)) => {
+            format!("it is not known whether {name} was restored to {sha}: {why}")
+        }
         _ if has_edits => format!(
             "{name} has unsaved edits but its file is now at {sha}; saving overwrites that restore"
         ),
@@ -725,16 +827,6 @@ fn report_restore_failure(app: &mut Signex, message: String) {
     app.document_view.error_notice = Some(crate::app::state::ErrorNotice::restore(
         crate::app::state::untranslated(message),
     ));
-}
-
-fn apply_reloaded(
-    app: &mut Signex,
-    idx: usize,
-    outcome: Result<RestoreJobDocument, RestoreFailure>,
-    restored_bytes: Option<crate::persist::SharedBytes>,
-) -> Task<Message> {
-    app.apply_reloaded_reporting(idx, outcome, restored_bytes, true)
-        .0
 }
 
 fn reload_library_tab(app: &mut Signex, kind: &crate::app::TabKind) -> Task<Message> {
@@ -760,40 +852,17 @@ fn reload_library_tab(app: &mut Signex, kind: &crate::app::TabKind) -> Task<Mess
     refresh
 }
 
-fn settle_restored_schematic(
-    app: &mut Signex,
-    path: &std::path::Path,
-    installed: bool,
-    commit: bool,
-    restored_bytes: Option<crate::persist::SharedBytes>,
-) {
-    // The restored bytes are on disk and are what the engine holds.
-    app.mark_installed_engine_saved(path, installed);
-    // The older engine still holds what it held before the restore.
-    if !installed {
-        return;
-    }
-    // The tab matches disk, editable or read-only (#1402), so it reads
-    // clean and the restored bytes are committed as they are, as the
-    // PCB, footprint and symbol restores do (#1025).
-    app.set_reloaded_dirty(path, false);
-    if commit {
-        app.commit_restore(path, restored_bytes);
-    }
-}
-
 fn commit_restore(
     app: &mut Signex,
     path: &std::path::Path,
-    restored: Option<crate::persist::SharedBytes>,
+    restored: Option<crate::app::state::CommitBytes>,
 ) {
     let label = path
         .file_name()
         .map(|f| f.to_string_lossy().into_owned())
         .unwrap_or_else(|| path.display().to_string());
     let message = format!("Restore {label}");
-    let content = restored.map(|bytes| crate::app::state::CommitBytes { bytes, sequence: 0 });
-    app.commit_restore_to_project_git(path, &message, content);
+    app.commit_restore_to_project_git(path, &message, restored);
 }
 
 fn fail_primitive_reload(app: &mut Signex, path: &std::path::Path, why: &str, unreadable: bool) {
@@ -846,43 +915,6 @@ fn fail_pcb_reload(
         app.show_empty_document(false);
     }
     app.report_restore_failure(restore_reload_card(path, why, unreadable));
-}
-
-fn install_reloaded_schematic(
-    app: &mut Signex,
-    idx: usize,
-    path: &std::path::Path,
-    mut sheet: signex_types::schematic::SchematicSheet,
-    commit: bool,
-    restored_bytes: Option<crate::persist::SharedBytes>,
-) -> (bool, bool) {
-    crate::app::load_gateway::report_unrecognized_sheet_size(path, &sheet.paper_size);
-    let repaired = crate::app::sheet_repairs::log_sheet_repairs(path, &sheet.take_load_repairs())
-        && !sheet.is_read_only();
-    let installed = if idx == app.document_state.active_tab {
-        app.discard_state_of_replaced_engine();
-        let installed = app.apply_loaded_schematic(Some(sheet), true, false, false);
-        // Undocked windows on this sheet were redrawn by that;
-        // their selections point into the old engine too.
-        app.refresh_slots_from_engine(
-            path,
-            false,
-            crate::schematic_runtime::RenderInvalidation::FULL,
-            true,
-        );
-        installed
-    } else {
-        let result = app.engine_for_sheet_behind_tab(path, sheet);
-        let install = app.document_state.replace_engine_at(path, result);
-        app.project_replaced_engine(path, install)
-    };
-    app.settle_restored_schematic(path, installed, commit, restored_bytes);
-    // The file still holds what was repaired: not what the engine holds.
-    let repaired = installed && repaired;
-    if repaired {
-        app.set_reloaded_dirty(path, true);
-    }
-    (installed, repaired)
 }
 
 fn set_reloaded_dirty(app: &mut Signex, path: &std::path::Path, dirty: bool) {
@@ -938,7 +970,8 @@ fn log_cancelled_restore_finished(
 ) {
     let name = file_label(path);
     let outcome = match result {
-        Err(RestoreFailure::NotRestored(_)) => "without writing",
+        Err(RestoreFailure::Unanswered(_)) => "without an answer",
+        Err(failure) if !failure.may_have_written() => "without writing",
         _ => "after writing",
     };
     crate::diagnostics::log_warning(format!(

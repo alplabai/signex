@@ -1,0 +1,107 @@
+//! An Export Job: a draft held by path (`app/output_job/document`), parked
+//! once a dirty tab closed.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
+
+use super::{OpenDocumentKind, RecoveryCopies};
+use crate::app::document::UnsavedDocuments;
+use crate::app::state::DocumentState;
+use crate::app::{Message, Signex, TabKind};
+
+pub(super) struct OutputJobKind;
+
+impl OpenDocumentKind for OutputJobKind {
+    fn holds(&self, app: &Signex, path: &Path) -> bool {
+        app.document_state.output_jobs.contains_key(path)
+    }
+
+    fn shows(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::OutputJob)
+    }
+
+    fn begin_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>> {
+        app.begin_output_job_save(path, asked_by, None).map(Some)
+    }
+
+    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
+        app.save_output_job(path)
+    }
+
+    /// The job's save raises its own refusals.
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        _tab: &TabKind,
+        path: &Path,
+    ) -> anyhow::Result<Task<Message>> {
+        app.save_output_job(path)
+    }
+
+    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+        None
+    }
+
+    /// Not guarded: two spellings of one job are two documents today.
+    fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>> {
+        Some(app.close_output_job_tab(idx, park_dirty, keep_session))
+    }
+
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// Only a parked draft goes: one with a tab stays with it.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message> {
+        app.discard_parked_output_job(path);
+        Task::none()
+    }
+
+    /// None today: a crash loses the unsaved draft.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        None
+    }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        app.rekey_output_job(old, new);
+    }
+}

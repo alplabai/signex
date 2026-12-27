@@ -1,8 +1,8 @@
 //! What Clear the folder asks of the disk (#3275). Clear deletes, and no
 //! catalog row holds `delete` yet, so it runs on the direct file system for
-//! every run, a person's too: [`LocalDisk`] is its one implementation, and
-//! the disk a package is written through ([`super::disk::PackageDisk`], the
-//! `ArtifactSink`) never deletes. Rules: docs/OUTPUT_JOBS.md, "Package".
+//! every run: [`LocalDisk`] is its one implementation, and the disk a
+//! package is written through ([`super::sink_disk::SinkDisk`]) never
+//! deletes. Rules: docs/OUTPUT_JOBS.md, "Package".
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};

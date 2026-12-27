@@ -11,6 +11,7 @@ use signex_app::app::{
 use signex_app::diagnostics;
 use signex_app::keymap::AppCommandId;
 use signex_app::menu_bar::MenuMessage;
+use signex_i18n::RenderTranslatable as _;
 use signex_output::fab::{FabError, FabNote};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Zone};
@@ -115,7 +116,7 @@ fn open(board: PcbBoard) -> Fixture {
     Fixture { app, tmp }
 }
 
-fn send(app: &mut Signex, message: Message) {
+pub(crate) fn send(app: &mut Signex, message: Message) {
     let task = app.update(message);
     crate::drive::drive(app, task);
 }
@@ -124,7 +125,7 @@ fn fab(msg: FabOutputsMsg) -> Message {
     Message::from(msg)
 }
 
-fn menu_row(app: &mut Signex) {
+pub(crate) fn menu_row(app: &mut Signex) {
     let id = AppCommandId::new("fabrication_outputs").expect("a catalog id");
     send(app, Message::Menu(MenuMessage::Command(id)));
 }
@@ -243,6 +244,94 @@ fn a_board_without_an_outline_says_why_and_writes_nothing() {
         Some(Err(FabProblem::Refused(FabError::NoOutline)))
     );
     assert!(!out.exists(), "nothing is written");
+}
+
+/// #4244: a board with a footprint that still has the SOT-23 stock land
+/// drawn mirrored before 0.0.2 is still written, every file, and the
+/// outcome carries a note naming the footprint in the DRC caution's words.
+#[test]
+fn an_old_mirrored_stock_land_is_noted_and_the_files_are_still_written() {
+    let mut with_old_land = board(true);
+    let old_pad = |n: u128, x: f64, y: f64| Pad {
+        uuid: Uuid::from_u128(0x4244_0000 + n),
+        position: Point::new(x, y),
+        ..pad(n, x)
+    };
+    let mut q1 = with_old_land.footprints[0].clone();
+    q1.uuid = Uuid::from_u128(0x4244);
+    q1.reference = "Q1".into();
+    q1.value = "BC817".into();
+    q1.footprint_id = "SOT-23".into();
+    q1.position = Point::new(14.0, 5.0);
+    q1.pads = vec![
+        old_pad(1, -0.95, -1.0),
+        old_pad(2, 0.95, -1.0),
+        old_pad(3, 0.0, 1.0),
+    ];
+    with_old_land.footprints.push(q1);
+    let mut f = open(with_old_land);
+    menu_row(&mut f.app);
+    let out = f.tmp.path().join("old-land-out");
+    send(
+        &mut f.app,
+        fab(FabOutputsMsg::FolderPicked(Some(out.clone()))),
+    );
+    let before = diagnostics::newest_entry_id();
+    send(&mut f.app, fab(FabOutputsMsg::GenerateRequested));
+    let state = f.app.ui_state.fab_outputs.as_ref().expect("the dialog");
+    let note = FabNote::StaleStockLand {
+        designator: "Q1".into(),
+        land: "SOT-23",
+    };
+    assert_eq!(state.notes(), [note.clone()].as_slice());
+    let written = match &state.outcome {
+        Some(Ok(written)) => written.clone(),
+        other => panic!("written, not {other:?}"),
+    };
+    assert!(
+        written
+            .files
+            .contains(&"board-copper-l1-top.gbr".to_string()),
+        "{:?}",
+        written.files
+    );
+    for name in &written.files {
+        assert!(out.join(name).is_file(), "{name} is on disk");
+    }
+    let said = signex_output::fab::note_message(&note)
+        .to_translatable()
+        .render_en_us();
+    assert_eq!(
+        said,
+        "Footprint Q1 has the mirrored stock land SOT-23, footprint version 0.0.1: \
+         the part's pins land on the wrong pads. \
+         For a part from the Stock library, tick its row in Update PCB and execute. \
+         A part without a library reference: replace its footprint by hand. \
+         A copy in your own library is still mirrored: redraw it there, \
+         then replace the footprint. \
+         A routed board needs rerouting after the replacement, then a new DRC run."
+    );
+    // The Messages line of the run keeps the note whole, past the 160-byte
+    // cap, under the code a plain warning line has.
+    let folder = out.display().to_string();
+    let logged = diagnostics::entries_since(before).entries;
+    let line = logged
+        .iter()
+        .find(|e| e.message.contains(&folder))
+        .unwrap_or_else(|| panic!("a Messages line for {folder}: {logged:?}"));
+    assert_eq!(line.level, diagnostics::DiagnosticLevel::Warning);
+    let shown = line.message.replace(['\u{2068}', '\u{2069}'], "");
+    assert!(shown.len() > 160, "{shown}");
+    assert!(shown.ends_with(&said), "{shown}");
+    let probe = "fab_outputs: a plain warning line for its code";
+    let since = diagnostics::newest_entry_id();
+    diagnostics::log_warning(probe);
+    let plain = diagnostics::entries_since(since).entries;
+    let plain = plain
+        .iter()
+        .find(|e| e.message == probe)
+        .unwrap_or_else(|| panic!("the plain warning: {plain:?}"));
+    assert_eq!(line.code, plain.code);
 }
 
 #[test]

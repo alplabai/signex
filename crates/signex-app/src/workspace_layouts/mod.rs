@@ -283,7 +283,7 @@ pub enum ManageLayoutsMsg {
         result: Result<store::ImportRead, ImportRefusal>,
     },
     ExportRequested,
-    ExportPicked(Option<PathBuf>),
+    ExportPicked(Option<crate::io_ports::SavePick>),
     /// The written path, or the system's reason the write failed.
     ExportWritten(Result<PathBuf, String>),
 }

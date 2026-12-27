@@ -316,6 +316,7 @@ fn drc_list(app: &Signex, path: &Path, board: &PcbBoard) -> DrcList {
             more: 0,
             copper: board.copper_order(),
             unchecked: DrcUnchecked::default(),
+            stale_stock_lands: Vec::new(),
         };
     };
     let (done, edits) = (run.done, run.edits_since);
@@ -325,6 +326,7 @@ fn drc_list(app: &Signex, path: &Path, board: &PcbBoard) -> DrcList {
         items: panel.skipped,
         keepouts: panel.skipped_keepouts,
         edge: panel.edge_unchecked,
+        rules: panel.rule_gaps(),
     };
     let mut rows = panel.rows;
     let total = done.report.violations.len();
@@ -336,6 +338,7 @@ fn drc_list(app: &Signex, path: &Path, board: &PcbBoard) -> DrcList {
         rows,
         copper: board.copper_order(),
         unchecked,
+        stale_stock_lands: panel.stale_stock_lands,
     }
 }
 

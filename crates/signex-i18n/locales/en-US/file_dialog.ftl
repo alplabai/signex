@@ -9,6 +9,7 @@ file-dialog-import-altium = Import Altium Project
 file-dialog-import-dxf = Import DXF Drawing
 file-dialog-new-project = New { -brand-name } Project (a folder named after the project is created)
 file-dialog-save-schematic-as = Save Schematic As
+file-dialog-save-pcb-as = Save PCB As
 file-dialog-export-pdf = Export PDF
 file-dialog-export-bom = Export Bill of Materials
 file-dialog-export-erc-report = Export ERC Report

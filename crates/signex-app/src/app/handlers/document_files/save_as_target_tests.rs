@@ -22,6 +22,7 @@ fn schematic_fixture(dir: &Path) -> (Signex, PathBuf, PathBuf) {
     let project = app.document_state.projects[0].path.clone();
     std::fs::write(&project, PROJECT_BYTES).expect("write project");
     app.open_or_focus_sheet_path(sheet.clone());
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, sheet, project)
 }
 

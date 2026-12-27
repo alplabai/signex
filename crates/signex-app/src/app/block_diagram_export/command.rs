@@ -14,11 +14,13 @@ use signex_commands::DocumentTarget;
 use signex_i18n::{Translatable, ids};
 use signex_output::{BlockDiagramFormat, BlockDiagramLook};
 
+use super::Landing;
 use super::job::{ExportJob, Exported};
 use super::plan::ExportSettings;
 use crate::app::block_diagram::{PowerTreeRun, is_block_diagram_path};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::core::block_diagram_export_vocab::{ExportPage, ExportPaper};
+use crate::app::notebook_project::protected_target;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -167,6 +169,9 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
                 .arg("file", path.display().to_string()),
         );
     }
+    if let Err(reason) = protected_target(&path) {
+        return refused(reason);
+    }
     let settings = match settings_of(args, format) {
         Ok(settings) => settings,
         Err(reason) => return refused(reason),
@@ -183,6 +188,10 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
     } else {
         None
     };
+    let folder = job.path.parent().unwrap_or(&job.path);
+    let command = AppCommandId::new("export_block_diagram").expect("a catalog id is valid");
+    let waiting = app.wait_for_command(&command, args);
+    let landing = Landing::Command(app.admit_command_export(&waiting, folder, None));
     // The tab's popover (the translator) is answered as the dialogs' export
     // is: a notice and a Messages line once the file is written.
     if args.context.from_view {
@@ -190,13 +199,11 @@ pub(crate) fn export_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
             "started": "export_block_diagram",
             "path": job.path.display().to_string(),
         });
-        let task = app.start_block_diagram_export(job, None, power);
+        let task = app.start_block_diagram_export(job, landing, None, power);
         return (CommandOutcome::Answered(started), task);
     }
-    let command = AppCommandId::new("export_block_diagram").expect("a catalog id is valid");
-    let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = app.start_block_diagram_export(job, Some(waiting), power);
+    let task = app.start_block_diagram_export(job, landing, Some(waiting), power);
     (CommandOutcome::Deferred { ticket }, task)
 }
 

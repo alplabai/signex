@@ -4,14 +4,12 @@
 //! typed, in the print theme on a transparent background (Q-N8); a block
 //! whose source does not read has none and Messages says why.
 
-use std::path::PathBuf;
-
 use iced::Task;
 use signex_i18n::{RenderTranslatable as _, Translatable, ids, t};
 use signex_notebook::PagePoint;
 use signex_notebook::timing::timing_blocks;
 
-use super::command::{svg_of, write_svg};
+use super::command::svg_of;
 use super::{FigureMenu, TimingMsg};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -58,14 +56,15 @@ impl Signex {
     }
 
     /// The save dialog closed: draw the block and write it there, off the
-    /// update thread, through the atomic write; Messages says how it went.
+    /// update thread, under the picked file's grant; Messages says how it
+    /// went.
     /// The person picked the file, so it may replace one; never a Signex
     /// document or a reserved place.
     pub(super) fn timing_svg_path_picked(
         &mut self,
         id: ProjectId,
         label: String,
-        path: Option<PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     ) -> Task<Message> {
         timing_svg_path_picked(self, id, label, path)
     }
@@ -169,7 +168,7 @@ fn timing_svg_path_picked(
     app: &mut Signex,
     id: ProjectId,
     label: String,
-    path: Option<PathBuf>,
+    path: Option<crate::io_ports::SavePick>,
 ) -> Task<Message> {
     let Some(path) = path else {
         return Task::none();
@@ -179,23 +178,27 @@ fn timing_svg_path_picked(
     };
     let folder = project.dir().to_path_buf();
     let i18n = app.ui_state.i18n.clone();
-    let path = match crate::app::notebook_project::export_path(&folder, &path, "svg") {
-        Ok(path) => path,
-        Err(why) => {
-            crate::diagnostics::log_info(why.localized(&i18n).into_string());
-            return Task::none();
-        }
-    };
+    // A dialog answers with a whole path, so the checked file is the pick.
+    if let Err(why) = crate::app::notebook_project::export_path(&folder, &path, "svg") {
+        crate::diagnostics::log_info(why.localized(&i18n).into_string());
+        return Task::none();
+    }
     let Some((doc, _)) = app.notebook_parts(id) else {
         return Task::none();
     };
     let sources = doc.compile_sources();
+    let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
             let shown = path.display().to_string();
-            let written = svg_of(&sources, &label)
-                .map_err(|why| why.localized(&i18n).into_string())
-                .and_then(|svg| write_svg(None, &path, &svg));
+            let (block, words) = (label.clone(), i18n.clone());
+            let written = crate::io_ports::worker::run_job(move || {
+                svg_of(&sources, &block)
+                    .map_err(|why| why.localized(&words).into_string())
+                    .and_then(|svg| file.write(svg.as_bytes()))
+            })
+            .await
+            .unwrap_or_else(|error| Err(error.to_string()));
             match written {
                 Ok(()) => t!(
                     i18n, ids::NOTEBOOK_TAB_TIMING_SVG_SAVED,

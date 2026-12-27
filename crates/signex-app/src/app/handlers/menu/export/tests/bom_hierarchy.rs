@@ -149,7 +149,7 @@ fn a_loose_documents_written_bom_matches_the_preview() {
     let task = app.handle_export_bom_finished(
         app.document_state.active_path.clone().expect("active"),
         Default::default(),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     let written = std::fs::read_to_string(&out).expect("the BOM was written");
@@ -180,7 +180,7 @@ fn a_project_whose_hierarchy_cannot_be_derived_says_so_in_bom_terms() {
     let task = app.handle_export_bom_finished(
         app.document_state.active_path.clone().expect("active"),
         Default::default(),
-        Ok(out),
+        Ok(crate::io_ports::SavePick::for_test(out)),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 

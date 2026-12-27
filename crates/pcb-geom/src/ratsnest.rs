@@ -15,13 +15,15 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use rstar::{AABB, PointDistance, RTree, RTreeObject};
 use signex_types::pcb::PcbBoard;
 
-use crate::area_touch::{areas_meet, shape_meets_area};
+use crate::area_touch::HoledArea;
 use crate::copper::{CopperItem, collect_copper, layer_mask};
-use crate::index::{BoardIndex, IndexedItem, ItemRef};
+use crate::index::ItemRef;
 use crate::mst::{Edge, euclidean_mst, spanning_forest};
+use crate::piece_index::PieceIndex;
 use crate::region::Polygon;
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
+use crate::workers::{OneWorker, Workers, results_on};
 use crate::zone_fill::{ZoneFills, zone_area, zone_fills};
 
 /// Up to this many pad pairs across a net's islands, they are joined at
@@ -29,6 +31,13 @@ use crate::zone_fill::{ZoneFills, zone_area, zone_fills};
 /// representative pad. Counted in pairs, not pads: a big mostly-routed net
 /// with a stray pad is few pairs and stays exact.
 const EXACT_PAIR_LIMIT: usize = 1 << 22;
+
+/// How many pairs of copper one job measures: few, as one pair with a big
+/// pour costs as much as many with a small one.
+const PAIRS_PER_JOB: usize = 32;
+
+/// How many copper items one job looks round: each has few neighbours.
+const NODES_PER_JOB: usize = 256;
 
 /// One unrouted connection of net `net`, `from <= to` in `(x, y)` order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -39,7 +48,7 @@ pub struct RatLine {
 }
 
 /// The ratsnest of `board`, sorted by `(net, from, to)`. Items whose
-/// geometry does not convert are left out (see [`BoardIndex::rejected`]);
+/// geometry does not convert are left out (see [`crate::BoardIndex::rejected`]);
 /// net 0 is no net. Computes the board's pour fills; a caller that holds
 /// them already passes them to [`ratsnest_with_fills`].
 pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
@@ -50,19 +59,20 @@ pub fn ratsnest(board: &PcbBoard) -> Vec<RatLine> {
 /// [`zone_fills`] of this same board.
 pub fn ratsnest_with_fills(board: &PcbBoard, fills: &ZoneFills) -> Vec<RatLine> {
     let nodes = collect_copper(board);
-    ratsnest_with_copper(board, fills, &nodes, &BoardIndex::build(board))
+    ratsnest_with_copper(board, fills, &nodes, &PieceIndex::new(&nodes), &OneWorker)
 }
 
 /// [`ratsnest_with_fills`] over the board's netted copper `nodes`
-/// ([`collect_copper`]) and its copper `index` ([`BoardIndex::build`]),
-/// for a caller that holds them already, as the design rule check does.
+/// ([`collect_copper`]) and the `index` of those, for a caller that holds
+/// them already, as the design rule check does.
 pub fn ratsnest_with_copper(
     board: &PcbBoard,
     fills: &ZoneFills,
     nodes: &[CopperItem],
-    index: &BoardIndex,
+    index: &PieceIndex,
+    workers: &dyn Workers,
 ) -> Vec<RatLine> {
-    let Some(mut islands) = copper_islands_with(board, fills, nodes, index) else {
+    let Some(mut islands) = copper_islands_with(board, fills, nodes, index, workers) else {
         return Vec::new();
     };
     // Per net: island root -> the pad centres of that island.
@@ -100,7 +110,8 @@ pub(crate) fn copper_islands(
     fills: &ZoneFills,
 ) -> Option<(Vec<CopperItem>, UnionFind)> {
     let nodes = collect_copper(board);
-    let islands = copper_islands_with(board, fills, &nodes, &BoardIndex::build(board))?;
+    let index = PieceIndex::new(&nodes);
+    let islands = copper_islands_with(board, fills, &nodes, &index, &OneWorker)?;
     Some((nodes, islands))
 }
 
@@ -110,7 +121,8 @@ fn copper_islands_with(
     board: &PcbBoard,
     fills: &ZoneFills,
     nodes: &[CopperItem],
-    index: &BoardIndex,
+    index: &PieceIndex,
+    workers: &dyn Workers,
 ) -> Option<UnionFind> {
     if nodes.is_empty() {
         return None;
@@ -129,36 +141,42 @@ fn copper_islands_with(
             islands.union(pair[0], pair[1]);
         }
     }
-    for (i, node) in nodes.iter().enumerate() {
-        for hit in index.bounds_meeting(&node.shape.aabb()) {
-            for j in copies(&slots, nodes, hit) {
-                let other = &nodes[j];
-                if other.net == node.net
-                    && other.layers & node.layers != 0
-                    && node.shape.overlaps(&other.shape)
-                {
-                    islands.union(i, j);
-                }
-            }
-        }
+    // Each pair is looked at once, from its earlier node (#4139).
+    let later_on = |i: usize| {
+        let node = &nodes[i];
+        (index.meeting(&node.shape.aabb()))
+            .filter(|&j| j > i)
+            .filter(|&j| nodes[j].net == node.net && nodes[j].layers & node.layers != 0)
+            .filter(|&j| node.shape.overlaps(&nodes[j].shape))
+            .map(|j| (i, j))
+            .collect::<Vec<_>>()
+    };
+    let met = results_on(workers, nodes.len().div_ceil(NODES_PER_JOB), |at| {
+        let from = at * NODES_PER_JOB;
+        (from..nodes.len().min(from + NODES_PER_JOB))
+            .flat_map(later_on)
+            .collect::<Vec<_>>()
+    });
+    for (i, j) in met.into_iter().flatten() {
+        islands.union(i, j);
     }
     // A zone's copper joins every same-net item it overlaps on a shared
     // layer; the zone pieces are nodes after the items and hold no pad.
+    let mut near = Vec::new();
     for (z, zone) in zones.iter().enumerate() {
         let Some(bounds) = zone.area.bounds() else {
             continue;
         };
-        for hit in index.bounds_meeting(&bounds) {
-            for j in copies(&slots, nodes, hit) {
-                let other = &nodes[j];
-                if other.net == zone.net
-                    && other.layers & zone.layers != 0
-                    && shape_meets_area(&other.shape, &zone.area)
-                {
-                    islands.union(nodes.len() + z, j);
-                }
-            }
-        }
+        near.extend(
+            (index.meeting(&bounds))
+                .filter(|&j| nodes[j].net == zone.net && nodes[j].layers & zone.layers != 0)
+                .map(|j| (z, j)),
+        );
+    }
+    let areas: Vec<HoledArea> = zones.iter().map(|z| HoledArea::new(&z.area)).collect();
+    let on_zone = |z: usize, j: usize| areas[z].meets_shape(&nodes[j].shape);
+    for (z, j) in pairs_that_meet(workers, &near, on_zone) {
+        islands.union(nodes.len() + z, j);
     }
     // Same-net zone copper on a shared layer that meets is one copper.
     let tree = RTree::bulk_load(
@@ -168,37 +186,38 @@ fn copper_islands_with(
             .filter_map(|(z, zone)| ZoneBox::new(z, zone))
             .collect(),
     );
+    let mut near = Vec::new();
     for entry in tree.iter() {
         let zone = &zones[entry.zone];
         for other in tree.locate_in_envelope_intersecting(&entry.envelope) {
             let peer = &zones[other.zone];
-            if other.zone > entry.zone
-                && peer.net == zone.net
-                && peer.layers & zone.layers != 0
-                && areas_meet(&zone.area, &peer.area)
-            {
-                islands.union(nodes.len() + entry.zone, nodes.len() + other.zone);
+            if other.zone > entry.zone && peer.net == zone.net && peer.layers & zone.layers != 0 {
+                near.push((entry.zone, other.zone));
             }
         }
+    }
+    let zones_meet = |a: usize, b: usize| areas[a].meets(&areas[b]);
+    for (a, b) in pairs_that_meet(workers, &near, zones_meet) {
+        islands.union(nodes.len() + a, nodes.len() + b);
     }
     Some(islands)
 }
 
-/// The nodes the index entry `hit` stands for: every copy of its item, or
-/// of an item held as several parts (an arc's chords) the part it is, the
-/// parts being joined already.
-fn copies<'a>(
-    slots: &'a HashMap<ItemRef, Vec<usize>>,
-    nodes: &'a [CopperItem],
-    hit: &'a IndexedItem,
-) -> impl Iterator<Item = usize> + 'a {
-    let parts = hit.item.is_multi_part();
-    slots
-        .get(&hit.item)
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(move |&j| !parts || nodes[j].shape == hit.shape)
+/// The pairs of `near` that `meets` takes, in their order in `near`, looked
+/// at in groups on `workers`: the measuring is the slow part of the islands,
+/// joining them is not (#4138).
+fn pairs_that_meet(
+    workers: &dyn Workers,
+    near: &[(usize, usize)],
+    meets: impl Fn(usize, usize) -> bool + Sync,
+) -> Vec<(usize, usize)> {
+    let groups: Vec<&[(usize, usize)]> = near.chunks(PAIRS_PER_JOB).collect();
+    let met = results_on(workers, groups.len(), |at| {
+        (groups[at].iter().copied())
+            .filter(|&(a, b)| meets(a, b))
+            .collect::<Vec<_>>()
+    });
+    met.into_iter().flatten().collect()
 }
 
 /// The pad-to-pad links that join `groups` (one list of pad centres per

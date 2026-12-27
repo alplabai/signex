@@ -130,6 +130,7 @@ fn fixture() -> Fixture {
         .open_library(alpha.clone())
         .expect("mount alpha");
     app.library.open_library(beta.clone()).expect("mount beta");
+    signex_app::test_adapter::saves_to_disk(&mut app);
     Fixture {
         app,
         _tmp: tmp,
@@ -142,8 +143,9 @@ fn fixture() -> Fixture {
 
 /// A project that was never saved: loaded in memory, no `.snxprj` on disk.
 fn unsaved_fixture() -> Fixture {
-    let f = fixture();
+    let mut f = fixture();
     fs::remove_file(&f.prj).expect("remove prj");
+    (f.app.document_state.document_saves).forget_disk_records(&f.prj);
     f
 }
 
@@ -805,28 +807,35 @@ fn a_library_rename_while_the_project_file_is_being_written_is_refused_before_mo
     );
 }
 
-#[test]
-fn closing_the_project_after_a_library_rename_prompts_for_the_unsaved_path() {
+/// Choose Close Project. It resolves the sheet references off-thread (#756):
+/// the task body runs here and its result goes back as the completion.
+fn close_project(app: &mut Signex) {
     use signex_app::app::{ContextMenuMsg, ProjectMsg, ProjectTreeAction};
 
-    let mut f = unsaved_fixture();
-    submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
-
-    // Close Project resolves the sheet references off-thread (#756); run
-    // the task body and send its result back as the completion message.
-    let project_id = f.app.document_state.projects[0].id;
+    let project_id = app.document_state.projects[0].id;
     let root = vec![project_id.to_string()];
     send(
-        &mut f.app,
+        app,
         Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
             ProjectTreeAction::CloseProject(root),
         )),
     );
-    let result = f.app.resolve_sheet_refs_blocking();
+    if app.document_state.projects.is_empty() {
+        return;
+    }
+    let result = app.resolve_sheet_refs_blocking();
     send(
-        &mut f.app,
+        app,
         Message::Project(ProjectMsg::CloseRefsResolved { project_id, result }),
     );
+}
+
+#[test]
+fn closing_the_project_after_a_library_rename_prompts_for_the_unsaved_path() {
+    let mut f = unsaved_fixture();
+    submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
+
+    close_project(&mut f.app);
 
     let modal = f
         .app
@@ -1250,12 +1259,10 @@ fn a_git_enabled_project_queues_a_commit_of_the_patched_project_file() {
         let _follow_up_commit = f.app.update(message);
     }
 
-    let key = (
-        f.prj.parent().unwrap().to_path_buf(),
-        PathBuf::from("proj.snxprj"),
-    );
+    let folder = f.prj.parent().unwrap();
+    let mut committing = f.app.document_state.version_queue.files();
     assert!(
-        f.app.document_state.inflight_git_commits.contains(&key),
+        committing.any(|file| file.root == folder && file.path == Path::new("proj.snxprj")),
         "the patched project file was not queued for commit"
     );
 }
@@ -1264,7 +1271,7 @@ fn a_git_enabled_project_queues_a_commit_of_the_patched_project_file() {
 fn a_project_without_git_queues_no_commit() {
     let mut f = fixture();
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
-    assert!(f.app.document_state.inflight_git_commits.is_empty());
+    assert!(f.app.document_state.version_queue.files().next().is_none());
 }
 
 /// Duplicate entries for one library all follow, in memory and on disk.
@@ -1274,6 +1281,9 @@ fn duplicate_entries_for_the_library_are_all_repointed() {
     let dup = entry("alpha/alpha.snxlib");
     f.app.document_state.projects[0].data.libraries.push(dup);
     write_project(&f.prj, &f.app.document_state.projects[0].data).unwrap();
+    // It is what the app last saved.
+    (f.app.document_state.document_saves).forget_disk_records(&f.prj);
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
 
     let renamed = PathBuf::from("alpha/alpha2.snxlib");
@@ -1446,7 +1456,8 @@ fn a_project_closed_during_the_rename_moves_the_library_back() {
     let mut f = fixture();
     let renamed = f.alpha.with_file_name("alpha2.snxlib");
     let task = submit_rename_task(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
-    f.app.document_state.projects.clear();
+    close_project(&mut f.app);
+    assert!(f.app.document_state.projects.is_empty(), "it closed");
     settle_task(&mut f.app, task);
 
     assert!(f.alpha.exists() && !renamed.exists());
@@ -1711,12 +1722,10 @@ fn a_duplicate_library_completion_is_ignored() {
 
 /// B2: the move and the project patch landed, the mount cannot follow, and the
 /// rollback task is held. In that window a project save is refused while the
-/// rename's slot is held, but a footprint draft save in the library's folder
-/// is not: it writes and the draft reads clean. The rollback then puts the
-/// file and the project back. Contradicts `rename_guard.rs:39-41` ("saving
-/// stays refused during both"); see the ignored partner below.
+/// rename's slot is held. The rollback then puts the file and the project
+/// back.
 #[test]
-fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() {
+fn before_a_library_rollback_a_project_save_is_refused() {
     let _ = diagnostics::init_logging();
     let _records = rollback_records_lock();
     let mut f = fixture();
@@ -1757,22 +1766,6 @@ fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() 
             .iter()
             .any(|e| e.message.contains(refusal))
     );
-    let (draft, draft_bytes) = open_dirty_footprint_in_alpha(&mut f);
-    let draft_save = f
-        .app
-        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
-            path: draft.clone(),
-            msg: PrimitiveEdit::Save,
-        }));
-    for message in run_task_messages(draft_save) {
-        let _ = f.app.update(message);
-    }
-    assert_ne!(
-        fs::read(&draft).unwrap(),
-        draft_bytes,
-        "the draft save wrote"
-    );
-    assert!(!f.app.document_state.is_document_dirty(&draft));
 
     for rollback in rollbacks {
         settle_task(&mut f.app, rollback);
@@ -1783,8 +1776,9 @@ fn before_a_library_rollback_a_project_save_is_refused_but_a_draft_save_lands() 
     assert!(f.app.document_state.is_document_dirty(&f.prj));
 }
 
+/// B2, the drafts' half: a footprint of the library is not written either in
+/// that window; its edits stay open and unsaved.
 #[test]
-#[ignore = "decision 1 Stage A: suspected bug, a library draft save lands while a library rename's rollback is pending; see ADR-0006 port design decision 1 (Stage A)"]
 fn before_a_library_rollback_a_draft_save_is_refused() {
     let _ = diagnostics::init_logging();
     let _records = rollback_records_lock();
@@ -1853,11 +1847,11 @@ fn open_dirty_footprint_in_alpha(f: &mut Fixture) -> (PathBuf, Vec<u8>) {
     (fpt, bytes)
 }
 
-/// B5: an unreadable `.snxprj` fails a library rename (a sheet rename would
-/// move and leave the project dirty): the library is moved back and the
-/// damaged file is left as it is.
+/// An unreadable `.snxprj` does not stop a library rename, as it does not a
+/// sheet's: the damaged file is left as it is, and the project waits for a
+/// save that lists the new name (write-ledger.md, E3).
 #[test]
-fn a_library_rename_with_an_unreadable_project_file_moves_the_library_back() {
+fn a_library_rename_with_an_unreadable_project_file_leaves_the_project_to_save() {
     let _ = diagnostics::init_logging();
     let _records = rollback_records_lock();
     let mut f = fixture();
@@ -1866,9 +1860,14 @@ fn a_library_rename_with_an_unreadable_project_file_moves_the_library_back() {
 
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
 
-    assert!(f.alpha.exists() && !renamed.exists(), "moved back");
+    assert!(!f.alpha.exists() && renamed.exists(), "renamed");
     assert_eq!(fs::read(&f.prj).unwrap(), b"{ broken", "not overwritten");
-    assert_eq!(entry_paths(&f.app)[0], PathBuf::from("alpha/alpha.snxlib"));
-    assert!(f.app.library.library_at(&f.alpha).is_some());
-    assert!(f.app.document_view.error_notice.is_some());
+    assert_eq!(entry_paths(&f.app)[0], PathBuf::from("alpha/alpha2.snxlib"));
+    assert!(f.app.library.library_at(&renamed).is_some());
+    assert!(f.app.document_state.is_document_dirty(&f.prj));
+    assert!(
+        diagnostics::recent_entries()
+            .iter()
+            .any(|e| e.message.contains("Save the project to keep the new path"))
+    );
 }

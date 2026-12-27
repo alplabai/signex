@@ -67,6 +67,9 @@ use crate::app::handlers::pcb_tune as tune;
 use crate::app::notebook_references::commands as notebook;
 use crate::app::project_tab as project;
 use crate::app::rooms;
+use crate::app::state::command_registry::{
+    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY,
+};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -301,6 +304,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("export_assembly_svg", output::export_assembly_svg),
     ("board_assembly_drawing", output::board_assembly_drawing),
     ("export_board_step", output::export_board_step),
+    ("export_board_glb", output::export_board_glb),
     // #1299: the PNG pages of a schematic, and an Export Job run.
     ("export_sheet_png", crate::app::output_job::export_sheet_png),
     ("run_output_job", crate::app::output_job::run_output_job),
@@ -852,6 +856,15 @@ pub(crate) fn operand_handler(command: &AppCommandId) -> Option<OperandHandler> 
         .map(|(_, handler)| *handler)
 }
 
+/// The built-in commands as the app registers them: the window's own, then
+/// every handler of the table above.
+pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
+    CommandRegistryBuilder::new()
+        .gui_only(NETS_GUI_ONLY)
+        .handlers(HANDLERS.iter().copied())
+        .build()
+}
+
 /// Commands a headless run hands to their handler even with no operands:
 /// the GUI form opens a setup dialog, the headless form makes the document
 /// from the project's own setup (#2232), as it did before the dialog.
@@ -914,8 +927,9 @@ pub(crate) fn picks_its_own_project(command: &AppCommandId) -> bool {
 }
 
 impl Signex {
-    /// Run `command` from the operands in `args`: its handler. A command with
-    /// no handler is refused. One that names its document (`document`) is
+    /// Run `command` from the operands in `args`: its registered handler
+    /// (`Signex::commands`). A command with no handler, the window's own
+    /// included, is refused. One that names its document (`document`) is
     /// run on that document, with ids made unique first and without the
     /// active tab's enablement; one that [picks its own
     /// project](picks_its_own_project) runs without that gate but not past a
@@ -927,7 +941,7 @@ impl Signex {
 }
 
 fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
-    let Some(handler) = operand_handler(command) else {
+    let Some(&CommandRoute::Handler(handler)) = app.commands.route(command.as_str()) else {
         return refused("operands are declared but not run yet (#1934)");
     };
     if names_its_document(command) || args.operand("document").is_some() {

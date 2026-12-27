@@ -15,7 +15,7 @@ use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::tab_bar::TabMessage;
 
-fn tab_of(app: &Signex, path: &Path) -> usize {
+pub(super) fn tab_of(app: &Signex, path: &Path) -> usize {
     let tabs = &app.document_state.tabs;
     (tabs.iter())
         .position(|tab| tab.path == path && matches!(tab.kind, TabKind::Pcb))

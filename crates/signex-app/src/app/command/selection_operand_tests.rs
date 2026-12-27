@@ -374,6 +374,47 @@ fn the_menu_delete_of_a_locked_part_says_why_once() {
     assert_eq!(live(&app, &path), before);
 }
 
+/// #4211: a solid zone with a corner the geometry cannot hold is not picked
+/// on the canvas; `delete_selection` removes it by its id, as the fab
+/// outputs' refusal says.
+#[test]
+fn a_zone_the_canvas_cannot_select_is_deleted_by_its_id() {
+    const ZONE: u128 = 0x4211;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let path = dir.path().join("board.snxpcb");
+    let mut far = board();
+    far.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": id(ZONE), "net": 0, "layer": "TopCopper", "fill_type": "solid",
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 2_000_000.0, "y": 9.0}],
+        }))
+        .expect("a zone"),
+    ];
+    let kind = pcb_geom::PickKind::of_zone(&far.zones[0]).expect("a kind");
+    app.open_pcb_tab(path.clone(), "board".into(), far);
+    app.select_pcb_items(&[ItemRef::Zone {
+        zone: id(ZONE),
+        kind,
+    }]);
+    let selected = app.with_pcb_selection(|sel, _| sel.selection().items().count());
+    assert_eq!(selected, Some(0), "the canvas does not hold it");
+
+    let outcome = by_operands(&mut app, "delete_selection", &path, &[ZONE]);
+
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    let zones = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        board.zones.len()
+    };
+    assert_eq!(zones(&app), 0, "the zone went");
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(zones(&app), 1, "undo puts it back");
+}
+
 #[test]
 fn a_board_uuid_that_is_no_item_refuses_the_delete() {
     let dir = tempfile::tempdir().unwrap();

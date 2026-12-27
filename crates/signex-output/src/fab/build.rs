@@ -12,7 +12,10 @@ use signex_types::project::{FabOutputKinds, is_base_variant};
 use uuid::Uuid;
 
 use super::messages::{FabMessage, panel_refused_message, refused_message};
-use super::{FabError, FabExtras, FabFileKind, FabNote, FabOptions, OdbForm, check_job, generate};
+use super::notes::stale_stock_land_notes;
+use super::{
+    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, check_job, generate,
+};
 
 /// One made file: its name in the output folder (`/`-separated for the
 /// ODB++ folder form), its kind as the `fabrication_outputs` answer names it
@@ -71,22 +74,33 @@ pub struct Built {
 /// goes on to make documents from [`Built::board`] has a checked board.
 pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
     let pours: Vec<Uuid> = board.zones.iter().map(|zone| zone.uuid).collect();
+    let pads: Vec<Uuid> = (board.footprints.iter().flat_map(|f| &f.pads))
+        .chain(&board.free.pads)
+        .map(|pad| pad.uuid)
+        .collect();
+    let parts: Vec<Uuid> = board.footprints.iter().map(|f| f.uuid).collect();
+    // Named on the board itself, once, not on each panel copy (#4244).
+    let stale_lands = stale_stock_land_notes(&board);
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
         .to_string();
     let mut files = Vec::new();
-    let notes = if request.kinds.has_fab_files() {
+    let mut notes = if request.kinds.has_fab_files() {
         let options = FabOptions {
             designator_standard: request.designator_standard,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files)
-            .map_err(|error| BuildProblem::Refused(on_source_board(error, &pours)))?
+        fab_files(&board, &options, &mut files).map_err(|error| {
+            BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts)))
+        })?
     } else {
         Vec::new()
     };
+    // Also when only the assembly drawings or the STEP model are asked for:
+    // they show the parts on the same mirrored pads (#4244).
+    notes.extend(stale_lands);
     Ok(Built {
         board,
         name,
@@ -95,20 +109,52 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     })
 }
 
-/// `error` naming the pours of the board itself, `pours`: a panel's copy of
-/// a pour (#2410) is named by the pour it copies, once (#4012).
-fn on_source_board(error: FabError, pours: &[Uuid]) -> FabError {
-    let FabError::PourFillsFailed(failed) = error else {
-        return error;
+/// `error` naming the zones, pads and parts of the board itself, `zones`,
+/// `pads` and `parts`: a panel's copy of a pour or a solid zone (#2410) is
+/// named by the zone it copies, once (#4012, #4211), and so is a copy of a
+/// pad whose shape cannot be built, with its part (#4288).
+fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[Uuid])) -> FabError {
+    let source = |id| pcb_geom::panel::panel_source_uuid(zones, id).unwrap_or(id);
+    let source_pad = |id| pcb_geom::panel::panel_source_uuid(pads, id).unwrap_or(id);
+    // A part with no designator is named by its id, and a copy flips it.
+    let source_part = |named: String| match Uuid::parse_str(&named).ok() {
+        Some(id) => pcb_geom::panel::panel_source_uuid(parts, id).map_or(named, |s| s.to_string()),
+        None => named,
     };
-    let mut named: Vec<FailedFill> = Vec::with_capacity(failed.len());
-    for mut fill in failed {
-        fill.zone = pcb_geom::panel::panel_source_uuid(pours, fill.zone).unwrap_or(fill.zone);
-        if !named.contains(&fill) {
-            named.push(fill);
+    match error {
+        FabError::PourFillsFailed(failed) => {
+            FabError::PourFillsFailed(each_once(failed.into_iter().map(|fill| FailedFill {
+                zone: source(fill.zone),
+                ..fill
+            })))
         }
+        FabError::ZoneOutlinesFailed(failed) => {
+            FabError::ZoneOutlinesFailed(each_once(failed.into_iter().map(|zone| FailedZone {
+                zone: source(zone.zone),
+                ..zone
+            })))
+        }
+        FabError::PadsUnbuildable(unbuildable) => {
+            FabError::PadsUnbuildable(each_once((unbuildable.into_iter()).map(|pad| {
+                signex_drc::UnbuildablePad {
+                    pad: source_pad(pad.pad),
+                    designator: pad.designator.map(source_part),
+                    ..pad
+                }
+            })))
+        }
+        other => other,
     }
-    FabError::PourFillsFailed(named)
+}
+
+/// `items` in order, each once.
+fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    items.fold(Vec::new(), |mut once, item| {
+        if !once.contains(&item) {
+            once.push(item);
+        }
+        once
+    })
 }
 
 /// The fabrication files of `board` into `made`; their notes.

@@ -95,7 +95,7 @@ pub enum CompareBoardMsg {
     CompareAgainRequested,
     ExportRequested,
     /// The Export report… save dialog closed (`None`: cancelled).
-    ExportPathPicked(Option<PathBuf>),
+    ExportPathPicked(Option<crate::io_ports::SavePick>),
     Exported(Result<PathBuf, String>),
     ApplyRequested,
     /// The confirmation listing the board deletions was answered.

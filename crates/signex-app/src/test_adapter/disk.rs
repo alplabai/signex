@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::persist::{AtomicFileSink, DocumentSink, SameFile};
+use super::store::{DocumentWrites, write_file};
 
 /// One document write that landed, in landing order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,7 +15,7 @@ pub struct DiskWrite {
     pub bytes: Vec<u8>,
 }
 
-/// The document sink the adapter installs before its first open.
+/// Where the adapter's document writes land; installed before its first open.
 pub struct TestDisk {
     root: PathBuf,
     writes: Mutex<Vec<DiskWrite>>,
@@ -54,31 +54,16 @@ impl TestDisk {
         }
         Ok(())
     }
+}
 
-    fn logged(&self, path: &Path, bytes: &[u8]) {
+impl DocumentWrites for TestDisk {
+    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        self.refuse_outside(path)?;
+        write_file(path, bytes)?;
         self.log().push(DiskWrite {
             path: path.to_path_buf(),
             bytes: bytes.to_vec(),
         });
-    }
-}
-
-impl DocumentSink for TestDisk {
-    fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        self.refuse_outside(path)?;
-        AtomicFileSink.write(path, bytes)?;
-        self.logged(path, bytes);
         Ok(())
-    }
-
-    fn write_new(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        self.refuse_outside(path)?;
-        AtomicFileSink.write_new(path, bytes)?;
-        self.logged(path, bytes);
-        Ok(())
-    }
-
-    fn same_file(&self, a: &Path, b: &Path) -> SameFile {
-        AtomicFileSink.same_file(a, b)
     }
 }

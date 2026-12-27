@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use pcb_geom::{PointNm, RectNm, footprint_extent, nm_to_mm, stage, stage_up};
 use signex_types::part::{FootprintSourceRef, ResolvedFootprint};
 use signex_types::pcb::{Footprint, PcbBoard, Point, SymbolLink};
+use signex_types::pcb_pad_places::PadPlaces;
 use signex_types::schematic::InstancePath;
 
 use super::change::{
@@ -342,6 +343,7 @@ fn change_row(
                 .map_or_else(|| fp.footprint_id.clone(), ToString::to_string),
             to: resolved.source.clone(),
             reason,
+            moved_pads: moved_pads(fp, &with, reason),
             with: Box::new(with),
         },
         default_on,
@@ -349,6 +351,18 @@ fn change_row(
     match blocked {
         Some(why) => row.blocked(why),
         None => row,
+    }
+}
+
+/// For another library version, how many pad numbers of `with` are not at
+/// `fp`'s places in the footprint's own frame (#4244); zero for a change of
+/// footprint, whose pads are expected to differ.
+fn moved_pads(fp: &Footprint, with: &Footprint, reason: ChangeReason) -> usize {
+    match reason {
+        ChangeReason::Footprint => 0,
+        ChangeReason::OtherVersion => {
+            PadPlaces::of(&fp.pads).moved_numbers(&PadPlaces::of(&with.pads))
+        }
     }
 }
 

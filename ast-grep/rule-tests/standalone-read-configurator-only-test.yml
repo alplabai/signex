@@ -1,0 +1,11 @@
+id: standalone-read-configurator-only
+valid:
+  - "fn f(m: Membership) { let _ = Admission::new(m, ConfineRule::project_only()); }"
+  - |
+    #[cfg(test)]
+    mod tests {
+        fn t(m: Membership, p: ProjectId, r: StoreKey, e: BindEpoch) { let _ = Admission::standalone_read(m, p, r, e); }
+    }
+invalid:
+  - "fn f(m: Membership, p: ProjectId, r: StoreKey, e: BindEpoch) { let _ = Admission::standalone_read(m, p, r, e); }"
+  - "fn f(m: Membership, p: ProjectId, r: StoreKey, e: BindEpoch) { let _ = crate::app::core::ports::admission::Admission::standalone_read(m, p, r, e); }"

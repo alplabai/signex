@@ -26,11 +26,13 @@ pub use sim_model::{
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_library::{ComponentRow, LibraryAdapter, LibraryError, PrimitiveKind, RowId, SimModel};
 
 use super::messages::LibraryMessage;
 use super::state::{EditorAddress, LibraryState};
 use crate::app::Message;
+use crate::persist::SaveClaim;
 
 /// How long quit waits for the writes still running.
 pub const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -162,6 +164,29 @@ impl WriteFailure {
     }
 }
 
+/// Leave to write a library: `Signex::admit_library_write` checked it for
+/// `asked_by`. For a library of an open project it holds the claim, which
+/// keeps admission's stamp, counts the write as saving and gives its worker
+/// the library's order slot; it is released when the write's completion was
+/// handled.
+#[derive(Debug, Clone)]
+#[must_use = "the write is not counted once its permit is dropped"]
+pub struct WritePermit {
+    pub(crate) asked_by: Subject,
+    pub(crate) claim: Option<SaveClaim>,
+}
+
+#[cfg(test)]
+impl WritePermit {
+    /// The person's, of a library of no open project.
+    pub(crate) fn for_tests() -> Self {
+        Self {
+            asked_by: Subject::person(signex_io::ActorId::opaque("person").expect("an id")),
+            claim: None,
+        }
+    }
+}
+
 /// The result of one library write: the new row revision, when the write
 /// was a row save that reports one.
 pub type WriteOutcome = Result<Option<u64>, WriteFailure>;
@@ -178,6 +203,8 @@ pub struct WriteDone {
     /// What the cascade of the SPICE model saved with a row did in the
     /// other open libraries (#3271).
     pub cascaded_elsewhere: CascadedElsewhere,
+    /// Counts the write as saving until this completion was handled.
+    pub claim: Option<SaveClaim>,
 }
 
 /// What a write hands back besides its outcome.
@@ -188,20 +215,22 @@ struct Written {
 
 /// Run `write` against the library at `root` on the blocking pool, after
 /// every earlier write of that library, and report as
-/// [`LibraryMessage::WriteFinished`].
+/// [`LibraryMessage::WriteFinished`]. `permit` is what
+/// `Signex::admit_library_write` gave for it.
 ///
 /// A library that is not mounted reports its failure at once.
 pub fn write_task<F>(
     state: &mut LibraryState,
     root: &Path,
+    permit: WritePermit,
     kind: WriteKind,
     write: F,
 ) -> Task<Message>
 where
     F: FnOnce(&dyn LibraryAdapter) -> Result<Option<u64>, LibraryError> + Send + 'static,
 {
-    spawn(state, root, kind, move |adapter, _turn, _cascade| {
-        write(adapter).map(|revision| Written {
+    spawn(state, root, permit, kind, move |adapter, turn, _cascade| {
+        turn.hold(|| write(adapter)).map(|revision| Written {
             revision,
             row: None,
         })
@@ -250,10 +279,11 @@ pub struct RowEdit {
 pub fn row_edit_task(
     state: &mut LibraryState,
     root: &Path,
+    permit: WritePermit,
     kind: WriteKind,
     edit: RowEdit,
 ) -> Task<Message> {
-    spawn(state, root, kind, move |adapter, turn, cascade| {
+    spawn(state, root, permit, kind, move |adapter, turn, cascade| {
         let own = turn.own_revisions();
         let RowEdit {
             table,
@@ -284,12 +314,12 @@ pub fn row_edit_task(
         let model = match sim {
             Some(ModelSave::Edited(model)) => {
                 let (uuid, name) = (model.sim.uuid, model.sim.name.clone());
-                let stored = sim_model::store_before_row(adapter, own, *model, saver, message)?;
+                let stored = sim_model::store_before_row(adapter, turn, *model, saver, message)?;
                 *cascade = stored.moved_elsewhere;
                 Some((uuid, name, stored.version))
             }
             Some(ModelSave::Owed(debt)) => {
-                *cascade = sim_model::pay_debt(adapter, own, debt, saver);
+                *cascade = sim_model::pay_debt(adapter, turn, debt, saver);
                 None
             }
             None => None,
@@ -382,8 +412,8 @@ pub fn row_edit_task(
         sim_model::refuse_missing_model(adapter, before.as_ref(), &to_write)?;
         let kept_missing =
             datasheet_pin::refuse_missing_datasheet(adapter, before.as_ref(), &to_write)?;
-        let revision = adapter
-            .update_row_with_assets(&table, to_write.clone(), message, &assets)
+        let revision = turn
+            .hold(|| adapter.update_row_with_assets(&table, to_write.clone(), message, &assets))
             .inspect_err(|e| {
                 if let Some((_, name, _)) = &model {
                     crate::diagnostics::log_warning(format!(
@@ -408,7 +438,13 @@ pub fn row_edit_task(
 
 /// Runs a write on its turn; the last argument takes what the write's
 /// cascade into other libraries did, which is reported on failure too.
-fn spawn<F>(state: &mut LibraryState, root: &Path, kind: WriteKind, run: F) -> Task<Message>
+fn spawn<F>(
+    state: &mut LibraryState,
+    root: &Path,
+    permit: WritePermit,
+    kind: WriteKind,
+    run: F,
+) -> Task<Message>
 where
     F: FnOnce(&dyn LibraryAdapter, &Turn, &mut CascadedElsewhere) -> Result<Written, LibraryError>
         + Send
@@ -419,12 +455,14 @@ where
     let adapter = library_id.and_then(|id| state.set.get_shared(id));
     // A library-server row write runs under the row's edit lock (`lock.rs`).
     let guard = library_id.and_then(|id| lock::guard_for(state, id, &kind));
+    // The completion holds the claim too, until it was handled.
+    let claim = permit.claim.clone();
     let Some(adapter) = adapter else {
         let error = LibraryError::NotFound(root.display().to_string());
         let failed = (Err(WriteFailure::of(&error)), None, Default::default());
-        return Task::done(finished(path, kind, failed));
+        return Task::done(finished(path, kind, claim, failed));
     };
-    let turn = state.writes.turn(root);
+    let turn = state.writes.library_write_turn(root, permit);
     let done_path = path.clone();
     let done_kind = kind.clone();
     Task::perform(
@@ -459,7 +497,7 @@ where
                 )
             })
         },
-        move |landed| finished(done_path.clone(), done_kind.clone(), landed),
+        move |landed| finished(done_path, done_kind, claim, landed),
     )
 }
 
@@ -470,6 +508,7 @@ type Landed = (WriteOutcome, Option<Box<ComponentRow>>, CascadedElsewhere);
 fn finished(
     library_path: PathBuf,
     kind: WriteKind,
+    claim: Option<SaveClaim>,
     (outcome, row, cascaded_elsewhere): Landed,
 ) -> Message {
     Message::Library(LibraryMessage::WriteFinished(Box::new(WriteDone {
@@ -478,5 +517,6 @@ fn finished(
         outcome,
         row,
         cascaded_elsewhere,
+        claim,
     })))
 }

@@ -8,6 +8,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "color_net",
     "export_board_report",
     "export_board_step",
+    "export_board_glb",
     "export_sheet_png",
     "fabrication_outputs",
     "export_assembly_svg",

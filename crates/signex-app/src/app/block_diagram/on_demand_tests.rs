@@ -21,6 +21,7 @@ const DCDC: &str =
 
 fn app_in(dir: &tempfile::TempDir) -> Signex {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     app
 }
@@ -214,6 +215,7 @@ fn a_command_on_a_diagram_that_did_not_read_says_the_catalog_reason() {
 fn export_names_a_diagram_that_is_not_open() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(&dir);
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     let path = on_disk(&dir);
     let svg = dir.path().join("blocks.svg");
     let target = format!("path={}", svg.display());

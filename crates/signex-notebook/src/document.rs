@@ -62,6 +62,9 @@ pub struct NotebookDocument {
     /// The file's text as last read or written: a save finds the file still
     /// so, or something else wrote it meanwhile.
     pub disk_text: Option<String>,
+    /// The text of the last save when its answer was lost, until a read
+    /// says whether the file holds it.
+    pub lost_text: Option<String>,
 }
 
 /// `text` with `\n` line ends.
@@ -85,6 +88,7 @@ impl NotebookDocument {
             saved_at: None,
             crlf: false,
             disk_text: None,
+            lost_text: None,
         }
     }
 

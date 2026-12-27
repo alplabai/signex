@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 
 use pcb_geom::{
-    GeomError, Placement, PointNm, Polygon, Side, layer_bit, layer_mask, mm_to_nm, pad_layers,
-    pad_removed_layers, pad_shape, pad_world_center, pad_world_rotation_deg, via_layers,
-    via_removed_layers,
+    GeomError, Placement, PointNm, Polygon, Side, layer_bit, layer_mask, mm_to_nm, normalised,
+    pad_layers, pad_removed_layers, pad_shape, pad_world_center, pad_world_rotation_deg,
+    via_layers, via_removed_layers,
 };
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -139,23 +139,24 @@ fn copper_layers(stack: &CopperStack, mask: u32) -> impl Iterator<Item = CopperL
 /// right after it, and a fill inside another's hole is smaller, so it is
 /// drawn after the clear and survives it. The regions of one net on one
 /// layer are merged first: a hole of one that another covers is copper,
-/// and clearing it would erase that copper.
+/// and clearing it would erase that copper. A lone region, and each region
+/// of no net on its own, is normalised as well (#4155): a self-crossing
+/// outline is written as the outline of all it encloses, the copper the
+/// design rule check sees, and a region that encloses nothing is not
+/// written. Regions of no net are never merged with each other.
 fn zone_fills(images: &mut Images, extras: &FabExtras, frame: FabFrame, tally: &mut Tally) {
     let mut by_net: BTreeMap<(FabLayer, String), Vec<Polygon>> = BTreeMap::new();
     let mut regions = Vec::new();
     for (layer, net, polygon) in zone_polygons(extras, frame, tally) {
         if net.is_empty() {
-            regions.push((layer, None, polygon));
+            let pieces = normalised(vec![polygon]);
+            regions.extend(pieces.into_iter().map(|p| (layer, None, p)));
         } else {
             by_net.entry((layer, net)).or_default().push(polygon);
         }
     }
     for ((layer, net), polygons) in by_net {
-        let merged = if polygons.len() > 1 {
-            pcb_geom::union(&polygons, &[])
-        } else {
-            polygons
-        };
+        let merged = normalised(polygons);
         regions.extend(merged.into_iter().map(|p| (layer, Some(net.clone()), p)));
     }
     regions.sort_by_key(|(_, _, p)| std::cmp::Reverse(doubled_area(&p.outer).abs()));
@@ -362,6 +363,31 @@ pub(crate) fn pad_openings(footprint: &Footprint, pad: &Pad) -> Vec<FabLayer> {
     }
 }
 
+/// The mask and paste openings `pad` makes, each a pad to flash at its size
+/// on its face: on the layers of [`pad_openings`], what
+/// [`pcb_geom::pad_openings_on`] opens there (#3228, #4311), so a custom
+/// pad whose outline shrinks apart opens each piece. A face its expansion
+/// closes has none. The images draw these, and the test netlist marks a
+/// pad uncovered on a face only when one is there (#4298).
+pub(crate) fn pad_mask_openings(
+    board: &PcbBoard,
+    footprint: &Footprint,
+    pad: &Pad,
+) -> Vec<(FabLayer, Pad)> {
+    pad_openings(footprint, pad)
+        .into_iter()
+        .flat_map(|layer| {
+            let kind = match layer {
+                FabLayer::Paste(_) => MaskKind::Paste,
+                _ => MaskKind::Solder,
+            };
+            pcb_geom::pad_openings_on(board, pad, kind, face_copper(layer))
+                .into_iter()
+                .map(move |opening| (layer, opening))
+        })
+        .collect()
+}
+
 /// A pad's aperture at `size` (its size on the layer flashed, #2401) and
 /// its centre in the fabrication frame.
 pub(crate) fn pad_aperture(
@@ -446,19 +472,13 @@ fn pad_marks(
         })
         .collect::<Result<Vec<_>, GeomError>>()?;
     // Each opening is the copper grown by the pad's resolved expansion
-    // (#3228); one shrunk to nothing opens nothing.
-    let openings = pad_openings(footprint, pad)
+    // (#3228, #4311); one shrunk to nothing opens nothing.
+    let openings = pad_mask_openings(board, footprint, pad)
         .into_iter()
-        .filter_map(|layer| {
-            let kind = match layer {
-                FabLayer::Paste(_) => MaskKind::Paste,
-                _ => MaskKind::Solder,
-            };
-            let copper = pad.size_on(face_copper(layer));
-            let size = board.pad_mask_value(pad, kind).opening(copper);
-            (size.x > 0.0 && size.y > 0.0).then_some((layer, size))
+        .map(|(layer, opening)| {
+            let size = opening.size_on(face_copper(layer));
+            Ok((layer, pad_aperture(frame, footprint, &opening, size)?))
         })
-        .map(|(layer, size)| Ok((layer, pad_aperture(frame, footprint, pad, size)?)))
         .collect::<Result<Vec<_>, GeomError>>()?;
     let function = pad_function(pad);
     let pin = (!footprint.reference.is_empty())

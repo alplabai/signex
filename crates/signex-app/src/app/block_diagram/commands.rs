@@ -232,6 +232,7 @@ fn new_block_diagram_in(
     }
     let editor = BlockDiagramEditor::created(BlockDiagram::new());
     diagrams.editors.insert(path.clone(), editor);
+    app.document_state.forget_file_records(&path);
     // Seen now, as a read diagram is: a copy opened later yields to it.
     app.document_state.note_block_diagram_seen(&path);
     super::view_of(&mut app.document_view.block_diagrams, &path);

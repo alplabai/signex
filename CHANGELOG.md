@@ -18,6 +18,39 @@ Each release section is authored **before** the `vX.Y.Z` tag is created, so the 
 
 ## [Unreleased]
 
+## [26.12.2] — 2026-12-24
+
+> **Warning: a board made with one of eight stock footprints does not fit the part.** The stock footprints SOIC-8, SOIC-14, SOIC-16, QFN-16, SOT-23, Crystal-3225-4Pad, PinHeader-2x05-P2.54mm and PinHeader-2x10-P2.54mm were drawn mirrored at footprint version 0.0.1, so they put the part's pins on the wrong pads, and a board keeps the pads it placed. 0.0.1 and 0.0.2 are the footprints' own versions, not Signex releases. Signex v1.0.0-rc.1 to v26.12.1 shipped the mirrored footprints: SOIC-8 and QFN-16 from v1.0.0-rc.1, SOT-23 from v26.11.1, the other five from v26.12.0. They are now drawn as seen from the top, at footprint version 0.0.2.
+>
+> - **A board already designed:** Update PCB lists each such part as another library version, not ticked: tick the row, then execute. A part without a library reference: replace its footprint by hand.
+> - **A board already ordered:** Do not fit these parts. The footprint is mirrored, and power can reach the wrong pins. Run DRC on the board file to see which parts are affected. DRC does not find copies given another name, or footprints whose pads were moved by hand, so check those by eye.
+> - **A copy in your own library:** a copy of one of these footprints made before this release stays mirrored and gets no Update PCB row. Redraw it in place, then replace the footprint.
+
+The design check does not yet find shorts made by a solid copper zone; use a pour, or check the Gerbers before ordering.
+
+### Fixed
+
+- **Stock multi-pad footprints are placed as seen from the top (#4244)** — the eight footprints above and the stock parts that use one of them as their default footprint are at version 0.0.2, so a design that uses one shows as changed, and nothing is written until you save.
+- **DRC cautions about a footprint that still has an old mirrored stock land (#4244)** — the caution names the part, the land and its footprint version, also under a copy's `(2)` name or with pads resized by hand, says that the part's pins land on the wrong pads and what to do (a routed board needs rerouting and a new DRC run after the replacement), and does not fail the check. Messages show the whole line, also for an Export Job's note. The DRC panel shows it as a warning instead of "No violations"; the status bar's DRC popover shows one line with how many footprints are affected and points to the DRC panel. The Health Check tab does not show the board clean while one is there. The fabrication outputs are still written with a note naming each such footprint, also when only the assembly drawings or the STEP model are written.
+
+### Install
+
+| Platform | Download |
+|---|---|
+| Windows (x86_64, ARM64) | Installer `signex-setup-<x86_64\|aarch64>-26.12.2.exe`, or portable `signex-windows-<x86_64\|aarch64>-26.12.2.zip` |
+| macOS (Apple silicon and Intel) | `signex-macos-universal-26.12.2.dmg`, one universal app that runs natively on both |
+| Linux (x86_64, ARM64) | `signex_26.12.2_<amd64\|arm64>.deb`, `Signex-26.12.2-<x86_64\|aarch64>.AppImage`, or `signex-linux-<x86_64\|aarch64>-26.12.2.tar.gz` |
+
+`SHA256SUMS.txt` lists a checksum for every download, and `signex-26.12.2.cdx.json` is the CycloneDX software bill of materials.
+
+- **The downloads are not signed.**
+  - **Windows:** SmartScreen warns on first run; choose **More info** → **Run anyway**.
+  - **macOS:** right-click the app → **Open** on first launch.
+- **`SHA256SUMS.txt` checks integrity, not origin.** It shows that a download arrived intact (`sha256sum -c SHA256SUMS.txt --ignore-missing`). It does not prove who built it.
+- **Linux needs glibc 2.35 or later** (Ubuntu 22.04, Debian 12); check with `ldd --version`.
+
+[Full changelog](https://github.com/alplabai/signex/compare/v26.12.1...v26.12.2)
+
 ## [26.12.1] — 2026-12-15
 
 _An update release: the mouse works again beside the welcome card and a floating panel, Signex starts on Windows again, and large designs open, edit and check faster._

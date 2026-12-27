@@ -34,8 +34,8 @@ main   ← tested, releasable baseline. Tags are cut here. Protected.
 | Approval of the most recent push   | No | Yes |
 | Conversations resolved             | Yes | Yes |
 | Required status checks, branch up to date | Yes (below) | Yes (below) |
-| Merge queue                        | Yes, squash | No |
-| Allowed merge methods              | merge, squash (the queue squashes) | merge only |
+| Merge queue                        | No (off since 2026-12-22) | No |
+| Allowed merge methods              | merge, squash (PRs are squash-merged) | merge only |
 | Force-push / deletion              | **Forbidden** | **Forbidden** |
 | Bypass                             | Organization admins (always) | One named user (always) |
 
@@ -55,7 +55,7 @@ Branch protection requires exactly three status contexts on both branches:
   ruleset edit.
 - `license guard · clean-room` (`.github/workflows/license-guard.yml`) — the
   case-insensitive grep for GPL-tool-shaped names under `crates/` and the other
-  clean-room checks. It also runs on the merge queue.
+  clean-room checks.
 - `PR-description self-declaration` (`.github/workflows/pr-license-declaration.yml`)
   — the license-compliance block is present and does not admit a license-gated
   source.
@@ -65,8 +65,10 @@ What the aggregated jobs run:
 - `check · ubuntu-latest`, `check · macos-latest`, `check · windows-latest` —
   `cargo check --workspace` on all three targets, and `cargo clippy
   --workspace --all-targets --all-features -- -D warnings`.
-- `test · workspace` — `cargo test --workspace` (headless GPU tests run on
-  lavapipe).
+- `test build · workspace` — compiles the workspace tests once, and runs the
+  doctests, the vendored `iced_aw` tests and `signex-batch` end to end.
+- `test · workspace · 1/6` to `6/6` — the workspace tests in six parallel
+  parts (headless GPU tests run on lavapipe).
 - `lint · repo gates` — as steps of one job: the path-filter controls,
   `cargo fmt --all -- --check`, `cargo deny` (`licenses`, `bans` and
   `sources` block; `advisories` is informational), the architecture guard
@@ -81,8 +83,8 @@ What the aggregated jobs run:
   release PRs, and a fragment on every `feat`/`fix`/`perf` PR
   ([`changelog.d/README.md`](../changelog.d/README.md)).
 
-`test · library-server postgres` and `test · <os>` run on PRs but are not part
-of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
+`test · library-server postgres` and `test · <os>` run on the PRs that need them
+but are not part of `ci · required`. Warn-level clippy output and the `cargo deny` `advisories` step
 annotate a PR and do not block it.
 
 **Clippy is half a gate, by design.** It has no status-check context of its
@@ -90,12 +92,53 @@ own; it is a step inside the three `check` jobs. Clippy's deny-by-default
 lints (the whole `correctness` group), and every warn-level lint through
 `-D warnings`, fail the step and so `ci · required`.
 
+## Platform tests
+
+The Linux tests run on every PR that changes code. The other platforms (#4236):
+
+| When | Tests |
+|---|---|
+| PR | Linux |
+| PR with platform-dependent changes | Linux and Windows |
+| PR that touches saving, recovery or manufacturing output | Linux and Windows |
+| PR with the label `ci:macos` | macOS too |
+| Push to `trunk` | Linux and Windows |
+| Saturday night (22:00 UTC), and manual runs | All three: the full test |
+
+The last PR before every release tag gets the label `ci:macos`.
+
+A PR has platform-dependent changes when a changed file contains
+`cfg(windows)`, `cfg(unix)`, `target_os` or a platform API (`std::os::windows`,
+`std::os::unix`, `windows_sys`), or is a platform's own file (`windows.rs`); when it touches a `signex-io*` crate, `Cargo.lock`,
+`rust-toolchain.toml` or `ci.yml`; or when its changed files could not be
+determined. The labels `ci:windows` and `ci:macos` add a platform by hand.
+`scripts/ci_platform_tests.sh` holds the rules.
+
+A PR names what it left out in a check, `not tested on this PR · Windows, macOS`.
+These rules cannot catch every platform fault, for example a path or
+line-ending assumption in a file without a `cfg`; the `trunk` run or the weekly
+full test then finds it after the merge.
+
+### When a run is red
+
+- A red `trunk` run or weekly full test opens an issue, or comments on the open
+  one, with the jobs that did not pass. Someone takes it. A `cancelled` job may
+  only have found no free runner; re-run it first.
+- While `trunk` is red, its fix goes in before any other merge. A PR does not
+  wait for the `trunk` run of the merge before it.
+- The weekly release is cut on Monday, if the full test is green. The date is a
+  target, and a release tag still needs Caner's OK.
+- A release is cut only from a commit whose full test is green. If another PR
+  goes in first, run the full test again by hand (`workflow_dispatch`).
+  `release.yml` itself runs the tests on Linux only.
+
 ## Merge method
 
-- **Feature / fix branch → `trunk`**: through the **merge queue**, which
-  squashes (one PR = one trunk commit). The queue builds the merge group with
-  all checks (`ALLGREEN`), with at most 2 entries building and 5 merging at a
-  time and a 60-minute check timeout.
+- **Feature / fix branch → `trunk`**: **squash-merged directly** (one PR =
+  one trunk commit), once the required checks are green on a branch that is
+  up to date with `trunk` (strict). There is no merge queue since 2026-12-22;
+  the workflows keep their `merge_group` triggers, so it can be turned back on
+  in the ruleset alone.
 - **`trunk` → `main`** (release gate): **merge commit (`--no-ff`)**, crossed
   only after `trunk` is green and tested. Tags are then cut on `main`.
 - **Never** a plain fast-forward that erases the branch boundary on a
@@ -149,8 +192,7 @@ sections below describe the same state in prose.
   separate approval. Merge methods `merge` and `squash`.
 - Status checks (strict, so the branch must be up to date): `ci · required`,
   `license guard · clean-room`, `PR-description self-declaration`.
-- Merge queue: method `SQUASH`, grouping `ALLGREEN`, min 1 / max 5 entries to
-  merge, max 2 to build, 60-minute check timeout.
+- No merge queue (removed 2026-12-22); PRs are squash-merged directly.
 - Bypass: the Organization admin role, always.
 
 ### `main-protection`
@@ -166,9 +208,10 @@ sections below describe the same state in prose.
 
 - `main` may warrant **2** approvals once the team grows; `trunk` stays at 1
   for velocity.
-- Set `strict` (up-to-date) off if rebase-before-merge friction outweighs the
-  safety on a small team; the merge queue already tests each entry on top of
-  the queue ahead of it.
+- Keep `strict` (up-to-date) on: with no merge queue it is the only setting
+  that makes a PR's CI run on top of the current `trunk`. Turning it off
+  would leave nothing that tests a PR against the latest `trunk`, so it is
+  best paired with turning the merge queue back on.
 - To require the entire License-Guard suite as separate contexts, add each
   guard job name to the required list; today `license guard · clean-room` is
   the only context from that workflow.

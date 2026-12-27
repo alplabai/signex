@@ -279,11 +279,7 @@ fn a_render_writes_nothing_anywhere() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
     let top = dir.path().join("top.snxsch");
-    let runtime = app
-        .agent
-        .runtime_dir_for_tests()
-        .expect("a runtime folder")
-        .clone();
+    let runtime = app.agent.runtime_dir_for_tests();
     let (project_before, runtime_before) = (tree(dir.path()), tree(&runtime));
     let rendered = answer(&mut app, &[&document(&top), "width=64", "height=48"]);
     image_of(&rendered);

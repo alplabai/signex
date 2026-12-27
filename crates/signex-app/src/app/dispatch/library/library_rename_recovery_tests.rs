@@ -69,6 +69,7 @@ fn rename_library(f: &mut Fixture) -> PathBuf {
         name_clash: None,
         placing_known: true,
     }));
+    crate::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(Message::Rename(RenameMsg::Submit));
     run_task(&mut f.app, task);
     assert!(

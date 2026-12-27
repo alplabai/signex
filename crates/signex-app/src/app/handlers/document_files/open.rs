@@ -1,14 +1,17 @@
 //! Document/project open + create handlers. Split from `handlers/document_files.rs`.
 
 use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{Context, Result};
 
 use super::super::super::*;
 use super::new_project::{
-    NewProjectPlan, RuleSeed, new_project_parts, write_new_project_files_reporting,
+    NewProjectPlan, RuleSeed, new_project_parts, write_new_project,
+    write_new_project_files_reporting,
 };
 use super::spelling::OpenGate;
+use super::store_create::{CreatePlace, Creation};
 
 impl Signex {
     /// An async read+parse of a document came back failed: log it and
@@ -287,6 +290,9 @@ fn start_new_project(
             }
             app.document_state.new_project_writes.insert(path.clone());
             let seed = capture_rule_seed(app);
+            if app.effect_ports.is_some() {
+                return Ok(create_through_store(app, path, seed, plan));
+            }
             Ok(iced::Task::perform(
                 super::super::dock::project_navigation::add_io::on_blocking_pool({
                     let path = path.clone();
@@ -330,6 +336,43 @@ pub(super) fn capture_rule_seed(app: &Signex) -> RuleSeed {
         // #2868: the project keeps its own copy from now on.
         dimension: Some(app.document_state.settings.pcb_dimension_defaults.clone()),
     }
+}
+
+/// Create the project chosen as `path` through the document store, below the
+/// folder it was chosen in. The queued profile writes run before its files,
+/// so how they ended is reported for a creation that failed too (#4197).
+fn create_through_store(
+    app: &mut Signex,
+    path: PathBuf,
+    seed: RuleSeed,
+    plan: NewProjectPlan,
+) -> iced::Task<Message> {
+    let place = CreatePlace {
+        project: None,
+        folder: path.parent().unwrap_or(&path).to_path_buf(),
+        file: path.clone(),
+        beside: path.clone(),
+    };
+    let asked_by = app.command_subject();
+    let chosen = path.clone();
+    let ended = Arc::new(OnceLock::new());
+    let ran = Arc::clone(&ended);
+    Creation::new(
+        place,
+        asked_by,
+        move |files| {
+            write_new_project(&chosen, &seed, &plan, Some(files), &ran)
+                .map_err(|e| format!("{e:#}"))
+        },
+        move |result| {
+            Message::File(FileMsg::NewProjectWritten {
+                path,
+                result: result.map_err(|failed| failed.why),
+                profile_writes: ended.get().cloned(),
+            })
+        },
+    )
+    .begin(app)
 }
 
 fn report_new_project_failure(app: &mut Signex, error: &str) {
@@ -586,36 +629,35 @@ fn load_or_activate_project(
     if let Err((pid, entry)) = app.claim_project(project_path) {
         // A run that has the lock and has not written its entry yet has no
         // process to name, and no entry to remove.
-        if pid == 0 {
+        let Some(pid) = pid else {
             anyhow::bail!(
                 "{} is being edited by another signex-cli run, so it was not opened. \
                      Open it again when that run has ended.",
                 super::save::file_label(project_path)
             );
-        }
+        };
         anyhow::bail!(
             "{} is being edited by a headless signex-cli run (process {pid}), so it was \
                  not opened. Open it again when that run has ended; if none is running, \
-                 remove {}",
-            super::save::file_label(project_path),
-            entry.display()
+                 remove {entry}",
+            super::save::file_label(project_path)
         );
     }
     let mut data = signex_types::project::parse_project(project_path)
         .with_context(|| format!("parse project {}", project_path.display()))?;
+    // Later saves and rewrites of the file compare with what was read.
+    if let Some(read) = data.source_hash() {
+        app.record_disk_baseline(project_path, crate::persist::ContentHash::from_raw(read));
+    }
     if let Some(token) = &data.unknown.newer_minor_source {
         crate::diagnostics::log_warning(format!(
             "{} was written by a newer Signex ({token}); it is read-only in this build -- saving is refused",
             project_path.display()
         ));
     }
-    // A parameter named `pi` keeps its value and is said once (#2684).
-    let reserved = crate::app::reserved_variables::project_lines(
-        &data.name,
-        &data.parameters,
-        &app.ui_state.i18n,
-    );
-    crate::app::reserved_variables::report(reserved);
+    // A parameter named `pi` (#2684) and a setting this build cannot read
+    // (#4210) keep their values and are said once.
+    crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
     // A project an older build wrote has no id yet: it gets one now and
     // the next save writes it (#2172). Not an edit, so not dirty.
     data.document_id

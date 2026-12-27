@@ -758,6 +758,7 @@ mod board_corner;
 mod board_views;
 pub mod bundled;
 pub mod catalog;
+mod check_cores;
 mod component_class;
 mod components_views;
 mod dock_layout;
@@ -814,6 +815,7 @@ pub use prefs_file::{
 pub use agent_modes::*;
 pub use board_corner::*;
 pub use board_views::*;
+pub use check_cores::*;
 pub use components_views::*;
 pub use dock_layout::*;
 pub use erc::*;

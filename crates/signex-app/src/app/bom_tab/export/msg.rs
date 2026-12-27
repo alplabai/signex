@@ -44,7 +44,7 @@ pub enum ExportEvent {
     /// The save dialog answered; `None` is a cancel.
     FilePicked {
         file: Prepared,
-        path: Option<PathBuf>,
+        path: Option<crate::io_ports::SavePick>,
     },
     /// Open .snxbom… was pressed.
     SnapshotOpenRequested,

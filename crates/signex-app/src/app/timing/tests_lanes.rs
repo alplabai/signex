@@ -44,6 +44,11 @@ fn label(text: &str) -> Label {
 /// lane DQ2 (index 3, after a spacer) bound as DATA2 to D2. A binding to a
 /// net the design lacks is unmatched (#3575), so D2 and WP are labelled.
 fn app_in(dir: &Path) -> (Signex, PathBuf) {
+    app_with_dq2_on(dir, "D2")
+}
+
+/// [`app_in`] with the lane DQ2 bound to `net`.
+fn app_with_dq2_on(dir: &Path, net: &str) -> (Signex, PathBuf) {
     let (mut app, _task) = Signex::new();
     let mut diagram = SchTimingDiagram::new(
         diagram_id(),
@@ -54,7 +59,7 @@ fn app_in(dir: &Path) -> (Signex, PathBuf) {
     diagram.bindings.push(LaneBinding {
         lane: 3,
         lane_name: "DATA2".into(),
-        net: "D2".into(),
+        net: net.into(),
         unknown: Default::default(),
     });
     let sheet = SchematicSheet {
@@ -310,6 +315,33 @@ fn bind_timing_lane_refuses_a_net_the_design_lacks() {
         !reason.render_en_us().contains("is not a net"),
         "{refused:?}"
     );
+}
+
+/// The two Properties routes take a net the design lacks, which
+/// `bind_timing_lane` refuses above: a pick that went stale while its list
+/// was open still binds, and Keep keeps the net the lane has.
+#[test]
+fn a_pick_and_keep_accept_a_net_the_design_lacks() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_dq2_on(dir.path(), "GONE");
+    let names = app.document_state.lane_net_names(&path);
+    assert!(names.is_complete(), "every sheet is known");
+    assert!(!names.contains("GONE") && !names.contains("NOPE"));
+
+    let kept = TimingLaneMsg::NameKept {
+        diagram: diagram_id(),
+        lane: 3,
+    };
+    lane(&mut app, kept);
+    assert_eq!(bindings(&app), [(3, "DQ2".into(), "GONE".into())]);
+
+    let picked = TimingLaneMsg::NetPicked {
+        diagram: diagram_id(),
+        lane: 0,
+        net: Some("NOPE".to_string()),
+    };
+    lane(&mut app, picked);
+    assert!(bindings(&app).contains(&(0, "clk".into(), "NOPE".into())));
 }
 
 #[test]

@@ -339,11 +339,13 @@ is written to the notebook file.
 
 ## Saving
 
-Save writes the notebook file atomically (temporary file, sync, rename)
-and makes the `notebook/` folder when it is missing. An unchanged header
-is written back byte for byte. The save of the tab runs off the UI
-thread; Save All and the close and quit prompts write on the calling
-thread, as they do for every other document.
+Save writes the notebook file through the document store, for the person
+or agent that asked, and makes the `notebook/` folder when it is missing;
+the project folder itself is never made again. An unchanged header is
+written back byte for byte. Every save runs off the UI thread. A project
+folder that is not bound is refused with Save Project As as the way out,
+and a save whose answer is lost leaves the notebook unsaved: the next
+save reads the file first.
 
 The file changed on disk (#3019, #3082). Save does not replace a file
 something else wrote after the notebook read or saved it, nor, on a new
@@ -351,7 +353,8 @@ notebook's first Save, a file written at its path meanwhile. That refusal
 raises the File Changed on Disk card every other document uses, with two
 choices beside Cancel:
 
-- **Overwrite** writes the text as typed over the file, without the check.
+- **Overwrite** writes the text as typed over the version the card was
+  about; a file changed again since then raises the card again.
 - **Reload from disk** reads the file and drops the unsaved text. The text
   goes only once the read succeeded and the file opens as a notebook, and
   only when nothing was typed or saved while it was read; otherwise the

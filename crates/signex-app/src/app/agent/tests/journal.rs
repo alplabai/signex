@@ -6,7 +6,8 @@
 use serde_json::{Value, json};
 
 use super::{AgentMsg, Input, app_in, ask_with_task, connection, line};
-use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{AccessEntry, EditEntry, Journal, Report};
 use crate::app::{Message, Signex};
 use crate::task_driver::TaskDriver;
 
@@ -19,7 +20,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     Fixture {
         dir,
         app,
@@ -55,7 +56,7 @@ impl Fixture {
             .path()
             .join(".signex")
             .join(Journal::Edits.file_name());
-        read_journal(&path).unwrap()
+        sink_read(&path).unwrap()
     }
 
     fn access(&self) -> Report<AccessEntry> {
@@ -64,7 +65,7 @@ impl Fixture {
             .path()
             .join(".signex")
             .join(Journal::Access.file_name());
-        read_journal(&path).unwrap()
+        sink_read(&path).unwrap()
     }
 
     fn revision(&self, file: &str) -> u64 {
@@ -605,6 +606,8 @@ fn open_second_project(f: &mut Fixture) -> tempfile::TempDir {
             case_probed: false,
             case_decided: false,
         });
+    // Opened as the window opens a project: its folder bound.
+    crate::app::agent::journal::tests_support::journals_on(&mut f.app);
     dir
 }
 
@@ -744,7 +747,7 @@ fn one_projects_journal_never_names_another_projects_place() {
         );
     }
     let b_access: Report<AccessEntry> =
-        read_journal(&b.path().join(".signex").join(Journal::Access.file_name())).unwrap();
+        sink_read(&b.path().join(".signex").join(Journal::Access.file_name())).unwrap();
     assert!(
         b_access.entries.iter().all(|e| {
             let texts = e

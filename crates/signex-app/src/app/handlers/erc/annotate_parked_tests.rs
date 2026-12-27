@@ -30,6 +30,7 @@ fn fixture() -> (Signex, PathBuf, PathBuf) {
     });
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     let child = child_path(&dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, dir, child)
 }
 

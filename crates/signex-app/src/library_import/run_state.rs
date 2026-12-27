@@ -9,6 +9,7 @@ use super::events::ProgressEvent;
 use super::run::{RunFailure, RunMode};
 use super::snapshot::ImportJobOutcome;
 use crate::ignore::IgnoreResult as _;
+use crate::persist::SaveClaim;
 
 /// Where a finished import is mounted, settled when it starts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +46,9 @@ pub struct ImportFinished {
 #[derive(Debug, Default)]
 pub struct ImportState {
     pub running: Option<ImportRun>,
+    /// Counts the running import as saving, for an output folder inside an
+    /// open project.
+    pub claim: Option<SaveClaim>,
     /// The last finished run, kept for the dialog's report view.
     pub last: Option<Box<ImportFinished>>,
     /// The session's converter discovery, handed back to the next one so

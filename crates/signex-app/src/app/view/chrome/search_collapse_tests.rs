@@ -12,12 +12,13 @@ use signex_widgets::text;
 
 use super::graphite::{SEARCH_TEXT_MIN_W, SearchSlot};
 use super::search_field::SearchFieldMetrics;
+use super::title_bar_order_tests::{NARROWEST, each_menu_layout};
 use crate::app::{CommandPaletteMsg, Message, Signex};
 use crate::extension::{
     Extension, ExtensionHost, ExtensionMsg, ExtensionPoints, TitleBarItemShape, TitleBarView,
     ViewContext,
 };
-use crate::layout_probe::{find, lay_out_inputs, lay_out_texts, messages_on_click_at, natural};
+use crate::layout_probe::{lay_out_inputs, lay_out_texts, messages_on_click_at, natural};
 use crate::styles::TextScale;
 
 const STRIP_H: f32 = crate::menu_bar::MENU_BAR_HEIGHT;
@@ -63,6 +64,12 @@ impl Extension for Labelled {
 /// The default scale and a larger Text size.
 fn scales() -> [TextScale; 2] {
     [TextScale::DEFAULT, TextScale::from_base(16.0)]
+}
+
+/// The smallest Text size the preference offers: the field's measured
+/// minimum is under the 330 px step there.
+fn smallest() -> TextScale {
+    TextScale::from_base(f32::from(crate::text_size::TEXT_SIZE_MIN_PX))
 }
 
 fn app_at(scale: TextScale, width: f32) -> Signex {
@@ -129,13 +136,18 @@ fn collapsed(scale: TextScale) -> Signex {
 }
 
 /// From the narrowest layout to the widest, with and without a labelled
-/// title bar item: wherever the field shows, its laid-out input is at least
-/// as wide as the placeholder laid out as text (the report: "Search
-/// commands, p" at 1024 px); wherever it does not fit, no input is drawn.
+/// title bar item, in each menu layout and with the field's minimum under
+/// and over the 330 px step: wherever the field shows, its laid-out input
+/// is at least as wide as the placeholder laid out as text (the report:
+/// "Search commands, p" at 1024 px); wherever it does not fit, no input is
+/// drawn.
 #[test]
 fn the_field_shows_its_whole_placeholder_or_becomes_the_button() {
-    for scale in scales() {
-        for app in [app_at(scale, 2400.0), app_with_item(scale, 2400.0)] {
+    let [default, larger] = scales();
+    for scale in [smallest(), default, larger] {
+        let bare = each_menu_layout(|| app_at(scale, 2400.0));
+        let with_item = each_menu_layout(|| app_with_item(scale, 2400.0));
+        for app in bare.into_iter().chain(with_item) {
             placeholder_never_clipped(app, scale);
         }
     }
@@ -177,18 +189,28 @@ fn placeholder_never_clipped(mut app: Signex, scale: TextScale) {
 }
 
 /// The maintainer's ruling on #4153: the items keep #4039's 330 px step and
-/// only the search uses its measured minimum. At the default size, on the
-/// widest window where the room for the field is just under that minimum,
-/// the search is its button while the item keeps its label.
+/// only the search uses its measured minimum. On the widest window where the
+/// room for the field is just under that minimum, the search is its button
+/// and the item shows its label. One pixel wider, beside the field, the
+/// label shows only where the minimum is over 330 px; up to that the item
+/// had dropped it for the field. The smallest and the largest Text size
+/// put the minimum under and over the step on every platform.
 #[test]
 fn just_under_the_measured_minimum_the_search_collapses_and_the_item_keeps_its_label() {
-    let mut app = app_with_item(TextScale::DEFAULT, 2400.0);
+    let [default, larger] = scales();
+    let minimum = |scale| app_with_item(scale, 2400.0).search_field_min_w();
+    assert!(minimum(smallest()) < SEARCH_TEXT_MIN_W, "fixture: under");
+    assert!(minimum(larger) > SEARCH_TEXT_MIN_W, "fixture: over");
+    for scale in [smallest(), default, larger] {
+        for app in each_menu_layout(|| app_with_item(scale, 2400.0)) {
+            label_shows_beside_the_new_button(app);
+        }
+    }
+}
+
+fn label_shows_beside_the_new_button(mut app: Signex) {
     let min_w = app.search_field_min_w();
-    assert!(
-        min_w > SEARCH_TEXT_MIN_W + 1.0,
-        "fixture: the default minimum {min_w} is above the 330 px step"
-    );
-    let width = (200..=2400)
+    let width = (NARROWEST..=2400)
         .rev()
         .map(|step| step as f32)
         .find(|&width| {
@@ -196,15 +218,27 @@ fn just_under_the_measured_minimum_the_search_collapses_and_the_item_keeps_its_l
             matches!(app.chrome_search_slot(), SearchSlot::Button { .. })
         })
         .expect("a window narrow enough for the button");
-    app.ui_state.window_size = (width, 900.0);
+    let label = app.ui_state.i18n.message(LABEL, &[]).into_string();
+    let mut shows_label = |width: f32| {
+        app.ui_state.window_size = (width, 900.0);
+        let texts = lay_out_texts(chrome(&app), Size::new(width, STRIP_H));
+        let drawn = texts
+            .iter()
+            .any(|laid| laid.text == label && laid.bounds.width > 0.0);
+        let sized = app.title_bar_item_sizes(None).with_text();
+        assert_eq!(drawn, sized, "the label drawn and sized at {width}");
+        drawn
+    };
     assert!(
-        app.title_bar_item_sizes(None).with_text(),
+        shows_label(width),
         "the item dropped its label at {width}, where the search just collapsed"
     );
-    let label = app.ui_state.i18n.message(LABEL, &[]).into_string();
-    let texts = lay_out_texts(chrome(&app), Size::new(width, STRIP_H));
-    let shown = find(&texts, &label).bounds;
-    assert!(shown.width > 0.0, "{shown:?}");
+    assert_eq!(
+        shows_label(width + 1.0),
+        min_w > SEARCH_TEXT_MIN_W,
+        "the label beside the narrowest field at {}, minimum {min_w} px",
+        width + 1.0
+    );
 }
 
 /// From 2400 px down to 480 px, one pixel at a time, with a labelled item

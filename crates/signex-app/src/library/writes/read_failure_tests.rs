@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use signex_library::{ComponentRow, LibraryAdapter, LibraryError, Manifest, RowId};
 use uuid::Uuid;
 
-use super::{RowEdit, RowStart, WriteKind, row_edit_task};
+use super::{RowEdit, RowStart, WriteKind, WritePermit, row_edit_task};
 use crate::app::Message;
 use crate::library::component_preview::test_row;
 use crate::library::messages::LibraryMessage;
@@ -137,6 +137,7 @@ fn edit_manufacturer(
     let task = row_edit_task(
         &mut f.state,
         &f.root,
+        WritePermit::for_tests(),
         WriteKind::CellSaved {
             table: "R".into(),
             row_id: RowId::from_uuid(f.row.row_id),

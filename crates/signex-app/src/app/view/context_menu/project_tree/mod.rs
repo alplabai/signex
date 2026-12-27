@@ -174,7 +174,7 @@ impl Signex {
 }
 
 fn offers_enable_version_control(app: &Signex, dir: &std::path::Path) -> bool {
-    app.document_state.project_fs.facts.lacks_git(dir)
+    app.document_state.project_fs.facts.may_enable_git(dir)
 }
 
 fn clicked_project_dir<'app>(app: &'app Signex, path: &[usize]) -> Option<&'app std::path::Path> {

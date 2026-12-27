@@ -26,7 +26,8 @@ pub(super) const NOTEBOOK: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
 /// A project in `dir`, no sheet open.
 pub(super) fn app_in(dir: &Path) -> (Signex, ProjectId) {
     let _ = crate::diagnostics::init_logging();
-    let app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
+    let mut app = app_workspace(&dir.to_string_lossy(), &["top.snxsch"]);
+    crate::test_adapter::saves_to_disk(&mut app);
     let id = app.document_state.projects[0].id;
     (app, id)
 }

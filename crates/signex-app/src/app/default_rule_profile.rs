@@ -8,11 +8,19 @@ impl Signex {
     /// choice only; the Preferences pick saves it to `prefs.json` as well
     /// (`handlers/preferences/profiles.rs`).
     pub fn set_default_rule_profile(&mut self, name: Option<String>) {
-        self.document_state.choose_default_rule_profile(name);
+        set_default_rule_profile(self, name)
     }
 
     /// The profile new projects start from, `None` for the automatic choice.
     pub fn default_rule_profile(&self) -> Option<&str> {
-        self.document_state.settings.default_rule_profile.as_deref()
+        default_rule_profile(self)
     }
+}
+
+fn set_default_rule_profile(app: &mut Signex, name: Option<String>) {
+    app.document_state.choose_default_rule_profile(name);
+}
+
+fn default_rule_profile(app: &Signex) -> Option<&str> {
+    app.document_state.settings.default_rule_profile.as_deref()
 }

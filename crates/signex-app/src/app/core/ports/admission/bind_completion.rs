@@ -16,6 +16,9 @@ pub enum BindHolder {
     Project(ProjectId),
     /// A run's folder or one of its allowed roots, bound at its start.
     Run,
+    /// The folder of a document in no open project, or of a Save As's
+    /// target, held while the document stays open or the save runs.
+    Loose,
 }
 
 /// The root a bind or rebind was for, whom for, and the store's answer.

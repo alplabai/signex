@@ -479,6 +479,7 @@ mod tests {
             (Capability::Export, "export_schematic_pdf"),
             (Capability::Export, "export_assembly_svg"),
             (Capability::Export, "export_board_step"),
+            (Capability::Export, "export_board_glb"),
             // #2923: Tools ▸ Reports board rows.
             (Capability::Export, "board_print"),
             (Capability::Export, "export_net_lengths_csv"),

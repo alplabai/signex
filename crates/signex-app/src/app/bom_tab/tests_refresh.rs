@@ -20,6 +20,8 @@ use super::refresh::{
 use super::tests_data::{built, shown, tab};
 use super::tests_refresh_data::{FakeDistributor, library_on_disk, row};
 use crate::app::Message;
+use crate::app::agent::journal::tests_support::{another_bound_project, with_native_ports};
+use crate::app::state::NoticeAction;
 use crate::library::bom_refresh_run::BomRefreshRun;
 use crate::library::pricing::{LineLevel, PricingRefreshRun};
 use crate::library::state::{LibraryDisplaySettings, LibraryState, OpenLibrary};
@@ -347,6 +349,7 @@ fn register_run(app: &mut crate::app::Signex, path: &str) -> BomRefreshRun {
         libraries: vec![PathBuf::from(path)],
         cancel: Default::default(),
         finished: Default::default(),
+        claims: Vec::new(),
     };
     app.library.bom_refresh = Some(run.clone());
     run
@@ -387,6 +390,7 @@ fn one_quit_wait_covers_the_refresh_and_the_pricing_walk() {
         library_path: PathBuf::from("/libs/Other/Other.snxlib"),
         cancel: Default::default(),
         finished: Default::default(),
+        claim: None,
     });
     let flags = app.library.refresh_finished_flags();
     assert_eq!(flags.len(), 2);
@@ -438,6 +442,68 @@ fn a_finished_refresh_frees_the_quit_slot_and_a_running_one_refuses_a_second() {
         outcome,
     }));
     assert!(app.library.bom_refresh.is_none());
+}
+
+/// An open library named `name` at `file`, holding a part the tab's lines use.
+fn used_library(name: &str, file: PathBuf) -> LibraryState {
+    let id = Uuid::now_v7();
+    let mut state = open_library(id, vec![row("GRM21BR71E106KA73L", id, "M-1")]);
+    state.open_libraries[0].root = file;
+    state.open_libraries[0].display_name = name.into();
+    state
+}
+
+/// How many times Messages named `library` as not refreshed. Each test has
+/// its own library names, since tests share one log.
+fn said_not_refreshed(library: &str) -> usize {
+    // Fluent puts isolation marks around an argument.
+    let named = format!("\u{2068}{library}\u{2069} were not refreshed: ");
+    crate::diagnostics::logged_count(&named)
+}
+
+#[test]
+fn a_refresh_of_an_unbound_projects_library_is_refused_and_says_so() {
+    let (mut app, id) = shown();
+    with_native_ports(&mut app);
+    app.library = used_library("Unbound1", "/work/dcdc/lib/U.snxlib".into());
+    assert_eq!(said_not_refreshed("Unbound1"), 0);
+    drop(app.update(Message::from(RefreshMsg::Pressed(id))));
+
+    assert!(!tab(&app, id).refreshing, "nothing ran");
+    assert!(app.library.bom_refresh.is_none());
+    assert!(!app.document_state.document_saves.is_any_saving());
+    let card = app.document_view.error_notice.as_ref().expect("a card");
+    let offer = NoticeAction::SaveProjectAs { project: id };
+    assert_eq!(card.action, Some(offer));
+    assert_eq!(said_not_refreshed("Unbound1"), 1);
+}
+
+/// The refused library is skipped, the others are refreshed, and the run
+/// counts as their save until its end, a failed one too, was handled.
+#[test]
+fn a_refresh_skips_the_refused_library_and_counts_the_rest_as_saving() {
+    let (mut app, id) = shown();
+    let dir = tempfile::tempdir().unwrap();
+    another_bound_project(&mut app, &dir.path().join("Bound.snxprj"));
+    let bound = dir.path().join("lib").join("B.snxlib");
+    app.library = used_library("Bound2", bound.clone());
+    let refused = used_library("Unbound2", "/work/dcdc/lib/U.snxlib".into());
+    app.library.open_libraries.extend(refused.open_libraries);
+    assert_eq!(said_not_refreshed("Unbound2"), 0);
+    drop(app.update(Message::from(RefreshMsg::Pressed(id))));
+
+    let run = app.library.bom_refresh.as_ref().expect("a run");
+    assert_eq!(run.libraries, vec![bound.clone()]);
+    assert_eq!(said_not_refreshed("Unbound2"), 1);
+    assert_eq!(said_not_refreshed("Bound2"), 0);
+    assert!(app.document_state.document_saves.is_saving(&bound));
+
+    let outcome = std::sync::Arc::new(Err::<RefreshOutcome, String>("offline".into()));
+    drop(app.update(Message::from(RefreshMsg::Finished {
+        project_id: id,
+        outcome,
+    })));
+    assert!(!app.document_state.document_saves.is_saving(&bound));
 }
 
 #[test]

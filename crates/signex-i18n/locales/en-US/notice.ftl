@@ -52,6 +52,8 @@ notice-library-read-only-detail = The library "{ $library }" ships with { -brand
 notice-library-history-missing-detail = The library "{ $library }" is open read-only because its Git history is missing. Close it and open it again to re-init its history, or restore its .git folder.
 # A save found its file changed outside the app. $name is the file name.
 notice-disk-changed = { $name } changed on disk since it was opened or last saved. Saving now would discard that change.
+# The same for a project file, which has no Reload from disk.
+notice-disk-changed-project = { $name } changed on disk since the project was opened or last saved. Saving now would discard that change. To take the file as it is now, close the project and open it again.
 # What each choice of that card does, shown beside the choice's button label
 # ("Save As…", "Overwrite", "Reload from disk"). Lower case: each one
 # continues the label.
@@ -381,6 +383,9 @@ notice-edit-group-redo-out-of-reach = Cannot redo the { $run }: { $files } was s
 notice-load-not-installed = { $file } could not be loaded into the editor ({ $error }); the sheet already open was kept
 # The same for a sheet a git restore wrote behind a tab not in view.
 notice-load-restore-engine-failed = [git] restore: { $file } was restored but its engine could not start: { $error }
+# A Reload or a History restore whose sheet was edited meanwhile. A restore has
+# written the file by then, so this says only that it may differ. $file is a name.
+notice-load-edited-during-read = { $file } was edited while it was read, so the open sheet was kept. The file on disk may hold another version.
 # chrome-copy-help
 # After the detail of a Save Failed card (mockup row 11): nothing was lost.
 notice-save-failed-edits-kept = Your edits are still open and unsaved.

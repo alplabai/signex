@@ -485,6 +485,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "the `bom_*` alternate edits need their operands, `document` first — \
              `query_bom` answers each line's `key`",
         ),
+        // No menu item writes the glTF model yet.
+        "export_board_glb" => Some(
+            "`export_board_glb` needs the operands `document` and `path` — \
+             run it from the command line",
+        ),
         // #3666: no panel edits the layout rules or the modules yet.
         "set_net_drawing_policy"
         | "set_sheet_rule"

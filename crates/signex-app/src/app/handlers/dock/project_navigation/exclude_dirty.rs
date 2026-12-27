@@ -404,7 +404,7 @@ fn handle_exclude_dirty_choice(
             app.drop_zone_drafts_where(&under);
             let mut tasks: Vec<iced::Task<Message>> = docs
                 .iter()
-                .flat_map(|p| app.close_tabs_of_removed(p, false, fold))
+                .flat_map(|p| app.close_tabs_of_removed(p, fold))
                 .collect();
             tasks.push(app.apply_remove(&state, RemoveChoice::ExcludeFromProject));
             app.discard_unsaved_edits(&docs, &state.display_name, fold);

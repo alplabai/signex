@@ -21,6 +21,19 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
+    // #2326: how a command is called and what it answers, as JSON schemas.
+    CommandMetadata {
+        id: "describe",
+        category: "file",
+        label: command_ids::CMD_DESCRIBE,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::DESCRIBE,
+        capability: Some(crate::capability::Capability::Read),
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "document_info",
         path_keys: super::path_keys::DOCUMENT_INFO,

@@ -1,8 +1,9 @@
 //! Through-hole 2.54 mm pin headers, 1xN and 2xN, authored from one table.
 //!
-//! Pad 1 is square, the rest round. A single row runs down the Y axis with
-//! pin 1 on top; a dual row numbers 1, 2 on the top row (odd left, even
-//! right), the numbering of the stock `Conn_2xN` symbols.
+//! Pad 1 is square, the rest round. A single row runs along the Y axis with
+//! pin 1 at the +Y end, the bottom seen from the top; a dual row numbers
+//! 1, 2 on the top row seen from the top (odd left, even right), the
+//! numbering of the stock `Conn_2xN` symbols.
 //!
 //! Datasheet-derived (#3285, #2479), in mm, from the Harwin M20 customer
 //! information sheets M20-999XXXX (single row, issue 23) and M20-998XXXX
@@ -102,9 +103,15 @@ pub fn build(ids: &StockIds, spec: &Spec) -> Footprint {
     sketch.parameters.insert("pad_dia", mm(PAD));
     sketch.parameters.insert("drill_dia", mm(HOLE));
 
+    // The footprint frame's +y is down (docs/LIBRARY_FORMAT.md §4): a dual
+    // row starts at the top (-y); a single row has pin 1 at the +y end.
     let top = (spec.rows as f64 - 1.0) / 2.0;
     for row in 0..spec.rows {
-        let idx = top - row as f64;
+        let idx = if spec.cols == 1 {
+            top - row as f64
+        } else {
+            row as f64 - top
+        };
         for col in 0..spec.cols {
             let number = row * spec.cols + col + 1;
             let x = match (spec.cols, col) {

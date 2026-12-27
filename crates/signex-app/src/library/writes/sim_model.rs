@@ -37,10 +37,10 @@ pub struct CascadedElsewhere {
 
 /// The cascade of a saved model into the rows of the other open libraries
 /// (#3271), run on the worker once the model is stored. It is given the
-/// library the model lives in, the model as saved, and the write ledger of
-/// the row's library, whose turn the save holds.
+/// library the model lives in, the model as saved, and the turn the save
+/// has in the row's library.
 pub type OtherLibrariesCascade =
-    Box<dyn FnOnce(Uuid, &SimModel, &OwnRevisions) -> CascadedElsewhere + Send>;
+    Box<dyn FnOnce(Uuid, &SimModel, &Turn) -> CascadedElsewhere + Send>;
 
 /// The SPICE model a row save writes, or the cascade an earlier save of it
 /// still owes.
@@ -97,7 +97,7 @@ pub(super) struct StoredModel {
 /// that cannot be read runs no cascade, so the debt stays.
 pub(super) fn pay_debt(
     row_adapter: &dyn LibraryAdapter,
-    own: &OwnRevisions,
+    row_turn: &Turn,
     debt: ModelDebt,
     saver: (&str, RowId, Option<u64>),
 ) -> CascadedElsewhere {
@@ -125,13 +125,13 @@ pub(super) fn pay_debt(
         }
     };
     if library.is_some() {
-        start_saver_step_at_its_copy(row_adapter, own, saver);
+        start_saver_step_at_its_copy(row_adapter, row_turn.own_revisions(), saver);
     }
-    cascade(model.library_id, &stored, own)
+    cascade(model.library_id, &stored, row_turn)
 }
 
-/// Save `model` before the row (written through `row_adapter`, whose write
-/// ledger is `own`) that points at it, and return the version it was saved
+/// Save `model` before the row (written through `row_adapter`, in the turn
+/// `row_turn`) that points at it, and return the version it was saved
 /// at. Under the Personal workflow an edit of a stored model gets a patch
 /// bump, as a symbol or footprint save does. The model's library cascades
 /// that version onto its rows, then the other open libraries onto theirs
@@ -140,7 +140,7 @@ pub(super) fn pay_debt(
 /// row being saved, with its table and the revision its copy was read at.
 pub(super) fn store_before_row(
     row_adapter: &dyn LibraryAdapter,
-    own: &OwnRevisions,
+    row_turn: &Turn,
     model: ModelWrite,
     saver: (&str, RowId, Option<u64>),
     message: &str,
@@ -151,12 +151,12 @@ pub(super) fn store_before_row(
         library,
         cascade_elsewhere,
     } = model;
-    let (target, target_own): (&dyn LibraryAdapter, &OwnRevisions) = match &library {
+    let (target, target_turn): (&dyn LibraryAdapter, &Turn) = match &library {
         Some((adapter, turn)) => {
             turn.wait();
-            (adapter.as_ref(), turn.own_revisions())
+            (adapter.as_ref(), turn)
         }
-        None => (row_adapter, own),
+        None => (row_adapter, row_turn),
     };
     let stored = match stored_matching_base(target, &sim, base.as_ref())? {
         // This model was written by an earlier attempt of this save whose
@@ -180,7 +180,8 @@ pub(super) fn store_before_row(
     let model_ref = PrimitiveRef::new(target.manifest().library.library_id, sim.uuid);
     let bound = rows_bound_to(target, model_ref);
     let saved = cascade_elsewhere.as_ref().map(|_| sim.clone());
-    target.save_sim(sim, message).map_err(|e| {
+    let stored = target_turn.hold(|| target.save_sim(sim, message));
+    stored.map_err(|e| {
         LibraryError::Backend(format!(
             "the SPICE model \"{name}\" could not be saved in library {}, so the component was \
              not saved either ({e})",
@@ -191,15 +192,15 @@ pub(super) fn store_before_row(
     // named.
     let (_table, row_id, read_at) = saver;
     let in_target = library.is_none().then_some((row_id, read_at));
-    record_cascade_steps(target, target_own, &bound, in_target);
+    record_cascade_steps(target, target_turn.own_revisions(), &bound, in_target);
     let moved_elsewhere = match (cascade_elsewhere, saved) {
         (Some(cascade), Some(saved)) => {
             if library.is_some() {
                 // The saver's own library is one of the others, and its
                 // cascade may move the saver's row.
-                start_saver_step_at_its_copy(row_adapter, own, saver);
+                start_saver_step_at_its_copy(row_adapter, row_turn.own_revisions(), saver);
             }
-            cascade(model_ref.library_id, &saved, own)
+            cascade(model_ref.library_id, &saved, row_turn)
         }
         _ => CascadedElsewhere::default(),
     };

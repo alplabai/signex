@@ -190,10 +190,11 @@ fn a_waiting_request_is_refused_once_the_session_token_changed() {
 /// did not wait: the outcome and revisions of that run, not of the wait.
 #[test]
 fn a_waiting_request_is_journaled_once_when_its_edit_ran() {
-    use crate::app::agent::journal::{EditEntry, Journal, Report, read_journal};
+    use crate::app::agent::journal::tests_support::sink_read;
+    use crate::app::agent::journal::{EditEntry, Journal, Report};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let file = "b.snxsch";
     let doc = dir.path().join(file).display().to_string();
     let started = revision_in(&app, dir.path(), file);
@@ -220,7 +221,7 @@ fn a_waiting_request_is_journaled_once_when_its_edit_ran() {
     assert_eq!(reply["status"], "answered", "{reply}");
 
     let journal = dir.path().join(".signex").join(Journal::Edits.file_name());
-    let report: Report<EditEntry> = read_journal(&journal).expect("the journal");
+    let report: Report<EditEntry> = sink_read(&journal).expect("the journal");
     let entries = report.entries;
     assert_eq!(entries.len(), 1, "{entries:?}");
     let entry = &entries[0];
@@ -239,10 +240,11 @@ fn a_waiting_request_is_journaled_once_when_its_edit_ran() {
 /// the same refusal at request time is, and has no edit line.
 #[test]
 fn a_waiting_request_refused_at_the_gate_is_in_the_access_journal() {
-    use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
+    use crate::app::agent::journal::tests_support::sink_read;
+    use crate::app::agent::journal::{AccessEntry, Journal, Report};
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let file = "b.snxsch";
     let doc = dir.path().join(file).display().to_string();
     let edits = json!([{"id": "place_sheet_symbol", "args": {
@@ -269,7 +271,7 @@ fn a_waiting_request_refused_at_the_gate_is_in_the_access_journal() {
 
     let signex = dir.path().join(".signex");
     let access: Report<AccessEntry> =
-        read_journal(&signex.join(Journal::Access.file_name())).expect("the access journal");
+        sink_read(&signex.join(Journal::Access.file_name())).expect("the access journal");
     let refused: Vec<_> = access
         .entries
         .iter()
@@ -338,11 +340,12 @@ fn settled_reply(
 /// access line and no edit line, and nothing applies.
 #[test]
 fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
-    use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
+    use crate::app::agent::journal::tests_support::sink_read;
+    use crate::app::agent::journal::{AccessEntry, Journal, Report};
     use crate::keymap::permission::AgentPermissionMode as Mode;
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let started = revision_in(&app, dir.path(), "b.snxsch");
     let (mut answer, task) = send_reading_edit(&mut app, dir.path(), 4249, Mode::AutoEdit);
     let project = dir.path().join("P.snxprj");
@@ -362,7 +365,7 @@ fn a_waiting_edit_is_refused_when_the_mode_became_plan_before_its_reads_land() {
 
     let signex = dir.path().join(".signex");
     let access: Report<AccessEntry> =
-        read_journal(&signex.join(Journal::Access.file_name())).expect("the access journal");
+        sink_read(&signex.join(Journal::Access.file_name())).expect("the access journal");
     let refused: Vec<_> = access
         .entries
         .iter()
@@ -551,6 +554,10 @@ fn a_command_that_waited_for_its_reads_names_its_group_and_reverts() {
         "{reply}"
     );
     assert_eq!(reply["data"]["changed"], true, "{reply}");
+    assert_eq!(
+        reply["events"][0]["cause"], "edit",
+        "its own events: {reply}"
+    );
     let group = reply["data"]["group"].as_u64().expect("the group is named");
     let id = signex_engine::UndoGroupId::new(group);
     let labels = &app.document_state.agent_edits.labels;

@@ -73,6 +73,7 @@ impl Default for LibraryState {
             close_library_confirm: None,
             batch_row_failures: HashMap::new(),
             batch_rows_in_flight: HashMap::new(),
+            staged_row_permits: HashMap::new(),
             template_registry: Arc::new(TemplateRegistry::new_with_builtins()),
             library_browsers: HashMap::new(),
             shown_browser: None,

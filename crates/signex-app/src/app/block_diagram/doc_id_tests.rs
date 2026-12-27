@@ -30,6 +30,7 @@ fn opening_a_copied_diagram_gives_the_copy_a_new_id() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
     let original = dir.path().join("ProjectA.snxblk");
@@ -152,6 +153,7 @@ fn a_held_diagram_has_a_document_key() {
 
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_app(&dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     let _ = app.update(Message::from(BlockDiagramMsg::NewRequested));
     let path = dir.path().join("ProjectA.snxblk");

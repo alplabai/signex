@@ -15,7 +15,7 @@ use std::sync::mpsc;
 
 use serde_json::{Value, json};
 use signex_app::command::catalog::{PathShape, all_command_ids, metadata_for_str};
-use signex_app::headless::agent_client::{Lookup, entry_path, lookup};
+use signex_app::configure::native::{native_project_lease_in, project_key};
 use signex_app::keymap::capability::Capability;
 use signex_app::keymap::permission::AgentPermissionMode;
 use signex_cli::confine::confine;
@@ -23,9 +23,11 @@ use signex_cli::input::Limits;
 use signex_cli::policy::Policy;
 use signex_cli::protocol::{Mode, Status, request_from_args};
 use signex_cli::{
-    Attached, folder_and_roots, named_document_paths, scrub_changed, scrub_command, scrub_data,
+    Attached, Connection, folder_and_roots, named_document_paths, scrub_changed, scrub_command,
+    scrub_data,
 };
-use support::{fixture, temp_root};
+use signex_io::{ProjectHolder, answer_inline};
+use support::{agent_entry_file, fixture, temp_root};
 
 const BOOT: &str = "dddddddddddddddd";
 const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -115,7 +117,7 @@ fn serve_a_window(runtime: &Path, project: &Path) -> (mpsc::Receiver<Value>, std
     std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
     let entry = json!({"format": 3, "kind": "gui", "project": project,
         "pid": std::process::id(), "socket": socket, "boot_id": BOOT});
-    let entry_file = entry_path(&dir, project).expect("an entry path");
+    let entry_file = agent_entry_file(&dir, project);
     std::fs::write(&entry_file, entry.to_string()).unwrap();
     // The shared lock a window holds on the project while it has it open.
     let window = std::fs::OpenOptions::new()
@@ -146,6 +148,19 @@ fn serve_a_window(runtime: &Path, project: &Path) -> (mpsc::Receiver<Value>, std
     (received, window)
 }
 
+/// A connection to the stand-in window in `dir`, found through the lease.
+fn connect(dir: &Path, project: &Path) -> Connection {
+    let lease = native_project_lease_in(dir.to_path_buf(), Vec::new());
+    let key = project_key(project).expect("a key");
+    let found = answer_inline(|reply| lease.look_up(key, reply))
+        .expect("the lease answers")
+        .expect("the registry reads");
+    let ProjectHolder::App(app) = found else {
+        panic!("the stand-in window is not found: {found:?}");
+    };
+    Connection::to(&*lease, &app).expect("connects")
+}
+
 #[test]
 fn an_attached_runner_reports_the_client_name_it_was_built_with() {
     let (_guard, root) = temp_root();
@@ -159,13 +174,7 @@ fn an_attached_runner_reports_the_client_name_it_was_built_with() {
     let (requests, _window) = serve_a_window(runtime_root.path(), &project);
 
     let dir = runtime_root.path().join("signex-agent");
-    let Lookup::Gui(peer) = lookup(&dir, &project).expect("the registry reads") else {
-        panic!("the stand-in window is not found");
-    };
-    let connection = peer
-        .connect()
-        .expect("connects")
-        .with_mode(AgentPermissionMode::AutoEdit);
+    let connection = connect(&dir, &project).with_mode(AgentPermissionMode::AutoEdit);
     let mut attached = Attached::new(
         connection,
         "downstream-tool",
@@ -216,10 +225,7 @@ fn first_request_of_a_manual_run(set_on_connection: Option<AgentPermissionMode>)
     let project: PathBuf = std::fs::canonicalize(&fx.project).unwrap();
     let (requests, _window) = serve_a_window(runtime_root.path(), &project);
     let dir = runtime_root.path().join("signex-agent");
-    let Lookup::Gui(peer) = lookup(&dir, &project).expect("the registry reads") else {
-        panic!("the stand-in window is not found");
-    };
-    let connection = peer.connect().expect("connects");
+    let connection = connect(&dir, &project);
     let connection = match set_on_connection {
         Some(mode) => connection.with_mode(mode),
         None => connection,

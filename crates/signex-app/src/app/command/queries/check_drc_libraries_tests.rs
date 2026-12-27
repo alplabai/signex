@@ -222,7 +222,10 @@ fn a_person_in_the_gui_may_name_a_library_anywhere() {
 /// `step/<hash>.step` beside the library holds, and that file a link to a
 /// model in `outside`. The library's file and the footprint's source.
 #[cfg(unix)]
-fn library_with_a_linked_out_model(inside: &Path, outside: &Path) -> (PathBuf, FootprintSourceRef) {
+pub(crate) fn library_with_a_linked_out_model(
+    inside: &Path,
+    outside: &Path,
+) -> (PathBuf, FootprintSourceRef) {
     use signex_library::{StepAttachment, step_model_hash};
 
     const TRIANGLE: &str = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('t'),'2;1');\nENDSEC;\nDATA;\n#1 = CARTESIAN_POINT('',(0.,0.,0.));\n#2 = CARTESIAN_POINT('',(1.,0.,0.));\n#3 = CARTESIAN_POINT('',(0.,1.,0.));\n#10 = VERTEX_POINT('',#1);\n#11 = VERTEX_POINT('',#2);\n#12 = VERTEX_POINT('',#3);\n#20 = POLY_LOOP('',(#10,#11,#12));\n#21 = FACE_OUTER_BOUND('',#20,.T.);\n#30 = ADVANCED_FACE('',(#21),#999,.T.);\nENDSEC;\nEND-ISO-10303-21;\n";
@@ -398,7 +401,7 @@ fn unread(warnings: &[String]) -> bool {
 }
 
 /// `file`, the library of `source`, opened in the session.
-fn open_library(app: &mut Signex, file: PathBuf, source: &FootprintSourceRef) {
+pub(crate) fn open_library(app: &mut Signex, file: PathBuf, source: &FootprintSourceRef) {
     use std::collections::HashMap;
 
     use crate::library::state::{LibraryDisplaySettings, OpenLibrary};

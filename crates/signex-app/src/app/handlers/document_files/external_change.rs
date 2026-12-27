@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 
+use super::reload_sheet::{FinishedRead, ReadSource};
 use super::save::file_label;
 use crate::app::restore_job::{EditStamp, RestoreJobDocument, RestoreKind};
 use crate::app::state::{ErrorNotice, NoticeAction};
@@ -35,6 +36,8 @@ fn reload_kind(path: &Path) -> RestoreKind {
         RestoreKind::Symbol
     } else if has_extension(path, "snxfpt") {
         RestoreKind::Footprint
+    } else if has_extension(path, "snxblk") {
+        RestoreKind::BlockDiagram
     } else {
         RestoreKind::Schematic
     }
@@ -61,6 +64,10 @@ fn read_for_reload(path: &Path, kind: RestoreKind) -> Result<Box<ReloadedFile>, 
     let document = if kind == RestoreKind::Pcb {
         let parsed = signex_types::format::SnxPcb::parse(&text).map_err(|e| parse_failed(&e))?;
         RestoreJobDocument::Pcb(Box::new(parsed.board))
+    } else if kind == RestoreKind::BlockDiagram {
+        let read = signex_types::block_diagram::parse_block_diagram(&text)
+            .map_err(|e| parse_failed(&e))?;
+        RestoreJobDocument::BlockDiagram(Box::new(read))
     } else {
         let mut parsed =
             signex_types::format::SnxSchematic::parse(&text).map_err(|e| parse_failed(&e))?;
@@ -200,6 +207,12 @@ impl Signex {
         handle_disk_conflict_save_as(self)
     }
 
+    /// The Save As offered by the card of a sheet whose folder is not
+    /// bound: the sheet's tab comes to the front and asks for a file.
+    pub(crate) fn handle_unbound_save_as(&mut self) -> Task<Message> {
+        handle_unbound_save_as(self)
+    }
+
     /// The Save As dialog the conflict card opened returned `picked`. A pick
     /// that names the changed file itself, in any spelling, would replace the
     /// other program's version without the Overwrite choice: nothing is
@@ -213,7 +226,8 @@ impl Signex {
         handle_disk_conflict_save_as_picked(self, conflicted, picked, same_on_disk)
     }
 
-    /// The user chose Overwrite (or Re-create): save again without comparing.
+    /// The user chose Overwrite (or Re-create): save again over what the
+    /// refused save found; a sheet changed once more since asks again.
     pub(crate) fn handle_disk_conflict_overwrite(&mut self) -> Task<Message> {
         handle_disk_conflict_overwrite(self)
     }
@@ -234,21 +248,6 @@ impl Signex {
     /// document's edits are dropped only when the read succeeds.
     pub(crate) fn start_disk_reload(&mut self, path: PathBuf) -> Task<Message> {
         start_disk_reload(self, path)
-    }
-
-    /// The reloaded document matches disk only when it was installed: a
-    /// failed install leaves the older, possibly edited engine at `path`
-    /// dirty (#1854). Then the conflict state survives untouched: the old
-    /// baseline and the save failure stay, so the next Save still asks.
-    /// Returns whether the reload was applied.
-    pub(crate) fn settle_disk_reload(
-        &mut self,
-        path: &std::path::Path,
-        hash: ContentHash,
-        installed: bool,
-        repaired: bool,
-    ) -> bool {
-        settle_disk_reload(self, path, hash, installed, repaired)
     }
 
     pub(crate) fn handle_disk_reload_finished(
@@ -351,7 +350,7 @@ fn note_written_baseline(app: &mut Signex, path: &Path, saved: &crate::app::stat
         .set_baseline(path.to_path_buf(), ContentHash::of(&saved.bytes));
     // The write just landed: the file's modified time is now, well
     // within the day `${ModifiedDate}` shows.
-    let now = std::time::SystemTime::now();
+    let now = app.ui_state.io.clock.now().into();
     app.document_state.times.set_modified(path, now);
 }
 
@@ -412,6 +411,41 @@ fn take_disk_conflict(app: &mut Signex) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Save As of the sheet at `path` from its card, which closes only once
+/// the dialog really started: a kind without a Save As leaves it up, so
+/// the choice is never silently lost.
+fn save_as_from_card(app: &mut Signex, path: &Path) -> Option<Task<Message>> {
+    app.show_parked_conflict(path);
+    // Save As writes the active tab, so the card's document must be it.
+    if !app.activate_tab_for_path(path) {
+        crate::diagnostics::log_warning(format!(
+            "[save] {} is not open as a tab of the main window, so Save As cannot run \
+                 for it; the card stays",
+            file_label(path)
+        ));
+        return None;
+    }
+    // Only a card offers a board this: File ▸ Save As has none for it.
+    let task = if super::is_pcb_path(path) {
+        crate::app::handlers::menu::save_as_dialog(app, path.to_path_buf())
+    } else {
+        app.save_as_dialog_for_active_tab()
+    };
+    if task.units() == 0 {
+        return None;
+    }
+    app.document_view.close_error_notice();
+    Some(task)
+}
+
+fn handle_unbound_save_as(app: &mut Signex) -> Task<Message> {
+    let notice = app.document_view.error_notice.as_ref();
+    let Some(NoticeAction::SaveAs { path }) = notice.and_then(|n| n.action.clone()) else {
+        return Task::none();
+    };
+    save_as_from_card(app, &path).unwrap_or_else(Task::none)
+}
+
 fn handle_disk_conflict_save_as(app: &mut Signex) -> Task<Message> {
     let offered = app
         .document_view
@@ -421,23 +455,9 @@ fn handle_disk_conflict_save_as(app: &mut Signex) -> Task<Message> {
     let Some(path) = app.disk_conflict_path().filter(|_| offered) else {
         return Task::none();
     };
-    app.show_parked_conflict(&path);
-    // Save As writes the active tab, so the conflicted document must be it.
-    if !app.activate_tab_for_path(&path) {
-        crate::diagnostics::log_warning(format!(
-            "[save] {} is not open as a tab of the main window, so Save As cannot run \
-                 for it; the card stays",
-            file_label(&path)
-        ));
+    let Some(task) = save_as_from_card(app, &path) else {
         return Task::none();
-    }
-    // The card closes only once Save As has really started; a kind
-    // without one leaves it up, so the choice is never silently lost.
-    let task = app.save_as_dialog_for_active_tab();
-    if task.units() == 0 {
-        return task;
-    }
-    app.document_view.close_error_notice();
+    };
     crate::diagnostics::log_info(format!(
         "[save] Saving {} under a new name as the user chose; the changed file is kept",
         file_label(&path)
@@ -497,6 +517,9 @@ fn handle_disk_conflict_overwrite(app: &mut Signex) -> Task<Message> {
     }
     let name = file_label(&path);
     crate::diagnostics::log_info(format!("[save] Overwriting {name} as the user chose"));
+    if let Some(task) = app.overwrite_block_diagram_at(&path) {
+        return task;
+    }
     // A symbol or footprint keeps merging the primitives it did not
     // change (#3197).
     if app.holds_primitive_editor(&path) {
@@ -508,7 +531,9 @@ fn handle_disk_conflict_overwrite(app: &mut Signex) -> Task<Message> {
             }
         };
     }
-    let begun = if super::save_async::is_pcb_path(&path) {
+    let begun = if super::project_store_save::is_project_path(&path) {
+        app.begin_project_save_unchecked(&path)
+    } else if super::save_async::is_pcb_path(&path) {
         app.begin_pcb_save_unchecked(path).map(|task| {
             task.unwrap_or_else(|| {
                 crate::diagnostics::log_info(format!(
@@ -585,18 +610,12 @@ fn start_disk_reload(app: &mut Signex, path: PathBuf) -> Task<Message> {
     )
 }
 
-fn settle_disk_reload(
-    app: &mut Signex,
-    path: &std::path::Path,
-    hash: ContentHash,
-    installed: bool,
-    repaired: bool,
-) -> bool {
-    if !installed {
-        return false;
-    }
+/// The board, block diagram, symbol or footprint at `path` was reloaded and
+/// installed: it matches disk. A sheet is settled where it is installed, in
+/// the core (`replace_reloaded_sheet`).
+fn settle_disk_reload(app: &mut Signex, path: &Path, hash: ContentHash, repaired: bool) {
     app.document_state.mark_document_clean(path);
-    // A repair made while parsing is not in the file: the sheet stays modified.
+    // A repair made while parsing is not in the file: it stays modified.
     if repaired {
         app.document_state.mark_document_dirty(path);
     }
@@ -606,7 +625,6 @@ fn settle_disk_reload(
     if !is_primitive(reload_kind(path)) {
         app.record_disk_baseline(path, hash);
     }
-    true
 }
 
 fn handle_disk_reload_finished(
@@ -632,6 +650,7 @@ fn handle_disk_reload_finished(
                 tab.kind,
                 TabKind::Schematic
                     | TabKind::Pcb
+                    | TabKind::BlockDiagram(_)
                     | TabKind::SymbolEditor(_)
                     | TabKind::FootprintEditor(_)
             )
@@ -655,12 +674,22 @@ fn handle_disk_reload_finished(
         return Task::none();
     }
     let ReloadedFile { document, hash } = *reloaded;
-    let (task, installed, repaired) = app.apply_reloaded_reporting(idx, Ok(document), None, false);
-    if !app.settle_disk_reload(&path, hash, installed, repaired) {
+    let is_sheet = matches!(document, RestoreJobDocument::Schematic(_));
+    let read = FinishedRead {
+        read_from: edit_stamp,
+        source: ReadSource::Disk(hash),
+    };
+    let (task, installed, repaired) = app.apply_reloaded_reporting(idx, Ok(document), read);
+    // The conflict state survives a failed install untouched (#1854): the old
+    // baseline and the save failure stay, so the next Save still asks.
+    if !installed {
         crate::diagnostics::log_warning(format!(
             "[reload] {name} could not be applied; the document keeps its edits"
         ));
         return task;
+    }
+    if !is_sheet {
+        settle_disk_reload(app, &path, hash, repaired);
     }
     crate::diagnostics::log_info(format!("[reload] Reloaded {name} from disk"));
     app.refresh_panel_ctx();

@@ -232,6 +232,13 @@ fn start(
     checked: Checked,
 ) -> Result<Task<Message>, WriteRefused> {
     let built = part_row(app, &request, &checked)?;
+    let asked_by = if asker.requester.is_person() {
+        app.window_subject()
+    } else {
+        app.agent_subject()
+    };
+    let permit = (app.admit_library_write(&built.library_root, asked_by))
+        .map_err(|error| WriteRefused::Refused(format!("{error:#}")))?;
     let row = built.row;
     let part = NewPart {
         table: built.table.clone(),
@@ -265,6 +272,7 @@ fn start(
     let write = write_task(
         &mut app.library,
         &built.library_root,
+        permit,
         kind,
         move |adapter| part_write.write(adapter),
     );

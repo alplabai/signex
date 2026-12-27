@@ -151,6 +151,107 @@ fn netlist_references(ctx: &signex_output::ExportContext) -> Vec<String> {
     refs
 }
 
+/// Install the native ports and bind every open project's folder, as opening
+/// a project does: a command's export into one goes through the sink.
+pub(crate) fn bind_projects(app: &mut Signex) {
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the set has every required port");
+    let projects = app.document_state.projects.iter();
+    let folders: Vec<_> = projects.map(|p| (p.id, p.dir().to_path_buf())).collect();
+    for (project, folder) in folders {
+        let bind = app.bind_project_root(project, &folder);
+        super::settle(app, bind);
+    }
+}
+
+/// Targets no export command writes, each with a word of its reason: `design`
+/// (`<name>.snx*`, in the project folder), a file in the `.git` folder made
+/// beside it, and on Windows `design` spelled with a trailing dot.
+pub(crate) fn protected_targets(design: &std::path::Path) -> Vec<(PathBuf, &'static str)> {
+    let git = design.with_file_name(".git");
+    std::fs::create_dir(&git).expect("a .git folder");
+    let mut targets = vec![
+        (design.to_path_buf(), "document"),
+        (git.join("out"), ".git folder"),
+    ];
+    if cfg!(windows) {
+        let dotted = format!("{}.", design.display());
+        targets.push((PathBuf::from(dotted), "trailing dot"));
+    }
+    targets
+}
+
+/// Folders in `dir` no export command writes into, each with a word of its
+/// reason: one in the `.git` folder made there, and on Windows a name with a
+/// trailing dot.
+pub(crate) fn reserved_folders(dir: &std::path::Path) -> Vec<(PathBuf, &'static str)> {
+    let git = dir.join(".git");
+    std::fs::create_dir(&git).expect("a .git folder");
+    let mut folders = vec![(git.join("out"), ".git folder")];
+    if cfg!(windows) {
+        folders.push((dir.join("out."), "trailing dot"));
+    }
+    folders
+}
+
+/// Folders no folder export writes into (#4287), made in `dir`, each with a
+/// word of its reason: a library folder named `parts.SNXLIB` holding one
+/// file, a folder below it and one below a board file's name. The file
+/// `parts.SNXLIB/R.snxsym` is the one whose bytes must stay.
+pub(crate) fn document_folders(dir: &std::path::Path) -> Vec<(PathBuf, &'static str)> {
+    let library = dir.join("parts.SNXLIB");
+    std::fs::create_dir_all(&library).expect("a library folder");
+    std::fs::write(library.join("R.snxsym"), b"a symbol").expect("a symbol");
+    vec![
+        (library.clone(), "Signex document"),
+        (library.join("out"), "inside a Signex document"),
+        (
+            dir.join("board.snxpcb").join("out"),
+            "inside a Signex document",
+        ),
+    ]
+}
+
+/// Open a library whose `.snxlib` file is `<dir>/Lib.snxlib`, as the
+/// Libraries panel does, without reading it: what a folder export checks
+/// is that the library is open (#4287).
+pub(crate) fn open_library_in(app: &mut Signex, dir: &std::path::Path) {
+    use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+    std::fs::create_dir_all(dir).expect("the library's folder");
+    std::fs::write(dir.join("Lib.snxlib"), b"").expect("the library file");
+    app.library.open_libraries.push(OpenLibrary {
+        root: dir.join("Lib.snxlib"),
+        display_name: "Lib".into(),
+        library_id: Uuid::now_v7(),
+        tables: HashMap::new(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        dangling: Default::default(),
+        pricing: Default::default(),
+        alternate_supply: Default::default(),
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        provenance: Default::default(),
+    });
+}
+
+/// The names in `dir`, sorted; none when it is not there.
+pub(crate) fn names_in(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|entries| {
+            (entries.filter_map(Result::ok))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 /// A `Signex` with one loaded, *active* project whose persisted sheet list is
 /// `listed`. Sheets are not opened here — callers add the engines they need
 /// with [`open`].
@@ -588,7 +689,7 @@ fn netlist_export_refuses_to_write_an_incomplete_netlist() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
@@ -630,7 +731,7 @@ fn export_anyway_writes_a_clean_netlist_and_warns_in_the_messages_panel() {
     // Default path raises the prompt; nothing is written yet.
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(!out.exists(), "nothing is written until the user acts");
@@ -682,7 +783,7 @@ fn export_anyway_writes_from_the_prompt_snapshot_not_a_fresh_re_derivation() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(
@@ -729,7 +830,7 @@ fn cancel_on_the_incomplete_prompt_writes_nothing() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
     assert!(
@@ -782,7 +883,10 @@ fn pdf_export_proceeds_and_warns_once_per_user_action() {
 
     let source = app.document_state.active_path.clone().expect("active path");
     let request = Box::new(pdf_request_all_sheets(&app, &source));
-    let task = app.handle_export_pdf_finished(request, Ok(out.clone()));
+    let task = app.handle_export_pdf_finished(
+        request,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
     assert!(
@@ -879,7 +983,7 @@ fn a_flat_projects_second_page_no_longer_vanishes_from_the_netlist() {
     let out = std::env::temp_dir().join(format!("signex-flat-{}.net", Uuid::now_v7()));
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 
@@ -909,7 +1013,7 @@ fn netlist_export_writes_the_net_text_format_the_dialog_promises() {
 
     let task = app.handle_export_netlist_finished(
         app.document_state.active_path.clone().expect("active"),
-        Ok(out.clone()),
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
     );
     crate::app::handlers::menu::export::settle(&mut app, task);
 

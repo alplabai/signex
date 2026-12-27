@@ -225,11 +225,11 @@ fn symbol_save_as_onto_another_open_tab_is_refused() {
 fn save_as_after_the_source_tab_changed_kind_writes_nothing() {
     let tmp = TempDir::new().unwrap();
     let target = tmp.path().join("x.snxsch");
-    let pcb = tmp.path().join("b.snxpcb");
+    let source = tmp.path().join("b.snxsch");
     let (mut app, _t) = Signex::new();
-    push_tab(&mut app, &pcb, TabKind::Pcb);
+    push_tab(&mut app, &source, TabKind::Pcb);
 
-    let _ = app.update(schematic_save_as(&pcb, &target));
+    let _ = app.update(schematic_save_as(&source, &target));
 
     assert!(!target.exists());
     assert!(
