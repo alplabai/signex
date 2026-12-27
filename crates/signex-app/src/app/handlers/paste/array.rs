@@ -40,7 +40,7 @@ impl Signex {
             dx_mm,
             0.0,
             self.ui_state.increment_step,
-            self.ui_state.paste_designators,
+            self.document_state.settings.paste_designators,
             copied.payload.item_count(),
             self.document_state.active_path.clone(),
         );

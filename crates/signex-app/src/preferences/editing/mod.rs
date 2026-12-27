@@ -16,7 +16,7 @@ use super::{PrefMsg, PrefsView};
 use crate::app::edge_pan::EdgePanSpeed;
 use crate::choice::{Choice, chosen};
 use crate::kit::surface;
-use crate::paste_prefs::PasteDesignators;
+use crate::paste_prefs::{PasteDesignators, paste_designators_label};
 use crate::styles::{self, ti};
 use iced::alignment::Horizontal;
 use iced::widget::{Space, container, pick_list, row};
@@ -218,7 +218,7 @@ fn edge_pan_speed_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
 }
 
 fn paste_designators_row<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
-    let modes = Choice::named(PasteDesignators::ALL, PasteDesignators::label, v.i18n);
+    let modes = Choice::named(PasteDesignators::ALL, paste_designators_label, v.i18n);
     let picker = pick_list(
         chosen(&modes, &v.draft_paste_designators),
         modes,

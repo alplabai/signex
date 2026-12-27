@@ -89,7 +89,11 @@ impl Signex {
         let needs = request.intent == PasteIntent::ArraySeed
             || (request.intent == PasteIntent::SmartPaste
                 && self.smart_paste_opens_dialog(request))
-            || self.ui_state.paste_designators.reads_project();
+            || self
+                .document_state
+                .settings
+                .paste_designators
+                .reads_project();
         if !needs {
             return None;
         }

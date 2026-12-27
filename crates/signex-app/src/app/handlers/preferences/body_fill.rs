@@ -59,7 +59,7 @@ mod tests {
             }
         );
         assert!(!ui.preferences_body_fill_palette_open);
-        assert!(ui.preferences_draft_differs());
+        assert!(ui.preferences_draft_differs(&app.document_state.settings));
         assert_eq!(ui.symbol_body_fill, saved);
         ui.apply_body_fill_message(BodyFillMsg::ThemeColorRestored);
         assert_eq!(ui.preferences_draft_symbol_body_fill.color, None);

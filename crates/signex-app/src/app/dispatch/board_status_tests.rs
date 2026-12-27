@@ -798,7 +798,10 @@ fn under_dropdown_the_pill_opens_the_list_and_a_pick_sets_the_layer() {
     app.ui_state.layer_switcher = LayerSwitcher::Strip;
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(prefs(PrefMsg::DraftLayerSwitcher(LayerSwitcher::Dropdown)));
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert!(app.shows_pcb_layer_strip(), "a draft changes nothing");
     let _ = app.update(prefs(PrefMsg::Save));
     let _ = app.update(prefs(PrefMsg::DiscardAndClose));

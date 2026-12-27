@@ -163,14 +163,12 @@ fn the_default_choice_survives_a_restart_and_automatic_falls_back_to_user_defaul
 
     // A fresh start reads the choice back from prefs.json.
     let (mut restarted, _t) = Signex::new();
-    assert_eq!(
-        restarted.ui_state.default_rule_profile.as_deref(),
-        Some("Company")
-    );
+    assert_eq!(restarted.default_rule_profile(), Some("Company"));
     drive(&mut restarted, pane(ProfilesMsg::DefaultChosen(None)));
     let (mut again, _t) = Signex::new();
     assert_eq!(
-        again.ui_state.default_rule_profile, None,
+        again.default_rule_profile(),
+        None,
         "automatic is remembered too"
     );
 
@@ -294,7 +292,7 @@ fn profile_crud_round_trips_on_disk() {
     drive(&mut app, pane(ProfilesMsg::RenameRequested));
     assert!(!library().join("beta.snxrules").exists());
     assert_eq!(read_profile("gamma.snxrules").name, "Gamma");
-    assert_eq!(app.ui_state.default_rule_profile.as_deref(), Some("Gamma"));
+    assert_eq!(app.default_rule_profile(), Some("Gamma"));
 
     // Delete asks first; confirming removes only that file and clears the default.
     drive(&mut app, pane(ProfilesMsg::DeleteRequested));
@@ -305,7 +303,7 @@ fn profile_crud_round_trips_on_disk() {
     drive(&mut app, pane(ProfilesMsg::DeleteConfirmed));
     assert!(!library().join("gamma.snxrules").exists());
     assert!(library().join("alpha.snxrules").exists());
-    assert_eq!(app.ui_state.default_rule_profile, None);
+    assert_eq!(app.default_rule_profile(), None);
     assert_eq!(names(&app), ["Signex Default", "Alpha"]);
 }
 

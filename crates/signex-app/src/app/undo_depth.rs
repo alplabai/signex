@@ -257,6 +257,7 @@ mod tests {
     #[test]
     fn settings_the_shell_sets_reach_every_history() {
         let mut app = app_with_every_history();
+        // Changed only to fill the new field (#4200); the depth is as it was.
         app.document_state.settings = crate::app::core::settings::CoreSettings {
             undo_depth: 3,
             ..Default::default()

@@ -289,14 +289,7 @@ fn start_new_project(
                 return Err(reason);
             }
             app.document_state.new_project_writes.insert(path.clone());
-            let seed = RuleSeed {
-                dir: crate::rule_profiles::profiles_dir(),
-                selected: app.ui_state.default_rule_profile.clone(),
-                pending: app.pending_profile_writes(),
-                annotate_undo: Some(app.ui_state.annotate_undo),
-                // #2868: the project keeps its own copy from now on.
-                dimension: Some(app.ui_state.pcb_dimension_defaults.clone()),
-            };
+            let seed = capture_rule_seed(app);
             if app.effect_ports.is_some() {
                 return Ok(create_through_store(app, path, seed, plan));
             }
@@ -327,6 +320,21 @@ fn start_new_project(
             app.note_command_refusal(&path, &reason);
             Err(reason)
         }
+    }
+}
+
+/// What New Project starts from, taken in one place on the UI thread: the
+/// chosen profile name and the profile writes still queued, so the worker
+/// reads the library after exactly those writes for exactly that name. A
+/// later pick or edit is for the next New Project (#4200).
+pub(super) fn capture_rule_seed(app: &Signex) -> RuleSeed {
+    RuleSeed {
+        dir: crate::rule_profiles::profiles_dir(),
+        selected: app.default_rule_profile().map(str::to_owned),
+        pending: app.pending_profile_writes(),
+        annotate_undo: Some(app.document_state.settings.annotate_undo),
+        // #2868: the project keeps its own copy from now on.
+        dimension: Some(app.document_state.settings.pcb_dimension_defaults.clone()),
     }
 }
 

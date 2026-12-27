@@ -64,7 +64,8 @@ fn save_hands_the_keymap_write_back_as_a_task_and_leaves_the_file_alone() {
     );
     assert!(app.ui_state.preferences_pages.dirty_pages.is_empty());
     assert!(
-        !app.ui_state.preferences_page_differs(PrefNav::Keyboard),
+        !app.ui_state
+            .preferences_page_differs(PrefNav::Keyboard, &app.document_state.settings),
         "the Keyboard page is not an unsaved change while it is written"
     );
 }

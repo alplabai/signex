@@ -47,7 +47,7 @@ fn the_dirty_dots_name_the_pages_with_unsaved_drafts() {
         app.ui_state.preferences_pages.dirty_pages.is_empty(),
         "opened clean"
     );
-    let other_scope = match app.ui_state.annotate_undo {
+    let other_scope = match app.document_state.settings.annotate_undo {
         AnnotateUndo::Project => AnnotateUndo::PerSheet,
         AnnotateUndo::PerSheet => AnnotateUndo::Project,
     };

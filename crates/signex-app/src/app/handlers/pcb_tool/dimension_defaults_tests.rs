@@ -43,7 +43,7 @@ fn custom() -> DimensionDefaults {
 fn a_new_dimension_starts_from_its_projects_dimension_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
-    app.ui_state.pcb_dimension_defaults = custom();
+    app.document_state.settings.pcb_dimension_defaults = custom();
     let mut project = DimensionDefaults::default();
     project.style.arrow_style = ArrowStyle::None;
     project.precision = 3;
@@ -65,7 +65,7 @@ fn a_new_dimension_starts_from_its_projects_dimension_defaults() {
 fn a_new_dimension_starts_from_the_pcb_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
-    app.ui_state.pcb_dimension_defaults = custom();
+    app.document_state.settings.pcb_dimension_defaults = custom();
     place(&mut app);
     let dims = &board_of(&app, &path).free.dimensions;
     assert_eq!(dims.len(), 1);
@@ -93,7 +93,7 @@ fn without_saved_defaults_a_new_dimension_has_the_old_look() {
 fn the_tools_form_overrides_the_defaults_for_the_next_dimension() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
-    app.ui_state.pcb_dimension_defaults = custom();
+    app.document_state.settings.pcb_dimension_defaults = custom();
     run(&mut app, "place_board_dimension");
     panel(
         &mut app,
@@ -115,7 +115,7 @@ fn the_tools_form_overrides_the_defaults_for_the_next_dimension() {
         DimensionUnits::Mil,
         "the rest are the defaults'"
     );
-    assert_eq!(app.ui_state.pcb_dimension_defaults, custom());
+    assert_eq!(app.document_state.settings.pcb_dimension_defaults, custom());
 }
 
 /// The token a save of `board` writes on its first line, and the file.
