@@ -7,9 +7,6 @@ use signex_engine::{Command, StepOrigin};
 use super::agent_step::{OpenStep, StepEnd, StepStart};
 use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path};
-use crate::app::core::origin::Origin;
-
-const LABEL: &str = "Command client: x on b.snxsch";
 
 /// `a` active, `b` and `c` open behind it.
 fn three_sheets() -> Signex {
@@ -24,7 +21,7 @@ fn open(app: &mut Signex) -> OpenStep {
 }
 
 fn close(app: &mut Signex, step: OpenStep, ran: bool) -> StepEnd {
-    (app.document_state).close_agent_step(step, ran, LABEL.to_string(), &Origin::Person)
+    (app.document_state).close_agent_step(step, ran)
 }
 
 fn set_paper(app: &mut Signex, file: &str) {
@@ -121,7 +118,5 @@ fn a_landed_step_is_one_group_over_its_sheet_and_the_joined_one() {
         assert!(docs.is_document_dirty(sheet));
     }
     assert_eq!(docs.undo_groups[&landed.group].live, landed.changed);
-    let label = docs.agent_edits.labels.get(&landed.group);
-    assert_eq!(label.map(String::as_str), Some(LABEL));
     assert!(docs.agent_edits.target.is_none());
 }

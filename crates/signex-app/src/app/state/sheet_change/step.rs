@@ -10,7 +10,6 @@ use signex_engine::{DocumentPatch, Engine, UndoGroupId};
 
 use super::notices::{engine_notice_events, take_back_error_notice};
 use crate::app::core::event::{ChangeCause, CoreEvent};
-use crate::app::core::origin::Origin;
 use crate::app::state::DocumentState;
 use crate::app::state::sheet_refs::file_label;
 
@@ -21,21 +20,21 @@ pub(crate) struct StepLanding<'a> {
     pub(crate) sheets: &'a [PathBuf],
     /// The refresh each sheet is owed; one not listed is refreshed whole.
     pub(crate) owed: HashMap<PathBuf, DocumentPatch>,
-    pub(crate) label: String,
-    pub(crate) origin: &'a Origin,
     /// Whether what the engines held back while the step ran is said now.
     /// `false` leaves it with the engine for that sheet's next edit.
     pub(crate) says_notices: bool,
 }
 
-/// A step that landed.
+/// A step that landed. The caller names it with
+/// [`DocumentState::record_agent_step`] when something `changed`, before it
+/// projects the events: only the shell knows whom it serves (ADR-0008 D3).
 #[derive(Debug)]
-#[must_use = "project the events"]
+#[must_use = "record the step and project the events"]
 pub(crate) struct LandedStep {
     pub(crate) group: UndoGroupId,
     /// Each sheet and whether it changed; a joined sheet only when it did.
     pub(crate) sheets: Vec<(PathBuf, bool)>,
-    /// Those that changed; when none did, no step was recorded.
+    /// Those that changed; when none did, there is no step to record.
     pub(crate) changed: Vec<PathBuf>,
     pub(crate) events: Vec<CoreEvent>,
 }
@@ -80,8 +79,8 @@ impl DocumentState {
         self.roll_back_joined(&joined);
     }
 
-    /// Commit the named sheets and the joined ones under one new group, record
-    /// the step and settle what changed; or leave nothing of it.
+    /// Commit the named sheets and the joined ones under one new group and
+    /// settle what changed; or leave nothing of it.
     pub(crate) fn land_step(&mut self, step: StepLanding<'_>) -> Result<LandedStep, StepRefused> {
         let joined = self.take_joined();
         let sheets: Vec<PathBuf> = (step.sheets.iter().cloned())
@@ -122,9 +121,6 @@ impl DocumentState {
             .collect();
         self.settle_joined(group, &changed, &joined);
         landed.retain(|(path, changed)| *changed || !joined.iter().any(|j| &j.path == path));
-        if !changed.is_empty() {
-            self.record_agent_step(group, step.label, step.origin);
-        }
         for path in &changed {
             let owed = step.owed.get(path).copied().unwrap_or_default();
             let patch = if owed == DocumentPatch::NONE {

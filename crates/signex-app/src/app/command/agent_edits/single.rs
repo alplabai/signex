@@ -13,7 +13,7 @@ use crate::app::state::sheet_change::{StepEnd, StepStart};
 use crate::keymap::AppCommandId;
 
 use super::apply::file_name;
-use super::land::land_as_served;
+use super::land::record_served_step;
 use super::wire::step_refusal;
 
 use super::super::{CommandArgs, CommandOutcome};
@@ -55,15 +55,16 @@ pub(crate) fn run_as_one_step(
     };
     let ran = handler(app, args);
     let done = matches!(ran.0, CommandOutcome::Ran | CommandOutcome::Answered(_));
-    let label = super::step_label::command_on(command.as_str(), &file_name(&path));
-    let end = land_as_served(app, |state, origin| {
-        state.close_agent_step(step, done, label.clone(), origin)
-    });
-    match end {
+    match (app.document_state).close_agent_step(step, done) {
         StepEnd::RolledBack => ran,
         StepEnd::Landed(step) => {
+            let label = super::step_label::command_on(command.as_str(), &file_name(&path));
+            let changed = !step.changed.is_empty();
+            if changed {
+                record_served_step(app, step.group, label.clone());
+            }
             app.project_events(step.events, RefreshScope::Sheet);
-            if !step.changed.is_empty() {
+            if changed {
                 let group = step.group.get();
                 crate::diagnostics::log_info(format!("{label} (undo group {group})"));
             }

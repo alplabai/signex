@@ -13,7 +13,6 @@ use super::step::StepLanding;
 use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path};
 use crate::app::core::event::CoreEvent;
-use crate::app::core::origin::Origin;
 use crate::app::edit_tail_seam_tests::messages::{crossing_sheet, kept_move};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 
@@ -133,8 +132,6 @@ fn a_landed_step_says_the_held_notices_only_when_asked() {
             .land_step(StepLanding {
                 sheets: &sheets,
                 owed: HashMap::new(),
-                label: "Command client: x".to_string(),
-                origin: &Origin::Person,
                 says_notices,
             })
             .expect("it lands");
@@ -148,7 +145,5 @@ fn a_landed_step_says_the_held_notices_only_when_asked() {
         assert_eq!(landed.events.len() > 1, says_notices, "{:?}", landed.events);
         let engine = (app.document_state.engines.get_mut(&sheet)).expect("open");
         assert_eq!(engine.take_notices().is_empty(), says_notices);
-        let label = app.document_state.agent_edits.labels.get(&landed.group);
-        assert_eq!(label.map(String::as_str), Some("Command client: x"));
     }
 }

@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use signex_engine::{DocumentPatch, EngineError, StepOrigin};
 
 use super::step::{LandedStep, StepLanding, StepRefused};
-use crate::app::core::origin::Origin;
 use crate::app::state::DocumentState;
 
 /// How a command on a named sheet starts.
@@ -70,15 +69,9 @@ impl DocumentState {
         })
     }
 
-    /// Put the edit target back and end `step`: land it as `label` when the
-    /// handler `ran`, else roll it back.
-    pub(crate) fn close_agent_step(
-        &mut self,
-        step: OpenStep,
-        ran: bool,
-        label: String,
-        origin: &Origin,
-    ) -> StepEnd {
+    /// Put the edit target back and end `step`: land it when the handler
+    /// `ran`, else roll it back.
+    pub(crate) fn close_agent_step(&mut self, step: OpenStep, ran: bool) -> StepEnd {
         let owed = std::mem::take(&mut self.agent_edits.owed);
         self.agent_edits.target = step.previous;
         if !self.engines.contains_key(&step.path) {
@@ -99,8 +92,6 @@ impl DocumentState {
             // The refresh owed is the command's own sheet's; a joined one is
             // refreshed whole.
             owed: HashMap::from([(sheets[0].clone(), owed)]),
-            label,
-            origin,
             says_notices: true,
         });
         match landed {
