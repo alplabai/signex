@@ -1,7 +1,8 @@
 # Length Matching
 
 A board's length-matching groups (#2797, mockup row 107): named sets of
-nets that should route to one target length within a tolerance. They show
+nets that should route to one target length within a tolerance, and
+optionally within a skew of each other (#4365). They show
 as a document tab and as a compact dock panel; one model, two pure views
 (DECISIONS 2026-11-18, "Tab + compact panel pair").
 
@@ -45,6 +46,49 @@ along the topology's path. Each member reads:
 
 Over and short count as out of band. A member that is one half of a
 differential pair carries the pair's name.
+
+## Skew
+
+A group may also set a skew (#4365): how far apart its longest and
+shortest routed member may be, whatever their lengths. The spread is
+longest minus shortest over the members with a routed length (in band,
+over or short); unrouted and missing members are left out of it and
+reported on their own. A spread equal to the skew passes: the two are
+compared in whole nanometres, as the band test compares.
+
+When a group sets both, both are checked: each member against target ±
+tolerance, and the spread against the skew. A group that wants only the
+skew sets a tolerance wide enough that no member falls outside it. A
+group without a skew checks no spread.
+
+The tab shows a skew group's spread against its skew as a pill in the
+group header, "skew 0.343 / 0.25 mm", red when over and green when
+within; while fewer than two members are routed it reads "skew max
+0.25 mm". The Out of band filter keeps a group over its skew. There is no
+field to set the skew in the tab or a `set_length_group` operand yet; it
+is read from and written to the board file.
+
+## Design rule check
+
+Run DRC and `check_drc` report every length group (#4365), through the
+same report the tab reads (`signex_drc::length_groups`), so a length is
+measured once:
+
+- `builtin::matched_length`: one finding per member over or short of its
+  band, unrouted, or a net the board does not have, with the numbers the
+  tab shows: "DDR_DQ6 in length group DDR_DQ is over: 28.91 mm, +0.41 mm
+  from its target 28.5 ± 0.25 mm", "DDR_DQ7 in length group DDR_DQ is
+  unrouted", "length group DDR_DQ names GONE, which the board does not
+  have".
+- `builtin::matched_length_skew`: one finding per group whose spread is
+  over its skew, naming the longest and shortest member, the spread and
+  the skew: "length group DDR_DQ spreads 0.343 mm from DDR_DQ6 (28.743 mm)
+  to DDR_DQ0 (28.4 mm), needs at most 0.25 mm".
+
+Both are errors by default, set like any built-in rule
+([DRC_RULES.md](DRC_RULES.md)), and can be waived. A finding is keyed by
+its group and member, so a reroute keeps its key; its waiver lapses when
+the length, the target or the skew changes.
 
 ## The tab
 
@@ -118,18 +162,24 @@ The groups are board options: `[[board_options.length_groups]]` in the
 `.snxpcb`, with `uuid`, `name`, `target` and `tolerance` (integer nm),
 `topology` (the word above) and `members` (net names). A board with a group
 writes `snxpcb/1.12` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)); a board
-without one keeps its token, byte for byte. A group whose name is empty,
-whose target is not above zero, whose tolerance is negative or whose
-topology is unknown refuses the file.
+without one keeps its token, byte for byte. A group's `skew` (integer nm,
+#4365) is written only when set, and then the board writes `snxpcb/1.24`;
+a board whose groups set none keeps its token and bytes. A group whose
+name is empty, whose target is not above zero, whose tolerance or skew is
+negative or whose topology is unknown refuses the file.
 
 ## Not done yet
 
 - The maintainer's 2026-11-18 decision makes target, tolerance and
   topology the values of a High Speed rule in the Rules manager. The rule
   language has no length kind yet (the Matched Length columns read "Not
-  checked yet"), so the group holds the values and names its rule; moving
-  them into the rule waits on that kind. "Also delete rule" removes a
-  rule of that name only when the rule text already writes one.
+  checked yet", `matched_length_max_skew` too: the group's skew is checked,
+  but a written rule's value is not read), so the group holds the values
+  and names its rule; moving them into the rule waits on that kind. "Also
+  delete rule" removes a rule of that name only when the rule text already
+  writes one.
+- The skew has no field in the tab and no `set_length_group` operand, and
+  the `length_matching` answer does not carry it yet.
 - xSignals (a member through a series part) and From xSignals… are not
   built: a member that is an xSignal needs its own place in the board file,
   which waits on a format decision (#3462).

@@ -2242,14 +2242,18 @@ The answer is a check report (above), `"check": "drc"`:
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
-  `board_setup` or `default`; for a clearance or a written limit).
+  `board_setup` or `default`; for a clearance or a written limit). A length
+  finding (`builtin::matched_length`, `builtin::matched_length_skew`,
+  #4365) adds `length_group` (the group's name) and, for one member's
+  finding, `member` (the net name).
 - `key`: a hash of the board path, the rule id (and, for a written rule,
   the kind of limit broken), the items and the keepout, so moving an item
-  keeps it. The board path is the document entry's own: the tab's path when
-  the board is open, the project folder joined with `pcb_file` when it is
-  closed; another spelling of `document=` resolves to the same entry. A
-  finding that names no item (an unconnected link with no pad at either end)
-  is keyed by its message, as ERC keys one. An unconnected link with one pad
+  keeps it; a length finding's key adds its group and member. The board
+  path is the document entry's own: the tab's path when the board is open,
+  the project folder joined with `pcb_file` when it is closed; another
+  spelling of `document=` resolves to the same entry. A finding that names
+  no item (an unconnected link with no pad at either end) is keyed by its
+  message, as ERC keys one. An unconnected link with one pad
   that joins two islands can give two findings on the same items; those are
   told apart by report order (`#2`).
 - `warnings`: a board in no open project (checked with its own setup rules
