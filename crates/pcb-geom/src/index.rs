@@ -633,8 +633,7 @@ fn add_area(
             let count = edges.len();
             items.extend(edges);
             // #4266: inside a crossing outline is all it encloses.
-            let pieces = crate::region::drawn_or_normalised(region.clone());
-            let copper = (pieces.as_slice() != std::slice::from_ref(&region)).then_some(pieces);
+            let copper = crate::region::changed_area(&region);
             areas.push(Area {
                 item,
                 region,

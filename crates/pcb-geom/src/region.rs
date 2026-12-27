@@ -177,16 +177,42 @@ pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
 /// reader of a drawn copper outline takes it through here, so all read it
 /// as the design rule check and the Gerber writer do.
 pub fn drawn_or_normalised(polygon: Polygon) -> Vec<Polygon> {
-    let pieces = normalised(vec![polygon.clone()]);
-    match pieces.as_slice() {
-        [one]
-            if one.holes.len() == polygon.holes.len()
-                && one.twice_area() == polygon.twice_area() =>
-        {
-            vec![polygon]
-        }
-        _ => pieces,
+    match changed_area(&polygon) {
+        Some(pieces) => pieces,
+        None => vec![polygon],
     }
+}
+
+/// The pieces [`drawn_or_normalised`] gives for `polygon` when they are not
+/// the polygon as drawn; `None` when it keeps the polygon. It is kept when
+/// [`normalised`] gives one piece with as many holes, the same area, and
+/// no corner the drawn rings lack: a plain outline only loses repeated or
+/// collinear corners, while the outline of a crossing ring gains its
+/// crossing points, even where its winding-weighted area matches the
+/// union's (#4339).
+pub fn changed_area(polygon: &Polygon) -> Option<Vec<Polygon>> {
+    let pieces = normalised(vec![polygon.clone()]);
+    let kept = match pieces.as_slice() {
+        [one] => {
+            one.holes.len() == polygon.holes.len()
+                && one.twice_area() == polygon.twice_area()
+                && corners_within(one, polygon)
+        }
+        _ => false,
+    };
+    (!kept).then_some(pieces)
+}
+
+/// Whether every corner of `piece`'s rings is a corner of `drawn`'s.
+fn corners_within(piece: &Polygon, drawn: &Polygon) -> bool {
+    let corners = |polygon: &Polygon| -> std::collections::BTreeSet<PointNm> {
+        std::iter::once(&polygon.outer)
+            .chain(&polygon.holes)
+            .flatten()
+            .copied()
+            .collect()
+    };
+    corners(piece).is_subset(&corners(drawn))
 }
 
 /// The copper one polygon holds: all its outer ring encloses under the
