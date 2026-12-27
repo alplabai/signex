@@ -24,8 +24,8 @@ const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
 const NOTHING: &str = "nothing was placed";
 const NO_PART: &str = "Nothing was placed; see the log for details.";
-const BLANKET: Uuid = Uuid::from_u128(0x2704_55);
-const WIRE: Uuid = Uuid::from_u128(0x2704_56);
+const BLANKET: Uuid = Uuid::from_u128(0x2704_0055);
+const WIRE: Uuid = Uuid::from_u128(0x2704_0056);
 /// A free point on the sheet's grid.
 const FREE: (f64, f64) = (50.8, 50.8);
 

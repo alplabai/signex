@@ -8,6 +8,9 @@ use signex_types::schematic::{
 };
 
 use super::super::super::*;
+use super::power_commands;
+use crate::app::command::{Planned, RunShown, run_click};
+use crate::app::engine_ids::app_ids;
 use crate::panels::{PrePlacementData, PrePlacementKind};
 
 /// An off-grid click; it snaps to grid point (8, 16).
@@ -339,12 +342,15 @@ fn place_text_at_matches_a_text_click() {
 }
 
 #[test]
-fn place_power_at_matches_a_power_click() {
+fn the_power_port_of_a_command_matches_a_power_click() {
     let setup = |app: &mut Signex| {
         app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
     };
     assert_method_matches_click(Tool::Component, setup, |app, at| {
-        assert!(app.place_power_at(at, "GND", "power:GND"));
+        let commands = power_commands(at, "GND", "power:GND", &mut app_ids());
+        let planned = Planned { commands, kept: () };
+        let landed = run_click(app, RunShown::PLACED_BATCH, planned);
+        assert!(landed.is_ok_and(|landed| landed.changed));
     });
 }
 

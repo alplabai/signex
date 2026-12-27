@@ -74,7 +74,9 @@ mod place_label;
 mod place_table;
 pub(crate) use place_label::{GLOBAL_PORT_SHAPE, label_command};
 mod place_point;
-pub(crate) use place_point::{junction_command, no_connect_command, power_commands};
+pub(crate) use place_point::{
+    junction_command, no_connect_command, no_erc_command, power_commands,
+};
 mod place_text;
 mod place_wire;
 pub(crate) mod point_preview;

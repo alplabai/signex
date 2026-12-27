@@ -355,7 +355,7 @@ fn a_part_drags_and_keeps_its_wires() {
 #[test]
 fn a_power_port_drags() {
     let mut app = app_with_sheet(sheet());
-    assert!(app.place_power_at(at(), "VCC", "power:VCC"));
+    assert!(app.place_power_from_form(at(), "VCC", "power:VCC"));
     let port = doc(&app).symbols[0].uuid;
     assert_drags(app, SelectedItem::new(port, SelectedKind::Symbol), at());
 }
