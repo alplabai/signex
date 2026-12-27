@@ -7,6 +7,12 @@ use super::super::super::*;
 type RuleOverrides = std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>;
 type PinMatrixOverrides = std::collections::HashMap<(u8, u8), signex_erc::Severity>;
 
+/// Said when a Run ERC result is dropped because its project closed or
+/// another project came into view while it ran. A failed run's line goes on
+/// with the run's own error.
+pub(super) const ERC_RUN_DROPPED_NOTE: &str =
+    "ERC results were dropped: the project changed while ERC ran; run ERC again.";
+
 /// Said for a project rule entry this build does not know.
 pub(super) fn unrecognised_rule_note(entry: impl std::fmt::Display) -> String {
     format!("Project ERC rules: ignoring unrecognised entry ({entry})")
@@ -107,15 +113,28 @@ impl Signex {
         apply_erc_run_result(self, generation, result)
     }
 
-    /// Repoint `erc_violations` + canvas markers at whatever the
-    /// per-sheet cache holds for `active_path`. Empty vec when the
-    /// sheet has never had ERC run, which is the right behaviour
-    /// pre-Run-ERC.
+    /// Rebuild the active canvas's ERC markers from the findings the core
+    /// holds for `active_path` ([`Self::erc_findings_shown_on`]). None when
+    /// the sheet has never had ERC run.
     pub(crate) fn refresh_active_erc_from_cache(
         &mut self,
         active_path: Option<&std::path::PathBuf>,
     ) {
         refresh_active_erc_from_cache(self, active_path)
+    }
+
+    /// Before the project `project` closes: drop the findings of the sheets
+    /// `gone` that close with it (a Run ERC still out will not file them
+    /// either), a live check still out, which read them, and, when the
+    /// newest run was of this project, that run's rule set, waiver facts and
+    /// checked counts. A Run ERC of this project still out is refused when
+    /// it lands ([`crate::app::state::DocumentState::erc_run_lands_here`]).
+    pub(crate) fn forget_erc_of_closing_project(
+        &mut self,
+        project: ProjectId,
+        gone: &[std::path::PathBuf],
+    ) {
+        forget_erc_of_closing_project(self, project, gone)
     }
 
     /// The Y an ERC finding's location shows: from the page origin of the
@@ -357,6 +376,19 @@ fn apply_erc_run_result(
     if !app.document_state.end_erc_run(generation) {
         return false;
     }
+    // The run's project closed, or another came into view: what it found
+    // belongs to sheets no longer in view, so nothing is kept.
+    if !app.document_state.erc_run_lands_here() {
+        match result {
+            Ok(_) => crate::diagnostics::log_info(ERC_RUN_DROPPED_NOTE),
+            // A failed run's own error stays in the line, kept whole.
+            Err(why) => {
+                crate::diagnostics::log_worded_warning(format!("{ERC_RUN_DROPPED_NOTE} {why}"))
+            }
+        }
+        app.refresh_panel_ctx();
+        return false;
+    }
     let outcome = match result {
         Ok(outcome) => outcome,
         Err(why) => {
@@ -379,68 +411,44 @@ fn apply_erc_run_result(
         crate::diagnostics::log_info(info);
     }
 
-    // Repoint the visible list + canvas markers at the active
-    // sheet's entry. Updates on tab switch via `sync_active_tab`.
-    let active_path = app
-        .document_state
-        .tabs
-        .get(app.document_state.active_tab)
-        .map(|t| t.path.clone());
     // The rows now kept were produced under the run's rule set, and the
     // results date from the epoch the run read.
     app.document_state.keep_erc_outcome(outcome);
     // A new run renumbers its findings: no row stays selected.
     app.ui_state.erc_focus_global_index = None;
-    app.refresh_active_erc_from_cache(active_path.as_ref());
+    // Each canvas shows its own sheet's entry; a tab switch repoints the
+    // main one (`sync_active_tab`).
+    app.refresh_erc_views();
     app.refresh_panel_ctx();
     true
 }
 
 fn refresh_active_erc_from_cache(app: &mut Signex, active_path: Option<&std::path::PathBuf>) {
-    let violations: Vec<signex_erc::Violation> = active_path
-        .and_then(|p| {
-            let cached = app.document_state.erc.violations_by_path.get(p)?;
-            let present = app.findings_present_in(p, cached);
-            Some(
-                cached
-                    .iter()
-                    .zip(present)
-                    .filter(|(_, present)| *present)
-                    .map(|(v, _)| v.clone())
-                    .collect(),
-            )
-        })
+    let markers = active_path
+        .map(|p| app.erc_markers_on(p))
         .unwrap_or_default();
-    // Only a point in THIS sheet's own coordinates may be drawn here; a
-    // child-space or unplaced one would land on empty canvas (#956).
-    // A net-level finding is drawn at its net's representative pin with the
-    // distinct net marker; a No-ERC directive never reaches it.
-    let markers: Vec<crate::canvas::ErcMarker> = violations
-        .iter()
-        .filter(|v| {
-            matches!(
-                v.location_space,
-                signex_erc::LocationSpace::ThisSheet | signex_erc::LocationSpace::Net
-            )
-        })
-        .map(|v| crate::canvas::ErcMarker {
-            x: v.location.x,
-            y: v.location.y,
-            net_level: v.location_space == signex_erc::LocationSpace::Net,
-            severity: match v.severity {
-                signex_erc::Severity::Error => crate::canvas::ErcMarkerSeverity::Error,
-                signex_erc::Severity::Warning => crate::canvas::ErcMarkerSeverity::Warning,
-                _ => crate::canvas::ErcMarkerSeverity::Info,
-            },
-            caption: app.erc_marker_caption(v),
-            harness_entry: Signex::erc_marker_harness_entry(v),
-            sheet_entry: Signex::erc_marker_sheet_entry(v),
-        })
-        .collect();
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.erc_markers = markers;
     canvas.clear_overlay_cache();
-    app.ui_state.erc_violations = violations;
+}
+
+fn forget_erc_of_closing_project(
+    app: &mut Signex,
+    project: ProjectId,
+    gone: &[std::path::PathBuf],
+) {
+    // A wait or a check out read the closing sheets; the edit is still owed
+    // a check of the sheets left open.
+    app.ui_state.live_erc.restart_owed();
+    if app.document_state.forget_erc_sheets(gone) {
+        // The cache shrank: no row stays selected under another finding.
+        app.ui_state.erc_focus_global_index = None;
+    }
+    if app.document_state.forget_erc_run_facts_of(project) {
+        // The clean-run banner must not show the closed project's counts.
+        app.ui_state.validation_panels.erc_checked = None;
+    }
+    app.refresh_erc_views();
 }
 
 fn erc_shown_y(app: &Signex, path: &std::path::Path, v: &signex_erc::Violation) -> f64 {

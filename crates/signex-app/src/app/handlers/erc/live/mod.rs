@@ -128,6 +128,26 @@ impl LiveErc {
         self.running = false;
     }
 
+    /// ERC was cleared (#4198): the wait still owed and a check still out
+    /// are dropped, and the next check reads against the sheets as they are
+    /// now, so it brings no finding of an edit made before the Clear.
+    pub(crate) fn clear(&mut self) {
+        self.pending = None;
+        self.supersede();
+        self.baselines.clear();
+    }
+
+    /// The project in view changed or a project closed (#4198): a wait or a
+    /// check from before is dropped, and the edit it was for is owed a new
+    /// check after a new wait.
+    pub(crate) fn restart_owed(&mut self) {
+        if self.pending.is_none() && !self.running {
+            return;
+        }
+        self.supersede();
+        self.rearm();
+    }
+
     /// A live check `generation` finished: true when it is the newest.
     pub(crate) fn finish(&mut self, generation: u64) -> bool {
         if generation != self.generation {

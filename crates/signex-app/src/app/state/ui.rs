@@ -706,11 +706,6 @@ pub struct UiState {
     /// while the dialog is visible; the eight-bool draft mirror
     /// commits on Apply, discards on Cancel. Boxed as `find_similar`.
     pub selection_filter_custom: Option<Box<crate::app::SelectionFilterCustomState>>,
-    /// ERC results for the currently-visible sheet: a projection of the
-    /// per-sheet results (`DocumentState::erc`) — switching tabs repoints
-    /// this at that sheet's findings, so markers and the Messages panel
-    /// always match what's on the canvas.
-    pub erc_violations: Vec<signex_erc::Violation>,
     /// The waiver being written in the ERC panel, if any (#1285).
     pub erc_waive_draft: Option<crate::panels::ErcWaiveDraft>,
     /// What the ERC and Messages panels show, the cached user identity and

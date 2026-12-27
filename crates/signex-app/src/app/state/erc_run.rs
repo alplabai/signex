@@ -6,17 +6,43 @@ use std::path::PathBuf;
 
 use super::DocumentState;
 use crate::app::core::checks::erc::{ErcRunOutcome, PageFrames};
+use crate::app::core::project_id::ProjectId;
 
 impl DocumentState {
     /// [`ErcRun::begin`](crate::app::core::checks::erc::ErcRun::begin) on
-    /// the sheets as they are now.
+    /// the sheets as they are now, for the active document's project.
     pub(crate) fn begin_erc_run(&mut self) -> u64 {
-        self.erc.begin(self.sheet_edit_epoch)
+        let project = self.active_document_project().map(|p| p.id);
+        self.erc.begin(self.sheet_edit_epoch, project)
     }
 
     /// [`ErcRun::end`](crate::app::core::checks::erc::ErcRun::end).
     pub(crate) fn end_erc_run(&mut self, generation: u64) -> bool {
         self.erc.end(generation)
+    }
+
+    /// [`ErcRun::lands_in`](crate::app::core::checks::erc::ErcRun::lands_in)
+    /// the open projects, with the active document's project in view.
+    pub(crate) fn erc_run_lands_here(&self) -> bool {
+        let in_view = self.active_document_project().map(|p| p.id);
+        self.erc
+            .lands_in(|id| self.project_by_id(id).is_some(), in_view)
+    }
+
+    /// [`ErcRun::forget_sheets`](crate::app::core::checks::erc::ErcRun::forget_sheets).
+    pub(crate) fn forget_erc_sheets(&mut self, gone: &[PathBuf]) -> bool {
+        self.erc.forget_sheets(gone)
+    }
+
+    /// [`ErcRun::forget_run_facts`](crate::app::core::checks::erc::ErcRun::forget_run_facts)
+    /// when the newest run was of `project`, which is closing. Whether they
+    /// went.
+    pub(crate) fn forget_erc_run_facts_of(&mut self, project: ProjectId) -> bool {
+        if self.erc.run_project != Some(project) {
+            return false;
+        }
+        self.erc.forget_run_facts();
+        true
     }
 
     /// [`ErcRun::keep`](crate::app::core::checks::erc::ErcRun::keep).

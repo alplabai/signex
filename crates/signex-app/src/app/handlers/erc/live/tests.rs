@@ -203,6 +203,27 @@ fn the_wait_runs_at_the_cores_400_ms_debounce() {
     assert_eq!(subscription_ids(&app), at(401), "it follows the setting");
 }
 
+/// #4225, the issue's two live rows on the state machine itself, live ERC
+/// on: a live check started before Clear is refused at its completion, and
+/// a wait owed before Clear is refused when its timer ends. (The manual
+/// run's row is `core::checks::erc` `clearing_refuses_the_run_in_flight`.)
+#[test]
+fn clear_refuses_a_live_check_and_a_wait_from_before_it() {
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit");
+    let check = live.begin();
+    live.clear();
+    assert!(!live.finish(check), "the check out is refused");
+    assert!(!live.is_running());
+
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit");
+    let token = live.pending().expect("the edit's wait");
+    live.clear();
+    assert!(!live.take_elapsed(token), "the old timer is refused");
+    assert_eq!(live.pending(), None, "nothing owed");
+}
+
 #[test]
 fn a_live_check_marks_only_what_the_edit_touched() {
     let (mut app, path, old) = app_with_a_dangling_wire();

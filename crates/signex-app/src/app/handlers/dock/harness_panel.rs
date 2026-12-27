@@ -36,8 +36,8 @@ impl Signex {
 
     /// A stamp of everything [`Self::harness_panel_facts`] reads: the
     /// project in view (its name and harness definitions), every open
-    /// sheet's revision, the sheet in view, the selection and the harness
-    /// mismatch findings.
+    /// sheet's revision, the sheet in view, the selection and the ERC
+    /// result revision.
     fn harness_facts_key(&self) -> u64 {
         harness_facts_key(self)
     }
@@ -173,11 +173,9 @@ fn harness_facts_key(app: &Signex) -> u64 {
         document_view.panel_ctx.selected_kind,
     )
         .hash(&mut hasher);
-    for v in &app.ui_state.erc_violations {
-        if v.rule_id.as_str() == MISMATCH_RULE {
-            (v.primary, &v.tag).hash(&mut hasher);
-        }
-    }
+    // The ERC findings the rows read: with the project, the sheet and its
+    // revision above, the result revision settles them (#4198).
+    docs.erc.result_revision.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -255,9 +253,11 @@ fn harness_mismatch_rows(
     app: &Signex,
     c: &signex_types::schematic::HarnessConnector,
 ) -> Vec<HarnessMismatchRow> {
-    app.ui_state
-        .erc_violations
-        .iter()
+    let Some(path) = app.document_state.active_path.as_deref() else {
+        return Vec::new();
+    };
+    app.erc_findings_shown_on(path)
+        .into_iter()
         .filter_map(|v| {
             let (entry, far, expects) = far_side_mismatch(v)?;
             let index = c.entry_index(entry)?;

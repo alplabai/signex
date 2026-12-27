@@ -212,8 +212,7 @@ fn apply_live_erc_result(
         // The lists moved: no row stays selected under another finding.
         app.ui_state.erc_focus_global_index = None;
     }
-    let active = app.document_state.active_path.clone();
-    app.refresh_active_erc_from_cache(active.as_ref());
+    app.refresh_erc_views();
     app.refresh_panel_ctx();
     true
 }
