@@ -272,6 +272,28 @@ fn a_selected_area_or_closed_lines_become_a_keepout() {
     );
 }
 
+/// #4349: a zone with a hole turned into a keepout keeps its hole, so the
+/// keepout keeps nothing out of it ("a hole is a hole"). Before, the hole
+/// was dropped.
+#[test]
+fn a_zone_turned_into_a_keepout_keeps_its_holes() {
+    let mut board = board();
+    let hole = vec![
+        Point::new(-1.0, -1.0),
+        Point::new(1.0, -1.0),
+        Point::new(1.0, 1.0),
+        Point::new(-1.0, 1.0),
+    ];
+    let zone = board.zones.iter_mut().find(|z| z.uuid == id(10)).unwrap();
+    zone.holes = vec![hole.clone()];
+    let zones: BTreeSet<Uuid> = [id(10)].into();
+    let edit = keepout_from_selection(&board, &zones, &BTreeSet::new(), id(900)).unwrap();
+    let after = one_step(edit);
+    let keepout = after.zones.iter().find(|z| z.uuid == id(10)).unwrap();
+    assert_eq!(keepout.fill_type, KEEPOUT_FILL);
+    assert_eq!(keepout.holes, vec![hole]);
+}
+
 #[test]
 fn arranged_parts_land_inside_the_box_without_overlap() {
     let parts: BTreeSet<Uuid> = [id(50), id(60)].into();

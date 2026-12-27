@@ -113,6 +113,37 @@ fn edited_board() -> PcbBoard {
     board(value)
 }
 
+/// #4349: extra copper wholly inside a keep-out's hole is not inside the
+/// keep-out ("a hole is a hole", Caner, 2026-12-27); the overlay still
+/// draws the keep-out's outline. The bottom track, gone from the board,
+/// lies in the hole (7..13, 14..16) of a keep-out over (5..15, 12..18).
+/// Before, the hole was dropped and the track was flagged inside it.
+#[test]
+fn extra_copper_in_a_keepouts_hole_is_not_inside_the_keepout() {
+    let package = read_back(&written_files(&board(written_board())));
+    let mut value = written_board();
+    value["segments"] = json!([track(30, (16.0, 10.0), (24.0, 10.0), 0.25, "TopCopper", 2)]);
+    value["zones"] = json!([{
+        "uuid": id(41),
+        "layer": "BottomCopper",
+        "fill_type": "keepout",
+        "outline": [pt(5.0, 12.0), pt(15.0, 12.0), pt(15.0, 18.0), pt(5.0, 18.0)],
+        "holes": [[pt(7.0, 14.0), pt(13.0, 14.0), pt(13.0, 16.0), pt(7.0, 16.0)]],
+    }]);
+    let comparison = compare_with_board(&package, &board(value), &CompareOptions::default(), &[])
+        .expect("compared");
+
+    let extra = of_kind(&comparison, DifferenceKind::ExtraCopper);
+    assert_eq!(extra.len(), 1, "{extra:#?}");
+    assert!(!extra[0].inside_keepout, "{:#?}", extra[0]);
+    assert_eq!(comparison.overlay.keepouts.len(), 1);
+    assert_eq!(
+        comparison.overlay.keepouts[0].ring.len(),
+        4,
+        "the outline drawn"
+    );
+}
+
 /// The Gerber, drill and job files Signex writes for `board`.
 fn written_files(board: &PcbBoard) -> Vec<(String, String)> {
     let mut options = FabOptions::all("dcdc-buck");
