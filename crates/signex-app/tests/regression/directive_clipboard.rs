@@ -1,0 +1,155 @@
+//! #4359: sheet directives ride the clipboard. Copy and Paste carry them
+//! under fresh ids as one undo step; Cut takes them off the sheet; Duplicate
+//! copies them; the clipboard text pastes them into another sheet; a
+//! read-only sheet refuses the paste. The directives are built from their
+//! file form, so a field added later takes its default here.
+
+use signex_app::app::{EditMsg, Message, PasteIntent, Signex};
+use signex_types::schematic::{Point, SchDirective, SchematicSheet, SelectedItem, SelectedKind};
+use uuid::Uuid;
+
+use crate::paste_support::sheet::{app_with_sheet, click, empty_sheet};
+use crate::paste_support::{paste, paste_with_clipboard, send_and_settle, written_text};
+
+fn id(n: u128) -> Uuid {
+    Uuid::from_u128(0x4359_1000 + n)
+}
+
+fn directive(value: serde_json::Value) -> SchDirective {
+    serde_json::from_value(value).expect("a directive")
+}
+
+/// A Net Parameters directive, a Differential Pair, a Net Blanket with a
+/// board pour and a Compile Mask.
+fn sheet_with_directives() -> SchematicSheet {
+    let mut sheet = empty_sheet();
+    sheet.directives = vec![
+        directive(serde_json::json!({
+            "type": "net_parameters", "uuid": id(1),
+            "position": Point::new(50.8, 25.4), "net_class": "POWER",
+            "rules": { "width_mm": 0.8 }, "show_on_flag": true,
+        })),
+        directive(serde_json::json!({
+            "type": "diff_pair", "uuid": id(2),
+            "position": Point::new(30.48, 25.4), "class": "USB", "display": "tag",
+        })),
+        directive(serde_json::json!({
+            "type": "blanket", "uuid": id(3),
+            "start": Point::new(10.16, 40.64), "end": Point::new(40.64, 60.96),
+            "net_class": "SW_NODE",
+            "board_pour": { "net": "VIN", "layers": ["TopCopper"], "priority": 1 },
+        })),
+        directive(serde_json::json!({
+            "type": "compile_mask", "uuid": id(4),
+            "start": Point::new(60.96, 40.64), "end": Point::new(76.2, 50.8),
+        })),
+    ];
+    sheet
+}
+
+fn select_all_directives(app: &mut Signex) {
+    let items = (1..=4)
+        .map(|n| SelectedItem::new(id(n), SelectedKind::Directive))
+        .collect();
+    app.interaction_state.active_canvas_mut().selected = items;
+}
+
+fn directives(app: &Signex) -> Vec<SchDirective> {
+    let doc = app.document_state.active_engine().unwrap().document();
+    doc.directives.clone()
+}
+
+fn kinds(list: &[SchDirective]) -> Vec<&'static str> {
+    list.iter().map(|d| d.kind().as_str()).collect()
+}
+
+fn undo_position(app: &Signex) -> usize {
+    app.document_state.active_engine().unwrap().undo_position()
+}
+
+/// Copy the four directives; the text Copy wrote to the system clipboard.
+fn copied() -> (Signex, String) {
+    let mut app = app_with_sheet(sheet_with_directives());
+    select_all_directives(&mut app);
+    let task = app.update(Message::Edit(EditMsg::Copy));
+    let text = written_text(task).expect("Copy writes to the system clipboard");
+    (app, text)
+}
+
+#[test]
+fn copy_and_paste_carry_every_directive_under_fresh_ids_as_one_step() {
+    let (mut app, text) = copied();
+    assert!(text.contains("[[extras.sheet.directives]]"), "{text}");
+    let before = undo_position(&app);
+    paste(&mut app);
+    click(&mut app, (120.0, 120.0));
+
+    let all = directives(&app);
+    assert_eq!(all.len(), 8, "the four and their copies");
+    let (originals, copies) = all.split_at(4);
+    assert_eq!(kinds(copies), kinds(originals));
+    for (was, now) in originals.iter().zip(copies) {
+        assert_ne!(now.uuid(), was.uuid(), "a fresh id");
+        let mut back = now.clone();
+        let (dx, dy) = (
+            was.anchor().x - now.anchor().x,
+            was.anchor().y - now.anchor().y,
+        );
+        back.map_points(|p| Point::new(p.x + dx, p.y + dy));
+        back.set_uuid(was.uuid());
+        assert_eq!(&back, was, "every field kept, only moved");
+    }
+    assert_eq!(undo_position(&app), before + 1, "one undo step");
+}
+
+#[test]
+fn cut_takes_the_directives_off_the_sheet_and_paste_brings_them_back() {
+    let mut app = app_with_sheet(sheet_with_directives());
+    select_all_directives(&mut app);
+    let task = app.update(Message::Edit(EditMsg::Cut));
+    let text = written_text(task).expect("Cut writes to the system clipboard");
+    assert!(text.contains("[[extras.sheet.directives]]"), "{text}");
+    assert!(directives(&app).is_empty(), "Cut removed them");
+
+    paste(&mut app);
+    click(&mut app, (50.8, 50.8));
+    let back = directives(&app);
+    assert_eq!(kinds(&back), kinds(&sheet_with_directives().directives));
+}
+
+#[test]
+fn duplicate_copies_the_directives() {
+    let mut app = app_with_sheet(sheet_with_directives());
+    select_all_directives(&mut app);
+    send_and_settle(&mut app, EditMsg::Duplicate, PasteIntent::Duplicate);
+    assert_eq!(directives(&app).len(), 8);
+}
+
+#[test]
+fn the_clipboard_text_pastes_the_directives_into_another_sheet() {
+    let (_first, text) = copied();
+    let mut second = app_with_sheet(empty_sheet());
+    paste_with_clipboard(&mut second, Some(&text));
+    click(&mut second, (80.0, 80.0));
+    let pasted = directives(&second);
+    assert_eq!(kinds(&pasted), kinds(&sheet_with_directives().directives));
+    let SchDirective::Blanket {
+        board_pour: Some(pour),
+        ..
+    } = &pasted[2]
+    else {
+        panic!("the blanket keeps its pour");
+    };
+    assert_eq!(pour.net, "VIN");
+}
+
+#[test]
+fn a_read_only_sheet_refuses_the_paste() {
+    let (_first, text) = copied();
+    let mut newer = empty_sheet();
+    newer.unknown.newer_minor_source = Some("snxsch/1.99".into());
+    let mut second = app_with_sheet(newer);
+    paste_with_clipboard(&mut second, Some(&text));
+    click(&mut second, (80.0, 80.0));
+    assert!(directives(&second).is_empty());
+}
