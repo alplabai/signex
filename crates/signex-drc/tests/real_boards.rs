@@ -45,8 +45,6 @@ fn drc(name: &str) -> DrcReport {
 /// shorts); their GND is now a pour, whose fill keeps clear of other nets,
 /// so they have no short. The sensor board's planes stay solid zones with
 /// an antipad round every other net's via and pad.
-// BLESS: the four pour boards' counts below are the issue's expected result
-// (no shorts, every pad connected); fill them in from the gate run.
 const EXPECTED: [(&str, usize, usize, usize, usize); 5] = [
     ("linear-regulator", 0, 0, 0, 0),
     ("usb-c-power-input", 0, 0, 0, 0),
