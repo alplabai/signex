@@ -16,11 +16,13 @@
 # principle: each goes with its area's handlers in slice 6.
 apply_engine_commands_reporting 45
 
-# what: calls of apply_engine_command (77), apply_engine_command_reporting (14),
-# apply_engine_command_unrecorded (1) and apply_engine_command_noticing (1).
-# evidence: 93 on trunk e33264217 (inventory 1.2).
+# what: calls of apply_engine_command (77), apply_engine_command_reporting (14)
+# and apply_engine_command_unrecorded (1).
+# evidence: 93 on trunk e33264217 (inventory 1.2), less row 19 (a move or a turn
+# from operands and the Rotation row, #2704), whose command the core's
+# `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_command_recording 93
+apply_engine_command_recording 92
 
 # what: calls of finish_schematic_mutation.
 # evidence: 5 on trunk e33264217 (inventory 1.2).

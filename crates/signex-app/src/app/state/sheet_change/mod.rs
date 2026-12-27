@@ -12,6 +12,9 @@
 mod agent_step;
 #[cfg(test)]
 mod agent_step_tests;
+mod edit_commands;
+#[cfg(test)]
+mod edit_commands_tests;
 mod execute;
 mod group;
 #[cfg(test)]
