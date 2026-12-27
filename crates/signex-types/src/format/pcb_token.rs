@@ -314,9 +314,13 @@ fn needs_1_23(board: &PcbBoard) -> bool {
 pub const SNXPCB_FORMAT_POUR_NECKS: &str = "snxpcb/1.24";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_POUR_NECKS`] carries:
-/// a pour with a neck width set, as the key is saved.
+/// a pour with a neck width above 0 (a negative or non-finite width cuts
+/// nothing and does not need it).
 fn needs_pour_necks(board: &PcbBoard) -> bool {
-    board.zones.iter().any(|zone| zone.neck_width != 0.0)
+    board
+        .zones
+        .iter()
+        .any(|zone| zone.pour_neck_width_mm().is_some())
 }
 
 /// The token a save of `board` writes, from its content, highest need

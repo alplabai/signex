@@ -81,6 +81,16 @@ fn the_token_chooser_picks_pour_necks_only_while_a_pour_sets_one() {
     assert_eq!(snxpcb_token(&board), lower);
 }
 
+/// A width that cuts nothing (0, negative, not a number) keeps the lower
+/// token.
+#[test]
+fn a_width_that_cuts_nothing_keeps_the_old_token() {
+    let lower = snxpcb_token(&with(pour(0.0)));
+    for width in [0.0, -0.1, f64::NAN, f64::INFINITY] {
+        assert_eq!(snxpcb_token(&with(pour(width))), lower, "{width}");
+    }
+}
+
 /// A build that reads up to the token before opens a pour-necks board
 /// read-only and refuses its save, so the key is never dropped.
 #[test]

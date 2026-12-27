@@ -225,6 +225,7 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // A pour's fill priority and island removal (#2216).
     ("priority", OperandKind::Text),
     ("islands_below", OperandKind::Text),
+    ("neck_width", OperandKind::Text),
     ("dead_copper", OperandKind::Bool),
     // #1298, #2609: the schematic PDF's watermark and its look, and the
     // link annotations switch.

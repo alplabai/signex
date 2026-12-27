@@ -99,6 +99,7 @@ fn pour_row(
         clearance_mm: zone.clearance,
         min_width_mm: zone.min_thickness,
         islands_below_mm2: zone.min_island_area,
+        neck_width_mm: zone.neck_width,
         dead_copper: zone.remove_dead_islands,
         area_mm2: None,
         pieces: None,

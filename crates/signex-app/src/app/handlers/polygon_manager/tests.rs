@@ -264,6 +264,33 @@ fn a_bulk_edit_changes_every_ticked_pour_in_one_step() {
 }
 
 #[test]
+fn a_typed_neck_width_is_one_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path());
+    run_command(&mut app);
+    send(
+        &mut app,
+        PolygonMsg::FieldTyped {
+            board: path.clone(),
+            zone: zone(TOP_GND),
+            field: PourField::NeckWidth,
+            text: "0.2".into(),
+        },
+    );
+    send(
+        &mut app,
+        PolygonMsg::FieldSubmitted {
+            board: path.clone(),
+            zone: zone(TOP_GND),
+            field: PourField::NeckWidth,
+        },
+    );
+    assert_eq!(zone_of(&app, &path, TOP_GND).neck_width, 0.2);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(zone_of(&app, &path, TOP_GND).neck_width, 0.0);
+}
+
+#[test]
 fn shelve_selected_shelves_the_ticked_pours_and_frees_their_place() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path());

@@ -36,7 +36,7 @@ const fn col(title: MessageId, portion: u16, tip: Option<MessageId>) -> TableCol
 
 /// The columns after the tick box, in mockup order; a row's cells come in
 /// the same order (`cells`).
-const COLUMNS: [TableColumn; 12] = [
+const COLUMNS: [TableColumn; 13] = [
     col(
         ids::POLYGON_MANAGER_COL_ORDER,
         2,
@@ -53,6 +53,7 @@ const COLUMNS: [TableColumn; 12] = [
     ),
     col(ids::POLYGON_MANAGER_COL_MIN_WIDTH, 3, None),
     col(ids::POLYGON_MANAGER_COL_ISLANDS, 3, None),
+    col(ids::POLYGON_MANAGER_COL_NECKS, 3, None),
     col(ids::POLYGON_MANAGER_COL_DEAD, 2, None),
     col(
         ids::POLYGON_MANAGER_COL_AREA,
@@ -69,7 +70,7 @@ const COLUMNS: [TableColumn; 12] = [
 
 /// The table width in body-text ems: wide enough for every column, scrolled
 /// sideways in a narrow tab.
-const TABLE_EMS: f32 = 84.0;
+const TABLE_EMS: f32 = 90.0;
 
 pub(super) fn view<'a>(
     ctx: &'a PanelContext,
@@ -210,7 +211,7 @@ fn cells<'a>(
     facts: &'a PolygonFacts,
     pour: &'a PourRow,
     lit: bool,
-) -> [Element<'a, PanelMsg>; 12] {
+) -> [Element<'a, PanelMsg>; 13] {
     let ink = row_ink(ctx, pour.state, lit);
     let order = pour
         .order
@@ -235,6 +236,7 @@ fn cells<'a>(
         field(ctx, facts, pour, PourField::Clearance),
         field(ctx, facts, pour, PourField::MinWidth),
         field(ctx, facts, pour, PourField::IslandsBelow),
+        field(ctx, facts, pour, PourField::NeckWidth),
         dead_copper(facts, pour),
         area,
         pieces,

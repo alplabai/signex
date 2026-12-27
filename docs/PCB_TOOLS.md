@@ -841,9 +841,11 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   it is above 0 (#4371): the same opening as `min_thickness`, the pieces
   shrunk by half the width and grown back, so copper wider than the width
   keeps its shape up to the rounding of its convex corners. A pour with both
-  set opens by the wider of them. The neck cut comes before the islands go, so
-  a piece it leaves small is then removed by `min_island_area`; the thermal
-  spokes join after it, and the dead-copper rule runs last;
+  set opens by the wider of them. The order is: necks cut, thermal spokes
+  joined, islands removed, dead copper removed. A piece a neck cut leaves
+  small is removed by `min_island_area`; an island a spoke joins is one piece
+  with what the spoke joins it to, so it can survive. Boards made elsewhere
+  remove islands before they join spokes, so that case can differ;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
   removed, when it is above 0; and, with `remove_dead_islands`, every island
@@ -2436,10 +2438,11 @@ pours of other nets overlap; Remove Islands drops copper pieces smaller
 than the area given (mm², 0 keeps every piece); Remove Dead Copper drops
 pieces that touch no copper of the pour's net (`pcb_geom::zone_fill`).
 `set_pour_properties document=.. ids=.. [priority=..] [islands_below=..]
-[dead_copper=..]` sets the same fields from operands as one undo step;
-priority is a whole number from 0, the area is not negative, and every id
-must be a polygon pour. It answers with `pours`: `id`, `priority`,
-`islands_below_mm2`, `dead_copper`.
+[neck_width=..] [dead_copper=..]` sets the same fields from operands as one
+undo step; priority is a whole number from 0, the area and the neck width
+(mm) are not negative or infinite, and every id must be a polygon pour. It
+answers with `pours`: `id`, `priority`, `islands_below_mm2`, `neck_width_mm`,
+`dead_copper`.
 
 ### Gloss
 
