@@ -52,6 +52,8 @@ mod variant_part_edit;
 #[cfg(test)]
 mod window_gate_tests;
 mod zoom_pill;
+// The legend keeps clear of the pill (#4191).
+pub(super) use zoom_pill::EDGE_GAP as ZOOM_PILL_EDGE_GAP;
 #[cfg(test)]
 pub(super) use zoom_pill::pill_origin as zoom_pill_origin;
 #[cfg(test)]

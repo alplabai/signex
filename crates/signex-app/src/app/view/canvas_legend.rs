@@ -12,7 +12,9 @@ use signex_i18n::RenderTranslatable;
 use crate::app::{Message, Signex};
 use crate::canvas_marks::MarkInk;
 use crate::extension::points::LegendIcon;
-use crate::kit::canvas_legend::{LegendGlyph, LegendRow, canvas_legend};
+use crate::kit::canvas_legend::{
+    CornerWidget, LegendGlyph, LegendRow, canvas_legend, canvas_legend_clear_of,
+};
 
 impl Signex {
     /// The legend cards on the document at `path`, in the window's language
@@ -64,24 +66,47 @@ fn canvas_legend_rows(app: &Signex, path: Option<&Path>) -> Vec<LegendRow<'stati
 }
 
 fn canvas_legend_layer<'a>(app: &'a Signex, path: Option<&Path>) -> Element<'a, Message> {
+    legend_layer(app, path, None)
+}
+
+/// The legend layer of the canvas showing `path`, clear of `corner` in
+/// its bottom-right corner when there is one.
+fn legend_layer<'a>(
+    app: &'a Signex,
+    path: Option<&Path>,
+    corner: Option<CornerWidget>,
+) -> Element<'a, Message> {
     let rows = app.canvas_legend_rows(path);
     if rows.is_empty() {
         return iced::widget::Space::new().boxed();
     }
     let tokens = &app.document_view.panel_ctx.tokens;
-    canvas_legend(tokens, app.ui_state.text_scale, rows)
+    let scale = app.ui_state.text_scale;
+    match corner {
+        Some(corner) => canvas_legend_clear_of(tokens, scale, rows, corner),
+        None => canvas_legend(tokens, scale, rows),
+    }
+}
+
+/// The zoom pill in a sheet's or board's bottom-right corner (#4191).
+fn zoom_pill_corner() -> CornerWidget {
+    let (width, height) = crate::canvas::zoom_pill::pill_size();
+    CornerWidget {
+        size: iced::Size::new(width, height),
+        edge_gap: super::overlays::ZOOM_PILL_EDGE_GAP,
+    }
 }
 
 fn sheet_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
     let path = app
         .document_state
         .sheet_path_for_window(window_id, &app.ui_state);
-    app.canvas_legend(path.map(|p| p.as_path()))
+    legend_layer(app, path.map(|p| p.as_path()), Some(zoom_pill_corner()))
 }
 
 fn board_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
     let path = app
         .undocked_pcb_path(window_id)
         .or_else(|| app.active_tab_path());
-    app.canvas_legend(path.as_deref())
+    legend_layer(app, path.as_deref(), Some(zoom_pill_corner()))
 }

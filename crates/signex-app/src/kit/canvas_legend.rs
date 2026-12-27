@@ -41,9 +41,84 @@ pub(crate) fn canvas_legend<'a, M: 'a>(
     scale: TextScale,
     rows: Vec<LegendRow<'a>>,
 ) -> Element<'a, M> {
+    let padding = Padding::new(scale.type_scale.body);
+    legend_cards(tokens, scale, rows, padding, Wrapping::None)
+}
+
+/// A widget in the canvas's bottom-right corner that the legend keeps clear
+/// of (#4191), such as the zoom pill: its size, and its gap from the
+/// canvas's right and bottom edges.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct CornerWidget {
+    pub(crate) size: Size,
+    pub(crate) edge_gap: f32,
+}
+
+/// [`canvas_legend`] on a canvas whose bottom-right corner holds `corner`:
+/// the cards keep clear of it, by [`legend_padding`] for the canvas's size
+/// at layout, and a card's text wraps inside the room left.
+pub(crate) fn canvas_legend_clear_of<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    scale: TextScale,
+    rows: Vec<LegendRow<'a>>,
+    corner: CornerWidget,
+) -> Element<'a, M> {
+    let tokens = *tokens;
+    iced::widget::responsive(move |canvas: Size| -> Element<'a, M> {
+        let padding = legend_padding(canvas, scale, Some(corner));
+        legend_cards(&tokens, scale, rows.clone(), padding, Wrapping::WordOrGlyph)
+    })
+    .boxed()
+}
+
+/// The legend's padding in a canvas of size `canvas` (#4191): one body
+/// size from each edge; with a `corner` widget, its right edge one body
+/// size left of the widget's left edge, or, when the room left beside the
+/// widget is under [`legend_min_width`], the legend over the widget, its
+/// bottom one body size above the widget's top edge.
+pub(crate) fn legend_padding(
+    canvas: Size,
+    scale: TextScale,
+    corner: Option<CornerWidget>,
+) -> Padding {
+    let body = scale.type_scale.body;
+    let around = Padding::new(body);
+    let Some(corner) = corner else {
+        return around;
+    };
+    let widget_left = canvas.width - corner.edge_gap - corner.size.width;
+    let beside = widget_left - body;
+    if beside - body >= legend_min_width(scale) {
+        return Padding {
+            right: (canvas.width - beside).max(body),
+            ..around
+        };
+    }
+    let widget_top = canvas.height - corner.edge_gap - corner.size.height;
+    Padding {
+        bottom: (canvas.height - widget_top + body).max(body),
+        ..around
+    }
+}
+
+/// The narrowest room a legend takes beside a corner widget: a short line
+/// of caption text, eight body sizes wide.
+pub(crate) fn legend_min_width(scale: TextScale) -> f32 {
+    8.0 * scale.type_scale.body
+}
+
+/// `rows` as cards stacked at the bottom left of the area, `padding` in
+/// from its edges, the first on top, each card's text `wrapping`.
+fn legend_cards<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    scale: TextScale,
+    rows: Vec<LegendRow<'a>>,
+    padding: Padding,
+    wrapping: Wrapping,
+) -> Element<'a, M> {
     let cards: Vec<Element<'a, M>> = rows
         .into_iter()
-        .map(|row| legend_card(tokens, scale, row))
+        .map(|row| legend_card(tokens, scale, row, wrapping))
         .collect();
     let stacked = Column::with_children(cards).spacing(scale.spacing.xs);
     container(stacked)
@@ -51,7 +126,7 @@ pub(crate) fn canvas_legend<'a, M: 'a>(
         .height(Length::Fill)
         .align_x(Horizontal::Left)
         .align_y(Vertical::Bottom)
-        .padding(scale.type_scale.body)
+        .padding(padding)
         .boxed()
 }
 
@@ -109,6 +184,7 @@ fn legend_card<'a, M: 'a>(
     tokens: &ThemeTokens,
     scale: TextScale,
     row: LegendRow<'a>,
+    wrapping: Wrapping,
 ) -> Element<'a, M> {
     let glyph: Element<'a, M> = match row.glyph {
         LegendGlyph::Svg(handle) => svg_glyph(handle, scale.type_scale.caption, Some(row.ink)),
@@ -117,7 +193,7 @@ fn legend_card<'a, M: 'a>(
     let label: Element<'a, M> = text(row.text)
         .size(scale.type_scale.caption)
         .color(legend_text_ink(tokens))
-        .wrapping(Wrapping::None)
+        .wrapping(wrapping)
         .boxed();
     let (gap, padding) = card_spacing(scale);
     let content = Row::new()
