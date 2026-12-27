@@ -376,6 +376,7 @@ rules_matrix_set	design	Set a cell of the class-to-class clearance matrix	-	PCB	
 rules_set_create	design	Create a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,name:text,values:text,severity:text?	edit
 rules_set_edit	design	Change the limits of a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,values:text,severity:text?	edit
 rules_set_apply	design	Apply a constraint set to a class or net	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,scope:text	edit
+rules_set_unapply	design	Remove a constraint set from a class or net	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,scope:text	edit
 rules_preset_diff	validation	Show what a rules preset would change	-	PCB	-	-	Always	-	document:document,preset:text	read
 rules_preset_apply	design	Apply a rules preset	-	PCB	-	-	Always	mutates_doc,undoable	document:document,preset:text	edit
 update_pcb_from_schematic	pcb_sync	Update PCB from schematic	-	Schematic	-	-	Always	mutates_doc,undoable	document:document?,apply:bool?,dry_run:bool?	edit

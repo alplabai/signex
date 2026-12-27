@@ -2520,6 +2520,11 @@
     "category": "design"
   },
   {
+    "id": "rules_set_unapply",
+    "group": "Pcb",
+    "category": "design"
+  },
+  {
     "id": "run_drc",
     "group": "Pcb",
     "category": "pcb"

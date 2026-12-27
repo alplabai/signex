@@ -503,6 +503,7 @@ rules_set	-	4e7c417219dca1bf
 rules_set_apply	-	4e7c417219dca1bf
 rules_set_create	-	4e7c417219dca1bf
 rules_set_edit	-	4e7c417219dca1bf
+rules_set_unapply	-	4e7c417219dca1bf
 run_drc	Pcb	119d310e454dd5e4
 run_erc	Sheets	dbabab24e3cbbb45
 run_notebook_cells	-	f2929686b07ef725

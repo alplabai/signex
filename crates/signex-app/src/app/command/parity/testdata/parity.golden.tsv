@@ -1807,6 +1807,9 @@ rules_set_create	headless_missing_operand	needs `document`	core	none	routing
 rules_set_edit	operand_handler	run_operands: named document	core	origin,settings	handler
 rules_set_edit	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rules_set_edit	headless_missing_operand	needs `document`	core	none	routing
+rules_set_unapply	operand_handler	run_operands: named document	core	origin,settings	handler
+rules_set_unapply	refusal_needs_operands	needs_operands_reason	gui	none	routing
+rules_set_unapply	headless_missing_operand	needs `document`	core	none	routing
 run_drc	bridge	Pcb(DrcRequested)	core	active document,settings	handler
 run_drc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin,settings	handler
 run_drc	in_window_rewrite	document_window	gui	window	routing
