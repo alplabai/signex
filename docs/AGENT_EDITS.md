@@ -100,15 +100,17 @@ On the agent socket both are edits for the person's permission mode, which may a
   history entry stamped with an `UndoGroupId` at the end. A refused or failing
   edit rolls the sheet, its history and its revisions back, so the dirty flag
   is what it was.
-- **Across sheets** (`agent_edits/group_run.rs`) the app begins a transaction on
-  every touched engine, runs the edits with `DocumentState::edit_path` set to
-  each edit's own sheet, and commits every engine under one `UndoGroupId`. Any
-  refusal rolls every sheet back. Before the first commit each engine is asked
+- **Across sheets** the core (`state/sheet_change/step.rs`) begins a transaction
+  on every touched engine (`begin_sheets`), the app
+  (`agent_edits/group_run.rs`) runs the edits with `DocumentState::edit_path`
+  set to each edit's own sheet, and the core commits every engine under one
+  `UndoGroupId` (`land_step`). Any refusal rolls every sheet back
+  (`roll_back_sheets`). Before the first commit each engine is asked
   whether it can still commit (`Engine::transaction_ready`), because an engine
   cannot take a commit back once it landed. A commit that fails anyway after
   others landed does not happen past that check; if it ever did, the landed
-  entries would be taken back with `discard_undo_group_top` and the rest rolled
-  back, but not exactly: those sheets' redo branch and any history the cap
+  entries would be taken back (`take_back_landed`) and the rest rolled back,
+  but not exactly: those sheets' redo branch and any history the cap
   trimmed are lost and their revision moves, so it is logged as an error (and
   asserts in a debug build). A call on one sheet skips the check: its own
   commit refuses, with the engine's words, and nothing has landed. A read-only sheet refuses the whole
@@ -199,7 +201,9 @@ On the agent socket both are edits for the person's permission mode, which may a
 An edit may write a sheet the call does not name: `sync_sheet_entries
 direction=to_sheet` writes the child of the sheet symbol it syncs. Inside an
 `apply_edits` list or an agent's one-step run, that sheet joins the running
-step (`Signex::join_agent_step`, `command/agent_edits/joined.rs`):
+step. `Signex::join_agent_step` (`command/agent_edits/joined.rs`) checks and
+loads it; the core (`state/sheet_change/step_joined.rs`) opens its transaction
+and keeps or drops it with the step:
 
 - It gets the checks of a grouped sheet write: a sheet no engine holds is
   refused while it is being saved or moved, and is loaded into a tabless
