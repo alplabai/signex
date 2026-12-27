@@ -161,6 +161,20 @@ listed among the items not checked (`DRC: <item> could not be checked:
 <why>`), and the panel counts it as an item that could not be checked.
 Each keeps the run from being clean.
 
+An item on a layer name this build does not know (#4341; a board edited by
+hand or written by another tool, `Inner01Copper` or `Top Copper`) gives no
+copper to any check. Each one whose copper falls out that way is listed
+among the items not checked (`DRC: track <id> was not checked, its layer
+name "<name>" is not one this build knows`, also a `check_drc` gap): a
+track, arc or copper zone on such a name, a blind or micro via (its span is
+read from known names only) or a non-plated hole's pad naming one, and a
+surface pad with such a name and no known copper name. A through via or
+plated through pad reaches every copper layer whatever its list holds, and
+a surface pad with a known copper name is checked there, so an unknown
+extra name on them is not listed; the fabrication outputs decide the same
+way (#4216). A known layer with no copper (a mechanical layer) and an empty
+name stay quiet.
+
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
 `pcb_geom::no_net_copper`. The clearance and short checks measure it

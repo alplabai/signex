@@ -31,4 +31,5 @@ define_ids! {
     DRC_NOTE_LOWERS_CLASS = "drc-note-lowers-class";
     DRC_NOTE_LOWERS_SETUP = "drc-note-lowers-setup";
     DRC_NOTE_BELOW_FAB_FLOOR = "drc-note-below-fab-floor";
+    DRC_NOTE_UNKNOWN_LAYER = "drc-note-unknown-layer";
 }

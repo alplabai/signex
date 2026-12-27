@@ -70,3 +70,13 @@ drc-note-lowers-setup = DRC rule '{ $rule }' lowers the board setup clearance fo
 # A written rule looser than the fab floor; $limit is the limit's answer
 # name (`min_clearance`), $value and $floor_value are in mm.
 drc-note-below-fab-floor = DRC rule '{ $rule }' asks { $limit } { $value } mm, past the fab floor '{ $floor }' of { $floor_value } mm
+# An item on a layer name this build does not know (#4341), whose copper
+# the check therefore left out; $id is its id, $layer the name as the board
+# file has it.
+drc-note-unknown-layer = DRC: { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } was not checked, its layer name "{ $layer }" is not one this build knows

@@ -305,6 +305,7 @@ fn check_parts(
         failed_fills: fills.failed_fills(),
         unbuildable_pads,
         stale_stock_lands: super::stale_stock_lands(board),
+        unknown_layers: super::unknown_layer_items(board),
     }
 }
 

@@ -648,6 +648,9 @@ fn log_report(
     for pad in &report.unbuildable_pads {
         crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
     }
+    for item in &report.unknown_layers {
+        crate::diagnostics::log_warning(signex_drc::unknown_layer_warning(item).render_en_us());
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }
