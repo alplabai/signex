@@ -180,7 +180,10 @@ fn a_windows_view_shows_the_cursor_made_for_its_scale() {
     let ours = super::PointerSource::Ours { base_px: 32 };
     let _ = app.update(pointer_message(TextPointerMsg::SourceRead(Ok(ours))));
     let id = cursor::Id::unique();
-    let _ = app.update(pointer_message(TextPointerMsg::CursorCreated { size: 32, id }));
+    let _ = app.update(pointer_message(TextPointerMsg::CursorCreated {
+        size: 32,
+        id,
+    }));
     let text_box = || -> Element<'static, Message> {
         text_input(UserText::new(String::new()), "")
             .on_input(|_| Message::Window(WindowMsg::UntileRequested))

@@ -307,7 +307,10 @@ fn two_windows_at_one_scale_share_a_cursor() {
     assert_eq!(app.ui_state.text_pointer.requested, BTreeSet::from([48]));
     assert_eq!(app.ui_state.text_pointer_for(main), None, "not made yet");
     let made = cursor::Id::unique();
-    let _ = app.update(pointer_message(TextPointerMsg::CursorCreated { size: 48, id: made }));
+    let _ = app.update(pointer_message(TextPointerMsg::CursorCreated {
+        size: 48,
+        id: made,
+    }));
     assert_eq!(app.ui_state.text_pointer_for(main), Some(made));
     assert_eq!(app.ui_state.text_pointer_for(tab), Some(made));
     let unmeasured = iced::window::Id::unique();
