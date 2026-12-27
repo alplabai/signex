@@ -132,7 +132,7 @@ keepouts alone.
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
 | Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. A solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill are measured too (#4257), one finding per zone; a pour is cut at the outline but not pulled back from it, so one drawn up to the outline is a finding |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side; checked on every board, at a gap of 0 when no rule sets one (only courtyards that share area, not ones that touch), naming both parts and how far they overlap (#4116) |
-| Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
+| Keepout | always | the board sketch's keepouts, the keepouts drawn on the board and those a placed part owns (#4355), each against what it forbids of tracks, vias, pads (SMD and through-hole apart) and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet, nor copper areas (#4356: a solid zone near a keepout that forbids pours or copper leaves the run not complete) |
 | Unrouted net | always | the links the ratsnest still shows |
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 

@@ -776,12 +776,24 @@ active layer when it is a copper layer or a keep-out layer (Top or Bottom
 Keep-Out Layer); on any other layer the tool says so and draws nothing.
 
 It is stored as a zone with `fill_type = "keepout"` and no net, on the layer
-it was drawn on, and drawn as a rule area. It keeps all copper (tracks, vias,
-pads, pours) off one copper layer: the layer itself for a copper layer, the
-side's outer copper for a keep-out layer (`zone_keepout::keepout_copper`).
-The design rule check reads it through `Zone::as_keepout` exactly as it reads
-a board-sketch keepout forbidding all copper, so a violation names the
-keepout zone's id.
+it was drawn on, and drawn as a rule area. It keeps copper off one copper
+layer: the layer itself for a copper layer, the side's outer copper for a
+keep-out layer (`zone_keepout::keepout_copper`). By default it keeps all
+copper out (tracks, vias, pads, pours). Its Keeps Out boxes in Properties,
+or `forbids` on `place_board_keepout`, narrow it to some kinds (#4355):
+tracks (`routing`), vias, all copper (`copper`), pours, SMD pads, through-hole
+pads, drilling and component bodies; a keepout must keep at least one kind
+out. The set is stored as `keepout_forbids` only when it is not all copper,
+and needs `snxpcb/1.24` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). The
+design rule check reads it through `Zone::as_keepout` as it reads a
+board-sketch keepout with the same set, so a violation names the keepout
+zone's id; the router and stitching honour the same set, and the zone cuts a
+pour only when it forbids pours or copper.
+
+A placed footprint may own keepouts (#4355, from an import; a library
+footprint holds none yet). They move, turn and flip with the part, keep out
+what their set names, including the part's own pads, and stay with the part
+through an update from the library.
 
 ## Room
 
