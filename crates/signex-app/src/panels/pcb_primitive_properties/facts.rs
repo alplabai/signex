@@ -657,6 +657,11 @@ pub struct GraphicFacts {
     pub width: Option<f64>,
     /// The end cap the lines share (#2575); `None` where they differ.
     pub end_cap: Option<EndCap>,
+    /// Whether every drawing may be filled: a rectangle, circle or polygon
+    /// off copper (#4324). The Filled row shows only then.
+    pub takes_fill: bool,
+    /// Whether they are filled; `None` where they differ.
+    pub filled: Option<bool>,
     pub start: (Option<f64>, Option<f64>),
     pub end: (Option<f64>, Option<f64>),
     pub center: (Option<f64>, Option<f64>),

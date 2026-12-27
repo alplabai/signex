@@ -26,6 +26,13 @@ drc-note-pour-not-filled = DRC: pour { $pour } was not checked, its fill could n
     [clearance] { pcb-pour-unfilled-clearance }
    *[hatch] { pcb-pour-unfilled-hatch }
 }
+# Filled board drawings (#4324) on a silkscreen or solder mask layer whose
+# check is on: it reads no drawing's area. $count is digits, $layer the
+# layer's name.
+drc-note-filled-drawing-not-checked = DRC: the area of { $count ->
+    [one] { $count } filled board drawing
+   *[other] { $count } filled board drawings
+} on { $layer } was not checked
 # A footprint that still has a stock land drawn mirrored before 0.0.2
 # (#4244): a caution, the run stays clean. $land is the land's name.
 drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stock-land-detail }

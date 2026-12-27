@@ -83,9 +83,26 @@ impl MaskValue {
         (opening.x > 0.0 && opening.y > 0.0).then_some(opening)
     }
 
-    /// The smaller per-edge growth over copper of `size`, mm: what a
-    /// minimum or maximum expansion limit measures.
+    /// How far this expansion moves the outline of a custom pad of `size`,
+    /// mm, as one length (#4327): the per-axis movement nearest zero (the
+    /// smaller growth, or the smaller shrink). The one answer the custom-pad
+    /// outline offset (`pcb_geom::pad_openings_on`, #4311) and the design
+    /// rule check's expansion limits on a custom pad both read, so a limit
+    /// never flags an edge the board does not move. A length moves every
+    /// edge by itself.
     pub fn edge_mm(self, size: Point) -> f64 {
+        let grow = self.grow(size);
+        if grow.x.abs() <= grow.y.abs() {
+            grow.x
+        } else {
+            grow.y
+        }
+    }
+
+    /// The smaller per-edge growth over a box pad of `size`, mm: a sized
+    /// pad opens per axis ([`Self::opening`]), so its edges really move by
+    /// both growths, and a limit measures the smaller (#3228).
+    pub fn box_edge_mm(self, size: Point) -> f64 {
         let grow = self.grow(size);
         grow.x.min(grow.y)
     }

@@ -713,6 +713,7 @@ mod tests {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         };
 
         // Wide bounds so this pins the conversion, not a clamp.
@@ -751,6 +752,7 @@ mod tests {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         };
 
         // A degenerate scale collapses to zero, and the policy's floor is what
@@ -773,6 +775,7 @@ mod tests {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         };
 
         let attrs = attrs_for_item(&item, "Iosevka");
@@ -822,6 +825,7 @@ mod tests {
             h_align: TextHAlign::Right,
             v_align: TextVAlign::Bottom,
             family: None,
+            overbars: Vec::new(),
         };
 
         let anchored = anchored_top_left_px(&item, [100.0, 50.0], [20.0, 10.0]);
@@ -843,6 +847,7 @@ mod tests {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         };
         assert!(item.gpu_stages(12.0, f32::INFINITY));
         for angle in [std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2] {
@@ -926,6 +931,7 @@ mod tests {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         };
         let attrs = attrs_for_item(&item, "Iosevka");
         let metrics = cryoglyph::Metrics::new(20.0, 24.0);
@@ -966,6 +972,7 @@ mod tests {
             h_align,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         };
         let metrics = cryoglyph::Metrics::new(20.0, 24.0);
         let attrs = attrs_for_item(&item, "Iosevka");

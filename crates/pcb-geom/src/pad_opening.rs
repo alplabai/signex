@@ -5,7 +5,7 @@
 
 use signex_types::pcb::{Pad, PadShape, PcbBoard, Point};
 use signex_types::pcb_layer::CopperLayer;
-use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
+use signex_types::pcb_pad_mask::MaskKind;
 use signex_types::pcb_pad_shape::outline_fault;
 
 use crate::region::{Polygon, offset};
@@ -31,7 +31,8 @@ pub fn pad_openings_on(board: &PcbBoard, pad: &Pad, kind: MaskKind, face: Copper
     if pad.shape != PadShape::Custom {
         return vec![opening];
     }
-    let by_mm = edge_move_mm(board.pad_mask_value(pad, kind), pad.size_on(face));
+    // The one answer for how far a percentage moves an edge (#4327).
+    let by_mm = board.pad_mask_value(pad, kind).edge_mm(pad.size_on(face));
     let Some(pieces) = offset_outline(&pad.custom_outline, by_mm) else {
         return vec![opening];
     };
@@ -42,19 +43,6 @@ pub fn pad_openings_on(board: &PcbBoard, pad: &Pad, kind: MaskKind, face: Copper
             ..opening.clone()
         })
         .collect()
-}
-
-/// How far `value` moves each edge of a pad of `size`, mm, as one length:
-/// the per-axis movement nearest zero (the smaller growth, or the smaller
-/// shrink), so a percentage never moves the outline further than it moves
-/// the box's shorter-moving edges.
-fn edge_move_mm(value: MaskValue, size: Point) -> f64 {
-    let grow = value.grow(size);
-    if grow.x.abs() <= grow.y.abs() {
-        grow.x
-    } else {
-        grow.y
-    }
 }
 
 /// `outline` (pad-local mm) moved out by `by_mm` on every side, or in for a

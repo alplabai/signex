@@ -11,7 +11,6 @@ use super::*;
 use crate::pdf::PdfScale;
 use crate::pdf::layout::PageTransform;
 use crate::pdf::palette::SchematicPalette;
-use signex_types::markup::{RichSegment, parse_signex_markup};
 use signex_types::schematic::{
     HAlign, Label, LabelType, PortFlag, SCHEMATIC_LABEL_MARKER_STROKE_MM, VAlign, port_flag_em_mm,
     port_flag_glyph_mm, port_flag_text_turn, port_flag_tint, port_flag_to_world,
@@ -85,19 +84,7 @@ pub(super) fn family_flag_width(family: Option<&str>) -> impl Fn(&str, f64) -> f
 
 /// The text a label prints, without its markup: what its flag is sized to.
 fn shown_text(text: &str) -> String {
-    parse_signex_markup(&normalize_standard_text(text))
-        .iter()
-        .map(|seg| match seg {
-            RichSegment::Normal(t)
-            | RichSegment::Bold(t)
-            | RichSegment::Italic(t)
-            | RichSegment::Strike(t)
-            | RichSegment::Subscript(t)
-            | RichSegment::Superscript(t)
-            | RichSegment::Overbar(t) => t.as_str(),
-            RichSegment::Link { label, .. } => label.as_str(),
-        })
-        .collect()
+    signex_types::markup::runs::shown_text(&normalize_standard_text(text)).into_owned()
 }
 
 /// `label`'s port flag (#4060), the canvas's geometry measured as the page

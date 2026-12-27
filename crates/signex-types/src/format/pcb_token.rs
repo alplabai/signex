@@ -294,8 +294,21 @@ fn needs_1_22(board: &PcbBoard) -> bool {
     board.options.angle_step.is_on()
 }
 
+/// Written while a board drawing is filled (`filled`, #4324). A build that
+/// knows only 1.22 would drop the key on save and draw and export the
+/// drawing as an outline, so it opens the board read-only. A board without
+/// one keeps its token, byte for byte.
+pub const SNXPCB_FORMAT_V1_23: &str = "snxpcb/1.23";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_23`] carries: a
+/// drawing set filled, whatever its kind or layer, as the key is saved.
+fn needs_1_23(board: &PcbBoard) -> bool {
+    board.graphics.iter().any(|g| g.filled)
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a board angle step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
+/// first: a filled drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
+/// step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
 /// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
 /// #2906 dimension kind or key needs [`SNXPCB_FORMAT_V1_20`]; a
 /// pour clearance on the board needs [`SNXPCB_FORMAT_V1_19`]; a
@@ -329,7 +342,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_22(board) {
+    if needs_1_23(board) {
+        SNXPCB_FORMAT_V1_23
+    } else if needs_1_22(board) {
         SNXPCB_FORMAT_V1_22
     } else if crate::pcb_pad_rings::board_has_removed_rings(board) {
         SNXPCB_FORMAT_V1_21
@@ -377,7 +392,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_22,
+    current: SNXPCB_FORMAT_V1_23,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -402,6 +417,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_20,
         SNXPCB_FORMAT_V1_21,
         SNXPCB_FORMAT_V1_22,
+        SNXPCB_FORMAT_V1_23,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -428,6 +444,9 @@ mod angle_step_token_tests;
 #[cfg(test)]
 #[path = "end_cap_format_tests.rs"]
 mod end_cap_format_tests;
+#[cfg(test)]
+#[path = "graphic_fill_tests.rs"]
+mod graphic_fill_tests;
 #[cfg(test)]
 #[path = "item_lock_token_tests.rs"]
 mod item_lock_token_tests;
