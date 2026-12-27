@@ -4,7 +4,7 @@
 //! `canvas::gpu_mount_tests`).
 
 use iced::widget::{canvas, stack};
-use iced::{Element, Length, Rectangle, Size};
+use iced::{Element, Length, Rectangle, Size, Widget as _};
 use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::{PadShape, PcbBoard};
 use signex_types::theme::{ThemeId, theme_tokens};
@@ -60,7 +60,7 @@ fn group_on(pad: uuid::Uuid) -> MarkLayer {
 }
 
 fn base(pcb: &PcbCanvas) -> Element<'_, Message> {
-    canvas(pcb).width(Length::Fill).height(Length::Fill).into()
+    canvas(pcb).width(Length::Fill).height(Length::Fill).boxed()
 }
 
 fn content(pcb: &PcbCanvas) -> Element<'_, Message> {
@@ -111,7 +111,7 @@ fn a_board_group_wash_lies_under_the_board_content() {
     );
 
     let over = stack![base(&pcb), content(&pcb), washes(Some(marks))];
-    let over = render_in(&mut gpu, MOUNT, over.into());
+    let over = render_in(&mut gpu, MOUNT, over.boxed());
     assert!(
         !near(px(&over, x, y), px(&bare, x, y)),
         "the case: a wash over the content tints the pad"

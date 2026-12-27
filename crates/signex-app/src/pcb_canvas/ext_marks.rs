@@ -4,7 +4,7 @@
 //! layer of their own under the board (#4189). Takes no input.
 
 use iced::widget::canvas;
-use iced::{Element, Length, Point, Rectangle, Renderer, Theme, mouse};
+use iced::{Element, Length, Point, Rectangle, Renderer, Theme, Widget as _, mouse};
 use pcb_geom::nm_to_mm;
 use signex_types::pcb::PcbBoard;
 
@@ -49,18 +49,18 @@ impl<'a> BoardMarksLayer<'a> {
         canvas::Canvas::new(layer)
             .width(Length::Fill)
             .height(Length::Fill)
-            .into()
+            .boxed()
     }
 
     /// The bottom of every board stack (#4189): the canvas (background and
     /// grid), then the group marks' `washes`, then the board `content` over
     /// them, so a wash never tints the board.
     pub(crate) fn under_content(
-        base: impl Into<Element<'a, Message>>,
+        base: Element<'a, Message>,
         washes: Element<'a, Message>,
-        content: impl Into<Element<'a, Message>>,
+        content: Element<'a, Message>,
     ) -> Element<'a, Message> {
-        iced::widget::stack![base.into(), washes, content.into()].into()
+        iced::widget::stack![base, washes, content].boxed()
     }
 
     /// The marks in screen space at the camera now.

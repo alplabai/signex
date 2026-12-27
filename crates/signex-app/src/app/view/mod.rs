@@ -712,7 +712,11 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             let tag = app.variant_corner_tag(window_id);
             let legend = app.board_canvas_legend(window_id);
             let layers = stack![
-                crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content_shader),
+                crate::pcb_canvas::BoardMarksLayer::under_content(
+                    base,
+                    washes,
+                    content_shader.boxed(),
+                ),
                 texts,
                 marks,
                 overlays,
@@ -731,7 +735,7 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             let tag = app.variant_corner_tag(window_id);
             let legend = app.board_canvas_legend(window_id);
             let layers = stack![
-                crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content),
+                crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content.into()),
                 texts,
                 marks,
                 overlays,
