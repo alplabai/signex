@@ -378,8 +378,8 @@ fn a_diagram_tab_save_waits_for_the_subject_it_is_handed() {
 }
 
 /// The contract of `save_active_document`: every write it begins runs for the
-/// subject of the running command. No command client reaches it today: its
-/// `save_document` is refused without a `document`
+/// subject of the running command. It never runs under a command client's
+/// origin today: its `save_document` is refused without a `document`
 /// (`a_save_without_its_document_is_refused` on the socket,
 /// `tests/headless_documents.rs` for a headless run).
 #[test]
