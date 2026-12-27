@@ -78,22 +78,36 @@ fn lanes_sheet(id: u128) -> SchematicSheet {
     }
 }
 
+fn diagram_of(sheet: &mut SchematicSheet) -> &mut SchTimingDiagram {
+    match &mut sheet.drawings[0] {
+        SchDrawing::TimingDiagram(diagram) => diagram,
+        other => panic!("not a timing diagram: {other:?}"),
+    }
+}
+
+/// `sheet` open as `file`, clean and in view.
+fn add_sheet(app: &mut Signex, file: &str, sheet: SchematicSheet) {
+    fixture::add_sheet_with(app, &path(file), sheet);
+    app.document_state.mark_document_clean(&path(file));
+}
+
 /// [`lanes_sheet`] open as `file`, clean and in view.
 fn add_lanes_sheet(app: &mut Signex, file: &str, id: u128) {
-    fixture::add_sheet_with(app, &path(file), lanes_sheet(id));
-    app.document_state.mark_document_clean(&path(file));
+    add_sheet(app, file, lanes_sheet(id));
 }
 
 /// The sheet `file` in view, behind `bars`.
 fn barred(file: &str, bars: Bars) -> Signex {
+    barred_sheet(file, lanes_sheet(1), bars)
+}
+
+/// [`barred`], with `sheet` as the file's sheet.
+fn barred_sheet(file: &str, mut sheet: SchematicSheet, bars: Bars) -> Signex {
     let (host, book) = holder_host();
     let mut app = app_with(&[]).with_extensions(host);
-    add_lanes_sheet(&mut app, file, 1);
+    add_sheet(&mut app, file, sheet.clone());
     if bars.locked || bars.read_only {
-        let mut sheet = lanes_sheet(1);
-        if let SchDrawing::TimingDiagram(diagram) = &mut sheet.drawings[0] {
-            diagram.locked = bars.locked;
-        }
+        diagram_of(&mut sheet).locked = bars.locked;
         if bars.read_only {
             sheet.unknown.newer_minor_source = Some("snxsch/9.9".into());
         }
@@ -238,20 +252,42 @@ fn a_press_names_the_lane_then_the_lock_then_the_channel_then_the_lease_then_rea
     }
 }
 
+/// [`lanes_sheet`] with D2 bound under the lane's own name.
+fn kept_sheet() -> SchematicSheet {
+    let mut sheet = lanes_sheet(1);
+    diagram_of(&mut sheet).bindings[0].lane_name = "DQ2".into();
+    sheet
+}
+
 /// A pick of the net the lane has under the lane's own name changes nothing,
 /// so nothing is asked and nothing is said, whatever bars the sheet.
 #[test]
 fn a_pick_that_changes_nothing_is_silent_on_a_barred_sheet() {
-    let file = "press-nothing.snxsch";
-    let mut app = barred(file, Bars::default());
-    assert!(lines_of(&mut app, keep(LANE_DQ2)).is_empty());
-    let mut sheet = app.document_state.engines[&path(file)].document().clone();
-    sheet.unknown.newer_minor_source = Some("snxsch/9.9".into());
-    let engine = Engine::new(sheet).expect("engine");
-    app.document_state.engines.insert(path(file), engine);
+    let mut app = barred_sheet("press-nothing.snxsch", kept_sheet(), ALL);
 
     assert_eq!(lines_of(&mut app, pick(LANE_DQ2, "D2")), [""; 0]);
     assert_eq!(lines_of(&mut app, keep(LANE_DQ2)), [""; 0]);
+    assert_eq!(lines_of(&mut app, pick(LANE_CLK, "CLK")).len(), 1);
+}
+
+/// The command answers the same on a locked diagram: nothing changed.
+#[test]
+fn a_command_that_changes_nothing_answers_on_a_locked_diagram() {
+    let file = "command-nothing.snxsch";
+    let locked = Bars {
+        locked: true,
+        ..Bars::default()
+    };
+    let mut app = barred_sheet(file, kept_sheet(), locked);
+    let id = format!("id={ID}");
+
+    let answer = answered(bind(&mut app, file, &[&id, "lane=1", "net=D2"]));
+
+    let bindings = serde_json::json!([{ "lane": 1, "lane_name": "DQ2", "net": "D2" }]);
+    assert_eq!(answer["changed"], false);
+    assert_eq!(answer["bindings"], bindings);
+    let reason = refusal(bind(&mut app, file, &[&id, "lane=0", "net=CLK"]));
+    assert!(reason.contains(LOCK), "{reason}");
 }
 
 /// A diagram the sheet lacks and a lane with no binding to keep.
@@ -366,13 +402,16 @@ fn a_pick_and_the_command_make_the_same_edit() {
 }
 
 /// `document` names a sheet behind the one in view: the edit, its undo step
-/// and the dirty mark are that sheet's, and the view stays.
+/// and the dirty mark are that sheet's, and the view stays. The sheet in view
+/// has the same diagram with no binding, so a plan made from it would show.
 #[test]
 fn a_named_sheet_behind_the_view_takes_the_edit() {
     let (seen, named) = ("lane-seen.snxsch", "lane-named.snxsch");
     let mut app = app_with(&[]);
     add_lanes_sheet(&mut app, named, 1);
-    add_lanes_sheet(&mut app, seen, 2);
+    let mut unbound = lanes_sheet(2);
+    diagram_of(&mut unbound).bindings.clear();
+    add_sheet(&mut app, seen, unbound);
     let before = document(&app, seen);
     let tab = app.document_state.active_tab;
 
@@ -390,33 +429,37 @@ fn a_named_sheet_behind_the_view_takes_the_edit() {
     assert!(app.document_state.agent_edits.target.is_none());
 }
 
-/// Without `document`, which only code below the operand parser can leave
-/// out: the sheet the edit acts on takes it, and refuses it when read-only.
+/// The bind of the lane clk to CLK without `document`, which only code below
+/// the operand parser can leave out.
+fn bind_without_a_document(app: &mut Signex) -> CommandOutcome {
+    let text = |value: &str| OperandValue::Text(value.to_string());
+    let values = [
+        ("id".to_string(), text(&ID.to_string())),
+        ("lane".to_string(), text("0")),
+        ("net".to_string(), text("CLK")),
+    ];
+    let args = CommandArgs {
+        operands: Operands {
+            values: values.into(),
+            ..Operands::default()
+        },
+        ..CommandArgs::none()
+    };
+    app.run_operands_settled(&command_id("bind_timing_lane"), &args)
+        .0
+}
+
+/// Without `document` the sheet the edit acts on takes it, and refuses it
+/// when read-only.
 #[test]
 fn without_a_document_the_edit_lands_on_the_edit_target() {
-    let operands = || {
-        let text = |value: &str| OperandValue::Text(value.to_string());
-        let values = [
-            ("id".to_string(), text(&ID.to_string())),
-            ("lane".to_string(), text("0")),
-            ("net".to_string(), text("CLK")),
-        ];
-        CommandArgs {
-            operands: Operands {
-                values: values.into(),
-                ..Operands::default()
-            },
-            ..CommandArgs::none()
-        }
-    };
     let (seen, behind) = ("lane-target.snxsch", "lane-behind.snxsch");
     let mut app = app_with(&[]);
     add_lanes_sheet(&mut app, behind, 1);
     add_lanes_sheet(&mut app, seen, 2);
     let before = document(&app, behind);
-    let id = command_id("bind_timing_lane");
 
-    answered(app.run_operands_settled(&id, &operands()).0);
+    answered(bind_without_a_document(&mut app));
     assert_eq!(bindings(&app, seen), clk_bound());
     assert_eq!(document(&app, behind), before);
 
@@ -425,8 +468,34 @@ fn without_a_document_the_edit_lands_on_the_edit_target() {
         ..Bars::default()
     };
     let mut app = barred("lane-target-ro.snxsch", read_only);
-    let reason = refusal(app.run_operands_settled(&id, &operands()).0);
+    let reason = refusal(bind_without_a_document(&mut app));
     assert!(reason.contains(READ_ONLY), "{reason}");
+}
+
+/// A read-only sheet behind the view refuses the bind on both routes, named
+/// by `document` and as the edit target without it. Neither sheet changes.
+#[test]
+fn a_read_only_sheet_behind_the_view_is_refused_with_and_without_a_document() {
+    let (seen, behind) = ("lane-ro-seen.snxsch", "lane-ro-behind.snxsch");
+    let read_only = Bars {
+        read_only: true,
+        ..Bars::default()
+    };
+    let mut app = barred(behind, read_only);
+    add_lanes_sheet(&mut app, seen, 2);
+    let before = [seen, behind].map(|file| document(&app, file));
+
+    let id = format!("id={ID}");
+    let named = bind(&mut app, behind, &[&id, "lane=0", "net=CLK"]);
+    let unnamed = app.on_edit_target(&path(behind), bind_without_a_document);
+
+    for reason in [named, unnamed].map(refusal) {
+        assert!(reason.contains(behind), "{reason}");
+        assert!(reason.contains(READ_ONLY), "{reason}");
+    }
+    assert_eq!([seen, behind].map(|file| document(&app, file)), before);
+    assert_eq!(app.document_state.active_path, Some(path(seen)));
+    assert!(app.document_state.agent_edits.target.is_none());
 }
 
 /// In an agent's list: one undo step, and nothing at all when a later edit is
