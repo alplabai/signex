@@ -33,6 +33,7 @@ mod graphic;
 mod graphic_index;
 mod index;
 mod item_box;
+mod keepout_area;
 mod measure;
 mod mst;
 mod net_graph;
@@ -112,6 +113,7 @@ pub use index::{
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
 pub use item_box::item_box;
+pub use keepout_area::board_keepouts;
 pub use measure::{Span, edge_gap, outline_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{

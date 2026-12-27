@@ -30,7 +30,7 @@ impl std::fmt::Display for GeomError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             GeomError::DuplicateItem => write!(f, "another item on the board has this identity"),
-            GeomError::NoArea => write!(f, "it encloses no area, so it keeps nothing out"),
+            GeomError::NoArea => write!(f, "it encloses no area"),
             GeomError::PadShape(fault) => write!(f, "pad.{}: {fault}", fault.field()),
             GeomError::Unrepresentable(field) => {
                 write!(
