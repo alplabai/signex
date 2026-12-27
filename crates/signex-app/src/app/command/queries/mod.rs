@@ -410,6 +410,8 @@ mod check_erc_unread_tests;
 #[cfg(test)]
 mod check_requirements_tests;
 #[cfg(test)]
+mod core_queries_tests;
+#[cfg(test)]
 mod library_tests;
 #[cfg(test)]
 mod path_keys_tests;
