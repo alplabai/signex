@@ -113,6 +113,37 @@ fn the_open_sheets_decide_first() {
     assert!(!left_out.off_sheets);
 }
 
+/// The open sheet decides over an opposite project setting: the sheets'
+/// fits (here decided without settings) say fitted and not fitted, the
+/// setting says the opposite, and the sheets win both ways.
+#[test]
+fn the_open_sheets_decide_over_an_opposite_setting() {
+    let open = SchematicSheet {
+        symbols: vec![part(1, "R1", &[]), part(2, "R2", &[("Fitted@Lite", "no")])],
+        ..Default::default()
+    };
+    let none = VariantSettings::default();
+    let fits = PlacedFits::of(&[(&open, InstancePath::root())], Some(LITE), &none);
+    let opposite = VariantSettings {
+        parts: vec![setting("R1", false), setting("R2", true)],
+        ..VariantSettings::default()
+    };
+    let sources = FitSources {
+        open: &fits,
+        variant: LITE,
+        settings: &opposite,
+        closed: None,
+    };
+    let r1 = sources.footprint(&footprint(11, "R1", Some(1)));
+    assert!(r1.fitted, "the sheet fits R1 over a setting leaving it out");
+    assert!(!r1.off_sheets);
+    let r2 = sources.footprint(&footprint(12, "R2", Some(2)));
+    assert!(
+        !r2.fitted,
+        "the sheet leaves R2 out over a setting fitting it"
+    );
+}
+
 /// A part on no open sheet takes the project's own setting before the
 /// closed sheet.
 #[test]

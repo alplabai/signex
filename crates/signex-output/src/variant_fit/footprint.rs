@@ -17,16 +17,22 @@ use super::{PlacedFits, VariantMatrix, project_fit};
 /// variant and its project settings, and the parts read with the variant's
 /// column in it (#3377).
 pub struct FitSources<'a> {
+    /// The fits of the parts on the open sheets, decided first.
     pub open: &'a PlacedFits,
+    /// The variant the fit is decided in: the project's active one.
     pub variant: &'a str,
+    /// The project's own variant settings, decided after the open sheets.
     pub settings: &'a VariantSettings,
+    /// The parts read and the variant's column in it, decided last.
     pub closed: Option<(&'a VariantMatrix, usize)>,
 }
 
 /// A footprint's fit, and whether its part was on no open sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FootprintFit {
+    /// Whether the footprint is fitted in the variant.
     pub fitted: bool,
+    /// Whether no open sheet holds its part.
     pub off_sheets: bool,
 }
 
