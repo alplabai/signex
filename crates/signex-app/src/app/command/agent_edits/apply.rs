@@ -375,5 +375,5 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
 /// the request's: its undo group is looked for after them (#3615).
 fn land_person_drafts(app: &mut Signex) {
     app.commit_timing_drafts_where(&|_| true);
-    app.agent.drafts_landed = Some(signex_engine::step_mark());
+    app.mark_person_drafts_landed();
 }
