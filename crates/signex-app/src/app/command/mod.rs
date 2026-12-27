@@ -187,6 +187,8 @@ mod placement_operand_tests;
 mod placement_operands;
 #[cfg(test)]
 mod placement_refusal_tests;
+#[cfg(test)]
+mod placement_run_order_tests;
 mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
