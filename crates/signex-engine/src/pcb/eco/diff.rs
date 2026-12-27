@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use pcb_geom::{PointNm, RectNm, footprint_extent, nm_to_mm, stage, stage_up};
 use signex_types::part::{FootprintSourceRef, ResolvedFootprint};
 use signex_types::pcb::{Footprint, PcbBoard, Point, SymbolLink};
+use signex_types::pcb_mechanical_pairs::MechanicalPairs;
 use signex_types::pcb_pad_places::PadPlaces;
 use signex_types::schematic::InstancePath;
 
@@ -13,7 +14,7 @@ use super::change::{
     ChangeReason, EcoBlock, EcoChange, EcoChangeList, EcoGroup, EcoKey, EcoNote, EcoRow,
 };
 use super::{EcoInput, EcoPart, duplicate_designators, is_under, stable_uuid};
-use crate::pcb::footprint_content::{carry_would_lose, unmatched_pads};
+use crate::pcb::footprint_content::{carry_owned_keepouts, carry_would_lose, unmatched_pads};
 
 const REFERENCE_KEY: &str = "Reference";
 const VALUE_KEY: &str = "Value";
@@ -46,6 +47,7 @@ pub fn diff_board(input: &EcoInput) -> EcoChangeList {
                 part,
                 matched.by_designator.contains(&fi),
                 &duplicates,
+                &board.options.mechanical_pairs,
             ),
             None if part.on_board => adds.push((pi, add_row(part, &duplicates))),
             None => {}
@@ -211,6 +213,7 @@ fn footprint_rows(
     part: &EcoPart,
     linked_by_designator: bool,
     duplicates: &HashSet<String>,
+    pairs: &MechanicalPairs,
 ) {
     let id = fp.uuid;
     if !part.read {
@@ -278,7 +281,7 @@ fn footprint_rows(
     if let Ok(resolved) = &part.footprint
         && let Some(reason) = change_reason(fp, resolved)
     {
-        let row = change_row(list, fp, resolved, reason);
+        let row = change_row(list, fp, resolved, reason, pairs);
         list.rows.push(row);
     }
 }
@@ -303,15 +306,13 @@ fn change_row(
     fp: &Footprint,
     resolved: &ResolvedFootprint,
     reason: ChangeReason,
+    pairs: &MechanicalPairs,
 ) -> EcoRow {
     let mut with = resolved.footprint.clone();
     with.library_ref = Some(resolved.source.clone());
-    // A library footprint holds no keepouts yet (#4355): the part keeps
-    // its own through the update, in the template's top-side form, as the
-    // replace flips the template for a bottom-side part.
-    if with.keepouts.is_empty() {
-        with.keepouts = top_side_keepouts(fp);
-    }
+    // Another version or another footprint alike: the part keeps its own
+    // keepouts while the library footprint holds none (#4355).
+    carry_owned_keepouts(&mut with, fp, pairs);
     remint_pads_and_cutouts(&mut with, fp.uuid, &resolved.source);
     for pad in unmatched_pads(fp, &with) {
         if pad.net_locked {
@@ -566,23 +567,6 @@ pub(crate) fn remint_pads_and_cutouts(
             &(i as u64).to_le_bytes(),
         ]);
     }
-}
-
-/// `fp`'s own keepouts with the layers a top-side copy of it has: flipped
-/// back when `fp` sits on the bottom. A keepout keeps copper or a keep-out
-/// layer clear, which the board's mechanical pairs (#4331) never move, so
-/// the plain flip is the one the replace undoes.
-fn top_side_keepouts(fp: &Footprint) -> Vec<signex_types::pcb_sketch::PcbKeepout> {
-    let mut keepouts = fp.keepouts.clone();
-    if fp.is_bottom_side() {
-        for keepout in &mut keepouts {
-            keepout
-                .layers
-                .iter_mut()
-                .for_each(|layer| *layer = layer.flipped());
-        }
-    }
-    keepouts
 }
 
 fn empty_footprint() -> Footprint {

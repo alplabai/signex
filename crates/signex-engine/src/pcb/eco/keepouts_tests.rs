@@ -109,3 +109,40 @@ fn a_library_update_keeps_a_bottom_side_parts_keepouts_on_the_bottom() {
         vec![PcbLayer::Copper(CopperLayer::Bottom)]
     );
 }
+
+/// A bottom part's keepout on a mechanical layer of a pair (#4331) keeps
+/// that layer through an update: it rides in the template on the partner
+/// and the replace, flipping through the same pairs, puts it back.
+#[test]
+fn a_library_update_keeps_a_bottom_parts_mechanical_keepout_layer() {
+    use signex_types::pcb_layer::MechanicalLayer;
+    use signex_types::pcb_mechanical_pairs::MechanicalPairs;
+    let mech = |n| PcbLayer::Mechanical(MechanicalLayer::new(n).unwrap());
+    let old = resolved("ANT", LAND, "1.0.0", &["1"]);
+    let mut placed = board_fp(0xa1, "U1", "ANT", &[0x201], &old, (20.0, 10.0));
+    placed.layer = "BottomCopper".into();
+    let mut keepout = own_keepout(CopperLayer::Bottom);
+    keepout.layers = vec![mech(1)];
+    placed.keepouts = vec![keepout];
+    let mut pcb = board(vec![placed]);
+    pcb.options.mechanical_pairs = MechanicalPairs::try_from(vec![(1, 2)]).unwrap();
+    let design = Design::new(
+        pcb.clone(),
+        vec![part(
+            "U1",
+            &[0x201],
+            "ANT",
+            Ok(resolved("ANT", LAND, "1.1.0", &["1"])),
+        )],
+        netlist(&[]),
+    );
+    let with = with_of(&design.diff());
+    assert_eq!(with.keepouts[0].layers, vec![mech(2)]);
+    BoardCommand::ReplaceFootprint {
+        footprint: u(0xa1),
+        with: Box::new(with),
+    }
+    .apply(&mut pcb)
+    .unwrap();
+    assert_eq!(pcb.footprints[0].keepouts[0].layers, vec![mech(1)]);
+}
