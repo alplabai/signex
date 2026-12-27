@@ -7,13 +7,7 @@ use std::hash::{Hash, Hasher};
 
 use super::super::super::*;
 use crate::app::restore_job::EditStamp;
-
-fn feed<T: serde::Serialize>(hasher: &mut impl Hasher, value: &T) {
-    // A value that fails to serialize hashes as empty and then compares equal
-    // to itself; the engine revision and editor undo depth hashed alongside
-    // still move on an edit.
-    serde_json::to_vec(value).unwrap_or_default().hash(hasher);
-}
+use crate::app::state::sheet_stamp::feed;
 
 impl Signex {
     /// Hash of everything an edit to `path` can change in memory: the engine
@@ -27,15 +21,11 @@ impl Signex {
 
 fn edit_stamp(app: &Signex, path: &std::path::Path) -> EditStamp {
     let ds = &app.document_state;
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    if let Some(engine) = ds.engines.get(path) {
-        feed(&mut hasher, engine.document());
-        engine.revision().hash(&mut hasher);
-        // Sorted: a map's iteration order is not part of its value.
-        let mut colours: Vec<_> = engine.document().net_colors.iter().collect();
-        colours.sort_by_key(|(id, _)| **id);
-        feed(&mut hasher, &colours);
+    // No other kind of document shares a sheet's path.
+    if ds.engines.contains_key(path) {
+        return ds.sheet_stamp(path);
     }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
     if let Some(editor) = ds.symbol_editors.get(path) {
         feed(&mut hasher, &editor.draft.file);
         editor.draft.history.undo_len().hash(&mut hasher);

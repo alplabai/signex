@@ -45,9 +45,9 @@ impl Signex {
         install.installed
     }
 
-    /// A restore is about to replace (or drop) the engine behind the visible
-    /// schematic. Inline text, a pending move and the selection point into
-    /// the old document, so they must not outlive it.
+    /// A restore replaces (or drops) the engine behind the visible schematic,
+    /// just now or in the next step. Inline text, a pending move and the
+    /// selection point into the old document, so they must not outlive it.
     pub(crate) fn discard_state_of_replaced_engine(&mut self) {
         self.interaction_state.editing_text = None;
         self.cancel_move_pick();

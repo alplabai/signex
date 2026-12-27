@@ -13,6 +13,7 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::net_directive_point;
+use crate::app::restore_job::RestoreJobDocument;
 use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, ParameterRowView, PortNetParams, PortNetParamsMsg};
@@ -365,6 +366,50 @@ fn a_canvas_click_away_keeps_a_typed_name() {
     assert_eq!(rows(&app, "CLK"), [row("Vcc", "")]);
     undo(&mut app);
     assert_eq!(rows(&app, "CLK"), [row("Parameter", "")]);
+}
+
+/// A reload drops a typed name with the sheet it was typed on: the sheet read
+/// from disk comes in clean, with the name its file holds. A refused reload
+/// leaves the typed name in its box.
+#[test]
+fn a_reload_drops_a_typed_name_and_leaves_the_new_sheet_clean() {
+    let mut on_disk = sheet();
+    on_disk
+        .net_parameters
+        .insert("CLK".to_string(), vec![parameter("Parameter", "")]);
+    let mut app = app_with(on_disk.clone());
+    let path = PathBuf::from("nets.snxsch");
+    select(&mut app, CLK_WIRE, SelectedKind::Wire);
+    send(
+        &mut app,
+        PortNetParamsMsg::ParameterNameTyped {
+            name: "Parameter".to_string(),
+            text: "Vcc".to_string(),
+        },
+    );
+    let typed = Some(("Parameter".to_string(), "Vcc".to_string()));
+    let land = |app: &mut Signex, read| {
+        let document = RestoreJobDocument::Schematic(Box::new(on_disk.clone()));
+        let (_task, installed, _) = app.apply_reloaded_reporting(0, Ok(document), read);
+        installed
+    };
+
+    let stale = app.disk_read_of(&PathBuf::from("other.snxsch"));
+    assert!(!land(&mut app, stale), "a read of another state is refused");
+    assert_eq!(section(&app).and_then(|s| s.name_draft.clone()), typed);
+
+    let read = app.disk_read_of(&path);
+    assert!(land(&mut app, read));
+    // The blur that follows finds nothing left to keep.
+    send(
+        &mut app,
+        PortNetParamsMsg::ParameterNameSubmitted {
+            name: "Parameter".to_string(),
+        },
+    );
+    assert_eq!(rows(&app, "CLK"), [row("Parameter", "")]);
+    assert!(!app.document_state.is_document_dirty(&path));
+    assert!(!app.document_state.engines[&path].can_undo());
 }
 
 /// Item 8 across sheets: a name typed on sheet A is dropped when the view
