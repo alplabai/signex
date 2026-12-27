@@ -69,7 +69,9 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused(Translatable::new(ids::FAB_OUTPUTS_COMMAND_NO_PATH));
     };
     let folder = PathBuf::from(folder);
-    if let Err(reason) = crate::app::notebook_project::reserved_target(&folder) {
+    // The folder exports' rule (#4287): a document's name or a folder below
+    // one, an open library's folder, a reserved place.
+    if let Err(reason) = app.refuse_export_folder(&folder) {
         return refused(reason);
     }
     let mut state = FabOutputsState::new(board.clone(), board_title(app, &board));

@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::unread::{UnreadSetting, UnreadValue};
+
 /// Keys a build does not recognise, keyed by name, values kept as raw JSON.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -31,6 +33,10 @@ pub struct UnknownJson {
     /// them (as `SheetUnknown` does for a sheet). Never written.
     #[serde(skip)]
     pub source_hash: Option<Box<[u8; 32]>>,
+    /// Known settings whose stored value this build could not read (#4210),
+    /// kept apart from foreign keys; the owner's encoder writes them back.
+    #[serde(skip)]
+    unread: BTreeMap<UnreadSetting, UnreadValue>,
 }
 
 impl UnknownJson {
@@ -68,5 +74,18 @@ impl UnknownJson {
     /// Drop a captured key, for a section an explicit edit now replaces.
     pub(crate) fn remove(&mut self, key: &str) {
         self.keys.remove(key);
+    }
+
+    /// The unread stored value of `setting`, when one is kept.
+    pub(crate) fn unread(&self, setting: UnreadSetting) -> Option<&UnreadValue> {
+        self.unread.get(&setting)
+    }
+
+    /// Keep `value` as `setting`'s unread stored value, or drop it (`None`).
+    pub(crate) fn set_unread(&mut self, setting: UnreadSetting, value: Option<UnreadValue>) {
+        match value {
+            Some(value) => self.unread.insert(setting, value),
+            None => self.unread.remove(&setting),
+        };
     }
 }

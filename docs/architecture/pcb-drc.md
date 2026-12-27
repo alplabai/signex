@@ -247,7 +247,7 @@ spaces (`0.2 mm`); after a space only these unit words count, so `0.2 and`
 is a missing unit, not a unit called `and`. There is no expression
 arithmetic (#1984, #1989). A limit of 0 is a warning where it checks nothing
 (a gap or a minimum expansion of 0 still checks, `DRC_RULES.md`); a
-clearance over 10 mm is a warning and one over 100 mm is refused, since a
+clearance over 10 mm is a caution and one over 100 mm is refused, since a
 clearance widens the search around every copper item it covers.
 
 ### Precedence
@@ -641,6 +641,17 @@ but holds no copper (it lies outside the board outline, or other copper
 takes all of it) is no failure either. The fabrication outputs refuse a
 board with a failed fill (`docs/FABRICATION_OUTPUTS.md`, "Refusals").
 
+A pad whose shape cannot be built (`pcb_pad_shape::pad_shape_fault`, a
+custom pad with no outline, say; only a board made in memory holds one) has
+no copper either, so the checks measure nothing for it. The board index
+refuses it as an item that did not convert; since #4288 the run names it by
+its fault instead, once: it is listed in `DrcReport::unbuildable_pads` and
+left out of `DrcReport::skipped`, and `is_clean()` stays false. The check
+report carries one incomplete note per pad, `DRC: pad <number> of
+<designator> (<fault>) was not checked, its shape cannot be built` (a free
+pad by its id), Messages says the same line, and the panel, summary line
+and status bar count it once among the items not checked.
+
 A pocket whose depth the stack cannot place (`ZoneFills::unresolved_pockets`,
 #3206) is no failed fill either, and leaves the run as it was. The fill
 computes under a fail-safe rule: the pocket takes the copper of every
@@ -736,7 +747,9 @@ pads it placed, so the run names each footprint that still has one
 name, or the land's name with the ` (2)`, ` (3)`, ... suffix a library copy
 gets when the name is taken (`signex_library::unique_copy_name`), and its
 pads are the 0.0.1 land's numbers, each once, at the same place to the
-micrometre (`Point::um_key`). The places of the numbers are what make the
+micrometre (`Point::um_key`, through `signex_types::pcb_pad_places::PadPlaces`,
+the comparison Update PCB's "pads move" caption reads too, `docs/UPDATE_PCB.md`).
+The places of the numbers are what make the
 land mirrored, so pad size and pad rotation are not compared: a pad resized
 or turned by hand is still named. The pads are compared in the footprint's
 own frame, as the board stores them, so the part's rotation and side do not

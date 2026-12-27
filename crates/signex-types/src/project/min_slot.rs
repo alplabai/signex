@@ -12,7 +12,7 @@ pub(super) fn is_usable(mm: f64) -> bool {
 }
 
 /// Read `rules.min_slot`; a value that is not a positive number reads as
-/// `None` rather than refusing the rules.
+/// `None` rather than refusing the rules, and is kept unread (#4210).
 pub(super) fn lenient_min_slot<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
 where
     D: Deserializer<'de>,
@@ -24,7 +24,8 @@ where
     if usable.is_none() {
         tracing::warn!(
             target: "signex::project",
-            "The project's min slot ({value}) is not a positive number; it is ignored."
+            "The project's min slot ({value}) is not a positive number; none is in use and \
+             the value is kept unchanged."
         );
     }
     Ok(usable)
@@ -122,15 +123,23 @@ mod tests {
         assert_eq!(written(&data), WITH_MIN_SLOT);
     }
 
+    /// #4210, Caner (2026-12-22): a value that is not a positive number
+    /// reads as absent (no min slot in use) and a save writes it back
+    /// unchanged, at the schema read. `null` is no value: it reads as absent
+    /// and is not written.
     #[test]
-    fn a_value_that_is_not_a_positive_number_reads_as_absent_and_is_not_kept() {
-        for bad in ["-1.0", "0", "\"0.8 mm\"", "null"] {
+    fn a_value_that_is_not_a_positive_number_reads_as_absent_and_is_written_back_unchanged() {
+        for bad in ["-1.0", "0", "\"0.8 mm\""] {
             let json = WITH_MIN_SLOT.replace("0.8", bad);
             let data = opened(&json);
             assert_eq!(rules(&data).min_slot, None, "{bad}");
+            assert_eq!(rules(&data).min_slot(), None, "{bad}");
             assert!(rules(&data).unknown.get("min_slot").is_none(), "{bad}");
-            assert_eq!(written(&data), WITHOUT_MIN_SLOT, "{bad}");
+            assert_eq!(written(&data), json, "{bad}");
         }
+        let data = opened(&WITH_MIN_SLOT.replace("0.8", "null"));
+        assert_eq!(rules(&data).min_slot, None);
+        assert_eq!(written(&data), WITHOUT_MIN_SLOT);
     }
 
     #[test]

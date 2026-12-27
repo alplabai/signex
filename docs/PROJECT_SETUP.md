@@ -140,6 +140,28 @@ kept unchanged for the next save, not applied, and a warning says so.
 Grid and units are not part of the project setup: they are app preferences,
 not stored per sheet, so a project value would do nothing.
 
+## Settings this version cannot read
+
+Three project settings read a stored value this build cannot read as their
+default (Caner, 2026-12-22, #4210): `fab_outputs` (not an object of true or
+false ticks; the default outputs are in use), `router_tool_diameter`
+(not a positive number; no router tool diameter is in use, so inside corners
+are not checked) and `rules.min_slot` (not a positive number; no min slot is
+in use, so slots are not checked). A `null` is no value and reads as absent.
+
+- The project still opens, with the default in use.
+- Messages says so once per open, naming the project file, the setting, the
+  value as the file holds it and the default in use. The line is kept whole.
+- The value is kept as it was read (`ProjectData::unread`,
+  `signex_types::project::UnreadValue`), apart from the keys a newer build
+  wrote. A save, a Save Project As copy and an edit of another setting write
+  it back unchanged, so a project that is not changed saves byte for byte,
+  `rules` at the schema it was read with.
+- Changing the setting replaces it: a Fabrication Outputs tick (even a tick
+  back to the defaults) for `fab_outputs`, a fab tier or profile that sets a
+  diameter or a min slot for the other two. The undo of that step brings the
+  unread value back.
+
 ## Editing later
 
 Project Options has a **Project setup** section with the dialog's own profile
@@ -335,10 +357,12 @@ What the copy holds:
   read from a newer minor (read-only here, `docs/FORMAT_VERSIONS.md`) is
   written current. Keys this build does not know are kept as they were read
   where the object holding them has a bag for unknown keys (the top level,
-  sheets and libraries among them). Others are not: a value this build
-  reads leniently and cannot read (`fab_outputs`, `router_tool_diameter`)
-  reads as absent, and an object with no place for unknown keys (such as
-  `fab_outputs`) loses the fields it does not know. So before anything is
+  sheets and libraries among them). A setting whose value this build cannot
+  read (`fab_outputs`, `router_tool_diameter`, `rules.min_slot`) is kept as
+  it was read and written into the copy unchanged, so it is not listed
+  (#4210, "Settings this version cannot read" below). An object with no
+  place for unknown keys (such as `fab_outputs`) still loses the fields it
+  does not know. So before anything is
   written, Save reads the source file again, copies it as this build reads
   it, and compares the two key by key at the top level and inside every
   object and same-length list. The written copy is not what is compared: it

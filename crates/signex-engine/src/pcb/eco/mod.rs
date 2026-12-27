@@ -82,6 +82,8 @@ mod net_tie_tests;
 #[cfg(test)]
 mod pad_lock_tests;
 #[cfg(test)]
+mod pads_move_tests;
+#[cfg(test)]
 mod pour_tests;
 #[cfg(test)]
 mod reannotate_tests;

@@ -62,3 +62,21 @@ fn a_length_moves_every_edge_and_a_percentage_scales_each_axis() {
     ));
     assert!((MaskValue::Percent { pct: 10.0 }.edge_mm(size) - 0.05).abs() < 1e-12);
 }
+
+/// #4298: an opening shrunk to nothing on either axis opens nothing; any
+/// other is the opening itself.
+#[test]
+fn an_opening_shrunk_to_nothing_opens_nothing() {
+    let size = Point::new(2.0, 1.0);
+    assert_eq!(MaskValue::Percent { pct: -100.0 }.opens(size), None);
+    assert_eq!(
+        MaskValue::Length { mm: -0.5 }.opens(size),
+        None,
+        "the short side"
+    );
+    let some = MaskValue::Length { mm: -0.25 }
+        .opens(size)
+        .expect("an opening");
+    assert!(close(some, Point::new(1.5, 0.5)));
+    assert_eq!(MaskValue::ZERO.opens(size), Some(size));
+}

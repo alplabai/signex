@@ -90,6 +90,7 @@ fn change_l1(reason: ChangeReason) -> EcoRow {
             to: lib.source.clone(),
             reason,
             with: Box::new(lib.footprint),
+            moved_pads: 0,
         },
     )
 }

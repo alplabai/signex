@@ -7,7 +7,7 @@ use signex_types::designator::{DesignatorStandard, stored_reference};
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
 use signex_types::pcb_layer::CopperLayer;
 
-use super::collect::{pad_aperture, pad_openings};
+use super::collect::{pad_aperture, pad_mask_openings};
 use super::frame::{FabFrame, div_round, fab_angle_udeg};
 use super::layers::{CopperStack, FabLayer, Face};
 use super::net_names::NetNames;
@@ -92,7 +92,7 @@ pub(crate) fn write_ipc356(
         .iter()
         .flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)));
     for (footprint, pad) in owned.chain(free) {
-        match pad_record(&names, footprint, pad, frame) {
+        match pad_record(board, &names, footprint, pad, frame) {
             Some(mut record) => {
                 record.designator = stored_reference(standard, &record.designator).to_owned();
                 records.push(record);
@@ -158,6 +158,7 @@ fn aliases(records: &[Record]) -> Vec<String> {
 }
 
 fn pad_record(
+    board: &PcbBoard,
     names: &NetNames,
     footprint: &Footprint,
     pad: &Pad,
@@ -184,11 +185,15 @@ fn pad_record(
         mm_to_nm(on.x, "pad.size").ok()?.abs(),
         mm_to_nm(on.y, "pad.size").ok()?.abs(),
     );
-    let openings = pad_openings(footprint, pad);
-    let covered = (
-        !openings.contains(&FabLayer::Mask(Face::Top)),
-        !openings.contains(&FabLayer::Mask(Face::Bottom)),
-    );
+    // Uncovered on a face only where the mask image opens the pad (#4298):
+    // the same openings, sized and with one shrunk to nothing left out.
+    let openings = pad_mask_openings(board, footprint, pad);
+    let opens = |face| {
+        openings
+            .iter()
+            .any(|(layer, _)| *layer == FabLayer::Mask(face))
+    };
+    let covered = (!opens(Face::Top), !opens(Face::Bottom));
     Some(Record {
         code: if hole.is_some() { "317" } else { "327" },
         net,
