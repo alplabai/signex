@@ -206,6 +206,10 @@ pub(super) fn part_edit_rows(
         Some(menu_ids::CTX_IN_VARIANT_ONE_PART)
     } else if copies.is_some_and(|copies| copies.all.is_empty()) {
         Some(menu_ids::CTX_IN_VARIANT_EDIT_COMPILE_FIRST)
+    } else if copies.is_some_and(|copies| copies.sheets_unread && copies.shown.is_none()) {
+        // On Editor they set every channel's copy, which a compile that
+        // could not read a sheet does not know (#4221).
+        Some(menu_ids::CTX_IN_VARIANT_SHEETS_UNREAD)
     } else {
         None
     };
