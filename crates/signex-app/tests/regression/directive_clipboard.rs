@@ -118,11 +118,27 @@ fn cut_takes_the_directives_off_the_sheet_and_paste_brings_them_back() {
 }
 
 #[test]
-fn duplicate_copies_the_directives() {
+fn one_undo_after_a_cut_brings_every_directive_back_with_its_id() {
     let mut app = app_with_sheet(sheet_with_directives());
     select_all_directives(&mut app);
+    let _ = app.update(Message::Edit(EditMsg::Cut));
+    assert!(directives(&app).is_empty(), "Cut removed them");
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(directives(&app), sheet_with_directives().directives);
+}
+
+#[test]
+fn duplicate_copies_the_directives_under_fresh_ids_as_one_step() {
+    let mut app = app_with_sheet(sheet_with_directives());
+    select_all_directives(&mut app);
+    let before = undo_position(&app);
     send_and_settle(&mut app, EditMsg::Duplicate, PasteIntent::Duplicate);
-    assert_eq!(directives(&app).len(), 8);
+    let all = directives(&app);
+    assert_eq!(all.len(), 8);
+    let originals: Vec<Uuid> = (1..=4).map(id).collect();
+    assert!(all[4..].iter().all(|d| !originals.contains(&d.uuid())));
+    assert_eq!(kinds(&all[4..]), kinds(&all[..4]));
+    assert_eq!(undo_position(&app), before + 1, "one undo step");
 }
 
 #[test]

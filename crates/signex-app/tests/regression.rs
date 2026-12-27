@@ -70,10 +70,6 @@ mod pdf_page_setup;
 
 #[path = "regression/paste_clipboard.rs"]
 mod paste_clipboard;
-
-// #4359: sheet directives ride Copy, Cut, Paste and Duplicate.
-#[path = "regression/directive_clipboard.rs"]
-mod directive_clipboard;
 #[path = "regression/paste_followups.rs"]
 mod paste_followups;
 #[path = "regression/paste_keep_if_free.rs"]
@@ -692,6 +688,10 @@ mod components_row_in_window;
 mod canvas_editing_correctness;
 #[path = "regression/schematic_field_drag.rs"]
 mod schematic_field_drag;
+
+// #4359: sheet directives ride Copy, Cut, Paste and Duplicate.
+#[path = "regression/directive_clipboard.rs"]
+mod directive_clipboard;
 
 // #3397 — a directive's Display style: undo, dirty, read-only, save.
 #[path = "regression/directive_display.rs"]

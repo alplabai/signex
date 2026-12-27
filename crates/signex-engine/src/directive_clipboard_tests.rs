@@ -105,21 +105,23 @@ fn moved(d: &SchDirective, dx: f64, dy: f64, uuid: Uuid) -> SchDirective {
 
 #[test]
 fn every_directive_kind_pastes_with_every_field_under_a_fresh_id_as_one_step() {
-    let source = engine_with(all_four());
-    let copy = copied(&source, &items(&all_four()));
+    // Pasted back into the sheet that still holds the originals, so every
+    // pasted id must pass the batch's id check against them.
+    let mut target = engine_with(all_four());
+    let copy = copied(&target, &items(&all_four()));
     assert_eq!(copy.payload.item_count(), 4);
-    let mut target = Engine::new(test_sheet()).unwrap();
     let at = Point::new(copy.origin.x + 25.4, copy.origin.y + 12.7);
     paste(&mut target, &copy.payload, at);
 
-    let pasted = &target.document().directives;
-    assert_eq!(pasted.len(), 4);
-    for (was, now) in all_four().iter().zip(pasted) {
+    let all = &target.document().directives;
+    assert_eq!(all.len(), 8);
+    assert_eq!(all[..4], all_four()[..], "the originals stay");
+    for (was, now) in all_four().iter().zip(&all[4..]) {
         assert_ne!(now.uuid(), was.uuid(), "a fresh id");
         assert_eq!(*now, moved(was, 25.4, 12.7, now.uuid()), "every field kept");
     }
     target.undo().unwrap();
-    assert!(target.document().directives.is_empty(), "one undo step");
+    assert_eq!(target.document().directives, all_four(), "one undo step");
 }
 
 #[test]
@@ -206,25 +208,32 @@ fn a_net_parameters_paste_onto_a_wire_gets_one_stem_dot() {
 fn a_copied_group_turns_its_directives() {
     let source = engine_with(vec![blanket("FB"), net_parameters()]);
     let copy = copied(&source, &items(&[blanket("FB"), net_parameters()]));
-    let turned = copy.payload.rotate(true).unwrap();
-    let before = copy.payload.fragment();
-    let after = turned.fragment();
-    let size = |d: &SchDirective| {
-        let r = d.region().unwrap();
-        (r.max_x - r.min_x, r.max_y - r.min_y)
-    };
-    let (w, h) = size(&before.directives[0]);
-    let (w2, h2) = size(&after.directives[0]);
-    assert!(
-        (w - h2).abs() < 1e-9 && (h - w2).abs() < 1e-9,
-        "a quarter turn"
-    );
-    assert_ne!(after.directives[1].anchor(), before.directives[1].anchor());
+    let before = copy.payload.fragment().directives.clone();
+    // The payload turns about its origin, the cursor point: clockwise on
+    // screen takes (x, y) to (-y, x), and the horizontal mirror to (-x, y).
+    let cases: [(PlacementPayload, fn(Point) -> Point); 2] = [
+        (copy.payload.rotate(true).unwrap(), |p| {
+            Point::new(-p.y, p.x)
+        }),
+        (
+            copy.payload.mirror(crate::MirrorAxis::Horizontal).unwrap(),
+            |p| Point::new(-p.x, p.y),
+        ),
+    ];
+    for (turned, image) in cases {
+        let after = &turned.fragment().directives;
+        assert_eq!(after.len(), 2);
+        for (was, now) in before.iter().zip(after) {
+            let mut want = was.clone();
+            want.map_points(image);
+            assert_eq!(*now, want, "every corner and the position, exactly");
+        }
+    }
 }
 
 #[test]
 fn smart_paste_copies_each_directive_under_ids_of_its_own() {
-    let source = engine_with(all_four());
+    let mut source = engine_with(all_four());
     let copy = copied(&source, &items(&all_four()));
     let three = copy
         .payload
@@ -239,10 +248,13 @@ fn smart_paste_copies_each_directive_under_ids_of_its_own() {
         let want = base.x + 25.4 * (k as f64 + 1.0);
         assert!((at.x - want).abs() < 1e-9, "copy {k} at {at:?}");
     }
-    // The id check of the paste batch passes: every id is free.
-    let mut target = Engine::new(test_sheet()).unwrap();
-    paste(&mut target, &three, copy.origin);
-    assert_eq!(target.document().directives.len(), 12);
+    // Pasted back into the sheet that holds the originals: the batch's id
+    // check passes, so no copy reuses an original's id or another copy's.
+    paste(&mut source, &three, copy.origin);
+    let all = &source.document().directives;
+    assert_eq!(all.len(), 16, "the originals and twelve copies");
+    let ids: std::collections::HashSet<Uuid> = all.iter().map(|d| d.uuid()).collect();
+    assert_eq!(ids.len(), 16);
 }
 
 #[test]

@@ -115,7 +115,7 @@ fn follow_renamed_nets(copy: &mut SchematicSheet, renamed: &HashMap<String, Stri
             board_pour: Some(pour),
             ..
         } = directive
-            && let Some(new) = renamed.get(&pour.net)
+            && let Some(new) = renamed.get(pour.net.trim())
         {
             pour.net = new.clone();
         }
