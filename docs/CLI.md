@@ -972,8 +972,8 @@ place_component library=<id, path or name> part=<row id or part number> at=x,y
 The row's symbol and the project's closed sheets are read off the UI thread
 before the edit runs, and the answer comes when it has run (see "Edits that
 read the disk" in `docs/AGENT_EDITS.md`); it can be one of an `apply_edits`
-list. The commit is the click's
-(`place_part_at`): one undo step, the same document a pick and click make.
+list. It runs the engine commands a click
+runs: one undo step, the same document a pick and click make.
 The answer is `{"designator", "unit", "lib_id", "at", "pins": [{"number",
 "name", "at"}]}`, the pins of the placed unit (shared pins included), so the
 next edit can wire them.
