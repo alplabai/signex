@@ -130,6 +130,11 @@ pub(crate) fn remove_file_if(
 ) -> Result<bool, ConfineError> {
     let file = open_file(folder, name)?;
     let meta = file.metadata().map_err(ConfineError::from_io)?;
+    // A FIFO or device swapped in after the entry check reads no bytes, which
+    // a judge may take for an empty file: only a regular file is judged.
+    if !meta.is_file() {
+        return Err(ConfineError::NotAFile);
+    }
     if !is_same(&read_capped(file, max_bytes)?) {
         return Ok(false);
     }

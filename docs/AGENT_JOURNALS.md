@@ -203,7 +203,8 @@ not stop the rotation, as on Unix; it is the platform layer's one replace,
 which a document save and an export land through too. A temporary file a crash left behind is
 removed by a later append only when it is proven the sink's own (see "A
 rotation's leftover"). Memory stays constant, whatever the
-size, and there is no size at which rotation gives up. A reader sees the old
+size, and there is no size at which rotation gives up; the one exception is
+that cleanup, which reads a leftover whole, bounded by the journal's size. A reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
 they are while they are within the newest lines. Lines dropped stay in git
 history while the journals are kept in git; with git off they are discarded.
@@ -244,6 +245,26 @@ this one file. A rotation that could not write its record, or found no
 randomness for a mark, writes through an unmarked temporary file as before,
 and a crash's leftover of it stays. The candidate is read into memory once,
 bounded by the journal's size.
+
+The removal works through the journal's own write grant: its `Root` removes
+a sibling name the journal's key does not cover, as the lock file is opened
+through it. The record's slot is cleared after every attempt; if that write
+fails, the failure is only logged when the file was removed, and a removal
+that failed behind such a record is said once per leftover.
+
+- **Residual race (Unix).** The bytes are judged through the handle opened
+  at the name, and the name is unlinked after a second look at its device
+  and inode, two calls apart: a write into the file between the read and
+  the unlink is lost with it, and a file renamed onto the name between that
+  second look and the unlink is removed in its place. Either needs a process
+  that knows the rotation's 128-bit mark and writes in `.signex/` at that
+  moment; a process of the same user racing inside the project folder is out
+  of scope, as in `docs/CLI.md`, "Residual race". On Windows the file is read
+  and removed through one handle that shares neither writing nor deleting.
+- **The journal replaced.** The journal the bytes are compared with is
+  opened by name before the candidate is judged; a journal replaced by
+  another program meanwhile is compared as it was opened, and a candidate
+  that matches the replaced journal is removed. That too needs the mark.
 
 ## Reading
 

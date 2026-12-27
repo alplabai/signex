@@ -23,7 +23,9 @@ use signex_io::{
 use signex_io_platform_fs::{ConfineError, Landing, Links, PlaceKind, Root, Unwritten, Written};
 
 use crate::ScopedFs;
-use crate::journal_leftover::{Record, fresh_mark, remove_own_rotation_leftover, write_record};
+use crate::journal_leftover::{
+    Record, SaidLeftovers, fresh_mark, remove_own_rotation_leftover, write_record,
+};
 use crate::scoped_fs::failure_of;
 
 /// How much is read at a time while counting or skipping lines.
@@ -36,11 +38,16 @@ const LOCK_POLL: Duration = Duration::from_millis(20);
 #[derive(Debug, Clone)]
 pub struct NativeJournalSink {
     fs: Arc<ScopedFs>,
+    /// Rotation leftovers whose failed removal was already said (#4173).
+    said_leftovers: Arc<SaidLeftovers>,
 }
 
 impl NativeJournalSink {
     pub fn new(fs: Arc<ScopedFs>) -> Self {
-        Self { fs }
+        Self {
+            fs,
+            said_leftovers: Arc::default(),
+        }
     }
 
     /// Every step before the line's own write refuses (`NotAppended::Refused`);
@@ -67,7 +74,8 @@ impl NativeJournalSink {
         }
         line_written(append_racing(root, journal, &bytes))?;
         // After the line: a failed cleanup never stops an append (#4173).
-        let cleanup = remove_own_rotation_leftover(root, &lock, journal, append.kind).err();
+        let said = &self.said_leftovers;
+        let cleanup = remove_own_rotation_leftover(root, &lock, journal, append.kind, said).err();
         let marked = Some((&lock, append.kind));
         let rotation = rotate_landing(root, journal, append.max_lines, marked).err();
         drop(lock);
@@ -236,15 +244,10 @@ pub const fn lines_kept_after_rotation(max_lines: u64) -> u64 {
 /// reader sees the old file or the new one, never half, and memory stays
 /// constant however large the journal is. It rotates down to 90 % of the
 /// cap, so the very next append does not rotate again. Lines of a newer
-/// version are kept as the bytes they are.
-pub(crate) fn rotate_if_over(root: &Root, journal: &Path, max_lines: u32) -> Result<(), Failure> {
-    rotate_landing(root, journal, max_lines, None)
-}
-
-/// [`rotate_if_over`]; with `marked` (the held lock and the journal's
-/// kind), through a temporary file of a fresh mark recorded in the lock file
-/// first, so a crash's leftover can be proven ours (#4173).
-fn rotate_landing(
+/// version are kept as the bytes they are. With `marked` (the held lock and
+/// the journal's kind), through a temporary file of a fresh mark recorded in
+/// the lock file first, so a crash's leftover can be proven ours (#4173).
+pub(crate) fn rotate_landing(
     root: &Root,
     journal: &Path,
     max_lines: u32,
@@ -294,10 +297,10 @@ fn rotate_landing(
 /// written to the lock file first and set back to none once the write
 /// returned, landed or not; a record that cannot be written leaves the
 /// rotation unmarked, as before #4173 (its leftover then stays).
-fn land_rotation(
+pub(crate) fn land_rotation(
     root: &Root,
     journal: &Path,
-    source: &mut File,
+    source: &mut dyn io::Read,
     start: u64,
     marked: Option<(&File, JournalKind)>,
 ) -> Result<Written, Unwritten> {

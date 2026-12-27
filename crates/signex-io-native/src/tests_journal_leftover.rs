@@ -220,3 +220,143 @@ fn a_failed_removal_is_said_once_and_never_stops_the_append() {
     let text = std::fs::read_to_string(journal(dir.path())).expect("the journal");
     assert_eq!(text.lines().count(), 7, "both lines are appended");
 }
+
+/// A candidate longer than the journal's run from the recorded offset holds
+/// bytes the journal does not: it stays.
+#[test]
+fn a_candidate_longer_than_the_journals_run_stays() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (sink, scope, start) = five_lines(dir.path());
+    let mut longer = journal_run(dir.path(), start, 0);
+    longer.extend_from_slice(b"{\"v\":1,\"text\":\"one line more\"}\n");
+    std::fs::write(marked(dir.path()), &longer).expect("a file");
+    write_record(&lock(dir.path()), JournalKind::Edits, Some(&record(start))).expect("recorded");
+
+    let appended = next_line(&sink, &scope, dir.path());
+
+    assert_eq!(appended.cleanup, None);
+    assert_eq!(std::fs::read(marked(dir.path())).expect("kept"), longer);
+}
+
+/// A FIFO at the recorded name is never opened as a file, read or removed.
+#[cfg(unix)]
+#[test]
+fn a_fifo_at_the_recorded_name_stays() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let dir = tempfile::tempdir().expect("a folder");
+    let (sink, scope, start) = five_lines(dir.path());
+    let fifo = std::ffi::CString::new(marked(dir.path()).as_os_str().as_bytes()).expect("a path");
+    // SAFETY: `fifo` is a valid C string.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0, "a FIFO");
+    write_record(&lock(dir.path()), JournalKind::Edits, Some(&record(start))).expect("recorded");
+
+    let appended = next_line(&sink, &scope, dir.path());
+
+    assert_eq!(appended.cleanup, None);
+    let kept = std::fs::symlink_metadata(marked(dir.path())).expect("the FIFO stays");
+    assert!(std::os::unix::fs::FileTypeExt::is_fifo(&kept.file_type()));
+}
+
+/// A rotation stopped after its temporary file is written (as a crash
+/// would stop it; here its source fails once the bytes are in, and the
+/// file is kept by a second name): the record written before the write
+/// names that file, with the offset it starts at, and once the record is
+/// back as the crash would have left it, the next append removes the file.
+#[cfg(unix)]
+#[test]
+fn a_rotation_stopped_after_its_temporary_file_leaves_a_record_naming_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (fs, sink, scope, _) = bound(dir.path());
+    for n in 0..5 {
+        append(
+            &sink,
+            &scope,
+            dir.path(),
+            JournalKind::Edits,
+            &n.to_string(),
+            100,
+        )
+        .expect("appended");
+    }
+    let bytes = std::fs::read(journal(dir.path())).expect("the journal");
+    let start = bytes
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .expect("a line") as u64
+        + 1;
+    let key = crate::tests::key_in(dir.path(), &[".signex", "agent-edits.jsonl"]);
+    let scoped = fs.for_write_or_unbound(&scope, &key).expect("in scope");
+    let held = lock(dir.path());
+    let mut source = Interrupted {
+        bytes: bytes[start as usize..].to_vec(),
+        at: 0,
+        journal: journal(dir.path()),
+        kept: signex(dir.path()).join("kept"),
+        seen: None,
+    };
+
+    let landed = crate::journal_sink::land_rotation(
+        scoped.root(),
+        scoped.path(),
+        &mut source,
+        start,
+        Some((&held, JournalKind::Edits)),
+    );
+
+    assert!(landed.is_err(), "the rotation was stopped");
+    let seen = source
+        .seen
+        .clone()
+        .expect("the record was there during the write");
+    assert_eq!(seen.start, start, "the record names the offset");
+    let leftover =
+        crate::journal_leftover::leftover_path(&journal(dir.path()), &seen.mark).expect("a name");
+    std::fs::rename(&source.kept, &leftover).expect("the file back at its name");
+    assert_eq!(
+        std::fs::read(&leftover).expect("the leftover"),
+        source.bytes
+    );
+    assert_eq!(read_record(&held, JournalKind::Edits).expect("read"), None);
+    write_record(&held, JournalKind::Edits, Some(&seen)).expect("as the crash left it");
+    drop(held);
+
+    let appended = next_line(&sink, &scope, dir.path());
+
+    assert_eq!(appended.cleanup, None);
+    assert!(!leftover.exists(), "the leftover is removed");
+}
+
+/// The source of a rotation that a crash stops once its bytes are in: at
+/// their end it reads the record from the lock file, keeps the temporary
+/// file it names by a second name, and fails.
+#[cfg(unix)]
+struct Interrupted {
+    bytes: Vec<u8>,
+    at: usize,
+    journal: PathBuf,
+    kept: PathBuf,
+    seen: Option<Record>,
+}
+
+#[cfg(unix)]
+impl std::io::Read for Interrupted {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.at < self.bytes.len() {
+            let n = buffer.len().min(self.bytes.len() - self.at);
+            buffer[..n].copy_from_slice(&self.bytes[self.at..self.at + n]);
+            self.at += n;
+            return Ok(n);
+        }
+        let dir = self
+            .journal
+            .parent()
+            .and_then(Path::parent)
+            .expect("the project");
+        let record = read_record(&lock(dir), JournalKind::Edits)?.expect("recorded first");
+        let temp =
+            crate::journal_leftover::leftover_path(&self.journal, &record.mark).expect("a name");
+        std::fs::hard_link(&temp, &self.kept)?;
+        self.seen = Some(record);
+        Err(std::io::Error::other("stopped as a crash would stop it"))
+    }
+}

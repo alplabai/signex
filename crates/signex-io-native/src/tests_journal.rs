@@ -249,7 +249,7 @@ fn a_journal_with_a_second_name_outside_is_read_and_written_by_nothing() {
     let scoped = fs.for_write_or_unbound(&scope, &key).expect("in scope");
 
     let cut = crate::journal_sink::ends_mid_line(scoped.root(), scoped.path());
-    let rotated = crate::journal_sink::rotate_if_over(scoped.root(), scoped.path(), 10);
+    let rotated = crate::journal_sink::rotate_landing(scoped.root(), scoped.path(), 10, None);
     let appended = append(&sink, &scope, dir.path(), JournalKind::Edits, "a", 10);
 
     assert_eq!(cut, Err(Failure::LinkAtName));

@@ -157,22 +157,42 @@ pub(crate) fn leftover_path(journal: &Path, mark: &str) -> Option<PathBuf> {
     Some(journal.with_file_name(name))
 }
 
+/// The leftovers whose failed removal was said while their record could not
+/// be cleared: each is said once, however often its record is read again.
+pub(crate) type SaidLeftovers = std::sync::Mutex<std::collections::HashSet<PathBuf>>;
+
 /// Remove the leftover of `kind`'s interrupted rotation, if its record
 /// proves one. The record is set back to none once it has been acted on, so
-/// a failure is said once and the file then stays. Under the held `lock`.
+/// a failure is said once and the file then stays. A record that cannot be
+/// cleared is only logged when the removal worked, and a removal that failed
+/// behind such a record is said once (`said`). Under the held `lock`.
 pub(crate) fn remove_own_rotation_leftover(
     root: &Root,
     lock: &File,
     journal: &Path,
     kind: JournalKind,
+    said: &SaidLeftovers,
 ) -> Result<(), Failure> {
-    let io = |error: io::Error| Failure::Io(format!("cannot read the rotation record: {error}"));
-    let Some(record) = read_record(lock, kind).map_err(io)? else {
+    let unread =
+        |error: io::Error| Failure::Io(format!("cannot read the rotation record: {error}"));
+    let Some(record) = read_record(lock, kind).map_err(unread)? else {
         return Ok(());
     };
     let removed = remove_proven(root, journal, &record);
-    let cleared = write_record(lock, kind, None).map_err(io);
-    removed.and(cleared)
+    let Err(error) = write_record(lock, kind, None) else {
+        return removed;
+    };
+    tracing::warn!(journal = %journal.display(), "the rotation record could not be cleared: {error}");
+    let Err(failed) = removed else {
+        return Ok(());
+    };
+    let first = leftover_path(journal, &record.mark).is_some_and(|leftover| {
+        let mut said = said
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        said.insert(leftover)
+    });
+    if first { Err(failed) } else { Ok(()) }
 }
 
 /// Remove the file `record` names when its bytes are `journal`'s from the
@@ -212,6 +232,10 @@ fn remove_proven(root: &Root, journal: &Path, record: &Record) -> Result<(), Fai
 }
 
 /// Whether `bytes` are `journal`'s from `start`, `start` at a line's start.
+/// An empty file is a run too: a crash right after the temporary file was
+/// made leaves it empty, and removing an empty file loses nothing. Only a
+/// regular file reaches here (`Root::remove_file_if` refuses anything else,
+/// so a FIFO's empty read is never taken for one).
 fn is_journal_run(journal: &mut File, start: u64, bytes: &[u8]) -> bool {
     let at_line_start = start == 0 || byte_at(journal, start - 1).is_ok_and(|byte| byte == b'\n');
     at_line_start && same_from(journal, start, bytes).unwrap_or(false)
