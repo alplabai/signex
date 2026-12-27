@@ -1506,9 +1506,12 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   the board outline is no longer filled (the Layer edit clears it): on
   copper a drawing is copper along its stroke only. A sketch-owned drawing
   keeps Filled across a re-bake. A board with a filled drawing is saved
-  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). For now the design rule
-  check and picking still use a filled drawing's outline, not its area
-  (#4326).
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). A filled drawing is
+  measured by its area (#4326): the silkscreen checks measure the area the
+  Gerber fills as well as its stroke, and the solder mask sliver check
+  reads a filled drawing on a mask layer as an opening over that area
+  (`docs/DRC_RULES.md`). A click inside a filled rectangle or circle picks
+  it.
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by

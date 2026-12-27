@@ -4,12 +4,14 @@
 //! fails that. `H` is what the shell runs a command by, so nothing here
 //! names iced.
 //!
-//! No context registers a command yet: an id is GUI-only, runs a handler of
-//! the old table (`command/operand_handlers.rs`), or is not registered (a
+//! An id is GUI-only, runs a handler of the core (`state/commands/`) or one
+//! of the old table (`command/operand_handlers.rs`), or is not registered (a
 //! query, or a command the bridge alone runs).
 
 use std::collections::BTreeMap;
 use std::fmt;
+
+use super::commands::CoreHandler;
 
 #[cfg(test)]
 mod tests;
@@ -34,10 +36,12 @@ pub(crate) const NETS_GUI_ONLY: [&str; 13] = [
 ];
 
 /// How a registered command runs from its operands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum CommandRoute<H> {
     /// It does not: it belongs to the window alone.
     GuiOnly,
+    /// This handler of the core plans it, and the router runs the plan.
+    Core(CoreHandler),
     /// This handler runs it.
     Handler(H),
 }
@@ -83,6 +87,12 @@ impl<H> CommandRegistryBuilder<H> {
     /// Register `ids` as commands of the window alone.
     pub(crate) fn gui_only(self, ids: impl IntoIterator<Item = &'static str>) -> Self {
         self.with(ids.into_iter().map(|id| (id, CommandRoute::GuiOnly)))
+    }
+
+    /// Register each id with the handler of the core that plans it.
+    pub(crate) fn core(self, table: impl IntoIterator<Item = (&'static str, CoreHandler)>) -> Self {
+        let routes = table.into_iter();
+        self.with(routes.map(|(id, handler)| (id, CommandRoute::Core(handler))))
     }
 
     /// Register each id with the handler that runs it.

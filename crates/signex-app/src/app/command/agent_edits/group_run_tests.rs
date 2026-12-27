@@ -16,6 +16,7 @@ use crate::app::command::operand_handlers::operand_handler;
 use crate::app::command::queries::tests::path;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
+use crate::app::state::command_registry::CommandRoute;
 use crate::keymap::AppCommandId;
 
 /// An edit that spoils every open transaction, as a command that fails the
@@ -31,7 +32,7 @@ fn spoiling_edit(path: &std::path::Path) -> Prepared {
     Prepared {
         id: AppCommandId::new("place_junction").unwrap(),
         args: CommandArgs::none(),
-        handler: spoil,
+        handler: CommandRoute::Handler(spoil),
         path: path.to_path_buf(),
     }
 }
@@ -145,7 +146,7 @@ fn a_wire_the_list_places_and_then_deletes_is_not_judged() {
         Prepared {
             id: AppCommandId::new("delete_selection").unwrap(),
             args: CommandArgs::none(),
-            handler: delete_the_wire,
+            handler: CommandRoute::Handler(delete_the_wire),
             path: sheet.clone(),
         },
     ];

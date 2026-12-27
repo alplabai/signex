@@ -809,6 +809,10 @@ setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
 courtyard as a box). Each is its own follow-up.
 
+A filled drawing (#4324), a board's or a footprint's, is measured by its
+area (#4326): the silkscreen checks and the mask sliver check read the area
+the Gerber fills (`docs/DRC_RULES.md`), so it is not a gap of this list.
+
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and
 copper-to-cutout clearance: an edge rule (`on edge`) measures the saved

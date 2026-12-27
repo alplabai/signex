@@ -34,7 +34,6 @@ attach_notebook_file
 auto_place
 autoplace_fields
 back_annotate_schematics
-bind_timing_lane
 block_add
 block_group
 block_group_set

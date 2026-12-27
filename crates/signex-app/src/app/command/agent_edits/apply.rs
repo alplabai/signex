@@ -22,6 +22,7 @@ use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
 use crate::app::command::request::admission_reason;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
+use crate::app::state::command_registry::CommandRoute;
 use crate::command::catalog::metadata_for;
 use crate::keymap::AppCommandId;
 
@@ -42,7 +43,7 @@ pub(super) type Decided = (Subject, AgentPeer, AppCommandId, Decision);
 pub(super) struct Prepared {
     pub(super) id: AppCommandId,
     pub(super) args: CommandArgs,
-    pub(super) handler: OperandHandler,
+    pub(super) handler: CommandRoute<OperandHandler>,
     pub(super) path: PathBuf,
 }
 
