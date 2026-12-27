@@ -60,7 +60,7 @@ impl Signex {
     /// settles the person's drafts before a request's work calls it, the
     /// edit list (#3615) and a single command (#4218).
     pub(crate) fn mark_person_drafts_landed(&mut self) {
-        self.agent.drafts_landed = Some(signex_engine::step_mark());
+        mark_person_drafts_landed(self)
     }
 
     fn landed_group(
@@ -80,6 +80,10 @@ impl Signex {
     ) -> Option<signex_engine::UndoGroupId> {
         group_plain_steps(self, mark)
     }
+}
+
+fn mark_person_drafts_landed(app: &mut Signex) {
+    app.agent.drafts_landed = Some(signex_engine::step_mark());
 }
 
 impl Signex {
