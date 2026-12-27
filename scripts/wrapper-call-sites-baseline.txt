@@ -57,11 +57,12 @@ step_sheet_on 2
 # principle: each goes with its area's handlers in slice 6.
 after_sheet_change 2
 
-# what: calls of refuse_if_read_only_at (7) and refuse_if_active_read_only (9).
+# what: calls of refuse_if_read_only_at (6) and refuse_if_active_read_only (9).
 # evidence: 17 on trunk e33264217 (inventory 1.2), less row 23 (run_on_target,
-# #2704), which asks the core's `admit_edit`.
+# #2704), which asks the core's `admit_edit`, and less row 3 (an edit list,
+# #2704), which asks the core's `admit_sheet` for each of its sheets.
 # principle: each goes with its area's handlers in slice 6.
-refuse_if_read_only_at 16
+refuse_if_read_only_at 15
 
 # what: calls of apply_loaded_schematic outside the load wrappers.
 # evidence: 0 on trunk e33264217 (inventory 1.2): its callers are load wrappers.
