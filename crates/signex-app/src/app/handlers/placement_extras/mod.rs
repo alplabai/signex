@@ -23,6 +23,7 @@ use signex_engine::{Command, CopiedSelection};
 use signex_types::schematic::Point;
 
 use super::placement_session::payload_commands;
+use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::state::PlacementKind;
 use crate::app::{Message, PlacementExtrasMsg, Signex};
 
@@ -88,7 +89,13 @@ impl Signex {
             crate::diagnostics::log_warning(format!("{what} works on a schematic sheet."));
             return None;
         }
-        if let Some(reason) = self.refuse_if_active_read_only() {
+        // Nothing is edited yet: the run only says whether an edit may start.
+        let nothing = Planned {
+            commands: Vec::new(),
+            kept: (),
+            step: None,
+        };
+        if let Err(reason) = run_on_target(self, RunShown::PLACED_BATCH, |_| Ok(nothing)) {
             crate::diagnostics::log_warning(format!("{what}: {reason}"));
             return None;
         }
