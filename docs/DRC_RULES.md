@@ -83,8 +83,9 @@ every hole. A gap of 0
 edge `clearance`) still finds objects that touch or overlap, a minimum
 expansion of 0 finds negative ones and a maximum expansion of 0 finds
 positive ones, so those are not reported. A
-clearance over 10 mm is reported as a likely wrong unit, and one over 100 mm
-is not applied.
+clearance over 10 mm is reported as a likely wrong unit (a caution: the rule
+is applied and the run is still complete), and one over 100 mm is not
+applied. A warning about a rule written `disabled` is a caution too.
 
 ### Conditions
 
@@ -124,7 +125,7 @@ keepouts alone.
 | Annular ring | `on hole require annular >= …` | (smallest copper size − drill) / 2 of each via and plated pad; an unplated hole has none. A pad's exact slot (#3128) reads the copper left past its reach along each pad axis (against the radius of a round pad), so a long slot reads its thin ends |
 | Hole size | `on hole require diameter >= … and diameter <= …` | the drill of each via and pad hole; the minimum skips a via a via `drill` rule covers, so a too-small via drill is one finding. A slot's size is its drill width |
 | Hole to hole | `on hole require spacing >= …` | two holes, edge to edge, whatever their nets; the pair needs the larger of its two holes' limits. A pad's exact slot is measured from its whole length |
-| Via in pad | `on via require pad_gap >= 0mm` | a via's copper against each surface-mount pad of its own net (or of no net) on a shared layer; `0mm` finds a via in a pad, a larger value also one too near it |
+| Via in pad | `on via require pad_gap >= 0mm` | a via's copper against each surface-mount pad of its own net (or of no net) on a shared layer, the pad at its size on that layer (#4309); `0mm` finds a via in a pad, a larger value also one too near it; one finding per via and pad, at the closest of its layers |
 | Silkscreen to pad | `on silk require pad_clearance >= …` | silkscreen against each pad with copper on that side's outer layer |
 | Silkscreen to silkscreen | `on silk require spacing >= …` | the silkscreen of two parts, or of a part and a board drawing or string; two board drawings or strings are not checked against each other |
 | Mask sliver and expansion | `on mask require sliver >= … and expansion <= …` | the mask strip between two openings on one side (openings that touch leave none); the manual mask expansion of vias and tracks |
@@ -137,9 +138,11 @@ keepouts alone.
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
 of its drawings, and a part's own texts are not measured; a board string is
-the box its glyphs fill. A mask opening is a pad's copper (a pad has no
-expansion of its own), a via not tented on that side grown by its manual
-expansion, or a track with a manual mask expansion. A courtyard is the turned
+the box its glyphs fill. A mask opening is a pad's copper grown by its
+resolved expansion (#3228), a via not tented on that side grown by its manual
+expansion, or a track with a manual mask expansion. A pad is measured on each
+side at its size on that side's copper (#4308), as the mask image and the 3D
+view draw it, its opening and its copper alike. A courtyard is the turned
 box of the part's courtyard drawings; a part without any is not checked. The
 board outline is the saved outline; cutouts inside the board are not edges
 yet, and copper wholly outside the outline is not reported.
@@ -545,7 +548,29 @@ A constraint set holds limits written once (`min_clearance=0.8mm,
 min_width=0.3mm`) and a severity. It is stored beside the rule text in
 `rules.drc.sets` and is not a rule itself. It takes clearance, track, via,
 hole and edge limits only; a board-wide limit (silkscreen, mask, paste,
-courtyard) has no scope to apply to and is refused. Apply writes, for one scope (a
+courtyard or component) has no scope to apply to and is refused. A limit
+key in a stored set that no limit of this version knows (a hand-edited
+file, or one from a newer version, such as `creepage_min`), or a known
+board-wide key in a set
+written by hand (such as `min_silk_pad`, or a component limit such as
+`max_height`), writes no rule and is never checked: when the set is applied
+somewhere, each run says so in one not-checked note naming the set and the
+key (#4303; a board-wide key's note says it only applies board-wide, not in
+a rule set, #4305). A set used between two classes applies its clearance
+only there; each other scoped limit it holds is one such note per pair use,
+naming the set, the limit and the classes (#4310). So the check is not taken
+as complete: Validate fails, Run DRC's summary is a warning, and the DRC
+panel shows "N rule notes need a look; see Messages" in place of "No
+violations." (as it does for any incomplete rule note: an applied rule's
+warning that something is not checked, such as a limit of 0, a class a
+rule names that does not exist, a 3D model not read, an unrecognised
+severity entry; a written rule not applied and a rule text not parsed
+keep their own notices, and no longer "No violations." beside them); the
+status bar's DRC popover and the Health Check tab's Design rules card
+are not shown clean either. A clearance taken from the default keeps
+its own notice and "No violations.", though Validate counts it. A set
+applied nowhere says nothing. The file keeps the key as read until the set
+is given new limits. Apply writes, for one scope (a
 class, a net, a pattern or a class pair), one ordinary rule per kind the set
 limits, named `<set>_<scope>_<kind>`; applying it again to the same scope
 writes those rules anew. Giving the set new limits rewrites every rule it

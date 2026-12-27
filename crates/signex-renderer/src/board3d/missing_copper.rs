@@ -1,10 +1,11 @@
 //! The copper zones the board's scene holds no copper of: a pour whose fill
 //! could not be computed (#4012), a pour not filled until the next Repour
-//! (#2506), and a solid zone whose outline the geometry cannot hold
-//! (#4211). The scene draws none of them; an export names each, as the
+//! (#2506), a solid zone whose outline the geometry cannot hold (#4211),
+//! and one whose outline encloses no area (#4272). The scene draws none of
+//! them; an export names each, as the
 //! fabrication outputs do. Rules: `docs/BOARD_OUTPUT.md`, "GLB export".
 
-use pcb_geom::{Unfilled, ZoneFills, zone_area};
+use pcb_geom::{Unfilled, ZoneFills, normalised, zone_area};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
@@ -19,6 +20,11 @@ pub enum CopperLeftOut {
     NotFilled,
     /// A solid zone whose outline the geometry cannot hold.
     OutlineNotHeld,
+    /// A solid zone whose outline encloses no area (for example, every
+    /// corner on one line), so it holds no copper (#4272). The fabrication
+    /// outputs and the design rule check drop such a zone without a word;
+    /// the glTF export names it.
+    NoArea,
 }
 
 /// A copper zone the scene holds no copper of.
@@ -53,10 +59,20 @@ pub(super) fn missing_copper(
                     why if why.is_failure() => CopperLeftOut::FillFailed(why),
                     _ => return None,
                 }
-            } else if zone_area(zone).is_none() {
-                CopperLeftOut::OutlineNotHeld
             } else {
-                return None;
+                // Normalised as the scene and the Gerber join it (#4155):
+                // an outline that encloses nothing holds no copper. A ring
+                // whose signed area, less its holes, is above zero holds some;
+                // only a ring at or below zero is normalised to find out.
+                match zone_area(zone) {
+                    None => CopperLeftOut::OutlineNotHeld,
+                    Some(area) => {
+                        if area.twice_area() > 0 || !normalised(vec![area]).is_empty() {
+                            return None;
+                        }
+                        CopperLeftOut::NoArea
+                    }
+                }
             };
             Some(MissingCopper {
                 zone: zone.uuid,

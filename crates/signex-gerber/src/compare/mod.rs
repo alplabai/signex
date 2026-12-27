@@ -38,6 +38,10 @@ pub enum CompareRefusal {
     /// order: the board's images would miss their copper too.
     #[error("the outline of {} copper zone(s) could not be converted", .0.len())]
     ZoneOutlinesFailed(Vec<signex_output::fab::FailedZone>),
+    /// Pads whose shape cannot be built (#4288): the board's images would
+    /// miss them.
+    #[error("the shape of {} pad(s) cannot be built", .0.len())]
+    PadsUnbuildable(Vec<signex_output::fab::UnbuildablePad>),
 }
 
 /// The default tolerance: 0.010 mm.

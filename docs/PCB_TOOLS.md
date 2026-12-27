@@ -824,7 +824,17 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
 - inside the board outline less its through cutouts, when the board has an
-  outline;
+  outline. With a board outline clearance for the pour's net (the `on edge
+  require clearance` rule, #4299), the fill keeps that gap inside the
+  outline, and keeps each through cutout clear by the larger of that gap and
+  the pour's clearance, so a fresh fill never breaks the rule. Any rule
+  above 0 does this, so even a tiny edge rule pulls the copper back from a
+  cutout by the full pour clearance. The area is
+  cut before the thin parts and islands go, so a sliver the gap leaves is
+  removed with them, and spokes and hatch strokes stop at the gap. With no
+  such rule the fill reaches the outline and the cutouts, as before. The
+  fill reads the gap from its caller (`pcb_geom::EdgeGaps`); until the
+  callers pass the compiled rules, every fill keeps none;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
 - hatched, when its Fill Mode is Hatched (#2579, below);
@@ -2348,8 +2358,33 @@ the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel
 shows what is fabricated. The DRC expansion range check measures a pad's
 own value by its smaller per-edge growth; a pad that follows the rule has
-no value of its own to check. A grown pad keeps its shape; a custom pad's
-outline is not grown.
+no value of its own to check. A grown pad keeps its shape.
+
+A custom pad's opening is its outline offset by the expansion, on each
+face (#4311): a positive value grows it outward, a negative one shrinks
+it, every piece of an outline that shrinks apart opens, and an outline
+that shrinks to nothing opens nothing (the face is covered in the mask
+image, the test netlist and the 3D view alike). Zero leaves the outline
+as drawn. The offset is the one pours use (`pcb_geom::offset`): grown
+corners are rounded, 64 points to a full turn. A percentage moves the
+outline by the per-edge movement nearest zero over the pad's size on
+that face (the smaller growth, or the smaller shrink), so a percentage
+never moves the outline further than the box's shorter-moving edge; a
+thin outline can still vanish while its box stays open. Per-layer sizes
+do not reshape the outline: they decide whether a face opens and, for a
+percentage, the size it is taken of. A piece that is not a simple
+outline (two lobes meeting at a corner) is left out. A grown outline that
+closes round a gap opens over the gap as well, since a pad holds one
+ring. The mask sliver check measures the web between two pieces of one
+pad too, as one finding naming that pad.
+`PcbBoard::pad_box_opening_on` sizes only the pad's box and keeps a
+custom outline. `pcb_geom::pad_openings_on` is the one
+rule: the mask and paste images, the test netlist, the 3D view and the
+mask and silkscreen checks all read it. Open question: which join an
+imported board's source design uses for a grown custom opening (rounded,
+as here, or mitred) is not known. A trapezoid pad's opening is its
+corners rebuilt from its grown width and height with the same edge
+difference, not an offset.
 
 In the Pad panel (mockup row 97), Source Rule shows the value the rule
 gives the pad, read-only; Manual starts at that value and Expansion edits

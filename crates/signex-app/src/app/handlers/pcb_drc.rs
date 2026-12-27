@@ -395,6 +395,7 @@ fn pcb_drc_panel_limited(
     panel.written_clearance = report.rules.sets_written_clearance();
     panel.rules_not_applied = report.rules.rules_not_applied;
     panel.rule_text_unparsed = report.rules.texts_not_applied > 0;
+    panel.rule_notes_not_checked = findings::rule_notes_not_checked(&report.rules);
     panel.clearance = report.count(ViolationKind::Clearance);
     panel.short = report.count(ViolationKind::Short);
     panel.unconnected = report.count(ViolationKind::Unconnected);
@@ -619,7 +620,9 @@ fn log_report(
             findings::stale_stock_land_caution(stale).render_en_us(),
         );
     }
-    let unapplied = report.rules.rules_not_applied + report.rules.texts_not_applied > 0;
+    // Rules not applied, and what else the rules ask that was not checked
+    // (#4303), make the summary a warning, as Validate fails such a run.
+    let unapplied = findings::rule_gaps(&report.rules) > 0;
     if report.is_clean() && !unapplied {
         crate::diagnostics::log_info(summary);
         return;
@@ -641,6 +644,9 @@ fn log_report(
     }
     for failed in &report.failed_fills {
         crate::diagnostics::log_warning(findings::failed_fill_warning(failed).render_en_us());
+    }
+    for pad in &report.unbuildable_pads {
+        crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
