@@ -34,6 +34,8 @@ use crate::app::handlers::canvas::{
     GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
     power_commands,
 };
+use crate::app::projector::log_notice;
+use crate::extension::EditKind;
 
 /// What a placement id commits.
 #[derive(Clone, Copy)]
@@ -128,20 +130,29 @@ fn on_edit_target<T>(
     out
 }
 
+/// Run `edit` on the edit target if the core admits one there and no
+/// extension holds the sheet. The gateway would refuse too; this says why
+/// rather than "nothing placed".
 fn run_on_target(
     app: &mut Signex,
     edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
 ) -> Ran {
-    let outcome = if app.document_state.edit_engine().is_none() {
-        CommandOutcome::disabled("no schematic is open")
-    } else if let Some(reason) = app.refuse_if_active_read_only() {
-        // The gateway would refuse too; say why rather than "nothing placed".
-        CommandOutcome::disabled(reason)
-    } else {
-        match edit(app) {
-            Ok(outcome) => outcome,
-            Err(reason) => CommandOutcome::disabled(reason),
+    let refused = match app.document_state.admit_edit() {
+        Ok(path) => app.refuse_if_leased(&path, EditKind::Edit),
+        Err(refusal) => {
+            if let Some(notice) = &refusal.notice {
+                log_notice(&app.ui_state.i18n, notice);
+            }
+            Some(refusal.reason)
         }
+    };
+    let ran = match refused {
+        Some(reason) => Err(reason),
+        None => edit(app),
+    };
+    let outcome = match ran {
+        Ok(outcome) => outcome,
+        Err(reason) => CommandOutcome::disabled(reason),
     };
     (outcome, Task::none())
 }
