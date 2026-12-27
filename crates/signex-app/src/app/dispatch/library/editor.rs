@@ -12,6 +12,7 @@ use crate::library::refresh::RefreshFollowUp;
 mod cache_refresh_tests;
 mod cascade;
 pub(super) use cascade::{OtherLibrary, cascade_saved_model, other_library};
+pub(crate) use primitive_save::SaveCause;
 mod container_save;
 #[cfg(test)]
 mod footprint_preset_tests;
@@ -393,7 +394,7 @@ fn handle_primitive_editor_event(
         // the Save-As dialog instead so the user picks where it lands
         // — same gate as the top-level `Message::File(FileMsg::Save)` path uses.
         PrimitiveEdit::Save => {
-            if !path.exists() {
+            if crate::io_ports::is_nothing_at(&path) {
                 return crate::app::handlers::document_files::spawn_save_as_for_primitive(
                     app.ui_state.io.picker.clone(),
                     &app.ui_state.i18n,

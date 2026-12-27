@@ -32,5 +32,8 @@ pub(super) use apply::{apply_edits, listed_edits};
 pub(super) use preview::{clear_preview, preview_edits};
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
+pub(crate) use revert::{
+    TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
+};
 pub(super) use single::{run_as_one_step, runs_as_one_step};
 pub use wire::edit_refusal;

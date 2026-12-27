@@ -113,6 +113,7 @@ mod save_admission;
 mod server_refusal;
 #[cfg(test)]
 mod thumbs_mount_tests;
+pub(crate) use editor::SaveCause;
 #[cfg(test)]
 pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;

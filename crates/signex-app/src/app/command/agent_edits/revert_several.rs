@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use signex_engine::UndoGroupId;
 
-use super::revert::{is_board, members_of, named_sheets};
+use super::revert::{gives_back_newest_only, members_of, named_sheets};
 use super::revert_older::take_back_as_new_step;
 use crate::app::Signex;
 
@@ -67,7 +67,8 @@ pub(super) fn revert_several(
     }
     // #4075: several groups are taken back as one new step on sheets only.
     // Every document is named by now, so naming the board tells nothing new.
-    if let Some((board, _)) = plan.iter().find(|(member, _)| is_board(app, member)) {
+    if let Some((board, _)) = (plan.iter()).find(|(member, _)| gives_back_newest_only(app, member))
+    {
         return refused(format!(
             "a list of groups takes back steps on sheets only, and {} is a board: revert each board step while it is the newest; nothing was changed",
             super::apply::file_name(board)

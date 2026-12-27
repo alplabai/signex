@@ -4,8 +4,13 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_commands::admission::Subject;
+use signex_engine::UndoGroupId;
 
-use super::{OpenDocumentKind, RecoveryCopies};
+use super::steps::{nothing_to_step, refuse_no_step};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory};
+use crate::app::command::{
+    CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
+};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
 use crate::app::state::DocumentState;
@@ -23,6 +28,12 @@ impl OpenDocumentKind for SheetKind {
         matches!(tab, TabKind::Schematic)
     }
 
+    /// Nothing: Ctrl+S takes the title-block drafts of the active sheet
+    /// itself, and a client's save writes the sheet as it is (#2172).
+    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
@@ -33,8 +44,13 @@ impl OpenDocumentKind for SheetKind {
             .map(Some)
     }
 
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
-        begin_sheet_path_save(app, path)
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        begin_sheet_path_save(app, path, asked_by)
     }
 
     fn begin_tab_save(
@@ -42,8 +58,17 @@ impl OpenDocumentKind for SheetKind {
         app: &mut Signex,
         _tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None)
+        save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&SheetKind)
+    }
+
+    fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
+        (app.document_state.engines.get(path)).map(|_| &SheetKind as &dyn AgentSteps)
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -126,6 +151,86 @@ impl OpenDocumentKind for SheetKind {
             engine.set_path(Some(new.to_path_buf()));
             app.document_state.insert_engine(new.to_path_buf(), engine);
         }
+    }
+}
+
+impl StepHistory for SheetKind {
+    /// One timeline, whose steps are edits, net colours and net-class picks.
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Schematic(path) = key else {
+            return None;
+        };
+        Some((
+            app.sheet_has_step(path, true),
+            app.sheet_has_step(path, false),
+        ))
+    }
+
+    /// Through the active sheet: a window that shows one is made the active
+    /// one first (`run_in_window`).
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Schematic(_) = key else {
+            return None;
+        };
+        Some(if undo {
+            app.undo_active_sheet()
+        } else {
+            app.redo_active_sheet()
+        })
+    }
+
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        _name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let DocumentKey::Schematic(path) = key else {
+            return None;
+        };
+        if let Some(refusal) = refuse_no_step(self.availability(app, key)?, undo) {
+            return Some(refusal);
+        }
+        // What the person draws, types into or has armed on the sheet, in any
+        // window, is anchored to what is there; stepping the sheet under it
+        // would leave it on an undone segment (#1831). It is not the caller's
+        // to cancel; `revert` waits on the same check (#2548).
+        if let Some(busy) = app.person_busy_on(path) {
+            return Some(refused(busy));
+        }
+        Some(match app.step_sheet_on(path, undo) {
+            Ok(true) => (CommandOutcome::Ran, Task::none()),
+            Ok(false) => nothing_to_step(undo),
+            Err(reason) => refused(reason),
+        })
+    }
+}
+
+impl AgentSteps for SheetKind {
+    fn refusal(&self, app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
+        sheet_step_refusal(app, path, group)
+    }
+
+    fn is_older(&self, app: &Signex, path: &Path, group: UndoGroupId) -> bool {
+        (app.document_state.engines.get(path)).is_some_and(|engine| {
+            engine.next_undo_group() != Some(group) && engine.has_undo_group(group)
+        })
+    }
+
+    /// A step nothing later depends on (#3895), chosen edits of one (#4132)
+    /// and several together (#3918).
+    fn takes_back_as_new_step(&self) -> bool {
+        true
+    }
+
+    fn take_back(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        group: UndoGroupId,
+    ) -> (Option<TakenBack>, Option<String>) {
+        take_back_on_sheet(app, path, group)
     }
 }
 
