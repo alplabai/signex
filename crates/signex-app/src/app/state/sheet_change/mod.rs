@@ -9,6 +9,9 @@
 //! keeps it that way and keeps this module off the GUI's state and the
 //! diagnostics log.
 
+mod agent_step;
+#[cfg(test)]
+mod agent_step_tests;
 mod execute;
 mod group;
 #[cfg(test)]
@@ -19,6 +22,10 @@ mod notices_tests;
 mod run;
 #[cfg(test)]
 mod run_tests;
+mod step;
+mod step_joined;
+#[cfg(test)]
+mod step_tests;
 mod target;
 #[cfg(test)]
 mod target_tests;
@@ -36,8 +43,10 @@ use crate::app::core::event::{
 };
 use crate::app::core::mutation_outcome::MutationOutcome;
 
+pub(crate) use agent_step::{StepEnd, StepStart};
 pub(crate) use group::GroupStep;
 pub(crate) use run::SheetRun;
+pub(crate) use step::{LandedStep, StepLanding, StepRefused};
 
 /// An edit run by the core half: its outcome, the refusal text of a failed
 /// one, and the events to project.

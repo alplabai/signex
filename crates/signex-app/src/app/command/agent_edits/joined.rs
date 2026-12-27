@@ -2,15 +2,15 @@
 //! `apply_edits` list or an agent's one-step run. `sync_sheet_entries
 //! direction=to_sheet` writes the child sheet, which the call did not name;
 //! the child joins the step with a transaction of its own and commits under
-//! the step's undo group, so one undo reverts the parent and the child. See
+//! the step's undo group, so one undo reverts the parent and the child. The
+//! checks and the load are here, the rest in `state/sheet_change/`. See
 //! `docs/AGENT_EDITS.md`, "Sheets an edit brings in".
 
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::SchematicSheet;
 
-use crate::app::state::JoinedSheet;
-use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
+use crate::app::Signex;
 
 impl Signex {
     /// Bring `path` into the running agent step, with the checks a grouped
@@ -66,75 +66,6 @@ fn join_agent_step(
     if tabless && !app.install_tabless_engine(label, path, loaded) {
         return Err(format!("{} could not be loaded", path.display()));
     }
-    let clean_before = !app.document_state.is_document_dirty(path);
-    let begun = match app.document_state.engines.get_mut(path) {
-        Some(engine) => engine.begin_transaction().map_err(|e| e.to_string()),
-        None => Err(format!("{} could not be loaded", path.display())),
-    };
-    if let Err(why) = begun {
-        app.drop_unchanged_tabless(path, tabless);
-        return Err(why);
-    }
-    app.document_state.agent_edits.joined.push(JoinedSheet {
-        path: path.to_path_buf(),
-        tabless,
-        clean_before,
-    });
+    app.document_state.join_sheet_to_step(path, tabless)?;
     Ok(resolved)
-}
-
-/// The sheets the running step's edits brought in, taken out of the state.
-pub(super) fn take_joined(app: &mut Signex) -> Vec<JoinedSheet> {
-    std::mem::take(&mut app.document_state.agent_edits.joined)
-}
-
-/// The paths of `joined`.
-pub(super) fn joined_paths(joined: &[JoinedSheet]) -> Vec<PathBuf> {
-    joined.iter().map(|sheet| sheet.path.clone()).collect()
-}
-
-/// The step is rolled back: so is every joined sheet, and one loaded only for
-/// it is dropped again.
-pub(super) fn roll_back_joined(app: &mut Signex, joined: &[JoinedSheet]) {
-    for sheet in joined {
-        if let Some(engine) = app.document_state.engines.get_mut(&sheet.path) {
-            engine.rollback_transaction();
-        }
-        app.drop_unchanged_tabless(&sheet.path, sheet.tabless);
-    }
-}
-
-/// The step landed: a joined sheet loaded only for it that did not change is
-/// dropped; when the step changed more than one sheet, or a joined one, it is
-/// recorded as one cross-sheet group, a loaded sheet parked (clean again
-/// after an undo).
-pub(super) fn settle_joined(
-    app: &mut Signex,
-    group: signex_engine::UndoGroupId,
-    changed: &[PathBuf],
-    joined: &[JoinedSheet],
-) {
-    for sheet in joined.iter().filter(|s| !changed.contains(&s.path)) {
-        app.drop_unchanged_tabless(&sheet.path, sheet.tabless);
-    }
-    let joined_changed = joined.iter().any(|s| changed.contains(&s.path));
-    if changed.len() < 2 && !joined_changed {
-        return;
-    }
-    let landed = |keep: fn(&JoinedSheet) -> bool| -> Vec<PathBuf> {
-        (joined.iter())
-            .filter(|s| keep(s) && changed.contains(&s.path))
-            .map(|s| s.path.clone())
-            .collect()
-    };
-    app.set_undo_group_sheets(
-        group,
-        UndoGroupSheets {
-            live: changed.to_vec(),
-            kind: UndoGroupKind::AgentEdit,
-            parked: landed(|s| s.tabless),
-            clean_before: landed(|s| s.clean_before),
-            ..UndoGroupSheets::default()
-        },
-    );
 }
