@@ -33,7 +33,11 @@
 #             of app/state/commands/mod.rs) and defined under
 #             app/state/commands/ may call the operations of HANDLER_OPS, and
 #             nothing else of the module. A function there that is not in the
-#             table may call none: the folder alone permits nothing.
+#             table may call none: the folder alone permits nothing. The
+#             table has as many entries as the folder has functions of their
+#             handlers' names, so a second function of the same name, or a
+#             handler the rule cannot read, fails. That a handler plans and
+#             the router runs is proposed (command inventory, question 14).
 #   gui_names The module names no GUI state and not the diagnostics log (M6):
 #             no `diagnostics`, `projector`, `log_notice`, `tracing`,
 #             `ui_state`, `interaction_state`, `panel_ctx` or
@@ -243,7 +247,15 @@ rule:
     inside:
       stopBy: end
       kind: const_item
-      has: {field: name, regex: '^CORE_COMMANDS\$'}" "$COMMANDS/mod.rs")" || ! fns="$(ast-grep scan --json=compact --inline-rules "
+      has: {field: name, regex: '^CORE_COMMANDS\$'}" "$COMMANDS/mod.rs")" || ! rows="$(ast-grep scan --json=compact --inline-rules "
+id: sheet-change-command-row
+language: rust
+rule:
+  kind: tuple_expression
+  inside:
+    stopBy: end
+    kind: const_item
+    has: {field: name, regex: '^CORE_COMMANDS\$'}" "$COMMANDS/mod.rs")" || ! fns="$(ast-grep scan --json=compact --inline-rules "
 id: sheet-change-command-fn
 language: rust
 rule:
@@ -255,7 +267,15 @@ rule:
   handlers="$(jq -r '.[].text | split("::") | last' <<<"$table" | sort -u)"
   registered="$(jq -r --arg app "$APP/" --arg handlers "$handlers" "$PRODUCTION
     | (.file | ltrimstr(\$app)) as \$f | (.text | $FN_NAME) as \$n
-    | select(\$handlers | split(\"\n\") | index(\$n)) | \"\(\$f) \(\$n)\"" <<<"$fns" | sort -u)"
+    | select(\$handlers | split(\"\n\") | index(\$n)) | \"\(\$f) \(\$n)\"" <<<"$fns" | sort)"
+  n_rows="$(jq length <<<"$rows")"
+  n_registered="$(grep -c . <<<"$registered" || true)"
+  if (( n_rows != n_registered )); then
+    echo "Sheet-change seam guard: FAIL — CORE_COMMANDS in $COMMANDS/mod.rs has $n_rows entries, but $n_registered functions under $COMMANDS carry their handlers' names:"
+    printf '%s\n' "$registered" | awk 'NF { print "  " $0 }'
+    echo "  Name each handler as a plain path in its entry, and give no other function there its name."
+    fail=1
+  fi
 fi
 
 # Each operation is called by the entries that name it, by the registered

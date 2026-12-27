@@ -218,6 +218,13 @@ handler_case handler_name_in_the_shell fail "$HANDLER" handlers/net_colors.rs \
   'fn plan_bind(app: &mut Signex) { app.document_state.run_edit_commands(); }'
 handler_case handler_calls_other_core_fn fail \
   'impl DocumentState { fn plan_bind(&mut self) { let _ = self.settle_sheet_at(); } }'
+# As many entries as functions of their handlers' names.
+handler_case handler_name_in_another_file fail "$HANDLER" state/commands/other.rs \
+  'fn plan_bind(s: &mut DocumentState) { s.run_edit_commands(); }'
+TABLE='pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] =
+    &[("bind_lane", wrap(DocumentState::plan_bind))];'
+handler_case handler_wrapped_in_the_table fail \
+  'impl DocumentState { fn plan_bind(&self) {} }'
 
 # A tree without the core module is an error, never a pass.
 mkdir -p "$TMP/no_core/$APP" "$TMP/no_core/scripts"

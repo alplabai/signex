@@ -1,7 +1,7 @@
-//! The commands that moved into the core (ADR-0006 command inventory,
-//! question 14). A handler plans: it reads the core and answers the engine
-//! commands to run, or why not. The router runs them
-//! (`command/core_route.rs`).
+//! The commands that moved into the core. A handler plans: it reads the core
+//! and answers the engine commands to run, or why not. The router runs them
+//! (`command/core_route.rs`). That split is proposed, not decided (ADR-0006
+//! command inventory, question 14).
 
 use serde_json::Value;
 use signex_engine::Command;
