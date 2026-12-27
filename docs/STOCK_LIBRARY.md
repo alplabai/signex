@@ -447,25 +447,22 @@ link the parts there. A library row binds its footprint by library and
 footprint uuid (`PrimitiveRef`, `component.rs`), and a copy gives every
 footprint a new uuid (`FootprintFile::copy_for_library`), so the board's
 footprint still names the old uuid and Update PCB offers the footprint
-change (`ChangeReason::Footprint`, `signex-engine` `pcb/eco/diff.rs`). Two
-traps:
+change (`ChangeReason::Footprint`, `signex-engine` `pcb/eco/diff.rs`).
+Re-bind… and the footprint pickers clear the row's `footprint_version` pin
+when they change its footprint (#4247, `ComponentRow::bind_footprint`, the
+rule the row edit command uses too), so a part linked to the new copy is
+placed with it and not refused for the old copy's version; picking the
+footprint the row already has keeps its pin.
 
-- Re-bind… and the footprint pickers change only the row's footprint and
-  keep its `footprint_version` pin (`app/dispatch/library/primitive_picker.rs`
-  lines 279, 398, 427, 676 and 722). A part is refused when the pinned
-  version is not the footprint's (`FootprintResolveError::VersionMismatch`,
-  `signex-library` `part_footprint.rs`), so a part linked to the new copy
-  (0.0.2) while its row still pins the old copy's version (0.0.1, or later
-  if the copy was edited) can be refused.
-- Copy to Library into a library that already holds a copy reuses that
-  copy only when its footprint is not older than the stock footprint
-  (#4249). A copy made before the fix (0.0.1) is older than the fixed stock
-  footprint (0.0.2), so a new copy is made beside it at 0.0.2, Messages
-  names the old copy and both versions, and the old copy is left as it is.
-  A copy edited past the stock version is reused. The old copy cannot be
-  deleted in the app when it is its file's only footprint (the footprint
-  editor refuses to delete the last footprint in a file:
-  `app/handlers/dock/sch_library/footprint/library.rs`).
+Copy to Library into a library that already holds a copy reuses that copy
+only when its footprint is not older than the stock footprint (#4249). A
+copy made before the fix (0.0.1) is older than the fixed stock footprint
+(0.0.2), so a new copy is made beside it at 0.0.2, Messages names the old
+copy and both versions, and the old copy is left as it is. A copy edited
+past the stock version is reused; Copy Again on its editor bar (#4248)
+makes a fresh one anyway. The old copy cannot be deleted in the app when it
+is its file's only footprint (the footprint editor refuses to delete the
+last footprint in a file: `app/handlers/dock/sch_library/footprint/library.rs`).
 
 DRC names each board footprint that still has one of the eight old lands
 (#4244): its name is the land's, or the land's with the suffix a copy gets

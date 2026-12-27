@@ -416,6 +416,8 @@ mod library_uncommitted;
 
 #[path = "regression/library_read_only_mount.rs"]
 mod library_read_only_mount;
+#[path = "regression/library_rebind_footprint_pin.rs"]
+mod library_rebind_footprint_pin;
 // #1894 / #1895 — Library panel expand; a copied library is refused.
 #[path = "regression/library_panel_and_ids.rs"]
 mod library_panel_and_ids;

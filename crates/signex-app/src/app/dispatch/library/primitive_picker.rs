@@ -276,7 +276,7 @@ fn apply_primitive_pick(app: &mut Signex, primitive_ref: PrimitiveRef) -> Task<M
                         modal.draft.bind_default_symbol(primitive_ref);
                     }
                     PrimitiveKind::Footprint => {
-                        modal.draft.footprint_ref = Some(primitive_ref);
+                        modal.draft.bind_footprint(primitive_ref);
                     }
                     PrimitiveKind::Sim => {
                         modal.draft.sim_ref = Some(primitive_ref);
@@ -395,7 +395,9 @@ fn apply_primitive_pick_to_browser_row(
                 row.symbol_version = version.clone();
             }
         }
-        PrimitiveKind::Footprint => row.footprint_ref = Some(primitive_ref),
+        PrimitiveKind::Footprint => {
+            row.bind_footprint(primitive_ref);
+        }
         PrimitiveKind::Sim => row.sim_ref = Some(primitive_ref),
         _ => return Task::none(),
     }
@@ -427,7 +429,11 @@ fn apply_primitive_pick_to_browser_row(
                 stored.symbol_version = version;
             }
         }
-        PrimitiveKind::Footprint => stored.footprint_ref = bound.footprint_ref,
+        PrimitiveKind::Footprint => {
+            if let Some(footprint) = bound.footprint_ref {
+                stored.bind_footprint(footprint);
+            }
+        }
         _ => stored.sim_ref = bound.sim_ref,
     });
     let kind_done = WriteKind::BrowserRowBound { address, kind };
@@ -682,7 +688,7 @@ fn apply_primitive_pick_to_preview(
             ));
         }
         PrimitiveKind::Footprint => {
-            state.draft.row.footprint_ref = Some(primitive_ref);
+            state.draft.row.bind_footprint(primitive_ref);
             state.gui.set_footprint(report_read_failure(
                 app.library.set.resolve_footprint(&primitive_ref),
                 ResolvedKind::Footprint,
@@ -728,7 +734,9 @@ fn apply_primitive_pick_to_preview(
     let done = WriteKind::PreviewRowBound { address, kind };
     let patch: RowPatch = Box::new(move |stored| match kind {
         PrimitiveKind::Symbol => stored.bind_default_symbol(primitive_ref),
-        PrimitiveKind::Footprint => stored.footprint_ref = Some(primitive_ref),
+        PrimitiveKind::Footprint => {
+            stored.bind_footprint(primitive_ref);
+        }
         _ => stored.sim_ref = Some(primitive_ref),
     });
     let edit = RowEdit {
