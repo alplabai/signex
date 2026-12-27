@@ -822,3 +822,19 @@ fn a_drawn_designator_is_hit_across_its_drawn_width() {
         "the drawn text no longer fits the stored text's box"
     );
 }
+
+/// #4317: a label in overbar markup is boxed, flag and all, as wide as its
+/// shown letters, not as its sigils.
+#[test]
+fn an_overbar_label_is_boxed_as_its_shown_letters() {
+    for label_type in [LabelType::Net, LabelType::Global] {
+        let boxed = |text: &str| {
+            let label = Label::new(text, Point::new(20.0, 30.0), label_type);
+            let bbox = label_aabb(&label, None);
+            bbox.max_x - bbox.min_x
+        };
+        let shown = boxed("EN");
+        assert!((boxed("_~EN~_") - shown).abs() < 1e-9, "{label_type:?}");
+        assert!(boxed("_~EN~_") < boxed("_EN_"), "{label_type:?}");
+    }
+}

@@ -23,17 +23,9 @@ impl Signex {
         docs.recovery_check_due.push(path.to_path_buf());
     }
 
-    /// The run that parked `path` changed nothing there or was rolled back:
-    /// forget the engine and what [`Self::settle_parked_sheet`] recorded.
+    /// [`DocumentState::abandon_parked_sheet`].
     pub(crate) fn abandon_parked_sheet(&mut self, path: &Path) {
-        let docs = &mut self.document_state;
-        docs.remove_engine(path);
-        docs.document_saves.forget_disk_records(path);
-        let due = docs.recovery_check_due.len();
-        docs.recovery_check_due.retain(|queued| queued != path);
-        if docs.recovery_check_due.len() != due {
-            docs.autosave.finish_check(path);
-        }
+        self.document_state.abandon_parked_sheet(path);
     }
 
     /// A save outside the async path wrote `path`: as `finish_clean_save`

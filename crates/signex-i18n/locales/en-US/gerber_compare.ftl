@@ -36,6 +36,9 @@ gerber-compare-failed-zones = Gerber Viewer: the copper of { $count } solid zone
 # #4288: the same for pads whose shape cannot be built; $pads is the list
 # of drc-note-pad-unbuildable-item items.
 gerber-compare-failed-pads = Gerber Viewer: the shape of { $count } pad(s) of { $board } cannot be built, so nothing was compared: { $pads }. Correct each pad's shape, or delete the pad, then compare again.
+# #4328: the same for mask or paste openings that cannot be built; $openings
+# is the list of fab-outputs-opening-unbuildable-item items.
+gerber-compare-failed-openings = Gerber Viewer: { $count } mask or paste opening(s) of { $board } cannot be built, so nothing was compared: { $openings }. Reduce the shrink of each opening's expansion, then compare again.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.

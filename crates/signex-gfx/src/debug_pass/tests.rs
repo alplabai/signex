@@ -312,6 +312,7 @@ fn text_smoke_pass_handles_scale_rotation_and_empty_content() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
         TextItem {
             content: "VOUT".to_string(),
@@ -324,6 +325,7 @@ fn text_smoke_pass_handles_scale_rotation_and_empty_content() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
         TextItem {
             content: "A".to_string(),
@@ -336,6 +338,7 @@ fn text_smoke_pass_handles_scale_rotation_and_empty_content() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
     ];
 
@@ -360,6 +363,7 @@ fn text_smoke_pass_clips_fully_outside_viewport() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
         TextItem {
             content: "OUTSIDE".to_string(),
@@ -372,6 +376,7 @@ fn text_smoke_pass_clips_fully_outside_viewport() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
     ];
 
@@ -393,6 +398,7 @@ fn text_smoke_pass_handles_dense_overlap_cluster() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
         TextItem {
             content: "NET_B".to_string(),
@@ -405,6 +411,7 @@ fn text_smoke_pass_handles_dense_overlap_cluster() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
         TextItem {
             content: "NET_C".to_string(),
@@ -417,6 +424,7 @@ fn text_smoke_pass_handles_dense_overlap_cluster() {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
     ];
 
@@ -484,6 +492,7 @@ fn grid_overlay_toggles_do_not_change_geometry_draw_work() {
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
         family: None,
+        overbars: Vec::new(),
     }];
 
     let baseline = on_gpu(run_grid_overlay_text_composite_smoke_pass_with(

@@ -120,6 +120,7 @@ fn a_square_board_line_is_a_region_in_the_gerber() {
             font_size: 0.0,
             locked: false,
             end_cap: cap,
+            filled: false,
         });
         let set =
             generate(&board, &FabExtras::default(), &FabOptions::all("fab")).expect("generates");

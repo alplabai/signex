@@ -7,7 +7,7 @@
 mod dirty_matrix;
 mod groups;
 mod members;
-mod messages;
+pub(super) mod messages;
 mod refresh;
 mod repaint;
 mod tail_rules;

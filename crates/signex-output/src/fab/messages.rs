@@ -75,7 +75,47 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::PadsUnbuildable(pads) => FabMessage::new(ids::FAB_OUTPUTS_PADS_UNBUILDABLE)
             .arg("count", pads.len())
             .arg("pads", unbuildable_pads_list(pads)),
+        FabError::OpeningsUnbuildable(openings) => {
+            FabMessage::new(ids::FAB_OUTPUTS_OPENINGS_UNBUILDABLE)
+                .arg("count", openings.len())
+                .arg("openings", unbuildable_openings_list(openings))
+        }
     }
+}
+
+/// Mask and paste openings that cannot be built (#4328) as one message:
+/// each by which opening, its face, its pad's number and designator (a free
+/// pad by its id) and the fault, each nesting the ones after it. Empty for
+/// no opening.
+pub fn unbuildable_openings_list(openings: &[super::UnbuildableOpening]) -> Arg {
+    let list = (openings.iter().rev()).fold(None, |rest: Option<Translatable>, o| {
+        let id = match (&o.designator, rest.is_some()) {
+            (Some(_), false) => ids::FAB_OUTPUTS_OPENING_UNBUILDABLE_ITEM,
+            (Some(_), true) => ids::FAB_OUTPUTS_OPENING_UNBUILDABLE_ITEM_THEN,
+            (None, false) => ids::FAB_OUTPUTS_FREE_PAD_OPENING_UNBUILDABLE_ITEM,
+            (None, true) => ids::FAB_OUTPUTS_FREE_PAD_OPENING_UNBUILDABLE_ITEM_THEN,
+        };
+        let kind = match o.kind {
+            signex_types::pcb_pad_mask::MaskKind::Paste => "paste",
+            signex_types::pcb_pad_mask::MaskKind::Solder => "solder",
+        };
+        let side = match o.side {
+            signex_types::pcb_layer::BoardSide::Top => "top",
+            signex_types::pcb_layer::BoardSide::Bottom => "bottom",
+        };
+        let item = Translatable::new(id)
+            .arg("kind", kind)
+            .arg("side", side)
+            .arg("pad", o.pad.to_string())
+            .arg("number", o.number.as_str())
+            .arg("designator", o.designator.as_deref().unwrap_or(""))
+            .arg("fault", signex_drc::pad_shape_fault_message(o.fault));
+        Some(match rest {
+            None => item,
+            Some(rest) => item.arg("rest", rest),
+        })
+    });
+    list.map_or_else(|| Arg::from(""), Arg::from)
 }
 
 /// Pads whose shape cannot be built (#4288) as one message, each pad by its

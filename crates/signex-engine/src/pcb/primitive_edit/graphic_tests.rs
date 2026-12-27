@@ -115,3 +115,41 @@ fn only_a_line_takes_an_end_cap() {
     let circle = [Uuid::from_u128(CIRCLE)];
     assert_eq!(graphic_edit_command(&b, &circle, &square), Ok(None));
 }
+
+/// #4324: a circle off copper takes Filled, and clearing it again leaves
+/// it as it was; a line and a text frame, with no Filled row, keep none.
+#[test]
+fn only_a_closed_drawing_takes_filled() {
+    let b = board();
+    let on = GraphicEdit::Filled(true);
+    let filled = edited(&b, CIRCLE, on.clone());
+    assert!(filled.filled && filled.drawn_filled());
+    for id in [LINE, FRAME] {
+        let ids = [Uuid::from_u128(id)];
+        assert_eq!(graphic_edit_command(&b, &ids, &on), Ok(None), "{id}");
+    }
+    let mut back = b.clone();
+    back.graphics.iter_mut().for_each(|g| {
+        if g.uuid == Uuid::from_u128(CIRCLE) {
+            g.filled = true;
+        }
+    });
+    assert!(!edited(&back, CIRCLE, GraphicEdit::Filled(false)).filled);
+}
+
+/// #4324 review: a filled circle moved to copper is no longer filled, so it
+/// holds the board on no format it does not need; moved to another layer
+/// off copper it stays filled.
+#[test]
+fn a_filled_drawing_moved_to_copper_is_no_longer_filled() {
+    let mut b = board();
+    b.graphics.iter_mut().for_each(|g| {
+        if g.uuid == Uuid::from_u128(CIRCLE) {
+            g.filled = true;
+        }
+    });
+    let copper = GraphicEdit::Layer(PcbLayer::Copper(CopperLayer::Top));
+    assert!(!edited(&b, CIRCLE, copper).filled);
+    let fab = GraphicEdit::Layer(PcbLayer::Technical(TechnicalLayer::FabTop));
+    assert!(edited(&b, CIRCLE, fab).filled);
+}

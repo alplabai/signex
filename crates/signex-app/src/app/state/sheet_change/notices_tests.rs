@@ -8,7 +8,7 @@ use signex_engine::EngineError;
 use signex_i18n::{I18n, LanguagePref, MessageId, ids};
 use signex_i18n_ids::Translatable;
 
-use super::notices::{engine_error_notice, locked_refusal, skip_notice};
+use super::notices::{engine_error_notice, locked_refusal, skip_notice, take_back_error_notice};
 use crate::app::core::event::{CoreEvent, NoticeBody, NoticeLevel};
 use crate::app::{UndoGroupKind, UndoGroupSheets};
 
@@ -72,6 +72,19 @@ fn each_engine_failure_line_reads_as_before() {
         let error = anyhow::Error::new(EngineError::MissingPath);
         assert_eq!(line, format!("{context}: {error:#}"));
     }
+}
+
+#[test]
+fn the_failed_take_back_line_reads_as_before() {
+    let (level, line) = line_of(take_back_error_notice("a.snxsch", EngineError::MissingPath));
+    assert_eq!(level, NoticeLevel::Error);
+    let error = anyhow::Error::new(EngineError::MissingPath);
+    assert_eq!(
+        line,
+        format!(
+            "Command client edit: could not take back a.snxsch after a failed commit: {error:#}"
+        )
+    );
 }
 
 #[test]

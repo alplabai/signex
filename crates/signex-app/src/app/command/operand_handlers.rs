@@ -1,6 +1,6 @@
 //! The commands that run their operands (#1934, #2155): a command acts on the
 //! operands a caller parsed ([`CommandArgs::parse_operands`]) only if it has
-//! a handler here. One that declares operands and has none is refused
+//! a handler here, or in the core (`state/commands/`). One that declares operands and has none is refused
 //! ([`Signex::run_operands`]), so no caller is ever told `Ran` for operands
 //! nobody read. There is no flag to switch: a handler is code that reads them.
 //!
@@ -19,6 +19,7 @@ use super::board_operands as board;
 use super::board_route_operands as route;
 use super::board_rule_operands as board_rule;
 use super::board_view_operands as board_view;
+use super::core_route::{NOT_RUN, run_route};
 use super::curve_operands as curve;
 use super::dimension_operands as dimension;
 use super::directive_operands as directive;
@@ -70,6 +71,7 @@ use crate::app::rooms;
 use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY,
 };
+use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -203,11 +205,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "show_image_in_folder",
         super::image_operands::show_image_in_folder,
-    ),
-    // #3522: a timing lane bound to a net, as Lanes and nets binds it.
-    (
-        "bind_timing_lane",
-        super::timing_lane_operands::bind_timing_lane,
     ),
     // #3522 W5: a timing diagram on a sheet, and its Properties.
     (
@@ -848,19 +845,23 @@ fn board_net_request(
     (CommandOutcome::Ran, task)
 }
 
-/// The handler of `command`, if it runs its operands.
-pub(crate) fn operand_handler(command: &AppCommandId) -> Option<OperandHandler> {
-    HANDLERS
-        .iter()
-        .find(|(id, _)| *id == command.as_str())
-        .map(|(_, handler)| *handler)
+/// How `command` runs its operands, if it does.
+pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<OperandHandler>> {
+    let id = command.as_str();
+    let core = CORE_COMMANDS.iter().find(|(core, _)| *core == id);
+    match core {
+        Some((_, handler)) => Some(CommandRoute::Core(*handler)),
+        None => (HANDLERS.iter().find(|(old, _)| *old == id))
+            .map(|(_, handler)| CommandRoute::Handler(*handler)),
+    }
 }
 
-/// The built-in commands as the app registers them: the window's own, then
-/// every handler of the table above.
+/// The built-in commands as the app registers them: the window's own, the
+/// core's, then every handler of the table above.
 pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
     CommandRegistryBuilder::new()
         .gui_only(NETS_GUI_ONLY)
+        .core(CORE_COMMANDS.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
 }
@@ -903,7 +904,8 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 /// The ids that run their operands.
 #[cfg(test)]
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
-    HANDLERS.iter().map(|(id, _)| *id)
+    let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
+    HANDLERS.iter().map(|(id, _)| *id).chain(core)
 }
 
 /// Does `command` always name its document (a required `document` operand)?
@@ -941,8 +943,9 @@ impl Signex {
 }
 
 fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Ran {
-    let Some(&CommandRoute::Handler(handler)) = app.commands.route(command.as_str()) else {
-        return refused("operands are declared but not run yet (#1934)");
+    let route = match app.commands.route(command.as_str()) {
+        None | Some(CommandRoute::GuiOnly) => return refused(NOT_RUN),
+        Some(route) => *route,
     };
     if names_its_document(command) || args.operand("document").is_some() {
         app.reconcile_document_ids();
@@ -970,9 +973,9 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
-        agent::run_as_one_step(app, command, args, handler)
+        agent::run_as_one_step(app, command, args, |app, args| run_route(app, route, args))
     } else {
-        handler(app, args)
+        run_route(app, route, args)
     };
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.

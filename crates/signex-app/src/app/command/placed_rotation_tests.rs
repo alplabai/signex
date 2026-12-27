@@ -36,7 +36,7 @@ fn agent_turn(app: &mut Signex, r1: Uuid, extra: &[&str]) -> Value {
 }
 
 /// 90 degrees picked in R1's Rotation row, as a person does.
-fn pick_rotation(app: &mut Signex, r1: Uuid) {
+pub(super) fn pick_rotation(app: &mut Signex, r1: Uuid) {
     use crate::panels::{PanelMsg, PlacedEditMsg};
     let item = SelectedItem::new(r1, SelectedKind::Symbol);
     app.interaction_state.active_canvas_mut().selected = vec![item];

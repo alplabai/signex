@@ -95,7 +95,7 @@ pub(super) fn check(app: &mut Signex, document: &Path, extra: &[&str]) -> Comman
     }
 }
 
-pub(super) fn report(app: &mut Signex, document: &Path, extra: &[&str]) -> Value {
+pub(crate) fn report(app: &mut Signex, document: &Path, extra: &[&str]) -> Value {
     match check(app, document, extra) {
         CommandOutcome::Answered(value) => assert_typed("check_drc", value),
         other => panic!("not answered: {other:?}"),

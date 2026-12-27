@@ -21,7 +21,8 @@ const PDF: &str = "[[outputs]]\nname = \"Doc\"\nkind = \"schematic_pdf\"\nfile =
 const PNG: &str =
     "[[outputs]]\nname = \"Pages\"\nkind = \"schematic_png\"\nfile = \"pages.png\"\ndpi = 36\n";
 const BOM: &str = "[[outputs]]\nname = \"Parts\"\nkind = \"bom\"\nfile = \"parts.csv\"\n";
-const NET: &str = "[[outputs]]\nname = \"Nets\"\nkind = \"netlist\"\nfile = \"flat.NET\"\n";
+pub(super) const NET: &str =
+    "[[outputs]]\nname = \"Nets\"\nkind = \"netlist\"\nfile = \"flat.NET\"\n";
 
 /// An output of `kind` named `name`, with the kind's default file.
 fn board(name: &str, kind: &str) -> String {
@@ -30,7 +31,7 @@ fn board(name: &str, kind: &str) -> String {
 
 /// The job file: `top` (keys before the first table), the `outputs` tables,
 /// and a profile `p`, the default, ticking `ticked` with `profile` lines.
-fn job_text(top: &str, outputs: &[&str], ticked: Option<(&str, &str)>) -> String {
+pub(super) fn job_text(top: &str, outputs: &[&str], ticked: Option<(&str, &str)>) -> String {
     let mut text = format!("format = \"snxout/1\"\n{top}");
     if ticked.is_some() {
         text.push_str("default_profile = \"p\"\n");
@@ -47,7 +48,7 @@ fn job_text(top: &str, outputs: &[&str], ticked: Option<(&str, &str)>) -> String
 }
 
 /// The flat fixture with `text` as `/work/p/job.snxout`.
-fn flat_with(text: &str) -> MemoryFiles {
+pub(super) fn flat_with(text: &str) -> MemoryFiles {
     flat_fixture().with(JOB, text)
 }
 
@@ -60,20 +61,20 @@ fn args(project: &str, out: Option<&str>) -> Command {
     })
 }
 
-fn run_flat(files: &MemoryFiles, out: Option<&str>) -> Outcome {
+pub(super) fn run_flat(files: &MemoryFiles, out: Option<&str>) -> Outcome {
     run(&args("p/flat.snxprj", out), files)
 }
 
-fn json(outcome: &Outcome) -> Value {
+pub(super) fn json(outcome: &Outcome) -> Value {
     assert_eq!(outcome.status, ExitStatus::Clean, "{:?}", outcome.stderr);
     serde_json::from_slice(&outcome.stdout).expect("the report is JSON")
 }
 
-fn stderr(outcome: &Outcome) -> String {
+pub(super) fn stderr(outcome: &Outcome) -> String {
     outcome.stderr.join("\n")
 }
 
-fn nothing_written(files: &MemoryFiles) {
+pub(super) fn nothing_written(files: &MemoryFiles) {
     assert!(files.written().is_empty(), "{:?}", files.written());
     assert!(
         files.folders_made().is_empty(),
