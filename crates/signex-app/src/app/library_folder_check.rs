@@ -63,9 +63,10 @@ impl LibraryFolderCheck {
 
     /// [`Self::judge`] for a granted folder's listing, judged where the
     /// folder really lies, links and `..` followed (#4344), not as `named`,
-    /// the text that named it. A folder that is not there passes only when
-    /// `named` holds no `..`: past a missing folder, `..` could lead
-    /// anywhere once the write makes it.
+    /// the text that named it. A folder that is not there passes, as the
+    /// write makes it new and empty: the store answers `NotFound` only when
+    /// the folders still to be made below the deepest part that is there
+    /// hold no `..`, which past a missing folder could lead anywhere.
     pub(crate) fn judge_granted(
         &self,
         named: &Path,
@@ -73,9 +74,6 @@ impl LibraryFolderCheck {
     ) -> Result<(), String> {
         let listing = match listed {
             Ok(listing) => listing,
-            Err(Failure::NotFound) if has_dot_dot(named) => {
-                return Err(unlisted(&Failure::NotFound));
-            }
             Err(failure) => return unlisted_unless_missing(failure),
         };
         let resolved =

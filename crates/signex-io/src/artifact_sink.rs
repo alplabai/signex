@@ -142,7 +142,10 @@ pub trait ArtifactSink: Send + Sync {
     /// and where it really lies: a folder the person picked or a command
     /// named, which no root store bound, reached as
     /// [`Self::write_folder_by_path`] reaches it (#4306, #4344). A folder
-    /// that is not there is `Failure::NotFound`; one `scope` does not reach,
+    /// that is not there is `Failure::NotFound` only when the folders still
+    /// to be made below its deepest part that is there hold no `..`, and
+    /// fails otherwise (past a missing folder a `..` could lead anywhere
+    /// once the write makes it); one `scope` does not reach,
     /// `Failure::RefusedReference`. A store that lists nothing says so, and
     /// the export that asked is refused: a sink that writes picked folders
     /// must list them.

@@ -435,8 +435,9 @@ fn a_project_folder_spelled_through_a_link_into_a_library_is_refused() {
     assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
 }
 
-/// #4344 review: a folder that is not there passes only when its name holds
-/// no `..`. `p/missing/../ln2/..`, `ln2` a link to `libs/Y/symbols`, is
+/// #4344 review: a folder that is not there passes only when the folders
+/// still to be made below its deepest part that is there hold no `..`.
+/// `p/missing/../ln2/..`, `ln2` a link to `libs/Y/symbols`, is
 /// not there now, but once the write made `p/missing` it would reach
 /// `libs/Y`: refused, nothing made.
 #[cfg(unix)]
@@ -462,5 +463,64 @@ fn a_missing_folder_named_with_dot_dot_is_refused() {
         refused.why
     );
     assert!(!p.join("missing").exists(), "nothing made");
+    assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
+}
+
+/// #4344: a new folder named past a folder that is there, `scripts/..`,
+/// is written where the system resolves it: `scripts/../newdir` lands in
+/// `newdir/` beside `scripts/`.
+#[test]
+fn a_new_folder_named_past_an_existing_dot_dot_is_written() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join("scripts")).expect("a folder");
+    let named = dir.path().join("scripts").join("..").join("newdir");
+
+    let written = (FolderTarget::outside_projects(&named)).write(vec![made("b.gbr")]);
+
+    assert_eq!(written, Ok(()));
+    assert!(dir.path().join("newdir/b.gbr").is_file());
+}
+
+/// #4344: several new folders below the deepest part that is there, none
+/// of them a `..` (`scripts/../out/a/b`), are made and written.
+#[test]
+fn several_new_folders_past_an_existing_part_are_written() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    std::fs::create_dir(dir.path().join("scripts")).expect("a folder");
+    let named = dir.path().join("scripts/../out/a/b");
+
+    let written = (FolderTarget::outside_projects(&named)).write(vec![made("b.gbr")]);
+
+    assert_eq!(written, Ok(()));
+    assert!(dir.path().join("out/a/b/b.gbr").is_file());
+}
+
+/// #4344: a `..` among the folders still to be made is refused even when
+/// the part that is there was reached through a link. `p/ln2/../missing/..`,
+/// `ln2` a link to `libs/Y/symbols`, would make `libs/Y/missing` and land
+/// in `libs/Y`: refused, nothing made or written.
+#[cfg(unix)]
+#[test]
+fn a_dot_dot_below_a_folder_still_to_be_made_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let libs = dir.path().join("libs");
+    std::fs::create_dir_all(libs.join("Y/symbols")).expect("a kind folder");
+    std::fs::write(libs.join("Y/Y.snxlib"), b"library").expect("a library");
+    let p = dir.path().join("p");
+    std::fs::create_dir(&p).expect("a folder");
+    std::os::unix::fs::symlink(libs.join("Y/symbols"), p.join("ln2")).expect("a link");
+    let named = p.join("ln2").join("..").join("missing").join("..");
+
+    let refused = (FolderTarget::outside_projects(&named))
+        .write(vec![made("b.gbr")])
+        .expect_err("refused");
+
+    assert_eq!(refused.landed, 0);
+    assert!(
+        refused.why.contains("could not be checked"),
+        "{}",
+        refused.why
+    );
+    assert!(!libs.join("Y/missing").exists(), "nothing made");
     assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
 }

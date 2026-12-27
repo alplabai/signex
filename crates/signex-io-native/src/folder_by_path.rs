@@ -74,20 +74,34 @@ fn lies_within(root: &Path, target: &Path) -> bool {
     let Ok(root) = std::fs::canonicalize(root) else {
         return false;
     };
-    let Some(existing) = target
-        .ancestors()
-        .find(|part| std::fs::symlink_metadata(part).is_ok())
-    else {
+    let (Some(existing), made) = still_to_make(target) else {
         return false;
     };
-    let made_plainly = target.strip_prefix(existing).is_ok_and(|made| {
-        !made
-            .components()
-            .any(|part| matches!(part, Component::ParentDir))
-    });
-    made_plainly
+    !climbs(made)
         && !is_link(target)
         && std::fs::canonicalize(existing).is_ok_and(|resolved| resolved.starts_with(&root))
+}
+
+/// The deepest part of `target` that is there, links not followed at it
+/// (`None` when no part is), and what a write must still make below it, all
+/// of `target` when no part is there. The write makes each part in turn, so
+/// it reaches the existing part as the system resolves it, then plain new
+/// folders below.
+pub(crate) fn still_to_make(target: &Path) -> (Option<&Path>, &Path) {
+    let existing = (target.ancestors()).find(|part| std::fs::symlink_metadata(part).is_ok());
+    match existing {
+        Some(existing) => (
+            Some(existing),
+            target.strip_prefix(existing).unwrap_or(target),
+        ),
+        None => (None, target),
+    }
+}
+
+/// Whether `path` holds a `..`: below a folder still to be made, it could
+/// lead anywhere once that folder is made.
+pub(crate) fn climbs(path: &Path) -> bool {
+    (path.components()).any(|part| matches!(part, Component::ParentDir))
 }
 
 /// Refuse a link at the place of `file` or on its way below `folder`

@@ -10,7 +10,7 @@ use signex_io::{
     EffectScope, Failure, FolderListOutcome, FolderListing, Listed, ListedKind, StoreKey,
 };
 
-use crate::folder_by_path::{io_failure, reaches};
+use crate::folder_by_path::{climbs, io_failure, reaches, still_to_make};
 use crate::scoped_fs::path_of;
 
 /// List `folder`, which `scope` must reach. The folder is resolved first,
@@ -24,7 +24,7 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> FolderListOutc
     // follow; an entry that fails, even one removed while the folder is
     // read, fails the listing.
     let resolved = std::fs::canonicalize(&path).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => Failure::NotFound,
+        std::io::ErrorKind::NotFound => missing(&path),
         _ => io_failure(&error),
     })?;
     let resolved = plain_spelling(resolved).ok_or(Failure::UnsupportedKey)?;
@@ -47,6 +47,23 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> FolderListOutc
         .collect::<Result<Vec<_>, Failure>>()?;
     let resolved = key_of(&resolved).ok_or(Failure::UnsupportedKey)?;
     Ok(FolderListing { entries, resolved })
+}
+
+/// Why `path`, which is not there, is not listed: `NotFound`, so the write
+/// may make it, only when the folders still to be made below its deepest
+/// part that is there hold no `..`. `/p/missing/../ln/..` is refused: once
+/// the write made `/p/missing`, `ln/..` would lead wherever the link goes.
+fn missing(path: &Path) -> Failure {
+    let (_, made) = still_to_make(path);
+    if climbs(made) {
+        Failure::Io(
+            "it is not there, and a `..` among the folders still to be made could lead \
+             anywhere once they are made"
+                .to_string(),
+        )
+    } else {
+        Failure::NotFound
+    }
 }
 
 /// `path` without the Windows verbatim prefix `canonicalize` gives, so it
