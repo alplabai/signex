@@ -102,6 +102,26 @@ fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid z
 # next zones, $rest.
 fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
 fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
+# Copper items on a layer name this build does not know (#4216); $items is
+# the list of fab-outputs-unknown-layer-item items. The name could be
+# copper, so a set that writes copper is refused.
+fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out: { $items }. Move each to a layer Signex knows, or correct the layer name in the board file.
+# One item of that list: its kind, its id and the layer name as the board
+# file has it; the -then form is followed by the next items, $rest.
+fab-outputs-unknown-layer-item = { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } on "{ $layer }"
+fab-outputs-unknown-layer-item-then = { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } on "{ $layer }"; { $rest }
 # Pads whose shape cannot be built (#4288); $pads is the list of
 # drc-note-pad-unbuildable-item items. Only a board made in memory holds
 # one: the board reader refuses such a pad.
@@ -175,6 +195,13 @@ fab-outputs-note-pocket-image = The { $side ->
 # (#4244): the files are written as the board is, in the words of the DRC
 # caution.
 fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
+# A board drawing, string or footprint drawing on a layer name this build
+# does not know (#4216): it is in no file.
+fab-outputs-note-unknown-layer = { $kind ->
+    [string] String
+    [footprint-drawing] Footprint drawing
+   *[drawing] Drawing
+} { $id } is left out of the files: its layer name "{ $layer }" is not one this build knows.
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

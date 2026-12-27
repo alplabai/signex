@@ -12,7 +12,7 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PocketFault;
 use signex_types::sketch::attr::PocketSide;
 
-use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote, FailedZone};
+use super::{DrawnCopperFault, DrawnCopperItem, FabError, FabNote, FailedZone, UnknownLayerItem};
 
 /// A catalog message with its named arguments.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +75,31 @@ pub fn refused_message(error: &FabError) -> FabMessage {
         FabError::PadsUnbuildable(pads) => FabMessage::new(ids::FAB_OUTPUTS_PADS_UNBUILDABLE)
             .arg("count", pads.len())
             .arg("pads", unbuildable_pads_list(pads)),
+        FabError::UnknownLayers(items) => FabMessage::new(ids::FAB_OUTPUTS_UNKNOWN_LAYERS)
+            .arg("count", items.len())
+            .arg("items", unknown_layers_list(items)),
     }
+}
+
+/// Copper items on an unknown layer name (#4216) as one message: each
+/// item's kind, id and layer name, nested as [`failed_zones_list`] nests
+/// the zones. Empty for no item.
+pub fn unknown_layers_list(items: &[UnknownLayerItem]) -> Arg {
+    let list = (items.iter().rev()).fold(None, |rest: Option<Translatable>, item| {
+        let id = match rest {
+            None => ids::FAB_OUTPUTS_UNKNOWN_LAYER_ITEM,
+            Some(_) => ids::FAB_OUTPUTS_UNKNOWN_LAYER_ITEM_THEN,
+        };
+        let line = Translatable::new(id)
+            .arg("kind", item.kind.token())
+            .arg("id", item.id.as_str())
+            .arg("layer", item.layer.as_str());
+        Some(match rest {
+            None => line,
+            Some(rest) => line.arg("rest", rest),
+        })
+    });
+    list.map_or_else(|| Arg::from(""), Arg::from)
 }
 
 /// Pads whose shape cannot be built (#4288) as one message, each pad by its
@@ -192,6 +216,10 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("designator", designator.as_str())
                 .arg("land", *land)
         }
+        FabNote::UnknownLayer { item } => FabMessage::new(ids::FAB_OUTPUTS_NOTE_UNKNOWN_LAYER)
+            .arg("kind", item.kind.token())
+            .arg("id", item.id.as_str())
+            .arg("layer", item.layer.as_str()),
     }
 }
 

@@ -550,6 +550,20 @@ copies once. The canvas does not index such a zone, so it cannot be picked
 there: delete it by its id with `signex-cli` (`delete_selection`, operands `document`
 and `ids`), or correct its corners in the board file. A board that also has failed pours reports the pours first.
 
+An item on a layer name this build does not know (#4216; a board edited by
+hand or written by another tool, `Top Copper` or `Inner01Copper`) is in no
+image. A copper item, a track, arc, via, pad or copper zone, is refused:
+the name could be copper, so Gerber (when its list names any copper layer),
+IPC-2581 and ODB++ write nothing and name each item by kind, id and layer
+name (`FabError::UnknownLayers`, after the failed pours and zones); drill,
+pick and place and the test netlist are written. A board drawing, string
+or footprint drawing on such a name is named in a note as left out
+(`FabNote::UnknownLayer`) and the set is written. An item on a layer this
+build knows that has no image (a mechanical layer) is no such item and
+gets no note, and an empty layer name is no layer. A footprint's own
+layer and its property texts are not checked. The design rule check reads
+no copper layer from such a name and checks nothing of the item.
+
 A pad whose shape cannot be built (#4288, `FabError::PadsUnbuildable`): a
 trapezoid or custom pad whose parameters make no copper, as
 `pcb_pad_shape::pad_shape_fault` judges it (a custom pad with fewer than

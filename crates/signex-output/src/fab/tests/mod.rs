@@ -26,6 +26,7 @@ mod removed_rings;
 mod same_net;
 mod self_crossing;
 mod unbuildable_pads;
+mod unknown_layers;
 mod via_protection;
 mod via_protection_spec;
 
