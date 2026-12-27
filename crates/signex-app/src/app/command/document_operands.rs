@@ -16,11 +16,10 @@ use iced::Task;
 use signex_types::theme::Color;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document::{DocumentKey, UndoTarget};
+use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::handlers::canvas::net_color_click::net_elements_in;
-use crate::app::rules_tab::TEXT_UNAPPLIED;
-use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::{document_kind_at, not_stepped_by_command, step_histories};
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
@@ -143,104 +142,17 @@ fn step(app: &mut Signex, args: &CommandArgs, undo: bool) -> Ran {
         Ok(entry) => entry,
         Err(reason) => return refused(reason),
     };
-    if let (DocumentKind::BlockDiagram, Some(path)) = (entry.kind, entry.path.as_deref()) {
-        return crate::app::block_diagram::step_by_command(app, path, undo);
-    }
-    let Some(key) = entry.key else {
+    // A diagram that is not loaded has no key, and says so itself.
+    let key = match (entry.kind, entry.path) {
+        (DocumentKind::BlockDiagram, Some(path)) => Some(DocumentKey::BlockDiagram(path)),
+        _ => entry.key,
+    };
+    let Some(key) = key else {
         return refused(format!("{} is not loaded", entry.name));
     };
-    if let DocumentKey::Pcb(path) = &key
-        && !app.document_state.has_pcb_tab(path)
-    {
-        return refused(format!(
-            "{} is closed with unsaved edits kept for saving; reopen it to undo",
-            entry.name
-        ));
-    }
-    if let DocumentKey::Project(id) = &key {
-        return step_project(app, *id, undo);
-    }
-    let (can_undo, can_redo) = app.undo_availability(&UndoTarget::Document(key.clone()));
-    if !(if undo { can_undo } else { can_redo }) {
-        return refused(if undo {
-            "Nothing to undo"
-        } else {
-            "Nothing to redo"
-        });
-    }
-    // What the person draws, types into or has armed on the sheet, in any
-    // window, is anchored to what is there; stepping the sheet under it would
-    // leave it on an undone segment (#1831). It is not the caller's to cancel;
-    // `revert` waits on the same check (#2548).
-    if let DocumentKey::Schematic(path) = &key
-        && let Some(busy) = app.person_busy_on(path)
-    {
-        return refused(busy);
-    }
-    match &key {
-        DocumentKey::Schematic(path) => match app.step_sheet_on(path, undo) {
-            Ok(true) => ran(Task::none()),
-            Ok(false) => refused(if undo {
-                "Nothing to undo"
-            } else {
-                "Nothing to redo"
-            }),
-            Err(reason) => refused(reason),
-        },
-        DocumentKey::Pcb(path) => {
-            if app.step_board_history(path, undo) {
-                ran(Task::none())
-            } else {
-                refused(if undo {
-                    "Nothing to undo"
-                } else {
-                    "Nothing to redo"
-                })
-            }
-        }
-        // #2817: a symbol file's own history, as Undo on its tab steps it;
-        // `edit_symbol_pins` is one step of it.
-        DocumentKey::Symbol(_) => {
-            if app.step_undo_target(&UndoTarget::Document(key.clone()), undo) {
-                ran(Task::none())
-            } else {
-                refused(if undo {
-                    "Nothing to undo"
-                } else {
-                    "Nothing to redo"
-                })
-            }
-        }
-        _ => refused(format!(
-            "{} is a {}: undo by document is not available for that kind yet",
-            entry.name,
-            entry.kind.as_str()
-        )),
-    }
-}
-
-/// A project's step: its rule history (the Rules tab, `rules_*`, the ERC
-/// dialog) or its Project tab's, whichever holds the nearer edit; the
-/// other when that one has nothing to step.
-fn step_project(app: &mut Signex, id: ProjectId, undo: bool) -> Ran {
-    let target = UndoTarget::Document(DocumentKey::Project(id));
-    let (can_undo, can_redo) = app.undo_availability(&target);
-    if !(if undo { can_undo } else { can_redo }) {
-        return refused(if undo {
-            "Nothing to undo"
-        } else {
-            "Nothing to redo"
-        });
-    }
-    if !app.project_step_is_rules(id, undo) {
-        app.step_project_tab_history(id, undo);
-        return ran(Task::none());
-    }
-    // The step would replace what the person typed in the text view.
-    if app.rules_text_unapplied(id) {
-        return refused(TEXT_UNAPPLIED);
-    }
-    ran(app.step_rules_tab(id, undo))
+    step_histories()
+        .find_map(|history| history.step_by_command(app, &key, &entry.name, undo))
+        .unwrap_or_else(|| not_stepped_by_command(&key, &entry.name))
 }
 
 pub(super) fn undo(app: &mut Signex, args: &CommandArgs) -> Ran {
@@ -266,10 +178,11 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
             entry.name
         ));
     };
-    // A board in sketch mode takes its sketch first, as Ctrl+S does; a
-    // refused bake holds the save with the same notice (#2543).
-    if matches!(key, DocumentKey::Pcb(_)) && !app.settle_board_sketch_of(Some(path.as_path())) {
-        return refused(app.board_sketch_held_reason(&path));
+    // As Ctrl+S does; a refusal holds the save with the same notice (#2543).
+    if let Some(kind) = document_kind_at(app, &path)
+        && let Err(reason) = kind.settle_before_save(app, &path)
+    {
+        return refused(reason);
     }
     let primitive = matches!(key, DocumentKey::Symbol(_) | DocumentKey::Footprint(_));
     let started = match key {

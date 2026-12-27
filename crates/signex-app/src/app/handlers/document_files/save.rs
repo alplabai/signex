@@ -3,8 +3,10 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use signex_commands::admission::Subject;
 
 use super::super::super::*;
+use crate::app::dispatch::library::SaveCause;
 use crate::app::document::DocumentKey;
 use crate::app::state::document_kinds::{document_kind_at, document_kind_shown, not_saved_by_path};
 
@@ -109,8 +111,12 @@ impl Signex {
     /// outside the active project. Its result dispatches
     /// `FileMsg::SavePrimitiveAs`, which re-keys the editor and tab and
     /// writes the file.
-    pub(in crate::app) fn save_primitive_document(&mut self, path: PathBuf) -> iced::Task<Message> {
-        save_primitive_document(self, path)
+    pub(in crate::app) fn save_primitive_document(
+        &mut self,
+        path: PathBuf,
+        asked_by: Subject,
+    ) -> iced::Task<Message> {
+        save_primitive_document(self, path, asked_by)
     }
 
     /// Ctrl+S on a sheet, a PCB or any tab with no file of its own: write
@@ -118,8 +124,9 @@ impl Signex {
     fn save_sheet_pcb_and_project(
         &mut self,
         board: Option<PathBuf>,
+        asked_by: Subject,
     ) -> Result<iced::Task<Message>> {
-        save_sheet_pcb_and_project(self, board)
+        save_sheet_pcb_and_project(self, board, asked_by)
     }
 
     /// Save the active project's `.snxprj` when it is dirty, off the UI
@@ -130,8 +137,8 @@ impl Signex {
     /// (`begin_project_save`). A failure is reported and the project stays
     /// dirty so the user can fix the cause and save again; it never blocks
     /// the document save this runs beside.
-    fn save_active_project_if_dirty(&mut self) -> iced::Task<Message> {
-        save_active_project_if_dirty(self)
+    fn save_active_project_if_dirty(&mut self, asked_by: Subject) -> iced::Task<Message> {
+        save_active_project_if_dirty(self, asked_by)
     }
 
     /// The project whose `pcb_file` is the board at `path`.
@@ -144,8 +151,9 @@ impl Signex {
     fn save_project_if_dirty(
         &mut self,
         project_id: crate::app::state::ProjectId,
+        asked_by: Subject,
     ) -> iced::Task<Message> {
-        save_project_if_dirty(self, project_id)
+        save_project_if_dirty(self, project_id, asked_by)
     }
 
     /// A save failed: log it and raise the Save Failed card. A log line
@@ -165,20 +173,6 @@ impl Signex {
         error: &anyhow::Error,
     ) {
         report_write_failure(self, path, context, error)
-    }
-
-    /// Start the off-thread save of the loaded project whose `.snxprj` sits
-    /// at `path`. Path-keyed for the Save-All-on-close/exit dispatcher, which
-    /// iterates dirty paths and cannot assume the dirty `.snxprj` belongs to
-    /// the *active* project. Errs when no loaded project owns `path` or the
-    /// save cannot start; the write's own failure is reported by its
-    /// completion and leaves the file dirty, which the Save All settle step
-    /// reads.
-    pub(crate) fn save_project_at_path(
-        &mut self,
-        path: &std::path::Path,
-    ) -> Result<iced::Task<Message>> {
-        save_project_at_path(self, path)
     }
 
     /// Start the write of the document at `path`, by the kind that holds it
@@ -393,23 +387,21 @@ fn save_active_document(app: &mut Signex) -> Result<iced::Task<Message>> {
         // Part fields that do not evaluate are named in Messages (#1986).
         app.report_part_field_issues(&path);
     }
-    // A board in sketch mode takes its sketch before it is written; a
-    // refused bake holds the save (#2234).
-    if let Some(shown) = app.active_tab_path()
-        && !app.settle_board_sketch_of(Some(shown.as_path()))
-    {
-        return Ok(iced::Task::none());
-    }
+    let asked_by = app.command_subject();
     let shown = (app.document_state.tabs)
         .get(app.document_state.active_tab)
         .map(|tab| (tab.kind.clone(), tab.path.clone()));
     let Some((tab, path)) = shown else {
-        return app.save_sheet_pcb_and_project(None);
+        return app.save_sheet_pcb_and_project(None, asked_by);
     };
-    match document_kind_shown(&tab) {
-        Some(kind) => kind.begin_tab_save(app, &tab, &path),
-        None => save_sheet_and_project(app, &path, None),
+    let Some(kind) = document_kind_shown(&tab) else {
+        return save_sheet_and_project(app, &path, None, asked_by);
+    };
+    // A refusal holds the save; its notice card says why.
+    if kind.settle_before_save(app, &path).is_err() {
+        return Ok(iced::Task::none());
     }
+    kind.begin_tab_save(app, &tab, &path, asked_by)
 }
 
 /// Refuse Ctrl+S on the tab at `path` while a rename or a restore of its
@@ -426,12 +418,17 @@ pub(crate) fn save_sheet_and_project(
     app: &mut Signex,
     path: &std::path::Path,
     board: Option<PathBuf>,
+    asked_by: Subject,
 ) -> Result<iced::Task<Message>> {
     refuse_tab_save(app, path)?;
-    app.save_sheet_pcb_and_project(board)
+    app.save_sheet_pcb_and_project(board, asked_by)
 }
 
-fn save_primitive_document(app: &mut Signex, path: PathBuf) -> iced::Task<Message> {
+fn save_primitive_document(
+    app: &mut Signex,
+    path: PathBuf,
+    asked_by: Subject,
+) -> iced::Task<Message> {
     if !path.exists() {
         return super::spawn_save_as_for_primitive(
             app.ui_state.io.picker.clone(),
@@ -442,7 +439,7 @@ fn save_primitive_document(app: &mut Signex, path: PathBuf) -> iced::Task<Messag
     // The write runs off the UI thread; the completion logs it, clears
     // the dirty marker and queues the git commit.
     // The person's Save: the one write of a file that opened repaired.
-    let task = match app.save_primitive_tab_explicitly(&path) {
+    let task = match app.save_primitive_tab_for(&path, SaveCause::Explicit, &asked_by) {
         Ok(task) => task,
         Err(e) => {
             app.report_save_failure("Save failed", &e);
@@ -452,7 +449,7 @@ fn save_primitive_document(app: &mut Signex, path: PathBuf) -> iced::Task<Messag
     // Adding a primitive to `Project::libraries` marks the `.snxprj`
     // dirty apart from the primitive; saving it here drops the
     // project-root red dot with the primitive's own.
-    let project_save = app.save_active_project_if_dirty();
+    let project_save = app.save_active_project_if_dirty(asked_by);
     app.refresh_panel_ctx();
     iced::Task::batch([task, project_save])
 }
@@ -460,6 +457,7 @@ fn save_primitive_document(app: &mut Signex, path: PathBuf) -> iced::Task<Messag
 fn save_sheet_pcb_and_project(
     app: &mut Signex,
     board: Option<PathBuf>,
+    asked_by: Subject,
 ) -> Result<iced::Task<Message>> {
     // The write runs off the UI thread; the git auto-commit and the
     // dirty-marker clear follow its completion (`handle_document_saved`).
@@ -469,10 +467,9 @@ fn save_sheet_pcb_and_project(
     {
         // Another spelling of this file held open must not be overwritten
         // by this write (#1447).
-        let person = app.window_subject();
-        match app.guard_spelling_save(&path, person.clone())? {
+        match app.guard_spelling_save(&path, asked_by.clone())? {
             super::dir_case::SaveGuard::Clear => {
-                saves.push(app.begin_schematic_save_asked(path, person)?);
+                saves.push(app.begin_schematic_save_asked(path, asked_by.clone())?);
             }
             super::dir_case::SaveGuard::Waiting(probe) => saves.push(probe),
         }
@@ -480,20 +477,20 @@ fn save_sheet_pcb_and_project(
     let mut board_project = None;
     if let Some(path) = board {
         board_project = app.project_naming_board(&path);
-        match app.begin_pcb_save(path) {
+        match app.begin_pcb_save_asked(path, asked_by.clone()) {
             Ok(task) => saves.extend(task),
             Err(e) => app.report_save_failure("Failed to save PCB", &e),
         }
     }
     // Best-effort: a failure saving the project file is logged but does
     // not block the document save.
-    saves.push(app.save_active_project_if_dirty());
+    saves.push(app.save_active_project_if_dirty(asked_by.clone()));
     // A board of another project (a New PCB names it there) saves that
     // project too.
     if let Some(id) = board_project
         && Some(id) != app.document_state.active_project
     {
-        saves.push(app.save_project_if_dirty(id));
+        saves.push(app.save_project_if_dirty(id, asked_by));
     }
     // The project tree's red dirty dot reads the panel context, so it
     // must be refreshed to see the cleared dirty mark.
@@ -501,11 +498,11 @@ fn save_sheet_pcb_and_project(
     Ok(iced::Task::batch(saves))
 }
 
-fn save_active_project_if_dirty(app: &mut Signex) -> iced::Task<Message> {
+fn save_active_project_if_dirty(app: &mut Signex, asked_by: Subject) -> iced::Task<Message> {
     let Some(project_id) = app.document_state.active_project else {
         return iced::Task::none();
     };
-    app.save_project_if_dirty(project_id)
+    app.save_project_if_dirty(project_id, asked_by)
 }
 
 fn project_naming_board(
@@ -528,8 +525,9 @@ fn project_naming_board(
 fn save_project_if_dirty(
     app: &mut Signex,
     project_id: crate::app::state::ProjectId,
+    asked_by: Subject,
 ) -> iced::Task<Message> {
-    match app.begin_project_save(project_id) {
+    match app.begin_project_save_asked(project_id, asked_by) {
         Ok(task) => task,
         Err(error) => {
             app.report_save_failure("Failed to save project file", &error);
@@ -575,22 +573,18 @@ fn report_write_failure(
     }
 }
 
-fn save_project_at_path(app: &mut Signex, path: &std::path::Path) -> Result<iced::Task<Message>> {
-    // The command's own subject: a save keeps its asking subject.
-    let asked_by = app.command_subject();
-    app.begin_project_save_at(path, asked_by)
-}
-
 fn begin_document_path_save(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> Result<iced::Task<Message>> {
     app.refuse_save_while_path_op(path)?;
     app.refuse_save_while_restoring(path)?;
-    match document_kind_at(app, path) {
-        Some(kind) => kind.begin_path_save(app, path),
-        None => Err(not_saved_by_path()),
-    }
+    let Some(kind) = document_kind_at(app, path) else {
+        return Err(not_saved_by_path());
+    };
+    // The command's own subject: a save keeps its asking subject.
+    let asked_by = app.command_subject();
+    kind.begin_path_save(app, path, asked_by)
 }
 
 /// `save_document` on the sheet at `path`, behind Ctrl+S's guard for another
@@ -598,9 +592,8 @@ fn begin_document_path_save(
 pub(crate) fn begin_sheet_path_save(
     app: &mut Signex,
     path: &std::path::Path,
+    asked_by: Subject,
 ) -> Result<iced::Task<Message>> {
-    // The command's own subject: a save keeps its asking subject.
-    let asked_by = app.command_subject();
     match app.guard_spelling_save(path, asked_by.clone())? {
         super::dir_case::SaveGuard::Clear => {
             app.begin_schematic_save_asked(path.to_path_buf(), asked_by)

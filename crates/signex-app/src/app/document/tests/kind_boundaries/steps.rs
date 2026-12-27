@@ -9,7 +9,9 @@ use super::{ALL, Doc, World};
 use crate::app::agent::Origin;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document::{DocumentKey, UndoTarget};
-use crate::app::state::document_kinds::in_reverse_order;
+use crate::app::state::document_kinds::{
+    agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order,
+};
 use crate::app::{FileMsg, Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -252,10 +254,63 @@ fn a_save_by_path_that_waits_runs_for_who_asked() {
     }
 }
 
+/// A kind saves for the subject it is handed, not for the one running now:
+/// here the window's person runs and the subject is another.
+#[test]
+fn a_kind_saves_for_the_subject_it_is_handed() {
+    for doc in [Doc::Sheet, Doc::Symbol, Doc::Footprint, Doc::Project] {
+        let mut world = World::on_disk();
+        let path = world.path(doc);
+        let app = &mut world.app;
+        let handed = app.agent_subject();
+        let kind = document_kind_at(app, &path).expect("a kind holds it");
+        let task = (kind.begin_path_save(app, &path, handed.clone())).expect("it starts");
+        assert_eq!(askers(app, task), [handed], "{doc:?}");
+    }
+}
+
+#[test]
+fn a_tab_save_runs_whole_for_the_subject_it_is_handed() {
+    for doc in [Doc::Sheet, Doc::Board, Doc::Symbol, Doc::Footprint] {
+        let mut world = World::on_disk();
+        world.show(doc);
+        let (index, path) = (world.tab_of(doc), world.path(doc));
+        if matches!(doc, Doc::Symbol | Doc::Footprint) {
+            // A draft with no file yet would ask where to save it.
+            std::fs::create_dir(path.parent().expect("its library")).unwrap();
+            let first = (world.app.begin_document_path_save(&path)).expect("it starts");
+            askers(&mut world.app, first);
+            assert!(path.exists(), "{doc:?}: the file is written");
+            world.give_step(doc);
+            world.app.document_state.mark_document_dirty(&path);
+        }
+        let app = &mut world.app;
+        // Its dirty project is saved beside the document.
+        app.document_state.active_project = Some(app.document_state.projects[0].id);
+        let tab = app.document_state.tabs[index].kind.clone();
+        let handed = app.agent_subject();
+        let kind = document_kind_shown(&tab).expect("a kind shows it");
+        let task = (kind.begin_tab_save(app, &tab, &path, handed.clone())).expect("it starts");
+        assert_eq!(askers(app, task), [handed.clone(), handed], "{doc:?}");
+    }
+}
+
+#[test]
+fn a_client_step_goes_back_on_a_sheet_and_a_board_only() {
+    let world = World::new();
+    for doc in ALL {
+        let goes_back = agent_steps_at(&world.app, &world.path(doc)).is_some();
+        assert_eq!(goes_back, matches!(doc, Doc::Sheet | Doc::Board), "{doc:?}");
+    }
+}
+
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn a_step_and_a_save_by_path_answer_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 5] = [
+    let checks: [fn(); 8] = [
+        a_kind_saves_for_the_subject_it_is_handed,
+        a_tab_save_runs_whole_for_the_subject_it_is_handed,
+        a_client_step_goes_back_on_a_sheet_and_a_board_only,
         a_document_without_a_step_offers_none,
         a_step_moves_the_history_of_its_own_document_only,
         a_parked_board_offers_no_step,

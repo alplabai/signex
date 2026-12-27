@@ -12,6 +12,7 @@ use crate::library::refresh::RefreshFollowUp;
 mod cache_refresh_tests;
 mod cascade;
 pub(super) use cascade::{OtherLibrary, cascade_saved_model, other_library};
+pub(crate) use primitive_save::SaveCause;
 mod container_save;
 #[cfg(test)]
 mod footprint_preset_tests;
