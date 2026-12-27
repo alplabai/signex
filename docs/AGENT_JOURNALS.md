@@ -204,7 +204,8 @@ which a document save and an export land through too. A temporary file a crash l
 removed by a later append only when it is proven the sink's own (see "A
 rotation's leftover"). Memory stays constant, whatever the
 size, and there is no size at which rotation gives up; the one exception is
-that cleanup, which reads a leftover whole, bounded by the journal's size. A reader sees the old
+the cleanup, which reads a leftover whole (at most the journal's size). A
+reader sees the old
 file or the new one. Lines a reader does not understand are kept as the bytes
 they are while they are within the newest lines. Lines dropped stay in git
 history while the journals are kept in git; with git off they are discarded.
