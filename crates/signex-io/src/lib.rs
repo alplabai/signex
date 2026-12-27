@@ -11,6 +11,7 @@ mod extension_id;
 mod journal_reader;
 mod journal_sink;
 mod path_operation;
+mod picked_file_reader;
 mod project_lease;
 mod reply;
 mod scope;
@@ -39,6 +40,7 @@ pub use path_operation::{
     Destination, DiskState, EndReason, MoveIntent, NotDone, Observed, OperationOutcome,
     RemoveEntry, RetargetEntry, Rewrite, ToBin,
 };
+pub use picked_file_reader::PickedFileReader;
 pub use project_lease::{
     ChannelAccess, ChannelToken, LeaseFence, OpenProjects, ProjectClaim, ProjectHold,
     ProjectHolder, ProjectLease, RunningApp,

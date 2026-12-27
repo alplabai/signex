@@ -33,14 +33,20 @@ pub(crate) enum Purpose {
     /// stamp `Admission::admit_picked_file` alone makes, which no command
     /// row gives and which issues no other effect.
     PickedFile,
+    /// The read of the one file a person picked: the stamp
+    /// `Admission::admit_picked_read` alone makes, for the person in the
+    /// window only, which no command row gives and which issues no other
+    /// effect.
+    PickedRead,
     /// The files of one export into the folder a person picked: the stamp
     /// `Admission::admit_picked_folder` alone makes, which no command row
-    /// gives and which issues that write, held or by path, and no other
-    /// effect.
+    /// gives and which issues that write, held or by path, the folder's
+    /// listing by path, and no other effect.
     PickedFolder,
     /// The files of one command's export into a folder outside every open
     /// project: the stamp `Admission::admit_command_folder` alone makes,
-    /// which issues the folder write by path and no other effect.
+    /// which issues the folder write and the listing by path and no other
+    /// effect.
     CommandFolder,
     /// One delete in one project: the stamp `Admission::admit_delete` alone
     /// makes, for the person in the window only, which no command row gives
@@ -75,6 +81,16 @@ pub(crate) enum EffectTarget {
     Exact(StoreKey),
     /// Any key under one folder, such as a package run's outputs.
     Under(StoreKey),
+    /// Any key under `folder`, and the one key `file` beside it, such as a
+    /// run's outputs and its zip. Nothing under `file` is held.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "an Export Job's package is stamped with it when slice 5d moves it"
+        )
+    )]
+    UnderAnd { folder: StoreKey, file: StoreKey },
 }
 
 impl EffectTarget {
@@ -83,14 +99,15 @@ impl EffectTarget {
         match self {
             Self::Exact(exact) => key == exact,
             Self::Under(folder) => key.starts_with(folder),
+            Self::UnderAnd { folder, file } => key.starts_with(folder) || key == file,
         }
     }
 }
 
 /// What the stamp grants: a command's effects on its target, a root's
 /// lifecycle on the roots its scope names, a journal line in the project
-/// at one root, a read of one journal of one project, the write of one
-/// picked file, one export's files under one folder, picked or named by a
+/// at one root, a read of one journal of one project, the write or the read
+/// of one picked file, one export's files under one folder, picked or named by a
 /// command, one delete or one commit of files below a project's root, a
 /// look at one document's history, or a write to one repository.
 #[derive(Debug, PartialEq, Eq)]
@@ -100,6 +117,7 @@ enum Grant {
     JournalAppend { project: StoreKey },
     JournalRead(JournalRead),
     PickedFile(StoreKey),
+    PickedRead(StoreKey),
     PickedFolder(StoreKey),
     CommandFolder(StoreKey),
     Delete { project: StoreKey },
@@ -171,6 +189,15 @@ impl Admitted {
             scope,
             capability: Capability::Export,
             grant: Grant::PickedFile(file),
+        }
+    }
+
+    /// Admission's stamp of the read of the picked `file`, and nothing else.
+    pub(super) fn stamp_picked_read(scope: EffectScope, file: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::PickedRead(file),
         }
     }
 
@@ -248,6 +275,7 @@ impl Admitted {
             | Grant::RootLifecycle
             | Grant::JournalAppend { .. }
             | Grant::PickedFile(_)
+            | Grant::PickedRead(_)
             | Grant::PickedFolder(_)
             | Grant::CommandFolder(_)
             | Grant::Delete { .. }
@@ -273,6 +301,7 @@ impl Admitted {
             Grant::JournalAppend { .. } => Purpose::JournalAppend,
             Grant::JournalRead(_) => Purpose::JournalRead,
             Grant::PickedFile(_) => Purpose::PickedFile,
+            Grant::PickedRead(_) => Purpose::PickedRead,
             Grant::PickedFolder(_) => Purpose::PickedFolder,
             Grant::CommandFolder(_) => Purpose::CommandFolder,
             Grant::Delete { .. } => Purpose::Delete,
@@ -291,9 +320,10 @@ impl Admitted {
     /// the root itself.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
-            Grant::PickedFile(own) | Grant::HistoryView(own) | Grant::RepositoryWrite(own) => {
-                key == own
-            }
+            Grant::PickedFile(own)
+            | Grant::PickedRead(own)
+            | Grant::HistoryView(own)
+            | Grant::RepositoryWrite(own) => key == own,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),

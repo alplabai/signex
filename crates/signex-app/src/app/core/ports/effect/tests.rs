@@ -2,20 +2,22 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use signex_commands::admission::RuleId;
+use signex_commands::admission::{RuleId, Subject, unrestricted};
 use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
-    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities,
-    StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFileReader,
+    PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply,
+    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
 use super::{
     Effect, EffectResult, InstalledPorts, IssueRefused, MissingPort, NotPerformed, Performer,
     PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform,
 };
-use crate::app::core::ports::admission::{Admitted, BindCompletion, BindHolder, EffectTarget};
+use crate::app::core::ports::admission::{
+    Admission, Admitted, BindCompletion, BindHolder, EffectTarget,
+};
 use crate::app::core::project_id::ProjectId;
 
 /// A root store that binds every root at epoch 1 and records nothing.
@@ -868,6 +870,75 @@ fn output_effects_outside_the_runs_folder_are_refused_when_issued() {
     assert_eq!(made.err(), outside);
     let probed = Effect::ProbeArtifact(beside.clone()).issue(&stamp);
     assert_eq!(probed.err(), outside);
+}
+
+/// A stamp for a folder and one file beside it holds what lies under the
+/// folder and that one name, and nothing else of the folder above.
+#[test]
+fn a_stamp_for_a_folder_and_one_file_holds_nothing_else_beside_them() {
+    let (out, zip) = (document_key("out"), document_key("out.zip"));
+    let target = EffectTarget::UnderAnd {
+        folder: out.clone(),
+        file: zip.clone(),
+    };
+    let stamp = admitted_on(Capability::Export, target);
+    let probe = |key: StoreKey| Effect::ProbeArtifact(key).issue(&stamp).err();
+    let below = |key: &StoreKey| key.join("a.gbr").expect("a key");
+
+    assert_eq!(probe(out.clone()), None);
+    assert_eq!(probe(below(&out)), None);
+    assert_eq!(probe(zip.clone()), None);
+    let above = StoreKey::root("/").expect("a root");
+    for outside in [document_key("board.snxpcb"), below(&zip), above] {
+        assert_eq!(
+            probe(outside.clone()),
+            Some(IssueRefused::OutsideTarget(outside))
+        );
+    }
+}
+
+/// Answers a picked read with the file's last name.
+struct NamesPicked;
+
+impl PickedFileReader for NamesPicked {
+    fn read_picked(&self, scope: &EffectScope, file: StoreKey, reply: Reply<ReadOutcome>) {
+        assert!(scope.confine().read().contains(&file), "the stamped scope");
+        let name = file.names().last().map(<[u8]>::to_vec).unwrap_or_default();
+        reply.send(Ok(name));
+    }
+}
+
+/// A picked read and a listing by path reach their ports once each under
+/// admission's own stamps (`TestSink` answers a listing with the port's own
+/// default), and are `Unsupported` in a shell without them.
+#[test]
+fn a_picked_read_and_a_listing_by_path_reach_their_ports() {
+    let (membership, user) = unrestricted();
+    let admission = Admission::desktop(membership).0;
+    let person = Subject::person(user);
+    let (file, out) = (document_key("a.snxsch"), document_key("out"));
+    let to_read = admission
+        .admit_picked_read(&person, file.clone())
+        .expect("admitted");
+    let folder = admission
+        .admit_picked_folder(&person, out.clone())
+        .expect("admitted");
+    let both = |ports: &InstalledPorts| {
+        let log = SeenLog::default();
+        let read = Effect::ReadPickedFile(file.clone()).issue(&to_read);
+        perform(ports, read.expect("issued"), recording_reply(&log));
+        let list = Effect::ListFolderByPath(out.clone()).issue(&folder);
+        perform(ports, list.expect("issued"), recording_reply(&log));
+        seen(&log)
+    };
+
+    let mut ports = sink_ports();
+    ports.picked_files = Some(Box::new(NamesPicked));
+    let [read, listed] = both(&ports).try_into().expect("one answer each");
+    assert_eq!(read, Seen::Read(Ok(b"a.snxsch".to_vec())));
+    assert!(matches!(listed, Seen::Listed(Err(_))), "{listed:?}");
+    let bare = both(&probe_ports(None));
+    assert_eq!(bare, [Seen::Unsupported, Seen::Unsupported]);
 }
 
 /// The sink gets the stamped scope and its answers come back once each; a

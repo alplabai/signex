@@ -12,7 +12,7 @@ use signex_io::{ActorId, Confine, ConfineError, EffectScope, OriginClass, StoreK
 use super::stamp::NotAdmitted;
 use super::{Action, Admission, Admitted};
 
-const READ: Action = Action::Row {
+pub(super) const READ: Action = Action::Row {
     capability: Some(Capability::Read),
     session_wide: false,
 };
@@ -58,7 +58,8 @@ impl Admission {
 }
 
 /// The document alone, whether a bind holds its folder or not. This is the
-/// one place that decides a look at the history needs no bind.
-fn confine_to(document: &StoreKey) -> Result<Confine, ConfineError> {
+/// one place that decides a look at the history needs no bind. The read of a
+/// picked file is confined the same way (`picked_file.rs`).
+pub(super) fn confine_to(document: &StoreKey) -> Result<Confine, ConfineError> {
     Confine::new([document.clone()], document.join(WRITES_NOWHERE))
 }

@@ -162,7 +162,7 @@ pub trait DocumentStore: Send + Sync {
 }
 
 /// The failure of a store that lists or makes no folder and takes nothing back.
-fn no_such_change() -> Failure {
+pub(crate) fn no_such_change() -> Failure {
     Failure::Io("the store does not support this".to_string())
 }
 

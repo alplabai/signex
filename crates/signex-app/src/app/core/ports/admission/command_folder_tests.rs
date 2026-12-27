@@ -111,3 +111,36 @@ fn only_a_folder_grant_issues_the_write_by_path() {
         [exceeds.clone(), exceeds]
     );
 }
+
+/// The folder an export went into is listed under that export's own grant,
+/// a picked folder's or a command's, and under no other stamp.
+#[test]
+fn only_a_folder_grant_issues_the_listing_by_path_and_for_its_own_folder() {
+    let admission = Admission::desktop(unrestricted().0).0;
+    let person = Subject::person(unrestricted().1);
+    let out = key("out");
+    let picked = admission
+        .admit_picked_folder(&person, out.clone())
+        .expect("admitted");
+    let command = Admitted::for_effect_tests(
+        picked.scope().clone(),
+        Capability::Export,
+        EffectTarget::Under(out.clone()),
+    );
+    let list = |folder: &StoreKey, stamp: &Admitted| {
+        Effect::ListFolderByPath(folder.clone()).issue(stamp).err()
+    };
+
+    let beside = key("beside");
+    for stamp in [&picked, &agents_stamp(&admission)] {
+        assert_eq!(list(&out, stamp), None);
+        assert_eq!(
+            list(&beside, stamp),
+            Some(IssueRefused::OutsideTarget(beside.clone()))
+        );
+    }
+    assert_eq!(
+        list(&out, &command),
+        Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+    );
+}

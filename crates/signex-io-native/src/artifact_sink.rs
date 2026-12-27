@@ -11,8 +11,8 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ListOutcome,
+    PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
@@ -167,6 +167,15 @@ impl ArtifactSink for NativeArtifactSink {
         reply: Reply<PickedFolderOutcome>,
     ) {
         reply.send(folder_by_path::write_now(scope, &write));
+    }
+
+    fn list_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        folder: StoreKey,
+        reply: Reply<ListOutcome>,
+    ) {
+        reply.send(folder_by_path::list_now(scope, &folder));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
