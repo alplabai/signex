@@ -2376,8 +2376,10 @@ shows what is fabricated. The DRC expansion range check measures a pad's
 own value as its opening's edges move: a box pad by its smaller per-edge
 growth (it opens per axis); a custom pad by the edge movement its outline
 is offset by (`MaskValue::edge_mm`, #4327: a length itself, a percentage
-its per-axis movement nearest zero over the pad's size on its face). A pad
-that follows the rule has no value of its own to check. A grown pad keeps
+its per-axis movement nearest zero over the pad's size on each outer face
+it has copper on, #4335: a pad with no copper token on its footprint's
+side, a drilled pad on both). A pad that follows the rule has no value of
+its own to check. A grown pad keeps
 its shape.
 
 A custom pad's opening is its outline offset by the expansion, on each

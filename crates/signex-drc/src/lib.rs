@@ -20,6 +20,7 @@ mod explain;
 mod fab_floor;
 pub mod findings;
 mod flags;
+mod grown;
 mod holes;
 mod keepout;
 pub mod layout_plan;
@@ -39,6 +40,7 @@ mod severity;
 mod silk;
 mod solid_zones;
 mod stale_stock_lands;
+mod unbuildable_openings;
 mod unbuildable_pads;
 mod user_rules;
 mod waiver;
@@ -67,8 +69,12 @@ pub use severity::{
     resolve_severities_with, written_rule_override,
 };
 pub use stale_stock_lands::{StaleStockLand, old_stock_land, stale_stock_lands};
+pub use unbuildable_openings::{
+    GrownOpening, UnbuildableOpening, grown_openings, opening_copper, pad_opening_faces,
+    unbuildable_opening_item, unbuildable_openings, unbuildable_openings_list,
+};
 pub use unbuildable_pads::{
-    UnbuildablePad, pad_shape_fault_message, unbuildable_pad_item, unbuildable_pads,
+    UnbuildablePad, designator_of, pad_shape_fault_message, unbuildable_pad_item, unbuildable_pads,
     unbuildable_pads_list,
 };
 use user_rules::USER_RULE_ID_PREFIX;
@@ -199,6 +205,10 @@ pub struct DrcReport {
     /// Pads whose shape cannot be built (#4288), footprints' pads in board
     /// order then the free pads: their copper was not checked.
     pub unbuildable_pads: Vec<UnbuildablePad>,
+    /// Mask and paste openings that cannot be built (#4335), on pads whose
+    /// copper can: the fabrication outputs refuse them, so the run is not
+    /// clean either.
+    pub unbuildable_openings: Vec<UnbuildableOpening>,
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
@@ -225,17 +235,19 @@ impl DrcReport {
             && self.edge_unchecked.is_none()
             && self.failed_fills.is_empty()
             && self.unbuildable_pads.is_empty()
+            && self.unbuildable_openings.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
     /// out (#2912), pours whose fill could not be computed (#4013) and pads
-    /// whose shape cannot be built (#4288).
+    /// whose shape (#4288) or mask or paste opening (#4335) cannot be built.
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
             + self.failed_fills.len()
             + self.unbuildable_pads.len()
+            + self.unbuildable_openings.len()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -275,6 +287,8 @@ mod findings_tests;
 #[cfg(test)]
 mod footprint_copper_tests;
 #[cfg(test)]
+mod grown_sweep_tests;
+#[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]
 mod net_tie_tests;
@@ -310,6 +324,8 @@ mod solid_zone_tests;
 mod stale_stock_lands_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unbuildable_openings_tests;
 #[cfg(test)]
 mod unbuildable_pads_tests;
 #[cfg(test)]

@@ -16,6 +16,7 @@ define_ids! {
     DRC_NOTE_DRAWING_NOT_CHECKED = "drc-note-drawing-not-checked";
     DRC_NOTE_POUR_NOT_FILLED = "drc-note-pour-not-filled";
     DRC_NOTE_PAD_UNBUILDABLE = "drc-note-pad-unbuildable";
+    DRC_NOTE_OPENING_UNBUILDABLE = "drc-note-opening-unbuildable";
     DRC_NOTE_PAD_UNBUILDABLE_ITEM = "drc-note-pad-unbuildable-item";
     DRC_NOTE_PAD_UNBUILDABLE_ITEM_THEN = "drc-note-pad-unbuildable-item-then";
     DRC_NOTE_FREE_PAD_UNBUILDABLE_ITEM = "drc-note-free-pad-unbuildable-item";

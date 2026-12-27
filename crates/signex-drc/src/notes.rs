@@ -75,6 +75,13 @@ pub fn pad_not_checked(pad: Translatable) -> Translatable {
     Translatable::new(ids::DRC_NOTE_PAD_UNBUILDABLE).arg("pad", pad)
 }
 
+/// A mask or paste opening that cannot be built (#4335), which the
+/// fabrication outputs refuse; `opening` is the opening as
+/// `unbuildable_opening_item` names it.
+pub fn opening_not_built(opening: Translatable) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_OPENING_UNBUILDABLE).arg("opening", opening)
+}
+
 /// The footprint `designator` still has the stock land `land` as it was
 /// drawn, mirrored, before 0.0.2 (#4244).
 pub fn stale_stock_land(designator: &str, land: &str) -> Translatable {

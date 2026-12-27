@@ -256,6 +256,49 @@ fn a_board_with_a_pad_that_cannot_be_built_is_refused_and_the_bar_names_it() {
     assert!(shows(&app, named), "the bar names the pad and its fault");
 }
 
+/// #4328, #4335: a board whose pad's solder mask opening cannot be built (a
+/// trapezoid whose 0.1 mm narrow edge the expansion shrinks past its delta) is
+/// refused for that opening, not compared without a reference, and the bar
+/// names the opening and its pad.
+#[test]
+fn a_board_with_an_opening_that_cannot_be_built_is_refused_and_the_bar_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = written_board();
+    let pad = &mut board.footprints[0].pads[0];
+    pad.shape = signex_types::pcb::PadShape::Trapezoid;
+    pad.size = signex_types::pcb::Point::new(1.0, 1.2);
+    pad.layer_sizes = None;
+    pad.trapezoid_delta = signex_types::pcb::Point::new(1.8, 0.0);
+    pad.mask.solder = Some(signex_types::pcb_pad_mask::MaskValue::Length { mm: -0.05 });
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let loaded = LoadedBoard {
+        path: dir.path().join(format!("{BOARD_NAME}.snxpcb")),
+        board,
+        layers: Vec::new(),
+        saved: None,
+    };
+    let result = run::run(CompareJob {
+        source: BoardSource::Loaded(std::sync::Arc::new(loaded)),
+        package: open(&app).package.clone(),
+        paths: open(&app).paths.clone(),
+        tolerance_nm: 10_000,
+        by_hand: Vec::new(),
+    });
+    let Err(CompareFailure::OpeningsUnbuildable { openings, .. }) = &result else {
+        panic!("refused for its opening: {result:?}");
+    };
+    assert!(!openings.is_empty());
+    send(&mut app, CompareMsg::Compared { job, result });
+    assert!(compare(&app).comparison.is_none(), "nothing compared");
+    assert!(
+        shows(&app, "opening of pad 1 of J1 on the"),
+        "the bar names the opening"
+    );
+    assert!(shows(&app, "cannot be built"));
+}
+
 /// Mockup row 193d: the bar and the board row appear once the board is read
 /// and compared; the first row is picked; the mask and paste chip is off.
 #[test]
