@@ -47,6 +47,8 @@ mod port_name_tests;
 mod pre_placement_position;
 pub(crate) mod project_navigation;
 mod property_editor;
+#[cfg(test)]
+mod property_row_tests;
 mod quit_prompt_mark;
 #[cfg(test)]
 mod quit_prompt_mark_tests;
