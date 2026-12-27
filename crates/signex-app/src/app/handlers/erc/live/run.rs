@@ -20,8 +20,8 @@ impl Signex {
     }
 
     /// The debounce timer: one tick `CoreSettings::live_erc_debounce` after
-    /// the newest edit (#4202), none while nothing is owed. Each wait has its own identity, so a
-    /// later edit restarts the timer.
+    /// the newest edit (#4202), none while nothing is owed. Each wait has its
+    /// own identity, so a later edit restarts the timer.
     pub(crate) fn live_erc_subscription(&self) -> Subscription<Message> {
         live_erc_subscription(self)
     }

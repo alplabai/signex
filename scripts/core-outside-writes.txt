@@ -173,24 +173,43 @@ field admission admission
 field admission consents
 field admission person_loose_documents
 
-# what: the project histories and undo groups, and the one live undo depth
-#   they take (`settings`, a CoreSettings, #4199; its one outside write is
-#   the validated setter call in app/undo_depth.rs).
-# evidence: 17 on 1246d2831, five of them in the `impl DocumentState` blocks of
+# what: the project histories and undo groups.
+# evidence: 16 on 26bc59578, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
-#   The `undo_depth` field became `settings.undo_depth` with the same single
-#   write, so the count stays 17.
-# grouping: `settings` is in this group while `undo_depth` is its only field.
-#   A PR that gives CoreSettings a field that is not about history (such as
-#   the autosave interval) revisits the grouping (Hakan, #4199).
+#   17 before `settings` moved to its own group below (#4202).
 # principle: histories are core state (ADR-0006 slice table, #2975).
-group histories 17
+group histories 16
 field histories rules_history
 field histories general_history
 field histories net_class_history
 field histories undo_groups
 field histories next_undo_group
-field histories settings
+
+# what: the settings the core runs on (`settings`, a CoreSettings): the undo
+#   depth every history takes (#4199), the live ERC debounce and the autosave
+#   interval (#4202).
+# evidence: 1 on 26bc59578, the validated setter call in app/undo_depth.rs.
+#   The two timings have no writer outside the core: boot builds them.
+# grouping: in `histories` while `undo_depth` was its only field. Hakan asked
+#   that a PR giving CoreSettings a field not about history, such as the
+#   autosave interval, revisit that grouping (#4199); this is that PR, so the
+#   field has a group of its own. The histories count falls by its one write,
+#   so the total stays the same.
+# principle: the core's settings are core state (ADR-0006 slice 4c, N11).
+group settings 1
+field settings settings
+
+# what: `settings` leaves `histories` for its own group (#4202).
+# evidence: CoreSettings now holds the live ERC debounce and the autosave
+#   interval, which are not about history.
+# principle: Hakan's condition on #4199: such a field revisits the grouping.
+approved regroup settings:settings https://github.com/alplabai/signex/issues/4199#issuecomment-7983367706
+
+# what: the new `settings` group's baseline, 1.
+# evidence: the one write moved from `histories`, which falls from 17 to 16;
+#   the total stays the same.
+# principle: Hakan's condition on #4199, as for the regroup above.
+approved raise settings:1 https://github.com/alplabai/signex/issues/4199#issuecomment-7983367706
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).

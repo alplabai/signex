@@ -23,8 +23,7 @@ pub struct CoreSettings {
     /// `MIN_UNDO_DEPTH..=MAX_UNDO_DEPTH` once set through
     /// [`CoreSettings::set_undo_depth`] or read by the shell.
     pub undo_depth: usize,
-    /// The quiet time after the newest edit before a live ERC check is due
-    /// (`super::timing::LiveErcWait`).
+    /// The quiet time after the newest edit before a live ERC check is due.
     pub live_erc_debounce: Duration,
     /// The time between autosave ticks (`super::timing::autosave_next_wake`).
     pub autosave_interval: Duration,

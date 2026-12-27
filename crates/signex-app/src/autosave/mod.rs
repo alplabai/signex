@@ -1,9 +1,10 @@
 //! Opt-in autosave of dirty schematics, PCBs, symbols and footprints to a
 //! recovery sidecar (#104, #1185).
 //!
-//! Off by default (Preferences > System › General). When on, a timer subscription
-//! asks every `CoreSettings::autosave_interval` (60 s, #4202) for a recovery copy of each dirty
-//! schematic, symbol editor and footprint editor. The copy goes to a [`sidecar`] file; the user's real file is
+//! Off by default (Preferences > System › General). When on, a timer
+//! subscription asks every `CoreSettings::autosave_interval` (60 s, #4202)
+//! for a recovery copy of each dirty schematic, symbol editor and footprint
+//! editor. The copy goes to a [`sidecar`] file; the user's real file is
 //! never touched. Writing needs the preference; removing a sidecar does
 //! not, so a copy written earlier is still cleaned up after the
 //! preference goes off.
@@ -1033,11 +1034,13 @@ mod tests {
         assert_eq!(timer_ids(subscription(false, true, &settings)).len(), 1);
     }
 
-    /// #4202: the GUI timer and the core's decision agree: there is a timer
-    /// exactly when the core names a wake, and its period is the distance
-    /// to that wake, for every switch state and for a changed interval.
+    /// #4202: every switch state with a wake (autosave on, a move owed, or
+    /// both) runs one and the same timer, the one of the core's interval, so
+    /// a switch changing while it runs does not restart it; a changed
+    /// interval gives the timer of the new one. (That the timer exists
+    /// exactly when the core names a wake holds by construction.)
     #[test]
-    fn the_timer_follows_the_cores_wake() {
+    fn every_state_with_a_wake_runs_one_timer_at_the_cores_interval() {
         let start = Duration::from_secs(5);
         for interval in [Duration::from_secs(60), Duration::from_secs(30)] {
             let settings = settings_every(interval);
