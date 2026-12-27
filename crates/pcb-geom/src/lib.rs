@@ -76,6 +76,7 @@ mod via_barrel;
 mod workers;
 mod zone_fill;
 
+pub use area_touch::shape_meets_area;
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
 pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, placed_box};
 pub use closed_path::{PathRefusal, closed_path};
@@ -176,7 +177,7 @@ pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
-    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
-    zone_fills_for_output, zone_fills_for_output_keeping_edges, zone_fills_keeping_edges,
-    zone_fills_of_nets, zones_affected_by,
+    shaped_outline_mm, zone_area, zone_area_pieces, zone_fills, zone_fills_after,
+    zone_fills_after_on, zone_fills_for_output, zone_fills_for_output_keeping_edges,
+    zone_fills_keeping_edges, zone_fills_of_nets, zones_affected_by,
 };
