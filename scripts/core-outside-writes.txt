@@ -191,10 +191,10 @@ field histories undo_depth
 #   create commands (#4064; its writers are `impl DocumentState` methods).
 # evidence: 26 once a command client's step and the sheets that join it are
 #   kept in app/state/sheet_change/ (agent_step.rs, step_joined.rs, #2704);
-#   mostly
-#   app/command/agent_edits/. 30 once the edit target of `on_edit_target` is
-#   set and put back in app/state/sheet_change/target.rs (#2704). 33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go through
-#   DocumentState::record_agent_step since #3895, so the copies in
+#   mostly app/command/agent_edits/. 30 once the edit target of
+#   `on_edit_target` is set and put back in app/state/sheet_change/target.rs
+#   (#2704). 33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go
+#   through DocumentState::record_agent_step since #3895, so the copies in
 #   group_run.rs and single.rs went. 37 on e72fe7d47; run_with_reads runs
 #   through with_gui_reads, which already sets and clears
 #   `agent_edits.reads`, so its two copies of the write went, #3741).
