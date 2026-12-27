@@ -6,6 +6,8 @@ use signex_types::schematic::Point;
 use crate::app::engine_ids::app_ids;
 
 use super::super::super::*;
+use super::commit_edit;
+use crate::app::command::RunShown;
 
 impl Signex {
     /// One snapped canvas click while `Tool::BreakWire` is active. A click on
@@ -30,14 +32,14 @@ fn break_wire_click(app: &mut Signex, world_x: f64, world_y: f64) {
     };
     // A locked wire is refused with its own notice by the gateway. The
     // engine paints the new half like the wire it was cut from.
-    app.apply_engine_command(
-        signex_engine::Command::BreakWire {
+    commit_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::BreakWire {
             wire,
             at,
             new_wire: app_ids().next_id(),
-        },
-        true,
-        true,
+        }],
     );
 }
 

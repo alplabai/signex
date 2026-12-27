@@ -13,11 +13,11 @@ use serde_json::{Value, json};
 use signex_engine::{Command, SheetSyncDirection, SheetSyncPreview};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 
-use super::hierarchy_operands::{applied, refuse_pin_ref};
+use super::hierarchy_operands::refuse_pin_ref;
 use super::placement_extras_operands::path_operand;
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{RunShown, run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::handlers::canvas::try_commit_edit;
 use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
 use crate::app::{Signex, UndoGroupKind};
@@ -273,8 +273,9 @@ fn place_symbol_from_sheet_file(
     if !allow_merge {
         app.refuse_child_names(&command, &path, at)?;
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], false, true);
-    applied(outcome, reason)?;
+    if !try_commit_edit(app, RunShown::COMMAND_OVERLAY_KEPT, vec![command])? {
+        return Err("nothing was placed".to_string());
+    }
     Ok(placed)
 }
 
@@ -355,11 +356,7 @@ fn sync_entries_to_symbol(
     let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
     let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
     app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    if outcome == MutationOutcome::Failed {
-        return Err(reason.unwrap_or_else(|| "the engine refused the sync".into()));
-    }
-    Ok(())
+    try_commit_edit(app, RunShown::COMMAND, vec![command]).map(|_| ())
 }
 
 fn sync_ports_to_sheet(

@@ -16,6 +16,8 @@ use super::super::dock::project_navigation::add_io;
 use super::child_sheet_path::{
     escapes_through_symlink, reference_from, relative_within, resolve_new_sheet_path,
 };
+use super::try_commit_edit;
+use crate::app::command::RunShown;
 use crate::app::contracts::CreateChildSheetConfirmState;
 use crate::app::handlers::document_files::store_create::{CreatePlace, Creation};
 use crate::app::state::{NoticeAction, ProjectId, untranslated};
@@ -734,17 +736,15 @@ fn point_symbol_at_file(
                 .arg("path", parent.display().to_string()),
         );
     }
-    let (_, refused) = app.apply_engine_command_reporting(
-        signex_engine::Command::ModifyChildSheet {
-            sheet_id: symbol,
-            name: None,
-            filename: Some(reference),
-        },
-        false,
-        true,
-    );
+    let command = signex_engine::Command::ModifyChildSheet {
+        sheet_id: symbol,
+        name: None,
+        filename: Some(reference),
+    };
     // The engine words its own refusals (#2060).
-    refused.map_or(Ok(()), |why| Err(untranslated(why)))
+    try_commit_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command])
+        .map(|_| ())
+        .map_err(untranslated)
 }
 
 fn open_existing_child_sheet(

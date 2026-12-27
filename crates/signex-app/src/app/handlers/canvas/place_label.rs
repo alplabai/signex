@@ -4,6 +4,8 @@
 use signex_types::schematic::{HAlign, Label, LabelType, Point, VAlign};
 
 use super::super::super::*;
+use super::commit_edit;
+use crate::app::command::RunShown;
 
 /// The pin direction a Port (global label) is armed with, and a CLI run uses.
 pub(crate) const GLOBAL_PORT_SHAPE: &str = "bidirectional";
@@ -102,7 +104,7 @@ fn label_spec_from_defaults(
 }
 
 fn place_label_at(app: &mut Signex, at: Point, spec: LabelSpec) -> bool {
-    app.apply_engine_command(label_command(at, spec), false, false)
+    commit_edit(app, RunShown::PLACED, vec![label_command(at, spec)])
 }
 
 /// The command that places the label `spec` at `at`; the point check applies
