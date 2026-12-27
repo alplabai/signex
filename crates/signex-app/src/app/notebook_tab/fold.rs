@@ -261,7 +261,7 @@ fn notebook_selection_copied(app: &mut Signex, id: ProjectId, cuts: bool) -> Tas
     let Some(selected) = selected else {
         return Task::none();
     };
-    let write = iced::clipboard::write(selected).discard();
+    let write = crate::io_ports::copy_text(selected);
     if !cuts {
         return write;
     }

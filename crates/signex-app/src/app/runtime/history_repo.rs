@@ -323,7 +323,7 @@ fn handle_history_commit(app: &mut Signex, msg: HistoryCommitMsg) -> Task<Messag
         HistoryCommitMsg::CopyShaPressed => {
             ui.more_open = false;
             if let Some(sha) = ui.selected.clone() {
-                return iced::clipboard::write(sha).discard();
+                return crate::io_ports::copy_text(sha);
             }
         }
         HistoryCommitMsg::PromptEdited(name) => {

@@ -100,7 +100,7 @@ fn handle_messages_panel(app: &mut Signex, msg: MessagesPanelMsg) -> Task<Messag
                 &app.ui_state.i18n,
             );
             let text = crate::panels::messages_copy_text(&rows, &app.ui_state.i18n);
-            iced::clipboard::write(text).discard()
+            crate::io_ports::copy_text(text)
         }
         _ => Task::none(),
     };

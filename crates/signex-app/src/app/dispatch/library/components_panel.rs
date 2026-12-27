@@ -416,7 +416,7 @@ fn handle_components_panel_row_menu_picked(
         }
         ComponentsRowAction::SwapSelectedPart => app.swap_selected_part_with(k.row_id.0),
         ComponentsRowAction::CopyPartNumber => match app.components_row_part_number(&k) {
-            Some(part_number) => iced::clipboard::write(part_number).discard(),
+            Some(part_number) => crate::io_ports::copy_text(part_number),
             None => Task::none(),
         },
     }
