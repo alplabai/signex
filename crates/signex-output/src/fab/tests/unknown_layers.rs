@@ -104,7 +104,8 @@ fn gerber_of(ids: &[&str]) -> FabOptions {
 #[test]
 fn copper_on_an_unknown_layer_name_refuses_every_copper_output() {
     let (board, listed) = copper_on_unknown_names();
-    let refusal = Err(FabError::UnknownLayers(listed));
+    let error = FabError::UnknownLayers(listed);
+    let refusal = Err(error.clone());
     for options in [
         FabOptions::all("fab"),
         only(|o| o.gerber = true),
@@ -113,7 +114,7 @@ fn copper_on_an_unknown_layer_name_refuses_every_copper_output() {
     ] {
         assert_eq!(generated(&board, &options), refusal, "{options:?}");
     }
-    let message = refused_message(&refusal.expect_err("refused"));
+    let message = refused_message(&error);
     assert_eq!(message.id(), ids::FAB_OUTPUTS_UNKNOWN_LAYERS);
 }
 
