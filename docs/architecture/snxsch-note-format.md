@@ -120,7 +120,9 @@ a rich note that does not compile gets its box at the back as a plain note
 does.
 
 **Box size.** A plain note's box is measured on the text it draws, with
-`${...}` special strings resolved, on the canvas as in the export.
+`${...}` special strings resolved, on the canvas as in the export; its
+hit and selection box is measured on the same text. A text with no `${`
+that does not start with `=` is drawn as stored and is not resolved.
 
 `author` is not drawn on the canvas or in an export; it is shown and edited
 in Properties.

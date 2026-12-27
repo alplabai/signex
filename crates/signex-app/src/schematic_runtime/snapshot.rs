@@ -568,10 +568,7 @@ pub fn build_renderer_snapshot(
 
     for note in &snapshot.text_notes {
         let pos = transform.world_to_screen((note.position.x, note.position.y));
-        let content = match overrides.special_strings {
-            Some(special) => std::borrow::Cow::Owned(special.resolve_text(&note.text)),
-            None => std::borrow::Cow::Borrowed(note.text.as_str()),
-        };
+        let content = note_style::drawn_note_text(overrides.special_strings, &note.text);
         // A plain note is boxed on the text it draws, as the export boxes it.
         let aabb = rich_note::rich_note_aabb(note, overrides.rich_notes).unwrap_or_else(|| {
             note_aabb_with(

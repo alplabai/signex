@@ -71,7 +71,14 @@ impl Engine {
             let author = author
                 .map(|text| text.trim().to_string())
                 .filter(|text| !text.is_empty());
-            if note.author != author {
+            // A loaded blank author is the same as none: replacing it would
+            // be an undo step nobody can see.
+            let shown = note
+                .author
+                .as_deref()
+                .map(str::trim)
+                .filter(|t| !t.is_empty());
+            if shown != author.as_deref() {
                 note.author = author;
                 changed = true;
             }
@@ -403,5 +410,32 @@ mod tests {
             engine.document().text_notes[0].author.as_deref(),
             Some("A. Writer")
         );
+    }
+
+    /// #4368: a blank author loaded from a file is the same as none, so
+    /// committing a blank or no author over it records nothing and keeps
+    /// it as loaded; a real author still replaces it.
+    #[test]
+    fn a_blank_author_over_a_loaded_blank_one_records_nothing() {
+        let (engine, id) = engine_with_note();
+        let mut sheet = engine.document().clone();
+        sheet.text_notes[0].author = Some(String::new());
+        let mut engine = Engine::new(sheet).expect("engine");
+        for author in [Some("  ".to_string()), Some(String::new()), None] {
+            let props = TextNoteProps {
+                author: Some(author),
+                ..Default::default()
+            };
+            assert!(!set(&mut engine, id, props), "nothing to see changed");
+        }
+        assert!(!engine.can_undo(), "no undo step");
+        assert_eq!(engine.document().text_notes[0].author.as_deref(), Some(""));
+        let named = TextNoteProps {
+            author: Some(Some("A. Writer".into())),
+            ..Default::default()
+        };
+        assert!(set(&mut engine, id, named));
+        let author = engine.document().text_notes[0].author.clone();
+        assert_eq!(author.as_deref(), Some("A. Writer"));
     }
 }

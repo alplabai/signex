@@ -67,6 +67,21 @@ pub(super) fn plain_note_box(
     }))
 }
 
+/// The text a plain note draws: `text` with its `${...}` resolved, or as an
+/// `=` expression evaluated (`SpecialStrings::resolve_text`). A text with
+/// neither is drawn as stored, so it is borrowed and not resolved: the scene
+/// build and the hit boxes box every note, off-screen ones too.
+pub(super) fn drawn_note_text<'a>(
+    special: Option<&crate::canvas::SpecialStrings>,
+    text: &'a str,
+) -> std::borrow::Cow<'a, str> {
+    let resolves = text.contains("${") || text.trim_start().starts_with('=');
+    match special {
+        Some(special) if resolves => std::borrow::Cow::Owned(special.resolve_text(text)),
+        _ => std::borrow::Cow::Borrowed(text),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

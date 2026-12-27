@@ -736,12 +736,13 @@ fn collect_item_bounds_with(
     for note in &snapshot.text_notes {
         out.push(ItemBound {
             item: SelectedItem::new(note.uuid, SelectedKind::TextNote),
-            // A compiled rich note is boxed as it draws (#1114).
+            // A compiled rich note is boxed as it draws (#1114); a plain one on
+            // the text it draws, as the scene boxes it.
             bbox: rich_note::rich_note_aabb(note, widths.rich_notes).unwrap_or_else(|| {
                 note_aabb_with(
                     Some(WidthSources::of(snapshot)),
                     note,
-                    &note.text,
+                    &note_style::drawn_note_text(widths.special_strings, &note.text),
                     document_family,
                 )
             }),
