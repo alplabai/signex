@@ -5,11 +5,10 @@
 
 use std::path::Path;
 
-use signex_types::schematic::{FillType, Point, SchDrawing, SchematicSheet};
-use uuid::Uuid;
-
 use super::tests_draft::{STORED, TYPED, diagram_count, diagram_id, send, stored_on, type_source};
-use super::tests_draft_agent::{project_with, project_with_diagram, select};
+use super::tests_draft_agent::{
+    SAVED_WIDTH, project_with_diagram, project_with_rect, rect_width, select,
+};
 use crate::app::agent::Origin;
 use crate::app::command::{
     AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface,
@@ -103,39 +102,14 @@ fn a_client_reverting_its_group_keeps_the_typed_source() {
     assert_eq!(stored_on(&app, &path), TYPED, "the typed text is kept");
 }
 
-const SAVED_WIDTH: f64 = 20.0;
-
-fn rect_width(app: &Signex, sheet: &Path) -> f64 {
-    match &app.document_state.engines[sheet].document().drawings[0] {
-        SchDrawing::Rect { start, end, .. } => (end.x - start.x).abs(),
-        other => panic!("not a rectangle: {other:?}"),
-    }
-}
-
 /// The person's drawing value still being typed when a client's save
 /// arrives is settled as the person's own step, never in the client's
-/// group (as it was before #4218; pinned here).
+/// group. Before #4218 it fell in that group too: a client's save settles
+/// it (`commit_live_drawing_edit`) after the run's watch mark is taken.
 #[test]
 fn a_typed_drawing_value_stays_out_of_a_client_group() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let rect = SchDrawing::Rect {
-        uuid: Uuid::now_v7(),
-        start: Point::new(10.0, 10.0),
-        end: Point::new(10.0 + SAVED_WIDTH, 20.0),
-        width: 0.2,
-        fill: FillType::None,
-        stroke_color: None,
-        locked: false,
-    };
-    let rect_id = rect.uuid();
-    let sheet = SchematicSheet {
-        uuid: Uuid::now_v7(),
-        paper_size: "A4".into(),
-        drawings: vec![rect],
-        ..Default::default()
-    };
-    let (mut app, paths) = project_with(dir.path(), vec![("main.snxsch", sheet)]);
-    let path = paths[0].clone();
+    let (mut app, path, rect_id) = project_with_rect(dir.path());
     select(&mut app, rect_id);
     let typing = PanelMsg::DrawingFieldTyping(DrawingFieldId::RectWidth, "45".into());
     let _ = app.update(Message::Dock(DockMessage::Panel(typing)));
