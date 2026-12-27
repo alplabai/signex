@@ -120,7 +120,27 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
         .map(|f| f.layer)
         .chain(extras.strokes.iter().map(|s| s.layer))
         .filter_map(PcbLayer::copper);
-    named.chain(extra).collect()
+    named
+        .chain(extra)
+        .chain(uncomputed_copper(board, extras))
+        .collect()
+}
+
+/// The layers of copper that could not be computed (#4232): a pour whose
+/// fill failed (#4012) and a solid zone the geometry cannot hold (#4211).
+/// Their copper is in no image, but the layer is still in the board, so it
+/// counts toward the stack: a set that is still written (drill files, a
+/// Gerber set without the layer) numbers the layers as the board has them.
+fn uncomputed_copper<'a>(
+    board: &'a PcbBoard,
+    extras: &'a FabExtras,
+) -> impl Iterator<Item = CopperLayer> + 'a {
+    let failed_pours = extras.failed_fills.iter().filter_map(|failed| {
+        let zone = board.zones.iter().find(|z| z.uuid == failed.zone)?;
+        zone.pcb_layer()?.copper()
+    });
+    let failed_zones = extras.failed_zones.iter().map(|failed| failed.copper);
+    failed_pours.chain(failed_zones)
 }
 
 pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {

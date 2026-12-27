@@ -276,7 +276,8 @@ pub fn check_job<'a>(board: &PcbBoard, name: &'a str) -> Result<&'a str, FabErro
 /// solid zone the geometry cannot hold (#4211), is on copper it writes:
 /// IPC-2581 and ODB++ write every copper layer, the Gerber images the copper
 /// its layer list names. Neither clears anything, so the other layers hold
-/// what they would hold anyway.
+/// what they would hold anyway, and their numbers too: the layer of such
+/// copper still counts toward the stack (`collect::used_copper`, #4232).
 fn check_failed_copper(
     board: &PcbBoard,
     extras: &FabExtras,
