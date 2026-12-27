@@ -218,7 +218,7 @@ pub fn build() -> Builder {
     let mut pour = vec![p(0.6, 0.6)];
     pour.extend(arc_points(p(40.0, 10.0), 9.4, -90.0, 90.0, 12));
     pour.extend([p(49.4, 39.4), p(0.6, 39.4)]);
-    b.zone("GND", BOTTOM, pour, Vec::new(), 0);
+    b.pour("GND", BOTTOM, pour, 0);
     let sketch = board_sketch(&mut b);
     b.sketch(sketch);
 
