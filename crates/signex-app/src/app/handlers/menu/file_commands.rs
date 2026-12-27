@@ -3,6 +3,7 @@ use signex_i18n::ids;
 
 use super::super::super::*;
 use crate::app::document::DocumentKey;
+use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
 
 impl Signex {
     /// File ▸ Open: its title and filter names in the language in force.
@@ -259,9 +260,8 @@ impl Signex {
     /// File ▸ Save All: every dirty document and row through the shared
     /// Save All flow, with nothing to do afterwards.
     fn save_all_dirty(&mut self) -> Task<Message> {
-        self.commit_pending_title_block_drafts();
-        // The board sketch goes to its board first; a refused bake holds it.
-        if !self.settle_board_sketch_of(None) {
+        // A refused bake of the board sketch holds it.
+        if !settle_open_documents(self, SettleScope::All) {
             return Task::none();
         }
         let rows = self.library.dirty_editors(&self.document_state.row_drafts);

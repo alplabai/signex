@@ -8,7 +8,7 @@ use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
 use super::{
-    AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory, not_saved_automatically,
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_automatically,
     not_saved_by_path, not_stepped_by_command,
 };
 use crate::app::command::Ran;
@@ -30,7 +30,7 @@ impl OpenDocumentKind for RowKind {
         matches!(tab, TabKind::ComponentEditor(_))
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 

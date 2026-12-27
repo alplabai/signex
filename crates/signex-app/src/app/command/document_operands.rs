@@ -19,7 +19,9 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::handlers::canvas::net_color_click::net_elements_in;
-use crate::app::state::document_kinds::{document_kind_at, not_stepped_by_command, step_histories};
+use crate::app::state::document_kinds::{
+    SettleFor, document_kind_at, not_stepped_by_command, step_histories,
+};
 use crate::app::{Message, Signex};
 
 /// What running one command from its operands did, and any follow-up task.
@@ -180,7 +182,7 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     // As Ctrl+S does; a refusal holds the save with the same notice (#2543).
     if let Some(kind) = document_kind_at(app, &path)
-        && let Err(reason) = kind.settle_before_save(app, &path)
+        && let Err(reason) = kind.settle(app, &path, SettleFor::Save)
     {
         return refused(reason);
     }
