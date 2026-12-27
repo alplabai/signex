@@ -26,6 +26,7 @@ signex-i18n                mixed
 signex-i18n-ids            domain
 signex-io                  domain
 signex-io-fs               adapter
+signex-io-memory           adapter
 signex-io-native           adapter
 signex-io-platform-fs      io-block
 signex-library             domain

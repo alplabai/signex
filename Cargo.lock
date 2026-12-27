@@ -6942,6 +6942,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "signex-io-memory"
+version = "26.12.2"
+dependencies = [
+ "signex-io",
+]
+
+[[package]]
 name = "signex-io-native"
 version = "26.12.2"
 dependencies = [

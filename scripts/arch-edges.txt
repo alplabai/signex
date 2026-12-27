@@ -89,6 +89,7 @@ signex-gfx -> signex-types  # per-font cap-height table (signex_types::font, #12
 signex-i18n -> signex-i18n-ids
 signex-io-fs -> signex-library  # the read-only local library reader of the batch CLI (#3639)
 signex-io-fs -> signex-types
+signex-io-memory -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io  # the port contracts it implements (ADR-0006)
 signex-io-native -> signex-io-platform-fs  # the io-block for its confined file access (decided 2026-12-17, Hakan)
 signex-io-native -> signex-library  # the project git adapter its VersionRecorder commits through (ADR-0006, port table, 5c)

@@ -11,6 +11,9 @@ mod extension_id;
 mod journal_reader;
 mod journal_sink;
 mod path_operation;
+mod personal_store;
+#[cfg(feature = "test-support")]
+pub mod personal_store_conformance;
 mod picked_file_reader;
 mod project_lease;
 mod reply;
@@ -39,6 +42,10 @@ pub use journal_sink::{
 pub use path_operation::{
     Destination, DiskState, EndReason, MoveIntent, NotDone, Observed, OperationOutcome,
     RemoveEntry, RetargetEntry, Rewrite, ToBin,
+};
+pub use personal_store::{
+    Locality, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalRecord, PersonalStore,
+    PersonalWrite,
 };
 pub use picked_file_reader::PickedFileReader;
 pub use project_lease::{

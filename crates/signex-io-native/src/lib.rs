@@ -8,6 +8,8 @@
 //! - [`NativeDocumentStore`]: the `DocumentStore` port under them.
 //! - [`NativeArtifactSink`]: the `ArtifactSink` port under them.
 //! - [`NativeJournalSink`]: the `JournalSink` port under them.
+//! - [`NativePersonalStore`]: the `PersonalStore` port, in the person's data
+//!   folder.
 //! - [`NativePickedFiles`]: the `PickedFileReader` port, which holds no root.
 //! - [`NativeProjectLease`]: the `ProjectLease` port, in the user's runtime
 //!   folder.
@@ -25,6 +27,7 @@ mod journal_reader;
 mod journal_sink;
 mod named_folder;
 mod path_operation;
+mod personal_store;
 mod picked_file_reader;
 mod picked_folder;
 mod project_lease;
@@ -51,6 +54,8 @@ mod tests_journal_reader;
 #[cfg(test)]
 mod tests_path_operation;
 #[cfg(test)]
+mod tests_personal_store;
+#[cfg(test)]
 mod tests_picked_read;
 #[cfg(test)]
 mod tests_ports;
@@ -67,6 +72,7 @@ pub use document_store::{NativeDocumentStore, token_of};
 pub use journal_reader::NativeJournalReader;
 pub use journal_sink::NativeJournalSink;
 pub use named_folder::named_project_folder;
+pub use personal_store::NativePersonalStore;
 pub use picked_file_reader::NativePickedFiles;
 pub use project_lease::NativeProjectLease;
 pub use roots::NativeRoots;
