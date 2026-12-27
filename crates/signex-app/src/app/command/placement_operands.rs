@@ -21,7 +21,6 @@
 
 use crate::app::engine_ids::app_ids;
 use iced::Task;
-use signex_engine::DocumentPatch;
 use signex_net::NameChange;
 use signex_types::schematic::{
     DEFAULT_SHEET_GRID_MM, LabelType, NoErcDirective, Point, hotspot_capture_radius,
@@ -34,7 +33,7 @@ use crate::app::handlers::canvas::{
     GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
     power_commands,
 };
-use crate::app::projector::log_notice;
+use crate::app::projector::{RefreshScope, log_notice};
 use crate::extension::EditKind;
 
 /// What a placement id commits.
@@ -109,24 +108,10 @@ fn on_edit_target<T>(
     path: &std::path::Path,
     edit: impl FnOnce(&mut Signex) -> T,
 ) -> T {
-    let targets = &mut app.document_state.agent_edits;
-    let previous = targets.target.replace(path.to_path_buf());
-    // Inside an edit list the list owns the repaint; on its own the run
-    // does.
-    let own_repaint = previous.is_none();
-    if own_repaint {
-        targets.owed = DocumentPatch::NONE;
-    }
+    let turn = app.document_state.begin_edit_target(path);
     let out = edit(app);
-    let owed = if own_repaint {
-        std::mem::take(&mut app.document_state.agent_edits.owed)
-    } else {
-        DocumentPatch::NONE
-    };
-    app.document_state.agent_edits.target = previous;
-    if owed != DocumentPatch::NONE {
-        app.after_sheet_change(path, owed);
-    }
+    let events = app.document_state.finish_edit_target(turn);
+    app.project_events(events, RefreshScope::Sheet);
     out
 }
 
