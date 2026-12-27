@@ -152,7 +152,11 @@ fn commit(
     let landed = run_on_target(app, RunShown::ONE_EDIT, |app| {
         let (command, kept) = plan(app)?;
         let commands = vec![command];
-        Ok(Planned { commands, kept })
+        Ok(Planned {
+            commands,
+            kept,
+            step: None,
+        })
     })?;
     if landed.changed {
         Ok(landed.kept)

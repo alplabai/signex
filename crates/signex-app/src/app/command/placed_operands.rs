@@ -61,6 +61,7 @@ pub(super) fn set_object_position(app: &mut Signex, args: &CommandArgs) -> Ran {
             return Ok(Planned {
                 commands: Vec::new(),
                 kept: Kept::Answer(answer),
+                step: None,
             });
         }
         plan_move(app, item, at, keep_wires, wiring).map_err(|r| r.reason)

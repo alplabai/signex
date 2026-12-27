@@ -33,12 +33,14 @@ use signex_types::schematic::{
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
+use crate::app::core::call_context::CallContext;
 use crate::app::handlers::canvas::{
     GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
     no_erc_command, power_commands,
 };
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice};
+use crate::app::state::sheet_change::CommandsRun;
 use crate::extension::EditKind;
 
 /// What a placement id commits.
@@ -84,6 +86,7 @@ pub(super) fn run_edit(
             edit(app).map(|kept| Planned {
                 commands: Vec::new(),
                 kept,
+                step: None,
             })
         });
         ran.map(|landed| landed.kept)
@@ -145,6 +148,16 @@ fn on_edit_target<T>(
 pub(crate) struct Planned<T> {
     pub commands: Vec<Command>,
     pub kept: T,
+    /// The commands are an undo step of their own, a request's. Only the
+    /// router of the core's commands says so (`core_route.rs`).
+    pub step: Option<CallStep>,
+}
+
+/// The undo step a request's commands are: the call they are planned for, and
+/// the label the step is recorded under.
+pub(crate) struct CallStep {
+    pub call: CallContext,
+    pub label: String,
 }
 
 /// How the run of a handler's commands shows in Messages and in Properties.
@@ -256,8 +269,12 @@ pub(crate) fn run_on_target<T>(
     if let Some(reason) = app.refuse_if_leased(&path, EditKind::Edit) {
         return Err(reason);
     }
-    let Planned { commands, kept } = plan(app)?;
-    if commands.is_empty() {
+    let Planned {
+        commands,
+        kept,
+        step,
+    } = plan(app)?;
+    if commands.is_empty() && step.is_none() {
         return Ok(Landed {
             kept,
             notices: Vec::new(),
@@ -265,13 +282,42 @@ pub(crate) fn run_on_target<T>(
         });
     }
     // A channel tab of a repeated sheet is a compiled view (#1279).
-    if let Some(reason) = app.refuse_if_channel_view() {
+    if !commands.is_empty()
+        && let Some(reason) = app.refuse_if_channel_view()
+    {
         return Err(reason);
     }
     let recorded = app.sheet_edit_to_record(&commands);
-    let run = app
-        .document_state
-        .run_edit_commands(commands, shown.failure);
+    let failure = shown.failure;
+    let (run, landed_step) = match &step {
+        Some(step) => (app.document_state).run_call_commands(&step.call, commands, failure),
+        None => (
+            (app.document_state).run_edit_commands(commands, failure),
+            None,
+        ),
+    };
+    let changed = run.outcome == MutationOutcome::Changed;
+    let notices = show_run(app, shown, run)?;
+    if changed && let Some(commands) = recorded {
+        app.note_sheet_edit(commands);
+    }
+    if let Some((step, landed)) = step.zip(landed_step) {
+        super::agent_edits::show_landed_step(app, landed, step.label);
+    }
+    Ok(Landed {
+        kept,
+        notices,
+        changed,
+    })
+}
+
+/// Show, as `shown`, what the core's run of a handler's commands did: what the
+/// engine said of it, or why nothing changed.
+fn show_run(
+    app: &mut Signex,
+    shown: RunShown,
+    run: CommandsRun,
+) -> Result<Vec<EngineNotice>, String> {
     let scope = RefreshScope::ActiveCanvas {
         clear_overlay: shown.refreshes_selection,
         update_selection_info: shown.refreshes_selection,
@@ -281,15 +327,7 @@ pub(crate) fn run_on_target<T>(
         let refusal = run.refusal;
         return Err(refusal.unwrap_or_else(|| "the engine refused the edit".into()));
     }
-    let changed = run.outcome == MutationOutcome::Changed;
-    if changed && let Some(commands) = recorded {
-        app.note_sheet_edit(commands);
-    }
-    Ok(Landed {
-        kept,
-        notices: run.notices,
-        changed,
-    })
+    Ok(run.notices)
 }
 
 /// `place_net_label` / `place_local_net_label at=x,y text=.. [rotation=..]`.
@@ -650,7 +688,11 @@ fn place_from_operands(
             CommandOutcome::Ran,
         ),
     };
-    Ok(Planned { commands, kept })
+    Ok(Planned {
+        commands,
+        kept,
+        step: None,
+    })
 }
 
 fn place_at_from_operands(

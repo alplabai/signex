@@ -525,6 +525,7 @@ fn an_operand_move_refusal_keeps_trunks_messages_line() {
         Ok(super::Planned {
             commands: vec![refused(-2552.25)],
             kept: (),
+            step: None,
         })
     });
     let refusal = ran.map(|_| ()).expect_err("the engine refuses it");

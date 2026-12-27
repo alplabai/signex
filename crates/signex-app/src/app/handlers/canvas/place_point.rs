@@ -168,6 +168,7 @@ fn place_by_click(app: &mut Signex, command: signex_engine::Command) -> bool {
     let planned = Planned {
         commands: vec![command],
         kept: (),
+        step: None,
     };
     run_click(app, RunShown::PLACED, planned).is_ok_and(|landed| landed.changed)
 }

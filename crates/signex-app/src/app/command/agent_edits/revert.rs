@@ -17,11 +17,13 @@ use signex_commands::agent::parse_documents;
 use signex_engine::UndoGroupId;
 
 use super::apply::file_name;
+use super::land::revision_now;
 use crate::app::Signex;
 use crate::app::agent::as_step_events;
 use crate::app::command::document_operands::named;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
+use crate::app::projector::log_notices;
 use crate::app::state::document_kinds::agent_steps_at;
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
@@ -310,7 +312,7 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         debug_assert!(false, "a revert failed after the checks: {reason}");
     }
     app.document_state.agent_edits.forget_step(group);
-    app.document_state.undo_groups.remove(&group);
+    app.document_state.take_undo_group_record(group);
     // Undo can bring back an older embedded library symbol.
     app.library.drift.check_pending = true;
     for (member, _, patch) in &taken {
@@ -386,34 +388,24 @@ pub(crate) fn take_back_on_sheet(
     path: &Path,
     group: UndoGroupId,
 ) -> (Option<TakenBack>, Option<String>) {
-    let Some(engine) = app.document_state.engines.get_mut(path) else {
+    let before = revision_now(app, path);
+    // Every step of the call on this sheet goes back (#4075).
+    let Some(discard) = (app.document_state).discard_sheet_group_top(path, group) else {
         return (None, None);
     };
-    let mut patch: Option<signex_engine::DocumentPatch> = None;
-    let mut failure = None;
-    // Every step of the call on this sheet goes back (#4075).
-    while engine.next_undo_group() == Some(group) {
-        match engine.discard_undo_group_top(group) {
-            Ok(Some(pair)) => {
-                patch = Some(patch.map_or(pair.document, |sum| sum | pair.document));
-            }
-            Ok(None) => break,
-            Err(error) => {
-                failure = Some(error.to_string());
-                break;
-            }
-        }
-    }
     // A discard can leave a notice (typed drawing edit dropped).
-    Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-    let revision = engine.revision();
-    match patch {
-        Some(patch) => (Some((path.to_path_buf(), revision, Some(patch))), failure),
-        None => {
-            let why = failure.unwrap_or_else(|| "nothing was changed".to_string());
-            (None, Some(why))
-        }
+    log_notices(&app.ui_state.i18n, &discard.notices);
+    let failure = discard.error.map(|error| error.to_string());
+    let revision = revision_now(app, path);
+    // A step taken back moves the revision, so one with an empty patch
+    // still counts and reaches the check of the caller (#2645).
+    let stopped = failure.is_some() || revision == before;
+    if stopped && discard.patch == signex_engine::DocumentPatch::NONE {
+        let why = failure.unwrap_or_else(|| "nothing was changed".to_string());
+        return (None, Some(why));
     }
+    let taken = (path.to_path_buf(), revision, Some(discard.patch));
+    (Some(taken), failure)
 }
 
 /// The answer of a revert that took back `taken`, and its Messages line.

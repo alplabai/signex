@@ -23,6 +23,9 @@ use crate::app::timing::TimingLaneMsg;
 use crate::diagnostics::recent_entries;
 use crate::keymap::AppCommandId;
 
+// The command on the command client's socket.
+mod socket_tests;
+
 const LANES: &str = r#"{ signal: [
   { name: "clk", wave: "p..." },
   { name: "DQ2", wave: "x=x." }
