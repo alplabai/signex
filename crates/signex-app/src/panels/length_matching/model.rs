@@ -54,6 +54,9 @@ pub struct LengthGroupRow {
     /// The measured members' spread against the skew; `None` with no skew
     /// or fewer than two measured members.
     pub spread: Option<Skew>,
+    /// The measured members' longest minus shortest, mm, with or without a
+    /// skew; `None` with fewer than two measured members (#4366).
+    pub spread_mm: Option<f64>,
     /// The project's rule text has a rule called [`Self::rule`]: Delete
     /// group can take it too.
     pub has_rule: bool,
@@ -163,6 +166,8 @@ pub enum LengthField {
     Name,
     Target,
     Tolerance,
+    /// Empty clears the skew (#4366).
+    Skew,
     NewName,
     NewTarget,
     NewTolerance,
@@ -173,7 +178,7 @@ impl LengthField {
     pub fn is_group_field(self) -> bool {
         matches!(
             self,
-            LengthField::Name | LengthField::Target | LengthField::Tolerance
+            LengthField::Name | LengthField::Target | LengthField::Tolerance | LengthField::Skew
         )
     }
 }
@@ -224,7 +229,7 @@ pub enum LengthMatchingMsg {
         field: LengthField,
         text: String,
     },
-    /// Typed in a group header's rule box (Target or Tolerance): the group
+    /// Typed in a group header's rule box (Target, Tolerance or Skew): the group
     /// is picked and the text kept for Enter.
     RuleTyped {
         group: Uuid,

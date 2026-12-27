@@ -41,6 +41,7 @@ fn facts() -> LengthMatchingFacts {
             ],
             skew_mm: None,
             spread: None,
+            spread_mm: Some(0.51),
             has_rule: true,
         }],
         nets: vec!["CLK".into(), "DDR_DQ0".into(), "DDR_DQ6".into()],
@@ -140,6 +141,19 @@ fn a_skew_group_shows_its_spread_and_is_out_of_band_when_over() {
     assert!(!LengthFilter::OutOfBand.shows(group));
     let shown = texts(tab_view(&context(Some(rows))));
     assert!(shown.iter().any(|t| t == "skew max 0.25 mm"), "{shown:?}");
+}
+
+/// #4366: the rule box carries a Skew label and the header reads the
+/// group's spread from `spread_mm`, a dash while there is none.
+#[test]
+fn the_header_shows_the_skew_field_and_the_spread() {
+    let mut rows = facts();
+    let shown = texts(tab_view(&context(Some(rows.clone()))));
+    assert!(shows(&shown, "Skew"), "{shown:?}");
+    assert!(shows(&shown, "spread 0.51 mm"), "{shown:?}");
+    rows.groups[0].spread_mm = None;
+    let shown = texts(tab_view(&context(Some(rows))));
+    assert!(shows(&shown, "spread -"), "{shown:?}");
 }
 
 #[test]

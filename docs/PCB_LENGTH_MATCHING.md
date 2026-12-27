@@ -64,9 +64,18 @@ group without a skew checks no spread.
 The tab shows a skew group's spread against its skew as a pill in the
 group header, "skew 0.343 / 0.25 mm", red when over and green when
 within; while fewer than two members are routed it reads "skew max
-0.25 mm". The Out of band filter keeps a group over its skew. The skew is
-set with the `set_length_group` operand `skew` (see Commands); the tab has
-no field for it yet.
+0.25 mm". The Out of band filter keeps a group over its skew.
+
+The skew is a rule value of the group header's dashed rule box, after the
+tolerance and before the topology, typed like target and tolerance (#4366):
+Enter commits it as one undo step, an empty field clears it, and a negative
+or not finite value is refused with "the skew cannot be negative", the board
+file's own wording, leaving the board as it was. The header also reads the
+group's current spread, "spread 0.51 mm", with or without a skew; it is a
+dash while fewer than two members are routed. The command sets the same
+value with the `set_length_group` operand `skew` (see Commands). The
+rule box's skew and the spread readout depart from frame #107, which has
+neither (DECISIONS, 2026-12-27).
 
 ## Design rule check
 
@@ -187,8 +196,6 @@ negative or whose topology is unknown refuses the file.
   and names its rule; moving them into the rule waits on that kind. "Also
   delete rule" removes a rule of that name only when the rule text already
   writes one.
-- The skew has no field in the tab yet (#4366); the `set_length_group`
-  command and a board file set it.
 - xSignals (a member through a series part) and From xSignals… are not
   built: a member that is an xSignal needs its own place in the board file,
   which waits on a format decision (#3462).
