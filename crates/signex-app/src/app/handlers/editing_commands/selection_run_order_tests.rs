@@ -421,9 +421,11 @@ fn copy_the_wire(app: &mut Signex) {
     assert!(app.interaction_state.clipboard.is_some(), "a copy is made");
 }
 
+type Paste = (&'static str, fn(&mut Signex));
+
 /// The three pastes that place at once, here of one object, so of one
 /// command.
-const PASTES: [(&str, fn(&mut Signex)); 3] = [
+const PASTES: [Paste; 3] = [
     ("paste by an offset", |app| {
         app.paste_with_offset(0.0, 10.16)
     }),
