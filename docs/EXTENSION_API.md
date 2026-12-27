@@ -1381,14 +1381,19 @@ A `CanvasMark` has an anchor, a style and a tone:
   and parameter texts with the body, so it frames the part rather than
   tracing the body; both grow with the Text size preference.
   It marks a group of objects, such as edits a command client made that
-  the person has not kept yet. On a point it is a ring.
+  the person has not kept yet. On a point it is a ring. The wash lies
+  under the drawing, so the objects keep their own colours, and the
+  dashed line over it (#4189). Group boxes of one tone that meet form one
+  area: washed once and outlined once around the whole. Boxes of
+  different tones keep their own areas.
 - **Tone.** `Accent` (the default), `Info`, `Warning`, `Error` or
   `Success` (#4039): the Graphite theme's status tokens, so marks follow
   the theme. `Success` is the theme's `success` ink with its soft fill
   (`ok_soft`).
 
 The schematic and board canvases draw the marks of the document they show on
-a layer of their own, above the content and below the selection, placed with
+a layer of their own, above the content and below the selection (a `Group`
+mark's wash alone on a layer under the content), placed with
 the canvas's camera every frame, so they follow zoom and pan. With no mark
 on a document no layer is drawn. Marks are never written to the document,
 its undo history or any file, and a save, an undo or a revision never sees
