@@ -14,6 +14,7 @@ use signex_output::timing::TimingDrawing;
 use signex_types::schematic::SchTimingDiagram;
 
 use crate::app::Signex;
+use crate::app::core::schematic::lane_bindings::source_lanes;
 
 /// The lanes of `diagram`, index and name, spacers included: none when its
 /// stored source does not read, as ERC, the query and `bind_timing_lane`
@@ -23,21 +24,15 @@ pub(crate) fn lanes_of(
     diagram: &SchTimingDiagram,
     drawn: Option<&TimingDrawing>,
 ) -> Vec<(u32, String)> {
-    let Ok(document) = signex_wavedrom::parse(&diagram.source) else {
+    let Some(named) = source_lanes(&diagram.source) else {
         return Vec::new();
     };
-    if let Some(drawn) = drawn {
-        return drawn
-            .lanes
-            .iter()
+    match drawn {
+        Some(drawn) => (drawn.lanes.iter())
             .map(|lane| (lane.index, lane.name.clone()))
-            .collect();
+            .collect(),
+        None => named,
     }
-    document
-        .lane_names()
-        .into_iter()
-        .map(|lane| (u32::try_from(lane.index).unwrap_or(u32::MAX), lane.name))
-        .collect()
 }
 
 /// The links of `lanes` with `diagram`'s bindings in `nets`.
