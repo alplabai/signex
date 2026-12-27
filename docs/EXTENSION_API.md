@@ -1878,7 +1878,7 @@ The edit paths that ask, by where they check:
 
 | Path | Where it asks | Kind |
 |---|---|---|
-| Schematic gateway (every canvas, panel and menu edit of the active sheet, an agent's edit list and every agent or command-line operand edit run on its target) | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
+| Schematic gateway (every canvas, panel and menu edit of the active sheet, an agent's edit list and every agent or command-line operand edit run on its target) | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording`; for a move or a turn from operands `command/placement_operands.rs`, `run_on_target` | Edit |
 | Edits made outside an engine command that check the sheet first (field and drawing-field edits, the Parameter Manager, placement extras, Autoplace, sheet sync, the document operands, `apply_edits` for every sheet it names, panel controls) | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
 | By-path edit and step of a sheet (agent socket, command line) | `sheet_on.rs`, `execute_on_sheet` and `step_sheet_on` | Edit, Undo, Redo |
 | Undo and redo of the active sheet, its net-class picks and grouped steps | `mutation_gateway.rs`, `apply_engine_step`; `pick_undo.rs`, `step_net_class_pick` | Undo, Redo |

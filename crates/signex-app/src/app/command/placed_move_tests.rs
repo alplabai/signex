@@ -503,7 +503,7 @@ fn logged_since(mark: Option<u64>, needle: &str) -> Vec<String> {
         .collect()
 }
 
-/// A non-lock engine refusal on the operand move's gateway form logs trunk's
+/// A non-lock engine refusal of the operand move's command logs trunk's
 /// batch-tail line, "Engine command execution failed: …", and answers the
 /// engine's own text; a person's single-command edit keeps "Engine command
 /// failed: …" (Hakan, 2026-11-25, #2326 comment 7164045899). A move cannot be
@@ -521,16 +521,13 @@ fn an_operand_move_refusal_keeps_trunks_messages_line() {
 
     let (mut app, _d) = app_with(sheet.clone());
     let mark = crate::diagnostics::newest_entry_id();
-    let (outcome, reason, _) = app.apply_engine_command_noticing(refused(-2552.25), true, true);
-    assert_eq!(
-        outcome,
-        crate::app::mutation_gateway::MutationOutcome::Failed
-    );
-    assert_eq!(
-        reason,
-        Some(expected(-2552.25)),
-        "the answer's refusal text"
-    );
+    let ran = super::placement_operands::run_on_target(&mut app, |_| {
+        Ok(super::placement_operands::Planned {
+            commands: vec![refused(-2552.25)],
+            kept: (),
+        })
+    });
+    assert_eq!(ran, Err(expected(-2552.25)), "the answer's refusal text");
     let said = logged_since(mark, "-2552.25");
     assert!(
         said.iter()
