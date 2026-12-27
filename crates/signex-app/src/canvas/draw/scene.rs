@@ -30,6 +30,19 @@ const FOCUSED_PIN_LINE_PX: f32 = 3.0;
 const FOCUSED_PIN_TIP_PX: f32 = 3.5;
 
 impl SchematicCanvas<'_> {
+    /// Run `draw` with the canvas's overbar layouts (#4317), kept with its
+    /// content scene, so a scene drawn every frame lays no bar out again. A
+    /// fresh set stands in if the content scene is in use.
+    pub(in crate::canvas) fn with_overbar_layouts<R>(
+        &self,
+        draw: impl FnOnce(&mut crate::text_overbar::OverbarLayouts) -> R,
+    ) -> R {
+        match self.content_scene.try_borrow_mut() {
+            Ok(mut cache) => draw(cache.overbar_layouts()),
+            Err(_) => draw(&mut Default::default()),
+        }
+    }
+
     /// Layer 2 — the schematic content. Retained across pans (see
     /// [`super::retained`]); a move-drag draws it uncached.
     pub(in crate::canvas) fn draw_content(
@@ -85,16 +98,19 @@ impl SchematicCanvas<'_> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         if let Some(snapshot) = effective_snapshot {
             // The drag snapshot is rebuilt every frame, so its scene cannot be
-            // cached.
-            crate::schematic_runtime::render_schematic(
-                &mut frame,
-                snapshot,
-                &live_transform,
-                &self.prefs.canvas_colors,
-                bounds,
-                focus_ref,
-                self.scene_overrides(),
-            );
+            // cached; its bars are.
+            self.with_overbar_layouts(|overbars| {
+                crate::schematic_runtime::render_schematic_with(
+                    &mut frame,
+                    snapshot,
+                    &live_transform,
+                    &self.prefs.canvas_colors,
+                    bounds,
+                    focus_ref,
+                    self.scene_overrides(),
+                    overbars,
+                );
+            });
         }
         super::retained::RetainedLayer {
             geometry: frame.into_geometry(),
@@ -149,15 +165,18 @@ impl SchematicCanvas<'_> {
         };
 
         let mut moving = canvas::Frame::new(renderer, bounds.size());
-        crate::schematic_runtime::render_schematic(
-            &mut moving,
-            &frame.moving,
-            &transform,
-            colors,
-            bounds,
-            focus_ref,
-            overrides,
-        );
+        self.with_overbar_layouts(|overbars| {
+            crate::schematic_runtime::render_schematic_with(
+                &mut moving,
+                &frame.moving,
+                &transform,
+                colors,
+                bounds,
+                focus_ref,
+                overrides,
+                overbars,
+            );
+        });
         [static_layer, moving.into_geometry()]
     }
 

@@ -17,9 +17,7 @@
 //! bookmark rules are described in docs/PDF_EXPORT.md.
 
 use pdf_writer::{Finish, Name, Pdf, Rect, Ref};
-use signex_types::markup::{
-    ExpressionEvalContext, RichSegment, evaluate_expressions, parse_signex_markup,
-};
+use signex_types::markup::{ExpressionEvalContext, evaluate_expressions};
 use signex_types::schematic::SheetOrientation;
 use thiserror::Error;
 

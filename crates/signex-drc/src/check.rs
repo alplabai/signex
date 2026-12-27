@@ -304,6 +304,7 @@ fn check_parts(
         edge_unchecked,
         failed_fills: fills.failed_fills(),
         unbuildable_pads,
+        unchecked_fills: super::filled_drawings::unchecked_fills(board, rules),
         stale_stock_lands: super::stale_stock_lands(board),
     }
 }

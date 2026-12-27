@@ -280,7 +280,7 @@ impl GlyphMount {
 }
 
 /// Which fonts are loaded.
-fn font_version() -> Version {
+pub(crate) fn font_version() -> Version {
     iced::advanced::graphics::text::font_system()
         .read()
         .expect("iced font system poisoned")

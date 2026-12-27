@@ -563,3 +563,16 @@ read no pad shape and are written. A board that also has failed pours or
 zones reports those first. A part with no designator is named by its id, a
 panel copy by the board's own part. The Gerber Viewer's Compare with board
 refuses such a board the same way and names each pad.
+
+A mask or paste opening that cannot be built (#4328,
+`FabError::OpeningsUnbuildable`): a trapezoid whose expansion shrinks it
+past what its edge delta allows (a 1.0 x 1.2 mm trapezoid with a 0.1 mm
+narrow edge at -0.05 mm paste, say), from values a board file can hold. A
+set with an output that draws or places pads writes nothing and names each
+opening: paste or solder mask, its face, its pad's number and designator
+(a free pad by its id) and what is wrong with the opening's shape, asking
+for less shrink. The openings checked are the ones the images flash, each
+at its size on its own face. The pad's copper is never left out of an
+image for its opening. A board whose copper also cannot be built reports
+the pads first. The Gerber Viewer's Compare with board refuses such a
+board the same way and names each opening.

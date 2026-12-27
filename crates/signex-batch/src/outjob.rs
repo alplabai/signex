@@ -37,6 +37,8 @@ mod work;
 #[cfg(test)]
 mod board_fixture;
 #[cfg(test)]
+mod folder_rule_tests;
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;

@@ -629,8 +629,12 @@ as its pads are. The board's own drawings (`PcbBoard.graphics`) and texts
   it runs the way that passes it, without one the way of increasing angle.
   The bottom-side mirror reverses it. Drawn as chords of at most 6 degrees.
 - **Fill:** `fill = "solid"` draws a circle as a disc and a rectangle or
-  polygon as an area; otherwise the outline. A drawing saved with no width
-  takes `PCB_DEFAULT_GRAPHIC_WIDTH_MM`.
+  polygon as an area; otherwise the outline. A board drawing is filled the
+  same way while `filled` is set and `BoardGraphic::drawn_filled` holds
+  (#4324): a rectangle, circle or polygon on a layer that is not copper,
+  the board outline or its margin. The fabrication outputs read the same
+  rule (a Gerber region, G36/G37). A drawing saved with no width takes
+  `PCB_DEFAULT_GRAPHIC_WIDTH_MM`.
 - **Layer:** drawn only on a layer this build knows and the view shows
   (`PcbLayerView::is_visible`, so single-layer mode draws the active layer's
   drawings only). Colour: `ResolvedTheme::board_layer_color`, which the
