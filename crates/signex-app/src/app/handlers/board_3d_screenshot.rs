@@ -209,7 +209,7 @@ fn take_board_3d_shot(
         return Task::none();
     };
     match save_to {
-        None => iced::clipboard::write(iced::clipboard::Image {
+        None => crate::io_ports::copy_image(iced::clipboard::Image {
             rgba: shot.rgba.clone().into(),
             size: iced::Size::new(shot.size[0], shot.size[1]),
         })

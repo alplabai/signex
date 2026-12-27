@@ -23,7 +23,7 @@ impl Signex {
             return Task::none();
         }
         match copy_text(&self.ui_state.i18n, viewer.unit, open) {
-            Some(text) => iced::clipboard::write(text).discard(),
+            Some(text) => crate::io_ports::copy_text(text),
             None => Task::none(),
         }
     }
