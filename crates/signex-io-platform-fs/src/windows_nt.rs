@@ -18,7 +18,7 @@ use windows_sys::Wdk::Storage::FileSystem::{
     FileRenameInformationEx, NtCreateFile, NtSetInformationFile,
 };
 use windows_sys::Win32::Foundation::{
-    HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
+    HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, STATUS_DELETE_PENDING, UNICODE_STRING,
 };
 use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
@@ -60,8 +60,15 @@ fn plain_name(name: &OsStr) -> io::Result<Vec<u16>> {
     Ok(wide)
 }
 
-/// The Win32 error of a failed NT call.
+/// The Win32 error of a failed NT call. A file being deleted
+/// (`STATUS_DELETE_PENDING`, which the system's conversion turns into
+/// "access is denied") keeps its own code, `ERROR_DELETE_PENDING`, so a read
+/// can tell a rotation's replaced file from a real refusal (#4264); both are
+/// a missing permission to the callers.
 fn nt_error(status: i32) -> io::Error {
+    if status == STATUS_DELETE_PENDING {
+        return io::Error::from_raw_os_error(crate::error_class::win::ERROR_DELETE_PENDING);
+    }
     // SAFETY: a plain conversion of a status code.
     let code = unsafe { RtlNtStatusToDosError(status) };
     io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(i32::MAX))

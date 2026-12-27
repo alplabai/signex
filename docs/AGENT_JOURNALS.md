@@ -275,8 +275,14 @@ reaches the project's root alone, tied to its bind, and issues a read of
 that project's one journal and nothing else. The adapter
 (`NativeJournalReader`) opens the file as the append does (no link at
 `.signex` or at the name, one link only, a regular file) and reads it whole,
-capped at 512 MiB. A missing `.signex` or journal is the empty journal; a
-journal that cannot be read is a refusal, never the empty journal. The bytes
+capped at 512 MiB. A lookup that a rotation's rename races is made again,
+up to five times 10 ms apart (`Root::read_own_in`); on Windows that
+includes the file a rotation replaced while it is still being deleted
+(`STATUS_DELETE_PENDING`, #4264), which the system otherwise reports as
+"access is denied". A refusal that lasts, and any other "access is
+denied", is reported as a missing permission. A missing `.signex` or
+journal is the empty journal; a journal that cannot be read is a refusal,
+never the empty journal. The bytes
 are parsed in `journal/read.rs` (`report`): a trailing partial line, a line
 of a newer `v` and a whole line that is not an entry are skipped, and each
 is reported (`Report::problems`).
