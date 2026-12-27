@@ -213,6 +213,29 @@ fn cut_then_undo_restores_the_board() {
     assert_eq!(live(&app, &path), before, "one undo puts U1 back");
 }
 
+/// A board copy, cut or duplicate empties the system clipboard, so a sheet
+/// fragment left there cannot be pasted in its place; a copy of nothing
+/// leaves it alone.
+#[test]
+fn a_board_copy_empties_the_system_clipboard() {
+    let after = |id: &str, selects: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _path) = app_with_board(dir.path());
+        if selects {
+            click(&mut app, 10.0, 10.0);
+        }
+        let mut driver = crate::task_driver::TaskDriver::new();
+        driver.set_clipboard_text("a sheet fragment");
+        let task = app.update(Message::Menu(MenuMessage::Command(command(id))));
+        driver.outputs(task).expect("the copy settled");
+        driver.clipboard_text().map(str::to_owned)
+    };
+    for id in ["copy", "cut", "duplicate"] {
+        assert_eq!(after(id, true).as_deref(), Some(""), "{id}");
+    }
+    assert_eq!(after("copy", false).as_deref(), Some("a sheet fragment"));
+}
+
 #[test]
 fn a_locked_footprint_is_neither_cut_nor_copied_by_cut() {
     let dir = tempfile::tempdir().unwrap();

@@ -782,6 +782,16 @@ mod tests {
             .units()
     }
 
+    #[test]
+    fn copy_sha_puts_the_selected_commit_on_the_clipboard() {
+        let mut app = app_with_selected_commit();
+        let copy = HistoryPanelMsg::Commit(HistoryCommitMsg::CopyShaPressed);
+        let task = app.handle_history_panel(copy);
+        let mut driver = crate::task_driver::TaskDriver::new();
+        driver.outputs(task).expect("the copy settled");
+        assert_eq!(driver.clipboard_text(), Some("9e01f4d"));
+    }
+
     fn open_diff(app: &Signex) -> Option<HistoryDiff> {
         app.document_view.panel_ctx.history.ui.diff.clone()
     }
