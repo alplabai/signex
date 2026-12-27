@@ -12,7 +12,10 @@ use signex_engine::pcb::primitive_edit::{GraphicEdit, graphic_edit_command};
 use signex_i18n::{ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{BoardGraphic, PcbBoard, Point};
-use signex_types::pcb_graphic::{BoardGraphicKind, takes_board_graphics, text_from_field};
+use signex_types::pcb_end_cap::EndCap;
+use signex_types::pcb_graphic::{
+    BoardGraphicKind, is_polygon_token, takes_board_graphics, takes_fill, text_from_field,
+};
 use uuid::Uuid;
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
@@ -24,7 +27,7 @@ use crate::panels::pcb_primitive_properties::parse_number;
 use super::Ran;
 
 /// The fields `set_board_graphic` takes, in the order its error lists them.
-const FIELDS: [&str; 11] = [
+const FIELDS: [&str; 13] = [
     "layer",
     "width",
     "start_x",
@@ -36,6 +39,8 @@ const FIELDS: [&str; 11] = [
     "radius",
     "text",
     "text_height",
+    "filled",
+    "end_cap",
 ];
 
 use super::operand_handlers::refused;
@@ -200,8 +205,21 @@ pub(super) fn add_board_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
 }
 
-/// The edit `field=value` stands for, X and Y read from `board`'s origin.
-fn graphic_field(board: &PcbBoard, field: &str, value: &str) -> Result<GraphicEdit, String> {
+/// The edit `field=value` stands for on `graphic`, X and Y read from
+/// `board`'s origin. `filled` and `end_cap` are refused where Properties
+/// shows no Filled or Ends row for the drawing (#4342), so a command never
+/// answers "unchanged" for a setting the drawing cannot take.
+fn graphic_field(
+    board: &PcbBoard,
+    graphic: &BoardGraphic,
+    field: &str,
+    value: &str,
+) -> Result<GraphicEdit, String> {
+    match field.trim() {
+        "filled" => return filled_field(graphic, value),
+        "end_cap" => return end_cap_field(graphic, value),
+        _ => {}
+    }
     let origin = board.options.origin;
     let number =
         || parse_number(value).ok_or_else(|| format!("`{value}` is not a number for `{field}`"));
@@ -229,6 +247,53 @@ fn graphic_field(board: &PcbBoard, field: &str, value: &str) -> Result<GraphicEd
     })
 }
 
+/// `filled=true|false` on `graphic`: only a rectangle, circle or polygon off
+/// copper and the board outline takes it, as Properties shows its Filled
+/// row (#4324, `takes_fill`).
+fn filled_field(graphic: &BoardGraphic, value: &str) -> Result<GraphicEdit, String> {
+    let on = match value.trim() {
+        "true" => true,
+        "false" => false,
+        other => return Err(format!("`{other}` is not `true` or `false` for `filled`")),
+    };
+    if takes_fill(&graphic.graphic_type, &graphic.layer) {
+        return Ok(GraphicEdit::Filled(on));
+    }
+    let closed = matches!(
+        graphic.kind(),
+        Some(BoardGraphicKind::Rectangle | BoardGraphicKind::Circle)
+    ) || is_polygon_token(&graphic.graphic_type);
+    Err(if closed {
+        format!(
+            "drawing {} is on {}: a drawing on copper or the board outline is drawn as \
+             its outline only, never filled",
+            graphic.uuid, graphic.layer
+        )
+    } else {
+        format!(
+            "drawing {} is not a closed shape: only a rectangle, circle or polygon can be \
+             filled",
+            graphic.uuid
+        )
+    })
+}
+
+/// `end_cap=round|square|flat` on `graphic`: only a line has ends, as
+/// Properties shows its Ends row (#2575).
+fn end_cap_field(graphic: &BoardGraphic, value: &str) -> Result<GraphicEdit, String> {
+    let cap = EndCap::from_token(value).ok_or_else(|| {
+        let caps: Vec<&str> = EndCap::ALL.iter().map(|cap| cap.token()).collect();
+        format!("`{value}` is not an end cap (one of {})", caps.join(", "))
+    })?;
+    if graphic.kind() != Some(BoardGraphicKind::Line) {
+        return Err(format!(
+            "drawing {} is not a line: only a line has an end cap",
+            graphic.uuid
+        ));
+    }
+    Ok(GraphicEdit::EndCap(cap))
+}
+
 /// `set_board_graphic document=<board> id=<uuid> field=<field> value=<v>`:
 /// one field of one drawing, one undo step; nothing when it already reads so.
 pub(super) fn set_board_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
@@ -248,7 +313,7 @@ pub(super) fn set_board_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(graphic) = gfx::graphic_of(board, id) else {
         return refused(format!("no drawing {id} on the board"));
     };
-    let edit = match graphic_field(board, field, value) {
+    let edit = match graphic_field(board, graphic, field, value) {
         Ok(edit) => edit,
         Err(reason) => return refused(reason),
     };
@@ -285,6 +350,8 @@ fn field_label(field: &str) -> signex_i18n::MessageId {
         "radius" => ids::PCB_PRIM_GRAPHIC_RADIUS,
         "text" => ids::PCB_PRIM_GRAPHIC_TEXT,
         "text_height" => ids::PCB_PRIM_GRAPHIC_TEXT_HEIGHT,
+        "filled" => ids::PCB_PRIM_GRAPHIC_FILLED,
+        "end_cap" => ids::PCB_PRIM_ENDS,
         _ => ids::PCB_PRIM_WIDTH,
     }
 }

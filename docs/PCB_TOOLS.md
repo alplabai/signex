@@ -1591,8 +1591,16 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   circle's centre `at`; optional `layer` and `text`) and `set_board_graphic`
   (`document`, `id`, `field`, `value`) take points and X/Y from the board
   origin with Y up, are one undo step each and answer with the drawing as
-  JSON. An added drawing's line width and a text frame's text height are
-  the project's board drawing defaults (`project_defaults.pcb.drawing`,
+  JSON. `set_board_graphic`'s fields are the drawing's Properties rows:
+  `layer`, `width`, `start_x`, `start_y`, `end_x`, `end_y`, `center_x`,
+  `center_y`, `radius`, `text`, `text_height`, and (#4342) `filled`
+  (`true` or `false`) and `end_cap` (`round`, `square` or `flat`), through
+  the same edit as Properties. `filled` is refused on a drawing that is not
+  a rectangle, circle or polygon, and on copper or the board outline, where
+  Properties shows no Filled row; `end_cap` is refused on anything but a
+  line, which alone has an Ends row. Each refusal names the drawing. An
+  added drawing's line width and a text frame's text height are the
+  project's board drawing defaults (`project_defaults.pcb.drawing`,
   [PROJECT_SETUP.md](PROJECT_SETUP.md)), not the tool form (#2876).
 
 ## Pad
