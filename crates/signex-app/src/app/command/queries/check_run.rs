@@ -107,7 +107,7 @@ fn start_check(
 ) -> (CommandOutcome, Task<Message>) {
     let baseline = match baseline_operand(args) {
         Ok(baseline) => baseline,
-        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+        Err(refused) => return (refused, Task::none()),
     };
     let job = move || job().map(|report| (report, None::<DrcRunOutput>));
     start_check_run(app, command, args, (target, baseline, None), job)
@@ -122,7 +122,7 @@ fn start_drc_check(
 ) -> (CommandOutcome, Task<Message>) {
     let baseline = match baseline_operand(args) {
         Ok(baseline) => baseline,
-        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+        Err(refused) => return (refused, Task::none()),
     };
     // Begun only once the request is taken, so a refused one leaves no run
     // in flight.
@@ -214,13 +214,14 @@ fn check_answer(app: &mut Signex, finished: &CheckFinished) -> CommandOutcome {
     }
 }
 
-/// The run `baseline` names, if it was given.
-fn baseline_operand(args: &CommandArgs) -> Result<Option<u64>, String> {
+/// The run `baseline` names, if it was given; the refusal when it names none.
+fn baseline_operand(args: &CommandArgs) -> Result<Option<u64>, CommandOutcome> {
     let Some(text) = text_operand(args, "baseline") else {
         return Ok(None);
     };
-    text.trim()
-        .parse::<u64>()
-        .map(Some)
-        .map_err(|_| format!("`baseline` is the run number an earlier answer gave, not `{text}`"))
+    text.trim().parse::<u64>().map(Some).map_err(|_| {
+        CommandOutcome::disabled(format!(
+            "`baseline` is the run number an earlier answer gave, not `{text}`"
+        ))
+    })
 }
