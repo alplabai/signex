@@ -32,10 +32,7 @@ impl Signex {
     /// (#4221): the channel strip may miss channels' copies, so no edit of
     /// every channel's copy is made from it.
     pub(crate) fn compile_left_sheets_unread(&self) -> bool {
-        let results = &self.document_state.compiled_design.results;
-        (self.compile_target())
-            .and_then(|project| results.get(&project))
-            .is_some_and(|result| result.has_unread_sheets)
+        compile_left_sheets_unread(self)
     }
 
     /// Expand All (`open`) or Collapse All of the Compiled Design panel, over
@@ -62,6 +59,13 @@ impl Signex {
     fn land_compile(&mut self, outcome: &CompileOutcome) {
         land_compile(self, outcome)
     }
+}
+
+fn compile_left_sheets_unread(app: &Signex) -> bool {
+    let results = &app.document_state.compiled_design.results;
+    (app.compile_target())
+        .and_then(|project| results.get(&project))
+        .is_some_and(|result| result.has_unread_sheets)
 }
 
 fn dispatch_compiled_design_message(app: &mut Signex, msg: CompiledDesignMsg) -> Task<Message> {
