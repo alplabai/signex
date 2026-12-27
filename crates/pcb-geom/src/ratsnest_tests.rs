@@ -735,21 +735,25 @@ fn a_zone_with_no_area_joins_nothing_it_does_not_touch() {
     );
 }
 
+/// A zone with no area holds no copper, as the design rule check and the
+/// fab output read it (#4266; until then its segment joined what it
+/// crossed, #2215), so even a segment through both pads joins nothing.
 #[test]
-fn a_zone_with_no_area_joins_what_its_segment_crosses() {
+fn a_zone_with_no_area_joins_nothing_its_segment_crosses() {
     let lone = |pts: &[(f64, f64)]| two_pads_with(vec![], vec![], vec![flat_zone(4800, pts)]);
-    // The segment runs through both pads: joined, with 3 points or 2.
-    assert!(ratsnest(&lone(&[(-2.0, 0.0), (10.0, 0.0), (22.0, 0.0)])).is_empty());
-    assert!(ratsnest(&lone(&[(-2.0, 0.0), (22.0, 0.0)])).is_empty());
-    // Ends exactly on pad 2's edge (19.5) joins; 1 nm short does not.
-    assert!(ratsnest(&lone(&[(-2.0, 0.0), (19.5, 0.0)])).is_empty());
-    assert_eq!(ratsnest(&lone(&[(-2.0, 0.0), (19.499_999, 0.0)])), apart());
-    // A single point on pad 2 touches only pad 2.
+    assert_eq!(
+        ratsnest(&lone(&[(-2.0, 0.0), (10.0, 0.0), (22.0, 0.0)])),
+        apart()
+    );
+    assert_eq!(ratsnest(&lone(&[(-2.0, 0.0), (22.0, 0.0)])), apart());
+    assert_eq!(ratsnest(&lone(&[(-2.0, 0.0), (19.5, 0.0)])), apart());
     assert_eq!(ratsnest(&lone(&[(20.0, 0.0)])), apart());
 }
 
+/// A zone with no area meets neither a real zone nor another flat zone
+/// (#4266): touching or crossing it joins nothing.
 #[test]
-fn a_zone_with_no_area_beside_a_real_zone_meets_it_only_by_touching() {
+fn a_zone_with_no_area_beside_a_real_zone_meets_nothing() {
     // Zone A over pad 1 is flat (x -2..10 on y=0); B is a real zone over
     // pad 2 starting at b_x0.
     let flat_a = |b_x0: f64| {
@@ -761,10 +765,10 @@ fn a_zone_with_no_area_beside_a_real_zone_meets_it_only_by_touching() {
             vec![flat_zone(4800, &[(-2.0, 0.0), (4.0, 0.0), (10.0, 0.0)]), b],
         )
     };
-    assert!(ratsnest(&flat_a(8.0)).is_empty());
-    assert!(ratsnest(&flat_a(10.0)).is_empty());
+    assert_eq!(ratsnest(&flat_a(8.0)), apart());
+    assert_eq!(ratsnest(&flat_a(10.0)), apart());
     assert_eq!(ratsnest(&flat_a(10.000_001)), apart());
-    // Two flat zones: crossing joins, parallel 1 nm apart does not.
+    // Two flat zones: neither crossing nor parallel joins.
     let two_flat = |y: f64| {
         two_pads_with(
             vec![],
@@ -775,7 +779,7 @@ fn a_zone_with_no_area_beside_a_real_zone_meets_it_only_by_touching() {
             ],
         )
     };
-    assert!(ratsnest(&two_flat(0.0)).is_empty());
+    assert_eq!(ratsnest(&two_flat(0.0)), apart());
     assert_eq!(ratsnest(&two_flat(0.000_001)), apart());
 }
 
