@@ -666,6 +666,7 @@ fn position(kind: ViolationKind) -> usize {
         ViolationKind::PartOutsideBoard => 23,
         ViolationKind::MatchedLength => 24,
         ViolationKind::MatchedLengthSkew => 25,
+        ViolationKind::MatchedLengthUnrouted => 26,
     }
 }
 
@@ -698,6 +699,7 @@ fn all_lists_every_kind_in_declaration_order() {
         ViolationKind::PartOutsideBoard,
         ViolationKind::MatchedLength,
         ViolationKind::MatchedLengthSkew,
+        ViolationKind::MatchedLengthUnrouted,
     ];
     assert_eq!(ViolationKind::ALL.len(), every.len());
     for (i, kind) in every.into_iter().enumerate() {

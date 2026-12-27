@@ -205,9 +205,10 @@ pub struct LengthSubject {
 }
 
 /// Every length-matching finding of `board`, in group then member order:
-/// one per member over, short, unrouted or missing
-/// ([`ViolationKind::MatchedLength`]: `measured_nm` its length, 0 with
-/// none, `required_nm` the target), then one per group over its skew
+/// one per member over or short ([`ViolationKind::MatchedLength`]:
+/// `measured_nm` its length, `required_nm` the target) or unrouted or
+/// missing ([`ViolationKind::MatchedLengthUnrouted`]: `measured_nm` 0,
+/// `nets` 0 when missing), then one per group over its skew
 /// ([`ViolationKind::MatchedLengthSkew`]: the nets longest then shortest,
 /// `measured_nm` the spread, `required_nm` the skew).
 pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
@@ -217,8 +218,13 @@ pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
         let uuid = group.group.uuid;
         for member in (group.members.iter()).filter(|m| m.status != MemberStatus::InBand) {
             let net = member_net(board, &member.net).unwrap_or(0);
+            let kind = if member.status.is_measured() {
+                ViolationKind::MatchedLength
+            } else {
+                ViolationKind::MatchedLengthUnrouted
+            };
             found.push(Violation {
-                kind: ViolationKind::MatchedLength,
+                kind,
                 items: Vec::new(),
                 nets: (net, net),
                 layers: 0,
@@ -302,13 +308,12 @@ pub fn describe_on(board: &PcbBoard, v: &Violation) -> Option<String> {
         ));
     }
     let member = subject.member.as_deref().unwrap_or("?");
-    if v.nets.0 == 0 {
-        return Some(format!(
-            "length group {name} names {member}, which the board does not have"
-        ));
-    }
-    if v.measured_nm == 0 {
-        return Some(format!("{member} in length group {name} is unrouted"));
+    if v.kind == ViolationKind::MatchedLengthUnrouted {
+        return Some(if v.nets.0 == 0 {
+            format!("length group {name} names {member}, which the board does not have")
+        } else {
+            format!("{member} in length group {name} is unrouted")
+        });
     }
     let word = if v.measured_nm > v.required_nm {
         "over"

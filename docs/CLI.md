@@ -2244,8 +2244,8 @@ The answer is a check report (above), `"check": "drc"`:
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
   `board_setup` or `default`; for a clearance or a written limit). A length
   finding (`builtin::matched_length`, `builtin::matched_length_skew`,
-  #4365) adds `length_group` (the group's name) and, for one member's
-  finding, `member` (the net name).
+  `builtin::matched_length_unrouted`, #4365) adds `length_group` (the
+  group's name) and, for one member's finding, `member` (the net name).
 - `key`: a hash of the board path, the rule id (and, for a written rule,
   the kind of limit broken), the items and the keepout, so moving an item
   keeps it; a length finding's key adds its group and member. The board

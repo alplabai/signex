@@ -231,12 +231,12 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
         ViolationKind::PartOutsideBoard => t!(
             i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
         ),
-        // #4365: a member of no net on the board is missing; one measured
-        // at 0 is not routed.
-        ViolationKind::MatchedLength if row.a.is_empty() => {
+        // #4365: a member of no net on the board is missing; any other is
+        // not routed.
+        ViolationKind::MatchedLengthUnrouted if row.a.is_empty() => {
             t!(i18n, ids::DRC_DETAIL_LENGTH_MISSING)
         }
-        ViolationKind::MatchedLength if is_zero_mm(&row.measured_mm) => {
+        ViolationKind::MatchedLengthUnrouted => {
             t!(i18n, ids::DRC_DETAIL_LENGTH_UNROUTED, "net" => a.clone())
         }
         ViolationKind::MatchedLength => t!(
@@ -292,6 +292,7 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::PartOutsideBoard => ids::DRC_KIND_PART_OUTSIDE_BOARD,
         ViolationKind::MatchedLength => ids::DRC_KIND_MATCHED_LENGTH,
         ViolationKind::MatchedLengthSkew => ids::DRC_KIND_MATCHED_LENGTH_SKEW,
+        ViolationKind::MatchedLengthUnrouted => ids::DRC_KIND_MATCHED_LENGTH_UNROUTED,
     }
 }
 

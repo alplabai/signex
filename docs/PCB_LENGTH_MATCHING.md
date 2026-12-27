@@ -75,18 +75,21 @@ same report the tab reads (`signex_drc::length_groups`), so a length is
 measured once:
 
 - `builtin::matched_length`: one finding per member over or short of its
-  band, unrouted, or a net the board does not have, with the numbers the
-  tab shows: "DDR_DQ6 in length group DDR_DQ is over: 28.91 mm, +0.41 mm
-  from its target 28.5 ± 0.25 mm", "DDR_DQ7 in length group DDR_DQ is
-  unrouted", "length group DDR_DQ names GONE, which the board does not
-  have".
+  band, with the numbers the tab shows: "DDR_DQ6 in length group DDR_DQ
+  is over: 28.91 mm, +0.41 mm from its target 28.5 ± 0.25 mm".
 - `builtin::matched_length_skew`: one finding per group whose spread is
   over its skew, naming the longest and shortest member, the spread and
   the skew: "length group DDR_DQ spreads 0.343 mm from DDR_DQ6 (28.743 mm)
   to DDR_DQ0 (28.4 mm), needs at most 0.25 mm".
+- `builtin::matched_length_unrouted`: one finding per member with no
+  routed length or a net the board does not have, as the tab reports it:
+  "DDR_DQ7 in length group DDR_DQ is unrouted", "length group DDR_DQ
+  names GONE, which the board does not have".
 
-Both are errors by default, set like any built-in rule
-([DRC_RULES.md](DRC_RULES.md)), and can be waived. A finding is keyed by
+Over, short and over-skew are errors by default; unrouted and missing are
+warnings, like an unconnected link, so a part-routed board does not fail
+the check twice for the same fact. Each is set like any built-in rule
+([DRC_RULES.md](DRC_RULES.md)) and can be waived. A finding is keyed by
 its group and member, so a reroute keeps its key; its waiver lapses when
 the length, the target or the skew changes.
 
@@ -179,7 +182,8 @@ negative or whose topology is unknown refuses the file.
   delete rule" removes a rule of that name only when the rule text already
   writes one.
 - The skew has no field in the tab and no `set_length_group` operand, and
-  the `length_matching` answer does not carry it yet.
+  the `length_matching` answer does not carry it yet. Only the importer
+  sets it today; setting it from the tab or a command is a follow-up.
 - xSignals (a member through a series part) and From xSignals… are not
   built: a member that is an xSignal needs its own place in the board file,
   which waits on a format decision (#3462).

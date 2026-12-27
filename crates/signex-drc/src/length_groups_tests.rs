@@ -146,7 +146,8 @@ fn a_member_short_of_the_band_says_short() {
 }
 
 /// An unrouted member and a name the board does not have are reported as
-/// the tab reports them; they take no part in the spread.
+/// the tab reports them, under their own warning rule; they take no part
+/// in the spread.
 #[test]
 fn unrouted_and_missing_members_are_reported_and_left_out_of_the_spread() {
     let b = with_groups(
@@ -156,7 +157,10 @@ fn unrouted_and_missing_members_are_reported_and_left_out_of_the_spread() {
     );
     let found = length_findings(&b);
     assert_eq!(found.len(), 2, "{found:?}");
-    assert!(found.iter().all(|v| v.kind == ViolationKind::MatchedLength));
+    assert!(
+        (found.iter()).all(|v| v.kind == ViolationKind::MatchedLengthUnrouted),
+        "{found:?}"
+    );
     assert_eq!(
         messages(&b),
         [
@@ -212,21 +216,28 @@ fn a_length_finding_is_keyed_by_group_and_member_and_waivable() {
     assert_eq!(messages(&b).len(), 4, "the waiver lapsed");
 }
 
-/// The rules are built in, error by default.
+/// The rules are built in: over, short and over-skew are errors; unrouted
+/// and missing are warnings, like an unconnected link.
 #[test]
-fn the_length_rules_are_built_in_errors() {
+fn the_length_rules_are_built_in_errors_and_unrouted_is_a_warning() {
+    use signex_types::violation::Severity;
     let builtin = crate::DrcSeverities::builtin();
     for kind in [
         ViolationKind::MatchedLength,
         ViolationKind::MatchedLengthSkew,
     ] {
-        assert_eq!(
-            builtin.of(kind),
-            Some(signex_types::violation::Severity::Error)
-        );
+        assert_eq!(builtin.of(kind), Some(Severity::Error), "{kind:?}");
     }
+    assert_eq!(
+        builtin.of(ViolationKind::MatchedLengthUnrouted),
+        Some(Severity::Warning)
+    );
     assert_eq!(
         ViolationKind::MatchedLengthSkew.rule_id(),
         "builtin::matched_length_skew"
+    );
+    assert_eq!(
+        ViolationKind::MatchedLengthUnrouted.rule_id(),
+        "builtin::matched_length_unrouted"
     );
 }

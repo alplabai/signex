@@ -620,7 +620,9 @@ pub(crate) fn rules_domain_of(kind: signex_drc::ViolationKind) -> Domain {
     use signex_drc::ViolationKind as K;
     match kind {
         K::PartOutsideRoom => return Domain::Placement,
-        K::MatchedLength | K::MatchedLengthSkew => return Domain::HighSpeed,
+        K::MatchedLength | K::MatchedLengthSkew | K::MatchedLengthUnrouted => {
+            return Domain::HighSpeed;
+        }
         _ => {}
     }
     signex_drc_dsl::table::catalog::domain_of_limits(kind.limits()).unwrap_or(Domain::Clearance)

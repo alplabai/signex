@@ -45,6 +45,7 @@ fn every_kind_has_a_stable_builtin_rule_id() {
             "builtin::part_outside_board",
             "builtin::matched_length",
             "builtin::matched_length_skew",
+            "builtin::matched_length_unrouted",
         ]
     );
     for kind in ViolationKind::ALL {

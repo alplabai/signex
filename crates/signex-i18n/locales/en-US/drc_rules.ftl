@@ -29,6 +29,7 @@ drc-detail-crosses-board = Crosses the board outline
 # routed members are further apart than its skew (#4365). Lengths in mm.
 drc-kind-matched-length = Matched length
 drc-kind-matched-length-skew = Matched length skew
+drc-kind-matched-length-unrouted = Matched length unrouted
 drc-detail-length = { $net } is { $measured } mm, target { $required } mm
 drc-detail-length-unrouted = { $net } is not routed
 drc-detail-length-missing = A member net the board does not have

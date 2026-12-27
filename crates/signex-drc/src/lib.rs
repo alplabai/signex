@@ -149,13 +149,17 @@ pub enum ViolationKind {
     /// edge crosses a notch.
     PartOutsideBoard,
     /// A member of a length-matching group over or short of the group's
-    /// band, unrouted, or a net the board does not have (#4365):
-    /// `measured_nm` is its length (0 with none), `required_nm` the target.
+    /// band (#4365): `measured_nm` is its length, `required_nm` the target.
     MatchedLength,
     /// A length-matching group whose longest and shortest routed members
     /// are further apart than its skew (#4365): `nets` are those two,
     /// `measured_nm` the spread, `required_nm` the skew.
     MatchedLengthSkew,
+    /// A member of a length-matching group with no routed length, or a net
+    /// the board does not have (`nets` 0) (#4365). A warning by default,
+    /// like an unconnected link, so a part-routed board does not fail twice
+    /// for the same fact.
+    MatchedLengthUnrouted,
 }
 
 /// One finding, sorted by `(kind, items, ..)` in a report.

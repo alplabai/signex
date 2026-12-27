@@ -19,8 +19,9 @@ distances, copper layers, ratsnest); `pcb-geom` does not depend on it.
 | `TrackWidth` | A track narrower than a written rule's minimum or wider than its maximum (#2307 step 2b). `measured_nm` is its width, `required_nm` the limit broken. |
 | `ViaDiameter` | A via whose diameter is under a written rule's minimum. |
 | `ViaDrill` | A via whose drill is under a written rule's minimum. |
-| `MatchedLength` | A member of a length-matching group over or short of its band, unrouted, or a net the board does not have (#4365, `signex_drc::length_groups`, the report the Length Matching tab reads). No items; `nets` the member twice (0 when missing), `measured_nm` its length (0 with none), `required_nm` the target, `length_group` the group and member. |
+| `MatchedLength` | A member of a length-matching group over or short of its band (#4365, `signex_drc::length_groups`, the report the Length Matching tab reads). No items; `nets` the member twice, `measured_nm` its length, `required_nm` the target, `length_group` the group and member. |
 | `MatchedLengthSkew` | A length-matching group whose longest and shortest routed member are further apart than its skew (#4365). `nets` are those two, `measured_nm` the spread, `required_nm` the skew, `length_group` the group. |
+| `MatchedLengthUnrouted` | A member of a length-matching group with no routed length, or a net the board does not have (#4365). A warning by default, like `Unconnected`. No items; `nets` the member twice (0 when missing), `measured_nm` 0, `required_nm` the target, `length_group` the group and member. |
 
 Each violation also names the written rule that set its limit (`rule`,
 `user::<name>`), or none when the board setup or a net class did. New kinds

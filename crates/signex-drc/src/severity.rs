@@ -12,7 +12,7 @@ use crate::{LimitKind, UserRule, ViolationKind};
 
 impl ViolationKind {
     /// Every kind, most severe first (the report order).
-    pub const ALL: [ViolationKind; 26] = [
+    pub const ALL: [ViolationKind; 27] = [
         ViolationKind::Short,
         ViolationKind::Clearance,
         ViolationKind::Unconnected,
@@ -39,6 +39,7 @@ impl ViolationKind {
         ViolationKind::PartOutsideBoard,
         ViolationKind::MatchedLength,
         ViolationKind::MatchedLengthSkew,
+        ViolationKind::MatchedLengthUnrouted,
     ];
 
     /// Stable rule id, stored in profiles and projects; never renamed.
@@ -70,6 +71,7 @@ impl ViolationKind {
             ViolationKind::PartOutsideBoard => "builtin::part_outside_board",
             ViolationKind::MatchedLength => "builtin::matched_length",
             ViolationKind::MatchedLengthSkew => "builtin::matched_length_skew",
+            ViolationKind::MatchedLengthUnrouted => "builtin::matched_length_unrouted",
         }
     }
 
@@ -84,7 +86,8 @@ impl ViolationKind {
             ViolationKind::Unconnected
             | ViolationKind::SilkToPad
             | ViolationKind::SilkToSilk
-            | ViolationKind::MaskSliver => Severity::Warning,
+            | ViolationKind::MaskSliver
+            | ViolationKind::MatchedLengthUnrouted => Severity::Warning,
             ViolationKind::Short
             | ViolationKind::Clearance
             | ViolationKind::Keepout
@@ -122,7 +125,8 @@ impl ViolationKind {
             | ViolationKind::PocketCopper
             | ViolationKind::PartOutsideBoard
             | ViolationKind::MatchedLength
-            | ViolationKind::MatchedLengthSkew => &[],
+            | ViolationKind::MatchedLengthSkew
+            | ViolationKind::MatchedLengthUnrouted => &[],
             ViolationKind::TrackWidth => &[LimitKind::MinTrackWidth, LimitKind::MaxTrackWidth],
             ViolationKind::ViaDiameter => &[LimitKind::MinViaDiameter],
             ViolationKind::ViaDrill => &[LimitKind::MinViaDrill],

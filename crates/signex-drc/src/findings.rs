@@ -311,7 +311,7 @@ pub fn describe(v: &Violation) -> String {
         }
         // With the board at hand, `length_groups::describe_on` names the
         // group and the member, and says unrouted from missing.
-        ViolationKind::MatchedLength if v.measured_nm == 0 => {
+        ViolationKind::MatchedLengthUnrouted => {
             "length-matched net has no routed length".to_string()
         }
         ViolationKind::MatchedLength => format!(
