@@ -257,7 +257,10 @@ mod tests {
     #[test]
     fn settings_the_shell_sets_reach_every_history() {
         let mut app = app_with_every_history();
-        app.document_state.settings = crate::app::core::settings::CoreSettings { undo_depth: 3 };
+        app.document_state.settings = crate::app::core::settings::CoreSettings {
+            undo_depth: 3,
+            ..Default::default()
+        };
         app.sync_undo_depth();
         assert_eq!(depths(&app), vec![3; 9]);
     }

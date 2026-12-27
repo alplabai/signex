@@ -704,7 +704,12 @@ impl Signex {
                 sheet_edit_epoch: 0,
                 sheet_content_epoch: 0,
                 symbol_editors_opened: 0,
-                settings: crate::app::core::settings::CoreSettings { undo_depth },
+                settings: crate::app::core::settings::CoreSettings {
+                    undo_depth,
+                    // No preference yet (#4202): today's fixed timings.
+                    live_erc_debounce: crate::app::core::settings::DEFAULT_LIVE_ERC_DEBOUNCE,
+                    autosave_interval: crate::app::core::settings::DEFAULT_AUTOSAVE_INTERVAL,
+                },
                 dirty_docs: Default::default(),
                 net_class_history: std::collections::HashMap::new(),
                 next_project_id: 0,

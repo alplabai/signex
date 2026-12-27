@@ -13,14 +13,10 @@ mod tests;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use signex_types::schematic::SchematicSheet;
 
 pub(crate) use job::LiveErcOutcome;
-
-/// How long the sheets must stay unedited before a live check starts.
-pub(crate) const LIVE_ERC_DEBOUNCE: Duration = Duration::from_millis(400);
 
 /// A sheet as the last live check read it; `None` when it was first seen in
 /// the update that edited it, so the next check takes all its findings.
@@ -29,7 +25,8 @@ pub(crate) type Baseline = Option<Arc<SchematicSheet>>;
 /// Live ERC's messages, under `ErcMsg::Live`.
 #[derive(Debug, Clone)]
 pub enum LiveErcMsg {
-    /// No edit for [`LIVE_ERC_DEBOUNCE`] since the wait `token` began.
+    /// No edit for `CoreSettings::live_erc_debounce` since the wait `token`
+    /// began.
     DebounceElapsed(u64),
     /// A live check finished; applied only if `generation` is still newest.
     Finished {

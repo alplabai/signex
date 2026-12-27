@@ -4,11 +4,12 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use iced::{Subscription, Task};
 
+use super::LiveErcMsg;
 use super::job::{self, LiveErcInputs, LiveErcOutcome};
-use super::{LIVE_ERC_DEBOUNCE, LiveErcMsg};
 use crate::app::{ErcMsg, Message, Signex};
 
 impl Signex {
@@ -18,8 +19,8 @@ impl Signex {
         sync_live_erc(self)
     }
 
-    /// The debounce timer: one tick [`LIVE_ERC_DEBOUNCE`] after the newest
-    /// edit, none while nothing is owed. Each wait has its own identity, so a
+    /// The debounce timer: one tick `CoreSettings::live_erc_debounce` after
+    /// the newest edit (#4202), none while nothing is owed. Each wait has its own identity, so a
     /// later edit restarts the timer.
     pub(crate) fn live_erc_subscription(&self) -> Subscription<Message> {
         live_erc_subscription(self)
@@ -88,11 +89,17 @@ fn sync_live_erc(app: &mut Signex) {
 
 fn live_erc_subscription(app: &Signex) -> Subscription<Message> {
     match app.ui_state.live_erc.pending() {
-        Some(token) => iced::time::every(LIVE_ERC_DEBOUNCE)
-            .with(token)
-            .map(|(token, _)| Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token)))),
+        Some(token) => live_erc_timer(token, app.document_state.settings.live_erc_debounce),
         None => Subscription::none(),
     }
+}
+
+/// The timer of the wait `token`: a tick every `debounce`, counted from the
+/// newest edit, since a new token restarts it.
+pub(super) fn live_erc_timer(token: u64, debounce: Duration) -> Subscription<Message> {
+    iced::time::every(debounce)
+        .with(token)
+        .map(|(token, _)| Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token))))
 }
 
 fn dispatch_live_erc_message(app: &mut Signex, msg: LiveErcMsg) -> Task<Message> {

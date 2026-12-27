@@ -2,7 +2,7 @@
 //! recovery sidecar (#104, #1185).
 //!
 //! Off by default (Preferences > System › General). When on, a timer subscription
-//! asks every [`AUTOSAVE_INTERVAL`] for a recovery copy of each dirty
+//! asks every `CoreSettings::autosave_interval` (60 s, #4202) for a recovery copy of each dirty
 //! schematic, symbol editor and footprint editor. The copy goes to a [`sidecar`] file; the user's real file is
 //! never touched. Writing needs the preference; removing a sidecar does
 //! not, so a copy written earlier is still cleaned up after the
@@ -52,9 +52,6 @@ use serde::Serialize;
 
 /// How long quit waits for autosave work before exiting anyway.
 pub const QUIT_WAIT_LIMIT: Duration = Duration::from_secs(10);
-
-/// How often the autosave timer fires while the preference is on.
-pub const AUTOSAVE_INTERVAL: Duration = Duration::from_secs(60);
 
 /// The revision of a document a sidecar was taken at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -658,13 +655,21 @@ impl AutosaveState {
     }
 }
 
-/// The timer; empty while autosave is off and no sidecar move is owed (a
-/// rename's move is retried even then, so the copy reaches its new key).
-pub fn subscription(enabled: bool, moves_owed: bool) -> Subscription<AutosaveMsg> {
-    if enabled || moves_owed {
-        iced::time::every(AUTOSAVE_INTERVAL).map(|_| AutosaveMsg::Ticked)
-    } else {
-        Subscription::none()
+/// The timer, at the core's wake (`app::core::timing::autosave_next_wake`,
+/// #4202): every `CoreSettings::autosave_interval`; empty while autosave is
+/// off and no sidecar move is owed (a rename's move is retried even then, so
+/// the copy reaches its new key).
+pub fn subscription(
+    enabled: bool,
+    moves_owed: bool,
+    settings: &crate::app::core::settings::CoreSettings,
+) -> Subscription<AutosaveMsg> {
+    // The timer counts from when it starts, so its wake from zero is its period.
+    let wake =
+        crate::app::core::timing::autosave_next_wake(Duration::ZERO, enabled, moves_owed, settings);
+    match wake {
+        Some(period) => iced::time::every(period).map(|_| AutosaveMsg::Ticked),
+        None => Subscription::none(),
     }
 }
 
@@ -977,5 +982,80 @@ mod tests {
         assert_eq!(state.current_offer(), Some(&offer("b")));
         state.retain_offers(|p| p != Path::new("b"));
         assert!(state.current_offer().is_none());
+    }
+
+    /// The identities of a subscription's timers.
+    fn timer_ids(subscription: Subscription<AutosaveMsg>) -> Vec<u64> {
+        use iced::advanced::subscription::{Hasher, into_recipes};
+        into_recipes(subscription)
+            .iter()
+            .map(|recipe| {
+                let mut hasher = Hasher::default();
+                recipe.hash(&mut hasher);
+                std::hash::Hasher::finish(&hasher)
+            })
+            .collect()
+    }
+
+    fn settings_every(interval: Duration) -> crate::app::core::settings::CoreSettings {
+        crate::app::core::settings::CoreSettings {
+            autosave_interval: interval,
+            ..Default::default()
+        }
+    }
+
+    /// #4202: the timer runs every 60 s by default, the same timer a 60 s
+    /// interval makes and not the one of any other interval.
+    #[test]
+    fn the_timer_runs_every_60_seconds_by_default() {
+        let default = timer_ids(subscription(true, false, &Default::default()));
+        assert_eq!(default.len(), 1, "one timer while autosave is on");
+        let sixty = timer_ids(subscription(
+            true,
+            false,
+            &settings_every(Duration::from_secs(60)),
+        ));
+        let other = timer_ids(subscription(
+            true,
+            false,
+            &settings_every(Duration::from_secs(61)),
+        ));
+        assert_eq!(default, sixty);
+        assert_ne!(default, other, "the period is part of the timer");
+    }
+
+    /// #4202: autosave off with no move owed keeps no timer; an owed move
+    /// keeps one.
+    #[test]
+    fn no_timer_while_off_and_no_move_is_owed() {
+        let settings = Default::default();
+        assert!(timer_ids(subscription(false, false, &settings)).is_empty());
+        assert_eq!(timer_ids(subscription(false, true, &settings)).len(), 1);
+    }
+
+    /// #4202: the GUI timer and the core's decision agree: there is a timer
+    /// exactly when the core names a wake, and its period is the distance
+    /// to that wake, for every switch state and for a changed interval.
+    #[test]
+    fn the_timer_follows_the_cores_wake() {
+        let start = Duration::from_secs(5);
+        for interval in [Duration::from_secs(60), Duration::from_secs(30)] {
+            let settings = settings_every(interval);
+            for (enabled, moves_owed) in
+                [(false, false), (false, true), (true, false), (true, true)]
+            {
+                let wake = crate::app::core::timing::autosave_next_wake(
+                    start, enabled, moves_owed, &settings,
+                );
+                let timer = timer_ids(subscription(enabled, moves_owed, &settings));
+                match wake {
+                    None => assert!(timer.is_empty(), "{enabled} {moves_owed}"),
+                    Some(wake) => {
+                        let by_core = settings_every(wake - start);
+                        assert_eq!(timer, timer_ids(subscription(true, false, &by_core)));
+                    }
+                }
+            }
+        }
     }
 }

@@ -63,7 +63,11 @@ fn on(new: &Wire, v: &signex_erc::Violation) -> bool {
 }
 
 fn subscription_ids(app: &Signex) -> Vec<u64> {
-    into_recipes(app.live_erc_subscription())
+    timer_ids(app.live_erc_subscription())
+}
+
+fn timer_ids(subscription: iced::Subscription<Message>) -> Vec<u64> {
+    into_recipes(subscription)
         .iter()
         .map(|recipe| {
             let mut hasher = Hasher::default();
@@ -175,6 +179,45 @@ fn no_wait_starts_with_live_erc_off_or_without_a_window() {
         assert!(subscription_ids(&app).is_empty());
         assert!(app.ui_state.live_erc.pending().is_none());
     }
+}
+
+/// #4202: the GUI's debounce timer and the core's wait agree. There is a
+/// timer exactly while the core owes a wake, and its period is the core's
+/// distance from the edit to that wake, also after the debounce changed;
+/// turning live ERC off leaves neither.
+#[test]
+fn the_debounce_timer_follows_the_cores_wait() {
+    use std::time::Duration;
+
+    use crate::app::core::timing::LiveErcWait;
+
+    let (mut app, _path, _old) = app_with_a_dangling_wire();
+    let mut wait = LiveErcWait::<Duration>::default();
+    assert!(subscription_ids(&app).is_empty());
+    assert_eq!(wait.next_wake(&app.document_state.settings), None);
+
+    let debounces = [Duration::from_millis(400), Duration::from_millis(1000)];
+    for (step, debounce) in debounces.into_iter().enumerate() {
+        app.document_state.settings.live_erc_debounce = debounce;
+        let x = 100.0 + 100.0 * step as f64;
+        draw(
+            &mut app,
+            &wire(Point::new(x, 0.0), Point::new(x + 10.0, 0.0)),
+        );
+        let at = Duration::from_secs(1 + step as u64);
+        wait.edited(at, app.ui_state.live_erc.is_active());
+
+        let token = app.ui_state.live_erc.pending().expect("the GUI waits");
+        let wake = (wait.next_wake(&app.document_state.settings)).expect("the core owes a wake");
+        assert_eq!(wake - at, debounce);
+        let by_core = timer_ids(super::run::live_erc_timer(token, wake - at));
+        assert_eq!(subscription_ids(&app), by_core, "debounce {debounce:?}");
+    }
+
+    let _ = app.update(Message::Erc(ErcMsg::Live(LiveErcMsg::Toggled)));
+    wait.cancel();
+    assert!(subscription_ids(&app).is_empty(), "no timer once off");
+    assert_eq!(wait.next_wake(&app.document_state.settings), None);
 }
 
 #[test]
