@@ -22,10 +22,7 @@ fn with_set(app: &mut Signex) {
     let _ = answer(
         app,
         "rules_set_create",
-        &[
-            "name=hv",
-            "values=min_clearance=0.8mm, min_track_width=0.3mm",
-        ],
+        &["name=hv", "values=min_clearance=0.8mm, min_width=0.3mm"],
     );
 }
 
@@ -58,7 +55,7 @@ fn removing_one_use_of_two_leaves_the_other() {
     let kept = net["set"]["uses"][1].clone();
     let removed = answer(&mut app, "rules_set_unapply", &["set=hv", PAIR]);
     assert_eq!(removed["set"]["uses"], serde_json::json!([kept]));
-    assert_eq!(removed["set"]["limits"]["min_track_width"], "0.3mm");
+    assert_eq!(removed["set"]["limits"]["min_width"], "0.3mm");
     let text = dsl(&app);
     assert!(text.contains("hv_LV_A_clearance"), "{text}");
     assert!(!text.contains("hv_HV_LV_clearance"), "{text}");
@@ -91,7 +88,7 @@ fn the_apply_answer_names_the_width_a_class_pair_does_not_take() {
     let notes = applied["notes"].as_array().expect("notes");
     assert_eq!(notes.len(), 1, "{notes:?}");
     let note = notes[0].as_str().unwrap_or_default();
-    assert!(note.contains("min_track_width"), "{note}");
+    assert!(note.contains("min_width"), "{note}");
     assert!(note.contains("only the clearance applies"), "{note}");
     // A net use takes every limit: nothing to say.
     let net = answer(
