@@ -154,24 +154,12 @@ fn properties<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelM
     s.finish()
 }
 
-/// Each kind a keepout may forbid, by its command name, and its box label:
-/// the footprint editor's six, then the two pad kinds (#4355).
-const KEEPS_OUT: [(&str, MessageId); 8] = [
-    ("copper", ids::EDITORS_ROLE_KEEPOUT_NO_COPPER),
-    ("routing", ids::EDITORS_ROLE_KEEPOUT_NO_ROUTING),
-    ("vias", ids::EDITORS_ROLE_KEEPOUT_NO_VIAS),
-    ("pours", ids::EDITORS_ROLE_KEEPOUT_NO_POURS),
-    ("smd_pads", ids::PCB_PRIM_KEEPOUT_NO_SMD_PADS),
-    ("th_pads", ids::PCB_PRIM_KEEPOUT_NO_TH_PADS),
-    ("drilling", ids::EDITORS_ROLE_KEEPOUT_NO_DRILLING),
-    ("components", ids::EDITORS_ROLE_KEEPOUT_NO_COMPONENTS),
-];
-
 /// A keepout's Keeps Out boxes (#4355): ticked for what every selected
 /// keepout keeps out, cleared where they differ. A change sets the kind on
 /// the shown set (all copper where they differ) as one undo step; clearing
 /// the last kind is refused, as a keepout must keep something out.
 fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Element<'a, PanelMsg> {
+    use crate::panels::keepout_kinds::KEEPOUT_KIND_LABELS;
     use signex_types::sketch::attr::KeepoutKinds;
     use signex_types::zone_keepout::keepout_kind_flag;
     let shown = f.keepout_kinds;
@@ -183,7 +171,7 @@ fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Ele
         shown.is_some_and(|k| k.no_copper)
             && matches!(name, "routing" | "vias" | "smd_pads" | "th_pads")
     };
-    let boxes = KEEPS_OUT.iter().map(|&(name, label)| {
+    let boxes = KEEPOUT_KIND_LABELS.iter().map(|&(name, label)| {
         if covered(name) {
             return fixed_checkbox(look, label, true);
         }

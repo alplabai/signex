@@ -18,6 +18,7 @@ mod element_properties;
 pub mod favorites;
 mod footprint_editor_properties;
 pub mod history;
+pub(crate) mod keepout_kinds;
 pub mod layer_stack;
 pub(crate) mod pcb_layers;
 mod placed_edit;
