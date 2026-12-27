@@ -247,6 +247,9 @@ impl SymbolTool {
 /// Canvas-program ephemeral state — drag + pan tracking.
 #[derive(Debug, Default)]
 pub struct CanvasState {
+    /// The bars of the symbol's overbar texts (#4317), laid out once and
+    /// reused by every redraw; a cache, never read by `update`.
+    pub(crate) overbars: std::cell::RefCell<crate::text_overbar::OverbarLayouts>,
     /// Ctrl/Cmd held, from `ModifiersChanged` (mouse events carry no
     /// modifiers); a modified scroll keeps zooming under "Two-finger scroll pans".
     pub zoom_modifier: bool,

@@ -159,6 +159,32 @@ fn pads_and_vias_are_filled_tracks_and_outlines_are_not() {
     }
 }
 
+/// #4324: a filled silkscreen rectangle on the board is a filled area in the
+/// thumbnail; the same rectangle unfilled is its outline.
+#[test]
+fn a_filled_board_drawing_is_a_filled_area() {
+    for filled in [true, false] {
+        let mut board = small_board();
+        let rect: signex_types::pcb::BoardGraphic = serde_json::from_value(serde_json::json!({
+            "graphic_type": "rect", "layer": "TopSilkscreen", "width": 0.1,
+            "start": {"x": 5.0, "y": 5.0}, "end": {"x": 8.0, "y": 7.0},
+            "center": null, "filled": filled
+        }))
+        .expect("a drawing");
+        board.graphics.push(rect);
+        let thumbnail = snapshot::board(&board);
+        let silk = thumbnail
+            .primitives
+            .iter()
+            .filter(|p| p.ink == Ink::TopSilkscreen);
+        assert_eq!(
+            silk.filter(|p| p.filled).count(),
+            usize::from(filled),
+            "{filled}"
+        );
+    }
+}
+
 #[test]
 fn the_board_outline_is_a_closed_ring_in_a_view_box_of_the_board_aspect() {
     let thumbnail = snapshot::board(&small_board());

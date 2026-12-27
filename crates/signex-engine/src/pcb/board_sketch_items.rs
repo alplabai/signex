@@ -238,12 +238,14 @@ fn keep_edits(mut zone: Zone, edits: &HashMap<Uuid, PourEdits>) -> Zone {
 }
 
 /// A drawing the sketch re-bakes under the same uuid keeps its lock
-/// (#2582) and its end cap (#2575); the sketch still owns its shape, so a
-/// locked drawing takes the new geometry (Caner, 2026-11-29).
+/// (#2582), its end cap (#2575) and whether it is filled (#4324); the
+/// sketch still owns its shape, so a locked drawing takes the new geometry
+/// (Caner, 2026-11-29).
 fn keep_drawn(mut graphic: BoardGraphic, drawn: &HashMap<Uuid, &BoardGraphic>) -> BoardGraphic {
     if let Some(was) = drawn.get(&graphic.uuid) {
         graphic.locked |= was.locked;
         graphic.end_cap = was.end_cap;
+        graphic.filled = was.filled;
     }
     graphic
 }

@@ -126,6 +126,7 @@ pub mod test_gui;
 pub(crate) mod test_scope;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub(crate) mod text_overbar;
 pub mod text_size;
 pub(crate) mod text_trunc;
 pub mod toolbar;
