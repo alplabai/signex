@@ -22,7 +22,6 @@ fn pour(n: u128, layer: &str, net: &str, state: PourState) -> PourRow {
         clearance_mm: 0.3,
         min_width_mm: 0.254,
         islands_below_mm2: 2.5,
-        neck_width_mm: 0.1,
         dead_copper: true,
         area_mm2: Some(10.0),
         pieces: Some(1),

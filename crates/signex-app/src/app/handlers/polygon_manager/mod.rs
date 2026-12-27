@@ -31,7 +31,6 @@ fn field_edit(field: PourField, value: f64) -> ZoneEdit {
         PourField::Clearance => ZoneEdit::Clearance(value),
         PourField::MinWidth => ZoneEdit::MinThickness(value),
         PourField::IslandsBelow => ZoneEdit::MinIslandArea(value),
-        PourField::NeckWidth => ZoneEdit::NeckWidth(value),
     }
 }
 

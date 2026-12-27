@@ -87,7 +87,10 @@ fn the_token_chooser_picks_pour_necks_only_while_a_pour_sets_one() {
 fn a_width_that_cuts_nothing_keeps_the_old_token() {
     let lower = snxpcb_token(&with(pour(0.0)));
     for width in [0.0, -0.1, f64::NAN, f64::INFINITY] {
-        assert_eq!(snxpcb_token(&with(pour(width))), lower, "{width}");
+        let board = with(pour(width));
+        assert_eq!(snxpcb_token(&board), lower, "{width}");
+        let text = save(&board);
+        assert!(!text.contains("neck_width"), "{width}: {text}");
     }
 }
 

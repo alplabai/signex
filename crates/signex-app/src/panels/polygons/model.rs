@@ -49,17 +49,10 @@ pub enum PourField {
     MinWidth,
     /// mm²; 0 keeps every island.
     IslandsBelow,
-    /// mm; 0 cuts no neck (#4371).
-    NeckWidth,
 }
 
 impl PourField {
-    pub const ALL: [Self; 4] = [
-        Self::Clearance,
-        Self::MinWidth,
-        Self::IslandsBelow,
-        Self::NeckWidth,
-    ];
+    pub const ALL: [Self; 3] = [Self::Clearance, Self::MinWidth, Self::IslandsBelow];
 
     /// The column title, and the label of the undo step an edit makes (the
     /// one Properties gives the same field).
@@ -68,7 +61,6 @@ impl PourField {
             Self::Clearance => ids::PCB_PRIM_CLEARANCE,
             Self::MinWidth => ids::PCB_PRIM_MIN_THICKNESS,
             Self::IslandsBelow => ids::PCB_PRIM_MIN_ISLAND_AREA,
-            Self::NeckWidth => ids::PCB_PRIM_NECK_WIDTH,
         }
     }
 
@@ -105,7 +97,6 @@ pub struct PourRow {
     pub clearance_mm: f64,
     pub min_width_mm: f64,
     pub islands_below_mm2: f64,
-    pub neck_width_mm: f64,
     pub dead_copper: bool,
     /// What the fill holds: copper area, pieces and the islands its rules
     /// dropped; `None` without a fill.
@@ -121,7 +112,6 @@ impl PourRow {
             PourField::Clearance => self.clearance_mm,
             PourField::MinWidth => self.min_width_mm,
             PourField::IslandsBelow => self.islands_below_mm2,
-            PourField::NeckWidth => self.neck_width_mm,
         }
     }
 }

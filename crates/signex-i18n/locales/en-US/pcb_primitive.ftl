@@ -531,7 +531,6 @@ polygon-manager-clearance-tip = Empty follows the board's clearance.
 polygon-manager-clearance-board = board
 polygon-manager-col-min-width = Min width
 polygon-manager-col-islands = Islands below
-polygon-manager-col-necks = Necks below
 polygon-manager-col-dead = Dead copper
 polygon-manager-col-area = Area mm²
 polygon-manager-col-pieces = Pieces

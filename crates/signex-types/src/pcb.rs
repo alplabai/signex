@@ -572,9 +572,9 @@ pub struct Zone {
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_unset_area")]
     pub min_island_area: f64,
     /// Copper of the pour's fill narrower than this, in mm, is cut away
-    /// before islands are removed (#4371); 0 cuts nothing. Not written when
-    /// 0.
-    #[serde(default, skip_serializing_if = "is_zero")]
+    /// before islands are removed (#4371); 0 cuts nothing. Not written
+    /// unless above 0 (a negative or non-finite width cuts nothing).
+    #[serde(default, skip_serializing_if = "crate::zone_pour::is_no_neck_width")]
     pub neck_width: f64,
     /// A pour drops the islands of its fill that touch no copper of its
     /// net. Not written when off.

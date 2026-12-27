@@ -377,7 +377,6 @@ define_ids! {
     POLYGON_MANAGER_CLEARANCE_BOARD = "polygon-manager-clearance-board";
     POLYGON_MANAGER_COL_MIN_WIDTH = "polygon-manager-col-min-width";
     POLYGON_MANAGER_COL_ISLANDS = "polygon-manager-col-islands";
-    POLYGON_MANAGER_COL_NECKS = "polygon-manager-col-necks";
     POLYGON_MANAGER_COL_DEAD = "polygon-manager-col-dead";
     POLYGON_MANAGER_COL_AREA = "polygon-manager-col-area";
     POLYGON_MANAGER_COL_PIECES = "polygon-manager-col-pieces";

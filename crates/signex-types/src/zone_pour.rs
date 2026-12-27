@@ -15,6 +15,12 @@ pub(crate) fn is_unset_area(value: &f64) -> bool {
     *value == 0.0
 }
 
+/// `Zone::neck_width` is left out of the file unless it cuts something: the
+/// rule of [`Zone::pour_neck_width_mm`] (finite and above 0).
+pub(crate) fn is_no_neck_width(value: &f64) -> bool {
+    !(value.is_finite() && *value > 0.0)
+}
+
 /// `Zone::remove_dead_islands`, `Zone::shelved` and `Zone::unfilled` are
 /// left out of the file when off.
 pub(crate) fn is_off(value: &bool) -> bool {
@@ -145,8 +151,12 @@ mod tests {
         let back: Zone =
             serde_json::from_str(&serde_json::to_string(&zone).expect("json")).expect("zone");
         assert_eq!(back, zone);
-        zone.neck_width = -1.0;
-        assert_eq!(zone.pour_neck_width_mm(), None);
+        for width in [-1.0, f64::NAN, f64::INFINITY] {
+            zone.neck_width = width;
+            assert_eq!(zone.pour_neck_width_mm(), None);
+            let text = serde_json::to_string(&zone).expect("json");
+            assert!(!text.contains("neck_width"), "{width}: {text}");
+        }
     }
 
     /// #2523: only a pour is shelved; the flag on another zone is ignored.
