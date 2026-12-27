@@ -52,6 +52,17 @@ impl<'a> BoardMarksLayer<'a> {
             .into()
     }
 
+    /// The bottom of every board stack (#4189): the canvas (background and
+    /// grid), then the group marks' `washes`, then the board `content` over
+    /// them, so a wash never tints the board.
+    pub(crate) fn under_content(
+        base: impl Into<Element<'a, Message>>,
+        washes: Element<'a, Message>,
+        content: impl Into<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
+        iced::widget::stack![base.into(), washes, content.into()].into()
+    }
+
     /// The marks in screen space at the camera now.
     pub(crate) fn placed(&self) -> Vec<ScreenMark> {
         let Some(layer) = &self.marks else {

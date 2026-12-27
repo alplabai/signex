@@ -274,10 +274,8 @@ fn pane_board<'a>(
         .width(Length::Fill)
         .height(Length::Fill);
     let legend = app.canvas_legend(Some(path));
-    stack![
-        base, washes, content, texts, marks, overlays, outline, legend
-    ]
-    .boxed()
+    let under = crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content);
+    stack![under, texts, marks, overlays, outline, legend].boxed()
 }
 
 #[cfg(test)]

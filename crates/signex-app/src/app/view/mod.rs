@@ -712,9 +712,7 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             let tag = app.variant_corner_tag(window_id);
             let legend = app.board_canvas_legend(window_id);
             let layers = stack![
-                base,
-                washes,
-                content_shader,
+                crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content_shader),
                 texts,
                 marks,
                 overlays,
@@ -733,7 +731,13 @@ fn view_center(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message
             let tag = app.variant_corner_tag(window_id);
             let legend = app.board_canvas_legend(window_id);
             let layers = stack![
-                base, washes, content, texts, marks, overlays, highlight, tag, legend
+                crate::pcb_canvas::BoardMarksLayer::under_content(base, washes, content),
+                texts,
+                marks,
+                overlays,
+                highlight,
+                tag,
+                legend
             ];
             pcb_strip::with_strip(layers.boxed(), strip)
         }
