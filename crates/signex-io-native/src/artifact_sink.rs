@@ -11,14 +11,14 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ListOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FolderListOutcome,
     PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
 use crate::ScopedFs;
 use crate::scoped_fs::{failure_of, path_of};
-use crate::{folder_by_path, picked_folder};
+use crate::{folder_by_path, granted_listing, picked_folder};
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -177,7 +177,7 @@ impl ArtifactSink for NativeArtifactSink {
         reply.send(self.probe_now(scope, &key));
     }
 
-    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
-        reply.send(folder_by_path::list_now(scope, &folder));
+    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<FolderListOutcome>) {
+        reply.send(granted_listing::list_now(scope, &folder));
     }
 }

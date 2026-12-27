@@ -5,7 +5,7 @@
 //! read confine, so placement checks run before anything is written. An
 //! Export Job's package is its first caller (IO grant series S3).
 
-use crate::{EffectScope, Failure, ListOutcome, Reply, StoreKey};
+use crate::{EffectScope, Failure, Listed, Reply, StoreKey};
 
 /// One output file, landed crash-safely at `key`. The folder must be there;
 /// a link at the name is refused (`Failure::LinkAtName`), so an output never
@@ -70,6 +70,18 @@ pub type PickedFolderOutcome = Result<(), NotLanded>;
 /// A probe's placement, or why the place cannot be named.
 pub type ProbeOutcome = Result<Placement, Failure>;
 
+/// What a granted folder holds, one level, and where the folder really lies:
+/// its path with links and `..` resolved, in the host's plain spelling, so
+/// the caller judges the folder the write reaches (#4344).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderListing {
+    pub entries: Vec<Listed>,
+    pub resolved: StoreKey,
+}
+
+/// A granted folder's listing, or why it could not be listed.
+pub type FolderListOutcome = Result<FolderListing, Failure>;
+
 /// Publishing outputs.
 pub trait ArtifactSink: Send + Sync {
     /// Land `write.bytes` at `write.key`, within `scope`'s write confine.
@@ -126,14 +138,20 @@ pub trait ArtifactSink: Send + Sync {
     /// confine. Reads nothing and changes nothing.
     fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>);
 
-    /// The names and kinds of what `folder` holds, one level, no file read:
-    /// a folder the person picked or a command named, which no root store
-    /// bound, reached as [`Self::write_folder_by_path`] reaches it (#4306).
-    /// A folder that is not there is `Failure::NotFound`; one `scope` does
-    /// not reach, `Failure::RefusedReference`. A store that lists nothing
-    /// says so, and the export that asked is refused: a sink that writes
-    /// picked folders must list them.
-    fn list_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ListOutcome>) {
+    /// The names and kinds of what `folder` holds, one level, no file read,
+    /// and where it really lies: a folder the person picked or a command
+    /// named, which no root store bound, reached as
+    /// [`Self::write_folder_by_path`] reaches it (#4306, #4344). A folder
+    /// that is not there is `Failure::NotFound`; one `scope` does not reach,
+    /// `Failure::RefusedReference`. A store that lists nothing says so, and
+    /// the export that asked is refused: a sink that writes picked folders
+    /// must list them.
+    fn list_folder(
+        &self,
+        _scope: &EffectScope,
+        _folder: StoreKey,
+        reply: Reply<FolderListOutcome>,
+    ) {
         reply.send(Err(Failure::Io(
             "the store does not list folders".to_string(),
         )));

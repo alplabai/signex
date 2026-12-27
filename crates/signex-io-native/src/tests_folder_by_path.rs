@@ -6,8 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
-    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, ListOutcome,
-    ListedKind, OriginClass, PickedFolderOutcome, PickedFolderWrite, StoreKey,
+    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure,
+    FolderListOutcome, ListOutcome, ListedKind, OriginClass, PickedFolderOutcome,
+    PickedFolderWrite, StoreKey,
 };
 
 use crate::tests::key_in;
@@ -108,9 +109,56 @@ fn a_link_at_a_name_writes_nothing() {
     assert_eq!(std::fs::read(&design).expect("kept"), b"design");
 }
 
-fn list(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+fn listing(scope: &EffectScope, folder: &StoreKey) -> FolderListOutcome {
     let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
     answer(|reply| sink.list_folder(scope, folder.clone(), reply))
+}
+
+fn list(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+    listing(scope, folder).map(|listed| listed.entries)
+}
+
+/// #4344: the listing says where the folder really lies. One named through
+/// a link and `..` (`p/ln/..`, `ln` a link to `libs/Y/symbols`) is
+/// `libs/Y`, the folder the write reaches, and that is the folder listed.
+#[cfg(unix)]
+#[test]
+fn a_folder_named_through_a_link_and_dot_dot_resolves_where_it_lies() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let real = std::fs::canonicalize(dir.path()).expect("resolved");
+    std::fs::create_dir_all(real.join("libs/Y/symbols")).expect("a kind folder");
+    std::fs::write(real.join("libs/Y/Y.snxlib"), b"library").expect("a library");
+    std::fs::create_dir(real.join("p")).expect("a folder");
+    std::os::unix::fs::symlink(real.join("libs/Y/symbols"), real.join("p/ln")).expect("a link");
+    let named = StoreKey::root(real.join("p/ln/..").as_os_str().as_encoded_bytes().to_vec())
+        .expect("a key");
+
+    let listed = listing(&agent_in(&real), &named).expect("listed");
+
+    let resolved = crate::scoped_fs::path_of(&listed.resolved);
+    assert_eq!(resolved, Some(real.join("libs/Y")));
+    let names: Vec<&str> = listed.entries.iter().map(|e| e.name.as_str()).collect();
+    assert!(names.contains(&"Y.snxlib"), "{names:?}");
+}
+
+/// The Windows verbatim prefix `canonicalize` gives is taken off, for a
+/// drive and for a share; any other spelling is kept.
+#[test]
+fn a_resolved_path_is_spelled_without_the_verbatim_prefix() {
+    use std::path::PathBuf;
+
+    use crate::granted_listing::plain_spelling;
+    let plain = |text: &str| plain_spelling(PathBuf::from(text));
+    assert_eq!(plain(r"\\?\C:\libs\Y"), PathBuf::from(r"C:\libs\Y"));
+    assert_eq!(
+        plain(r"\\?\UNC\server\share\Y"),
+        PathBuf::from(r"\\server\share\Y")
+    );
+    assert_eq!(
+        plain(r"\\server\share\Y"),
+        PathBuf::from(r"\\server\share\Y")
+    );
+    assert_eq!(plain("/libs/Y"), PathBuf::from("/libs/Y"));
 }
 
 /// #4306: the native sink lists a real folder no root is bound for, one

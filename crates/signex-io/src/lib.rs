@@ -20,8 +20,8 @@ mod version_token;
 mod write_outcome;
 
 pub use artifact_sink::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, NotLanded, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, FolderListOutcome, FolderListing, NotLanded,
+    PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
 };
 pub use content_hash::ContentHash;
 pub use document_store::{

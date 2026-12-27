@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, BindOutcome, EffectScope, ListOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, BindOutcome, EffectScope, FolderListOutcome,
     OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey, StoreRoots,
 };
 use signex_io_native::{NativeArtifactSink, NativeRoots, ScopedFs};
@@ -85,7 +85,7 @@ impl ArtifactSink for NotingSink {
         self.inner.probe(scope, key, reply);
     }
 
-    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ListOutcome>) {
+    fn list_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<FolderListOutcome>) {
         self.inner.list_folder(scope, folder, reply);
     }
 }

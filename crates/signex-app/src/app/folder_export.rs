@@ -410,13 +410,14 @@ struct FolderStore<'p, 'a> {
 
 impl FolderStore<'_, '_> {
     /// Refuse the folder when it holds a library's file (#4306): listed
-    /// under this export's grant, that folder alone.
+    /// under this export's grant, that folder alone, and judged where it
+    /// really lies (#4344).
     fn refuse_library_folder(&self, check: &LibraryFolderCheck) -> Result<(), FolderRefusal> {
         let listed = match (self.performer).perform(Effect::ListGrantedFolder(self.key.clone())) {
-            Ok(EffectResult::FolderListed(listed)) => listed,
+            Ok(EffectResult::GrantedFolderListed(listed)) => listed,
             other => return Err(FolderRefusal::nothing_landed(self.path, unanswered(other))),
         };
-        (check.judge(self.path, listed))
+        (check.judge_granted(self.path, listed))
             .map_err(|why| FolderRefusal::nothing_landed(self.path, why))
     }
 

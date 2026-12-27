@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ListOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FolderListOutcome,
     PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 
@@ -182,7 +182,7 @@ impl ArtifactSink for UnlistableSink {
         reply.send(Err(Failure::Io("not reached".into())));
     }
 
-    fn list_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<ListOutcome>) {
+    fn list_folder(&self, _: &EffectScope, _: StoreKey, reply: Reply<FolderListOutcome>) {
         reply.send(Err(Failure::PermissionNeeded("denied".into())));
     }
 }
@@ -249,6 +249,147 @@ fn an_open_projects_folder_holding_its_named_library_takes_the_export() {
     let waiting = app.wait_for_command(&command, &CommandArgs::default());
     let target = app.admit_command_folder(&waiting, amp.clone(), None);
     assert!(matches!(target, FolderTarget::Project { .. }));
+
+    assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
+    assert!(amp.join("b.gbr").is_file());
+}
+
+/// A sink that writes like the native one but keeps the port's default
+/// listing, which lists nothing.
+struct ListsNothing(signex_io_native::NativeArtifactSink);
+
+impl ArtifactSink for ListsNothing {
+    fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+        self.0.write(scope, write, reply);
+    }
+
+    fn write_picked(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<ArtifactOutcome>,
+    ) {
+        self.0.write_picked(scope, write, reply);
+    }
+
+    fn write_picked_folder(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.0.write_picked_folder(scope, write, reply);
+    }
+
+    fn write_folder_by_path(
+        &self,
+        scope: &EffectScope,
+        write: PickedFolderWrite,
+        reply: Reply<PickedFolderOutcome>,
+    ) {
+        self.0.write_folder_by_path(scope, write, reply);
+    }
+
+    fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {
+        self.0.make_folder(scope, folder, reply);
+    }
+
+    fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>) {
+        self.0.probe(scope, key, reply);
+    }
+}
+
+/// #4344: a store that does not list folders (the port's default) refuses
+/// the export, with nothing written, for a pick and for a command's folder.
+#[test]
+fn a_store_that_does_not_list_folders_refuses_the_export() {
+    for at in 0..2 {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut app = window_app();
+        let sink = ListsNothing(signex_io_native::NativeArtifactSink::new(Default::default()));
+        let ports = crate::configure::native::native_ports().with_artifact_sink(Box::new(sink));
+        app.configure_ports(ports).expect("every port is there");
+        let target = match at {
+            0 => app.admit_picked_folder(FolderPick::for_test(dir.path())),
+            _ => {
+                let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+                let waiting = app.wait_for_command(&command, &CommandArgs::default());
+                app.admit_command_folder(&waiting, dir.path().to_path_buf(), None)
+            }
+        };
+
+        let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+
+        assert_eq!(refused.landed, 0, "target {at}");
+        assert!(
+            refused.why.contains("could not be checked"),
+            "{}",
+            refused.why
+        );
+        assert!(
+            refused.why.contains("does not list folders"),
+            "{}",
+            refused.why
+        );
+        assert!(!dir.path().join("b.gbr").exists(), "target {at}");
+    }
+}
+
+/// #4344: a command's folder named through a link and `..` (`p/ln/..`,
+/// `ln` a link to `libs/Y/symbols`) is judged as `libs/Y`, the folder the
+/// write reaches, where the text says `p`: refused, nothing written.
+#[cfg(unix)]
+#[test]
+fn a_folder_named_through_a_link_and_dot_dot_is_judged_where_it_lies() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let libs = dir.path().join("libs");
+    std::fs::create_dir_all(libs.join("Y/symbols")).expect("a kind folder");
+    std::fs::write(libs.join("Y/Y.snxlib"), b"library").expect("a library");
+    std::fs::create_dir(dir.path().join("p")).expect("a folder");
+    std::os::unix::fs::symlink(libs.join("Y/symbols"), dir.path().join("p/ln")).expect("a link");
+    let named = dir.path().join("p/ln/..");
+
+    let refused = (FolderTarget::outside_projects(&named))
+        .write(vec![made("b.gbr")])
+        .expect_err("refused");
+
+    assert_eq!(refused.landed, 0);
+    refused_as_library(&refused.why, "Y");
+    assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
+}
+
+/// #4344: a picked folder that is a link to a library's own folder is
+/// judged where it leads, whatever the link is called.
+#[cfg(unix)]
+#[test]
+fn a_picked_link_to_a_library_folder_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let library = library_folder(dir.path());
+    let out = dir.path().join("out");
+    std::os::unix::fs::symlink(&library, &out).expect("a link");
+
+    let target = window_app().admit_picked_folder(FolderPick::for_test(&out));
+    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+
+    refused_as_library(&refused.why, "Strobe");
+    assert!(!library.join("b.gbr").exists(), "nothing written");
+}
+
+/// #4344: an open project's own folder, named through a link (`Alias` to
+/// `Amp/`, holding `Amp.snxlib`), keeps the project's exemption where it
+/// resolves: a pick of it takes the export.
+#[cfg(unix)]
+#[test]
+fn an_open_project_folder_named_through_a_link_keeps_its_exemption() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    std::fs::create_dir_all(&amp).expect("the project folder");
+    std::fs::write(amp.join("Amp.snxlib"), b"library").expect("the library");
+    let alias = dir.path().join("Alias");
+    std::os::unix::fs::symlink(&amp, &alias).expect("a link");
+    let app = app_workspace(&alias.to_string_lossy(), &[]);
+
+    let target = app.admit_picked_folder(FolderPick::for_test(&alias));
 
     assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
     assert!(amp.join("b.gbr").is_file());

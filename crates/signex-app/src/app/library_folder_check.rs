@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_i18n::RenderTranslatable as _;
-use signex_io::{Failure, Listed, ListedKind};
+use signex_io::{Failure, FolderListOutcome, Listed, ListedKind, StoreKey};
 
 use super::folder_export::{library_folder_refusal, library_place};
 use super::store_failure::failure_text;
@@ -43,11 +43,45 @@ impl LibraryFolderCheck {
         folder: &Path,
         listed: Result<Vec<Listed>, Failure>,
     ) -> Result<(), String> {
-        let entries = match listed {
-            Ok(entries) => entries,
-            Err(Failure::NotFound) => return Ok(()),
-            Err(failure) => return Err(unlisted(&failure)),
+        match listed {
+            Ok(entries) => self.judge_entries(folder, &entries, &[]),
+            Err(failure) => unlisted_unless_missing(failure),
+        }
+    }
+
+    /// [`Self::judge`] for a granted folder's listing, judged where the
+    /// folder really lies, links and `..` followed (#4344), not as `named`,
+    /// the text that named it. An open project's folder named so stays
+    /// exempt however it resolves, as `is_library_place` exempts it.
+    pub(crate) fn judge_granted(
+        &self,
+        named: &Path,
+        listed: FolderListOutcome,
+    ) -> Result<(), String> {
+        let listing = match listed {
+            Ok(listing) => listing,
+            Err(failure) => return unlisted_unless_missing(failure),
         };
+        let resolved =
+            path_of_key(&listing.resolved).ok_or_else(|| unlisted(&Failure::UnsupportedKey))?;
+        let named = signex_types::lexical_path::normalize_clamped(named);
+        let key = |path: &Path| signex_types::path_key::fold_key(path, self.fold);
+        let named_a_project = (self.projects.iter()).any(|project| key(project) == key(&named));
+        let exempt: Vec<&Path> = named_a_project
+            .then_some(resolved.as_path())
+            .into_iter()
+            .collect();
+        self.judge_entries(&resolved, &listing.entries, &exempt)
+    }
+
+    /// Refuse `folder` when `entries` hold a `.snxlib` whose own folder it
+    /// is; `exempt` are more folders taken as projects' own.
+    fn judge_entries(
+        &self,
+        folder: &Path,
+        entries: &[Listed],
+        exempt: &[&Path],
+    ) -> Result<(), String> {
         // `X/symbols/..` names `X/`: judged with its `..` taken out, as
         // `refuse_export_folder` judges a folder.
         let folder = &signex_types::lexical_path::normalize_clamped(folder);
@@ -56,7 +90,9 @@ impl LibraryFolderCheck {
         if !is_judgeable(folder) {
             return Err(unlisted(&Failure::RefusedReference));
         }
-        let projects: Vec<&Path> = self.projects.iter().map(PathBuf::as_path).collect();
+        let projects: Vec<&Path> = (self.projects.iter().map(PathBuf::as_path))
+            .chain(exempt.iter().copied())
+            .collect();
         let library = (entries.iter())
             .filter(|entry| entry.kind != ListedKind::Folder && is_library_file(&entry.name))
             .map(|entry| folder.join(&entry.name))
@@ -66,6 +102,28 @@ impl LibraryFolderCheck {
             None => Ok(()),
         }
     }
+}
+
+/// A listing that failed: a folder not there passes, as the write makes
+/// it; any other failure is refused, so no file lands in a folder nobody
+/// looked at.
+fn unlisted_unless_missing(failure: Failure) -> Result<(), String> {
+    match failure {
+        Failure::NotFound => Ok(()),
+        failure => Err(unlisted(&failure)),
+    }
+}
+
+/// The host path of `key`, a folder's key as the store resolved it; `None`
+/// for a part that is not UTF-8, which the caller refuses rather than
+/// judge a name it cannot read.
+fn path_of_key(key: &StoreKey) -> Option<PathBuf> {
+    let text = |bytes: &[u8]| std::str::from_utf8(bytes).ok().map(str::to_string);
+    let mut path = PathBuf::from(text(key.root_bytes())?);
+    for name in key.names() {
+        path.push(text(name)?);
+    }
+    Some(path)
 }
 
 /// Whether a folder with its `..` taken out still has a name of its own and

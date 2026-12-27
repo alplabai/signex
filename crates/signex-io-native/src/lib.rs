@@ -19,6 +19,7 @@ mod artifact_sink;
 mod bin;
 mod document_store;
 mod folder_by_path;
+mod granted_listing;
 mod history_view;
 mod journal_reader;
 mod journal_sink;

@@ -15,10 +15,10 @@ use std::time::Duration;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
-    EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
-    JournalSink, ListOutcome, Made, OperationOutcome, PickedFolderOutcome, PickedFolderWrite,
-    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
-    Unsupported, WriteOutcome,
+    EffectScope, FolderListOutcome, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, ListOutcome, Made, OperationOutcome, PickedFolderOutcome,
+    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
+    StoreRoots, Unsupported, WriteOutcome,
 };
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
@@ -126,6 +126,9 @@ pub(crate) enum EffectResult {
     ReadDocument(ReadOutcome),
     /// What a folder holds, or why the store could not list it.
     FolderListed(ListOutcome),
+    /// What a granted folder holds and where it really lies, or why it
+    /// could not be listed (#4306, #4344).
+    GrantedFolderListed(FolderListOutcome),
     /// A document's bytes at a past revision, or why they could not be read.
     VersionRead(VersionReadOutcome),
     /// When a document was last recorded, or why that could not be read.
@@ -662,7 +665,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::ListGrantedFolder(folder) => match &ports.artifact_sink {
-            Some(sink) => sink.list_folder(scope, folder, reply.map(EffectResult::FolderListed)),
+            Some(sink) => {
+                let reply = reply.map(EffectResult::GrantedFolderListed);
+                sink.list_folder(scope, folder, reply);
+            }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::MakeArtifactFolder(folder) => match &ports.artifact_sink {
