@@ -112,10 +112,19 @@ pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 /// byte.
 pub const SNXSCH_FORMAT_FIELD_TEXTS: &str = "snxsch/1.14";
 
+/// Written while an embedded library body holds a picture (`Graphic::Image`,
+/// #4367), whatever else the sheet holds (1.15 is 1.14 plus symbol pictures).
+/// A build that reads up to 1.14 sees a newer minor, but its body graphics
+/// have no `image` type, so it refuses to open the sheet at all; nothing is
+/// read or overwritten (as with 1.5 curves, #3251). A refs-only sheet
+/// holds no body: its project says it in `snxprj/1.9`. A sheet without one
+/// keeps its token, byte for byte.
+pub const SNXSCH_FORMAT_SYMBOL_IMAGES: &str = "snxsch/1.15";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_FIELD_TEXTS,
+    current: SNXSCH_FORMAT_SYMBOL_IMAGES,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -132,6 +141,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
         SNXSCH_FORMAT_DEVICE_SHEETS,
         SNXSCH_FORMAT_FIELD_TEXTS,
+        SNXSCH_FORMAT_SYMBOL_IMAGES,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -187,9 +197,19 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
     sheet.symbols.iter().any(|s| !s.field_texts.is_empty())
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
-/// part carries a parameter text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
-/// a sheet symbol links a device schematic, else
+/// Whether an embedded library body holds a picture (#4367).
+fn has_symbol_images(sheet: &SchematicSheet) -> bool {
+    sheet
+        .lib_symbols
+        .values()
+        .any(crate::schematic::LibSymbol::has_images)
+}
+
+/// The token a save of `sheet` writes: an embedding save holding a symbol
+/// picture writes [`SNXSCH_FORMAT_SYMBOL_IMAGES`]; else
+/// [`SNXSCH_FORMAT_FIELD_TEXTS`] while a part carries a parameter text, else
+/// [`SNXSCH_FORMAT_DEVICE_SHEETS`] while a sheet symbol links a device
+/// schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] while it holds a timing diagram, else
 /// [`SNXSCH_FORMAT_NET_PARAMETERS`] while a net has a parameter; else a
 /// refs-only save (its bodies leave the file) writes
@@ -198,7 +218,9 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_field_texts(sheet) {
+    if !refs_only && has_symbol_images(sheet) {
+        SNXSCH_FORMAT_SYMBOL_IMAGES
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
@@ -218,6 +240,7 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_SYMBOL_IMAGES`] when an embedded body holds a picture, else
 /// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
 /// schematic, else
@@ -237,7 +260,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_symbol_images(sheet) {
+        SNXSCH_FORMAT_SYMBOL_IMAGES
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS

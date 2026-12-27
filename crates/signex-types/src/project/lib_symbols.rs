@@ -129,6 +129,12 @@ impl ProjectLibSymbols {
         self.bodies.values().any(LibSymbol::has_pin_inside_marks)
     }
 
+    /// A held body holds a picture (#4367), which a build that reads up to
+    /// `snxprj/1.8` cannot read.
+    pub fn has_symbol_images(&self) -> bool {
+        self.bodies.values().any(LibSymbol::has_images)
+    }
+
     /// The body held under `body_ref`.
     pub fn get(&self, body_ref: &str) -> Option<&LibSymbol> {
         self.bodies.get(body_ref)
@@ -408,6 +414,9 @@ impl super::ProjectData {
     }
 }
 
+#[cfg(test)]
+#[path = "symbol_image_tests.rs"]
+mod symbol_image_tests;
 #[cfg(test)]
 #[path = "lib_symbols_tests.rs"]
 mod tests;
