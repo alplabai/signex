@@ -464,8 +464,9 @@ In short:
   `ci · required` from the lint job. The `cargo-deny` licenses and sources steps
   block; the advisories step stays informational.
 - The Windows test jobs run only on the PRs that need them, the macOS ones only
-  with the label `ci:macos`, and all three platforms weekly. `check · macos-latest` and `check · windows-latest` still run on every
-  PR but do not hold the merge. The rules are
+  with the label `ci:macos`, and all three platforms weekly. `check · windows-latest`
+  runs on every PR and `check · macos-latest` only with the label `ci:macos`;
+  neither holds the merge, and both run on every push to `trunk`. The rules are
   in `docs/branching-and-merge-policy.md`, "Platform tests". When a PR touches
   platform behaviour they miss (window chrome, keymaps, file paths), add the
   label `ci:windows` or `ci:macos`, then "Re-run all jobs" (or push).
