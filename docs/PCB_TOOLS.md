@@ -793,7 +793,11 @@ pour only when it forbids pours or copper.
 A placed footprint may own keepouts (#4355, from an import; a library
 footprint holds none yet). They move, turn and flip with the part, keep out
 what their set names, including the part's own pads, and stay with the part
-through an update from the library.
+through an update from the library. The canvas draws them as board keepouts
+are drawn, where the part puts them (the View Options Keepouts row hides
+them too); a click inside one picks its part, while a box select still takes
+the part by its body; and the part's Properties lists each one, read only,
+with its layers and what it keeps out (#4357).
 
 ## Room
 
