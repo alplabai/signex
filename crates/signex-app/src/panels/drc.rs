@@ -4,7 +4,7 @@
 //! language switch needs no new run. The idle state is drawn in
 //! `drc_idle.rs`, the results in `drc_results.rs`.
 
-use signex_drc::ViolationKind;
+use signex_drc::{StaleStockLand, ViolationKind};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::CopperLayer;
@@ -73,6 +73,10 @@ pub struct DrcPanel {
     /// syntax error (none of it applied); see Messages for which.
     pub rules_not_applied: usize,
     pub rule_text_unparsed: bool,
+    /// What else the rules ask that the run did not check: a rule set limit
+    /// this version does not know (#4303), an unrecognised severity entry,
+    /// a rule's warning (`findings::rule_notes_not_checked`); see Messages.
+    pub rule_notes_not_checked: usize,
     /// Counts for the tiles, keepouts too (#2300); `other` counts every
     /// kind those four do not, such as a part outside its room (#3058).
     pub clearance: usize,
@@ -86,6 +90,9 @@ pub struct DrcPanel {
     /// The run skipped the board-edge check: an outline point did not
     /// convert (#3764).
     pub edge_unchecked: bool,
+    /// Footprints that still have a stock land drawn mirrored before 0.0.2
+    /// (#4244): a warning notice each, never "No violations.".
+    pub stale_stock_lands: Vec<signex_drc::StaleStockLand>,
     pub rows: Vec<DrcRow>,
     /// Violations past [`MAX_ROWS`].
     pub hidden: usize,
@@ -108,6 +115,19 @@ impl DrcPanel {
     pub fn run_drc_waits(&self) -> bool {
         self.running && !self.by_check
     }
+
+    /// What the rules ask that the run did not check (#4303): written rules
+    /// not applied, a rule text not parsed, and the rule notes that say so.
+    /// A run with any is shown clean nowhere: the panel, the status bar's
+    /// DRC popover and the Design rules card read this one count, summed
+    /// as `signex_drc::findings::rule_gaps` sums it.
+    pub fn rule_gaps(&self) -> usize {
+        signex_drc::findings::rule_gap_count(
+            self.rules_not_applied,
+            self.rule_text_unparsed,
+            self.rule_notes_not_checked,
+        )
+    }
 }
 
 /// The name of a copper layer of `drc`'s board, from the shared layer-name
@@ -127,6 +147,17 @@ pub(super) fn layer_label(
 /// Whether a row's mm text reads 0 (`0.000`).
 fn is_zero_mm(text: &str) -> bool {
     text.trim_start_matches(['0', '.']).is_empty()
+}
+
+/// The notice for a footprint that still has an old mirrored stock land
+/// (#4244), in the DRC caution's words. The status bar's DRC popover only
+/// counts them and points here.
+pub(super) fn stale_stock_land_text(i18n: &I18n, stale: &StaleStockLand) -> Localized {
+    t!(
+        i18n, ids::DRC_PANEL_STALE_STOCK_LAND,
+        "designator" => stale.designator.as_str(),
+        "land" => stale.land,
+    )
 }
 
 pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Localized) {

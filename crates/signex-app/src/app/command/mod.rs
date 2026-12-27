@@ -74,6 +74,8 @@ mod edit_read_list_tests;
 #[cfg(test)]
 mod edit_read_tests;
 mod edit_reads;
+#[cfg(test)]
+mod edit_target_tests;
 pub(crate) mod enablement;
 #[cfg(test)]
 pub(crate) mod failed_pour_fixture;
@@ -181,6 +183,8 @@ mod placement_extras_operands;
 #[cfg(test)]
 mod placement_operand_tests;
 mod placement_operands;
+#[cfg(test)]
+mod placement_refusal_tests;
 mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
@@ -221,6 +225,8 @@ mod sheet_variable_operand_tests;
 mod smart_paste_operand_tests;
 mod smart_paste_operands;
 #[cfg(test)]
+mod solid_area_drc_tests;
+#[cfg(test)]
 mod start_project_operand_tests;
 mod start_project_operands;
 #[cfg(test)]
@@ -246,10 +252,7 @@ mod wire_runs;
 #[cfg(test)]
 mod wire_snap_sheet_tests;
 
-pub use agent_edits::{
-    EditSpec, MAX_EDITS, edit_list_text, edit_refusal, operand_text, parse_documents,
-    parse_edit_list, parse_expect_revisions, parse_revisions,
-};
+pub use agent_edits::edit_refusal;
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
@@ -266,7 +269,9 @@ pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};
 pub(crate) use footprint_ids::{footprint_by_designator, footprint_ids};
 pub(crate) use opened::answers_with_the_new_document;
-pub(crate) use operand_handlers::runs_headless_without_operands;
+pub(crate) use operand_handlers::{
+    OperandHandler, built_in_commands, runs_headless_without_operands,
+};
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;

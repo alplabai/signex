@@ -387,6 +387,7 @@ fn conflict_fixture(dir: &std::path::Path) -> (Signex, PathBuf, PathBuf) {
     let other = dir.join("other.snxsch");
     app.open_schematic_tab(other.clone(), "other".into(), sheet());
     app.document_state.mark_document_dirty(&conflicted);
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, conflicted, other)
 }
 

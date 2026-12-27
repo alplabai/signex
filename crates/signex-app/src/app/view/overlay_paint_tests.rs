@@ -61,7 +61,7 @@ fn an_error_card_paints_with_no_editor_tab_active() {
 fn the_netlist_incomplete_prompt_paints_with_no_editor_tab_active() {
     let (mut app, window) = start_screen_app();
     app.document_view.netlist_incomplete_prompt = Some(NetlistIncompletePrompt {
-        save_path: "out.net".into(),
+        save_path: crate::io_ports::SavePick::for_test("out.net"),
         messages: vec!["sheet two is not in the netlist".to_owned()],
         ctx: signex_output::ExportContext {
             sheets: Vec::new(),

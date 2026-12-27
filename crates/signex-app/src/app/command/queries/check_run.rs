@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
+use signex_commands::reply::reply_data;
 use signex_types::check::CheckReport;
 
 use super::text_operand;
@@ -194,9 +195,9 @@ fn check_answer(app: &mut Signex, finished: &CheckFinished) -> CommandOutcome {
         Some((baseline, kept)) => report.compared_with(baseline, &kept),
         None => report,
     };
-    match serde_json::to_value(&report) {
+    match reply_data(&report) {
         Ok(value) => CommandOutcome::Answered(value),
-        Err(error) => CommandOutcome::disabled(format!("the report could not be written: {error}")),
+        Err(why) => CommandOutcome::disabled(why),
     }
 }
 

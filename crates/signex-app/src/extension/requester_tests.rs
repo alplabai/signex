@@ -143,9 +143,14 @@ fn every_message_that_carries_a_boxed_message_is_known() {
         "Box<DockMessage>",
         "Box<crate::dock::DockMessage>",
     ];
-    // (file under src/, the line's text): the dock's window scope and the
-    // row menu pick are stamped; the two `Consume` claims are not messages.
+    // (file under src/, the line's text): the dock's window scope, the row
+    // menu pick and the end of a file's write are stamped; the two
+    // `Consume` claims are not messages.
     let known = [
+        (
+            "app/handlers/document_files/file_store_save.rs",
+            "pub(crate) then: Box<Message>,",
+        ),
         (
             "dock/types.rs",
             "ScopedToWindow(iced::window::Id, Box<DockMessage>),",

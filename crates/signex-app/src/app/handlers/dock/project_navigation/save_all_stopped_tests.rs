@@ -10,7 +10,7 @@ use super::save_all_tests::{
 };
 use crate::app::contracts::{SaveAllNext, SaveAllPlan, SaveAllWrite};
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{Message, ProjectMsg, Signex, TabInfo, TabKind};
+use crate::app::{Message, Signex, TabInfo, TabKind};
 use crate::library::state::EditorAddress;
 use crate::persist::run_task::outputs;
 
@@ -177,6 +177,11 @@ fn a_stopped_row_write_leaves_the_batch_rows_still_writing_alone() {
     let in_flight = &mut app.library.batch_rows_in_flight;
     in_flight.insert(7, (batch, stopped.clone()));
     in_flight.insert(8, (batch, running.clone()));
+    // Each row's store keeps its permit for the row write that follows.
+    let permit = crate::library::writes::WritePermit::for_tests;
+    let permits = &mut app.library.staged_row_permits;
+    permits.insert(7, permit());
+    permits.insert(8, permit());
 
     let task = super::save_all::writes_then_settle(
         vec![(
@@ -194,6 +199,8 @@ fn a_stopped_row_write_leaves_the_batch_rows_still_writing_alone() {
         "the running row is untouched"
     );
     assert!(!app.library.batch_rows_in_flight.contains_key(&7));
+    let permits: Vec<u64> = app.library.staged_row_permits.keys().copied().collect();
+    assert_eq!(permits, [8], "the stopped row's library is free again");
     assert!(
         app.document_state
             .parked_save_all_settles
@@ -213,13 +220,15 @@ fn a_stopped_row_write_leaves_the_batch_rows_still_writing_alone() {
 }
 
 /// A Ctrl+S of the `.snxprj` asked while the Save All's write of it runs is
-/// queued behind that write; when the write stops, the queued save still
-/// runs and writes what the project holds.
+/// queued behind that write; when the write stops, whether it landed is not
+/// known, so the queued save is refused, the project stays unsaved, and the
+/// next Ctrl+S writes what it holds.
 #[test]
-fn a_project_save_queued_behind_a_stopped_save_all_write_still_runs() {
+fn a_project_save_queued_behind_a_stopped_save_all_write_waits_for_the_next_one() {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(dir.path().to_str().expect("utf8"), &[]);
+    crate::test_adapter::saves_to_disk(&mut app);
     let (id, prj) = {
         let project = &app.document_state.projects[0];
         (project.id, project.path.clone())
@@ -230,6 +239,7 @@ fn a_project_save_queued_behind_a_stopped_save_all_write_still_runs() {
     let save_all = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: vec![prj.clone()],
+        asked_by: app.window_subject(),
         rows: Vec::new(),
         next: SaveAllNext::Nothing,
         probes: Default::default(),
@@ -245,13 +255,13 @@ fn a_project_save_queued_behind_a_stopped_save_all_write_still_runs() {
 
     let after = feed_then_settle(&mut app, outputs(save_all));
 
-    let messages = outputs(after);
-    let writes = messages
-        .iter()
-        .filter(|m| matches!(m, Message::Project(ProjectMsg::FileSaved(_))))
-        .count();
-    assert_eq!(writes, 1, "the queued save runs once");
-    feed(&mut app, messages);
+    crate::app::path_ops::settle_task(&mut app, after);
+    assert!(app.document_state.is_document_dirty(&prj), "still unsaved");
+    assert!(app.document_view.error_notice.is_some(), "it is said");
+    assert!(!app.document_state.document_saves.is_saving(&prj));
+
+    let next = app.begin_project_save(id).expect("the next Ctrl+S");
+    crate::app::path_ops::settle_task(&mut app, next);
     assert!(!app.document_state.is_document_dirty(&prj));
     assert!(!app.document_state.document_saves.is_saving(&prj));
     let on_disk = signex_types::project::parse_project(&prj).expect("project on disk");

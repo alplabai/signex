@@ -1,0 +1,212 @@
+//! What each kind of document does at the boundaries of the app (ADR-0006,
+//! "Stage C", slice 6). Save, close, discard, recovery copies and re-key ask
+//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
+//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
+//! and an arm at each boundary not moved yet (status, settle, saved, undo,
+//! open and others). Extensions cannot add a kind yet: [`KINDS`] is fixed.
+//!
+//! The trait has no default methods: a kind that skips a boundary says so in
+//! its own file. The hooks that start IO still take the whole app and answer
+//! iced tasks, as the handlers they call do; they lift into the core with
+//! `DocumentState`, once those handlers answer effects.
+//!
+//! Not to be confused with `document_ids::DocumentKind`, the extension API's
+//! list of file kinds.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
+
+use super::DocumentState;
+use crate::app::document::UnsavedDocuments;
+use crate::app::{Message, Signex, TabKind};
+
+mod block_diagram;
+mod board;
+mod output_job;
+mod primitives;
+mod project;
+mod project_pages;
+mod row;
+mod sheet;
+
+/// One kind of document, at each boundary.
+pub(crate) trait OpenDocumentKind: Sync {
+    /// Is the document at `path` held, open or parked, as this kind? At most
+    /// one kind answers yes, so the order of the kinds does not matter.
+    fn holds(&self, app: &Signex, path: &Path) -> bool;
+
+    /// Does a tab of `tab`'s kind show a document of this kind, itself or as
+    /// one of its pages?
+    fn shows(&self, tab: &TabKind) -> bool;
+
+    /// Save All, and every save before a close or quit: start the write of
+    /// the document held at `path`. `None` when there is nothing to start.
+    fn begin_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>>;
+
+    /// `save_document` on a path, as the subject of the running command.
+    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>>;
+
+    /// Ctrl+S on a tab this kind shows, whose path is `path`. The kind
+    /// refuses it while a rename or a restore of the file runs.
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        tab: &TabKind,
+        path: &Path,
+    ) -> anyhow::Result<Task<Message>>;
+
+    /// The save error the document at `path` keeps itself, which Save All
+    /// names when the save records hold none.
+    fn save_error(&self, app: &Signex, path: &Path) -> Option<String>;
+
+    /// The held paths another spelling of which is the same file on a volume
+    /// that ignores case, so that one save never overwrites the other's edits.
+    fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// The unsaved library drafts of this kind, whose editors keep the flag
+    /// themselves beside the stored dirty marks. A marked file of any kind
+    /// is unsaved without being named here.
+    fn unsaved_drafts(&self, docs: &DocumentState) -> Vec<PathBuf>;
+
+    /// Unsaved work neither a mark nor a draft names. Every prompt asks
+    /// about it.
+    fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments;
+
+    /// Close the tab at `idx` whole, for a kind whose slice does it; `None`
+    /// takes the close every other kind shares. With `park_dirty` unsaved
+    /// work outlives the tab; `keep_session` leaves the active document be.
+    fn close_tab(
+        &self,
+        app: &mut Signex,
+        idx: usize,
+        park_dirty: bool,
+        keep_session: bool,
+    ) -> Option<Task<Message>>;
+
+    /// In the shared close, just before the tab at `idx` goes: release what
+    /// the kind holds for it, or park it.
+    fn release_closing_tab(&self, app: &mut Signex, idx: usize, tab: &TabKind, park_dirty: bool);
+
+    /// Discard All dropped the save records, the engine and the dirty mark
+    /// of `path`: drop what this kind still holds there.
+    fn discard(&self, app: &mut Signex, path: &Path) -> Task<Message>;
+
+    /// The recovery copies autosave keeps of this kind; `None` for a kind
+    /// that keeps none, whose unsaved work a crash loses.
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies>;
+
+    /// Why the document at `old` cannot be moved to `new`, for the log;
+    /// `None` lets it. Every kind is asked before anything moves.
+    fn rekey_refusal(&self, docs: &DocumentState, old: &Path, new: &Path) -> Option<&'static str>;
+
+    /// The file at `old` is now at `new`: move what this kind keeps by path.
+    /// The gate (`handlers/document_identity`) moves the tab, the dirty mark
+    /// and the records every kind shares.
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path);
+}
+
+/// Autosave's side of a kind that keeps recovery copies.
+pub(crate) trait RecoveryCopies: Sync {
+    /// The paths of every held document, open or parked: an earlier run's
+    /// copy of any of them stays on offer.
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf>;
+
+    /// The documents a tick writes a copy of.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf>;
+
+    /// Does the document at `path` hold edits a copy protects? A copy of
+    /// any other document is removed.
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool;
+
+    /// Start the write of `path`'s copy under `dir`. `None` when the copy
+    /// there is up to date, or nothing can be encoded.
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>>;
+}
+
+/// The registry: one line per kind.
+static KINDS: [&dyn OpenDocumentKind; 10] = [
+    &output_job::OutputJobKind,
+    &project_pages::NotebookKind,
+    &project_pages::DesignReportKind,
+    &sheet::SheetKind,
+    &board::BoardKind,
+    &primitives::SymbolKind,
+    &primitives::FootprintKind,
+    &block_diagram::BlockDiagramKind,
+    &project::ProjectKind,
+    &row::RowKind,
+];
+
+/// Every kind of document.
+#[cfg(not(test))]
+pub(crate) fn document_kinds() -> [&'static dyn OpenDocumentKind; 10] {
+    KINDS
+}
+
+/// Every kind of document, in the order [`in_reverse_order`] asked for.
+#[cfg(test)]
+pub(crate) fn document_kinds() -> [&'static dyn OpenDocumentKind; 10] {
+    let mut kinds = KINDS;
+    if REVERSED.get() {
+        kinds.reverse();
+    }
+    kinds
+}
+
+#[cfg(test)]
+thread_local! {
+    static REVERSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `check` with the kinds registered the other way round.
+#[cfg(test)]
+pub(crate) fn in_reverse_order(check: impl FnOnce()) {
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            REVERSED.set(false);
+        }
+    }
+    let _restore = Restore;
+    REVERSED.set(true);
+    check();
+}
+
+/// The kind that holds the document at `path`.
+pub(crate) fn document_kind_at(app: &Signex, path: &Path) -> Option<&'static dyn OpenDocumentKind> {
+    document_kinds()
+        .into_iter()
+        .find(|kind| kind.holds(app, path))
+}
+
+/// The kind a tab of `tab`'s kind shows; `None` for a Library Browser and a
+/// Gerber Viewer, which show no document.
+pub(crate) fn document_kind_shown(tab: &TabKind) -> Option<&'static dyn OpenDocumentKind> {
+    document_kinds().into_iter().find(|kind| kind.shows(tab))
+}
+
+/// The kinds that keep recovery copies, in the order a tick writes them.
+pub(crate) fn recovery_kinds() -> impl Iterator<Item = &'static dyn RecoveryCopies> {
+    document_kinds()
+        .into_iter()
+        .filter_map(|kind| kind.recovery_copies())
+}
+
+/// Save All's refusal of a file it cannot write.
+pub(crate) fn not_saved_automatically() -> anyhow::Error {
+    anyhow::anyhow!(
+        "no open editor, engine, or project backs this file — it can't be saved automatically"
+    )
+}
+
+/// The refusal of a save by path.
+pub(crate) fn not_saved_by_path() -> anyhow::Error {
+    anyhow::anyhow!("no open editor, engine or project backs this file, so it cannot be saved")
+}

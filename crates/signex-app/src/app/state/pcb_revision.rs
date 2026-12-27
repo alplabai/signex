@@ -28,6 +28,15 @@ impl DocumentState {
         self.next_pcb_revision = self.next_pcb_revision.max(revision);
     }
 
+    /// A PCB's save revision is keyed by path (#1040): when its file moves
+    /// the revision goes along, or every later save would compare against a
+    /// missing key.
+    pub(super) fn rekey_pcb_revision(&mut self, from: &Path, to: &Path) {
+        if let Some(revision) = self.pcb_revisions.remove(from) {
+            self.pcb_revisions.insert(to.to_path_buf(), revision);
+        }
+    }
+
     /// A board engine for `path` read from disk (or equal to it), starting
     /// above every revision the path reached before.
     pub(crate) fn new_board_engine(&mut self, path: &Path, board: PcbBoard) -> BoardEngine {

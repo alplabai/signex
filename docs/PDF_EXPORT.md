@@ -222,7 +222,7 @@ away from Specific and back keeps the list in the box and prints it.
 
 ## From the command line
 
-`export_schematic_pdf document=<sheet> path=<file> [pages=..] [layers=..]
+`export_schematic_pdf document=<sheet> path=<file.pdf> [pages=..] [layers=..]
 [variant=..] [watermark=..] [links=..]` writes the PDF the dialog would,
 starting from the options the dialog opens with (the sheet's paper, the
 theme's colours, the project's active variant). `pages` is `all`, `current`
@@ -231,8 +231,11 @@ or the Pages list; `layers` is `all` or the ids of the groups visible on open
 `timing_diagrams`, `not_fitted`,
 `watermark`) and writes a flat PDF when left out; `variant` is Base or a
 variant the project defines. The watermark and link operands are under
-"Links" and in `docs/DECISIONS.md`. The answer names the sheet count, the
-sheet numbers printed, the variant, the groups written, the watermark and
+"Links" and in `docs/DECISIONS.md`. The command is answered once the PDF is
+written, and refused with the reason when the write fails. A file already at
+`path` is replaced; a `path` that names a Signex document or lies in a
+`.git` folder is refused, and so is one that is not a `.pdf` file (any
+letter case). The answer names the sheet count, the sheet numbers printed, the variant, the groups written, the watermark and
 whether links are written, and the printed pages' files and the table rows
 written as links ("Table of contents links"). In a window the command opens
 the dialog, as File ▸ Export ▸ PDF does.
@@ -361,7 +364,7 @@ canvas resolves it.
   "Links" and the cross-reference entries, numbered after them, and are left
   out with `links: false`, as every other link is.
 
-Headless and CLI: `export_schematic_pdf document=<sheet> path=<file>` (the
+Headless and CLI: `export_schematic_pdf document=<sheet> path=<file.pdf>` (the
 command of "Links" above, with all its operands) also answers with
 `page_files`, the sheet file of each printed page in print order, and
 `table_links`, each entry `{"page", "row", "link", "target_page"}`, pages and

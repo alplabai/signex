@@ -5,11 +5,13 @@
 
 use std::path::{Path, PathBuf};
 
+use pcb_geom::{ItemRef, PickKind, layer_mask};
 use signex_drc::{DrcReport, DrcRules, ViolationKind, run as run_drc};
 use signex_types::format::SnxPcb;
 use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::parse_project_bytes;
+use uuid::Uuid;
 
 fn real_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../signex-types/tests/corpus/pcb/real")
@@ -37,66 +39,66 @@ fn drc(name: &str) -> DrcReport {
     run_drc(&board, &rules)
 }
 
-/// `(name, clearance, unconnected, keepout)`; shorts are zero on every
-/// board, and so are the width and via kinds (no board has rule text).
-const EXPECTED: [(&str, usize, usize, usize); 5] = [
-    ("linear-regulator", 0, 0, 0),
-    ("usb-c-power-input", 0, 0, 0),
-    ("mcu-breakout-tqfp32", 0, 0, 0),
-    ("sensor-4layer", 0, 0, 0),
-    ("mixed-tht-smd", 0, 0, 0),
+/// `(name, short, clearance, unconnected, keepout)`; the width and via kinds
+/// are zero on every board (no board has rule text). Four boards draw GND as
+/// a solid zone over other nets' copper; the check finds those shorts since
+/// #4155, and the boards are kept as they are (decided 2026-12-23):
+/// - linear-regulator: the bottom GND zone covers the power header pins
+///   J1.1 (+5V) and J2.1 (+3V3).
+/// - usb-c-power-input: the bottom GND zone covers other nets' pads, the
+///   CC1/CC2 tracks and vias.
+/// - mcu-breakout-tqfp32: the bottom GND zone covers other nets' tracks,
+///   pads and vias.
+/// - mixed-tht-smd: the bottom GND zone covers other nets' through-hole
+///   pads, tracks and vias.
+const EXPECTED: [(&str, usize, usize, usize, usize); 5] = [
+    ("linear-regulator", 2, 0, 0, 0),
+    ("usb-c-power-input", 13, 0, 0, 0),
+    ("mcu-breakout-tqfp32", 56, 0, 0, 0),
+    ("sensor-4layer", 0, 0, 0, 0),
+    ("mixed-tht-smd", 12, 0, 0, 0),
 ];
 
+/// Every board is checked before the test fails, and the failure lists each
+/// board whose counts differ, with all its counts and findings.
 #[test]
-fn every_real_board_is_free_of_shorts_and_matches_its_pinned_drc_counts() {
-    for (name, clearance, unconnected, keepout) in EXPECTED {
+fn every_real_board_matches_its_pinned_drc_counts() {
+    let mut differ = Vec::new();
+    for (name, short, clearance, unconnected, keepout) in EXPECTED {
         let report = drc(name);
-        let listing = || {
-            report
-                .violations
-                .iter()
-                .map(|v| format!("  {:?} nets {:?} at {:?}", v.kind, v.nets, v.at.to_mm()))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        assert!(
-            report.skipped.is_empty(),
-            "{name}: skipped {:?}",
-            report.skipped
-        );
-        assert!(
-            report.skipped_keepouts.is_empty(),
-            "{name}: skipped keepouts {:?}",
-            report.skipped_keepouts
-        );
-        assert_eq!(
-            report.count(ViolationKind::Short),
-            0,
-            "{name}: shorts\n{}",
-            listing()
-        );
-        assert_eq!(
-            (
-                report.count(ViolationKind::Clearance),
-                report.count(ViolationKind::Unconnected),
-                report.count(ViolationKind::Keepout),
-            ),
-            (clearance, unconnected, keepout),
-            "{name}: (clearance, unconnected, keepout)\n{}",
-            listing()
-        );
-        assert_eq!(
-            report.violations.len(),
-            clearance + unconnected + keepout,
-            "{name}: other kinds\n{}",
-            listing()
-        );
+        let counts = [
+            ViolationKind::Short,
+            ViolationKind::Clearance,
+            ViolationKind::Unconnected,
+            ViolationKind::Keepout,
+        ]
+        .map(|kind| report.count(kind));
+        let other = report.violations.len() - counts.iter().sum::<usize>();
+        let found = (counts, other, report.skipped.len());
+        let skipped_keepouts = report.skipped_keepouts.len();
+        let expected = ([short, clearance, unconnected, keepout], 0, 0);
+        if found == expected && skipped_keepouts == 0 {
+            continue;
+        }
+        let listing: Vec<String> = (report.violations.iter())
+            .map(|v| format!("  {:?} nets {:?} at {:?}", v.kind, v.nets, v.at.to_mm()))
+            .collect();
+        differ.push(format!(
+            "{name}: (short, clearance, unconnected, keepout) {:?}, pinned {:?}; \
+             other kinds {other}; skipped {:?}; skipped keepouts {:?}\n{}",
+            counts,
+            expected.0,
+            report.skipped,
+            report.skipped_keepouts,
+            listing.join("\n")
+        ));
     }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
-/// Positive control: the clean reports above are not the check seeing
+/// Positive control: the pinned reports above are not the check seeing
 /// nothing. Every board's first track leaves a pad; on another net it shorts
-/// that pad.
+/// that pad, a short that names the track and a pad.
 #[test]
 fn a_track_moved_to_another_net_shorts_on_every_real_board() {
     for (name, ..) in EXPECTED {
@@ -104,12 +106,57 @@ fn a_track_moved_to_another_net_shorts_on_every_real_board() {
         let own = board.segments[0].net;
         let other = board.nets.iter().map(|n| n.number).find(|&n| n != own);
         board.segments[0].net = other.expect("a second net");
+        let track = ItemRef::Track(board.segments[0].uuid);
         let rules = DrcRules::for_board(&board, &classes).unwrap();
-        assert!(
-            run_drc(&board, &rules).count(ViolationKind::Short) >= 1,
-            "{name}"
-        );
+        let report = run_drc(&board, &rules);
+        let shorts_its_pad = report.violations.iter().any(|v| {
+            v.kind == ViolationKind::Short
+                && v.items.contains(&track)
+                && v.items.iter().any(|i| matches!(i, ItemRef::Pad { .. }))
+        });
+        assert!(shorts_its_pad, "{name}");
     }
+}
+
+/// #4155: the GND solid zone on the bottom copper of linear-regulator
+/// (0.5..35.5 x 0.5..19.5 mm) covers the through-hole pads J1.1 (+5V) and
+/// J2.1 (+3V3), the Gerbers write them inside it: two shorts, nothing else.
+#[test]
+fn the_linear_regulators_solid_gnd_zone_shorts_both_power_header_pins() {
+    let (board, classes) = load("linear-regulator");
+    let rules = DrcRules::for_board(&board, &classes).expect("rules");
+    let report = run_drc(&board, &rules);
+    let uuid = |s: &str| Uuid::parse_str(s).expect("a uuid");
+    let gnd_zone = uuid("5ca1ab1e-0001-4000-8000-00000000002d");
+    let j1_1 = uuid("5ca1ab1e-0001-4000-8000-000000000003");
+    let j2_1 = uuid("5ca1ab1e-0001-4000-8000-000000000017");
+    let net = |name: &str| board.nets.iter().find(|n| n.name == name).unwrap().number;
+    let names_pad = |v: &signex_drc::Violation, id: Uuid| {
+        v.items
+            .iter()
+            .any(|i| matches!(i, ItemRef::Pad { pad, .. } if *pad == id))
+    };
+    let shorts: Vec<_> = report
+        .violations
+        .iter()
+        .filter(|v| v.kind == ViolationKind::Short)
+        .collect();
+    assert_eq!(shorts.len(), 2, "{:?}", report.violations);
+    for (pad, power) in [(j1_1, "+5V"), (j2_1, "+3V3")] {
+        let short = shorts
+            .iter()
+            .find(|v| names_pad(v, pad))
+            .unwrap_or_else(|| panic!("no short on the {power} pin: {shorts:?}"));
+        let zone = ItemRef::Zone {
+            zone: gnd_zone,
+            kind: PickKind::Fills,
+        };
+        assert!(short.items.contains(&zone), "{short:?}");
+        let nets = [short.nets.0, short.nets.1];
+        assert!(nets.contains(&net("GND")) && nets.contains(&net(power)));
+        assert_eq!(short.layers, layer_mask(std::iter::once("BottomCopper")));
+    }
+    assert_eq!(report.count(ViolationKind::Clearance), 0);
 }
 
 #[test]

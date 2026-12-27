@@ -16,11 +16,12 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_output::VariantMatrix;
 use signex_types::pcb::{Footprint, PcbBoard};
-use signex_types::project::{PlacedPart, VariantSettings};
+use signex_types::project::VariantSettings;
 use signex_types::schematic::NotFittedStyle;
 use uuid::Uuid;
 
 use super::super::*;
+use super::footprint_fit::FitSources;
 use crate::app::project_tab::parts_read_holds;
 use crate::app::state::ProjectId;
 use crate::canvas::FitSheetKey;
@@ -379,18 +380,7 @@ fn decide_board_fits(app: &Signex, key: &BoardFitKey, board: &PcbBoard) -> (Hash
         settings: &key.settings,
         closed: app.closed_sheet_column(project.id, &key.variant),
     };
-    let mut off_sheets = false;
-    let not_fitted = board
-        .footprints
-        .iter()
-        .filter(|footprint| {
-            let fit = decided.footprint(footprint);
-            off_sheets |= fit.off_sheets;
-            !fit.fitted
-        })
-        .map(|footprint| footprint.uuid)
-        .collect();
-    (not_fitted, off_sheets)
+    decided.not_fitted(&board.footprints)
 }
 
 /// The not-fitted style `key` was decided with; the default without one.
@@ -401,55 +391,7 @@ fn style_of(key: Option<&BoardFitKey>) -> NotFittedStyle {
 
 /// The sheet the fit is decided from: the project's root sheet, else the
 /// board itself (its project's hierarchy is found the same way).
-fn fit_anchor(project: &crate::app::state::LoadedProject, board: &Path) -> PathBuf {
+pub(super) fn fit_anchor(project: &crate::app::state::LoadedProject, board: &Path) -> PathBuf {
     crate::app::project_sheets::project_root_sheet_path(project)
         .unwrap_or_else(|| board.to_path_buf())
-}
-
-/// What a footprint's fit is decided from: the open sheets, the active
-/// variant and its project settings, and the parts read with the variant's
-/// column in it (#3377).
-struct FitSources<'a> {
-    open: &'a signex_output::PlacedFits,
-    variant: &'a str,
-    settings: &'a VariantSettings,
-    closed: Option<(&'a VariantMatrix, usize)>,
-}
-
-/// A footprint's fit, and whether its part was on no open sheet.
-struct FootprintFit {
-    fitted: bool,
-    off_sheets: bool,
-}
-
-impl FitSources<'_> {
-    /// Whether `footprint` is fitted in the variant: its part's fit on the
-    /// open sheets (any unit the link names); else the project's own setting
-    /// for it; else what its closed sheet says, as the parts read found it;
-    /// else fitted.
-    fn footprint(&self, footprint: &Footprint) -> FootprintFit {
-        let link = footprint.schematic_link.as_ref();
-        let on_sheets = link.and_then(|link| {
-            link.units
-                .iter()
-                .find_map(|&unit| self.open.fit_at(&link.sheet, unit))
-        });
-        if let Some(fitted) = on_sheets {
-            return FootprintFit {
-                fitted,
-                off_sheets: false,
-            };
-        }
-        let placed = PlacedPart::new(footprint.reference.as_str(), link);
-        let fitted = signex_output::project_fit(self.settings, Some(self.variant), placed)
-            .or_else(|| {
-                let (matrix, column) = self.closed?;
-                matrix.sheet_fit(placed, column)
-            })
-            .unwrap_or(true);
-        FootprintFit {
-            fitted,
-            off_sheets: true,
-        }
-    }
 }

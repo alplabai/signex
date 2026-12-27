@@ -7,8 +7,9 @@ use std::sync::LazyLock;
 use iced::widget::{Column, Row, column, container, svg};
 use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, RenderTranslatable, Translatable, UserText, ids, t};
-use signex_library::adapters::local_git::project_repo::{BranchFacts, SwitchRefusal};
 use signex_types::theme::ThemeTokens;
+use signex_vcs::change::SwitchRefusal;
+use signex_vcs::repository::BranchFacts;
 use signex_widgets::{Label, button, text};
 
 use super::{AuthorProblem, BRANCH_GLYPH, ProjectGitMsg, RepoView, SwitchBlock};

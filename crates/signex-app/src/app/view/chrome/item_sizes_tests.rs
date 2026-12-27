@@ -15,6 +15,8 @@ use super::graphite::{RIGHT_CLUSTER_W, SEARCH_MAX_W, SEARCH_TEXT_MIN_W, SearchSl
 use super::item_sizes::{ARROW_W, ItemMeasure, ItemSizes, item_width};
 use super::items::ITEM_W;
 use super::search_field::SearchButton;
+use super::search_frame_tests::stage;
+use super::title_bar_order_tests::{NARROWEST, each_menu_layout};
 use crate::app::view::{CHROME_SEARCH_LEFT_GAP, CHROME_SEARCH_RIGHT_GAP};
 use crate::app::{Message, Signex};
 use crate::extension::{
@@ -160,31 +162,54 @@ fn on_common_widths_the_field_stays_and_both_items_keep_their_text() {
             x + w <= items_left(&app, &sizes) + 0.01,
             "the field runs under the items at {width}: {slot:?}"
         );
-        let texts = lay_out_texts(chrome(&app), Size::new(width, 900.0));
-        for (index, id) in [MODE_TEXT, RUN_TEXT].into_iter().enumerate() {
-            let shown = find(&texts, &says(id)).bounds;
-            let right = width - sizes.right_inset(index, controls_w(&app));
-            let left = right - sizes.width(index);
-            assert!(
-                shown.x >= left && shown.x + shown.width <= right + 0.5,
-                "item {index}'s text left its item at {width}: {shown:?}, item {left}..{right}"
-            );
-        }
+        texts_are_drawn_as_sized(&app);
     }
 }
 
-/// From 1920 px down to 480 px: the items keep their text exactly while the
-/// room for the search field beside the texted items is at least 330 px
-/// (#4039; the search's own measured minimum plays no part, #4153), the
-/// text never comes back on a narrower window, and the field (or its
-/// button) never runs under the items.
+/// Laid out in its window, `app` draws both items' texts, each inside its
+/// item, where they are sized with their text, and neither where not.
+fn texts_are_drawn_as_sized(app: &Signex) {
+    let width = app.ui_state.window_size.0;
+    let sizes = app.title_bar_item_sizes(None);
+    let texts = lay_out_texts(chrome(app), Size::new(width, 900.0));
+    for (index, id) in [MODE_TEXT, RUN_TEXT].into_iter().enumerate() {
+        if !sizes.with_text() {
+            assert!(
+                !texts.iter().any(|laid| laid.text == says(id)),
+                "item {index} draws the text it dropped at {width}"
+            );
+            continue;
+        }
+        let shown = find(&texts, &says(id)).bounds;
+        let right = width - sizes.right_inset(index, controls_w(app));
+        let left = right - sizes.width(index);
+        assert!(
+            shown.x >= left && shown.x + shown.width <= right + 0.5,
+            "item {index}'s text left its item at {width}: {shown:?}, item {left}..{right}"
+        );
+    }
+}
+
+/// From 1920 px down, one pixel at a time and in each menu layout: beside
+/// the field the items keep their text exactly while the room for the field
+/// beside the texted items is at least 330 px (#4039; the search's own
+/// measured minimum plays no part, #4153), beside the button while the
+/// button still clears the menu row; the stages only move forward, and the
+/// field (or its button) never runs under the items. On both sides of each
+/// width where the text goes or comes back, the bar draws what was sized.
 #[test]
 fn a_narrow_window_drops_the_item_text_below_330_px_of_room() {
-    let mut text_gone = false;
-    let (mut app, _) = app(1920.0);
+    for app in each_menu_layout(|| app(1920.0).0) {
+        text_follows_the_room(app);
+    }
+}
+
+fn text_follows_the_room(mut app: Signex) {
     let full = ItemSizes::of(&super::title_bar_item_measures(&app), true).total();
-    for step in (48..=192).rev() {
-        let width = step as f32 * 10.0;
+    let mut last = 0;
+    let mut had_text = true;
+    for step in (NARROWEST..=1920).rev() {
+        let width = step as f32;
         app.ui_state.window_size = (width, 900.0);
         let (leading, trailing, menu_w) = super::chrome_room(&app, None, true);
         // As `search_geometry` counts it beside the texted items.
@@ -206,23 +231,22 @@ fn a_narrow_window_drops_the_item_text_below_330_px_of_room() {
             with_text,
             "the item text at {width} px with {room} px of room: {slot:?}"
         );
-        if text_gone {
-            assert!(!sizes.with_text(), "the text came back at {width}");
-        }
-        text_gone |= !sizes.with_text();
+        let now = stage(&sizes, slot);
+        assert!(now >= last, "stage {now} after {last} at {width}: {slot:?}");
+        last = now;
         let (x, w) = slot.anchor();
         assert!(
             x + w <= items_left(&app, &sizes) + 0.01,
             "the search runs under the items at {width}: {slot:?}"
         );
+        if sizes.with_text() != had_text {
+            had_text = sizes.with_text();
+            texts_are_drawn_as_sized(&app);
+            app.ui_state.window_size = (width + 1.0, 900.0);
+            texts_are_drawn_as_sized(&app);
+        }
     }
-    assert!(text_gone, "no width dropped the text");
-    // Without their text the items are drawn without it.
-    app.ui_state.window_size = (700.0, 900.0);
-    assert!(!app.title_bar_item_sizes(None).with_text());
-    let texts = lay_out_texts(chrome(&app), Size::new(700.0, 900.0));
-    assert!(!texts.iter().any(|laid| laid.text == says(MODE_TEXT)));
-    assert!(!texts.iter().any(|laid| laid.text == says(RUN_TEXT)));
+    assert_eq!(last, 3, "no width dropped the text beside the button");
 }
 
 #[test]

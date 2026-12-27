@@ -66,7 +66,31 @@ pub enum MachineRulesOrigin {
     EditedUnsaved,
 }
 
+/// Why an edit of the machine's rules was refused (#3603). Every driver gets
+/// the refusal from the write itself; the caller says it to the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MachineRulesRefused {
+    /// The rules are read-only this session, for the reason given
+    /// ([`MachineRules::locked`]).
+    ReadOnly(String),
+    /// The boot task is still reading the profile: a write now would store
+    /// defaults over the user's file.
+    Loading,
+}
+
 impl MachineRules {
+    /// Whether the rules may be edited now. Read-only is checked before
+    /// loading, so a locked session names its reason.
+    fn editable(&self) -> Result<(), MachineRulesRefused> {
+        if let Some(why) = &self.locked {
+            return Err(MachineRulesRefused::ReadOnly(why.clone()));
+        }
+        if self.loading {
+            return Err(MachineRulesRefused::Loading);
+        }
+        Ok(())
+    }
+
     /// Which rules a check of a project uses (#3600): `project` when the
     /// project stores its own, else `user_default` when the profile was read,
     /// `named_profile` for another profile a run named (#3625),
@@ -132,11 +156,18 @@ impl MachineRules {
     /// Set one rule's severity. The choice is stored verbatim: a rule that
     /// grades its own findings (BadHierSheetPin) must be flattenable to its
     /// default level too. The one exception is an on/off-only row (Pin type
-    /// conflict), whose severities come from the pin matrix.
-    pub fn set_severity(&mut self, rule: RuleKind, severity: Severity) {
+    /// conflict), whose severities come from the pin matrix. Refused, with
+    /// nothing changed, while the rules are read-only or loading.
+    pub fn set_severity(
+        &mut self,
+        rule: RuleKind,
+        severity: Severity,
+    ) -> Result<(), MachineRulesRefused> {
+        self.editable()?;
         self.severity
             .insert(rule, rule.normalize_override(severity));
         self.note_edit();
+        Ok(())
     }
 
     /// An edit of rules no profile file held makes them the edited, unsaved
@@ -163,9 +194,11 @@ impl MachineRules {
     /// Cycle one pin-matrix pair Error -> Warning -> Info -> Off -> Error. A
     /// pair of pin types is unordered, so the mirrored cell is written with
     /// it and the two never disagree. A value equal to the baseline drops the
-    /// override instead of storing it.
-    pub fn cycle_pin_pair(&mut self, row: u8, col: u8) {
+    /// override instead of storing it. Refused, with nothing changed, while
+    /// the rules are read-only or loading.
+    pub fn cycle_pin_pair(&mut self, row: u8, col: u8) -> Result<(), MachineRulesRefused> {
         use signex_erc::pin_matrix::{baseline_cell, pair_cell};
+        self.editable()?;
         // From the level the pair shows, either cell, as the check reads it.
         let next = pair_cell(&self.pin_matrix, row, col).cycled();
         for key in [(row, col), (col, row)] {
@@ -176,12 +209,17 @@ impl MachineRules {
             }
         }
         self.note_edit();
+        Ok(())
     }
 
     /// Back to the shipped ERC rules; the DRC section is left as it is.
-    pub fn reset_erc(&mut self) {
+    /// Refused, with nothing changed, while the rules are read-only or
+    /// loading.
+    pub fn reset_erc(&mut self) -> Result<(), MachineRulesRefused> {
+        self.editable()?;
         self.severity.clear();
         self.pin_matrix.clear();
         self.note_edit();
+        Ok(())
     }
 }

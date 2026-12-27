@@ -701,6 +701,12 @@ pref-keymap-context-board-3d = PCB 3D View
 preferences-page-general = General
 preferences-general-heading = General
 preferences-general-intro = Settings that cover every editor: recovery copies of unsaved documents and connections from agents.
+# Section label of the page, shown in capitals.
+preferences-general-section-performance = PERFORMANCE
+# How many processor cores checks may use (#4138): Automatic or a number.
+preferences-check-cores-label = Processor cores for design rule checks
+preferences-check-cores-automatic = Automatic
+preferences-check-cores-help = How many cores design rule checks, pour fills and connection lines may use together. Automatic uses as many as the work needs and leaves one free for the rest of the computer. A new choice applies from the next check. The findings are the same with any number.
 ## Editing page (mockup row 147): the shortened net hover help; More… shows the whole text.
 preferences-net-hover-help-summary = Resting the pointer on a wire, pin or label shows a card with the net's name, net class and pins.
 ## Rule Profiles page (mockup row 148): the action that asks before it deletes.

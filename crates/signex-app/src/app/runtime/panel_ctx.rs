@@ -803,6 +803,8 @@ fn project_fs_request(app: &Signex) -> crate::app::state::project_fs::ProjectFsR
         request.exists.extend(files.map(|f| dir.join(f)));
         request.exists.push(notebook_file(p));
         if let Some(project_dir) = p.path.parent() {
+            // The folder too: gone, it is not "no repository".
+            request.exists.push(project_dir.to_path_buf());
             request.exists.push(git_marker(project_dir));
             request.diagram_dirs.push(p.dir().to_path_buf());
         }

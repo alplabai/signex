@@ -408,6 +408,8 @@ delete_selection	operand_handler	run_operands: named document	core	origin	handle
 delete_selection	in_window_rewrite	document_window	gui	window	routing
 delete_selection	refusal_needs	DeleteTarget	core	active document,window,selection	routing
 delete_selection	disabled_still_runs_refusal	explains_refusal_in	core	active document,window,selection	handler
+describe	query	run_query	core	none	handler
+describe	headless_missing_operand	needs `command`	core	none	routing
 distribute_horizontally	active_bar	DistributeHorizontally	core	active document,window,selection	handler
 distribute_horizontally	in_window_rewrite	document_window	gui	window	routing
 distribute_vertically	active_bar	DistributeVertically	core	active document,window,selection	handler
@@ -545,6 +547,10 @@ export_block_diagram	bridge	Export(BlockDiagram(Requested))	gui	active document,
 export_block_diagram	operand_handler	run_operands: named document	core	origin,settings	handler
 export_block_diagram	in_window_rewrite	document_window	gui	window	routing
 export_block_diagram	headless_missing_operand	needs `document`	core	none	routing
+export_board_glb	operand_handler	run_operands: named document	core	origin	handler
+export_board_glb	refusal_needs	Pcb	core	active document	routing
+export_board_glb	refusal_needs_operands	needs_operands_reason	gui	none	routing
+export_board_glb	headless_missing_operand	needs `document`	core	none	routing
 export_board_pdf	bridge	Pcb(Output(PrintRequested))	gui	active document	gate
 export_board_pdf	operand_handler	run_operands: named document	core	origin,settings	handler
 export_board_pdf	in_window_rewrite	document_window	gui	window	routing

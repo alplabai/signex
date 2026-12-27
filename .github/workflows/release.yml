@@ -31,8 +31,8 @@ env:
   CARGO_PROFILE_RELEASE_LTO: thin
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
   # The tag's test job builds the workspace in the dev profile. Full debuginfo
-  # filled the hosted runner's disk on v26.11.1 ("No space left on device");
-  # ci.yml's `test · workspace` builds the same tree with line tables only.
+  # filled the hosted runner's disk on v26.11.1 ("No space left on device"),
+  # so it keeps the line tables only.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
@@ -109,7 +109,7 @@ jobs:
         with:
           toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
-      # apt list + toolchain pin mirror ci.yml's `test · workspace` job; keep in sync.
+      # apt list + toolchain pin mirror ci.yml's `test build · workspace` job; keep in sync.
       - name: Install Linux dependencies
         run: |
           sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list.d/ 2>/dev/null \

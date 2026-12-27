@@ -31,9 +31,9 @@ impl Signex {
         board_popover_event(self, event)
     }
 
-    /// Enter in the Grid popover's Custom… field: a pitch above 0 mm becomes
-    /// the grid of `window`'s board; anything else, or a pitch below the
-    /// nanometre a board stores, is refused and changes nothing.
+    /// Enter in the Grid popover's Custom… field: a pitch the board takes
+    /// (`Signex::board_grid_step`) becomes the grid of `window`'s board;
+    /// anything else is refused and changes nothing.
     fn custom_grid_submitted(&mut self, window: iced::window::Id) -> Task<Message> {
         custom_grid_submitted(self, window)
     }
@@ -234,6 +234,7 @@ fn custom_grid_submitted(app: &mut Signex, window: iced::window::Id) -> Task<Mes
         }
         None => {
             popover.custom_refused = true;
+            app.say_pcb_grid_too_fine();
             Task::none()
         }
     }

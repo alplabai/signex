@@ -13,25 +13,25 @@ anchor = [
 ]
 pads_tsv = '''
 number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
-1	Smd	rect	1.55	0.6	-2.7	3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
-2	Smd	rect	1.55	0.6	-2.7	2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
-3	Smd	rect	1.55	0.6	-2.7	1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
+1	Smd	rect	1.55	0.6	-2.7	-3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
+2	Smd	rect	1.55	0.6	-2.7	-2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
+3	Smd	rect	1.55	0.6	-2.7	-1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
 4	Smd	rect	1.55	0.6	-2.7	0	0	Top Layer|Top Solder|Top Paste			0.05	0
-5	Smd	rect	1.55	0.6	-2.7	-1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
-6	Smd	rect	1.55	0.6	-2.7	-2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
-7	Smd	rect	1.55	0.6	-2.7	-3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
-8	Smd	rect	1.55	0.6	2.7	-3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
-9	Smd	rect	1.55	0.6	2.7	-2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
-10	Smd	rect	1.55	0.6	2.7	-1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
+5	Smd	rect	1.55	0.6	-2.7	1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
+6	Smd	rect	1.55	0.6	-2.7	2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
+7	Smd	rect	1.55	0.6	-2.7	3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
+8	Smd	rect	1.55	0.6	2.7	3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
+9	Smd	rect	1.55	0.6	2.7	2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
+10	Smd	rect	1.55	0.6	2.7	1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
 11	Smd	rect	1.55	0.6	2.7	0	0	Top Layer|Top Solder|Top Paste			0.05	0
-12	Smd	rect	1.55	0.6	2.7	1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
-13	Smd	rect	1.55	0.6	2.7	2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
-14	Smd	rect	1.55	0.6	2.7	3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
+12	Smd	rect	1.55	0.6	2.7	-1.27	0	Top Layer|Top Solder|Top Paste			0.05	0
+13	Smd	rect	1.55	0.6	2.7	-2.54	0	Top Layer|Top Solder|Top Paste			0.05	0
+14	Smd	rect	1.55	0.6	2.7	-3.81	0	Top Layer|Top Solder|Top Paste			0.05	0
 '''
 silk_f = []
 silk_b = []
 fab_b = []
-version = "0.0.1"
+version = "0.0.2"
 released = false
 created = "2026-05-04T19:01:13Z"
 updated = "2026-05-04T19:01:13Z"
@@ -117,7 +117,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "-row_half"
-offset_y_expr = "3 * pad_pitch"
+offset_y_expr = "-3 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -143,7 +143,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "-row_half"
-offset_y_expr = "2 * pad_pitch"
+offset_y_expr = "-2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -169,7 +169,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "-row_half"
-offset_y_expr = "1 * pad_pitch"
+offset_y_expr = "-1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -221,7 +221,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "-row_half"
-offset_y_expr = "-1 * pad_pitch"
+offset_y_expr = "1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -247,7 +247,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "-row_half"
-offset_y_expr = "-2 * pad_pitch"
+offset_y_expr = "2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -273,7 +273,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "-row_half"
-offset_y_expr = "-3 * pad_pitch"
+offset_y_expr = "3 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -299,7 +299,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "row_half"
-offset_y_expr = "-3 * pad_pitch"
+offset_y_expr = "3 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -325,7 +325,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "row_half"
-offset_y_expr = "-2 * pad_pitch"
+offset_y_expr = "2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -351,7 +351,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "row_half"
-offset_y_expr = "-1 * pad_pitch"
+offset_y_expr = "1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -403,7 +403,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "row_half"
-offset_y_expr = "1 * pad_pitch"
+offset_y_expr = "-1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -429,7 +429,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "row_half"
-offset_y_expr = "2 * pad_pitch"
+offset_y_expr = "-2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 
@@ -455,7 +455,7 @@ side = "Top"
 size_x_expr = "pad_w"
 size_y_expr = "pad_h"
 offset_x_expr = "row_half"
-offset_y_expr = "3 * pad_pitch"
+offset_y_expr = "-3 * pad_pitch"
 mask_margin_expr = "0.05mm"
 paste_margin_expr = "0mm"
 

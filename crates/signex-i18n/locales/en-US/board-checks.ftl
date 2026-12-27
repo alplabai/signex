@@ -74,6 +74,14 @@ drc-panel-rules-not-applied =
        *[other] { $count } written rules were not applied;
     }
 drc-panel-rule-text-unparsed = The rule text has a syntax error and was not applied;
+# #4303: rule notes Messages names (a rule set limit this version does
+# not know, an unrecognised severity entry, a rule language warning, a
+# class a rule names that does not exist, a 3D model not read).
+drc-panel-rule-notes-not-checked =
+    { $count ->
+        [one] 1 rule note needs a look;
+       *[other] { $count } rule notes need a look;
+    }
 drc-panel-keepouts-skipped =
     { $count ->
         [one] 1 keepout could not be checked;
@@ -81,6 +89,9 @@ drc-panel-keepouts-skipped =
     }
 # A board outline point did not convert, so the board-edge check was skipped.
 drc-panel-edge-not-checked = Board-edge clearance was not checked;
+# A footprint that still has a stock land drawn mirrored before 0.0.2
+# (#4244), in the words of the DRC caution.
+drc-panel-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
 # Captions under the count tiles, short to fit four in a row.
 drc-panel-tile-clearance = clearance
 drc-panel-tile-short = short

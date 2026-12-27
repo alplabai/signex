@@ -69,6 +69,9 @@ fn handle_preferences_save(app: &mut Signex) -> Task<Message> {
     app.ui_state.window_controls_placement =
         app.ui_state.preferences_draft_window_controls_placement;
     app.ui_state.autosave_enabled = app.ui_state.preferences_draft_autosave_enabled;
+    let check_cores = &mut app.ui_state.preferences_pages.check_cores;
+    check_cores.saved = check_cores.draft;
+    crate::io_ports::cores::use_check_cores(check_cores.saved);
     app.commit_agent_connections_pref();
     // #629 — the three Symbol Editor settings commit here like every
     // other appearance draft, instead of writing themselves to disk the

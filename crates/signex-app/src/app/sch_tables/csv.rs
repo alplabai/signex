@@ -90,6 +90,24 @@ fn read_csv(path: &std::path::Path) -> Result<(Vec<String>, Vec<Vec<String>>), S
     imported_table(&text)
 }
 
+fn csv_export_picked(
+    app: &mut Signex,
+    path: crate::io_ports::SavePick,
+    text: String,
+) -> Task<Message> {
+    let file = app.admit_picked_file(&path);
+    let path = path.into_path();
+    Task::perform(
+        crate::app::path_op_jobs::run_blocking(move || file.write(text.as_bytes())),
+        move |written| {
+            Message::from(TablesMsg::CsvExported {
+                path,
+                result: written.and_then(std::convert::identity),
+            })
+        },
+    )
+}
+
 impl Signex {
     /// The selected typed table on the active sheet, by id.
     fn typed_table(&self, id: uuid::Uuid) -> Option<SchTable> {
@@ -189,26 +207,23 @@ impl Signex {
             .title_in(i18n, ids::TABLE_CSV_EXPORT_TITLE)
             .set_file_name("table.csv")
             .filter_in(i18n, ids::FILE_FILTER_CSV_EXT, &["csv"]);
-        Task::perform(
-            async move {
-                let path = dialog.save_file().await?;
-                let target = path.clone();
-                let result = crate::app::path_op_jobs::run_blocking(move || {
-                    signex_types::atomic_io::atomic_write(&target, text.as_bytes())
-                        .map_err(|e| e.to_string())
-                })
-                .await
-                .and_then(std::convert::identity);
-                Some((path, result))
-            },
-            |written| Message::from(TablesMsg::CsvExported(written)),
-        )
+        Task::perform(dialog.save_file(), move |picked| match picked {
+            Some(path) => Message::from(TablesMsg::CsvExportPicked { path, text }),
+            None => Message::noop(),
+        })
     }
 
-    pub(super) fn csv_exported(&mut self, written: Option<(PathBuf, Result<(), String>)>) {
-        let Some((path, result)) = written else {
-            return;
-        };
+    /// The save dialog answered: write `text` to the picked `path`, off the
+    /// update thread.
+    pub(super) fn csv_export_picked(
+        &mut self,
+        path: crate::io_ports::SavePick,
+        text: String,
+    ) -> Task<Message> {
+        csv_export_picked(self, path, text)
+    }
+
+    pub(super) fn csv_exported(&mut self, path: &std::path::Path, result: Result<(), String>) {
         let i18n = &self.ui_state.i18n;
         match result {
             Ok(()) => crate::diagnostics::log_info(

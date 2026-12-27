@@ -109,6 +109,7 @@ pub(crate) use requirements::{
 pub use row_drag::RowDragMsg;
 pub(crate) use sheets::sheet_thumbnail;
 pub use variants::VariantManagerMsg;
+pub(crate) use variants::{PartsRead, WholeReadError, read_failed, read_whole_parts};
 pub(crate) use variants::{
     alternate_parameters, parts_read_holds, project_duplicate_variant,
     project_set_variant_alternate, project_set_variant_fit, project_set_variant_override,

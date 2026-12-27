@@ -8,7 +8,7 @@ use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::{PcbBoard, Via};
 use signex_types::violation::Severity;
 
-use pcb_geom::{CopperItem, GeomError, MAX_ABS_NM, mm_to_nm};
+use pcb_geom::{CopperItem, GeomError, ItemRef, MAX_ABS_NM, mm_to_nm};
 use signex_i18n_ids::Translatable;
 
 use crate::DrcSeverities;
@@ -138,20 +138,28 @@ impl DrcRules {
         b: &CopperItem,
         layers: u32,
     ) -> (i64, Option<String>) {
+        self.required_between_sides((a.item, a.net), (b.item, b.net), layers)
+    }
+
+    /// [`Self::required_between`] for two sides, each an item and its net:
+    /// a solid zone (#4155) is no [`CopperItem`].
+    pub(crate) fn required_between_sides(
+        &self,
+        a: (ItemRef, u32),
+        b: (ItemRef, u32),
+        layers: u32,
+    ) -> (i64, Option<String>) {
         if !user_rules::sets(&self.user, LimitKind::MinClearance) {
-            return (self.required(a.net, b.net), None);
+            return (self.required(a.1, b.1), None);
         }
         // A fixed side order, so a tie names the same rule whichever item
         // found the pair.
-        let (first, second) = if a.item <= b.item { (a, b) } else { (b, a) };
-        let objects = [
-            CopperObject::of(&first.item),
-            CopperObject::of(&second.item),
-        ];
+        let ((first, first_net), (second, second_net)) = if a.0 <= b.0 { (a, b) } else { (b, a) };
+        let objects = [CopperObject::of(&first), CopperObject::of(&second)];
         let mut most: (i64, Option<&ScopedRule>) = (i64::MIN, None);
         let layers = self.on_board(layers);
         for bit in (0..32).filter(|bit| layers & (1 << bit) != 0) {
-            for (net, other) in [(first.net, second.net), (second.net, first.net)] {
+            for (net, other) in [(first_net, second_net), (second_net, first_net)] {
                 let side = user_rules::pick_between(
                     &self.user,
                     LimitKind::MinClearance,

@@ -4,13 +4,14 @@
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
 //! copper (#3201), and parts outside the board outline. Pour fills are
-//! copper of their net (#3616).
+//! copper of their net (#3616), and so are solid zones (#4155).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
 pub mod bodies;
 mod check;
 mod checklist;
+mod copper_pairs;
 mod courtyard;
 mod drawings;
 mod edge;
@@ -36,6 +37,9 @@ mod rule_notes;
 mod rules;
 mod severity;
 mod silk;
+mod solid_zones;
+mod stale_stock_lands;
+mod unbuildable_pads;
 mod user_rules;
 mod waiver;
 
@@ -44,8 +48,13 @@ use uuid::Uuid;
 use pcb_geom::{FailedFill, GeomError, ItemRef, PointNm, Rejected};
 use signex_types::violation::Severity;
 
+pub use pcb_geom::{OneWorker, Workers};
+
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
-pub use check::{run, run_with_bodies};
+pub use check::{
+    CheckParts, CheckScope, Checked, Drawn, Earlier, FullCheck, Known, run, run_after, run_known,
+    run_on, run_with_bodies,
+};
 pub use checklist::RuleResult;
 pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
@@ -56,6 +65,11 @@ pub use rules::{DEFAULT_CLEARANCE_MM, DrcRules};
 pub use severity::{
     DrcSeverities, WrittenRuleEdit, follow_written_rule_edit, resolve_severities,
     resolve_severities_with, written_rule_override,
+};
+pub use stale_stock_lands::{StaleStockLand, old_stock_land, stale_stock_lands};
+pub use unbuildable_pads::{
+    UnbuildablePad, pad_shape_fault_message, unbuildable_pad_item, unbuildable_pads,
+    unbuildable_pads_list,
 };
 use user_rules::USER_RULE_ID_PREFIX;
 pub use user_rules::{CopperObject, Limit, LimitKind, NetScope, UserRule};
@@ -182,6 +196,12 @@ pub struct DrcReport {
     /// Pours whose fill could not be computed (#4013), in board order: their
     /// copper was not checked. A shelved or unfilled pour is not one.
     pub failed_fills: Vec<FailedFill>,
+    /// Pads whose shape cannot be built (#4288), footprints' pads in board
+    /// order then the free pads: their copper was not checked.
+    pub unbuildable_pads: Vec<UnbuildablePad>,
+    /// Footprints that still have a stock land drawn mirrored before 0.0.2
+    /// (#4244), in board order: a caution, so the run stays clean.
+    pub stale_stock_lands: Vec<StaleStockLand>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -204,13 +224,18 @@ impl DrcReport {
             && self.skipped_drawings.is_empty()
             && self.edge_unchecked.is_none()
             && self.failed_fills.is_empty()
+            && self.unbuildable_pads.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
-    /// out (#2912) and pours whose fill could not be computed (#4013).
+    /// out (#2912), pours whose fill could not be computed (#4013) and pads
+    /// whose shape cannot be built (#4288).
     pub fn items_not_checked(&self) -> usize {
-        self.skipped.len() + self.skipped_drawings.len() + self.failed_fills.len()
+        self.skipped.len()
+            + self.skipped_drawings.len()
+            + self.failed_fills.len()
+            + self.unbuildable_pads.len()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -228,13 +253,19 @@ mod base_rules_tests;
 #[cfg(test)]
 mod class_pair_tests;
 #[cfg(test)]
+mod custom_pad_opening_tests;
+#[cfg(test)]
 mod drawn_copper_tests;
 #[cfg(test)]
 mod edge_clearance_tests;
 #[cfg(test)]
+mod edge_zone_tests;
+#[cfg(test)]
 mod edit_findings_tests;
 #[cfg(test)]
 mod explain_tests;
+#[cfg(test)]
+mod face_size_tests;
 #[cfg(test)]
 mod failed_fills_tests;
 #[cfg(test)]
@@ -252,6 +283,8 @@ mod note_level_tests;
 #[cfg(test)]
 mod notes_tests;
 #[cfg(test)]
+mod pad_mask_opening_tests;
+#[cfg(test)]
 mod per_layer_pairs_tests;
 #[cfg(test)]
 mod pours_tests;
@@ -260,10 +293,24 @@ mod profile_tests;
 #[cfg(test)]
 mod removed_rings_tests;
 #[cfg(test)]
+mod run_after_tests;
+#[cfg(test)]
+mod self_crossing_zone_tests;
+#[cfg(test)]
 mod severity_tests;
 #[cfg(test)]
 mod slot_hole_tests;
 #[cfg(test)]
+mod solid_zone_rule_tests;
+#[cfg(test)]
+mod solid_zone_tests;
+#[cfg(test)]
+mod stale_stock_lands_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod unbuildable_pads_tests;
+#[cfg(test)]
 mod user_rules_tests;
+#[cfg(test)]
+mod worker_tests;

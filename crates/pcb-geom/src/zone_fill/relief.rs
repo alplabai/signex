@@ -3,6 +3,8 @@
 //! spokes, the pad's own values winning over the pour's
 //! (`Zone::pour_relief`). Rules: `docs/PCB_TOOLS.md`, "Thermal relief".
 
+use std::collections::HashMap;
+
 use signex_types::pad_thermal::{PadThermal, Relief};
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
@@ -119,10 +121,31 @@ pub(super) fn joined(fill: Vec<Polygon>, spokes: &[Polygon]) -> Vec<Polygon> {
         return fill;
     }
     let boxes: Vec<Option<RectNm>> = fill.iter().map(Polygon::bounds).collect();
+    let owners: HashMap<(PointNm, PointNm), &Polygon> = fill
+        .iter()
+        .flat_map(|f| edges(f).map(move |edge| (edge, f)))
+        .collect();
     union(&fill, spokes)
         .into_iter()
-        .filter(|piece| meets_fill(piece, &fill, &boxes))
+        .filter(|piece| {
+            // The fill piece whose edge `piece` has is the likely one to
+            // meet it, so it is tried first (#4137). Only the overlay
+            // decides: a sliver can share an edge and still round away.
+            let likely = edges(piece).find_map(|edge| owners.get(&edge));
+            likely.is_some_and(|f| overlap(piece, f)) || meets_fill(piece, &fill, &boxes)
+        })
         .collect()
+}
+
+/// The edges of `polygon`'s rings, each in its ring's direction.
+fn edges(polygon: &Polygon) -> impl Iterator<Item = (PointNm, PointNm)> + '_ {
+    std::iter::once(&polygon.outer)
+        .chain(&polygon.holes)
+        .flat_map(|ring| (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()])))
+}
+
+fn overlap(a: &Polygon, b: &Polygon) -> bool {
+    !intersection(std::slice::from_ref(a), std::slice::from_ref(b)).is_empty()
 }
 
 /// Whether `piece` and `fill` overlap, as `intersection(piece, fill)` not
@@ -132,14 +155,13 @@ pub(super) fn joined(fill: Vec<Polygon>, spokes: &[Polygon]) -> Vec<Polygon> {
 /// those whose box meets the piece's. One overlay of each piece with the
 /// whole fill of a big plane was most of that plane's fill time (#3946).
 fn meets_fill(piece: &Polygon, fill: &[Polygon], boxes: &[Option<RectNm>]) -> bool {
-    let one = std::slice::from_ref(piece);
     let Some(reach) = piece.bounds() else {
-        return !intersection(one, fill).is_empty();
+        return !intersection(std::slice::from_ref(piece), fill).is_empty();
     };
     fill.iter()
         .zip(boxes)
         .filter(|(_, b)| b.is_none_or(|b| b.intersects(&reach)))
-        .any(|(f, _)| !intersection(one, std::slice::from_ref(f)).is_empty())
+        .any(|(f, _)| overlap(piece, f))
 }
 
 #[cfg(test)]

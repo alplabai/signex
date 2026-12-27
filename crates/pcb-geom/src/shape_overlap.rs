@@ -6,6 +6,8 @@
 //! plus that radius, so the test is exact integer nm and agrees with
 //! [`Shape::contains`]. A polygon pad (#2242) is its convex pieces.
 
+use crate::rect::RectNm;
+use crate::ring_cross::rings_cross;
 use crate::shape::{Shape, orientation, segment_distance_bounds, segments_intersect, within};
 use crate::shape_polygon::convex_pieces;
 use crate::units::PointNm;
@@ -19,13 +21,22 @@ pub(crate) enum Core {
     Polygon(Vec<PointNm>, i64),
 }
 
+impl Core {
+    /// The bounds of its copper; `None` for a polygon of no corner.
+    fn bounds(&self) -> Option<RectNm> {
+        match self {
+            &Core::Stadium { a, b, radius } => Some(RectNm::new(a, b).inflate(radius)),
+            Core::Polygon(corners, radius) => {
+                RectNm::bounding(corners.iter().copied()).map(|b| b.inflate(*radius))
+            }
+        }
+    }
+}
+
 impl Shape {
     /// Whether the two shapes share a point; touching counts.
     pub fn overlaps(&self, other: &Shape) -> bool {
-        let theirs = other.cores();
-        self.cores()
-            .iter()
-            .any(|own| theirs.iter().any(|their| cores_overlap(own, their)))
+        any_cores_overlap(&self.cores(), &other.cores())
     }
 
     /// Whether the shape shares a point with the simple polygon `poly`
@@ -92,6 +103,12 @@ impl Shape {
     }
 }
 
+/// [`Shape::overlaps`] of two shapes already reduced to their cores.
+pub(crate) fn any_cores_overlap(ours: &[Core], theirs: &[Core]) -> bool {
+    ours.iter()
+        .any(|own| theirs.iter().any(|their| cores_overlap(own, their)))
+}
+
 /// Whether two convex pieces share a point; touching counts.
 fn cores_overlap(own: &Core, their: &Core) -> bool {
     match (own, their) {
@@ -130,7 +147,13 @@ fn cores_overlap(own: &Core, their: &Core) -> bool {
 
 /// Whether one convex piece meets the simple polygon `poly` (with area).
 fn core_meets_polygon(core: &Core, poly: &[PointNm]) -> bool {
-    let edges = (0..poly.len()).map(|i| (poly[i], poly[(i + 1) % poly.len()]));
+    let Some(reach) = core.bounds() else {
+        return false;
+    };
+    // Only an edge whose bounds meet the piece's can be within its radius.
+    let edges = (0..poly.len())
+        .map(|i| (poly[i], poly[(i + 1) % poly.len()]))
+        .filter(|&(c, d)| RectNm::new(c, d).intersects(&reach));
     match core {
         &Core::Stadium { a, b, radius } => {
             point_in_polygon(poly, a)
@@ -199,6 +222,10 @@ fn stadium_meets_polygon(a: PointNm, b: PointNm, radius: i64, poly: &[PointNm]) 
 /// empty ring or one with area. A point gives a zero-length segment.
 fn flat_segment(poly: &[PointNm]) -> Option<(PointNm, PointNm)> {
     let first = *poly.first()?;
+    if (poly.windows(3)).any(|w| orientation(w[0], w[1], w[2]) != 0) {
+        // Three corners off one line: found at once in any ring with area.
+        return None;
+    }
     let far = |from: PointNm| {
         poly.iter()
             .copied()
@@ -236,17 +263,7 @@ pub(crate) fn polygons_meet(a: &[PointNm], b: &[PointNm]) -> bool {
             radius: 0,
         }
         .overlaps_polygon(a),
-        (None, None) => {
-            let edge = |p: &[PointNm], i: usize| (p[i], p[(i + 1) % p.len()]);
-            (0..a.len()).any(|i| {
-                let (p, q) = edge(a, i);
-                (0..b.len()).any(|j| {
-                    let (r, t) = edge(b, j);
-                    segments_intersect(p, q, r, t)
-                })
-            }) || point_in_polygon(a, b[0])
-                || point_in_polygon(b, a[0])
-        }
+        (None, None) => rings_cross(a, b) || point_in_polygon(a, b[0]) || point_in_polygon(b, a[0]),
     }
 }
 
@@ -255,6 +272,10 @@ pub(crate) fn point_in_polygon(poly: &[PointNm], p: PointNm) -> bool {
     let mut inside = false;
     for i in 0..poly.len() {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        if (a.y > p.y && b.y > p.y) || (a.y < p.y && b.y < p.y) {
+            // Wholly above or below `p`: neither under it nor crossed.
+            continue;
+        }
         if orientation(a, b, p) == 0 && crate::rect::RectNm::new(a, b).contains_point(p) {
             return true;
         }

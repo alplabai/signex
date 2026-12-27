@@ -11,13 +11,15 @@ license.workspace = true
 # ICU reach the workspace only through signex-i18n. Catalog labels name
 # signex-i18n-ids message ids; the app renders them.
 [dependencies]
+# `describe` serves each reply type's schema, derived from the type (#2326).
+schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 signex-i18n-ids = { workspace = true }
 # The admission vocabulary names the acting user and the origin class
 # (ADR-0006, "Crate edges run one way"; ADR-0008 D6).
 signex-io = { workspace = true }
-signex-types = { workspace = true }
+signex-types = { workspace = true, features = ["schema"] }
 
 [lints]
 workspace = true

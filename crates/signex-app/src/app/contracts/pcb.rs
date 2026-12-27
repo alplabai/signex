@@ -468,7 +468,7 @@ pub enum Board3dMsg {
     /// Save PNG… in the screenshot menu: ask where.
     ScreenshotSaveRequested,
     /// The save dialog answered; `None` is a cancel.
-    ScreenshotSavePicked(Option<std::path::PathBuf>),
+    ScreenshotSavePicked(Option<crate::io_ports::SavePick>),
     /// The screenshot menu's Transparent background option was ticked or
     /// cleared (#2624): Copy and Save then capture over no backdrop.
     ScreenshotTransparentToggled(bool),
@@ -476,7 +476,7 @@ pub enum Board3dMsg {
     /// had nothing to show. `save_to` is the PNG to write; `None` copies it
     /// to the clipboard.
     ScreenshotTaken {
-        save_to: Option<std::path::PathBuf>,
+        save_to: Option<crate::io_ports::SavePick>,
         shot: Option<Arc<Board3dShot>>,
     },
     /// The clipboard took the screenshot, or refused it and why.

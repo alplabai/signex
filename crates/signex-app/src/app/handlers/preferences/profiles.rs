@@ -94,7 +94,7 @@ fn handle_profiles_message(app: &mut Signex, msg: ProfilesMsg) -> Task<Message> 
             // A listing read before a pending write landed is older than
             // the screen: applying it would show (and the next edit build
             // on) a state the user already changed. Read again after.
-            if !app.ui_state.profile_writes.is_idle() {
+            if !app.document_state.profile_writes_idle() {
                 app.ui_state.profile_manager.relist_pending = true;
                 return Task::none();
             }
@@ -291,7 +291,7 @@ fn library_action(
     app: &mut Signex,
     work: impl FnOnce(&std::path::Path) -> Result<ProfileAction, String> + Send + 'static,
 ) -> Task<Message> {
-    if !app.ui_state.profile_writes.is_idle() || app.ui_state.profile_manager.busy {
+    if !app.document_state.profile_writes_idle() || app.ui_state.profile_manager.busy {
         app.ui_state.profile_manager.status = Some((
             true,
             "A change is still being saved; try again in a moment.".into(),

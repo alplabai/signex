@@ -2,6 +2,7 @@
 //! each is.
 
 use serde_json::{Value, json};
+use signex_commands::reply::{DocumentList, DocumentRow, reply_data};
 
 use super::{Answer, bool_operand, text_operand};
 use crate::app::Signex;
@@ -92,13 +93,16 @@ impl Signex {
 
 fn list_documents(app: &Signex, args: &CommandArgs) -> Answer {
     let filter = DocumentFilter::from_args(args)?;
-    let documents: Vec<Value> = app
+    let documents: Vec<DocumentRow> = app
         .document_entries()
         .iter()
         .filter(|entry| filter.matches(entry))
-        .map(DocumentEntry::to_json)
+        .map(DocumentEntry::row)
         .collect();
-    Ok(json!({ "count": documents.len(), "documents": documents }))
+    reply_data(&DocumentList {
+        count: documents.len(),
+        documents,
+    })
 }
 
 fn document_operand(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, String> {

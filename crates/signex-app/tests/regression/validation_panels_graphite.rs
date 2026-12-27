@@ -51,6 +51,7 @@ fn board() -> PcbBoard {
 }
 
 fn send(app: &mut Signex, message: Message) {
+    signex_app::test_adapter::saves_to_disk(app);
     let task = app.update(message);
     crate::drive::drive(app, task);
 }

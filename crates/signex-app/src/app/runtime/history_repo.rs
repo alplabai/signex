@@ -6,32 +6,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_i18n::ids;
-use signex_library::repo_branches::{self, BranchTarget};
-use signex_library::repo_diff::{self, FileDiff};
-use signex_library::repo_graph;
+use signex_vcs::change::{BranchTarget, Change};
+use signex_vcs::names::{is_valid_branch_name, is_valid_tag_name};
+use signex_vcs::repository::FileDiff;
 
 use super::super::*;
-use super::history::{locate_in_repo, tracked_file};
+use super::history_source::{HistorySource, folder_of, source_of};
+use crate::app::history_port::NoLook;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
+use crate::app::repository_port::write_to;
 use crate::app::state::{ErrorNotice, verbatim};
 use crate::panels::history::{
-    HistoryCommitMsg, HistoryDiff, HistoryFilterMsg, HistoryPanelMsg, HistoryRepoEvent,
-    HistoryRepoView, HistorySwitcherMsg, RefPrompt, RefPromptKind, can_create_branch,
-    changed_files, file_to_diff, visible_commits,
+    HistoryCommitMsg, HistoryDiff, HistoryFilterMsg, HistoryPanelMsg, HistoryRenderMode,
+    HistoryRepoEvent, HistoryRepoView, HistorySwitcherMsg, RefPrompt, RefPromptKind,
+    can_create_branch, file_to_diff, visible_commits,
 };
-
-/// Blocking: the repository graph around `target`, `None` outside a repository.
-fn load_repo_view(target: &Path) -> Result<Option<Arc<HistoryRepoView>>, String> {
-    let full = tracked_file(target);
-    let Some((root, rel)) = locate_in_repo(&full) else {
-        return Ok(None);
-    };
-    let tracked = rel.to_string_lossy().replace('\\', "/");
-    let snapshot = repo_graph::repo_snapshot(&root, &tracked).map_err(|e| e.to_string())?;
-    Ok(Some(Arc::new(HistoryRepoView::from_snapshot(
-        root, tracked, snapshot,
-    ))))
-}
 
 /// Run `job` on the blocking pool; a failed join reads as `failed`.
 async fn on_worker<T: Send + 'static>(
@@ -44,22 +33,10 @@ async fn on_worker<T: Send + 'static>(
     }
 }
 
-fn create_ref_task(
-    root: PathBuf,
-    kind: RefPromptKind,
-    name: String,
-    sha: Option<String>,
-) -> Task<Message> {
-    let job = move || {
-        let created = match kind {
-            RefPromptKind::Branch => repo_branches::create_branch(&root, &name, sha.as_deref()),
-            RefPromptKind::Tag => {
-                repo_branches::create_tag(&root, &name, sha.as_deref().unwrap_or_default())
-            }
-        };
-        created.map_err(|e| e.to_string())
-    };
-    Task::perform(on_worker(job, Err), |result| {
+/// Make a new branch or tag in the repository at `root`.
+fn create_ref_task(app: &Signex, root: &Path, new_ref: Change) -> Task<Message> {
+    let write = write_to(app, root);
+    Task::perform(on_worker(|| write?.change(new_ref), Err), |result| {
         Message::Ui(UiMsg::HistoryRepo {
             window: None,
             event: HistoryRepoEvent::RefCreated(result),
@@ -81,9 +58,20 @@ impl Signex {
         refilter_history(self)
     }
 
-    /// Start the graph load of `target` for the current generation.
-    pub(super) fn load_history_repo_task(&self, target: PathBuf) -> Task<Message> {
-        load_history_repo_task(self, target)
+    /// Start the graph load of `target` from `source` for the current
+    /// generation.
+    pub(super) fn load_history_repo_task(
+        &self,
+        source: HistorySource,
+        target: PathBuf,
+    ) -> Task<Message> {
+        load_history_repo_task(self, source, target)
+    }
+
+    /// The panel says that `folder`, where its file lies, is not there, and
+    /// Messages says it once.
+    pub(super) fn show_history_folder_missing(&mut self, folder: PathBuf) {
+        show_history_folder_missing(self, folder)
     }
 
     fn load_commit_files_task(&self, sha: String) -> Task<Message> {
@@ -199,11 +187,11 @@ fn refilter_history(app: &mut Signex) {
     history.visible = Arc::new(rows);
 }
 
-fn load_history_repo_task(app: &Signex, target: PathBuf) -> Task<Message> {
+fn load_history_repo_task(app: &Signex, source: HistorySource, target: PathBuf) -> Task<Message> {
     let generation = app.document_view.history.generation;
     let window = app.interaction_state.acting_window;
     Task::perform(
-        on_worker(move || load_repo_view(&target), Err),
+        on_worker(move || source.graph(&target), Err),
         move |result| {
             Message::Ui(UiMsg::HistoryRepo {
                 window,
@@ -214,27 +202,69 @@ fn load_history_repo_task(app: &Signex, target: PathBuf) -> Task<Message> {
 }
 
 fn load_commit_files_task(app: &Signex, sha: String) -> Task<Message> {
-    let Some(root) = app.history_repo_root() else {
+    let Some(repo) = app.document_view.history.repo.as_ref() else {
+        return Task::none();
+    };
+    let (root, tracked) = (repo.root.clone(), repo.root.join(&repo.tracked));
+    let Some(source) = source_of(app, &tracked) else {
         return Task::none();
     };
     let generation = app.document_view.history.generation;
-    let window = app.interaction_state.acting_window;
     let reply_sha = sha.clone();
-    let job = move || {
-        repo_graph::commit_file_changes(&root, &sha)
-            .map(changed_files)
-            .map_err(|e| e.to_string())
-    };
-    Task::perform(on_worker(job, Err), move |result| {
-        Message::Ui(UiMsg::HistoryRepo {
-            window,
-            event: HistoryRepoEvent::FilesLoaded {
-                generation,
-                sha: reply_sha.clone(),
-                result,
-            },
-        })
+    let job = move || source.changes(root, sha);
+    commit_read_task(app, &tracked, job, move |result| {
+        HistoryRepoEvent::FilesLoaded {
+            generation,
+            sha: reply_sha.clone(),
+            result,
+        }
     })
+}
+
+/// Run `job`, a read about a commit of the repository that keeps `tracked`.
+/// Its result comes back as `event` makes it, a missing folder as
+/// [`HistoryRepoEvent::FolderMissing`].
+fn commit_read_task<T: Send + 'static>(
+    app: &Signex,
+    tracked: &Path,
+    job: impl FnOnce() -> Result<T, NoLook> + Send + 'static,
+    event: impl Fn(Result<T, String>) -> HistoryRepoEvent + Send + 'static,
+) -> Task<Message> {
+    let window = app.interaction_state.acting_window;
+    let generation = app.document_view.history.generation;
+    let folder = folder_of(tracked);
+    let failed = |why| Err(NoLook::Failed(why));
+    Task::perform(on_worker(job, failed), move |result| {
+        let event = match result {
+            Ok(read) => event(Ok(read)),
+            Err(NoLook::Failed(why)) => event(Err(why)),
+            Err(NoLook::FolderMissing) => HistoryRepoEvent::FolderMissing {
+                generation,
+                folder: folder.clone(),
+            },
+        };
+        Message::Ui(UiMsg::HistoryRepo { window, event })
+    })
+}
+
+fn show_history_folder_missing(app: &mut Signex, folder: PathBuf) {
+    let history = &mut app.document_view.history;
+    history.loading = false;
+    history.repo_loading = false;
+    history.entries = Arc::default();
+    history.repo = None;
+    history.visible = Arc::default();
+    forget_selected_commit(app);
+    crate::app::project_git::tell_folder_missing(app, &folder);
+    app.document_view.history.mode = HistoryRenderMode::FolderMissing(folder);
+}
+
+fn forget_selected_commit(app: &mut Signex) {
+    let ui = &mut app.document_view.history.ui;
+    ui.selected = None;
+    ui.files = Arc::default();
+    ui.picked_file = None;
+    ui.diff = None;
 }
 
 fn handle_history_panel(app: &mut Signex, msg: HistoryPanelMsg) -> Task<Message> {
@@ -335,8 +365,7 @@ fn show_history_differences(app: &mut Signex) -> Task<Message> {
     let Some(repo) = app.document_view.history.repo.clone() else {
         return Task::none();
     };
-    let window = app.interaction_state.acting_window;
-    let ui = &mut app.document_view.history.ui;
+    let ui = &app.document_view.history.ui;
     let Some(sha) = ui.selected.clone() else {
         return Task::none();
     };
@@ -350,27 +379,24 @@ fn show_history_differences(app: &mut Signex) -> Task<Message> {
     {
         return Task::none();
     }
-    ui.diff = Some(HistoryDiff {
+    let tracked = repo.root.join(&repo.tracked);
+    let Some(source) = source_of(app, &tracked) else {
+        return Task::none();
+    };
+    app.document_view.history.ui.diff = Some(HistoryDiff {
         sha: sha.clone(),
         path: path.clone(),
         result: None,
     });
     let root = repo.root.clone();
     let (reply_sha, reply_path) = (sha.clone(), path.clone());
-    let job = move || {
-        repo_diff::commit_file_diff(&root, &sha, &path)
-            .map(Arc::new)
-            .map_err(|e| e.to_string())
-    };
-    Task::perform(on_worker(job, Err), move |result| {
-        Message::Ui(UiMsg::HistoryRepo {
-            window,
-            event: HistoryRepoEvent::DiffLoaded {
-                sha: reply_sha.clone(),
-                path: reply_path.clone(),
-                result,
-            },
-        })
+    let job = move || source.difference(root, sha, path);
+    commit_read_task(app, &tracked, job, move |result| {
+        HistoryRepoEvent::DiffLoaded {
+            sha: reply_sha.clone(),
+            path: reply_path.clone(),
+            result,
+        }
     })
 }
 
@@ -412,14 +438,24 @@ fn submit_ref_prompt(app: &mut Signex) -> Task<Message> {
     };
     let name = prompt.name.trim().to_owned();
     let is_valid = match prompt.kind {
-        RefPromptKind::Branch => repo_graph::is_valid_branch_name(&name),
-        RefPromptKind::Tag => repo_graph::is_valid_tag_name(&name),
+        RefPromptKind::Branch => is_valid_branch_name(&name),
+        RefPromptKind::Tag => is_valid_tag_name(&name),
     };
     if !is_valid {
         return Task::none();
     }
     ui.prompt = None;
-    create_ref_task(root, prompt.kind, name, Some(prompt.sha))
+    let new_ref = match prompt.kind {
+        RefPromptKind::Branch => Change::CreateBranch {
+            name,
+            at: Some(prompt.sha),
+        },
+        RefPromptKind::Tag => Change::CreateTag {
+            name,
+            revision: prompt.sha,
+        },
+    };
+    create_ref_task(app, &root, new_ref)
 }
 
 fn handle_history_switcher(app: &mut Signex, msg: HistorySwitcherMsg) -> Task<Message> {
@@ -462,7 +498,7 @@ fn create_branch_from_query(app: &mut Signex) -> Task<Message> {
     }
     let name = ui.switcher_query.trim().to_owned();
     ui.switcher_query.clear();
-    create_ref_task(repo.root.clone(), RefPromptKind::Branch, name, None)
+    create_ref_task(app, &repo.root, Change::CreateBranch { name, at: None })
 }
 
 fn pick_history_branch(app: &mut Signex, target: BranchTarget) -> Task<Message> {
@@ -500,6 +536,12 @@ fn apply_history_repo_event(app: &mut Signex, event: HistoryRepoEvent) -> Task<M
         }
         HistoryRepoEvent::DiffLoaded { sha, path, result } => {
             app.apply_history_diff(&sha, &path, result);
+            Task::none()
+        }
+        HistoryRepoEvent::FolderMissing { generation, folder } => {
+            if generation == app.document_view.history.generation {
+                app.show_history_folder_missing(folder);
+            }
             Task::none()
         }
         HistoryRepoEvent::RefCreated(result) => app.finish_ref_created(result),
@@ -543,10 +585,7 @@ fn apply_history_view(
             .is_some_and(|repo| repo.commits.iter().any(|c| &c.sha == sha))
     });
     if kept.is_none() {
-        history.ui.selected = None;
-        history.ui.files = Arc::default();
-        history.ui.picked_file = None;
-        history.ui.diff = None;
+        forget_selected_commit(app);
     }
     kept.map_or_else(Task::none, |sha| app.load_commit_files_task(sha))
 }
@@ -583,7 +622,7 @@ mod tests {
     use super::*;
     use crate::app::project_git::SwitchBlock;
     use crate::panels::history::HistoryFilter;
-    use signex_library::adapters::local_git::project_repo::SwitchRefusal;
+    use signex_vcs::change::SwitchRefusal;
 
     fn app_with_repo(root: &Path) -> Signex {
         let (mut app, _boot) = Signex::new();
@@ -752,7 +791,7 @@ mod tests {
             path: path.into(),
             added: 1,
             removed: 0,
-            body: signex_library::repo_diff::FileDiffBody::Binary,
+            body: signex_vcs::repository::FileDiffBody::Binary,
             inside_model_data: false,
         }
     }

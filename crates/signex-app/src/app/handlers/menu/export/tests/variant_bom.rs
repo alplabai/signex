@@ -158,7 +158,11 @@ fn exported(app: &mut Signex, variant: Option<&str>) -> String {
     let (source, options) = (preview.source.clone(), preview.options.clone());
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join("bom.csv");
-    let task = app.handle_export_bom_finished(source, options, Ok(out.clone()));
+    let task = app.handle_export_bom_finished(
+        source,
+        options,
+        Ok(crate::io_ports::SavePick::for_test(out.clone())),
+    );
     settle(app, task);
     let bytes = std::fs::read(&out).expect("the BOM was written");
     let text = String::from_utf8(bytes).expect("UTF-8");

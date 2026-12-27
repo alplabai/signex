@@ -3,10 +3,11 @@
 
 use std::path::Path;
 
-use super::models::MAX_MODEL_BYTES;
+/// The STEP header test is the importer's, so an attach and a model read
+/// agree on what starts like a STEP file.
+pub use signex_3d_model_importer::model_text::has_step_header;
 
-/// The text a STEP (ISO 10303-21) file starts with.
-const STEP_MAGIC: &[u8] = b"ISO-10303-21";
+use super::models::MAX_MODEL_BYTES;
 
 /// Why a picked file is not attached.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,17 +34,6 @@ pub fn refuse_size(size: u64) -> Result<(), StepFileRefusal> {
         return Err(StepFileRefusal::TooLarge { size });
     }
     Ok(())
-}
-
-/// The bytes start like a STEP file, after an optional UTF-8 byte order mark
-/// and white space.
-pub fn has_step_header(bytes: &[u8]) -> bool {
-    let body = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let start = body
-        .iter()
-        .position(|b| !b.is_ascii_whitespace())
-        .unwrap_or(body.len());
-    body[start..].starts_with(STEP_MAGIC)
 }
 
 /// Whether `bytes`, read from a file named like a STEP file, may be

@@ -12,7 +12,7 @@ use crate::app::agent::journal::Journal;
 fn a_check_erc_request_is_answered_once_when_its_run_lands() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let view = snapshot(&app);
     let doc = dir.path().join("b.snxsch").display().to_string();
     let text = line(&app, "check_erc", json!({"document": doc}));

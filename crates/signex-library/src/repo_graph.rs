@@ -5,7 +5,10 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use signex_vcs::repository::{
+    RepoBranch, RepoCommit, RepoFileChange, RepoFileChangeKind, RepoRefKind, RepoRefTip,
+    RepoSnapshot,
+};
 
 use crate::adapter::{HistoryEntry, LibraryError};
 use crate::git_history::{commit_touches_path, head_walk};
@@ -13,92 +16,8 @@ use crate::git_history::{commit_touches_path, head_walk};
 /// Most commits one snapshot lists, newest first.
 pub const MAX_GRAPH_COMMITS: usize = 500;
 
-/// One commit of the repository graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoCommit {
-    pub sha: String,
-    /// First parent first.
-    pub parents: Vec<String>,
-    pub author_name: String,
-    pub author_email: String,
-    pub time: DateTime<Utc>,
-    pub subject: String,
-    /// Reachable from HEAD.
-    pub on_head: bool,
-    /// Changed the file the snapshot was taken for.
-    pub touches_file: bool,
-    /// Holds that file, so it can be restored from this commit.
-    pub has_file: bool,
-}
-
-/// What a ref tip is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RepoRefKind {
-    Branch { is_current: bool },
-    Tag,
-}
-
-/// A branch or tag and the commit it points at.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoRefTip {
-    pub sha: String,
-    /// Short name: `main`, `origin/main`, `v1.0`.
-    pub name: String,
-    pub kind: RepoRefKind,
-}
-
-/// One row of the branch switcher.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoBranch {
-    /// Short name: `main`, `origin/main`.
-    pub name: String,
-    pub is_remote: bool,
-    pub is_current: bool,
-    /// Commits on this branch that HEAD lacks.
-    pub ahead: usize,
-    /// Commits on HEAD that this branch lacks.
-    pub behind: usize,
-}
-
-/// The repository as the History panel shows it.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RepoSnapshot {
-    pub commits: Vec<RepoCommit>,
-    pub tips: Vec<RepoRefTip>,
-    pub branches: Vec<RepoBranch>,
-    /// `None` on a detached or unborn HEAD.
-    pub current_branch: Option<String>,
-    pub head_sha: Option<String>,
-}
-
-/// How a commit changed a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RepoFileChangeKind {
-    Modified,
-    Added,
-    Deleted,
-}
-
-/// One changed file of a commit.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RepoFileChange {
-    pub kind: RepoFileChangeKind,
-    /// Relative to the repository root, forward slashes.
-    pub path: String,
-}
-
 fn backend(what: &str, e: git2::Error) -> LibraryError {
     LibraryError::Backend(format!("{what}: {e}"))
-}
-
-/// Whether `name` can name a new local branch.
-pub fn is_valid_branch_name(name: &str) -> bool {
-    git2::Branch::name_is_valid(name).unwrap_or(false)
-}
-
-/// Whether `name` can name a new tag.
-pub fn is_valid_tag_name(name: &str) -> bool {
-    !name.is_empty() && git2::Reference::is_valid_name(&format!("refs/tags/{name}"))
 }
 
 /// Read the graph of the repository at `project_dir`, with each commit's
@@ -267,6 +186,8 @@ pub fn commit_file_changes(
 
 #[cfg(test)]
 mod tests {
+    use signex_vcs::names::{is_valid_branch_name, is_valid_tag_name};
+
     use super::*;
 
     fn commit_file(repo: &git2::Repository, path: &str, body: &str, msg: &str) -> git2::Oid {
@@ -348,5 +269,24 @@ mod tests {
         assert!(is_valid_tag_name("v1.0"));
         assert!(!is_valid_tag_name(""));
         assert!(!is_valid_tag_name("bad..name"));
+    }
+
+    /// `signex_vcs::names` knows git's rules without git: it takes a name
+    /// exactly when git does.
+    #[test]
+    fn a_name_is_taken_exactly_when_git_takes_it() {
+        let names = [
+            "", "a", "HEAD", "head", "-a", "a-", "@", "a@b", "@{", "a@{1}", ".", ".a", "a.", "..",
+            "a..b", "a.b", "a/b", "/a", "a/", "a//b", "a/.b", "a./b", "a/HEAD", "a/-b", "a.lock",
+            "a.lock/b", "a.locked", "a b", " a", "a\tb", "a\0b", "a\u{7f}b", "a~b", "a^b", "a:b",
+            "a\\b", "a?b", "a*b", "a[b", "a]b", "a{b", "ünal", "修正", "a\u{a0}b", "a'b", "a\"b",
+        ];
+        for name in names {
+            let branch = git2::Branch::name_is_valid(name).unwrap_or(false);
+            assert_eq!(is_valid_branch_name(name), branch, "branch {name:?}");
+            let tag = !name.contains('\0')
+                && git2::Reference::is_valid_name(&format!("refs/tags/{name}"));
+            assert_eq!(is_valid_tag_name(name), tag, "tag {name:?}");
+        }
     }
 }

@@ -247,6 +247,29 @@ fn the_save_button_stores_on_a_worker_then_saves_the_row() {
     assert!(tree.get_path(Path::new(&rel)).is_ok());
 }
 
+/// Between the stored PDFs and the row write that follows, the library of an
+/// open project stays counted as saving, so its folder cannot move away.
+#[test]
+fn the_library_stays_claimed_from_the_store_to_the_landed_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (mut app, address, file) = app_with_git_library(tmp.path());
+    crate::app::agent::journal::tests_support::bound_project(&mut app, tmp.path());
+    pick(&mut app, &address, PDF);
+
+    // The store's task ended: only the kept permit claims the library.
+    drop(app.handle_save_row(&address));
+    let staged = editor(&app, &address).draft.staged_assets_in_use();
+    let written = store_assets(&file, &staged).unwrap();
+    let generation = editor(&app, &address).draft.saving_generation;
+    let row_write = app.finish_staged_asset_store(&address, generation, Ok(written));
+    assert!(app.library.staged_row_permits.is_empty());
+    assert!(app.document_state.document_saves.is_saving(&file));
+
+    run_task(&mut app, row_write);
+    assert!(!app.document_state.document_saves.is_saving(&file));
+    assert!(!editor(&app, &address).draft.dirty);
+}
+
 #[test]
 fn a_failed_store_leaves_the_row_unsaved_and_reports_it() {
     let tmp = tempfile::tempdir().unwrap();
@@ -682,6 +705,7 @@ fn start_save_all(app: &mut Signex, address: &EditorAddress) -> iced::Task<Messa
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: vec![address.clone()],
         next: SaveAllNext::Quit,
         probes: Default::default(),
@@ -866,6 +890,7 @@ fn a_batch_across_two_libraries_commits_one_and_lists_the_other() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: vec![good.clone(), bad.clone()],
         next: SaveAllNext::Quit,
         probes: Default::default(),
@@ -901,6 +926,7 @@ fn close_project_save_all_waits_for_a_staged_row() {
     let task = app.begin_save_all_planned(SaveAllPlan {
         context: "Close Project".into(),
         paths: Vec::new(),
+        asked_by: app.window_subject(),
         rows: vec![address.clone()],
         next: SaveAllNext::CloseProject {
             project_id: crate::app::ProjectId::test_id(9999),

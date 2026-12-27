@@ -192,7 +192,7 @@ impl Signex {
         pick_layouts_export(self)
     }
 
-    fn write_layouts_export(&self, path: PathBuf) -> Task<Message> {
+    fn write_layouts_export(&self, path: crate::io_ports::SavePick) -> Task<Message> {
         write_layouts_export(self, path)
     }
 }
@@ -789,15 +789,17 @@ fn pick_layouts_export(app: &Signex) -> Task<Message> {
     })
 }
 
-fn write_layouts_export(app: &Signex, path: PathBuf) -> Task<Message> {
+fn write_layouts_export(app: &Signex, path: crate::io_ports::SavePick) -> Task<Message> {
     let value = store::export_json(app.ui_state.workspace_layouts.layouts.user());
+    let file = app.admit_picked_file(&path);
+    let path = path.into_path();
     Task::perform(
         on_blocking_pool(move || {
-            // The system's or serialiser's reason; the Messages line
+            // The store's or serialiser's reason; the Messages line
             // around it comes from the catalog.
             let text = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-            signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                .map_err(|e| format!("{}: {e}", path.display()))?;
+            file.write(text.as_bytes())
+                .map_err(|why| format!("{}: {why}", path.display()))?;
             Ok(path)
         }),
         |result| ManageLayoutsMsg::ExportWritten(result).into(),

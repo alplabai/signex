@@ -107,7 +107,9 @@ fn restore_defaults_resets_the_general_draft() {
     let mut app = opened_with(|ui| {
         ui.autosave_enabled = !f::read_autosave_enabled_pref_from(None);
         ui.agent_connections_enabled = !f::read_agent_connections_pref_from(None);
+        ui.preferences_pages.check_cores.saved = Some(4);
     });
+    assert_eq!(app.ui_state.preferences_pages.check_cores.draft, Some(4));
 
     restore(&mut app, PrefNav::General);
 
@@ -120,6 +122,7 @@ fn restore_defaults_resets_the_general_draft() {
         ui.preferences_draft_agent_connections_enabled,
         f::read_agent_connections_pref_from(None)
     );
+    assert_eq!(ui.preferences_pages.check_cores.draft, None, "Automatic");
     only_changed(&app, PrefNav::General);
 }
 

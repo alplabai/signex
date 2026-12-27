@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use signex_i18n::I18n;
+use signex_i18n::{I18n, RenderTranslatable as _};
 use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::result::{ImportResult, Mounted, ReportNote, RequiredLibrary, ResultTab, RunFacts};
@@ -234,7 +234,9 @@ fn save_report_copies_the_readable_report_and_says_where() {
     assert!(dialog(&app).report_note.is_none());
     let target = dir.path().join("out").join("saved.md");
     std::fs::create_dir(dir.path().join("out")).unwrap();
-    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(target.clone()))));
+    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(
+        crate::io_ports::SavePick::for_test(target.clone()),
+    ))));
     TaskDriver::new().settle(&mut app, task).unwrap();
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "# Loss report\n");
     assert_eq!(dialog(&app).report_note, Some(ReportNote::Saved(target)));
@@ -242,13 +244,36 @@ fn save_report_copies_the_readable_report_and_says_where() {
     std::fs::remove_file(dir.path().join(REPORT_MD)).unwrap();
     let kept = dir.path().join("out").join("kept.md");
     std::fs::write(&kept, "mine").unwrap();
-    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(kept.clone()))));
+    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(
+        crate::io_ports::SavePick::for_test(kept.clone()),
+    ))));
     TaskDriver::new().settle(&mut app, task).unwrap();
     assert!(matches!(
         dialog(&app).report_note,
         Some(ReportNote::Failed(_))
     ));
     assert_eq!(std::fs::read_to_string(&kept).unwrap(), "mine");
+}
+
+#[test]
+fn save_report_refuses_a_readable_report_that_is_no_regular_file() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(REPORT_MD)).unwrap();
+    let (mut app, _boot) = Signex::new();
+    app.library.import_dialog = Some(Box::new(ImportDialogState::for_stored_report(stored(
+        dir.path(),
+    ))));
+    let target = dir.path().join("saved.md");
+    let task = app.update(d(ImportDialogMsg::ReportSavePicked(Some(
+        crate::io_ports::SavePick::for_test(target.clone()),
+    ))));
+    TaskDriver::new().settle(&mut app, task).unwrap();
+    let Some(ReportNote::Failed(reason)) = &dialog(&app).report_note else {
+        panic!("a refused report is shown");
+    };
+    let reason = reason.render_en_us();
+    assert!(reason.contains("not a regular file"), "{reason}");
+    assert!(!target.exists());
 }
 
 #[test]

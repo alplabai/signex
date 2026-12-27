@@ -111,6 +111,7 @@ fn a_project_rename_is_refused_while_a_path_op_runs_under_its_folder() {
 fn a_file_whose_delete_is_in_flight_cannot_be_opened_renamed_or_saved() {
     let root = tempfile::tempdir().expect("tempdir");
     let mut fx = fixture(root.path(), "Foo", false);
+    crate::test_adapter::saves_to_disk(&mut fx.app);
     fx.app.ui_state.remove_dialog = Some(remove_dialog_for(&fx));
     let delete = fx.app.update(Message::Remove(RemoveMsg::Confirm(
         RemoveChoice::DeleteFile,
@@ -126,14 +127,15 @@ fn a_file_whose_delete_is_in_flight_cannot_be_opened_renamed_or_saved() {
         fx.app
             .update(Message::File(FileMsg::Opened(Some(fx.sheet.clone())))),
     );
+    // Its tab from before the delete stays until the file is gone.
+    let notice = (fx.app.document_view.error_notice.take()).expect("the open is refused");
+    let why = notice.detail.render_en_us();
     assert!(
-        fx.app
-            .document_state
-            .tabs
-            .iter()
-            .all(|t| t.path != fx.sheet),
-        "the file was not opened"
+        why.contains("A delete of main.snxsch is still running"),
+        "{why}"
     );
+    assert_eq!(fx.app.document_state.tabs.len(), 1, "no second tab");
+    assert!(fx.app.document_state.pending_opens.is_empty(), "no read");
 
     fx.app.ui_state.rename_dialog = Some(Box::new(file_rename_dialog_for(&fx, "other.snxsch")));
     drop(fx.app.update(Message::Rename(RenameMsg::Submit)));

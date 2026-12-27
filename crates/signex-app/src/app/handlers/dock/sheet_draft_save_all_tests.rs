@@ -14,13 +14,13 @@ use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::panels::{PanelMsg, SheetVariableMsg, TitleBlockField};
-use crate::persist::{DocumentSaves, DocumentSink};
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 /// Every `.snxsch` write, in order.
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         if path.extension().is_some_and(|ext| ext == "snxsch") {
             let text = String::from_utf8_lossy(bytes).into_owned();
@@ -34,7 +34,7 @@ impl DocumentSink for Recorder {
 fn saved_sheet() -> (Signex, PathBuf, Arc<Recorder>) {
     let (mut app, _task) = Signex::new();
     app.ui_state.first_run_tour_open = false;
-    let path = PathBuf::from("drafts-3222.snxsch");
+    let path = std::env::temp_dir().join("drafts-3222.snxsch");
     let mut engine = signex_engine::Engine::new(SchematicSheet::default()).expect("engine");
     engine.mark_saved();
     app.document_state.engines.insert(path.clone(), engine);
@@ -47,7 +47,7 @@ fn saved_sheet() -> (Signex, PathBuf, Arc<Recorder>) {
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(path.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     (app, path, recorder)
 }
 

@@ -1,18 +1,20 @@
-//! Deleting a library from disk without touching anything that is not one.
+//! Which files and folders a library's delete takes, and which it leaves.
 //!
 //! A library is `<dir>/<name>.snxlib` plus known sub-folders of primitives
 //! (`signex-library`, `adapters/local_git`). Delete moves the manifest, its
 //! lock files and the files of known library kinds inside the known folders
-//! to the OS bin, then each folder that is empty once they are gone (#2652:
-//! nothing is removed permanently). Everything else (user files, `.git`,
-//! `.gitattributes`) stays and is reported back.
+//! to the OS bin, then removes each known folder that is empty once they are
+//! gone (#2652: no file is removed permanently). Everything else (the
+//! library's own folder, user files, `.git`, `.gitattributes`) stays and is
+//! reported back. Planned here, done by the store (write-ledger.md, E2).
 
-use std::fs;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use signex_i18n::{RenderTranslatable, Translatable, ids};
+use signex_io::{Listed, ListedKind};
 
-use crate::io_ports::{BinRefusal, RecycleBin};
+use crate::app::state::scope::{CaseFold, path_key_with};
 
 /// Extensions of the files that may be removed from a library sub-folder.
 fn folder_extensions(folder: &str) -> &'static [&'static str] {
@@ -41,46 +43,187 @@ pub(crate) fn known_folders() -> Vec<(&'static str, &'static [&'static str])> {
 /// Parent folders emptied last, innermost first.
 const KNOWN_PARENTS: &[&str] = &["assets"];
 
-/// Move the library whose manifest is `manifest` to `bin`. `library_dir` is
-/// the folder cleaned up after it: `None` skips the clean-up (the folder is
-/// the project's, or another library shares it) and leaves every folder
-/// alone. Returns the paths that were left on disk. A bin that refuses the
-/// manifest refuses the whole delete: nothing has moved.
-pub(crate) fn delete_library(
+/// What goes with a library's manifest.
+pub(crate) struct LibraryRemoval {
+    /// The folder cleaned up after it: `None` leaves every folder alone (the
+    /// folder is the project's, or another library shares it).
+    pub dir: Option<PathBuf>,
+    /// The manifest's lock files, then the known files of the known folders.
+    pub files: Vec<PathBuf>,
+    /// The folders that go once they are empty, innermost first.
+    pub folders: Vec<PathBuf>,
+    sidecars: Vec<PathBuf>,
+    fold: CaseFold,
+}
+
+/// What a delete of the library at `manifest` takes besides it. `list` tells
+/// what a folder holds, `None` when it cannot. A manifest directly in
+/// `project_dir`, or in a folder another library or a project document
+/// shares, gets no folder clean-up; nor does one whose folder cannot be
+/// listed, since it may be shared.
+pub(crate) fn plan(
     manifest: &Path,
-    library_dir: Option<&Path>,
-    bin: &RecycleBin,
-) -> Result<Vec<PathBuf>, BinRefusal> {
+    project_dir: &Path,
+    fold: CaseFold,
+    list: &impl Fn(&Path) -> Option<Vec<Listed>>,
+) -> LibraryRemoval {
+    let dir = manifest.parent().unwrap_or(Path::new(""));
+    let listed = list(dir);
+    let may_be_shared = (listed.as_ref()).is_none_or(|beside| is_shared(beside, manifest));
+    let beside = listed.unwrap_or_default();
     // Named after this library, so safe to remove even beside a sibling.
     let sidecars = lock_sidecars(manifest);
-    bin.move_to_bin(manifest)?;
-    let mut warned = Vec::new();
-    for sidecar in sidecars {
-        // Usually absent (a git library keeps its lock elsewhere).
-        let Ok(meta) = fs::symlink_metadata(&sidecar) else {
-            continue;
-        };
-        // A lock is a plain file; anything else there is not ours to move.
-        let why = if !meta.is_file() {
-            Translatable::new(ids::NOTICE_DELETE_SIDECAR_NOT_A_FILE)
-        } else if let Err(refusal) = bin.move_to_bin(&sidecar) {
-            let why = Translatable::new(ids::NOTICE_DELETE_SIDECAR_LEFT);
-            why.arg("error", refusal.to_string())
-        } else {
-            continue;
-        };
-        // Reported here with its reason; not repeated in the leftovers.
-        let why = why.arg("path", sidecar.display().to_string());
-        crate::diagnostics::log_warning(why.render_en_us());
-        warned.push(sidecar);
+    let mut files = plain_sidecars(&sidecars, &beside);
+    let mut folders = Vec::new();
+    let is_its_own = dir != project_dir && !may_be_shared;
+    if is_its_own {
+        for (path, extensions) in real_known_folders(dir, &beside, fold, list) {
+            files.extend(known_files(&path, extensions, list));
+            folders.push(path);
+        }
+        let parents = KNOWN_PARENTS.iter();
+        folders.extend(parents.filter_map(|parent| real_folder(dir, &beside, parent, fold, list)));
     }
-    let mut left = match library_dir {
-        Some(dir) => remove_known_artifacts(dir, bin),
-        // Skipped: the folders are the project's or shared, not left over.
-        None => Vec::new(),
+    LibraryRemoval {
+        dir: is_its_own.then(|| dir.to_path_buf()),
+        files,
+        folders,
+        sidecars,
+        fold,
+    }
+}
+
+/// The lock files there are among `beside`, the entries of their folder.
+fn plain_sidecars(sidecars: &[PathBuf], beside: &[Listed]) -> Vec<PathBuf> {
+    let mut plain = Vec::new();
+    for sidecar in sidecars {
+        let is_it = |entry: &&Listed| sidecar.file_name() == Some(OsStr::new(&entry.name));
+        match beside.iter().find(is_it).map(|entry| entry.kind) {
+            // Usually absent (a git library keeps its lock elsewhere).
+            None => {}
+            Some(ListedKind::File) => plain.push(sidecar.clone()),
+            // A lock is a plain file; anything else there is not ours to move.
+            Some(ListedKind::Folder | ListedKind::Other) => warn_sidecar(
+                Translatable::new(ids::NOTICE_DELETE_SIDECAR_NOT_A_FILE),
+                sidecar,
+            ),
+        }
+    }
+    plain
+}
+
+impl LibraryRemoval {
+    /// What is still in the library's folder after the delete, the folder
+    /// itself when nothing is. A lock file that stayed is told in Messages
+    /// with `why_kept`'s reason and not listed again.
+    pub(crate) fn left(
+        &self,
+        list: &impl Fn(&Path) -> Option<Vec<Listed>>,
+        why_kept: impl Fn(&Path) -> Option<String>,
+    ) -> Vec<PathBuf> {
+        for sidecar in &self.sidecars {
+            if let Some(error) = why_kept(sidecar) {
+                let why = Translatable::new(ids::NOTICE_DELETE_SIDECAR_LEFT);
+                warn_sidecar(why.arg("error", error), sidecar);
+            }
+        }
+        let dir = self.dir.as_deref();
+        let mut left = dir.map_or_else(Vec::new, |dir| left_in(dir, self.fold, list));
+        left.retain(|path| !self.sidecars.contains(path));
+        left
+    }
+}
+
+fn warn_sidecar(why: Translatable, sidecar: &Path) {
+    let why = why.arg("path", sidecar.display().to_string());
+    crate::diagnostics::log_warning(why.render_en_us());
+}
+
+/// The known folders there are under `dir`, which holds `beside`.
+fn real_known_folders(
+    dir: &Path,
+    beside: &[Listed],
+    fold: CaseFold,
+    list: &impl Fn(&Path) -> Option<Vec<Listed>>,
+) -> Vec<(PathBuf, &'static [&'static str])> {
+    (known_folders().into_iter())
+        .filter_map(|(folder, extensions)| {
+            Some((real_folder(dir, beside, folder, fold, list)?, extensions))
+        })
+        .collect()
+}
+
+/// `folder` under `dir`, which holds `beside`, when every level of it is a
+/// folder itself, spelled as on disk. A link may lead outside the project:
+/// never followed.
+fn real_folder(
+    dir: &Path,
+    beside: &[Listed],
+    folder: &str,
+    fold: CaseFold,
+    list: &impl Fn(&Path) -> Option<Vec<Listed>>,
+) -> Option<PathBuf> {
+    let mut names = folder.split('/');
+    let top = dir.join(folder_named(beside, names.next()?, fold)?);
+    names.try_fold(top, |at, name| {
+        let inside = list(&at)?;
+        Some(at.join(folder_named(&inside, name, fold)?))
+    })
+}
+
+/// The folder among `entries` that `name` opens under the case policy `fold`.
+fn folder_named<'a>(entries: &'a [Listed], name: &str, fold: CaseFold) -> Option<&'a str> {
+    let key = |name: &str| path_key_with(Path::new(name), fold);
+    let wanted = key(name);
+    let mut folders = (entries.iter()).filter(|entry| entry.kind == ListedKind::Folder);
+    let found = folders.find(|entry| key(&entry.name) == wanted)?;
+    Some(&found.name)
+}
+
+/// Only plain files: a symlink or sub-directory is not ours to follow.
+fn known_files(
+    folder: &Path,
+    extensions: &[&str],
+    list: &impl Fn(&Path) -> Option<Vec<Listed>>,
+) -> Vec<PathBuf> {
+    let is_known = |path: &PathBuf| {
+        let extension = path.extension().and_then(|e| e.to_str());
+        extension.is_some_and(|e| extensions.iter().any(|k| k.eq_ignore_ascii_case(e)))
     };
-    left.retain(|path| !warned.contains(path));
-    Ok(left)
+    let mut files: Vec<_> = (list(folder).unwrap_or_default().into_iter())
+        .filter(|entry| entry.kind == ListedKind::File)
+        .map(|entry| folder.join(entry.name))
+        .filter(is_known)
+        .collect();
+    files.sort();
+    files
+}
+
+/// What `dir` still holds: each entry of a known folder, and each other
+/// entry of `dir`; `dir` itself when it is empty.
+fn left_in(
+    dir: &Path,
+    fold: CaseFold,
+    list: &impl Fn(&Path) -> Option<Vec<Listed>>,
+) -> Vec<PathBuf> {
+    let paths = |folder: &Path, entries: &[Listed]| -> Vec<PathBuf> {
+        let names = entries.iter().map(|entry| &entry.name);
+        names.map(|name| folder.join(name)).collect()
+    };
+    let beside = list(dir).unwrap_or_default();
+    let mut left: Vec<PathBuf> = (real_known_folders(dir, &beside, fold, list).iter())
+        .flat_map(|(folder, _)| paths(folder, &list(folder).unwrap_or_default()))
+        .collect();
+    for path in paths(dir, &beside) {
+        if !left.iter().any(|inside| inside.starts_with(&path)) {
+            left.push(path);
+        }
+    }
+    if left.is_empty() {
+        left.push(dir.to_path_buf());
+    }
+    left.sort();
+    left
 }
 
 /// The no-VCS write lock and its queue beside `manifest`. A lock kept under
@@ -95,176 +238,88 @@ fn lock_sidecars(manifest: &Path) -> Vec<PathBuf> {
     vec![lock, PathBuf::from(queue)]
 }
 
-/// Does `dir` hold a project or design document (`.snxprj`, `.snxsch`,
-/// `.snxpcb`)? Its sub-folders are the project's, never a library's to clean.
-pub(crate) fn holds_project_files(dir: &Path) -> bool {
-    fs::read_dir(dir).is_ok_and(|entries| {
-        entries.flatten().any(|e| {
-            let path = e.path();
-            ["snxprj", "snxsch", "snxpcb"]
-                .iter()
-                .any(|ext| crate::app::file_extension::has_extension(&path, ext))
-        })
+/// Does the folder of `manifest`, which holds `beside`, hold a project or
+/// design document (`.snxprj`, `.snxsch`, `.snxpcb`) or another library's
+/// manifest? Its sub-folders are then not this library's to clean up.
+fn is_shared(beside: &[Listed], manifest: &Path) -> bool {
+    beside.iter().any(|entry| {
+        let name = Path::new(&entry.name);
+        let is = |ext: &&str| crate::app::file_extension::has_extension(name, ext);
+        ["snxprj", "snxsch", "snxpcb"].iter().any(is)
+            || (is(&"snxlib") && manifest.file_name() != Some(name.as_os_str()))
     })
-}
-
-/// Does `dir` hold a library manifest other than `manifest`? Such a folder's
-/// sub-folders are shared, so none of them is this library's to clean up.
-pub(crate) fn holds_other_library(dir: &Path, manifest: &Path) -> bool {
-    fs::read_dir(dir).is_ok_and(|entries| {
-        entries.flatten().any(|e| {
-            let path = e.path();
-            path != manifest && crate::app::file_extension::has_extension(&path, "snxlib")
-        })
-    })
-}
-
-/// A real directory: not a symlink or junction leading somewhere else.
-fn is_real_dir(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
-}
-
-/// Is `folder` empty? One that cannot be listed counts as not empty.
-fn is_empty_dir(folder: &Path) -> bool {
-    let entries = fs::read_dir(folder);
-    entries.is_ok_and(|mut entries| entries.next().is_none())
-}
-
-/// Move the known artifacts under `dir` to `bin`, then `dir` itself if that
-/// left it empty. Best effort: a failure leaves the entry and lists it.
-pub(crate) fn remove_known_artifacts(dir: &Path, bin: &RecycleBin) -> Vec<PathBuf> {
-    let mut leftovers = Vec::new();
-    for (folder, extensions) in known_folders() {
-        let path = dir.join(folder);
-        let top = dir.join(folder.split('/').next().unwrap_or(folder));
-        if !is_real_dir(&top) || !is_real_dir(&path) {
-            // A link may lead outside the project: never followed.
-            if path.exists() {
-                leftovers.push(top);
-            }
-            continue;
-        }
-        remove_known_files(&path, extensions, bin, &mut leftovers);
-        remove_if_empty(&path, bin, &mut leftovers);
-    }
-    for folder in KNOWN_PARENTS {
-        remove_if_empty(&dir.join(folder), bin, &mut leftovers);
-    }
-    // `.git` and `.gitattributes` are never removed here.
-    let mut remaining = false;
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            remaining = true;
-            let path = entry.path();
-            if !leftovers.iter().any(|p| p.starts_with(&path)) {
-                leftovers.push(path);
-            }
-        }
-    }
-    if !remaining && bin.move_to_bin(dir).is_err() {
-        leftovers.push(dir.to_path_buf());
-    }
-    leftovers.sort();
-    leftovers
-}
-
-fn remove_known_files(
-    folder: &Path,
-    extensions: &[&str],
-    bin: &RecycleBin,
-    leftovers: &mut Vec<PathBuf>,
-) {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        // Only plain files: a symlink or sub-directory is not ours to follow.
-        let is_file = entry.file_type().is_ok_and(|t| t.is_file());
-        let known = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| extensions.iter().any(|k| k.eq_ignore_ascii_case(e)));
-        if is_file && known && bin.move_to_bin(&path).is_ok() {
-            continue;
-        }
-        leftovers.push(path);
-    }
-}
-
-/// Moves `folder` to the bin only when it is empty: anything inside keeps
-/// the folder where it is.
-fn remove_if_empty(folder: &Path, bin: &RecycleBin, leftovers: &mut Vec<PathBuf>) {
-    if is_real_dir(folder)
-        && !(is_empty_dir(folder) && bin.move_to_bin(folder).is_ok())
-        && !leftovers.iter().any(|p| p.starts_with(folder))
-    {
-        leftovers.push(folder.to_path_buf());
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
-    use crate::io_ports::FakeBin;
 
-    /// Delete through a test build's default bin, a fake that removes what it
-    /// is given; the paths left on disk.
-    fn deleted(manifest: &Path, library_dir: Option<&Path>) -> Vec<PathBuf> {
-        let bin = RecycleBin::default();
-        delete_library(manifest, library_dir, &bin).expect("deleted")
+    /// What the folder holds on the disk, as the native store lists it.
+    fn on_disk(folder: &Path) -> Option<Vec<Listed>> {
+        let entries = fs::read_dir(folder).ok()?;
+        let listed = entries.map(|entry| {
+            let entry = entry.expect("an entry");
+            let of = entry.file_type().expect("its type");
+            Listed {
+                name: entry.file_name().into_string().expect("a UTF-8 name"),
+                kind: match (of.is_file(), of.is_dir()) {
+                    (true, _) => ListedKind::File,
+                    (_, true) => ListedKind::Folder,
+                    _ => ListedKind::Other,
+                },
+            }
+        });
+        Some(listed.collect())
     }
 
-    /// #2652: a library delete moves the manifest, its lock files, its known
-    /// files and its emptied folders to the bin, and nothing else.
+    /// The plan for `manifest` in a project whose folder is another one.
+    fn planned(manifest: &Path) -> LibraryRemoval {
+        plan(
+            manifest,
+            Path::new("/project"),
+            CaseFold::PRESERVE,
+            &on_disk,
+        )
+    }
+
+    /// Take what the plan names off the disk as the store does, a folder only
+    /// when it is empty; the paths left on disk.
+    fn deleted(manifest: &Path) -> Vec<PathBuf> {
+        let removal = planned(manifest);
+        fs::remove_file(manifest).expect("the manifest");
+        for file in &removal.files {
+            fs::remove_file(file).expect("a planned file");
+        }
+        let _kept: Vec<_> = removal.folders.iter().map(fs::remove_dir).collect();
+        removal.left(&on_disk, |_| None)
+    }
+
+    /// #2652: the lock files, the known files, then their folders from the
+    /// inside out; the library's own folder is never planned.
     #[test]
-    fn the_manifest_its_lock_files_and_its_known_files_go_to_the_bin() {
+    fn the_plan_names_the_lock_files_the_known_files_and_the_known_folders() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = tmp.path().join("lib");
         fs::create_dir_all(dir.join("symbols")).unwrap();
+        fs::create_dir_all(dir.join("assets/datasheets")).unwrap();
         let manifest = dir.join("lib.snxlib");
-        let lock = dir.join(".lib.snxlib.signex-writelock");
-        let queue = dir.join(".lib.snxlib.signex-writelock.queue");
-        fs::write(&manifest, b"m").unwrap();
-        fs::write(&lock, b"").unwrap();
-        fs::write(&queue, b"").unwrap();
-        fs::write(dir.join("symbols/a.snxsym"), b"s").unwrap();
-        let fake = FakeBin::storing(&tmp.path().join("bin"));
-        let storing = RecycleBin::Fake(fake.clone());
+        let files = [
+            ".lib.snxlib.signex-writelock",
+            ".lib.snxlib.signex-writelock.queue",
+            "symbols/a.snxsym",
+            "assets/datasheets/h.pdf",
+        ];
+        for file in files.iter().chain(&["lib.snxlib", "symbols/notes.txt"]) {
+            fs::write(dir.join(file), b"x").unwrap();
+        }
 
-        let left = delete_library(&manifest, Some(&dir), &storing).unwrap();
+        let removal = planned(&manifest);
 
-        assert!(left.is_empty(), "{left:?}");
-        let moved = fake.moved();
-        assert_eq!(moved[..3], [manifest.clone(), lock, queue]);
-        assert!(moved.contains(&dir.join("symbols/a.snxsym")), "{moved:?}");
-        assert!(moved.contains(&dir.join("symbols")), "{moved:?}");
-        assert_eq!(moved.last(), Some(&dir), "the emptied folder goes last");
-        let landed = fake.stored_at(0, &manifest).expect("stored");
-        assert_eq!(
-            fs::read(landed).unwrap(),
-            b"m",
-            "kept in the bin, not discarded"
-        );
-    }
-
-    /// #2652: a bin that refuses the manifest refuses the delete, and every
-    /// file stays.
-    #[test]
-    fn a_bin_that_refuses_the_manifest_keeps_every_file() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let dir = tmp.path().join("lib");
-        fs::create_dir_all(dir.join("symbols")).unwrap();
-        let manifest = dir.join("lib.snxlib");
-        fs::write(&manifest, b"m").unwrap();
-        fs::write(dir.join("symbols/a.snxsym"), b"s").unwrap();
-        let no_bin = RecycleBin::Fake(FakeBin::refusing(BinRefusal::NoBin));
-
-        let refusal = delete_library(&manifest, Some(&dir), &no_bin).unwrap_err();
-
-        assert_eq!(refusal, BinRefusal::NoBin);
-        assert!(manifest.exists());
-        assert!(dir.join("symbols/a.snxsym").exists());
+        assert_eq!(removal.files, files.map(|file| dir.join(file)));
+        let folders = ["symbols", "assets/datasheets", "assets"];
+        assert_eq!(removal.folders, folders.map(|folder| dir.join(folder)));
     }
 
     #[test]
@@ -279,7 +334,7 @@ mod tests {
         fs::write(dir.join("assets/datasheets/h.pdf"), b"p").unwrap();
         fs::write(dir.join("README.md"), b"mine").unwrap();
 
-        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
+        let left = deleted(&dir.join("lib.snxlib"));
 
         assert!(!dir.join("lib.snxlib").exists());
         assert!(!dir.join("symbols/a.snxsym").exists());
@@ -299,32 +354,36 @@ mod tests {
         fs::write(dir.join("models/x.step"), b"pcb").unwrap();
         fs::write(dir.join("3dmodels/y.step"), b"lib").unwrap();
 
-        deleted(&dir.join("lib.snxlib"), Some(&dir));
+        deleted(&dir.join("lib.snxlib"));
 
         assert!(dir.join("models/x.step").exists());
         assert!(!dir.join("3dmodels").exists());
     }
 
     #[test]
-    fn a_project_file_is_detected_case_insensitively() {
+    fn a_folder_with_a_project_file_or_the_projects_own_is_not_cleaned() {
         let tmp = tempfile::tempdir().expect("tempdir");
-        assert!(!holds_project_files(tmp.path()));
+        let manifest = tmp.path().join("lib.snxlib");
+        fs::write(&manifest, b"m").unwrap();
+        assert!(planned(&manifest).dir.is_some());
+        let in_project = plan(&manifest, tmp.path(), CaseFold::PRESERVE, &on_disk);
+        assert!(in_project.dir.is_none());
         fs::write(tmp.path().join("P.SNXPRJ"), b"p").unwrap();
-        assert!(holds_project_files(tmp.path()));
+        assert!(planned(&manifest).dir.is_none(), "in any letter case");
     }
 
     #[test]
-    fn an_emptied_library_folder_is_removed() {
+    fn an_emptied_library_folder_stays_and_is_listed() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = tmp.path().join("lib");
         fs::create_dir_all(dir.join("footprints")).unwrap();
         fs::write(dir.join("lib.snxlib"), b"m").unwrap();
         fs::write(dir.join("footprints/f.snxfpt"), b"f").unwrap();
 
-        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
+        let left = deleted(&dir.join("lib.snxlib"));
 
-        assert!(left.is_empty());
-        assert!(!dir.exists());
+        assert!(!dir.join("footprints").exists());
+        assert_eq!(left, [dir]);
     }
 
     #[test]
@@ -335,14 +394,55 @@ mod tests {
         fs::write(dir.join("A.snxlib"), b"a").unwrap();
         fs::write(dir.join("B.snxlib"), b"b").unwrap();
         fs::write(dir.join("symbols/b.snxsym"), b"s").unwrap();
-        assert!(holds_other_library(&dir, &dir.join("A.snxlib")));
 
-        let left = deleted(&dir.join("A.snxlib"), None);
+        let left = deleted(&dir.join("A.snxlib"));
 
         assert!(!dir.join("A.snxlib").exists());
         assert!(dir.join("B.snxlib").exists());
         assert!(dir.join("symbols/b.snxsym").exists());
         assert!(left.is_empty(), "{left:?}");
+    }
+
+    /// A folder that cannot be listed may hold another library: nothing of it
+    /// is taken, and it is asked for once.
+    #[test]
+    fn a_folder_that_cannot_be_listed_is_treated_as_shared() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("libs");
+        fs::create_dir_all(dir.join("symbols")).unwrap();
+        fs::write(dir.join("A.snxlib"), b"a").unwrap();
+        fs::write(dir.join("symbols/b.snxsym"), b"s").unwrap();
+        let asked = std::cell::Cell::new(0);
+        let list = |folder: &Path| {
+            asked.set(asked.get() + 1);
+            on_disk(folder).filter(|_| folder != dir)
+        };
+
+        let project = Path::new("/project");
+        let removal = plan(&dir.join("A.snxlib"), project, CaseFold::PRESERVE, &list);
+
+        assert!(removal.dir.is_none());
+        assert!(removal.files.is_empty() && removal.folders.is_empty());
+        assert_eq!(asked.get(), 1);
+    }
+
+    /// Where the folder folds case, `Symbols` is the library's `symbols`;
+    /// where it does not, it is another folder.
+    #[test]
+    fn a_known_folder_is_found_as_the_disk_folds_case() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path().join("lib");
+        let symbols = dir.join("Symbols");
+        fs::create_dir_all(&symbols).unwrap();
+        fs::write(dir.join("lib.snxlib"), b"m").unwrap();
+        fs::write(symbols.join("a.snxsym"), b"s").unwrap();
+        let folders = |fold| {
+            let project = Path::new("/project");
+            plan(&dir.join("lib.snxlib"), project, fold, &on_disk).folders
+        };
+
+        assert_eq!(folders(CaseFold::FOLD), [symbols]);
+        assert!(folders(CaseFold::PRESERVE).is_empty());
     }
 
     #[test]
@@ -354,10 +454,9 @@ mod tests {
         fs::write(dir.join(".lib.snxlib.signex-writelock"), b"").unwrap();
         fs::write(dir.join(".lib.snxlib.signex-writelock.queue"), b"").unwrap();
 
-        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
+        let left = deleted(&dir.join("lib.snxlib"));
 
-        assert!(left.is_empty(), "{left:?}");
-        assert!(!dir.exists());
+        assert_eq!(left, [dir], "only the folder is left");
     }
 
     #[test]
@@ -372,7 +471,7 @@ mod tests {
         let stuck = dir.join(".lib.snxlib.signex-writelock");
         fs::create_dir_all(&stuck).unwrap();
 
-        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
+        let left = deleted(&dir.join("lib.snxlib"));
 
         assert!(!left.contains(&stuck), "listed twice: {left:?}");
         let shown = stuck.display().to_string();
@@ -396,7 +495,7 @@ mod tests {
         fs::write(dir.join("lib.snxlib"), b"m").unwrap();
         std::os::unix::fs::symlink(&shared, dir.join("symbols")).unwrap();
 
-        let left = deleted(&dir.join("lib.snxlib"), Some(&dir));
+        let left = deleted(&dir.join("lib.snxlib"));
 
         assert!(shared.join("x.snxsym").exists());
         assert!(left.contains(&dir.join("symbols")));

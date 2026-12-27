@@ -13,21 +13,21 @@ anchor = [
 ]
 pads_tsv = '''
 number	kind	shape	size_x	size_y	pos_x	pos_y	rotation	layers	drill_diameter	drill_slot_length	solder_mask_margin	paste_margin
-1	Tht	rect	1.7	1.7	-1.27	5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-2	Tht	round	1.7	1.7	1.27	5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-3	Tht	round	1.7	1.7	-1.27	2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-4	Tht	round	1.7	1.7	1.27	2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+1	Tht	rect	1.7	1.7	-1.27	-5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+2	Tht	round	1.7	1.7	1.27	-5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+3	Tht	round	1.7	1.7	-1.27	-2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+4	Tht	round	1.7	1.7	1.27	-2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
 5	Tht	round	1.7	1.7	-1.27	0	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
 6	Tht	round	1.7	1.7	1.27	0	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-7	Tht	round	1.7	1.7	-1.27	-2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-8	Tht	round	1.7	1.7	1.27	-2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-9	Tht	round	1.7	1.7	-1.27	-5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
-10	Tht	round	1.7	1.7	1.27	-5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+7	Tht	round	1.7	1.7	-1.27	2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+8	Tht	round	1.7	1.7	1.27	2.54	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+9	Tht	round	1.7	1.7	-1.27	5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
+10	Tht	round	1.7	1.7	1.27	5.08	0	Top Layer|Bottom Layer|Top Solder|Bottom Solder	1.02		0.05	
 '''
 silk_f = []
 silk_b = []
 fab_b = []
-version = "0.0.1"
+version = "0.0.2"
 released = false
 created = "2026-05-04T19:01:13Z"
 updated = "2026-05-04T19:01:13Z"
@@ -113,7 +113,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "-0.5 * pad_pitch"
-offset_y_expr = "2 * pad_pitch"
+offset_y_expr = "-2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -142,7 +142,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "0.5 * pad_pitch"
-offset_y_expr = "2 * pad_pitch"
+offset_y_expr = "-2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -171,7 +171,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "-0.5 * pad_pitch"
-offset_y_expr = "1 * pad_pitch"
+offset_y_expr = "-1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -200,7 +200,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "0.5 * pad_pitch"
-offset_y_expr = "1 * pad_pitch"
+offset_y_expr = "-1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -287,7 +287,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "-0.5 * pad_pitch"
-offset_y_expr = "-1 * pad_pitch"
+offset_y_expr = "1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -316,7 +316,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "0.5 * pad_pitch"
-offset_y_expr = "-1 * pad_pitch"
+offset_y_expr = "1 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -345,7 +345,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "-0.5 * pad_pitch"
-offset_y_expr = "-2 * pad_pitch"
+offset_y_expr = "2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]
@@ -374,7 +374,7 @@ side = "All"
 size_x_expr = "pad_dia"
 size_y_expr = "pad_dia"
 offset_x_expr = "0.5 * pad_pitch"
-offset_y_expr = "-2 * pad_pitch"
+offset_y_expr = "2 * pad_pitch"
 mask_margin_expr = "0.05mm"
 
 [footprints.sketch.entities.pad.shape]

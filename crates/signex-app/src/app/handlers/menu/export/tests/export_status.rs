@@ -197,7 +197,7 @@ fn a_finished_pdf_through_the_real_message_is_written_confirmed_and_logged() {
 
     let task = app.update(Message::Export(ExportMsg::PdfFinished {
         request,
-        result: Ok(out.clone()),
+        result: Ok(crate::io_ports::SavePick::for_test(out.clone())),
     }));
     settle(&mut app, task);
 

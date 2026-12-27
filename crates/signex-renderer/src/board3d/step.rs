@@ -156,6 +156,8 @@ fn part_meshes(
         view: &view,
         models,
         colors: UNUSED_COLORS,
+        // Only the parts are built here; the via drills do not reach them.
+        include_vias: true,
     };
     board
         .footprints
@@ -163,14 +165,9 @@ fn part_meshes(
         .enumerate()
         .filter_map(|(n, footprint)| {
             let mut scene = Scene3d::default();
-            parts::append_part(&mut scene, footprint, &input, thickness)?;
-            let name = if footprint.reference.trim().is_empty() {
-                format!("Part {}", n + 1)
-            } else {
-                footprint.reference.clone()
-            };
+            let part = parts::append_part(&mut scene, footprint, n, &input, thickness)?;
             Some(StepMesh {
-                name,
+                name: part.name,
                 positions: scene
                     .vertices
                     .iter()

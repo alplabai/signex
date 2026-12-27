@@ -156,14 +156,17 @@ fn finish_write(
 ) {
     let project_id = app.document_state.projects[0].id;
     let path = app.document_state.projects[0].path.clone();
-    let _ = app.handle_project_file_saved(crate::persist::ProjectSaveDone {
-        project_id,
-        path,
-        sequence,
-        bytes,
-        libraries: Vec::new(),
-        result,
-    });
+    let _ = app.handle_project_file_saved(
+        crate::persist::ProjectSaveDone {
+            project_id,
+            path,
+            sequence,
+            bytes,
+            libraries: Vec::new(),
+            result,
+        },
+        None,
+    );
 }
 
 fn close_run(app: &mut Signex) {
@@ -255,6 +258,7 @@ fn a_disk_only_sheet_add_then_undo_to_the_file_reads_clean() {
         sheet.clone(),
         Ok(crate::app::project_entry_disk::EntryPatch::Patched(
             std::sync::Arc::new(Vec::new()),
+            crate::persist::ContentHash::of(b""),
         )),
         None,
     );
@@ -266,6 +270,7 @@ fn a_disk_only_sheet_add_then_undo_to_the_file_reads_clean() {
         sheet,
         Ok(crate::app::project_entry_disk::EntryPatch::Patched(
             std::sync::Arc::new(on_disk),
+            crate::persist::ContentHash::of(b""),
         )),
         None,
     );

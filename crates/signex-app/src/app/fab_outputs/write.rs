@@ -9,6 +9,7 @@ use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, MadeFile, make_documents};
 use super::{BoardNote, FabOutputKinds, FabProblem, StopFlag};
+use crate::app::folder_export::{FolderFile, FolderTarget};
 
 /// The extensions of the files Generate writes; a file of the same stem
 /// with one of them, left by an earlier run, is reported as stale.
@@ -41,7 +42,6 @@ pub(crate) struct GenerateJob {
     pub name: String,
     pub kinds: FabOutputKinds,
     pub documents: DocumentsJob,
-    pub folder: PathBuf,
     /// The standard `board`'s designators are shown under (#1416): the
     /// test netlist writes them stored.
     pub designator_standard: Option<signex_types::designator::DesignatorStandard>,
@@ -83,23 +83,22 @@ pub type Listed = (FabWritten, Vec<FileFacts>);
 
 /// Run `job`: make every file first, then write them all; when one cannot
 /// be made, or Stop was asked for by then (#2498), nothing is written.
-pub(crate) fn run_generate(job: GenerateJob) -> Result<FabWritten, FabProblem> {
-    run_generate_listed(job).map(|(written, _)| written)
+pub(crate) fn run_generate(
+    job: GenerateJob,
+    target: FolderTarget,
+) -> Result<FabWritten, FabProblem> {
+    run_generate_listed(job, target).map(|(written, _)| written)
 }
 
 /// [`run_generate`], with the facts of every file it wrote.
-pub(crate) fn run_generate_listed(job: GenerateJob) -> Result<Listed, FabProblem> {
-    let folder = job.folder.clone();
+pub(crate) fn run_generate_listed(
+    job: GenerateJob,
+    target: FolderTarget,
+) -> Result<Listed, FabProblem> {
     let made = make_generate(job)?;
     let facts = made.files.iter().map(FileFacts::of).collect();
-    write_made(
-        made.files,
-        &folder,
-        &made.name,
-        made.notes,
-        made.board_notes,
-    )
-    .map(|written| (written, facts))
+    write_made(made.files, target, &made.name, made.notes, made.board_notes)
+        .map(|written| (written, facts))
 }
 
 /// The files one Generate makes, not written yet: an Export Job run (#1299)
@@ -160,37 +159,32 @@ pub(crate) fn write_fab_outputs(
     let mut made = Vec::new();
     let notes =
         signex_output::fab::fab_files(board, options, &mut made).map_err(FabProblem::Refused)?;
-    write_made(made, folder, options.name.trim(), notes, Vec::new())
+    let target = FolderTarget::outside_projects(folder);
+    write_made(made, target, options.name.trim(), notes, Vec::new())
 }
 
-/// Write `made` into `folder`, creating it, each file crash-safely, and
-/// list the older files of stem `name` beside them.
+/// Write `made` into the folder of `target`, creating it, each file
+/// crash-safely, and list the older files of stem `name` beside them.
 fn write_made(
     made: Vec<MadeFile>,
-    folder: &Path,
+    target: FolderTarget,
     name: &str,
     notes: Vec<FabNote>,
     board_notes: Vec<BoardNote>,
 ) -> Result<FabWritten, FabProblem> {
-    // Every name is checked before anything is written.
-    let paths = made
-        .iter()
-        .map(|file| file_path(folder, &file.name))
-        .collect::<Result<Vec<_>, _>>()?;
-    std::fs::create_dir_all(folder)
-        .map_err(|e| FabProblem::WriteFailed(format!("{}: {e}", folder.display())))?;
-    let mut files = Vec::with_capacity(made.len());
-    for (file, path) in made.into_iter().zip(paths) {
-        let failed =
-            |e: std::io::Error| FabProblem::WriteFailed(format!("{}: {e}", path.display()));
-        // The ODB++ folder form names files `<name>-odb/<job>/...`: every
-        // folder on the way is made here, not left to the write.
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(failed)?;
-        }
-        signex_types::atomic_io::atomic_write(&path, &file.bytes).map_err(failed)?;
-        files.push(file.name);
-    }
+    let into = target.folder().to_path_buf();
+    let folder = into.as_path();
+    let files: Vec<String> = made.iter().map(|file| file.name.clone()).collect();
+    let made = made
+        .into_iter()
+        .map(|file| FolderFile {
+            name: file.name,
+            bytes: file.bytes,
+        })
+        .collect();
+    target
+        .write(made)
+        .map_err(|stopped| FabProblem::WriteFailed(stopped.said()))?;
     // Every file is written by now, so a folder that cannot be listed is
     // logged, not turned into a failed write.
     let stale = stale_files(folder, name, &files).unwrap_or_else(|e| {
@@ -199,38 +193,11 @@ fn write_made(
     });
     Ok(FabWritten {
         files,
-        folder: folder.to_path_buf(),
+        folder: into,
         notes,
         board_notes,
         stale,
     })
-}
-
-/// Where the file named `name` (`/`-separated, as the writers name the
-/// ODB++ folder's files) goes under `folder`. A name that is empty, absolute
-/// or steps out of the folder is refused, and so is one with a link on its
-/// way below the folder (#2983): a committed `<name>-odb` link would carry
-/// the files out of it.
-fn file_path(folder: &Path, name: &str) -> Result<PathBuf, FabProblem> {
-    let mut path = folder.to_path_buf();
-    for part in name.split('/') {
-        let plain = std::path::Path::new(part)
-            .components()
-            .all(|c| matches!(c, std::path::Component::Normal(_)));
-        if part.is_empty() || !plain || part.contains('\\') {
-            return Err(FabProblem::WriteFailed(format!(
-                "{name}: not a file name inside the output folder"
-            )));
-        }
-        path.push(part);
-        if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-            return Err(FabProblem::WriteFailed(format!(
-                "{} is a symbolic link; writing through a link is refused",
-                path.display()
-            )));
-        }
-    }
-    Ok(path)
 }
 
 /// The `<stem>-*` fabrication files in `folder` that are not in `written`.
@@ -255,118 +222,4 @@ fn stale_files(folder: &Path, stem: &str, written: &[String]) -> std::io::Result
     }
     stale.sort();
     Ok(stale)
-}
-
-#[cfg(test)]
-mod path_tests {
-    use super::{MadeFile, file_path, write_made};
-    use crate::app::fab_outputs::FabProblem;
-
-    fn made(name: &str) -> MadeFile {
-        MadeFile {
-            name: name.to_string(),
-            kind: "odb",
-            bytes: b"x".to_vec(),
-        }
-    }
-
-    /// The ODB++ folder form: every folder on a file's way is made.
-    #[test]
-    fn a_nested_name_gets_every_folder_on_its_way() {
-        let tmp = tempfile::tempdir().unwrap();
-        let out = tmp.path().join("out");
-        let written = write_made(
-            vec![made("b-odb/b/matrix/matrix"), made("b-odb/b/misc/info")],
-            &out,
-            "b",
-            Vec::new(),
-            Vec::new(),
-        )
-        .expect("written");
-        assert_eq!(written.files.len(), 2);
-        assert!(
-            out.join("b-odb")
-                .join("b")
-                .join("matrix")
-                .join("matrix")
-                .is_file()
-        );
-        assert!(
-            out.join("b-odb")
-                .join("b")
-                .join("misc")
-                .join("info")
-                .is_file()
-        );
-    }
-
-    /// A name that steps out of the output folder writes nothing at all.
-    #[test]
-    fn a_name_outside_the_folder_writes_nothing() {
-        let tmp = tempfile::tempdir().unwrap();
-        let out = tmp.path().join("out");
-        for name in ["b-odb/../../x", "", "b-odb//x", "/x"] {
-            assert!(file_path(&out, name).is_err(), "{name:?}");
-        }
-        let result = write_made(
-            vec![made("b-ok.gbr"), made("b-odb/../../x")],
-            &out,
-            "b",
-            Vec::new(),
-            Vec::new(),
-        );
-        assert!(
-            matches!(result, Err(FabProblem::WriteFailed(_))),
-            "{result:?}"
-        );
-        assert!(!out.exists(), "nothing was written");
-    }
-
-    /// A folder link at `at` to `target`; `false` (skip) on Windows without
-    /// the privilege to create one.
-    fn dir_link(target: &std::path::Path, at: &std::path::Path) -> bool {
-        #[cfg(unix)]
-        let made = std::os::unix::fs::symlink(target, at);
-        #[cfg(windows)]
-        let made = std::os::windows::fs::symlink_dir(target, at);
-        match made {
-            Ok(()) => true,
-            Err(e) if cfg!(windows) && e.raw_os_error() == Some(1314) => {
-                eprintln!("skipped: cannot create symlinks ({e})");
-                false
-            }
-            Err(e) => panic!("link {at:?}: {e}"),
-        }
-    }
-
-    /// #2983: a link on a file's way below the output folder is refused
-    /// before anything is written, so no file lands where the link points
-    /// and none lands in the folder either.
-    #[test]
-    fn a_link_on_the_way_below_the_folder_writes_nothing() {
-        let tmp = tempfile::tempdir().unwrap();
-        let out = tmp.path().join("out");
-        let elsewhere = tmp.path().join("elsewhere");
-        std::fs::create_dir_all(&out).unwrap();
-        std::fs::create_dir_all(&elsewhere).unwrap();
-        if !dir_link(&elsewhere, &out.join("b-odb")) {
-            return;
-        }
-        assert!(file_path(&out, "b-odb/b/misc/info").is_err());
-        assert!(file_path(&out, "b-ok.gbr").is_ok(), "a plain name passes");
-        let result = write_made(
-            vec![made("b-ok.gbr"), made("b-odb/b/misc/info")],
-            &out,
-            "b",
-            Vec::new(),
-            Vec::new(),
-        );
-        assert!(
-            matches!(result, Err(FabProblem::WriteFailed(_))),
-            "{result:?}"
-        );
-        assert!(!out.join("b-ok.gbr").exists(), "nothing in the folder");
-        let through = std::fs::read_dir(&elsewhere).unwrap().count();
-        assert_eq!(through, 0, "nothing through the link");
-    }
 }

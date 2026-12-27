@@ -87,6 +87,38 @@ impl DocumentPatch {
             | Self::HARNESS.0,
     );
 
+    /// Each bit's collection by name, in bit order. The names go out on the
+    /// agent wire (`docs/AGENT_SOCKET.md`, "Events"): add one, never rename.
+    const NAMES: [(Self, &'static str); 19] = [
+        (Self::SYMBOLS, "symbols"),
+        (Self::WIRES, "wires"),
+        (Self::LABELS, "labels"),
+        (Self::TEXT_NOTES, "text_notes"),
+        (Self::BUSES, "buses"),
+        (Self::BUS_ENTRIES, "bus_entries"),
+        (Self::JUNCTIONS, "junctions"),
+        (Self::NO_CONNECTS, "no_connects"),
+        (Self::CHILD_SHEETS, "child_sheets"),
+        (Self::DRAWINGS, "drawings"),
+        (Self::LIB_SYMBOLS, "lib_symbols"),
+        (Self::PAPER, "paper"),
+        (Self::NO_ERC_DIRECTIVES, "no_erc_directives"),
+        (Self::FONT_FAMILY, "font_family"),
+        (Self::NET_COLORS, "net_colors"),
+        (Self::DIRECTIVES, "directives"),
+        (Self::HARNESS, "harness"),
+        (Self::UNIONS, "unions"),
+        (Self::NET_PARAMETERS, "net_parameters"),
+    ];
+
+    /// The names of the collections the edit changed.
+    pub fn collection_names(self) -> impl Iterator<Item = &'static str> {
+        Self::NAMES
+            .into_iter()
+            .filter(move |(bit, _)| self.contains(*bit))
+            .map(|(_, name)| name)
+    }
+
     pub fn contains(self, other: Self) -> bool {
         (self.0 & other.0) == other.0
     }
@@ -197,6 +229,17 @@ mod tests {
         }
         assert!(!P::NONE.is_display_only());
         assert!(!P::FULL.is_display_only());
+    }
+
+    #[test]
+    fn every_bit_has_a_name_of_its_own() {
+        let named = P::NAMES.iter().fold(P::NONE, |all, (bit, _)| all | *bit);
+        assert_eq!(named, P::FULL);
+        let names: std::collections::BTreeSet<_> = P::FULL.collection_names().collect();
+        assert_eq!(names.len(), P::NAMES.len());
+        let two: Vec<_> = (P::JUNCTIONS | P::WIRES).collection_names().collect();
+        assert_eq!(two, ["wires", "junctions"]);
+        assert_eq!(P::NONE.collection_names().count(), 0);
     }
 
     #[test]

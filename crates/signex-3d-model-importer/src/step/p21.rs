@@ -1,8 +1,11 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use super::assembly::MAX_ASSEMBLY_TRIANGLES;
 use super::holes::{
     MAX_FACE_VERTICES, MAX_FILE_CUT_VERTICES, face_vertex_count, triangulate_with_holes,
 };
+use super::transform::Transform;
 use crate::vrml::parser::VrmlMesh;
 
 /// The one colour every STEP face is drawn in.
@@ -24,13 +27,44 @@ pub enum ParseError {
     MalformedNumber { line: usize, value: String },
     #[error("no tessellatable geometry found")]
     EmptyGeometry,
+    #[error(
+        "faces are given in two length units ({first} and {second}) at line {line}; export \
+         the model again with one length unit"
+    )]
+    LengthUnitsDisagree {
+        line: usize,
+        first: String,
+        second: String,
+    },
+    #[error(
+        "unknown length unit {name} at line {line}; export the model again with one length \
+         unit"
+    )]
+    UnknownLengthUnit { line: usize, name: String },
+    #[error(
+        "a face no shape representation reaches in a known length unit, in a file whose \
+         length units differ ({first} and {second}), at line {line}; export the model again \
+         with one length unit"
+    )]
+    UnreachedFaceUnitsDiffer {
+        line: usize,
+        first: String,
+        second: String,
+    },
+    #[error(
+        "length unit {name} that no context declares, at line {line}; export the model \
+         again with one length unit"
+    )]
+    UndeclaredLengthUnit { line: usize, name: String },
 }
 
+/// One `#id = KIND(params);` statement. A complex instance,
+/// `#id = ( A() B() );`, has an empty kind and the records as its params.
 #[derive(Clone, Debug)]
-struct Entity {
-    kind: String,
-    params: String,
-    line: usize,
+pub(super) struct Entity {
+    pub(super) kind: String,
+    pub(super) params: String,
+    pub(super) line: usize,
 }
 
 /// Parse a STEP ISO-10303-21 DATA section into tessellated triangle meshes.
@@ -38,6 +72,15 @@ struct Entity {
 /// Supported paths:
 /// - `ADVANCED_FACE` + `FACE_OUTER_BOUND` + `POLY_LOOP` + `VERTEX_POINT`
 /// - `ADVANCED_FACE` + `FACE_BOUND` + `EDGE_LOOP` + `ORIENTED_EDGE` + `EDGE_CURVE`
+///
+/// A face's points are scaled to mm by the length unit of the context of
+/// the shape (or plain) representation that reaches it (`units`). A face
+/// none reaches, or only representations whose context is missing, `$` or
+/// without a length unit, takes the file's unit: the one factor of every
+/// length unit written in the file, listed by a context or not (a
+/// conversion's base left out). A file whose contexts
+/// declare no length unit is in mm when its length units are all mm.
+/// Anything else is refused, never guessed.
 pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
     let entities = parse_entities(data)?;
@@ -116,6 +159,22 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
             }
         }
     }
+    // mm per unit of each face.
+    let face_mm = super::units::face_length_factors(&entities, advanced_faces.keys().copied())?;
+    // Where an assembly puts each face. Without a placement read, every face
+    // is drawn once where its file puts it, as in a file with no assembly.
+    let mut assembly_warnings = Vec::new();
+    let assembly = match super::assembly::read(&entities) {
+        Some(assembly) if assembly.places_any() => Some(assembly),
+        Some(assembly) => {
+            assembly_warnings = assembly.into_warnings();
+            None
+        }
+        None => None,
+    };
+    let mut copies_left_out = 0usize;
+    // Copies dropped for leaving the f32 range, per placing line.
+    let mut out_of_range: BTreeMap<usize, usize> = BTreeMap::new();
 
     // Every face joins this one mesh: they share one colour, so one glTF
     // mesh, material and node carry the whole model.
@@ -166,21 +225,38 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
     let mut cut_budget = MAX_FILE_CUT_VERTICES;
     // The same for outlines filled without a hole, which are ear-clipped too.
     let mut fill_budget = MAX_FILE_CUT_VERTICES;
-    for bound_refs in advanced_faces.values() {
+    for (face_id, bound_refs) in &advanced_faces {
+        let copies = match &assembly {
+            Some(assembly) => assembly.copies_of(*face_id),
+            None => &[],
+        };
+        if assembly.is_some() && copies.is_empty() {
+            continue;
+        }
+        // Once a copy did not fit under the triangle limit, the rest are
+        // counted, not built.
+        if copies_left_out > 0 {
+            copies_left_out += copies.len();
+            continue;
+        }
         // A bound listed twice is one loop, not a second hole.
         let mut seen = std::collections::HashSet::new();
         let bound_refs: Vec<_> = bound_refs.iter().filter(|r| seen.insert(**r)).collect();
+        let mm = face_mm.get(face_id).copied().unwrap_or(1.0);
         // The face outline is its FACE_OUTER_BOUND, or, when none is marked
         // (legal STEP), the loop with the largest area. Every other bound is a
         // hole, cut out of the outline by `triangulate_with_holes`. A face
         // that cannot be cut keeps the outline fill and is counted (#708).
-        let mut loops: Vec<(Vec<[f32; 3]>, bool, bool)> = bound_refs
-            .iter()
-            .filter_map(|r| face_bounds.get(*r))
-            .map(|&(loop_id, is_outer)| {
-                (loop_points_of(loop_id), is_outer, loop_is_curved(loop_id))
-            })
-            .collect();
+        let mut loops: Vec<(Vec<[f32; 3]>, bool, bool)> = Vec::new();
+        for &(loop_id, is_outer) in bound_refs.iter().filter_map(|r| face_bounds.get(*r)) {
+            let Some(points) = super::units::points_in_mm(loop_points_of(loop_id), mm) else {
+                return Err(ParseError::MalformedEntity {
+                    line: entities.get(face_id).map_or(1, |e| e.line),
+                    reason: "a point leaves the number range in mm".to_owned(),
+                });
+            };
+            loops.push((points, is_outer, loop_is_curved(loop_id)));
+        }
         let outline = match loops.iter().position(|l| l.1) {
             Some(i) => Some(i),
             None => (0..loops.len())
@@ -233,11 +309,36 @@ pub fn parse_to_meshes(source: &str) -> Result<StepMeshResult, ParseError> {
                 }
             }
         };
-        append_mesh(&mut merged, mesh);
+        if assembly.is_none() {
+            append_mesh(&mut merged, mesh);
+            continue;
+        }
+        for copy in copies {
+            let triangles = (merged.indices.len() + mesh.indices.len()) / 3;
+            if copies_left_out > 0 || triangles > MAX_ASSEMBLY_TRIANGLES {
+                copies_left_out += 1;
+                continue;
+            }
+            match moved_mesh(&mesh, &copy.transform) {
+                Some(moved) => append_mesh(&mut merged, moved),
+                None => *out_of_range.entry(copy.line).or_default() += 1,
+            }
+        }
     }
     for (reason, count) in holes_not_cut {
         // Outside the shared 24-entry cap, which real files fill first.
         unsupported_entities.push(format!("FACE_BOUND (hole not cut: {reason}) x{count}"));
+    }
+    if let Some(assembly) = assembly {
+        assembly_warnings = assembly.into_warnings();
+    }
+    unsupported_entities.extend(assembly_warnings);
+    unsupported_entities.extend(super::assembly::range_warnings(&out_of_range));
+    if copies_left_out > 0 {
+        unsupported_entities.push(format!(
+            "ASSEMBLY (more than {MAX_ASSEMBLY_TRIANGLES} triangles; {copies_left_out} face \
+             copies left out)"
+        ));
     }
 
     if merged.indices.is_empty() {
@@ -271,10 +372,19 @@ fn extract_data_section(source: &str) -> Option<&str> {
     Some(&source[data_body_start..data_body_start + end_rel])
 }
 
-fn parse_entities(data: &str) -> Result<BTreeMap<u32, Entity>, ParseError> {
+/// How many ADVANCED_FACEs of `source` no shape representation over a
+/// context with a length unit reaches. Public for measuring how many real
+/// files have such faces; the reader itself does not call it.
+pub fn unreached_face_count(source: &str) -> Result<usize, ParseError> {
+    let data = extract_data_section(source).ok_or(ParseError::DataSectionMissing)?;
+    Ok(super::units::unreached_face_count(&parse_entities(data)?))
+}
+
+pub(super) fn parse_entities(data: &str) -> Result<BTreeMap<u32, Entity>, ParseError> {
     let mut out = BTreeMap::new();
 
     for (statement, line) in split_statements(data) {
+        let statement = without_comments(statement);
         let trimmed = statement.trim();
         if !trimmed.starts_with('#') {
             continue;
@@ -345,6 +455,34 @@ fn split_statements(data: &str) -> Vec<(&str, usize)> {
         statements.push((&data[start..], start_line));
     }
     statements
+}
+
+/// `statement` with each `/* ... */` comment outside a string literal
+/// turned into one space; a `/*` inside a string stays.
+fn without_comments(statement: &str) -> Cow<'_, str> {
+    if !statement.contains("/*") {
+        return Cow::Borrowed(statement);
+    }
+    let bytes = statement.as_bytes();
+    let mut out = String::with_capacity(statement.len());
+    let mut in_quote = false;
+    let (mut i, mut kept) = (0, 0);
+    while i < bytes.len() {
+        if bytes[i] == b'\'' {
+            in_quote = !in_quote;
+        } else if !in_quote && bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            out.push_str(&statement[kept..i]);
+            out.push(' ');
+            i = statement[i + 2..]
+                .find("*/")
+                .map_or(bytes.len(), |end| i + 2 + end + 2);
+            kept = i;
+            continue;
+        }
+        i += 1;
+    }
+    out.push_str(&statement[kept..]);
+    Cow::Owned(out)
 }
 
 fn parse_entity_statement(statement: &str, line: usize) -> Result<(u32, Entity), ParseError> {
@@ -455,7 +593,7 @@ fn parse_numbers(params: &str, line: usize) -> Result<Vec<f32>, ParseError> {
     Ok(out)
 }
 
-fn parse_refs(params: &str) -> Vec<u32> {
+pub(super) fn parse_refs(params: &str) -> Vec<u32> {
     let params = strip_strings(params);
     let params = params.as_str();
     let bytes = params.as_bytes();
@@ -589,6 +727,22 @@ fn fill_outline(points: &[[f32; 3]], budget: &mut usize) -> VrmlMesh {
         }
     }
     triangulate_polygon(points)
+}
+
+/// `mesh` moved by `transform`; `None` when a point leaves the f32 range.
+fn moved_mesh(mesh: &VrmlMesh, transform: &Transform) -> Option<VrmlMesh> {
+    if *transform == Transform::IDENTITY {
+        return Some(mesh.clone());
+    }
+    let mut positions = Vec::with_capacity(mesh.positions.len());
+    for p in mesh.positions.as_chunks::<3>().0 {
+        positions.extend(transform.apply(*p)?);
+    }
+    Some(VrmlMesh {
+        positions,
+        indices: mesh.indices.clone(),
+        color: mesh.color,
+    })
 }
 
 /// Adds `mesh` to `into`, its indices moved past the vertices already there.

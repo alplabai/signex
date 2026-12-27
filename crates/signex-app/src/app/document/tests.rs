@@ -13,6 +13,7 @@ use crate::library::state::{ComponentPreviewState, EditorAddress};
 mod autosave_tick;
 mod close_readers;
 mod dirty_readers;
+mod kind_boundaries;
 mod save_routing;
 
 #[derive(Debug, Clone, Copy)]

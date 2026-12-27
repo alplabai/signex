@@ -56,6 +56,15 @@ pub const BOARD_STEP: &[Operand] = &[
     optional("schema", OperandKind::Text),
     optional("vias", OperandKind::Bool),
 ];
+/// A board written as binary glTF: which board and the file, replaced only
+/// with `overwrite=true`; the via drills are left out of the board unless
+/// `vias=true`.
+pub const BOARD_GLB: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("path", OperandKind::Path),
+    optional("overwrite", OperandKind::Bool),
+    optional("vias", OperandKind::Bool),
+];
 /// The pages of a schematic's project as PNG files (#1299): which sheet, the
 /// folder, and `dpi`, whole dots per inch from 36 to 1200 (300 if absent).
 pub const SHEET_PNG_EXPORT: &[Operand] = &[

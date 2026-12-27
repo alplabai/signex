@@ -41,6 +41,7 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
         tab.project_id = Some(project);
     }
     fixture::activate(&mut app, &dir.join("b.snxsch"));
+    crate::app::handlers::menu::export::tests::bind_projects(&mut app);
     (app, path)
 }
 
@@ -328,7 +329,7 @@ fn a_link_out_of_the_project_is_refused_on_the_socket_and_not_written() {
         json!({}),
     );
     assert_eq!(csv["status"], "refused", "{csv}");
-    assert!(reason(&csv).contains("behind a link"), "{csv}");
+    assert!(reason(&csv).contains("lies outside the project"), "{csv}");
 
     let pdf = call_settled(
         &mut app,

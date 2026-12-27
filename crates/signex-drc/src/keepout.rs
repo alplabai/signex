@@ -16,6 +16,8 @@
 //! (#2300); a track, via or pad that does not convert is already in the
 //! copper index's `skipped`.
 
+use std::cell::LazyCell;
+
 use signex_types::pcb::{Footprint, Pad, PcbBoard};
 use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_sketch::PcbKeepout;
@@ -46,9 +48,10 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
         .sketch
         .iter()
         .flat_map(|stored| stored.keepouts.iter());
+    let copper = LazyCell::new(|| copper_of(board));
     for keepout in sketch.chain(&drawn) {
         match Area::of(keepout) {
-            Ok(Some(area)) => area.check(board, &mut out),
+            Ok(Some(area)) => area.check(board, &copper, &mut out),
             Ok(None) => {}
             Err(error) => out.keepouts.push(SkippedKeepout {
                 keepout: keepout.uuid,
@@ -57,6 +60,115 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
         }
     }
     out
+}
+
+/// A layer mask and the shape on those layers.
+type Piece = (u32, Shape);
+
+/// What an item is to a keepout.
+enum Of {
+    Track,
+    /// A copper arc, a piece per chord: one finding, at the first chord that
+    /// meets the keepout.
+    Arc,
+    Via,
+    Pad,
+}
+
+/// A track, copper arc, via or pad as the keepouts meet it. Made once for
+/// all of them: a board can hold hundreds of keepouts (#4139).
+struct Copper {
+    of: Of,
+    item: ItemRef,
+    net: u32,
+    /// Its copper at its size on each layer (#2401), the bare barrel where
+    /// its ring was removed (#3499).
+    pieces: Vec<Piece>,
+    /// The layers its ring was removed on.
+    removed: u32,
+    /// What a drilled item is on every other layer: its base shape.
+    drilled: Option<Piece>,
+    bounds: RectNm,
+}
+
+impl Copper {
+    /// `None` when nothing of the item converts.
+    fn new(
+        of: Of,
+        (item, net): (ItemRef, u32),
+        pieces: Vec<Piece>,
+        removed: u32,
+        drilled: Option<Shape>,
+    ) -> Option<Self> {
+        let drilled = drilled.map(|shape| (!removed, shape));
+        let bounds = (pieces.iter().chain(&drilled))
+            .map(|(_, shape)| shape.aabb())
+            .reduce(|a, b| a.union(&b))?;
+        Some(Copper {
+            of,
+            item,
+            net,
+            pieces,
+            removed,
+            drilled,
+            bounds,
+        })
+    }
+
+    /// A pad of `footprint`.
+    fn of_pad(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Self> {
+        let hole = (pad.drill.as_ref()).and_then(|_| pad_shape(footprint, pad).ok());
+        Self::new(
+            Of::Pad,
+            (item, pad.net_number()),
+            pad_pieces(footprint, pad).unwrap_or_default(),
+            pad_removed_layers(footprint, pad),
+            hole,
+        )
+    }
+}
+
+/// Every track, copper arc, via and pad of `board`, free pads (#2373) in the
+/// board's own frame.
+fn copper_of(board: &PcbBoard) -> Vec<Copper> {
+    let tracks = board.segments.iter().filter_map(|segment| {
+        let layers = layer_mask(std::iter::once(segment.layer.as_str()));
+        let pieces = vec![(layers, track_shape(segment).ok()?)];
+        let named = (ItemRef::Track(segment.uuid), segment.net);
+        Copper::new(Of::Track, named, pieces, 0, None)
+    });
+    let arcs = (board.free.arcs.iter())
+        .filter(|arc| pcb_geom::arc_is_copper(arc))
+        .filter_map(|arc| {
+            let layers = layer_mask(std::iter::once(arc.layer.as_str()));
+            let chords = pcb_geom::arc_shapes(arc).unwrap_or_default();
+            let pieces = chords.into_iter().map(|shape| (layers, shape)).collect();
+            Copper::new(Of::Arc, (ItemRef::Arc(arc.uuid), arc.net), pieces, 0, None)
+        });
+    let vias = board.vias.iter().filter_map(|via| {
+        let pieces = via_pieces(via).unwrap_or_default();
+        let named = (ItemRef::Via(via.uuid), via.net);
+        let removed = via_removed_layers(via);
+        Copper::new(Of::Via, named, pieces, removed, via_shape(via).ok())
+    });
+    let frame = signex_types::pcb_free::free_pad_frame();
+    let free = (board.free.pads.iter())
+        .filter_map(|pad| Copper::of_pad(&frame, pad, ItemRef::FreePad(pad.uuid)));
+    let pads = board.footprints.iter().flat_map(|footprint| {
+        footprint.pads.iter().filter_map(move |pad| {
+            let item = ItemRef::Pad {
+                footprint: footprint.uuid,
+                pad: pad.uuid,
+            };
+            Copper::of_pad(footprint, pad, item)
+        })
+    });
+    tracks
+        .chain(arcs)
+        .chain(vias)
+        .chain(free)
+        .chain(pads)
+        .collect()
 }
 
 /// A keepout in nm with the copper layers it covers.
@@ -97,144 +209,68 @@ impl<'a> Area<'a> {
         }))
     }
 
-    fn check(&self, board: &PcbBoard, out: &mut Checked) {
-        let found = &mut out.violations;
-        let forbids = self.keepout.forbids;
-        let copper = forbids.no_copper;
-        if forbids.no_routing || copper {
-            for segment in &board.segments {
-                let layers = layer_mask(std::iter::once(segment.layer.as_str()));
-                if let Ok(shape) = track_shape(segment) {
-                    let item = ItemRef::Track(segment.uuid);
-                    self.meet(item, segment.net, layers, &shape, found);
-                }
-            }
-            // A copper arc is a track (#2373): one finding however many of
-            // its chords meet the keepout.
-            for arc in board
-                .free
-                .arcs
-                .iter()
-                .filter(|a| pcb_geom::arc_is_copper(a))
-            {
-                let layers = layer_mask(std::iter::once(arc.layer.as_str()));
-                let before = found.len();
-                for shape in pcb_geom::arc_shapes(arc).unwrap_or_default() {
-                    self.meet(ItemRef::Arc(arc.uuid), arc.net, layers, &shape, found);
-                    if found.len() > before {
-                        break;
-                    }
-                }
+    fn check(&self, board: &PcbBoard, copper: &[Copper], out: &mut Checked) {
+        let near = copper.iter().filter(|c| c.bounds.intersects(&self.bounds));
+        for item in near {
+            if let Some((shared, aabb)) = self.forbidden(item) {
+                self.record(item.item, item.net, shared, aabb, &mut out.violations);
             }
         }
-        if forbids.no_vias || forbids.no_drilling || copper {
-            for via in &board.vias {
-                // Its copper at its size on each layer (#2401), the bare
-                // barrel where its ring was removed (#3499); drilled, its
-                // base disc on every other layer as well.
-                let mut pieces = via_pieces(via).unwrap_or_default();
-                if forbids.no_drilling
-                    && let Ok(shape) = via_shape(via)
-                {
-                    pieces.push((!via_removed_layers(via), shape));
-                }
-                self.meet_pieces(ItemRef::Via(via.uuid), via.net, &pieces, found);
-            }
+        if self.keepout.forbids.no_components {
+            self.check_bodies(board, out);
         }
-        if copper || forbids.no_drilling {
-            // Free pads (#2373), in the board's own frame.
-            let frame = signex_types::pcb_free::free_pad_frame();
-            for pad in &board.free.pads {
-                self.pad(&frame, pad, ItemRef::FreePad(pad.uuid), found);
-            }
-        }
+    }
+
+    /// The footprints whose body meets the keepout on their side's outer
+    /// copper layer.
+    fn check_bodies(&self, board: &PcbBoard, out: &mut Checked) {
         for footprint in &board.footprints {
-            if copper || forbids.no_drilling {
-                for pad in &footprint.pads {
-                    let item = ItemRef::Pad {
-                        footprint: footprint.uuid,
-                        pad: pad.uuid,
-                    };
-                    self.pad(footprint, pad, item, found);
-                }
-            }
-            if forbids.no_components {
-                let side = match Side::of_layer(&footprint.layer) {
-                    Side::Top => CopperLayer::Top,
-                    Side::Bottom => CopperLayer::Bottom,
-                };
-                let item = ItemRef::Footprint(footprint.uuid);
-                // The courtyard outline, its display stroke left out.
-                match checked_body(footprint) {
-                    Ok(body) => self.meet(item, 0, 1 << layer_bit(side), &body, found),
-                    // Once per footprint, however many keepouts needed it.
-                    Err(error) if !out.bodies.iter().any(|r| r.item == item) => {
-                        out.bodies.push(Rejected { item, error });
+            let side = match Side::of_layer(&footprint.layer) {
+                Side::Top => CopperLayer::Top,
+                Side::Bottom => CopperLayer::Bottom,
+            };
+            let item = ItemRef::Footprint(footprint.uuid);
+            // The courtyard outline, its display stroke left out.
+            match checked_body(footprint) {
+                Ok(body) => {
+                    if let Some((shared, aabb)) = self.hit(1 << layer_bit(side), &body) {
+                        self.record(item, 0, shared, aabb, &mut out.violations);
                     }
-                    Err(_) => {}
                 }
+                // Once per footprint, however many keepouts needed it.
+                Err(error) if !out.bodies.iter().any(|r| r.item == item) => {
+                    out.bodies.push(Rejected { item, error });
+                }
+                Err(_) => {}
             }
         }
     }
 
-    /// A pad of `footprint` the keepout forbids: as copper, at its size on
-    /// each layer (#2401), or drilled, its base shape on every layer; on a
-    /// layer whose ring was removed (#3499), either way its bare barrel.
-    fn pad(&self, footprint: &Footprint, pad: &Pad, item: ItemRef, found: &mut Vec<Violation>) {
+    /// The layers `copper` breaks the keepout on and the box of what does;
+    /// `None` when the keepout does not forbid it or it stays clear.
+    fn forbidden(&self, copper: &Copper) -> Option<(u32, RectNm)> {
         let forbids = self.keepout.forbids;
-        let removed = pad_removed_layers(footprint, pad);
-        let mut pieces = pad_pieces(footprint, pad).unwrap_or_default();
-        if !forbids.no_copper {
-            // Drilled only: the barrel where the ring was removed.
-            pieces.retain_mut(|(on, _)| {
-                *on &= removed;
-                *on != 0
-            });
-        }
-        if forbids.no_drilling
-            && pad.drill.is_some()
-            && let Ok(shape) = pad_shape(footprint, pad)
-        {
-            pieces.push((!removed, shape));
-        }
-        let net = pad.net_number();
-        self.meet_pieces(item, net, &pieces, found);
-    }
-
-    /// Record one violation when any of `pieces`, each a layer mask and its
-    /// copper there, meets the keepout, on every layer one meets it.
-    fn meet_pieces(
-        &self,
-        item: ItemRef,
-        net: u32,
-        pieces: &[(u32, Shape)],
-        found: &mut Vec<Violation>,
-    ) {
-        let mut met: Option<(u32, RectNm)> = None;
-        for (layers, shape) in pieces {
-            if let Some((shared, aabb)) = self.hit(*layers, shape) {
-                met = Some(match met {
-                    Some((mask, rect)) => (mask | shared, rect.union(&aabb)),
-                    None => (shared, aabb),
-                });
+        let drilled = (copper.drilled.as_ref()).filter(|_| forbids.no_drilling);
+        let mut hits = (copper.pieces.iter().chain(drilled))
+            .filter_map(|(layers, shape)| self.hit(*layers, shape));
+        let all = |a: (u32, RectNm), b: (u32, RectNm)| (a.0 | b.0, a.1.union(&b.1));
+        match copper.of {
+            Of::Track | Of::Arc if !(forbids.no_routing || forbids.no_copper) => None,
+            Of::Track | Of::Arc => hits.next(),
+            Of::Via if forbids.no_vias || forbids.no_drilling || forbids.no_copper => {
+                hits.reduce(all)
             }
-        }
-        if let Some((shared, aabb)) = met {
-            self.record(item, net, shared, aabb, found);
-        }
-    }
-
-    /// Record a violation when `shape`, on `layers`, meets the keepout.
-    fn meet(
-        &self,
-        item: ItemRef,
-        net: u32,
-        layers: u32,
-        shape: &Shape,
-        found: &mut Vec<Violation>,
-    ) {
-        if let Some((shared, aabb)) = self.hit(layers, shape) {
-            self.record(item, net, shared, aabb, found);
+            Of::Pad if forbids.no_copper => hits.reduce(all),
+            Of::Pad if forbids.no_drilling => {
+                // Drilled only: the barrel where the ring was removed, its
+                // base shape elsewhere.
+                let barrel = (copper.pieces.iter()).map(|(on, shape)| (on & copper.removed, shape));
+                barrel
+                    .chain(drilled.map(|(on, shape)| (*on, shape)))
+                    .filter_map(|(layers, shape)| self.hit(layers, shape))
+                    .reduce(all)
+            }
+            Of::Via | Of::Pad => None,
         }
     }
 

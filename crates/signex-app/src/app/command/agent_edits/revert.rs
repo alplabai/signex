@@ -13,11 +13,12 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_commands::agent::parse_documents;
 use signex_engine::UndoGroupId;
 
 use super::apply::file_name;
-use super::wire::parse_documents;
 use crate::app::Signex;
+use crate::app::agent::as_step_events;
 use crate::app::command::document_operands::named;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
@@ -320,7 +321,7 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
             signex_engine::DocumentPatch::NONE,
             "#2645: a revert with no patch"
         );
-        app.after_sheet_change(member, *patch);
+        as_step_events(app, |app| app.after_sheet_change(member, *patch));
     }
     if let Some(reason) = failure {
         return refused(format!(

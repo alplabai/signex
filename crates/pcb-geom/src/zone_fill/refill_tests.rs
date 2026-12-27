@@ -40,7 +40,17 @@ fn refilled(before: &PcbBoard, after: &PcbBoard) -> BTreeSet<usize> {
 
 /// The fills of `after` refilled from `before` with only the pours `set`.
 fn refilled_with(before: &PcbBoard, after: &PcbBoard, set: &BTreeSet<usize>) -> ZoneFills {
-    refill(after, &zone_fills(before), set).expect("the fills of every kept pour")
+    refill(before, &zone_fills(before), after, set).expect("the fills of every kept pour")
+}
+
+/// [`refill_on`] with one worker.
+fn refill(
+    before: &PcbBoard,
+    before_fills: &ZoneFills,
+    after: &PcbBoard,
+    set: &BTreeSet<usize>,
+) -> Option<ZoneFills> {
+    refill_on(before, before_fills, after, set, &OneWorker)?.ok()
 }
 
 /// A net-1 pour over (0,0)..(10,10) and a net-3 part far off it.
@@ -184,11 +194,38 @@ fn a_change_every_pour_reads_fills_them_all() {
     );
 }
 
+/// Pour B clears pour A, which holds two parts of another net. A part moved
+/// in A leaves the hole round the other as it was: B's refill takes that
+/// hole as grown for the fill before, and keeps nothing of a ring that went.
+#[test]
+fn a_refill_grows_only_the_rings_the_edit_changed() {
+    let mut board = empty_board();
+    board.zones.push(pour(1, 1, 1, (0.0, 0.0, 20.0, 10.0)));
+    board.zones.push(pour(2, 2, 0, (-5.0, -5.0, 25.0, 15.0)));
+    board.footprints.push(pad_part(10, (5.0, 5.0), 1.0, 3));
+    board.footprints.push(pad_part(11, (15.0, 5.0), 1.0, 3));
+    let after = moved(&board, 10, (6.0, 5.0));
+    let before_fills = zone_fills(&board);
+    let after_fills = zone_fills_after(&board, &before_fills, &after);
+    assert_eq!(after_fills, zone_fills(&after));
+
+    let grown = |fills: &ZoneFills| -> Vec<_> {
+        let layer = fills.grown.of(0);
+        layer.into_values().flatten().collect()
+    };
+    let (was, is) = (grown(&before_fills), grown(&after_fills));
+    assert_eq!((was.len(), is.len()), (3, 3), "A's border and two holes");
+    let shared = (is.iter())
+        .filter(|(_, area)| was.iter().any(|(_, old)| std::sync::Arc::ptr_eq(old, area)))
+        .count();
+    assert_eq!(shared, 2, "all but the hole round the moved part");
+}
+
 #[test]
 fn fills_of_another_board_are_not_kept() {
     let board = one_pour();
     let after = moved(&board, 10, (31.0, 30.0));
-    assert!(refill(&after, &ZoneFills::default(), &BTreeSet::new()).is_none());
+    assert!(refill(&board, &ZoneFills::default(), &after, &BTreeSet::new()).is_none());
     assert_eq!(
         zone_fills_after(&board, &ZoneFills::default(), &after),
         zone_fills(&after)

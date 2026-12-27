@@ -61,7 +61,10 @@ fn a_new_job_file_never_replaces_a_dangling_link() {
 
     let outcome = run(&mut app, "new_output_job", &job, &[]);
 
-    assert!(refusal(&outcome).contains("exists already"), "{outcome:?}");
+    assert!(
+        refusal(&outcome).contains("a link leads out of it"),
+        "{outcome:?}"
+    );
     let meta = std::fs::symlink_metadata(&job).unwrap();
     assert!(meta.file_type().is_symlink(), "the link was replaced");
 }

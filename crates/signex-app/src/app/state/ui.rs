@@ -99,8 +99,6 @@ pub struct UiState {
     /// The open "Save as profile" dialog of the ERC dialog (#1608). Boxed:
     /// a closed dialog is one pointer of `UiState`.
     pub save_profile_dialog: Option<Box<crate::app::state::rule_profile_ui::SaveProfileDialog>>,
-    /// Profile file writes waiting their turn (#1608).
-    pub profile_writes: crate::app::state::rule_profile_ui::ProfileWriteQueue,
     /// Loaded keyboard-shortcut profiles (bundled Signex Standard / Classic
     /// built-ins plus any user profile in the OS config dir). Drives
     /// shortcut dispatch and the Help ▸ Keyboard Shortcuts reference.
@@ -623,6 +621,8 @@ pub struct UiState {
     /// The Export Job tabs' view state, the runs and the automation
     /// (#1299). Boxed: a pointer of the size budget (#2412).
     pub output_jobs: Box<crate::app::output_job::OutputJobUi>,
+    /// Writes of project files that wait for another write or a bind.
+    pub(crate) waiting_file_writes: crate::app::handlers::document_files::WaitingFileWrites,
     /// Board Reports and Board Print / PDF (#2404, #2402): the open dialog
     /// and the print options it was last used with.
     pub board_output: crate::app::BoardOutputState,

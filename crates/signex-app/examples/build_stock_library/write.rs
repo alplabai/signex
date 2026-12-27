@@ -8,7 +8,7 @@
 //! - a footprint that differs from the committed file only in its
 //!   `format = "snxfpt/…"` line keeps the committed token. The writer picks
 //!   the lowest token that holds the content (`FootprintFile::format_token`),
-//!   and 19 stock footprints were committed under the older `snxfpt/1`, which
+//!   and 16 stock footprints were committed under the older `snxfpt/1`, which
 //!   reads the same content as `snxfpt/1.1`;
 //! - any other difference writes the generated text, token included.
 //!

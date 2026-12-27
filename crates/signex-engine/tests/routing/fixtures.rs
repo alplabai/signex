@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use signex_types::format::SnxPcb;
 use signex_types::net_class::NetClass;
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::project::parse_project_bytes;
 use uuid::Uuid;
 
@@ -56,6 +56,57 @@ pub fn boards(corpus: Corpus) -> Vec<Fixture> {
         out.extend(loaded);
     }
     out
+}
+
+/// The fixed boards that have copper zones, with pours: as stored, none of
+/// them has one (#4138). Each zone becomes a pour, and over the middle of it
+/// lies one of another net, filled first, so the two must keep clear.
+pub fn poured_boards() -> Vec<Fixture> {
+    let with_pours = |mut fixture: Fixture| {
+        let nets: Vec<u32> = (fixture.board.nets.iter())
+            .map(|net| net.number)
+            .filter(|&net| net != 0)
+            .collect();
+        let zones = std::mem::take(&mut fixture.board.zones);
+        for (at, zone) in (0u128..).zip(zones) {
+            let other = nets.iter().copied().find(|&net| net != zone.net);
+            let inner = Zone {
+                uuid: Uuid::from_u128(0x4138_0000 + at),
+                net: other.expect("a second net"),
+                net_name: String::new(),
+                fill_type: "pour".into(),
+                priority: zone.priority + 1,
+                outline: middle(&zone.outline),
+                holes: Vec::new(),
+                ..zone.clone()
+            };
+            let outer = Zone {
+                fill_type: "pour".into(),
+                ..zone
+            };
+            fixture.board.zones.extend([outer, inner]);
+        }
+        fixture
+    };
+    (boards(Corpus::None).into_iter())
+        .filter(|fixture| !fixture.board.zones.is_empty())
+        .map(with_pours)
+        .collect()
+}
+
+/// `outline` shrunk to half its size about the middle of its bounds.
+fn middle(outline: &[Point]) -> Vec<Point> {
+    let half = |of: fn(&Point) -> f64| {
+        let (low, high) = (outline.iter().map(of))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+                (low.min(v), high.max(v))
+            });
+        (low + high) / 2.0
+    };
+    let (x, y) = (half(|p| p.x), half(|p| p.y));
+    (outline.iter())
+        .map(|p| Point::new((p.x + x) / 2.0, (p.y + y) / 2.0))
+        .collect()
 }
 
 /// Set to `1` where the corpus's Git LFS objects were fetched (CI does when

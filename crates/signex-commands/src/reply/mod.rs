@@ -1,0 +1,80 @@
+//! The typed replies (#2326): what a command answers with as `data`, as a
+//! type whose JSON schema `describe` serves. The schema is derived from the
+//! type, never written by hand. A command without one is on the shrink-only
+//! list `scripts/untyped-replies.txt`. See `docs/CLI.md`, "Command schemas".
+
+use schemars::JsonSchema;
+use schemars::generate::SchemaSettings;
+use serde::Serialize;
+use serde_json::Value;
+use signex_types::check::CheckReport;
+
+mod describe;
+mod documents;
+mod input_schema;
+#[cfg(test)]
+mod tests;
+
+pub use describe::{DescribeReply, describe};
+pub use documents::{DocumentList, DocumentProject, DocumentRow};
+
+/// The answer of the commands [`Self::COMMANDS`] names.
+pub trait CommandReply: Serialize + JsonSchema {
+    const COMMANDS: &'static [&'static str];
+}
+
+impl CommandReply for CheckReport {
+    const COMMANDS: &'static [&'static str] = &["check_drc", "check_erc", "check_requirements"];
+}
+
+impl CommandReply for DescribeReply {
+    const COMMANDS: &'static [&'static str] = &["describe"];
+}
+
+impl CommandReply for DocumentList {
+    const COMMANDS: &'static [&'static str] = &["list_documents"];
+}
+
+/// A reply type: the commands it answers, and its schema.
+type TypedReply = (&'static [&'static str], fn() -> Value);
+
+const fn typed<T: CommandReply>() -> TypedReply {
+    (T::COMMANDS, schema_of::<T>)
+}
+
+const TYPED: &[TypedReply] = &[
+    typed::<CheckReport>(),
+    typed::<DescribeReply>(),
+    typed::<DocumentList>(),
+];
+
+/// The schema of what `T` serialises to.
+fn schema_of<T: JsonSchema>() -> Value {
+    SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator()
+        .into_root_schema_for::<T>()
+        .to_value()
+}
+
+/// The JSON schema of the answer of command `id`; `None` while it has no
+/// reply type.
+pub fn output_schema(id: &str) -> Option<Value> {
+    TYPED
+        .iter()
+        .find(|(commands, _)| commands.contains(&id))
+        .map(|(_, schema)| schema())
+}
+
+/// The commands with a reply type.
+pub fn typed_command_ids() -> impl Iterator<Item = &'static str> {
+    TYPED
+        .iter()
+        .flat_map(|(commands, _)| commands.iter().copied())
+}
+
+/// `reply` as the `data` of a reply line. A converted handler answers
+/// through this, so it cannot answer with a type no schema is served for.
+pub fn reply_data<T: CommandReply>(reply: &T) -> Result<Value, String> {
+    serde_json::to_value(reply).map_err(|error| format!("the answer could not be written: {error}"))
+}

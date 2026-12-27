@@ -12,6 +12,7 @@ use signex_types::project::ProjectData;
 use signex_widgets::tree_view::TreeNode;
 
 fn send(app: &mut Signex, message: Message) {
+    signex_app::test_adapter::saves_to_disk(app);
     let task = app.update(message);
     crate::drive::drive(app, task);
 }

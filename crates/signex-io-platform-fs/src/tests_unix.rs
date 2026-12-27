@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::root::{BEFORE_LAND, FAIL_PERMISSION_COPY, TEMP_CREATED};
 use crate::tests::absent;
-use crate::{ConfineError, Landing, Links, RenameLanding, Root, WriteWarning};
+use crate::{ConfineError, Landing, Links, RenameLanding, Root, Unwritten, WriteWarning, Written};
 
 /// A project with `sheets/a.snxsch`, and a folder outside it holding a file
 /// of the same name.
@@ -338,8 +338,8 @@ fn a_cancelled_write_leaves_no_temporary_file() {
     for landing in [Landing::Replace, Landing::New] {
         let scene = Scene::new();
         let target = match landing {
-            Landing::Replace => scene.file(),
             Landing::New => scene.dir().join("sheets/new.snxsch"),
+            _ => scene.file(),
         };
         let root = scene.root();
         on_land(|| panic!("cancelled"));
@@ -450,8 +450,8 @@ fn a_temporary_file_is_private_from_the_start() {
         std::fs::set_permissions(scene.file(), std::fs::Permissions::from_mode(0o644))
             .expect("the mode is set");
         let target = match landing {
-            Landing::Replace => scene.file(),
             Landing::New => scene.dir().join("sheets/new.snxsch"),
+            _ => scene.file(),
         };
         let folder = scene.dir().join("sheets");
         let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -594,7 +594,7 @@ fn a_new_file_whose_mode_cannot_be_given_lands_private_with_a_warning() {
     let scene = Scene::new();
     let file = scene.dir().join("sheets/b.snxsch");
     let root = scene.root();
-    FAIL_PERMISSION_COPY.with(|fail| fail.set(true));
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(libc::EPERM)));
 
     let written = root
         .write(&file, b"new", Landing::New, Links::Refuse)
@@ -629,7 +629,7 @@ fn a_mode_that_cannot_be_copied_refuses_the_replace_and_keeps_the_old_file() {
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640))
         .expect("the mode is set");
     let root = scene.root();
-    FAIL_PERMISSION_COPY.with(|fail| fail.set(true));
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(libc::EPERM)));
 
     let write = root.write(&file, b"new", Landing::Replace, Links::Refuse);
 
@@ -645,6 +645,65 @@ fn a_mode_that_cannot_be_copied_refuses_the_replace_and_keeps_the_old_file() {
         & 0o7777;
     assert_eq!(mode, 0o640);
     assert_eq!(Scene::names(&scene.dir().join("sheets")), ["a.snxsch"]);
+}
+
+/// Replace a file of mode `old` with a picked export where setting a mode
+/// fails with `error`; the outcome, the bytes there and their mode.
+fn replaced_where_a_mode_fails(error: i32, old: u32) -> (Result<Written, Unwritten>, Vec<u8>, u32) {
+    let scene = Scene::new();
+    let file = scene.file();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(old)).expect("the mode is set");
+    FAIL_PERMISSION_COPY.with(|fail| fail.set(Some(error)));
+
+    let landing = Landing::ReplaceWhereModesAreFixed;
+    let written = scene.root().write(&file, b"new", landing, Links::Refuse);
+
+    let meta = std::fs::metadata(&file).expect("the file stats");
+    let mode = meta.permissions().mode() & 0o777;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("readable");
+    (written, std::fs::read(&file).expect("the file reads"), mode)
+}
+
+/// An export picked on a network mount that refuses `chmod` still replaces
+/// the one there (maintainer decision, 2026-12-23).
+#[test]
+fn a_volume_that_sets_no_modes_still_takes_a_picked_replace() {
+    let (written, bytes, mode) = replaced_where_a_mode_fails(libc::EPERM, 0o644);
+
+    let written = written.expect("it lands");
+    assert!(
+        matches!(written.warnings[..], [WriteWarning::ModeNotKept(_)]),
+        "{:?}",
+        written.warnings
+    );
+    assert_eq!(bytes, b"new");
+    assert_eq!(mode & !0o644, 0, "no wider than before: {mode:o}");
+}
+
+/// Data loss: a failure of the storage while the mode is set is not a volume
+/// without modes, so the old file is kept.
+#[test]
+fn a_storage_error_on_the_mode_refuses_a_picked_replace() {
+    let (written, bytes, mode) = replaced_where_a_mode_fails(libc::EIO, 0o644);
+
+    assert!(
+        matches!(written, Err(ref e) if matches!(e.cause, ConfineError::PermissionsNotKept(_))),
+        "{written:?}"
+    );
+    assert_eq!((&bytes[..], mode), (&b"inside"[..], 0o644));
+}
+
+/// Where the new file would let anyone do more than the old one did, the
+/// old one is kept.
+#[test]
+fn a_picked_replace_that_would_widen_the_mode_is_refused() {
+    let (written, bytes, mode) = replaced_where_a_mode_fails(libc::EPERM, 0o200);
+
+    assert!(
+        matches!(written, Err(ref e) if e.cause.to_string().contains("open to more people")),
+        "{written:?}"
+    );
+    assert_eq!((&bytes[..], mode), (&b"inside"[..], 0o200));
 }
 
 /// A link out of the root at a name being made is refused, not followed:
@@ -738,5 +797,65 @@ fn a_folder_without_access_is_a_permission_needed() {
     assert!(
         matches!(write, Err(ref e) if matches!(e.cause, ConfineError::PermissionNeeded(_))),
         "{write:?}"
+    );
+}
+
+/// Set in the child run of the test below: the folder it appends in.
+const APPEND_PAST_LIMIT: &str = "SIGNEX_TEST_APPEND_PAST_FILE_SIZE_LIMIT";
+/// The child's exit code once its assertion held, so a filter that ran
+/// nothing is not read as a pass.
+const APPEND_CHILD_HELD: i32 = 42;
+
+/// An append whose write fails after the file was opened (here past the
+/// file size limit, `EFBIG`) is `WriteUnconfirmed`, not a refusal: bytes
+/// may already be in the file. The limit is set in a child run of this
+/// test binary, so no other test shares it.
+#[test]
+fn an_append_that_fails_after_its_write_began_is_unconfirmed() {
+    if let Some(dir) = std::env::var_os(APPEND_PAST_LIMIT) {
+        let journal = Path::new(&dir).join("j.jsonl");
+        std::fs::write(&journal, b"").expect("the file is made");
+        let root = Root::open(Path::new(&dir)).expect("the root opens");
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: `limit` is a valid `rlimit` for both calls; ignoring
+        // SIGXFSZ turns the signal into `EFBIG` from `write`.
+        unsafe {
+            assert_eq!(libc::getrlimit(libc::RLIMIT_FSIZE, &raw mut limit), 0);
+            limit.rlim_cur = 4;
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &raw const limit), 0);
+            libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+        }
+
+        let appended = root.append(&journal, b"a line past the limit\n");
+
+        assert!(
+            matches!(appended, Err(ConfineError::WriteUnconfirmed(_))),
+            "{appended:?}"
+        );
+        std::process::exit(APPEND_CHILD_HELD);
+    }
+    let dir = tempfile::tempdir().expect("a temp folder");
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the test runs itself in a child process to hold a file size limit"
+    )]
+    let child = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "tests_unix::an_append_that_fails_after_its_write_began_is_unconfirmed",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(APPEND_PAST_LIMIT, dir.path())
+        .output()
+        .expect("the child runs");
+
+    assert_eq!(
+        child.status.code(),
+        Some(APPEND_CHILD_HELD),
+        "{}",
+        String::from_utf8_lossy(&child.stderr)
     );
 }

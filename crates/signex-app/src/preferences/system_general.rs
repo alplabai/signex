@@ -52,6 +52,12 @@ pub(super) fn content_general<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
         ),
     ];
     items.extend(agent_mode_rows(v));
+    items.push(section_header(
+        t!(i18n, ids::PREFERENCES_GENERAL_SECTION_PERFORMANCE),
+        None,
+        t,
+    ));
+    items.push(super::check_cores::row(v));
     page(items)
 }
 

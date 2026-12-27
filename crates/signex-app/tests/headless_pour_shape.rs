@@ -64,9 +64,10 @@ struct Session {
 }
 
 impl Session {
-    fn boot() -> Self {
+    fn boot(run_folder: &Path) -> Self {
         let rules = RuleProfile::new("Headless", "1", ErcRules::default());
         let (mut app, boot) = Signex::boot_headless(Vec::new(), &rules).expect("boot");
+        signex_app::test_adapter::saves_in_run_folder(&mut app, run_folder);
         let mut driver = TaskDriver::new();
         driver.settle(&mut app, boot).expect("boot settled");
         Self { app, driver }
@@ -132,7 +133,7 @@ fn shape() {
     install_before_boot(FontSet::BundledOnly).expect("fonts");
     let path = root.path().join("board.snxpcb");
     write_board(&path);
-    let mut session = Session::boot();
+    let mut session = Session::boot(root.path());
     session.open(&path);
     let document = format!("document={}", path.display());
     let ids = format!("ids={POUR}");

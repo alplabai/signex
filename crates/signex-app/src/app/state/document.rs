@@ -286,6 +286,17 @@ impl DocumentState {
         self.sync_block_diagram_dirty(path);
     }
 
+    /// The file of the diagram at `path` may hold another version than the
+    /// one it was read from or saved as: it reads unsaved until a save lands
+    /// or its file is read again. Nothing when no diagram is held there.
+    pub(crate) fn forget_block_diagram_save_point(&mut self, path: &std::path::Path) {
+        let Some(editor) = self.block_diagrams.editors.get_mut(path) else {
+            return;
+        };
+        editor.is_file_unknown = true;
+        self.sync_block_diagram_dirty(path);
+    }
+
     /// Let go of the diagram at `path` (a restore that could not be read
     /// back): nothing is left for a save to write over the restored file.
     pub(crate) fn drop_block_diagram(&mut self, path: &std::path::Path) {

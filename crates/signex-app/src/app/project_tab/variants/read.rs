@@ -5,7 +5,7 @@
 //! the result lands as `ProjectTabMsg::VariantPartsRead`.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
@@ -13,14 +13,16 @@ use signex_output::{ExportContext, MatrixChannels, ProjectMetadata, VariantMatri
 
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
-use super::PartsReadError;
+use super::{PartsReadError, WholeReadError};
+use crate::app::document_ids::{confined_read, open_sheets_inside};
 use crate::app::handlers::menu::export::export_metadata_with;
 use crate::app::handlers::menu::export::placements::{
     netlist_placements, stamp_channel_designators,
 };
 use crate::app::project_sheets::{
-    OpenSheets, assemble_project_sheets_quiet_from, open_sheets_snapshot, project_graph_quiet,
-    project_pages, project_root_sheet_path, project_roots, sheet_key_with,
+    OpenSheets, ProjectSheetSet, assemble_project_sheets_guarded_from,
+    assemble_project_sheets_quiet_from, open_sheets_snapshot, project_graph_quiet, project_pages,
+    project_root_sheet_path, project_roots, sheet_key_with,
 };
 use crate::app::saved_channel_naming::SavedChannelNaming;
 use crate::app::state::scope::CaseFold;
@@ -62,8 +64,9 @@ impl PartsReadInputs {
     }
 }
 
-/// What the read needs, captured from memory.
-struct PartsRead {
+/// What the read needs, captured from memory. The board glTF export takes
+/// one too and reads it on its own worker.
+pub(crate) struct PartsRead {
     open: OpenSheets,
     pages: Vec<PathBuf>,
     root: Option<PathBuf>,
@@ -114,7 +117,7 @@ impl Signex {
     }
 
     /// What a parts read of `project` needs, captured from memory.
-    fn parts_read_of(&self, project: &crate::app::state::LoadedProject) -> PartsRead {
+    pub(crate) fn parts_read_of(&self, project: &crate::app::state::LoadedProject) -> PartsRead {
         parts_read_of(self, project)
     }
 }
@@ -206,15 +209,72 @@ fn parts_read_of(app: &Signex, project: &crate::app::state::LoadedProject) -> Pa
 /// The matrix of the project's parts. Blocking: reads closed sheets.
 /// Refused when the project has no root sheet or it could not be read.
 fn read_parts(read: PartsRead) -> Result<VariantMatrix, PartsReadError> {
-    let Some(root) = read.root else {
+    let Some(root) = read.root.clone() else {
         return Err(PartsReadError::NoRootSheet);
     };
     let set = assemble_project_sheets_quiet_from(&read.open, &read.pages, &root, read.fold);
+    parts_of_set(read, &root, set)
+}
+
+/// The matrix of the project's parts, every sheet the walk reaches taken:
+/// a sheet that could not be read, is missing or was refused fails the
+/// read, named. `confine` is the folder a confined run reads in (`None`
+/// for a person's run): a sheet not open is read only when it resolves
+/// inside it, links followed, and an open sheet outside it is not taken.
+/// Blocking: reads closed sheets.
+pub(crate) fn read_whole_parts(
+    read: PartsRead,
+    confine: Option<&Path>,
+) -> Result<VariantMatrix, WholeReadError> {
+    let Some(root) = read.root.clone() else {
+        return Err(WholeReadError::Parts(PartsReadError::NoRootSheet));
+    };
+    let guard = |path: &Path| {
+        confine.map_or(Ok(()), |dir| {
+            confined_read(dir, path).map_err(|why| format!("is not read: {why}"))
+        })
+    };
+    let set = {
+        let open = open_sheets_inside(&read.open, confine);
+        assemble_project_sheets_guarded_from(&open, &read.pages, &root, read.fold, &guard)
+    };
+    whole_set(&set)?;
+    parts_of_set(read, &root, set).map_err(WholeReadError::Parts)
+}
+
+/// `Ok` when the walk took every sheet it reached; else the first sheet it
+/// could not read, then the first missing one, then the first refused
+/// reference.
+fn whole_set(set: &ProjectSheetSet) -> Result<(), WholeReadError> {
+    if let Some((path, why)) = set.unreadable.first() {
+        return Err(WholeReadError::SheetUnreadable {
+            path: path.clone(),
+            why: why.clone(),
+        });
+    }
+    if let Some(path) = set.absent.first() {
+        return Err(WholeReadError::SheetMissing(path.clone()));
+    }
+    match set.refused.first() {
+        Some(refused) => Err(WholeReadError::ReferenceRefused {
+            parent: refused.parent.clone(),
+            reference: refused.reference.clone(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The matrix of the parts on `set`, the sheets rooted at `root`.
+fn parts_of_set(
+    read: PartsRead,
+    root: &Path,
+    set: ProjectSheetSet,
+) -> Result<VariantMatrix, PartsReadError> {
     let dir = Some(read.dir.as_path());
-    let graph = project_graph_quiet(&set.sheets, dir, Some(root.as_path()), set.fold);
-    let root_key = sheet_key_with(&root, dir, set.fold);
+    let graph = project_graph_quiet(&set.sheets, dir, Some(root), set.fold);
+    let root_key = sheet_key_with(root, dir, set.fold);
     if !graph.sheets.contains_key(&root_key) {
-        return Err(PartsReadError::RootUnreadable(root.clone()));
+        return Err(PartsReadError::RootUnreadable(root.to_path_buf()));
     }
     let roots = project_roots(root_key, &set, &graph, dir, set.fold);
     let walk = signex_net::ProjectGraph {

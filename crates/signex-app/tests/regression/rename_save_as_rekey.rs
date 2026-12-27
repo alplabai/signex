@@ -266,6 +266,7 @@ fn save_as_drops_the_old_path_from_dirty_paths() {
     open_sheet(&mut app, &a, true);
     activate(&mut app, 0);
 
+    signex_app::test_adapter::saves_to_disk(&mut app);
     let write = app.update(Message::File(FileMsg::SaveAs {
         from_path: a.clone(),
         to_path: c.clone(),

@@ -3,14 +3,16 @@
 
 use std::io::Write as _;
 
+use super::sink_append;
 use super::{CAP, Journal, access, edit, journal_path, read_edits};
-use crate::app::agent::journal::{AccessEntry, append_line, read_journal};
+use crate::app::agent::journal::AccessEntry;
+use crate::app::agent::journal::tests_support::sink_read;
 
 #[test]
 fn lines_are_appended_in_order_and_read_back_whole() {
     let dir = tempfile::tempdir().unwrap();
     for revision in 0..5 {
-        append_line(
+        sink_append(
             dir.path(),
             Journal::Edits,
             &edit("color_net", revision).to_line(),
@@ -30,14 +32,14 @@ fn lines_are_appended_in_order_and_read_back_whole() {
 #[test]
 fn the_two_journals_are_separate_files_under_one_lock() {
     let dir = tempfile::tempdir().unwrap();
-    append_line(
+    sink_append(
         dir.path(),
         Journal::Edits,
         &edit("color_net", 1).to_line(),
         CAP,
     )
     .unwrap();
-    append_line(
+    sink_append(
         dir.path(),
         Journal::Access,
         &access("accepted").to_line(),
@@ -46,7 +48,7 @@ fn the_two_journals_are_separate_files_under_one_lock() {
     .unwrap();
 
     let access: crate::app::agent::journal::Report<AccessEntry> =
-        read_journal(&journal_path(dir.path(), Journal::Access)).unwrap();
+        sink_read(&journal_path(dir.path(), Journal::Access)).unwrap();
     assert_eq!(access.entries.len(), 1);
     assert_eq!(read_edits(dir.path()).entries.len(), 1);
     assert!(dir.path().join(".signex/agent-journal.lock").is_file());
@@ -57,7 +59,7 @@ fn the_two_journals_are_separate_files_under_one_lock() {
 #[test]
 fn a_crash_truncated_last_line_is_skipped_reported_and_not_fused_with_the_next() {
     let dir = tempfile::tempdir().unwrap();
-    append_line(
+    sink_append(
         dir.path(),
         Journal::Edits,
         &edit("color_net", 1).to_line(),
@@ -83,7 +85,7 @@ fn a_crash_truncated_last_line_is_skipped_reported_and_not_fused_with_the_next()
         before.problems(&path)
     );
 
-    append_line(
+    sink_append(
         dir.path(),
         Journal::Edits,
         &edit("color_net", 3).to_line(),
@@ -105,10 +107,10 @@ fn a_crash_truncated_last_line_is_skipped_reported_and_not_fused_with_the_next()
 fn a_line_of_a_newer_version_is_skipped_reported_and_left_in_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = journal_path(dir.path(), Journal::Edits);
-    append_line(dir.path(), Journal::Edits, &edit("a", 1).to_line(), CAP).unwrap();
+    sink_append(dir.path(), Journal::Edits, &edit("a", 1).to_line(), CAP).unwrap();
     let newer = r#"{"v":2,"ts":"2027-01-01T00:00:00.000Z","something":"new"}"#;
-    append_line(dir.path(), Journal::Edits, newer, CAP).unwrap();
-    append_line(dir.path(), Journal::Edits, &edit("b", 2).to_line(), CAP).unwrap();
+    sink_append(dir.path(), Journal::Edits, newer, CAP).unwrap();
+    sink_append(dir.path(), Journal::Edits, &edit("b", 2).to_line(), CAP).unwrap();
 
     let report = read_edits(dir.path());
 
@@ -130,7 +132,7 @@ fn a_missing_journal_reads_as_empty() {
 fn the_files_are_created_private() {
     use std::os::unix::fs::PermissionsExt as _;
     let dir = tempfile::tempdir().unwrap();
-    append_line(dir.path(), Journal::Edits, &edit("a", 1).to_line(), CAP).unwrap();
+    sink_append(dir.path(), Journal::Edits, &edit("a", 1).to_line(), CAP).unwrap();
     for name in ["agent-edits.jsonl", "agent-journal.lock"] {
         let mode = std::fs::metadata(dir.path().join(".signex").join(name))
             .unwrap()

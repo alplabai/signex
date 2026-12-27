@@ -11,10 +11,11 @@ use signex_types::schematic::{Point, SchematicSheet, Wire};
 use signex_types::theme::Color;
 use uuid::Uuid;
 
-use super::operand_handlers::{handled_ids, operand_handler};
+use super::operand_handlers::{built_in_commands, handled_ids, operand_handler};
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::state::command_registry::CommandRoute;
 use crate::command::catalog::{OperandKind, all_command_ids, metadata_for_str};
 use crate::keymap::AppCommandId;
 
@@ -383,6 +384,50 @@ fn run_operands_refuses_a_command_with_operands_and_no_handler() {
             if reason.render_en_us() == "operands are declared but not run yet (#1934)"),
         "{outcome:?}"
     );
+}
+
+/// The `nets` ids that only open a panel or move a highlight have no operand
+/// form: `run_operands` refuses each in the same words.
+#[test]
+fn run_operands_refuses_the_nets_commands_of_the_window() {
+    let (mut app, _task) = Signex::new();
+    for name in [
+        "clear_net_highlighting",
+        "go_to_net_partner",
+        "highlight_net_under_cursor",
+        "highlight_related_net_objects",
+        "next_highlighted_net_item",
+        "open_compiled_design",
+        "open_diff_pair_classes",
+        "open_harness_definitions",
+        "open_net_classes",
+        "open_net_classes_panel",
+        "open_net_color_palette",
+        "open_net_inspector",
+        "previous_highlighted_net_item",
+    ] {
+        let (outcome, _) = app.run_operands(&id(name), &CommandArgs::none());
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason }
+                if reason.render_en_us() == "operands are declared but not run yet (#1934)"),
+            "{name}: {outcome:?}"
+        );
+    }
+}
+
+/// `run_operands` takes its handler from the registry, the agent edits take
+/// theirs from `operand_handler`: both give each catalog id the same one.
+#[test]
+fn the_registry_and_the_handler_table_agree_on_every_command() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
+    for name in all_command_ids() {
+        let registered = match commands.route(name) {
+            Some(CommandRoute::Handler(handler)) => Some(*handler as usize),
+            Some(CommandRoute::GuiOnly) | None => None,
+        };
+        let listed = operand_handler(&id(name)).map(|handler| handler as usize);
+        assert_eq!(registered, listed, "{name}");
+    }
 }
 
 /// A command that declares operands has a handler or is refused as not run

@@ -7,15 +7,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_types::output_job::{AT_PACKAGE, RunRecord, RunResult, RunTrigger, stopped_text};
 
 use super::package::Packaged;
-use super::person_package::{PackageWork, admit_person_package, by_person};
+use super::package_work::admit_package;
 use super::{JobRun, NodeState, RunMsg, RunStage, Stopped};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
-use crate::app::output_job::file::append_run_record;
+use crate::app::handlers::document_files::{FileContent, FileWrite};
+use crate::app::output_job::file::recorded_job;
 use crate::app::output_job::write::JobReport;
 use crate::app::{Message, Signex};
 
@@ -116,9 +118,15 @@ impl Signex {
     /// comments kept (#3275). A draft with unsaved edits holds the record
     /// until Save writes both. While a save of the draft runs, the save
     /// after it writes the record: the file is written by one save at a
-    /// time, so neither write reads as an outside change to the other.
-    fn record_job_run(&mut self, job: &Path, record: RunRecord) -> Task<Message> {
-        record_job_run(self, job, record)
+    /// time, so neither write reads as an outside change to the other. The
+    /// write is a save of the job for the run's own subject.
+    fn record_job_run(
+        &mut self,
+        job: &Path,
+        record: RunRecord,
+        asked_by: Subject,
+    ) -> Task<Message> {
+        record_job_run(self, job, record, asked_by)
     }
 }
 
@@ -130,12 +138,15 @@ fn package_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     job.package = NodeState::Running;
     let files = std::mem::take(&mut job.built);
     let layout = job.layout.clone();
-    let work = match by_person(job.trigger, job.waiting.is_some()) {
-        true => match admit_person_package(app, &layout) {
-            Ok(work) => work,
-            Err(why) => return app.job_run_packaged(run, Err(why)),
-        },
-        false => PackageWork::Local,
+    let at_close = job.admitted_at_close.take();
+    let admitted = at_close.or_else(|| {
+        let job = app.output_jobs().runs.get(run)?;
+        Some(admit_package(app, job))
+    });
+    let work = match admitted {
+        Some(Ok(work)) => work,
+        Some(Err(why)) => return app.job_run_packaged(run, Err(why)),
+        None => return Task::none(),
     };
     Task::perform(
         crate::app::path_op_jobs::run_blocking(move || work.write(&layout, files)),
@@ -221,7 +232,9 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     let job_path = job.job.clone();
     let waiting = job.waiting.take();
     let trigger = job.trigger;
+    let project = job.project;
     let record = record_of(job);
+    let asked_by = job.asked_by.clone();
     // Only a finished run brings its outputs up to date: a run that stopped
     // part-way may have written only some files of an output.
     let current: Vec<String> = match job.stopped {
@@ -241,9 +254,9 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     app.end_project_write(&job_path);
     app.note_job_outputs_written(&job_path, &current);
     app.show_run_end(&job_path, result.is_ok());
-    let mut tasks = Vec::new();
+    let mut tasks = vec![app.release_when_unused(project)];
     if waiting.is_none() && trigger != RunTrigger::Command {
-        tasks.push(app.record_job_run(&job_path, record));
+        tasks.push(app.record_job_run(&job_path, record, asked_by));
     }
     tasks.push(app.say_run_ended(job_path, trigger, waiting, result, wrote));
     Task::batch(tasks)
@@ -315,7 +328,12 @@ fn say_run_ended(
     }
 }
 
-fn record_job_run(app: &mut Signex, job: &Path, record: RunRecord) -> Task<Message> {
+fn record_job_run(
+    app: &mut Signex,
+    job: &Path,
+    record: RunRecord,
+    asked_by: Subject,
+) -> Task<Message> {
     // The job's run history is part of the document (ADR-0008 D7).
     app.document_state.note_document_changed(job);
     let dirty = app.document_state.is_document_dirty(job);
@@ -327,25 +345,21 @@ fn record_job_run(app: &mut Signex, job: &Path, record: RunRecord) -> Task<Messa
         if let Some(slot) = app.output_jobs_mut().saves.get_mut(job)
             && slot.in_flight
         {
-            slot.again = true;
+            slot.again.get_or_insert(asked_by);
             return Task::none();
         }
     }
     app.output_jobs_mut().begin_recording(job);
-    let path = job.to_path_buf();
-    let reported = job.to_path_buf();
-    let lock = app.output_jobs().file_lock.clone();
-    Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || {
-            append_run_record(&lock, &path, record).map_err(|e| e.to_string())
-        }),
-        move |result| {
+    let (path, reported) = (job.to_path_buf(), job.to_path_buf());
+    app.begin_file_write(FileWrite {
+        path: path.clone(),
+        asked_by,
+        content: FileContent::Edit(Box::new(move |found| recorded_job(&path, found, record))),
+        done: Box::new(move |end| {
             Message::from(RunMsg::Recorded {
                 job: reported,
-                result: result
-                    .and_then(|written| written)
-                    .map(|write| (write.before, write.after)),
+                result: end.edited(),
             })
-        },
-    )
+        }),
+    })
 }

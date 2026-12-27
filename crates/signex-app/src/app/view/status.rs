@@ -120,7 +120,7 @@ fn view_status_bar(app: &Signex, window_id: iced::window::Id) -> Element<'_, Mes
         grid.size_mm,
         selected,
         &document_view.panel_ctx.tokens,
-        document.inflight_git_commits.len(),
+        document.version_queue.files_committing(|_| true),
         board_import_name.as_deref(),
         app.ui_state
             .board_output

@@ -606,6 +606,7 @@ fn probe_the_setup_dialog_flow_on_hdi() {
     let _ = app.update(Message::File(crate::app::FileMsg::NewProjectWritten {
         path: chosen.clone(),
         result: Ok(written.clone()),
+        profile_writes: None,
     }));
     let id = app
         .document_state

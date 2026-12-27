@@ -5,7 +5,7 @@ use std::path::Path;
 
 use chrono::{DateTime, Utc};
 
-use super::super::queue::{JournalMark, Queued};
+use super::super::queue::JournalMark;
 use super::super::summary::{MAX_LISTED, message_with_agent_summary};
 use super::super::{EditEntry, Journal};
 use super::edit;
@@ -15,6 +15,11 @@ const NEW: &str = "2099-01-01T00:00:00.000Z";
 
 fn time(text: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(text).unwrap().to_utc()
+}
+
+/// The edit journal of the project in `root`, read through the adapter.
+pub(super) fn read_edits_in(root: &Path) -> Result<Option<Vec<u8>>, String> {
+    super::super::tests_support::sink_bytes(&root.join(".signex").join(Journal::Edits.file_name()))
 }
 
 /// A journal in `root` holding `entries`, one line each.
@@ -42,6 +47,7 @@ fn message(root: &Path, file: &str, since: Option<&str>) -> String {
         "Save it",
         Ok::<_, Infallible>(since.map(time)),
         &JournalMark::settled(),
+        || read_edits_in(root),
     )
 }
 
@@ -220,6 +226,7 @@ fn an_unreadable_last_commit_keeps_the_plain_message_and_says_why() {
         "Save it",
         Err::<Option<DateTime<Utc>>, _>("git open: boom"),
         &JournalMark::settled(),
+        || read_edits_in(root.path()),
     );
 
     assert_eq!(text, "Save it");
@@ -363,14 +370,8 @@ fn an_edit_still_on_the_journal_queue_is_listed() {
     let root = tempfile::tempdir().unwrap();
     let (mut app, _task) = crate::app::Signex::new();
     let line = of(root.path(), "a.snxsch", "color_net", NEW).to_line();
-    let write = app.agent.journal.push(
-        root.path(),
-        Queued {
-            journal: Journal::Edits,
-            line,
-            max_lines: 10_000,
-        },
-    );
+    let write =
+        super::super::tests_support::queue_line(&mut app, root.path(), Journal::Edits, line);
     let mark = app.agent.journal.mark(root.path());
     let dir = root.path().to_path_buf();
     let worker = std::thread::spawn(move || {
@@ -380,6 +381,7 @@ fn an_edit_still_on_the_journal_queue_is_listed() {
             "Save it",
             Ok::<_, Infallible>(None),
             &mark,
+            || read_edits_in(&dir),
         )
     });
     // The write has not run: a worker that does not wait reads nothing.

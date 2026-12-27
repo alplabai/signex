@@ -45,6 +45,7 @@ pub(super) fn app_in(dir: &Path, sheet: SchematicSheet) -> (Signex, PathBuf) {
     app.ui_state.grid_size_mm = 2.54;
     let path = dir.join("main.snxsch");
     add_sheet_with(&mut app, &path, sheet);
+
     (app, path)
 }
 
