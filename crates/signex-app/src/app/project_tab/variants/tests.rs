@@ -420,7 +420,7 @@ fn a_sheet_edit_makes_the_read_stale_and_an_older_read_is_dropped() {
     // The first read's result lands late: it is dropped.
     let late = Arc::new(Err(super::PartsReadError::NoRootSheet));
     let epoch = app.document_state.sheet_content_epoch;
-    app.install_variant_parts(id, first, epoch, late);
+    app.install_variant_parts(id, first, epoch, late, Default::default());
     assert!(
         tab(&app, id)
             .variant_parts

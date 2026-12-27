@@ -243,6 +243,13 @@ pub struct ProjectTabState {
     pub variant_parts_generation: u64,
     /// A parts read is running.
     pub variant_parts_reading: bool,
+    /// The sheets the last parts read reached and could not take (#4221),
+    /// each with why: their parts are not in `variant_parts`, so an edit of
+    /// the whole list (Duplicate, every channel) is refused while any is.
+    pub variant_parts_unread: std::sync::Arc<Vec<variants::WholeReadError>>,
+    /// The whole-list edit last refused for those sheets, shown under the
+    /// variant list until the next draft clear.
+    pub variant_unread_refused: Option<variants::UnreadEdit>,
     /// The Variant Manager tab's selected cell and typed value (mockup row
     /// 32).
     pub variant_manager: variants::VariantManagerUi,
@@ -283,6 +290,7 @@ impl ProjectTabState {
         self.journal_lines_draft = None;
         self.variant_rename = None;
         self.variant_problem = None;
+        self.variant_unread_refused = None;
         self.parameter_rename = None;
         self.parameter_rename_refused = false;
         self.fonts.clear_drafts();
@@ -478,6 +486,8 @@ pub enum ProjectTabMsg {
         generation: u64,
         epoch: u64,
         parts: std::sync::Arc<Result<signex_output::VariantMatrix, variants::PartsReadError>>,
+        /// The sheets the read could not take (#4221).
+        unread: std::sync::Arc<Vec<variants::WholeReadError>>,
     },
     /// A Move up / Move down button of the Libraries table (#1691), with the
     /// library's path as the project stores it.

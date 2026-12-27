@@ -15,6 +15,7 @@ use signex_types::project::{
 
 use super::super::{ProjectTabState, VariantRenameDraft};
 use super::manager::{OverrideDraft, VariantCell, VariantManagerMsg};
+use super::unread::{UnreadEdit, refused_for_unread};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -305,6 +306,11 @@ fn set_variant_override(
 }
 
 fn duplicate_variant(app: &mut Signex, project_id: ProjectId, from: Option<String>) {
+    // A copy of Base takes no sheet fit, so an unread sheet leaves it whole.
+    let copies_sheet_fits = from.as_deref().is_some_and(|from| !is_base_variant(from));
+    if copies_sheet_fits && refused_for_unread(app, project_id, UnreadEdit::Duplicate) {
+        return;
+    }
     let Some(project) = app.document_state.project_by_id(project_id) else {
         return;
     };

@@ -8,6 +8,7 @@ use signex_engine::ProjectSectionCommand;
 use signex_types::pcb::SymbolLink;
 use signex_types::project::PartRef;
 
+use super::unread::{UnreadEdit, refused_for_unread};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
 
@@ -48,6 +49,9 @@ fn pick_channel_part_fit(
     part: &SymbolLink,
     fitted: Option<bool>,
 ) {
+    if refused_for_unread(app, project_id, UnreadEdit::Channels) {
+        return;
+    }
     let Some(matrix) = app.variant_read(project_id) else {
         return;
     };
