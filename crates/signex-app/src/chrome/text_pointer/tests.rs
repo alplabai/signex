@@ -63,7 +63,7 @@ fn the_image_is_sharp_and_in_proportion_at_every_scale() {
         let image = image::draw(size);
         assert_eq!(image.size, size, "{scale}");
         assert_eq!(image.rgba.len(), usize::from(size).pow(2) * 4, "{scale}");
-        for colour in image.rgba.chunks_exact(4) {
+        for colour in image.rgba.as_chunks::<4>().0 {
             assert!(
                 [DARK, LIGHT, CLEAR].iter().any(|exact| exact == colour),
                 "{scale}: a blended pixel {colour:?}"
