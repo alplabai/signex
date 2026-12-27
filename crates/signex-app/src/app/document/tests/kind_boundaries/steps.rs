@@ -10,7 +10,7 @@ use crate::app::agent::Origin;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::state::document_kinds::{
-    agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order,
+    agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order, step_histories,
 };
 use crate::app::{FileMsg, Message, Signex};
 use crate::keymap::AppCommandId;
@@ -26,6 +26,20 @@ const KEYED: [Doc; 7] = [
     Doc::Project,
     Doc::Row,
 ];
+
+/// The document `key` names. No wildcard arm: a new [`DocumentKey`] stops the
+/// build here, and its document belongs in [`KEYED`] too.
+fn doc_of(key: &DocumentKey) -> Doc {
+    match key {
+        DocumentKey::Schematic(_) => Doc::Sheet,
+        DocumentKey::Pcb(_) => Doc::Board,
+        DocumentKey::Symbol(_) => Doc::Symbol,
+        DocumentKey::Footprint(_) => Doc::Footprint,
+        DocumentKey::BlockDiagram(_) => Doc::Diagram,
+        DocumentKey::Row(_) => Doc::Row,
+        DocumentKey::Project(_) => Doc::Project,
+    }
+}
 
 impl World {
     fn key(&self, doc: Doc) -> DocumentKey {
@@ -132,6 +146,49 @@ impl World {
             other => panic!("{doc:?}: {other:?}"),
         }
     }
+}
+
+/// Every key has a history today, so exactly one kind answers for it: none
+/// would show Undo and Redo greyed with nothing said.
+#[test]
+fn one_kind_answers_the_steps_of_every_key() {
+    for doc in KEYED {
+        let mut world = World::new();
+        world.show(doc);
+        let key = world.key(doc);
+        assert_eq!(doc_of(&key), doc);
+        let app = &mut world.app;
+        let offered = step_histories()
+            .filter(|kind| kind.availability(app, &key).is_some())
+            .count();
+        let stepped = step_histories()
+            .filter(|kind| kind.step(app, &key, true).is_some())
+            .count();
+        let by_command = step_histories()
+            .filter(|kind| kind.step_by_command(app, &key, "d", true).is_some())
+            .count();
+        assert_eq!([offered, stepped, by_command], [1, 1, 1], "{doc:?}");
+    }
+}
+
+/// A diagram from a newer minor keeps the step it has.
+#[test]
+fn a_read_only_diagram_takes_no_step() {
+    let mut world = World::new();
+    world.give_step(Doc::Diagram);
+    let (path, key) = (world.path(Doc::Diagram), world.key(Doc::Diagram));
+    let editors = &mut world.app.document_state.block_diagrams.editors;
+    editors.get_mut(&path).unwrap().token = "snxblk/1.99".into();
+
+    assert_eq!(world.availability(Doc::Diagram), (false, false));
+    let target = UndoTarget::Document(key);
+    assert!(!world.app.step_undo_target(&target, true));
+    assert_eq!(
+        world.step_by_command(Doc::Diagram, "undo"),
+        Err("Nothing to undo in this diagram.".into())
+    );
+    let editor = &world.app.document_state.block_diagrams.editors[&path];
+    assert_eq!((editor.undo.len(), editor.redo.len()), (1, 0));
 }
 
 #[test]
@@ -271,7 +328,13 @@ fn a_kind_saves_for_the_subject_it_is_handed() {
 
 #[test]
 fn a_tab_save_runs_whole_for_the_subject_it_is_handed() {
-    for doc in [Doc::Sheet, Doc::Board, Doc::Symbol, Doc::Footprint] {
+    for doc in [
+        Doc::Sheet,
+        Doc::Board,
+        Doc::Symbol,
+        Doc::Footprint,
+        Doc::Project,
+    ] {
         let mut world = World::on_disk();
         world.show(doc);
         let (index, path) = (world.tab_of(doc), world.path(doc));
@@ -291,7 +354,47 @@ fn a_tab_save_runs_whole_for_the_subject_it_is_handed() {
         let handed = app.agent_subject();
         let kind = document_kind_shown(&tab).expect("a kind shows it");
         let task = (kind.begin_tab_save(app, &tab, &path, handed.clone())).expect("it starts");
-        assert_eq!(askers(app, task), [handed.clone(), handed], "{doc:?}");
+        // A Project tab saves the project alone.
+        let writes = if doc == Doc::Project { 1 } else { 2 };
+        assert_eq!(askers(app, task), vec![handed; writes], "{doc:?}");
+    }
+}
+
+/// The end of a diagram's save names nobody, so this one waits for its folder
+/// and is asked who it waits for.
+#[test]
+fn a_diagram_tab_save_waits_for_the_subject_it_is_handed() {
+    let mut world = World::on_disk();
+    let (index, path) = (world.tab_of(Doc::Diagram), world.path(Doc::Diagram));
+    let app = &mut world.app;
+    let project = app.document_state.projects[0].id;
+    app.agent.journal_binds_running.insert(project);
+    let tab = app.document_state.tabs[index].kind.clone();
+    let handed = app.agent_subject();
+    let kind = document_kind_shown(&tab).expect("a kind shows it");
+    let _ = (kind.begin_tab_save(app, &tab, &path, handed.clone())).expect("it waits");
+    let waiting = app.document_state.document_saves.take_after_bind();
+    assert_eq!(waiting, [((path, handed), None)]);
+}
+
+/// The contract of `save_active_document`: every write it begins runs for the
+/// subject of the running command. No command client reaches it today: its
+/// `save_document` is refused without a `document`
+/// (`a_save_without_its_document_is_refused` on the socket,
+/// `tests/headless_documents.rs` for a headless run).
+#[test]
+fn a_save_of_the_active_tab_runs_for_the_commands_subject() {
+    for doc in [Doc::Sheet, Doc::Board, Doc::Project] {
+        let mut world = World::on_disk();
+        world.show(doc);
+        let app = &mut world.app;
+        app.document_state.active_project = Some(app.document_state.projects[0].id);
+        let task = app
+            .with_origin(Origin::agent(None), Signex::save_active_document)
+            .expect("it starts");
+        let writes = if doc == Doc::Project { 1 } else { 2 };
+        let want = vec![app.agent_subject(); writes];
+        assert_eq!(askers(app, task), want, "{doc:?}");
     }
 }
 
@@ -307,9 +410,13 @@ fn a_client_step_goes_back_on_a_sheet_and_a_board_only() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn a_step_and_a_save_by_path_answer_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 8] = [
+    let checks: [fn(); 12] = [
+        one_kind_answers_the_steps_of_every_key,
+        a_read_only_diagram_takes_no_step,
         a_kind_saves_for_the_subject_it_is_handed,
         a_tab_save_runs_whole_for_the_subject_it_is_handed,
+        a_diagram_tab_save_waits_for_the_subject_it_is_handed,
+        a_save_of_the_active_tab_runs_for_the_commands_subject,
         a_client_step_goes_back_on_a_sheet_and_a_board_only,
         a_document_without_a_step_offers_none,
         a_step_moves_the_history_of_its_own_document_only,
