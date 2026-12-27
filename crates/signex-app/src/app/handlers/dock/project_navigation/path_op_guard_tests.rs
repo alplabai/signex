@@ -102,6 +102,85 @@ fn a_diagram_rename_onto_an_unsaved_diagram_is_refused() {
     }
 }
 
+/// `power.snxblk` in the project, open with one unsaved block, and the
+/// rename of its file to `spare.snxblk` submitted but not run yet.
+fn diagram_rename_in_flight(
+    root: &std::path::Path,
+) -> (Fixture, std::path::PathBuf, iced::Task<Message>) {
+    use signex_types::block_diagram::{BlockDiagram, encode_block_diagram};
+
+    let mut fx = fixture(root, "Foo", false);
+    crate::test_adapter::saves_to_disk(&mut fx.app);
+    let power = fx.folder.join("power.snxblk");
+    let text = encode_block_diagram(&BlockDiagram::new()).expect("diagram text");
+    std::fs::write(&power, text).expect("diagram file");
+    let open = fx.app.open_block_diagram_file(power.clone());
+    run_task(&mut fx.app, open);
+    add_block(&mut fx.app, &power);
+
+    let mut dialog = file_rename_dialog_for(&fx, "spare.snxblk");
+    dialog.target_path = power.clone();
+    fx.app.ui_state.rename_dialog = Some(Box::new(dialog));
+    let submit = fx.app.update(Message::Rename(RenameMsg::Submit));
+    assert!(!fx.app.document_state.pending_path_ops.is_empty());
+    (fx, power, submit)
+}
+
+fn add_block(app: &mut crate::app::Signex, path: &std::path::Path) {
+    use crate::app::block_diagram::{BlockDiagramMsg, TabEvent};
+
+    drop(app.update(Message::BlockDiagram(BlockDiagramMsg::Tab {
+        path: path.to_path_buf(),
+        event: TabEvent::AddBlockPressed,
+    })));
+}
+
+/// #4307: a diagram made at the new name while the file moves keeps its
+/// edits, and so does the renamed one.
+#[test]
+fn a_diagram_made_while_another_is_renamed_to_its_name_is_not_replaced() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, power, submit) = diagram_rename_in_flight(root.path());
+    let project = fx.app.document_state.projects[0].id;
+    let made = fx.app.new_block_diagram_in(project, Some("spare"));
+    let spare = made.expect("a new diagram");
+    add_block(&mut fx.app, &spare);
+    add_block(&mut fx.app, &spare);
+
+    run_task(&mut fx.app, submit);
+
+    assert!(spare.exists() && !power.exists(), "the file itself moved");
+    for (path, blocks) in [(&power, 1), (&spare, 2)] {
+        let docs = &fx.app.document_state;
+        let editor = docs.block_diagrams.editors.get(path).expect("still held");
+        assert_eq!(editor.diagram.blocks.len(), blocks, "{}", path.display());
+        assert!(docs.is_document_dirty(path));
+        assert!(fx.app.block_diagram_tab(path).is_some());
+        assert!(fx.app.document_view.block_diagrams.contains_key(path));
+    }
+}
+
+/// #4307: an open diagram with unsaved edits follows the rename of its own
+/// file, and its next save writes them there.
+#[test]
+fn a_renamed_diagram_file_takes_its_unsaved_edits_with_it() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, power, submit) = diagram_rename_in_flight(root.path());
+
+    run_task(&mut fx.app, submit);
+
+    let spare = power.with_file_name("spare.snxblk");
+    assert!(fx.app.document_state.is_document_dirty(&spare));
+    assert!(fx.app.block_diagram_tab(&spare).is_some());
+    assert_eq!(fx.app.block_diagram_tab(&power), None);
+    let save = fx.app.begin_document_path_save(&spare).expect("the save");
+    run_task(&mut fx.app, save);
+    let text = std::fs::read_to_string(&spare).expect("the renamed file");
+    let written = signex_types::block_diagram::parse_block_diagram(&text).expect("a diagram");
+    assert_eq!(written.diagram.blocks.len(), 1, "the edit is in the file");
+    assert!(!power.exists(), "the old file is not made again");
+}
+
 #[test]
 fn a_delete_is_refused_while_a_project_folder_move_is_in_flight() {
     let root = tempfile::tempdir().expect("tempdir");

@@ -102,13 +102,11 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    fn rekey_refusal(
-        &self,
-        _docs: &DocumentState,
-        _old: &Path,
-        _new: &Path,
-    ) -> Option<&'static str> {
-        None
+    /// A diagram already held at `new`, made while the files moved: nothing
+    /// moves, so each diagram keeps its edits and its tab (#4307).
+    fn rekey_refusal(&self, docs: &DocumentState, old: &Path, new: &Path) -> Option<&'static str> {
+        (docs.block_diagram_path_clash(old, new))
+            .then_some("a block diagram is already open there or has unsaved changes")
     }
 
     fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
