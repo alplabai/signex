@@ -121,3 +121,63 @@ fn a_flag_look_sheet_is_this_builds_own_minor() {
     assert!(!file.is_from_newer_minor());
     assert!(!file.sheet.is_read_only());
 }
+
+/// A look raises the token to 1.15 on the refs-only path as on the
+/// embedding one; without one the refs-only path stays lower.
+#[test]
+fn a_look_raises_the_token_to_1_15_on_both_paths() {
+    let sheet = sheet_of(vec![net_parameters(None, FlagDirection::Down)]);
+    for refs_only in [false, true] {
+        assert_eq!(
+            sch_token::snxsch_token_for(&sheet, refs_only),
+            SNXSCH_FORMAT_DIRECTIVE_LOOK,
+            "refs_only {refs_only}"
+        );
+    }
+    let plain = sheet_of(vec![net_parameters(None, FlagDirection::Up)]);
+    assert_ne!(
+        sch_token::snxsch_token_for(&plain, true),
+        SNXSCH_FORMAT_DIRECTIVE_LOOK
+    );
+}
+
+/// A project sheet with a look writes 1.15 with refs only, names its body
+/// holder and reads back waiting for its bodies, as a 1.6 sheet does.
+#[test]
+fn a_project_sheet_with_a_look_writes_1_15_with_refs_only() {
+    let body: crate::schematic::LibSymbol = serde_json::from_value(serde_json::json!({
+        "id": "L:A",
+        "description": "1",
+        "pin_name_offset": 0.5,
+    }))
+    .unwrap();
+    let mut sheet = sheet_of(vec![diff_pair(Some(TEAL))]);
+    let key = sheet.embed_body(body).unwrap();
+    sheet.symbols.push(crate::schematic::Symbol {
+        uuid: Uuid::from_u128(0x30),
+        lib_id: "L:A".into(),
+        body_ref: key.clone(),
+        reference: "U1".into(),
+        ..Default::default()
+    });
+    let mut table = crate::project::ProjectLibSymbols::default();
+    table.hoist_sheets([("A.snxsch", &sheet)]).unwrap();
+    let storage = BodyStorage::Project {
+        table: &table,
+        project_file: "Proj.snxprj",
+    };
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(storage)
+        .unwrap();
+    assert!(
+        starts_with_token(&text, SNXSCH_FORMAT_DIRECTIVE_LOOK),
+        "{text}"
+    );
+    assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    assert!(text.contains(&format!("body_ref = \"{key}\"")), "{text}");
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.is_from_newer_minor(), "1.15 is this build's own");
+    assert!(read.sheet.unknown.bodies_pending);
+    assert_eq!(read.sheet.directives, sheet.directives);
+    assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
+}
