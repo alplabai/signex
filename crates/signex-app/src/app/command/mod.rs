@@ -188,6 +188,8 @@ mod placement_operand_tests;
 mod placement_operands;
 #[cfg(test)]
 mod placement_refusal_tests;
+#[cfg(test)]
+mod placement_run_order_tests;
 mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
@@ -280,7 +282,7 @@ pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
-pub(crate) use placement_operands::{Planned, run_from_row};
+pub(crate) use placement_operands::{Planned, RunShown, run_click, run_from_row, run_on_target};
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

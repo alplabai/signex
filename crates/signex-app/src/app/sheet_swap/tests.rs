@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 use super::{SheetSwapMsg, SwapReady};
 use crate::app::command::{CommandArgs, CommandOutcome, translator};
+use crate::app::compiled_design::channel_view_tests::place_as_repeat;
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::pcb_component::part_swap_tests::{
     SHEET, UNIT_A, UNIT_B, app_with_part, pad_nets, sheet, tip,
@@ -238,6 +240,149 @@ fn a_swap_with_nothing_to_swap_says_why_in_messages() {
         "{said:?}"
     );
     assert_eq!(live(&app, &path).wires, before.wires);
+}
+
+/// What stands in the way of a swap on the sheet.
+#[derive(Clone, Copy, Debug)]
+struct Bars {
+    read_only: bool,
+    leased: bool,
+    /// A wire is being drawn on the sheet.
+    drawing: bool,
+    channel: bool,
+}
+
+/// The part's sheet behind `bars`, its first unit's pin 1 clicked.
+fn barred(dir: &Path, bars: Bars) -> (Signex, PathBuf) {
+    let (app, path) = sheet_app(dir);
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    if bars.read_only {
+        let mut newer = live(&app, &path);
+        newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+        let engine = signex_engine::Engine::new(newer).unwrap();
+        app.document_state.engines.insert(path.clone(), engine);
+    }
+    if bars.leased {
+        hold(&book, &path);
+    }
+    if bars.channel {
+        place_as_repeat(&mut app, &path);
+        app.set_shown_channel(path.clone(), Some(1));
+    }
+    click_pin(&mut app, &path, UNIT_A, "1");
+    app.interaction_state.wire_drawing = bars.drawing;
+    (app, path)
+}
+
+const READ_ONLY: &str = "is read-only";
+const DRAWING: &str = "the person is drawing on this sheet";
+const NOT_ALLOWED: &str = "pin swap group";
+const CHANNEL: &str = "is a compiled view";
+
+/// A swap from operands: read-only, the lease, what the person is doing, the
+/// part's own rule, then the channel view. Nothing changes on any of them.
+#[test]
+fn a_swap_from_operands_names_its_refusals_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let all = Bars {
+        read_only: true,
+        leased: true,
+        drawing: true,
+        channel: true,
+    };
+    let leased = Bars {
+        read_only: false,
+        ..all
+    };
+    let drawing = Bars {
+        leased: false,
+        ..leased
+    };
+    let channel = Bars {
+        drawing: false,
+        ..drawing
+    };
+    for (bars, pins, says) in [
+        (all, "pins=1,3", READ_ONLY),
+        (leased, "pins=1,3", HELD_REASON),
+        (drawing, "pins=1,3", DRAWING),
+        (channel, "pins=1,3", NOT_ALLOWED),
+        (channel, "pins=1,2", CHANNEL),
+    ] {
+        let (mut app, path) = barred(dir.path(), bars);
+        let before = live(&app, &path);
+        let document = format!("document={}", path.display());
+        let operands = [document.as_str(), "designator=U1", pins];
+
+        let why = refusal(headless(&mut app, "swap_schematic_pins", &operands));
+
+        assert!(why.contains(says), "{bars:?} {pins}: {why}");
+        assert_eq!(live(&app, &path).wires, before.wires, "{bars:?}");
+        assert!(!app.document_state.is_document_dirty(&path));
+        assert!(app.document_state.agent_edits.target.is_none());
+    }
+}
+
+/// The Part Actions row asks in the same order, but the person's own wire
+/// does not stop the person's own swap. Messages says the reason.
+#[test]
+fn a_swap_from_the_row_names_its_refusals_in_order_and_runs_while_drawing() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let bars = |read_only, leased, channel| Bars {
+        read_only,
+        leased,
+        drawing: true,
+        channel,
+    };
+    for (bars, says) in [
+        (bars(true, true, true), READ_ONLY),
+        (bars(false, true, true), HELD_REASON),
+        (bars(false, false, true), CHANNEL),
+    ] {
+        let (mut app, path) = barred(dir.path(), bars);
+        let before = live(&app, &path);
+        let mark = crate::diagnostics::newest_entry_id();
+
+        let _ = app.update(Message::from(SheetSwapMsg::PinsRequested));
+
+        let said = crate::diagnostics::entries_since(mark).entries;
+        let line =
+            (said.iter().find(|e| e.message.contains("did nothing"))).expect("the row says why");
+        assert!(line.message.contains(says), "{bars:?}: {}", line.message);
+        assert_eq!(live(&app, &path).wires, before.wires, "{bars:?}");
+    }
+
+    let (mut app, path) = barred(dir.path(), bars(false, false, false));
+    let before = live(&app, &path);
+    let _ = app.update(Message::from(SheetSwapMsg::PinsRequested));
+    assert_eq!(wire_start(&app, &path, 0x101), tip(&before, UNIT_A, "2"));
+}
+
+/// A swap of two pins that nothing ends on changes nothing: it answers so,
+/// and a channel view has nothing to refuse.
+#[test]
+fn a_swap_with_nothing_on_either_pin_answers_unchanged_on_a_channel_view_too() {
+    let dir = tempfile::tempdir().unwrap();
+    for channel in [false, true] {
+        let bars = Bars {
+            read_only: false,
+            leased: false,
+            drawing: false,
+            channel,
+        };
+        let (mut app, path) = barred(dir.path(), bars);
+        let document = format!("document={}", path.display());
+        let ids = format!("ids={UNIT_B}");
+        let answer = answered(headless(
+            &mut app,
+            "swap_schematic_pins",
+            &[&document, &ids, "pins=3,4"],
+        ));
+        assert_eq!(answer["changed"], false, "{answer}");
+        assert!(!app.document_state.is_document_dirty(&path));
+    }
 }
 
 /// The canvas menu's rows are live by what the clicked pin and the

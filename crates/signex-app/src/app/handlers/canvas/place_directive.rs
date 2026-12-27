@@ -11,6 +11,7 @@ use signex_types::schematic::{
 
 use super::super::super::*;
 use super::shape_tool::ClickKind;
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::next_app_id;
 use crate::canvas::ShapePreviewKind;
 use crate::ignore::IgnoreResult;
@@ -71,6 +72,9 @@ pub(crate) fn net_parameters_directive(uuid: uuid::Uuid, position: Point) -> Sch
 /// Why a Net Parameters flag was not placed: it sits on a wire.
 pub(crate) const NET_PARAMETERS_OFF_WIRE: &str =
     "Net Parameters sit on a wire: click on a wire; nothing was placed";
+
+/// Why an edit of a directive changed nothing.
+pub(crate) const DIRECTIVE_AS_GIVEN: &str = "the directive is already as given";
 
 /// A typed length or current: blank is unset, anything else must be a
 /// finite number not below zero.
@@ -247,13 +251,8 @@ impl Signex {
         net_parameters_click(self, at)
     }
 
-    /// Place a Net Parameters directive, refused off a wire.
-    pub(crate) fn place_net_parameters(&mut self, directive: SchDirective) -> Result<(), String> {
-        place_net_parameters(self, directive)
-    }
-
     /// Place `directive` on the edit target as one undo step, or say why not.
-    pub(crate) fn place_directive(&mut self, directive: SchDirective) -> Result<(), String> {
+    fn place_directive(&mut self, directive: SchDirective) -> Result<(), String> {
         place_directive(self, directive)
     }
 
@@ -340,29 +339,21 @@ fn diff_pair_click(app: &mut Signex, at: Point) {
 }
 
 fn net_parameters_click(app: &mut Signex, at: Point) {
-    let on_wire = app
-        .document_state
-        .edit_engine()
-        .is_some_and(|engine| is_on_wire(engine.document(), at));
-    if !on_wire {
+    if !edit_target_has_wire_at(app, at) {
         let line = signex_i18n::t!(app.ui_state.i18n, signex_i18n::ids::PANELS_NP_OFF_WIRE);
         crate::diagnostics::log_info(line.into_string());
         return;
     }
     // The gateway logs a refusal itself.
-    app.place_net_parameters(net_parameters_directive(next_app_id(), at))
+    app.place_directive(net_parameters_directive(next_app_id(), at))
         .ignore("the gateway logs a refusal itself");
 }
 
-fn place_net_parameters(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
-    let on_wire = app
-        .document_state
+/// Whether a Net Parameters flag at `at` sits on a wire of the edit target.
+pub(crate) fn edit_target_has_wire_at(app: &Signex, at: Point) -> bool {
+    app.document_state
         .edit_engine()
-        .is_some_and(|engine| is_on_wire(engine.document(), directive.anchor()));
-    if !on_wire {
-        return Err(NET_PARAMETERS_OFF_WIRE.to_string());
-    }
-    app.place_directive(directive)
+        .is_some_and(|engine| is_on_wire(engine.document(), at))
 }
 
 fn place_directive(app: &mut Signex, directive: SchDirective) -> Result<(), String> {
@@ -456,10 +447,13 @@ fn end_directive_edit_run(app: &mut Signex) {
 }
 
 fn commit_directive(app: &mut Signex, command: signex_engine::Command) -> Result<(), String> {
-    let (outcome, refusal) = app.apply_engine_command_reporting(command, true, true);
-    match (outcome, refusal) {
-        (_, Some(reason)) => Err(reason),
-        (crate::app::mutation_gateway::MutationOutcome::Changed, None) => Ok(()),
-        _ => Err("the directive is already as given".to_string()),
+    let planned = Planned {
+        commands: vec![command],
+        kept: (),
+    };
+    if run_click(app, RunShown::ONE_EDIT, planned)?.changed {
+        Ok(())
+    } else {
+        Err(DIRECTIVE_AS_GIVEN.to_string())
     }
 }

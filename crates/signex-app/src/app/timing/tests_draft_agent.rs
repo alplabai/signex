@@ -336,6 +336,26 @@ fn an_agent_list_editing_the_typing_sheet_through_an_edit_document_lands_it_firs
     assert_eq!(steps, 2, "the draft's step, then the agent's");
 }
 
+/// The operand placement on the sheet where the person is typing: the typed
+/// text lands before the new diagram, as an undo step of its own.
+#[test]
+fn placing_a_diagram_from_operands_lands_the_typed_source_first() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = project_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    answered(run_id(
+        &mut app,
+        "place_timing_diagram",
+        &["at=101.6,101.6"],
+    ));
+    assert_eq!(diagram_count(&app, &path), 2);
+    undo(&mut app);
+    assert_eq!(diagram_count(&app, &path), 1, "the placement alone");
+    assert_eq!(stored_on(&app, &path), TYPED);
+    undo(&mut app);
+    assert_eq!(stored_on(&app, &path), STORED, "the draft was its own step");
+}
+
 const SAVED_WIDTH: f64 = 20.0;
 
 fn rect_width(app: &Signex, sheet: &Path) -> f64 {

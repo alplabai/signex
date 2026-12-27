@@ -8,6 +8,8 @@ use signex_types::schematic::{
 };
 
 use super::super::super::*;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::keymap::AppCommandId;
 use crate::panels::{PrePlacementData, PrePlacementKind};
 
 /// An off-grid click; it snaps to grid point (8, 16).
@@ -344,7 +346,12 @@ fn place_power_at_matches_a_power_click() {
         app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
     };
     assert_method_matches_click(Tool::Component, setup, |app, at| {
-        assert!(app.place_power_at(at, "GND", "power:GND"));
+        let id = AppCommandId::new("place_power_symbol").expect("a catalog id");
+        let at = format!("at={},{}", at.x, at.y);
+        let operands = [at.as_str(), "net_name=GND", "lib_id=power:GND"];
+        let args = CommandArgs::parse_operands(&id, &operands).expect("operands");
+        let outcome = app.run_operands_settled(&id, &args).0;
+        assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
     });
 }
 
