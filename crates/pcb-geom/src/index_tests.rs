@@ -763,3 +763,66 @@ fn a_part_inside_a_filled_rectangle_is_picked_before_it() {
     assert_eq!(pick(at(5.0, 8.0)), Some(rect), "inside, nothing else there");
     assert_eq!(pick(at(0.0, 5.0)), Some(rect), "on its stroke");
 }
+
+/// A part at (10, 10) on `layer` with one 1 mm pad at its origin and, when
+/// `keepout`, a keepout of its own over its local (3, 0)..(6, 3).
+fn part_board(layer: &str, keepout: bool) -> PcbBoard {
+    use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+    let mut part = footprint(
+        id(0x50),
+        10.0,
+        10.0,
+        0.0,
+        layer,
+        vec![pad(id(0x51), 0.0, 0.0, 1.0, 1.0)],
+    );
+    if keepout {
+        part.keepouts = vec![signex_types::pcb_sketch::PcbKeepout {
+            uuid: id(0x52),
+            boundary: [(3.0, 0.0), (6.0, 0.0), (6.0, 3.0), (3.0, 3.0)]
+                .iter()
+                .map(|&(x, y)| Point::new(x, y))
+                .collect(),
+            layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+            forbids: Default::default(),
+        }];
+    }
+    board(vec![part], vec![], vec![])
+}
+
+fn mm(x: f64, y: f64) -> PointNm {
+    PointNm::new((x * MM as f64) as i64, (y * MM as f64) as i64)
+}
+
+/// #4357: a click inside a part's own keepout, away from its body, picks
+/// the part; outside it, nothing. On the bottom the keepout is mirrored
+/// about the part's origin, and so is where a click picks it.
+#[test]
+fn a_click_inside_an_owned_keepout_picks_its_part() {
+    let part = ItemRef::Footprint(id(0x50));
+    let top = BoardIndex::build_selectable(&part_board("TopCopper", true));
+    assert_eq!(top.hit_point(mm(14.5, 11.5), 0), vec![part]);
+    assert!(top.hit_point(mm(20.0, 20.0), 0).is_empty());
+    assert!(top.hit_point(mm(5.5, 11.5), 0).is_empty(), "not mirrored");
+
+    let bottom = BoardIndex::build_selectable(&part_board("BottomCopper", true));
+    assert_eq!(bottom.hit_point(mm(5.5, 11.5), 0), vec![part]);
+    assert!(bottom.hit_point(mm(14.5, 11.5), 0).is_empty());
+}
+
+/// A box select still takes a part by its body only, and its box is the
+/// same with and without a keepout of its own.
+#[test]
+fn a_box_and_the_item_box_read_the_parts_body_only() {
+    let index = BoardIndex::build_selectable(&part_board("TopCopper", true));
+    let over_keepout = RectNm::new(mm(12.5, 9.5), mm(16.5, 13.5));
+    assert!(
+        index
+            .hit_rect(&over_keepout, RectSelect::Touching)
+            .is_empty()
+    );
+    assert_eq!(
+        crate::item_box(&part_board("TopCopper", true), id(0x50)),
+        crate::item_box(&part_board("TopCopper", false), id(0x50))
+    );
+}

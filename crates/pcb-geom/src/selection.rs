@@ -195,7 +195,16 @@ pub fn pick_stack<'a>(
     let mut stack: Vec<&IndexedItem> = (index.items_at(p, tolerance).into_iter())
         .filter(|i| keep(i.item))
         .collect();
-    stack.sort_by_key(|i| (rank_at(i, p, tolerance), layers.place(i.item), i.item));
+    // Inside a part's own keepout (#4357) the part ranks as a drawn area,
+    // under the copper and bodies there.
+    let rank_of = |i: &IndexedItem| {
+        if index.is_owned_keepout(i) {
+            AREA_RANK
+        } else {
+            rank_at(i, p, tolerance)
+        }
+    };
+    stack.sort_by_key(|i| (rank_of(i), layers.place(i.item), i.item));
     stack
 }
 

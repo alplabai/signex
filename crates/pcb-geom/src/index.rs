@@ -173,6 +173,10 @@ pub struct BoardIndex {
     /// How many entries each arc and dimension has: a box takes one only
     /// when it holds them all.
     parts: BTreeMap<ItemRef, usize>,
+    /// Each placed part's own keepouts (#4357), as their part: a click
+    /// inside one picks the part. Kept out of the tree, so a box select and
+    /// an item's box still read the part's body only.
+    owned_keepouts: Vec<IndexedItem>,
 }
 
 /// A drawn area's or board drawing's outline: its edges, a zone's hole
@@ -249,8 +253,39 @@ impl BoardIndex {
             tree: RTree::bulk_load(items),
             rejected,
             areas,
+            owned_keepouts: if bodies {
+                owned_keepouts(board)
+            } else {
+                Vec::new()
+            },
         }
     }
+}
+
+/// Each placed part's own keepouts as entries of their part (#4357): the
+/// placed outline as a polygon, so a point inside it is on the part. One
+/// whose outline cannot convert is left out: the design rule check says so
+/// for the keepout.
+fn owned_keepouts(board: &PcbBoard) -> Vec<IndexedItem> {
+    let mut out = Vec::new();
+    for footprint in &board.footprints {
+        for keepout in footprint.placed_keepouts() {
+            let ring: Option<Vec<PointNm>> = (keepout.boundary.iter())
+                .map(|p| PointNm::from_mm(*p, "keepout.boundary").ok())
+                .collect();
+            let Some(ring) = ring.filter(|r| r.len() >= 3) else {
+                continue;
+            };
+            let shape = Shape::Polygon {
+                ring: ring.into(),
+                radius: 0,
+            };
+            if let Ok(entry) = IndexedItem::new(ItemRef::Footprint(footprint.uuid), shape) {
+                out.push(entry);
+            }
+        }
+    }
+    out
 }
 
 /// The tree entries, refusals and areas of a board's items.
@@ -378,6 +413,7 @@ impl BoardIndex {
             tree: RTree::bulk_load(items),
             rejected: Vec::new(),
             areas: Vec::new(),
+            owned_keepouts: Vec::new(),
         }
     }
 
@@ -395,6 +431,9 @@ impl BoardIndex {
             tree: RTree::bulk_load(items),
             rejected: self.rejected,
             areas: self.areas.into_iter().filter(|a| !drop(a.item)).collect(),
+            owned_keepouts: (self.owned_keepouts.into_iter())
+                .filter(|k| !drop(k.item))
+                .collect(),
         }
     }
 
@@ -453,7 +492,21 @@ impl BoardIndex {
                 hits.push(edge);
             }
         }
+        // Inside a part's own keepout: the part (#4357), unless its body is
+        // already under the point.
+        for keepout in &self.owned_keepouts {
+            if !hits.iter().any(|h| h.item == keepout.item) && keepout.shape.contains(p, tolerance)
+            {
+                hits.push(keepout);
+            }
+        }
         hits
+    }
+
+    /// Whether `entry` is one of a part's own keepouts (#4357), not its
+    /// body: the pick order ranks it as a drawn area.
+    pub fn is_owned_keepout(&self, entry: &IndexedItem) -> bool {
+        (self.owned_keepouts.iter()).any(|keepout| std::ptr::eq(keepout, entry))
     }
 
     /// [`hit_point`](Self::hit_point) for a model point and tolerance in mm.
