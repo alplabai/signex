@@ -11,6 +11,8 @@ mod autoplace;
 mod copy_attributes;
 mod design_block;
 mod import_graphics;
+#[cfg(test)]
+mod target_tests;
 
 pub(crate) use import_graphics::read_import_text;
 
