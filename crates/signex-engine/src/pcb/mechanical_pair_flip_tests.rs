@@ -98,3 +98,76 @@ fn a_bottom_footprint_swapped_for_its_library_form_uses_the_pairs() {
     .unwrap();
     assert_eq!(graphic_layers(&board.footprints[0]), BOTTOM);
 }
+
+// Review of #4331: a pair changed while a part is on the bottom moves its
+// drawing as if it had been flipped under the new pairs.
+
+/// U1 on the bottom, flipped while the board had `pairs`.
+fn engine_with_bottom_part(pairs: &[(u8, u8)]) -> BoardEngine {
+    let mut board = board_with(vec![footprint(0x10, "TopCopper")]);
+    board.options.mechanical_pairs = MechanicalPairs::from_numbers(pairs.iter().copied()).unwrap();
+    BoardCommand::Flip {
+        footprint: Uuid::from_u128(0x10),
+    }
+    .apply(&mut board)
+    .unwrap();
+    BoardEngine::new(board, 1)
+}
+
+fn change_pairs(engine: &mut BoardEngine, pairs: &[(u8, u8)]) {
+    let pairs = MechanicalPairs::from_numbers(pairs.iter().copied()).unwrap();
+    let commands = super::mechanical_pairs::set_mechanical_pairs(engine.board(), pairs);
+    engine.execute_batch(commands).unwrap();
+}
+
+const BOTTOM_UNPAIRED: [&str; 3] = ["Mechanical13", "Mechanical2", "BottomSilkscreen"];
+
+#[test]
+fn setting_a_pair_moves_a_bottom_part_s_drawing_and_one_undo_restores_it() {
+    let mut engine = engine_with_bottom_part(&[]);
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0]),
+        BOTTOM_UNPAIRED
+    );
+    change_pairs(&mut engine, &[(13, 15)]);
+    assert_eq!(graphic_layers(&engine.board().footprints[0]), BOTTOM);
+    let id = Uuid::from_u128(0x10);
+    engine
+        .execute_batch(vec![BoardCommand::Flip { footprint: id }])
+        .unwrap();
+    assert_eq!(graphic_layers(&engine.board().footprints[0]), TOP);
+    engine.undo().unwrap();
+    engine.undo().unwrap();
+    let board = engine.board();
+    assert!(board.options.mechanical_pairs.is_empty());
+    assert_eq!(graphic_layers(&board.footprints[0]), BOTTOM_UNPAIRED);
+}
+
+#[test]
+fn clearing_a_pair_moves_a_bottom_part_s_drawing_back_and_one_undo_restores_it() {
+    let mut engine = engine_with_bottom_part(&[(13, 15)]);
+    assert_eq!(graphic_layers(&engine.board().footprints[0]), BOTTOM);
+    change_pairs(&mut engine, &[]);
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0]),
+        BOTTOM_UNPAIRED
+    );
+    engine.undo().unwrap();
+    let board = engine.board();
+    assert_eq!(
+        board.options.mechanical_pairs,
+        MechanicalPairs::from_numbers([(13, 15)]).unwrap()
+    );
+    assert_eq!(graphic_layers(&board.footprints[0]), BOTTOM);
+}
+
+#[test]
+fn a_top_part_and_an_unchanged_pair_move_nothing() {
+    let mut board = board_with(vec![footprint(0x10, "TopCopper")]);
+    board.options.mechanical_pairs = MechanicalPairs::default();
+    let pairs = MechanicalPairs::from_numbers([(13, 15)]).unwrap();
+    let commands = super::mechanical_pairs::set_mechanical_pairs(&board, pairs.clone());
+    assert_eq!(commands.len(), 1, "only the options: the part is on top");
+    board.options.mechanical_pairs = pairs.clone();
+    assert!(super::mechanical_pairs::set_mechanical_pairs(&board, pairs).is_empty());
+}

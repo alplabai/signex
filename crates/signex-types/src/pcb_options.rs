@@ -93,9 +93,8 @@ pub struct BoardOptions {
     #[serde(default, skip_serializing_if = "AngleStep::is_off")]
     pub angle_step: AngleStep,
     /// The mechanical layer pairs a footprint's graphics swap between when
-    /// it changes side (#4331). Saved as
-    /// `[[board_options.mechanical_pairs]]` (`snxpcb/1.23`) when there is
-    /// one.
+    /// it changes side (#4331). Saved as `[[extras.board.mechanical_pairs]]`
+    /// when there is one, with no new format token.
     #[serde(default, skip_serializing_if = "MechanicalPairs::is_empty")]
     pub mechanical_pairs: MechanicalPairs,
 }

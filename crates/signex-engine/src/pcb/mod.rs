@@ -51,6 +51,7 @@ pub mod item_move;
 mod items;
 pub mod length_match;
 pub mod lock;
+pub mod mechanical_pairs;
 mod options;
 pub mod pad_swap;
 mod panel;

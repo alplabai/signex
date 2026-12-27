@@ -1,6 +1,6 @@
 //! `set_mechanical_pair` (#4331): pair two mechanical layers of a named
 //! board, or clear a layer's pair, as one board undo step
-//! (`BoardCommand::SetBoardOptions`). The pairs are what a footprint's
+//! (`signex_engine::pcb::mechanical_pairs`). The pairs are what a footprint's
 //! graphics swap between when it changes side (`pcb_geom::flip_footprint`).
 //! There is no panel for them yet; this command is their only surface.
 
@@ -9,7 +9,7 @@ use std::path::Path;
 use iced::Task;
 use serde_json::Value;
 use signex_commands::reply::{MechanicalPairsReply, reply_data};
-use signex_engine::pcb::BoardCommand;
+use signex_engine::pcb::mechanical_pairs;
 use signex_i18n::{ids, t};
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb_layer::{MechanicalLayer, PcbLayer};
@@ -69,7 +69,9 @@ fn mechanical_operand(args: &CommandArgs, name: &str) -> Result<Option<Mechanica
 
 impl Signex {
     /// The pairs `edit` makes from those of the board at `path`, landed as
-    /// one undo step; nothing when they are the same.
+    /// one undo step with every bottom part moved to them
+    /// (`signex_engine::pcb::mechanical_pairs`); nothing when they are the
+    /// same.
     pub(crate) fn edit_mechanical_pairs(
         &mut self,
         path: &Path,
@@ -83,21 +85,17 @@ impl Signex {
             return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
         }
         let pairs = edit(&board.options.mechanical_pairs)?;
-        if pairs == board.options.mechanical_pairs {
+        let commands = mechanical_pairs::set_mechanical_pairs(board, pairs);
+        if commands.is_empty() {
             return Ok(());
         }
-        let mut options = board.options.clone();
-        options.mechanical_pairs = pairs;
         let revision = engine.revision();
         let label = t!(self.ui_state.i18n, ids::PCB_BOARD_OPTIONS_UNDO).into_string();
         let step = CheckedStep {
             label: &label,
             expected_revision: revision,
         };
-        let command = BoardCommand::SetBoardOptions {
-            options: Box::new(options),
-        };
-        self.execute_board_commands(path, vec![command], Some(step))
+        self.execute_board_commands(path, commands, Some(step))
             .map(|_| ())
             .map_err(|error| error.to_string())
     }

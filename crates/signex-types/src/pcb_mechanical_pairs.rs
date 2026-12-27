@@ -1,9 +1,10 @@
 //! Mechanical layer pairs (#4331): two mechanical layers whose content
 //! swaps when a footprint changes side, such as an assembly layer for the
 //! top with one for the bottom. Document data, saved in the `.snxpcb`
-//! `[[board_options.mechanical_pairs]]` (`format::mechanical_pairs`) and
-//! changed only through the board engine's `SetBoardOptions` command. See
-//! `docs/PCB_BOARD_OPTIONS.md`, "Mechanical layer pairs".
+//! `[[extras.board.mechanical_pairs]]` with no new format token
+//! (`format::mechanical_pairs`), and changed only through
+//! `signex_engine::pcb::mechanical_pairs`, which moves the bottom parts with
+//! it. See `docs/PCB_BOARD_OPTIONS.md`, "Mechanical layer pairs".
 
 use std::fmt;
 

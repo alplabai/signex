@@ -110,6 +110,39 @@ fn a_pair_set_by_command_carries_a_bottom_part_s_drawing_to_the_partner() {
     );
 }
 
+/// Review of #4331: a pair set while U1 is on the bottom moves its drawing
+/// in the same undo step, and one undo puts both back.
+#[test]
+fn a_pair_set_while_a_part_is_on_the_bottom_moves_its_drawing_in_the_same_step() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let id = format!("id={}", Uuid::from_u128(0x10));
+    let _ = headless(
+        &mut app,
+        "set_footprint_side",
+        &[&document, &id, "side=bottom"],
+    );
+    assert_eq!(
+        graphic_layers(&app, &path),
+        ["Mechanical13", "BottomSilkscreen"]
+    );
+    let _ = headless(
+        &mut app,
+        "set_mechanical_pair",
+        &[&document, "layer=13", "partner=15"],
+    );
+    assert_eq!(
+        graphic_layers(&app, &path),
+        ["Mechanical15", "BottomSilkscreen"]
+    );
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert!(board(&app, &path).options.mechanical_pairs.is_empty());
+    assert_eq!(
+        graphic_layers(&app, &path),
+        ["Mechanical13", "BottomSilkscreen"]
+    );
+}
+
 #[test]
 fn setting_and_clearing_a_pair_are_one_undo_step_each() {
     let (mut app, path, _dir) = app();

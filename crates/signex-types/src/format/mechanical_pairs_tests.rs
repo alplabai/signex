@@ -86,3 +86,22 @@ fn a_pair_this_build_cannot_hold_refuses_the_file() {
     let huge = text.replacen("first = 1\n", "first = 300\n", 1);
     assert!(SnxPcb::parse(&huge).is_err());
 }
+
+/// As a room's unknown key does (#4209): a key in a pair row that this
+/// build does not know refuses the board, naming the row and the key, so
+/// no save can drop it.
+#[test]
+fn a_pair_row_with_a_key_this_build_does_not_know_refuses_the_board() {
+    let text = save(&with_pairs(&[(1, 2), (3, 4)]));
+    let foreign = text.replacen("second = 4\n", "second = 4\nside = \"bottom\"\n", 1);
+    assert_ne!(foreign, text);
+    match SnxPcb::parse(&foreign) {
+        Err(FormatError::TsvFieldParse {
+            block, row, field, ..
+        }) => {
+            assert_eq!(block, "extras.board.mechanical_pairs");
+            assert_eq!((row, field.as_str()), (1, "side"));
+        }
+        other => panic!("not refused by the key: {:?}", other.err()),
+    }
+}

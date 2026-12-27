@@ -664,6 +664,8 @@ pub(in crate::format) struct PcbExtras {
     pub(in crate::format) outline: Vec<PcbPoint>,
     pub(in crate::format) graphics: Vec<crate::pcb::BoardGraphic>,
     pub(in crate::format) texts: Vec<crate::pcb::BoardText>,
+    /// The mechanical layer pairs as stored (#4331).
+    pub(in crate::format) mechanical_pairs: Vec<super::mechanical_pairs::MechanicalPairRaw>,
 }
 
 impl PcbExtras {
@@ -688,6 +690,7 @@ impl PcbExtras {
             outline: board.outline.clone(),
             graphics: board.graphics.clone(),
             texts: board.texts.clone(),
+            mechanical_pairs: super::mechanical_pairs::write(&board.options.mechanical_pairs),
         }
     }
 }

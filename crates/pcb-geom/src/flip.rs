@@ -2,6 +2,7 @@
 
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::Footprint;
+use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_mechanical_pairs::MechanicalPairs;
 use signex_types::sketch::attr::PocketSide;
 
@@ -45,6 +46,42 @@ pub fn flip_footprint(footprint: &mut Footprint, pairs: &MechanicalPairs) {
     }
     // 0.0 - 0.0 keeps +0; rem_euclid maps -x into [0, 360).
     footprint.rotation = (-footprint.rotation).rem_euclid(360.0);
+}
+
+/// Move a bottom-side `footprint` from the `old` mechanical pairs to `new`
+/// (#4331), as if it had been flipped under `new`: each mechanical layer
+/// goes back to its top-side layer under `old`, then to where `new` flips
+/// that. A top-side footprint, and every other layer, is left alone.
+/// Whether any layer changed.
+pub fn rebind_bottom_footprint(
+    footprint: &mut Footprint,
+    old: &MechanicalPairs,
+    new: &MechanicalPairs,
+) -> bool {
+    if crate::transform::Side::of_layer(&footprint.layer) != crate::transform::Side::Bottom {
+        return false;
+    }
+    let mut changed = false;
+    let mut rebind = |layer: &mut String| {
+        let Some(parsed @ PcbLayer::Mechanical(_)) = parse_pcb_layer(layer) else {
+            return;
+        };
+        let moved = new.flip(old.flip(parsed));
+        if moved != parsed {
+            *layer = pcb_layer_token(moved);
+            changed = true;
+        }
+    };
+    for pad in &mut footprint.pads {
+        pad.layers.iter_mut().for_each(&mut rebind);
+    }
+    for graphic in &mut footprint.graphics {
+        rebind(&mut graphic.layer);
+    }
+    for layer in (footprint.properties.iter_mut()).filter_map(|p| p.layer.as_mut()) {
+        rebind(layer);
+    }
+    changed
 }
 
 #[cfg(test)]

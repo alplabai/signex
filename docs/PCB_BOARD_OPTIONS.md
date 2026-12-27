@@ -169,8 +169,17 @@ different layers, and a layer is in at most one pair
 (`signex_types::pcb_mechanical_pairs::MechanicalPairs`, held in
 `BoardOptions::mechanical_pairs`).
 
-The pairs apply when a side changes, so a part already on the bottom when a
-pair is added keeps its drawing where it is until it is flipped again.
+A change of the pairs moves the parts already on the bottom with it, in the
+same undo step (`signex_engine::pcb::mechanical_pairs`): the board ends as
+if every bottom part had been flipped under the new pairs, as a library
+update of the part would re-flip it. Adding a pair moves a bottom part's
+drawing from the layer to its partner; clearing one moves it back. Top-side
+parts never move. One undo puts the pairs and the parts back.
+
+An older build that edits the file keeps the pairs but flips without them:
+a part it flips keeps its paired drawings on the same layer, so after such
+an edit a part may hold a drawing on the wrong layer of a pair until it is
+moved there by hand.
 
 `set_mechanical_pair document=<board> layer=<n> partner=<n>` pairs two
 layers, by number (`13`) or name (`Mechanical13`); without `partner` it
@@ -184,8 +193,10 @@ pair with `first` and `second` layer numbers, lower first, in layer order,
 written only when the board has one. They need no new format token: an
 older build keeps `[extras.board]` keys it does not recognise and writes
 them back on save, so it does not lose the pairs (it flips without them). A
-number that is not a mechanical layer, a pair of one layer or a layer in two
-pairs refuses the file.
+number that is not a mechanical layer, a pair of one layer, a layer in two
+pairs or a key in a pair row this build does not know (as for rooms, #4209;
+from a newer minor the board opens read-only instead) refuses the file,
+naming the row.
 
 ```toml
 [[extras.board.mechanical_pairs]]

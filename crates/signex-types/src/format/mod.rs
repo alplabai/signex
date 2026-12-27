@@ -931,11 +931,10 @@ impl SnxPcb {
         let extras = PcbExtras::from_board(&self.board);
         let footprints = extras.footprints;
         let pads = extras.pads;
-        let pairs = &self.board.options.mechanical_pairs;
         let board_extras = if extras.outline.is_empty()
             && extras.graphics.is_empty()
             && extras.texts.is_empty()
-            && pairs.is_empty()
+            && extras.mechanical_pairs.is_empty()
             && self.board.unknown.extras.is_empty()
         {
             None
@@ -944,7 +943,7 @@ impl SnxPcb {
                 outline: extras.outline,
                 graphics: extras.graphics,
                 texts: extras.texts,
-                mechanical_pairs: mechanical_pairs::write(pairs),
+                mechanical_pairs: extras.mechanical_pairs,
                 unknown: self.board.unknown.extras.clone(),
             })
         };
@@ -1034,8 +1033,9 @@ impl SnxPcb {
         };
 
         let (sketch, board_sketch_unknown) = board_sketch::read(raw.board_sketch)?;
-        let mut options = board_options::read(raw.board_options, snxpcb_opens_read_only(&format))?;
-        options.mechanical_pairs = mechanical_pairs::read(board_extras.mechanical_pairs)?;
+        let newer = snxpcb_opens_read_only(&format);
+        let mut options = board_options::read(raw.board_options, newer)?;
+        mechanical_pairs::read_into(&mut options, board_extras.mechanical_pairs, newer)?;
 
         let mut board = PcbBoard {
             uuid: raw.pcb_id,
