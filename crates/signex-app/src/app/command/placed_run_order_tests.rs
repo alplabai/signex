@@ -203,6 +203,10 @@ fn a_refused_rotation_pick_says_one_line() {
 
         assert_eq!(logged_count(line), said + 1, "{name}");
         assert_eq!(all(), lines + 1, "{name}: no other line");
+        if name == "only-ro" {
+            pick_rotation(&mut app, part);
+            assert_eq!(all(), lines + 1, "said once for an opened sheet");
+        }
     }
 }
 
