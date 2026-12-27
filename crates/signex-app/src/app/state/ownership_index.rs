@@ -102,6 +102,12 @@ impl OwnershipIndex {
         self.stamp
     }
 
+    /// Whether the project at `at` in `projects` order lists `path` itself:
+    /// a sheet or the board its `.snxprj` names, under its case rule.
+    pub(crate) fn lists(&self, at: usize, path: &Path) -> bool {
+        (self.listed.get(at)).is_some_and(|(fold, set)| set.contains(&path_key_with(path, *fold)))
+    }
+
     /// The first project (in order) whose case rule passes `include` and
     /// which lists `path`.
     fn listing<'a>(
@@ -219,9 +225,27 @@ impl DocumentState {
         self.ownership_index().owner(&self.projects, path)
     }
 
+    /// The project an open document at `path` is in, the one rule every
+    /// command and the consent ticket read (#4338): its tab's project, when
+    /// the document has a tab and that project lists it, else the first
+    /// project in load order that owns it ([`Self::document_project`]). So
+    /// a board two open projects list is in the project of its tab.
+    pub(crate) fn open_document_project(&self, path: &std::path::Path) -> Option<&LoadedProject> {
+        let tab_project = (self.tabs.iter())
+            .find(|tab| tab.path == path)
+            .and_then(|tab| tab.project_id);
+        let listing_tab = tab_project.and_then(|id| {
+            let at = self.projects.iter().position(|p| p.id == id)?;
+            self.ownership_index()
+                .lists(at, path)
+                .then(|| &self.projects[at])
+        });
+        listing_tab.or_else(|| self.document_project(path))
+    }
+
     /// The open project the document at `path` belongs to, whatever its
     /// kind: the project file itself, a document the project lists or
-    /// reaches ([`Self::document_project`]), its Design Notebook, a block
+    /// reaches ([`Self::open_document_project`]), its Design Notebook, a block
     /// diagram in its folder (a diagram is not listed in `.snxprj`), or a
     /// footprint ([`Self::footprint_owner`]). The one answer for a
     /// document's entry and for the documents a consent ticket hashes
@@ -233,7 +257,7 @@ impl DocumentState {
         if super::footprint_owner::is_footprint_path(path) {
             return self.footprint_owner(path).ok().flatten();
         }
-        if let Some(project) = self.document_project(path) {
+        if let Some(project) = self.open_document_project(path) {
             return Some(project);
         }
         if crate::app::block_diagram::is_block_diagram_path(path) {

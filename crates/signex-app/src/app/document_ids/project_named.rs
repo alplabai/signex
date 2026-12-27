@@ -29,9 +29,9 @@ impl NoProjectNamed {
 
 impl Signex {
     /// The open project `target` names: the project file itself; else the
-    /// project that owns the document, its tab's project first
-    /// (`owning_project`), then the project that lists it (a board by its
-    /// `pcb_file`, the first loaded when two list it).
+    /// project that owns the document (`owning_project`: its tab's project
+    /// when that project lists it, else the first loaded that does, #4338),
+    /// then the project that lists it (a board by its `pcb_file`).
     pub(crate) fn project_named(
         &self,
         target: &DocumentTarget,
