@@ -12,12 +12,14 @@ use signex_types::check::CheckReport;
 mod describe;
 mod documents;
 mod input_schema;
+mod mechanical_pairs;
 mod rule_sets;
 #[cfg(test)]
 mod tests;
 
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use mechanical_pairs::{MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 
 /// The answer of the commands [`Self::COMMANDS`] names.
@@ -41,6 +43,10 @@ impl CommandReply for RuleSetReply {
     const COMMANDS: &'static [&'static str] = &["rules_set_unapply"];
 }
 
+impl CommandReply for MechanicalPairsReply {
+    const COMMANDS: &'static [&'static str] = &["set_mechanical_pair"];
+}
+
 /// A reply type: the commands it answers, and its schema.
 type TypedReply = (&'static [&'static str], fn() -> Value);
 
@@ -53,6 +59,7 @@ const TYPED: &[TypedReply] = &[
     typed::<DescribeReply>(),
     typed::<DocumentList>(),
     typed::<RuleSetReply>(),
+    typed::<MechanicalPairsReply>(),
 ];
 
 /// The schema of what `T` serialises to.

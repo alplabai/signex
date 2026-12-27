@@ -352,6 +352,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "this command needs the operands `document` and `name` — \
              use the Length Matching tab (Length Matching...)",
         ),
+        // #4331: no panel edits the pairs yet.
+        "set_mechanical_pair" => Some(
+            "`set_mechanical_pair` needs the operands `document` and `layer` — \
+             run it from the command line with its operands",
+        ),
         "set_via_span" => Some(
             "`set_via_span` needs the operands `document`, `ids` and `layers` — \
              use the From and To rows of the Via panel in Properties",

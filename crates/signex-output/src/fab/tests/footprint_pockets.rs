@@ -44,7 +44,7 @@ fn two_parts() -> PcbBoard {
     let mut board = fixture_board();
     board.footprints.push(part(40, 11.0, 0.8));
     let mut under = part(41, 16.0, 0.4);
-    pcb_geom::flip_footprint(&mut under);
+    pcb_geom::flip_footprint(&mut under, &Default::default());
     board.footprints.push(under);
     board
 }

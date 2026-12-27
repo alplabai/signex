@@ -1,0 +1,102 @@
+//! `set_mechanical_pair` (#4331): pair two mechanical layers of a named
+//! board, or clear a layer's pair, as one board undo step
+//! (`signex_engine::pcb::mechanical_pairs`). The pairs are what a footprint's
+//! graphics swap between when it changes side (`pcb_geom::flip_footprint`).
+//! There is no panel for them yet; this command is their only surface.
+
+use std::path::Path;
+
+use iced::Task;
+use serde_json::Value;
+use signex_commands::reply::{MechanicalPairsReply, reply_data};
+use signex_engine::pcb::mechanical_pairs;
+use signex_i18n::{ids, t};
+use signex_types::format::parse_pcb_layer;
+use signex_types::pcb_layer::{MechanicalLayer, PcbLayer};
+use signex_types::pcb_mechanical_pairs::MechanicalPairs;
+
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::app::handlers::pcb_tune::{outcome, text_operand};
+use crate::app::state::pcb_edit::CheckedStep;
+use crate::app::{Message, Signex};
+
+/// `set_mechanical_pair document=<board> layer=<n> [partner=<n>]`: pair
+/// `layer` with `partner`, or without `partner` clear the pair `layer` is
+/// in. A layer already in another pair, or a pair of one layer, is refused
+/// with nothing changed. Answers the board's pairs as they are now.
+pub(crate) fn set_mechanical_pair(
+    app: &mut Signex,
+    args: &CommandArgs,
+) -> (CommandOutcome, Task<Message>) {
+    outcome(set_answer(app, args))
+}
+
+fn set_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
+    let path = app.named_output_board(args)?;
+    let layer = mechanical_operand(args, "layer")?.ok_or("name the layer with `layer`")?;
+    let partner = mechanical_operand(args, "partner")?;
+    app.edit_mechanical_pairs(&path, |pairs| match partner {
+        Some(partner) => pairs.with_pair(layer, partner).map_err(|r| r.to_string()),
+        None => Ok(pairs.without(layer)),
+    })?;
+    let pairs = app
+        .document_state
+        .pcb_board(&path)
+        .map(|board| board.options.mechanical_pairs.clone())
+        .unwrap_or_default();
+    reply_data(&MechanicalPairsReply::new(
+        path.display().to_string(),
+        &pairs,
+    ))
+}
+
+/// The mechanical layer the operand `name` gives, as a number (`13`) or a
+/// layer name (`Mechanical13`); `None` when it is not given.
+fn mechanical_operand(args: &CommandArgs, name: &str) -> Result<Option<MechanicalLayer>, String> {
+    let Some(text) = text_operand(args, name) else {
+        return Ok(None);
+    };
+    let by_number = text.parse::<u8>().ok().and_then(MechanicalLayer::new);
+    let by_name = || match parse_pcb_layer(text) {
+        Some(PcbLayer::Mechanical(layer)) => Some(layer),
+        _ => None,
+    };
+    by_number.or_else(by_name).map(Some).ok_or_else(|| {
+        let max = MechanicalLayer::MAX;
+        format!("`{name}` is a mechanical layer, 1 to {max} or Mechanical1 to Mechanical{max}, not `{text}`")
+    })
+}
+
+impl Signex {
+    /// The pairs `edit` makes from those of the board at `path`, landed as
+    /// one undo step with every bottom part moved to them
+    /// (`signex_engine::pcb::mechanical_pairs`); nothing when they are the
+    /// same.
+    pub(crate) fn edit_mechanical_pairs(
+        &mut self,
+        path: &Path,
+        edit: impl FnOnce(&MechanicalPairs) -> Result<MechanicalPairs, String>,
+    ) -> Result<(), String> {
+        let Some(engine) = self.document_state.board_engine(path) else {
+            return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
+        };
+        let board = engine.board();
+        if board.unknown.newer_minor_source.is_some() {
+            return Err(t!(self.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
+        }
+        let pairs = edit(&board.options.mechanical_pairs)?;
+        let commands = mechanical_pairs::set_mechanical_pairs(board, pairs);
+        if commands.is_empty() {
+            return Ok(());
+        }
+        let revision = engine.revision();
+        let label = t!(self.ui_state.i18n, ids::PCB_BOARD_OPTIONS_UNDO).into_string();
+        let step = CheckedStep {
+            label: &label,
+            expected_revision: revision,
+        };
+        self.execute_board_commands(path, commands, Some(step))
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}

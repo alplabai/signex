@@ -60,6 +60,15 @@ pub const REMOVE_LENGTH_GROUP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("name", OperandKind::Text),
 ];
+
+/// A mechanical layer pair of the named board (#4331): `layer` and
+/// `partner` are mechanical layer numbers (`13`) or names (`Mechanical13`);
+/// without `partner`, the pair `layer` is in is cleared.
+pub const MECHANICAL_PAIR: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("layer", OperandKind::Text),
+    optional("partner", OperandKind::Text),
+];
 /// `add_board_graphic` (#2424): a drawing of `kind` (`line`, `arc`,
 /// `circle`, `rectangle`, `text_frame`) on the board `document` names. A
 /// line, rectangle or text frame takes `start` and `end`; an arc its centre

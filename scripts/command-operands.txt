@@ -1252,6 +1252,9 @@ set_library_document_options grid_spacing length optional
 set_library_document_options library text required
 set_library_document_options sheet_color text optional
 set_library_document_options unit text optional
+set_mechanical_pair document document required
+set_mechanical_pair layer text required
+set_mechanical_pair partner text optional
 set_module_core core text required
 set_module_core document document required
 set_module_core dry_run bool optional

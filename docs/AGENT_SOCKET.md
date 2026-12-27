@@ -470,7 +470,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   its nets, the tracks changed and the gap), the length-matching commands
   `length_matching` (the groups as JSON), `set_length_group` and
   `remove_length_group` (#2797; one undo step each,
-  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), and
+  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), the mechanical layer
+  pairs `set_mechanical_pair` (#4331; one undo step, answered with the
+  board's pairs, [PCB_BOARD_OPTIONS.md](PCB_BOARD_OPTIONS.md)), and
   `update_pcb_from_schematic` (#2470; for the project of the named sheet or
   board, `dry_run=true` or `apply=true`, answered with the change list once
   it is read; an apply is one undo step on the board, [CLI.md](CLI.md),

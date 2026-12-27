@@ -620,6 +620,8 @@ mod tests {
                 "set_layer_stack",
                 "set_layer_visible",
                 "set_length_group",
+                // #4331: a board's mechanical layer pairs.
+                "set_mechanical_pair",
                 "set_module_core",
                 "set_net_class_rules",
                 "set_net_drawing_policy",
