@@ -318,6 +318,8 @@ mod grown_sweep_tests;
 #[cfg(test)]
 mod keepout_area_tests;
 #[cfg(test)]
+mod keepout_kinds_tests;
+#[cfg(test)]
 mod keepout_tests;
 #[cfg(test)]
 mod net_tie_tests;
