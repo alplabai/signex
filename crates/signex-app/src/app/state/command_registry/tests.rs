@@ -1,11 +1,12 @@
 //! ADR-0006, "Contexts register": a duplicate registration fails, and each
-//! built-in catalog id is in exactly one place: the GUI-only table, or the
-//! golden list of ids not moved yet (no context registers one so far).
+//! built-in catalog id is in exactly one place: the GUI-only table, the
+//! core's commands, or the golden list of ids not moved yet.
 
 use std::collections::BTreeSet;
 
 use super::{CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY};
 use crate::app::command::built_in_commands;
+use crate::app::state::commands::CORE_COMMANDS;
 use crate::command::catalog::{all_command_ids, metadata_for_str};
 
 const NOT_MOVED: &str = include_str!("testdata/not_moved.golden.txt");
@@ -30,13 +31,25 @@ fn a_command_registered_twice_fails_the_construction() {
         window_and_handler.err(),
         Some(DuplicateCommand("open_net_classes"))
     );
+
+    let core_and_handler = CommandRegistryBuilder::new()
+        .core(CORE_COMMANDS.iter().copied())
+        .handlers([("bind_timing_lane", 1)])
+        .build();
+    assert_eq!(
+        core_and_handler.err(),
+        Some(DuplicateCommand("bind_timing_lane"))
+    );
 }
 
 #[test]
 fn every_built_in_command_is_in_one_place() {
     let commands = built_in_commands().expect("no built-in id is registered twice");
-    let is_gui_only = |id: &str| matches!(commands.route(id), Some(CommandRoute::GuiOnly));
-    let mut live: Vec<&str> = all_command_ids().filter(|id| !is_gui_only(id)).collect();
+    let has_moved = |id: &str| {
+        let route = commands.route(id);
+        matches!(route, Some(CommandRoute::GuiOnly | CommandRoute::Core(_)))
+    };
+    let mut live: Vec<&str> = all_command_ids().filter(|id| !has_moved(id)).collect();
     live.sort_unstable();
     if std::env::var_os("UPDATE_GOLDEN").is_some() {
         let path = concat!(
