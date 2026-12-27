@@ -18,15 +18,27 @@ use crate::app::state::scope::CaseFold;
 /// so the job that writes needs nothing of the app.
 #[derive(Debug, Clone)]
 pub(crate) struct LibraryFolderCheck {
-    projects: Vec<PathBuf>,
+    projects: Vec<OpenProject>,
     fold: CaseFold,
+}
+
+/// An open project's folder and the name of its `.snxprj` file in it.
+#[derive(Debug, Clone)]
+struct OpenProject {
+    folder: PathBuf,
+    file: String,
 }
 
 impl LibraryFolderCheck {
     /// The open projects' folders and the identity rule of `folder`.
     pub(crate) fn of(app: &Signex, folder: &Path) -> Self {
         let projects = (app.document_state.projects.iter())
-            .filter_map(|project| project.path.parent().map(Path::to_path_buf))
+            .filter_map(|project| {
+                Some(OpenProject {
+                    folder: project.path.parent()?.to_path_buf(),
+                    file: project.path.file_name()?.to_string_lossy().into_owned(),
+                })
+            })
             .collect();
         Self {
             projects,
@@ -51,8 +63,9 @@ impl LibraryFolderCheck {
 
     /// [`Self::judge`] for a granted folder's listing, judged where the
     /// folder really lies, links and `..` followed (#4344), not as `named`,
-    /// the text that named it. An open project's folder named so stays
-    /// exempt however it resolves, as `is_library_place` exempts it.
+    /// the text that named it. A folder that is not there passes only when
+    /// `named` holds no `..`: past a missing folder, `..` could lead
+    /// anywhere once the write makes it.
     pub(crate) fn judge_granted(
         &self,
         named: &Path,
@@ -60,18 +73,33 @@ impl LibraryFolderCheck {
     ) -> Result<(), String> {
         let listing = match listed {
             Ok(listing) => listing,
+            Err(Failure::NotFound) if has_dot_dot(named) => {
+                return Err(unlisted(&Failure::NotFound));
+            }
             Err(failure) => return unlisted_unless_missing(failure),
         };
         let resolved =
             path_of_key(&listing.resolved).ok_or_else(|| unlisted(&Failure::UnsupportedKey))?;
-        let named = signex_types::lexical_path::normalize_clamped(named);
-        let key = |path: &Path| signex_types::path_key::fold_key(path, self.fold);
-        let named_a_project = (self.projects.iter()).any(|project| key(project) == key(&named));
-        let exempt: Vec<&Path> = named_a_project
+        let exempt: Vec<&Path> = (self.resolves_to_project(named, &listing.entries))
             .then_some(resolved.as_path())
             .into_iter()
             .collect();
         self.judge_entries(&resolved, &listing.entries, &exempt)
+    }
+
+    /// Whether `named` is an open project's folder and the folder it
+    /// resolves to holds that project's own `.snxprj` file, so an open
+    /// project's folder named through a link keeps its exemption. The named
+    /// text alone never exempts: `/proj/Amp/ln/..` may lead into a library.
+    fn resolves_to_project(&self, named: &Path, entries: &[Listed]) -> bool {
+        let named = signex_types::lexical_path::normalize_clamped(named);
+        let key = |path: &Path| signex_types::path_key::fold_key(path, self.fold);
+        let name = |text: &str| signex_types::path_key::fold_name(text, self.fold);
+        let holds = |file: &str| {
+            (entries.iter()).any(|e| e.kind != ListedKind::Folder && name(&e.name) == name(file))
+        };
+        (self.projects.iter())
+            .any(|project| key(&project.folder) == key(&named) && holds(&project.file))
     }
 
     /// Refuse `folder` when `entries` hold a `.snxlib` whose own folder it
@@ -90,7 +118,7 @@ impl LibraryFolderCheck {
         if !is_judgeable(folder) {
             return Err(unlisted(&Failure::RefusedReference));
         }
-        let projects: Vec<&Path> = (self.projects.iter().map(PathBuf::as_path))
+        let projects: Vec<&Path> = (self.projects.iter().map(|p| p.folder.as_path()))
             .chain(exempt.iter().copied())
             .collect();
         let library = (entries.iter())
@@ -114,6 +142,11 @@ fn unlisted_unless_missing(failure: Failure) -> Result<(), String> {
     }
 }
 
+/// Whether `path` holds a `..` part.
+fn has_dot_dot(path: &Path) -> bool {
+    (path.components()).any(|part| part == std::path::Component::ParentDir)
+}
+
 /// The host path of `key`, a folder's key as the store resolved it; `None`
 /// for a part that is not UTF-8, which the caller refuses rather than
 /// judge a name it cannot read.
@@ -129,8 +162,7 @@ fn path_of_key(key: &StoreKey) -> Option<PathBuf> {
 /// Whether a folder with its `..` taken out still has a name of its own and
 /// no `..` left, so its listing can be judged against it.
 fn is_judgeable(folder: &Path) -> bool {
-    folder.file_name().is_some()
-        && !(folder.components()).any(|part| part == std::path::Component::ParentDir)
+    folder.file_name().is_some() && !has_dot_dot(folder)
 }
 
 /// A library's file, as the library code finds one: its `.snxlib` name.

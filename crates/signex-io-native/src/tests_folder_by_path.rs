@@ -142,23 +142,25 @@ fn a_folder_named_through_a_link_and_dot_dot_resolves_where_it_lies() {
 }
 
 /// The Windows verbatim prefix `canonicalize` gives is taken off, for a
-/// drive and for a share; any other spelling is kept.
+/// drive and for a share; a path with no prefix is kept; any other
+/// verbatim or device form has no plain spelling and is refused.
 #[test]
 fn a_resolved_path_is_spelled_without_the_verbatim_prefix() {
     use std::path::PathBuf;
 
     use crate::granted_listing::plain_spelling;
     let plain = |text: &str| plain_spelling(PathBuf::from(text));
-    assert_eq!(plain(r"\\?\C:\libs\Y"), PathBuf::from(r"C:\libs\Y"));
+    let some = |text: &str| Some(PathBuf::from(text));
+    assert_eq!(plain(r"\\?\C:\libs\Y"), some(r"C:\libs\Y"));
+    assert_eq!(plain(r"\\?\UNC\server\share\Y"), some(r"\\server\share\Y"));
+    assert_eq!(plain(r"\\server\share\Y"), some(r"\\server\share\Y"));
+    assert_eq!(plain("/libs/Y"), some("/libs/Y"));
+    assert_eq!(plain(r"\\?\GLOBALROOT\Device\HarddiskVolume3\Y"), None);
     assert_eq!(
-        plain(r"\\?\UNC\server\share\Y"),
-        PathBuf::from(r"\\server\share\Y")
+        plain(r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\Y"),
+        None
     );
-    assert_eq!(
-        plain(r"\\server\share\Y"),
-        PathBuf::from(r"\\server\share\Y")
-    );
-    assert_eq!(plain("/libs/Y"), PathBuf::from("/libs/Y"));
+    assert_eq!(plain(r"\\.\PhysicalDrive0"), None);
 }
 
 /// #4306: the native sink lists a real folder no root is bound for, one

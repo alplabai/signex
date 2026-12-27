@@ -376,8 +376,9 @@ fn a_picked_link_to_a_library_folder_is_refused() {
 }
 
 /// #4344: an open project's own folder, named through a link (`Alias` to
-/// `Amp/`, holding `Amp.snxlib`), keeps the project's exemption where it
-/// resolves: a pick of it takes the export.
+/// `Amp/`, holding `Amp.snxlib` and the project's own `.snxprj`), keeps
+/// the project's exemption where it resolves: a pick of it takes the
+/// export.
 #[cfg(unix)]
 #[test]
 fn an_open_project_folder_named_through_a_link_keeps_its_exemption() {
@@ -388,9 +389,78 @@ fn an_open_project_folder_named_through_a_link_keeps_its_exemption() {
     let alias = dir.path().join("Alias");
     std::os::unix::fs::symlink(&amp, &alias).expect("a link");
     let app = app_workspace(&alias.to_string_lossy(), &[]);
+    let project_file = app.document_state.projects[0]
+        .path
+        .file_name()
+        .expect("a name");
+    std::fs::write(amp.join(project_file), b"{}").expect("the project file");
 
     let target = app.admit_picked_folder(FolderPick::for_test(&alias));
 
     assert_eq!(target.write(vec![made("b.gbr")]), Ok(()));
     assert!(amp.join("b.gbr").is_file());
+}
+
+/// #4344 review: the named text alone never exempts. With project Amp open,
+/// `Amp/ln/..`, `ln` a link to `libs/Y/symbols`, spells Amp's folder but
+/// resolves to `libs/Y`, which holds no `.snxprj` of Amp: refused as Y.
+#[cfg(unix)]
+#[test]
+fn a_project_folder_spelled_through_a_link_into_a_library_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let amp = dir.path().join("Amp");
+    let libs = dir.path().join("libs");
+    std::fs::create_dir_all(&amp).expect("the project folder");
+    std::fs::create_dir_all(libs.join("Y/symbols")).expect("a kind folder");
+    std::fs::write(libs.join("Y/Y.snxlib"), b"library").expect("a library");
+    std::os::unix::fs::symlink(libs.join("Y/symbols"), amp.join("ln")).expect("a link");
+    let mut app = app_workspace(&amp.to_string_lossy(), &[]);
+    let project_file = app.document_state.projects[0]
+        .path
+        .file_name()
+        .expect("a name");
+    std::fs::write(amp.join(project_file), b"{}").expect("the project file");
+    let named = amp.join("ln").join("..");
+    let command = AppCommandId::new("fabrication_outputs").expect("a catalog id");
+    let waiting = app.wait_for_command(&command, &CommandArgs::default());
+    let target = app.admit_command_folder(&waiting, named, None);
+    assert!(
+        matches!(target, FolderTarget::Outside(_)),
+        "`..` goes outside"
+    );
+
+    let refused = target.write(vec![made("b.gbr")]).expect_err("refused");
+
+    refused_as_library(&refused.why, "Y");
+    assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
+}
+
+/// #4344 review: a folder that is not there passes only when its name holds
+/// no `..`. `p/missing/../ln2/..`, `ln2` a link to `libs/Y/symbols`, is
+/// not there now, but once the write made `p/missing` it would reach
+/// `libs/Y`: refused, nothing made.
+#[cfg(unix)]
+#[test]
+fn a_missing_folder_named_with_dot_dot_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let libs = dir.path().join("libs");
+    std::fs::create_dir_all(libs.join("Y/symbols")).expect("a kind folder");
+    std::fs::write(libs.join("Y/Y.snxlib"), b"library").expect("a library");
+    let p = dir.path().join("p");
+    std::fs::create_dir(&p).expect("a folder");
+    std::os::unix::fs::symlink(libs.join("Y/symbols"), p.join("ln2")).expect("a link");
+    let named = p.join("missing").join("..").join("ln2").join("..");
+
+    let refused = (FolderTarget::outside_projects(&named))
+        .write(vec![made("b.gbr")])
+        .expect_err("refused");
+
+    assert_eq!(refused.landed, 0);
+    assert!(
+        refused.why.contains("could not be checked"),
+        "{}",
+        refused.why
+    );
+    assert!(!p.join("missing").exists(), "nothing made");
+    assert!(!libs.join("Y/b.gbr").exists(), "nothing written");
 }

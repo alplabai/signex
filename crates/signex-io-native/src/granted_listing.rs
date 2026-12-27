@@ -27,7 +27,7 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> FolderListOutc
         std::io::ErrorKind::NotFound => Failure::NotFound,
         _ => io_failure(&error),
     })?;
-    let resolved = plain_spelling(resolved);
+    let resolved = plain_spelling(resolved).ok_or(Failure::UnsupportedKey)?;
     let entries = std::fs::read_dir(&resolved).map_err(|error| io_failure(&error))?;
     let entries = entries
         .map(|entry| {
@@ -51,18 +51,23 @@ pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> FolderListOutc
 
 /// `path` without the Windows verbatim prefix `canonicalize` gives, so it
 /// is spelled as the person and the app spell it: `\\?\C:\x` as `C:\x`, and
-/// `\\?\UNC\server\share\x` as `\\server\share\x`. Any other path is kept.
-pub(crate) fn plain_spelling(path: PathBuf) -> PathBuf {
+/// `\\?\UNC\server\share\x` as `\\server\share\x`. A path with no such
+/// prefix is kept. `None` for any other verbatim or device form
+/// (`\\?\GLOBALROOT\Device\...`, `\\?\Volume{...}\x`, `\\.\...`), which has no
+/// plain spelling to compare with: the listing is refused.
+pub(crate) fn plain_spelling(path: PathBuf) -> Option<PathBuf> {
     let Some(text) = path.to_str() else {
-        return path;
+        return Some(path);
     };
     if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
-        return PathBuf::from(format!(r"\\{share}"));
+        return Some(PathBuf::from(format!(r"\\{share}")));
     }
-    match text.strip_prefix(r"\\?\") {
-        Some(rest) => PathBuf::from(rest),
-        None => path,
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        let drive = rest.as_bytes();
+        let on_a_drive = drive.len() >= 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':';
+        return on_a_drive.then(|| PathBuf::from(rest));
     }
+    (!text.starts_with(r"\\.\")).then_some(path)
 }
 
 /// The store key of the absolute, resolved `path`, built as the app builds
