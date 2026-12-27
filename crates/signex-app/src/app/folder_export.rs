@@ -15,6 +15,7 @@ use signex_io::{
 
 use super::agent::WaitingCommand;
 use super::command_export::{CommandRoute, ProjectExport};
+use super::library_folder_check::LibraryFolderCheck;
 use super::picked_file::ports_of;
 use super::root_binding::{HOST_SEPARATORS, folder_key};
 use super::store_failure::{failure_text, unanswered};
@@ -74,6 +75,7 @@ pub(crate) enum FolderTarget {
     Project {
         folder: PathBuf,
         export: Result<Box<ProjectExport>, String>,
+        check: LibraryFolderCheck,
     },
     /// The folder a command named outside every open project.
     Outside(GrantedFolder),
@@ -84,6 +86,8 @@ pub(crate) enum FolderTarget {
 pub(crate) struct GrantedFolder {
     path: PathBuf,
     grant: Result<Box<FolderGrant>, String>,
+    /// What the folder's listing is judged by before a file lands (#4306).
+    check: LibraryFolderCheck,
 }
 
 struct FolderGrant {
@@ -99,8 +103,9 @@ impl Signex {
     /// a Signex document's name, or a folder below one, or a reserved
     /// place), and a known library's own places (signex-library's
     /// `is_library_place`). Only the path and the app's library lists are
-    /// read, never the disk, so a library that is neither open nor listed is
-    /// not refused (#4306), and a link into a library is not followed.
+    /// read, never the disk, so a link into a library is not followed. A
+    /// library that is neither open nor listed is found when the export
+    /// lists its folder before writing ([`LibraryFolderCheck`], #4306).
     pub(crate) fn refuse_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
         refuse_export_folder(self, folder)
     }
@@ -195,15 +200,21 @@ fn refuse_library_place(app: &Signex, folder: &Path) -> Result<(), Translatable>
         .collect();
     let refused = (files.iter()).find(|file| library_place(file, folder, &projects, fold));
     match refused {
-        Some(file) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
-            .arg(
-                "library",
-                file.file_stem()
-                    .map_or_else(String::new, |s| s.to_string_lossy().into_owned()),
-            )
-            .arg("value", folder.display().to_string())),
+        Some(file) => Err(library_folder_refusal(file, folder)),
         None => Ok(()),
     }
+}
+
+/// The refusal of `folder`, a place of the library whose `.snxlib` file is
+/// `file` (#4287; #4306 for a library found on the disk).
+pub(super) fn library_folder_refusal(file: &Path, folder: &Path) -> Translatable {
+    Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
+        .arg(
+            "library",
+            file.file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned()),
+        )
+        .arg("value", folder.display().to_string())
 }
 
 /// The `.snxlib` file of every library the app knows, from its lists only:
@@ -243,9 +254,11 @@ pub(super) fn library_place(
 
 fn admit_picked_folder(app: &Signex, pick: FolderPick) -> FolderTarget {
     let grant = grant_picked_folder(app, &pick);
+    let check = LibraryFolderCheck::of(app, &pick);
     FolderTarget::Picked(GrantedFolder {
         path: pick.into_path(),
         grant,
+        check,
     })
 }
 
@@ -255,11 +268,17 @@ fn admit_command_folder(
     folder: PathBuf,
     confine: Option<&Path>,
 ) -> FolderTarget {
+    let check = LibraryFolderCheck::of(app, &folder);
     match app.admit_command_export(waiting, &folder, confine) {
-        CommandRoute::Project(export) => FolderTarget::Project { folder, export },
+        CommandRoute::Project(export) => FolderTarget::Project {
+            folder,
+            export,
+            check,
+        },
         CommandRoute::Direct { confine } => FolderTarget::Outside(GrantedFolder {
             grant: grant_command_folder(app, waiting, &folder, confine.as_deref()),
             path: folder,
+            check,
         }),
     }
 }
@@ -344,9 +363,13 @@ impl FolderTarget {
         match self {
             Self::Picked(granted) => granted.within(&files, |store| store.write_picked()),
             Self::Outside(granted) => granted.within(&files, |store| store.write_by_path()),
-            Self::Project { folder, export } => export
+            Self::Project {
+                folder,
+                export,
+                check,
+            } => export
                 .map_err(|why| FolderRefusal::nothing_landed(&folder, why))?
-                .write_files(&folder, &files),
+                .write_files(&folder, &files, &check),
         }
     }
 }
@@ -358,19 +381,21 @@ impl GrantedFolder {
         files: &[FolderFile],
         write: impl FnOnce(&FolderStore<'_, '_>) -> Result<(), FolderRefusal>,
     ) -> Result<(), FolderRefusal> {
-        let Self { path, grant } = self;
+        let Self { path, grant, check } = self;
         let FolderGrant {
             ports,
             admitted,
             key,
         } = *grant.map_err(|why| FolderRefusal::nothing_landed(&path, why))?;
         Performer::within(&ports, admitted, |performer| {
-            write(&FolderStore {
+            let store = FolderStore {
                 performer,
                 path: &path,
                 key: &key,
                 files,
-            })
+            };
+            store.refuse_library_folder(&check)?;
+            write(&store)
         })
     }
 }
@@ -384,6 +409,17 @@ struct FolderStore<'p, 'a> {
 }
 
 impl FolderStore<'_, '_> {
+    /// Refuse the folder when it holds a library's file (#4306): listed
+    /// under this export's grant, that folder alone.
+    fn refuse_library_folder(&self, check: &LibraryFolderCheck) -> Result<(), FolderRefusal> {
+        let listed = match (self.performer).perform(Effect::ListGrantedFolder(self.key.clone())) {
+            Ok(EffectResult::FolderListed(listed)) => listed,
+            other => return Err(FolderRefusal::nothing_landed(self.path, unanswered(other))),
+        };
+        (check.judge(self.path, listed))
+            .map_err(|why| FolderRefusal::nothing_landed(self.path, why))
+    }
+
     fn write_picked(&self) -> Result<(), FolderRefusal> {
         match self.perform(Effect::WritePickedFolder)? {
             // The write by path such an export has always had there, as a

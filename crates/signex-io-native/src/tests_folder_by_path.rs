@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
-    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, OriginClass,
-    PickedFolderOutcome, PickedFolderWrite, StoreKey,
+    ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, ListOutcome,
+    ListedKind, OriginClass, PickedFolderOutcome, PickedFolderWrite, StoreKey,
 };
 
 use crate::tests::key_in;
@@ -106,4 +106,49 @@ fn a_link_at_a_name_writes_nothing() {
     );
     assert!(!dir.path().join("a.svg").exists());
     assert_eq!(std::fs::read(&design).expect("kept"), b"design");
+}
+
+fn list(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    answer(|reply| sink.list_folder(scope, folder.clone(), reply))
+}
+
+/// #4306: the native sink lists a real folder no root is bound for, one
+/// level, names and kinds, and nothing a file holds.
+#[test]
+fn a_granted_folder_is_listed_one_level_by_name() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    std::fs::write(dir.path().join("X.snxlib"), b"library").expect("a file");
+    std::fs::create_dir_all(dir.path().join("symbols/deep")).expect("folders");
+    let folder = key_in(dir.path(), &[]);
+
+    let mut listed = list(&agent_in(dir.path()), &folder).expect("listed");
+    listed.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let names: Vec<(&str, ListedKind)> = (listed.iter())
+        .map(|entry| (entry.name.as_str(), entry.kind))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("X.snxlib", ListedKind::File),
+            ("symbols", ListedKind::Folder)
+        ]
+    );
+}
+
+/// A folder that is not there is `NotFound`; one beside the confine is
+/// refused, whether it is there or not.
+#[test]
+fn a_missing_or_unreached_folder_is_not_listed() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let project = dir.path().join("p");
+    std::fs::create_dir(&project).expect("the project");
+    std::fs::create_dir(dir.path().join("beside")).expect("a folder");
+    let scope = agent_in(&project);
+
+    let missing = key_in(&project, &["out"]);
+    assert_eq!(list(&scope, &missing), Err(Failure::NotFound));
+    let beside = key_in(dir.path(), &["beside"]);
+    assert_eq!(list(&scope, &beside), Err(Failure::RefusedReference));
 }

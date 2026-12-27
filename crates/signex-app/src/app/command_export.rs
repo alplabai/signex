@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
-use signex_io::{ArtifactWrite, Failure, PlaceKind, Placement, StoreKey};
+use signex_io::{ArtifactWrite, Failure, Listed, PlaceKind, Placement, StoreKey};
 
 use super::agent::WaitingCommand;
 use super::folder_export::{FolderFile, FolderRefusal, artifact_of};
+use super::library_folder_check::LibraryFolderCheck;
 use super::root_binding::folder_key;
 use super::store_failure::{failure_text, unanswered};
 use crate::app::Signex;
@@ -204,6 +205,7 @@ impl ProjectExport {
         self,
         folder: &Path,
         files: &[FolderFile],
+        check: &LibraryFolderCheck,
     ) -> Result<(), FolderRefusal> {
         let refused = |why| FolderRefusal::nothing_landed(folder, why);
         let writes = files
@@ -212,6 +214,9 @@ impl ProjectExport {
             .collect::<Result<Vec<_>, _>>()?;
         self.within(|store| {
             store.probe(store.folder.clone()).map_err(refused)?;
+            // A library's folder the project does not list is found on the
+            // disk (#4306).
+            check.judge(folder, store.list_folder()).map_err(refused)?;
             for write in &writes {
                 store.refuse_link_on_way(folder, &write.key)?;
             }
@@ -281,6 +286,18 @@ impl Store<'_, '_> {
         match self.performer.perform(effect) {
             Ok(EffectResult::ArtifactWritten(answer)) => answer.map_err(|why| self.said(&why)),
             other => Err(unanswered(other)),
+        }
+    }
+
+    /// What the export's folder holds, one level; a missing answer is said
+    /// as a failure the check refuses.
+    fn list_folder(&self) -> Result<Vec<Listed>, Failure> {
+        match self
+            .performer
+            .perform(Effect::ListFolder(self.folder.clone()))
+        {
+            Ok(EffectResult::FolderListed(listed)) => listed,
+            other => Err(Failure::Io(unanswered(other))),
         }
     }
 

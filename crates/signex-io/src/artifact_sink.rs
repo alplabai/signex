@@ -5,7 +5,7 @@
 //! read confine, so placement checks run before anything is written. An
 //! Export Job's package is its first caller (IO grant series S3).
 
-use crate::{EffectScope, Failure, Reply, StoreKey};
+use crate::{EffectScope, Failure, ListOutcome, Reply, StoreKey};
 
 /// One output file, landed crash-safely at `key`. The folder must be there;
 /// a link at the name is refused (`Failure::LinkAtName`), so an output never
@@ -125,4 +125,15 @@ pub trait ArtifactSink: Send + Sync {
     /// Where `key` really lies and what is there, within `scope`'s read
     /// confine. Reads nothing and changes nothing.
     fn probe(&self, scope: &EffectScope, key: StoreKey, reply: Reply<ProbeOutcome>);
+
+    /// The names and kinds of what `folder` holds, one level, no file read:
+    /// a folder the person picked or a command named, which no root store
+    /// bound, reached as [`Self::write_folder_by_path`] reaches it (#4306).
+    /// A folder that is not there is `Failure::NotFound`; one `scope` does
+    /// not reach, `Failure::RefusedReference`. The default lists an empty
+    /// folder, for test stores; a store that writes picked folders lists
+    /// them for real.
+    fn list_folder(&self, _scope: &EffectScope, _folder: StoreKey, reply: Reply<ListOutcome>) {
+        reply.send(Ok(Vec::new()));
+    }
 }

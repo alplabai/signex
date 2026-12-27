@@ -102,6 +102,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
         }),
         Effect::ReadDocument(root()),
         Effect::ListFolder(root()),
+        Effect::ListGrantedFolder(root()),
         Effect::WriteArtifact(ArtifactWrite {
             key: root(),
             bytes: b"x".to_vec(),
@@ -197,7 +198,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 26;
+const VARIANTS_LAST: usize = 27;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -231,6 +232,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::ChangeRepository(_) => 24,
         Effect::SwitchBranch(_) => 25,
         Effect::ReadBranch(_) => 26,
+        Effect::ListGrantedFolder(_) => 27,
     }
 }
 

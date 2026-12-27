@@ -51,6 +51,10 @@ pub(crate) enum Effect {
     ReadDocument(StoreKey),
     /// List what one folder holds.
     ListFolder(StoreKey),
+    /// List the names of what the one folder a picked or command folder
+    /// grant names holds, a folder no root is bound for (#4306). Only that
+    /// folder itself, one level, names and kinds alone.
+    ListGrantedFolder(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
     /// Read when a document was last recorded in its project's history.
@@ -425,6 +429,7 @@ impl Effect {
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
             | Self::ListFolder(_)
+            | Self::ListGrantedFolder(_)
             | Self::ReadVersion(_)
             | Self::ReadLastRecorded(_)
             | Self::ViewHistory(_)
@@ -453,7 +458,9 @@ impl Effect {
             Self::ReadJournal(_) => &[Purpose::JournalRead],
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
-            Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
+            Self::WriteFolderByPath(_) | Self::ListGrantedFolder(_) => {
+                &[Purpose::PickedFolder, Purpose::CommandFolder]
+            }
             Self::RemoveEntry(_) => &[Purpose::Delete],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::ViewHistory(_) => &[Purpose::HistoryView],
@@ -504,6 +511,7 @@ impl Effect {
             Self::ReadDocument(key)
             | Self::ReadLastRecorded(key)
             | Self::ListFolder(key)
+            | Self::ListGrantedFolder(key)
             | Self::MakeDocumentFolder(key)
             | Self::MakeArtifactFolder(key)
             | Self::ProbeArtifact(key)
@@ -536,6 +544,13 @@ impl Effect {
                 .is_some_and(|kind| kind != read.kind)
         {
             return Err(IssueRefused::Rule(RuleId::EffectExceedsCapability));
+        }
+        // A granted folder's listing is of that folder itself, never of a
+        // folder below it (#4306).
+        if let Self::ListGrantedFolder(key) = &self
+            && admitted.granted_folder() != Some(key)
+        {
+            return Err(IssueRefused::OutsideTarget(key.clone()));
         }
         if let Some(outside) = self.keys().into_iter().find(|key| !admitted.holds(key)) {
             return Err(IssueRefused::OutsideTarget(outside.clone()));
@@ -644,6 +659,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
                 let reply = reply.map(EffectResult::PickedFolderWritten);
                 sink.write_folder_by_path(scope, write, reply);
             }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ListGrantedFolder(folder) => match &ports.artifact_sink {
+            Some(sink) => sink.list_folder(scope, folder, reply.map(EffectResult::FolderListed)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },
         Effect::MakeArtifactFolder(folder) => match &ports.artifact_sink {

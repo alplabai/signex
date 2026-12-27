@@ -65,6 +65,9 @@ pub(crate) mod file_extension;
 pub(crate) mod folder_export;
 #[cfg(test)]
 mod folder_export_tests;
+mod library_folder_check;
+#[cfg(test)]
+mod library_folder_check_tests;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};

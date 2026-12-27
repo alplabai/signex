@@ -2,14 +2,15 @@
 //! for: one a command named outside every open project, or a picked one whose
 //! volume keeps no stable identity (write-ledger.md, "A command's export").
 //! Reached only through `ArtifactSink::write_folder_by_path`; no other write
-//! of this crate falls back to it.
+//! of this crate falls back to it. The same reach lists such a folder's
+//! names for `ArtifactSink::list_folder` (#4306).
 
 use std::io;
 use std::path::{Component, Path};
 
 use signex_io::{
-    ArtifactWrite, EffectScope, Failure, NotLanded, PickedFolderOutcome, PickedFolderWrite,
-    StoreKey,
+    ArtifactWrite, EffectScope, Failure, ListOutcome, Listed, ListedKind, NotLanded,
+    PickedFolderOutcome, PickedFolderWrite, StoreKey,
 };
 use signex_types::atomic_io::{atomic_write, atomic_write_new};
 
@@ -48,6 +49,42 @@ pub(crate) fn write_now(scope: &EffectScope, write: &PickedFolderWrite) -> Picke
         })?;
     }
     Ok(())
+}
+
+/// The names and kinds of what `folder` holds, one level, reached as
+/// [`write_now`] reaches it (#4306). Reads no file; an entry's kind is its
+/// own, a link read as `Other`.
+pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+    let path = path_of(folder).ok_or(Failure::UnsupportedKey)?;
+    if !reaches(scope, folder, &path) {
+        return Err(Failure::RefusedReference);
+    }
+    let entries = std::fs::read_dir(&path).map_err(|error| list_failure(&error))?;
+    entries
+        .map(|entry| {
+            let entry = entry.map_err(|error| list_failure(&error))?;
+            let kind = entry.file_type().map_err(|error| list_failure(&error))?;
+            Ok(Listed {
+                name: entry.file_name().to_string_lossy().into_owned(),
+                kind: if kind.is_file() {
+                    ListedKind::File
+                } else if kind.is_dir() {
+                    ListedKind::Folder
+                } else {
+                    ListedKind::Other
+                },
+            })
+        })
+        .collect()
+}
+
+/// A folder that is not there is `NotFound`, so the write that makes it
+/// may follow; any other failure in the system's words.
+fn list_failure(error: &io::Error) -> Failure {
+    match error.kind() {
+        io::ErrorKind::NotFound => Failure::NotFound,
+        _ => io_failure(error),
+    }
 }
 
 /// The system's own words: these writes always failed with them.
