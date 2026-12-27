@@ -24,7 +24,11 @@ impl FabExtras {
             failed_fills: fills.failed_fills(),
             failed_zones: board.zones.iter().filter_map(failed_zone).collect(),
         };
-        // Numbered by the stack a set of these extras is built with (#4232).
+        // Numbered by the stack a set of these extras is built with (#4232);
+        // a board with none skips the walk.
+        if extras.failed_zones.is_empty() {
+            return extras;
+        }
         let stack = CopperStack::of(board, used_copper(board, &extras).into_iter());
         for failed in &mut extras.failed_zones {
             failed.number = stack.name_number(failed.copper);

@@ -355,3 +355,46 @@ fn a_circles_rim_sets_its_radius_in_the_drc_copper_and_the_gerber() {
     assert_eq!(to, start, "a full circle");
     assert_eq!(start.x - center.x, rim_nm);
 }
+
+/// #4232: a skipped copper drawing is named by its layer's number in the
+/// stack the set is built with. A track on unlisted Inner1 makes unlisted
+/// Inner2 the third layer, as the bottom's file name `l4` shows; the
+/// board's own layer list alone would have numbered Inner2 the second.
+#[test]
+fn a_skipped_drawing_is_numbered_as_the_set_names_its_layer() {
+    let mut board = fixture_board();
+    let mut track = board.segments[0].clone();
+    track.uuid = Uuid::from_u128(31);
+    track.layer = "Inner1Copper".into();
+    board.segments.push(track);
+    let mut circle = drawing(86, "circle", "Inner2Copper");
+    circle.end = Some(p(f64::NAN, 3.0));
+    board.graphics.push(circle);
+    let gerber_only = FabOptions {
+        drill: false,
+        centroid: false,
+        test_netlist: false,
+        ipc2581: false,
+        odb: None,
+        ..FabOptions::all("fab")
+    };
+    let set = generate(&board, &FabExtras::default(), &gerber_only).expect("generates");
+    let inner2 = signex_types::pcb_layer::InnerCopper::new(2).expect("Inner2");
+    let note = FabNote::DrawnCopperSkipped {
+        item: DrawnCopperItem::Drawing {
+            id: Uuid::from_u128(86),
+            kind: Some(signex_types::pcb_graphic::BoardGraphicKind::Circle),
+        },
+        layer: CopperLayer::Inner(inner2),
+        number: 3,
+        fault: DrawnCopperFault::Geometry(pcb_geom::GeomError::Unrepresentable("graphic.radius")),
+    };
+    assert_eq!(set.notes, vec![note]);
+    assert!(
+        set.files
+            .iter()
+            .any(|f| f.name == "fab-copper-l4-bottom.gbr"),
+        "{:?}",
+        set.files.iter().map(|f| &f.name).collect::<Vec<_>>()
+    );
+}

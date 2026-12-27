@@ -69,8 +69,8 @@ pub(crate) fn collect(
     tracks(&mut images, board, &names, frame, tally);
     arcs(&mut images, board, &names, frame, tally);
     vias(&mut images, board, &names, stack, frame, tally);
-    board_graphics(&mut images, board, frame, tally);
-    super::text::texts(&mut images, (board, &names), frame, tally);
+    board_graphics(&mut images, board, stack, frame, tally);
+    super::text::texts(&mut images, (board, &names), stack, frame, tally);
     extra_strokes(&mut images, extras, frame, tally);
     profile(&mut images, board, frame, tally);
     super::pockets::pockets(&mut images, board, frame, tally);
@@ -122,25 +122,8 @@ pub(crate) fn used_copper(board: &PcbBoard, extras: &FabExtras) -> Vec<CopperLay
         .filter_map(PcbLayer::copper);
     named
         .chain(extra)
-        .chain(uncomputed_copper(board, extras))
+        .chain(super::layers::uncomputed_copper(board, extras))
         .collect()
-}
-
-/// The layers of copper that could not be computed (#4232): a pour whose
-/// fill failed (#4012) and a solid zone the geometry cannot hold (#4211).
-/// Their copper is in no image, but the layer is still in the board, so it
-/// counts toward the stack: a set that is still written (drill files, a
-/// Gerber set without the layer) numbers the layers as the board has them.
-fn uncomputed_copper<'a>(
-    board: &'a PcbBoard,
-    extras: &'a FabExtras,
-) -> impl Iterator<Item = CopperLayer> + 'a {
-    let failed_pours = extras.failed_fills.iter().filter_map(|failed| {
-        let zone = board.zones.iter().find(|z| z.uuid == failed.zone)?;
-        zone.pcb_layer()?.copper()
-    });
-    let failed_zones = extras.failed_zones.iter().map(|failed| failed.copper);
-    failed_pours.chain(failed_zones)
 }
 
 pub(super) fn push(images: &mut Images, layer: FabLayer, mark: Mark) {
@@ -269,7 +252,7 @@ fn footprint_marks(
                 match copper.iter().find(|drawing| drawing.index == at) {
                     Some(drawing) => names.get(drawing.net),
                     None => {
-                        tally.skip_footprint_copper((footprint, at), (on, &board.copper_order()));
+                        tally.skip_footprint_copper((footprint, at), (on, stack.order()));
                         continue;
                     }
                 }
@@ -683,7 +666,13 @@ fn via_flash(via: &Via, copper: CopperLayer, frame: FabFrame) -> Result<(PointNm
     Ok((at, mm_to_nm(via.diameter_on(copper), "via.diameter")?.abs()))
 }
 
-fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally: &mut Tally) {
+fn board_graphics(
+    images: &mut Images,
+    board: &PcbBoard,
+    stack: &CopperStack,
+    frame: FabFrame,
+    tally: &mut Tally,
+) {
     let board_to_fab = |p: Point| frame.of_mm(p, "graphic");
     for graphic in &board.graphics {
         let Some(layer) = FabLayer::of_token(&graphic.layer) else {
@@ -698,7 +687,7 @@ fn board_graphics(images: &mut Images, board: &PcbBoard, frame: FabFrame, tally:
                 id: graphic.uuid,
                 kind: graphic.kind(),
             };
-            tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
+            tally.skip_drawn_copper(item, (copper, stack.order()), fault);
             continue;
         }
         let pen = Pen {

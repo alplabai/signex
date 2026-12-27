@@ -6,6 +6,8 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 
+use super::FabExtras;
+
 /// One Gerber image: a copper layer, a side's legend, mask or paste, the
 /// board profile, a side's pockets, or the V-score lines. Ordered the way
 /// the files are written.
@@ -157,6 +159,29 @@ impl CopperStack {
     pub(crate) fn name_number(&self, layer: CopperLayer) -> u32 {
         self.order.number(layer)
     }
+
+    /// The copper order the stack numbers and names by, for the notes that
+    /// name a layer (#4232).
+    pub(crate) fn order(&self) -> &CopperOrder {
+        &self.order
+    }
+}
+
+/// The layers of copper that could not be computed (#4232): a pour whose
+/// fill failed (#4012) and a solid zone the geometry cannot hold (#4211).
+/// Their copper is in no image, but the layer is still in the board, so it
+/// counts toward the stack: a set that is still written (drill files, a
+/// Gerber set without the layer) numbers the layers as the board has them.
+pub(crate) fn uncomputed_copper<'a>(
+    board: &'a PcbBoard,
+    extras: &'a FabExtras,
+) -> impl Iterator<Item = CopperLayer> + 'a {
+    let failed_pours = extras.failed_fills.iter().filter_map(|failed| {
+        let zone = board.zones.iter().find(|z| z.uuid == failed.zone)?;
+        zone.pcb_layer()?.copper()
+    });
+    let failed_zones = extras.failed_zones.iter().map(|failed| failed.copper);
+    failed_pours.chain(failed_zones)
 }
 
 /// The X2 `.FileFunction` value of an image.

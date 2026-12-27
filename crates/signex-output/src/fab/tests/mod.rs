@@ -418,7 +418,8 @@ fn a_full_width_text_frame_line_stays_inside_its_box() {
     let mut images = super::collect::Images::new();
     let mut tally = super::notes::Tally::default();
     let names = super::net_names::NetNames::first_entry(&board);
-    super::text::texts(&mut images, (&board, &names), frame, &mut tally);
+    let stack = super::layers::CopperStack::of(&board, std::iter::empty());
+    super::text::texts(&mut images, (&board, &names), &stack, frame, &mut tally);
     assert_eq!(tally.skipped, 0);
     let left = frame.of_mm(p(0.0, 0.0), "left").unwrap().x;
     let right = frame.of_mm(p(20.0, 0.0), "right").unwrap().x;
@@ -461,7 +462,8 @@ fn a_text_frame_line_break_writes_a_second_line_below_the_first() {
         let mut images = super::collect::Images::new();
         let mut tally = super::notes::Tally::default();
         let names = super::net_names::NetNames::first_entry(&board);
-        super::text::texts(&mut images, (&board, &names), frame, &mut tally);
+        let stack = super::layers::CopperStack::of(&board, std::iter::empty());
+        super::text::texts(&mut images, (&board, &names), &stack, frame, &mut tally);
         assert_eq!(tally.skipped, 0, "{text:?}");
         let mut ys: Vec<f64> = Vec::new();
         for mark in images.values().flatten() {
