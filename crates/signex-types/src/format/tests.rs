@@ -590,6 +590,7 @@ fn snxpcb_round_trip_with_data() {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     });
@@ -654,6 +655,7 @@ fn zone_without_holes_writes_no_holes_key() {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: Default::default(),
         locked: false,
     });

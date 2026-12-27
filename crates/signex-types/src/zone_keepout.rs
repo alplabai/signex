@@ -26,8 +26,8 @@ pub fn keepout_copper(layer: PcbLayer) -> Option<CopperLayer> {
 
 impl Zone {
     /// The keepout this zone is, when it is one on a layer that keeps
-    /// copper clear: its outline, the copper layer and all copper
-    /// forbidden.
+    /// copper clear: its outline, the copper layer and what it forbids,
+    /// all copper when it names nothing (#4355).
     pub fn as_keepout(&self) -> Option<PcbKeepout> {
         if self.fill_type != KEEPOUT_FILL {
             return None;
@@ -37,8 +37,20 @@ impl Zone {
             uuid: self.uuid,
             boundary: self.outline.clone(),
             layers: vec![PcbLayer::Copper(copper)],
-            forbids: KeepoutKinds::ALL_COPPER,
+            forbids: self.keepout_kinds(),
         })
+    }
+
+    /// What this zone keeps out as a keepout: its own set, or all copper
+    /// when it has none (#4355).
+    pub fn keepout_kinds(&self) -> KeepoutKinds {
+        self.keepout_forbids.unwrap_or(KeepoutKinds::ALL_COPPER)
+    }
+
+    /// Whether this keepout zone carries a set of its own, which only
+    /// `snxpcb/1.24` holds (#4355).
+    pub fn has_keepout_kinds(&self) -> bool {
+        self.fill_type == KEEPOUT_FILL && self.keepout_forbids.is_some()
     }
 
     /// Whether the zone is a rule area (a keepout or a pour cutout among

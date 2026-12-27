@@ -262,6 +262,7 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         hatch_width: 0.0,
         hatch_gap: 0.0,
         blanket: None,
+        keepout_forbids: None,
         unknown: UnknownFields::default(),
         locked: false,
     });

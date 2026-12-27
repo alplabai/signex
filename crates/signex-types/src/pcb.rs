@@ -617,6 +617,11 @@ pub struct Zone {
         skip_serializing_if = "Option::is_none"
     )]
     pub blanket: Option<crate::zone_blanket::BlanketPourLink>,
+    /// What a keepout zone keeps out (#4355); `None` is all copper, as
+    /// every keepout zone was before. Read only on a keepout zone; not
+    /// written when `None`, so such a zone saves as it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keepout_forbids: Option<crate::sketch::attr::KeepoutKinds>,
     /// A locked area refuses a move, a delete and an edit until it is
     /// unlocked (#2582); a Repour still fills it. Not written when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
