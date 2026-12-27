@@ -348,8 +348,14 @@ impl Obstacles<'_> {
     /// Board-sketch keepouts and the placed parts' own keepouts (#4355)
     /// that forbid copper or pours on the layer.
     fn sketch_keepouts(&self, out: &mut Vec<Polygon>) {
-        let sketch = (self.board.sketch.iter()).flat_map(|stored| stored.keepouts.iter().cloned());
-        let owned = (self.board.footprints.iter()).flat_map(|fp| fp.placed_keepouts());
+        use std::borrow::Cow;
+        // The sketch's are read as stored; only a part's, placed, is built.
+        let sketch = (self.board.sketch.iter())
+            .flat_map(|stored| stored.keepouts.iter())
+            .map(Cow::Borrowed);
+        let owned = (self.board.footprints.iter())
+            .flat_map(|fp| fp.placed_keepouts())
+            .map(Cow::Owned);
         for keepout in sketch.chain(owned) {
             if keepout.forbids.forbids_pour()
                 && self.keeps_out(&keepout.layers)
