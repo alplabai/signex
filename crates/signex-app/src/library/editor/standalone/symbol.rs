@@ -36,6 +36,7 @@ pub fn view_symbol<'a>(
     path: &'a std::path::Path,
     device_px_per_logical_px: f32,
     edge_pan: Option<&'a crate::canvas::EdgePanLink>,
+    pictures: &'a crate::app::images::ImageCache,
 ) -> Element<'a, LibraryMessage> {
     let tokens = &panel_ctx.tokens;
     // Active bar moved to the app-view layer (view_main_for) so it
@@ -49,6 +50,7 @@ pub fn view_symbol<'a>(
         display,
         device_px_per_logical_px,
         edge_pan,
+        pictures,
     );
 
     // No header strip and no footer: the global status bar carries X / Y,
@@ -301,8 +303,10 @@ fn view_symbol_canvas<'a>(
     display: LibraryDisplaySettings,
     device_px_per_logical_px: f32,
     edge_pan: Option<&'a crate::canvas::EdgePanLink>,
+    pictures: &'a crate::app::images::ImageCache,
 ) -> Element<'a, LibraryMessage> {
-    let mut program = symbol_canvas(editor, panel_ctx, display, device_px_per_logical_px);
+    let mut program = symbol_canvas(editor, panel_ctx, display, device_px_per_logical_px)
+        .with_pictures(pictures, crate::styles::ti(panel_ctx.tokens.warning));
     if let Some(link) = edge_pan {
         program = program.with_edge_pan(link);
     }

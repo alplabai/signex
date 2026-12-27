@@ -374,6 +374,7 @@ fn resolved() -> ResolvedPlacement {
         datasheet: String::new(),
         fields: r.fields,
         field_anchors: Default::default(),
+        pictures: Vec::new(),
     }
 }
 

@@ -28,6 +28,7 @@ define_ids! {
     IMAGES_PDF_BLANK = "images-pdf-blank";
     IMAGES_PDF_LEFT_OUT = "images-pdf-left-out";
     IMAGES_MISSING = "images-missing";
+    IMAGES_SYMBOL_PICTURE_MISSING = "images-symbol-picture-missing";
     IMAGES_DIALOG_ON_SHEET = "images-dialog-on-sheet";
     IMAGES_DIALOG_PROJECT_IMAGES = "images-dialog-project-images";
     IMAGES_DIALOG_FILTER = "images-dialog-filter";

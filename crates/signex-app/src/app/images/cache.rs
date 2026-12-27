@@ -16,18 +16,26 @@ use signex_types::schematic::{SchDrawing, SchImage};
 use super::ImagesMsg;
 use crate::app::{Message, Signex};
 
-/// Which picture an image shows: its file and the content it placed.
+/// Which picture an image shows: its file, the content it placed and, for a
+/// picture of a part placed mirrored (#4367), that it is flipped.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ImageKey {
     pub file: String,
     pub hash: String,
+    pub mirrored: bool,
 }
 
 impl ImageKey {
     pub(crate) fn of(image: &SchImage) -> Self {
+        Self::shown(image, false)
+    }
+
+    /// The picture of `image`, flipped left to right when `mirrored`.
+    pub(crate) fn shown(image: &SchImage, mirrored: bool) -> Self {
         Self {
             file: image.file.clone(),
             hash: image.hash.clone(),
+            mirrored,
         }
     }
 }
@@ -145,7 +153,46 @@ fn image_roots(app: &Signex) -> HashMap<PathBuf, PathBuf> {
 
 fn request_image_loads(app: &mut Signex) -> Task<Message> {
     let pictures = app.request_picture_loads();
-    Task::batch([pictures, app.request_asset_scan()])
+    let editor = request_editor_picture_loads(app);
+    Task::batch([pictures, editor, app.request_asset_scan()])
+}
+
+/// Start reading the pictures of the active Symbol Editor tab's symbol
+/// (#4367) the cache does not have, from its library's `assets/images/`:
+/// a symbol file sits in its library's `symbols/` folder.
+fn request_editor_picture_loads(app: &mut Signex) -> Task<Message> {
+    let docs = &app.document_state;
+    let Some(path) = (docs.tabs.get(docs.active_tab))
+        .and_then(|tab| tab.kind.as_symbol_editor())
+        .cloned()
+    else {
+        return Task::none();
+    };
+    let Some(editor) = docs.symbol_editors.get(&path) else {
+        return Task::none();
+    };
+    let cache = &app.ui_state.image_cache;
+    let mut seen = HashSet::new();
+    let wanted: Vec<ImageKey> = (editor.primitive().images())
+        .map(ImageKey::of)
+        .filter(|key| cache.entry(key).is_none())
+        .filter(|key| seen.insert(key.clone()))
+        .collect();
+    if wanted.is_empty() {
+        return Task::none();
+    }
+    let root = (path.parent().and_then(Path::parent))
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    let mut tasks = Vec::new();
+    for key in wanted {
+        app.ui_state
+            .image_cache
+            .entries
+            .insert(key.clone(), ImageEntry::Loading);
+        tasks.push(read_picture(root.clone(), path.clone(), key, None));
+    }
+    Task::batch(tasks)
 }
 
 fn request_picture_loads(app: &mut Signex) -> Task<Message> {
@@ -155,15 +202,19 @@ fn request_picture_loads(app: &mut Signex) -> Task<Message> {
     let Some(engine) = app.document_state.engines.get(&sheet) else {
         return Task::none();
     };
-    let wanted: Vec<ImageKey> = engine
-        .document()
-        .drawings
-        .iter()
-        .filter_map(|d| match d {
-            SchDrawing::Image(image) => Some(ImageKey::of(image)),
-            _ => None,
-        })
+    let document = engine.document();
+    let drawn = document.drawings.iter().filter_map(|d| match d {
+        SchDrawing::Image(image) => Some(ImageKey::of(image)),
+        _ => None,
+    });
+    // The pictures of the placed parts (#4367), flipped for a mirrored part.
+    let parts = (document.placed_symbol_images().into_iter())
+        .map(|placed| ImageKey::shown(placed.image, placed.mirrored));
+    let mut seen = HashSet::new();
+    let wanted: Vec<ImageKey> = drawn
+        .chain(parts)
         .filter(|key| app.ui_state.image_cache.entry(key).is_none())
+        .filter(|key| seen.insert(key.clone()))
         .collect();
     if wanted.is_empty() {
         return Task::none();
@@ -177,6 +228,15 @@ fn request_picture_loads(app: &mut Signex) -> Task<Message> {
             .iter()
             .find(|copy| copy.file == key.file && copy.hash == key.hash)
             .map(|copy| Arc::clone(&copy.bytes));
+        if key.mirrored {
+            // Flipping decodes the picture: never on the UI thread.
+            app.ui_state
+                .image_cache
+                .entries
+                .insert(key.clone(), ImageEntry::Loading);
+            tasks.push(read_picture(root.clone(), sheet.clone(), key, pending));
+            continue;
+        }
         if let Some(bytes) = pending {
             let format = signex_types::image_asset::sniff_format(&bytes);
             match format {
@@ -194,21 +254,43 @@ fn request_picture_loads(app: &mut Signex) -> Task<Message> {
             .image_cache
             .entries
             .insert(key.clone(), ImageEntry::Loading);
-        let (root, sheet) = (root.clone(), sheet.clone());
-        tasks.push(Task::perform(
-            async move {
-                let (file, hash) = (key.file.clone(), key.hash.clone());
-                let read = crate::io_ports::worker::run_job(move || {
-                    super::read::read_placed_image(&root, &file, &hash)
-                })
-                .await
-                .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
-                (key, sheet, read)
-            },
-            |(key, sheet, read)| ImagesMsg::PictureRead { key, sheet, read }.into(),
-        ));
+        tasks.push(read_picture(root.clone(), sheet.clone(), key, None));
     }
     Task::batch(tasks)
+}
+
+/// Read the picture of `key` under `root` for `sheet` in a worker, or take
+/// `pending`, the bytes of a copy not yet in the project; flip it when the
+/// key is mirrored.
+fn read_picture(
+    root: PathBuf,
+    sheet: PathBuf,
+    key: ImageKey,
+    pending: Option<Arc<[u8]>>,
+) -> Task<Message> {
+    Task::perform(
+        async move {
+            let (file, hash, mirrored) = (key.file.clone(), key.hash.clone(), key.mirrored);
+            let read = crate::io_ports::worker::run_job(move || {
+                let read = match pending {
+                    Some(bytes) => signex_types::image_asset::sniff_format(&bytes)
+                        .map(|format| (format, bytes))
+                        .ok_or(ImageReadError::Refused(
+                            signex_types::image_asset::ImageRefusal::UnknownFormat,
+                        )),
+                    None => super::read::read_placed_image(&root, &file, &hash),
+                };
+                match read {
+                    Ok((format, bytes)) if mirrored => super::mirror::mirrored(format, &bytes),
+                    read => read,
+                }
+            })
+            .await
+            .unwrap_or_else(|error| Err(ImageReadError::Unreadable(error.to_string())));
+            (key, sheet, read)
+        },
+        |(key, sheet, read)| ImagesMsg::PictureRead { key, sheet, read }.into(),
+    )
 }
 
 fn picture_read(

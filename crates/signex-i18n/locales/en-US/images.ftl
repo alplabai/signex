@@ -48,6 +48,9 @@ images-pdf-blank = PDF export: { $count ->
 images-pdf-left-out = PDF export: { $file } was not embedded ({ $reason }); its image prints as an empty box.
 # Said once per sheet; { $sheet } is the sheet's file name.
 images-missing = Image file missing on { $sheet }: { $file }. The sheet keeps the image's place and size and draws a placeholder.
+# A part placed from a library whose symbol holds a picture the library
+# could not give (#4367); { $reason } is one of the refusals above.
+images-symbol-picture-missing = The picture { $file } of { $part } could not be read from its library ({ $reason }). The part is placed and draws a placeholder.
 
 ## The Place Image dialog (mockup row 204)
 # { $sheet } is the sheet's file name.

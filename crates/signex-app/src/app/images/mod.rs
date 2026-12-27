@@ -17,11 +17,13 @@ pub(crate) mod dialog;
 pub(crate) mod edit;
 pub(crate) mod export;
 mod folder;
+mod mirror;
 mod panel;
 mod place;
 pub(crate) mod read;
 pub(crate) mod reencode;
 pub(crate) mod relink;
+mod symbol_pictures;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -32,6 +34,8 @@ mod tests_copy;
 mod tests_edit;
 #[cfg(test)]
 mod tests_relink;
+#[cfg(test)]
+mod tests_symbol;
 
 use std::path::PathBuf;
 use std::sync::Arc;

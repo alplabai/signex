@@ -52,15 +52,18 @@ pub(crate) fn write_image_copies(
         .collect()
 }
 
-/// `(file, hash)` of every image of `sheet`.
+/// `(file, hash)` of every image of `sheet`, the pictures of its library
+/// bodies (#4367) included.
 fn named_images(sheet: &SchematicSheet) -> HashSet<(&str, &str)> {
     sheet
         .drawings
         .iter()
         .filter_map(|d| match d {
-            SchDrawing::Image(image) => Some((image.file.as_str(), image.hash.as_str())),
+            SchDrawing::Image(image) => Some(image),
             _ => None,
         })
+        .chain(sheet.body_images())
+        .map(|image| (image.file.as_str(), image.hash.as_str()))
         .collect()
 }
 

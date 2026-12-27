@@ -308,6 +308,7 @@ fn a_missing_or_changed_file_draws_the_placeholder_and_is_said_once() {
     let gone = ImageKey {
         file: "assets/images/gone.png".into(),
         hash: "ab".into(),
+        mirrored: false,
     };
     assert!(matches!(cache.entry(&gone), Some(ImageEntry::Missing)));
     assert!(matches!(
@@ -333,6 +334,7 @@ fn a_present_file_is_read_off_the_ui_thread_into_the_cache() {
     let key = ImageKey {
         file: "assets/images/ok.png".into(),
         hash: content_hash(&bytes),
+        mirrored: false,
     };
     assert!(matches!(
         app.ui_state.image_cache.entry(&key),
