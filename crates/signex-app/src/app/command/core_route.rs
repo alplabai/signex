@@ -3,7 +3,7 @@
 //! `run_on_target` runs the plan as it runs every handler's.
 
 use super::operand_handlers::refused;
-use super::placement_operands::{Planned, run_on_document, run_on_target};
+use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
@@ -28,7 +28,7 @@ pub(super) const NOT_RUN: &str = "operands are declared but not run yet (#1934)"
 
 fn run_core(app: &mut Signex, handler: CoreHandler, args: &CommandArgs) -> Ran {
     run_on_document(app, args, |app| {
-        let ran = run_on_target(app, |app| {
+        let ran = run_on_target(app, RunShown::COMMAND, |app| {
             let state = &app.document_state;
             let target = state.edit_path().ok_or("no schematic is open")?;
             let call = CallContext {
@@ -46,6 +46,14 @@ fn run_core(app: &mut Signex, handler: CoreHandler, args: &CommandArgs) -> Ran {
                 Err(PlanRefusal::Text(reason)) => Err(reason),
             }
         });
-        ran.map(|(outcome, _)| outcome)
+        ran.map(|mut landed| {
+            // Whether the sheet changed is the run's to say, not the plan's.
+            if let CommandOutcome::Answered(answer) = &mut landed.kept
+                && let Some(changed) = answer.get_mut("changed")
+            {
+                *changed = landed.changed.into();
+            }
+            landed.kept
+        })
     })
 }
