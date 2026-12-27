@@ -90,6 +90,7 @@ pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
+pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
 mod reference_policy;

@@ -1,0 +1,109 @@
+//! `layout_plan_get document=<board>` (#2942): the board's layout plan,
+//! every stage and setting. See `docs/CLI.md`, "Layout plan".
+
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+use signex_drc::DrcReport;
+use signex_drc::layout_plan::{PlanInput, missing_references};
+use signex_types::pcb::PcbBoard;
+use signex_types::pcb_layout_plan::{LayoutPlan, LayoutSetting, LayoutStage};
+
+use super::{DocumentState, OperandValues, QueryAnswer, QueryContext};
+
+pub(super) fn layout_plan_get(
+    docs: &DocumentState,
+    call: &QueryContext,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let path = docs.named_output_board(call, operands.get("document"))?;
+    plan_answer(docs, &path)
+}
+
+/// The settings of `stage` by operand name, every one listed.
+fn settings_json(plan: &LayoutPlan, stage: LayoutStage) -> Value {
+    let mut out = Map::new();
+    for setting in stage.settings() {
+        let value = match setting {
+            LayoutSetting::Weights => {
+                let weights: Map<String, Value> = plan
+                    .placement
+                    .weights
+                    .iter()
+                    .map(|(priority, weight)| (priority.token().to_string(), json!(weight)))
+                    .collect();
+                Value::Object(weights)
+            }
+            LayoutSetting::Rooms => json!(plan.placement.rooms),
+            LayoutSetting::Keep => json!(plan.placement.keep),
+            LayoutSetting::Nets => json!(plan.routing.nets),
+            LayoutSetting::Skip => json!(plan.routing.skip),
+            LayoutSetting::Pours => json!(plan.pours.pours),
+            LayoutSetting::Rules => json!(plan.checks.rules),
+            LayoutSetting::Requirements => json!(plan.checks.requirements),
+        };
+        out.insert(setting.operand().to_string(), value);
+    }
+    Value::Object(out)
+}
+
+/// The board's plan, its revision and what the plan names that the
+/// board or its project does not have.
+pub(crate) fn plan_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
+    let engine = docs
+        .board_engine(path)
+        .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
+    let plan = &engine.board().options.layout_plan;
+    let stages: Vec<Value> = LayoutStage::ALL
+        .into_iter()
+        .map(|stage| {
+            json!({
+                "stage": stage.token(),
+                "set": !plan.stage_is_empty(stage),
+                "settings": settings_json(plan, stage),
+            })
+        })
+        .collect();
+    let requirements = requirement_ids(docs, path);
+    let input = plan_input(docs, path, engine.board(), &requirements, None);
+    Ok(json!({
+        "document": path.display().to_string(),
+        "revision": engine.revision(),
+        "empty": plan.is_empty(),
+        "stages": stages,
+        "warnings": missing_references(plan, &input),
+    }))
+}
+
+/// The ids of the requirements of the project of the board at `path`.
+pub(crate) fn requirement_ids(docs: &DocumentState, path: &Path) -> Vec<String> {
+    docs.board_project(path, None)
+        .map(|project| {
+            project
+                .data
+                .requirements
+                .iter()
+                .filter_map(|entry| entry.id().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What the plan is read against besides itself: `board`, the net classes
+/// and `requirements` of its project, and its DRC run, if that is current.
+pub(crate) fn plan_input<'a>(
+    docs: &'a DocumentState,
+    path: &Path,
+    board: &'a PcbBoard,
+    requirements: &'a [String],
+    drc: Option<&'a DrcReport>,
+) -> PlanInput<'a> {
+    PlanInput {
+        board,
+        net_classes: docs
+            .board_project(path, None)
+            .map_or(&[], |project| project.data.net_classes.as_slice()),
+        requirements,
+        drc,
+    }
+}
