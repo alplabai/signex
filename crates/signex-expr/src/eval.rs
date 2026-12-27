@@ -45,7 +45,7 @@
 //!   a walk deeper than [`MAX_EVAL_DEPTH`] tree levels summed over every
 //!   body the references lead into.
 
-use crate::ast::{BinOp, ExprNode, UnaryOp};
+use crate::ast::{BinOp, ExprNode, Func, UnaryOp};
 use crate::resolver::{Binding, Resolver};
 use crate::source::{FieldText, classify};
 use crate::unit::{Quantity, Unit, UnitFamily, parse_quantity};
@@ -58,84 +58,184 @@ pub(crate) const EQ_TOL: f64 = 1e-12;
 
 /// Walk `node` and produce a [`Quantity`], looking names up in `resolver`.
 ///
-/// Recursive interpreter; each operator is unit-checked before
-/// reduction. Errors are bubbled up as [`ExprError`].
+/// Each operator is unit-checked before reduction. Errors are bubbled up as
+/// [`ExprError`]. A body is walked with a work stack of its own on the heap,
+/// so a deep tree costs no thread stack; the thread stack grows only with
+/// the references followed, at most [`MAX_EXPR_DEPTH`] (#4302).
 pub fn eval(node: &ExprNode, resolver: &dyn Resolver) -> Result<Quantity, ExprError> {
     Evaluator {
         resolver,
         active: Vec::new(),
-        depth: 0,
     }
-    .eval(node)
+    .eval_at(node, 0)
 }
 
-/// One evaluation: the resolver, the names being evaluated right now
-/// (innermost last, for cycle detection) and the recursion budget spent.
+/// One evaluation: the resolver and the names being evaluated right now
+/// (innermost last, for cycle detection).
 struct Evaluator<'r> {
     resolver: &'r dyn Resolver,
     active: Vec<String>,
-    /// Tree levels currently on the stack, across every reference followed.
-    /// The one budget that bounds the evaluator's recursion.
-    depth: usize,
+}
+
+/// What is left to do in the walk of one body ([`Evaluator::eval_at`]). A
+/// level is the tree levels above a node, counted across every reference
+/// followed: the budget [`MAX_EVAL_DEPTH`] bounds.
+enum Step<'n> {
+    /// Evaluate `node`, entered at `level`.
+    Enter(&'n ExprNode, usize),
+    /// The left operand's value is on the value stack: evaluate the right
+    /// one at `level`, then apply the operator.
+    Rhs(BinOp, &'n ExprNode, usize),
+    /// Both operands' values are on the value stack.
+    Apply(BinOp),
+    /// The operand's value is on the value stack.
+    Unary(UnaryOp),
+    /// The condition's value is on the value stack: evaluate one branch.
+    Pick(&'n ExprNode, &'n ExprNode, usize),
+    /// The first `done` arguments' values are on the value stack.
+    Args(Func, &'n [ExprNode], usize, usize),
+    /// The lookup key's value is on the value stack.
+    LookupKey(&'n [ExprNode], &'n [ExprNode], usize),
+    /// The key's value and then key `i`'s value are on the value stack.
+    LookupCmp(&'n [ExprNode], &'n [ExprNode], usize, usize),
+    /// A node's value is on top of the value stack: it must be finite.
+    Finite,
 }
 
 impl Evaluator<'_> {
-    fn eval(&mut self, node: &ExprNode) -> Result<Quantity, ExprError> {
-        if self.depth >= MAX_EVAL_DEPTH {
+    /// Evaluate `node` entered at `level`: the walk a recursive interpreter
+    /// makes, in the same order and with the same checks, its stack kept in
+    /// `steps` and `values` on the heap.
+    fn eval_at(&mut self, node: &ExprNode, level: usize) -> Result<Quantity, ExprError> {
+        let mut steps = vec![Step::Enter(node, level)];
+        let mut values: Vec<Quantity> = Vec::new();
+        while let Some(step) = steps.pop() {
+            self.step(step, &mut steps, &mut values)?;
+        }
+        Ok(values.pop().expect("a walk leaves its value"))
+    }
+
+    fn step<'n>(
+        &mut self,
+        step: Step<'n>,
+        steps: &mut Vec<Step<'n>>,
+        values: &mut Vec<Quantity>,
+    ) -> Result<(), ExprError> {
+        match step {
+            Step::Enter(node, level) => return self.enter(node, level, steps, values),
+            Step::Rhs(op, rhs, level) => {
+                steps.push(Step::Apply(op));
+                steps.push(Step::Enter(rhs, level));
+            }
+            Step::Apply(op) => {
+                let rv = operand(values);
+                let lv = operand(values);
+                values.push(eval_binop(op, lv, rv)?);
+            }
+            Step::Unary(op) => {
+                let v = operand(values);
+                values.push(eval_unaryop(op, v)?);
+            }
+            Step::Pick(then_branch, else_branch, level) => {
+                let raw = operand(values).as_count()?;
+                let branch = if raw != 0.0 { then_branch } else { else_branch };
+                steps.push(Step::Enter(branch, level));
+            }
+            Step::Args(func, args, done, level) => match args.get(done) {
+                Some(arg) => {
+                    steps.push(Step::Args(func, args, done + 1, level));
+                    steps.push(Step::Enter(arg, level));
+                }
+                None => {
+                    let given = values.split_off(values.len() - args.len());
+                    values.push(crate::func::apply(func, &given)?);
+                }
+            },
+            Step::LookupKey(keys, entries, level) => match keys.first() {
+                Some(first) => {
+                    steps.push(Step::LookupCmp(keys, entries, 0, level));
+                    steps.push(Step::Enter(first, level));
+                }
+                None => return Err(ExprError::LookupNoMatch),
+            },
+            Step::LookupCmp(keys, entries, at, level) => {
+                let k_q = operand(values);
+                let key_q = *values.last().expect("the lookup key");
+                if same_canonical(key_q, k_q)? {
+                    values.pop();
+                    steps.push(Step::Enter(&entries[at], level));
+                } else if let Some(next) = keys.get(at + 1) {
+                    steps.push(Step::LookupCmp(keys, entries, at + 1, level));
+                    steps.push(Step::Enter(next, level));
+                } else {
+                    return Err(ExprError::LookupNoMatch);
+                }
+            }
+            Step::Finite => {
+                // `powf`, overflowing products and the like can yield NaN /
+                // inf with no error of their own; refuse to hand those to
+                // the solver or bake.
+                let q = *values.last().expect("a node's value");
+                if !q.value.is_finite() {
+                    return Err(ExprError::NonFinite(format!("{}", q.value)));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Start `node` at `level`: refused past the budget, else its value
+    /// checked finite once its children are done.
+    fn enter<'n>(
+        &mut self,
+        node: &'n ExprNode,
+        level: usize,
+        steps: &mut Vec<Step<'n>>,
+        values: &mut Vec<Quantity>,
+    ) -> Result<(), ExprError> {
+        if level >= MAX_EVAL_DEPTH {
             return Err(ExprError::TooDeep {
                 max: MAX_EVAL_DEPTH,
             });
         }
-        self.depth += 1;
-        let result = self.eval_node(node);
-        self.depth -= 1;
-        let q = result?;
-        // `powf`, overflowing products and the like can yield NaN / inf with
-        // no error of their own; refuse to hand those to the solver or bake.
-        if q.value.is_finite() {
-            Ok(q)
-        } else {
-            Err(ExprError::NonFinite(format!("{}", q.value)))
-        }
-    }
-
-    fn eval_node(&mut self, node: &ExprNode) -> Result<Quantity, ExprError> {
+        let below = level + 1;
+        steps.push(Step::Finite);
         match node {
-            ExprNode::Literal(q) => Ok(*q),
-            ExprNode::Ref(name) => self.eval_ref(name),
+            ExprNode::Literal(q) => values.push(*q),
+            ExprNode::Ref(name) => values.push(self.eval_ref(name, below)?),
             ExprNode::Binary(op, lhs, rhs) => {
-                let lv = self.eval(lhs)?;
-                let rv = self.eval(rhs)?;
-                eval_binop(*op, lv, rv)
+                steps.push(Step::Rhs(*op, rhs, below));
+                steps.push(Step::Enter(lhs, below));
             }
             ExprNode::Unary(op, inner) => {
-                let v = self.eval(inner)?;
-                eval_unaryop(*op, v)
+                steps.push(Step::Unary(*op));
+                steps.push(Step::Enter(inner, below));
             }
             ExprNode::Ternary(cond, then_branch, else_branch) => {
-                let cv = self.eval(cond)?;
-                let raw = cv.as_count()?;
-                if raw != 0.0 {
-                    self.eval(then_branch)
-                } else {
-                    self.eval(else_branch)
+                steps.push(Step::Pick(then_branch, else_branch, below));
+                steps.push(Step::Enter(cond, below));
+            }
+            ExprNode::Lookup {
+                key,
+                keys,
+                values: entries,
+            } => {
+                if keys.len() != entries.len() {
+                    return Err(ExprError::LookupShapeMismatch);
                 }
+                steps.push(Step::LookupKey(keys, entries, below));
+                steps.push(Step::Enter(key, below));
             }
-            ExprNode::Lookup { key, keys, values } => self.eval_lookup(key, keys, values),
-            ExprNode::Call(func, args) => {
-                let values = args
-                    .iter()
-                    .map(|arg| self.eval(arg))
-                    .collect::<Result<Vec<_>, _>>()?;
-                crate::func::apply(*func, &values)
-            }
+            ExprNode::Call(func, args) => steps.push(Step::Args(*func, args, 0, below)),
         }
+        Ok(())
     }
 
-    /// Resolve `name` and evaluate what it is bound to. Kept out of line
-    /// so its locals do not enlarge every `eval_node` frame of a deep tree.
+    /// Resolve `name` and evaluate what it is bound to, `depth` levels deep
+    /// (the reference's own level and the ones above it). Kept out of line:
+    /// it is the one recursion, bounded by [`MAX_EXPR_DEPTH`] names.
     #[inline(never)]
-    fn eval_ref(&mut self, name: &str) -> Result<Quantity, ExprError> {
+    fn eval_ref(&mut self, name: &str, depth: usize) -> Result<Quantity, ExprError> {
         if self.active.iter().any(|n| n == name) {
             return Err(ExprError::Cycle(name.to_string()));
         }
@@ -145,15 +245,15 @@ impl Evaluator<'_> {
             });
         }
         let resolver = self.resolver;
-        let frames_left = MAX_EVAL_DEPTH.saturating_sub(self.depth);
+        let frames_left = MAX_EVAL_DEPTH.saturating_sub(depth);
         let binding = resolver
             .resolve_within(name, frames_left)?
             .ok_or_else(|| ExprError::Unknown(name.to_string()))?;
         self.active.push(name.to_string());
         let result = match binding {
-            Binding::Value(q) => self.eval(&ExprNode::Literal(q)),
-            Binding::Expr(node) => self.eval(&node),
-            Binding::Text(text) => self.eval_text(&text),
+            Binding::Value(q) => self.eval_at(&ExprNode::Literal(q), depth),
+            Binding::Expr(node) => self.eval_at(&node, depth),
+            Binding::Text(text) => self.eval_text(&text, depth),
         };
         self.active.pop();
         result
@@ -163,37 +263,22 @@ impl Evaluator<'_> {
     /// expression is parsed and evaluated, anything else must be a literal
     /// quantity. The parse is charged against the budget left (#2682).
     #[inline(never)]
-    fn eval_text(&mut self, text: &str) -> Result<Quantity, ExprError> {
+    fn eval_text(&mut self, text: &str, depth: usize) -> Result<Quantity, ExprError> {
         match classify(text) {
             FieldText::Expression(body) => {
-                let frames_left = MAX_EVAL_DEPTH.saturating_sub(self.depth);
+                let frames_left = MAX_EVAL_DEPTH.saturating_sub(depth);
                 let node = crate::parse::parse_within(body, frames_left)?;
-                self.eval(&node)
+                self.eval_at(&node, depth)
             }
             FieldText::Literal(literal) => Ok(parse_quantity(literal)?),
         }
     }
+}
 
-    /// `Lookup` — find the index `i` such that `key ≈ keys[i]` and return
-    /// `eval(values[i])`.
-    fn eval_lookup(
-        &mut self,
-        key: &ExprNode,
-        keys: &[ExprNode],
-        values: &[ExprNode],
-    ) -> Result<Quantity, ExprError> {
-        if keys.len() != values.len() {
-            return Err(ExprError::LookupShapeMismatch);
-        }
-        let key_q = self.eval(key)?;
-        for (k_node, v_node) in keys.iter().zip(values.iter()) {
-            let k_q = self.eval(k_node)?;
-            if same_canonical(key_q, k_q)? {
-                return self.eval(v_node);
-            }
-        }
-        Err(ExprError::LookupNoMatch)
-    }
+/// The value a step reads off the top of the value stack; the walk pushes
+/// one before every step that reads it.
+fn operand(values: &mut Vec<Quantity>) -> Quantity {
+    values.pop().expect("a step's operand")
 }
 
 /// Apply a binary operator to two already-evaluated quantities.

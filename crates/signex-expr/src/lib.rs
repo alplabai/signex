@@ -65,8 +65,9 @@ pub const MAX_EXPR_CHAIN: usize = 256;
 /// reference it follows. An expression at the chain cap that names a body at
 /// the chain cap still evaluates; a longer chain of such bodies runs out of
 /// budget with [`ExprError::TooDeep`] instead of overflowing the stack. The
-/// budget is sized to fit a 1 MiB thread stack in a debug build (the Windows
-/// main thread); twice the full tree depth did not.
+/// evaluator keeps the levels on the heap (#4302), so the budget bounds work,
+/// not thread stack; its value is kept so results and refusals stay as they
+/// were.
 pub const MAX_EVAL_DEPTH: usize = 2 * MAX_EXPR_CHAIN + MAX_EXPR_DEPTH / 2;
 
 /// Evaluator levels of [`MAX_EVAL_DEPTH`] that one parser nesting level

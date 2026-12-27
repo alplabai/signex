@@ -72,7 +72,13 @@ while it is still being evaluated is `ExprError::Cycle`, and a reference
 chain deeper than `MAX_EXPR_DEPTH` is `ExprError::TooDeep`. One recursion
 budget, `MAX_EVAL_DEPTH` tree levels, is shared by every body a reference
 chain leads into, so a chain of full-size bodies is also `TooDeep` rather
-than a stack overflow that aborts the process. A body the evaluator parses
+than a stack overflow that aborts the process. The evaluator walks a body
+with a work stack of its own on the heap, not by recursion, so the tree
+levels of that budget cost no thread stack; the thread stack grows only
+with the references followed, at most `MAX_EXPR_DEPTH` (#4302: a Windows
+debug build overflowed a 1 MiB thread at the budget when each level was a
+pair of recursive frames). The budget, and so every result and every
+`TooDeep`, is as it was. A body the evaluator parses
 on the way is charged too: each parser nesting level costs
 `PARSE_FRAME_WEIGHT` evaluator levels of what is left (#2682), so a body
 that is deep to parse at the end of a long chain is `TooDeep` as well.
