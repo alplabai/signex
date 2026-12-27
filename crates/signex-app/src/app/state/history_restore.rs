@@ -60,6 +60,13 @@ impl DocumentState {
         self.undo_groups.remove(&group)
     }
 
+    /// Allocate a group id for a step.
+    pub(crate) fn mint_undo_group(&mut self) -> UndoGroupId {
+        let id = UndoGroupId::new(self.next_undo_group);
+        self.next_undo_group += 1;
+        id
+    }
+
     /// Add `board` to the record of `group`, a record of `kind` when the
     /// group has none yet (#4146).
     pub(crate) fn add_board_to_undo_group(

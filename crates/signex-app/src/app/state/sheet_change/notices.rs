@@ -20,9 +20,18 @@ pub(super) fn skip_notice(skipped: &[String]) -> Option<CoreEvent> {
 /// `<failure>: <error and its causes>`, the form `diagnostics::log_error`
 /// gives; `failure` is a catalog line ending in `{ $error }`.
 pub(super) fn engine_error_notice(failure: MessageId, error: EngineError) -> CoreEvent {
+    error_notice(Translatable::new(failure), error)
+}
+
+/// The line of a landed sheet a failed step could not take back.
+pub(super) fn take_back_error_notice(name: &str, error: EngineError) -> CoreEvent {
+    let failure = Translatable::new(ids::NOTICE_EDIT_TAKE_BACK_FAILED).arg("name", name);
+    error_notice(failure, error)
+}
+
+fn error_notice(failure: Translatable, error: EngineError) -> CoreEvent {
     let error = format!("{:#}", anyhow::Error::new(error));
-    let text = Translatable::new(failure).arg("error", error);
-    Notice::new(NoticeLevel::Error, text).into()
+    Notice::new(NoticeLevel::Error, failure.arg("error", error)).into()
 }
 
 /// A warning line.

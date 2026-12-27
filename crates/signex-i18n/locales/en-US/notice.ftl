@@ -371,6 +371,9 @@ notice-edit-command-failed = Engine command failed: { $error }
 notice-edit-undo-failed = Engine undo failed: { $error }
 notice-edit-redo-failed = Engine redo failed: { $error }
 notice-edit-group-step-failed = Engine group step failed: { $error }
+# A command client's step of several sheets failed to commit, and a sheet that
+# had already landed could not be taken back. $name is the file name.
+notice-edit-take-back-failed = Command client edit: could not take back { $name } after a failed commit: { $error }
 # A project-wide undo or redo refused. $run names the step ("project-wide
 # annotate"), $noun the run alone ("annotate") and $command its command
 # ("Annotate"), all in English; $files lists sheet file names.

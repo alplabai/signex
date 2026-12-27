@@ -4,8 +4,8 @@
 # line, and nothing else of that module.
 # `<file under crates/signex-app/src/app/> <fn> <operation>[,<operation>]`, or
 # `-` for a function that calls no core operation yet. The step that moves an
-# inventory row into the core (23, then 22, then 8) replaces the `-` of that
-# row's functions.
+# inventory row into the core replaced the `-` of that row's functions (23, then
+# 22, then 8); none is left.
 #
 # Closed: scripts/check_sheet_change_seam.sh pins the number of lines and the
 # names, so a function may be removed, never added or swapped. It is not the
@@ -13,23 +13,18 @@
 #
 # It ends with the command registry: once handlers registered there may call
 # the core, they join the rule and this file goes away. Until then a line goes
-# when its function no longer needs the core: with row 8 at the latest, for a
-# line that still has `-`.
+# when its function no longer needs the core, as `finish` of group_run.rs did
+# with row 8.
 
 # Row 23.
 command/placement_operands.rs run_on_target admit_edit
 # Row 22.
 command/placement_operands.rs on_edit_target begin_edit_target,finish_edit_target
 # Row 8, and the sheet that joins its step (the lease check stays there).
-command/agent_edits/single.rs run_as_one_step -
-command/agent_edits/joined.rs join_agent_step -
-# The other callers of the helpers that move with row 8 (commit, rollback, the
-# recorded step, the joined sheets): `apply_edits` and its preview, and the
-# landing of `revert` and `restore_revisions`. `begin_all` and `run_edits` use
-# those helpers too and are left out on purpose: only `run_judged` and
-# `run_listed` call them, so with row 8 the first moves into the core and the
-# second hands the joined sheets back to them.
-command/agent_edits/group_run.rs run_judged -
-command/agent_edits/group_run.rs run_listed -
-command/agent_edits/group_run.rs finish -
-command/agent_edits/land.rs land_sheets -
+command/agent_edits/single.rs run_as_one_step land_step,roll_back_sheets
+command/agent_edits/joined.rs join_agent_step join_sheet_to_step
+# The other callers of the operations of row 8: `apply_edits` and its preview,
+# and the landing of `revert` and `restore_revisions`.
+command/agent_edits/group_run.rs run_judged begin_sheets,roll_back_sheets
+command/agent_edits/group_run.rs run_listed begin_sheets,roll_back_sheets,land_step
+command/agent_edits/land.rs land_sheets land_step
