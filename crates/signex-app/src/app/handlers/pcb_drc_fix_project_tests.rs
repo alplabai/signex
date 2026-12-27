@@ -10,7 +10,7 @@ use signex_types::project::{DrcRuleSet, ProjectRules};
 
 use super::tests::{answer, board, document, run};
 use crate::app::Signex;
-use crate::app::command::queries::check_drc_tests::drc_serial;
+use crate::app::command::queries::check_drc_tests::{drc_serial, report};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 
@@ -84,7 +84,8 @@ fn fix_drc_reads_the_project_its_target_was_named_through() {
 
     let fixed = answered(&mut app, "fix_drc", &[&document(&path)]);
     let remaining = &fixed["remaining"];
-    let checked = answered(&mut app, "check_drc", &[&document(&path)]);
+    // check_drc is a query: it runs as the check_drc tests run it.
+    let checked = report(&mut app, &path, &[]);
     // The fix leaves a gap under the second project's 1 mm rule, so the
     // rule lists below are compared on a real finding, not two empty lists.
     assert!(
