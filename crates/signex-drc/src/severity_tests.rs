@@ -43,6 +43,8 @@ fn every_kind_has_a_stable_builtin_rule_id() {
             "builtin::pocket_overlap",
             "builtin::pocket_copper",
             "builtin::part_outside_board",
+            "builtin::matched_length",
+            "builtin::matched_length_skew",
         ]
     );
     for kind in ViolationKind::ALL {

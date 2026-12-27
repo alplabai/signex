@@ -44,6 +44,8 @@ fn facts_of(
     let groups = length_match::report(board)
         .into_iter()
         .map(|report| LengthGroupRow {
+            spread: report.skew(),
+            skew_mm: report.group.skew_mm,
             uuid: report.group.uuid,
             has_rule: rules.is_some_and(|t| t.row(&report.group.rule_name()).is_some()),
             rule: report.group.rule_name(),

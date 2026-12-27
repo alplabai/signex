@@ -24,6 +24,15 @@ drc-detail-pocket-copper = Cuts copper on the face it is milled from
 drc-kind-part-outside-board = Part outside board
 drc-detail-outside-board = { $measured } mm outside the board outline
 drc-detail-crosses-board = Crosses the board outline
+# A length-matching group's member over or short of its band, unrouted, or
+# a net the board does not have; and a group whose longest and shortest
+# routed members are further apart than its skew (#4365). Lengths in mm.
+drc-kind-matched-length = Matched length
+drc-kind-matched-length-skew = Matched length skew
+drc-detail-length = { $net } is { $measured } mm, target { $required } mm
+drc-detail-length-unrouted = { $net } is not routed
+drc-detail-length-missing = A member net the board does not have
+drc-detail-length-skew = { $a } and { $b } are { $measured } mm apart, needs at most { $required } mm
 # A part taller than a rule's maximum (#2939).
 drc-detail-height = { $measured } mm tall, needs at most { $required } mm
 

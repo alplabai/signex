@@ -1,0 +1,344 @@
+//! Length-matching groups (#2797, #4365): each member's routed length
+//! against its group's band, and the spread of a group that sets a skew.
+//! The one report the Length Matching tab (through
+//! `signex_engine::pcb::length_match`) and the design rule check read.
+//! Lengths are `pcb_geom::net_matched_length_mm`: the routed length the
+//! Track panel and the board reports show, plus the net's via barrels
+//! (#3462). The rules `builtin::matched_length` and
+//! `builtin::matched_length_skew`: `docs/DRC_RULES.md`; the groups:
+//! `docs/PCB_LENGTH_MATCHING.md`.
+
+use pcb_geom::{PointNm, net_matched_length_mm};
+use signex_types::format::mm_as_stored_nm;
+use signex_types::pcb::PcbBoard;
+use signex_types::pcb_length::LengthGroup;
+use uuid::Uuid;
+
+use crate::findings::mm;
+use crate::{Violation, ViolationKind};
+
+/// Where a member stands against its group's band.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberStatus {
+    InBand,
+    /// Longer than the band: a reroute must shorten it.
+    Over,
+    /// Shorter than the band: tuning can lengthen it.
+    Short,
+    /// The net has no routed copper yet.
+    Unrouted,
+    /// The board has no net of that name.
+    Missing,
+}
+
+impl MemberStatus {
+    /// The word the JSON answers use.
+    pub const fn token(self) -> &'static str {
+        match self {
+            MemberStatus::InBand => "in_band",
+            MemberStatus::Over => "over",
+            MemberStatus::Short => "short",
+            MemberStatus::Unrouted => "unrouted",
+            MemberStatus::Missing => "missing",
+        }
+    }
+
+    pub const fn is_out_of_band(self) -> bool {
+        matches!(self, MemberStatus::Over | MemberStatus::Short)
+    }
+
+    /// Whether the member has a routed length to compare.
+    pub const fn is_measured(self) -> bool {
+        matches!(
+            self,
+            MemberStatus::InBand | MemberStatus::Over | MemberStatus::Short
+        )
+    }
+}
+
+/// One member's routed length against its group's target.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberReport {
+    pub net: String,
+    /// `None` for a missing net or a length the geometry cannot hold.
+    pub length_mm: Option<f64>,
+    /// Length minus target, mm; `None` with no length.
+    pub delta_mm: Option<f64>,
+    pub status: MemberStatus,
+}
+
+impl MemberReport {
+    /// The routed length, for a member that has one.
+    pub fn measured_mm(&self) -> Option<f64> {
+        self.length_mm.filter(|_| self.status.is_measured())
+    }
+}
+
+/// The spread of a group's measured members against its skew.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skew {
+    /// The longest member and its length; of equal ones, the first.
+    pub longest: String,
+    pub longest_mm: f64,
+    /// The shortest member and its length; of equal ones, the first.
+    pub shortest: String,
+    pub shortest_mm: f64,
+    /// Longest minus shortest, mm.
+    pub spread_mm: f64,
+    pub skew_mm: f64,
+    /// The spread is over the skew, compared in whole nm.
+    pub is_over: bool,
+}
+
+/// One group with its members' lengths.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupReport {
+    pub group: LengthGroup,
+    pub members: Vec<MemberReport>,
+}
+
+impl GroupReport {
+    /// Members longer or shorter than the band.
+    pub fn out_of_band(&self) -> usize {
+        self.members
+            .iter()
+            .filter(|m| m.status.is_out_of_band())
+            .count()
+    }
+
+    /// Members with no routed copper yet.
+    pub fn unrouted(&self) -> usize {
+        self.members
+            .iter()
+            .filter(|m| m.status == MemberStatus::Unrouted)
+            .count()
+    }
+
+    /// The spread of the measured members against the group's skew; `None`
+    /// with no skew set or fewer than two measured members. Unrouted and
+    /// missing members are left out: they are reported on their own.
+    pub fn skew(&self) -> Option<Skew> {
+        let skew_mm = self.group.skew_mm?;
+        let mut measured = (self.members.iter())
+            .filter_map(|m| m.measured_mm().map(|length| (m.net.as_str(), length)));
+        let first = measured.next()?;
+        let (mut longest, mut shortest, mut count) = (first, first, 1);
+        for member in measured {
+            count += 1;
+            if member.1 > longest.1 {
+                longest = member;
+            }
+            if member.1 < shortest.1 {
+                shortest = member;
+            }
+        }
+        if count < 2 {
+            return None;
+        }
+        let spread_mm = longest.1 - shortest.1;
+        Some(Skew {
+            longest: longest.0.to_string(),
+            longest_mm: longest.1,
+            shortest: shortest.0.to_string(),
+            shortest_mm: shortest.1,
+            spread_mm,
+            skew_mm,
+            is_over: self.group.is_over_skew(spread_mm),
+        })
+    }
+}
+
+/// Every group of `board` with its members' lengths, in group order.
+pub fn report(board: &PcbBoard) -> Vec<GroupReport> {
+    board
+        .options
+        .length_groups
+        .iter()
+        .map(|group| GroupReport {
+            members: group
+                .members
+                .iter()
+                .map(|net| member_report(board, group, net))
+                .collect(),
+            group: group.clone(),
+        })
+        .collect()
+}
+
+fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberReport {
+    let length = member_net(board, net).map(|number| net_matched_length_mm(board, number));
+    let (length_mm, status) = match length {
+        None => (None, MemberStatus::Missing),
+        Some(None) => (None, MemberStatus::Unrouted),
+        Some(Some(mm)) if mm <= 0.0 => (Some(mm), MemberStatus::Unrouted),
+        Some(Some(mm)) if !group.is_out_of_band(mm) => (Some(mm), MemberStatus::InBand),
+        Some(Some(mm)) if mm > group.target_mm => (Some(mm), MemberStatus::Over),
+        Some(Some(mm)) => (Some(mm), MemberStatus::Short),
+    };
+    MemberReport {
+        net: net.to_string(),
+        delta_mm: length_mm
+            .filter(|_| status != MemberStatus::Unrouted)
+            .map(|mm| mm - group.target_mm),
+        length_mm,
+        status,
+    }
+}
+
+/// The number of the net a group names `name`, matched exactly; `None`
+/// for no such net or net 0.
+pub fn member_net(board: &PcbBoard, name: &str) -> Option<u32> {
+    board
+        .nets
+        .iter()
+        .find(|n| n.name == name && n.number != 0)
+        .map(|n| n.number)
+}
+
+/// The length-matching group a finding is about, and the member for one
+/// member's finding: what names it in a waiver key.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LengthSubject {
+    pub group: Uuid,
+    /// `None` for a group's skew finding.
+    pub member: Option<String>,
+}
+
+/// Every length-matching finding of `board`, in group then member order:
+/// one per member over, short, unrouted or missing
+/// ([`ViolationKind::MatchedLength`]: `measured_nm` its length, 0 with
+/// none, `required_nm` the target), then one per group over its skew
+/// ([`ViolationKind::MatchedLengthSkew`]: the nets longest then shortest,
+/// `measured_nm` the spread, `required_nm` the skew).
+pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
+    let nm = |mm: f64| mm_as_stored_nm(mm).unwrap_or(0);
+    let mut found = Vec::new();
+    for group in report(board) {
+        let uuid = group.group.uuid;
+        for member in (group.members.iter()).filter(|m| m.status != MemberStatus::InBand) {
+            let net = member_net(board, &member.net).unwrap_or(0);
+            found.push(Violation {
+                kind: ViolationKind::MatchedLength,
+                items: Vec::new(),
+                nets: (net, net),
+                layers: 0,
+                at: net_place(board, net),
+                measured_nm: member.measured_mm().map_or(0, nm),
+                required_nm: nm(group.group.target_mm),
+                keepout: None,
+                rule: None,
+                length_group: Some(LengthSubject {
+                    group: uuid,
+                    member: Some(member.net.clone()),
+                }),
+            });
+        }
+        let Some(skew) = group.skew().filter(|skew| skew.is_over) else {
+            continue;
+        };
+        let longest = member_net(board, &skew.longest).unwrap_or(0);
+        let shortest = member_net(board, &skew.shortest).unwrap_or(0);
+        found.push(Violation {
+            kind: ViolationKind::MatchedLengthSkew,
+            items: Vec::new(),
+            nets: (longest, shortest),
+            layers: 0,
+            at: net_place(board, longest),
+            measured_nm: nm(skew.spread_mm),
+            required_nm: nm(skew.skew_mm),
+            keepout: None,
+            rule: None,
+            length_group: Some(LengthSubject {
+                group: uuid,
+                member: None,
+            }),
+        });
+    }
+    found
+}
+
+/// Where a net's finding points: the start of its first track, else the
+/// board's zero.
+fn net_place(board: &PcbBoard, net: u32) -> PointNm {
+    (board.segments.iter())
+        .find(|s| net != 0 && s.net == net)
+        .and_then(|s| PointNm::from_mm(s.start, "track.start").ok())
+        .unwrap_or(PointNm::new(0, 0))
+}
+
+/// What a length finding on `board` says, with the numbers the Length
+/// Matching tab shows: `DDR_DQ6 in length group DDR_DQ is over: 28.91 mm,
+/// +0.41 mm from its target 28.5 ± 0.25 mm`, `DDR_DQ7 in length group
+/// DDR_DQ is unrouted`, `length group DDR_DQ names GONE, which the board
+/// does not have`, `length group DDR_DQ spreads 0.343 mm from DDR_DQ0
+/// (28.5 mm) to DDR_DQ6 (28.157 mm), needs at most 0.25 mm`. `None` for
+/// any other finding.
+pub fn describe_on(board: &PcbBoard, v: &Violation) -> Option<String> {
+    let subject = v.length_group.as_ref()?;
+    let group = (board.options.length_groups.iter()).find(|g| g.uuid == subject.group);
+    let name = group.map_or("?", |g| g.name.as_str());
+    let net_name = |number: u32| {
+        (board.nets.iter())
+            .find(|n| n.number == number && number != 0)
+            .map_or("?", |n| n.name.as_str())
+    };
+    if v.kind == ViolationKind::MatchedLengthSkew {
+        let lengths = report_of(board, subject.group);
+        let length_of = |net: &str| {
+            (lengths.iter())
+                .find(|m| m.net == net)
+                .and_then(MemberReport::measured_mm)
+                .and_then(mm_as_stored_nm)
+                .map_or_else(|| "?".to_string(), |nm| mm(nm).to_string())
+        };
+        let (long, short) = (net_name(v.nets.0), net_name(v.nets.1));
+        return Some(format!(
+            "length group {name} spreads {} mm from {long} ({} mm) to {short} ({} mm), \
+             needs at most {} mm",
+            mm(v.measured_nm),
+            length_of(long),
+            length_of(short),
+            mm(v.required_nm)
+        ));
+    }
+    let member = subject.member.as_deref().unwrap_or("?");
+    if v.nets.0 == 0 {
+        return Some(format!(
+            "length group {name} names {member}, which the board does not have"
+        ));
+    }
+    if v.measured_nm == 0 {
+        return Some(format!("{member} in length group {name} is unrouted"));
+    }
+    let word = if v.measured_nm > v.required_nm {
+        "over"
+    } else {
+        "short"
+    };
+    let tolerance = group
+        .and_then(|g| mm_as_stored_nm(g.tolerance_mm.max(0.0)))
+        .map_or(0.0, mm);
+    Some(format!(
+        "{member} in length group {name} is {word}: {} mm, {:+} mm from its target {} ± {} mm",
+        mm(v.measured_nm),
+        mm(v.measured_nm - v.required_nm),
+        mm(v.required_nm),
+        tolerance
+    ))
+}
+
+/// The members of the group `uuid` on `board`; empty when it has none.
+fn report_of(board: &PcbBoard, uuid: Uuid) -> Vec<MemberReport> {
+    (board.options.length_groups.iter())
+        .find(|g| g.uuid == uuid)
+        .map(|group| {
+            (group.members.iter())
+                .map(|net| member_report(board, group, net))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[path = "length_groups_tests.rs"]
+mod tests;

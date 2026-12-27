@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use signex_engine::pcb::length_match::MemberStatus;
+use signex_engine::pcb::length_match::{MemberStatus, Skew};
 use signex_i18n::{MessageId, ids};
 use signex_types::pcb_length::LengthTopology;
 use uuid::Uuid;
@@ -48,6 +48,12 @@ pub struct LengthGroupRow {
     pub tolerance_mm: f64,
     pub topology: LengthTopology,
     pub members: Vec<LengthMemberRow>,
+    /// The skew the members must lie within of each other (#4365); `None`
+    /// checks no skew.
+    pub skew_mm: Option<f64>,
+    /// The measured members' spread against the skew; `None` with no skew
+    /// or fewer than two measured members.
+    pub spread: Option<Skew>,
     /// The project's rule text has a rule called [`Self::rule`]: Delete
     /// group can take it too.
     pub has_rule: bool,
@@ -60,6 +66,11 @@ impl LengthGroupRow {
             .iter()
             .filter(|m| m.status.is_out_of_band())
             .count()
+    }
+
+    /// The measured members are further apart than the skew.
+    pub fn is_over_skew(&self) -> bool {
+        self.spread.as_ref().is_some_and(|spread| spread.is_over)
     }
 
     /// The band's low and high ends, in mm.
@@ -107,7 +118,7 @@ impl LengthMatchingFacts {
 pub enum LengthFilter {
     #[default]
     All,
-    /// Only groups with a member out of band.
+    /// Only groups with a member out of band, or over their skew.
     OutOfBand,
     /// One group, picked in the dock panel's filter.
     Group(Uuid),
@@ -140,7 +151,7 @@ impl LengthFilter {
     pub fn shows(self, group: &LengthGroupRow) -> bool {
         match self {
             LengthFilter::All => true,
-            LengthFilter::OutOfBand => group.out_of_band() > 0,
+            LengthFilter::OutOfBand => group.out_of_band() > 0 || group.is_over_skew(),
             LengthFilter::Group(uuid) => group.uuid == uuid,
         }
     }

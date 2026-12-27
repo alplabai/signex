@@ -39,6 +39,8 @@ fn facts() -> LengthMatchingFacts {
                 member("DDR_DQ0", 28.40, MemberStatus::InBand),
                 member("DDR_DQ6", 28.91, MemberStatus::Over),
             ],
+            skew_mm: None,
+            spread: None,
             has_rule: true,
         }],
         nets: vec!["CLK".into(), "DDR_DQ0".into(), "DDR_DQ6".into()],
@@ -103,6 +105,41 @@ fn the_out_of_band_filter_keeps_groups_with_a_member_outside() {
     in_band.members.truncate(1);
     assert!(!LengthFilter::OutOfBand.shows(&in_band));
     assert!(LengthFilter::All.shows(&in_band));
+}
+
+/// #4365: a group with a skew shows its spread against the skew in the
+/// tab's header, and one over its skew passes the out-of-band filter even
+/// with every member in the band.
+#[test]
+fn a_skew_group_shows_its_spread_and_is_out_of_band_when_over() {
+    use signex_engine::pcb::length_match::Skew;
+
+    let mut rows = facts();
+    let group = &mut rows.groups[0];
+    group.members.truncate(1);
+    let dq6 = member("DDR_DQ6", 28.743, MemberStatus::InBand);
+    group.members.push(dq6);
+    group.skew_mm = Some(0.25);
+    group.spread = Some(Skew {
+        longest: "DDR_DQ6".into(),
+        longest_mm: 28.743,
+        shortest: "DDR_DQ0".into(),
+        shortest_mm: 28.4,
+        spread_mm: 0.343,
+        skew_mm: 0.25,
+        is_over: true,
+    });
+    assert_eq!(group.out_of_band(), 0);
+    assert!(LengthFilter::OutOfBand.shows(group));
+    let shown = texts(tab_view(&context(Some(rows.clone()))));
+    let over = "skew 0.343 / 0.25 mm";
+    assert!(shown.iter().any(|t| t == over), "{shown:?}");
+
+    let group = &mut rows.groups[0];
+    group.spread = None;
+    assert!(!LengthFilter::OutOfBand.shows(group));
+    let shown = texts(tab_view(&context(Some(rows))));
+    assert!(shown.iter().any(|t| t == "skew max 0.25 mm"), "{shown:?}");
 }
 
 #[test]

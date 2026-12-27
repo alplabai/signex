@@ -613,10 +613,15 @@ fn apply_drc_view(view: &mut crate::panels::DrcView, msg: DrcPanelMsg) {
 /// catalog domain holding most of the limits it checks (ties to the
 /// first's); Clearance for a kind no written limit sets (an unconnected
 /// link, a keepout). A part outside its room opens Placement: its rule is
-/// set on the room, not in the Rules tab (#2457; Caner, 2026-11-21).
+/// set on the room, not in the Rules tab (#2457; Caner, 2026-11-21). A
+/// length finding opens High Speed, where the matched length rules are
+/// (#4365).
 pub(crate) fn rules_domain_of(kind: signex_drc::ViolationKind) -> Domain {
-    if matches!(kind, signex_drc::ViolationKind::PartOutsideRoom) {
-        return Domain::Placement;
+    use signex_drc::ViolationKind as K;
+    match kind {
+        K::PartOutsideRoom => return Domain::Placement,
+        K::MatchedLength | K::MatchedLengthSkew => return Domain::HighSpeed,
+        _ => {}
     }
     signex_drc_dsl::table::catalog::domain_of_limits(kind.limits()).unwrap_or(Domain::Clearance)
 }

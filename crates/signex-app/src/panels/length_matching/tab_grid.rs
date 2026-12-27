@@ -165,6 +165,7 @@ fn header<'a>(
         muted(ctx, rule),
         link,
         Space::new().width(Length::Fill),
+        skew_pill(ctx, group),
         status,
     ]
     .spacing(SP.m)
@@ -535,6 +536,36 @@ fn fixed(mm: f64) -> String {
         "0.00".to_owned()
     } else {
         shown
+    }
+}
+
+/// A skew group's spread against its skew (#4365): red when over, green
+/// when within, a neutral tag with only the skew while fewer than two
+/// members are routed. Nothing for a group without a skew.
+fn skew_pill<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    let Some(skew_mm) = group.skew_mm else {
+        return Space::new().boxed();
+    };
+    let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
+    let skew = format.number_rounded(skew_mm, 3);
+    match &group.spread {
+        Some(spread) => {
+            let label = t!(
+                ctx.i18n, ids::LENGTH_MATCHING_SKEW,
+                "spread" => format.number_rounded(spread.spread_mm, 3),
+                "skew" => skew
+            );
+            let tone = if spread.is_over {
+                PillTone::Err
+            } else {
+                PillTone::Ok
+            };
+            status_pill(ctx, label, tone)
+        }
+        None => {
+            let label = t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_UNMEASURED, "skew" => skew);
+            status_pill(ctx, label, TAG_TONE)
+        }
     }
 }
 

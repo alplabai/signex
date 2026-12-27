@@ -4,7 +4,8 @@
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
 //! copper (#3201), and parts outside the board outline. Pour fills are
-//! copper of their net (#3616), and so are solid zones (#4155).
+//! copper of their net (#3616), and so are solid zones (#4155). The
+//! board's length-matching groups are checked too (#4365).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -24,6 +25,7 @@ mod flags;
 mod holes;
 mod keepout;
 pub mod layout_plan;
+pub mod length_groups;
 mod limit_kind;
 mod limits;
 mod mask;
@@ -62,6 +64,7 @@ pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
 pub use filled_drawings::{UncheckedFills, unchecked_fills_warning};
 pub use flags::{FlaggedRule, RuleFlag};
+pub use length_groups::LengthSubject;
 pub use profile::{DrcRuleChange, DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
 pub use rules::{DEFAULT_CLEARANCE_MM, DrcRules};
 pub use severity::{
@@ -145,6 +148,14 @@ pub enum ViolationKind {
     /// outside the board outline: `measured_nm` is how far, 0 when only an
     /// edge crosses a notch.
     PartOutsideBoard,
+    /// A member of a length-matching group over or short of the group's
+    /// band, unrouted, or a net the board does not have (#4365):
+    /// `measured_nm` is its length (0 with none), `required_nm` the target.
+    MatchedLength,
+    /// A length-matching group whose longest and shortest routed members
+    /// are further apart than its skew (#4365): `nets` are those two,
+    /// `measured_nm` the spread, `required_nm` the skew.
+    MatchedLengthSkew,
 }
 
 /// One finding, sorted by `(kind, items, ..)` in a report.
@@ -176,6 +187,9 @@ pub struct Violation {
     /// The written rule (`user::<name>`) that set `required_nm`; `None`
     /// when the board setup or a net class did.
     pub rule: Option<String>,
+    /// The length-matching group (and member) of a length finding; `None`
+    /// for every other kind.
+    pub length_group: Option<LengthSubject>,
 }
 
 /// The result of one run.

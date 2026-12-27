@@ -465,6 +465,9 @@ define_ids! {
     LENGTH_MATCHING_SUMMARY = "length-matching-summary";
     LENGTH_MATCHING_OUT_COUNT = "length-matching-out-count";
     LENGTH_MATCHING_ALL_IN_BAND = "length-matching-all-in-band";
+    // #4365: a skew group's spread against its skew.
+    LENGTH_MATCHING_SKEW = "length-matching-skew";
+    LENGTH_MATCHING_SKEW_UNMEASURED = "length-matching-skew-unmeasured";
     LENGTH_MATCHING_MEMBERS = "length-matching-members";
     LENGTH_MATCHING_BAND = "length-matching-band";
     LENGTH_MATCHING_RULE = "length-matching-rule";

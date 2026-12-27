@@ -231,6 +231,24 @@ pub(crate) fn row_text(i18n: &I18n, row: &DrcRow) -> (Localized, Localized, Loca
         ViolationKind::PartOutsideBoard => t!(
             i18n, ids::DRC_DETAIL_OUTSIDE_BOARD, "measured" => row.measured_mm.clone()
         ),
+        // #4365: a member of no net on the board is missing; one measured
+        // at 0 is not routed.
+        ViolationKind::MatchedLength if row.a.is_empty() => {
+            t!(i18n, ids::DRC_DETAIL_LENGTH_MISSING)
+        }
+        ViolationKind::MatchedLength if is_zero_mm(&row.measured_mm) => {
+            t!(i18n, ids::DRC_DETAIL_LENGTH_UNROUTED, "net" => a.clone())
+        }
+        ViolationKind::MatchedLength => t!(
+            i18n, ids::DRC_DETAIL_LENGTH,
+            "net" => a.clone(),
+            "measured" => row.measured_mm.clone(), "required" => row.required_mm.clone()
+        ),
+        ViolationKind::MatchedLengthSkew => t!(
+            i18n, ids::DRC_DETAIL_LENGTH_SKEW,
+            "a" => a.clone(), "b" => b.clone(),
+            "measured" => row.measured_mm.clone(), "required" => row.required_mm.clone()
+        ),
         _ if row.over_maximum => limit(ids::DRC_DETAIL_AT_MOST),
         ViolationKind::TrackWidth
         | ViolationKind::ViaDiameter
@@ -272,6 +290,8 @@ pub(super) fn kind_label(kind: ViolationKind) -> signex_i18n::MessageId {
         ViolationKind::PocketOverlap => ids::DRC_KIND_POCKET_OVERLAP,
         ViolationKind::PocketCopper => ids::DRC_KIND_POCKET_COPPER,
         ViolationKind::PartOutsideBoard => ids::DRC_KIND_PART_OUTSIDE_BOARD,
+        ViolationKind::MatchedLength => ids::DRC_KIND_MATCHED_LENGTH,
+        ViolationKind::MatchedLengthSkew => ids::DRC_KIND_MATCHED_LENGTH_SKEW,
     }
 }
 

@@ -200,5 +200,6 @@ pub(crate) fn finding(
         required_nm: required,
         keepout: None,
         rule,
+        length_group: None,
     })
 }

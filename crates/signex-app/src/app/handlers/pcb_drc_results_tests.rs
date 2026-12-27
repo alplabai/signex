@@ -1034,7 +1034,9 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     };
     // A part outside its room has no Rules-tab limit; it opens Placement
     // (`domain_tests::a_part_outside_its_room_opens_the_rules_at_placement`).
-    for kind in K::ALL.into_iter().filter(|k| *k != K::PartOutsideRoom) {
+    // A length finding has none either; it opens High Speed (#4365).
+    let own_domain = [K::PartOutsideRoom, K::MatchedLength, K::MatchedLengthSkew];
+    for kind in K::ALL.into_iter().filter(|k| !own_domain.contains(k)) {
         let domains = kind
             .limits()
             .iter()
@@ -1065,6 +1067,8 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     assert_eq!(rules_domain_of(K::MaskExpansion), Domain::Mask);
     assert_eq!(rules_domain_of(K::CourtyardOverlap), Domain::Placement);
     assert_eq!(rules_domain_of(K::Unconnected), Domain::Clearance);
+    assert_eq!(rules_domain_of(K::MatchedLength), Domain::HighSpeed);
+    assert_eq!(rules_domain_of(K::MatchedLengthSkew), Domain::HighSpeed);
     assert_eq!(BaseRule::Edge.domain(), Domain::Manufacturing);
     assert_eq!(BaseRule::Courtyard.domain(), Domain::Placement);
 }
