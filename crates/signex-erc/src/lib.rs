@@ -201,7 +201,8 @@ pub enum RuleKind {
     /// its harness: it joins nothing (#4374).
     HarnessPortUnjoined,
     /// A Global harness port joined by name with other Global harness ports
-    /// of the project, across sheets or placements; listed for one release
+    /// of the project, across sheets, placements or bundles of one sheet;
+    /// listed for one release
     /// since such ports did not join before (#4374).
     HarnessPortJoined,
     /// Two directives (Net Parameters, Net Blanket) give one net different

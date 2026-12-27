@@ -82,10 +82,12 @@ fn global_ports<'g>(graph: &ProjectGraph<'g>) -> Vec<PortAt<'g>> {
                 .iter()
                 .filter(|p| p.label_type == LabelType::Global)
             {
-                let label = sheet.labels.iter().find(|l| l.uuid == port.label);
-                let Some(label) = label.filter(|_| named.insert(port.name.as_str())) else {
+                let Some(label) = sheet.labels.iter().find(|l| l.uuid == port.label) else {
                     continue;
                 };
+                if !named.insert(port.name.as_str()) {
+                    continue;
+                }
                 out.push(PortAt {
                     key,
                     sheet,

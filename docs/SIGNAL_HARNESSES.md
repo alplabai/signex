@@ -76,6 +76,8 @@ harness joins nothing; ERC says so. A Global port that passes a harness on to
 a child through a typed sheet entry (a carrying sheet, below) takes part in
 the name group as well: the sides the carry meets join the same-named Global
 ports of the project, path by path.
+A Global port on a nested bundle joins only that nested bundle's leaves,
+with paths relative to it, here and across sheets.
 Two Global ports of one name on one sheet join their leaves in the sheet's own
 derive too (the full and the incremental one), so a sheet's netlist, the net
 flood, sheet-level ERC and a one-sheet project's netlist agree.
@@ -116,8 +118,8 @@ other name the naming rule ranks, see `docs/NET_NAMING.md`) outranks it.
 |---|---|---|
 | `harness_entry_mismatch` | Warning | An entry the far side of the harness carries and this connector lacks (`sensor expects entry CS_ADC; this harness has CS`), an entry only this connector carries (`sensor has no entry CS2`), compared by full path so nested entries count (`sensor has no entry UART.RX`) and reported on the parent sheet, a definition entry the connector lacks, or a connector entry its definition does not list. Located on the entry. |
 | `harness_type_conflict` | Warning | Connectors or typed sheet entries of two types on one harness, or Global harness ports of one name whose harnesses are of two types (`Global harness port UART joins harnesses of types SERIAL and UART`), reported on each such port. |
-| `harness_port_unjoined` | Warning | A Global harness port whose harness has no connector and no typed sheet entry, so it joins nothing (`Global harness port UART has no connector or typed sheet entry on its harness; it joins nothing`). At the port. |
-| `harness_port_joined` | Info | A Global harness port joined by name with other Global harness ports of the project, on other sheets or in other placements of its sheet (`Global harness port UART is joined by name with 1 other Global harness port, on 'a.snxsch', 'b.snxsch'`). At the port. Listed for one release, since such ports did not join before #4374; removed in the release after the next. |
+| `harness_port_unjoined` | Warning | A Global harness port whose harness has no connector of its own and no typed sheet entry, so it joins nothing (`Global harness port UART has no connector of its own or typed sheet entry on its harness; it joins nothing`). At the port. |
+| `harness_port_joined` | Info | A Global harness port joined by name with other Global harness ports of the project, on other sheets, in other placements of its sheet or on other bundles of one sheet (`Global harness port UART is joined by name with 1 other Global harness port, on 'a.snxsch', 'b.snxsch'`). At the port. Listed for one release, since such ports did not join before #4374; removed in the release after the next (#4375). |
 
 `harness_entry_mismatch` also compares each Global port's harness with the
 harnesses of all its same-named peers: an entry a peer carries and this

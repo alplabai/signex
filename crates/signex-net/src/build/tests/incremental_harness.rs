@@ -245,9 +245,10 @@ fn a_bare_stub_on_a_harness_entry_gives_its_net_the_full_derives_id() {
 }
 
 /// `flat_sheet` with a Global label `T` at each end of its harness wire: a
-/// Global harness port on each connector (#4374). Joining them by name
-/// across sheets is the project stitch's (`harness_global_tests`); a sheet's
-/// own derive, full or from a base, reads nothing of it and must agree.
+/// Global harness port on each connector (#4374). Both ports sit on one
+/// bundle, so they add no join to the sheet's own derive; joining them with
+/// ports of other sheets is the project stitch's (`harness_global_tests`).
+/// The derive from a base must agree with the full one all the same.
 fn global_port_sheet() -> SchematicSheet {
     let mut s = flat_sheet();
     for at in [

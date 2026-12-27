@@ -425,7 +425,7 @@ fn a_global_port_with_no_connector_and_no_typed_entry_is_reported() {
     assert_eq!(hits.len(), 1);
     assert_eq!(
         hits[0].message,
-        "Global harness port SPI_BUS has no connector or typed sheet entry on its harness; it joins nothing"
+        "Global harness port SPI_BUS has no connector of its own or typed sheet entry on its harness; it joins nothing"
     );
     assert_eq!(hits[0].severity, crate::Severity::Warning);
     assert!(hits[0].primary.is_some());

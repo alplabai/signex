@@ -3,7 +3,7 @@
 //! sides, on the entry that stands in its place) and `harness_type_conflict`
 //! (two types on one harness), and `harness_port_unjoined` (a Global port
 //! that joins nothing, #4374). The checks across sheets are
-//! `crate::project_harness_ports`. Waivers and No-ERC directives work as for
+//! `crate::project_global_harness_ports`. Waivers and No-ERC directives work as for
 //! every rule. What each finding says: `docs/SIGNAL_HARNESSES.md`, "ERC".
 
 use std::collections::HashSet;
@@ -66,7 +66,7 @@ pub(crate) fn harness_port_unjoined(ctx: &ErcContext, out: &mut Vec<Diagnostic>)
                 continue;
             };
             let message = format!(
-                "Global harness port {} has no connector or typed sheet entry on its harness; it joins nothing",
+                "Global harness port {} has no connector of its own or typed sheet entry on its harness; it joins nothing",
                 port.name
             );
             out.push(
