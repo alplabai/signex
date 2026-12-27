@@ -37,8 +37,8 @@
 #             handler of every entry must be a plain path the rule can read,
 #             and each distinct handler must match exactly one function of the
 #             folder by name, so a second function of the same name fails; one
-#             handler may serve several ids. That a handler plans and the
-#             router runs is proposed (command inventory, question 14).
+#             handler may serve several ids. A handler plans and the router
+#             runs (command inventory, question 14).
 #   gui_names The module names no GUI state and not the diagnostics log (M6):
 #             no `diagnostics`, `projector`, `log_notice`, `tracing`,
 #             `ui_state`, `interaction_state`, `panel_ctx` or
