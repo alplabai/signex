@@ -13,6 +13,8 @@ use uuid::Uuid;
 use crate::build::{SegmentIndex, pt_key};
 use crate::uf::{Key, find, union};
 
+mod global;
+
 /// A harness-typed sheet entry lying on a bundle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HarnessSheetEntry {
@@ -342,8 +344,9 @@ fn by_path(leaves: Vec<(Vec<String>, Key)>) -> BTreeMap<String, Vec<Key>> {
 
 /// Every leaf entry point of `sheet`'s bundles, mapped to the least entry
 /// point it is joined to: same-path entries of one bundle are one set, and
-/// sets sharing a point are one. Empty for a sheet without connectors. The
-/// one rule [`join_entry_nets`] and the incremental derive (#2657) read.
+/// sets sharing a point are one, and so are the same-path leaves of Global
+/// ports of one name (`global`, #4374). Empty for a sheet without
+/// connectors. The one rule [`join_entry_nets`] and the incremental derive (#2657) read.
 pub(crate) fn entry_joins(sheet: &SchematicSheet) -> HashMap<Key, Key> {
     let mut joins: HashMap<Key, Key> = HashMap::new();
     if sheet.harness.connectors.is_empty() {
@@ -362,6 +365,8 @@ pub(crate) fn entry_joins(sheet: &SchematicSheet) -> HashMap<Key, Key> {
             }
         }
     }
+    // Same-named Global ports join leaf by leaf, across bundles (#4374).
+    global::join_global_ports(&mut topo, &mut joins);
     let keys: Vec<Key> = joins.keys().copied().collect();
     keys.into_iter().map(|k| (k, find(&mut joins, k))).collect()
 }
@@ -592,7 +597,7 @@ fn join_through_carries<'a>(
             }
         }
     }
-    join_global_names(&mut chains, &mut sides, occurrences, harness_of);
+    global::join_global_names(&mut chains, &mut sides, occurrences, harness_of);
     // Chain root -> path -> the net roots of that path, in a fixed order.
     let mut joined: BTreeMap<CarryId, PathRoots<'_>> = BTreeMap::new();
     for (carry, (occ, leaves)) in sides {
@@ -608,39 +613,6 @@ fn join_through_carries<'a>(
         };
         for &node in rest {
             union(l2, first, node);
-        }
-    }
-}
-
-/// The occurrence of the chain nodes that stand for a Global port name, not
-/// for a carry: no real occurrence has this index.
-const NAME_NODE: usize = usize::MAX;
-
-/// Put each Global harness port name of the `occurrences` in the chains
-/// (#4374): a carry holding the Global port `N` joins the chain of `N`, and
-/// a port with leaves attaches them to it. Names compare as the ports hold
-/// them, already by join key. A port with no connector and no typed entry is
-/// neither a carry nor has leaves, so it never gets here.
-fn join_global_names<'a>(
-    chains: &mut HashMap<CarryId, CarryId>,
-    sides: &mut Vec<(CarryId, Side<'a>)>,
-    occurrences: usize,
-    harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
-) {
-    let mut names: BTreeMap<&'a str, usize> = BTreeMap::new();
-    for occ in 0..occurrences {
-        let nets = harness_of(occ);
-        for (index, carry) in nets.carries.iter().enumerate() {
-            for name in &carry.global_ports {
-                let next = names.len();
-                let node = *names.entry(name.as_str()).or_insert(next);
-                union(chains, (occ, index), (NAME_NODE, node));
-            }
-        }
-        for (name, leaves) in &nets.global_ports {
-            let next = names.len();
-            let node = *names.entry(name.as_str()).or_insert(next);
-            sides.push(((NAME_NODE, node), (occ, leaves)));
         }
     }
 }

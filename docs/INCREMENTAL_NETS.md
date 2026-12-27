@@ -79,10 +79,13 @@ run whole on each derive; a sheet without connectors returns at once.
 
 A harness edit is therefore derived from the base, not in full (#2657).
 
-A Global harness port that joins the same-named ports of other sheets or
-placements (#4374) is a level-two join of the project's stitch, which no
-derive of one sheet makes. A sheet's own derive, full or from a base, reads
-the port as a label on a harness wire, as before, so it needs no step here.
+Global harness ports of one name on one sheet join their bundles' leaves
+(#4374) inside `harness::entry_joins` (`harness/global.rs`), so both derives
+make that join from the one rule and need no step of their own: a port added,
+renamed, retyped or removed changes the entry points' joins, and those are
+dirty keys as above. Joining the same-named ports of other sheets and
+placements is a level-two join of the project's stitch, which no derive of
+one sheet makes.
 
 ## Queried points
 

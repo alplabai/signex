@@ -4,13 +4,16 @@
 
 use std::collections::HashMap;
 
+use signex_types::net::Netlist;
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet};
 
 use crate::harness_fixture::{
-    bridge, connector, connectors, harness_wire, id, mcu_through_bridge, place_part, sensor,
-    stitch, typed_sheet_symbol, wire_entries,
+    bridge, connector, connectors, golden_text, harness_wire, id, mcu_through_bridge, place_part,
+    sensor, stitch, typed_sheet_symbol, wire_entries,
 };
-use crate::{ProjectGraph, ProjectNetlist, ProjectRoot, SheetKey, build_project_netlist};
+use crate::{
+    ProjectGraph, ProjectNetlist, ProjectRoot, SheetKey, build_netlist, build_project_netlist,
+};
 
 fn pt(x: f64, y: f64) -> Point {
     Point::new(x, y)
@@ -34,13 +37,36 @@ fn flat(
     kind: LabelType,
 ) -> SchematicSheet {
     let mut s = SchematicSheet::default();
-    let pins = place_part(&mut s, reference, entries.len(), pt(10.0, 10.0));
-    let c = connector(ty, pt(30.0, 10.0), entries);
-    wire_entries(&mut s, &c, &pins);
-    let at = pt(70.0, 20.0);
-    s.harness.wires.push(harness_wire(c.tip_point(), at));
-    s.labels.push(port_label(name, at, kind));
+    add_bundle(&mut s, (reference, 0.0), ty, entries, name, kind);
+    s
+}
+
+/// [`flat`]'s part, connector, harness wire and port on `s`, `dy` mm lower:
+/// `at` is `(part reference, dy)`.
+fn add_bundle(
+    s: &mut SchematicSheet,
+    at: (&str, f64),
+    ty: &str,
+    entries: &[&str],
+    name: &str,
+    kind: LabelType,
+) {
+    let (reference, dy) = at;
+    let pins = place_part(s, reference, entries.len(), pt(10.0, 10.0 + dy));
+    let c = connector(ty, pt(30.0, 10.0 + dy), entries);
+    wire_entries(s, &c, &pins);
+    let end = pt(70.0, 20.0 + dy);
+    s.harness.wires.push(harness_wire(c.tip_point(), end));
+    s.labels.push(port_label(name, end, kind));
     s.harness.connectors.push(c);
+}
+
+/// One sheet holding two bundles, parts `U1` and `U2`, each with a port
+/// `UART` of `kind`.
+fn one_sheet(kind: LabelType) -> SchematicSheet {
+    let mut s = SchematicSheet::default();
+    add_bundle(&mut s, ("U1", 0.0), "UART", &["TX", "RX"], "UART", kind);
+    add_bundle(&mut s, ("U2", 60.0), "UART", &["TX", "RX"], "UART", kind);
     s
 }
 
@@ -118,7 +144,12 @@ fn two_flat(a: Side<'_>, b: Side<'_>) -> ProjectNetlist {
 
 /// Whether pin `a` and pin `b` (`(reference, pin)`) are on one net.
 fn on_one_net(p: &ProjectNetlist, a: (&str, &str), b: (&str, &str)) -> bool {
-    p.netlist.nets.iter().any(|net| {
+    nets_on_one(&p.netlist, a, b)
+}
+
+/// [`on_one_net`] over a sheet's own netlist.
+fn nets_on_one(netlist: &Netlist, a: (&str, &str), b: (&str, &str)) -> bool {
+    netlist.nets.iter().any(|net| {
         let has = |(reference, pin): (&str, &str)| {
             net.terminals
                 .iter()
@@ -302,4 +333,50 @@ fn a_hierarchical_port_that_passes_a_harness_on_joins_no_global_port() {
     assert!(on_one_net(&p, ("U3", "5"), ("J2", "1")));
     assert!(!on_one_net(&p, ("U9", "1"), ("U3", "5")));
     assert!(!on_one_net(&p, ("U9", "1"), ("J2", "1")));
+}
+
+#[test]
+fn two_global_ports_on_one_sheet_join_per_leaf_in_the_sheets_own_netlist() {
+    let netlist = build_netlist(&one_sheet(LabelType::Global));
+    assert!(
+        nets_on_one(&netlist, ("U1", "1"), ("U2", "1")),
+        "TX joins TX"
+    );
+    assert!(
+        nets_on_one(&netlist, ("U1", "2"), ("U2", "2")),
+        "RX joins RX"
+    );
+    assert!(!nets_on_one(&netlist, ("U1", "1"), ("U2", "2")));
+    assert!(!nets_on_one(&netlist, ("U1", "1"), ("U1", "2")));
+}
+
+#[test]
+fn two_hierarchical_ports_on_one_sheet_join_nothing() {
+    let netlist = build_netlist(&one_sheet(LabelType::Hierarchical));
+    assert!(!nets_on_one(&netlist, ("U1", "1"), ("U2", "1")));
+    assert!(!nets_on_one(&netlist, ("U1", "2"), ("U2", "2")));
+}
+
+#[test]
+fn only_the_entries_both_global_ports_of_one_sheet_have_join() {
+    let mut s = SchematicSheet::default();
+    let uart = LabelType::Global;
+    add_bundle(&mut s, ("U1", 0.0), "UART", &["TX", "RX"], "UART", uart);
+    add_bundle(&mut s, ("U2", 60.0), "UART", &["TX", "CTS"], "UART", uart);
+    let netlist = build_netlist(&s);
+    assert!(nets_on_one(&netlist, ("U1", "1"), ("U2", "1")));
+    assert!(!nets_on_one(&netlist, ("U1", "2"), ("U2", "2")));
+}
+
+#[test]
+fn a_one_sheet_project_has_the_sheets_own_netlist() {
+    for kind in [LabelType::Global, LabelType::Hierarchical] {
+        let sheet = one_sheet(kind);
+        let p = project(&["a.snxsch"], vec![("a.snxsch", sheet.clone())]);
+        assert_eq!(
+            golden_text(&p.netlist),
+            golden_text(&build_netlist(&sheet)),
+            "{kind:?}"
+        );
+    }
 }

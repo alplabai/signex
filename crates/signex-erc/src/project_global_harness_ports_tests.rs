@@ -22,6 +22,23 @@ fn uart(name: &str, kind: LabelType) -> SchematicSheet {
     port_sheet("UART", &["TX", "RX"], name, kind)
 }
 
+/// The rule fixtures `every_rule_emits_its_default_severity` and the waiver
+/// identity tests iterate over cover both new rules.
+#[test]
+fn the_rule_fixtures_cover_the_two_harness_port_rules() {
+    for kind in [RuleKind::HarnessPortUnjoined, RuleKind::HarnessPortJoined] {
+        let found = crate::fixtures::violations_for(kind);
+        assert!(!found.is_empty(), "no fixture finding for {kind:?}");
+        for v in &found {
+            assert_eq!(v.builtin_kind(), Some(kind));
+            assert_eq!(v.severity, kind.default_severity(), "{kind:?}");
+            assert!(v.primary.is_some(), "{kind:?} names its port");
+        }
+        // The waiver identity test builds this context for every rule.
+        let _ = crate::fixtures::context_for(kind);
+    }
+}
+
 #[test]
 fn two_joined_global_ports_are_listed_as_info_one_per_sheet() {
     let project = two_flat_sheets();

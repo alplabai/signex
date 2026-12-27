@@ -111,7 +111,7 @@ existing designs keep the nets they have.
 | Port (global label) | Every sheet in the project, joined by name. |
 | Sheet entry (hierarchical label) | Only through the matching pin on the parent's sheet symbol. Each placement of a child sheet keeps its own nets. |
 | Power port and power label | Every sheet in the project, joined by name. |
-| Harness port that is a Port (Global label) | Every sheet in the project, and every placement of a sheet, joined by name, leaf by leaf on the entry path (`UART.TX` with `UART.TX`). Each leaf stays its own net, named `<Type>.<path>` unless a label names it (#4374). |
+| Harness port that is a Port (Global label) | Every sheet in the project, every placement of a sheet and every bundle of one sheet, joined by name, leaf by leaf on the entry path (`UART.TX` with `UART.TX`). Each leaf stays its own net, named `<Type>.<path>` unless a label names it (#4374). |
 | Harness port that is a sheet entry (Hierarchical label) | Only through the matching typed entry on the parent's sheet symbol, as a sheet entry. |
 
 In plain terms: a net label connects wires only on the sheet it is on. Two net
