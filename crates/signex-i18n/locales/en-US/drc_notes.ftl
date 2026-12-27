@@ -109,4 +109,5 @@ drc-note-unknown-layer-kind = { $count ->
        *[footprint-drawing] footprint drawings
     }
 }
-drc-note-unknown-layer-kind-then = { drc-note-unknown-layer-kind }, { $rest }
+# A message reference, not a term: it reads this message's $count and $kind.
+drc-note-unknown-layer-kind-then ={ drc-note-unknown-layer-kind }, { $rest }
