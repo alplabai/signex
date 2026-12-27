@@ -29,6 +29,9 @@ mod drawn_values_field_tests;
 #[cfg(test)]
 mod drawn_values_tests;
 mod fields;
+mod footprint;
+#[cfg(test)]
+mod footprint_tests;
 mod matrix;
 mod settings;
 #[cfg(test)]
@@ -54,6 +57,7 @@ pub(crate) use fields::{
     is_fit_state_field, merge_fit_states, resolve_active_variant_fitted,
     resolve_base_variant_fitted,
 };
+pub use footprint::{FitSources, FootprintFit};
 pub use matrix::{
     FittedCounts, VariantMatrix, VariantRow, variant_matrix, variant_matrix_in_channels,
 };
