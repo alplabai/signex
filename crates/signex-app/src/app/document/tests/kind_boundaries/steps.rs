@@ -13,6 +13,7 @@ use crate::app::state::document_kinds::{
     agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order, step_histories,
 };
 use crate::app::{FileMsg, Message, Signex};
+use crate::io_ports::{HeadlessAnswers, Picker};
 use crate::keymap::AppCommandId;
 
 /// The kinds with a [`DocumentKey`]; a notebook, a report and an Export Job
@@ -360,6 +361,49 @@ fn a_tab_save_runs_whole_for_the_subject_it_is_handed() {
     }
 }
 
+/// Ctrl+S on the draft at `path`: whether all it did was ask where to save.
+fn asks_where_to_save(app: &mut Signex, path: &std::path::Path) -> bool {
+    let answers = HeadlessAnswers::default();
+    answers.set("path", path.display().to_string());
+    app.ui_state.io.picker = Picker::Headless(answers);
+    let task = app.save_active_document().expect("it starts");
+    let sent = crate::persist::run_task::outputs(task);
+    matches!(
+        sent.as_slice(),
+        [Message::File(FileMsg::SavePrimitiveAs { from_path, .. })] if from_path.as_path() == path
+    )
+}
+
+#[test]
+fn a_draft_with_no_file_asks_where_to_save_and_one_with_a_file_is_written() {
+    for doc in [Doc::Symbol, Doc::Footprint] {
+        let mut world = World::on_disk();
+        world.show(doc);
+        let path = world.path(doc);
+        std::fs::create_dir(path.parent().expect("its library")).unwrap();
+        let app = &mut world.app;
+        assert!(asks_where_to_save(app, &path), "{doc:?}: never written");
+        assert!(!path.exists(), "{doc:?}: nothing is written");
+        assert!(app.document_state.is_document_dirty(&path), "{doc:?}");
+
+        let first = app.begin_document_path_save(&path).expect("it starts");
+        askers(app, first);
+        assert!(path.exists(), "{doc:?}: the file is written");
+        world.give_step(doc);
+        let app = &mut world.app;
+        app.document_state.mark_document_dirty(&path);
+        let task = app.save_active_document().expect("it starts");
+        assert!(askers(app, task).contains(&app.window_subject()), "{doc:?}");
+        assert!(!app.document_state.is_document_dirty(&path), "{doc:?}");
+
+        std::fs::remove_file(&path).unwrap();
+        app.document_state.mark_document_dirty(&path);
+        assert!(asks_where_to_save(app, &path), "{doc:?}: deleted");
+        assert!(!path.exists(), "{doc:?}: nothing is written");
+        assert!(app.document_state.is_document_dirty(&path), "{doc:?}");
+    }
+}
+
 /// The end of a diagram's save names nobody, so this one waits for its folder
 /// and is asked who it waits for.
 #[test]
@@ -410,7 +454,8 @@ fn a_client_step_goes_back_on_a_sheet_and_a_board_only() {
 /// ADR-0006: "a test permutes the order of the kinds".
 #[test]
 fn a_step_and_a_save_by_path_answer_the_same_with_the_kinds_in_reverse_order() {
-    let checks: [fn(); 12] = [
+    let checks: [fn(); 13] = [
+        a_draft_with_no_file_asks_where_to_save_and_one_with_a_file_is_written,
         one_kind_answers_the_steps_of_every_key,
         a_read_only_diagram_takes_no_step,
         a_kind_saves_for_the_subject_it_is_handed,
