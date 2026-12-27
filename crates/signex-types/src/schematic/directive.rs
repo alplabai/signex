@@ -192,6 +192,10 @@ pub enum SchDirective {
         /// How it is drawn (#3397).
         #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
         display: DirectiveDisplay,
+        /// Its own colour (#4358); `None` is the theme's directive colour,
+        /// not written.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<crate::theme::Color>,
     },
     /// A flag on one wire giving its net a net class, a diff-pair class and
     /// routing rules.
@@ -210,6 +214,14 @@ pub enum SchDirective {
         /// How it is drawn (#3397).
         #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
         display: DirectiveDisplay,
+        /// Its own colour (#4358); `None` is the theme's directive colour,
+        /// not written.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<crate::theme::Color>,
+        /// Which way its Box flag points (#4358); up, as every flag did,
+        /// is not written.
+        #[serde(default, skip_serializing_if = "super::FlagDirection::is_up")]
+        direction: super::FlagDirection,
     },
 }
 

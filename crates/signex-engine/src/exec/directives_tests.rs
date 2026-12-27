@@ -64,6 +64,7 @@ fn a_region_without_area_or_a_non_finite_point_is_refused() {
         position: Point::new(f64::NAN, 0.0),
         class: None,
         display: Default::default(),
+        color: None,
     };
     assert!(
         engine
@@ -226,6 +227,8 @@ fn net_parameters(width: Option<f64>) -> SchDirective {
         },
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -299,4 +302,51 @@ fn the_properties_rows_of_net_parameters_name_its_net_and_rules() {
     assert_eq!(row("Width").as_deref(), Some("0.80"));
     assert_eq!(row("Clearance").as_deref(), Some(""));
     assert_eq!(row("Show On Flag").as_deref(), Some("false"));
+}
+
+/// #4358: a Net Parameters flag turns with a rotate, a quarter turn in the
+/// same sense as its position, and mirrors with a flip.
+#[test]
+fn a_rotate_or_a_flip_turns_a_net_parameters_flag() {
+    use signex_types::schematic::FlagDirection;
+    let run = |engine: &mut Engine, transform: SelectionTransform| {
+        let item = SelectedItem::new(id(1), SelectedKind::Directive);
+        engine
+            .execute(Command::TransformSelection {
+                items: vec![item],
+                centre: Point::new(0.0, 0.0),
+                transform,
+                keep_wires: false,
+            })
+            .expect("transformed");
+        engine.document().directives[0].flag_direction()
+    };
+    let mut engine = placed(net_parameters(None));
+    assert_eq!(
+        run(&mut engine, SelectionTransform::RotateClockwise),
+        FlagDirection::Right
+    );
+    assert_eq!(
+        run(&mut engine, SelectionTransform::RotateClockwise),
+        FlagDirection::Down
+    );
+    assert_eq!(
+        run(&mut engine, SelectionTransform::RotateCounterclockwise),
+        FlagDirection::Right
+    );
+    assert_eq!(
+        run(
+            &mut engine,
+            SelectionTransform::Mirror(MirrorAxis::Horizontal)
+        ),
+        FlagDirection::Left
+    );
+    assert_eq!(
+        run(
+            &mut engine,
+            SelectionTransform::Mirror(MirrorAxis::Vertical)
+        ),
+        FlagDirection::Left,
+        "a left flag stays left across the horizontal axis"
+    );
 }

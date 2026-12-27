@@ -14,6 +14,8 @@ fn net_parameters(display: DirectiveDisplay) -> SchDirective {
         rules: NetRules::default(),
         show_on_flag: false,
         display,
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -23,6 +25,7 @@ fn diff_pair(display: DirectiveDisplay, class: Option<&str>) -> SchDirective {
         position: Point::new(30.0, 20.0),
         class: class.map(str::to_string),
         display,
+        color: None,
     }
 }
 

@@ -26,6 +26,7 @@ fn diff_pair() -> SchDirective {
         position: Point::new(70.0, 70.0),
         class: None,
         display: Default::default(),
+        color: None,
     }
 }
 
@@ -199,6 +200,8 @@ fn net_parameters(show: bool) -> SchDirective {
         },
         show_on_flag: show,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 

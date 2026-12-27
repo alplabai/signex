@@ -82,6 +82,8 @@ fn main(ids: &mut Ids) -> SchematicSheet {
         },
         show_on_flag: true,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     });
     s.directives.push(SchDirective::NetParameters {
         uuid: ids.next(),
@@ -91,6 +93,8 @@ fn main(ids: &mut Ids) -> SchematicSheet {
         rules: NetRules::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     });
     s
 }

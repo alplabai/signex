@@ -43,6 +43,7 @@ fn all_three() -> Vec<SchDirective> {
             position: Point::new(30.48, 50.8),
             class: None,
             display: Default::default(),
+            color: None,
         },
     ]
 }
@@ -67,6 +68,7 @@ fn every_new_field() -> Vec<SchDirective> {
             position: Point::new(30.48, 50.8),
             class: Some("USB".to_string()),
             display: Default::default(),
+            color: None,
         },
         SchDirective::NetParameters {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0013),
@@ -82,6 +84,8 @@ fn every_new_field() -> Vec<SchDirective> {
             },
             show_on_flag: true,
             display: Default::default(),
+            color: None,
+            direction: Default::default(),
         },
     ]
 }
@@ -137,6 +141,8 @@ fn a_net_parameters_directive_without_parameters_writes_only_its_position() {
         rules: NetRules::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }];
 
     let text = save(&sheet);

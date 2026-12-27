@@ -52,6 +52,7 @@ pub(crate) fn diff_pair_directive(uuid: uuid::Uuid, position: Point) -> SchDirec
         position,
         class: None,
         display: DirectiveDisplay::Box,
+        color: None,
     }
 }
 
@@ -65,6 +66,8 @@ pub(crate) fn net_parameters_directive(uuid: uuid::Uuid, position: Point) -> Sch
         rules: NetRules::default(),
         show_on_flag: false,
         display: DirectiveDisplay::Box,
+        color: None,
+        direction: Default::default(),
     }
 }
 

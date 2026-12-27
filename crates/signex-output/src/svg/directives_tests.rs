@@ -53,6 +53,8 @@ fn net_parameters() -> SchDirective {
         },
         show_on_flag: true,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -177,6 +179,7 @@ fn diff_pair() -> SchDirective {
         position: Point::new(80.0, 80.0),
         class: Some("USB_90R".into()),
         display: Default::default(),
+        color: None,
     }
 }
 
