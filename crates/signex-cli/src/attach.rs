@@ -17,7 +17,7 @@ use serde_json::Value;
 use signex_app::headless::names_document_on_channel;
 use signex_commands::agent::Reply;
 
-use signex_app::command::catalog::OperandKind;
+use signex_commands::catalog::OperandKind;
 
 use crate::channel::Connection;
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
@@ -27,7 +27,7 @@ use crate::roots::folder_and_roots;
 use crate::scrub::{
     OUTSIDE_REASON, scrub_changed, scrub_command, scrub_events, scrub_reason, unknown_id,
 };
-use signex_app::keymap::capability::{Capability, capability_of};
+use signex_commands::capability::{Capability, capability_of};
 
 pub struct Attached {
     connection: Connection,
@@ -354,7 +354,7 @@ mod tests {
 
     fn approved(root: &Path, id: &str, args: &[String]) -> Approved {
         let policy = Policy {
-            mode: signex_app::keymap::permission::AgentPermissionMode::FullAuto,
+            mode: signex_commands::permission::AgentPermissionMode::FullAuto,
             capabilities: Capability::ALL.into_iter().collect(),
             allow_paths: Vec::new(),
             limits: Limits::default(),

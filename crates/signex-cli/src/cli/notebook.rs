@@ -4,7 +4,7 @@
 //! needs. Every option `run` takes is taken here too. The one command-line
 //! front end of the Design Notebook: `generate` and `export-pdf`.
 
-use signex_app::keymap::permission::AgentPermissionMode;
+use signex_commands::permission::AgentPermissionMode;
 
 use super::{RunOptions, parse_run};
 
@@ -151,7 +151,7 @@ mod tests {
 
     use super::*;
     use crate::cli::{Invocation, Route};
-    use signex_app::keymap::capability::Capability;
+    use signex_commands::capability::Capability;
 
     fn notebook(args: &[&str]) -> Result<RunOptions, String> {
         match super::super::parse(

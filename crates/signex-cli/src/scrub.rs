@@ -9,10 +9,10 @@
 use std::path::{Component, Path};
 
 use serde_json::{Map, Value, json};
-use signex_app::command::catalog::{
+use signex_commands::agent::Event;
+use signex_commands::catalog::{
     CommandMetadata, PathKey, PathShape, all_command_ids, metadata_for_str,
 };
-use signex_commands::agent::Event;
 use signex_types::lexical_path::resolve_declared;
 
 /// Whether a listed object may be shown, given what is inside.

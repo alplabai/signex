@@ -26,16 +26,14 @@ mod operand_convention;
 /// The text of a catalog row in a message language. The catalog itself is
 /// UI-free (`signex-commands`); every caller that renders a row imports this.
 pub trait CatalogTextExt {
-    /// Why a headless caller is refused this command: `Some` for a command
-    /// that only works in a window, with the one wording every headless
-    /// surface reports (#2170).
+    /// [`CommandMetadata::window_only_refusal`].
     fn headless_refusal(&self) -> Option<String>;
 
     /// The descriptive label in the message language.
     fn label_in(&self, i18n: &I18n) -> String;
 
-    /// The descriptive label in en-US, for the CLI catalog and other
-    /// surfaces that are English by contract.
+    /// The descriptive label in en-US, for surfaces that are English by
+    /// contract.
     fn label_en_us(&self) -> String;
 
     /// The label a menu surface should display: the terse `menu_label`
@@ -45,8 +43,7 @@ pub trait CatalogTextExt {
 
 impl CatalogTextExt for CommandMetadata {
     fn headless_refusal(&self) -> Option<String> {
-        (self.headless_use() == Some(HeadlessUse::WindowOnly))
-            .then(|| format!("`{}` only works in a window", self.id))
+        self.window_only_refusal()
     }
 
     fn label_in(&self, i18n: &I18n) -> String {
