@@ -21,7 +21,7 @@ use crate::app::compiled_design::channel_view_tests::place_as_repeat;
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{Message, ParameterManagerMsg, Signex};
+use crate::app::{Message, ParameterManagerMsg, Signex, TextEditTarget};
 use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
@@ -199,6 +199,33 @@ fn a_row_names_the_channel_then_the_lease_then_read_only() {
             assert_eq!(document(&app, &file), before, "{name} {bars:?}");
             assert!(!app.document_state.is_document_dirty(&file), "{name}");
         }
+    }
+}
+
+/// The editor in place asks before it opens, when there is no edit yet: the
+/// read-only sheet, then the lease.
+#[test]
+fn an_editor_in_place_names_read_only_then_the_lease_before_it_opens() {
+    let file = path("editor-refusals.snxsch");
+    let only_leased = Bars {
+        read_only: false,
+        ..LEASED_READ_ONLY
+    };
+    for (bars, expected) in [(LEASED_READ_ONLY, READ_ONLY), (only_leased, HELD_REASON)] {
+        let mut app = barred(&file, bars);
+        app.interaction_state.active_canvas_mut().selected =
+            vec![SelectedItem::new(PART, SelectedKind::Symbol)];
+        let mark = newest_entry_id();
+
+        let _ = app.request_text_edit(TextEditTarget::Value);
+
+        let said = said_since(mark);
+        assert!(!said.is_empty(), "{bars:?}");
+        assert!(
+            said.iter().all(|line| line.contains(expected)),
+            "{bars:?}: {said:?}"
+        );
+        assert!(app.interaction_state.editing_text.is_none(), "{bars:?}");
     }
 }
 
