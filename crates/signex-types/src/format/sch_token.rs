@@ -113,7 +113,7 @@ pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 pub const SNXSCH_FORMAT_FIELD_TEXTS: &str = "snxsch/1.14";
 
 /// Written while a text note has a colour of its own (`fill`, `border_color`,
-/// `text_color`) or an author (`author`, #4368), refs-only or embedding,
+/// `text_color`) or a non-blank author (`author`, #4368), refs-only or embedding,
 /// whatever else the sheet holds (1.15 is 1.14 plus note colours and
 /// author). A build that reads up to 1.14 drops the keys of a typed note on
 /// save, so it opens 1.15 read-only. A sheet whose notes set none keeps its

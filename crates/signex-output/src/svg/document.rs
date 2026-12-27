@@ -124,6 +124,28 @@ impl SvgRenderContext {
             &opts.schematic_defaults,
             &opts.images,
         );
+        // A plain note's own box is at the back, under the circuit, as on
+        // the canvas; its text and every rich note print above it.
+        let notes = if opts.include_notes {
+            super::note_style::plan_notes(
+                &sheet.schematic.text_notes,
+                opts,
+                &xform,
+                palette,
+                sheet.schematic.font_family.as_deref(),
+                eval_inputs.and_then(|e| e.special_strings),
+            )
+        } else {
+            Vec::new()
+        };
+        super::note_style::push_plain_note_boxes(
+            &mut elements,
+            &sheet.schematic.text_notes,
+            &notes,
+            &xform,
+            opts,
+            palette,
+        );
         // The parts not fitted in the printed variant: in the Not-fitted
         // parts layer (#2610), and greyed and crossed out (#1294).
         let not_fitted = super::not_fitted::not_fitted_on_page(sheet, opts, eval_inputs);
@@ -320,62 +342,37 @@ impl SvgRenderContext {
         }
 
         // Free-floating text annotations = Altium "Notes". Hidden
-        // from the export when the user unchecks the Notes toggle.
-        if opts.include_notes {
-            for note in &sheet.schematic.text_notes {
-                // A rich note draws as vector paths (#1114); one that does
-                // not compile prints its source as a plain note does, and
-                // one whose compile did not finish is counted (#3248).
-                if note.format == signex_types::schematic::TextNoteFormat::Typst {
-                    match super::rich_note::rich_note_elements(
-                        note,
-                        &opts.note_compiler,
-                        &xform,
-                        palette.note_text,
-                        palette.paper,
-                        &opts.schematic_defaults,
-                    ) {
-                        Ok(rich) => {
-                            elements.extend(rich);
-                            continue;
-                        }
-                        Err(super::rich_note::NotDrawn::Unfinished) => unfinished_notes += 1,
-                        Err(super::rich_note::NotDrawn::DoesNotCompile) => {}
-                    }
+        // from the export when the user unchecks the Notes toggle (the plan
+        // is then empty). A rich note draws as vector paths (#1114); one
+        // that does not compile prints its source as a plain note does, and
+        // one whose compile did not finish is counted (#3248).
+        for (note, print) in sheet.schematic.text_notes.iter().zip(notes) {
+            let (font_alias, text) = match print {
+                super::note_style::NotePrint::Rich(rich) => {
+                    elements.extend(rich);
+                    continue;
                 }
-                let font_alias =
-                    alias_for_family(note.font_family.as_deref(), document_family, "F1");
-                let size_pt =
-                    label_size_pt(note.font_size, xform.mm_to_unit, &opts.scale, font_alias);
-                let text =
-                    normalize_standard_text(&match eval_inputs.and_then(|e| e.special_strings) {
-                        Some(special) => crate::resolve_text(&note.text, special),
-                        None => note.text.clone(),
-                    });
-                // The note's own box fill and border colour, behind the text
-                // (#4368).
-                if note.fill.is_some() || note.border_color.is_some() {
-                    let text_box = super::layout_text::note_box(&text, font_alias, note);
-                    elements.extend(super::note_style::plain_note_box(
-                        note,
-                        &text_box,
-                        &xform,
-                        &opts.schematic_defaults,
-                        palette.note_text,
-                    ));
-                }
-                elements.push(SvgElement::Text {
-                    x: xform.x(note.position.x),
-                    y: xform.px_y(note.position.y),
+                super::note_style::NotePrint::Plain {
                     font_alias,
-                    size_pt,
-                    align: halign_to_svg(note.justify_h),
-                    v_align: valign_to_svg(note.justify_v),
-                    rotation_deg: note.rotation as f32,
-                    fill_rgb: super::note_style::text_ink(note, palette.note_text),
                     text,
-                });
-            }
+                    unfinished,
+                } => {
+                    unfinished_notes += usize::from(unfinished);
+                    (font_alias, text)
+                }
+            };
+            let size_pt = label_size_pt(note.font_size, xform.mm_to_unit, &opts.scale, font_alias);
+            elements.push(SvgElement::Text {
+                x: xform.x(note.position.x),
+                y: xform.px_y(note.position.y),
+                font_alias,
+                size_pt,
+                align: halign_to_svg(note.justify_h),
+                v_align: valign_to_svg(note.justify_v),
+                rotation_deg: note.rotation as f32,
+                fill_rgb: super::note_style::text_ink(note, palette.note_text),
+                text,
+            });
         }
 
         for child in &sheet.schematic.child_sheets {

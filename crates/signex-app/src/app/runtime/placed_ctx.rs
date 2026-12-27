@@ -76,6 +76,11 @@ fn sync_placed_panel(app: &mut Signex) {
     if placed.draft.as_ref().is_some_and(|d| Some(d.item) != item) {
         placed.draft = None;
     }
+    // A note's colour popover belongs to that note: switching to another
+    // item closes it.
+    if placed.item != item || note.is_none() {
+        placed.note_color_picker = None;
+    }
     placed.item = item;
     placed.geometry = geometry;
     placed.end = end;
@@ -86,9 +91,6 @@ fn sync_placed_panel(app: &mut Signex) {
         .as_ref()
         .and_then(|(_, _, _, _, other, _)| other.clone());
     placed.note_style = note.as_ref().map(|(.., style)| style.clone());
-    if placed.note_style.is_none() {
-        placed.note_color_picker = None;
-    }
     let selected_note = match (&note, sheet_path.as_deref()) {
         (Some((item, text, ..)), Some(sheet)) => Some((sheet, *item, text.as_str())),
         _ => None,

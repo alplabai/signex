@@ -1,15 +1,122 @@
 //! A text note's own colours in the SVG and PDF export (#4368): the page's
 //! note text colour unless the note set one, a box fill and a border line.
-//! Where each applies: `docs/architecture/snxsch-note-format.md`, "Colours
-//! and author". The export has no alpha for a fill or a line, so the colour's
-//! alpha is not printed.
+//! A plain note's box prints behind the circuit, its text and every rich
+//! note above it. Where each applies and the stacking rule:
+//! `docs/architecture/snxsch-note-format.md`, "Colours and author". The
+//! export has no alpha for a fill or a line, so the colour's alpha is not
+//! printed.
 
-use signex_types::schematic::{Aabb, SchematicDefaults, TextNote};
+use signex_types::schematic::{Aabb, SchematicDefaults, TextNote, TextNoteFormat};
 use signex_types::theme::Color;
 
+use super::family::alias_for_family;
 use super::geometry::rect_path;
-use super::{SvgElement, SvgStyle};
+use super::rich_note::{NotDrawn, rich_note_elements};
+use super::{SvgElement, SvgStyle, normalize_standard_text};
+use crate::pdf::ColourMode;
+use crate::pdf::PdfOptions;
 use crate::pdf::layout::PageTransform;
+use crate::pdf::palette::SchematicPalette;
+
+/// How the page prints one note.
+pub(super) enum NotePrint {
+    /// A rich note that compiled: its frame and its paths.
+    Rich(Vec<SvgElement>),
+    /// A plain note, or a rich note printed as its source: the font alias,
+    /// the text with `${...}` resolved, and whether its rich compile did not
+    /// finish (#3248).
+    Plain {
+        font_alias: &'static str,
+        text: String,
+        unfinished: bool,
+    },
+}
+
+/// How the page prints each note of `notes`, in order. Decided before the
+/// circuit is drawn, since a plain note's box goes under it.
+pub(super) fn plan_notes(
+    notes: &[TextNote],
+    opts: &PdfOptions,
+    xform: &PageTransform,
+    palette: &SchematicPalette,
+    document_family: Option<&str>,
+    special: Option<&crate::SubstitutionContext<'_>>,
+) -> Vec<NotePrint> {
+    notes
+        .iter()
+        .map(|note| {
+            let mut unfinished = false;
+            if note.format == TextNoteFormat::Typst {
+                match rich_note_elements(
+                    note,
+                    &opts.note_compiler,
+                    xform,
+                    palette.note_text,
+                    palette.paper,
+                    &opts.schematic_defaults,
+                    opts.colour_mode,
+                ) {
+                    Ok(rich) => return NotePrint::Rich(rich),
+                    Err(NotDrawn::Unfinished) => unfinished = true,
+                    Err(NotDrawn::DoesNotCompile) => {}
+                }
+            }
+            let font_alias = alias_for_family(note.font_family.as_deref(), document_family, "F1");
+            let text = normalize_standard_text(&match special {
+                Some(special) => crate::resolve_text(&note.text, special),
+                None => note.text.clone(),
+            });
+            NotePrint::Plain {
+                font_alias,
+                text,
+                unfinished,
+            }
+        })
+        .collect()
+}
+
+/// The boxes of the notes `plan` prints as plain text, in note order: the
+/// back layer, pushed before the circuit.
+pub(super) fn push_plain_note_boxes(
+    elements: &mut Vec<SvgElement>,
+    notes: &[TextNote],
+    plan: &[NotePrint],
+    xform: &PageTransform,
+    opts: &PdfOptions,
+    palette: &SchematicPalette,
+) {
+    for (note, print) in notes.iter().zip(plan) {
+        let NotePrint::Plain {
+            font_alias, text, ..
+        } = print
+        else {
+            continue;
+        };
+        if note.fill.is_none() && note.border_color.is_none() {
+            continue;
+        }
+        let text_box = super::layout_text::note_box(text, font_alias, note);
+        elements.extend(plain_note_box(
+            note,
+            &text_box,
+            xform,
+            &opts.schematic_defaults,
+            palette.note_text,
+            own_fill(note, opts.colour_mode, palette.paper),
+        ));
+    }
+}
+
+/// The fill `note`'s box prints in: its own, except in Black & White, where
+/// it prints as `paper` so the black text over it stays readable.
+pub(super) fn own_fill(note: &TextNote, mode: ColourMode, paper: Rgb) -> Option<Rgb> {
+    let own = rgb(note.fill.as_ref()?);
+    Some(if mode == ColourMode::BlackAndWhite {
+        paper
+    } else {
+        own
+    })
+}
 
 /// How far a plain note's box reaches past its text, in mm.
 const BOX_PAD_MM: f64 = 0.5;
@@ -34,16 +141,17 @@ pub(super) fn frame_ink(note: &TextNote, theme: Rgb) -> Rgb {
     note.border_color.as_ref().map_or(theme, rgb)
 }
 
-/// The box behind a plain note's text: filled when the note set a fill,
-/// outlined when it set a border colour; `None` when it set neither.
+/// The box behind a plain note's text: filled in `fill` ([`own_fill`]),
+/// outlined when the note set a border colour; `None` when neither.
 pub(super) fn plain_note_box(
     note: &TextNote,
     text_box: &Aabb,
     xform: &PageTransform,
     defaults: &SchematicDefaults,
     theme_ink: Rgb,
+    fill: Option<Rgb>,
 ) -> Option<SvgElement> {
-    if note.fill.is_none() && note.border_color.is_none() {
+    if fill.is_none() && note.border_color.is_none() {
         return None;
     }
     let stroke_rgb = note
@@ -67,7 +175,7 @@ pub(super) fn plain_note_box(
         SvgStyle {
             stroke_alpha: 1.0,
             stroke_rgb,
-            fill_rgb: note.fill.as_ref().map(rgb),
+            fill_rgb: fill,
             stroke_width,
         },
     ))
@@ -164,12 +272,13 @@ mod tests {
     fn a_plain_note_prints_a_box_only_for_a_fill_or_a_border_colour() {
         let defaults = SchematicDefaults::BUILT_IN;
         let text_box = Aabb::new(10.0, 10.0, 20.0, 12.0);
+        let fill = |note: &TextNote| own_fill(note, ColourMode::Colour, PAPER);
         let mut note = note();
-        assert!(plain_note_box(&note, &text_box, &unit(), &defaults, THEME).is_none());
+        assert!(plain_note_box(&note, &text_box, &unit(), &defaults, THEME, fill(&note)).is_none());
 
         note.fill = Some(Color::new(0, 255, 0, 255));
         let Some(SvgElement::Path { style, .. }) =
-            plain_note_box(&note, &text_box, &unit(), &defaults, THEME)
+            plain_note_box(&note, &text_box, &unit(), &defaults, THEME, fill(&note))
         else {
             panic!("a fill prints a box");
         };
@@ -178,10 +287,105 @@ mod tests {
 
         note.border_color = Some(Color::new(0, 0, 255, 255));
         let Some(SvgElement::Path { style, .. }) =
-            plain_note_box(&note, &text_box, &unit(), &defaults, THEME)
+            plain_note_box(&note, &text_box, &unit(), &defaults, THEME, fill(&note))
         else {
             panic!("a fill and a border print a box");
         };
         assert_eq!(style.stroke_rgb, Some((0.0, 0.0, 1.0)));
+    }
+
+    const PAPER: Rgb = (0.9, 0.9, 0.8);
+
+    /// The wire's own colour, to find it among the page's elements.
+    const WIRE: Color = Color::new(1, 2, 3, 255);
+    /// A dark fill: Black & White would print it black.
+    const DARK: Color = Color::new(0, 0, 0x40, 255);
+
+    /// One page of a sheet with a wire and a plain note filled in `DARK`.
+    fn page_with_a_wire_and_a_filled_note(mode: ColourMode) -> super::super::SvgRenderContext {
+        let mut own = note();
+        own.fill = Some(DARK);
+        let snapshot = crate::SheetSnapshot {
+            path: std::path::PathBuf::from("test.snxsch"),
+            schematic: signex_types::schematic::SchematicSheet {
+                paper_size: "A4".to_string(),
+                text_notes: vec![own],
+                wires: vec![signex_types::schematic::Wire {
+                    uuid: uuid::Uuid::from_u128(1),
+                    start: Point::new(5.0, 11.0),
+                    end: Point::new(30.0, 11.0),
+                    color: Some(WIRE),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            sheet_name: "Sheet1".to_string(),
+            sheet_number: 1,
+            sheet_count: 1,
+            placement: Default::default(),
+        };
+        let opts = crate::pdf::PdfOptions {
+            colour_mode: mode,
+            ..Default::default()
+        };
+        super::super::SvgRenderContext::from_sheet(&snapshot, &opts, 297.0, 210.0, 1.0, None)
+    }
+
+    fn is_dark_box(element: &SvgElement) -> bool {
+        matches!(element, SvgElement::Path { style, .. } if style.fill_rgb == Some(rgb(&DARK)))
+    }
+
+    fn is_the_wire(element: &SvgElement) -> bool {
+        matches!(element, SvgElement::Path { style, .. } if style.stroke_rgb == Some(rgb(&WIRE)))
+    }
+
+    fn is_the_note_text(element: &SvgElement) -> bool {
+        matches!(element, SvgElement::Text { text, .. } if text == "check")
+    }
+
+    /// A plain note's box is at the back, under the circuit, as on the
+    /// canvas; its text is above the circuit.
+    #[test]
+    fn a_plain_notes_box_prints_before_the_wires_and_its_text_after() {
+        let page = page_with_a_wire_and_a_filled_note(ColourMode::Colour);
+        let position = |wanted: fn(&SvgElement) -> bool| {
+            let found: Vec<usize> = (0..page.elements.len())
+                .filter(|&i| wanted(&page.elements[i]))
+                .collect();
+            assert_eq!(found.len(), 1, "exactly one such element");
+            found[0]
+        };
+        let fill_box = position(is_dark_box);
+        let wire = position(is_the_wire);
+        let text = position(is_the_note_text);
+        assert!(fill_box < wire, "box {fill_box} before wire {wire}");
+        assert!(wire < text, "wire {wire} before text {text}");
+    }
+
+    /// Black & White prints a note's own fill as paper, never black, so its
+    /// black text stays readable; Colour keeps the fill.
+    #[test]
+    fn black_and_white_prints_a_notes_own_fill_as_paper() {
+        let page = page_with_a_wire_and_a_filled_note(ColourMode::BlackAndWhite);
+        let paper = crate::pdf::PdfOptions::default().palette.paper;
+        assert_eq!(page.paper, paper);
+        let dark_boxes = page.elements.iter().filter(|e| is_dark_box(e)).count();
+        assert_eq!(dark_boxes, 0, "no box keeps the dark fill");
+        let mut own = note();
+        own.fill = Some(DARK);
+        let fill = own_fill(&own, ColourMode::BlackAndWhite, paper).expect("a fill");
+        assert_eq!(fill, paper);
+        assert_eq!(
+            super::super::map_colour_mode(fill, ColourMode::BlackAndWhite, paper),
+            (1.0, 1.0, 1.0),
+            "the box prints white"
+        );
+        assert_eq!(
+            super::super::map_colour_mode(rgb(&DARK), ColourMode::BlackAndWhite, paper),
+            (0.0, 0.0, 0.0),
+            "the fill itself would print black"
+        );
+        assert_eq!(own_fill(&own, ColourMode::Colour, paper), Some(rgb(&DARK)));
+        assert_eq!(own_fill(&note(), ColourMode::BlackAndWhite, paper), None);
     }
 }

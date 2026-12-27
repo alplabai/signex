@@ -738,7 +738,12 @@ fn collect_item_bounds_with(
             item: SelectedItem::new(note.uuid, SelectedKind::TextNote),
             // A compiled rich note is boxed as it draws (#1114).
             bbox: rich_note::rich_note_aabb(note, widths.rich_notes).unwrap_or_else(|| {
-                note_aabb_with(Some(WidthSources::of(snapshot)), note, document_family)
+                note_aabb_with(
+                    Some(WidthSources::of(snapshot)),
+                    note,
+                    &note.text,
+                    document_family,
+                )
             }),
             anchor: note.position,
         });
@@ -884,12 +889,15 @@ fn drawn_text_aabb(
 
 #[cfg(test)]
 fn note_aabb(note: &TextNote, document_family: Option<&str>) -> Aabb {
-    note_aabb_with(None, note, document_family)
+    note_aabb_with(None, note, &note.text, document_family)
 }
 
+/// The box of `note` drawn as `text` (its own text, or with `${...}`
+/// resolved as the canvas draws it).
 fn note_aabb_with(
     widths: Option<WidthSources<'_>>,
     note: &TextNote,
+    text: &str,
     document_family: Option<&str>,
 ) -> Aabb {
     drawn_text_aabb(
@@ -900,7 +908,7 @@ fn note_aabb_with(
             note.font_family.as_deref(),
             document_family,
         ),
-        &note.text,
+        text,
         resolve_family(note.font_family.as_deref(), document_family).as_deref(),
         note.font_size,
         (note.position.x, note.position.y),

@@ -38,7 +38,14 @@ fn place_text_at(app: &mut Signex, at: Point, text: String) -> bool {
 }
 
 fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
-    let note = app.text_note_from_defaults(at, text);
+    let mut note = app.text_note_from_defaults(at, text);
+    // Copy Attributes leaves the copied note's own colours on the cursor
+    // ghost (#4368); the Text tool's own ghost has none.
+    if let Some(ghost) = app.interaction_state.active_canvas().ghost_text.as_ref() {
+        note.fill = ghost.fill;
+        note.border_color = ghost.border_color;
+        note.text_color = ghost.text_color;
+    }
     match app.document_view.panel_ctx.pre_placement.as_ref() {
         Some(pp) => TextNote {
             rotation: pp.rotation,

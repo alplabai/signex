@@ -86,7 +86,10 @@ written only when set:
 
 A sheet whose notes set none keeps its token and its bytes; a note that sets
 one writes `snxsch/1.15` (`docs/FORMAT_VERSIONS.md`), which a 1.14 build opens
-read-only because it would drop these keys on save. The colour codec is the
+read-only because it would drop these keys on save. A blank `author` (empty
+or spaces) read from a file is kept and written back byte for byte, but it
+does not count: a sheet whose only one is a blank author keeps its lower
+token (`TextNote::has_own_style`). The colour codec is the
 bus colour's: a value that is not `#RRGGBB` or `#RRGGBBAA` refuses the file.
 
 **Where each applies.** A set colour draws what it colours whatever the
@@ -103,6 +106,21 @@ frame, on the canvas, in the SVG export and in the PDF export:
   draws an outline around its text box.
 - The exports print no alpha for a fill or a line, so the colour's alpha is
   not printed there.
+- In a Black & White export a note's own fill prints as paper, never black,
+  so the black text over it stays readable; its border line and text print
+  black as every line and text does.
+
+**Stacking.** One rule for the canvas and the SVG and PDF export: a plain
+note's own box (fill and border) is at the back, under the circuit, with
+the drawings placed Behind (on the canvas the `SceneBucket::Drawings`
+bucket); its text is above the circuit. A rich note, its frame box with
+it, draws above the circuit, as a rich note always has. The export decides
+how each note prints (rich drawing or text) before it draws the circuit, so
+a rich note that does not compile gets its box at the back as a plain note
+does.
+
+**Box size.** A plain note's box is measured on the text it draws, with
+`${...}` special strings resolved, on the canvas as in the export.
 
 `author` is not drawn on the canvas or in an export; it is shown and edited
 in Properties.

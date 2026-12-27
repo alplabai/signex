@@ -208,14 +208,18 @@ pub struct TextNote {
 }
 
 impl TextNote {
-    /// Whether the note carries a colour or an author of its own. Format:
+    /// Whether the note carries a colour or a non-blank author of its own; a
+    /// blank author read from a file is kept but does not count. Format:
     /// `docs/architecture/snxsch-note-format.md`, "Colours and author".
     #[must_use]
     pub fn has_own_style(&self) -> bool {
         self.fill.is_some()
             || self.border_color.is_some()
             || self.text_color.is_some()
-            || self.author.is_some()
+            || self
+                .author
+                .as_deref()
+                .is_some_and(|author| !author.trim().is_empty())
     }
 }
 
