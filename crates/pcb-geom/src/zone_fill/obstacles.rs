@@ -315,7 +315,11 @@ impl Obstacles<'_> {
                 continue;
             }
             if let Some(area) = zone_area(other).filter(|a| a.outer.len() >= 3) {
-                self.grown_areas(std::slice::from_ref(&area), out);
+                // #4266: grown from all the zone encloses. The offset fills
+                // by the positive rule, so a figure-eight drawn as one ring
+                // would lose its smaller lobe (wound the other way).
+                let pieces = crate::region::drawn_or_normalised(area);
+                self.grown_areas(&pieces, out);
             }
         }
     }

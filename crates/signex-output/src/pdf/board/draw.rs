@@ -457,9 +457,28 @@ fn disc(s: &mut PdfSurface<'_>, frame: &PageFrame, at: (f64, f64), radius_mm: f6
     fill(s, &[ring], rgb);
 }
 
-/// Fill `rings` as one even-odd area: an outline and its holes.
+/// Fill `rings` as one even-odd area: an outline and its holes. An outline
+/// that crosses itself or holds no area is filled as the area pcb-geom
+/// reads (`crate::fill_area`, #4266); a plain one is drawn as given.
 pub(crate) fn fill(s: &mut PdfSurface<'_>, rings: &[Vec<Pt>], rgb: Rgb) {
-    let rings: Vec<&Vec<Pt>> = rings.iter().filter(|r| r.len() >= 3).collect();
+    let as_f64: Vec<Vec<(f64, f64)>> = (rings.iter())
+        .map(|ring| {
+            ring.iter()
+                .map(|&(x, y)| (f64::from(x), f64::from(y)))
+                .collect()
+        })
+        .collect();
+    let read: Vec<Vec<Pt>> = match crate::fill_area::area_rings(&as_f64, PT_STEPS) {
+        None => rings.to_vec(),
+        Some(pieces) => (pieces.into_iter().flatten())
+            .map(|ring| {
+                ring.into_iter()
+                    .map(|(x, y)| (x as f32, y as f32))
+                    .collect()
+            })
+            .collect(),
+    };
+    let rings: Vec<&Vec<Pt>> = read.iter().filter(|r| r.len() >= 3).collect();
     if rings.is_empty() {
         return;
     }
@@ -469,6 +488,9 @@ pub(crate) fn fill(s: &mut PdfSurface<'_>, rings: &[Vec<Pt>], rgb: Rgb) {
     }
     s.raw_operator("f*\n");
 }
+
+/// Integer steps per PDF point when an outline is read as an area.
+const PT_STEPS: f64 = 1000.0;
 
 pub(crate) fn stroke(s: &mut PdfSurface<'_>, points: &[Pt], closed: bool, width_pt: f32, rgb: Rgb) {
     if points.len() < 2 {

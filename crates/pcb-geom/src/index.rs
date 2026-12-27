@@ -189,6 +189,20 @@ pub(crate) struct Area {
     /// holes, takes the item: an area, a text frame's box. An outline
     /// drawing is taken on its stroke only.
     pub(crate) inside: bool,
+    /// For a zone whose outline crosses itself or holds no area, the copper
+    /// it holds (`region::drawn_or_normalised`, #4266), which "inside" is
+    /// read from; `None` reads `region` itself.
+    pub(crate) copper: Option<Vec<Polygon>>,
+}
+
+impl Area {
+    /// Whether `p` is inside the area (in or on it, out of its holes).
+    pub(crate) fn holds(&self, p: PointNm) -> bool {
+        match &self.copper {
+            Some(pieces) => pieces.iter().any(|piece| piece.contains_point(p)),
+            None => self.region.contains_point(p),
+        }
+    }
 }
 
 impl BoardIndex {
@@ -427,7 +441,7 @@ impl BoardIndex {
             if !area.inside
                 || hits.iter().any(|h| h.item == area.item)
                 || !area.bounds.contains_point(p)
-                || !area.region.contains_point(p)
+                || !area.holds(p)
             {
                 continue;
             }
@@ -547,9 +561,7 @@ impl BoardIndex {
             let hit = edges.get(&area.item).copied().unwrap_or(0);
             let selected = match mode {
                 RectSelect::Inside => hit == area.edges,
-                RectSelect::Touching => {
-                    hit > 0 || (area.inside && area.region.contains_point(probe))
-                }
+                RectSelect::Touching => hit > 0 || (area.inside && area.holds(probe)),
             };
             if selected {
                 items.push(area.item);
@@ -620,12 +632,16 @@ fn add_area(
             };
             let count = edges.len();
             items.extend(edges);
+            // #4266: inside a crossing outline is all it encloses.
+            let pieces = crate::region::drawn_or_normalised(region.clone());
+            let copper = (pieces.as_slice() != std::slice::from_ref(&region)).then_some(pieces);
             areas.push(Area {
                 item,
                 region,
                 bounds,
                 edges: count,
                 inside: true,
+                copper,
             });
         }
         Err(error) => rejected.push(Rejected { item, error }),
@@ -695,6 +711,7 @@ fn add_room(
                 bounds,
                 edges: count,
                 inside: true,
+                copper: None,
             });
         }
         Err(error) => rejected.push(Rejected { item, error }),

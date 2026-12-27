@@ -76,6 +76,7 @@ pub(crate) fn add_graphic(
                 inside: kind == BoardGraphicKind::TextFrame,
                 region: Polygon::new(outline.points, Vec::new()),
                 bounds,
+                copper: None,
             });
             items.extend(entries);
         }

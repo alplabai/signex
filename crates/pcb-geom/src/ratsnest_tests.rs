@@ -872,5 +872,39 @@ fn rtree_join_islands_matches_kruskal_for_few_large_islands() {
     assert_joins_all_islands_with_min_weight(&groups);
 }
 
+// ---- one reading of a zone's copper (#4266) --------------------------------
+
+/// A zone whose corners all lie on one line holds no copper, so it joins
+/// nothing, though its edges run through both pads.
+#[test]
+fn a_zone_with_no_area_joins_nothing() {
+    let mut flat = zone(1, "TopCopper", (0.0, 0.0, 1.0, 1.0));
+    flat.outline = vec![
+        Point::new(-2.0, 0.0),
+        Point::new(10.0, 0.0),
+        Point::new(22.0, 0.0),
+    ];
+    assert_eq!(
+        ratsnest(&two_pads_with(vec![], vec![], vec![flat])),
+        apart()
+    );
+}
+
+/// A five-pointed star of radius 40 round (10, 0), drawn as one ring: its
+/// centre, where both pads sit clear of every edge, is enclosed twice. A
+/// crossing count calls it outside; the copper the design rule check sees
+/// covers it, so the zone joins the pads.
+#[test]
+fn a_self_crossing_zone_joins_the_pads_in_all_it_encloses() {
+    let mut star = zone(1, "TopCopper", (0.0, 0.0, 1.0, 1.0));
+    star.outline = (0..5)
+        .map(|k| {
+            let angle = (90.0 + 144.0 * f64::from(k)).to_radians();
+            Point::new(10.0 + 40.0 * angle.cos(), 40.0 * angle.sin())
+        })
+        .collect();
+    assert!(ratsnest(&two_pads_with(vec![], vec![], vec![star])).is_empty());
+}
+
 #[path = "ratsnest_fill_tests.rs"]
 mod fill;

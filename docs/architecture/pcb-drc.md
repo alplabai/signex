@@ -670,7 +670,14 @@ such a finding selects its other party only. Its area is its outline less
 its usable holes (`pcb_geom::zone_area`), on its layer, under the non-zero
 rule (`pcb_geom::normalised`): the outline taken alone, so a self-crossing
 outline holds all it encloses whatever the winding of each lobe, less each
-hole taken alone, the area the Gerbers write. A zone whose area holds no
+hole taken alone, the area the Gerbers write. Every other reader of a
+solid zone's outline reads the same area through
+`pcb_geom::drawn_or_normalised` (#4266), which keeps a plain outline as
+drawn: the ratsnest (so a zone with no area joins nothing), the router's
+obstacles, the selection index's inside test, via stitching, the obstacle
+a pour grows round it (so the pour keeps its clearance from both lobes of a
+figure-eight), and the board PDF and SVG fills (`signex-output`
+`fill_area`). A zone whose area holds no
 copper (corners on one line) converts, so it is no finding and is not
 listed as not checked; the Gerbers write no region for it. A solid zone whose
 outline or a usable hole does not convert is an item not checked, listed

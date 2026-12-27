@@ -205,15 +205,21 @@ pub(crate) fn copper_obstacles(board: &PcbBoard) -> Vec<Obstacle> {
             continue;
         }
         if let Some(area) = zone_area(zone).filter(|a| a.outer.len() >= 3) {
-            out.push(Obstacle {
-                item: ItemRef::Zone {
-                    zone: zone.uuid,
-                    kind: PickKind::of_zone(zone).unwrap_or(PickKind::Regions),
-                },
-                net: zone.net,
-                layers,
-                copper: Copper::Area(area),
-            });
+            // #4266: the copper the design rule check sees.
+            let item = ItemRef::Zone {
+                zone: zone.uuid,
+                kind: PickKind::of_zone(zone).unwrap_or(PickKind::Regions),
+            };
+            out.extend(
+                crate::region::drawn_or_normalised(area)
+                    .into_iter()
+                    .map(|area| Obstacle {
+                        item,
+                        net: zone.net,
+                        layers,
+                        copper: Copper::Area(area),
+                    }),
+            );
         }
     }
     out
