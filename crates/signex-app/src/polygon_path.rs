@@ -7,7 +7,11 @@ use signex_gfx::primitive::polygon::GpuPolygon;
 /// The closed outline of `polygon` plus one extra closed subpath per hole of
 /// 3 or more vertices, and the fill that leaves those holes empty. The rule is
 /// even-odd only when a hole is present, so a hole-less polygon keeps the
-/// default non-zero fill. Callers draw the same path for the stroke, which
+/// default non-zero fill. A solid zone whose copper the design rule check
+/// reads otherwise than drawn (`pcb_geom::changed_area`, #4339) reaches
+/// here as those pieces, filled, and its drawn outline, stroked only, so
+/// the rule does not decide its copper; a rule area or a keepout can still
+/// arrive self-crossing. Callers draw the same path for the stroke, which
 /// therefore outlines the holes too. Needs `polygon.vertices.len() >= 3`.
 pub fn polygon_path_and_fill(
     polygon: &GpuPolygon,

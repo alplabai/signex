@@ -163,9 +163,24 @@ pub(super) fn zone_from_board_zone(
         dimmed: false,
         ink: CopperInk::Unknown,
         fill: zone.is_pour().then(Vec::new),
+        solid: solid_zone_copper(zone),
         shelved: zone.is_shelved_pour(),
         object: super::layer_view::zone_object(zone),
     })
+}
+
+/// The copper a solid zone's outline holds as the design rule check and the
+/// Gerber writer read it (#4339, `pcb_geom::changed_area`), when that is
+/// not the outline as drawn: each piece, and none for an outline with no
+/// area. `None` for a plain outline, a pour (its computed fill is drawn), a
+/// rule area, or one the geometry cannot hold. Run when the snapshot is
+/// built, not per frame.
+pub(super) fn solid_zone_copper(zone: &Zone) -> Option<Vec<ZoneFillPiece>> {
+    if zone.is_rule_area() || zone.is_pour() {
+        return None;
+    }
+    let pieces = pcb_geom::changed_area(&pcb_geom::zone_area(zone)?)?;
+    Some(pieces.iter().map(ZoneFillPiece::of).collect())
 }
 
 pub(super) fn layer_rank_index(board: &PcbBoard) -> HashMap<String, u16> {
@@ -491,7 +506,9 @@ pub(super) fn emit_static_polygons(
         }
         let stroke = Some(edge);
         // A pour: its fill pieces as copper, then its outline stroked only.
-        for piece in zone.fill.iter().flatten() {
+        // A solid zone the check reads otherwise than drawn (#4339) alike:
+        // its copper filled, the outline the person drew stroked.
+        for piece in zone.fill.iter().chain(&zone.solid).flatten() {
             scene.polygons.push(GpuPolygon {
                 vertices: piece.vertices.clone(),
                 holes: piece.holes.clone(),
@@ -500,9 +517,10 @@ pub(super) fn emit_static_polygons(
                 stroke_width: 0.0,
             });
         }
-        let (fill_color, holes) = match zone.fill {
-            Some(_) => (with_alpha_mul(fill, 0.0), Vec::new()),
-            None => (fill, zone.holes.clone()),
+        let (fill_color, holes) = match (&zone.fill, &zone.solid) {
+            (Some(_), _) => (with_alpha_mul(fill, 0.0), Vec::new()),
+            (None, Some(_)) => (with_alpha_mul(fill, 0.0), zone.holes.clone()),
+            (None, None) => (fill, zone.holes.clone()),
         };
         scene.polygons.push(GpuPolygon {
             vertices: zone.vertices.clone(),

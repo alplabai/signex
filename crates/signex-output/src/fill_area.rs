@@ -4,7 +4,7 @@
 //! drawn as given, byte for byte; only one that crosses itself (all it
 //! encloses) or holds no area (nothing) is drawn otherwise.
 
-use pcb_geom::{PointNm, Polygon, drawn_or_normalised};
+use pcb_geom::{PointNm, Polygon, changed_area};
 
 /// A filled area as drawn: an outer ring, then its holes.
 pub(crate) type Rings = Vec<Vec<(f64, f64)>>;
@@ -32,11 +32,7 @@ pub(crate) fn area_rings(rings: &[Vec<(f64, f64)>], per_unit: f64) -> Option<Vec
         return None;
     }
     let outer = steps.remove(0);
-    let drawn = Polygon::new(outer, steps);
-    let pieces = drawn_or_normalised(drawn.clone());
-    if pieces.as_slice() == std::slice::from_ref(&drawn) {
-        return None;
-    }
+    let pieces = changed_area(&Polygon::new(outer, steps))?;
     let back = |ring: &[PointNm]| -> Vec<(f64, f64)> {
         (ring.iter())
             .map(|p| (p.x as f64 / per_unit, p.y as f64 / per_unit))
