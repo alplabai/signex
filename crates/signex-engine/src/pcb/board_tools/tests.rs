@@ -110,6 +110,21 @@ fn stitching_refuses_an_area_with_no_net_and_a_grid_under_the_via() {
     assert!(!named.report.added.is_empty());
 }
 
+/// #4266: a solid zone whose corners all lie on one line holds no copper,
+/// so there is nothing to stitch.
+#[test]
+fn stitching_refuses_a_zone_with_no_area() {
+    let mut board = board();
+    let zone = board.zones.iter_mut().find(|z| z.uuid == id(10)).unwrap();
+    zone.outline = vec![
+        Point::new(-5.0, 0.0),
+        Point::new(0.0, 0.0),
+        Point::new(5.0, 0.0),
+    ];
+    let stitched = stitch_vias(&board, StitchArea::Zone(id(10)), None, 2.0, gap, ids(500));
+    assert_eq!(stitched, Err(ToolRefusal::NoArea));
+}
+
 #[test]
 fn teardrops_are_added_once_and_removed_in_one_step() {
     let edit = add_teardrops(&board(), None, gap, ids(500)).expect("added");

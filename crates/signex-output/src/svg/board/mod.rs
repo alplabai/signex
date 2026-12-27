@@ -72,20 +72,6 @@ pub fn assembly_svg(drawing: &AssemblyDrawing, options: &AssemblySvgOptions) -> 
     out
 }
 
-/// `rings` (an outline, then its holes, in mm) as the area pcb-geom reads
-/// (`crate::fill_area`): as given when that is the same.
-fn filled_rings(rings: &[Vec<Point>]) -> Vec<Vec<Point>> {
-    let as_pairs: Vec<Vec<(f64, f64)>> = (rings.iter())
-        .map(|ring| ring.iter().map(|p| (p.x, p.y)).collect())
-        .collect();
-    match crate::fill_area::area_rings(&as_pairs, 1e6) {
-        None => rings.to_vec(),
-        Some(pieces) => (pieces.into_iter().flatten())
-            .map(|ring| ring.into_iter().map(|(x, y)| Point::new(x, y)).collect())
-            .collect(),
-    }
-}
-
 fn write_mark(out: &mut String, frame: &Frame, mark: &AssemblyMark, options: &AssemblySvgOptions) {
     let colour = |ink: AssemblyInk| hex(ink.rgb(options.monochrome));
     match mark {
@@ -112,10 +98,7 @@ fn write_mark(out: &mut String, frame: &Frame, mark: &AssemblyMark, options: &As
             );
         }
         AssemblyMark::Fill { rings, ink } => {
-            // #4266: a crossing outline is filled as all it encloses, one
-            // with no area not at all; a plain one is written as given.
-            let read = filled_rings(rings);
-            let d: Vec<String> = read
+            let d: Vec<String> = rings
                 .iter()
                 .filter(|r| r.len() >= 3)
                 .map(|r| path(frame, r, true))

@@ -178,14 +178,11 @@ pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
 /// as the design rule check and the Gerber writer do.
 pub fn drawn_or_normalised(polygon: Polygon) -> Vec<Polygon> {
     let pieces = normalised(vec![polygon.clone()]);
-    let area = |p: &Polygon| -> i128 {
-        twice_signed_area(&p.outer).abs()
-            - (p.holes.iter())
-                .map(|hole| twice_signed_area(hole).abs())
-                .sum::<i128>()
-    };
     match pieces.as_slice() {
-        [one] if one.holes.len() == polygon.holes.len() && area(one) == area(&polygon) => {
+        [one]
+            if one.holes.len() == polygon.holes.len()
+                && one.twice_area() == polygon.twice_area() =>
+        {
             vec![polygon]
         }
         _ => pieces,

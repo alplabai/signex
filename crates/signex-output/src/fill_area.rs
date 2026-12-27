@@ -1,8 +1,8 @@
-//! One reading of a filled outline in the drawn outputs (#4266): the board
-//! PDF and SVG fill what `pcb_geom::drawn_or_normalised` says an outline
-//! holds, the copper the design rule check and the Gerber writer read. A
-//! plain outline is drawn as given, byte for byte; only one that crosses
-//! itself (all it encloses) or holds no area (nothing) is drawn otherwise.
+//! One reading of a solid zone's outline in the board PDF (#4266): it fills
+//! what `pcb_geom::drawn_or_normalised` says the outline holds, the copper
+//! the design rule check and the Gerber writer read. A plain outline is
+//! drawn as given, byte for byte; only one that crosses itself (all it
+//! encloses) or holds no area (nothing) is drawn otherwise.
 
 use pcb_geom::{PointNm, Polygon, drawn_or_normalised};
 

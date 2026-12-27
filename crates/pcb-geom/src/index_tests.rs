@@ -494,6 +494,29 @@ fn an_item_is_found_by_its_uuid() {
     assert_eq!(item_by_uuid(&b, id(9)), None);
 }
 
+/// #4266: a click at the centre of a solid zone drawn as a five-pointed
+/// star (enclosed twice by its one ring, clear of every edge) picks the
+/// zone: inside is the copper the zone holds, not a crossing count.
+#[test]
+fn a_click_at_a_self_crossing_zones_centre_picks_it() {
+    let mut b = board(Vec::new(), Vec::new(), Vec::new());
+    let corners: Vec<(f64, f64)> = (0..5)
+        .map(|k| {
+            let angle = (90.0 + 144.0 * f64::from(k)).to_radians();
+            (20.0 + 10.0 * angle.cos(), 20.0 + 10.0 * angle.sin())
+        })
+        .collect();
+    let star = area(id(9), "solid", &corners);
+    let kind = PickKind::of_zone(&star).expect("a pickable zone");
+    b.zones = vec![star];
+    let index = BoardIndex::build_selectable(&b);
+    let centre = PointNm::new(20 * MM, 20 * MM);
+    assert_eq!(
+        index.hit_point(centre, 0),
+        vec![ItemRef::Zone { zone: id(9), kind }]
+    );
+}
+
 /// #899: a click or box inside a zone's hole does not pick the zone, while
 /// the copper around the hole and the hole's edge do. A hole the fill cannot
 /// use (one crossing the outline) is copper and does not cut the pick.
