@@ -62,6 +62,7 @@ pub(super) fn run_core(
         });
         ran.map(|mut landed| {
             // Whether the sheet changed is the run's to say, not the plan's.
+            // For timing lanes the two always agree: this guards later areas of the core.
             if let CommandOutcome::Answered(answer) = &mut landed.kept
                 && let Some(changed) = answer.get_mut("changed")
             {
