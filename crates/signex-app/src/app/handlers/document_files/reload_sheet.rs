@@ -52,6 +52,11 @@ pub(super) fn land_reloaded_sheet(
         return (false, false);
     }
     if read.in_view {
+        if landed.install.installed {
+            // A cleared selection writes a half-typed parameter name to the
+            // sheet at this path, by now the new one.
+            app.document_view.panel_ctx.port_net_params = None;
+        }
         app.discard_state_of_replaced_engine();
     } else if is_typing_here {
         app.interaction_state.editing_text = None;
