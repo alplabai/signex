@@ -80,6 +80,7 @@ fn board(with_outline: bool) -> PcbBoard {
             component: Default::default(),
             pads: vec![pad(1, -1.0), pad(2, 1.0)],
             cutouts: Vec::new(),
+            keepouts: Vec::new(),
             graphics: Vec::new(),
             properties: Vec::new(),
             unknown: Default::default(),
