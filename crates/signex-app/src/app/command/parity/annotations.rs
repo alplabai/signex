@@ -85,14 +85,14 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Selection, Cursor],
     ),
     // The clearances come from `board_design_rules`, which falls back on the
-    // machine rules (`drc_inputs`).
+    // machine rules (`drc_setup`).
     (
         &["tune_net_length", "tune_diff_pair"],
         Operand,
         &[ActiveDocument, Selection, Settings],
     ),
     // The board tools' clearances: `run` -> `clearance_rules` ->
-    // `board_design_rules` -> `drc_inputs` (board_tools, handlers/pcb_drc.rs).
+    // `board_design_rules` -> `drc_setup` (board_tools, handlers/pcb_drc.rs).
     (
         &[
             "stitch_vias",
@@ -116,7 +116,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &[Settings],
     ),
     // The routing tools from their operands (#2470): the rules the route
-    // keeps come from `board_design_rules` -> `drc_inputs`; none reads the
+    // keeps come from `board_design_rules` -> `drc_setup`; none reads the
     // person's tool form, corner rule or route mode (handlers/pcb_tool/
     // route_order.rs). A via reads nothing past its operands and the board.
     (
@@ -255,7 +255,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["route_options"], Operand, &[PrePlacementForm, ToolState]),
     // The DRC fixes check the named board with Run DRC's rules: a project
     // without rules is checked with the machine rules (`fix_drc` ->
-    // `board_design_rules` -> `drc_inputs`), configuration. The parts' 3D
+    // `board_design_rules` -> `drc_setup`), configuration. The parts' 3D
     // bodies are read from the `libraries` operand's files, else from the
     // open libraries (core library state, `drc_library_roots`, #3032).
     (&["fix_drc", "fix_drc_violation"], Operand, &[Settings]),
@@ -446,7 +446,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["save_document_as"], StillRunsUnavailable, &[DialogAnswer]),
     // DRC of the board in view, unless one is running for it; a project
     // without rules is checked with the machine rules (`start_pcb_drc` ->
-    // `drc_inputs`). The parts' 3D bodies are read from the open libraries
+    // `drc_setup`). The parts' 3D bodies are read from the open libraries
     // (`session_library_roots`, #3032).
     (&["run_drc"], Bridge, &[ActiveDocument, Settings]),
     // #4123: the same run on the named board (`run_drc_on`), or with no
