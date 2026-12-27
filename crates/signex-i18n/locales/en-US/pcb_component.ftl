@@ -79,6 +79,8 @@ pcb-component-keepout = Keepout { $n }
 # Its value: $layers its layer names, $kinds what it keeps out, each list
 # joined by commas.
 pcb-component-keepout-value = { $layers } · { $kinds }
+# The kinds of a keepout that forbids none, as a file can hold it (#4355).
+pcb-component-keepout-nothing = keeps nothing out
 
 # Swapping Options rows.
 pcb-component-pin-swap = Enable Pin Swapping

@@ -503,11 +503,12 @@ impl PcbSelectionState {
         let p = PointNm::from_mm(at, "press").ok()?;
         let selected = self.selection.footprints();
         // Exactly under the press: a via merely near a part is not on it. A
-        // part the selection filter does not pick does not count (#2725).
+        // part the selection filter does not pick does not count (#2725),
+        // nor a part whose own keepout alone is under the via (#4357).
         let under: Vec<Uuid> = self
             .index
             .as_ref()?
-            .items_at(p, 0)
+            .items_at_bodies(p, 0)
             .iter()
             .filter(|i| self.filter.allows(i.item))
             .filter_map(|i| match i.item {
@@ -613,7 +614,14 @@ impl PcbSelectionState {
             return index;
         }
         let hidden = hidden_items(board, &self.view);
-        index.without(|item| hidden.contains(&item))
+        let index = index.without(|item| hidden.contains(&item));
+        // A part's own keepouts are not drawn while Keepouts are hidden, so
+        // a click there picks nothing (#4357, as #2363 has it).
+        if self.view.shows_object(BoardObject::Keepouts) {
+            index
+        } else {
+            index.without_owned_keepouts()
+        }
     }
 }
 

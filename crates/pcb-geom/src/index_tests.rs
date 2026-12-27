@@ -810,6 +810,37 @@ fn a_click_inside_an_owned_keepout_picks_its_part() {
     assert!(bottom.hit_point(mm(14.5, 11.5), 0).is_empty());
 }
 
+/// The part's own keepout is the last thing a click picks: a pour, or a
+/// keepout zone drawn on the board, under it is picked over the part.
+#[test]
+fn a_drawn_area_under_an_owned_keepout_is_picked_over_the_part() {
+    for (fill, kind) in [
+        ("pour", PickKind::Polygons),
+        ("keepout", PickKind::Keepouts),
+    ] {
+        let mut b = part_board("TopCopper", true);
+        b.zones.push(crate::tool_fixture::zone(
+            0x70,
+            0,
+            fill,
+            (12.0, 9.0, 17.0, 14.0),
+        ));
+        let index = BoardIndex::build_selectable(&b);
+        let zone = ItemRef::Zone {
+            zone: id(0x70),
+            kind,
+        };
+        let picked = crate::pick(&index, mm(14.5, 11.5), 0).map(|i| i.item);
+        assert_eq!(picked, Some(zone), "{fill}");
+        // Off the zone but inside the keepout there is nothing else: the part.
+        let mut lone = part_board("TopCopper", true);
+        lone.zones.clear();
+        let index = BoardIndex::build_selectable(&lone);
+        let picked = crate::pick(&index, mm(14.5, 11.5), 0).map(|i| i.item);
+        assert_eq!(picked, Some(ItemRef::Footprint(id(0x50))));
+    }
+}
+
 /// A box select still takes a part by its body only, and its box is the
 /// same with and without a keepout of its own.
 #[test]

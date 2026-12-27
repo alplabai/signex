@@ -51,6 +51,7 @@ define_ids! {
     PCB_COMPONENT_NO_LIBRARY = "pcb-component-no-library";
     PCB_COMPONENT_KEEPOUT = "pcb-component-keepout";
     PCB_COMPONENT_KEEPOUT_VALUE = "pcb-component-keepout-value";
+    PCB_COMPONENT_KEEPOUT_NOTHING = "pcb-component-keepout-nothing";
     PCB_COMPONENT_PIN_SWAP = "pcb-component-pin-swap";
     PCB_COMPONENT_PART_SWAP = "pcb-component-part-swap";
     PCB_COMPONENT_SWAPPING_OFF = "pcb-component-swapping-off";

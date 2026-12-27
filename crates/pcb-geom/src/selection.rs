@@ -193,11 +193,9 @@ pub fn pick_under_texts_bodies<'a>(
     layers: &LayerOrder,
 ) -> Option<&'a IndexedItem> {
     let keep = |item| filter.allows(item) && !matches!(item, ItemRef::FootprintText { .. });
-    let mut stack: Vec<&IndexedItem> = (index.items_at_bodies(p, tolerance).into_iter())
-        .filter(|i| keep(i.item))
-        .collect();
-    stack.sort_by_key(|i| (rank_at(i, p, tolerance), layers.place(i.item), i.item));
-    stack.into_iter().next()
+    pick_stack_with(index, p, tolerance, layers, keep, false)
+        .into_iter()
+        .next()
 }
 
 /// Every item under `p` that `keep` takes, in the one pick order hover,
@@ -210,14 +208,31 @@ pub fn pick_stack<'a>(
     layers: &LayerOrder,
     keep: impl Fn(ItemRef) -> bool,
 ) -> Vec<&'a IndexedItem> {
-    let mut stack: Vec<&IndexedItem> = (index.items_at(p, tolerance).into_iter())
-        .filter(|i| keep(i.item))
-        .collect();
-    // Inside a part's own keepout (#4357) the part ranks as a drawn area,
-    // under the copper and bodies there.
+    pick_stack_with(index, p, tolerance, layers, keep, true)
+}
+
+/// [`pick_stack`], with the parts' own keepouts (#4357) or by their bodies
+/// only: one pick order for both.
+fn pick_stack_with<'a>(
+    index: &'a BoardIndex,
+    p: PointNm,
+    tolerance: i64,
+    layers: &LayerOrder,
+    keep: impl Fn(ItemRef) -> bool,
+    keepouts: bool,
+) -> Vec<&'a IndexedItem> {
+    let found = if keepouts {
+        index.items_at(p, tolerance)
+    } else {
+        index.items_at_bodies(p, tolerance)
+    };
+    let mut stack: Vec<&IndexedItem> = found.into_iter().filter(|i| keep(i.item)).collect();
+    // Inside a part's own keepout (#4357) the part comes last, under every
+    // drawn thing there, rooms included: it is picked only when nothing
+    // drawn is under the point.
     let rank_of = |i: &IndexedItem| {
         if index.is_owned_keepout(i) {
-            AREA_RANK
+            OWNED_KEEPOUT_RANK
         } else {
             rank_at(i, p, tolerance)
         }
@@ -225,6 +240,10 @@ pub fn pick_stack<'a>(
     stack.sort_by_key(|i| (rank_of(i), layers.place(i.item), i.item));
     stack
 }
+
+/// The rank of a part picked inside its own keepout (#4357): after every
+/// [`rank`], a room's included.
+const OWNED_KEEPOUT_RANK: u8 = 8;
 
 /// [`rank`] of `entry` hit at `p`: a click inside a filled board drawing,
 /// off its stroke, ranks as a drawn area, under the part bodies on it

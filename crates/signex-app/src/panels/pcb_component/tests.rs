@@ -310,6 +310,16 @@ fn the_footprint_section_lists_the_parts_own_keepouts() {
 
     let none = texts_of(one_component("R7", "R_0603"), 0);
     assert!(!has(&none, "Keepout 1"), "{none:?}");
+
+    // One a file holds with no kind says it keeps nothing out.
+    let mut empty = one_component("ANT2", "ANT");
+    empty.keepouts = vec![super::OwnedKeepoutFacts {
+        layers: vec![PcbLayer::Copper(CopperLayer::Top)],
+        kinds: KeepoutKinds::default(),
+    }];
+    let texts = texts_of(empty, 0);
+    let nothing = (texts.iter()).filter(|t| t.ends_with("keeps nothing out"));
+    assert_eq!(nothing.count(), 1, "{texts:?}");
 }
 
 #[test]

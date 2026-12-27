@@ -24,6 +24,8 @@ use crate::transform::pad_shape;
 use crate::units::{GeomError, MAX_ABS_NM, PointNm, mm_to_nm};
 use crate::zone_fill::zone_area;
 
+mod owned_keepouts;
+
 /// A model item the index holds, by identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ItemRef {
@@ -254,38 +256,12 @@ impl BoardIndex {
             rejected,
             areas,
             owned_keepouts: if bodies {
-                owned_keepouts(board)
+                owned_keepouts::entries(board)
             } else {
                 Vec::new()
             },
         }
     }
-}
-
-/// Each placed part's own keepouts as entries of their part (#4357): the
-/// placed outline as a polygon, so a point inside it is on the part. One
-/// whose outline cannot convert is left out: the design rule check says so
-/// for the keepout.
-fn owned_keepouts(board: &PcbBoard) -> Vec<IndexedItem> {
-    let mut out = Vec::new();
-    for footprint in &board.footprints {
-        for keepout in footprint.placed_keepouts() {
-            let ring: Option<Vec<PointNm>> = (keepout.boundary.iter())
-                .map(|p| PointNm::from_mm(*p, "keepout.boundary").ok())
-                .collect();
-            let Some(ring) = ring.filter(|r| r.len() >= 3) else {
-                continue;
-            };
-            let shape = Shape::Polygon {
-                ring: ring.into(),
-                radius: 0,
-            };
-            if let Ok(entry) = IndexedItem::new(ItemRef::Footprint(footprint.uuid), shape) {
-                out.push(entry);
-            }
-        }
-    }
-    out
 }
 
 /// The tree entries, refusals and areas of a board's items.
@@ -463,39 +439,14 @@ impl BoardIndex {
         sorted(self.items_at(p, tolerance).into_iter().map(|e| e.item))
     }
 
-    /// [`hit_point`](Self::hit_point) without the parts' own keepouts
-    /// (#4357): a part is hit by its body only, as a dimension attaching to
-    /// what lies under a point reads it.
-    pub fn hit_point_bodies(&self, p: PointNm, tolerance: i64) -> Vec<ItemRef> {
-        sorted(
-            self.items_at_bodies(p, tolerance)
-                .into_iter()
-                .map(|e| e.item),
-        )
-    }
-
-    /// [`hit_point_bodies`](Self::hit_point_bodies) for a model point and
-    /// tolerance in mm.
-    pub fn hit_point_bodies_mm(
-        &self,
-        p: Point,
-        tolerance_mm: f64,
-    ) -> Result<Vec<ItemRef>, GeomError> {
-        let p = PointNm::from_mm(p, "hit point")?;
-        Ok(self.hit_point_bodies(p, mm_to_nm(tolerance_mm, "hit tolerance")?))
-    }
-
     /// The indexed items [`hit_point`](Self::hit_point) finds, with their
     /// copper, in no fixed order.
     pub fn items_at(&self, p: PointNm, tolerance: i64) -> Vec<&IndexedItem> {
         self.items_with(p, tolerance, true)
     }
 
-    /// [`items_at`](Self::items_at) without the parts' own keepouts (#4357).
-    pub fn items_at_bodies(&self, p: PointNm, tolerance: i64) -> Vec<&IndexedItem> {
-        self.items_with(p, tolerance, false)
-    }
-
+    /// The items under `p`, with the parts' own keepouts (#4357,
+    /// `owned_keepouts`) when `keepouts`.
     fn items_with(&self, p: PointNm, tolerance: i64, keepouts: bool) -> Vec<&IndexedItem> {
         let tolerance = tolerance.min(MAX_ABS_NM);
         let far = 4 * MAX_ABS_NM;
@@ -523,26 +474,10 @@ impl BoardIndex {
                 hits.push(edge);
             }
         }
-        // Inside a part's own keepout: the part (#4357), unless its body is
-        // already under the point.
-        let owned = if keepouts {
-            self.owned_keepouts.as_slice()
-        } else {
-            &[]
-        };
-        for keepout in owned {
-            if !hits.iter().any(|h| h.item == keepout.item) && keepout.shape.contains(p, tolerance)
-            {
-                hits.push(keepout);
-            }
+        if keepouts {
+            self.push_owned_keepouts(&mut hits, p, tolerance);
         }
         hits
-    }
-
-    /// Whether `entry` is one of a part's own keepouts (#4357), not its
-    /// body: the pick order ranks it as a drawn area.
-    pub fn is_owned_keepout(&self, entry: &IndexedItem) -> bool {
-        (self.owned_keepouts.iter()).any(|keepout| std::ptr::eq(keepout, entry))
     }
 
     /// [`hit_point`](Self::hit_point) for a model point and tolerance in mm.

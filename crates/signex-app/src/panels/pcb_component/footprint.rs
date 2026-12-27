@@ -81,7 +81,12 @@ fn keepout_rows<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Vec<Elemen
             })
             .collect();
         let layers = layers.join(", ");
-        let kinds = crate::panels::keepout_kinds::keepout_kinds_text(i18n, keepout.kinds);
+        // A file can hold a keepout that forbids no kind (#4355): say so.
+        let kinds = if keepout.kinds.is_empty() {
+            t!(i18n, ids::PCB_COMPONENT_KEEPOUT_NOTHING).into_string()
+        } else {
+            crate::panels::keepout_kinds::keepout_kinds_text(i18n, keepout.kinds)
+        };
         let shown = t!(
             i18n,
             ids::PCB_COMPONENT_KEEPOUT_VALUE,

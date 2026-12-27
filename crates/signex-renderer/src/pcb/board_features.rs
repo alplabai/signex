@@ -375,12 +375,17 @@ mod tests {
     /// A board with one part at (10, 5), turned 0, on `layer`, owning a
     /// keepout over its local (1, 0)..(3, 2).
     fn board_with_owned_keepout(layer: &str) -> PcbBoard {
+        turned_board_with_owned_keepout(layer, 0.0)
+    }
+
+    /// [`board_with_owned_keepout`] with the part turned `rotation` degrees.
+    fn turned_board_with_owned_keepout(layer: &str, rotation: f64) -> PcbBoard {
         serde_json::from_value(serde_json::json!({
             "uuid": "00000000-0000-0000-0000-000000000001",
             "footprints": [{
                 "uuid": "00000000-0000-0000-0000-000000000010",
                 "reference": "ANT1", "footprint_id": "ANT",
-                "position": {"x": 10.0, "y": 5.0}, "rotation": 0.0, "layer": layer,
+                "position": {"x": 10.0, "y": 5.0}, "rotation": rotation, "layer": layer,
                 "keepouts": [{
                     "uuid": "00000000-0000-0000-0000-000000000011",
                     "boundary": [{"x": 1.0, "y": 0.0}, {"x": 3.0, "y": 0.0},
@@ -419,5 +424,23 @@ mod tests {
         let mut scene = Scene::default();
         emit(&top, &ResolvedTheme::builtin_default(), &mut scene);
         assert!(!scene.overlay_lines.is_empty(), "outlined and hatched");
+    }
+
+    /// A part turned 90 degrees draws its keepout turned with it, and a
+    /// click inside the drawn outline picks the part: local (1, 0)..(3, 2)
+    /// turns to x 8..10, y 6..8 about the part at (10, 5).
+    #[test]
+    fn a_turned_parts_keepout_is_drawn_and_picked_where_it_turns() {
+        let board = turned_board_with_owned_keepout("TopCopper", 90.0);
+        let drawn = BoardFeaturesInput::from_board(&board);
+        assert_eq!(drawn.keepouts.len(), 1);
+        for corner in [[10.0, 6.0], [10.0, 8.0], [8.0, 8.0], [8.0, 6.0]] {
+            assert!(drawn.keepouts[0].contains(&corner), "{:?}", drawn.keepouts);
+        }
+        let index = pcb_geom::BoardIndex::build_selectable(&board);
+        let mm = |x: f64, y: f64| pcb_geom::PointNm::new((x * 1e6) as i64, (y * 1e6) as i64);
+        let part = pcb_geom::ItemRef::Footprint(uuid::Uuid::from_u128(0x10));
+        assert_eq!(index.hit_point(mm(9.0, 7.0), 0), vec![part]);
+        assert!(index.hit_point(mm(12.0, 6.0), 0).is_empty(), "unturned");
     }
 }
