@@ -241,6 +241,7 @@ impl Signex {
             .chain(ds.engines.keys().cloned())
             .chain(ds.symbol_editors.keys().cloned())
             .chain(ds.footprint_editors.keys().cloned())
+            .chain(ds.block_diagrams.editors.keys().cloned())
             .chain(ds.dirty_document_paths())
             .chain(ds.pcb_revisions.keys().cloned())
             .chain(ds.active_path.iter().cloned())

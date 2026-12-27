@@ -435,10 +435,10 @@ fn a_tick_copies_six_kinds() {
     assert_eq!(copied, COPIED);
 }
 
-/// The document moves with its file for five kinds. The others are not keyed
+/// The document moves with its file for six kinds. The others are not keyed
 /// by a path a rename of one file changes, or stay where they are today.
 #[test]
-fn a_rekey_moves_five_kinds_and_every_stored_mark() {
+fn a_rekey_moves_six_kinds_and_every_stored_mark() {
     let moved = kinds_where(|world, doc| {
         let old = world.path(doc);
         let new = old.with_file_name("moved");
@@ -456,6 +456,7 @@ fn a_rekey_moves_five_kinds_and_every_stored_mark() {
             Doc::Board,
             Doc::Symbol,
             Doc::Footprint,
+            Doc::Diagram,
             Doc::Job
         ]
     );
@@ -539,7 +540,7 @@ fn every_boundary_answers_the_same_with_the_kinds_in_reverse_order() {
         a_discard_clears_every_mark_and_drops_five_kinds,
         a_discard_drops_a_parked_board_and_a_parked_job,
         a_tick_copies_six_kinds,
-        a_rekey_moves_five_kinds_and_every_stored_mark,
+        a_rekey_moves_six_kinds_and_every_stored_mark,
         a_rekeyed_draft_is_saved_and_shown_at_its_new_path,
         a_rekey_onto_an_open_board_moves_nothing,
         one_kind_holds_each_document_and_shows_its_tab,

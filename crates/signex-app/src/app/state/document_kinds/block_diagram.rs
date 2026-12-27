@@ -120,17 +120,27 @@ impl OpenDocumentKind for BlockDiagramKind {
         None
     }
 
-    fn rekey_refusal(
-        &self,
-        _docs: &DocumentState,
-        _old: &Path,
-        _new: &Path,
-    ) -> Option<&'static str> {
-        None
+    /// A diagram already held at `new`, made while the files moved: nothing
+    /// moves, so each diagram keeps its edits and its tab (#4307).
+    fn rekey_refusal(&self, docs: &DocumentState, old: &Path, new: &Path) -> Option<&'static str> {
+        (docs.block_diagram_path_clash(old, new))
+            .then_some("a block diagram is already open there or has unsaved changes")
     }
 
-    /// Nothing today: the held diagram stays at its old path.
-    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        app.document_state.rekey_block_diagram(old, new);
+        let views = &mut app.document_view.block_diagrams;
+        if let Some(view) = views.remove(old) {
+            views.insert(new.to_path_buf(), view);
+        }
+        for tab in app.document_state.tabs.iter_mut() {
+            if let TabKind::BlockDiagram(path) = &mut tab.kind
+                && path == old
+            {
+                *path = new.to_path_buf();
+            }
+        }
+    }
 }
 
 impl StepHistory for BlockDiagramKind {
