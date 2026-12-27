@@ -8,6 +8,8 @@ mod child_sheet_create;
 mod child_sheet_create_tests;
 mod child_sheet_path;
 #[cfg(test)]
+mod commit_order_tests;
+#[cfg(test)]
 mod cursor_after_gesture_tests;
 #[cfg(test)]
 mod cursor_moved_tests;
