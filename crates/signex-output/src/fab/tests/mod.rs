@@ -28,6 +28,7 @@ mod self_crossing;
 mod unbuildable_openings;
 mod unbuildable_pads;
 mod uncomputed_copper_count;
+mod unknown_layers;
 mod via_protection;
 mod via_protection_spec;
 

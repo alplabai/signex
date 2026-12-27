@@ -38,6 +38,7 @@ mod parts;
 mod pockets;
 mod roles;
 mod text;
+mod unknown_layers;
 
 #[cfg(test)]
 mod build_tests;
@@ -60,10 +61,11 @@ pub use build::{
 pub use frame::FabFrame;
 pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
-    refused_message, unbuildable_openings_list, unbuildable_pads_list,
+    refused_message, unbuildable_openings_list, unbuildable_pads_list, unknown_layers_list,
 };
 pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes};
 pub use pcb_geom::DrawnCopperFault;
+pub use unknown_layers::{UnknownLayerItem, UnknownLayerKind, unknown_layer_items};
 
 use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};
 use notes::Tally;
@@ -259,6 +261,11 @@ pub enum FabError {
     /// would leave the opening out. Each pad's copper can be built.
     #[error("{} mask or paste opening(s) cannot be built", .0.len())]
     OpeningsUnbuildable(Vec<UnbuildableOpening>),
+    /// Copper items on a layer name this build does not know (#4216):
+    /// Gerber, IPC-2581 and ODB++ would leave them out, and the name could
+    /// be copper. Listed as [`unknown_layer_items`] lists them.
+    #[error("{} copper item(s) are on a layer name this build does not know", .0.len())]
+    UnknownLayers(Vec<UnknownLayerItem>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -361,8 +368,11 @@ pub fn generate(
     }
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
+    // Refusal order when both apply: failed copper, then unknown layers.
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
     check_failed_copper(board, extras, &stack, options)?;
+    let unknown = unknown_layer_items(board);
+    unknown_layers::check(&stack, &unknown, options)?;
     check_pad_shapes(board, options)?;
     let mut tally = Tally::default();
     let mut skipped = 0;
@@ -460,10 +470,9 @@ pub fn generate(
         (true, false) => unfilled_pours,
         (false, _) => 0,
     };
-    Ok(FabSet {
-        files,
-        notes: tally.notes(zones_not_filled),
-    })
+    let mut notes = tally.notes(zones_not_filled);
+    notes.extend(unknown_layers::notes(&unknown, options));
+    Ok(FabSet { files, notes })
 }
 
 /// The id of every Gerber image a board can have but its inner copper

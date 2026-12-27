@@ -550,6 +550,29 @@ copies once. The canvas does not index such a zone, so it cannot be picked
 there: delete it by its id with `signex-cli` (`delete_selection`, operands `document`
 and `ids`), or correct its corners in the board file. A board that also has failed pours reports the pours first.
 
+An item on a layer name this build does not know (#4216; a board edited by
+hand or written by another tool, `Top Copper` or `Inner01Copper`) is in no
+image. An item whose copper the name could carry is refused: a track, arc
+or copper zone, a blind or micro via (its span is read from known names
+only), a non-plated hole's pad, and a surface pad with no known copper
+name (it falls back to its footprint's side). A set that asks for Gerber
+(when its list names any copper layer of the stack, inner layers the
+board's items use included), IPC-2581 or ODB++ writes nothing, drill files
+included, and names each item by kind, id and layer name
+(`FabError::UnknownLayers`, after the failed pours and zones, a panel's
+copies once, by the board's own ids); a set that asks for none of them is
+written. A through via or plated through pad (copper on every layer
+whatever its list holds), a surface pad with a known copper name, and a
+board drawing, string or footprint drawing are named in a note
+(`FabNote::UnknownLayer`): nothing is written on that name, at most a mask
+or paste opening, or the drawing, is lost. A refusing item in a set that
+writes images but no copper is named in a note too. The Gerber Viewer's
+Compare with board refuses such a board the same way. An item on a layer this
+build knows that has no image (a mechanical layer) is no such item and
+gets no note, and an empty layer name is no layer. A footprint's own
+layer and its property texts are not checked. The design rule check reads
+no copper layer from such a name and checks nothing of the item.
+
 A pad whose shape cannot be built (#4288, `FabError::PadsUnbuildable`): a
 trapezoid or custom pad whose parameters make no copper, as
 `pcb_pad_shape::pad_shape_fault` judges it (a custom pad with fewer than
