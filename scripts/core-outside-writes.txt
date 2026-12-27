@@ -100,8 +100,10 @@ group accessors 8
 #   is in the `impl DocumentState` block of app/compiled_design/stale.rs,
 #   outside app/state/. 96 once a command client's step opens, lands and rolls
 #   back its sheets in app/state/sheet_change/ (step.rs, agent_step.rs, #2704).
+#   95 once `revert` takes a sheet back through
+#   DocumentState::discard_sheet_group_top (#2704).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 96
+group documents 95
 field documents document_ids
 field documents engines
 field documents boards
@@ -177,9 +179,11 @@ field admission person_loose_documents
 # what: the project histories and undo groups.
 # evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
-#   16 once DocumentState::mint_undo_group counts the groups (#2704).
+#   16 once DocumentState::mint_undo_group counts the groups (#2704). 15 once
+#   `revert` drops its group through DocumentState::take_undo_group_record
+#   (#2704).
 # principle: histories are core state (ADR-0006 slice table, #2975).
-group histories 16
+group histories 15
 field histories rules_history
 field histories general_history
 field histories net_class_history
