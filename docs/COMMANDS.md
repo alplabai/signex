@@ -717,6 +717,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `rules_set_apply` | Apply a constraint set to a class or net | design | — | — |
 | `rules_set_create` | Create a constraint set | design | — | — |
 | `rules_set_edit` | Change the limits of a constraint set | design | — | — |
+| `rules_set_unapply` | Remove a constraint set from a class or net | design | — | — |
 | `run_drc` | Run the design rule check on the board | pcb | `T D` | `F7` |
 | `save_board_reuse_block` | Save the selected placed and routed parts as a reuse block of the project | design | — | — |
 | `save_layer_set` | Save the shown layers as a layer set | view | — | — |

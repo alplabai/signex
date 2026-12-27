@@ -67,6 +67,7 @@ fn the_session_wide_list_is_pinned() {
         "rules_set_create",
         "rules_set_edit",
         "rules_set_apply",
+        "rules_set_unapply",
         "rules_preset_apply",
         "add_net_class",
         "rename_net_class",

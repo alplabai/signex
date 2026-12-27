@@ -916,6 +916,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "rules_set_apply",
     "rules_set_create",
     "rules_set_edit",
+    "rules_set_unapply",
     // #4123: the named board's last DRC run, check results.
     "run_drc",
     // #2977: a run writes a label into an unlabelled cell (Q71) and the

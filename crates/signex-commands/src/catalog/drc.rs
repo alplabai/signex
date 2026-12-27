@@ -354,6 +354,17 @@ pub(super) const DRC: &[CommandMetadata] = &[
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
+        id: "rules_set_unapply",
+        category: "design",
+        label: command_ids::CMD_RULES_SET_UNAPPLY,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::Always,
+        flags: CommandFlags::MUTATES,
+        operands: operands::RULES_SET_APPLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
         id: "rules_preset_diff",
         category: "validation",
         label: command_ids::CMD_RULES_PRESET_DIFF,

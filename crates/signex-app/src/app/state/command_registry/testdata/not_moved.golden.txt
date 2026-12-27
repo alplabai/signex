@@ -489,6 +489,7 @@ rules_set
 rules_set_apply
 rules_set_create
 rules_set_edit
+rules_set_unapply
 run_drc
 run_erc
 run_notebook_cells

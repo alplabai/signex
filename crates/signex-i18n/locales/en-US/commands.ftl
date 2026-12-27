@@ -321,6 +321,7 @@ cmd-rules-matrix-set = Set a cell of the class-to-class clearance matrix
 cmd-rules-set-create = Create a constraint set
 cmd-rules-set-edit = Change the limits of a constraint set
 cmd-rules-set-apply = Apply a constraint set to a class or net
+cmd-rules-set-unapply = Remove a constraint set from a class or net
 cmd-rules-preset-diff = Show what a rules preset would change
 cmd-rules-preset-apply = Apply a rules preset
 cmd-panelize-board = Array the board into a manufacturing panel
