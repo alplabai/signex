@@ -91,7 +91,7 @@ impl Signex {
         name: &str,
         scope: &str,
     ) -> Result<NamedRuleSet, String> {
-        edit_rule_set_use(self, id, name, scope, sets::apply_set)
+        apply_rule_set(self, id, name, scope)
     }
 
     /// Remove set `name`'s use on `scope` and the rules it wrote there; the
@@ -102,8 +102,26 @@ impl Signex {
         name: &str,
         scope: &str,
     ) -> Result<NamedRuleSet, String> {
-        edit_rule_set_use(self, id, name, scope, sets::unapply_set)
+        unapply_rule_set(self, id, name, scope)
     }
+}
+
+fn apply_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    scope: &str,
+) -> Result<NamedRuleSet, String> {
+    edit_rule_set_use(app, id, name, scope, sets::apply_set)
+}
+
+fn unapply_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    scope: &str,
+) -> Result<NamedRuleSet, String> {
+    edit_rule_set_use(app, id, name, scope, sets::unapply_set)
 }
 
 fn commit_set(
