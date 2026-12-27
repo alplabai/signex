@@ -112,6 +112,7 @@ fn a_self_crossing_outline_with_a_hole_draws_its_overlap_filled() {
         xy(&star()),
         "the edge follows the drawing"
     );
+    assert_eq!(edges[0].fill_color[3], 0.0, "the drawn edge fills nothing");
 }
 
 /// An outline whose corners all lie on one line holds no copper: nothing is

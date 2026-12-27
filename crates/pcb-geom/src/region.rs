@@ -170,7 +170,7 @@ pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
 
 /// The copper one drawn polygon holds, as [`normalised`] reads it, for a
 /// reader that must keep a plain outline exactly as drawn (#4266): the
-/// polygon itself when its area is the one [`normalised`] gives (a plain
+/// polygon itself when [`changed_area`] finds it unchanged (a plain
 /// outline, collinear corners and all, so files and hit tests built from it
 /// do not change), else the pieces [`normalised`] gives (a self-crossing
 /// outline as all it encloses; an outline with no area as nothing). Every
