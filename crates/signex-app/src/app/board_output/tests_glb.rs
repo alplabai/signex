@@ -793,11 +793,14 @@ fn a_confined_export_does_not_write_a_model_a_library_links_out_of_its_folder() 
     );
 }
 
+/// Each key an artifact sink wrote, with its bytes, shared with the test.
+type SinkWrites = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+
 /// The writes an artifact sink was asked for, each key with its bytes;
 /// every call goes on to the native sink.
 struct RecordingSink {
     inner: signex_io_native::NativeArtifactSink,
-    written: std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>,
+    written: SinkWrites,
 }
 
 impl signex_io::ArtifactSink for RecordingSink {

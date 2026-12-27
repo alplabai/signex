@@ -5,9 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use signex_library::{
-    FootprintFile, LibraryAdapter as _, LibraryError, LocalGitAdapter, SymbolFile,
-};
+use signex_library::{FootprintFile, LibraryAdapter, LibraryError, LocalGitAdapter, SymbolFile};
 use signex_types::path_key::CaseFold;
 use uuid::Uuid;
 
@@ -176,8 +174,18 @@ impl StockCopyJob {
             }
         };
         let mut older = None;
-        if !self.copy_again {
-            match reusable_copy(&target_dir, self.kind, source_uuid, stock_version) {
+        if !self.copy_again
+            && let Some(existing) = find_existing_copy(&target_dir, self.kind, source_uuid)
+        {
+            let (first, later) = existing;
+            let copies = std::iter::once(first).chain(later).map(|path| {
+                // Only a footprint has a stock version to compare with.
+                let version = stock_version
+                    .as_ref()
+                    .and_then(|_| copy_footprint_version(&adapter, &path));
+                (path, version)
+            });
+            match reusable_copy(copies, stock_version.as_deref()) {
                 Reuse::Copy(path) => {
                     return Ok(Copied {
                         path,
@@ -293,35 +301,54 @@ enum Reuse {
     None,
 }
 
-/// The copy of the stock file `source_uuid` in `target_dir` to reuse: the
-/// first one whose footprint is not older than `stock_version`. A symbol,
-/// a version that does not read as `X.Y.Z` and a copy that does not read
-/// are never older, so such a copy is reused as before.
-fn reusable_copy(
+/// The first copy of the stock file `source_uuid` already in `target_dir`,
+/// if any, and the later copies, each found only when asked for.
+fn find_existing_copy(
     target_dir: &Path,
     kind: StockPrimitiveKind,
     source_uuid: Uuid,
-    stock_version: Option<String>,
-) -> Reuse {
+) -> Option<(PathBuf, impl Iterator<Item = PathBuf>)> {
     let needle = format!("copied_from = \"{source_uuid}\"");
-    let copies = files_in(&target_dir.join(kind.directory()), kind)
-        .into_iter()
-        .filter_map(|path| {
-            let text = std::fs::read_to_string(&path).ok()?;
-            text.contains(&needle).then_some((path, text))
-        });
+    // Fused: `from_fn` asks again after the last copy.
+    let mut unread_files: std::iter::Fuse<std::vec::IntoIter<PathBuf>> =
+        files_in(&target_dir.join(kind.directory()), kind)
+            .into_iter()
+            .fuse();
+    let mut next_copy = move || {
+        unread_files
+            .find(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains(&needle)))
+    };
+    let first = next_copy()?;
+    Some((first, std::iter::from_fn(next_copy)))
+}
+
+/// The footprint version of the copy at `path`, read through the library
+/// port: a copy's file is named by its footprint's uuid.
+fn copy_footprint_version(library: &dyn LibraryAdapter, path: &Path) -> Option<String> {
+    // No uuid stem or no read: no version, so the copy is reused as on trunk.
+    let uuid = Uuid::parse_str(path.file_stem()?.to_str()?).ok()?;
+    library
+        .get_footprint(uuid)
+        .ok()
+        .map(|footprint| footprint.version)
+}
+
+/// Which of `copies` (each with its footprint version) to reuse: the first
+/// one not older than `stock_version`. A symbol, a version that does not
+/// read as `X.Y.Z` and a copy with no version are never older, so such a
+/// copy is reused as before.
+fn reusable_copy(
+    copies: impl Iterator<Item = (PathBuf, Option<String>)>,
+    stock_version: Option<&str>,
+) -> Reuse {
     let mut older = None;
-    for (path, text) in copies {
-        let copy_version = (stock_version.is_some())
-            .then(|| FootprintFile::from_bytes(text.as_bytes()).ok())
-            .flatten()
-            .and_then(|file| footprint_version(&file));
-        match (&stock_version, copy_version) {
+    for (path, copy_version) in copies {
+        match (stock_version, copy_version) {
             (Some(stock), Some(copy)) if is_later_version(stock, &copy) => {
                 older.get_or_insert(OlderCopy {
                     path,
                     version: copy,
-                    stock_version: stock.clone(),
+                    stock_version: stock.to_string(),
                 });
             }
             _ => return Reuse::Copy(path),
