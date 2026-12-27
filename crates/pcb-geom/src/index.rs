@@ -58,7 +58,8 @@ pub enum ItemRef {
     /// A board drawing (#2424): a line, arc, circle, rectangle or text
     /// frame, as [`PickKind::of_graphic`] names it. Only the selection index
     /// holds it: one capsule of its stroke per piece of its outline, and a
-    /// text frame's box for a click inside it.
+    /// text frame's box or a filled drawing's area (#4326) for a click
+    /// inside it.
     Graphic {
         graphic: Uuid,
         kind: PickKind,

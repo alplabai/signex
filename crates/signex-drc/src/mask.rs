@@ -3,20 +3,23 @@
 //! paste expansions outside a rule's range. The openings are the exposed
 //! pads grown by their resolved expansion (#3228), the vias not tented on
 //! that side and the tracks with a manual mask expansion not tented on
-//! their own side (#2581), each grown by its manual expansion. An item that
+//! their own side (#2581), each grown by its manual expansion, and the
+//! filled drawings on a mask layer, over their area (#4326). An item that
 //! follows the rule has no expansion of its own to check. Board-wide rules
 //! only.
 
 use std::collections::HashMap;
 
+use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadShape, PcbBoard};
-use signex_types::pcb_layer::{BoardSide, CopperLayer};
+use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, layer_bit, layer_mask, mm_to_nm, pad_layers, pad_world_center,
-    track_shape, via_layers, via_removed_layers, via_shape,
+    ItemRef, PickKind, PointNm, Shape, board_graphic_placement, footprint_graphic_placement,
+    layer_bit, layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape,
+    via_layers, via_removed_layers, via_shape,
 };
 
 use crate::grown::GrownOpenings;
@@ -167,7 +170,58 @@ pub(crate) fn openings(board: &PcbBoard, grown: &GrownOpenings) -> Vec<Piece> {
             shape,
         });
     }
+    out.extend(drawn_openings(board));
     out
+}
+
+/// The filled drawings on a solder mask layer, in a footprint or on the
+/// board: each opens the mask over its area (#4326), the one the Gerber
+/// fills (`pcb_geom::solid_area`). An unfilled one is not an opening here.
+fn drawn_openings(board: &PcbBoard) -> Vec<Piece> {
+    let mut out = Vec::new();
+    for footprint in &board.footprints {
+        for graphic in &footprint.graphics {
+            let Some(side) = mask_side(&graphic.layer) else {
+                continue;
+            };
+            let Ok(Some(placed)) = footprint_graphic_placement(footprint, graphic) else {
+                continue;
+            };
+            out.extend(solid_area(&placed).map(|shape| Piece {
+                owner: ItemRef::Footprint(footprint.uuid),
+                net: 0,
+                side,
+                shape,
+            }));
+        }
+    }
+    for graphic in &board.graphics {
+        let (Some(side), Some(kind)) = (mask_side(&graphic.layer), graphic.kind()) else {
+            continue;
+        };
+        let Ok(Some(placed)) = board_graphic_placement(graphic) else {
+            continue;
+        };
+        out.extend(solid_area(&placed).map(|shape| Piece {
+            owner: ItemRef::Graphic {
+                graphic: graphic.uuid,
+                kind: PickKind::of_graphic(kind),
+            },
+            net: 0,
+            side,
+            shape,
+        }));
+    }
+    out
+}
+
+/// The side of the solder mask layer `layer` names; `None` for any other.
+fn mask_side(layer: &str) -> Option<BoardSide> {
+    match parse_pcb_layer(layer)? {
+        PcbLayer::Technical(TechnicalLayer::SolderMaskTop) => Some(BoardSide::Top),
+        PcbLayer::Technical(TechnicalLayer::SolderMaskBottom) => Some(BoardSide::Bottom),
+        _ => None,
+    }
 }
 
 fn manual_nm(mm: Option<f64>) -> Option<i64> {

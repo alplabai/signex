@@ -692,3 +692,49 @@ fn an_area_over_a_pour_is_picked_before_the_pour() {
         "the pour alone"
     );
 }
+
+/// #4326: inside a filled board rectangle a part body on it is picked, as
+/// a drawn area is under everything on it (#2383); the rectangle is picked
+/// inside where nothing else is, and on its stroke over the body (#2424).
+#[test]
+fn a_part_inside_a_filled_rectangle_is_picked_before_it() {
+    let pads = vec![
+        pad(id(31), -2.0, 0.0, 1.0, 1.0),
+        pad(id(32), 2.0, 0.0, 1.0, 1.0),
+    ];
+    let mut b = board(
+        vec![footprint(id(30), 5.0, 5.0, 0.0, "TopCopper", pads)],
+        Vec::new(),
+        Vec::new(),
+    );
+    b.graphics.push(signex_types::pcb::BoardGraphic {
+        uuid: id(40),
+        graphic_type: "rect".into(),
+        layer: "TopSilkscreen".into(),
+        width: 0.2,
+        start: Some(Point::new(0.0, 0.0)),
+        end: Some(Point::new(10.0, 10.0)),
+        center: None,
+        radius: 0.0,
+        points: Vec::new(),
+        text: String::new(),
+        font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
+        filled: true,
+    });
+    let index = BoardIndex::build_selectable(&b);
+    let at = |x: f64, y: f64| PointNm::new((x * MM as f64) as i64, (y * MM as f64) as i64);
+    let pick = |p| crate::selection::pick(&index, p, 0).map(|i| i.item);
+    let rect = ItemRef::Graphic {
+        graphic: id(40),
+        kind: PickKind::Other,
+    };
+    assert_eq!(
+        pick(at(5.0, 5.0)),
+        Some(ItemRef::Footprint(id(30))),
+        "the body"
+    );
+    assert_eq!(pick(at(5.0, 8.0)), Some(rect), "inside, nothing else there");
+    assert_eq!(pick(at(0.0, 5.0)), Some(rect), "on its stroke");
+}
