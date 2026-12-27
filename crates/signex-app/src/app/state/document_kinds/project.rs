@@ -6,7 +6,7 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::steps::refuse_no_step;
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{CommandOutcome, Ran, refused};
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::{refuse_tab_save, save_sheet_and_project};
@@ -34,7 +34,7 @@ impl OpenDocumentKind for ProjectKind {
         )
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 

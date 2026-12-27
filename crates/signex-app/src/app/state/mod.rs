@@ -27,6 +27,7 @@ mod dirty;
 #[cfg(test)]
 mod dirty_tests;
 mod document;
+mod document_close;
 pub(crate) mod document_kinds;
 mod document_load;
 pub(crate) mod document_memos;
