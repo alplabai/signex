@@ -711,6 +711,25 @@ is `project_set_default_variant`. A part the read does not list, a `scope`
 of `channels` on a part that is not on a repeated sheet, Base and an
 unknown variant are refused with the reason.
 
+A project sheet the parts read cannot take (#4221: damaged, missing, saved
+by a newer version, or placed from outside its folder) leaves its parts,
+and the sheets placed only under it, out of the read. The Variant Manager
+names each such sheet with why under the variant list. While any is,
+Duplicate of a variant and `scope` `channels` (the fit, an alternate or a
+value for every channel's copy) are refused, in the window and as
+commands, naming the sheets: the copy would take Base's fit for the
+unread parts, and the unread channels' copies would differ. Nothing is
+changed and no undo step is added. A copy of Base takes no sheet fit and
+is still made; an edit of one part the read lists stays allowed. The
+Alternate part picker opened from the Variant Manager then sets only the
+copy shown and offers no every-channel scope. The canvas takes a part's
+channel copies from the last compile, which drops such sheets too: while
+it could not read one, the In variant "All channels" rows are greyed with
+the reason, the fit key on Editor changes nothing and says why in
+Messages, and the Alternate part picker and Edit value popover offer no
+every-channel scope on a channel tab and do not open on Editor. "This
+channel only" still sets the shown copy.
+
 A refused edit changes nothing and says why. The edits are on the agent
 channel and refused inside `apply_edits`: they write the project file, which
 no sheet's undo step covers. From the palette or a key, without operands,

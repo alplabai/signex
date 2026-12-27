@@ -17,7 +17,7 @@ use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::keymap::AppCommandId;
 
-fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let document = format!("document={}", app.document_state.projects[0].path.display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);
@@ -26,21 +26,21 @@ fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     app.run_operands(&command, &args).0
 }
 
-fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
+pub(super) fn answer(app: &mut Signex, id: &str, operands: &[&str]) -> Value {
     match run(app, id, operands) {
         CommandOutcome::Answered(value) => value,
         other => panic!("{id} did not answer: {other:?}"),
     }
 }
 
-fn refusal(app: &mut Signex, id: &str, operands: &[&str]) -> String {
+pub(super) fn refusal(app: &mut Signex, id: &str, operands: &[&str]) -> String {
     match run(app, id, operands) {
         CommandOutcome::Disabled { reason } => reason.render_en_us(),
         other => panic!("{id} was not refused: {other:?}"),
     }
 }
 
-fn settings(app: &Signex) -> signex_types::project::VariantSettings {
+pub(super) fn settings(app: &Signex) -> signex_types::project::VariantSettings {
     data(app).variant_settings.clone()
 }
 
