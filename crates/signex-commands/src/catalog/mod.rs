@@ -346,6 +346,14 @@ impl CommandMetadata {
         }
     }
 
+    /// Why a headless caller is refused this command: `Some` for a command
+    /// that only works in a window, with the one wording every headless
+    /// surface reports (#2170). English by contract, like the agent wire.
+    pub fn window_only_refusal(&self) -> Option<String> {
+        (self.headless_use() == Some(HeadlessUse::WindowOnly))
+            .then(|| format!("`{}` only works in a window", self.id))
+    }
+
     /// The message a menu surface displays: the terse `menu_label` override
     /// when present, else the descriptive `label`.
     pub const fn menu_label_id(&self) -> MessageId {
