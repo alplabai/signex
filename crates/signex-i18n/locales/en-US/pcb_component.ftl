@@ -73,6 +73,12 @@ pcb-component-footprint-pick-tip = Change the footprint: pick a library footprin
 pcb-component-library-not-open = { $library } (not open)
 pcb-component-library = Library
 pcb-component-no-library = Not from a library
+# A part's own keepout in its Footprint section (#4357), read only; $n
+# counts them from 1. The row shows its layers and what it keeps out.
+pcb-component-keepout = Keepout { $n }
+# Its value: $layers its layer names, $kinds what it keeps out, each list
+# joined by commas.
+pcb-component-keepout-value = { $layers } · { $kinds }
 
 # Swapping Options rows.
 pcb-component-pin-swap = Enable Pin Swapping
