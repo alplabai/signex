@@ -326,3 +326,57 @@ embedded picture in colour.
 The Export PDF window's print preview reads the same files on its layout
 job's thread and draws the pictures the PDF embeds (#3249). A file it could
 not read is named in Messages once per layout.
+
+## Images in library symbols
+
+A library symbol can hold a picture (#4367): a logo, a connector drawing, a
+module outline. It is the same `SchImage` as a sheet image, kept as a symbol
+graphic (`SymbolGraphicKind::Image` in the library, `Graphic::Image` in a
+placed body), so it has the same fields, checks and look. Format rules:
+`docs/LIBRARY_FORMAT.md`, section 3.4, and `docs/FORMAT_VERSIONS.md`.
+
+**Where the picture lives.** The picture is stored once in the library, at
+`assets/images/<sha256>.<ext>` under the library root (the folder of the
+`.snxlib`), and the symbol names it by that path and its content hash. A
+symbol file with a picture is `snxsym/v6`; one without keeps its token and
+its bytes. A build that reads up to `snxsym/v5` refuses a `v6` file by
+name.
+
+**Placing the part.** When a part whose symbol holds a picture is placed,
+from the Components panel or with `place_component`, the library's picture
+is read off the UI thread with the same checks as a placed image file and
+waits as a copy into the sheet's project, at the same `assets/images/`
+path. The copy is written when a sheet that holds the part is saved, as for
+a picked file (Copy on save above), and a file already there with the same
+content counts as written. The placed body names the project path, so the
+sheet and project stay readable without the library. A sheet with such a
+body is `snxsch/1.15`, and a project that keeps it in its body table is
+`snxprj/1.9`; content without one keeps its token and bytes.
+
+**A missing library picture.** When the library cannot give the picture
+(the file is gone, refused, or no longer matches its hash), the part is still
+placed and Messages says which picture of which part could not be read. The
+canvas draws the missing-file placeholder in the picture's box until the
+file is put into the project's `assets/images/`.
+
+**Drawing.** A placed part draws its pictures above the circuit, over the
+parts and wires, as an image placed Above the circuit is. Unlike a sheet
+image, a symbol picture turns and mirrors with the part: its box follows
+the part's rotation and mirror (`symbol_image::picture_frame`), and a
+mirrored part draws the picture flipped left to right (the app keeps a
+flipped copy of the picture, `images/mirror.rs`). Only the picture's border
+line, when it has one, is drawn as part of the symbol body.
+
+**In the Symbol Editor.** The editor draws a picture upright in its box,
+with an outline, read from the library's `assets/images/`. A move, turn or
+flip of the selection moves the box and keeps the picture upright, as on a
+sheet. Creating or replacing a picture from the editor, resizing it with
+handles and editing its fields in Properties are a follow-up: today a
+picture comes from a library file written by a converter or by hand, and
+Properties shows only its file.
+
+Not yet covered, each a follow-up: the ERC check for a missing image file,
+the SVG and PDF exports (which draw a symbol picture's border only), a
+picture of a part in a database library (whose library folder holds no
+`assets/images/`, so it is reported missing), and the alternate-drawing
+switch of a placed part, which does not copy the new drawing's pictures.
