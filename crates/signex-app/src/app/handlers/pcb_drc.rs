@@ -675,6 +675,9 @@ fn log_report(
         let line = findings::unbuildable_opening_warning(opening).render_en_us();
         crate::diagnostics::log_warning(line);
     }
+    for note in signex_drc::unknown_layer_notes(&report.unknown_layers) {
+        crate::diagnostics::log_warning(note.render_en_us());
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }

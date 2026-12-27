@@ -317,6 +317,7 @@ fn check_parts(
         unbuildable_pads,
         unbuildable_openings,
         stale_stock_lands: super::stale_stock_lands(board),
+        unknown_layers: super::unknown_layer_items(board),
     }
 }
 

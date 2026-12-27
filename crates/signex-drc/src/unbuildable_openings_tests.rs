@@ -69,6 +69,39 @@ fn an_opening_that_cannot_be_built_leaves_the_run_not_clean_and_names_it() {
     assert_eq!(paste.count(), 1, "{said:?}");
 }
 
+/// When both apply, the openings that cannot be built (#4335) are listed
+/// before the items on an unknown layer name (#4341): both count among the
+/// items not checked, and the incomplete notes name the openings first.
+#[test]
+fn openings_are_named_before_items_on_an_unknown_layer_name() {
+    let mut b = with_trapezoid(-0.05);
+    b.segments.push(super::tests::track(
+        9,
+        (5.0, 0.0),
+        (8.0, 0.0),
+        1,
+        "Inner01Copper",
+    ));
+    let report = report_of(&b);
+    assert_eq!(report.unbuildable_openings.len(), 2);
+    assert_eq!(
+        report.unknown_layers.len(),
+        1,
+        "{:?}",
+        report.unknown_layers
+    );
+    assert_eq!(report.items_not_checked(), 3);
+    assert!(!report.is_clean());
+
+    let said = incomplete(&report);
+    let opening = said.iter().position(|note| note.contains("opening"));
+    let unknown = said.iter().position(|note| note.contains("Inner01Copper"));
+    let (Some(opening), Some(unknown)) = (opening, unknown) else {
+        panic!("both are named: {said:?}");
+    };
+    assert!(opening < unknown, "openings first: {said:?}");
+}
+
 /// The same pad with openings it can build: none is listed, and nothing is
 /// said about them.
 #[test]

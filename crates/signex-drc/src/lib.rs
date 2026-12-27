@@ -42,8 +42,13 @@ mod solid_zones;
 mod stale_stock_lands;
 mod unbuildable_openings;
 mod unbuildable_pads;
+mod unknown_layers;
 mod user_rules;
 mod waiver;
+
+pub use unknown_layers::{
+    UnknownLayerItem, UnknownLayerKind, unknown_layer_items, unknown_layer_notes,
+};
 
 use uuid::Uuid;
 
@@ -212,6 +217,9 @@ pub struct DrcReport {
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
+    /// Items on a layer name this build does not know whose copper the
+    /// check left out (#4341): not checked, so the run is not clean.
+    pub unknown_layers: Vec<UnknownLayerItem>,
 }
 
 /// A keepout whose boundary did not convert, so nothing was checked
@@ -236,18 +244,21 @@ impl DrcReport {
             && self.failed_fills.is_empty()
             && self.unbuildable_pads.is_empty()
             && self.unbuildable_openings.is_empty()
+            && self.unknown_layers.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
-    /// out (#2912), pours whose fill could not be computed (#4013) and pads
-    /// whose shape (#4288) or mask or paste opening (#4335) cannot be built.
+    /// out (#2912), pours whose fill could not be computed (#4013), pads
+    /// whose shape (#4288) or mask or paste opening (#4335) cannot be built,
+    /// and items on an unknown layer name (#4341).
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
             + self.failed_fills.len()
             + self.unbuildable_pads.len()
             + self.unbuildable_openings.len()
+            + self.unknown_layers.len()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.
@@ -334,6 +345,8 @@ mod tests;
 mod unbuildable_openings_tests;
 #[cfg(test)]
 mod unbuildable_pads_tests;
+#[cfg(test)]
+mod unknown_layers_tests;
 #[cfg(test)]
 mod user_rules_tests;
 #[cfg(test)]

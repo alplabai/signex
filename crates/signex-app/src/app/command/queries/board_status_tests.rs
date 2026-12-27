@@ -66,6 +66,7 @@ fn waived_counts_every_finding_of_the_report_not_the_panel_rows() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
 
@@ -125,6 +126,7 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
 

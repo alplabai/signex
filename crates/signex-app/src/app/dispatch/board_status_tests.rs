@@ -288,6 +288,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let drc = &mut app.document_state.pcb_drc;
@@ -364,6 +365,7 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     }
 }
 

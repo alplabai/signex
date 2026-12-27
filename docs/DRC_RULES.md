@@ -172,6 +172,26 @@ pad 3 of R1 on the top (<fault>) cannot be built, and the fabrication outputs
 refuse it`), once, and counted as an item not checked. Each keeps the run
 from being clean.
 
+Unknown layer names (#4341). An item on a layer name this build does not
+know (a board edited by hand or written by another tool, `Inner01Copper`
+or `Top Copper`) is not checked on that layer. Each such item is listed
+among the items not checked (`DrcReport::unknown_layers`, counted by the
+panel): a track, arc or copper zone on such a name; a keepout on one (never
+checked as a keepout); a board drawing, string or footprint drawing on one
+(left out of the copper checks); a blind or micro via (its span is read
+from known names only) or a non-plated hole's pad naming one; and a
+surface pad with such a name and no known copper name. A surface pad with
+no known copper name, and a netted non-plated one, may still have been
+checked on its footprint's side. A through via or plated through pad
+reaches every copper layer whatever its list holds, and a surface pad with
+a known copper name is checked there, so an unknown extra name on them is
+not listed; the fabrication outputs decide the same way (#4216). The notes
+are one per name with its items counted by kind (`DRC: 12 tracks, one via
+on layer "Inner01Copper" were not checked on that layer, a name this build
+does not know`), in Messages and as `check_drc` gaps coded
+`drc-note-unknown-layer`, so one misnamed layer gives one note. A known
+layer with no copper (a mechanical layer) and an empty name stay quiet.
+
 Copper of no net (#2515): pads, free pads, tracks, copper arcs and vias of
 net 0, and drawings and strings on copper (#2883), listed by
 `pcb_geom::no_net_copper`. The clearance and short checks measure it
