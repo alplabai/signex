@@ -34,10 +34,11 @@
 #             app/state/commands/ may call the operations of HANDLER_OPS, and
 #             nothing else of the module. A function there that is not in the
 #             table may call none: the folder alone permits nothing. The
-#             table has as many entries as the folder has functions of their
-#             handlers' names, so a second function of the same name, or a
-#             handler the rule cannot read, fails. That a handler plans and
-#             the router runs is proposed (command inventory, question 14).
+#             handler of every entry must be a plain path the rule can read,
+#             and each distinct handler must match exactly one function of the
+#             folder by name, so a second function of the same name fails; one
+#             handler may serve several ids. That a handler plans and the
+#             router runs is proposed (command inventory, question 14).
 #   gui_names The module names no GUI state and not the diagnostics log (M6):
 #             no `diagnostics`, `projector`, `log_notice`, `tracing`,
 #             `ui_state`, `interaction_state`, `panel_ctx` or
@@ -264,16 +265,22 @@ rule:
     echo "Sheet-change seam guard: FAIL — ast-grep could not read $COMMANDS."
     exit 2
   fi
-  handlers="$(jq -r '.[].text | split("::") | last' <<<"$table" | sort -u)"
+  # Each distinct handler path once, by its last name.
+  handlers="$(jq -r '[.[].text] | unique | .[] | split("::") | last' <<<"$table" | sort)"
   registered="$(jq -r --arg app "$APP/" --arg handlers "$handlers" "$PRODUCTION
     | (.file | ltrimstr(\$app)) as \$f | (.text | $FN_NAME) as \$n
     | select(\$handlers | split(\"\n\") | index(\$n)) | \"\(\$f) \(\$n)\"" <<<"$fns" | sort)"
   n_rows="$(jq length <<<"$rows")"
-  n_registered="$(grep -c . <<<"$registered" || true)"
-  if (( n_rows != n_registered )); then
-    echo "Sheet-change seam guard: FAIL — CORE_COMMANDS in $COMMANDS/mod.rs has $n_rows entries, but $n_registered functions under $COMMANDS carry their handlers' names:"
+  n_read="$(jq length <<<"$table")"
+  if (( n_rows != n_read )); then
+    echo "Sheet-change seam guard: FAIL — CORE_COMMANDS in $COMMANDS/mod.rs has $n_rows entries, but only $n_read name their handler as a plain path."
+    fail=1
+  fi
+  if [[ "$handlers" != "$(awk 'NF { print $2 }' <<<"$registered" | sort)" ]]; then
+    echo "Sheet-change seam guard: FAIL — each handler of CORE_COMMANDS must match exactly one function under $COMMANDS. The handlers:"
+    printf '%s\n' "$handlers" | awk 'NF { print "  " $0 }'
+    echo "  The functions of their names:"
     printf '%s\n' "$registered" | awk 'NF { print "  " $0 }'
-    echo "  Name each handler as a plain path in its entry, and give no other function there its name."
     fail=1
   fi
 fi
