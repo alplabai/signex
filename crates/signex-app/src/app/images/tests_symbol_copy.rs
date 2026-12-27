@@ -1,7 +1,7 @@
 //! #4367 review: a symbol picture's copy never lands under another name; a
 //! mirrored picture that does not decode is said as such; the Symbol Editor
-//! reads a picture under its own cache key; and an export says how many
-//! symbol pictures it left out.
+//! reads a picture under its own cache key; and an export reads a symbol
+//! picture and names one whose file is missing (#4373).
 
 use std::path::Path;
 
@@ -188,15 +188,12 @@ fn the_symbol_editor_reads_its_picture_under_its_own_key() {
     );
 }
 
-#[test]
-fn an_export_says_how_many_symbol_pictures_it_left_out() {
-    let project = tempfile::tempdir().unwrap();
-    let image = picture_of(&png_bytes());
-    let (app, path) = app_in(project.path(), sheet_with_part(&image, false));
+/// The export context of the one sheet `path` of `app`.
+fn export_of(app: &Signex, path: std::path::PathBuf) -> signex_output::ExportContext {
     let schematic = (app.document_state.active_engine().unwrap())
         .document()
         .clone();
-    let ctx = signex_output::ExportContext {
+    signex_output::ExportContext {
         sheets: vec![signex_output::SheetSnapshot {
             path,
             schematic,
@@ -210,16 +207,57 @@ fn an_export_says_how_many_symbol_pictures_it_left_out() {
         netlist_sheets: Vec::new(),
         current_sheet: None,
         netlist_placements: Vec::new(),
-    };
+    }
+}
 
-    let read = app.export_image_reads(&ctx).read();
+/// #4373: a symbol picture is read from the project's `assets/images` for
+/// an export, as a sheet image is.
+#[test]
+fn an_export_reads_the_symbol_picture_from_the_project() {
+    let project = tempfile::tempdir().unwrap();
+    let bytes = png_bytes();
+    let image = picture_of(&bytes);
+    write(&project.path().join(&image.file), &bytes);
+    let (app, path) = app_in(project.path(), sheet_with_part(&image, false));
 
-    let lines: Vec<&String> = (read.warnings.iter())
-        .filter(|line| line.contains("symbol picture"))
-        .collect();
-    assert_eq!(lines.len(), 1, "one line: {:?}", read.warnings);
-    assert!(
-        lines[0].contains("1 symbol picture is not drawn yet"),
-        "{lines:?}"
-    );
+    let read = app.export_image_reads(&export_of(&app, path)).read();
+
+    assert_eq!(read.images.len(), 1, "the picture's bytes");
+    assert!(read.images.get(&image).is_some());
+    assert!(read.warnings.is_empty(), "{:?}", read.warnings);
+}
+
+/// #4373: a symbol picture whose file is not there is named in the line a
+/// sheet image gets, never left out silently.
+#[test]
+fn an_export_names_a_symbol_picture_whose_file_is_missing() {
+    let project = tempfile::tempdir().unwrap();
+    let image = picture_of(&png_bytes());
+    let (app, path) = app_in(project.path(), sheet_with_part(&image, false));
+
+    let read = app.export_image_reads(&export_of(&app, path)).read();
+
+    assert!(read.images.is_empty());
+    assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
+    let line = &read.warnings[0];
+    assert!(line.contains(&image.file), "{line}");
+    assert!(line.contains("(the file is not there)"), "{line}");
+    assert!(line.contains("was not embedded"), "{line}");
+}
+
+/// One file shared by several parts is read, and named, once.
+#[test]
+fn a_symbol_picture_used_by_two_parts_is_named_once() {
+    let project = tempfile::tempdir().unwrap();
+    let image = picture_of(&png_bytes());
+    let mut sheet = sheet_with_part(&image, false);
+    let mut second = sheet.symbols[0].clone();
+    second.uuid = uuid::Uuid::from_u128(0x4373);
+    second.reference = "LOGO2".into();
+    sheet.symbols.push(second);
+    let (app, path) = app_in(project.path(), sheet);
+
+    let read = app.export_image_reads(&export_of(&app, path)).read();
+
+    assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
 }

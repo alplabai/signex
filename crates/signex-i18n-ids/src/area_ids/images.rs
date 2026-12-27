@@ -31,7 +31,6 @@ define_ids! {
     IMAGES_SYMBOL_PICTURE_MISSING = "images-symbol-picture-missing";
     IMAGES_SYMBOL_PICTURE_NAME_TAKEN = "images-symbol-picture-name-taken";
     IMAGES_UNDECODABLE = "images-undecodable";
-    IMAGES_EXPORT_SYMBOL_PICTURES = "images-export-symbol-pictures";
     IMAGES_SYMBOL_PICTURE_NOT_AUTO_UPDATED = "images-symbol-picture-not-auto-updated";
     IMAGES_DIALOG_ON_SHEET = "images-dialog-on-sheet";
     IMAGES_DIALOG_PROJECT_IMAGES = "images-dialog-project-images";

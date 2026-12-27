@@ -72,10 +72,17 @@ fn read_each(
     let mut left_out = Vec::new();
     let mut tried: HashSet<(String, String)> = HashSet::new();
     for sheet in sheets {
-        for drawing in &sheet.schematic.drawings {
-            let SchDrawing::Image(image) = drawing else {
-                continue;
-            };
+        let sheet_images = sheet.schematic.drawings.iter().filter_map(|d| match d {
+            SchDrawing::Image(image) => Some(image),
+            _ => None,
+        });
+        // The pictures of the placed parts read like the sheet's own (#4373).
+        let part_images = sheet
+            .schematic
+            .placed_symbol_images()
+            .into_iter()
+            .map(|placed| placed.image);
+        for image in sheet_images.chain(part_images) {
             if !tried.insert((image.file.clone(), image.hash.clone())) {
                 continue;
             }
