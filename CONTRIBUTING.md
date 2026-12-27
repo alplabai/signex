@@ -171,8 +171,10 @@ The layer ratchet fails when a count changes in either direction. If your
 change removes a counted copy or import, run
 `bash scripts/check_layer_ratchet.sh --generate` and commit the new baseline
 in the same PR.
-Clippy runs in CI with `-D warnings`, so any clippy warning fails the job and
-blocks the merge (it feeds the required `ci · required` context). Run it with the
+Clippy runs in CI with `-D warnings`, so any clippy warning fails the job. On
+Linux that blocks the merge (it feeds the required `ci · required` context); a
+warning only macOS or Windows shows is fixed before the merge too, but GitHub
+does not enforce it. Run it with the
 same `--all-targets --all-features` CI uses, or your local run will silently skip
 `tests/`, `benches/`, `examples/`, inline `#[cfg(test)] mod tests`, and every
 feature-gated module. Because the toolchain is pinned (`rust-toolchain.toml`,
