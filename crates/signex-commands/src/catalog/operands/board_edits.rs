@@ -77,8 +77,11 @@ pub const BOARD_GRAPHIC_ADD: &[Operand] = &[
 ];
 /// `set_board_graphic` (#2424): one `field` (`layer`, `width`, `start_x`,
 /// `start_y`, `end_x`, `end_y`, `center_x`, `center_y`, `radius`, `text`,
-/// `text_height`) of the drawing `id` set to `value`; lengths in mm, X and
-/// Y from the board origin with Y up, as Properties shows them.
+/// `text_height`, `filled`, `end_cap`) of the drawing `id` set to `value`;
+/// lengths in mm, X and Y from the board origin with Y up, as Properties
+/// shows them. `filled` (`true` or `false`) takes a rectangle, circle or
+/// polygon off copper and the board outline, `end_cap` (`round`, `square`
+/// or `flat`) a line (#4342).
 pub const BOARD_GRAPHIC_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("id", OperandKind::Text),
