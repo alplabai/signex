@@ -239,11 +239,6 @@ pub enum KeepoutGap {
     /// nothing out, so nothing was checked against it, and the run says so
     /// as for a keepout with no area (#4355).
     KeepsNothing,
-    /// It forbids pours or copper and a solid copper area (a zone that is
-    /// neither a pour nor a keepout) on one of its layers overlaps its
-    /// bounding box: copper areas are not checked against keepouts yet
-    /// (#4355; the check is #4356). Everything else was checked.
-    CopperAreas,
 }
 
 impl DrcReport {

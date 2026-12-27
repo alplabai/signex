@@ -48,13 +48,6 @@ pub fn keepout_keeps_nothing(keepout: &str) -> Translatable {
     Translatable::new(ids::DRC_NOTE_KEEPOUT_KEEPS_NOTHING).arg("keepout", keepout)
 }
 
-/// A keepout that forbids pours or copper with a solid copper area near it
-/// on its layers: copper areas are not checked against keepouts yet
-/// (#4355; the check is #4356).
-pub fn keepout_copper_areas_not_checked(keepout: &str) -> Translatable {
-    Translatable::new(ids::DRC_NOTE_KEEPOUT_COPPER_AREAS_NOT_CHECKED).arg("keepout", keepout)
-}
-
 /// An item (`track <id>`, `pad <footprint>/<pad>`, ...) that did not
 /// convert, and why.
 pub fn item_not_checked(item: &str, error: &str) -> Translatable {

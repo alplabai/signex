@@ -1,9 +1,8 @@
 //! #4355: a keepout forbids only the kinds it names, a pad by whether it is
 //! drilled, and a footprint's own keepout moves with the footprint and
-//! forbids its own pads too. Copper areas are not checked against keepouts
-//! yet (#4356): a keepout that forbids pours or copper with a solid copper
-//! zone near it on its layers is listed as not checked in full; a pour, cut
-//! by the keepout as it fills, is not.
+//! forbids its own pads too. #4356: a keepout that forbids pours or copper
+//! catches a solid copper zone whose area overlaps its own on a shared
+//! layer; a pour, cut by the keepout as it fills, is not tested.
 
 use pcb_geom::ItemRef;
 use serde_json::json;
@@ -183,64 +182,148 @@ fn an_owned_components_keepout_does_not_flag_its_own_body() {
     assert_eq!(hits(&b), vec![vec![ItemRef::Footprint(id(1002))]]);
 }
 
-fn zone(n: u128, fill: &str, rect: (f64, f64, f64, f64)) -> Zone {
+/// A zone `fill` of `net` on `layer` over the rectangle, uuid `4000 + n`.
+fn zone_on(n: u128, fill: &str, layer: &str, net: u32, rect: (f64, f64, f64, f64)) -> Zone {
     let (x0, y0, x1, y1) = rect;
     serde_json::from_value(json!({
-        "uuid": id(4000 + n), "net": 1, "layer": "TopCopper", "fill_type": fill,
+        "uuid": id(4000 + n), "net": net, "layer": layer, "fill_type": fill,
         "outline": [{"x": x0, "y": y0}, {"x": x1, "y": y0}, {"x": x1, "y": y1}, {"x": x0, "y": y1}],
     }))
     .expect("a zone")
 }
 
-fn copper_area_gaps(b: &PcbBoard) -> Vec<SkippedKeepout> {
+fn zone(n: u128, fill: &str, rect: (f64, f64, f64, f64)) -> Zone {
+    zone_on(n, fill, "TopCopper", 1, rect)
+}
+
+/// The zones a run of `b` finds inside a keepout, and its keepout gaps.
+fn zone_hits(b: &PcbBoard) -> (Vec<uuid::Uuid>, Vec<SkippedKeepout>) {
     let report = run(b, &DrcRules::new(200_000));
-    (report.skipped_keepouts.into_iter())
-        .filter(|s| s.reason == KeepoutGap::CopperAreas)
-        .collect()
+    let zones = (report.violations.iter())
+        .filter(|v| v.kind == ViolationKind::Keepout)
+        .flat_map(|v| v.items.iter())
+        .filter_map(|item| match item {
+            ItemRef::Zone { zone, .. } => Some(*zone),
+            _ => None,
+        })
+        .collect();
+    (zones, report.skipped_keepouts)
 }
 
+/// #4356: a solid zone crossing an all-copper keepout is one finding, and
+/// the keepout is checked in full: no keepout is listed as not checked.
 #[test]
-fn a_keepout_with_no_solid_copper_zone_near_it_gives_no_note() {
-    let mut b = keep_out(board(vec![], vec![], vec![]), KeepoutKinds::ALL_COPPER);
-    b.zones.push(zone(1, "solid", (60.0, 60.0, 70.0, 70.0)));
-    assert!(copper_area_gaps(&b).is_empty());
-}
-
-#[test]
-fn a_solid_zone_overlapping_the_keepout_gives_one_note_and_the_run_is_incomplete() {
+fn a_solid_zone_crossing_the_keepout_is_one_finding_and_no_gap() {
     let mut b = keep_out(board(vec![], vec![], vec![]), KeepoutKinds::ALL_COPPER);
     b.zones.push(zone(1, "solid", (25.0, 25.0, 35.0, 35.0)));
-    let gaps = copper_area_gaps(&b);
-    assert_eq!(
-        gaps,
-        vec![SkippedKeepout {
-            keepout: id(KEEPOUT),
-            reason: KeepoutGap::CopperAreas,
-        }]
+    let (zones, gaps) = zone_hits(&b);
+    assert_eq!(zones, vec![id(4001)]);
+    assert!(gaps.is_empty(), "{gaps:?}");
+}
+
+/// `no_copper` keeps out solid copper of every net, a named one included.
+#[test]
+fn a_no_copper_keepout_catches_a_solid_zone_of_a_named_net() {
+    let copper = kinds(|k| k.no_copper = true);
+    let mut b = keep_out(board(vec![], vec![], vec![]), copper);
+    b.zones.push(zone_on(
+        1,
+        "solid",
+        "TopCopper",
+        3,
+        (25.0, 25.0, 35.0, 35.0),
+    ));
+    assert_eq!(zone_hits(&b).0, vec![id(4001)]);
+}
+
+/// A solid zone that stands in a keepout zone's hole is clear of it
+/// (#4345: a hole is a hole).
+#[test]
+fn a_solid_zone_in_the_keepouts_hole_is_no_finding() {
+    let keepout: Zone = serde_json::from_value(json!({
+        "uuid": id(KEEPOUT), "layer": "TopCopper", "fill_type": "keepout",
+        "outline": [{"x": 20.0, "y": 20.0}, {"x": 30.0, "y": 20.0},
+                    {"x": 30.0, "y": 30.0}, {"x": 20.0, "y": 30.0}],
+        "holes": [[{"x": 23.0, "y": 23.0}, {"x": 27.0, "y": 23.0},
+                   {"x": 27.0, "y": 27.0}, {"x": 23.0, "y": 27.0}]],
+    }))
+    .expect("a keepout zone");
+    let mut b = board(vec![], vec![], vec![]);
+    b.zones.push(keepout);
+    b.zones.push(zone(1, "solid", (24.0, 24.0, 26.0, 26.0)));
+    assert!(zone_hits(&b).0.is_empty());
+}
+
+/// A triangle keepout and a solid zone in the empty corner of its box: the
+/// boxes meet, the areas do not, so there is no finding.
+#[test]
+fn a_solid_zone_meeting_only_the_keepouts_box_is_no_finding() {
+    let mut triangle = keepout((20.0, 20.0, 30.0, 30.0), KeepoutKinds::ALL_COPPER);
+    triangle.boundary = vec![
+        Point::new(20.0, 20.0),
+        Point::new(30.0, 20.0),
+        Point::new(20.0, 30.0),
+    ];
+    let mut b = board(vec![], vec![], vec![]);
+    b.sketch = Some(BoardSketch {
+        keepouts: vec![triangle],
+        ..BoardSketch::default()
+    });
+    b.zones.push(zone(1, "solid", (27.0, 27.0, 29.0, 29.0)));
+    assert!(zone_hits(&b).0.is_empty());
+}
+
+/// A pad's teardrop is solid copper: one that reaches into an all-copper
+/// keepout is one finding, naming the teardrop; the pad outside is none.
+#[test]
+fn a_pad_teardrop_crossing_the_keepout_is_one_finding() {
+    let outside = pad(11, (17.0, 25.0), 1, PadType::Smd, "TopCopper");
+    let mut b = keep_out(
+        board(vec![footprint(1, vec![outside])], vec![], vec![]),
+        KeepoutKinds::ALL_COPPER,
     );
-    let report = run(&b, &DrcRules::new(200_000));
-    assert!(!report.is_clean());
-    assert!(!super::findings::run_is_complete(&report));
-    let said: Vec<String> = (run_notes(&report).iter())
-        .map(|note| note.render_en_us())
-        .collect();
-    let named = id(KEEPOUT).to_string();
-    let notes = (said.iter()).filter(|n| n.contains("copper areas") && n.contains(&named));
-    assert_eq!(notes.count(), 1, "{said:?}");
+    b.zones.push(zone_on(
+        2,
+        signex_types::zone_teardrop::TEARDROP_FILL,
+        "TopCopper",
+        1,
+        (17.5, 24.5, 21.0, 25.5),
+    ));
+    assert_eq!(
+        hits(&b),
+        vec![vec![ItemRef::Zone {
+            zone: id(4002),
+            kind: pcb_geom::PickKind::of_zone(&b.zones[0]).unwrap_or(pcb_geom::PickKind::Other),
+        }]]
+    );
 }
 
 #[test]
-fn a_pour_under_the_keepout_gives_no_note() {
+fn a_solid_zone_on_another_layer_is_no_finding() {
+    let mut b = keep_out(board(vec![], vec![], vec![]), KeepoutKinds::ALL_COPPER);
+    b.zones.push(zone_on(
+        1,
+        "solid",
+        "BottomCopper",
+        1,
+        (25.0, 25.0, 35.0, 35.0),
+    ));
+    assert!(zone_hits(&b).0.is_empty());
+}
+
+/// A pour's fill is cut by the keepout, so its outline is no finding.
+#[test]
+fn a_pour_under_the_keepout_is_no_finding() {
     let mut b = keep_out(board(vec![], vec![], vec![]), KeepoutKinds::ALL_COPPER);
     b.zones.push(zone(1, "pour", (25.0, 25.0, 35.0, 35.0)));
-    assert!(copper_area_gaps(&b).is_empty());
+    assert!(zone_hits(&b).0.is_empty());
 }
 
 #[test]
-fn a_keepout_that_forbids_neither_pours_nor_copper_gives_no_note() {
+fn a_keepout_that_forbids_neither_pours_nor_copper_lets_a_solid_zone_through() {
     let mut b = keep_out(board(vec![], vec![], vec![]), kinds(|k| k.no_vias = true));
     b.zones.push(zone(1, "solid", (25.0, 25.0, 35.0, 35.0)));
-    assert!(copper_area_gaps(&b).is_empty());
+    assert!(zone_hits(&b).0.is_empty());
 }
 
 /// A keepout a file saves with no kind forbidden still loads, keeps

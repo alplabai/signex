@@ -11,11 +11,11 @@
 //!   keepout covers; `no_components` a footprint whose body meets the
 //!   keepout on its own side's outer copper layer. A copper arc counts as a
 //!   track and a free pad as a pad (#2373). A footprint's own keepout
-//!   (#4355) forbids its own pads too.
-//! - Copper areas are not checked yet (#4356): a keepout that forbids pours
-//!   or copper with a solid copper area on its layers overlapping its box
-//!   is listed as not checked in full (`KeepoutGap::CopperAreas`). A pour
-//!   is cut by the keepout as it fills.
+//!   (#4355) forbids its own pads too, not its own body.
+//! - `no_pours` and `no_copper` forbid solid copper zones (a Fill, a Solid
+//!   Region, a teardrop) of any net whose area overlaps the keepout's on a
+//!   shared layer (#4356). A pour is not tested: its fill is cut by the
+//!   keepout. A keepout that forbids no kind is listed as not checked.
 //!
 //! One violation per keepout and item, however many kinds forbid it. A
 //! keepout whose boundary does not convert, and a footprint body a
@@ -36,6 +36,7 @@ use pcb_geom::{
 };
 
 use super::{KeepoutGap, SkippedKeepout, Violation, ViolationKind};
+use crate::solid_zones::Solid;
 
 /// What the keepout check found and what it could not check.
 #[derive(Default)]
@@ -54,6 +55,9 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
     // reading with the router and the obstacle checks (#4349).
     let keepouts = pcb_geom::board_keepouts(board);
     let copper = LazyCell::new(|| copper_of(board));
+    // The solid copper zones, read once for all keepouts as the solid zone
+    // check reads them (#4356); one that does not convert is reported there.
+    let solids = LazyCell::new(|| crate::solid_zones::solids(board).0);
     for (keepout, areas) in &keepouts {
         // One with no copper layer forbids nothing this check sees, as
         // before; one on copper that forbids no kind is said (#4355).
@@ -66,7 +70,7 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
             continue;
         }
         match Area::of(keepout, areas) {
-            Ok(Some(area)) => area.check(board, &copper, &mut out),
+            Ok(Some(area)) => area.check(board, &copper, &solids, &mut out),
             Ok(None) => {}
             Err(error) => out.keepouts.push(SkippedKeepout {
                 keepout: keepout.uuid,
@@ -234,7 +238,7 @@ impl<'a> Area<'a> {
         }))
     }
 
-    fn check(&self, board: &PcbBoard, copper: &[Copper], out: &mut Checked) {
+    fn check(&self, board: &PcbBoard, copper: &[Copper], solids: &[Solid], out: &mut Checked) {
         let near = copper.iter().filter(|c| c.bounds.intersects(&self.bounds));
         for item in near {
             if let Some((shared, aabb)) = self.forbidden(item) {
@@ -244,34 +248,39 @@ impl<'a> Area<'a> {
         if self.keepout.forbids.no_components {
             self.check_bodies(board, out);
         }
-        if self.copper_area_near(board) {
-            out.keepouts.push(SkippedKeepout {
-                keepout: self.keepout.uuid,
-                reason: KeepoutGap::CopperAreas,
-            });
+        if self.keepout.forbids.forbids_pour() {
+            self.check_solids(solids, out);
         }
     }
 
-    /// Whether the keepout forbids pours or copper and a solid copper area
-    /// (a zone that is neither a pour nor a keepout or other rule area) on
-    /// one of its layers overlaps its bounding box. Copper areas are not
-    /// checked against keepouts yet (#4355; the check is #4356), so the run
-    /// says so only where one could break it: a pour is cut by the keepout
-    /// as it fills, and a box test errs toward the note.
-    fn copper_area_near(&self, board: &PcbBoard) -> bool {
-        if !self.keepout.forbids.forbids_pour() {
-            return false;
+    /// The solid copper zones (a Fill, a Solid Region or a teardrop: a zone
+    /// that is neither a pour nor a rule area) whose area overlaps the
+    /// keepout's on a layer they share (#4356), any net. Holes in either
+    /// are open. A pour is not tested: its fill is cut by the keepout.
+    fn check_solids(&self, solids: &[Solid], out: &mut Checked) {
+        // Below a thousandth of a square micrometre an overlap is the
+        // boolean op's rounding along a shared edge, not copper: an edge or
+        // a corner that only touches is no finding. In area, never on the
+        // coordinates.
+        const LEAST_TWICE_AREA_NM2: i128 = 2_000;
+        for solid in solids {
+            let shared = solid.layers & self.layers;
+            let box_meets = || {
+                let corners = (solid.pieces.iter()).flat_map(|p| p.outer.iter().copied());
+                RectNm::bounding(corners).is_some_and(|b| b.intersects(&self.bounds))
+            };
+            if shared == 0 || !box_meets() {
+                continue;
+            }
+            let overlap: Vec<Polygon> = pcb_geom::intersection(&solid.pieces, self.areas)
+                .into_iter()
+                .filter(|piece| piece.twice_area() > LEAST_TWICE_AREA_NM2)
+                .collect();
+            let corners = overlap.iter().flat_map(|p| p.outer.iter().copied());
+            if let Some(aabb) = RectNm::bounding(corners) {
+                self.record(solid.item, solid.net, shared, aabb, &mut out.violations);
+            }
         }
-        (board.zones.iter())
-            .filter(|zone| !zone.is_pour() && !zone.is_rule_area())
-            .filter(|zone| layer_mask(std::iter::once(zone.layer.as_str())) & self.layers != 0)
-            .filter_map(|zone| {
-                let ring = (zone.outline.iter())
-                    .map(|&p| PointNm::from_mm(p, "zone.outline").ok())
-                    .collect::<Option<Vec<_>>>()?;
-                RectNm::bounding(ring)
-            })
-            .any(|bounds| bounds.intersects(&self.bounds))
     }
 
     /// The footprints whose body meets the keepout on their side's outer
