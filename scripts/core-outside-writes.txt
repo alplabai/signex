@@ -188,7 +188,7 @@ field admission person_loose_documents
 #   method of app/state/default_rule_profile.rs, so it adds none either. The
 #   four values of #4201 are changed only by the `impl DocumentState` method
 #   of app/state/editing_settings.rs, a core op: 17 stays 17 with them moved
-#   in (555 outside writes in 13 groups before and after, by --list).
+#   in (516 outside writes in 14 groups before and after, by --list).
 # grouping: `settings` fits this group while `undo_depth` is its only field.
 #   A PR that gives CoreSettings a field that is not about history (such as
 #   the autosave interval) revisits the grouping (Hakan, #4199).
