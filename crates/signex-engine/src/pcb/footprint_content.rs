@@ -91,9 +91,6 @@ pub(super) fn replace(
     })
 }
 
-/// The component settings of a replaced footprint (#2365): the type, height
-/// and description come with the new library footprint; the opacity, locks,
-/// swapping and channel offset are board choices and stay.
 /// Give `with`, a footprint in its top-side form about to replace `old`
 /// (a library update or a swap), `old`'s own keepouts when it holds none
 /// (#4355): a library footprint holds no keepouts yet, so the part keeps
@@ -120,6 +117,9 @@ pub(crate) fn carry_owned_keepouts(
     }
 }
 
+/// The component settings of a replaced footprint (#2365): the type, height
+/// and description come with the new library footprint; the opacity, locks,
+/// swapping and channel offset are board choices and stay.
 fn carried_component(
     old: &ComponentAttributes,
     template: ComponentAttributes,
