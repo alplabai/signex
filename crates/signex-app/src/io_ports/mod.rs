@@ -21,7 +21,9 @@ mod recycle_bin;
 
 pub(crate) mod worker;
 
-pub(crate) use capped_read::{FileHead, LocalRegularFiles, RegularFileRead, read_capped};
+pub(crate) use capped_read::{
+    FileHead, LocalRegularFiles, RegularFileRead, is_nothing_at, read_capped,
+};
 pub use clock::Clock;
 pub(crate) use clock::{TimeLimit, sleep};
 pub(crate) use new_file::{

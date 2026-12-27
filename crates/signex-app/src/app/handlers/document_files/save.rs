@@ -429,7 +429,7 @@ fn save_primitive_document(
     path: PathBuf,
     asked_by: Subject,
 ) -> iced::Task<Message> {
-    if !path.exists() {
+    if crate::io_ports::is_nothing_at(&path) {
         return super::spawn_save_as_for_primitive(
             app.ui_state.io.picker.clone(),
             &app.ui_state.i18n,
