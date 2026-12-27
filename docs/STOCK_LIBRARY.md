@@ -459,8 +459,11 @@ only when its footprint is not older than the stock footprint (#4249). A
 copy made before the fix (0.0.1) is older than the fixed stock footprint
 (0.0.2), so a new copy is made beside it at 0.0.2, Messages names the old
 copy and both versions, and the old copy is left as it is. A copy edited
-past the stock version is reused; Copy Again on its editor bar (#4248)
-makes a fresh one anyway. The old copy cannot be deleted in the app when it
+past the stock version is reused. The check reads only the copy's own
+version, and every footprint save bumps the patch version: an old mirrored
+copy (0.0.1) that was saved once reads 0.0.2, counts as not older, and is
+reused while still mirrored. Copy Again on its editor bar (#4248) is the
+way out: it always makes a fresh copy. The old copy cannot be deleted in the app when it
 is its file's only footprint (the footprint editor refuses to delete the
 last footprint in a file: `app/handlers/dock/sch_library/footprint/library.rs`).
 
