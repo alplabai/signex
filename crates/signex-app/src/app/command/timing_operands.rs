@@ -19,13 +19,14 @@ use std::path::Path;
 
 use serde_json::Value;
 use signex_engine::Command;
-use signex_types::schematic::SchDrawing;
+use signex_types::schematic::{SchDrawing, SchTimingDiagram};
 use uuid::Uuid;
 
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{
+    Planned, RunShown, run_edit, run_on_document, run_on_target, text,
+};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::timing::edit::{TimingEdit, timing_answer};
 use crate::app::timing::place::{SHEET_TIMING_SKELETON, template_named, unknown_template};
 use crate::keymap::AppCommandId;
@@ -114,33 +115,44 @@ fn land_drafts_of_target(app: &mut Signex) {
 /// `place_timing_diagram at=x,y [template | source] [scale] [name]
 /// [document]`.
 pub(super) fn place_timing_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        land_drafts_of_target(app);
-        let at = app.grid_point(args, "at")?;
-        let source = source_operand(args)?.unwrap_or_else(|| SHEET_TIMING_SKELETON.to_string());
-        let scale = scale_operand(args)?;
-        let name = optional_text(args, "name")?;
-        let target = (app.document_state.edit_path())
-            .map(std::path::Path::to_path_buf)
-            .ok_or("no schematic is open")?;
-        let mut diagram = app.new_timing_diagram(&target, at, source);
-        if let Some(scale) = scale {
-            diagram.scale_percent = scale;
-        }
-        if let Some(name) = name {
-            diagram.name = name.trim().to_string();
-        }
-        let command = Command::PlaceSchDrawing {
-            drawing: SchDrawing::TimingDiagram(diagram.clone()),
-        };
-        let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-        match outcome {
-            MutationOutcome::Changed => Ok(answered(timing_answer(&diagram, true))),
-            MutationOutcome::Unchanged | MutationOutcome::Failed => {
-                Err(reason.unwrap_or_else(|| "the diagram was not placed".to_string()))
-            }
+    run_on_document(app, args, |app| {
+        let landed = run_on_target(app, RunShown::COMMAND, |app| {
+            land_drafts_of_target(app);
+            let diagram = diagram_from(app, args)?;
+            let command = Command::PlaceSchDrawing {
+                drawing: SchDrawing::TimingDiagram(diagram.clone()),
+            };
+            Ok(Planned {
+                commands: vec![command],
+                kept: diagram,
+            })
+        })?;
+        if landed.changed {
+            Ok(answered(timing_answer(&landed.kept, true)))
+        } else {
+            Err("the diagram was not placed".to_string())
         }
     })
+}
+
+/// The new diagram `args` describe.
+fn diagram_from(app: &Signex, args: &CommandArgs) -> Result<SchTimingDiagram, String> {
+    let at = app.grid_point(args, "at")?;
+    let source = source_operand(args)?.unwrap_or_else(|| SHEET_TIMING_SKELETON.to_string());
+    let scale = scale_operand(args)?;
+    let name = optional_text(args, "name")?;
+    let target = app
+        .document_state
+        .edit_path()
+        .ok_or("no schematic is open")?;
+    let mut diagram = app.new_timing_diagram(target, at, source);
+    if let Some(scale) = scale {
+        diagram.scale_percent = scale;
+    }
+    if let Some(name) = name {
+        diagram.name = name.trim().to_string();
+    }
+    Ok(diagram)
 }
 
 /// `set_timing_diagram id=.. [source | template] [scale] [rotation] [name]

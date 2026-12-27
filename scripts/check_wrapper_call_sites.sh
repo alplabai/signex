@@ -31,7 +31,7 @@
 # the name and `(`, a string that holds a call, and a call chained on another
 # call change no count. The module of a `#[cfg(test)] mod name;` is read the
 # same way. A call inside the body of one of
-# the 27 functions left of the inventory (the wrappers, their forms and the 5b
+# the 26 functions left of the inventory (the wrappers, their forms and the 5b
 # load wrappers), or of `apply_engine_commands_noticing`, is delegation inside
 # the set and is not counted. Neither that name nor
 # `apply_engine_command_noticing` (removed with #2704) has a function; both
