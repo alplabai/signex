@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::app::project_sheets::normalize_clamped;
+use signex_types::lexical_path::normalize_clamped;
 
 /// A UNC server and share, compared without ASCII case.
 ///
@@ -539,7 +539,7 @@ mod tests {
         let deep = format!("{}other\\share\\x", r"..\".repeat(30));
         for reference in [r"\\trusted\share\..\..\other\share\x", deep.as_str()] {
             let next =
-                crate::app::project_sheets::ownership_reference(dir, reference).expect("non-empty");
+                signex_net::assemble::ownership_reference(dir, reference).expect("non-empty");
             assert!(!is_walk_refused(reference, &next, &trusted), "{reference}");
             assert_eq!(share_of(&next), share_of(dir), "{reference}: {next:?}");
         }

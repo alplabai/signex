@@ -12,38 +12,17 @@
 //! takes the data-loss-safe side.
 //!
 //! One fold per project: whoever picks the project reads `case_fold` once and
-//! passes it down; nothing downstream re-derives it from a path.
+//! passes it down; nothing downstream re-derives it from a path. The probe
+//! itself is started in `app/handlers/project_case.rs`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use iced::Task;
-
-use super::scope::CaseFold;
-use super::volume_case::probe_directory_case;
-use super::{DocumentState, LoadedProject, ProjectId};
-use crate::app::{Message, ProjectMsg};
+use super::{CaseFold, DocumentState, LoadedProject, ProjectId};
+use crate::app::core::dir_case::{FoldAnswer, IdentityRule};
+use crate::app::core::project::paths::{path_is_under, path_key_with};
 
 pub use crate::app::core::case_probe::CaseProbeOutcome;
-
-/// Probe `dir`'s volume on a blocking worker.
-pub(crate) async fn probe_case_outcome(dir: PathBuf) -> CaseProbeOutcome {
-    match crate::io_ports::worker::run_job(move || probe_directory_case(&dir)).await {
-        Ok(Ok(Some(ignores_case))) => CaseProbeOutcome::Decided(ignores_case),
-        Ok(Ok(None)) => CaseProbeOutcome::Undecided,
-        Ok(Err(reason)) => CaseProbeOutcome::StatFailed(reason),
-        Err(error) => CaseProbeOutcome::Failed(error.to_string()),
-    }
-}
-
-/// Probe `dir`'s volume off the update thread.
-pub(crate) fn spawn_case_probe(project_id: ProjectId, dir: PathBuf) -> Task<Message> {
-    Task::perform(probe_case_outcome(dir), move |outcome| {
-        Message::Project(ProjectMsg::CaseProbed {
-            project_id,
-            outcome,
-        })
-    })
-}
+pub(crate) use crate::app::handlers::project_case::spawn_case_probe;
 
 /// The one answer for a directory nobody could decide: its case variants are
 /// one file. Two documents for one file can lose edits; one document for two
@@ -89,8 +68,7 @@ impl DocumentState {
         self.projects
             .iter()
             .filter(|p| {
-                !p.dir().as_os_str().is_empty()
-                    && super::scope::path_is_under(path, p.dir(), p.case_fold)
+                !p.dir().as_os_str().is_empty() && path_is_under(path, p.dir(), p.case_fold)
             })
             .max_by_key(|p| p.dir().components().count())
     }
@@ -136,6 +114,49 @@ impl DocumentState {
     /// The key rules for project `id`; the host default when it is not loaded.
     pub(crate) fn fold_for_project(&self, id: ProjectId) -> CaseFold {
         fold_of(self.project_by_id(id))
+    }
+
+    /// The one lookup behind every identity answer: the owning project's
+    /// rule once its own probe decided, else the directory's probe.
+    pub(crate) fn identity_rule(&self, path: &Path) -> IdentityRule {
+        if let Some(project) = self.project_owning(path)
+            && project.case_decided
+        {
+            return IdentityRule::Decided(project.case_fold);
+        }
+        let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) else {
+            return IdentityRule::Assumed;
+        };
+        match self.dir_case.answer(dir) {
+            None => IdentityRule::Unknown,
+            Some(CaseProbeOutcome::Decided(ignores_case)) => {
+                IdentityRule::Decided(CaseFold::from_probe(*ignores_case))
+            }
+            // Same fact as `undecided_identity_fold()`, which the Assumed
+            // arm of `Signex::identity_answer` and `identity_decision` returns.
+            Some(_) => IdentityRule::Assumed,
+        }
+    }
+
+    /// The rule that says whether two spellings of `path` are one file, and
+    /// whether a probe decided it; see [`crate::app::Signex::identity_decision`].
+    pub(crate) fn identity_decision(&self, path: &Path) -> FoldAnswer {
+        match self.identity_rule(path) {
+            IdentityRule::Decided(fold) => FoldAnswer {
+                fold,
+                decided: true,
+            },
+            _ => FoldAnswer {
+                fold: undecided_identity_fold(),
+                decided: false,
+            },
+        }
+    }
+
+    /// The key every spelling of one document's file shares under the
+    /// identity rule ([`crate::app::Signex::identity_fold_for`]).
+    pub(crate) fn document_path_key(&self, path: &Path) -> String {
+        path_key_with(path, self.identity_decision(path).fold)
     }
 }
 

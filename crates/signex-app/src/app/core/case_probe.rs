@@ -1,5 +1,5 @@
-//! What a volume case probe reported (#1447); `state/project_case.rs` runs the
-//! probe and reads the answer.
+//! What a volume case probe reported (#1447); `handlers/project_case.rs` runs
+//! the probe and `state/project_case.rs` reads the answer.
 
 /// What the off-thread volume check reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
