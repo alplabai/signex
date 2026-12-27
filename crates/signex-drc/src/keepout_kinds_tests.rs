@@ -7,6 +7,7 @@
 
 use pcb_geom::ItemRef;
 use serde_json::json;
+use signex_i18n::RenderTranslatable as _;
 use signex_types::pcb::{DrillDef, Footprint, PadType, PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_sketch::{BoardSketch, PcbKeepout};
