@@ -265,9 +265,11 @@ impl<'a> Area<'a> {
     }
 
     /// The footprints whose body meets the keepout on their side's outer
-    /// copper layer.
+    /// copper layer. A footprint's own keepout (#4355) does not flag its
+    /// own body, which it was drawn under; its own pads it does.
     fn check_bodies(&self, board: &PcbBoard, out: &mut Checked) {
-        for footprint in &board.footprints {
+        let owner = board.keepout_owner(self.keepout.uuid).map(|fp| fp.uuid);
+        for footprint in (board.footprints.iter()).filter(|fp| Some(fp.uuid) != owner) {
             let side = match Side::of_layer(&footprint.layer) {
                 Side::Top => CopperLayer::Top,
                 Side::Bottom => CopperLayer::Bottom,

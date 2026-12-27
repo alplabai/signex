@@ -163,6 +163,26 @@ fn an_owned_keepout_forbids_its_own_pads() {
     assert_eq!(hits(&b), vec![vec![pad_ref(1, 11)]]);
 }
 
+/// A part's own components keepout does not flag the part's own body; it
+/// flags another part's body under it.
+#[test]
+fn an_owned_components_keepout_does_not_flag_its_own_body() {
+    // Each body is its pad's extent, as in the components keepout test.
+    let mut owner = footprint(1, vec![pad(11, (2.0, 2.0), 1, PadType::Smd, "TopCopper")]);
+    owner.position = Point::new(20.0, 20.0);
+    owner.keepouts = vec![keepout(
+        (0.0, 0.0, 4.0, 4.0),
+        kinds(|k| k.no_components = true),
+    )];
+    let b = board(vec![owner.clone()], vec![], vec![]);
+    assert!(hits(&b).is_empty(), "{:?}", hits(&b));
+
+    let mut other = footprint(2, vec![pad(21, (2.0, 2.0), 1, PadType::Smd, "TopCopper")]);
+    other.position = Point::new(21.0, 21.0);
+    let b = board(vec![owner, other], vec![], vec![]);
+    assert_eq!(hits(&b), vec![vec![ItemRef::Footprint(id(1002))]]);
+}
+
 fn zone(n: u128, fill: &str, rect: (f64, f64, f64, f64)) -> Zone {
     let (x0, y0, x1, y1) = rect;
     serde_json::from_value(json!({
