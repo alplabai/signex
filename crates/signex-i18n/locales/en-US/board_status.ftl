@@ -83,6 +83,13 @@ board-status-drc-running = Checking the board…
 board-status-drc-clean = No violations
 # Popover lines of their own, without the DRC panel's run-on punctuation.
 board-status-drc-edge-not-checked = Board-edge clearance was not checked
+# #4303: written rules not applied, a rule text not parsed, and the rule
+# notes the DRC panel lists, counted as the panel counts them.
+board-status-drc-rules-not-checked =
+    { $count ->
+        [one] 1 rule note needs a look. See Messages.
+       *[other] { $count } rule notes need a look. See Messages.
+    }
 board-status-drc-keepouts-skipped =
     { $count ->
         [one] 1 keepout could not be checked

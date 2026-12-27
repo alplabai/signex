@@ -334,9 +334,15 @@ fn commit_fab_section(
     if before.as_ref() == Some(&after) && router_after == router_before {
         return Ok(());
     }
+    // A diameter set here replaces a stored one this build cannot read (#4210).
+    let router_tool_unread = match router {
+        Some(_) => None,
+        None => RuleState::router_tool_unread_of(&project.data),
+    };
     let state = RuleState {
         rules: Some(after),
         router_tool_diameter: router_after,
+        router_tool_unread,
     };
     app.replace_rule_state_of(id, state, true)
 }
