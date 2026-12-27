@@ -637,10 +637,17 @@ pub fn default_clearance_note(rules: &DrcRules) -> Option<Translatable> {
     ))
 }
 
-/// A keepout whose boundary did not convert (#2300); shared with Run DRC's
-/// Messages.
+/// A keepout the run did not check in full: its boundary did not convert
+/// (#2300), or copper areas near it were not checked against it (#4355,
+/// the check is #4356); shared with Run DRC's Messages.
 pub fn skipped_keepout_warning(skipped: &SkippedKeepout) -> Translatable {
-    notes::keepout_not_checked(&skipped.keepout.to_string(), &skipped.error.to_string())
+    let keepout = skipped.keepout.to_string();
+    match skipped.reason {
+        crate::KeepoutGap::Geometry(error) => {
+            notes::keepout_not_checked(&keepout, &error.to_string())
+        }
+        crate::KeepoutGap::CopperAreas => notes::keepout_copper_areas_not_checked(&keepout),
+    }
 }
 
 /// An item (a track, via, pad or footprint body) that did not convert;

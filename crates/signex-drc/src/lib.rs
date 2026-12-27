@@ -222,12 +222,24 @@ pub struct DrcReport {
     pub unknown_layers: Vec<UnknownLayerItem>,
 }
 
-/// A keepout whose boundary did not convert, so nothing was checked
-/// against it (#2300).
+/// A keepout the run did not check in full, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SkippedKeepout {
     pub keepout: Uuid,
-    pub error: GeomError,
+    pub reason: KeepoutGap,
+}
+
+/// Why a keepout was not checked in full.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeepoutGap {
+    /// Its boundary did not convert, so nothing was checked against it
+    /// (#2300).
+    Geometry(GeomError),
+    /// It forbids pours or copper and a solid copper area (a zone that is
+    /// neither a pour nor a keepout) on one of its layers overlaps its
+    /// bounding box: copper areas are not checked against keepouts yet
+    /// (#4355; the check is #4356). Everything else was checked.
+    CopperAreas,
 }
 
 impl DrcReport {

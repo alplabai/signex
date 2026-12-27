@@ -541,7 +541,9 @@ fn the_drc_popover_notes_carry_no_trailing_semicolon() {
         report.edge_unchecked = Some(pcb_geom::GeomError::Unrepresentable("board outline"));
         report.skipped_keepouts = vec![signex_drc::SkippedKeepout {
             keepout: C1,
-            error: pcb_geom::GeomError::Unrepresentable("keepout"),
+            reason: signex_drc::KeepoutGap::Geometry(pcb_geom::GeomError::Unrepresentable(
+                "keepout",
+            )),
         }];
     });
     assert!(

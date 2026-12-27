@@ -14,6 +14,10 @@ drc-note-default-clearance-written = DRC: No clearance rule set on this board; {
 # An object the run could not check, and why; $item is its kind and id
 # (`track <id>`).
 drc-note-keepout-not-checked = DRC: keepout { $keepout } could not be checked: { $error }
+# A keepout that forbids pours or copper with a solid copper area near it
+# on one of its layers: copper areas are not checked against keepouts yet
+# (#4355; the check is #4356). Everything else was checked against it.
+drc-note-keepout-copper-areas-not-checked = DRC: copper areas are not checked against keepout { $keepout } yet
 drc-note-item-not-checked = DRC: { $item } could not be checked: { $error }
 # A board outline point that did not convert, so the edge check was skipped.
 drc-note-edge-not-checked = DRC: board-edge clearance was not checked, a board outline point could not be read: { $error }

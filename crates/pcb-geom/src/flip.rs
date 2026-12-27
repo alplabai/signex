@@ -89,6 +89,16 @@ pub fn rebind_bottom_footprint(
     for layer in (footprint.properties.iter_mut()).filter_map(|p| p.layer.as_mut()) {
         rebind(layer);
     }
+    // The part's own keepouts (#4355) flip through the pairs like the rest.
+    for layer in (footprint.keepouts.iter_mut()).flat_map(|k| k.layers.iter_mut()) {
+        if let PcbLayer::Mechanical(_) = layer {
+            let moved = new.flip(old.flip(*layer));
+            if moved != *layer {
+                *layer = moved;
+                changed = true;
+            }
+        }
+    }
     changed
 }
 

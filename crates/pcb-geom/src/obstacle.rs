@@ -308,6 +308,9 @@ pub(crate) struct KeepoutArea {
     pub layers: u32,
     pub forbids_vias: bool,
     pub forbids_routes: bool,
+    /// A drilling keepout bars a via on any layer, as the router reads it
+    /// (#4355).
+    pub drilling: bool,
 }
 
 impl KeepoutArea {
@@ -322,21 +325,24 @@ impl KeepoutArea {
         (layers != 0 && !areas.is_empty()).then_some(KeepoutArea {
             areas,
             layers,
-            forbids_vias: kinds.no_copper || kinds.no_vias || kinds.no_drilling,
-            forbids_routes: kinds.no_copper || kinds.no_routing,
+            // One rule per kind, shared with the design rule check and the
+            // router (#4355).
+            forbids_vias: kinds.forbids_via(),
+            forbids_routes: kinds.forbids_track(),
+            drilling: kinds.no_drilling,
         })
     }
 
     /// Whether the keepout forbids `new` and meets `shape` on `layers`.
     pub fn bars(&self, new: NewCopper, layers: u32, shape: &Shape) -> bool {
         self.forbids(new)
-            && self.layers & layers != 0
+            && self.on_layers(new, layers)
             && (self.areas.iter()).any(|area| shape_meets_area(shape, area))
     }
 
     /// Whether the keepout forbids `new` and meets the polygon `ring`.
     pub fn bars_ring(&self, new: NewCopper, layers: u32, ring: &[PointNm]) -> bool {
-        if !self.forbids(new) || self.layers & layers == 0 {
+        if !self.forbids(new) || !self.on_layers(new, layers) {
             return false;
         }
         let ring = Polygon::new(ring.to_vec(), Vec::new());
@@ -348,6 +354,12 @@ impl KeepoutArea {
             NewCopper::Via => self.forbids_vias,
             NewCopper::Route => self.forbids_routes,
         }
+    }
+
+    /// Whether `layers` meet the keepout's: always for a via under a
+    /// drilling keepout, whose hole goes through every layer.
+    fn on_layers(&self, new: NewCopper, layers: u32) -> bool {
+        (matches!(new, NewCopper::Via) && self.drilling) || self.layers & layers != 0
     }
 }
 

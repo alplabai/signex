@@ -6,11 +6,16 @@
 //! self-crossing outline as all it encloses, its holes open.
 //!
 //! - `no_routing` forbids tracks; `no_vias` vias; `no_copper` tracks, vias
-//!   and pads; `no_drilling` vias and drilled pads, on every layer the
+//!   and pads; `no_smd_pads` surface pads and `no_th_pads` drilled pads
+//!   (#4355); `no_drilling` vias and drilled pads, on every layer the
 //!   keepout covers; `no_components` a footprint whose body meets the
 //!   keepout on its own side's outer copper layer. A copper arc counts as a
-//!   track and a free pad as a pad (#2373).
-//! - `no_pours` is not checked yet (zones are not tested against keepouts).
+//!   track and a free pad as a pad (#2373). A footprint's own keepout
+//!   (#4355) forbids its own pads too.
+//! - Copper areas are not checked yet (#4356): a keepout that forbids pours
+//!   or copper with a solid copper area on its layers overlapping its box
+//!   is listed as not checked in full (`KeepoutGap::CopperAreas`). A pour
+//!   is cut by the keepout as it fills.
 //!
 //! One violation per keepout and item, however many kinds forbid it. A
 //! keepout whose boundary does not convert, and a footprint body a
@@ -30,7 +35,7 @@ use pcb_geom::{
     via_pieces, via_removed_layers, via_shape,
 };
 
-use super::{SkippedKeepout, Violation, ViolationKind};
+use super::{KeepoutGap, SkippedKeepout, Violation, ViolationKind};
 
 /// What the keepout check found and what it could not check.
 #[derive(Default)]
@@ -55,7 +60,7 @@ pub(super) fn check(board: &PcbBoard) -> Checked {
             Ok(None) => {}
             Err(error) => out.keepouts.push(SkippedKeepout {
                 keepout: keepout.uuid,
-                error,
+                reason: KeepoutGap::Geometry(error),
             }),
         }
     }
@@ -229,6 +234,34 @@ impl<'a> Area<'a> {
         if self.keepout.forbids.no_components {
             self.check_bodies(board, out);
         }
+        if self.copper_area_near(board) {
+            out.keepouts.push(SkippedKeepout {
+                keepout: self.keepout.uuid,
+                reason: KeepoutGap::CopperAreas,
+            });
+        }
+    }
+
+    /// Whether the keepout forbids pours or copper and a solid copper area
+    /// (a zone that is neither a pour nor a keepout or other rule area) on
+    /// one of its layers overlaps its bounding box. Copper areas are not
+    /// checked against keepouts yet (#4355; the check is #4356), so the run
+    /// says so only where one could break it: a pour is cut by the keepout
+    /// as it fills, and a box test errs toward the note.
+    fn copper_area_near(&self, board: &PcbBoard) -> bool {
+        if !self.keepout.forbids.forbids_pour() {
+            return false;
+        }
+        (board.zones.iter())
+            .filter(|zone| !zone.is_pour() && !zone.is_rule_area())
+            .filter(|zone| layer_mask(std::iter::once(zone.layer.as_str())) & self.layers != 0)
+            .filter_map(|zone| {
+                let ring = (zone.outline.iter())
+                    .map(|&p| PointNm::from_mm(p, "zone.outline").ok())
+                    .collect::<Option<Vec<_>>>()?;
+                RectNm::bounding(ring)
+            })
+            .any(|bounds| bounds.intersects(&self.bounds))
     }
 
     /// The footprints whose body meets the keepout on their side's outer
@@ -264,13 +297,13 @@ impl<'a> Area<'a> {
         let mut hits = (copper.pieces.iter().chain(drilled))
             .filter_map(|(layers, shape)| self.hit(*layers, shape));
         let all = |a: (u32, RectNm), b: (u32, RectNm)| (a.0 | b.0, a.1.union(&b.1));
+        // One rule per kind, shared with the router and the obstacle list
+        // (#4355). A pad is a surface pad or a drilled one by its hole.
         match copper.of {
-            Of::Track | Of::Arc if !(forbids.no_routing || forbids.no_copper) => None,
+            Of::Track | Of::Arc if !forbids.forbids_track() => None,
             Of::Track | Of::Arc => hits.next(),
-            Of::Via if forbids.no_vias || forbids.no_drilling || forbids.no_copper => {
-                hits.reduce(all)
-            }
-            Of::Pad if forbids.no_copper => hits.reduce(all),
+            Of::Via if forbids.forbids_via() => hits.reduce(all),
+            Of::Pad if forbids.forbids_pad(copper.drilled.is_some()) => hits.reduce(all),
             Of::Pad if forbids.no_drilling => {
                 // Drilled only: the barrel where the ring was removed, its
                 // base shape elsewhere.
