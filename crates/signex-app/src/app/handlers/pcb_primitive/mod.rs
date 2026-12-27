@@ -173,6 +173,8 @@ pub(crate) enum PrimitiveEdit {
     EndCap(EndCap),
     /// Whether a drawing is filled (#4324).
     Filled(bool),
+    /// What a keepout keeps out (#4355).
+    KeepoutKinds(signex_types::sketch::attr::KeepoutKinds),
 }
 
 impl Signex {
@@ -281,6 +283,13 @@ fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
                 target,
                 PrimitiveEdit::DeadIslands(*on),
                 ids::PCB_PRIM_REMOVE_DEAD_ISLANDS,
+            );
+        }
+        M::KeepoutKindsPicked { target, kinds } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::KeepoutKinds(*kinds),
+                ids::PCB_PRIM_KEEPOUT_KINDS,
             );
         }
         M::PourCornersPicked { target, corners } => {

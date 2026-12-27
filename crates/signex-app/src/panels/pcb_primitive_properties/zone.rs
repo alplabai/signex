@@ -134,7 +134,6 @@ fn properties<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelM
         ),
     );
     if f.kind == Some(ZoneKind::Keepout) {
-        let all_copper = read_only(look, look.t(ids::PCB_PRIM_KEEPOUT_ALL_COPPER));
         s.push(
             common,
             ids::PCB_PRIM_KEEPOUT_KINDS,
@@ -143,7 +142,7 @@ fn properties<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelM
                 common,
                 dz::KEEPS_OUT,
                 ids::PCB_PRIM_KEEPOUT_KINDS,
-                with_tip(look, all_copper, ids::PCB_PRIM_KEEPOUT_KINDS_UNSUPPORTED),
+                keeps_out(look, common, f),
             ),
         );
     }
@@ -153,6 +152,45 @@ fn properties<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelM
         }
     }
     s.finish()
+}
+
+/// Each kind a keepout may forbid, by its command name, and its box label:
+/// the footprint editor's six, then the two pad kinds (#4355).
+const KEEPS_OUT: [(&str, MessageId); 8] = [
+    ("copper", ids::EDITORS_ROLE_KEEPOUT_NO_COPPER),
+    ("routing", ids::EDITORS_ROLE_KEEPOUT_NO_ROUTING),
+    ("vias", ids::EDITORS_ROLE_KEEPOUT_NO_VIAS),
+    ("pours", ids::EDITORS_ROLE_KEEPOUT_NO_POURS),
+    ("smd_pads", ids::PCB_PRIM_KEEPOUT_NO_SMD_PADS),
+    ("th_pads", ids::PCB_PRIM_KEEPOUT_NO_TH_PADS),
+    ("drilling", ids::EDITORS_ROLE_KEEPOUT_NO_DRILLING),
+    ("components", ids::EDITORS_ROLE_KEEPOUT_NO_COMPONENTS),
+];
+
+/// A keepout's Keeps Out boxes (#4355): ticked for what every selected
+/// keepout keeps out, cleared where they differ. A change sets the kind on
+/// the shown set (all copper where they differ) as one undo step; clearing
+/// the last kind is refused, as a keepout must keep something out.
+fn keeps_out<'a>(look: Look<'a>, common: &PrimitiveCommon, f: &ZoneFacts) -> Element<'a, PanelMsg> {
+    use signex_types::sketch::attr::KeepoutKinds;
+    use signex_types::zone_keepout::keepout_kind_flag;
+    let shown = f.keepout_kinds;
+    let base = shown.unwrap_or(KeepoutKinds::ALL_COPPER);
+    let boxes = KEEPS_OUT.iter().map(|&(name, label)| {
+        let checked = shown.and_then(|mut kinds| keepout_kind_flag(&mut kinds, name).map(|on| *on));
+        let target = common.target.clone();
+        live_checkbox(look, common, label, checked, move |on| {
+            let mut kinds = base;
+            if let Some(flag) = keepout_kind_flag(&mut kinds, name) {
+                *flag = on;
+            }
+            PcbPrimitiveMsg::KeepoutKindsPicked {
+                target: target.clone(),
+                kinds,
+            }
+        })
+    });
+    stack(boxes.map(Some).collect())
 }
 
 /// A pour cutout's Vertices and Area (#2871), read only; nothing while
@@ -634,6 +672,7 @@ mod tests {
             menu_open: false,
             unfilled: None,
             outline: None,
+            keepout_kinds: None,
         }
     }
 

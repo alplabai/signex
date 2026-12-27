@@ -3559,7 +3559,7 @@ them afterwards. A read-only board, or one that is not open, is refused.
 place_board_fill document=<board> layer=<copper> start=x,y end=x,y [net=<name>]
 place_board_region document=<board> layer=<copper> corners=x,y;x,y;x,y.. [net=<name>]
 place_board_polygon_pour document=<board> layer=<copper> corners=.. [net=<name>]
-place_board_keepout document=<board> layer=<copper or keep-out> corners=..
+place_board_keepout document=<board> layer=<copper or keep-out> corners=.. [forbids=<kinds>]
 place_board_pour_cutout document=<board> layer=<copper> corners=..
 ```
 
@@ -3575,9 +3575,17 @@ place_board_pour_cutout document=<board> layer=<copper> corners=..
   the area takes the net of the copper under its corners, as a click does.
   A net the board does not have is refused. A keepout and a cutout have no
   net.
+- `forbids` (a keepout only, #4355) names what the keepout keeps out, kind
+  names separated by commas: `routing` (tracks), `vias`, `copper` (tracks,
+  vias and pads), `pours`, `smd_pads` (surface pads), `th_pads` (drilled
+  pads), `drilling` (vias and drilled pads on every layer) and
+  `components` (part bodies). Left out, the keepout keeps out all copper,
+  as before. An unknown name, an empty list, or `forbids` on another area
+  is refused.
 - The answer is `{"document", "id", "kind", "layer", "net", "net_name",
   "revision", "zone"}`: `kind` is `fill`, `region`, `pour`, `keepout` or
-  `pour_cutout`, and `zone` the area as stored. A pour's answer also has
+  `pour_cutout`, and `zone` the area as stored. A keepout's answer also
+  has `forbids`, the kinds it keeps out by name. A pour's answer also has
   `fill`, its copper as `repour_all` reports each pour (`zone`, `filled`,
   `pieces`, `area_mm2`, `islands_removed`, ...).
 

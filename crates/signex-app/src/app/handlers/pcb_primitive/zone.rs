@@ -238,6 +238,9 @@ pub(super) fn zone_facts(
             [zone] => Some((zone.outline.len(), outline_area_mm2(zone))),
             _ => None,
         },
+        keepout_kinds: all_keepouts
+            .then(|| shared(zones.iter().map(|z| z.keepout_kinds())))
+            .flatten(),
         common,
     }
 }
@@ -281,6 +284,7 @@ pub(crate) fn zone_edit(edit: &PrimitiveEdit) -> Option<ZoneEdit> {
         PrimitiveEdit::ThermalRelief(on) => ZoneEdit::ThermalRelief(on),
         PrimitiveEdit::Number(F::ThermalSpokeWidth, v) => ZoneEdit::ThermalSpokeWidth(v),
         PrimitiveEdit::Number(F::ThermalAirGap, v) => ZoneEdit::ThermalAirGap(v),
+        PrimitiveEdit::KeepoutKinds(kinds) => ZoneEdit::KeepoutKinds(kinds),
         _ => return None,
     })
 }

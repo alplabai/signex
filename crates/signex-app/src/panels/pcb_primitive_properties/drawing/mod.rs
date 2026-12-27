@@ -268,6 +268,7 @@ pub(super) mod fixture {
             menu_open: false,
             unfilled: None,
             outline: None,
+            keepout_kinds: None,
         }
     }
 

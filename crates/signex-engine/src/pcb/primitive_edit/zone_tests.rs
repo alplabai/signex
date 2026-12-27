@@ -58,6 +58,34 @@ fn a_keepout_has_no_net_and_may_sit_on_a_keep_out_layer() {
     assert_eq!(edit(&mut b, ZoneEdit::Layer(keepout_layer)), Ok(true));
 }
 
+/// #4355: a keepout takes what it keeps out as one step; all copper is
+/// kept as no set; a set with no kind is refused; another area ignores it.
+#[test]
+fn a_keepout_takes_its_kinds_and_refuses_an_empty_set() {
+    use signex_types::sketch::attr::KeepoutKinds;
+    let vias = KeepoutKinds {
+        no_vias: true,
+        ..KeepoutKinds::default()
+    };
+    let mut b = with_fill(KEEPOUT_FILL);
+    assert_eq!(edit(&mut b, ZoneEdit::KeepoutKinds(vias)), Ok(true));
+    assert_eq!(b.zones[0].keepout_forbids, Some(vias));
+    assert_eq!(
+        edit(&mut b, ZoneEdit::KeepoutKinds(KeepoutKinds::default())),
+        Err(PrimitiveEditRefusal::NoKeepoutKind)
+    );
+    assert_eq!(b.zones[0].keepout_forbids, Some(vias));
+    assert_eq!(
+        edit(&mut b, ZoneEdit::KeepoutKinds(KeepoutKinds::ALL_COPPER)),
+        Ok(true)
+    );
+    assert_eq!(b.zones[0].keepout_forbids, None);
+
+    let mut region = with_fill("solid");
+    assert_eq!(edit(&mut region, ZoneEdit::KeepoutKinds(vias)), Ok(false));
+    assert_eq!(region.zones[0].keepout_forbids, None);
+}
+
 #[test]
 fn a_pour_takes_a_clearance_and_minimum_width_never_below_zero() {
     let mut b = with_fill(POUR_FILL);

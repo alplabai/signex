@@ -66,6 +66,9 @@ pub enum ZoneEdit {
     /// A pour's spoke width in mm, above 0. Other areas are left as they
     /// are.
     ThermalSpokeWidth(f64),
+    /// What a keepout keeps out (#4355); a set with no kind is refused.
+    /// Other areas are left as they are.
+    KeepoutKinds(signex_types::sketch::attr::KeepoutKinds),
     /// A pour's thermal air gap in mm, above 0. Other areas are left as
     /// they are.
     ThermalAirGap(f64),
@@ -153,6 +156,11 @@ pub fn apply_zone_edit(
     {
         return Err(PrimitiveEditRefusal::NotPositive);
     }
+    if let ZoneEdit::KeepoutKinds(kinds) = edit
+        && kinds.is_empty()
+    {
+        return Err(PrimitiveEditRefusal::NoKeepoutKind);
+    }
     match edit {
         ZoneEdit::Layer(layer) => {
             if !zone_layer_allowed(zone, layer) {
@@ -215,6 +223,13 @@ pub fn apply_zone_edit(
         }
         ZoneEdit::ThermalSpokeWidth(v) => zone.thermal_width = v,
         ZoneEdit::ThermalAirGap(v) => zone.thermal_gap = v,
+        ZoneEdit::KeepoutKinds(_) if zone.fill_type != KEEPOUT_FILL => {}
+        // All copper is what a keepout with no set keeps out: kept as no
+        // set, so the board keeps its token and bytes (#4355).
+        ZoneEdit::KeepoutKinds(kinds) => {
+            zone.keepout_forbids =
+                (kinds != signex_types::sketch::attr::KeepoutKinds::ALL_COPPER).then_some(kinds);
+        }
     }
     Ok(())
 }

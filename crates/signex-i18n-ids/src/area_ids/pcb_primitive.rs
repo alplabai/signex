@@ -147,8 +147,8 @@ define_ids! {
     PCB_PRIM_CLEARANCE = "pcb-prim-clearance";
     PCB_PRIM_MIN_THICKNESS = "pcb-prim-min-thickness";
     PCB_PRIM_KEEPOUT_KINDS = "pcb-prim-keepout-kinds";
-    PCB_PRIM_KEEPOUT_ALL_COPPER = "pcb-prim-keepout-all-copper";
-    PCB_PRIM_KEEPOUT_KINDS_UNSUPPORTED = "pcb-prim-keepout-kinds-unsupported";
+    PCB_PRIM_KEEPOUT_NO_SMD_PADS = "pcb-prim-keepout-no-smd-pads";
+    PCB_PRIM_KEEPOUT_NO_TH_PADS = "pcb-prim-keepout-no-th-pads";
     PCB_PRIM_ARC_TITLE = "pcb-prim-arc-title";
     PCB_PRIM_ARC_COUNT = "pcb-prim-arc-count";
     PCB_PRIM_TEXT_TITLE = "pcb-prim-text-title";

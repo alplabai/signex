@@ -248,3 +248,64 @@ fn a_headless_run_without_operands_is_asked_for_the_board() {
     }
     assert_eq!(zones(&app, &path), 0);
 }
+
+/// #4355: `forbids` names what a keepout keeps out; the zone holds the
+/// set, the answer lists it, and one undo takes the keepout away. Left
+/// out, the keepout is all copper and holds no set.
+#[test]
+fn place_board_keepout_with_forbids_answers_the_set_and_undoes_in_one_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    let operands = [
+        document.as_str(),
+        "layer=TopCopper",
+        SQUARE,
+        "forbids=vias,smd_pads",
+    ];
+    let answer = answered(headless(&mut app, "place_board_keepout", &operands));
+    assert_eq!(answer["forbids"], serde_json::json!(["vias", "smd_pads"]));
+    let zone = &app.document_state.pcb_board(&path).expect("board").zones[0];
+    let kinds = zone.keepout_forbids.expect("a set");
+    assert!(
+        kinds.no_vias && kinds.no_smd_pads && !kinds.no_copper,
+        "{kinds:?}"
+    );
+
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(zones(&app, &path), 0);
+
+    let plain = [document.as_str(), "layer=TopCopper", SQUARE];
+    let answer = answered(headless(&mut app, "place_board_keepout", &plain));
+    assert_eq!(
+        answer["forbids"],
+        serde_json::json!(["routing", "vias", "copper", "pours"])
+    );
+    let zone = &app.document_state.pcb_board(&path).expect("board").zones[0];
+    assert_eq!(zone.keepout_forbids, None);
+}
+
+/// An empty list or an unknown kind is refused with the reason, and
+/// nothing is added.
+#[test]
+fn an_empty_forbids_list_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    for (id, forbids, why) in [
+        ("place_board_keepout", "forbids=,", "at least one kind"),
+        (
+            "place_board_keepout",
+            "forbids=traces",
+            "`traces` is not a keepout kind",
+        ),
+    ] {
+        let operands = [document.as_str(), "layer=TopCopper", SQUARE, forbids];
+        let outcome = headless(&mut app, id, &operands);
+        assert!(
+            matches!(&outcome, CommandOutcome::Disabled { reason } if reason.render_en_us().contains(why)),
+            "{id} {forbids}: {outcome:?}"
+        );
+    }
+    assert_eq!(zones(&app, &path), 0);
+}

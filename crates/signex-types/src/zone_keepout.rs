@@ -12,6 +12,69 @@ use crate::sketch::attr::KeepoutKinds;
 /// The `fill_type` of a keepout zone.
 pub const KEEPOUT_FILL: &str = "keepout";
 
+/// The name of each kind a keepout may forbid, as commands take and answer
+/// them (#4355), in the order they are listed.
+pub const KEEPOUT_KIND_NAMES: [&str; 8] = [
+    "routing",
+    "vias",
+    "copper",
+    "pours",
+    "smd_pads",
+    "th_pads",
+    "drilling",
+    "components",
+];
+
+/// The flag of `kinds` that `name` names, if it names one.
+pub fn keepout_kind_flag<'a>(kinds: &'a mut KeepoutKinds, name: &str) -> Option<&'a mut bool> {
+    Some(match name {
+        "routing" => &mut kinds.no_routing,
+        "vias" => &mut kinds.no_vias,
+        "copper" => &mut kinds.no_copper,
+        "pours" => &mut kinds.no_pours,
+        "smd_pads" => &mut kinds.no_smd_pads,
+        "th_pads" => &mut kinds.no_th_pads,
+        "drilling" => &mut kinds.no_drilling,
+        "components" => &mut kinds.no_components,
+        _ => return None,
+    })
+}
+
+/// The kinds `kinds` forbids, by name, in [`KEEPOUT_KIND_NAMES`] order.
+pub fn keepout_kind_names(kinds: KeepoutKinds) -> Vec<&'static str> {
+    let mut probe = kinds;
+    (KEEPOUT_KIND_NAMES.into_iter())
+        .filter(|name| keepout_kind_flag(&mut probe, name).is_some_and(|on| *on))
+        .collect()
+}
+
+/// The set a list of kind names separated by commas or spaces names
+/// (#4355). An unknown name and an empty list are refused: a keepout that
+/// keeps nothing out is not a keepout.
+pub fn parse_keepout_kinds(list: &str) -> Result<KeepoutKinds, String> {
+    let mut kinds = KeepoutKinds::default();
+    for name in list
+        .split([',', ' '])
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        let Some(flag) = keepout_kind_flag(&mut kinds, name) else {
+            return Err(format!(
+                "`{name}` is not a keepout kind; the kinds are {}",
+                KEEPOUT_KIND_NAMES.join(", ")
+            ));
+        };
+        *flag = true;
+    }
+    if kinds.is_empty() {
+        return Err(format!(
+            "a keepout must forbid at least one kind: {}",
+            KEEPOUT_KIND_NAMES.join(", ")
+        ));
+    }
+    Ok(kinds)
+}
+
 /// The copper layer a keepout drawn on `layer` keeps clear: the layer
 /// itself for copper, the side's outer copper for a keep-out layer, none for
 /// any other layer.

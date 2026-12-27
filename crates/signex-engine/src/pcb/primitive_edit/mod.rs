@@ -79,6 +79,9 @@ pub enum PrimitiveEditRefusal {
     NotPositive,
     #[error("a drawing goes on any layer but a keep-out")]
     GraphicLayerNotAllowed,
+    /// A keepout left keeping nothing out (#4355).
+    #[error("a keepout must keep out at least one kind")]
+    NoKeepoutKind,
     /// A trapezoid or custom pad the edit would leave with no copper (#2242).
     #[error("{0}")]
     PadShape(signex_types::pcb_pad_shape::PadShapeFault),

@@ -542,6 +542,10 @@ pub struct ZoneFacts {
     /// The vertices and the area in mm² of one selected area; `None` for
     /// several (#2871: a pour cutout's panel shows them).
     pub outline: Option<(usize, f64)>,
+    /// What the selected keepouts keep out (#4355), all copper for one with
+    /// no set of its own; `None` when they differ or an area is not a
+    /// keepout.
+    pub keepout_kinds: Option<signex_types::sketch::attr::KeepoutKinds>,
 }
 
 /// Free arcs (#2373). Positions and angles are read from the board origin
