@@ -155,6 +155,72 @@ fn an_extension_that_stops_loses_its_legend() {
     assert!(f.app.canvas_legend_rows(Some(&board)).is_empty());
 }
 
+/// #4191 review: the sheet's and board's legend keeps clear of the whole
+/// zoom cluster, Home as well as the pill, as `cluster_rects` places them,
+/// on narrow and wide canvases; a long legend row, laid out, reaches
+/// neither. A corner of the pill alone would leave the room under Home.
+#[test]
+fn the_legend_keeps_clear_of_home_and_the_zoom_pill() {
+    use iced::{Padding, Point, Rectangle, Size};
+    use signex_i18n::UserText;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    use crate::kit::canvas_legend::{
+        CornerWidget, LegendGlyph, LegendRow, canvas_legend_clear_of, legend_padding,
+    };
+
+    let scale = crate::styles::TextScale::DEFAULT;
+    let corner = super::canvas_legend::zoom_cluster_corner();
+    let room = |size: Size, padding: Padding| {
+        Rectangle::new(
+            Point::new(padding.left, padding.top),
+            Size::new(
+                size.width - padding.left - padding.right,
+                size.height - padding.top - padding.bottom,
+            ),
+        )
+    };
+    for size in [
+        Size::new(460.0, 300.0),
+        Size::new(330.0, 300.0),
+        Size::new(260.0, 300.0),
+        Size::new(1400.0, 600.0),
+    ] {
+        let rects = super::overlays::zoom_cluster_rects(Rectangle::with_size(size), None);
+        let given = room(size, legend_padding(size, scale, Some(corner)));
+        assert!(!given.intersects(&rects.home), "{size:?}: under Home");
+        assert!(!given.intersects(&rects.pill), "{size:?}: under the pill");
+    }
+
+    let size = Size::new(460.0, 300.0);
+    let rects = super::overlays::zoom_cluster_rects(Rectangle::with_size(size), None);
+    let pill_only = CornerWidget {
+        size: rects.pill.size(),
+        edge_gap: corner.edge_gap,
+    };
+    let narrower = room(size, legend_padding(size, scale, Some(pill_only)));
+    assert!(
+        narrower.intersects(&rects.home),
+        "the case: Home is in the way"
+    );
+
+    let long = "Added by the layout planner, not kept yet: review before you save";
+    let rows = vec![LegendRow {
+        glyph: LegendGlyph::Swatch,
+        text: UserText::new(long).into(),
+        ink: iced::Color::BLACK,
+    }];
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let legend = canvas_legend_clear_of::<()>(&tokens, scale, rows, corner);
+    for text in crate::layout_probe::lay_out_texts(legend, size) {
+        assert!(!text.bounds.intersects(&rects.home), "{text:?} under Home");
+        assert!(
+            !text.bounds.intersects(&rects.pill),
+            "{text:?} under the pill"
+        );
+    }
+}
+
 #[test]
 fn the_community_build_shows_no_legend() {
     let app = app_with(&[("a.snxsch", 100)]);

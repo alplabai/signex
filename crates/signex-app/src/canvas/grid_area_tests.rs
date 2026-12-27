@@ -3,7 +3,9 @@
 
 use iced::{Point, Rectangle, Size};
 
-use super::{axis_stops, canvas_grid_area, paper_clip, paper_grid_area};
+use super::{
+    axis_stops, canvas_grid_area, min_grid_pitch_px, paper_clip, paper_grid_area, visible_pitch_mm,
+};
 use crate::canvas::camera::Camera;
 
 /// An A4 sheet, 297 x 210 mm.
@@ -85,5 +87,32 @@ fn a_plain_grid_ends_on_whole_device_pixels() {
         let on_device = |v: f32| ((v * dpr).round() - v * dpr).abs() < 1e-3;
         assert!(on_device(area.screen.width) && on_device(area.screen.height));
         assert!(area.screen.width <= bounds.width && area.screen.height <= bounds.height);
+    }
+}
+
+/// #4188 review: where the paper fills the canvas, the plain grid's span is
+/// the framed grid's, so both pick the same pitch. (Zoomed out past the
+/// paper, the plain grid's span is the larger canvas, and its pass limit
+/// can pick a coarser pitch; the changelog says so.)
+#[test]
+fn a_plain_grid_picks_the_framed_pitch_where_the_paper_fills_the_canvas() {
+    let bounds = Rectangle::new(Point::ORIGIN, Size::new(1024.0, 1024.0));
+    let camera = Camera {
+        offset: Point::new(-100.0, -100.0),
+        scale: 6.0,
+    };
+    let canvas = canvas_grid_area(&camera, bounds, 1.0).expect("a canvas");
+    let paper = paper_grid_area(&camera, bounds, PAGE.0, PAGE.1, 1.0).expect("a paper");
+    assert_eq!(canvas.world, paper.world, "the paper covers the canvas");
+    let pitch = |world: [f32; 4], grid: f32| {
+        let span = (world[2] - world[0], world[3] - world[1]);
+        visible_pitch_mm(grid, camera.scale, min_grid_pitch_px(1.0), span.0, span.1)
+    };
+    for grid in [0.635_f32, 1.27, 2.54, 5.08] {
+        assert_eq!(
+            pitch(canvas.world, grid),
+            pitch(paper.world, grid),
+            "{grid}"
+        );
     }
 }

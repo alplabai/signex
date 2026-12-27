@@ -168,6 +168,7 @@ pub(crate) fn paint_paper_and_grid<R: GeometryRenderer>(
     let paper_h = paper_br.y - paper_tl.y;
     if look.over_canvas {
         if look.grid_visible {
+            let _probe = crate::frame_probe::span("canvas.background.grid");
             let glyphs = grid::GridGlyphs {
                 style: look.grid_style,
                 color: look.grid,

@@ -88,25 +88,43 @@ fn legend_layer<'a>(
     }
 }
 
-/// The zoom pill in a sheet's or board's bottom-right corner (#4191).
-fn zoom_pill_corner() -> CornerWidget {
-    let (width, height) = crate::canvas::zoom_pill::pill_size();
+/// The zoom cluster in a canvas's bottom-right corner (#4191): Home and the
+/// zoom pill, read off the cluster's own placement (`cluster_rects`), so the
+/// legend keeps clear of both and cannot drift from them.
+pub(super) fn zoom_cluster_corner() -> CornerWidget {
+    let canvas = iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
+    let rects = super::overlays::zoom_cluster_rects(canvas, None);
+    let right = rects.pill.x + rects.pill.width;
     CornerWidget {
-        size: iced::Size::new(width, height),
-        edge_gap: super::overlays::ZOOM_PILL_EDGE_GAP,
+        size: iced::Size::new(
+            right - rects.home.x,
+            rects.pill.height.max(rects.home.height),
+        ),
+        edge_gap: canvas.width - right,
     }
+}
+
+/// The zoom cluster's corner for the canvas `window_id` shows: the main
+/// window draws the pill and Home over its canvas; an undocked window draws
+/// neither.
+fn cluster_corner_of(app: &Signex, window_id: iced::window::Id) -> Option<CornerWidget> {
+    (app.ui_state.main_window_id == Some(window_id)).then(zoom_cluster_corner)
 }
 
 fn sheet_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
     let path = app
         .document_state
         .sheet_path_for_window(window_id, &app.ui_state);
-    legend_layer(app, path.map(|p| p.as_path()), Some(zoom_pill_corner()))
+    legend_layer(
+        app,
+        path.map(|p| p.as_path()),
+        cluster_corner_of(app, window_id),
+    )
 }
 
 fn board_canvas_legend(app: &Signex, window_id: iced::window::Id) -> Element<'_, Message> {
     let path = app
         .undocked_pcb_path(window_id)
         .or_else(|| app.active_tab_path());
-    legend_layer(app, path.as_deref(), Some(zoom_pill_corner()))
+    legend_layer(app, path.as_deref(), cluster_corner_of(app, window_id))
 }

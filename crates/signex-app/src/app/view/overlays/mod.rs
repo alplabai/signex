@@ -28,6 +28,8 @@ mod modals;
 mod net_hover;
 mod notebook_origin;
 mod orientation;
+// The legend keeps clear of the zoom pill and Home (#4191).
+pub(super) use orientation::cluster_rects as zoom_cluster_rects;
 #[cfg(test)]
 pub(crate) use orientation::tile_glyph_insets;
 pub(crate) use orientation::{footprint_axis_tile, footprint_axis_tile_width};
@@ -52,8 +54,6 @@ mod variant_part_edit;
 #[cfg(test)]
 mod window_gate_tests;
 mod zoom_pill;
-// The legend keeps clear of the pill (#4191).
-pub(super) use zoom_pill::EDGE_GAP as ZOOM_PILL_EDGE_GAP;
 #[cfg(test)]
 pub(super) use zoom_pill::pill_origin as zoom_pill_origin;
 #[cfg(test)]
