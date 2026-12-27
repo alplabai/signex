@@ -81,7 +81,7 @@ impl Root {
         let entry = match imp::entry(&held, name) {
             Ok(entry) => entry,
             // The file a rotation just replaced, still being deleted.
-            Err(error) if delete_pending(&error) => return Ok(Lookup::Again(error)),
+            Err(error) if may_be_rotation_race(&error) => return Ok(Lookup::Again(error)),
             Err(error) => return Err(in_file(error)),
         };
         match entry {
@@ -92,8 +92,7 @@ impl Root {
         }
         let file = match imp::open_file(&held, name) {
             Ok(file) => file,
-            Err(error) if raced(&error) => return Ok(Lookup::Again(error)),
-            Err(error) => return Err(in_file(error)),
+            Err(error) => return again_or_refused(error),
         };
         before_own_checks();
         if !file
@@ -159,24 +158,36 @@ fn retry_lookups(
     Err((OwnName::File, last))
 }
 
+/// A failed open of the file a lookup found: made again when a rename may
+/// have raced it, else the refusal, about the file.
+fn again_or_refused(error: ConfineError) -> Result<Lookup, (OwnName, ConfineError)> {
+    if raced(&error) {
+        Ok(Lookup::Again(error))
+    } else {
+        Err((OwnName::File, error))
+    }
+}
+
 /// Whether an open of a file a lookup found failed because a rename raced it.
 fn raced(error: &ConfineError) -> bool {
     matches!(
         error,
         ConfineError::Link | ConfineError::NotFound | ConfineError::Busy(_)
-    ) || delete_pending(error)
+    ) || may_be_rotation_race(error)
 }
 
-/// Windows: the file at the name is being deleted, as the file a rotation
-/// replaced is for a moment (#4264), so a lookup is made again. Only that
-/// status, kept apart from "access is denied" when the NT call failed
-/// (`windows_nt::nt_error`), so a real refusal is not slowed down. Never on
-/// Unix.
-fn delete_pending(error: &ConfineError) -> bool {
+/// Windows: a refusal a rotation's replace can cause for a moment (#4264),
+/// so a lookup is made again within the same bounded attempts: the file at
+/// the name being deleted (`ERROR_DELETE_PENDING`, kept apart by
+/// `windows_nt::nt_error`), and "access is denied", which a replace can
+/// briefly answer to an open. A refusal that lasts comes back after the
+/// attempts with its own code and text. Never on Unix.
+fn may_be_rotation_race(error: &ConfineError) -> bool {
     #[cfg(windows)]
     {
+        use crate::error_class::win::{ERROR_ACCESS_DENIED, ERROR_DELETE_PENDING};
         matches!(error, ConfineError::PermissionNeeded(cause)
-            if cause.raw_os_error() == Some(crate::error_class::win::ERROR_DELETE_PENDING))
+            if matches!(cause.raw_os_error(), Some(ERROR_DELETE_PENDING | ERROR_ACCESS_DENIED)))
     }
     #[cfg(not(windows))]
     {
@@ -233,66 +244,76 @@ fn before_own_checks() {
 
 #[cfg(test)]
 mod retry_tests {
-    //! #4264: a file being deleted (the file a rotation replaced) counts as
-    //! a raced lookup on Windows only, and the retries stay bounded: a
-    //! refusal that lasts is reported as it was, a plain "access is denied"
-    //! at once.
+    //! #4264: on Windows, "access is denied" and a file being deleted (both
+    //! a rotation's replace can cause for a moment) count as a raced lookup;
+    //! elsewhere neither does. The retries stay bounded, and a refusal that
+    //! lasts is reported with its own code; any other refusal at once.
 
     use super::*;
 
-    /// "access is denied" and "being deleted", as the platform reports them.
-    fn denied() -> ConfineError {
-        ConfineError::PermissionNeeded(std::io::Error::from_raw_os_error(5))
+    /// A missing permission with the platform `code`.
+    fn refusal(code: i32) -> ConfineError {
+        ConfineError::PermissionNeeded(std::io::Error::from_raw_os_error(code))
     }
 
-    fn being_deleted() -> ConfineError {
-        ConfineError::PermissionNeeded(std::io::Error::from_raw_os_error(303))
+    /// "access is denied" (5), "being deleted" (303), and a code neither.
+    const DENIED: i32 = 5;
+    const BEING_DELETED: i32 = 303;
+    const OTHER: i32 = 1;
+
+    /// The code of a missing permission an answer reports.
+    fn code_of(answer: &Result<Option<Vec<u8>>, (OwnName, ConfineError)>) -> Option<i32> {
+        match answer {
+            Err((OwnName::File, ConfineError::PermissionNeeded(cause))) => cause.raw_os_error(),
+            _ => None,
+        }
+    }
+
+    /// A lookup whose open of the file keeps failing with `code`, through
+    /// the same mapping as [`Root::look_up`]'s open; how many were made.
+    fn lasting(code: i32) -> (usize, Result<Option<Vec<u8>>, (OwnName, ConfineError)>) {
+        let mut calls = 0;
+        let answer = retry_lookups(|| {
+            calls += 1;
+            again_or_refused(refusal(code))
+        });
+        (calls, answer)
     }
 
     #[test]
-    fn being_deleted_is_a_race_on_windows_only_and_access_denied_never() {
-        assert_eq!(raced(&being_deleted()), cfg!(windows));
-        assert_eq!(delete_pending(&being_deleted()), cfg!(windows));
-        assert!(!raced(&denied()), "a real refusal is not made again");
+    fn access_denied_and_being_deleted_are_races_on_windows_only() {
+        for code in [DENIED, BEING_DELETED] {
+            assert_eq!(raced(&refusal(code)), cfg!(windows), "{code}");
+            assert_eq!(
+                may_be_rotation_race(&refusal(code)),
+                cfg!(windows),
+                "{code}"
+            );
+        }
+        assert!(!raced(&refusal(OTHER)));
         assert!(raced(&ConfineError::NotFound), "as before");
     }
 
-    /// A lookup the file stays "being deleted" for is made exactly
-    /// [`OWN_READ_ATTEMPTS`] times, then its refusal comes back as a
-    /// missing permission, as before.
+    /// On Windows a lasting "access is denied" or "being deleted" is made
+    /// exactly [`OWN_READ_ATTEMPTS`] times, then reported with its own
+    /// code; elsewhere it comes back from the first lookup.
     #[test]
-    fn a_lasting_race_is_made_again_a_bounded_number_of_times_then_refused() {
-        let mut calls = 0;
-        let answer = retry_lookups(|| {
-            calls += 1;
-            Ok(Lookup::Again(being_deleted()))
-        });
-        assert_eq!(calls, OWN_READ_ATTEMPTS);
-        assert!(
-            matches!(
-                answer,
-                Err((OwnName::File, ConfineError::PermissionNeeded(_)))
-            ),
-            "{answer:?}"
-        );
+    fn a_lasting_refusal_is_made_again_a_bounded_number_of_times_on_windows() {
+        for code in [DENIED, BEING_DELETED] {
+            let (calls, answer) = lasting(code);
+            let want = if cfg!(windows) { OWN_READ_ATTEMPTS } else { 1 };
+            assert_eq!(calls, want, "{code}");
+            assert_eq!(code_of(&answer), Some(code), "{code}: {answer:?}");
+        }
     }
 
-    /// A real refusal comes back from the first lookup.
+    /// Any other refusal comes back from the first lookup, on every
+    /// platform.
     #[test]
-    fn a_real_refusal_is_reported_at_once() {
-        let mut calls = 0;
-        let answer = retry_lookups(|| {
-            calls += 1;
-            Err((OwnName::File, denied()))
-        });
+    fn another_refusal_is_reported_at_once() {
+        let (calls, answer) = lasting(OTHER);
         assert_eq!(calls, 1);
-        assert!(
-            matches!(
-                answer,
-                Err((OwnName::File, ConfineError::PermissionNeeded(_)))
-            ),
-            "{answer:?}"
-        );
+        assert_eq!(code_of(&answer), Some(OTHER), "{answer:?}");
     }
 
     /// A race that clears reads the file.
@@ -302,7 +323,7 @@ mod retry_tests {
         let answer = retry_lookups(|| {
             calls += 1;
             Ok(if calls < 3 {
-                Lookup::Again(being_deleted())
+                Lookup::Again(refusal(BEING_DELETED))
             } else {
                 Lookup::Read(b"line\n".to_vec())
             })
