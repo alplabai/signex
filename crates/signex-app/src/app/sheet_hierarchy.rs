@@ -619,6 +619,21 @@ mod tests {
     }
 
     #[test]
+    fn a_normalised_key_resolves_dot_segments_and_follows_the_fold() {
+        let key = |path: &str, fold| normalised_key(Path::new(path), fold);
+        let (spelled, plain) = ("/proj/sub/../A.snxsch", "/proj/a.snxsch");
+        assert_eq!(key(spelled, CaseFold::FOLD), key(plain, CaseFold::FOLD));
+        assert_ne!(
+            key(spelled, CaseFold::PRESERVE),
+            key(plain, CaseFold::PRESERVE)
+        );
+        assert_eq!(
+            key(spelled, CaseFold::PRESERVE),
+            key("/proj/A.snxsch", CaseFold::PRESERVE)
+        );
+    }
+
+    #[test]
     fn three_level_project_nests_root_child_grandchild() {
         let tree = build(&three_level(), &p("root.snxsch"));
 

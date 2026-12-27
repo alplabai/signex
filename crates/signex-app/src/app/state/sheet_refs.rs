@@ -925,6 +925,13 @@ mod tests {
     }
 
     #[test]
+    fn unresolved_refs_key_paths_by_the_host_default_rule() {
+        let refs = SheetRefs::default();
+        assert_eq!(refs.keys.fold, CaseFold::host_default());
+        assert!(refs.keys.real.is_empty());
+    }
+
+    #[test]
     fn a_dotdot_cycle_reads_each_sheet_once_and_reports_nothing() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = tmp.path().join("d");

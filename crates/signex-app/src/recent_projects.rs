@@ -228,6 +228,18 @@ mod tests {
     }
 
     #[test]
+    fn the_verbatim_drive_prefix_is_dropped_and_a_share_keeps_its_spelling() {
+        let stripped = |path: &str| strip_verbatim_prefix(PathBuf::from(path));
+        assert_eq!(
+            stripped(r"\\?\C:\w\a.snxprj"),
+            PathBuf::from(r"C:\w\a.snxprj")
+        );
+        for kept in [r"\\?\UNC\srv\w\a.snxprj", r"C:\w\a.snxprj", "/w/a.snxprj"] {
+            assert_eq!(stripped(kept), PathBuf::from(kept));
+        }
+    }
+
+    #[test]
     fn record_puts_the_newest_first() {
         let dir = tempfile::tempdir().expect("tempdir");
         let a = project_in(dir.path(), "a.snxprj");

@@ -586,6 +586,26 @@ mod tests {
     }
 
     #[test]
+    fn a_projects_pages_and_root_sit_in_the_folder_of_its_file() {
+        use crate::app::project_sheets::{project_pages, project_root_sheet_path};
+        let mut listed = project(1, "/w/a", &["top.snxsch", "sub/power.snxsch"]);
+        // The folder comes from the file opened, never from the stored `dir`.
+        listed.data.dir = "/elsewhere".to_string();
+        let dir = Path::new("/w/a");
+        assert_eq!(
+            project_pages(Some(&listed)),
+            [dir.join("top.snxsch"), dir.join("sub/power.snxsch")]
+        );
+        assert_eq!(
+            project_root_sheet_path(&listed),
+            Some(dir.join("top.snxsch"))
+        );
+        listed.data.schematic_root = None;
+        assert_eq!(project_root_sheet_path(&listed), None);
+        assert!(project_pages(None).is_empty());
+    }
+
+    #[test]
     fn owning_project_is_the_one_listing_the_sheet() {
         let projects = vec![project(1, "/w/a", &["top.snxsch", "power.snxsch"])];
         let found = project_owning_sheet(
