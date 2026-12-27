@@ -21,7 +21,7 @@
 //! and buses are checked before they land and answer with a report
 //! (`wire_runs`); they still commit through the click's `apply_engine_commands`.
 
-use crate::app::engine_ids::app_ids;
+use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
 use signex_engine::{Command, EngineNotice};
 use signex_i18n_ids::{MessageId, ids};
@@ -640,25 +640,17 @@ fn place_from_operands(
     placement: Placement,
     args: &CommandArgs,
 ) -> Result<Planned<CommandOutcome>, String> {
-    let commands = match placement {
-        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => Vec::new(),
-        _ => app.place_at_from_operands(placement, args)?,
+    let (commands, kept) = match placement {
+        Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => (
+            Vec::new(),
+            app.place_segment_from_operands(placement, args)?,
+        ),
+        _ => (
+            app.place_at_from_operands(placement, args)?,
+            CommandOutcome::Ran,
+        ),
     };
-    let kept = place_if_segment(app, placement, args)?;
     Ok(Planned { commands, kept })
-}
-
-/// A segment still edits by itself and answers for itself; a point placement
-/// has its commands run after this.
-fn place_if_segment(
-    app: &mut Signex,
-    placement: Placement,
-    args: &CommandArgs,
-) -> Result<CommandOutcome, String> {
-    if let Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle = placement {
-        return app.place_segment_from_operands(placement, args);
-    }
-    Ok(CommandOutcome::Ran)
 }
 
 fn place_at_from_operands(
@@ -718,7 +710,7 @@ fn place_at_from_operands(
         Placement::NoErc => {
             let at = app.grid_point(args, "at")?;
             let rules = super::directive_operands::rule_ids(args, "rules")?;
-            let mut directive = NoErcDirective::new(uuid::Uuid::now_v7(), at);
+            let mut directive = NoErcDirective::new(next_app_id(), at);
             directive.rules = rules.unwrap_or_default();
             Ok(vec![no_erc_command(directive)])
         }
