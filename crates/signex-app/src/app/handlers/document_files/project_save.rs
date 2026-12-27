@@ -27,15 +27,25 @@ use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
 use crate::persist::{LibraryCreated, ProjectSaveDone, ProjectWritePlan, SaveOutcome};
 
 impl Signex {
-    /// Save the project's `.snxprj` off the UI thread. A clean project is
-    /// not rewritten. While a write of the file runs, one follow-up save is
-    /// queued for when it completes and no task is returned.
-    pub(crate) fn begin_project_save(&mut self, project_id: ProjectId) -> Result<Task<Message>> {
-        begin_person_project_save(self, project_id)
+    /// Save the project's `.snxprj` off the UI thread, asked by `asked_by`.
+    /// A clean project is not rewritten. While a write of the file runs, one
+    /// follow-up save is queued for when it completes and no task is
+    /// returned.
+    pub(crate) fn begin_project_save_asked(
+        &mut self,
+        project_id: ProjectId,
+        asked_by: Subject,
+    ) -> Result<Task<Message>> {
+        begin_project_save(self, project_id, asked_by, false)
     }
 
-    /// [`Self::begin_project_save`] of the project file at `path`, asked by
-    /// `asked_by`.
+    /// [`Self::begin_project_save_asked`] by the window's person, for tests.
+    #[cfg(test)]
+    pub(crate) fn begin_project_save(&mut self, project_id: ProjectId) -> Result<Task<Message>> {
+        self.begin_project_save_asked(project_id, self.window_subject())
+    }
+
+    /// [`Self::begin_project_save_asked`] of the project file at `path`.
     pub(crate) fn begin_project_save_at(
         &mut self,
         path: &Path,
@@ -198,11 +208,6 @@ fn loaded_project_at(app: &Signex, path: &Path) -> Result<ProjectId> {
         .find(|project| project.path == path)
         .map(|project| project.id)
         .with_context(|| format!("no loaded project at {}", path.display()))
-}
-
-fn begin_person_project_save(app: &mut Signex, project_id: ProjectId) -> Result<Task<Message>> {
-    let person = app.window_subject();
-    begin_project_save(app, project_id, person, false)
 }
 
 fn begin_project_save_at(

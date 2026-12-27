@@ -72,12 +72,14 @@ impl Signex {
         save_primitive_tab_explicitly(self, path)
     }
 
-    fn save_primitive_tab_for(
+    /// [`Self::save_primitive_tab_at`] for `cause`, asked by `asked_by`.
+    pub(crate) fn save_primitive_tab_for(
         &mut self,
         path: &std::path::Path,
         cause: SaveCause,
+        asked_by: &Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_primitive_tab_for(self, path, cause)
+        save_primitive_tab_for(self, path, cause, asked_by)
     }
 
     /// [`Self::save_primitive_tab_at`] for a command client's ask: the save
@@ -392,25 +394,26 @@ fn save_primitive_tab_at(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> anyhow::Result<Task<Message>> {
-    app.save_primitive_tab_for(path, SaveCause::Other)
+    let asked_by = app.command_subject();
+    app.save_primitive_tab_for(path, SaveCause::Other, &asked_by)
 }
 
 fn save_primitive_tab_explicitly(
     app: &mut Signex,
     path: &std::path::Path,
 ) -> anyhow::Result<Task<Message>> {
-    app.save_primitive_tab_for(path, SaveCause::Explicit)
+    let asked_by = app.command_subject();
+    app.save_primitive_tab_for(path, SaveCause::Explicit, &asked_by)
 }
 
 fn save_primitive_tab_for(
     app: &mut Signex,
     path: &std::path::Path,
     cause: SaveCause,
+    asked_by: &Subject,
 ) -> anyhow::Result<Task<Message>> {
-    // Who asks is read once here (#3835); a follow-up carries it on its
-    // queued ask. SS-1 removes the read when it threads the subject into
-    // saves (ADR-0008 D3).
-    let agent_asked = super::super::save_admission::is_agent(&app.command_subject());
+    // A follow-up carries who asked on its queued ask (#3835).
+    let agent_asked = super::super::save_admission::is_agent(asked_by);
     save_primitive_tab_asked(app, path, cause, agent_asked)
 }
 

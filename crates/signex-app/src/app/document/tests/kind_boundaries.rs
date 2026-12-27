@@ -18,6 +18,8 @@ use crate::app::state::document_kinds::{document_kind_shown, document_kinds, in_
 use crate::app::{Message, Signex, TabKind};
 use crate::autosave::{AutosaveMsg, sidecar};
 
+mod steps;
+
 const OLD: &[u8] = b"OLD";
 
 const NO_BACKING_BY_PATH: &str =

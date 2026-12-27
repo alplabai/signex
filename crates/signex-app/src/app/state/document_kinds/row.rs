@@ -6,8 +6,13 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, RecoveryCopies, not_saved_automatically, not_saved_by_path};
-use crate::app::document::UnsavedDocuments;
+use super::steps::refuse_no_step;
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory, not_saved_automatically,
+    not_saved_by_path, not_stepped_by_command,
+};
+use crate::app::command::Ran;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -25,6 +30,10 @@ impl OpenDocumentKind for RowKind {
         matches!(tab, TabKind::ComponentEditor(_))
     }
 
+    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Refused: Save All writes the rows it is given by address, apart from
     /// the files.
     fn begin_save(
@@ -36,7 +45,12 @@ impl OpenDocumentKind for RowKind {
         Err(not_saved_automatically())
     }
 
-    fn begin_path_save(&self, _app: &mut Signex, _path: &Path) -> anyhow::Result<Task<Message>> {
+    fn begin_path_save(
+        &self,
+        _app: &mut Signex,
+        _path: &Path,
+        _asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
         Err(not_saved_by_path())
     }
 
@@ -47,8 +61,18 @@ impl OpenDocumentKind for RowKind {
         app: &mut Signex,
         _tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
-        save_sheet_and_project(app, path, None)
+        save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&RowKind)
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -118,6 +142,34 @@ impl OpenDocumentKind for RowKind {
 
     /// Nothing: a row is addressed by its library, not by a file.
     fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+}
+
+impl StepHistory for RowKind {
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Row(address) = key else {
+            return None;
+        };
+        Some(app.component_history_of(address))
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Row(address) = key else {
+            return None;
+        };
+        Some(app.step_component_editor_at(address, undo))
+    }
+
+    /// Refused, with or without a step to take.
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let refusal = refuse_no_step(self.availability(app, key)?, undo);
+        Some(refusal.unwrap_or_else(|| not_stepped_by_command(key, name)))
+    }
 }
 
 /// A row's copy is keyed by the made-up path of its tab.

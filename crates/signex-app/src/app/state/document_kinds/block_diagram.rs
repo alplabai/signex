@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{OpenDocumentKind, RecoveryCopies};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory};
+use crate::app::command::Ran;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
 use crate::app::handlers::document_files::refuse_tab_save;
 use crate::app::state::DocumentState;
@@ -24,19 +25,26 @@ impl OpenDocumentKind for BlockDiagramKind {
         matches!(tab, TabKind::BlockDiagram(_))
     }
 
+    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+        Ok(())
+    }
+
     fn begin_save(
         &self,
         app: &mut Signex,
         path: &Path,
         asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        app.begin_block_diagram_save_asked(path, asked_by, None)
-            .map(Some)
-            .map_err(|refusal| refusal.into_save_error())
+        self.begin_path_save(app, path, asked_by).map(Some)
     }
 
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>> {
-        app.begin_block_diagram_save(path)
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        app.begin_block_diagram_save_asked(path, asked_by, None)
             .map_err(|refusal| refusal.into_save_error())
     }
 
@@ -45,6 +53,7 @@ impl OpenDocumentKind for BlockDiagramKind {
         app: &mut Signex,
         tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>> {
         refuse_tab_save(app, path)?;
         // The tab's own path keys the diagram, not the path of its file.
@@ -52,7 +61,16 @@ impl OpenDocumentKind for BlockDiagramKind {
             TabKind::BlockDiagram(held) => held.as_path(),
             _ => path,
         };
-        self.begin_path_save(app, diagram)
+        self.begin_path_save(app, diagram, asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&BlockDiagramKind)
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
     }
 
     fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
@@ -122,5 +140,47 @@ impl OpenDocumentKind for BlockDiagramKind {
                 *path = new.to_path_buf();
             }
         }
+    }
+}
+
+impl StepHistory for BlockDiagramKind {
+    /// A diagram from a newer minor is read-only: no step runs.
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        let editor = app.document_state.block_diagrams.editors.get(path);
+        Some(
+            editor
+                .filter(|editor| !editor.is_read_only())
+                .map_or((false, false), |editor| {
+                    (!editor.undo.is_empty(), !editor.redo.is_empty())
+                }),
+        )
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        let moved = app.step_block_diagram(path, undo);
+        if moved {
+            app.refresh_panel_ctx();
+        }
+        Some(moved)
+    }
+
+    /// The slice answers, a diagram that is not loaded included.
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        _name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let DocumentKey::BlockDiagram(path) = key else {
+            return None;
+        };
+        Some(crate::app::block_diagram::step_by_command(app, path, undo))
     }
 }

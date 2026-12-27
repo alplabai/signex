@@ -169,11 +169,11 @@ fn a_refused_edit_changes_nothing_and_says_why() {
 
 #[test]
 fn a_save_writes_the_alternates_and_reads_back_the_same() {
-    let (mut app, _id, _dir) = app();
+    let (mut app, id, _dir) = app();
     answer(&mut app, "bom_add_alternate", &operands(&alternate(ALT_A)));
     answer(&mut app, "bom_add_alternate", &operands(&alternate(ALT_B)));
     let path = app.document_state.projects[0].path.clone();
-    let task = app.save_project_at_path(&path).expect("the save starts");
+    let task = app.begin_project_save(id).expect("the save starts");
     crate::task_driver::TaskDriver::new()
         .settle(&mut app, task)
         .expect("the save settles");

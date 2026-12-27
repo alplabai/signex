@@ -123,17 +123,18 @@ impl Signex {
     /// another tool or a git operation changed, and a board opened read-only
     /// (newer minor) is refused with an error. The completion routes through the
     /// same `PortSaveMsg::Ended` as a schematic save.
-    pub(crate) fn begin_pcb_save(&mut self, path: PathBuf) -> Result<Option<Task<Message>>> {
-        begin_pcb_save(self, path)
-    }
-
-    /// [`Self::begin_pcb_save`] asked by `asked_by`.
     pub(crate) fn begin_pcb_save_asked(
         &mut self,
         path: PathBuf,
         asked_by: Subject,
     ) -> Result<Option<Task<Message>>> {
         begin_pcb_save_asked(self, path, asked_by)
+    }
+
+    /// [`Self::begin_pcb_save_asked`] by the window's person, for tests.
+    #[cfg(test)]
+    pub(crate) fn begin_pcb_save(&mut self, path: PathBuf) -> Result<Option<Task<Message>>> {
+        self.begin_pcb_save_asked(path, self.window_subject())
     }
 
     /// The PCB twin of [`Self::begin_schematic_save_queued`].
@@ -461,11 +462,6 @@ fn encode_sheet(
         bytes,
         reencode,
     })
-}
-
-fn begin_pcb_save(app: &mut Signex, path: PathBuf) -> Result<Option<Task<Message>>> {
-    let person = app.window_subject();
-    begin_pcb_save_asked(app, path, person)
 }
 
 fn begin_pcb_save_asked(
