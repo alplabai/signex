@@ -1,15 +1,11 @@
 //! #4302: the evaluator walks a body with a work stack on the heap, so the
 //! evaluation budget's tree levels cost no thread stack. A tree exactly
 //! [`MAX_EVAL_DEPTH`] levels deep evaluates, one level more is `TooDeep`,
-//! and the deepest walk fits a 256 KiB thread on Linux (a margin check, so
+//! and the deepest walks fit a 256 KiB thread on Linux (a margin check, so
 //! a return to per-level recursion fails on Linux CI too, not only on a
 //! Windows debug build).
 
-use std::collections::BTreeMap;
-
-use signex_expr::{
-    ExprError, ExprNode, MAX_EVAL_DEPTH, MAX_EXPR_CHAIN, NoBindings, Quantity, UnaryOp, eval, parse,
-};
+use signex_expr::{ExprError, ExprNode, MAX_EVAL_DEPTH, NoBindings, Quantity, UnaryOp, eval};
 
 /// A tree `levels` deep: negations around the plain number 1.
 fn negations(levels: usize) -> ExprNode {
@@ -39,41 +35,64 @@ fn a_tree_one_level_past_the_budget_is_too_deep() {
     );
 }
 
-/// The deepest walks run on a 256 KiB thread: the tree at the budget, and
-/// two full-chain references into a third full-chain body (the budget runs
-/// out in it). Each tree is built and dropped outside the small thread.
 #[cfg(target_os = "linux")]
-#[test]
-fn the_deepest_walks_fit_a_256_kib_thread() {
-    let tree = std::sync::Arc::new(negations(MAX_EVAL_DEPTH));
-    let shared = std::sync::Arc::clone(&tree);
-    let at_budget = on_small_stack(move || eval(&shared, &NoBindings).map(|q| q.value));
-    assert!(at_budget.is_ok(), "{at_budget:?}");
+mod small_stack {
+    use std::collections::BTreeMap;
 
-    let tail = "+0".repeat(MAX_EXPR_CHAIN - 1);
-    let table: BTreeMap<String, String> = [
-        ("a0".to_string(), format!("= a1{tail}")),
-        ("a1".to_string(), format!("= a2{tail}")),
-        ("a2".to_string(), format!("= 1{tail}")),
-    ]
-    .into_iter()
-    .collect();
-    let chained = on_small_stack(move || eval(&parse("a0").unwrap(), &table).map(|q| q.value));
-    assert!(
-        matches!(chained, Err(ExprError::TooDeep { .. })),
-        "{chained:?}"
-    );
-}
+    use signex_expr::{MAX_EXPR_CHAIN, MAX_EXPR_DEPTH, parse};
 
-/// `run` on a 256 KiB thread; an overflow aborts the test binary.
-#[cfg(target_os = "linux")]
-fn on_small_stack(
-    run: impl FnOnce() -> Result<f64, ExprError> + Send + 'static,
-) -> Result<f64, ExprError> {
-    std::thread::Builder::new()
-        .stack_size(256 << 10)
-        .spawn(run)
-        .unwrap()
-        .join()
-        .expect("the evaluation returned instead of overflowing")
+    use super::*;
+
+    /// The deepest walks run on a 256 KiB thread: the tree at the budget,
+    /// two full-chain references into a third full-chain body (the budget
+    /// runs out in it), and a chain of [`MAX_EXPR_DEPTH`] references, the
+    /// one recursion left and so the most thread stack. Each tree is built
+    /// and dropped outside the small thread.
+    #[test]
+    fn the_deepest_walks_fit_a_256_kib_thread() {
+        let tree = std::sync::Arc::new(negations(MAX_EVAL_DEPTH));
+        let shared = std::sync::Arc::clone(&tree);
+        let at_budget = on_small_stack(move || eval(&shared, &NoBindings).map(|q| q.value));
+        assert!(at_budget.is_ok(), "{at_budget:?}");
+
+        let tail = "+0".repeat(MAX_EXPR_CHAIN - 1);
+        let table: BTreeMap<String, String> = [
+            ("a0".to_string(), format!("= a1{tail}")),
+            ("a1".to_string(), format!("= a2{tail}")),
+            ("a2".to_string(), format!("= 1{tail}")),
+        ]
+        .into_iter()
+        .collect();
+        let chained = on_small_stack(move || eval(&parse("a0").unwrap(), &table).map(|q| q.value));
+        assert!(
+            matches!(chained, Err(ExprError::TooDeep { .. })),
+            "{chained:?}"
+        );
+
+        let last = MAX_EXPR_DEPTH - 1;
+        let links: BTreeMap<String, String> = (0..=last)
+            .map(|n| {
+                let body = if n == last {
+                    "= 1".to_string()
+                } else {
+                    format!("= a{}", n + 1)
+                };
+                (format!("a{n}"), body)
+            })
+            .collect();
+        let linked = on_small_stack(move || eval(&parse("a0").unwrap(), &links).map(|q| q.value));
+        assert_eq!(linked, Ok(1.0), "every link is followed");
+    }
+
+    /// `run` on a 256 KiB thread; an overflow aborts the test binary.
+    fn on_small_stack(
+        run: impl FnOnce() -> Result<f64, ExprError> + Send + 'static,
+    ) -> Result<f64, ExprError> {
+        std::thread::Builder::new()
+            .stack_size(256 << 10)
+            .spawn(run)
+            .unwrap()
+            .join()
+            .expect("the evaluation returned instead of overflowing")
+    }
 }

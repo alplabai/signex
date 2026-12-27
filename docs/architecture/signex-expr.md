@@ -92,21 +92,19 @@ of a full-chain body there overflowed a 1 MiB thread. Wrappers such as
 
 ### Parse weight
 
-`PARSE_FRAME_WEIGHT` (4) is an estimate, not a measurement. One parser
-nesting level runs the whole precedence ladder (ternary down to primary,
-about nine frames in a debug build), so the true ratio of its stack bytes
-to an evaluator level's may be larger. The test
-`caps::the_deepest_body_the_budget_accepts_evaluates_on_a_small_stack`
-checks the weight where it matters: behind reference chains of several
-lengths, it evaluates the deepest body the budget accepts on a 1 MiB thread.
-A weight that is too small overflows there and aborts the test binary.
-
-Still to do: record the measured bytes per parser level and per evaluator
-level (debug build, 1 MiB thread) here. The test
+`PARSE_FRAME_WEIGHT` (4) was sized when every evaluator level was a pair of
+recursive frames: a parser nesting level, which runs the whole precedence
+ladder, had to cost at least its stack bytes over an evaluator level's.
+Since #4302 the evaluator keeps its levels on the heap, so the weight no
+longer trades one stack against the other. It is kept, so every result and
+every `TooDeep` stays as it was, and the parser's recursion is capped by
+`MAX_EXPR_DEPTH` alone. The test
+`caps::the_deepest_body_the_budget_accepts_evaluates_on_a_small_stack` still
+evaluates the deepest body the budget accepts on a 1 MiB thread, and
 `caps::a_full_chain_body_naming_a_body_at_the_depth_cap_still_evaluates`
-asserts `MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH`,
-which holds only for a weight of 4 or less. If the measurement needs more,
-someone has to choose between that guarantee and a larger `MAX_EVAL_DEPTH`.
+asserts `MAX_EXPR_DEPTH * PARSE_FRAME_WEIGHT + MAX_EXPR_CHAIN < MAX_EVAL_DEPTH`.
+The tests in `eval_stack.rs` run the deepest walks, a chain of
+`MAX_EXPR_DEPTH` references included, on a 256 KiB thread on Linux.
 
 The markup lookups (`${refdes:key}`, `@{name}`, `NET_NAME()`) and the
 output-side refdes tables read the same resolvers (#1987): every table is a

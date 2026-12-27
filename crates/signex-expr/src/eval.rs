@@ -141,16 +141,9 @@ impl Evaluator<'_> {
                 let branch = if raw != 0.0 { then_branch } else { else_branch };
                 steps.push(Step::Enter(branch, level));
             }
-            Step::Args(func, args, done, level) => match args.get(done) {
-                Some(arg) => {
-                    steps.push(Step::Args(func, args, done + 1, level));
-                    steps.push(Step::Enter(arg, level));
-                }
-                None => {
-                    let given = values.split_off(values.len() - args.len());
-                    values.push(crate::func::apply(func, &given)?);
-                }
-            },
+            Step::Args(func, args, done, level) => {
+                return call_step(func, args, done, level, steps, values);
+            }
             Step::LookupKey(keys, entries, level) => match keys.first() {
                 Some(first) => {
                     steps.push(Step::LookupCmp(keys, entries, 0, level));
@@ -159,27 +152,9 @@ impl Evaluator<'_> {
                 None => return Err(ExprError::LookupNoMatch),
             },
             Step::LookupCmp(keys, entries, at, level) => {
-                let k_q = operand(values);
-                let key_q = *values.last().expect("the lookup key");
-                if same_canonical(key_q, k_q)? {
-                    values.pop();
-                    steps.push(Step::Enter(&entries[at], level));
-                } else if let Some(next) = keys.get(at + 1) {
-                    steps.push(Step::LookupCmp(keys, entries, at + 1, level));
-                    steps.push(Step::Enter(next, level));
-                } else {
-                    return Err(ExprError::LookupNoMatch);
-                }
+                return lookup_step((keys, entries), at, level, steps, values);
             }
-            Step::Finite => {
-                // `powf`, overflowing products and the like can yield NaN /
-                // inf with no error of their own; refuse to hand those to
-                // the solver or bake.
-                let q = *values.last().expect("a node's value");
-                if !q.value.is_finite() {
-                    return Err(ExprError::NonFinite(format!("{}", q.value)));
-                }
-            }
+            Step::Finite => return finite(values),
         }
         Ok(())
     }
@@ -279,6 +254,65 @@ impl Evaluator<'_> {
 /// one before every step that reads it.
 fn operand(values: &mut Vec<Quantity>) -> Quantity {
     values.pop().expect("a step's operand")
+}
+
+/// [`Step::Args`]: evaluate the next argument, or, with every argument's
+/// value on the value stack, apply the function.
+fn call_step<'n>(
+    func: Func,
+    args: &'n [ExprNode],
+    done: usize,
+    level: usize,
+    steps: &mut Vec<Step<'n>>,
+    values: &mut Vec<Quantity>,
+) -> Result<(), ExprError> {
+    match args.get(done) {
+        Some(arg) => {
+            steps.push(Step::Args(func, args, done + 1, level));
+            steps.push(Step::Enter(arg, level));
+        }
+        None => {
+            let given = values.split_off(values.len() - args.len());
+            values.push(crate::func::apply(func, &given)?);
+        }
+    }
+    Ok(())
+}
+
+/// [`Step::LookupCmp`]: with key `at`'s value on top of the lookup key's,
+/// evaluate the matching entry, else go on to the next key; no key left is
+/// [`ExprError::LookupNoMatch`].
+fn lookup_step<'n>(
+    (keys, entries): (&'n [ExprNode], &'n [ExprNode]),
+    at: usize,
+    level: usize,
+    steps: &mut Vec<Step<'n>>,
+    values: &mut Vec<Quantity>,
+) -> Result<(), ExprError> {
+    let k_q = operand(values);
+    let key_q = *values.last().expect("the lookup key");
+    if same_canonical(key_q, k_q)? {
+        values.pop();
+        steps.push(Step::Enter(&entries[at], level));
+    } else if let Some(next) = keys.get(at + 1) {
+        steps.push(Step::LookupCmp(keys, entries, at + 1, level));
+        steps.push(Step::Enter(next, level));
+    } else {
+        return Err(ExprError::LookupNoMatch);
+    }
+    Ok(())
+}
+
+/// [`Step::Finite`]: the value on top of the value stack must be finite.
+/// `powf`, overflowing products and the like can yield NaN / inf with no
+/// error of their own; refuse to hand those to the solver or bake.
+fn finite(values: &[Quantity]) -> Result<(), ExprError> {
+    let q = *values.last().expect("a node's value");
+    if q.value.is_finite() {
+        Ok(())
+    } else {
+        Err(ExprError::NonFinite(format!("{}", q.value)))
+    }
 }
 
 /// Apply a binary operator to two already-evaluated quantities.
