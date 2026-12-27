@@ -21,6 +21,7 @@ pub mod erc_layout;
 mod expression;
 pub mod fab;
 pub mod field_value;
+mod fill_area;
 pub mod font_file;
 pub mod job;
 mod markup_escape;

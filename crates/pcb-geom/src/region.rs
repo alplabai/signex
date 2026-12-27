@@ -174,6 +174,27 @@ pub fn normalised(polygons: Vec<Polygon>) -> Vec<Polygon> {
     }
 }
 
+/// The copper one drawn polygon holds, as [`normalised`] reads it, for a
+/// reader that must keep a plain outline exactly as drawn (#4266): the
+/// polygon itself when its area is the one [`normalised`] gives (a plain
+/// outline, collinear corners and all, so files and hit tests built from it
+/// do not change), else the pieces [`normalised`] gives (a self-crossing
+/// outline as all it encloses; an outline with no area as nothing). Every
+/// reader of a drawn copper outline takes it through here, so all read it
+/// as the design rule check and the Gerber writer do.
+pub fn drawn_or_normalised(polygon: Polygon) -> Vec<Polygon> {
+    let pieces = normalised(vec![polygon.clone()]);
+    match pieces.as_slice() {
+        [one]
+            if one.holes.len() == polygon.holes.len()
+                && one.twice_area() == polygon.twice_area() =>
+        {
+            vec![polygon]
+        }
+        _ => pieces,
+    }
+}
+
 /// The copper one polygon holds: all its outer ring encloses under the
 /// non-zero rule, less all its holes enclose, each ring taken as an outer
 /// ring on its own. The engine winds a ring by its total area, so in an

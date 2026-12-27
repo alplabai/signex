@@ -135,8 +135,8 @@ pub use progress::total_routed_length_mm;
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
-    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, intersection, normalised, offset,
-    twice_signed_area, union,
+    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, drawn_or_normalised, intersection,
+    normalised, offset, twice_signed_area, union,
 };
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
