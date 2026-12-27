@@ -294,6 +294,26 @@ impl Signex {
         edit_directive_display(self, id, display)
     }
 
+    /// The colour of directive `id` picked in its Properties (#4358), `None`
+    /// for the theme's: one undo step.
+    pub(crate) fn edit_directive_color(
+        &mut self,
+        id: uuid::Uuid,
+        color: Option<signex_types::theme::Color>,
+    ) {
+        edit_directive_look(self, id, |d| d.set_color(color))
+    }
+
+    /// The way the flag of Net Parameters directive `id` points, picked in
+    /// its Properties (#4358): one undo step.
+    pub(crate) fn edit_directive_direction(
+        &mut self,
+        id: uuid::Uuid,
+        direction: signex_types::schematic::FlagDirection,
+    ) {
+        edit_directive_look(self, id, |d| d.set_flag_direction(direction))
+    }
+
     /// Commit an edited directive: a typed value continues the typing run,
     /// anything else is one step of its own.
     fn commit_directive_edit(&mut self, edited: SchDirective, typing: bool) {
@@ -437,6 +457,16 @@ fn edit_directive_display(
     }
     let mut edited = directive;
     edited.set_display(display);
+    app.commit_directive_edit(edited, false);
+}
+
+/// Apply `change` to the look of directive `id` as one undo step; a
+/// directive it leaves unchanged is no edit.
+fn edit_directive_look(app: &mut Signex, id: uuid::Uuid, change: impl FnOnce(&mut SchDirective)) {
+    let Some(mut edited) = app.placed_directive(id) else {
+        return;
+    };
+    change(&mut edited);
     app.commit_directive_edit(edited, false);
 }
 
