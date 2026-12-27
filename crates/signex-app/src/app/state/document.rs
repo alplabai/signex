@@ -243,6 +243,18 @@ impl DocumentState {
         self.engines.remove(path)
     }
 
+    /// The run that parked `path` changed nothing there or was rolled back:
+    /// forget the engine and what `Signex::settle_parked_sheet` recorded.
+    pub(crate) fn abandon_parked_sheet(&mut self, path: &std::path::Path) {
+        self.remove_engine(path);
+        self.document_saves.forget_disk_records(path);
+        let due = self.recovery_check_due.len();
+        self.recovery_check_due.retain(|queued| queued != path);
+        if self.recovery_check_due.len() != due {
+            self.autosave.finish_check(path);
+        }
+    }
+
     /// A `.snxsch` was written or deleted on disk with no engine behind it
     /// (a History restore, a deleted project file). The writers reach it through
     /// `autosave_after_disk_write` or `drop_deleted_documents`; a new

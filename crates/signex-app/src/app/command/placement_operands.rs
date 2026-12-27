@@ -21,7 +21,7 @@
 
 use crate::app::engine_ids::app_ids;
 use iced::Task;
-use signex_engine::DocumentPatch;
+use signex_engine::{Command, EngineNotice};
 use signex_net::NameChange;
 use signex_types::schematic::{
     DEFAULT_SHEET_GRID_MM, LabelType, NoErcDirective, Point, hotspot_capture_radius,
@@ -34,7 +34,8 @@ use crate::app::handlers::canvas::{
     GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
     power_commands,
 };
-use crate::app::projector::log_notice;
+use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::projector::{RefreshScope, log_notice};
 use crate::extension::EditKind;
 
 /// What a placement id commits.
@@ -67,27 +68,38 @@ pub(super) fn run_edit(
     args: &CommandArgs,
     edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
 ) -> Ran {
-    if args.operand("document").is_some() {
-        return run_on_document(app, args, edit);
-    }
-    run_on_target(app, edit)
+    run_on_document(app, args, |app| {
+        let ran = run_on_target(app, |app| {
+            edit(app).map(|kept| Planned {
+                commands: Vec::new(),
+                kept,
+            })
+        });
+        ran.map(|(outcome, _)| outcome)
+    })
 }
 
-/// A placement that names its `document` (#2199): the edit target is that
-/// sheet for the length of the run, as an agent's edit list sets it, so pin
-/// references, the checks, the commit, undo and dirty all go to it and never to
-/// the active tab. The target and the repaint it owes are put back on every
-/// path, a refusal included; no tab or focus changes.
-fn run_on_document(
+/// `run` on the active sheet, or on the sheet `document` names (#2199): the
+/// edit target is that sheet for the length of the run, as an agent's edit
+/// list sets it, so pin references, the checks, the commit, undo and dirty all
+/// go to it and never to the active tab. The target and the repaint it owes
+/// are put back on every path, a refusal included; no tab or focus changes.
+pub(super) fn run_on_document(
     app: &mut Signex,
     args: &CommandArgs,
-    edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
+    run: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
 ) -> Ran {
-    let path = match super::document_operands::named_sheet(app, args, "a placement") {
-        Ok(path) => path,
-        Err(reason) => return (CommandOutcome::disabled(reason), Task::none()),
+    let ran = if args.operand("document").is_some() {
+        super::document_operands::named_sheet(app, args, "a placement")
+            .and_then(|path| app.on_edit_target(&path, run))
+    } else {
+        run(app)
     };
-    app.on_edit_target(&path, |app| run_on_target(app, edit))
+    let outcome = match ran {
+        Ok(outcome) => outcome,
+        Err(reason) => CommandOutcome::disabled(reason),
+    };
+    (outcome, Task::none())
 }
 
 impl Signex {
@@ -109,52 +121,82 @@ fn on_edit_target<T>(
     path: &std::path::Path,
     edit: impl FnOnce(&mut Signex) -> T,
 ) -> T {
-    let targets = &mut app.document_state.agent_edits;
-    let previous = targets.target.replace(path.to_path_buf());
-    // Inside an edit list the list owns the repaint; on its own the run
-    // does.
-    let own_repaint = previous.is_none();
-    if own_repaint {
-        targets.owed = DocumentPatch::NONE;
-    }
+    let turn = app.document_state.begin_edit_target(path);
     let out = edit(app);
-    let owed = if own_repaint {
-        std::mem::take(&mut app.document_state.agent_edits.owed)
-    } else {
-        DocumentPatch::NONE
-    };
-    app.document_state.agent_edits.target = previous;
-    if owed != DocumentPatch::NONE {
-        app.after_sheet_change(path, owed);
-    }
+    let events = app.document_state.finish_edit_target(turn);
+    app.project_events(events, RefreshScope::Sheet);
     out
 }
 
-/// Run `edit` on the edit target if the core admits one there and no
-/// extension holds the sheet. The gateway would refuse too; this says why
-/// rather than "nothing placed".
-fn run_on_target(
+/// What a handler wants done on the edit target: the engine commands the core
+/// runs for it, one undo step, and what it keeps for its answer. A handler
+/// that still edits by itself returns no commands.
+pub(crate) struct Planned<T> {
+    pub commands: Vec<Command>,
+    pub kept: T,
+}
+
+/// Run what a Properties row planned. A row names the lock, the channel view
+/// and the lease before a read-only sheet, which [`run_on_target`] asks
+/// about first.
+pub(crate) fn run_from_row<T>(
     app: &mut Signex,
-    edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
-) -> Ran {
-    let refused = match app.document_state.admit_edit() {
-        Ok(path) => app.refuse_if_leased(&path, EditKind::Edit),
+    planned: Planned<T>,
+) -> Result<(T, Vec<EngineNotice>), String> {
+    let barred = app
+        .refuse_if_channel_view()
+        .or_else(|| app.refuse_edit_path_if_leased());
+    match barred {
+        Some(reason) => Err(reason),
+        None => run_on_target(app, |_| Ok(planned)),
+    }
+}
+
+/// Ask `plan` what to do on the edit target, if the core admits an edit there
+/// and no extension holds the sheet, and run its commands. Answers what the
+/// handler kept and what the engine said of the run. The core's refusals and
+/// the lease's are in Messages when this returns; `plan`'s own are not.
+pub(super) fn run_on_target<T>(
+    app: &mut Signex,
+    plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,
+) -> Result<(T, Vec<EngineNotice>), String> {
+    let path = match app.document_state.admit_edit() {
+        Ok(path) => path,
         Err(refusal) => {
             if let Some(notice) = &refusal.notice {
                 log_notice(&app.ui_state.i18n, notice);
             }
-            Some(refusal.reason)
+            return Err(refusal.reason);
         }
     };
-    let ran = match refused {
-        Some(reason) => Err(reason),
-        None => edit(app),
+    if let Some(reason) = app.refuse_if_leased(&path, EditKind::Edit) {
+        return Err(reason);
+    }
+    let Planned { commands, kept } = plan(app)?;
+    if commands.is_empty() {
+        return Ok((kept, Vec::new()));
+    }
+    // A channel tab of a repeated sheet is a compiled view (#1279).
+    if let Some(reason) = app.refuse_if_channel_view() {
+        return Err(reason);
+    }
+    let recorded = app.sheet_edit_to_record(&commands);
+    let run = app.document_state.run_edit_commands(commands);
+    let scope = RefreshScope::ActiveCanvas {
+        clear_overlay: true,
+        update_selection_info: true,
     };
-    let outcome = match ran {
-        Ok(outcome) => outcome,
-        Err(reason) => CommandOutcome::disabled(reason),
-    };
-    (outcome, Task::none())
+    app.project_events(run.events, scope);
+    if run.outcome == MutationOutcome::Failed {
+        let refusal = run.refusal;
+        return Err(refusal.unwrap_or_else(|| "the engine refused the edit".into()));
+    }
+    if run.outcome == MutationOutcome::Changed
+        && let Some(commands) = recorded
+    {
+        app.note_sheet_edit(commands);
+    }
+    Ok((kept, run.notices))
 }
 
 /// `place_net_label` / `place_local_net_label at=x,y text=.. [rotation=..]`.

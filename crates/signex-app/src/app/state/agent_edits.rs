@@ -9,7 +9,7 @@ use signex_engine::{DocumentPatch, UndoGroupId};
 
 use super::DocumentState;
 pub(crate) use crate::app::core::call_steps::CallSteps;
-pub(crate) use crate::app::core::joined_sheet::JoinedSheet;
+use crate::app::core::joined_sheet::JoinedSheet;
 use crate::app::core::origin::Origin;
 pub(crate) use crate::app::core::placed_run::PlacedRun;
 

@@ -12,15 +12,18 @@
 
 # what: calls of apply_engine_commands_reporting, of apply_engine_commands and
 # of apply_engine_commands_noticing (0: no such function yet).
-# evidence: 21 + 24 on trunk e33264217 (inventory 1.2).
+# evidence: 21 + 24 on trunk e33264217 (inventory 1.2), less row 189 (a timing
+# lane's binding, #2704), whose command the core's `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_commands_reporting 45
+apply_engine_commands_reporting 44
 
-# what: calls of apply_engine_command (77), apply_engine_command_reporting (14),
-# apply_engine_command_unrecorded (1) and apply_engine_command_noticing (1).
-# evidence: 93 on trunk e33264217 (inventory 1.2).
+# what: calls of apply_engine_command (77), apply_engine_command_reporting (14)
+# and apply_engine_command_unrecorded (1).
+# evidence: 93 on trunk e33264217 (inventory 1.2), less row 19 (a move or a turn
+# from operands and the Rotation row, #2704), whose command the core's
+# `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
-apply_engine_command_recording 93
+apply_engine_command_recording 92
 
 # what: calls of finish_schematic_mutation.
 # evidence: 5 on trunk e33264217 (inventory 1.2).
@@ -48,9 +51,11 @@ execute_on_sheet 6
 step_sheet_on 2
 
 # what: calls of after_sheet_change.
-# evidence: 7 on trunk e33264217 (inventory 1.2).
+# evidence: 7 on trunk e33264217 (inventory 1.2), less row 22 (on_edit_target,
+# #2704), whose core half `finish_edit_target` settles the sheet, and less rows
+# 4, 5, 6 and 8, whose steps the core's `land_step` settles.
 # principle: each goes with its area's handlers in slice 6.
-after_sheet_change 7
+after_sheet_change 2
 
 # what: calls of refuse_if_read_only_at (7) and refuse_if_active_read_only (9).
 # evidence: 17 on trunk e33264217 (inventory 1.2), less row 23 (run_on_target,

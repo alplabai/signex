@@ -150,6 +150,7 @@ define_ids! {
     NOTICE_EDIT_UNDO_FAILED = "notice-edit-undo-failed";
     NOTICE_EDIT_REDO_FAILED = "notice-edit-redo-failed";
     NOTICE_EDIT_GROUP_STEP_FAILED = "notice-edit-group-step-failed";
+    NOTICE_EDIT_TAKE_BACK_FAILED = "notice-edit-take-back-failed";
     NOTICE_EDIT_GROUP_REDO_DROPPED = "notice-edit-group-redo-dropped";
     NOTICE_EDIT_GROUP_UNDO_BLOCKED = "notice-edit-group-undo-blocked";
     NOTICE_EDIT_GROUP_REDO_BLOCKED = "notice-edit-group-redo-blocked";
@@ -157,6 +158,7 @@ define_ids! {
     NOTICE_EDIT_GROUP_REDO_OUT_OF_REACH = "notice-edit-group-redo-out-of-reach";
     NOTICE_LOAD_NOT_INSTALLED = "notice-load-not-installed";
     NOTICE_LOAD_RESTORE_ENGINE_FAILED = "notice-load-restore-engine-failed";
+    NOTICE_LOAD_EDITED_DURING_READ = "notice-load-edited-during-read";
     // chrome-copy-help
     NOTICE_SAVE_FAILED_EDITS_KEPT = "notice-save-failed-edits-kept";
     NOTICE_SAVE_FAILED_FILE = "notice-save-failed-file";
