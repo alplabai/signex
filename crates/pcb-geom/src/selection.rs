@@ -182,6 +182,24 @@ pub fn pick_under_texts<'a>(
     })
 }
 
+/// [`pick_under_texts`] reading a part by its body only, not its own
+/// keepouts (#4357): Measure measures to the object clicked, and a point
+/// inside a part's keepout is not on the part.
+pub fn pick_under_texts_bodies<'a>(
+    index: &'a BoardIndex,
+    p: PointNm,
+    tolerance: i64,
+    filter: &PickFilter,
+    layers: &LayerOrder,
+) -> Option<&'a IndexedItem> {
+    let keep = |item| filter.allows(item) && !matches!(item, ItemRef::FootprintText { .. });
+    let mut stack: Vec<&IndexedItem> = (index.items_at_bodies(p, tolerance).into_iter())
+        .filter(|i| keep(i.item))
+        .collect();
+    stack.sort_by_key(|i| (rank_at(i, p, tolerance), layers.place(i.item), i.item));
+    stack.into_iter().next()
+}
+
 /// Every item under `p` that `keep` takes, in the one pick order hover,
 /// click, drag and the tools share (#2722): by kind as [`pick`] ranks it,
 /// then by `layers` (the active layer's item first), then by [`ItemRef`].

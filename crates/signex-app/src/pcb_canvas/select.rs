@@ -231,6 +231,22 @@ impl PcbSelectionState {
         pick_under_texts(index, p, tol, &self.filter, &self.layers).map(|i| i.item)
     }
 
+    /// [`Self::part_at`] reading a part by its body only, not its own
+    /// keepouts (#4357): what Measure measures to.
+    pub fn part_body_at(
+        &mut self,
+        board: &PcbBoard,
+        at: Point,
+        tolerance_mm: f64,
+    ) -> Option<ItemRef> {
+        let p = PointNm::from_mm(at, "pointer").ok()?;
+        let tol = pcb_geom::mm_to_nm(tolerance_mm, "tolerance").ok()?;
+        self.ensure_index(board);
+        let index = self.index.as_ref()?;
+        let picked = pcb_geom::pick_under_texts_bodies(index, p, tol, &self.filter, &self.layers);
+        picked.map(|i| i.item)
+    }
+
     /// A box from `from` to `to`, drawn along the screen of a view turned
     /// `view_rotation_deg` (#2316). Whether the selection changed.
     pub fn box_select(

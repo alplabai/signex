@@ -21,6 +21,8 @@ pub mod component_edit;
 pub mod designators;
 pub mod dimension_edges;
 pub mod dimension_follow;
+#[cfg(test)]
+mod dimension_follow_tests;
 pub mod dimension_refit;
 #[cfg(test)]
 mod dimension_refit_kinds_tests;

@@ -463,9 +463,40 @@ impl BoardIndex {
         sorted(self.items_at(p, tolerance).into_iter().map(|e| e.item))
     }
 
+    /// [`hit_point`](Self::hit_point) without the parts' own keepouts
+    /// (#4357): a part is hit by its body only, as a dimension attaching to
+    /// what lies under a point reads it.
+    pub fn hit_point_bodies(&self, p: PointNm, tolerance: i64) -> Vec<ItemRef> {
+        sorted(
+            self.items_at_bodies(p, tolerance)
+                .into_iter()
+                .map(|e| e.item),
+        )
+    }
+
+    /// [`hit_point_bodies`](Self::hit_point_bodies) for a model point and
+    /// tolerance in mm.
+    pub fn hit_point_bodies_mm(
+        &self,
+        p: Point,
+        tolerance_mm: f64,
+    ) -> Result<Vec<ItemRef>, GeomError> {
+        let p = PointNm::from_mm(p, "hit point")?;
+        Ok(self.hit_point_bodies(p, mm_to_nm(tolerance_mm, "hit tolerance")?))
+    }
+
     /// The indexed items [`hit_point`](Self::hit_point) finds, with their
     /// copper, in no fixed order.
     pub fn items_at(&self, p: PointNm, tolerance: i64) -> Vec<&IndexedItem> {
+        self.items_with(p, tolerance, true)
+    }
+
+    /// [`items_at`](Self::items_at) without the parts' own keepouts (#4357).
+    pub fn items_at_bodies(&self, p: PointNm, tolerance: i64) -> Vec<&IndexedItem> {
+        self.items_with(p, tolerance, false)
+    }
+
+    fn items_with(&self, p: PointNm, tolerance: i64, keepouts: bool) -> Vec<&IndexedItem> {
         let tolerance = tolerance.min(MAX_ABS_NM);
         let far = 4 * MAX_ABS_NM;
         let p = PointNm::new(p.x.clamp(-far, far), p.y.clamp(-far, far));
@@ -494,7 +525,12 @@ impl BoardIndex {
         }
         // Inside a part's own keepout: the part (#4357), unless its body is
         // already under the point.
-        for keepout in &self.owned_keepouts {
+        let owned = if keepouts {
+            self.owned_keepouts.as_slice()
+        } else {
+            &[]
+        };
+        for keepout in owned {
             if !hits.iter().any(|h| h.item == keepout.item) && keepout.shape.contains(p, tolerance)
             {
                 hits.push(keepout);
