@@ -410,7 +410,8 @@ shared colour field and saved as `color` (`r`, `g`, `b`, `a`). The canvas,
 SVG, PDF and print draw every mark of the directive in it, strokes, plates
 and text, instead of the directive colour; Theme (no colour, left out of the
 file) draws in the directive colour as before. A Net Blanket and a Compile
-Mask have no colour of their own.
+Mask have no colour of their own. On paper the strokes take the colour's
+alpha but the text is drawn opaque: a page text element has no fill alpha.
 
 A Net Parameters directive's Box flag can point up (the default, left out
 of the file), right, left or down, picked in the Direction row and saved as
@@ -418,8 +419,10 @@ of the file), right, left or down, picked in the Direction row and saved as
 end: up or down, the box hangs to the right of the stem; right or left, it
 is centred on it. The text stays horizontal (DECISIONS 2026-12-27). The row is live only while the Display is Box; a Tag or a
 Glyph only keeps the direction for when the directive goes back to Box. A
-rotate or a flip of a selection turns the flag with the rest: a quarter
+rotate or a flip of a selection turns a Box flag with the rest: a quarter
 turn in the rotate's sense, mirrored on a flip (`transform::about_centre`).
+A Tag or Glyph only draws no flag, so a turn leaves its direction alone and
+the sheet keeps its token.
 The pick area follows the drawn flag. Each pick is one undo step. A sheet
 with a colour or a direction writes `snxsch/1.15`
 ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).

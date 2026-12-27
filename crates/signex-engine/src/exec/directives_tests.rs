@@ -350,3 +350,59 @@ fn a_rotate_or_a_flip_turns_a_net_parameters_flag() {
         "a left flag stays left across the horizontal axis"
     );
 }
+
+/// Turn directive 1 of `engine` about the origin; its flag direction after.
+fn turned(
+    engine: &mut Engine,
+    transform: SelectionTransform,
+) -> signex_types::schematic::FlagDirection {
+    engine
+        .execute(Command::TransformSelection {
+            items: vec![SelectedItem::new(id(1), SelectedKind::Directive)],
+            centre: Point::new(0.0, 0.0),
+            transform,
+            keep_wires: false,
+        })
+        .expect("transformed");
+    engine.document().directives[0].flag_direction()
+}
+
+/// #4358: four quarter turns either way bring a flag back up.
+#[test]
+fn four_quarter_turns_bring_a_flag_back_up() {
+    use signex_types::schematic::FlagDirection;
+    for transform in [
+        SelectionTransform::RotateClockwise,
+        SelectionTransform::RotateCounterclockwise,
+    ] {
+        let mut engine = placed(net_parameters(None));
+        let ways: Vec<FlagDirection> = (0..4).map(|_| turned(&mut engine, transform)).collect();
+        assert_eq!(ways[3], FlagDirection::Up, "{transform:?}: {ways:?}");
+        assert!(
+            ways[..3].iter().all(|w| *w != FlagDirection::Up),
+            "{ways:?}"
+        );
+    }
+}
+
+/// #4358: a Tag or Glyph only draws no flag, so a turn leaves its direction
+/// up and the sheet's token unchanged.
+#[test]
+fn a_turn_leaves_a_tag_net_parameters_direction_and_token_alone() {
+    use signex_types::format::snxsch_token;
+    use signex_types::schematic::{DirectiveDisplay, FlagDirection};
+    for display in [DirectiveDisplay::Tag, DirectiveDisplay::Glyph] {
+        let mut directive = net_parameters(None);
+        directive.set_display(display);
+        let mut engine = placed(directive);
+        let before = snxsch_token(engine.document());
+        let way = turned(&mut engine, SelectionTransform::RotateClockwise);
+        assert_eq!(way, FlagDirection::Up, "{display:?}");
+        let way = turned(
+            &mut engine,
+            SelectionTransform::Mirror(MirrorAxis::Vertical),
+        );
+        assert_eq!(way, FlagDirection::Up, "{display:?}");
+        assert_eq!(snxsch_token(engine.document()), before, "{display:?}");
+    }
+}
