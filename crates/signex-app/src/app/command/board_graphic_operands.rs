@@ -265,8 +265,8 @@ fn filled_field(graphic: &BoardGraphic, value: &str) -> Result<GraphicEdit, Stri
     ) || is_polygon_token(&graphic.graphic_type);
     Err(if closed {
         format!(
-            "drawing {} is on {}: a drawing on copper or the board outline is a line, \
-             never filled",
+            "drawing {} is on {}: a drawing on copper or the board outline is drawn as \
+             its outline only, never filled",
             graphic.uuid, graphic.layer
         )
     } else {

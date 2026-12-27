@@ -287,8 +287,16 @@ fn an_agent_sets_filled_on_a_closed_drawing_and_the_end_cap_on_a_line() {
 
     let filled = answered(set_field(&mut app, &document, &rect, "filled", "true"));
     assert_eq!(filled["changed"], true);
+    assert_eq!(
+        undo_label(&app, &path),
+        Some(row_name(&app, signex_i18n::ids::PCB_PRIM_GRAPHIC_FILLED))
+    );
     let capped = answered(set_field(&mut app, &document, &line, "end_cap", "square"));
     assert_eq!(capped["changed"], true);
+    assert_eq!(
+        undo_label(&app, &path),
+        Some(row_name(&app, signex_i18n::ids::PCB_PRIM_ENDS))
+    );
     let board = app.document_state.pcb_board(&path).unwrap();
     assert!(board.graphics[0].filled, "the rectangle is filled");
     assert_eq!(board.graphics[1].end_cap.token(), "square");
@@ -304,6 +312,78 @@ fn an_agent_sets_filled_on_a_closed_drawing_and_the_end_cap_on_a_line() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
     let board = app.document_state.pcb_board(&path).unwrap();
     assert!(!board.graphics[0].filled, "filled was one step");
+}
+
+/// The label of the board's next undo step.
+fn undo_label(app: &Signex, path: &Path) -> Option<String> {
+    let engine = app.document_state.board_engine(path).expect("the board");
+    engine.undo_label().map(str::to_string)
+}
+
+/// A Properties row's name, as an undo step is labelled with it.
+fn row_name(app: &Signex, id: signex_i18n::MessageId) -> String {
+    signex_i18n::t!(app.ui_state.i18n, id).into_string()
+}
+
+fn revision(app: &Signex, path: &Path) -> u64 {
+    app.document_state
+        .board_engine(path)
+        .expect("the board")
+        .revision()
+}
+
+/// Setting the value a drawing already has changes nothing and adds no
+/// undo step.
+#[test]
+fn setting_what_a_drawing_already_has_answers_unchanged_with_no_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    let rect = added(
+        &mut app,
+        &document,
+        &["kind=rectangle", "start=1,1", "end=5,4", "layer=TopFab"],
+    );
+    answered(set_field(&mut app, &document, &rect, "filled", "true"));
+    let line = added(
+        &mut app,
+        &document,
+        &["kind=line", "start=1,8", "end=5,8", "layer=TopFab"],
+    );
+    let (before, label) = (revision(&app, &path), undo_label(&app, &path));
+
+    let again = answered(set_field(&mut app, &document, &rect, "filled", "true"));
+    let round = answered(set_field(&mut app, &document, &line, "end_cap", "round"));
+
+    assert_eq!(again["changed"], false);
+    assert_eq!(round["changed"], false);
+    assert_eq!(revision(&app, &path), before, "no step");
+    assert_eq!(
+        undo_label(&app, &path),
+        label,
+        "the add is still the last step"
+    );
+}
+
+/// The board outline is drawn as an outline only: a rectangle there takes
+/// no Filled, as on copper.
+#[test]
+fn filled_is_refused_on_a_board_outline_rectangle() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let document = format!("document={}", path.display());
+    let outline = added(
+        &mut app,
+        &document,
+        &["kind=rectangle", "start=0,0", "end=20,10", "layer=EdgeCuts"],
+    );
+    let refused = set_field(&mut app, &document, &outline, "filled", "true");
+    assert!(
+        refused_with(&refused, "outline only, never filled"),
+        "{refused:?}"
+    );
+    let board = app.document_state.pcb_board(&path).unwrap();
+    assert!(!board.graphics[0].filled);
 }
 
 #[test]

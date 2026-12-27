@@ -1586,8 +1586,9 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   the same edit as Properties. `filled` is refused on a drawing that is not
   a rectangle, circle or polygon, and on copper or the board outline, where
   Properties shows no Filled row; `end_cap` is refused on anything but a
-  line, which alone has an Ends row. Each refusal names the drawing. An added drawing's line width and a text frame's text height are
-  the project's board drawing defaults (`project_defaults.pcb.drawing`,
+  line, which alone has an Ends row. Each refusal names the drawing. An
+  added drawing's line width and a text frame's text height are the
+  project's board drawing defaults (`project_defaults.pcb.drawing`,
   [PROJECT_SETUP.md](PROJECT_SETUP.md)), not the tool form (#2876).
 
 ## Pad
