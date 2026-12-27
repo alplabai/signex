@@ -407,7 +407,7 @@ fn base_opens_nothing_and_esc_cancels() {
 #[test]
 fn the_popover_offers_no_every_channel_scope_while_the_compile_could_not_read_a_sheet() {
     let (mut app, id, path, _dir) = app();
-    crate::app::compiled_design::unread_fixture::with_an_unread_compile(&mut app, id);
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
     app.document_view.panel_ctx.compiled_design.strip = Some(strip(path.clone(), Some(2)));
     open(&mut app, VariantEditKind::Value);
     let Some(VariantPartEdit::Value(popover)) = app.ui_state.variant_part_edit.as_deref() else {

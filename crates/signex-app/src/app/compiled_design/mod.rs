@@ -25,7 +25,7 @@ pub(crate) mod channel_view_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-pub(crate) mod unread_fixture;
+pub(crate) mod unread_fixture_tests;
 
 use std::path::PathBuf;
 use std::sync::Arc;

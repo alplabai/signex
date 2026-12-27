@@ -409,7 +409,7 @@ fn an_undocked_plain_sheet_lets_the_key_set_its_part() {
 #[test]
 fn all_channels_is_greyed_while_the_compile_could_not_read_a_sheet() {
     let (mut app, id, _dir) = app();
-    crate::app::compiled_design::unread_fixture::with_an_unread_compile(&mut app, id);
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
     let rows = flyout(&app, id);
     let greyed = row(&rows, "Not fitted · All channels");
     assert!(greyed.disabled && greyed.on_press.is_none());
@@ -429,7 +429,7 @@ fn all_channels_is_greyed_while_the_compile_could_not_read_a_sheet() {
 #[test]
 fn part_edit_rows_on_editor_are_greyed_while_the_compile_could_not_read_a_sheet() {
     let (mut app, id, _dir) = app();
-    crate::app::compiled_design::unread_fixture::with_an_unread_compile(&mut app, id);
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
     let rows = flyout(&app, id);
     for label in ["Alternate…", "Edit value for this variant…"] {
         let live = row(&rows, label);
@@ -452,7 +452,7 @@ fn part_edit_rows_on_editor_are_greyed_while_the_compile_could_not_read_a_sheet(
 #[test]
 fn the_fit_key_on_editor_changes_nothing_while_the_compile_could_not_read_a_sheet() {
     let (mut app, id, _dir) = app();
-    crate::app::compiled_design::unread_fixture::with_an_unread_compile(&mut app, id);
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
     let path = app.document_state.active_path.clone().expect("the sheet");
     app.document_view.panel_ctx.compiled_design.strip = Some(strip(path, None));
     let window = app.ui_state.main_window_id.expect("main window");
