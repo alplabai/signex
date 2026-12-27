@@ -7,6 +7,8 @@ use signex_engine::{Command, StepOrigin};
 use super::agent_step::{OpenStep, StepEnd, StepStart};
 use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path};
+use crate::app::core::call_context::CallContext;
+use crate::app::core::mutation_outcome::MutationOutcome;
 
 /// `a` active, `b` and `c` open behind it.
 fn three_sheets() -> Signex {
@@ -62,6 +64,38 @@ fn only_a_request_on_the_socket_opens_a_step() {
     let target = app.document_state.agent_edits.target.clone();
     assert_eq!(target, Some(path("b.snxsch")));
     assert!(matches!(close(&mut app, step, false), StepEnd::RolledBack));
+}
+
+/// A plan of the core runs as a step of its own only for the transport that
+/// makes one; its commands run either way, on the call's sheet, and the edit
+/// target is the caller's again after it.
+#[test]
+fn a_calls_commands_are_a_step_only_on_the_socket() {
+    for transport in [Some(StepOrigin::Socket), Some(StepOrigin::Cli), None] {
+        let mut app = three_sheets();
+        let target = path("b.snxsch");
+        let turn = app.document_state.begin_edit_target(&target);
+        let call = CallContext {
+            target: target.clone(),
+            transport,
+        };
+        let paper_size = "A3".to_string();
+        let commands = vec![Command::SetPaperSize { paper_size }];
+
+        let (run, landed) = app.document_state.run_call_commands(&call, commands);
+
+        assert_eq!(run.outcome, MutationOutcome::Changed);
+        let docs = &app.document_state;
+        assert_eq!(docs.agent_edits.target.as_ref(), Some(&target));
+        let engine = &docs.engines[&target];
+        assert!(engine.can_undo() && !engine.in_transaction());
+        let group = landed.as_ref().map(|step| step.group);
+        assert_eq!(group.is_some(), transport == Some(StepOrigin::Socket));
+        assert_eq!(engine.next_undo_group(), group);
+        // The step shows its change itself; without one the turn owes it.
+        let owed = app.document_state.finish_edit_target(turn);
+        assert_eq!(owed.is_empty(), group.is_some(), "{transport:?}: {owed:?}");
+    }
 }
 
 /// A handler that did not run through, and one sheet of the step that cannot

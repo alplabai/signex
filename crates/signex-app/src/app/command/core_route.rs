@@ -2,8 +2,10 @@
 //! (`state/commands/`): the handler plans over the core's state, and
 //! `run_on_target` runs the plan as it runs every handler's.
 
+use signex_engine::StepOrigin;
+
 use super::operand_handlers::refused;
-use super::placement_operands::{Planned, run_on_document, run_on_target};
+use super::placement_operands::{CallStep, Planned, run_on_document, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
@@ -19,29 +21,41 @@ pub(super) fn run_route(
     match route {
         CommandRoute::GuiOnly => refused(NOT_RUN),
         CommandRoute::Handler(handler) => handler(app, args),
-        CommandRoute::Core(handler) => run_core(app, handler, args),
+        CommandRoute::Core(handler) => run_core(app, handler, args, None),
     }
 }
 
 /// The refusal of a command nothing runs from operands.
 pub(super) const NOT_RUN: &str = "operands are declared but not run yet (#1934)";
 
-fn run_core(app: &mut Signex, handler: CoreHandler, args: &CommandArgs) -> Ran {
+/// Run a command of the core. `own_step` is the transport of a request that is
+/// an undo step of its own, and that step's label.
+pub(super) fn run_core(
+    app: &mut Signex,
+    handler: CoreHandler,
+    args: &CommandArgs,
+    own_step: Option<(StepOrigin, String)>,
+) -> Ran {
     run_on_document(app, args, |app| {
         let ran = run_on_target(app, |app| {
             let state = &app.document_state;
             let target = state.edit_path().ok_or("no schematic is open")?;
+            let (transport, label) = own_step.unzip();
             let call = CallContext {
                 target: target.to_path_buf(),
+                transport,
             };
             match handler(state, &call, &args.operands.values) {
                 Ok(plan) => Ok(Planned {
                     commands: plan.commands,
                     kept: CommandOutcome::Answered(plan.answer),
+                    step: label.map(|label| CallStep { call, label }),
                 }),
+                // Nothing ran, so there is no step either.
                 Err(PlanRefusal::Named(reason)) => Ok(Planned {
                     commands: Vec::new(),
                     kept: CommandOutcome::Disabled { reason },
+                    step: None,
                 }),
                 Err(PlanRefusal::Text(reason)) => Err(reason),
             }

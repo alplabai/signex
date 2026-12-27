@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use iced::Task;
+use signex_engine::StepOrigin;
 use signex_i18n::RenderTranslatable;
 
 use super::super::{CommandArgs, CommandOutcome, Ran};
@@ -21,6 +22,7 @@ use crate::app::edit_tail_seam_tests::messages::{
     crossing_sheet, kept_move, sheet_path, short_unique,
 };
 use crate::app::handlers::editing_commands::net_color_driver as colours;
+use crate::app::state::command_registry::CommandRoute;
 use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 
@@ -37,7 +39,8 @@ fn one_step(app: &mut Signex, document: &std::path::Path, handler: OperandHandle
     ];
     let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
     let args = CommandArgs::parse_operands(&id, &refs).expect("operands parse");
-    run_as_one_step(app, &id, &args, handler)
+    let route = CommandRoute::Handler(handler);
+    run_as_one_step(app, &id, &args, route, StepOrigin::Socket)
 }
 
 fn refusal(outcome: CommandOutcome) -> String {

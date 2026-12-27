@@ -34,5 +34,5 @@ pub(super) use apply::{apply_edits, listed_edits};
 pub(super) use preview::{clear_preview, preview_edits};
 pub(super) use restore::restore_revisions;
 pub(super) use revert::revert;
-pub(super) use single::{run_as_one_step, runs_as_one_step};
+pub(super) use single::{run_as_one_step, runs_as_one_step, show_landed_step};
 pub use wire::edit_refusal;

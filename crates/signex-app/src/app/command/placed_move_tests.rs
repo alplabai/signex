@@ -525,6 +525,7 @@ fn an_operand_move_refusal_keeps_trunks_messages_line() {
         Ok(super::placement_operands::Planned {
             commands: vec![refused(-2552.25)],
             kept: (),
+            step: None,
         })
     });
     assert_eq!(ran, Err(expected(-2552.25)), "the answer's refusal text");
