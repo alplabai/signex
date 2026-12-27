@@ -521,13 +521,14 @@ fn an_operand_move_refusal_keeps_trunks_messages_line() {
 
     let (mut app, _d) = app_with(sheet.clone());
     let mark = crate::diagnostics::newest_entry_id();
-    let ran = super::placement_operands::run_on_target(&mut app, |_| {
-        Ok(super::placement_operands::Planned {
+    let ran = super::run_on_target(&mut app, super::RunShown::COMMAND, |_| {
+        Ok(super::Planned {
             commands: vec![refused(-2552.25)],
             kept: (),
         })
     });
-    assert_eq!(ran, Err(expected(-2552.25)), "the answer's refusal text");
+    let refusal = ran.map(|_| ()).expect_err("the engine refuses it");
+    assert_eq!(refusal, expected(-2552.25), "the answer's refusal text");
     let said = logged_since(mark, "-2552.25");
     assert!(
         said.iter()

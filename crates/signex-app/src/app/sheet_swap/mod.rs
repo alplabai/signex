@@ -16,12 +16,15 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde::Serialize;
-use signex_engine::part_swap::{self, SheetSwapRequest};
+use signex_engine::Command;
+use signex_engine::part_swap::{self, SheetSwap, SheetSwapRequest};
 use signex_i18n::{command_ids, ids, t};
 use signex_types::schematic::{SchematicSheet, SelectedKind};
 use uuid::Uuid;
 
-use crate::app::command::{CommandOutcome, OperandValue, translator};
+use crate::app::command::{
+    CommandOutcome, OperandValue, Planned, RunShown, run_on_target, translator,
+};
 use crate::app::{Message, Signex};
 use crate::canvas::CanvasSlot;
 
@@ -169,32 +172,15 @@ impl Signex {
         request: &SheetSwapRequest,
         from_view: bool,
     ) -> Result<SheetSwapReport, String> {
-        if let Some(reason) = self.refuse_if_read_only_at(path) {
-            return Err(reason);
-        }
-        if !from_view && let Some(reason) = self.person_busy_on(path) {
-            return Err(reason.to_string());
-        }
-        let doc = self
-            .document_state
-            .engines
-            .get(path)
-            .map(|engine| engine.document())
-            .ok_or_else(|| format!("{} is not loaded", path.display()))?;
-        let swap = part_swap::swap_on_sheet(doc, symbol, request)
-            .map_err(|refusal| refusal.to_string())?;
+        let landed = self.on_edit_target(path, |app| {
+            run_on_target(app, RunShown::ONE_EDIT, |app| {
+                plan_swap(app, path, symbol, request, from_view)
+            })
+        })?;
+        let (swap, changed) = (landed.kept, landed.changed);
         let (kind, swapped) = match request {
             SheetSwapRequest::Pins(a, b) => ("pins", [a.clone(), b.clone()]),
             SheetSwapRequest::Gates(a, b) => ("gates", [a.to_string(), b.to_string()]),
-        };
-        let changed = match swap.sheet {
-            Some(document) => {
-                let command = signex_engine::Command::ReplaceDocument {
-                    document: Box::new(document),
-                };
-                self.execute_on_sheet(path, command)?
-            }
-            None => false,
         };
         let line = match (kind, changed) {
             ("gates", _) => ids::PCB_SCHEMATIC_GATES_SWAPPED,
@@ -234,6 +220,36 @@ impl Signex {
         );
         crate::diagnostics::log_warning(line.into_string());
     }
+}
+
+/// The sheet at `path` with `request` made on it, no command when nothing
+/// ends on either pin. Refused when a person is at work there and the swap
+/// is not theirs (`from_view`), or by the part's own rule.
+fn plan_swap(
+    app: &Signex,
+    path: &Path,
+    symbol: Uuid,
+    request: &SheetSwapRequest,
+    from_view: bool,
+) -> Result<Planned<SheetSwap>, String> {
+    if !from_view && let Some(reason) = app.person_busy_on(path) {
+        return Err(reason.to_string());
+    }
+    let doc = app
+        .document_state
+        .engines
+        .get(path)
+        .map(|engine| engine.document())
+        .ok_or_else(|| format!("{} is not loaded", path.display()))?;
+    let mut swap =
+        part_swap::swap_on_sheet(doc, symbol, request).map_err(|refusal| refusal.to_string())?;
+    let replaced = swap.sheet.take().map(|document| Command::ReplaceDocument {
+        document: Box::new(document),
+    });
+    Ok(Planned {
+        commands: replaced.into_iter().collect(),
+        kept: swap,
+    })
 }
 
 /// The refusal of the swap `command` as its catalog message, the Messages

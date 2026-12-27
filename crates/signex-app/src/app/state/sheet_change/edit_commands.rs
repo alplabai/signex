@@ -2,7 +2,7 @@
 //! undo step (#2704, question 9 of the ADR-0006 command inventory).
 
 use signex_engine::{Command, EngineNotice};
-use signex_i18n_ids::ids;
+use signex_i18n_ids::MessageId;
 
 use super::{DocumentState, SheetEdit};
 use crate::app::core::event::{CoreEvent, NoticeBody};
@@ -25,13 +25,17 @@ pub(crate) struct CommandsRun {
 impl DocumentState {
     /// Run `commands` on the sheet the edit acts on: all of them as one undo
     /// step, or none when one is refused. A locked object is skipped and
-    /// named; one command that is nothing but locked objects is refused.
-    pub(crate) fn run_edit_commands(&mut self, commands: Vec<Command>) -> CommandsRun {
+    /// named; one command that is nothing but locked objects is refused. One
+    /// command the engine refuses is logged as `failure`; several have the
+    /// batch's own line.
+    pub(crate) fn run_edit_commands(
+        &mut self,
+        commands: Vec<Command>,
+        failure: MessageId,
+    ) -> CommandsRun {
         let mark = self.edit_engine().map(|engine| engine.notice_mark());
         let edit = match <[Command; 1]>::try_from(commands) {
-            Ok([command]) => {
-                self.execute_on_edit_path(command, true, ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED)
-            }
+            Ok([command]) => self.execute_on_edit_path(command, true, failure),
             Err(commands) => self.execute_batch_on_edit_path(commands),
         };
         let SheetEdit {

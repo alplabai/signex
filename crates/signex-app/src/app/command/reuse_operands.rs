@@ -15,7 +15,8 @@ use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
 use super::document_operands::named_sheet;
-use super::placement_operands::run_edit;
+use super::part_operands::place_from_payload;
+use super::placement_operands::run_on_document;
 use super::queries::{refused, text_operand};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
@@ -47,28 +48,30 @@ pub(super) fn snippet_file(
 /// placed with its centre on `at` as one undo step; answers with what was
 /// placed.
 pub(super) fn place_snippet(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let sheet = app
-            .document_state
-            .edit_path()
-            .map(Path::to_path_buf)
-            .ok_or("no schematic is open")?;
-        let (scope, name, file) = snippet_file(app, args, &sheet)?;
-        let file = app.prefetched_snippet_file(&file);
-        let at = app.grid_point(args, "at")?;
-        let read = app
-            .prefetched_sheet(&file)?
-            .ok_or_else(|| format!("the {} has no snippet named {name}", scope.token()))?;
-        let block = app.design_block_from(&file, Ok(Arc::new(read)))?;
-        let placed = block.copied.payload.item_count();
-        app.place_fragment_at(&block.copied, at)?;
-        Ok(CommandOutcome::Answered(json!({
-            "name": name,
-            "scope": scope.token(),
-            "file": file,
-            "placed": placed,
-            "skipped_sheet_symbols": block.skipped_sheet_symbols,
-        })))
+    run_on_document(app, args, |app| {
+        let (_, answer) = place_from_payload(app, |app| {
+            let sheet = app
+                .document_state
+                .edit_path()
+                .map(Path::to_path_buf)
+                .ok_or("no schematic is open")?;
+            let (scope, name, file) = snippet_file(app, args, &sheet)?;
+            let file = app.prefetched_snippet_file(&file);
+            let at = app.grid_point(args, "at")?;
+            let read = app
+                .prefetched_sheet(&file)?
+                .ok_or_else(|| format!("the {} has no snippet named {name}", scope.token()))?;
+            let block = app.design_block_from(&file, Ok(Arc::new(read)))?;
+            let answer = json!({
+                "name": name,
+                "scope": scope.token(),
+                "file": file,
+                "placed": block.copied.payload.item_count(),
+                "skipped_sheet_symbols": block.skipped_sheet_symbols,
+            });
+            Ok((app.fragment_commands(&block.copied, at)?, answer))
+        })?;
+        Ok(CommandOutcome::Answered(answer))
     })
 }
 

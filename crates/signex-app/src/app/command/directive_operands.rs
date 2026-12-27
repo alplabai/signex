@@ -1,33 +1,35 @@
 //! The directive commands from operands (#2420): `place_blanket`,
-//! `place_compile_mask`, `place_diff_pair` and `edit_blanket`. Each commits
-//! through the same `place_directive` / `update_directive` the canvas click
-//! ends in, so it is one undo step and the dirty flag and the Messages log
-//! behave as for a click. Points are refused off the grid, as for any other
+//! `place_compile_mask`, `place_diff_pair` and `edit_blanket`. Each makes the
+//! engine command the canvas click makes and the core runs it (#2704), so it
+//! is one undo step and the dirty flag and the Messages log behave as for a
+//! click. Points are refused off the grid, as for any other
 //! placement. Each answers with the directive it left on the sheet, so an
 //! agent can name it in a later `edit_blanket`. `edit_no_erc_rules` (#1699)
 //! sets a No-ERC directive's rule list the way its Properties checkboxes do.
 //! Design note: `docs/SCHEMATIC_DIRECTIVES.md`.
 
 use serde_json::{Value, json};
+use signex_engine::Command;
 use signex_types::schematic::{SchDirective, parse_erc_exclusions};
 
-use super::placement_operands::run_edit;
+use super::placement_operands::{Planned, RunShown, run_edit, run_on_document, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::engine_ids::next_app_id;
 use crate::app::handlers::canvas::{
-    blanket_directive, compile_mask_directive, diff_pair_directive, net_parameters_directive,
+    DIRECTIVE_AS_GIVEN, NET_PARAMETERS_OFF_WIRE, blanket_directive, compile_mask_directive,
+    diff_pair_directive, edit_target_has_wire_at, net_parameters_directive,
 };
 
 use super::Ran;
 
 /// `place_blanket start=x,y end=x,y [class=..] [exclude=rule,rule] [document=..]`.
 pub(super) fn blanket(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    place_and_answer(app, args, |app| {
         let (start, end) = app.region_corners(args)?;
         let class = optional_text(args, "class");
         let exclusions = exclusions(args)?.unwrap_or_default();
-        app.place_and_answer(blanket_directive(
+        Ok(blanket_directive(
             next_app_id(),
             start,
             end,
@@ -39,17 +41,17 @@ pub(super) fn blanket(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `place_compile_mask start=x,y end=x,y [document=..]`.
 pub(super) fn compile_mask(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    place_and_answer(app, args, |app| {
         let (start, end) = app.region_corners(args)?;
-        app.place_and_answer(compile_mask_directive(next_app_id(), start, end))
+        Ok(compile_mask_directive(next_app_id(), start, end))
     })
 }
 
 /// `place_diff_pair at=x,y [document=..]`.
 pub(super) fn diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    place_and_answer(app, args, |app| {
         let at = app.grid_point(args, "at")?;
-        app.place_and_answer(diff_pair_directive(next_app_id(), at))
+        Ok(diff_pair_directive(next_app_id(), at))
     })
 }
 
@@ -58,7 +60,7 @@ pub(super) fn diff_pair(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// [document=..]` (#1489): a Net Parameters flag on the wire under `at`;
 /// refused off a wire. Lengths are mm, `current` is A.
 pub(super) fn net_parameters(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
+    place_and_answer(app, args, |app| {
         let at = app.grid_point(args, "at")?;
         let mut directive = net_parameters_directive(next_app_id(), at);
         if let SchDirective::NetParameters {
@@ -76,8 +78,11 @@ pub(super) fn net_parameters(app: &mut Signex, args: &CommandArgs) -> Ran {
             rules.via_hole_mm = number(args, "via_hole")?;
             rules.current_a = number(args, "current")?;
         }
-        app.place_net_parameters(directive.clone())?;
-        Ok(CommandOutcome::Answered(answer(app, &directive)))
+        if edit_target_has_wire_at(app, at) {
+            Ok(directive)
+        } else {
+            Err(NET_PARAMETERS_OFF_WIRE.to_string())
+        }
     })
 }
 
@@ -94,38 +99,66 @@ fn number(args: &CommandArgs, name: &str) -> Result<Option<f64>, String> {
 /// [document=..]`: what is left out keeps its value; an empty `class` or
 /// `exclude` clears it.
 pub(super) fn edit_blanket(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let mut directive = app.blanket_named(args)?;
-        let SchDirective::Blanket {
-            start,
-            end,
-            net_class,
-            erc_exclusions,
-            ..
-        } = &mut directive
-        else {
-            return Err("only a Blanket has parameters to edit".to_string());
-        };
-        if args.operand("start").is_some() {
-            *start = app.grid_point(args, "start")?;
-        }
-        if args.operand("end").is_some() {
-            *end = app.grid_point(args, "end")?;
-        }
-        if args.operand("class").is_some() {
-            *net_class = optional_text(args, "class");
-        }
-        if let Some(exclusions) = exclusions(args)? {
-            *erc_exclusions = exclusions;
-        }
-        // A command is one undo step: it neither continues a typing run in
-        // Properties nor lets the next edit continue it.
+    run_on_document(app, args, |app| {
+        let directive = commit(app, |app| {
+            let directive = blanket_as_edited(app, args)?;
+            // A command is one undo step: it neither continues a typing run
+            // in Properties nor lets the next edit continue it.
+            app.end_directive_edit_run();
+            let command = Command::UpdateDirective {
+                directive: directive.clone(),
+            };
+            Ok((command, directive))
+        })?;
         app.end_directive_edit_run();
-        let updated = app.update_directive(directive.clone());
-        app.end_directive_edit_run();
-        updated?;
         Ok(CommandOutcome::Answered(answer(app, &directive)))
     })
+}
+
+/// The Blanket `args` names, with what they give it.
+fn blanket_as_edited(app: &Signex, args: &CommandArgs) -> Result<SchDirective, String> {
+    let mut directive = app.blanket_named(args)?;
+    let SchDirective::Blanket {
+        start,
+        end,
+        net_class,
+        erc_exclusions,
+        ..
+    } = &mut directive
+    else {
+        return Err("only a Blanket has parameters to edit".to_string());
+    };
+    if args.operand("start").is_some() {
+        *start = app.grid_point(args, "start")?;
+    }
+    if args.operand("end").is_some() {
+        *end = app.grid_point(args, "end")?;
+    }
+    if args.operand("class").is_some() {
+        *net_class = optional_text(args, "class");
+    }
+    if let Some(exclusions) = exclusions(args)? {
+        *erc_exclusions = exclusions;
+    }
+    Ok(directive)
+}
+
+/// Run the one directive command `plan` makes on the edit target. Answers
+/// its directive, or why the sheet did not change.
+fn commit(
+    app: &mut Signex,
+    plan: impl FnOnce(&mut Signex) -> Result<(Command, SchDirective), String>,
+) -> Result<SchDirective, String> {
+    let landed = run_on_target(app, RunShown::ONE_EDIT, |app| {
+        let (command, kept) = plan(app)?;
+        let commands = vec![command];
+        Ok(Planned { commands, kept })
+    })?;
+    if landed.changed {
+        Ok(landed.kept)
+    } else {
+        Err(DIRECTIVE_AS_GIVEN.to_string())
+    }
 }
 
 /// A text operand, `None` when absent or blank.
@@ -264,10 +297,6 @@ impl Signex {
         region_corners(self, args)
     }
 
-    fn place_and_answer(&mut self, directive: SchDirective) -> Result<CommandOutcome, String> {
-        place_and_answer(self, directive)
-    }
-
     /// The No-ERC directive the `id` operand names on the edit target.
     fn no_erc_named(&self, args: &CommandArgs) -> Result<uuid::Uuid, String> {
         no_erc_named(self, args)
@@ -297,9 +326,23 @@ fn region_corners(
     Ok((start, end))
 }
 
-fn place_and_answer(app: &mut Signex, directive: SchDirective) -> Result<CommandOutcome, String> {
-    app.place_directive(directive.clone())?;
-    Ok(CommandOutcome::Answered(answer(app, &directive)))
+/// Place the directive `plan` makes on the sheet the edit targets, and answer
+/// with it.
+fn place_and_answer(
+    app: &mut Signex,
+    args: &CommandArgs,
+    plan: impl FnOnce(&mut Signex) -> Result<SchDirective, String>,
+) -> Ran {
+    run_on_document(app, args, |app| {
+        let directive = commit(app, |app| {
+            let directive = plan(app)?;
+            let command = Command::PlaceDirective {
+                directive: directive.clone(),
+            };
+            Ok((command, directive))
+        })?;
+        Ok(CommandOutcome::Answered(answer(app, &directive)))
+    })
 }
 
 fn no_erc_named(app: &Signex, args: &CommandArgs) -> Result<uuid::Uuid, String> {
