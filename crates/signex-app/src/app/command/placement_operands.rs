@@ -80,13 +80,13 @@ pub(super) fn run_edit(
     edit: impl FnOnce(&mut Signex) -> Result<CommandOutcome, String>,
 ) -> Ran {
     run_on_document(app, args, |app| {
-        let ran = run_on_target(app, |app| {
+        let ran = run_on_target(app, RunShown::COMMAND, |app| {
             edit(app).map(|kept| Planned {
                 commands: Vec::new(),
                 kept,
             })
         });
-        ran.map(|(outcome, _)| outcome)
+        ran.map(|landed| landed.kept)
     })
 }
 
@@ -163,6 +163,11 @@ impl RunShown {
         failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
         refreshes_selection: true,
     };
+    /// One command, as a click or a Properties row sends it.
+    pub(crate) const ONE_EDIT: Self = Self {
+        failure: ids::NOTICE_EDIT_COMMAND_FAILED,
+        refreshes_selection: true,
+    };
     /// An object of one command placed.
     pub(crate) const PLACED: Self = Self {
         failure: ids::NOTICE_EDIT_COMMAND_FAILED,
@@ -205,17 +210,8 @@ pub(crate) fn run_click<T>(
         .or_else(|| app.refuse_edit_path_if_leased());
     match barred {
         Some(reason) => Err(reason),
-        None => run_planned(app, shown, |_| Ok(planned)),
+        None => run_on_target(app, shown, |_| Ok(planned)),
     }
-}
-
-/// [`run_planned`] for an edit from operands, without whether it changed the
-/// sheet.
-pub(super) fn run_on_target<T>(
-    app: &mut Signex,
-    plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,
-) -> Result<(T, Vec<EngineNotice>), String> {
-    run_planned(app, RunShown::COMMAND, plan).map(|landed| (landed.kept, landed.notices))
 }
 
 /// A placement on the edit target. One that asked for commands and placed
@@ -227,7 +223,7 @@ pub(super) fn run_placement<T>(
     plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,
 ) -> Result<T, String> {
     let mut asked = false;
-    let ran = run_planned(app, shown, |app| {
+    let ran = run_on_target(app, shown, |app| {
         let planned = plan(app)?;
         asked = !planned.commands.is_empty();
         Ok(planned)
@@ -240,10 +236,10 @@ pub(super) fn run_placement<T>(
 }
 
 /// Ask `plan` what to do on the edit target, if the core admits an edit there
-/// and no extension holds the sheet, and run its commands. Answers what the
-/// handler kept and what the engine said of the run. The core's refusals and
+/// and no extension holds the sheet, and run its commands, shown as `shown`.
+/// Answers what the handler kept and what the run did. The core's refusals and
 /// the lease's are in Messages when this returns; `plan`'s own are not.
-pub(crate) fn run_planned<T>(
+pub(crate) fn run_on_target<T>(
     app: &mut Signex,
     shown: RunShown,
     plan: impl FnOnce(&mut Signex) -> Result<Planned<T>, String>,

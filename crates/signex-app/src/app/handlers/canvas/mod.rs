@@ -60,6 +60,9 @@ mod place_curve;
 mod place_curve_tests;
 pub(crate) use place_curve::curve_tool_of;
 mod place_dimension;
+pub(crate) use place_directive::{
+    DIRECTIVE_AS_GIVEN, NET_PARAMETERS_OFF_WIRE, edit_target_has_wire_at,
+};
 pub(crate) use place_directive::{net_parameters_directive, parse_value};
 mod directive_panel;
 mod place_drawing;

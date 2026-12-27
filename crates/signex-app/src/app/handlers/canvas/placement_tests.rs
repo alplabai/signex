@@ -342,7 +342,7 @@ fn place_text_at_matches_a_text_click() {
 }
 
 #[test]
-fn the_power_port_of_a_command_matches_a_power_click() {
+fn place_power_at_matches_a_power_click() {
     let setup = |app: &mut Signex| {
         app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
     };
