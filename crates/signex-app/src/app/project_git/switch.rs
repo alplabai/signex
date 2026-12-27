@@ -520,19 +520,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
 }
 
 fn refuse_during_branch_switch(app: &Signex, path: &Path) -> anyhow::Result<()> {
-    let d = &app.document_state;
-    let under = |root: &Path| {
-        let key = d.document_path_key(path);
-        Path::new(&key).starts_with(Path::new(&d.document_path_key(root)))
-    };
-    match &d.branch_switch {
-        Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-            "A branch switch of {} is still running, so {} was left alone",
-            root.display(),
-            path.display()
-        ),
-        _ => Ok(()),
-    }
+    app.document_state.refuse_during_branch_switch(path)
 }
 
 fn project_files_under(app: &Signex, root: &Path) -> Vec<PathBuf> {

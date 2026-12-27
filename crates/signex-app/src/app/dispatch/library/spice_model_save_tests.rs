@@ -122,7 +122,7 @@ fn save_all_stores_the_spice_model_too() {
 
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 1)
         .expect("starts")
         .expect("a task");
     run_write(&mut f.app, save);
@@ -173,7 +173,7 @@ fn a_failed_model_write_in_save_all_is_listed_and_stores_no_dangling_ref() {
 
     let save = f
         .app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &f.app.window_subject(), 1)
         .expect("starts")
         .expect("a task");
     run_write(&mut f.app, save);

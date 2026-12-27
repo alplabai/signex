@@ -141,7 +141,7 @@ fn a_save_all_writes_for_who_asked_after_its_probe() {
                 _ => None,
             })
             .collect();
-        assert_eq!(ended, [asked_by.clone()]);
+        assert_eq!(ended, std::slice::from_ref(&asked_by));
         let writers = s.watch.writers.lock().expect("the writers");
         assert_eq!(*writers, [asked_by.origin()]);
     }

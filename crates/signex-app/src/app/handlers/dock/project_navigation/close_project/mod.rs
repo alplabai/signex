@@ -4,7 +4,9 @@ use super::*;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
-use crate::app::state::scope::{CaseFold, ReachSets, path_key_with};
+#[cfg(test)]
+use crate::app::state::scope::path_key_with;
+use crate::app::state::scope::{CaseFold, ReachSets};
 use crate::app::state::sheet_refs::{SheetRefs, StaleRefs};
 use crate::app::state::volume_case::directory_ignores_case;
 use crate::extension::close_check::{self, CloseTarget};

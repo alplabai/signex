@@ -33,21 +33,11 @@ impl Signex {
     ) -> Task<Message> {
         handle_loose_folder_bound(self, folder, result)
     }
-
-    /// The person saves the loose sheet at `path`: its folder is wanted from
-    /// here on, shown before or not.
-    pub(crate) fn want_loose_folder_of(&mut self, path: &Path) {
-        want_loose_folder_of(self, path)
-    }
 }
 
 /// The key of the folder `path` lies in.
 pub(crate) fn loose_folder_key(path: &Path) -> Option<StoreKey> {
     path.parent().and_then(folder_key)
-}
-
-fn want_loose_folder_of(app: &mut Signex, path: &Path) {
-    app.document_state.want_loose_document(path);
 }
 
 fn sync_loose_folder_binds(app: &mut Signex) -> Task<Message> {

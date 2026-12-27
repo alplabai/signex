@@ -511,7 +511,8 @@ fn a_second_save_and_a_reload_wait_for_the_running_save() {
         "reload did not replace the copy being saved"
     );
     // Save All / quit does not race the worker either.
-    assert!(app.begin_save_row_in_batch(&address, 1).is_err());
+    let asked_by = app.window_subject();
+    assert!(app.begin_save_row_in_batch(&address, &asked_by, 1).is_err());
 }
 
 #[test]
@@ -1018,7 +1019,8 @@ fn a_library_that_keeps_no_files_refuses_a_pinned_pdf() {
     pick(&mut app, &address, PDF);
 
     for result in [
-        app.begin_save_row_in_batch(&address, 1).map(|_| ()),
+        app.begin_save_row_in_batch(&address, &app.window_subject(), 1)
+            .map(|_| ()),
         app.begin_save_row(&address).map(|_| ()),
     ] {
         let err = result.unwrap_err();
@@ -1115,7 +1117,9 @@ fn save_all_reports_the_library_hold_as_a_refusal() {
     let (mut app, address, file, hash, _tmp) =
         app_with_library_op(crate::app::path_ops::PathOpKind::RenameLibrary);
 
-    let result = app.begin_save_row_in_batch(&address, 1).map(|_| ());
+    let result = app
+        .begin_save_row_in_batch(&address, &app.window_subject(), 1)
+        .map(|_| ());
 
     assert!(format!("{:#}", result.unwrap_err()).contains("is still running"));
     assert!(editor(&app, &address).draft.saving_row.is_none());
