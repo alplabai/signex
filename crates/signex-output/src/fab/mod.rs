@@ -61,7 +61,7 @@ pub use build::{
 pub use frame::FabFrame;
 pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
-    refused_message, unbuildable_pads_list,
+    refused_message, unbuildable_pads_list, unknown_layers_list,
 };
 pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes};
 pub use pcb_geom::DrawnCopperFault;
@@ -351,10 +351,10 @@ pub fn generate(
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
     check_failed_copper(board, extras, options)?;
-    let unknown = unknown_layer_items(board);
-    unknown_layers::check(board, &unknown, options)?;
-    check_pad_shapes(board, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
+    let unknown = unknown_layer_items(board);
+    unknown_layers::check(&stack, &unknown, options)?;
+    check_pad_shapes(board, options)?;
     let mut tally = Tally::default();
     let mut skipped = 0;
     let mut files = Vec::new();

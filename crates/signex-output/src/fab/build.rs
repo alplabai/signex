@@ -14,7 +14,8 @@ use uuid::Uuid;
 use super::messages::{FabMessage, panel_refused_message, refused_message};
 use super::notes::stale_stock_land_notes;
 use super::{
-    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, check_job, generate,
+    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, UnknownLayerItem,
+    check_job, generate,
 };
 
 /// One made file: its name in the output folder (`/`-separated for the
@@ -79,6 +80,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
         .map(|pad| pad.uuid)
         .collect();
     let parts: Vec<Uuid> = board.footprints.iter().map(|f| f.uuid).collect();
+    let items = item_ids(&board);
     // Named on the board itself, once, not on each panel copy (#4244).
     let stale_lands = stale_stock_land_notes(&board);
     let board = fab_board(board, request.whole_panel)?;
@@ -92,9 +94,10 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files).map_err(|error| {
-            BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts)))
-        })?
+        let notes = fab_files(&board, &options, &mut files).map_err(|error| {
+            BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts), &items))
+        })?;
+        notes_on_source_board(notes, &items)
     } else {
         Vec::new()
     };
@@ -112,8 +115,13 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
 /// `error` naming the zones, pads and parts of the board itself, `zones`,
 /// `pads` and `parts`: a panel's copy of a pour or a solid zone (#2410) is
 /// named by the zone it copies, once (#4012, #4211), and so is a copy of a
-/// pad whose shape cannot be built, with its part (#4288).
-fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[Uuid])) -> FabError {
+/// pad whose shape cannot be built, with its part (#4288), and an item on a
+/// layer name this build does not know (#4216), by `items`.
+fn on_source_board(
+    error: FabError,
+    (zones, pads, parts): (&[Uuid], &[Uuid], &[Uuid]),
+    items: &[Uuid],
+) -> FabError {
     let source = |id| pcb_geom::panel::panel_source_uuid(zones, id).unwrap_or(id);
     let source_pad = |id| pcb_geom::panel::panel_source_uuid(pads, id).unwrap_or(id);
     // A part with no designator is named by its id, and a copy flips it.
@@ -143,8 +151,61 @@ fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[U
                 }
             })))
         }
+        FabError::UnknownLayers(unknown) => FabError::UnknownLayers(each_once(
+            (unknown.into_iter()).map(|item| unknown_on_source(item, items)),
+        )),
         other => other,
     }
+}
+
+/// The uuids of the board's own items an [`UnknownLayerItem`] can name:
+/// tracks, arcs, vias, pads, zones, drawings, strings and parts (a
+/// footprint drawing is named by its part).
+fn item_ids(board: &PcbBoard) -> Vec<Uuid> {
+    let pads = (board.footprints.iter().flat_map(|f| &f.pads)).chain(&board.free.pads);
+    (board.segments.iter().map(|segment| segment.uuid))
+        .chain(board.free.arcs.iter().map(|arc| arc.uuid))
+        .chain(board.vias.iter().map(|via| via.uuid))
+        .chain(pads.map(|pad| pad.uuid))
+        .chain(board.zones.iter().map(|zone| zone.uuid))
+        .chain(board.graphics.iter().map(|graphic| graphic.uuid))
+        .chain(board.texts.iter().map(|text| text.uuid))
+        .chain(board.footprints.iter().map(|footprint| footprint.uuid))
+        .collect()
+}
+
+/// `item` named by the board's own item among `items`, not a panel copy's;
+/// a footprint drawing (`<part>/graphic/<n>`) by its part.
+fn unknown_on_source(item: UnknownLayerItem, items: &[Uuid]) -> UnknownLayerItem {
+    let source = |named: &str| match Uuid::parse_str(named) {
+        Ok(id) => pcb_geom::panel::panel_source_uuid(items, id)
+            .unwrap_or(id)
+            .to_string(),
+        Err(_) => named.to_string(),
+    };
+    let id = match item.id.split_once('/') {
+        Some((part, rest)) => format!("{}/{rest}", source(part)),
+        None => source(&item.id),
+    };
+    UnknownLayerItem { id, ..item }
+}
+
+/// `notes` with each item on an unknown layer name named by the board's own
+/// item, once for a whole panel's copies.
+fn notes_on_source_board(notes: Vec<FabNote>, items: &[Uuid]) -> Vec<FabNote> {
+    notes.into_iter().fold(Vec::new(), |mut kept, note| {
+        let note = match note {
+            FabNote::UnknownLayer { item } => FabNote::UnknownLayer {
+                item: unknown_on_source(item, items),
+            },
+            other => other,
+        };
+        let repeated = matches!(note, FabNote::UnknownLayer { .. }) && kept.contains(&note);
+        if !repeated {
+            kept.push(note);
+        }
+        kept
+    })
 }
 
 /// `items` in order, each once.

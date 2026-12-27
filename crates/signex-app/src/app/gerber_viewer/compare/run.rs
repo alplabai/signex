@@ -89,6 +89,12 @@ pub enum CompareFailure {
         path: PathBuf,
         pads: Vec<signex_output::fab::UnbuildablePad>,
     },
+    /// The board has copper on a layer name this build does not know
+    /// (#4216).
+    UnknownLayers {
+        path: PathBuf,
+        items: Vec<signex_output::fab::UnknownLayerItem>,
+    },
 }
 
 /// The sentence for [`CompareFailure::PourFillsFailed`]: the board, then
@@ -124,6 +130,18 @@ pub(super) fn pads_failure(
         .arg("pads", signex_output::fab::unbuildable_pads_list(pads))
 }
 
+/// The sentence for [`CompareFailure::UnknownLayers`]: the board, then each
+/// item with its layer name, as the fabrication refusal names it.
+pub(super) fn unknown_layers_failure(
+    path: &Path,
+    items: &[signex_output::fab::UnknownLayerItem],
+) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_UNKNOWN_LAYERS)
+        .arg("board", super::state::file_name(path))
+        .arg("count", items.len())
+        .arg("items", signex_output::fab::unknown_layers_list(items))
+}
+
 /// Run `job`. Blocking.
 pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let board = match job.source {
@@ -145,6 +163,9 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
                 }
                 CompareRefusal::PadsUnbuildable(pads) => {
                     CompareFailure::PadsUnbuildable { path, pads }
+                }
+                CompareRefusal::UnknownLayers(items) => {
+                    CompareFailure::UnknownLayers { path, items }
                 }
             }
         })?;

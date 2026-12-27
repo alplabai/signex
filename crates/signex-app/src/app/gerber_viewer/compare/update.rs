@@ -215,6 +215,11 @@ impl Signex {
                 log::error!(target: crate::app::gerber_read::TARGET, "{text}");
                 return;
             }
+            CompareFailure::UnknownLayers { path, items } => {
+                let text = run::unknown_layers_failure(path, items).render(&self.ui_state.i18n);
+                log::error!(target: crate::app::gerber_read::TARGET, "{text}");
+                return;
+            }
         };
         let text = Translatable::new(id)
             .arg("board", file_name(path))

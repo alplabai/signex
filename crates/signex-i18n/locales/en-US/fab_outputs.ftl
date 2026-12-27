@@ -195,13 +195,19 @@ fab-outputs-note-pocket-image = The { $side ->
 # (#4244): the files are written as the board is, in the words of the DRC
 # caution.
 fab-outputs-note-stale-stock-land = Footprint { $designator } { drc-note-stale-stock-land-detail }
-# A board drawing, string or footprint drawing on a layer name this build
-# does not know (#4216): it is in no file.
+# An item naming a layer this build does not know (#4216) whose copper is
+# written anyway, or which has none: nothing is written on that name (a
+# drawing or string is then in no file).
 fab-outputs-note-unknown-layer = { $kind ->
+    [track] Track
+    [arc] Arc
+    [via] Via
+    [pad] Pad
+    [zone] Zone
     [string] String
     [footprint-drawing] Footprint drawing
    *[drawing] Drawing
-} { $id } is left out of the files: its layer name "{ $layer }" is not one this build knows.
+} { $id } names the layer "{ $layer }", which this build does not know, so nothing is written on it.
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

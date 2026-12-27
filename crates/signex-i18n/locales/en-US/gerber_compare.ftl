@@ -36,6 +36,9 @@ gerber-compare-failed-zones = Gerber Viewer: the copper of { $count } solid zone
 # #4288: the same for pads whose shape cannot be built; $pads is the list
 # of drc-note-pad-unbuildable-item items.
 gerber-compare-failed-pads = Gerber Viewer: the shape of { $count } pad(s) of { $board } cannot be built, so nothing was compared: { $pads }. Correct each pad's shape, or delete the pad, then compare again.
+# #4216: the same for copper on a layer name this build does not know;
+# $items is the list of fab-outputs-unknown-layer-item items.
+gerber-compare-failed-unknown-layers = Gerber Viewer: { $count } copper item(s) of { $board } are on a layer name this build does not know, so nothing was compared: { $items }. Move each to a layer Signex knows, or correct the layer name in the board file, then compare again.
 
 ## The blue banner when the board was saved after the package was written.
 ## $saved and $written are local times.

@@ -491,3 +491,24 @@ fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
         Err(signex_gerber::CompareRefusal::PourFillsFailed(vec![pour]))
     );
 }
+
+/// #4216 review: a board with copper on a layer name this build does not
+/// know is refused by name, never compared against images missing it.
+#[test]
+fn a_board_with_copper_on_an_unknown_layer_name_is_refused_naming_it() {
+    let package = read_back(&written_files(&board(written_board())));
+    let mut value = written_board();
+    value["segments"][0]["layer"] = json!("Top Copper");
+    let odd = board(value);
+    let refused = compare_with_board(&package, &odd, &CompareOptions::default(), &[]);
+    let item = signex_output::fab::UnknownLayerItem {
+        kind: signex_output::fab::UnknownLayerKind::Track,
+        id: odd.segments[0].uuid.to_string(),
+        layer: "Top Copper".into(),
+        refuses: true,
+    };
+    assert_eq!(
+        refused,
+        Err(signex_gerber::CompareRefusal::UnknownLayers(vec![item]))
+    );
+}

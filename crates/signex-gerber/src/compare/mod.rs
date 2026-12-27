@@ -42,6 +42,10 @@ pub enum CompareRefusal {
     /// miss them.
     #[error("the shape of {} pad(s) cannot be built", .0.len())]
     PadsUnbuildable(Vec<signex_output::fab::UnbuildablePad>),
+    /// Copper on a layer name this build does not know (#4216): the board's
+    /// images might miss it.
+    #[error("{} copper item(s) are on a layer name this build does not know", .0.len())]
+    UnknownLayers(Vec<signex_output::fab::UnknownLayerItem>),
 }
 
 /// The default tolerance: 0.010 mm.
