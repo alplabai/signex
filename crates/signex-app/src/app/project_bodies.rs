@@ -205,13 +205,7 @@ impl Signex {
     /// them: no open project owns it, its table lacks one, or the project
     /// was read from a newer minor.
     pub(crate) fn hydrate_from_project_of(&self, sheet: &mut SchematicSheet, path: &Path) -> bool {
-        if !sheet.unknown.bodies_pending {
-            return true;
-        }
-        self.document_state
-            .document_project(path)
-            .filter(|project| project.data.gives_bodies())
-            .is_some_and(|project| project.data.lib_symbols.hydrate(sheet))
+        self.document_state.hydrate_sheet_of(sheet, path)
     }
 
     /// Encode the open sheet `engine` for a save: refs only into its

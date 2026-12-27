@@ -72,6 +72,8 @@ impl DocumentState {
                 answer: answer(&diagram.bindings, false),
             });
         };
+        // The run cannot leave the sheet as it was: `rebound` answers only a
+        // difference, and a locked drawing is refused below.
         let answer = answer(&bindings, true);
         let command = Command::UpdateSchDrawing {
             drawing: SchDrawing::TimingDiagram(SchTimingDiagram {
