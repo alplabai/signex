@@ -24,6 +24,18 @@ pub(crate) struct GroupArea {
 /// one area, in the order each area's first box comes; boxes of different
 /// inks never join.
 pub(crate) fn group_areas(marks: &[ScreenMark]) -> Vec<GroupArea> {
+    let mut areas = grouped_boxes(marks);
+    for area in &mut areas {
+        if area.boxes.len() > 1 {
+            area.rings = joined_rings(&area.boxes);
+        }
+    }
+    areas
+}
+
+/// [`group_areas`] without the joined outlines, for the wash, which fills
+/// the boxes themselves and so needs no union.
+fn grouped_boxes(marks: &[ScreenMark]) -> Vec<GroupArea> {
     let mut areas: Vec<GroupArea> = Vec::new();
     for (rect, ink, radius) in group_boxes(marks) {
         let meets = |area: &GroupArea| {
@@ -44,11 +56,6 @@ pub(crate) fn group_areas(marks: &[ScreenMark]) -> Vec<GroupArea> {
         let at = joined.first().copied().unwrap_or(areas.len());
         areas.insert(at, area);
     }
-    for area in &mut areas {
-        if area.boxes.len() > 1 {
-            area.rings = joined_rings(&area.boxes);
-        }
-    }
     areas
 }
 
@@ -66,6 +73,8 @@ fn touches(a: &Rectangle, b: &Rectangle) -> bool {
 }
 
 /// Screen px to the integer units the union runs in: a thousandth of a px.
+/// The union is the board geometry's, so these ride in its `PointNm`, which
+/// here holds thousandths of a px, not nanometres.
 const UNITS_PER_PX: f32 = 1000.0;
 
 /// Segments each rounded corner is drawn with in a joined outline.
@@ -127,7 +136,7 @@ pub(crate) fn draw_group_washes<R: iced::advanced::graphics::geometry::Renderer>
     frame: &mut canvas::Frame<R>,
     marks: &[ScreenMark],
 ) {
-    for area in group_areas(marks) {
+    for area in grouped_boxes(marks) {
         let path = Path::new(|builder| {
             for (rect, radius) in &area.boxes {
                 builder.rounded_rectangle(rect.position(), rect.size(), (*radius).into());
