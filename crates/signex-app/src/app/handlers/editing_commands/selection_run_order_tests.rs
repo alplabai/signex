@@ -176,7 +176,8 @@ fn wire(app: &Signex) -> Uuid {
 /// Properties takes the selection anew.
 type Gesture = (&'static str, fn(&mut Signex), bool, bool);
 
-const GESTURES: [Gesture; 13] = [
+const GESTURES: [Gesture; 14] = [
+    ("align two parts", align_two, true, false),
     ("turn a part", turn_a_part, true, true),
     ("turn a part with its texts", turn_with_texts, true, true),
     ("turn two parts", turn_two, true, true),
@@ -191,6 +192,11 @@ const GESTURES: [Gesture; 13] = [
     ("create a union", create_union, true, true),
     ("break a union", break_union, true, true),
 ];
+
+fn align_two(app: &mut Signex) {
+    select_parts(app, &[PART, TEXT_PART]);
+    bar(app, ActiveBarAction::AlignLeft);
+}
 
 fn turn_a_part(app: &mut Signex) {
     select_parts(app, &[PART]);
@@ -506,7 +512,7 @@ fn clearing_the_colours_of_the_sheet_in_view_is_refused_and_redrawn_as_a_pen_cli
 #[test]
 fn a_locked_part_refuses_a_turn_and_is_skipped_by_an_alignment() {
     let mut app = app_barred(bars(false, false, false));
-    let before = document(&app);
+    let (before, at) = (document(&app), steps(&app));
     select_parts(&mut app, &[LOCKED]);
     let mark = newest_entry_id();
     app.handle_selection_rotate_requested(true);
@@ -524,4 +530,5 @@ fn a_locked_part_refuses_a_turn_and_is_skipped_by_an_alignment() {
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains("Skipped 1 locked object(s)"), "{said:?}");
     assert_eq!(document(&app), before);
+    assert_eq!(steps(&app), at, "no undo step");
 }

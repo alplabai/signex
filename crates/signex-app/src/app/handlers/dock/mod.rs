@@ -4,6 +4,8 @@ use crate::dock::DockMessage;
 
 use super::super::*;
 
+#[cfg(test)]
+mod batch_of_one_tests;
 mod child_sheet_identity;
 mod color_hex;
 #[cfg(test)]

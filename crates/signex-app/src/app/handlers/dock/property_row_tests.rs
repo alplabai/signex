@@ -28,10 +28,10 @@ use crate::keymap::AppCommandId;
 use crate::panels::PanelMsg;
 use crate::task_driver::TaskDriver;
 
-const CHANNEL: &str = "is a compiled view";
-const READ_ONLY: &str = "is read-only";
+pub(super) const CHANNEL: &str = "is a compiled view";
+pub(super) const READ_ONLY: &str = "is read-only";
 const LABEL: Uuid = Uuid::from_u128(0x2326_0001);
-const PART: Uuid = Uuid::from_u128(0x2326_0002);
+pub(super) const PART: Uuid = Uuid::from_u128(0x2326_0002);
 const CHILD: Uuid = Uuid::from_u128(0x2326_0003);
 
 fn sheet() -> SchematicSheet {
@@ -71,7 +71,7 @@ fn sheet() -> SchematicSheet {
     }
 }
 
-fn row(msg: PanelMsg) -> Message {
+pub(super) fn row(msg: PanelMsg) -> Message {
     Message::Dock(DockMessage::Panel(msg))
 }
 
@@ -104,32 +104,32 @@ fn edits(sheet: &Path) -> Vec<(&'static str, Message)> {
 
 /// What stands in the way of an edit of the sheet.
 #[derive(Clone, Copy, Debug)]
-struct Bars {
+pub(super) struct Bars {
     channel: bool,
     leased: bool,
     read_only: bool,
 }
 
-const ALL: Bars = Bars {
+pub(super) const ALL: Bars = Bars {
     channel: true,
     leased: true,
     read_only: true,
 };
-const LEASED_READ_ONLY: Bars = Bars {
+pub(super) const LEASED_READ_ONLY: Bars = Bars {
     channel: false,
     ..ALL
 };
-const ONLY_READ_ONLY: Bars = Bars {
+pub(super) const ONLY_READ_ONLY: Bars = Bars {
     leased: false,
     ..LEASED_READ_ONLY
 };
-const NO_BARS: Bars = Bars {
+pub(super) const NO_BARS: Bars = Bars {
     read_only: false,
     ..ONLY_READ_ONLY
 };
 
 /// The clean sheet at `file` in view, behind `bars`.
-fn barred(file: &Path, bars: Bars) -> Signex {
+pub(super) fn barred(file: &Path, bars: Bars) -> Signex {
     let _ = crate::diagnostics::init_logging();
     let (host, book) = holder_host();
     let mut app = app_with(&[]).with_extensions(host);
@@ -154,13 +154,13 @@ fn barred(file: &Path, bars: Bars) -> Signex {
     app
 }
 
-fn document(app: &Signex, file: &Path) -> serde_json::Value {
+pub(super) fn document(app: &Signex, file: &Path) -> serde_json::Value {
     let engine = &app.document_state.engines[file];
     serde_json::to_value(engine.document()).expect("a sheet serialises")
 }
 
 /// One undo on the sheet itself, with nothing of the window around it.
-fn undo_on(app: &mut Signex, file: &Path) {
+pub(super) fn undo_on(app: &mut Signex, file: &Path) {
     let engine = app.document_state.engines.get_mut(file).expect("open");
     assert!(engine.undo().expect("it undoes").is_some());
 }
