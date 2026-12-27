@@ -18,7 +18,6 @@ use super::check_run::CheckTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::DRC_CHECK;
-use crate::app::state::DrcInput;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -65,27 +64,16 @@ fn check_drc(
         Ok(libraries) => libraries,
         Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
     };
-    let classes = project
-        .map(|p| p.data.net_classes.clone())
-        .unwrap_or_default();
-    let job = app.drc_check_run_job_with(&board, project, libraries);
-    let open = app.document_state.pcb_board(&board).is_some();
-    let drc = DrcInput {
-        path: board.clone(),
-        revision: app.board_revision(&board),
-        net_classes: classes,
-    };
     let target = CheckTarget {
         check: DRC_CHECK,
         document: board.clone(),
-        scope: board,
+        scope: board.clone(),
     };
     // A check of an open board is its last DRC run too (#4093); a closed
     // board has no DRC state to keep it in.
-    if open {
-        return app.start_drc_check(command, args, target, drc, job);
+    if app.document_state.pcb_board(&board).is_some() {
+        return app.start_drc_check(command, args, target, named.as_deref(), libraries);
     }
-    app.start_check(command, args, target, move || {
-        job().map(|(report, _)| report)
-    })
+    let job = app.drc_check_job_with(&board, project, libraries);
+    app.start_check(command, args, target, job)
 }
