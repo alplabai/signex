@@ -111,6 +111,7 @@ mod step_provenance;
 mod store_saves;
 mod tab_placements;
 mod ui;
+pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
 mod version_commits;
 pub(crate) mod volume_case;
