@@ -163,20 +163,20 @@ pub(super) fn zone_from_board_zone(
         dimmed: false,
         ink: CopperInk::Unknown,
         fill: zone.is_pour().then(Vec::new),
-        solid: solid_zone_copper(zone),
+        pieces: area_pieces(zone),
         shelved: zone.is_shelved_pour(),
         object: super::layer_view::zone_object(zone),
     })
 }
 
-/// The copper a solid zone's outline holds as the design rule check and the
-/// Gerber writer read it (#4339, `pcb_geom::changed_area`), when that is
-/// not the outline as drawn: each piece, and none for an outline with no
-/// area. `None` for a plain outline, a pour (its computed fill is drawn), a
-/// rule area, or one the geometry cannot hold. Run when the snapshot is
-/// built, not per frame.
-pub(super) fn solid_zone_copper(zone: &Zone) -> Option<Vec<ZoneFillPiece>> {
-    if zone.is_rule_area() || zone.is_pour() {
+/// The area a zone's outline holds as the checks, the Gerber writer and
+/// picking read it (`pcb_geom::changed_area`), when that is not the outline
+/// as drawn: each piece, and none for an outline with no area. A solid
+/// zone's copper (#4339) and a rule area's area (#4343) alike. `None` for a
+/// plain outline, a pour (its computed fill is drawn), or one the geometry
+/// cannot hold. Run when the snapshot is built, not per frame.
+pub(super) fn area_pieces(zone: &Zone) -> Option<Vec<ZoneFillPiece>> {
+    if zone.is_pour() {
         return None;
     }
     let pieces = pcb_geom::changed_area(&pcb_geom::zone_area(zone)?)?;
@@ -508,16 +508,8 @@ pub(super) fn emit_static_polygons(
         // A pour: its fill pieces as copper, then its outline stroked only.
         // A solid zone the check reads otherwise than drawn (#4339) alike:
         // its copper filled, the outline the person drew stroked.
-        for piece in zone.fill.iter().chain(&zone.solid).flatten() {
-            scene.polygons.push(GpuPolygon {
-                vertices: piece.vertices.clone(),
-                holes: piece.holes.clone(),
-                fill_color: fill,
-                stroke_color: None,
-                stroke_width: 0.0,
-            });
-        }
-        let (fill_color, holes) = match (&zone.fill, &zone.solid) {
+        fill_pieces(scene, zone.fill.iter().chain(&zone.pieces).flatten(), fill);
+        let (fill_color, holes) = match (&zone.fill, &zone.pieces) {
             (Some(_), _) => (with_alpha_mul(fill, 0.0), Vec::new()),
             (None, Some(_)) => (with_alpha_mul(fill, 0.0), zone.holes.clone()),
             (None, None) => (fill, zone.holes.clone()),
@@ -532,14 +524,39 @@ pub(super) fn emit_static_polygons(
     }
 
     for rule_area in &snapshot.rule_areas {
+        // A rule area picking reads otherwise than drawn (#4343): its area
+        // tinted, the outline the person drew stroked, as a solid zone.
+        fill_pieces(scene, rule_area.pieces.iter().flatten(), rule_area_fill);
+        let fill_color = match rule_area.pieces {
+            Some(_) => with_alpha_mul(rule_area_fill, 0.0),
+            None => rule_area_fill,
+        };
         scene.polygons.push(GpuPolygon {
             vertices: rule_area.vertices.clone(),
             holes: rule_area.holes.clone(),
-            fill_color: rule_area_fill,
+            fill_color,
             stroke_color: Some(rule_area_stroke),
             stroke_width: 0.08,
         });
     }
+}
+
+/// Each of `pieces` filled in `fill`, with no edge: a pour's copper, or the
+/// area of a zone or rule area read otherwise than drawn (#4339, #4343).
+fn fill_pieces<'a>(
+    scene: &mut Scene,
+    pieces: impl IntoIterator<Item = &'a ZoneFillPiece>,
+    fill: [f32; 4],
+) {
+    scene
+        .polygons
+        .extend(pieces.into_iter().map(|piece| GpuPolygon {
+            vertices: piece.vertices.clone(),
+            holes: piece.holes.clone(),
+            fill_color: fill,
+            stroke_color: None,
+            stroke_width: 0.0,
+        }));
 }
 
 /// Width of a zone's outline stroke, in board mm.

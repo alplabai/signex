@@ -103,13 +103,13 @@ pub struct ZonePolygonInput {
     /// (which is then only stroked); `None` for a zone whose copper is its
     /// outline. Set by [`PcbSnapshot::with_zone_fills`].
     pub fill: Option<Vec<ZoneFillPiece>>,
-    /// A solid zone's copper when the design rule check reads its outline
-    /// otherwise than drawn (#4339: a self-crossing outline as all it
-    /// encloses, one with no area as no piece): filled instead of the
-    /// outline, which is then only stroked. `None` for every other zone.
-    /// Kept apart from `fill`, which [`PcbSnapshot::with_zone_fills`]
-    /// replaces for pours.
-    pub solid: Option<Vec<ZoneFillPiece>>,
+    /// A solid zone's copper (#4339) or a rule area's area (#4343) when
+    /// the checks and picking read its outline otherwise than drawn (a
+    /// self-crossing outline as all it encloses, one with no area as no
+    /// piece): filled instead of the outline, which is then only stroked.
+    /// `None` for a plain outline and for a pour. Kept apart from `fill`,
+    /// which [`PcbSnapshot::with_zone_fills`] replaces for pours.
+    pub pieces: Option<Vec<ZoneFillPiece>>,
     /// A shelved pour (#2523): drawn as its dashed outline alone.
     pub shelved: bool,
     /// The View Options row it belongs to: its transparency (#2363).
@@ -730,7 +730,7 @@ mod tests {
                 dimmed: false,
                 ink: CopperInk::Unknown,
                 fill: None,
-                solid: None,
+                pieces: None,
                 shelved: false,
                 object: super::BoardObject::Polygons,
             },
@@ -746,7 +746,7 @@ mod tests {
                 dimmed: false,
                 ink: CopperInk::Unknown,
                 fill: None,
-                solid: None,
+                pieces: None,
                 shelved: false,
                 object: super::BoardObject::Polygons,
             },
@@ -762,7 +762,7 @@ mod tests {
                 dimmed: false,
                 ink: CopperInk::Unknown,
                 fill: None,
-                solid: None,
+                pieces: None,
                 shelved: false,
                 object: super::BoardObject::Polygons,
             },
