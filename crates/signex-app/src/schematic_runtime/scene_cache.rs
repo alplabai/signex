@@ -72,9 +72,18 @@ struct Entry {
 pub struct ContentSceneCache {
     entry: Option<Entry>,
     builds: u32,
+    /// The bars of the canvas's overbar texts (#4317), kept across builds so
+    /// a zoom or a pan rebuild does not lay them out again.
+    overbars: crate::text_overbar::OverbarLayouts,
 }
 
 impl ContentSceneCache {
+    /// The canvas's overbar layouts, for its other scenes of the same sheet
+    /// (a drag's moving items, a ghost).
+    pub(crate) fn overbar_layouts(&mut self) -> &mut crate::text_overbar::OverbarLayouts {
+        &mut self.overbars
+    }
+
     /// How many times the scene was built (not served from the cache).
     #[cfg(test)]
     #[must_use]
@@ -152,13 +161,14 @@ impl ContentSceneCache {
                 iced::Point::new(-reach.x, -reach.y),
                 iced::Size::new(bounds.width + 2.0 * reach.x, bounds.height + 2.0 * reach.y),
             );
-            let scene = build_schematic_scene(
+            let scene = build_schematic_scene_with(
                 &sheet(),
                 transform,
                 colors,
                 build_bounds,
                 focus_set,
                 overrides,
+                &mut self.overbars,
             )
             .map(Arc::new);
             self.builds += 1;

@@ -77,8 +77,8 @@ stays active_tab
 # principle: an escape of the whole struct can write every group; it is
 #   counted once, where it starts.
 #   35 (evidence): the direct save route beside the document store is gone
-#   (#2326).
-group whole_struct 35
+#   (#2326). 34: `abandon_parked_sheet` is a DocumentState op (#2704).
+group whole_struct 34
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -98,9 +98,10 @@ group accessors 8
 # evidence: 105 on slice 6 (107 on rv2/b01-i3734: a re-key moves a board's
 #   save revision through a DocumentState op, two writes fewer). One of the 105
 #   is in the `impl DocumentState` block of app/compiled_design/stale.rs,
-#   outside app/state/.
+#   outside app/state/. 96 once a command client's step opens, lands and rolls
+#   back its sheets in app/state/sheet_change/ (step.rs, agent_step.rs, #2704).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 105
+group documents 96
 field documents document_ids
 field documents engines
 field documents boards
@@ -177,8 +178,10 @@ field admission person_loose_documents
 # evidence: 16 on 26bc59578, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
 #   17 before `settings` moved to its own group below (#4202).
+#   16 once DocumentState::mint_undo_group counts the groups (#2704).
+#   15 with both: `settings` in its own group and mint_undo_group counting.
 # principle: histories are core state (ADR-0006 slice table, #2975).
-group histories 16
+group histories 15
 field histories rules_history
 field histories general_history
 field histories net_class_history
@@ -213,15 +216,17 @@ approved raise settings:1 https://github.com/alplabai/signex/issues/4199#issueco
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).
-# evidence: 30 once the edit target of `on_edit_target` is set and put back in
-#   app/state/sheet_change/target.rs (#2704); mostly app/command/agent_edits/.
-#   33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go through
-#   DocumentState::record_agent_step since #3895, so the copies in
+# evidence: 26 once a command client's step and the sheets that join it are
+#   kept in app/state/sheet_change/ (agent_step.rs, step_joined.rs, #2704);
+#   mostly app/command/agent_edits/. 30 once the edit target of
+#   `on_edit_target` is set and put back in app/state/sheet_change/target.rs
+#   (#2704). 33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go
+#   through DocumentState::record_agent_step since #3895, so the copies in
 #   group_run.rs and single.rs went. 37 on e72fe7d47; run_with_reads runs
 #   through with_gui_reads, which already sets and clears
 #   `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 30
+group agent_journal 26
 field agent_journal agent_edits
 field agent_journal command_refusal
 

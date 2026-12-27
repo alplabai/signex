@@ -34,6 +34,7 @@ mod naming;
 mod net_names;
 mod notes;
 mod odb;
+mod opening_faults;
 mod parts;
 mod pockets;
 mod roles;
@@ -44,6 +45,7 @@ mod build_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use opening_faults::UnbuildableOpening;
 use pcb_geom::{FailedFill, PointNm};
 pub use signex_drc::UnbuildablePad;
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
@@ -60,7 +62,7 @@ pub use build::{
 pub use frame::FabFrame;
 pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
-    refused_message, unbuildable_pads_list,
+    refused_message, unbuildable_openings_list, unbuildable_pads_list,
 };
 pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes};
 pub use pcb_geom::DrawnCopperFault;
@@ -254,6 +256,10 @@ pub enum FabError {
     /// [`signex_drc::unbuildable_pads`] lists them.
     #[error("the shape of {} pad(s) cannot be built", .0.len())]
     PadsUnbuildable(Vec<UnbuildablePad>),
+    /// Mask or paste openings that cannot be built (#4328): the images
+    /// would leave the opening out. Each pad's copper can be built.
+    #[error("{} mask or paste opening(s) cannot be built", .0.len())]
+    OpeningsUnbuildable(Vec<UnbuildableOpening>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -315,20 +321,25 @@ fn check_failed_copper(
     }
 }
 
-/// Refuse the set when a pad's shape cannot be built (#4288) and an output
-/// that draws or places pads is chosen: the images, the test netlist,
-/// IPC-2581 and ODB++ would leave the pad out. The drill files and the
-/// pick-and-place file read no pad shape.
+/// Refuse the set when a pad's shape (#4288) or one of its mask or paste
+/// openings (#4328) cannot be built and an output that draws or places
+/// pads is chosen: the images, the test netlist, IPC-2581 and ODB++ would
+/// leave it out. The drill files and the pick-and-place file read no pad
+/// shape.
 fn check_pad_shapes(board: &PcbBoard, options: &FabOptions) -> Result<(), FabError> {
     let draws_pads =
         options.gerber || options.test_netlist || options.ipc2581 || options.odb.is_some();
-    let unbuildable = match draws_pads {
-        true => signex_drc::unbuildable_pads(board),
-        false => Vec::new(),
-    };
-    match unbuildable.is_empty() {
+    if !draws_pads {
+        return Ok(());
+    }
+    let unbuildable = signex_drc::unbuildable_pads(board);
+    if !unbuildable.is_empty() {
+        return Err(FabError::PadsUnbuildable(unbuildable));
+    }
+    let openings = opening_faults::opening_faults(board);
+    match openings.is_empty() {
         true => Ok(()),
-        false => Err(FabError::PadsUnbuildable(unbuildable)),
+        false => Err(FabError::OpeningsUnbuildable(openings)),
     }
 }
 

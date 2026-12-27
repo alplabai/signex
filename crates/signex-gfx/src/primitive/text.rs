@@ -534,6 +534,9 @@ pub struct TextItem {
     pub rotation: f32,
     pub h_align: TextHAlign,
     pub v_align: TextVAlign,
+    /// Byte ranges of `content` drawn under an overbar, in order; empty for
+    /// text without one. A bar is not a glyph: the scene draws it as a line.
+    pub overbars: Vec<std::ops::Range<usize>>,
 }
 
 impl TextItem {

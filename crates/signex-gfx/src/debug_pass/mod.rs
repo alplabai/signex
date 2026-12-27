@@ -856,6 +856,7 @@ pub async fn run_text_smoke_pass() -> Result<u32, String> {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
         TextItem {
             content: "VIN".to_string(),
@@ -868,6 +869,7 @@ pub async fn run_text_smoke_pass() -> Result<u32, String> {
             h_align: TextHAlign::Left,
             v_align: TextVAlign::Top,
             family: None,
+            overbars: Vec::new(),
         },
     ];
 

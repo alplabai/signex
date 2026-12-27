@@ -17,6 +17,7 @@ mod case_fold_tests;
 mod channel_views;
 mod command_refusal;
 pub(crate) mod command_registry;
+pub(crate) mod commands;
 mod confine;
 mod consent;
 #[cfg(test)]
@@ -121,7 +122,7 @@ pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::{CallSteps, JoinedSheet, PlacedRun};
+pub(crate) use agent_edits::{CallSteps, PlacedRun};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;

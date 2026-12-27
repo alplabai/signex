@@ -215,6 +215,11 @@ impl Signex {
                 log::error!(target: crate::app::gerber_read::TARGET, "{text}");
                 return;
             }
+            CompareFailure::OpeningsUnbuildable { path, openings } => {
+                let text = run::openings_failure(path, openings).render(&self.ui_state.i18n);
+                log::error!(target: crate::app::gerber_read::TARGET, "{text}");
+                return;
+            }
         };
         let text = Translatable::new(id)
             .arg("board", file_name(path))

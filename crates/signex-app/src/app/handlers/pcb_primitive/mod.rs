@@ -171,6 +171,8 @@ pub(crate) enum PrimitiveEdit {
     DatumAxis(DatumAxis),
     /// How a track, arc or line ends (#2575).
     EndCap(EndCap),
+    /// Whether a drawing is filled (#4324).
+    Filled(bool),
 }
 
 impl Signex {
@@ -291,6 +293,13 @@ fn handle_pcb_primitive(app: &mut Signex, msg: &PcbPrimitiveMsg) {
         M::PourFillPicked { target, fill } => app.pick_pour_fill(target, *fill),
         M::EndCapPicked { target, cap } => {
             app.apply_primitive_edit(target, PrimitiveEdit::EndCap(*cap), ids::PCB_PRIM_ENDS);
+        }
+        M::GraphicFilledToggled { target, on } => {
+            app.apply_primitive_edit(
+                target,
+                PrimitiveEdit::Filled(*on),
+                ids::PCB_PRIM_GRAPHIC_FILLED,
+            );
         }
         M::ThermalReliefToggled { target, on } => {
             app.apply_primitive_edit(
