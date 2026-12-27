@@ -468,6 +468,38 @@ fn a_re_bake_keeps_a_sketch_owned_lines_end_cap_and_lock() {
     );
 }
 
+/// #4324 review: a sketch-owned drawing ticked Filled on the board stays
+/// filled across a re-bake, as it keeps its end cap; a re-bake that drops
+/// the setting would export the opening as an outline again.
+#[test]
+fn a_re_bake_keeps_a_sketch_owned_drawings_fill() {
+    let mut engine = engine();
+    engine.execute(bake(sketch(), items(2.0))).unwrap();
+    let mut board = engine.board().clone();
+    let drawing = board
+        .graphics
+        .iter_mut()
+        .find(|g| g.uuid == DRAWING)
+        .unwrap();
+    drawing.filled = true;
+    let mut engine = BoardEngine::new(board, 1);
+    engine.execute(bake(sketch(), items(7.0))).unwrap();
+    let drawing = engine
+        .board()
+        .graphics
+        .iter()
+        .find(|g| g.uuid == DRAWING)
+        .unwrap();
+    assert!(drawing.filled);
+    let other = engine
+        .board()
+        .graphics
+        .iter()
+        .find(|g| g.uuid != DRAWING)
+        .unwrap();
+    assert!(!other.filled, "the board's own drawing is untouched");
+}
+
 /// Caner (2026-11-29): a re-bake still regenerates a locked sketch-owned
 /// pour; the lock guards hand edits, and the sketch owns the shape.
 #[test]

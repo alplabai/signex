@@ -26,6 +26,7 @@ use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
 use crate::app::handlers::board_net_classes::{typed_mm, with_rule};
+use crate::app::handlers::pcb_drc_fix::FixTarget;
 use crate::app::handlers::pcb_tool::RouteOptionsEdit;
 use crate::panels::{BoardNetClassField, DrcFilter};
 
@@ -42,12 +43,23 @@ fn answered(result: Result<Value, String>) -> Ran {
 
 /// The open board `args` names.
 fn named_board(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
+    named_board_in(app, args, what).map(|(board, _)| board)
+}
+
+/// [`named_board`] and the project the target was named through, as
+/// `check_drc` resolves it (#4332).
+fn named_board_in(
+    app: &Signex,
+    args: &CommandArgs,
+    what: &str,
+) -> Result<(PathBuf, Option<PathBuf>), String> {
     let Some(OperandValue::Document(target)) = args.operand("document") else {
         return Err(format!("{what} needs the operand `document`"));
     };
     let entry = app.resolve_document_target(target)?;
+    let project = entry.named_project();
     match entry.key {
-        Some(DocumentKey::Pcb(path)) => Ok(path),
+        Some(DocumentKey::Pcb(path)) => Ok((path, project)),
         Some(_) => Err(format!(
             "{what} acts on a board, and {} is a {}",
             entry.name,
@@ -136,11 +148,12 @@ fn fix_started(result: Result<Ran, String>) -> Ran {
 pub(super) fn fix_drc_violation(app: &mut Signex, args: &CommandArgs) -> Ran {
     fix_started((|| {
         let what = "fix_drc_violation";
-        let board = named_board(app, args, &format!("`{what}`"))?;
+        let (board, project) = named_board_in(app, args, &format!("`{what}`"))?;
         let key = required_text(args, "violation", &format!("`{what}`"))?
             .trim()
             .to_string();
-        app.start_fix_drc(what, args, board, FixScope::One(key), dry_run(args))
+        let target = FixTarget { board, project };
+        app.start_fix_drc(what, args, target, FixScope::One(key), dry_run(args))
     })())
 }
 
@@ -150,12 +163,19 @@ pub(super) fn fix_drc_violation(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// without the prefix (`clearance`).
 pub(super) fn fix_drc(app: &mut Signex, args: &CommandArgs) -> Ran {
     fix_started((|| {
-        let board = named_board(app, args, "`fix_drc`")?;
+        let (board, project) = named_board_in(app, args, "`fix_drc`")?;
         let rule = match filter_text(args, "rule") {
             None => None,
             Some(token) => Some(FixRule::parse(token).ok_or_else(|| no_fix_for(token))?),
         };
-        app.start_fix_drc("fix_drc", args, board, FixScope::Every(rule), dry_run(args))
+        let target = FixTarget { board, project };
+        app.start_fix_drc(
+            "fix_drc",
+            args,
+            target,
+            FixScope::Every(rule),
+            dry_run(args),
+        )
     })())
 }
 

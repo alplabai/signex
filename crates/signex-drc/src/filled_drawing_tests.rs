@@ -1,0 +1,142 @@
+//! #4324: a filled board drawing on a silkscreen or solder mask layer whose
+//! check is on leaves the run incomplete, as the check reads no drawing's
+//! area there; the Gerber writes it.
+
+use std::collections::BTreeMap;
+
+use serde_json::Map;
+use signex_i18n::{I18n, RenderTranslatable};
+use signex_types::pcb::{BoardGraphic, PadType, PcbBoard, Point};
+use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::violation::Severity;
+
+use super::findings::{NoteLevel, check_report, run_is_complete, run_notes_by_level};
+use super::tests::{board, footprint, id, pad};
+use super::*;
+
+/// A 1 x 1 mm pad of U1 at the origin under a 6 x 6 mm rectangle on
+/// `layer`, `filled` or not.
+fn pad_under_rect(layer: &str, filled: bool) -> PcbBoard {
+    let land = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    let mut b = board(vec![footprint(1, vec![land])], vec![], vec![]);
+    b.graphics.push(BoardGraphic {
+        uuid: id(60),
+        graphic_type: "rect".into(),
+        layer: layer.into(),
+        width: 0.2,
+        start: Some(Point::new(-3.0, -3.0)),
+        end: Some(Point::new(3.0, 3.0)),
+        center: None,
+        radius: 0.0,
+        points: Vec::new(),
+        text: String::new(),
+        font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
+        filled,
+    });
+    b
+}
+
+/// A run of `b` with one board-wide rule setting `limit`.
+fn report_with(b: &PcbBoard, limit: Limit) -> DrcReport {
+    let rule = UserRule {
+        name: "off-copper".into(),
+        severity: Severity::Error,
+        message: None,
+        nets: NetScope::Board,
+        layers: None,
+        pair: None,
+        limits: vec![limit],
+    };
+    run(
+        b,
+        &DrcRules::new(200_000).with_user_rules(b, &[], vec![rule]),
+    )
+}
+
+/// The run's incomplete notes, in en-US.
+fn incomplete(report: &DrcReport) -> Vec<String> {
+    (run_notes_by_level(report).into_iter())
+        .filter(|(level, _)| *level == NoteLevel::Incomplete)
+        .map(|(_, note)| note.render_en_us())
+        .collect()
+}
+
+fn on(technical: TechnicalLayer) -> UncheckedFills {
+    UncheckedFills {
+        layer: PcbLayer::Technical(technical),
+        count: 1,
+    }
+}
+
+/// The review's example: no finding, but the run is not complete and
+/// `check_drc` gives the gap its code.
+#[test]
+fn a_filled_silkscreen_block_over_a_pad_leaves_the_run_incomplete() {
+    let b = pad_under_rect("TopSilkscreen", true);
+    let report = report_with(&b, Limit::MinSilkToPad(150_000));
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
+    assert_eq!(report.unchecked_fills, [on(TechnicalLayer::SilkscreenTop)]);
+    assert!(!run_is_complete(&report));
+    assert!(!report.is_clean());
+    assert_eq!(report.items_not_checked(), 1);
+    let said = incomplete(&report);
+    let named = |note: &String| note.contains("filled") && note.contains("TopSilkscreen");
+    assert_eq!(
+        said.iter().filter(|note| named(note)).count(),
+        1,
+        "{said:?}"
+    );
+    let check = check_report(
+        &report,
+        &b,
+        &BTreeMap::new(),
+        "/p/board.snxpcb",
+        Vec::new(),
+        Map::new(),
+        &*I18n::en_us(),
+    );
+    let code = "drc-note-filled-drawing-not-checked";
+    assert!(
+        check.gaps.iter().any(|gap| gap.code == code),
+        "{:?}",
+        check.gaps
+    );
+}
+
+#[test]
+fn the_same_rectangle_unfilled_is_checked_by_its_outline() {
+    let b = pad_under_rect("TopSilkscreen", false);
+    let report = report_with(&b, Limit::MinSilkToPad(150_000));
+    assert!(report.unchecked_fills.is_empty());
+    assert!(run_is_complete(&report), "{:?}", incomplete(&report));
+}
+
+/// No silkscreen limit is on: nothing on that layer goes unmeasured.
+#[test]
+fn a_filled_drawing_on_a_layer_whose_limit_is_off_gives_no_note() {
+    let b = pad_under_rect("TopSilkscreen", true);
+    let report = report_with(&b, Limit::MinMaskSliver(100_000));
+    assert!(report.unchecked_fills.is_empty());
+    assert!(run_is_complete(&report), "{:?}", incomplete(&report));
+}
+
+/// The mask sliver check reads pads, vias and tracks only.
+#[test]
+fn a_filled_mask_opening_leaves_the_run_incomplete_when_slivers_are_checked() {
+    let b = pad_under_rect("BottomSolderMask", true);
+    let report = report_with(&b, Limit::MinMaskSliver(100_000));
+    assert_eq!(
+        report.unchecked_fills,
+        [on(TechnicalLayer::SolderMaskBottom)]
+    );
+    assert!(!run_is_complete(&report));
+    let said = incomplete(&report);
+    assert!(
+        said.iter().any(|note| note.contains("BottomSolderMask")),
+        "{said:?}"
+    );
+    let silk_only = report_with(&b, Limit::MinSilkToPad(150_000));
+    assert!(silk_only.unchecked_fills.is_empty());
+}

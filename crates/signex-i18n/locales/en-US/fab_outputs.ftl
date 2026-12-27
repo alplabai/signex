@@ -102,6 +102,49 @@ fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid z
 # next zones, $rest.
 fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
 fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
+# Pads whose copper shape cannot be built (#4288); $pads is the list of
+# drc-note-pad-unbuildable-item items. Only a board made in memory holds
+# one: the board reader refuses such a pad. An opening that cannot be built
+# has its own message (fab-outputs-openings-unbuildable).
+fab-outputs-pads-unbuildable = Nothing was written: the shape of { $count } pad(s) cannot be built, and the files would leave the pad out: { $pads }. Correct each pad's shape, or delete the pad.
+# Mask or paste openings that cannot be built (#4328), on pads whose copper
+# can: $openings is the list of fab-outputs-opening-unbuildable-item items.
+# A board file can hold one: a trapezoid whose expansion shrinks it past
+# what its edge delta allows.
+fab-outputs-openings-unbuildable = Nothing was written: { $count } mask or paste opening(s) cannot be built: { $openings }. Reduce the shrink of each opening's expansion.
+# One such opening: which opening ($kind: paste or solder), its face ($side:
+# top or bottom), its pad's number and footprint designator, and what is
+# wrong ($fault, a sketch warning fault). The -then forms are followed by
+# the next openings, $rest.
+fab-outputs-opening-unbuildable-item = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of pad { $number } of { $designator } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault })
+fab-outputs-opening-unbuildable-item-then = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of pad { $number } of { $designator } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault }); { $rest }
+# A free pad (#2373) has no footprint: it is named by its id.
+fab-outputs-free-pad-opening-unbuildable-item = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of free pad { $pad } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault })
+fab-outputs-free-pad-opening-unbuildable-item-then = the { $kind ->
+    [paste] paste
+   *[solder] solder mask
+} opening of free pad { $pad } on the { $side ->
+    [bottom] bottom
+   *[top] top
+} ({ $fault }); { $rest }
 fab-outputs-write-failed = The files were not written: { $why }
 # The whole-panel checkbox (#2410) in the info banner at the top, shown when
 # the board has a panel.

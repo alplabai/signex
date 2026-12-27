@@ -824,15 +824,28 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   one not inside the board) takes no copper. Via stitching keeps out of every
   cutout and pocket, since a via passes through the pocket floor;
 - inside the board outline less its through cutouts, when the board has an
-  outline;
+  outline. With a board outline clearance for the pour's net (the `on edge
+  require clearance` rule, #4299), the fill keeps that gap inside the
+  outline, and keeps each through cutout clear by the larger of that gap and
+  the pour's clearance, so a fresh fill never breaks the rule. Any rule
+  above 0 does this, so even a tiny edge rule pulls the copper back from a
+  cutout by the full pour clearance. The area is
+  cut before the thin parts and islands go, so a sliver the gap leaves is
+  removed with them, and spokes and hatch strokes stop at the gap. With no
+  such rule the fill reaches the outline and the cutouts, as before. The
+  fill reads the gap from its caller (`pcb_geom::EdgeGaps`); until the
+  callers pass the compiled rules, every fill keeps none;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
-  removed, when it is above 0, and, with `remove_dead_islands`, every island
+  removed, when it is above 0; and, with `remove_dead_islands`, every island
   that touches no pad, free pad, track, free copper arc, via or solid copper
-  zone of the pour's net (a
-  pour of no net keeps them). The fill counts the islands it removed.
+  zone of the pour's net removed (a
+  pour of no net keeps them). The fill counts the islands it removed. An
+  island is measured by the area inside its outline, its holes not subtracted
+  (#4322), so an island with clearance cut-outs counts its full area, and a
+  piece of a hatched pour counts its whole mesh outline.
 
 Pours fill in priority order (#2216): a higher `priority` first, equal
 priorities in board order. A pour of the same net may overlap an earlier one;
@@ -1471,6 +1484,23 @@ draws a board drawing (`PcbBoard::graphics`, kinds in
   active. Full Circle, Rectangle and Text Frame on copper (Caner,
   2026-11-24, #2883) place a drawing whose stroked outline is copper with
   no net (a text frame's text too); Properties shows the drawing.
+- **Filled (#4324).** A placed rectangle, circle or polygon on a layer that
+  is not copper, the board outline or its margin has a Filled box in
+  Properties (after Width; one undo step). Filled, it covers its area: the
+  canvas and the PDF draw it so, and the Gerber writes a region (G36/G37)
+  on its layer, so a solder mask or paste opening or a silkscreen block
+  can be drawn as one shape; ODB++ and IPC-2581 write it as a surface. Its
+  outline is still drawn at its width. A filled drawing moved to copper or
+  the board outline is no longer filled (the Layer edit clears it): on
+  copper a drawing is copper along its stroke only. A sketch-owned drawing
+  keeps Filled across a re-bake. A board with a filled drawing is saved
+  as `snxpcb/1.23` (`docs/FORMAT_VERSIONS.md`). For now picking uses a
+  filled drawing's outline, not its area (#4326). The design rule check
+  does not measure its area either: the silkscreen checks measure its
+  outline only, and the solder mask check reads no board drawing, neither
+  its outline nor its area. A run with a silkscreen or mask limit on and a
+  filled drawing on that layer says so and is not complete
+  (`docs/architecture/pcb-drc.md`, "Not checked yet").
 - **Copper of no net (#2883, #2515).** A drawing on copper (along its
   stroke, a text frame's lines included) and a string on copper (along its
   glyph strokes, in the board stroke font) are copper of no net, listed by
@@ -2347,9 +2377,38 @@ rule existed. A placed pad may set its own (`Pad::mask`).
 the rule's, then none. Gerber, ODB++ and IPC-2581 openings, the 3D view's
 mask, the DRC mask sliver check and the Pad panel all read it, so the panel
 shows what is fabricated. The DRC expansion range check measures a pad's
-own value by its smaller per-edge growth; a pad that follows the rule has
-no value of its own to check. A grown pad keeps its shape; a custom pad's
-outline is not grown.
+own value as its opening's edges move: a box pad by its smaller per-edge
+growth (it opens per axis); a custom pad by the edge movement its outline
+is offset by (`MaskValue::edge_mm`, #4327: a length itself, a percentage
+its per-axis movement nearest zero over the pad's size on its face). A pad
+that follows the rule has no value of its own to check. A grown pad keeps
+its shape.
+
+A custom pad's opening is its outline offset by the expansion, on each
+face (#4311): a positive value grows it outward, a negative one shrinks
+it, every piece of an outline that shrinks apart opens, and an outline
+that shrinks to nothing opens nothing (the face is covered in the mask
+image, the test netlist and the 3D view alike). Zero leaves the outline
+as drawn. The offset is the one pours use (`pcb_geom::offset`): grown
+corners are rounded, 64 points to a full turn. A percentage moves the
+outline by the per-edge movement nearest zero over the pad's size on
+that face (the smaller growth, or the smaller shrink), so a percentage
+never moves the outline further than the box's shorter-moving edge; a
+thin outline can still vanish while its box stays open. Per-layer sizes
+do not reshape the outline: they decide whether a face opens and, for a
+percentage, the size it is taken of. A piece that is not a simple
+outline (two lobes meeting at a corner) is left out. A grown outline that
+closes round a gap opens over the gap as well, since a pad holds one
+ring. The mask sliver check measures the web between two pieces of one
+pad too, as one finding naming that pad.
+`PcbBoard::pad_box_opening_on` sizes only the pad's box and keeps a
+custom outline. `pcb_geom::pad_openings_on` is the one
+rule: the mask and paste images, the test netlist, the 3D view and the
+mask and silkscreen checks all read it. Open question: which join an
+imported board's source design uses for a grown custom opening (rounded,
+as here, or mitred) is not known. A trapezoid pad's opening is its
+corners rebuilt from its grown width and height with the same edge
+difference, not an offset.
 
 In the Pad panel (mockup row 97), Source Rule shows the value the rule
 gives the pad, read-only; Manual starts at that value and Expansion edits

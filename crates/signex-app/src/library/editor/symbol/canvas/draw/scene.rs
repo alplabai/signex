@@ -1,7 +1,6 @@
-//! Scene overlay — resize handles for the currently-selected
-//! graphic(s), shown only in the Select tool. Extracted verbatim from
-//! `Program::draw`; the symbol body itself renders via
-//! `draw_symbol_with_renderer` (still in the parent `canvas` module).
+//! The symbol body through the schematic renderer
+//! (`draw_symbol_with_renderer`), and the scene overlay: resize handles
+//! for the currently-selected graphic(s), shown only in the Select tool.
 
 use super::super::*;
 use iced::Size;
@@ -53,5 +52,44 @@ impl SymbolCanvas<'_> {
                 }
             }
         }
+    }
+
+    /// The symbol body, through the schematic renderer, with a line over
+    /// each overbar of its texts (#4317) from `state`'s layouts, so a redraw
+    /// lays no bar out again.
+    pub(in crate::library::editor::symbol::canvas) fn draw_symbol_with_renderer(
+        &self,
+        frame: &mut canvas::Frame,
+        state: &CanvasState,
+        scale: f32,
+    ) {
+        let snapshot = self.build_symbol_renderer_snapshot(&self.selected, scale);
+
+        let mut scene = Scene::default();
+        SchematicRenderer::build_scene(
+            &snapshot,
+            &ResolvedTheme::from_canvas_colors(signex_types::theme::canvas_colors(
+                signex_types::theme::ThemeId::GraphiteLight,
+            )),
+            DirtyFlags::LINES
+                | DirtyFlags::CIRCLES
+                | DirtyFlags::ARCS
+                | DirtyFlags::POLYGONS
+                | DirtyFlags::TEXT,
+            &mut scene,
+        );
+        let scene = state
+            .overbars
+            .borrow_mut()
+            .y_up_lines(scene, scale, SYMBOL_TEXT_SIZE);
+
+        let ox = self.camera.offset.x;
+        let oy = self.camera.offset.y;
+        crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
+            frame,
+            &scene,
+            |point| iced::Point::new(ox + point[0] * scale, oy - point[1] * scale),
+            self.draw_options(scale),
+        );
     }
 }

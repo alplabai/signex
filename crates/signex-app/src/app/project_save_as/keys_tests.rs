@@ -103,6 +103,34 @@ fn an_unsaved_settings_edit_is_not_named_as_a_key_the_copy_drops() {
     );
 }
 
+/// #4210, Caner (2026-12-22): a setting whose value this build cannot read
+/// is kept as read, so the copy keeps it and the check names nothing.
+#[test]
+fn an_unreadable_setting_value_is_kept_in_the_copy_and_not_named() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, on_disk) = newer_project(tmp.path());
+    let mut value: Value = serde_json::from_str(&on_disk).expect("json");
+    let fields = value.as_object_mut().expect("an object");
+    fields.insert("fab_outputs".into(), json!({"step": "yes"}));
+    fields.insert("router_tool_diameter".into(), json!("wide"));
+    fields.insert("rules".into(), json!({"schema": 2, "min_slot": -1.0}));
+    let text = serde_json::to_string_pretty(&value).expect("json");
+    fs::write(dir.join("P.snxprj"), text).expect("write");
+    let data = parse_project(&dir.join("P.snxprj")).expect("parse");
+    assert_eq!(data.unread_settings().len(), 3);
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let plan = plan_copy(&data, &dir.join("P.snxprj"), "Copy", &out, Vec::new()).expect("plan");
+    let CopyOutcome::Written(written) = write_copy(&plan).expect("the copy") else {
+        panic!("nothing is named: the copy keeps every unread value");
+    };
+    let copy: Value = serde_json::from_slice(&fs::read(&written).expect("read")).expect("json");
+    assert_eq!(copy["fab_outputs"], json!({"step": "yes"}));
+    assert_eq!(copy["router_tool_diameter"], json!("wide"));
+    assert_eq!(copy["rules"]["min_slot"], json!(-1.0));
+}
+
 #[test]
 fn a_project_this_build_reads_whole_is_not_checked() {
     let tmp = tempfile::tempdir().expect("tempdir");

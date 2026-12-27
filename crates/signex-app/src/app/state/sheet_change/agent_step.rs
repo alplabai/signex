@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_engine::{Command, DocumentPatch, EngineError, StepOrigin};
+use signex_i18n_ids::MessageId;
 
 use super::edit_commands::CommandsRun;
 use super::step::{LandedStep, StepLanding, StepRefused};
@@ -54,11 +55,13 @@ impl DocumentState {
     /// Run the commands a core command planned for `call` on its sheet, the
     /// edit target, as one undo step of its own when its transport makes one.
     /// The step that landed comes with the run. No commands is a step that
-    /// changed nothing, which still takes a group id.
+    /// changed nothing, which still takes a group id. `failure` is as in
+    /// [`Self::run_edit_commands`].
     pub(crate) fn run_call_commands(
         &mut self,
         call: &CallContext,
         commands: Vec<Command>,
+        failure: MessageId,
     ) -> (CommandsRun, Option<LandedStep>) {
         // The step sets the target itself: under one it would owe its repaint
         // to an edit list, and there is none.
@@ -67,10 +70,10 @@ impl DocumentState {
             self.open_agent_step(&call.target, transport)
         });
         let ran = match start {
-            StepStart::Open(step) => self.run_in_step(step, commands),
+            StepStart::Open(step) => self.run_in_step(step, commands, failure),
             StepStart::Plain => {
                 self.agent_edits.target = target;
-                return (self.run_edit_commands(commands), None);
+                return (self.run_edit_commands(commands, failure), None);
             }
             StepStart::Refused(why) => (refused_run(why, Vec::new()), None),
         };
@@ -83,8 +86,9 @@ impl DocumentState {
         &mut self,
         step: OpenStep,
         commands: Vec<Command>,
+        failure: MessageId,
     ) -> (CommandsRun, Option<LandedStep>) {
-        let mut run = self.run_edit_commands(commands);
+        let mut run = self.run_edit_commands(commands, failure);
         match self.close_agent_step(step, run.outcome != MutationOutcome::Failed) {
             StepEnd::Landed(landed) => (run, Some(landed)),
             StepEnd::RolledBack => (run, None),

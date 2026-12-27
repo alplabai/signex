@@ -48,7 +48,8 @@ impl<'a> From<&'a BoardGraphic> for Drawing<'a> {
             mid: None,
             radius: g.radius,
             points: &g.points,
-            filled: false,
+            // A closed drawing off copper, set filled (#4324): a region.
+            filled: g.drawn_filled(),
         }
     }
 }
@@ -199,6 +200,7 @@ mod tests {
             font_size: 0.0,
             locked: false,
             end_cap: Default::default(),
+            filled: false,
         }
     }
 
@@ -261,6 +263,36 @@ mod tests {
         };
         assert_eq!(*start, PointNm::new(3_000_000, -1_000_000));
         assert!(matches!(steps[0], Step::Arc { to, .. } if to == *start));
+    }
+
+    /// #4324: a filled paste rectangle is a region over its area (G36/G37
+    /// in the Gerber), with its outline at its pen width; a filled circle a
+    /// flashed disc; a filled drawing on copper stays an outline.
+    #[test]
+    fn a_filled_drawing_is_a_region() {
+        let mut rect = graphic("rect");
+        rect.end = Some(Point::new(3.0, 2.0));
+        rect.layer = "TopPaste".into();
+        rect.filled = true;
+        let marks = drawn(&rect);
+        let Mark::Region { outline, holes, .. } = &marks[0] else {
+            panic!("a region first: {marks:?}");
+        };
+        assert_eq!(outline.len(), 4);
+        assert!(holes.is_empty());
+        assert_eq!(marks.len(), 2, "the region and its outline at 0.2 mm");
+
+        let mut disc = graphic("circle");
+        disc.layer = "TopSolderMask".into();
+        disc.filled = true;
+        assert!(matches!(drawn(&disc)[..], [Mark::Flash { .. }]));
+
+        rect.layer = "TopCopper".into();
+        assert!(
+            !drawn(&rect)
+                .iter()
+                .any(|m| matches!(m, Mark::Region { .. }))
+        );
     }
 
     #[test]

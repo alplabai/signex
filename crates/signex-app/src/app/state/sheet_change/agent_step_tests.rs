@@ -3,6 +3,7 @@
 //! `command/agent_edits/single_tests.rs`.
 
 use signex_engine::{Command, StepOrigin};
+use signex_i18n_ids::ids;
 
 use super::agent_step::{OpenStep, StepEnd, StepStart};
 use crate::app::Signex;
@@ -82,7 +83,8 @@ fn a_calls_commands_are_a_step_only_on_the_socket() {
         let paper_size = "A3".to_string();
         let commands = vec![Command::SetPaperSize { paper_size }];
 
-        let (run, landed) = app.document_state.run_call_commands(&call, commands);
+        let failure = ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED;
+        let (run, landed) = (app.document_state).run_call_commands(&call, commands, failure);
 
         assert_eq!(run.outcome, MutationOutcome::Changed);
         let docs = &app.document_state;

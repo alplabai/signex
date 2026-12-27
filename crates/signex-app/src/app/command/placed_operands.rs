@@ -20,7 +20,7 @@ use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind,
 
 use super::placed_move::{Kept, plan_keeping_wires, plan_move};
 use super::placement_operands::{
-    Planned, run_edit, run_from_row, run_on_document, run_on_target, text,
+    Planned, RunShown, run_edit, run_from_row, run_on_document, run_on_target, text,
 };
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
@@ -76,8 +76,8 @@ fn run_keeping_wires(
     plan: impl FnOnce(&mut Signex) -> Result<Planned<Kept>, String>,
 ) -> Ran {
     run_on_document(app, args, |app| {
-        let (kept, notices) = run_on_target(app, plan)?;
-        answered(kept.answer(app, &notices))
+        let landed = run_on_target(app, RunShown::COMMAND, plan)?;
+        answered(landed.kept.answer(app, &landed.notices))
     })
 }
 

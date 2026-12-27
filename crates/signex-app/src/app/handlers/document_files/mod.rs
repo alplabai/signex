@@ -67,6 +67,7 @@ mod project_store_save;
 mod project_store_save_tests;
 mod recent;
 mod reload_pause;
+mod reload_sheet;
 #[cfg(test)]
 mod restore_cancel_tests;
 #[cfg(test)]

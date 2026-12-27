@@ -23,8 +23,9 @@ use serde_json::json;
 use signex_types::schematic::SchDrawing;
 use uuid::Uuid;
 
+use super::part_operands::place_from_payload;
 use super::placement_extras_operands::path_operand;
-use super::placement_operands::{run_edit, text};
+use super::placement_operands::{run_edit, run_on_document, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::images::RelinkScope;
@@ -73,19 +74,21 @@ fn image_ids(app: &Signex) -> HashSet<Uuid> {
 
 /// `place_graphic path=<image> at=x,y [width=<mm>] [document=..]`.
 pub(super) fn place_graphic(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let path = path_operand(args)?;
-        let at = app.grid_point(args, "at")?;
-        let width = width_operand(args)?;
-        let picked = app.prefetched_image(&path)?;
-        let target = app
-            .document_state
-            .edit_path()
-            .map(std::path::Path::to_path_buf)
-            .ok_or_else(|| "no schematic is open".to_string())?;
-        let copied = app.image_fragment(&picked, width, &target)?;
-        let before = image_ids(app);
-        app.place_fragment_at(&copied, at)?;
+    run_on_document(app, args, |app| {
+        let (_, (picked, before)) = place_from_payload(app, |app| {
+            let path = path_operand(args)?;
+            let at = app.grid_point(args, "at")?;
+            let width = width_operand(args)?;
+            let picked = app.prefetched_image(&path)?;
+            let target = app
+                .document_state
+                .edit_path()
+                .map(std::path::Path::to_path_buf)
+                .ok_or_else(|| "no schematic is open".to_string())?;
+            let copied = app.image_fragment(&picked, width, &target)?;
+            let before = image_ids(app);
+            Ok((app.fragment_commands(&copied, at)?, (picked, before)))
+        })?;
         app.note_image_copy(&picked);
         let placed = app.document_state.edit_engine().and_then(|engine| {
             engine.document().drawings.iter().find_map(|d| match d {

@@ -165,6 +165,30 @@ pub(crate) fn protected_target(target: &std::path::Path) -> Result<(), Translata
     reserved_target(target)
 }
 
+/// Refuse a folder named as a Signex document or below such a name
+/// (`board.snxpcb/out`, `parts.snxlib/out`), by the closed list of document
+/// extensions (`signex_types::output_job::document_folder`, #4287): a
+/// folder only named like one (`out.snx_backup`) takes an export. A file's
+/// name keeps the wider `.snx*` rule of [`document_target`].
+pub(crate) fn document_folder(folder: &std::path::Path) -> Result<(), Translatable> {
+    use signex_types::output_job::DocumentFolder;
+    let id = match signex_types::output_job::document_folder(folder) {
+        None => return Ok(()),
+        Some(DocumentFolder::Named) => ids::NOTEBOOK_TAB_CMD_SNX_TARGET,
+        Some(DocumentFolder::Below) => ids::NOTEBOOK_TAB_CMD_SNX_INSIDE,
+    };
+    Err(Translatable::new(id).arg("value", folder.display().to_string()))
+}
+
+/// Refuse a folder no export writes into (#4287), from its path alone: a
+/// Signex document's place ([`document_folder`]) or a reserved place
+/// ([`reserved_target`]). The folder exports' commands and pickers and the
+/// fabrication outputs' folder.
+pub(crate) fn protected_folder(folder: &std::path::Path) -> Result<(), Translatable> {
+    document_folder(folder)?;
+    reserved_target(folder)
+}
+
 /// `path` resolved against the project folder `project_dir`, without
 /// looking at the disk: refused unless its extension is `extension`, and
 /// when no export writes it ([`protected_target`]).

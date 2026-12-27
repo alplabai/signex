@@ -21,6 +21,7 @@ use super::store_failure::{failure_text, unanswered};
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
+use crate::app::state::scope::CaseFold;
 use crate::io_ports::FolderPick;
 
 /// One made file and its name in the folder, `/`-separated when it goes
@@ -92,6 +93,44 @@ struct FolderGrant {
 }
 
 impl Signex {
+    /// Refuse a folder no folder export writes into (#4287), its `..` taken
+    /// out first: what its path says
+    /// ([`protected_folder`](crate::app::notebook_project::protected_folder):
+    /// a Signex document's name, or a folder below one, or a reserved
+    /// place), and a known library's own places (signex-library's
+    /// `is_library_place`). Only the path and the app's library lists are
+    /// read, never the disk, so a library that is neither open nor listed is
+    /// not refused (#4306), and a link into a library is not followed.
+    pub(crate) fn refuse_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
+        refuse_export_folder(self, folder)
+    }
+
+    /// [`Self::refuse_export_folder`] for the folder `export_assembly_svg`
+    /// or `export_sheet_png` names: its last name also keeps the #4254 rule
+    /// of a file's name ([`protected_target`], any `.snx*`), so a folder
+    /// such as `out.snx_backup` is refused there (Caner, #4313).
+    ///
+    /// [`protected_target`]: crate::app::notebook_project::protected_target
+    pub(crate) fn refuse_command_export_folder(&self, folder: &Path) -> Result<(), Translatable> {
+        refuse_command_export_folder(self, folder)
+    }
+
+    /// Refuse an Output Job's folder `relative` below the job file's folder
+    /// `job_dir` (#4315): the reserved places (`.git`, a name Windows would
+    /// change) on `relative` alone, as before, so a parent folder of the job
+    /// is never judged by them; a document's place and a known library's
+    /// place on the whole resolved folder, as [`Self::refuse_export_folder`],
+    /// and on the zip's folder when `packaging` puts the zip beside the run's
+    /// folder.
+    pub(crate) fn refuse_job_folder(
+        &self,
+        job_dir: &Path,
+        relative: &Path,
+        packaging: &signex_types::output_job::Packaging,
+    ) -> Result<(), Translatable> {
+        refuse_job_folder(self, job_dir, relative, packaging)
+    }
+
     /// Admit the window's person's one export into the folder they picked.
     /// The grant needs the folder dialog's own answer.
     pub(crate) fn admit_picked_folder(&self, pick: FolderPick) -> FolderTarget {
@@ -108,6 +147,98 @@ impl Signex {
     ) -> FolderTarget {
         admit_command_folder(self, waiting, folder, confine)
     }
+}
+
+fn refuse_command_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    let named = signex_types::lexical_path::normalize_clamped(folder);
+    crate::app::notebook_project::protected_target(&named)?;
+    refuse_export_folder(app, folder)
+}
+
+fn refuse_export_folder(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    let folder = signex_types::lexical_path::normalize_clamped(folder);
+    crate::app::notebook_project::protected_folder(&folder)?;
+    refuse_library_place(app, &folder)
+}
+
+fn refuse_job_folder(
+    app: &Signex,
+    job_dir: &Path,
+    relative: &Path,
+    packaging: &signex_types::output_job::Packaging,
+) -> Result<(), Translatable> {
+    crate::app::notebook_project::reserved_target(relative)?;
+    refuse_place_of_another(app, &job_dir.join(relative))?;
+    // A folder below the job file's has the zip beside it, in its parent
+    // (Package's `build_zip`); the job's own folder has it inside.
+    match (packaging.zips_beside_folder(), relative.parent()) {
+        (true, Some(parent)) => refuse_place_of_another(app, &job_dir.join(parent)),
+        _ => Ok(()),
+    }
+}
+
+/// Refuse `folder` when it is a Signex document's place or a known
+/// library's, its `..` taken out first.
+fn refuse_place_of_another(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    let folder = signex_types::lexical_path::normalize_clamped(folder);
+    crate::app::notebook_project::document_folder(&folder)?;
+    refuse_library_place(app, &folder)
+}
+
+/// Refuse `folder` (normalised) when it is a place of a library the app
+/// knows (`signex_library::writer::is_library_place`).
+fn refuse_library_place(app: &Signex, folder: &Path) -> Result<(), Translatable> {
+    let fold = app.identity_fold_for(folder);
+    let files = known_library_files(app);
+    let projects: Vec<&Path> = (app.document_state.projects.iter())
+        .filter_map(|project| project.path.parent())
+        .collect();
+    let refused = (files.iter()).find(|file| library_place(file, folder, &projects, fold));
+    match refused {
+        Some(file) => Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_LIBRARY_FOLDER)
+            .arg(
+                "library",
+                file.file_stem()
+                    .map_or_else(String::new, |s| s.to_string_lossy().into_owned()),
+            )
+            .arg("value", folder.display().to_string())),
+        None => Ok(()),
+    }
+}
+
+/// The `.snxlib` file of every library the app knows, from its lists only:
+/// the open ones, the open projects' listed ones, the global and installed
+/// ones and the stock library.
+fn known_library_files(app: &Signex) -> Vec<PathBuf> {
+    let library = &app.library;
+    let open = (library.open_libraries.iter()).map(|open| open.root.clone());
+    let listed = (app.document_state.projects.iter()).flat_map(|project| {
+        (project.data.libraries.iter()).map(|entry| project.data.resolve_library_path(entry))
+    });
+    let global = (library.global_libraries.iter()).map(|entry| entry.path.clone());
+    let installed = library.installed_libraries.iter().cloned();
+    let stock = library.stock_library.iter().cloned();
+    open.chain(listed)
+        .chain(global)
+        .chain(installed)
+        .chain(stock)
+        .collect()
+}
+
+/// Whether `folder` is one of the places of the library whose `.snxlib`
+/// file is `file` (`signex_library::writer::is_library_place`): inside one
+/// of its kind folders, or its own folder itself, compared by the identity
+/// rule `fold`, unless that own folder is the folder of a project in
+/// `projects`, as a library delete takes such a folder for the project's.
+/// Any other folder under the root, such as a project's `Outputs/` beside a
+/// project library, is not the library's.
+pub(super) fn library_place(
+    file: &Path,
+    folder: &Path,
+    projects: &[&Path],
+    fold: CaseFold,
+) -> bool {
+    signex_library::writer::is_library_place(file, folder, projects, fold)
 }
 
 fn admit_picked_folder(app: &Signex, pick: FolderPick) -> FolderTarget {
@@ -175,6 +306,10 @@ fn outside_confine(folder: &Path) -> String {
 }
 
 fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, String> {
+    // A picked folder no export writes into is refused before anything
+    // lands, as a command's is (#4287).
+    app.refuse_export_folder(folder)
+        .map_err(|why| why.render(&*app.ui_state.i18n))?;
     let ports = ports_of(app).ok_or("no ports are installed")?;
     let key = folder_key(folder).ok_or("it is not a full folder path without `..`")?;
     let admitted = app

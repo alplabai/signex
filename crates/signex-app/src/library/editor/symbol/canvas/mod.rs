@@ -517,12 +517,11 @@ impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
 
         // Layers are painted bottom-to-top; this z-order is
         // load-bearing and identical to the pre-split god-function.
-        // Each layer lives in the `draw` submodule, except the symbol
-        // body which flows through `draw_symbol_with_renderer`.
+        // Each layer lives in the `draw` submodule.
         self.draw_background(&mut frame, bounds);
         self.draw_grid(&mut frame, bounds);
         self.draw_origin_marker(&mut frame, bounds);
-        self.draw_symbol_with_renderer(&mut frame, &self.selected, self.camera.scale);
+        self.draw_symbol_with_renderer(&mut frame, state, self.camera.scale);
         self.draw_resize_handles(&mut frame);
         self.draw_box_select_overlay(&mut frame, state);
         // A gesture from before a tool change is dropped on the next event;
@@ -546,38 +545,6 @@ impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
 }
 
 impl<'a> SymbolCanvas<'a> {
-    fn draw_symbol_with_renderer(
-        &self,
-        frame: &mut canvas::Frame,
-        selected: &Option<SymbolSelection>,
-        scale: f32,
-    ) {
-        let snapshot = self.build_symbol_renderer_snapshot(selected, scale);
-
-        let mut scene = Scene::default();
-        SchematicRenderer::build_scene(
-            &snapshot,
-            &ResolvedTheme::from_canvas_colors(signex_types::theme::canvas_colors(
-                signex_types::theme::ThemeId::GraphiteLight,
-            )),
-            DirtyFlags::LINES
-                | DirtyFlags::CIRCLES
-                | DirtyFlags::ARCS
-                | DirtyFlags::POLYGONS
-                | DirtyFlags::TEXT,
-            &mut scene,
-        );
-
-        let ox = self.camera.offset.x;
-        let oy = self.camera.offset.y;
-        crate::renderer_scene_canvas::draw_scene_with_world_to_screen(
-            frame,
-            &scene,
-            |point| iced::Point::new(ox + point[0] * scale, oy - point[1] * scale),
-            self.draw_options(scale),
-        );
-    }
-
     /// The library width the pins stroke at: the symbol's most common body
     /// width, as on a placed symbol (`SchematicDefaults::symbol_stroke_mm`).
     fn pin_stroke_mm(&self) -> f64 {

@@ -103,6 +103,7 @@ mod setup_profile_names;
 pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
+pub(crate) mod sheet_stamp;
 mod step_provenance;
 mod store_saves;
 mod tab_placements;
@@ -136,7 +137,7 @@ pub use bom_columns::{
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use document::SheetReadOnly;
-pub(crate) use document_load::SheetInstall;
+pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;

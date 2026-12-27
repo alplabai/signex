@@ -84,6 +84,16 @@ pub enum CompareFailure {
         path: PathBuf,
         failed: Vec<signex_output::fab::FailedZone>,
     },
+    /// The board has pads whose shape cannot be built (#4288).
+    PadsUnbuildable {
+        path: PathBuf,
+        pads: Vec<signex_output::fab::UnbuildablePad>,
+    },
+    /// The board has mask or paste openings that cannot be built (#4328).
+    OpeningsUnbuildable {
+        path: PathBuf,
+        openings: Vec<signex_output::fab::UnbuildableOpening>,
+    },
 }
 
 /// The sentence for [`CompareFailure::PourFillsFailed`]: the board, then
@@ -107,6 +117,33 @@ pub(super) fn zones_failure(
         .arg("zones", signex_output::fab::failed_zones_list(failed))
 }
 
+/// The sentence for [`CompareFailure::PadsUnbuildable`]: the board, then
+/// each pad with its fault, as the fabrication refusal names it.
+pub(super) fn pads_failure(
+    path: &Path,
+    pads: &[signex_output::fab::UnbuildablePad],
+) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_PADS)
+        .arg("board", super::state::file_name(path))
+        .arg("count", pads.len())
+        .arg("pads", signex_output::fab::unbuildable_pads_list(pads))
+}
+
+/// The sentence for [`CompareFailure::OpeningsUnbuildable`]: the board,
+/// then each opening with its fault, as the fabrication refusal names it.
+pub(super) fn openings_failure(
+    path: &Path,
+    openings: &[signex_output::fab::UnbuildableOpening],
+) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_OPENINGS)
+        .arg("board", super::state::file_name(path))
+        .arg("count", openings.len())
+        .arg(
+            "openings",
+            signex_output::fab::unbuildable_openings_list(openings),
+        )
+}
+
 /// Run `job`. Blocking.
 pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let board = match job.source {
@@ -125,6 +162,12 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
                 }
                 CompareRefusal::ZoneOutlinesFailed(failed) => {
                     CompareFailure::ZoneOutlinesFailed { path, failed }
+                }
+                CompareRefusal::PadsUnbuildable(pads) => {
+                    CompareFailure::PadsUnbuildable { path, pads }
+                }
+                CompareRefusal::OpeningsUnbuildable(openings) => {
+                    CompareFailure::OpeningsUnbuildable { path, openings }
                 }
             }
         })?;
