@@ -4,6 +4,7 @@
 //! `command/edit_target_tests.rs`.
 
 use signex_engine::{Command, DocumentPatch, Engine};
+use signex_i18n::RenderTranslatable;
 
 use crate::app::Signex;
 use crate::app::command::CommandOutcome;
@@ -110,8 +111,13 @@ fn the_previous_target_comes_back_on_every_way_out() {
         assert_eq!(app.document_state.agent_edits.target, previous, "refused");
 
         make_read_only(&mut app, "b.snxsch", 101);
-        let outcome = place_junction_on(&mut app, "b.snxsch");
-        assert!(matches!(outcome, CommandOutcome::Disabled { .. }));
+        // The read-only refusal comes from inside the run on the target; an
+        // earlier one would not have set it.
+        let CommandOutcome::Disabled { reason } = place_junction_on(&mut app, "b.snxsch") else {
+            panic!("a read-only sheet is refused");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains("read-only"), "{reason}");
         assert_eq!(app.document_state.agent_edits.target, previous, "read-only");
     }
 }
