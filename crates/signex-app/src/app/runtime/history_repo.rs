@@ -14,7 +14,7 @@ use super::super::*;
 use super::history_source::{HistorySource, folder_of, source_of};
 use crate::app::history_port::NoLook;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
-use crate::app::repository_port::write_to;
+use crate::app::repository_port::{make_change, write_to};
 use crate::app::state::{ErrorNotice, verbatim};
 use crate::panels::history::{
     HistoryCommitMsg, HistoryDiff, HistoryFilterMsg, HistoryPanelMsg, HistoryRenderMode,
@@ -22,21 +22,10 @@ use crate::panels::history::{
     can_create_branch, file_to_diff, visible_commits,
 };
 
-/// Run `job` on the blocking pool; a failed join reads as `failed`.
-async fn on_worker<T: Send + 'static>(
-    job: impl FnOnce() -> T + Send + 'static,
-    failed: impl FnOnce(String) -> T,
-) -> T {
-    match crate::io_ports::worker::run_job(job).await {
-        Ok(value) => value,
-        Err(e) => failed(e),
-    }
-}
-
 /// Make a new branch or tag in the repository at `root`.
 fn create_ref_task(app: &Signex, root: &Path, new_ref: Change) -> Task<Message> {
     let write = write_to(app, root);
-    Task::perform(on_worker(|| write?.change(new_ref), Err), |result| {
+    Task::perform(make_change(write, new_ref), |result| {
         Message::Ui(UiMsg::HistoryRepo {
             window: None,
             event: HistoryRepoEvent::RefCreated(result),
@@ -190,15 +179,12 @@ fn refilter_history(app: &mut Signex) {
 fn load_history_repo_task(app: &Signex, source: HistorySource, target: PathBuf) -> Task<Message> {
     let generation = app.document_view.history.generation;
     let window = app.interaction_state.acting_window;
-    Task::perform(
-        on_worker(move || source.graph(&target), Err),
-        move |result| {
-            Message::Ui(UiMsg::HistoryRepo {
-                window,
-                event: HistoryRepoEvent::ViewLoaded { generation, result },
-            })
-        },
-    )
+    Task::perform(source.graph(target), move |result| {
+        Message::Ui(UiMsg::HistoryRepo {
+            window,
+            event: HistoryRepoEvent::ViewLoaded { generation, result },
+        })
+    })
 }
 
 fn load_commit_files_task(app: &Signex, sha: String) -> Task<Message> {
@@ -211,8 +197,8 @@ fn load_commit_files_task(app: &Signex, sha: String) -> Task<Message> {
     };
     let generation = app.document_view.history.generation;
     let reply_sha = sha.clone();
-    let job = move || source.changes(root, sha);
-    commit_read_task(app, &tracked, job, move |result| {
+    let read = source.changes(root, sha);
+    commit_read_task(app, &tracked, read, move |result| {
         HistoryRepoEvent::FilesLoaded {
             generation,
             sha: reply_sha.clone(),
@@ -221,20 +207,19 @@ fn load_commit_files_task(app: &Signex, sha: String) -> Task<Message> {
     })
 }
 
-/// Run `job`, a read about a commit of the repository that keeps `tracked`.
+/// Make `read`, about a commit of the repository that keeps `tracked`.
 /// Its result comes back as `event` makes it, a missing folder as
 /// [`HistoryRepoEvent::FolderMissing`].
 fn commit_read_task<T: Send + 'static>(
     app: &Signex,
     tracked: &Path,
-    job: impl FnOnce() -> Result<T, NoLook> + Send + 'static,
+    read: impl Future<Output = Result<T, NoLook>> + Send + 'static,
     event: impl Fn(Result<T, String>) -> HistoryRepoEvent + Send + 'static,
 ) -> Task<Message> {
     let window = app.interaction_state.acting_window;
     let generation = app.document_view.history.generation;
     let folder = folder_of(tracked);
-    let failed = |why| Err(NoLook::Failed(why));
-    Task::perform(on_worker(job, failed), move |result| {
+    Task::perform(read, move |result| {
         let event = match result {
             Ok(read) => event(Ok(read)),
             Err(NoLook::Failed(why)) => event(Err(why)),
@@ -390,8 +375,8 @@ fn show_history_differences(app: &mut Signex) -> Task<Message> {
     });
     let root = repo.root.clone();
     let (reply_sha, reply_path) = (sha.clone(), path.clone());
-    let job = move || source.difference(root, sha, path);
-    commit_read_task(app, &tracked, job, move |result| {
+    let read = source.difference(root, sha, path);
+    commit_read_task(app, &tracked, read, move |result| {
         HistoryRepoEvent::DiffLoaded {
             sha: reply_sha.clone(),
             path: reply_path.clone(),

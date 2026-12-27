@@ -9,7 +9,7 @@ use signex_vcs::view::Author;
 
 use super::Signex;
 use super::core::origin::Origin;
-use super::repository_port::write_to;
+use super::repository_port::{make_change, write_to};
 
 /// The five, each asked of the repository at `folder`; why each was not made.
 fn refusals(app: &Signex, folder: &Path) -> Vec<Option<String>> {
@@ -32,7 +32,7 @@ fn refusals(app: &Signex, folder: &Path) -> Vec<Option<String>> {
             at: None,
         },
     ];
-    let make = |change| write_to(app, folder).and_then(|write| write.change(change));
+    let make = |change| futures::executor::block_on(make_change(write_to(app, folder), change));
     let mut refused: Vec<_> = changes
         .into_iter()
         .map(|change| make(change).err())
