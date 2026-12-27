@@ -18,7 +18,7 @@ use super::copy::CopyResult;
 use super::read::CopyLanded;
 use crate::app::Signex;
 use crate::app::project_bodies::RefsOnlySave;
-use crate::persist::{DocumentSaveJob, SaveOutcome, SharedBytes};
+use crate::persist::{DocumentSaveJob, SharedBytes};
 
 /// Where the save puts the sheet's library symbol bodies, owned so a worker
 /// can encode with it.
@@ -102,37 +102,20 @@ impl ReencodedWrite {
         Self { job, reencode }
     }
 
-    /// The save's place in its document's save order.
-    pub(crate) fn sequence(&self) -> u64 {
-        self.job.sequence()
-    }
-
-    /// The bytes the save was handed, before any encode again.
-    pub(crate) fn bytes(&self) -> SharedBytes {
-        self.job.bytes()
-    }
-
-    /// Write, blocking: run it off the UI thread, after the copies. Returns
-    /// the outcome and the bytes written. When a copy was renamed and the
-    /// sheet cannot be encoded again, nothing is written, so the file never
-    /// names the taken path; the sheet stays unsaved.
-    pub(crate) fn run(self) -> (Result<SaveOutcome, String>, SharedBytes) {
+    /// The job with the bytes it is to write, after the copies, blocking:
+    /// encoded again when one was renamed. When that fails, why, with the
+    /// bytes the save was handed.
+    pub(crate) fn prepared(self) -> Result<DocumentSaveJob, (String, SharedBytes)> {
         let Some(Reencode { sheet, renamed }) = self.reencode else {
-            let bytes = self.job.bytes();
-            return (self.job.run(), bytes);
+            return Ok(self.job);
         };
         let renamed = renamed.take();
         if renamed.is_empty() {
-            let bytes = self.job.bytes();
-            return (self.job.run(), bytes);
+            return Ok(self.job);
         }
         match sheet.and_then(|snapshot| snapshot.encode_following(&renamed)) {
-            Ok(encoded) => {
-                let job = self.job.with_bytes(encoded);
-                let bytes = job.bytes();
-                (job.run(), bytes)
-            }
-            Err(reason) => (Err(reason), self.job.bytes()),
+            Ok(encoded) => Ok(self.job.with_bytes(encoded)),
+            Err(reason) => Err((reason, self.job.bytes())),
         }
     }
 }

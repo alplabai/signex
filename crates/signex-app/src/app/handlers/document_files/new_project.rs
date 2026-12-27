@@ -6,11 +6,13 @@
 //! the project directory (#1205).
 
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 
 use signex_library::vcs_target_guard::{KnownFolders, enclosing_project};
 
+use super::store_create::StoreFiles;
 use crate::app::rule_profile_ui::EndedWrites;
 
 /// OS-generated files that do not make a folder "in use".
@@ -73,7 +75,7 @@ pub(crate) struct NewProjectPlan {
 pub(crate) struct NewProjectTarget {
     pub(crate) folder: PathBuf,
     pub(crate) project_path: PathBuf,
-    folder_exists: bool,
+    pub(crate) folder_exists: bool,
     /// The user's same-named parent was not usable, so the project went into
     /// `<parent>/<stem>/` instead of the parent itself.
     nested_in_same_named_parent: bool,
@@ -277,16 +279,6 @@ pub(super) fn write_new_project_files(chosen: &Path, seed: &RuleSeed) -> Result<
     write_new_project_files_with(chosen, seed, &NewProjectPlan::default())
 }
 
-/// [`write_new_project_files_reporting`] without the profile writes' ends.
-#[cfg(test)]
-pub(crate) fn write_new_project_files_with(
-    chosen: &Path,
-    seed: &RuleSeed,
-    plan: &NewProjectPlan,
-) -> Result<PathBuf> {
-    write_new_project_files_reporting(chosen, seed, plan).map(|(written, _)| written)
-}
-
 /// The New Project writes for a dialog-made plan: the layout, the setup
 /// stored in the `.snxprj` and applied to the first sheet, and the project
 /// template put on both after it (#1283). A template that cannot be read
@@ -297,6 +289,22 @@ pub(crate) fn write_new_project_files_reporting(
     seed: &RuleSeed,
     plan: &NewProjectPlan,
 ) -> Result<(PathBuf, Option<EndedWrites>)> {
+    let ran = OnceLock::new();
+    let written = write_new_project(chosen, seed, plan, None, &ran)?;
+    Ok((written, ran.into_inner()))
+}
+
+/// [`write_new_project_files_reporting`], through the document store when
+/// `store` is given: its creation takes back what a failure leaves. How the
+/// queued profile writes it ran ended is put in `ran`, which a failure after
+/// them keeps.
+pub(crate) fn write_new_project(
+    chosen: &Path,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    store: Option<&mut StoreFiles>,
+    ran: &OnceLock<EndedWrites>,
+) -> Result<PathBuf> {
     let (_, stem) = new_project_parts(chosen)?;
     let template = plan
         .template
@@ -305,24 +313,28 @@ pub(crate) fn write_new_project_files_reporting(
         .transpose()
         .map_err(anyhow::Error::msg)?;
     let target = resolve_new_project(chosen, plan.layout)?;
-    let mut created = Created::default();
-    let result = write_into(
-        &target,
-        &stem,
-        &mut created,
-        plan,
-        template.as_ref(),
-        &|dir| signex_types::project_vcs_files::ensure_project_gitignore(dir),
-    );
-    if result.is_err() {
-        created.roll_back(&target.folder);
-    }
-    let mut profile_writes = None;
-    if result.is_ok() {
-        let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
-        profile_writes = run_queued_profile_writes(seed);
-        seed_project_rules(&target.project_path, seed, tier);
-    }
+    let result = if let Some(files) = store {
+        write_into_store(files, &target, &stem, seed, plan, template.as_ref(), ran)
+    } else {
+        let mut created = Created::default();
+        let result = write_into(
+            &target,
+            &stem,
+            &mut created,
+            plan,
+            template.as_ref(),
+            &|dir| signex_types::project_vcs_files::ensure_project_gitignore(dir),
+        );
+        if result.is_err() {
+            created.roll_back(&target.folder);
+        }
+        if result.is_ok() {
+            let tier = plan.setup.as_ref().and_then(|setup| setup.fab);
+            run_queued_profile_writes(seed, ran);
+            seed_project_rules(&target.project_path, seed, tier);
+        }
+        result
+    };
     if result.is_ok() && target.nested_in_same_named_parent {
         crate::diagnostics::log_info(format!(
             "[new project] {} was not empty, so the project was created in {}",
@@ -333,7 +345,65 @@ pub(crate) fn write_new_project_files_reporting(
             target.folder.display()
         ));
     }
-    result.map(|()| (target.project_path, profile_writes))
+    result.map(|()| target.project_path)
+}
+
+/// [`write_new_project_files_reporting`] without the profile writes' ends.
+#[cfg(test)]
+pub(crate) fn write_new_project_files_with(
+    chosen: &Path,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+) -> Result<PathBuf> {
+    write_new_project_files_reporting(chosen, seed, plan).map(|(written, _)| written)
+}
+
+/// What the files of a new project hold, its `.snxprj` last.
+fn new_project_files(
+    target: &NewProjectTarget,
+    stem: &str,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    template: Option<&crate::app::design_reuse::ProjectTemplate>,
+    ran: &OnceLock<EndedWrites>,
+) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    let setup = plan.setup.as_ref();
+    let sheet_name = format!("{stem}.snxsch");
+    let sch_path = target.folder.join(&sheet_name);
+    let mut sheet = super::blank_schematic_sheet();
+    if let Some(setup) = setup {
+        setup.sheet.apply(&mut sheet);
+    }
+    // The empty marker reads as the project of the sheet about to be made.
+    let mut data = signex_types::project::parse_project_bytes(&target.project_path, b"", |name| {
+        name == sheet_name
+    })
+    .with_context(|| format!("read the new project {}", target.project_path.display()))?;
+    if let Some(setup) = setup {
+        put_setup(&mut data, setup, &plan.extension_data)?;
+    }
+    let mut others = Vec::new();
+    if let Some(template) = template {
+        others = crate::app::design_reuse::put_project_template(
+            template,
+            &target.project_path,
+            &sch_path,
+            &mut data,
+        )
+        .map_err(anyhow::Error::msg)?;
+        sheet = template.first_sheet(sheet.uuid).unwrap_or(sheet);
+    }
+    run_queued_profile_writes(seed, ran);
+    let rules = rules_from_seed(seed, setup.and_then(|setup| setup.fab));
+    put_seed(&mut data, seed, rules);
+    let sheet = signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .context("serialise blank schematic")?;
+    let project = signex_types::project::encode_project(&data)
+        .with_context(|| format!("write project file {}", target.project_path.display()))?;
+    others.push((sch_path, sheet.into_bytes()));
+    others.push((target.project_path.clone(), project));
+    Ok(others)
 }
 
 /// Where a new project's rule set comes from (#1608). Captured on the UI
@@ -360,10 +430,12 @@ pub(crate) struct RuleSeed {
 /// the library is read, so an edit made a moment ago is in the profile the
 /// new project copies. A failure does not stop the project; each is logged
 /// here with its profile, unless another runner that met it logged it
-/// first. How every write it ran ended, landed or failed, goes back to the
-/// UI thread, which ends them as the queue's worker would.
-fn run_queued_profile_writes(seed: &RuleSeed) -> Option<EndedWrites> {
-    let dir = seed.dir.as_deref()?;
+/// first. How every write it ran ended, landed or failed, is put in `ran`
+/// for the UI thread, which ends them as the queue's worker would.
+fn run_queued_profile_writes(seed: &RuleSeed, ran: &OnceLock<EndedWrites>) {
+    let Some(dir) = seed.dir.as_deref() else {
+        return;
+    };
     let ended = crate::app::rule_profile_ui::run_in_order(dir, &seed.pending);
     let first_to_log = |seq: u64| {
         let write = seed.pending.iter().find(|write| write.seq == seq);
@@ -378,19 +450,55 @@ fn run_queued_profile_writes(seed: &RuleSeed) -> Option<EndedWrites> {
             "[new project] a queued profile change was not saved first: {why} (profile {key:?})"
         ));
     }
-    Some(ended)
+    ran.get_or_init(|| ended);
 }
 
 /// Store a copy of the default rule profile in the new `.snxprj`, with its
 /// provenance. The project already exists, so a failure here is reported and
 /// the project is left as created: it then uses the machine's rules until
-/// the user stores some. A fab tier picked in the setup adds its `fab_*`
-/// rules (#2311) and its min slot (mockup row 179d) to the copy.
+/// the user stores some.
 fn seed_project_rules(
     project_path: &Path,
     seed: &RuleSeed,
     tier: Option<signex_types::project::FabTemplate>,
 ) {
+    let rules = rules_from_seed(seed, tier);
+    let stored = signex_types::project::parse_project(project_path).and_then(|mut data| {
+        put_seed(&mut data, seed, rules);
+        signex_types::project::write_project(project_path, &data)
+    });
+    if let Err(e) = stored {
+        crate::diagnostics::log_warning(format!(
+            "[new project] the default rule profile was not stored in {}: {e}",
+            project_path.display()
+        ));
+    }
+}
+
+/// Put `rules` and the choices `seed` carries on a new project.
+fn put_seed(
+    data: &mut signex_types::project::ProjectData,
+    seed: &RuleSeed,
+    rules: signex_types::project::ProjectRules,
+) {
+    data.rules = Some(rules);
+    if let Some(choice) = seed.annotate_undo {
+        data.set_annotate_undo(Some(choice));
+    }
+    if let Some(dimension) = &seed.dimension {
+        data.project_defaults.dimension = Some(dimension.clone());
+    }
+    data.document_id
+        .get_or_insert_with(signex_types::document_id::DocumentId::new);
+}
+
+/// The rules a new project starts with: a copy of the default profile. A fab
+/// tier picked in the setup adds its `fab_*` rules (#2311) and its min slot
+/// (mockup row 179d) to the copy.
+fn rules_from_seed(
+    seed: &RuleSeed,
+    tier: Option<signex_types::project::FabTemplate>,
+) -> signex_types::project::ProjectRules {
     let (mut rules, mut notes) =
         crate::rule_profiles::rules_for_new_project(seed.dir.as_deref(), seed.selected.as_deref());
     if let Some(tier) = tier {
@@ -407,24 +515,7 @@ fn seed_project_rules(
     for note in notes {
         crate::diagnostics::log_warning(format!("[new project] {note}"));
     }
-    let stored = signex_types::project::parse_project(project_path).and_then(|mut data| {
-        data.rules = Some(rules);
-        if let Some(choice) = seed.annotate_undo {
-            data.set_annotate_undo(Some(choice));
-        }
-        if let Some(dimension) = &seed.dimension {
-            data.project_defaults.dimension = Some(dimension.clone());
-        }
-        data.document_id
-            .get_or_insert_with(signex_types::document_id::DocumentId::new);
-        signex_types::project::write_project(project_path, &data)
-    });
-    if let Err(e) = stored {
-        crate::diagnostics::log_warning(format!(
-            "[new project] the default rule profile was not stored in {}: {e}",
-            project_path.display()
-        ));
-    }
+    rules
 }
 
 /// The first content of a dialog-made `.snxprj`: the project as the folder
@@ -443,6 +534,17 @@ fn write_setup(
         signex_types::project::files_on_disk(project_path),
     )
     .with_context(|| format!("read the new project {}", project_path.display()))?;
+    put_setup(&mut data, setup, extension_data)?;
+    signex_types::project::write_project(project_path, &data)
+        .with_context(|| format!("write project file {}", project_path.display()))
+}
+
+/// What the dialog's setup and the extensions' steps put on a new project.
+fn put_setup(
+    data: &mut signex_types::project::ProjectData,
+    setup: &signex_types::project::ProjectSetup,
+    extension_data: &std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<()> {
     for (extension, value) in extension_data {
         data.set_extension_data(extension, Some(value))
             .with_context(|| format!("store the data of extension {extension}"))?;
@@ -457,8 +559,55 @@ fn write_setup(
     });
     data.document_id
         .get_or_insert_with(signex_types::document_id::DocumentId::new);
-    signex_types::project::write_project(project_path, &data)
-        .with_context(|| format!("write project file {}", project_path.display()))
+    Ok(())
+}
+
+/// The same new project through the document store: each file written once
+/// and whole.
+fn write_into_store(
+    files: &mut StoreFiles,
+    target: &NewProjectTarget,
+    stem: &str,
+    seed: &RuleSeed,
+    plan: &NewProjectPlan,
+    template: Option<&crate::app::design_reuse::ProjectTemplate>,
+    ran: &OnceLock<EndedWrites>,
+) -> Result<()> {
+    for (path, bytes) in new_project_files(target, stem, seed, plan, template, ran)? {
+        files
+            .create_with_folders(&path, &bytes)
+            .map_err(|why| anyhow::anyhow!("write {}: {why}", path.display()))?;
+    }
+    if let Err(why) = ignore_in_store(files, &target.folder) {
+        crate::diagnostics::log_warning(format!("[git] .gitignore not updated: {why}"));
+    }
+    Ok(())
+}
+
+/// Put the managed block (#1117) in the `.gitignore` of `folder`.
+fn ignore_in_store(files: &mut StoreFiles, folder: &Path) -> Result<(), String> {
+    use signex_types::managed_block::merge_managed_block;
+    use signex_types::project_vcs_files::GITIGNORE_BLOCK_BODY;
+
+    let path = folder.join(".gitignore");
+    let Some(bytes) = files.read(&path)? else {
+        let block =
+            merge_managed_block(None, GITIGNORE_BLOCK_BODY).map_err(|error| error.to_string())?;
+        return files
+            .create(&path, block.as_bytes())
+            .map_err(|why| why.to_string());
+    };
+    let text = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
+    let merged =
+        merge_managed_block(Some(text), GITIGNORE_BLOCK_BODY).map_err(|error| error.to_string())?;
+    if merged == text {
+        return Ok(());
+    }
+    let seen = crate::persist::ContentHash::of(&bytes);
+    if files.replace(&path, merged.as_bytes(), seen)? {
+        return Ok(());
+    }
+    Err("another program changed it meanwhile".into())
 }
 
 /// `ensure_gitignore` writes the managed `.gitignore` block; it is a

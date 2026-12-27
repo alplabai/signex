@@ -17,8 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use signex_app::headless::agent_client::entry_path;
-use support::{Fixture, Live, fixture, jsonl, run_cli_env, snapshot, temp_root};
+use support::{Fixture, Live, agent_entry_file, fixture, jsonl, run_cli_env, snapshot, temp_root};
 
 /// Boot ids of the right form.
 const CC: &str = "cccccccccccccccc";
@@ -71,7 +70,7 @@ impl World {
     }
 
     fn entry_file(&self) -> PathBuf {
-        entry_path(&self.dir, &self.fx.project).expect("an entry path")
+        agent_entry_file(&self.dir, &self.fx.project)
     }
 
     fn entry(&self) -> Option<Value> {
@@ -83,6 +82,13 @@ impl World {
         let project = std::fs::canonicalize(&self.fx.project).unwrap();
         let entry = json!({"format": 3, "kind": kind, "project": project,
             "pid": pid, "socket": socket, "boot_id": boot});
+        std::fs::write(self.entry_file(), entry.to_string()).unwrap();
+    }
+
+    /// Add `protocol` to the planted entry, as an app that speaks it does.
+    fn advertise(&self, protocol: &str) {
+        let mut entry = self.entry().expect("a planted entry");
+        entry["protocol"] = json!(protocol);
         std::fs::write(self.entry_file(), entry.to_string()).unwrap();
     }
 
@@ -361,6 +367,30 @@ fn a_run_with_the_project_open_in_a_running_app_runs_there_and_prints_the_headle
     assert_eq!(snapshot(&w.fx.dir), before, "the CLI wrote a file");
     // The app's entry is not the run's to touch.
     assert_eq!(w.entry().unwrap()["kind"], "gui");
+}
+
+/// An app whose entry advertises `signex-agent/1` is sent that form; the test
+/// above pins what one that advertises nothing is sent.
+#[test]
+fn an_app_that_advertises_the_protocol_is_sent_the_versioned_request() {
+    let w = world();
+    let app = w.app(&[answered(json!({"documents": 1}), &[])]);
+    w.advertise("signex-agent/1");
+
+    let commands = jsonl(&[json!({"id": "list_documents"})]);
+    let out = w.cli(&["run", w.project()], &commands);
+    let sent = app.finish();
+
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert_eq!(out.lines[0]["status"], "answered", "{}", out.stdout);
+    assert_eq!(
+        sent,
+        [
+            json!({"protocol": "signex-agent/1", "token": TOKEN, "id": "list_documents",
+            "args": {}, "client": "signex-cli", "claimed_rights": ["read", "edit"],
+            "mode": "auto-edit"})
+        ]
+    );
 }
 
 /// #3625: `--rules` names the profile a headless run boots with; a running

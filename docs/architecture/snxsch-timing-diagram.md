@@ -196,7 +196,8 @@ panel and the probe build no netlist twice, and a closed sheet from disk
 (#3626). A diagram is never a netlist input: `build_netlist` ignores it
 (`a_timing_diagram_adds_no_net`).
 
-The app's closed sheets (`app/timing/closed_nets.rs`, #3626) are the pages
+The app's closed sheets (`app/state/lane_nets.rs`, #3626; the data is
+`app/core/schematic/lane_nets.rs`) are the pages
 the `.snxprj` lists, the children its open sheets name and the children of
 each closed sheet read, by folded key, less every sheet with an engine.
 After every update the sync (`closed_nets_sync.rs`) reads, off the update
@@ -214,7 +215,7 @@ projects, the open sheets with their child references and revisions, the
 closed reads), so an update that changes none of them, a pointer move,
 walks nothing and starts nothing. A
 read is dropped, and made again by the next update, when the sheet is
-saved (`FileMsg::DocumentSaved`), when the disk poll (every 2 s while a
+saved (`PortSaveMsg::Ended`), when the disk poll (every 2 s while a
 read is kept) finds the file's stamp changed, when the sheet opens (its
 engine counts instead), when no scope reaches it, and when a branch
 switch's checkout begins. During the checkout nothing is read and the poll

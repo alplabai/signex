@@ -1,6 +1,6 @@
-//! Autosave handlers (#104): the tick snapshots dirty schematics (and, in
-//! `autosave_pcb.rs` / `autosave_primitives.rs`, PCBs and symbol and footprint editors), the
-//! write runs off the UI thread, a normal save removes the sidecar.
+//! Autosave handlers (#104): the tick asks each kind of document
+//! (`state/document_kinds`) for the copies due, the write runs off the UI
+//! thread, a normal save removes the sidecar.
 //! The decisions live in `crate::autosave`; see its module docs. The
 //! recovery prompt is in `autosave_recovery.rs`.
 
@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use iced::Task;
 
-use crate::app::document::DocumentKey;
+use crate::app::state::document_kinds::recovery_kinds;
 use crate::app::{Message, Signex};
 use crate::autosave::{
     AutosaveDone, AutosaveMoved, AutosaveMsg, AutosaveRemoved, DocStamp, InFlight, QUIT_WAIT_LIMIT,
@@ -22,36 +22,15 @@ impl Signex {
         dispatch_autosave_message(self, msg)
     }
 
-    fn is_dirty_schematic(&self, path: &Path) -> bool {
-        is_dirty_schematic(self, path)
-    }
-
-    /// Does `path` hold edits a recovery copy should protect: a dirty
-    /// schematic, PCB, symbol editor, footprint editor, project or
-    /// Component Preview row?
+    /// Does `path` hold edits a recovery copy should protect, by the kinds
+    /// that keep copies (`state/document_kinds`)?
     pub(crate) fn holds_recoverable_edits(&self, path: &Path) -> bool {
         holds_recoverable_edits(self, path)
     }
 
-    /// Does the document `key` names hold edits a recovery copy protects?
-    fn key_holds_recoverable_edits(&self, key: &DocumentKey) -> bool {
-        key_holds_recoverable_edits(self, key)
-    }
-
-    /// The documents a tick writes a copy for: dirty sheets, PCBs, symbol
-    /// and footprint drafts, projects and Component rows, in that order.
-    fn autosave_candidates(&self) -> Vec<DocumentKey> {
-        autosave_candidates(self)
-    }
-
-    /// The write of `key`'s recovery copy, by the kind of document.
-    fn autosave_snapshot_for(&mut self, dir: &Path, key: &DocumentKey) -> Option<Task<Message>> {
-        autosave_snapshot_for(self, dir, key)
-    }
-
     /// Write `bytes` as the recovery copy of `path`, unless that exact
     /// content was the last one written. An encode failure is reported.
-    pub(super) fn autosave_bytes_task(
+    pub(in crate::app) fn autosave_bytes_task(
         &mut self,
         dir: &Path,
         path: &Path,
@@ -108,7 +87,11 @@ impl Signex {
         autosave_tick(self)
     }
 
-    fn autosave_snapshot_task(&mut self, dir: &Path, path: &Path) -> Option<Task<Message>> {
+    pub(in crate::app) fn autosave_snapshot_task(
+        &mut self,
+        dir: &Path,
+        path: &Path,
+    ) -> Option<Task<Message>> {
         autosave_snapshot_task(self, dir, path)
     }
 
@@ -185,105 +168,8 @@ fn dispatch_autosave_message(app: &mut Signex, msg: AutosaveMsg) -> Task<Message
     }
 }
 
-fn is_dirty_schematic(app: &Signex, path: &Path) -> bool {
-    app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
-}
-
 fn holds_recoverable_edits(app: &Signex, path: &Path) -> bool {
-    let kinds: [fn(PathBuf) -> DocumentKey; 4] = [
-        DocumentKey::Schematic,
-        DocumentKey::Pcb,
-        DocumentKey::Symbol,
-        DocumentKey::Footprint,
-    ];
-    let project = (app.document_state.projects.iter())
-        .find(|project| project.path == path)
-        .map(|project| DocumentKey::Project(project.id));
-    let row = (app.document_state.row_drafts.keys())
-        .find(|address| address.synthetic_tab_path() == path)
-        .map(|address| DocumentKey::Row(address.clone()));
-    kinds
-        .into_iter()
-        .map(|key| key(path.to_path_buf()))
-        .chain(project)
-        .chain(row)
-        .any(|key| app.key_holds_recoverable_edits(&key))
-}
-
-fn key_holds_recoverable_edits(app: &Signex, key: &DocumentKey) -> bool {
-    match key {
-        DocumentKey::Schematic(path) => app.is_dirty_schematic(path),
-        DocumentKey::Pcb(path) => app.is_dirty_pcb(path),
-        DocumentKey::Symbol(path) | DocumentKey::Footprint(path) => {
-            app.is_dirty_primitive_editor(path)
-        }
-        DocumentKey::Project(id) => app
-            .document_state
-            .project_by_id(*id)
-            .is_some_and(|project| app.is_dirty_project(&project.path)),
-        DocumentKey::Row(address) => app.is_dirty_row(&address.synthetic_tab_path()),
-        // A diagram keeps no recovery copy: nothing writes or reads one.
-        DocumentKey::BlockDiagram(_) => false,
-    }
-}
-
-fn autosave_candidates(app: &Signex) -> Vec<DocumentKey> {
-    let docs = &app.document_state;
-    let sheets = docs
-        .engines
-        .keys()
-        .filter(|path| app.is_dirty_schematic(path))
-        .cloned()
-        .map(DocumentKey::Schematic);
-    let pcbs = app.dirty_pcb_paths().into_iter().map(DocumentKey::Pcb);
-    let drafts = app.dirty_primitive_editor_paths().into_iter().map(|path| {
-        match docs.symbol_editors.contains_key(&path) {
-            true => DocumentKey::Symbol(path),
-            false => DocumentKey::Footprint(path),
-        }
-    });
-    let projects = docs
-        .projects
-        .iter()
-        .filter(|project| app.is_dirty_project(&project.path))
-        // Read-only (newer minor): it cannot be encoded, and its banner
-        // already says so; autosave stays quiet (#2904).
-        .filter(|project| !project.data.is_from_newer_minor())
-        .map(|project| DocumentKey::Project(project.id));
-    let rows = app
-        .document_state
-        .row_drafts
-        .iter()
-        .filter(|(_, draft)| draft.dirty || draft.saving_row.is_some())
-        .map(|(address, _)| DocumentKey::Row(address.clone()));
-    sheets
-        .chain(pcbs)
-        .chain(drafts)
-        .chain(projects)
-        .chain(rows)
-        .collect()
-}
-
-fn autosave_snapshot_for(app: &mut Signex, dir: &Path, key: &DocumentKey) -> Option<Task<Message>> {
-    match key {
-        DocumentKey::Schematic(path) => app.autosave_snapshot_task(dir, path),
-        DocumentKey::Pcb(path) => app.autosave_pcb_snapshot_task(dir, path),
-        DocumentKey::Symbol(path) | DocumentKey::Footprint(path) => {
-            app.autosave_primitive_snapshot_task(dir, path)
-        }
-        DocumentKey::Project(id) => {
-            let path = app.document_state.project_by_id(*id)?.path.clone();
-            let bytes = app.project_autosave_bytes(&path)?;
-            app.autosave_bytes_task(dir, &path, bytes)
-        }
-        DocumentKey::Row(address) => {
-            let path = address.synthetic_tab_path();
-            let bytes = app.row_autosave_bytes(&path)?;
-            app.autosave_bytes_task(dir, &path, bytes)
-        }
-        // Never a candidate (`autosave_candidates`): no recovery copy.
-        DocumentKey::BlockDiagram(_) => None,
-    }
+    recovery_kinds().any(|kind| kind.holds_edits(app, path))
 }
 
 fn autosave_bytes_task(
@@ -338,21 +224,8 @@ fn autosave_sweep(app: &mut Signex) -> Task<Message> {
     // A document without an engine or editor is gone. One whose tab was
     // closed while dirty keeps its engine parked and is still autosaved,
     // so its earlier-run copy stays protected until the engine goes too.
-    let open: std::collections::HashSet<PathBuf> = app
-        .document_state
-        .engines
-        .keys()
-        .chain(app.document_state.symbol_editors.keys())
-        .chain(app.document_state.footprint_editors.keys())
-        .cloned()
-        .chain(app.open_pcb_paths())
-        .chain(app.document_state.projects.iter().map(|p| p.path.clone()))
-        .chain(
-            app.document_state
-                .row_drafts
-                .keys()
-                .map(|a| a.synthetic_tab_path()),
-        )
+    let open: std::collections::HashSet<PathBuf> = recovery_kinds()
+        .flat_map(|kind| kind.held_paths(app))
         .collect();
     app.document_state
         .autosave
@@ -439,9 +312,9 @@ fn autosave_tick(app: &mut Signex) -> Task<Message> {
         return sweep;
     };
     let mut tasks = vec![sweep];
-    for key in app.autosave_candidates() {
-        if let Some(task) = app.autosave_snapshot_for(&dir, &key) {
-            tasks.push(task);
+    for kind in recovery_kinds() {
+        for path in kind.due_paths(app) {
+            tasks.extend(kind.begin_copy(app, &dir, &path));
         }
     }
     Task::batch(tasks)

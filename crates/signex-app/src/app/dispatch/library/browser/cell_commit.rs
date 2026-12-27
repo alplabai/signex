@@ -163,6 +163,10 @@ fn handle_browser_cell_commit(
             return Task::none();
         }
     }
+    // Refused, the typed text stays in the cell and Messages says why.
+    let Ok(permit) = app.permit_library_write(&library_path) else {
+        return Task::none();
+    };
     let edited_column = column.clone();
     let kind = WriteKind::CellSaved {
         table: table.clone(),
@@ -182,7 +186,7 @@ fn handle_browser_cell_commit(
         sim: None,
         message: "edit cell",
     };
-    row_edit_task(&mut app.library, &library_path, kind, edit)
+    row_edit_task(&mut app.library, &library_path, permit, kind, edit)
 }
 
 fn cell_saved(

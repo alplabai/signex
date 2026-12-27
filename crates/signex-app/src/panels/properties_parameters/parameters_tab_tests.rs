@@ -13,12 +13,12 @@ use signex_types::schematic::SchematicSheet;
 use crate::app::{EditMsg, FileMsg, Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{BuiltinParameter, PanelMsg, TitleBlockField, shown_title_block_value};
-use crate::persist::{DocumentSaves, DocumentSink};
+use crate::test_adapter::{DocumentWrites, record_saves};
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, _path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0
             .lock()
@@ -57,7 +57,7 @@ fn panel(app: &mut Signex, msg: PanelMsg) {
 
 /// An app showing one clean sheet, `power.snxsch`, with Save recorded.
 fn app_on_sheet() -> (Signex, PathBuf, Arc<Recorder>) {
-    let path = PathBuf::from("power.snxsch");
+    let path = std::env::temp_dir().join("power.snxsch");
     let (mut app, _boot) = Signex::new();
     app.document_state.engines.insert(
         path.clone(),
@@ -72,7 +72,7 @@ fn app_on_sheet() -> (Signex, PathBuf, Arc<Recorder>) {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     app.document_state.active_path = Some(path.clone());
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     (app, path, recorder)
 }
 
@@ -203,12 +203,13 @@ fn the_computed_tokens_resolve_in_a_note_and_their_rows() {
     let today = now.format("%Y-%m-%d").to_string();
     let time = now.format("%H:%M").to_string();
     let special = app.special_strings_for_path(&path).expect("the open sheet");
+    let full_path = path.display().to_string();
     for (note, value) in [
         ("${CurrentDate}", today.as_str()),
         ("${CurrentTime}", time.as_str()),
         ("${Time}", time.as_str()),
         ("${ModifiedDate}", "2026-11-17"),
-        ("${DocumentFullPathAndName}", "power.snxsch"),
+        ("${DocumentFullPathAndName}", full_path.as_str()),
     ] {
         assert_eq!(special.resolve_text(note), value, "{note}");
     }
@@ -217,7 +218,10 @@ fn the_computed_tokens_resolve_in_a_note_and_their_rows() {
         (BuiltinParameter::CurrentDate, today.as_str()),
         (BuiltinParameter::CurrentTime, time.as_str()),
         (BuiltinParameter::ModifiedDate, "2026-11-17"),
-        (BuiltinParameter::DocumentFullPathAndName, "power.snxsch"),
+        (
+            BuiltinParameter::DocumentFullPathAndName,
+            full_path.as_str(),
+        ),
     ] {
         let row = rows.iter().find(|(p, _)| *p == parameter);
         assert_eq!(row.map(|(_, v)| v.as_str()), Some(value), "{parameter:?}");

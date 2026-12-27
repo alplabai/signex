@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_library::repo_branches::BranchTarget;
+use signex_vcs::change::BranchTarget;
 
 use super::HeldDraftsWait;
 use super::tests_draft::{

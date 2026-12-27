@@ -148,7 +148,7 @@ fn a_filter_hiding_every_line_still_exports_every_part() {
     let finished = Message::Export(ExportMsg::BomFinished {
         source: app.document_state.active_path.clone().expect("active"),
         options: Box::new(options),
-        result: Ok(out.clone()),
+        result: Ok(signex_app::io_ports::SavePick::for_test(out.clone())),
     });
     let task = app.update(finished);
     crate::settle_support::settle_task(&mut app, task);
@@ -178,7 +178,7 @@ fn export_with_issues_still_writes_and_reports_the_summary() {
     let finished = Message::Export(ExportMsg::BomFinished {
         source: app.document_state.active_path.clone().expect("active"),
         options: Box::new(options),
-        result: Ok(out.clone()),
+        result: Ok(signex_app::io_ports::SavePick::for_test(out.clone())),
     });
     let task = app.update(finished);
     assert!(!out.exists(), "the BOM write must not run inside update");
@@ -296,7 +296,7 @@ fn a_failed_bom_write_reaches_the_user_after_the_task_runs() {
     let finished = Message::Export(ExportMsg::BomFinished {
         source: app.document_state.active_path.clone().expect("active"),
         options: Box::new(options),
-        result: Ok(out.clone()),
+        result: Ok(signex_app::io_ports::SavePick::for_test(out.clone())),
     });
     let task = app.update(finished);
     assert!(

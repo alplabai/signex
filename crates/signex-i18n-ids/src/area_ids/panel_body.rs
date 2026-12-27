@@ -8,6 +8,7 @@ define_ids! {
     PANELS_HISTORY_EMPTY = "panels-history-empty";
     PANELS_TREE_EMPTY = "panels-tree-empty";
     PANELS_HISTORY_READ_FAILED = "panels-history-read-failed";
+    PANELS_HISTORY_FOLDER_MISSING = "panels-history-folder-missing";
     PANELS_HISTORY_RESTORE = "panels-history-restore";
     PANELS_HISTORY_DISCARD_AND_RESTORE = "panels-history-discard-and-restore";
     PANELS_HISTORY_CANCEL = "panels-history-cancel";

@@ -60,6 +60,10 @@ fn create_row_task(
             return Task::none();
         }
     };
+    // Refused, no row is added and Messages says why.
+    let Ok(permit) = app.permit_library_write(&library_root) else {
+        return Task::none();
+    };
     let kind = WriteKind::RowCreated {
         table: table.clone(),
         row_id,
@@ -67,11 +71,17 @@ fn create_row_task(
         unbound: unbound.iter().map(|s| s.to_string()).collect(),
         then,
     };
-    write_task(&mut app.library, &library_root, kind, move |adapter| {
-        adapter
-            .insert_row(&table, row, &commit_message)
-            .map(|()| None)
-    })
+    write_task(
+        &mut app.library,
+        &library_root,
+        permit,
+        kind,
+        move |adapter| {
+            adapter
+                .insert_row(&table, row, &commit_message)
+                .map(|()| None)
+        },
+    )
 }
 
 fn row_created(

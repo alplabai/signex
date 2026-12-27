@@ -72,6 +72,7 @@ fn open() -> Fixture {
 }
 
 fn send(f: &mut Fixture, message: Message) {
+    signex_app::test_adapter::saves_to_disk(&mut f.app);
     let task = f.app.update(message);
     drive(&mut f.app, task);
 }

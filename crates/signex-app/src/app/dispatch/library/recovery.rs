@@ -569,15 +569,28 @@ pub(super) fn handle_recovery_git_missing(
                 return Task::none();
             }
             // `git init` and the first commit run on a worker (#893).
-            let turn = app.library.writes.turn(&path);
+            let permit = match app.permit_library_write(&path) {
+                Ok(permit) => permit,
+                Err(reason) => {
+                    if let Some(RecoveryDialog::GitMissing { error, .. }) =
+                        app.library.recovery.as_mut()
+                    {
+                        *error = Some(reason);
+                    }
+                    return Task::none();
+                }
+            };
+            let turn = app.library.writes.library_write_turn(&path, permit);
             let done_path = path.clone();
             Task::perform(
                 async move {
                     crate::io_ports::worker::run_job(move || {
                         turn.wait();
-                        LocalGitAdapter::recover_init(&path)
-                            .map(|_| ())
-                            .map_err(|e| e.to_string())
+                        turn.hold(|| {
+                            LocalGitAdapter::recover_init(&path)
+                                .map(|_| ())
+                                .map_err(|e| e.to_string())
+                        })
                     })
                     .await
                     .unwrap_or_else(|e| Err(format!("the git re-init task failed: {e}")))

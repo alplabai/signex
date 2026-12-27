@@ -10,10 +10,20 @@
 mod admitted;
 mod bind_completion;
 mod bound_roots;
+mod command_folder;
 mod consent;
+mod delete;
+mod history_view;
+mod journal_grant;
+mod journal_read_grant;
+mod loose_roots;
+mod picked_file;
+mod repository_write;
 mod root_grants;
 mod stamp;
+mod standalone_read;
 mod tickets;
+mod version_grant;
 
 use signex_commands::admission::{
     Ceiling, ConfineRule, Decision, Membership, RuleId, ServiceCheck, ServiceHandle, ServiceRow,
@@ -228,6 +238,14 @@ impl Admission {
         self.subject_step(subject).err()
     }
 
+    /// The bound roots `old` recorded, kept by this admission: a test's
+    /// policy change mid-session, which replaces the admission but not the
+    /// binds the store holds.
+    #[cfg(test)]
+    pub(crate) fn keep_binds_of(&mut self, old: Self) {
+        self.roots = old.roots;
+    }
+
     /// A core that never got its policy, or a restarted one before its
     /// first snapshot (D21).
     #[cfg(test)]
@@ -274,18 +292,41 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
 }
 
 #[cfg(test)]
+mod command_folder_tests;
+#[cfg(test)]
 mod consent_tests;
 #[cfg(test)]
 mod decide_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod delete_tests;
 #[cfg(test)]
 mod fact_space_tests;
 #[cfg(test)]
 mod golden_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod history_view_tests;
+#[cfg(test)]
+mod holder_tests;
+#[cfg(test)]
+mod journal_grant_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod journal_read_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
 #[cfg(test)]
+mod picked_file_tests;
+#[cfg(test)]
 mod refusal_table_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod repository_write_tests;
 #[cfg(test)]
 mod stamp_tests;
 #[cfg(test)]
 mod tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod version_grant_tests;

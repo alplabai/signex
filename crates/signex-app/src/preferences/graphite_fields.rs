@@ -142,6 +142,7 @@ pub(crate) fn setting_labels(item: PrefNav) -> &'static [MessageId] {
         PrefNav::General => &[
             ids::PREFERENCES_AUTOSAVE,
             ids::PREFERENCES_AGENT_CONNECTIONS_LABEL,
+            ids::PREFERENCES_CHECK_CORES_LABEL,
         ],
         PrefNav::Annotation => &[ids::PREFERENCES_ANNOTATE_UNDO],
         PrefNav::Editing => &[

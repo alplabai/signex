@@ -56,6 +56,8 @@ pub const SAVE_DOCUMENT_AS: &[Operand] = &[
     required("path", OperandKind::Path),
     optional("overwrite", OperandKind::Bool),
 ];
+/// `describe`: the id of the command to describe.
+pub const DESCRIBE: &[Operand] = &[required("command", OperandKind::Text)];
 /// `resolve`: the uuid to say what it is.
 pub const RESOLVE: &[Operand] = &[required("id", OperandKind::Text)];
 /// Which documents: the filters `list_documents` and `find` share.

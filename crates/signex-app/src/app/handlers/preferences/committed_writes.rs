@@ -30,6 +30,7 @@ impl Signex {
         let antialiasing = ui.antialiasing;
         let fast_grids = ui.fast_grids_mm;
         let agent_connections = ui.agent_connections_enabled;
+        let check_cores = ui.preferences_pages.check_cores.saved;
         let (grid_style, annotate_undo, keeps_wires, placement, autosave, gpu, theme) = (
             ui.grid_style,
             ui.annotate_undo,
@@ -114,6 +115,9 @@ impl Signex {
             }),
             write("autosave_enabled", move || {
                 crate::fonts::write_autosave_enabled_pref(autosave)
+            }),
+            write(crate::fonts::CHECK_CORES_KEY, move || {
+                crate::fonts::write_check_cores_pref(check_cores)
             }),
             write("agent_connections_enabled", move || {
                 crate::fonts::write_agent_connections_pref(agent_connections)

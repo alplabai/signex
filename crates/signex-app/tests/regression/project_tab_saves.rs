@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use signex_app::app::{FileMsg, Message, ProjectCloseChoice, ProjectMsg};
-use signex_app::persist::{AtomicFileSink, DocumentSaves, DocumentSink};
+use signex_app::test_adapter::{DocumentWrites, record_saves, write_file};
 
 use crate::project_tab_support::{edit_description, fixture, is_dirty, on_disk, open_tab};
 use crate::settle_support::{settle, settle_task};
@@ -32,7 +32,7 @@ fn outputs(task: iced::Task<Message>) -> Vec<Message> {
 /// Fails every write: the disk-full case.
 struct FailingSink(&'static str);
 
-impl DocumentSink for FailingSink {
+impl DocumentWrites for FailingSink {
     fn write(&self, _path: &Path, _bytes: &[u8]) -> io::Result<()> {
         Err(io::Error::other(self.0))
     }
@@ -84,7 +84,7 @@ fn a_failed_write_keeps_the_project_dirty_and_is_reported() {
     let reason = "project_tab_saves disk-full marker 7b3e";
     let mut f = fixture();
     open_tab(&mut f.app);
-    f.app.document_state.document_saves = DocumentSaves::new(Arc::new(FailingSink(reason)));
+    record_saves(&mut f.app, Arc::new(FailingSink(reason)));
     edit_description(&mut f.app, "lost");
 
     let task = f.app.update(Message::File(FileMsg::Save));
@@ -114,12 +114,12 @@ fn a_failed_write_keeps_the_project_dirty_and_is_reported() {
 /// Fails only the writes whose bytes contain `marker`; the rest land.
 struct FailingWhenContains(&'static str);
 
-impl DocumentSink for FailingWhenContains {
+impl DocumentWrites for FailingWhenContains {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         if String::from_utf8_lossy(bytes).contains(self.0) {
             return Err(io::Error::other("older write failed"));
         }
-        AtomicFileSink.write(path, bytes)
+        write_file(path, bytes)
     }
 }
 
@@ -127,8 +127,7 @@ impl DocumentSink for FailingWhenContains {
 fn a_failed_write_is_recorded_and_the_queued_save_that_follows_clears_it() {
     let mut f = fixture();
     open_tab(&mut f.app);
-    f.app.document_state.document_saves =
-        DocumentSaves::new(Arc::new(FailingWhenContains("doomed")));
+    record_saves(&mut f.app, Arc::new(FailingWhenContains("doomed")));
     edit_description(&mut f.app, "doomed");
     let older = f.app.update(Message::File(FileMsg::Save));
     edit_description(&mut f.app, "kept");

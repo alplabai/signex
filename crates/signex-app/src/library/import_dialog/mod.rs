@@ -347,7 +347,7 @@ pub enum ImportDialogMsg {
     ResultTabPicked(result::ResultTab),
     SaveReportPressed,
     /// The save picker closed; `None` when dismissed.
-    ReportSavePicked(Option<PathBuf>),
+    ReportSavePicked(Option<crate::io_ports::SavePick>),
     /// The report copy finished: the file written, or why not.
     ReportSaved(Result<PathBuf, (PathBuf, String)>),
     OpenReportPressed,

@@ -15,6 +15,8 @@ mod update;
 mod write;
 
 #[cfg(test)]
+mod carried_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod pictures_tests;

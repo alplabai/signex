@@ -30,15 +30,19 @@ use stack::StackHeights;
 mod copper;
 mod drawings;
 mod explode;
+mod glb;
 mod layers;
+mod missing_copper;
 mod parts;
 mod region;
 mod stack;
 mod step;
 
 pub use explode::{Explode, Layer3d};
+pub use glb::{BoardGlb, BoardGlbError, BoardGlbInput, GlbLimits, board_glb};
 pub use layers::mask_over_copper;
-pub use parts::model_point_on_footprint;
+pub use missing_copper::{CopperLeftOut, MissingCopper};
+pub use parts::{model_point_on_footprint, part_name};
 pub use signex_mcad::{BuildStage, BuildWatch, McadError, StepHeader, StepSchema, Unwatched};
 pub use step::{BoardStep, BoardStepInput, board_step, board_step_watched};
 
@@ -109,6 +113,9 @@ pub struct Board3dInput<'a> {
     /// came from. A footprint whose source has none is a plain body.
     pub models: &'a HashMap<FootprintSourceRef, ComponentModel>,
     pub colors: Board3dColors,
+    /// Whether the via drills are cut into the laminate, as in the STEP
+    /// file; the via copper is drawn either way. The 3D view cuts them.
+    pub include_vias: bool,
 }
 
 /// Which face a component sits on.
@@ -122,8 +129,35 @@ pub enum Face {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Part3d {
     pub footprint: Uuid,
+    /// The footprint's designator, else `Part <n>` with `n` its place in
+    /// the board's footprints from 1, as the STEP file names it.
+    pub name: String,
     pub indices: Range<u32>,
     pub face: Face,
+    pub shape: PartShape,
+}
+
+/// What a part's triangles are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartShape {
+    /// The model file attached to its library footprint.
+    Model,
+    /// Its library footprint's 3D Body outline, extruded.
+    Body,
+    /// A stand-in box over its courtyard (else its pads): no model or 3D
+    /// Body was read for it.
+    Placeholder,
+}
+
+impl PartShape {
+    /// The name a file records it by.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::Body => "body",
+            Self::Placeholder => "placeholder",
+        }
+    }
 }
 
 /// The board as one mesh, with the triangles of the board itself and of
@@ -145,6 +179,11 @@ pub struct BoardScene3d {
     /// thickness, a ring crossing the outline, or one meeting an opening
     /// cut before it. Never counted in `dropped_holes`.
     pub pockets_left_out: usize,
+    /// The copper zones the scene holds no copper of, in board order.
+    pub missing_copper: Vec<MissingCopper>,
+    /// Whether the slab is the box round the copper because the board has
+    /// no outline.
+    pub outline_from_copper: bool,
     /// The slice of the board each of `scene.vertices` belongs to, in the
     /// same order, for [`Self::exploded`]. A vertex with no entry is core
     /// and never moves.
@@ -152,6 +191,43 @@ pub struct BoardScene3d {
     /// How many inner copper layers move out on the top and on the bottom
     /// side in [`Self::exploded`].
     pub inner_copper: [u8; 2],
+    /// The triangles of each layer of the board, in drawing order: the
+    /// laminate, then each layer's fill, one entry per fill even when it
+    /// is empty. Together they cover the board and its silkscreen once.
+    pub layer_ranges: Vec<(LayerName, Range<u32>)>,
+}
+
+/// The name of one layer's triangles in [`BoardScene3d::layer_ranges`]:
+/// `Core`; `Top/` or `Bottom/` then `Copper`, `Finish`, `Mask`,
+/// `MaskOverCopper` or `Silk`; or `Inner/` then the inner copper's stack
+/// row name when the row has one, else its copper order name, e.g.
+/// `Inner/GND` or `Inner/L2` (#3331).
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct LayerName(String);
+
+impl LayerName {
+    /// The laminate with its edge and hole walls.
+    fn core() -> Self {
+        Self("Core".to_owned())
+    }
+
+    /// `what` on `face`'s side.
+    fn sided(face: Face, what: &str) -> Self {
+        let side = match face {
+            Face::Top => "Top",
+            Face::Bottom => "Bottom",
+        };
+        Self(format!("{side}/{what}"))
+    }
+
+    /// An inner copper layer, by its stack name.
+    fn inner(name: &str) -> Self {
+        Self(format!("Inner/{name}"))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// A board point (mm, y down as the flat view draws it) in the 3D frame
@@ -212,20 +288,29 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     // does not reach 3D: see `docs/RENDERING_RULES.md`, "board-3d".
     let every = PcbSnapshot::from_board(board);
     let view = all_layers_of(input.view);
-    let shown = PcbSnapshot::from_board_with_view(board, &view)
-        .with_zone_fills(&pcb_geom::zone_fills(board));
+    let fills = pcb_geom::zone_fills(board);
+    let shown = PcbSnapshot::from_board_with_view(board, &view).with_zone_fills(&fills);
     let heights = StackHeights::of(board, thickness);
     let mut out = BoardScene3d {
         thickness_mm: thickness,
         inner_copper: heights.inner_per_side(),
+        missing_copper: missing_copper::missing_copper(board, &fills, &heights.copper_layers()),
         ..BoardScene3d::default()
     };
-    let (slab, openings) =
-        copper::append_board_slab(&mut out.scene, &every, &heights, &input.colors);
+    let (slab, openings) = copper::append_board_slab(
+        &mut out.scene,
+        &every,
+        &heights,
+        &input.colors,
+        input.include_vias,
+    );
     out.dropped_holes = openings.dropped;
     out.pockets_left_out = openings.pockets_left_out;
+    out.layer_ranges.push((LayerName::core(), slab.clone()));
     explode::tag_new(&mut out.vertex_layers, &out.scene, Layer3d::Core);
-    let outline = copper::slab_outline(&every).unwrap_or_default();
+    let outline = copper::slab_outline(&every);
+    out.outline_from_copper = outline.is_some() && every.board_features.outline.len() < 3;
+    let outline = outline.unwrap_or_default();
     let art = layers::board_art(&ArtInput {
         board,
         every: &every,
@@ -236,8 +321,8 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     });
     append_layers(&mut out, &art, &heights, &input.colors);
     out.board = slab.start..board_end(&mut out, &art, &heights, &input.colors);
-    for footprint in &board.footprints {
-        let part = parts::append_part(&mut out.scene, footprint, input, thickness);
+    for (n, footprint) in board.footprints.iter().enumerate() {
+        let part = parts::append_part(&mut out.scene, footprint, n, input, thickness);
         let layer = part
             .as_ref()
             .map_or(Layer3d::Core, |part| Layer3d::Part(part.face));
@@ -256,10 +341,12 @@ fn append_layers(
     colors: &Board3dColors,
 ) {
     for (index, polygons) in art.inner.iter().enumerate() {
-        let Some((_, z)) = heights.inner.get(index) else {
+        let Some(inner) = heights.inner.get(index) else {
             continue;
         };
-        region::append_polygons(&mut out.scene, polygons, *z, colors.copper);
+        let range = region::append_polygons(&mut out.scene, polygons, inner.z, colors.copper);
+        out.layer_ranges
+            .push((LayerName::inner(&inner.name), range));
         let (face, rank) = heights.inner_place(index);
         let layer = Layer3d::InnerCopper { face, rank };
         explode::tag_new(&mut out.vertex_layers, &out.scene, layer);
@@ -267,8 +354,12 @@ fn append_layers(
     for face in [Face::Top, Face::Bottom] {
         let side = art.face(face);
         let z = heights.copper(face);
-        region::append_polygons(&mut out.scene, &side.covered_copper, z, colors.copper);
-        region::append_polygons(&mut out.scene, &side.finish, z, colors.finish);
+        let range = region::append_polygons(&mut out.scene, &side.covered_copper, z, colors.copper);
+        out.layer_ranges
+            .push((LayerName::sided(face, "Copper"), range));
+        let range = region::append_polygons(&mut out.scene, &side.finish, z, colors.finish);
+        out.layer_ranges
+            .push((LayerName::sided(face, "Finish"), range));
         explode::tag_new(&mut out.vertex_layers, &out.scene, Layer3d::Copper(face));
     }
 }
@@ -286,14 +377,20 @@ fn board_end(
     for face in [Face::Top, Face::Bottom] {
         let side = art.face(face);
         let z = heights.mask(face);
-        region::append_polygons(&mut out.scene, &side.mask, z, colors.mask);
-        region::append_polygons(&mut out.scene, &side.mask_over_copper, z, raised);
+        let range = region::append_polygons(&mut out.scene, &side.mask, z, colors.mask);
+        out.layer_ranges
+            .push((LayerName::sided(face, "Mask"), range));
+        let range = region::append_polygons(&mut out.scene, &side.mask_over_copper, z, raised);
+        out.layer_ranges
+            .push((LayerName::sided(face, "MaskOverCopper"), range));
         explode::tag_new(&mut out.vertex_layers, &out.scene, Layer3d::Mask(face));
     }
     let end = out.scene.indices.len() as u32;
     for face in [Face::Top, Face::Bottom] {
         let silk = &art.face(face).silk;
-        region::append_polygons(&mut out.scene, silk, heights.silk(face), colors.silk);
+        let range = region::append_polygons(&mut out.scene, silk, heights.silk(face), colors.silk);
+        out.layer_ranges
+            .push((LayerName::sided(face, "Silk"), range));
         explode::tag_new(&mut out.vertex_layers, &out.scene, Layer3d::Silk(face));
     }
     end

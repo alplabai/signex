@@ -380,6 +380,7 @@ define_ids! {
     PROPERTIES_ZONES_NOT_WRITTEN = "properties-zones-not-written";
     PROPERTIES_ZONES_CLAMPED_WRITTEN = "properties-zones-clamped-written";
     PROPERTIES_ZONES_DROPPED = "properties-zones-dropped";
+    PROPERTIES_FRAME_UNREAD_ON_OPEN = "properties-frame-unread-on-open";
     PROPERTIES_PAPER_W_SHORT = "properties-paper-w-short";
     PROPERTIES_PAPER_H_SHORT = "properties-paper-h-short";
     PROPERTIES_PAPER_CHOICE = "properties-paper-choice";

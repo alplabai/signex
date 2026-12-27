@@ -123,7 +123,8 @@ fn job_run_validated(app: &mut Signex, run: u64, outcome: ValidateOutcome) -> Ta
     match decision {
         ValidateDecision::Ask => {
             job.stage = RunStage::Asking;
-            Task::none()
+            let project = job.project;
+            app.release_when_unused(project)
         }
         ValidateDecision::Stop => app.stop_job_run(run, AT_VALIDATE, policy_stop_reason(&summary)),
         ValidateDecision::Continue => app.generate_next_output(run),
@@ -229,6 +230,8 @@ fn stop_job_run(app: &mut Signex, run: u64, at: &str, reason: String) -> Task<Me
     job.work.clear();
     job.built.clear();
     job.checks_job = None;
+    // A stopped run writes nothing, so it keeps no stamp either.
+    job.admitted_at_close = None;
     for node in &mut job.nodes {
         if matches!(node.state, NodeState::Pending | NodeState::Running) {
             node.state = NodeState::Pending;

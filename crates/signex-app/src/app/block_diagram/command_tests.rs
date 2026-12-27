@@ -20,6 +20,7 @@ use crate::task_driver::TaskDriver;
 
 fn app_in(dir: &tempfile::TempDir) -> Signex {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     app
 }

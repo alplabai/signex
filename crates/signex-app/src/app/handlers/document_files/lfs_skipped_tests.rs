@@ -25,19 +25,22 @@ fn lines_after_created(stem: &str, lfs_rules_skipped: bool) -> Vec<String> {
     pending.insert(library_id, spec.clone());
     let mark = crate::diagnostics::newest_entry_id();
 
-    drop(app.handle_project_file_saved(ProjectSaveDone {
-        project_id,
-        path,
-        sequence: 1,
-        bytes: Vec::new(),
-        libraries: vec![LibraryCreated {
-            library_id,
-            spec,
-            result: Ok(()),
-            lfs_rules_skipped,
-        }],
-        result: Ok(SaveOutcome::Written),
-    }));
+    drop(app.handle_project_file_saved(
+        ProjectSaveDone {
+            project_id,
+            path,
+            sequence: 1,
+            bytes: Vec::new(),
+            libraries: vec![LibraryCreated {
+                library_id,
+                spec,
+                result: Ok(()),
+                lfs_rules_skipped,
+            }],
+            result: Ok(SaveOutcome::Written),
+        },
+        None,
+    ));
 
     let said = crate::diagnostics::entries_since(mark).entries;
     (said.into_iter().map(|entry| entry.message))

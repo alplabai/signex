@@ -5,9 +5,12 @@
 
 use std::fmt;
 
-use signex_commands::admission::{Decision, ScopeRefusal, ScopeTarget, Subject};
+use signex_commands::admission::{
+    ConfineReach, Decision, RuleId, ScopeRefusal, ScopeTarget, Subject,
+};
+use signex_commands::capability::Capability;
 use signex_commands::permission::PermissionVerdict;
-use signex_io::EffectScope;
+use signex_io::{ActorId, EffectScope, OriginClass};
 
 use super::{Action, Admission, Admitted, EffectTarget, ModeFacts};
 use crate::app::core::ports::effect::IssueRefused;
@@ -48,27 +51,76 @@ impl Admission {
         target: ScopeTarget,
         on: EffectTarget,
     ) -> Result<Admitted, NotAdmitted> {
-        let decision = self.decide(subject, action, mode);
-        if decision.verdict != PermissionVerdict::Allow {
-            return Err(NotAdmitted::Decided(decision));
-        }
-        // The service's rows stamp no scope until their places are bound.
-        let (
-            Action::Row {
-                capability: Some(capability),
-                ..
-            },
-            Some(actor),
-        ) = (*action, subject.actor())
-        else {
-            return Err(NotAdmitted::Scope(ScopeRefusal::ServiceRowsNotBound));
-        };
+        let (capability, actor) = self.allowed(subject, action, mode)?;
         let confine = self
             .confine
             .confine(subject, target, &self.roots.confine_roots(project))
             .map_err(NotAdmitted::Scope)?;
         let scope = EffectScope::new(subject.origin(), actor.clone(), confine, self.roots.epoch());
+        let scope = self.held_by_project(scope, subject, project);
         Ok(Admitted::stamp(scope, capability, on))
+    }
+
+    /// The capability and the acting user of a command `subject` may run, or
+    /// why it is not stamped.
+    pub(super) fn allowed<'s>(
+        &self,
+        subject: &'s Subject,
+        action: &Action,
+        mode: Option<&ModeFacts>,
+    ) -> Result<(Capability, &'s ActorId), NotAdmitted> {
+        let decision = self.decide(subject, action, mode);
+        if decision.verdict != PermissionVerdict::Allow {
+            return Err(NotAdmitted::Decided(decision));
+        }
+        // The service's rows stamp no scope until their places are bound.
+        match (*action, subject.actor()) {
+            (
+                Action::Row {
+                    capability: Some(capability),
+                    ..
+                },
+                Some(actor),
+            ) => Ok((capability, actor)),
+            _ => Err(NotAdmitted::Scope(ScopeRefusal::ServiceRowsNotBound)),
+        }
+    }
+
+    /// Refuse every subject but a person whose reach is the whole store. An
+    /// agent never is one, and a headless run's confine rule keeps every
+    /// subject inside the project.
+    pub(super) fn only_the_person_in_the_window(
+        &self,
+        subject: &Subject,
+    ) -> Result<(), NotAdmitted> {
+        let in_window = self.confine.reach(subject) == ConfineReach::WholeStore;
+        if subject.origin() == OriginClass::Person && in_window {
+            Ok(())
+        } else {
+            Err(NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly)))
+        }
+    }
+
+    /// `scope` tied to `project`'s own bind when its reach is narrower than
+    /// the whole store, so it never reaches the folder through another
+    /// project's bind once `project` closed (ADR-0008 D4, the co-holder
+    /// criterion). A whole-store scope is left as it is.
+    fn held_by_project(
+        &self,
+        scope: EffectScope,
+        subject: &Subject,
+        project: Option<ProjectId>,
+    ) -> EffectScope {
+        if self.confine.reach(subject) == ConfineReach::WholeStore {
+            return scope;
+        }
+        match project.and_then(|project| self.roots.project_binding(project)) {
+            Some((root, epoch)) if scope.confine().read().contains(root) => {
+                let root = root.clone();
+                scope.held_by(root, epoch)
+            }
+            _ => scope,
+        }
     }
 
     /// The store roots bound so far, read-only: only admission changes

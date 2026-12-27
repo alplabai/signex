@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
 
+use super::git_tests::start_first_commit;
+use super::save_port::PortSaveMsg;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{FileMsg, Message, Signex, TabInfo, TabKind};
 
@@ -31,12 +33,13 @@ pub(super) fn open_tab(dir: &Path, path: &Path, kind: TabKind) -> Signex {
         kind,
     });
     app.document_state.active_tab = 0;
+    crate::test_adapter::saves_to_disk(&mut app);
     app
 }
 
 fn assert_restored_and_committed(app: &Signex, path: &Path, restored: &str) {
     assert_eq!(std::fs::read_to_string(path).expect("read"), restored);
-    let pending = &app.document_state.pending_git_commits;
+    let pending = &app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1, "exactly one commit queued");
     assert!(pending[0].message.starts_with("Restore "));
     assert!(!app.document_state.is_document_dirty(path));
@@ -53,7 +56,7 @@ pub(super) fn footprint_text(name: &str) -> String {
         .expect("encode")
 }
 
-fn symbol_text(name: &str) -> String {
+pub(super) fn symbol_text(name: &str) -> String {
     use signex_library::{Symbol, SymbolFile};
     SymbolFile::from_symbol(Symbol::empty(name))
         .to_toml_string()
@@ -118,16 +121,25 @@ pub(super) fn run_task(app: &mut Signex, task: iced::Task<Message>) {
 /// the git commit the restore queues stays queued (`update` would drain it).
 pub(super) fn finish_restore(app: &mut Signex, messages: Vec<Message>) {
     for message in messages {
-        let Message::File(FileMsg::HistoryRestoreFinished {
+        drop(restore_ended(app, message));
+    }
+}
+
+/// Hands one restore completion to its handler: a sheet, a board and a block
+/// diagram end through the store, a symbol and a footprint directly.
+pub(super) fn restore_ended(app: &mut Signex, message: Message) -> iced::Task<Message> {
+    match message {
+        Message::File(FileMsg::PortSave(ended @ PortSaveMsg::RestoreEnded { .. })) => {
+            app.dispatch_port_save(ended)
+        }
+        Message::File(FileMsg::HistoryRestoreFinished {
             request,
             sha,
             edit_stamp,
             result,
-        }) = message
-        else {
-            panic!("expected a restore completion, got {message:?}");
-        };
-        let _ = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+            asked_by,
+        }) => app.handle_history_restore_finished(request, &sha, edit_stamp, result, asked_by),
+        other => panic!("expected a restore completion, got {other:?}"),
     }
 }
 
@@ -169,7 +181,7 @@ fn the_restore_commit_lands_in_git_as_one_restore_commit() {
     run_queued_commits(&mut app);
     assert_eq!(log_len(dir.path()), before + 1);
     assert_eq!(head_subject(dir.path()), "Restore part.snxfpt");
-    assert!(app.document_state.inflight_git_commits.is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
 }
 
 #[test]
@@ -242,39 +254,32 @@ fn a_repaired_footprint_restore_stays_dirty_and_the_later_save_is_committed_too(
         "load repair leaves it dirty"
     );
     assert!(app.document_state.is_document_dirty(&path));
-    assert_eq!(app.document_state.pending_git_commits.len(), 1);
-    let queued = app.document_state.pending_git_commits.remove(0);
-    assert_eq!(queued.message, "Restore part.snxfpt");
-    // Running now, as the dispatcher would have it: its repo is busy.
-    app.document_state
-        .active_git_repos
-        .insert(queued.project_root.clone());
-
-    // The restore commit is now running (key still in flight): it reads the
-    // restored bytes before the save below lands.
-    let adapter = LocalGitProjectAdapter::open_or_init(dir.path().to_path_buf()).expect("repo");
-    adapter
-        .commit_path(&queued.rel_path, &queued.message)
-        .expect("commit");
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
+    assert_eq!(
+        app.document_state.version_queue.queued()[0].message,
+        "Restore part.snxfpt"
+    );
+    let running = app.drain_pending_git_commits();
     let save = app.update(Message::File(FileMsg::Save));
     run_task(&mut app, save);
     assert_eq!(
-        app.document_state.pending_git_commits.len(),
+        app.document_state.version_queue.queued().len(),
         1,
         "queued behind the running restore commit"
     );
 
     // Its completion releases exactly one more commit: the save.
-    let done = app.handle_project_git_commit_done(
-        queued.project_root,
-        queued.rel_path,
-        Ok(Some("x".into())),
-    );
-    run_task(&mut app, done);
+    run_task(&mut app, running);
     assert_eq!(log_len(dir.path()), before + 2);
     assert!(head_subject(dir.path()).starts_with("Save footprint"));
-    assert!(app.document_state.inflight_git_commits.is_empty());
-    assert!(app.document_state.unbound_git_commits.is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
+    assert!(
+        app.document_state
+            .version_queue
+            .files_read_from_disk()
+            .next()
+            .is_none()
+    );
     // The later save is what HEAD holds: the file as the save wrote it.
     let repo = git2::Repository::open(dir.path()).expect("repo");
     let head = repo.head().expect("head").peel_to_tree().expect("tree");
@@ -305,8 +310,8 @@ fn assert_failed_reload_blocks_save(
     assert!(!app.document_state.footprint_editors.contains_key(path));
     assert!(!app.document_state.symbol_editors.contains_key(path));
     assert!(!app.document_state.engines.contains_key(path));
-    assert!(app.document_state.pending_git_commits.is_empty());
-    assert!(app.document_state.inflight_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
     assert!(!app.document_state.is_document_dirty(path));
     assert!(
         !app.document_state
@@ -316,7 +321,7 @@ fn assert_failed_reload_blocks_save(
     let save = app.update(Message::File(FileMsg::Save));
     run_task(app, save);
     assert_eq!(std::fs::read_to_string(path).expect("read"), restored);
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert_eq!(log_len(dir), log_before, "no restore commit");
 }
 
@@ -356,23 +361,6 @@ fn a_symbol_restore_that_fails_to_reload_keeps_the_restored_bytes() {
 }
 
 #[test]
-fn a_schematic_restore_that_fails_to_reload_keeps_the_restored_bytes() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("a.snxsch");
-    let sha = commit_revision(dir.path(), &path, "not a schematic");
-    commit_revision(dir.path(), &path, "newer revision");
-    let mut app = open_tab(dir.path(), &path, TabKind::Schematic);
-    let mut engine =
-        signex_engine::Engine::new(signex_types::schematic::SchematicSheet::default()).unwrap();
-    engine.set_path(Some(path.clone()));
-    app.document_state.engines.insert(path.clone(), engine);
-    app.document_state.active_path = Some(path.clone());
-    let before = log_len(dir.path());
-    restore(&mut app, &sha);
-    assert_failed_reload_blocks_save(&mut app, dir.path(), &path, "not a schematic", before);
-}
-
-#[test]
 fn a_schematic_restore_that_cannot_be_read_says_to_reopen_and_saves_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("a.snxsch");
@@ -399,7 +387,7 @@ fn a_schematic_restore_that_cannot_be_read_says_to_reopen_and_saves_nothing() {
     let save = app.update(Message::File(FileMsg::Save));
     run_task(&mut app, save);
     assert!(path.is_dir(), "Ctrl+S wrote nothing over the path");
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
 }
 
 #[test]
@@ -411,8 +399,8 @@ fn a_restore_queues_nothing_when_project_git_is_off() {
     let mut app = open_tab(dir.path(), &path, TabKind::FootprintEditor(path.clone()));
     app.document_state.projects[0].data.enable_git = false;
     restore(&mut app, &sha);
-    assert!(app.document_state.pending_git_commits.is_empty());
-    assert!(app.document_state.inflight_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
+    assert!(app.document_state.version_queue.files().next().is_none());
 }
 
 #[test]
@@ -421,34 +409,22 @@ fn enqueueing_a_file_twice_while_one_runs_queues_exactly_one_more_with_the_newes
     let path = dir.path().join("a.snxsch");
     let mut app = open_tab(dir.path(), &path, TabKind::Schematic);
     app.commit_save_to_project_git(&path, "first");
-    // Running now: out of the queue, key still in flight, its repo busy.
-    let running = app.document_state.pending_git_commits.remove(0);
-    app.document_state
-        .active_git_repos
-        .insert(running.project_root.clone());
+    let running = start_first_commit(&mut app);
     app.commit_save_to_project_git(&path, "second");
     app.commit_save_to_project_git(&path, "third");
     // Invariant: saves that land while a commit of the file runs coalesce
     // into ONE commit queued behind it, with the newest message.
-    let queued = &app.document_state.pending_git_commits;
+    let queued = &app.document_state.version_queue.queued();
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0].message, "third");
-    let key = (running.project_root.clone(), running.rel_path.clone());
-    let _ = app.handle_project_git_commit_done(
-        running.project_root.clone(),
-        running.rel_path.clone(),
-        Ok(None),
-    );
-    // The released commit was drained into a task and is the one now in flight.
-    assert!(app.document_state.inflight_git_commits.contains(&key));
-    assert!(
-        app.document_state
-            .active_git_repos
-            .contains(&running.project_root)
-    );
-    let _ = app.handle_project_git_commit_done(running.project_root, running.rel_path, Ok(None));
-    assert!(app.document_state.inflight_git_commits.is_empty());
-    assert!(app.document_state.pending_git_commits.is_empty());
+    let (root, rel) = (running.root.clone(), running.path.clone());
+    let _ = app.handle_project_git_commit_done(root, rel, Ok(None));
+    // The released commit is the one that runs now.
+    assert!(app.document_state.version_queue.queued().is_empty());
+    assert!((app.document_state.version_queue.files()).any(|file| *file == running));
+    let _ = app.handle_project_git_commit_done(running.root, running.path, Ok(None));
+    assert!(app.document_state.version_queue.files().next().is_none());
+    assert!(app.document_state.version_queue.queued().is_empty());
 }
 
 #[test]
@@ -457,20 +433,18 @@ fn a_commit_queued_behind_a_running_one_carries_the_newest_message_and_runs_afte
     let path = dir.path().join("a.snxsch");
     let mut app = open_tab(dir.path(), &path, TabKind::Schematic);
     app.commit_save_to_project_git(&path, "first");
-    let running = app.document_state.pending_git_commits.remove(0);
+    let running = start_first_commit(&mut app);
     app.commit_save_to_project_git(&path, "second");
     app.commit_save_to_project_git(&path, "third");
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
     // The running commit failed: the one queued behind it still has to run.
     let _ = app.handle_project_git_commit_done(
-        running.project_root.clone(),
-        running.rel_path.clone(),
+        running.root.clone(),
+        running.path.clone(),
         Err(crate::app::GitCommitFailure::Failed("boom".into())),
     );
-    assert!(
-        app.document_state
-            .inflight_git_commits
-            .contains(&(running.project_root, running.rel_path))
-    );
+    assert!(app.document_state.version_queue.queued().is_empty());
+    assert!((app.document_state.version_queue.files()).any(|file| *file == running));
 }
 
 #[test]
@@ -480,7 +454,7 @@ fn a_queued_save_followed_by_a_restore_is_one_restore_commit() {
     let mut app = open_tab(dir.path(), &path, TabKind::Schematic);
     app.commit_save_to_project_git(&path, "Save a.snxsch");
     app.commit_save_to_project_git(&path, "Restore a.snxsch");
-    let pending = &app.document_state.pending_git_commits;
+    let pending = &app.document_state.version_queue.queued();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].message, "Restore a.snxsch");
 }
@@ -529,7 +503,7 @@ fn clicking_restore_changes_nothing_until_the_worker_completes() {
         "update() must not touch the working tree"
     );
     assert!(app.document_state.pending_restores.contains(&path));
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     let messages = collect_messages(task);
     assert_eq!(messages.len(), 1);
     finish_restore(&mut app, messages);
@@ -539,7 +513,7 @@ fn clicking_restore_changes_nothing_until_the_worker_completes() {
         "restored the old revision"
     );
     assert!(!app.document_state.pending_restores.contains(&path));
-    assert_eq!(app.document_state.pending_git_commits.len(), 1);
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
 }
 
 #[test]
@@ -551,7 +525,7 @@ fn a_second_restore_click_while_one_runs_is_ignored() {
     assert_eq!(second.units(), 0, "no second worker");
     finish_restore(&mut app, collect_messages(first));
     assert_eq!(
-        app.document_state.pending_git_commits.len(),
+        app.document_state.version_queue.queued().len(),
         1,
         "one commit"
     );
@@ -565,7 +539,7 @@ fn a_restore_whose_tab_closed_meanwhile_installs_and_commits_nothing() {
     finish_restore(&mut app, messages);
     assert!(!app.document_state.footprint_editors.contains_key(&path));
     assert!(!app.document_state.is_document_dirty(&path));
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert!(!app.document_state.pending_restores.contains(&path));
 }
 
@@ -578,7 +552,7 @@ fn closing_all_documents_cancels_a_running_restore() {
     )));
     finish_restore(&mut app, messages);
     assert!(!app.document_state.footprint_editors.contains_key(&path));
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
 }
 
 #[test]
@@ -619,7 +593,7 @@ fn a_restore_that_fails_in_git_reports_the_card_and_keeps_the_tab() {
         "{card}"
     );
     assert!(!app.document_state.pending_restores.contains(&path));
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert_eq!(app.document_state.tabs.len(), 1);
 }
 
@@ -677,9 +651,9 @@ fn saving_while_a_restore_runs_is_refused_and_the_restored_bytes_are_what_gets_c
     finish_restore(&mut app, messages);
     let restored = std::fs::read_to_string(&path).expect("read");
     assert!(restored.contains("name = \"old\""));
-    assert_eq!(app.document_state.pending_git_commits.len(), 1);
+    assert_eq!(app.document_state.version_queue.queued().len(), 1);
     assert!(
-        app.document_state.pending_git_commits[0]
+        app.document_state.version_queue.queued()[0]
             .message
             .starts_with("Restore ")
     );
@@ -743,7 +717,7 @@ fn a_panel_edit_made_while_a_restore_runs_is_kept_not_replaced() {
     finish_restore(&mut app, messages);
     assert_eq!(description(&app, &path), "edited", "edit not replaced");
     assert_eq!(editor_name(&app, &path), "mine");
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert!(restore_card(&app).contains("was edited while its restore"));
 }
 
@@ -759,7 +733,7 @@ fn an_edit_after_the_confirmed_discard_click_is_kept_too() {
     edit_description(&mut app, "second");
     finish_restore(&mut app, messages);
     assert_eq!(description(&app, &path), "second");
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert!(restore_card(&app).contains("was edited while its restore"));
 }
 
@@ -791,7 +765,7 @@ fn a_net_colour_change_on_a_dirty_schematic_during_a_restore_is_kept() {
     finish_restore(&mut app, messages);
     assert!(colours::colour_of(&app, wire).is_some());
     assert!(app.document_state.engines.contains_key(&path));
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert!(restore_card(&app).contains("was edited while its restore"));
 }
 
@@ -840,7 +814,7 @@ fn a_restore_does_not_land_in_a_tab_reopened_while_it_ran() {
 
     finish_restore(&mut app, messages);
     assert_eq!(editor_name(&app, &path), "reopened");
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
     assert!(logged(&format!(
         "{} has unsaved edits but its file is now at {sha}",
         file_name(&path)

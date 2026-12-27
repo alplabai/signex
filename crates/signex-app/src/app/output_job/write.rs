@@ -1,53 +1,38 @@
-//! The blocking half of a run: draw the outputs that are drawn off the UI
-//! thread, then write every file crash-safely. Nothing is written when an
-//! output cannot be built, and a job never writes outside its project.
+//! The blocking half of a PNG export: draw the pages off the UI thread,
+//! then write every file crash-safely. Nothing is written when a page cannot
+//! be drawn. Also the path resolution a job's Clear stays in its project by.
 
 use std::path::{Path, PathBuf};
 
 // The report of a run is shared code (`signex_types::output_job`).
 pub use signex_types::output_job::{CheckCounts, JobReport, WrittenOutput};
 
-use crate::app::handlers::menu::export::job_outputs::{JobFile, JobWork};
+use crate::app::folder_export::{FolderFile, FolderTarget};
+use crate::app::handlers::menu::export::job_outputs::JobWork;
 
-/// Build `work` and write its files into `folder`. With `inside`, the
-/// folder must stay inside that folder (the job's project), checked before
-/// it is made and again after. Blocking IO: run it off the UI thread.
+/// Build `work` and write its files into `target`. Blocking IO: run it off
+/// the UI thread.
 pub(super) fn build_and_write(
-    folder: &Path,
-    inside: Option<&Path>,
-    work: Vec<JobWork>,
+    target: FolderTarget,
+    work: JobWork,
 ) -> Result<(Vec<WrittenOutput>, Vec<String>), String> {
-    let mut files: Vec<JobFile> = Vec::new();
-    let mut warnings = Vec::new();
-    for item in work {
-        let (built, said) = item.render()?;
-        files.extend(built);
-        warnings.extend(said);
-    }
-    if let Some(project) = inside {
-        confined(folder, project)?;
-    }
-    std::fs::create_dir_all(folder)
-        .map_err(|e| format!("could not make the folder {}: {e}", folder.display()))?;
-    if let Some(project) = inside {
-        confined(folder, project)?;
-    }
+    let (built, warnings) = work.render()?;
     let mut written: Vec<WrittenOutput> = Vec::new();
-    for file in files {
-        let path = folder.join(&file.file);
-        if path.is_dir() {
-            return Err(format!("{} is a folder, not a file", path.display()));
-        }
-        signex_types::atomic_io::atomic_write(&path, &file.bytes)
-            .map_err(|e| format!("{e}: could not write {}", path.display()))?;
+    let mut files = Vec::with_capacity(built.len());
+    for file in built {
         match written.iter_mut().find(|entry| entry.name == file.output) {
-            Some(entry) => entry.files.push(file.file),
+            Some(entry) => entry.files.push(file.file.clone()),
             None => written.push(WrittenOutput {
                 name: file.output,
-                files: vec![file.file],
+                files: vec![file.file.clone()],
             }),
         }
+        files.push(FolderFile {
+            name: file.file,
+            bytes: file.bytes,
+        });
     }
+    target.write(files).map_err(|stopped| stopped.said())?;
     Ok((written, warnings))
 }
 
@@ -66,21 +51,4 @@ pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
         }
     }
     Some(at)
-}
-
-/// `Err` unless `folder`, links followed ([`resolved`]), is inside
-/// `project`.
-pub(super) fn confined(folder: &Path, project: &Path) -> Result<(), String> {
-    let outside = || {
-        format!(
-            "the folder {} is not inside the project folder {}",
-            folder.display(),
-            project.display()
-        )
-    };
-    let project = std::fs::canonicalize(project).map_err(|_| outside())?;
-    match resolved(folder) {
-        Some(at) if at.starts_with(&project) => Ok(()),
-        _ => Err(outside()),
-    }
 }

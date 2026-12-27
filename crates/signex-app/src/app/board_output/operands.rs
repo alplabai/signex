@@ -14,14 +14,16 @@ use signex_output::{
 };
 use signex_renderer::board3d::StepSchema;
 
-use super::{BoardOutputMsg, CommandWritten};
+use super::glb::GlbRun;
+use super::step::StepTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::contracts::ExportWriteOutcome;
 use crate::app::document_ids::DocumentKind;
-use crate::app::handlers::menu::export::write::WriteRule;
-use crate::app::notebook_project::{because, export_target, overwrite};
-use crate::app::{ExportMsg, Message, Signex};
-use crate::keymap::AppCommandId;
+use crate::app::handlers::menu::export::command_file::CommandFile;
+use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
+use crate::app::notebook_project::{
+    because, export_target, overwrite, protected_target, target_extension,
+};
+use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
 
@@ -142,17 +144,15 @@ pub(crate) fn export_board_report(app: &mut Signex, args: &CommandArgs) -> Ran {
         "rows": report.rows.len(),
     });
     let file = CommandFile {
-        id: "export_board_report",
-        board,
         what: "CSV",
         success_log: super::reports::report_written_log(&report, &path),
         bytes: report.to_csv(),
         warnings: Vec::new(),
         path,
         rule,
-        answer,
     };
-    write_command_file(app, args, file)
+    let (owed, outcome) = app.owe_export("export_board_report", args, &board, answer);
+    (outcome, app.write_owed_export(owed, file))
 }
 
 /// The file a board export command writes (#2470): `path` checked by the
@@ -182,97 +182,6 @@ fn command_target(
         replace: overwrite(args),
     };
     Ok((target, rule))
-}
-
-/// A board export command's file and its answer.
-struct CommandFile {
-    id: &'static str,
-    board: PathBuf,
-    what: &'static str,
-    path: PathBuf,
-    rule: WriteRule,
-    bytes: Vec<u8>,
-    success_log: String,
-    warnings: Vec<String>,
-    answer: Value,
-}
-
-/// Write `file` off the UI thread and answer the command once it is
-/// written, or refuse it with the write's failure (#2470): an agent is
-/// never told a file was written that was not.
-fn write_command_file(app: &mut Signex, args: &CommandArgs, file: CommandFile) -> Ran {
-    let command = AppCommandId::new(file.id).expect("a catalog id is valid");
-    let waiting = app.wait_for_command(&command, args);
-    let ticket = waiting.ticket;
-    let CommandFile {
-        board,
-        what,
-        path,
-        rule,
-        bytes,
-        success_log,
-        warnings,
-        answer,
-        ..
-    } = file;
-    let written = CommandWritten {
-        waiting,
-        board,
-        answer,
-        path: path.clone(),
-        result: Ok(()),
-        success_log: success_log.clone(),
-        warnings: warnings.clone(),
-    };
-    let task = app
-        .write_command_export(rule, path, bytes, what, success_log, warnings)
-        .map(move |message| match message {
-            Message::Export(ExportMsg::FileWritten(outcome)) => {
-                Message::from(BoardOutputMsg::CommandWritten(Box::new(CommandWritten {
-                    result: outcome.result.clone(),
-                    ..written.clone()
-                })))
-            }
-            other => other,
-        });
-    (CommandOutcome::Deferred { ticket }, task)
-}
-
-impl Signex {
-    /// A board export command's file was written, or not: the export's
-    /// Messages lines, then the command answered or refused. A written file
-    /// is reported also after the agent session ended (#3814); a write that
-    /// failed wrote nothing and meets the gate as before.
-    pub(super) fn finish_command_export(&mut self, written: CommandWritten) -> Task<Message> {
-        let CommandWritten {
-            waiting,
-            board,
-            answer,
-            path,
-            result,
-            success_log,
-            warnings,
-        } = written;
-        let logged = self.handle_export_written(ExportWriteOutcome {
-            path,
-            result: result.clone(),
-            success_log,
-            advisory: None,
-            warnings,
-            preview_source: None,
-        });
-        let answered = match result {
-            Ok(()) => self
-                .finish_written_command(waiting, &board, move |_| CommandOutcome::Answered(answer)),
-            Err(why) => {
-                let reason = because(why);
-                self.finish_completed_command(waiting, &board, move |_| CommandOutcome::Disabled {
-                    reason,
-                })
-            }
-        };
-        Task::batch([logged, answered])
-    }
 }
 
 /// The print options the operands ask for, from the defaults the dialog
@@ -360,24 +269,25 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         "warnings": warnings,
     });
     let file = CommandFile {
-        id: "export_board_pdf",
-        board,
         what: "PDF",
         success_log: super::print::pdf_written_log(&output, &path),
         bytes: output.bytes,
         warnings,
         path,
         rule,
-        answer,
     };
-    write_command_file(app, args, file)
+    let (owed, outcome) = app.owe_export("export_board_pdf", args, &board, answer);
+    (outcome, app.write_owed_export(owed, file))
 }
 
-/// `export_board_step document=<board> path=<file> [schema=ap214|ap242]
+/// `export_board_step document=<board> path=<file.step> [schema=ap214|ap242]
 /// [vias=true|false]`: the board and its parts as a STEP model, made and
 /// written off the UI thread, the via drills cut only with `vias=true`
-/// (#2498; `vias=false`, the default, leaves them out); the answer says what is written where. Refused while another
-/// STEP export runs.
+/// (#2498; `vias=false`, the default, leaves them out); answered once the
+/// file is written, with what is written where. Refused when no export
+/// writes `path` ([`protected_target`]) or it is not a `.step` or `.stp`
+/// file, while another STEP export runs, and when the export is cancelled
+/// or fails.
 pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
         Ok(board) => board,
@@ -386,6 +296,10 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(path) = file(args) else {
         return refused("needs the operand `path`");
     };
+    let checked = protected_target(&path).and_then(|()| target_extension(&path, &["step", "stp"]));
+    if let Err(reason) = checked {
+        return refused(reason.render_en_us());
+    }
     let schema = match text(args, "schema") {
         None => StepSchema::default(),
         Some(id) => match StepSchema::from_id(id) {
@@ -408,6 +322,57 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
         "schema": schema.id(),
         "vias": include_vias,
     });
-    let task = app.build_board_step(&board, path, schema, include_vias);
-    (CommandOutcome::Answered(answer), task)
+    if let Err(why) = app.refuse_while_project_moves(&path, "export to") {
+        return refused(why.to_string());
+    }
+    let Some(job) = app.board_step_job(&board, &path, schema, include_vias) else {
+        return refused("the board is not open");
+    };
+    let rule = WriteRule {
+        confine: app.agent_write_root(&board),
+        replace: true,
+    };
+    let (owed, outcome) = app.owe_export("export_board_step", args, &board, answer);
+    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule);
+    let target = StepTarget::Command {
+        target: Box::new(target),
+        owed: Box::new(owed),
+    };
+    (outcome, app.start_board_step(board, path, job, target))
+}
+
+/// `export_board_glb document=<board> path=<file> [vias=true|false]
+/// [overwrite=true]`: the board and its parts as binary glTF, made and
+/// written off the UI thread, the via drills cut only with `vias=true`
+/// (`vias=false`, the default, leaves them out). `path` is checked
+/// by the one export rule ([`command_target`]). The command is answered
+/// once the file is written, with what is written where and its warnings;
+/// refused while another glTF export runs, or when a sheet of the project
+/// could not be taken, since which parts are fitted is then unknown.
+pub(crate) fn export_board_glb(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let board = match app.named_output_board(args) {
+        Ok(board) => board,
+        Err(reason) => return refused(reason),
+    };
+    let Some(path) = file(args) else {
+        return refused("needs the operand `path`");
+    };
+    let (path, rule) = match command_target(app, &board, &path, "glb", args) {
+        Ok(found) => found,
+        Err(ran) => return ran,
+    };
+    if app.ui_state.board_output.glb_export.is_some() {
+        let reason = signex_i18n::Translatable::new(signex_i18n::ids::BOARD_GLB_RUNNING);
+        return (CommandOutcome::Disabled { reason }, Task::none());
+    }
+    let include_vias = flag(args, "vias").unwrap_or(false);
+    let answer = json!({
+        "document": board.display().to_string(),
+        "path": path.display().to_string(),
+        "vias": include_vias,
+    });
+    let (owed, outcome) = app.owe_export("export_board_glb", args, &board, answer);
+    let target = CommandTarget::of(app, owed.waiting(), path.clone(), rule);
+    let run = GlbRun { path, target, owed };
+    (outcome, app.build_board_glb(&board, run, include_vias))
 }

@@ -9,9 +9,9 @@ mod unix;
 mod windows;
 
 #[cfg(unix)]
-pub(super) use unix::{Accepted, Listener, endpoint_name};
+pub(super) use unix::{Accepted, Listener};
 #[cfg(windows)]
-pub(super) use windows::{Accepted, Listener, endpoint_name};
+pub(super) use windows::{Accepted, Listener};
 
 /// How many broken instances of the pipe in a row (a client that connects and
 /// closes at once) are replaced before `accept` reports the error.

@@ -6,7 +6,6 @@
 use std::ffi::c_void;
 use std::io;
 use std::os::windows::io::AsRawHandle as _;
-use std::path::Path;
 
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, LocalFree};
@@ -21,11 +20,6 @@ use windows_sys::Win32::System::Pipes::GetNamedPipeClientProcessId;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
 };
-
-/// The pipe's name for this boot: the endpoint a registry entry names.
-pub(in crate::app::agent) fn endpoint_name(_dir: &Path, boot_id: &str) -> String {
-    format!(r"\\.\pipe\signex-agent-{boot_id}")
-}
 
 pub(in crate::app::agent) enum Accepted {
     Connection {
@@ -178,13 +172,13 @@ pub(in crate::app::agent) struct Listener {
 }
 
 impl Listener {
-    pub(in crate::app::agent) fn bind(dir: &Path, boot_id: &str) -> io::Result<Self> {
-        let name = endpoint_name(dir, boot_id);
+    /// Make the pipe named `endpoint`, whose first instance must be ours.
+    pub(in crate::app::agent) fn bind(endpoint: &str) -> io::Result<Self> {
         let own = TokenUserInfo::of(&own_token()?)?;
         let descriptor = Descriptor::only(&own.sid_text()?)?;
-        let next = create_instance(&name, &descriptor, true)?;
+        let next = create_instance(endpoint, &descriptor, true)?;
         Ok(Self {
-            name,
+            name: endpoint.to_string(),
             next,
             descriptor,
             own,
@@ -236,11 +230,6 @@ impl Listener {
             }),
         }
     }
-
-    /// A pipe has no file to remove.
-    pub(in crate::app::agent) fn remove(_dir: &Path, _boot_id: &str) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 /// One server instance of the pipe, for the current user only, local clients
@@ -281,9 +270,12 @@ mod tests {
     /// `ERROR_PIPE_BUSY`: every instance of the pipe is in use for a moment.
     const PIPE_BUSY: i32 = 231;
 
-    /// A boot id no other test or run shares.
-    fn boot(tag: &str) -> String {
-        format!("wintest-{tag}-{}", std::process::id())
+    /// A pipe name no other test or run shares.
+    fn pipe(tag: &str) -> String {
+        format!(
+            r"\\.\pipe\signex-agent-wintest-{tag}-{}",
+            std::process::id()
+        )
     }
 
     /// Open the pipe as a client, waiting out the moments it is busy.
@@ -346,9 +338,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_request_round_trips_over_the_pipe_and_its_client_is_this_process() {
-        let id = boot("round");
-        let listener = Listener::bind(Path::new(""), &id).expect("bound");
-        let name = endpoint_name(Path::new(""), &id);
+        let name = pipe("round");
+        let listener = Listener::bind(&name).expect("bound");
         let (events, mut seen) = unbounded_channel();
         let server = tokio::spawn(serve_replies(listener, events));
 
@@ -363,9 +354,8 @@ mod tests {
 
     #[tokio::test]
     async fn clients_that_connect_and_close_at_once_never_stop_the_listener() {
-        let id = boot("churn");
-        let listener = Listener::bind(Path::new(""), &id).expect("bound");
-        let name = endpoint_name(Path::new(""), &id);
+        let name = pipe("churn");
+        let listener = Listener::bind(&name).expect("bound");
         let (events, mut seen) = unbounded_channel();
         let server = tokio::spawn(serve_replies(listener, events));
 
@@ -387,10 +377,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_second_pipe_of_the_same_name_cannot_be_made_while_one_is_open() {
-        let id = boot("squat");
-        let _first = Listener::bind(Path::new(""), &id).expect("bound");
+        let name = pipe("squat");
+        let _first = Listener::bind(&name).expect("bound");
         assert!(
-            Listener::bind(Path::new(""), &id).is_err(),
+            Listener::bind(&name).is_err(),
             "another process could not take the name either"
         );
     }

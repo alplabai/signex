@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use signex_commands::admission::ConfineRoots;
-use signex_io::{BindEpoch, StoreKey};
+use signex_io::{BindEpoch, BindRefusal, StoreKey};
 
 use crate::app::core::project_id::ProjectId;
 
@@ -30,13 +30,28 @@ pub(super) enum Recorded {
     Stale,
 }
 
+/// Where the bind of a loose folder stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum LooseBind {
+    /// Handed to its worker, the store's answer not back.
+    Running,
+    /// Bound at this epoch.
+    Bound(BindEpoch),
+    /// Not bound: the store's reason, or none when it gave no answer.
+    Refused(Option<BindRefusal>),
+}
+
 /// The bound roots of one core instance. Read by the crate; changed only by
 /// admission, from the completions `perform` hands back.
 #[derive(Debug, Default)]
 pub(crate) struct BoundRoots {
     newest: BindEpoch,
     projects: HashMap<ProjectId, Binding>,
-    loose: BTreeMap<StoreKey, BindEpoch>,
+    /// Why the store refused the last bind of an open project, until one
+    /// succeeds or the project closes: what a refused save says.
+    refused: HashMap<ProjectId, BindRefusal>,
+    /// The folders of documents in no open project (`loose_roots.rs`).
+    loose: BTreeMap<StoreKey, LooseBind>,
     run_folder: Option<StoreKey>,
     allow: BTreeSet<StoreKey>,
     /// Closed projects' binds whose release is still owed: out of every
@@ -90,6 +105,7 @@ impl BoundRoots {
         if !is_open || newer {
             return Recorded::Stale;
         }
+        self.refused.remove(&project);
         self.learn(epoch);
         if let Some(replaced) = self.projects.insert(project, Binding { root, epoch })
             && replaced.epoch != epoch
@@ -99,10 +115,21 @@ impl BoundRoots {
         Recorded::Bound
     }
 
+    /// The store refused a bind or rebind of the open `project`.
+    pub(super) fn project_refused(&mut self, project: ProjectId, refusal: BindRefusal) {
+        self.refused.insert(project, refusal);
+    }
+
+    /// Why the last bind of `project` was refused, if it was.
+    pub(super) fn project_refusal(&self, project: ProjectId) -> Option<&BindRefusal> {
+        self.refused.get(&project)
+    }
+
     /// `project` closed: its binding leaves every confine at once and waits
     /// as a release still owed until [`Self::released`]. The root and the
     /// epoch of its bind.
     pub(super) fn begin_closing(&mut self, project: ProjectId) -> Option<(StoreKey, BindEpoch)> {
+        self.refused.remove(&project);
         let binding = self.projects.remove(&project)?;
         self.owe_release(binding.root.clone(), binding.epoch);
         Some((binding.root, binding.epoch))
@@ -163,13 +190,42 @@ impl BoundRoots {
     }
 
     /// The folder of a document in no project, bound at its trusted open.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a loose document's open binds its folder in S2")
-    )]
     pub(super) fn loose_bound(&mut self, root: StoreKey, epoch: BindEpoch) {
         self.learn(epoch);
-        self.loose.insert(root, epoch);
+        self.loose.insert(root, LooseBind::Bound(epoch));
+    }
+
+    /// The state of the loose `folder`, while anything needs it.
+    pub(super) fn loose(&self, folder: &StoreKey) -> Option<&LooseBind> {
+        self.loose.get(folder)
+    }
+
+    /// The loose folders something needs, in any state.
+    pub(super) fn loose_folders(&self) -> impl Iterator<Item = &StoreKey> {
+        self.loose.keys()
+    }
+
+    /// The loose `folder` is being bound, or was not bound.
+    pub(super) fn set_loose(&mut self, folder: StoreKey, state: LooseBind) {
+        self.loose.insert(folder, state);
+    }
+
+    /// Nothing needs the loose `folder` any more: it leaves every confine
+    /// at once. The epoch of its bind, whose release is owed now.
+    pub(super) fn begin_closing_loose(&mut self, folder: &StoreKey) -> Option<BindEpoch> {
+        let LooseBind::Bound(epoch) = self.loose.remove(folder)? else {
+            return None;
+        };
+        self.owe_release(folder.clone(), epoch);
+        Some(epoch)
+    }
+
+    /// The loose folders bound now: only these enter a confine.
+    fn loose_bound_roots(&self) -> impl Iterator<Item = &StoreKey> {
+        self.loose
+            .iter()
+            .filter(|(_, state)| matches!(state, LooseBind::Bound(_)))
+            .map(|(root, _)| root)
     }
 
     /// A run's folder and its allowed roots, bound at its start.
@@ -190,7 +246,7 @@ impl BoundRoots {
             .projects
             .values()
             .map(|binding| binding.root.clone())
-            .chain(self.loose.keys().cloned())
+            .chain(self.loose_bound_roots().cloned())
             .chain(self.run_folder.iter().cloned())
             .chain(self.allow.iter().cloned())
             .collect();

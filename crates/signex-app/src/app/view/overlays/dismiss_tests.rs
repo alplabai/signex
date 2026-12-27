@@ -70,7 +70,7 @@ fn a_press_outside_the_error_notice_dismisses_it() {
 fn prompt_app() -> Signex {
     let mut app = app();
     app.document_view.netlist_incomplete_prompt = Some(NetlistIncompletePrompt {
-        save_path: "out.net".into(),
+        save_path: crate::io_ports::SavePick::for_test("out.net"),
         messages: vec!["sheet two is not in the netlist".to_owned()],
         ctx: signex_output::ExportContext {
             sheets: Vec::new(),

@@ -430,7 +430,8 @@ fn pick_import_location(app: &mut Signex) -> Task<Message> {
         &app.ui_state.i18n,
         ids::LIBRARY_IMPORT_DIALOG_LOCATION_PICK_TITLE,
     );
-    Task::perform(picker.pick_folder(), |path| {
+    Task::perform(picker.pick_folder(), |pick| {
+        let path = pick.map(crate::io_ports::FolderPick::into_path);
         dialog_message(ImportDialogMsg::LocationPicked(path))
     })
 }

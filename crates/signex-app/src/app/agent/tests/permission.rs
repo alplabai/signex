@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use super::{AgentCall, AgentMsg, AgentReply, Input, app_at_work, app_in, call_as, line, path};
 use crate::app::agent::ApprovalAnswer;
-use crate::app::agent::journal::{AccessEntry, Journal, Report, read_journal};
+use crate::app::agent::journal::tests_support::sink_read;
+use crate::app::agent::journal::{AccessEntry, Journal, Report};
 use crate::app::{Message, Signex};
 use crate::io_ports::Clock;
 use crate::keymap::permission::AgentPermissionMode as Mode;
@@ -403,7 +404,7 @@ fn a_closed_connection_drops_its_session_allowances() {
 fn asks_answers_timeouts_and_mode_changes_are_access_lines() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_in(dir.path());
-    app.agent.journals_on = true;
+    crate::app::agent::journal::tests_support::journals_on(&mut app);
     let project = app.document_state.projects[0].path.clone();
     app.agent
         .permission
@@ -445,7 +446,7 @@ fn asks_answers_timeouts_and_mode_changes_are_access_lines() {
     assert_eq!(app.agent.permission.project_mode(&project), Mode::AutoEdit);
 
     let access = dir.path().join(".signex").join(Journal::Access.file_name());
-    let report: Report<AccessEntry> = read_journal(&access).unwrap();
+    let report: Report<AccessEntry> = sink_read(&access).unwrap();
     let events: Vec<&str> = report.entries.iter().map(|e| e.event.as_str()).collect();
     for event in [
         "approval_asked",

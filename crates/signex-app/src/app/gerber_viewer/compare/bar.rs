@@ -159,6 +159,12 @@ fn failure_words(look: Look<'_>, failure: &CompareFailure) -> String {
         CompareFailure::PourFillsFailed { path, failed } => {
             return super::run::pours_failure(path, failed).render(look.i18n);
         }
+        CompareFailure::ZoneOutlinesFailed { path, failed } => {
+            return super::run::zones_failure(path, failed).render(look.i18n);
+        }
+        CompareFailure::PadsUnbuildable { path, pads } => {
+            return super::run::pads_failure(path, pads).render(look.i18n);
+        }
     };
     t!(look.i18n, id, "board" => file_name(path), "why" => why.as_str()).into_string()
 }

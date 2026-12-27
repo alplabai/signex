@@ -195,7 +195,9 @@ fn a_two_sheet_schematic_becomes_a_board_with_every_net_as_ratsnest() {
     let report = f.sheet.with_file_name("report.txt");
     up(
         &mut f.app,
-        UpdatePcbMsg::ReportPathPicked(Some(report.clone())),
+        UpdatePcbMsg::ReportPathPicked(Some(signex_app::io_ports::SavePick::for_test(
+            report.clone(),
+        ))),
     );
     let text = std::fs::read_to_string(&report).expect("the report");
     assert!(text.contains("[-] Add R3"), "{text}");

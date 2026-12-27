@@ -58,8 +58,10 @@ define_ids! {
     DRC_PANEL_SEE_MESSAGES = "drc-panel-see-messages";
     DRC_PANEL_RULES_NOT_APPLIED = "drc-panel-rules-not-applied";
     DRC_PANEL_RULE_TEXT_UNPARSED = "drc-panel-rule-text-unparsed";
+    DRC_PANEL_RULE_NOTES_NOT_CHECKED = "drc-panel-rule-notes-not-checked";
     DRC_PANEL_KEEPOUTS_SKIPPED = "drc-panel-keepouts-skipped";
     DRC_PANEL_EDGE_NOT_CHECKED = "drc-panel-edge-not-checked";
+    DRC_PANEL_STALE_STOCK_LAND = "drc-panel-stale-stock-land";
     DRC_PANEL_TILE_CLEARANCE = "drc-panel-tile-clearance";
     DRC_PANEL_TILE_SHORT = "drc-panel-tile-short";
     DRC_PANEL_TILE_UNCONNECTED = "drc-panel-tile-unconnected";

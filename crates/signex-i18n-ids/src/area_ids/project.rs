@@ -77,6 +77,9 @@ define_ids! {
     PROJECT_PARAMETER_NAME_RESERVED = "project-parameter-name-reserved";
     PROJECT_PARAMETER_NOT_ADDED_RESERVED = "project-parameter-not-added-reserved";
     PROJECT_PARAMETER_RESERVED_ON_OPEN = "project-parameter-reserved-on-open";
+    PROJECT_FAB_OUTPUTS_UNREAD_ON_OPEN = "project-fab-outputs-unread-on-open";
+    PROJECT_ROUTER_TOOL_UNREAD_ON_OPEN = "project-router-tool-unread-on-open";
+    PROJECT_MIN_SLOT_UNREAD_ON_OPEN = "project-min-slot-unread-on-open";
     PROJECT_PARAMETER_RENAME_REFERENCES = "project-parameter-rename-references";
     PROJECT_PARAMETER_SHOWS = "project-parameter-shows";
     PROJECT_PARAMETER_ERROR = "project-parameter-error";
@@ -204,6 +207,7 @@ define_ids! {
     PROJECT_VCS_STATE_PRESENT = "project-vcs-state-present";
     PROJECT_VCS_STATE_ABSENT = "project-vcs-state-absent";
     PROJECT_VCS_STATE_CHECKING = "project-vcs-state-checking";
+    PROJECT_VCS_STATE_FOLDER_MISSING = "project-vcs-state-folder-missing";
     PROJECT_VCS_STATUS = "project-vcs-status";
     PROJECT_VCS_OPEN_HISTORY = "project-vcs-open-history";
     // Branch, last commit and author (mockup rows 35 and 39).

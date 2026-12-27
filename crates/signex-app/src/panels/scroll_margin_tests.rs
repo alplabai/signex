@@ -669,6 +669,7 @@ fn the_history_cards_start_at_the_inset() {
     let modes = [
         (HistoryRenderMode::NoActiveFile, false),
         (HistoryRenderMode::NoRepo, false),
+        (HistoryRenderMode::FolderMissing("board".into()), false),
         (HistoryRenderMode::Loading, false),
         (HistoryRenderMode::Error("unreadable".into()), false),
         (HistoryRenderMode::Ready, true),

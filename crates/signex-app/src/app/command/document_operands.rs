@@ -273,9 +273,11 @@ pub(super) fn save(app: &mut Signex, args: &CommandArgs) -> Ran {
     }
     let primitive = matches!(key, DocumentKey::Symbol(_) | DocumentKey::Footprint(_));
     let started = match key {
-        DocumentKey::Pcb(_) => app
-            .begin_pcb_save(path.clone())
-            .map(|task| task.unwrap_or_else(Task::none)),
+        DocumentKey::Pcb(_) => {
+            let asked_by = app.command_subject();
+            app.begin_pcb_save_asked(path.clone(), asked_by)
+                .map(|task| task.unwrap_or_else(Task::none))
+        }
         DocumentKey::Row(_) => {
             return refused("a component row is saved from its library table");
         }

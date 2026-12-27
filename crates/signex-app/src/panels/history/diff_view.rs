@@ -6,7 +6,7 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, container, row};
 use iced::{Alignment, Color, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
-use signex_library::repo_diff::{DiffLine, DiffLineKind, FileDiff, FileDiffBody, MAX_DIFF_LINES};
+use signex_vcs::repository::{DiffLine, DiffLineKind, FileDiff, FileDiffBody, MAX_DIFF_LINES};
 use signex_widgets::history_graph::small_button;
 use signex_widgets::theme_ext::Spacing;
 use signex_widgets::{HistoryGraphStyle, text};
@@ -230,7 +230,7 @@ mod tests {
     use std::sync::Arc;
 
     use chrono::{TimeZone, Utc};
-    use signex_library::repo_diff::DiffHunk;
+    use signex_vcs::repository::DiffHunk;
     use signex_widgets::history_graph::{ChangedFile, FileStatus, GraphCommit};
 
     use super::*;

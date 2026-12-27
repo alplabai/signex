@@ -22,33 +22,28 @@ const TWICE_NM2_PER_MM2: f64 = 2.0e12;
 /// one never leaves out copper that touches.
 const BOX_SLACK: i64 = 2;
 
-/// `pieces` less the islands `zone`'s rules drop, and how many were dropped.
+/// `pieces` less the islands `zone`'s rules drop, and those.
 pub(super) fn drop_islands(
     board: &PcbBoard,
     zone: &Zone,
     layers: u32,
     pieces: Vec<Polygon>,
-) -> (Vec<Polygon>, usize) {
+) -> (Vec<Polygon>, Vec<Polygon>) {
     let min_twice = zone
         .pour_min_island_mm2()
         .map(|mm2| (mm2 * TWICE_NM2_PER_MM2).ceil() as i128);
     let dead = zone.remove_dead_islands && zone.net != 0;
     if min_twice.is_none() && !dead {
-        return (pieces, 0);
+        return (pieces, Vec::new());
     }
     let anchors = if dead {
         NetCopper::of(board, zone, layers)
     } else {
         NetCopper::default()
     };
-    let before = pieces.len();
-    let kept: Vec<Polygon> = pieces
-        .into_iter()
-        .filter(|piece| min_twice.is_none_or(|min| piece.twice_area() >= min))
-        .filter(|piece| !dead || anchors.touches(piece))
-        .collect();
-    let removed = before - kept.len();
-    (kept, removed)
+    pieces.into_iter().partition(|piece| {
+        min_twice.is_none_or(|min| piece.twice_area() >= min) && (!dead || anchors.touches(piece))
+    })
 }
 
 /// The copper of a pour's net on its layer, other than pours: what keeps an

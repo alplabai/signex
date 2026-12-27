@@ -40,6 +40,8 @@ mod pour_clearance_tests;
 mod tests;
 #[cfg(test)]
 mod text_bar_tests;
+#[cfg(test)]
+mod unread_tests;
 
 pub(crate) use analysis::RulesAnalysis;
 pub(crate) use commands::{rules_add, rules_enable, rules_remove, rules_set};

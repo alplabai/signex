@@ -15,7 +15,10 @@ use super::{
 };
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
+use crate::app::handlers::menu::export::command_file::CommandFile;
+use crate::app::handlers::menu::export::write::WriteRule;
 use crate::app::{Message, Signex};
+use crate::io_ports::SavePick;
 
 impl Signex {
     /// Open the dialog on the notebook of the project in view and read it.
@@ -118,6 +121,7 @@ impl Signex {
                     .set_file_name(file_name)
                     .save_file()
                     .await
+                    .map(crate::io_ports::SavePick::into_path)
             },
             move |path| match path {
                 Some(path) => Message::from(NotebookPdfMsg::PathChosen { generation, path }),
@@ -232,6 +236,11 @@ impl Signex {
         if let Err(why) = self.refuse_while_project_moves(&path, "export to") {
             return self.notebook_pdf_failed(request, why.to_string(), true);
         }
+        if request.waiting.is_some()
+            && let Err(why) = self.refuse_closed_project(&request.project_dir, &path)
+        {
+            return self.notebook_pdf_failed(request, why, true);
+        }
         let log = format!(
             "Wrote {} ({} page(s), {} bytes)",
             path.display(),
@@ -244,19 +253,37 @@ impl Signex {
             .iter()
             .map(|d| format!("{}:{}:{}: {}", d.file, d.line, d.column, d.message))
             .collect();
+        // Only the dialog's file is the person's pick; a command's, an
+        // agent's included, never gets that grant.
+        let write = if let Some(waiting) = &request.waiting {
+            let file = CommandFile {
+                what: "PDF",
+                path,
+                rule: WriteRule {
+                    confine: None,
+                    replace: request.overwrite != Some(false),
+                },
+                bytes: export.pdf,
+                success_log: log,
+                warnings,
+            };
+            self.write_command_export(waiting, file)
+        } else {
+            let pick = SavePick::from_notebook_pdf_field(path);
+            self.write_export(pick, export.pdf, "PDF", log, None, warnings)
+        };
         let request = Box::new(request);
         let summary = Box::new(export.summary);
-        self.write_export(path, export.pdf, "PDF", log, None, warnings)
-            .map(move |message| match message {
-                Message::Export(ExportMsg::FileWritten(outcome)) => {
-                    Message::from(NotebookPdfMsg::Written {
-                        request: request.clone(),
-                        summary: summary.clone(),
-                        outcome,
-                    })
-                }
-                other => other,
-            })
+        write.map(move |message| match message {
+            Message::Export(ExportMsg::FileWritten(outcome)) => {
+                Message::from(NotebookPdfMsg::Written {
+                    request: request.clone(),
+                    summary: summary.clone(),
+                    outcome,
+                })
+            }
+            other => other,
+        })
     }
 
     /// The write landed: the done card, or the command's answer.

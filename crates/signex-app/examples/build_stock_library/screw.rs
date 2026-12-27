@@ -10,10 +10,12 @@
 //! - body 5.08 per way long, 10.25 deep, 14.00 high; the pin row sits 4.90
 //!   from the rear face and 5.35 from the wire-entry face.
 //!
-//! The origin is the body centre. Pads run along the X axis, pin 1 on the
-//! left as seen from the wire side, which faces -Y; the pin row is 0.225
-//! above the body centre (10.25 / 2 - 4.90). The courtyard holds the body
-//! (the interlock tab on one end, 0.60, is left out) plus 0.25 per side.
+//! The origin is the body centre. Pads run along the X axis with pin 1 at
+//! -X, the left seen from the top. The footprint frame's +Y is down
+//! (docs/LIBRARY_FORMAT.md §4): the wire entry faces -Y, and the pin row
+//! sits 0.225 toward +Y, the rear face (10.25 / 2 - 4.90). The courtyard
+//! holds the body (the interlock tab on one end, 0.60, is left out) plus
+//! 0.25 per side.
 
 use signex_library::primitive::footprint::Footprint;
 use signex_sketch::SketchData;
@@ -28,7 +30,8 @@ const PITCH: f64 = 5.08;
 const PAD: f64 = 2.2;
 const HOLE: f64 = 1.6;
 const BODY_DEPTH: f64 = 10.25;
-/// Pin row above the body centre: 10.25 / 2 - 4.90 (pin row to rear face).
+/// Pin row offset from the body centre toward the rear face (+Y):
+/// 10.25 / 2 - 4.90 (pin row to rear face).
 const ROW_Y: f64 = 0.225;
 const HEIGHT: f64 = 14.0;
 

@@ -32,6 +32,8 @@ pub use table::{RowAction, RowFilter, TableGroup};
 pub(crate) use target::PcbSyncLabel;
 
 #[cfg(test)]
+mod answer_tests;
+#[cfg(test)]
 mod in_sync_tests;
 #[cfg(test)]
 mod layer_notice_tests;
@@ -142,7 +144,7 @@ pub enum UpdatePcbMsg {
     ExecuteRequested,
     ReportRequested,
     /// The Report... save dialog closed (`None`: cancelled).
-    ReportPathPicked(Option<PathBuf>),
+    ReportPathPicked(Option<crate::io_ports::SavePick>),
     ReportWritten(Result<PathBuf, String>),
     /// A blocked row's Annotate... link.
     AnnotateRequested,

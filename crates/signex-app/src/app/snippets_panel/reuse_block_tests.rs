@@ -94,6 +94,7 @@ fn app_with_block_over(dir: &Path, pages: &[&str], main: SchematicSheet) -> (Sig
     std::fs::create_dir_all(&folder).expect("snippets folder");
     let file = folder.join("block.snxsch");
     write_sheet(&file, block_sheet());
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, file)
 }
 

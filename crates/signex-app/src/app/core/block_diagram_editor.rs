@@ -50,6 +50,9 @@ pub struct BlockDiagramEditor {
     pub token: String,
     /// The diagram as the file holds it; `None` for a diagram never saved.
     pub saved: Option<BlockDiagram>,
+    /// The file may hold another version than `saved` (a restore whose
+    /// answer was lost): the diagram reads unsaved until a save lands.
+    pub is_file_unknown: bool,
     /// Earlier states, the newest last, each with the stamp of the step
     /// that left it.
     pub undo: Vec<Stamped<BlockDiagram>>,
@@ -77,6 +80,7 @@ impl BlockDiagramEditor {
             diagram,
             token: signex_types::block_diagram::SNXBLK_FORMAT_V1.to_string(),
             saved: None,
+            is_file_unknown: false,
             undo: Vec::new(),
             redo: Vec::new(),
             opened_at: signex_engine::next_revision(),
@@ -94,9 +98,15 @@ impl BlockDiagramEditor {
         self.saved.is_none()
     }
 
-    /// Holds edits the file does not.
+    /// A save of `written` landed: the file holds exactly that.
+    pub fn note_saved(&mut self, written: BlockDiagram) {
+        self.saved = Some(written);
+        self.is_file_unknown = false;
+    }
+
+    /// Holds edits the file does not, or may not.
     pub fn is_dirty(&self) -> bool {
-        self.saved.as_ref() != Some(&self.diagram)
+        self.is_file_unknown || self.saved.as_ref() != Some(&self.diagram)
     }
 
     /// Give the diagram the document id `id` (a copied file's repair,

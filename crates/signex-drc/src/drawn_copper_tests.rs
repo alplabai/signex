@@ -9,7 +9,7 @@ use super::*;
 
 const MM: i64 = 1_000_000;
 
-fn string(layer: &str, y: f64) -> BoardText {
+pub(super) fn string(layer: &str, y: f64) -> BoardText {
     BoardText {
         uuid: id(50),
         text: "A1".into(),

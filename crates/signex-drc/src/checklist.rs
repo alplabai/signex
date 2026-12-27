@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 use signex_types::pcb::PcbBoard;
 
-use pcb_geom::{ItemRef, collect_copper};
+use pcb_geom::{ItemRef, PickKind, collect_copper, layer_mask, no_net_copper};
 
+use crate::solid_zones::solids;
 use crate::user_rules::{CopperObject, LimitKind};
 use crate::{DrcReport, DrcRules};
 
@@ -78,7 +79,8 @@ impl DrcRules {
 
     /// The copper items written rule `name` applies to on `board`: tracks
     /// for a width rule, vias for a via rule, pads and vias for a hole rule,
-    /// every copper item for an edge rule, and the tracks, pads and vias of
+    /// all copper for an edge rule (zones, drawings, strings and copper of
+    /// no net among it, #4314), and the tracks, pads and vias of
     /// its object pair (all three without one) for a clearance rule, on its
     /// nets and layers; for a board-wide silkscreen, mask, paste or
     /// courtyard rule, the items that rule measures. `None` when no rule has
@@ -105,20 +107,50 @@ impl DrcRules {
                     LimitKind::MinAnnularRing,
                     LimitKind::MinHoleToHole,
                 ]);
-            let edge = rule.limit(LimitKind::MinEdgeClearance).is_some();
-            clearance || width || via || hole || edge
+            clearance || width || via || hole
         };
+        let edge = sets(&[LimitKind::MinEdgeClearance]);
+        let covers = |net, layers| scoped.covers(net, self.on_board(layers));
         let mut items: Vec<ItemRef> = collect_copper(board)
             .into_iter()
-            .filter(|c| CopperObject::of(&c.item).is_some_and(wants))
-            .filter(|c| scoped.covers(c.net, self.on_board(c.layers)))
+            .filter(|c| edge || CopperObject::of(&c.item).is_some_and(wants))
+            .filter(|c| covers(c.net, c.layers))
             .map(|c| c.item)
             .collect();
+        if edge {
+            let more = edge_only_copper(board).into_iter();
+            items.extend(
+                more.filter(|&(_, net, layers)| covers(net, layers))
+                    .map(|(item, ..)| item),
+            );
+        }
         items.extend(off_copper_items(board, &sets));
         items.sort_unstable();
         items.dedup();
         Some(items)
     }
+}
+
+/// The copper the edge check measures besides the netted items (#4314), each
+/// with its net and layers: copper of no net, solid zones and filling pours.
+/// A pour is listed without computing its fill, which is too slow for a
+/// preview, so one whose fill comes out empty is listed too.
+fn edge_only_copper(board: &PcbBoard) -> Vec<(ItemRef, u32, u32)> {
+    let no_net = no_net_copper(board).into_iter();
+    let solids = solids(board).0.into_iter();
+    let pours = board.zones.iter().filter(|zone| zone.is_filling_pour());
+    no_net
+        .map(|c| (c.item, c.net, c.layers))
+        .chain(solids.map(|s| (s.item, s.net, s.layers)))
+        .chain(pours.filter_map(|zone| {
+            let layers = layer_mask(std::iter::once(zone.layer.as_str()));
+            let item = ItemRef::Zone {
+                zone: zone.uuid,
+                kind: PickKind::Polygons,
+            };
+            (layers != 0).then_some((item, zone.net, layers))
+        }))
+        .collect()
 }
 
 /// What a board-wide silkscreen, mask, paste or courtyard rule applies to:

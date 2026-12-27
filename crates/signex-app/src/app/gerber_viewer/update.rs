@@ -299,7 +299,10 @@ enum PickedPaths {
 impl PickedPaths {
     async fn pick(self) -> Option<Vec<PathBuf>> {
         match self {
-            Self::Folder(dialog) => dialog.pick_folder().await.map(|path| vec![path]),
+            Self::Folder(dialog) => dialog
+                .pick_folder()
+                .await
+                .map(|pick| vec![pick.into_path()]),
             Self::File(dialog) => dialog.pick_file().await.map(|path| vec![path]),
             Self::Files(dialog) => dialog.pick_files().await,
         }

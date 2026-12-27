@@ -27,10 +27,48 @@ fn library_dirs(items: &[Listed]) -> Vec<PathBuf> {
         .collect()
 }
 
+fn is_unlisted_document_in(app: &Signex, path: &Path, dir: &Path) -> bool {
+    let docs = &app.document_state;
+    let is_open = docs.block_diagrams.editors.contains_key(path)
+        || docs.output_jobs.contains_key(path)
+        || app.notebook_at_path(path).is_some()
+        || app.generated_report_at(path).is_some();
+    is_open && docs.project_owning(path).is_some_and(|p| p.dir() == dir)
+}
+
+fn encode_unlisted(app: &Signex, path: &Path) -> Result<Option<String>, String> {
+    let docs = &app.document_state;
+    if let Some(id) = app.generated_report_at(path) {
+        let report = docs.generated_reports.get(&id);
+        return Ok(report.map(|report| report.text.clone()));
+    }
+    if let Some(editor) = docs.block_diagrams.editors.get(path) {
+        if editor.is_read_only() {
+            return Ok(None);
+        }
+        return signex_types::block_diagram::encode_block_diagram(&editor.diagram)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
+    if let Some(job) = docs.output_jobs.get(path) {
+        return signex_types::output_job::encode_output_job(job)
+            .map(Some)
+            .map_err(|e| e.to_string());
+    }
+    let notebook = app.notebook_at_path(path);
+    let notebook = notebook.and_then(|id| docs.notebooks.get(&id));
+    notebook
+        .filter(|doc| !doc.is_read_only())
+        .and_then(signex_notebook::NotebookDocument::written_text)
+        .transpose()
+        .map_err(|e| e.to_string())
+}
+
 impl Signex {
     /// The open documents of the project in `dir` (holding `data`) with
     /// unsaved edits that the copy takes: listed sheets and boards, and the
-    /// symbol and footprint documents of its project libraries.
+    /// symbol and footprint documents of its project libraries, and the block
+    /// diagrams, notebook, design report and Export Jobs of its folder.
     pub(crate) fn unsaved_in_copy(&self, data: &ProjectData, dir: &Path) -> Vec<PathBuf> {
         let Ok(items) = listed(data) else {
             return Vec::new();
@@ -55,6 +93,7 @@ impl Signex {
                     libraries.iter().any(|lib| rel.starts_with(lib))
                 } else {
                     items.contains(&Listed::File(rel.to_path_buf()))
+                        || self.is_unlisted_document_in(path, dir)
                 }
             })
             .cloned()
@@ -62,6 +101,13 @@ impl Signex {
         out.sort();
         out.dedup();
         out
+    }
+
+    /// Whether `path` is an open block diagram, notebook, unsaved design
+    /// report or Export Job of the project in `dir` itself (not of one nested
+    /// in it), which the project file does not list.
+    fn is_unlisted_document_in(&self, path: &Path, dir: &Path) -> bool {
+        is_unlisted_document_in(self, path, dir)
     }
 
     /// The pictures still waiting for their copy into the project (#3275)
@@ -218,6 +264,14 @@ impl Signex {
             let text = file.to_toml_string().map_err(|e| failed(&e))?;
             return Ok(Some(text.into_bytes()));
         }
-        Ok(None)
+        let text = self.encode_unlisted(path).map_err(|why| failed(&why))?;
+        Ok(text.map(String::into_bytes))
+    }
+
+    /// The open block diagram, notebook, unsaved design report or Export Job
+    /// at `path` as its save writes it; `None` for one read-only from a newer
+    /// minor.
+    fn encode_unlisted(&self, path: &Path) -> Result<Option<String>, String> {
+        encode_unlisted(self, path)
     }
 }

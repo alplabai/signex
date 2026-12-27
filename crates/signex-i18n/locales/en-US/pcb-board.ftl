@@ -149,6 +149,9 @@ pcb-board-angle-step-degrees = { $degrees }°
 pcb-board-angle-step-hint = Footprint rotation lands on multiples of this angle.
 pcb-board-grid-no-setup = This board has no setup to hold a grid step.
 pcb-board-grid-invalid = Type a length above zero.
+# Why a board's grid step is refused, typed or picked: 0.025 mm is the
+# finest one, and 1 mil (0.0254 mm) is taken.
+pcb-board-grid-step-invalid = A board's grid is 0.025 mm (1 mil) or coarser.
 # $why says why the grid step was not set.
 pcb-board-grid-refused = Grid step not set: { $why }
 # The undo step's name.

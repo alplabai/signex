@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use signex_engine::DocumentPatch;
 
-/// Why a document changed. A history step (undo, redo, an agent's revert)
-/// can bring back an older embedded library symbol, so the library drift
-/// check follows it; an edit does not.
+/// Why a document changed. A history step (undo, redo) can bring back an
+/// older embedded library symbol, so the library drift check follows it; an
+/// edit does not. An agent's revert settles as an `Edit` and asks for that
+/// check itself; its reply says `step` (`agent::as_step_events`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ChangeCause {
     Edit,

@@ -40,6 +40,7 @@ fn folding_project_with_dirty_lowercase_sheet() -> (Signex, tempfile::TempDir, P
         is_directory_package: false,
         choice: None,
     });
+    crate::test_adapter::saves_to_disk(&mut app);
     (app, tmp, held)
 }
 
@@ -339,6 +340,7 @@ fn an_exclude_save_in_an_undecided_folder_names_the_kept_spelling() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let dir = tmp.path().to_str().expect("utf8 tempdir").to_string();
     let mut app = app_workspace(&dir, &["Lib.snxsch"]);
+    crate::test_adapter::saves_to_disk(&mut app);
     assert!(!app.document_state.projects[0].case_decided);
     let (upper, lower) = (tmp.path().join("Lib.snxsch"), tmp.path().join("lib.snxsch"));
     for path in [&upper, &lower] {

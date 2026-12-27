@@ -58,15 +58,25 @@ fn handle_browser_delete_row_confirm(
     if let Some(state) = app.library.library_browsers.get_mut(&library_path) {
         state.delete_confirm = None;
     }
+    // Refused, the row stays and Messages says why.
+    let Ok(permit) = app.permit_library_write(&library_path) else {
+        return Task::none();
+    };
     let kind = WriteKind::RowDeleted {
         table: table.clone(),
         row_id,
     };
-    write_task(&mut app.library, &library_path, kind, move |adapter| {
-        adapter
-            .delete_row(&table, row_id, base_revision, "delete row")
-            .map(|()| None)
-    })
+    write_task(
+        &mut app.library,
+        &library_path,
+        permit,
+        kind,
+        move |adapter| {
+            adapter
+                .delete_row(&table, row_id, base_revision, "delete row")
+                .map(|()| None)
+        },
+    )
 }
 
 fn row_deleted(

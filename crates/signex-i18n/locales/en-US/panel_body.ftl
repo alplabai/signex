@@ -12,6 +12,9 @@ panels-tree-empty = (empty)
 # $reason is why reading the history failed, as the version-control tool
 # words it.
 panels-history-read-failed = History could not be read: { $reason }
+# $folder is the full path of the folder that is not there. Also the line in
+# Messages.
+panels-history-folder-missing = The history cannot be opened because the folder { $folder } cannot be reached. If it is on a removable drive, connect the drive again.
 panels-history-restore = Restore this version
 # Shown on the restore button when the document has unsaved edits.
 panels-history-discard-and-restore = Discard unsaved edits and restore

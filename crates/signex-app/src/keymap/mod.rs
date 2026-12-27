@@ -57,7 +57,6 @@ pub use profile::{
     export_custom_profiles, import_custom_profile, load_profile_set, load_profile_set_at,
     read_backup_profiles_at, read_profile_file, save_profile_set, save_profile_set_at,
     save_profile_set_over_at, save_profile_set_over_at_with, with_profile_file_locked,
-    write_profile_file,
 };
 pub use signex_commands::{AppCommandId, Platform, capability, permission};
 

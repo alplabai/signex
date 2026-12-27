@@ -238,8 +238,8 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             Task::batch([task, app.finish_update()])
         }
         FileMsg::DocumentDiskPolled(seen) => app.handle_document_disk_polled(seen),
-        FileMsg::DocumentSaved(done) => {
-            let task = app.handle_document_saved(done);
+        FileMsg::PortSave(msg) => {
+            let task = app.dispatch_port_save(msg);
             iced::Task::batch([task, app.finish_update()])
         }
         FileMsg::PrimitiveSaved(done) => {
@@ -248,7 +248,12 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
         }
         FileMsg::SaveAllProbed(plan) => {
             app.document_state.finish_save_all_probe();
-            let task = app.begin_save_all_planned(*plan);
+            // The saves run as the subject that asked, not as this message.
+            let asker = match plan.asked_by == app.window_subject() {
+                true => crate::app::agent::Origin::Person,
+                false => crate::app::agent::Origin::agent(None),
+            };
+            let task = app.with_origin(asker, |app| app.begin_save_all_planned(*plan));
             iced::Task::batch([task, app.finish_update()])
         }
         FileMsg::DirCaseProbed { dir, answer } => {
@@ -293,8 +298,10 @@ fn dispatch_file_message(app: &mut Signex, msg: FileMsg) -> Task<Message> {
             sha,
             edit_stamp,
             result,
+            asked_by,
         } => {
-            let task = app.handle_history_restore_finished(request, &sha, edit_stamp, result);
+            let task =
+                app.handle_history_restore_finished(request, &sha, edit_stamp, result, asked_by);
             Task::batch([task, app.finish_update()])
         }
         FileMsg::SchematicOpenFinished {
@@ -418,6 +425,10 @@ fn dispatch_export_message(app: &mut Signex, msg: ExportMsg) -> Task<Message> {
         }
         ExportMsg::FileWritten(outcome) => {
             let task = app.handle_export_written(*outcome);
+            iced::Task::batch([task, app.finish_update()])
+        }
+        ExportMsg::CommandWritten(written) => {
+            let task = app.finish_command_export(*written);
             iced::Task::batch([task, app.finish_update()])
         }
         ExportMsg::BomWritten { source, outcome } => {

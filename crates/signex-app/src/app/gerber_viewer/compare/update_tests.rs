@@ -193,6 +193,69 @@ fn a_board_with_a_failed_fill_is_refused_and_the_bar_names_the_pour() {
     assert!(shows(&app, &named), "the bar names the pour and why");
 }
 
+/// #4211: the same for a solid zone the geometry cannot hold; the bar names
+/// the zone and its layer.
+#[test]
+fn a_board_with_an_unconvertible_solid_zone_is_refused_and_the_bar_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = written_board();
+    let zone = uuid::Uuid::from_u128(0x4211);
+    board.zones = vec![
+        serde_json::from_value(serde_json::json!({
+            "uuid": zone, "net": 1, "layer": "TopCopper", "fill_type": "solid",
+            "outline": [{"x": 1.0, "y": 1.0}, {"x": 9.0, "y": 1.0}, {"x": 2_000_000.0, "y": 9.0}],
+        }))
+        .expect("a zone"),
+    ];
+    let path = save_board(dir.path(), &board);
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let result = run_against(&app, &path);
+    assert!(matches!(
+        result,
+        Err(CompareFailure::ZoneOutlinesFailed { .. })
+    ));
+    send(&mut app, CompareMsg::Compared { job, result });
+    assert!(compare(&app).comparison.is_none(), "nothing compared");
+    let named = format!("zone {zone} on L1 (Top): its outline has a corner");
+    assert!(shows(&app, &named), "the bar names the zone and its layer");
+}
+
+/// #4288: a board with a pad whose shape cannot be built is refused, not
+/// read as a board the exporter has no images for; the bar names the pad.
+/// The reader refuses such a file, so the board is one held in memory.
+#[test]
+fn a_board_with_a_pad_that_cannot_be_built_is_refused_and_the_bar_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = written_board();
+    board.footprints[0].pads[0].shape = signex_types::pcb::PadShape::Custom;
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let loaded = LoadedBoard {
+        path: dir.path().join(format!("{BOARD_NAME}.snxpcb")),
+        board,
+        layers: Vec::new(),
+        saved: None,
+    };
+    let result = run::run(CompareJob {
+        source: BoardSource::Loaded(std::sync::Arc::new(loaded)),
+        package: open(&app).package.clone(),
+        paths: open(&app).paths.clone(),
+        tolerance_nm: 10_000,
+        by_hand: Vec::new(),
+    });
+    let Err(CompareFailure::PadsUnbuildable { pads, .. }) = &result else {
+        panic!("refused for its pad: {result:?}");
+    };
+    assert_eq!(pads.len(), 1);
+    send(&mut app, CompareMsg::Compared { job, result });
+    assert!(compare(&app).comparison.is_none(), "nothing compared");
+    let named = "pad 1 of J1 (a custom pad outline needs at least 3 corners)";
+    assert!(shows(&app, named), "the bar names the pad and its fault");
+}
+
 /// Mockup row 193d: the bar and the board row appear once the board is read
 /// and compared; the first row is picked; the mask and paste chip is off.
 #[test]

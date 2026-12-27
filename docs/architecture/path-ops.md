@@ -1,9 +1,32 @@
 # Renames and deletes off the UI thread (#859)
 
-This page describes today's code. The decided end state (one write ledger,
-path operations as composite effects, `SaveBarrier` removed) and the
-walkthroughs of the four path operations are in
-[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1).
+This page describes today's code. Why it has this shape, the walkthroughs of
+the path operations and what is left for later are in
+[write-ledger.md](write-ledger.md) (ADR-0006 port design decision 1, "Stages E
+to G status").
+
+## On disk (`app/path_op_jobs/`)
+
+A rename, its undo, the re-point after a Save As and a delete are each one
+effect of the document store, run on a worker:
+
+- `RetargetEntry` moves a file, never over another one, and rewrites what names
+  it: the project file, then the parent sheets. When the project file cannot
+  follow, the store moves the file back. A project file rename only moves.
+- `RemoveEntry` writes the project file without the entry, then moves the files
+  to the bin and removes the emptied known folders of a library. When the first
+  removal is refused, the store puts the project file back.
+
+The job reads the files, works out the new bytes and says which version of each
+file it expects; the store changes nothing when one differs. A project file or
+an open document that is not what Signex last read or saved stops the
+operation. The project folder must be bound for writing: there is no other
+route to the disk.
+
+An operation starts once the saves of its files that began before it have ended
+(`held_path_ops.rs`), and is admitted for the subject that asked when it starts
+and again when it runs. The project folder rename is not one of these: it moves
+the folder itself (`project_rename_fs.rs`).
 
 ## Registry (`app/path_ops.rs`)
 
@@ -58,9 +81,8 @@ refusal lasts only as long as the worker.
 
 Renaming a project library's `.snxlib` from the project tree (#739).
 
-The file move and the patch of the saved `.snxprj` entry run on a worker
-(#859; `path_op_jobs::LibraryRenameJob`), which also moves the file back if
-the project file cannot follow. When it reports back, one `update`
+The file move and the patch of the saved `.snxprj` entry are one
+`RetargetEntry` (above). When it reports back, one `update`
 re-points everything that knows the library by its path: the project's
 `LibraryEntry`, the mounted adapter, and every record keyed by a path at or
 under it, so nothing in memory ever names a path that does not exist. Each
@@ -69,9 +91,10 @@ and boards (open or parked), the active path, dirty marks, save revisions
 and save records, undo groups, board sessions, undocked windows and the
 autosave keys, an open row's recovery copy included. The owed sidecar moves
 start at once. If that re-point fails (the project closed meanwhile, the
-mount was busy), a second worker undoes the project patch and the move, and
-the in-memory state stays on the old path throughout: the only step that
-can fail runs before anything moves.
+mount was busy), a second `RetargetEntry` undoes the project patch and the
+move, and the in-memory state stays on the old path throughout: the only step
+that can fail runs before anything moves. An undo that fails leaves the
+library at its new name, and the card says so.
 
 The rename is refused while a write to any document inside the library is
 still running: that write names the old path, and a save queued behind it
@@ -90,8 +113,9 @@ memory and the project stays dirty for it. A project that was never saved
 has no file to patch, so it is marked dirty and the Messages panel says it
 needs saving.
 
-Only project-local libraries are renameable here. Shared and Global
-libraries live outside the project and stay refused (#657).
+Only project-local libraries that are one file are renameable here. Shared and
+Global libraries live outside the project and stay refused (#657); a library
+that is a folder is refused, since the store moves single files.
 
 ## Project file save (`handlers/document_files/project_save.rs`)
 
@@ -101,7 +125,7 @@ a snapshot of the project data, the pending libraries in a fixed order, the
 new-library defaults) and returns one `Task`. Its worker creates each pending
 library (`git init` included), lists the ones it created in a copy of the
 snapshot, encodes that and writes the file through the document-save ledger.
-`ProjectMsg::FileSaved` carries every result back.
+`PortSaveMsg::ProjectEnded` carries every result back.
 
 One job rather than two chained ones, because the file must come after the
 libraries it lists, and a single completion then holds both outcomes for one

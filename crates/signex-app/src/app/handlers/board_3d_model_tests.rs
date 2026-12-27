@@ -12,7 +12,7 @@ use super::board_3d::read_models;
 use crate::library::NewLibraryDefaults;
 
 /// One triangle: the smallest STEP the importer tessellates.
-const TRIANGLE_STEP: &str = "ISO-10303-21;
+pub(crate) const TRIANGLE_STEP: &str = "ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('simple triangle'),'2;1');
 ENDSEC;
@@ -31,7 +31,7 @@ END-ISO-10303-21;
 ";
 
 /// A library at `dir/L.snxlib` holding `file` as its footprint's envelope.
-fn library_with(dir: &Path, file: &FootprintFile) -> (PathBuf, FootprintSourceRef) {
+pub(crate) fn library_with(dir: &Path, file: &FootprintFile) -> (PathBuf, FootprintSourceRef) {
     let library = dir.join("L.snxlib");
     crate::library::commands::create_library_file(&library, &NewLibraryDefaults::default())
         .expect("library");

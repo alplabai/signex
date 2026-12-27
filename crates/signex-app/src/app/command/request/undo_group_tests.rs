@@ -252,6 +252,49 @@ fn a_board_step_beside_a_minted_sheet_group_joins_it() {
     );
 }
 
+/// #2326: an undo and a redo from the board of a group that also changed
+/// sheets say `step` for each sheet, the active one and the other.
+#[test]
+fn a_board_step_with_sheets_says_step_for_each_sheet() {
+    use crate::app::root_binding::folder_key;
+    use signex_commands::agent::{Event, EventCause, Status};
+
+    let mut app = app_with(&[("a.snxsch", 100), ("b.snxsch", 101)]);
+    let sheets = [path("a.snxsch"), path("b.snxsch")];
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board_path = dir.path().join("board.snxpcb");
+    open_empty_board(&mut app, &board_path);
+    colours::activate(&mut app, &sheets[0]);
+
+    let watch = app.watch_run();
+    for sheet in &sheets {
+        let colors = [(uid(WIRE_A), colours::color(6))].into_iter().collect();
+        let engine = app.document_state.engines.get_mut(sheet).unwrap();
+        engine.execute(Command::SetNetColors { colors }).unwrap();
+    }
+    app.execute_board_commands(&board_path, vec![outline(10.0)], None)
+        .expect("the board takes the edit");
+    let outcome = app.with_landed_group(RequestOutcome::ran(), watch, RequestSurface::Headless);
+    let group = outcome.undo_group().expect("the run lands in a group");
+    assert_eq!(app.document_state.undo_groups[&group].live.len(), 2);
+
+    let changed = sheets.each_ref().map(|sheet| sheet.display().to_string());
+    for undo in [true, false] {
+        app.begin_request_events();
+        assert!(app.step_board_history(&board_path, undo));
+        let events = app.take_request_events(Status::Ran, &changed);
+        assert_eq!(events.len(), sheets.len(), "{events:?}");
+        for sheet in &sheets {
+            let wanted = Event::DocumentChanged {
+                document: folder_key(sheet).expect("a key"),
+                collections: vec!["net_colors".to_string()],
+                cause: EventCause::Step,
+            };
+            assert!(events.contains(&wanted), "undo {undo}: {events:?}");
+        }
+    }
+}
+
 /// #3573: a command group's record stays while a history holds the group,
 /// on its redo side too, and goes once none does.
 #[test]

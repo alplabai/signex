@@ -328,6 +328,7 @@ fn document(path: &std::path::Path) -> String {
 /// `System.snxblk` in its folder, saved.
 fn manual_with_diagram(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
     let mut app = app_in(dir);
+    crate::test_adapter::saves_to_disk(&mut app);
     app.agent.permission.project_modes.clear();
     app.document_state.active_project = Some(app.document_state.projects[0].id);
     let CommandOutcome::Answered(made) = headless(&mut app, "new_block_diagram", &["name=System"])

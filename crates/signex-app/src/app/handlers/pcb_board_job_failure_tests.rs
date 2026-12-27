@@ -4,12 +4,15 @@
 //! the job failed, for the revision in view only. Repour tries again.
 //! Driven through `Signex::update`.
 
+use std::path::PathBuf;
+
 use signex_i18n::{ids, t};
 
+use super::pcb_board_job_tab_tests::tab_of;
 use super::pcb_board_job_tests::{active_key, app, land_jobs, move_u1, open, status};
 use crate::app::state::{JobTicket, poured_board};
 use crate::app::{Message, PcbMsg, Signex, UiMsg};
-use crate::diagnostics::logged_count;
+use crate::diagnostics::{logged_count, long_test_dir, said_on_this_thread, said_whole};
 
 /// Fail the job in flight for the board in view through `update`.
 pub(super) fn fail_job(app: &mut Signex, reason: &str) {
@@ -102,4 +105,92 @@ fn a_failed_job_of_an_older_revision_is_not_said_and_the_next_job_runs() {
     assert_eq!(ratsnest.job_of(&path).map(|(at, _)| at), Some(key.1));
     land_jobs(&mut app);
     assert!(app.current_pour_fills(&path).is_some());
+}
+
+/// Board paths past the 160-byte cut of a log record: a long ASCII one, and
+/// multibyte ones whose characters start at each offset within three bytes,
+/// so one of them has a character across the cut. Those hang off the root,
+/// not the temp folder, whose length would move the cut. None is created.
+fn long_board_paths(test: &str) -> Vec<PathBuf> {
+    let wide = |pad: &str| PathBuf::from(format!("/{pad}{}", "板".repeat(60)));
+    [long_test_dir(), wide("a"), wide("ab"), wide("abc")]
+        .into_iter()
+        .map(|dir| dir.join(format!("{test}.snxpcb")))
+        .collect()
+}
+
+/// #4160: after a long path the failed job's line still says why it failed
+/// and what to do, once.
+#[test]
+fn a_failed_job_says_its_reason_and_repour_after_a_long_path() {
+    let mut wrong = Vec::new();
+    for (case, path) in long_board_paths("failed-job-4160").iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _main) = app(dir.path());
+        let _never_run = open(&mut app, path, poured_board());
+        let reason = format!("worker panicked (#4160 long path {case})");
+
+        fail_job(&mut app, &reason);
+        let _ = app.update(Message::Ui(UiMsg::Noop));
+
+        let point = format!("could not be updated: {reason}. Repour to try again.");
+        let said = (said_whole(path, &point), logged_count(&reason));
+        if said != (true, 1) {
+            wrong.push((case, said));
+        }
+    }
+    assert!(wrong.is_empty(), "(case, (whole, times said)): {wrong:?}");
+}
+
+/// #4160: after a long path the pour report still says the fills are
+/// unavailable and what to do, once.
+#[test]
+fn unavailable_fills_say_repour_after_a_long_path() {
+    let mut wrong = Vec::new();
+    for (case, path) in long_board_paths("unavailable-fills-4160")
+        .iter()
+        .enumerate()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _main) = app(dir.path());
+        let _never_run = open(&mut app, path, poured_board());
+        fail_job(&mut app, "worker panicked (#4160 unavailable)");
+
+        app.report_pours(path, None);
+
+        let point = "are unavailable; Repour to try again";
+        let board = path.display().to_string();
+        let line = t!(app.ui_state.i18n, ids::PCB_POUR_UNAVAILABLE, "board" => board).into_string();
+        let said = (said_whole(path, point), logged_count(&line));
+        if said != (true, 1) {
+            wrong.push((case, said));
+        }
+    }
+    assert!(wrong.is_empty(), "(case, (whole, times said)): {wrong:?}");
+}
+
+/// #4160: the job of a board closed since fails quietly.
+#[test]
+fn a_failed_job_of_a_closed_board_is_not_said() {
+    for (case, path) in long_board_paths("closed-4160").iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _main) = app(dir.path());
+        let _never_run = open(&mut app, path, poured_board());
+        let key = active_key(&app);
+        let ratsnest = &app.interaction_state.pcb_ratsnest;
+        let (_, job) = ratsnest.job_of(path).expect("a job in flight");
+        let _closed = app.close_tab_now(tab_of(&app, path));
+        let reason = format!("worker panicked (#4160 closed {case})");
+        let said = said_on_this_thread();
+
+        let _ = app.update(Message::Pcb(PcbMsg::BoardWorkDone {
+            key,
+            job,
+            result: Err(reason.clone()),
+            ticket: JobTicket::default(),
+        }));
+
+        assert_eq!(said_on_this_thread(), said, "{}", path.display());
+        assert_eq!(logged_count(&reason), 0, "{}", path.display());
+    }
 }

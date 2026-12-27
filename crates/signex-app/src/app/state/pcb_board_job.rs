@@ -39,10 +39,12 @@ impl BoardJob {
     }
 
     /// The work: refill from the base or fill whole, then the ratsnest
-    /// through those fills, then the counts (`pcb_geom::fills_and_rats`).
+    /// through those fills, then the counts (`pcb_geom::fills_and_rats_on`),
+    /// on the helper threads the checks use (#4139).
     pub(crate) fn run(self) -> BoardWorked {
         let base = (self.base.as_ref()).map(|(board, fills)| (&**board, &**fills));
-        let found = pcb_geom::fills_and_rats(&self.board, base);
+        let workers = crate::io_ports::cores::checks();
+        let found = pcb_geom::fills_and_rats_on(&self.board, base, workers);
         BoardWorked {
             fills: Arc::new(found.fills),
             lines: found.lines,

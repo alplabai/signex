@@ -4,6 +4,7 @@
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
 mod copper_drawings;
+mod custom_pad_openings;
 mod drill_slots;
 mod end_caps;
 mod failed_fills;
@@ -13,6 +14,7 @@ mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
 mod layer_sizes;
+mod mask_cover;
 mod odb;
 mod odb_eda;
 mod origin;
@@ -22,6 +24,8 @@ mod pockets;
 mod reference_sign;
 mod removed_rings;
 mod same_net;
+mod self_crossing;
+mod unbuildable_pads;
 mod via_protection;
 mod via_protection_spec;
 
@@ -292,6 +296,7 @@ fn a_supplied_zone_fill_is_a_region_with_its_holes_cleared() {
         }],
         strokes: Vec::new(),
         failed_fills: Vec::new(),
+        failed_zones: Vec::new(),
     };
     let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
     assert!(set.notes.is_empty(), "{:?}", set.notes);
@@ -628,6 +633,7 @@ fn an_unfilled_pour_is_counted_as_not_filled_beside_supplied_fills() {
         }],
         strokes: Vec::new(),
         failed_fills: Vec::new(),
+        failed_zones: Vec::new(),
     };
     let set = generate(&board, &extras, &FabOptions::all("fab")).expect("generates");
     assert_eq!(set.notes, vec![FabNote::ZonesNotFilled { count: 1 }]);

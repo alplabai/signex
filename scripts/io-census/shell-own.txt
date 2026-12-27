@@ -18,10 +18,11 @@
 #   opener ports (#1931), the recycle bin, and the threads the effect runner
 #   starts; a headless run answers or refuses them instead.
 #   Listed file by file: project IO in io_ports is counted (new_file.rs,
-#   #3923; saved_project.rs and capped_read.rs, #3999).
+#   #3923; capped_read.rs, #3999).
 #   headless_tests.rs is #[cfg(test)], so not listed.
 # principle: an adapter is where shell IO lives (ADR-0006 H3, "One IO path").
 crates/signex-app/src/io_ports/clock.rs
+crates/signex-app/src/io_ports/cores.rs
 crates/signex-app/src/io_ports/mod.rs
 crates/signex-app/src/io_ports/native.rs
 crates/signex-app/src/io_ports/picker.rs
@@ -63,6 +64,7 @@ crates/signex-app/src/app/handlers/keymap_mod_prompt.rs
 #   system fonts out of measuring.
 crates/signex-app/src/fonts/board_views.rs
 crates/signex-app/src/fonts/bundled.rs
+crates/signex-app/src/fonts/check_cores.rs
 crates/signex-app/src/fonts/components_views.rs
 crates/signex-app/src/fonts/dock_layout.rs
 crates/signex-app/src/fonts/fast_grids.rs
@@ -154,9 +156,18 @@ crates/signex-app/src/app/handlers/input_bench.rs
 # evidence: main.rs reads arguments and writes results to standard streams.
 # principle: launch arguments and standard streams are shell-own. Path
 #   confinement (confine.rs, policy.rs, roots.rs) decides what the core admits,
-#   and agent_log.rs reads the project's .signex/ agent journal, so they stay
-#   on the baseline.
+#   so they stay on the baseline. agent_log.rs does no IO of its own: the
+#   app resolves the project path through the native adapter and reads the
+#   journal through the journal reader port.
 crates/signex-cli/src/main.rs
+
+# what: the command line's connection to a running app.
+# evidence: channel.rs connects to the endpoint the ProjectLease port names,
+#   writes request lines and reads reply lines on a thread of its own. The
+#   registry, the locks and the token file are the port adapter's, not its.
+# principle: the transport of a driving adapter is shell-own. Approved by
+#   Hakan, 2026-12-26 (docs/DECISIONS.md).
+crates/signex-cli/src/channel.rs
 
 # what: the batch command line's entry point.
 # evidence: main.rs reads launch arguments and writes usage and errors to

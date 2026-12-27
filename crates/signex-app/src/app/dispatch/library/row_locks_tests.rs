@@ -23,7 +23,7 @@ use crate::library::writes::lock_server_tests::{
     HOLDER, Log, Policy, database_file, mount, mount_local, serve,
 };
 use crate::library::writes::test_support::run_task;
-use crate::library::writes::{WriteDone, WriteKind, write_task};
+use crate::library::writes::{WriteDone, WriteKind, WritePermit, write_task};
 use crate::persist::run_task::outputs;
 
 struct Fixture {
@@ -103,7 +103,9 @@ impl Fixture {
             table: table.clone(),
             row_id,
         };
-        let task = write_task(&mut self.app.library, &self.file.clone(), kind, move |a| {
+        let permit = WritePermit::for_tests();
+        let library = &mut self.app.library;
+        let task = write_task(library, &self.file, permit, kind, move |a| {
             a.delete_row(&table, row_id, None, "delete row")
                 .map(|()| None)
         });

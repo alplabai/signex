@@ -13,8 +13,8 @@ use signex_app::app::{FileMsg, Message, Signex};
 use signex_app::dock::DockMessage;
 use signex_app::menu_bar::MenuMessage;
 use signex_app::panels::{PanelMsg, TitleBlockField};
-use signex_app::persist::{DocumentSaves, DocumentSink};
 use signex_app::tab_bar::TabMessage;
+use signex_app::test_adapter::{DocumentWrites, record_saves};
 use signex_output::template::FramePrimitive;
 
 /// Every write the saves made, with the file it was for: a Save of a project
@@ -22,7 +22,7 @@ use signex_output::template::FramePrimitive;
 #[derive(Default)]
 struct Recorder(Mutex<Vec<(PathBuf, String)>>);
 
-impl DocumentSink for Recorder {
+impl DocumentWrites for Recorder {
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         self.0.lock().unwrap().push((
             path.to_path_buf(),
@@ -81,7 +81,7 @@ fn open_sample() -> (Signex, PathBuf, Arc<Recorder>) {
     settle(&mut app, task);
     let sheet = root.join("linear-regulator.snxsch");
     let recorder = Arc::new(Recorder::default());
-    app.document_state.document_saves = DocumentSaves::new(recorder.clone());
+    record_saves(&mut app, recorder.clone());
     (app, sheet, recorder)
 }
 

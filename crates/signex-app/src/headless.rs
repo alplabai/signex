@@ -26,15 +26,13 @@ use signex_types::project::RuleProfile;
 use crate::command::catalog::CatalogTextExt;
 
 pub use crate::app::agent::{
-    ChangeSnapshot, MessageLine, Status, changed_between, client as agent_client,
-    is_agent_window_command, journal as agent_journal, messages_since, names_document_on_channel,
-    outcome_verdict,
+    ChangeSnapshot, changed_between, is_agent_window_command, journal as agent_journal,
+    messages_since, names_document_on_channel, outcome_verdict,
 };
 pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
-    CommandArgs, CommandOutcome, CommandRequest, EditSpec, MAX_EDITS, OperandError, OperandValue,
-    RefusalCause, RequestOutcome, RequestSurface, edit_list_text, edit_refusal, operand_text,
-    parse_documents, parse_edit_list, parse_expect_revisions, parse_revisions,
+    CommandArgs, CommandOutcome, CommandRequest, OperandError, OperandValue, RefusalCause,
+    RequestOutcome, RequestSurface, edit_refusal,
 };
 use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 pub use crate::app::document_ids::DocumentTarget;
@@ -44,6 +42,37 @@ use crate::io_ports::{HeadlessAnswers, Picker};
 use crate::keymap::AppCommandId;
 
 pub use signex_notebook::cell::TrustAnswers as CellTrustAnswers;
+
+/// `signex-cli agent-log`: the edit journal of the project `project` (its
+/// folder, or its `.snxprj` for the folder it is named in), read with no
+/// app booted, under a bind of that folder alone and an agent's read stamp
+/// of that journal alone; nothing is written. With the folder read.
+///
+/// # Errors
+///
+/// A path that does not exist, naming it (never its parent), or why the
+/// journal could not be read, naming its path.
+pub fn read_agent_edits(
+    project: &std::path::Path,
+) -> Result<AgentJournalRead<agent_journal::EditEntry>, String> {
+    let folder = crate::configure::native::named_project_folder(project)?;
+    crate::app::read_edit_journal(&folder).map(|report| (folder, report))
+}
+
+/// [`read_agent_edits`] for the access journal.
+///
+/// # Errors
+///
+/// As [`read_agent_edits`].
+pub fn read_agent_access(
+    project: &std::path::Path,
+) -> Result<AgentJournalRead<agent_journal::AccessEntry>, String> {
+    let folder = crate::configure::native::named_project_folder(project)?;
+    crate::app::read_access_journal(&folder).map(|report| (folder, report))
+}
+
+/// The project folder an `agent-log` read, and what it read there.
+pub type AgentJournalRead<E> = (std::path::PathBuf, agent_journal::Report<E>);
 
 /// The person's kept answers for running Python cells (Preferences ▸
 /// Notebook), read from their own `prefs.json` past the throwaway config
@@ -196,6 +225,11 @@ impl std::fmt::Display for HeadlessBootError {
 
 impl std::error::Error for HeadlessBootError {}
 
+#[cfg(any(test, feature = "__internal_tests"))]
+fn answer_window_dialogs(app: &mut Signex, answers: crate::io_ports::HeadlessAnswers) {
+    app.ui_state.io = crate::io_ports::IoPorts::headless(answers);
+}
+
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
     /// and checking a project that stores no rules with `rules`, standing in
@@ -217,12 +251,24 @@ impl Signex {
 
     /// The headless configurator's one step for the IO ports and the
     /// confine rule together: dialogs answered from `answers`, launches
-    /// refused, no git ([`crate::io_ports::IoPorts::headless`]), and the
-    /// confine rule narrowed so a person reaches only the project folder, as
-    /// an agent does (ADR-0006 N12).
+    /// refused ([`crate::io_ports::IoPorts::headless`]), the confine rule
+    /// narrowed so a person reaches only the project folder, as an agent does
+    /// (ADR-0006 N12), and no version recorder: one installed before is
+    /// dropped here, one installed after by [`Self::configure_ports`].
     pub fn configure_headless(&mut self, answers: crate::io_ports::HeadlessAnswers) {
         self.ui_state.io = crate::io_ports::IoPorts::headless(answers);
         self.document_state.confine_to_project();
+        if let Some(ports) = &self.effect_ports {
+            ports.drop_version_recorder();
+        }
+    }
+
+    /// The window's app for a test: its dialogs answered from `answers`, its
+    /// person confined as in the window, so a file picked anywhere may be
+    /// written. [`Self::configure_headless`] narrows that person too.
+    #[cfg(any(test, feature = "__internal_tests"))]
+    pub fn answer_window_dialogs(&mut self, answers: crate::io_ports::HeadlessAnswers) {
+        answer_window_dialogs(self, answers)
     }
 
     /// The configurator's step for the host clock: a test pins it here
@@ -312,7 +358,7 @@ impl Signex {
         app.ui_state.preferences_draft_agent_connections_enabled = false;
         // No window to mark: `check_erc` is a headless run's check (#1288).
         app.ui_state.live_erc.runs_here = false;
-        // And lists no project: the run holds its own (`agent_client::hold`).
+        // And lists no project: the run holds its own (`ProjectLease::hold`).
         app.agent.lists_projects = false;
         // Without `rules` nothing is read: the built-in defaults stand, and a
         // check report says no profile was named.
@@ -504,8 +550,8 @@ impl Signex {
 
     /// Run the command `command` with `args` as every GUI surface runs it,
     /// and say what happened. On an app that was not booted headless (no
-    /// config root override, native dialogs, launches not refused, git
-    /// commits not skipped, or a confine rule that lets a person past the
+    /// config root override, native dialogs, launches not refused, a version
+    /// recorder installed, or a confine rule that lets a person past the
     /// project folder) nothing runs: [`CommandOutcome::NotHeadless`].
     pub fn dispatch_command_headless(
         &mut self,
@@ -515,7 +561,7 @@ impl Signex {
         if !crate::config_root::is_override_active()
             || self.headless_answers().is_none()
             || self.ui_state.io.opener != crate::io_ports::Opener::Refuse
-            || self.ui_state.io.git != crate::io_ports::GitCommits::Skip
+            || (self.effect_ports.as_ref()).is_some_and(|ports| ports.records_versions())
             || !self.confines_every_subject_to_project()
         {
             return (CommandOutcome::NotHeadless, Task::none());

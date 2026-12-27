@@ -14,7 +14,8 @@ use signex_types::schematic::{SchematicSheet, Symbol};
 use super::operands::{export_options, notebook_file};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::settle;
+use crate::app::handlers::menu::export::tests::{app_workspace, bind_projects};
 use crate::keymap::AppCommandId;
 
 const R7_AND_U1: &str = "= Power\nSee #component(\"R7\") and #component(\"U1\").\n";
@@ -28,7 +29,9 @@ fn notebook_with(dir: &tempfile::TempDir, body: &str) {
 
 fn app_with_notebook(dir: &tempfile::TempDir) -> Signex {
     notebook_with(dir, R7_AND_U1);
-    app_workspace(&dir.path().to_string_lossy(), &[])
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    bind_projects(&mut app);
+    app
 }
 
 /// A project whose one sheet, on disk and not open, holds U1 alone (with no
@@ -46,7 +49,9 @@ fn project_with_u1(dir: &tempfile::TempDir, body: &str) -> Signex {
     let text = SnxSchematic::new(sheet).write_string().expect("encode");
     std::fs::write(dir.path().join("top.snxsch"), text).expect("write sheet");
     notebook_with(dir, body);
-    app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"])
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
+    bind_projects(&mut app);
+    app
 }
 
 fn project_path(app: &Signex) -> PathBuf {
@@ -126,7 +131,8 @@ fn with_no_path_the_default_file_is_written() {
 fn a_stale_reference_refuses_the_export_under_stale_fail() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project_with_u1(&dir, R7_AND_U1);
-    assert!(app.ui_state.annotations.scan.is_none(), "no scan read it");
+    // Binding the project scanned its notebooks; the export must not need it.
+    app.ui_state.annotations.scan = None;
     let out = dir.path().join("out.pdf");
     let path = format!("path={}", out.display());
     let reason = refusal(run(&mut app, &[path.as_str(), "stale=fail"]));
@@ -292,8 +298,8 @@ fn block_source_is_read_and_python_source_is_its_old_name() {
 
 /// #3080 review: an agent's export writes its default file only inside the
 /// project. With `Project Outputs` linked out of the project the export is
-/// refused and nothing lands outside; a person's export goes through. The
-/// command names the project's sheet, as an agent does.
+/// refused and nothing lands outside, and so is the one a person's command
+/// asks for (#2326). The command names the project's sheet, as an agent does.
 #[cfg(unix)]
 #[test]
 fn an_agents_default_export_is_not_written_through_a_link_out() {
@@ -306,11 +312,11 @@ fn an_agents_default_export_is_not_written_through_a_link_out() {
     app.agent.serving = true;
     let reason = refusal(app.run_operands_settled(&id, &args(&[], &sheet)).0);
     assert!(reason.contains("so it is not written"), "{reason}");
+    app.agent.serving = false;
+    let reason = refusal(app.run_operands_settled(&id, &args(&[], &sheet)).0);
+    assert!(reason.contains("lies outside the project"), "{reason}");
     let left: Vec<_> = std::fs::read_dir(outside.path()).unwrap().collect();
     assert!(left.is_empty(), "the outside folder stays empty");
-    app.agent.serving = false;
-    let value = answer(app.run_operands_settled(&id, &args(&[], &sheet)).0);
-    assert!(value["path"].as_str().is_some(), "{value}");
 }
 
 /// #3080: an agent's export reads the design's sheets only inside the
@@ -348,6 +354,30 @@ fn an_agents_stale_check_does_not_read_a_page_linked_out() {
     app.agent.serving = true;
     let agent = refusal(app.run_operands_settled(&id, &args(&operands, &sheet)).0);
     assert!(agent.contains("could not be read whole"), "{agent}");
+    assert!(!out.exists(), "nothing written");
+}
+
+/// The project closed while the PDF was made: its folder is released, so the
+/// command is refused and nothing is written there.
+#[test]
+fn a_project_closed_while_the_pdf_is_made_takes_no_command_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_with_notebook(&dir);
+    let out = dir.path().join("out.pdf");
+    let id = AppCommandId::new("export_notebook_pdf").expect("a catalog id");
+    let path = format!("path={}", out.display());
+    let args = args(&[path.as_str()], &project_path(&app));
+    let (ticket, making) = match app.run_operands(&id, &args) {
+        (CommandOutcome::Deferred { ticket }, task) => (ticket, task),
+        (outcome, _) => panic!("not deferred: {outcome:?}"),
+    };
+
+    let closing = app.close_active_project();
+    settle(&mut app, closing);
+    assert!(app.document_state.projects.is_empty(), "closed");
+    let why = refusal(app.settle_deferred(ticket, making).0);
+
+    assert!(why.contains("is not bound for writing"), "{why}");
     assert!(!out.exists(), "nothing written");
 }
 

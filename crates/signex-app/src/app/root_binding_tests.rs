@@ -16,6 +16,7 @@ use signex_io::{
 use super::root_binding::{folder_key, refused_message, run_effect};
 use crate::app::core::ports::admission::{Action, BindCompletion, BindHolder, EffectTarget};
 use crate::app::core::ports::effect::{Effect, EffectResult, Issued};
+use crate::app::path_ops::PathOpKind;
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
 use crate::configure::native::native_ports;
 use crate::configure::{MissingPort, PortSet, RequiredPort};
@@ -111,6 +112,31 @@ fn a_project_folder_is_bound_at_open_and_released_at_close() {
         WriteOutcome::Failed(Failure::RefusedReference)
     );
     assert!(!dir.path().join("b.snxsch").exists());
+}
+
+/// A project closed while a rename works in its folder keeps its root until
+/// the rename ends: it may have to be undone there.
+#[test]
+fn a_closed_projects_root_is_held_until_its_rename_ends() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let mut app = configured();
+    let project = opened(&mut app, dir.path());
+    let rename = app.document_state.pending_path_ops.begin(
+        PathOpKind::RenameLibrary,
+        vec![dir.path().join("a.snxlib")],
+        Default::default(),
+    );
+
+    app.document_state.projects.clear();
+    let folder = Some(dir.path().to_path_buf());
+    let release = app.release_closed_project(project, folder);
+    settle(&mut app, release);
+    assert_eq!(bound_root(&app, project), folder_key(dir.path()));
+
+    app.document_state.pending_path_ops.finish(rename);
+    let after = app.update(Message::noop());
+    settle(&mut app, after);
+    assert_eq!(bound_root(&app, project), None);
 }
 
 /// An authorised rename of the project folder moves its root, at a newer

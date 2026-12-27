@@ -21,7 +21,8 @@ fn from_gui(fixture: Fixture, extension: &str) -> Vec<u8> {
     app.run_erc_blocking();
     let dir = tempfile::tempdir().expect("a temp dir");
     let out = dir.path().join(format!("erc-report.{extension}"));
-    let task = app.handle_erc_report_path_chosen(Ok(out.clone()));
+    let task =
+        app.handle_erc_report_path_chosen(Ok(crate::io_ports::SavePick::for_test(out.clone())));
     settle(&mut app, task);
     std::fs::read(&out).expect("the ERC report was written")
 }

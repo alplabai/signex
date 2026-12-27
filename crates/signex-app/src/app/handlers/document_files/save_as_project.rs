@@ -30,12 +30,14 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use super::save::file_label;
 use crate::app::contracts::SaveAsProjectPatched;
-use crate::app::parent_reference_disk::{Renamed, patch_parents};
-use crate::app::project_entry_disk::{EntryPatch, repoint_entries, retarget_sheet_entry};
+
+use super::save_as_retarget::SaveAsRetarget;
+use crate::app::project_entry_disk::{EntryPatch, repoint_entries};
 use crate::app::state::ProjectId;
 use crate::app::state::library_entry::{entry_resolves_to, library_entry_location};
 use crate::app::state::scope::{CaseFold, path_key_with};
@@ -77,6 +79,7 @@ impl Signex {
         owner: Option<ProjectId>,
         from: &Path,
         to: &Path,
+        asked_by: Subject,
     ) -> Task<Message> {
         let Some(project_id) = owner else {
             return Task::none();
@@ -130,7 +133,15 @@ impl Signex {
         let leaf = file_label(to);
         let mut plan = self.plan_reference_rewrites(idx, from, &leaf);
         self.drop_held_parents(&mut plan);
-        self.begin_project_entry_patch(project_id, project_file, from, to, plan)
+        SaveAsRetarget {
+            project_id,
+            project_file,
+            from: from.to_path_buf(),
+            to: to.to_path_buf(),
+            plan,
+            asked_by,
+        }
+        .begin(self)
     }
 
     /// What a Save As of `from` to `to` does to the project at `idx` that
@@ -155,106 +166,6 @@ impl Signex {
         repoint_parents_of_save_as(self, idx, from, to)
     }
 
-    /// Patch the saved project file on a worker, or, when the file is busy,
-    /// leave the change in memory for the user to save.
-    fn begin_project_entry_patch(
-        &mut self,
-        project_id: ProjectId,
-        project_file: std::path::PathBuf,
-        from: &Path,
-        to: &Path,
-        plan: crate::app::path_ops::ReferencePlan,
-    ) -> Task<Message> {
-        let fold = self
-            .document_state
-            .project_by_id(project_id)
-            .map_or_else(Default::default, |p| p.case_fold);
-        let busy = self.document_state.document_saves.is_saving(&project_file)
-            || self
-                .document_state
-                .pending_path_ops
-                .blocking_start(&project_file)
-                .is_some();
-        if busy {
-            self.repoint_parents_in_memory(project_id, from, to);
-            self.repoint_in_memory(project_id, from, to, true);
-            crate::diagnostics::log_warning(format!(
-                "[save-as] The project file is busy; save the project to list {}",
-                file_label(to)
-            ));
-            return Task::none();
-        }
-        // The job reads, patches and rewrites the saved `.snxprj`, so the file
-        // is registered for the whole run: a project save, a rename or an Add
-        // New started meanwhile is refused. Released by the completion.
-        // The saved parents that reference the sheet are rewritten by the
-        // same job (#1849), so they are guarded too; one a move or delete is
-        // still working on is left to the in-memory fallback.
-        let candidates = self.disk_parent_candidates(Some(project_id), &plan, from);
-        let mut dependents = candidates.clone();
-        dependents.push(project_file.clone());
-        self.document_state.pending_path_ops.begin_with_dependents(
-            crate::app::path_ops::PathOpKind::SaveAsSheet,
-            vec![to.to_path_buf()],
-            dependents,
-            fold,
-        );
-        let saves = self.document_state.document_saves.barrier();
-        let (from_path, to_path) = (from.to_path_buf(), to.to_path_buf());
-        let new_name = to
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        Task::perform(
-            {
-                let from = from_path.clone();
-                let rewrites = plan.rewrites.clone();
-                let new_name = new_name.clone();
-                async move {
-                    crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool(
-                        move || {
-                            // A parent save still running would land after the
-                            // rewrite and put the old name back.
-                            saves.wait();
-                            let patched =
-                                retarget_sheet_entry(&project_file, &from, &new_name, fold)
-                                    .map_err(|e| e.to_string());
-                            // Parents follow only a project that now lists the
-                            // new file: the pair stays consistent on disk.
-                            let disk = if matches!(patched, Ok(EntryPatch::Patched(_))) {
-                                let renamed = Renamed {
-                                    old: &from,
-                                    new_name: &new_name,
-                                    fold,
-                                };
-                                patch_parents(&candidates, &rewrites, &renamed)
-                            } else {
-                                Default::default()
-                            };
-                            Ok((patched, disk))
-                        },
-                    )
-                    .await
-                }
-            },
-            move |joined| {
-                let (result, parent_disk) = match joined {
-                    Ok((result, disk)) => (result, disk),
-                    Err(e) => (Err(e), Default::default()),
-                };
-                Message::File(FileMsg::SaveAsProjectPatched(Box::new(
-                    SaveAsProjectPatched {
-                        project_id,
-                        from: from_path.clone(),
-                        to: to_path.clone(),
-                        result,
-                        plan: plan.clone(),
-                        parent_disk,
-                    },
-                )))
-            },
-        )
-    }
-
     /// The patch of the saved project file finished. The in-memory entries
     /// follow; the project is marked dirty only when the file on disk could
     /// not be updated, so edits the user did not save stay unsaved.
@@ -265,7 +176,7 @@ impl Signex {
     /// The project file did not take the new name, so the parents' saved
     /// references stay on the old file: the open ones follow in memory (dirty)
     /// and are saved with the project.
-    fn repoint_parents_in_memory(&mut self, id: ProjectId, from: &Path, to: &Path) {
+    pub(super) fn repoint_parents_in_memory(&mut self, id: ProjectId, from: &Path, to: &Path) {
         repoint_parents_in_memory(self, id, from, to)
     }
 
@@ -280,7 +191,7 @@ impl Signex {
     }
 
     /// Point the loaded project's entries at the new file name.
-    fn repoint_in_memory(&mut self, id: ProjectId, from: &Path, to: &Path, dirty: bool) {
+    pub(super) fn repoint_in_memory(&mut self, id: ProjectId, from: &Path, to: &Path, dirty: bool) {
         let Some(loaded) = self.document_state.projects.iter_mut().find(|p| p.id == id) else {
             return;
         };
@@ -350,17 +261,19 @@ fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) 
         result,
         plan,
         parent_disk,
+        asked_by,
     } = done;
     app.document_state
         .pending_path_ops
         .finish_save_as_sheet(&to);
     let name = file_label(&to);
     match result {
-        Ok(EntryPatch::Patched(bytes)) => {
+        Ok(EntryPatch::Patched(bytes, read)) => {
             app.repoint_in_memory(project_id, &from, &to, false);
             app.commit_written_parents(
                 &parent_disk,
                 &format!("Re-point sheet reference to {name}"),
+                &asked_by,
             );
             app.follow_save_as_parents_and_report(&from, &plan, &parent_disk);
             crate::diagnostics::log_info(format!(
@@ -372,15 +285,19 @@ fn handle_save_as_project_patched(app: &mut Signex, done: SaveAsProjectPatched) 
                 .map(|p| p.path.clone());
             if let Some(project_file) = project_file {
                 app.document_state
-                    .note_project_bytes_on_disk(&project_file, bytes.to_vec(), true);
+                    .note_project_patched(&project_file, &bytes, read);
                 app.commit_bytes_to_project_git(
                     &project_file,
                     &format!("Save sheet as {name}"),
-                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                    crate::app::state::CommitBytes {
+                        bytes,
+                        sequence: 0,
+                        asked_by: Some(asked_by.clone()),
+                    },
                 );
             }
         }
-        Ok(EntryPatch::NotListed) => {
+        Ok(EntryPatch::NotListed | EntryPatch::ListedAsShared) => {
             app.repoint_parents_in_memory(project_id, &from, &to);
             // The saved project does not list the sheet, so the in-memory
             // project is the only one that does: it needs a save.

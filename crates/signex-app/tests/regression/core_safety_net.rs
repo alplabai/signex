@@ -6,7 +6,6 @@
 //! `persist/document_save.rs`.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use signex_app::test_adapter::{Origin, Outcome, TestAdapter};
 use signex_library::adapters::local_git_project::LocalGitProjectAdapter;
@@ -133,19 +132,10 @@ fn an_older_save_delivered_last_never_overwrites_a_newer_one() {
     let newer = save(&mut adapter, &path);
 
     adapter.deliver(newer).unwrap();
+    assert_eq!(writes_to(&adapter, &path), 0, "it waits for the older save");
     adapter.deliver(older).unwrap();
 
-    let writes: Vec<_> = adapter
-        .disk()
-        .writes()
-        .into_iter()
-        .filter(|write| write.path == path)
-        .collect();
-    assert_eq!(
-        writes.len(),
-        1,
-        "the older snapshot is skipped, not written"
-    );
+    assert_eq!(writes_to(&adapter, &path), 2, "each save is written once");
     let on_disk = std::fs::read_to_string(&path).unwrap();
     assert!(
         on_disk.contains("second-9b3e"),
@@ -157,15 +147,16 @@ fn an_older_save_delivered_last_never_overwrites_a_newer_one() {
     );
 }
 
-/// The `SaveBarrier`: a History restore rewrites its file only after every
-/// document write in flight, of any path, has finished.
+/// A History restore is an ordinary ledger write (write-ledger.md, B8): it
+/// neither waits for another file's save nor disturbs it.
 #[test]
-fn a_restore_waits_for_every_write_in_flight() {
+fn a_restore_does_not_wait_for_a_save_of_another_file() {
     signex_library::git_identity::test_identity::install();
-    let mut adapter = TestAdapter::with_deliver_limit(Duration::from_secs(2));
+    let mut adapter = TestAdapter::new();
     let [a, b] = open_project(&mut adapter, &["a.snxsch", "b.snxsch"])
         .try_into()
         .unwrap();
+    let before = std::fs::read_to_string(&a).unwrap();
     let restored = sheet_text("A2");
     std::fs::write(&a, &restored).unwrap();
     let repo = LocalGitProjectAdapter::open_or_init(a.parent().unwrap().to_path_buf()).unwrap();
@@ -174,31 +165,19 @@ fn a_restore_waits_for_every_write_in_flight() {
         .unwrap()
         .expect("a commit is made")
         .to_string();
-    let before = sheet_text("A3");
     std::fs::write(&a, &before).unwrap();
 
     place_text(&mut adapter, &b, "in-flight-4d21");
     let write_in_flight = save(&mut adapter, &b);
     let restore = adapter.restore(&a, &sha).expect("the restore starts");
 
-    assert!(
-        adapter.deliver(restore).is_err(),
-        "the restore finished while a document write was still in flight"
-    );
-    assert_eq!(
-        std::fs::read_to_string(&a).unwrap(),
-        before,
-        "the restore rewrote its file before the write in flight landed"
-    );
+    adapter.deliver(restore).unwrap();
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), restored);
+    assert_eq!(writes_to(&adapter, &b), 0, "the save has not run yet");
     adapter.deliver(write_in_flight).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while std::fs::read_to_string(&a).unwrap() != restored {
-        assert!(
-            Instant::now() < deadline,
-            "the restore never landed after the write"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    assert_eq!(writes_to(&adapter, &b), 1, "the save lands on its own");
+    assert!(!is_dirty(&mut adapter, &b));
+    assert_eq!(std::fs::read_to_string(&a).unwrap(), restored);
 }
 
 /// The `complete` generation check, save half: a write's completion for a

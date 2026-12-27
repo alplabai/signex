@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use signex_i18n::{I18n, LanguagePref, Translatable};
 
-use super::{ClassesViewState, KeymapReloadState, KeymapViewState, PagesViewState, PrefNav};
+use super::{
+    CheckCores, ClassesViewState, KeymapReloadState, KeymapViewState, PagesViewState, PrefNav,
+};
 
 pub struct PreferencesPagesState {
     /// Draft of the interface language (mockup row 144a); Save applies it through
@@ -47,6 +49,8 @@ pub struct PreferencesPagesState {
     /// Draft of the agent permission mode of the project in view (#2274);
     /// `None` while no project is. Seeded when the dialog opens.
     pub agent_mode: Option<crate::app::agent::AgentModeDraft>,
+    /// How many cores checks use (#4138); drafted from `saved` on open.
+    pub check_cores: CheckCores,
     /// Whether the "Allow agent connections?" confirm an extension asked
     /// for is open (#4039). Only its Turn on turns them on.
     pub(crate) agent_connections_ask_open: bool,
@@ -61,8 +65,9 @@ pub struct PreferencesPagesState {
 }
 
 impl PreferencesPagesState {
-    /// The state of a dialog not opened yet, its language draft at `language`.
-    pub fn new(language: LanguagePref) -> Self {
+    /// The state of a dialog not opened yet, its language draft at `language`
+    /// and `check_cores` as saved.
+    pub fn new(language: LanguagePref, check_cores: Option<usize>) -> Self {
         Self {
             draft_language: language,
             language_preview: None,
@@ -75,6 +80,10 @@ impl PreferencesPagesState {
             keymap_draft_kept: false,
             classes_view: ClassesViewState::default(),
             agent_mode: None,
+            check_cores: CheckCores {
+                saved: check_cores,
+                draft: check_cores,
+            },
             agent_connections_ask_open: false,
             agent_connections_ask_guard: Default::default(),
             agent_connections_ask_cancelled: false,

@@ -8,12 +8,12 @@
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_commands::agent::parse_edit_list;
 use signex_engine::Engine;
 use uuid::Uuid;
 
 use super::apply::{file_name, project_of, refused, text};
 use super::group_run::run_uncommitted;
-use super::wire::parse_edit_list;
 use crate::app::Signex;
 use crate::app::command::document_operands::named_sheet;
 use crate::app::state::EditPreview;

@@ -7,6 +7,7 @@ define_ids! {
     FILE_DIALOG_IMPORT_DXF = "file-dialog-import-dxf";
     FILE_DIALOG_NEW_PROJECT = "file-dialog-new-project";
     FILE_DIALOG_SAVE_SCHEMATIC_AS = "file-dialog-save-schematic-as";
+    FILE_DIALOG_SAVE_PCB_AS = "file-dialog-save-pcb-as";
     FILE_DIALOG_EXPORT_PDF = "file-dialog-export-pdf";
     FILE_DIALOG_EXPORT_BOM = "file-dialog-export-bom";
     FILE_DIALOG_EXPORT_ERC_REPORT = "file-dialog-export-erc-report";

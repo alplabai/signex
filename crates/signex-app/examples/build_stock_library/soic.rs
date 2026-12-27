@@ -1,6 +1,6 @@
-//! Narrow-body SOIC-14 and SOIC-16, the 74HC logic packages. Pin 1 is top
-//! left, pins run down the left side and back up the right, as in the stock
-//! SOIC-8.
+//! Narrow-body SOIC-14 and SOIC-16, the 74HC logic packages. Seen from the
+//! top, pin 1 is top left, pins run down the left side and back up the
+//! right, as in the stock SOIC-8.
 //!
 //! Datasheet-derived (#3285, #2479): each land is the maker's recommended
 //! land from one concrete part's public data sheet, in mm:
@@ -107,15 +107,17 @@ pub fn build(ids: &StockIds, spec: &Spec) -> Footprint {
     sketch.parameters.insert("body_w", mm(BODY_W));
     sketch.parameters.insert("body_h", mm(spec.body_len));
 
-    // Pad `k` of the left column is pin k + 1; the right column continues
-    // upward, so pin `half + 1 + k` sits at the mirrored height.
+    // Pad `k` of the left column is pin k + 1, running down from the top
+    // (the footprint frame's +y is down, docs/LIBRARY_FORMAT.md §4); the
+    // right column continues upward, so the numbers turn counter-clockwise
+    // seen from the top.
     let half = pins / 2;
     let top = (half as f64 - 1.0) / 2.0;
     for k in 0..pins {
         let (label, x, idx) = if k < half {
-            (k + 1, "-row_half", top - k as f64)
+            (k + 1, "-row_half", k as f64 - top)
         } else {
-            (k + 1, "row_half", (k - half) as f64 - top)
+            (k + 1, "row_half", top - (k - half) as f64)
         };
         let e = smd_pad(
             next_id(&mut eids),

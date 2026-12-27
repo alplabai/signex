@@ -1,4 +1,4 @@
-use signex_drc::BodyModels;
+use signex_drc::{BodyModels, OneWorker};
 use signex_erc::rule_source;
 use signex_i18n::{I18n, RenderTranslatable, ids};
 use signex_types::project::{DrcRuleSet, ProjectRules};
@@ -169,13 +169,13 @@ fn bodies_are_read_only_when_a_rule_measures_them_and_their_notes_are_kept() {
         notes.any(|said| said.render_en_us() == note)
     };
 
-    let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read).unwrap();
+    let (report, _) = run_reading_bodies(&board, rules_of(HEIGHT), read, &OneWorker).unwrap();
     assert!(says(&report), "{:?}", report.rules.notes);
 
     let unread = |_: &PcbBoard| -> (BodyModels, Vec<Translatable>) {
         panic!("no rule measures a body, so nothing is read")
     };
-    let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread).unwrap();
+    let (report, _) = run_reading_bodies(&board, rules_of(WIDTH), unread, &OneWorker).unwrap();
     assert!(!says(&report));
 }
 
@@ -195,7 +195,7 @@ fn unread_models_reach_the_notes_as_catalog_lines() {
     let board = BaseRule::Clearance.board(true);
     let said = |unread: Vec<Translatable>, i18n: &I18n| -> Vec<String> {
         let read = |_: &PcbBoard| (BodyModels::new(), unread);
-        let (report, _) = run_reading_bodies(&board, compiled(HEIGHT), read).unwrap();
+        let (report, _) = run_reading_bodies(&board, compiled(HEIGHT), read, &OneWorker).unwrap();
         signex_drc::findings::run_notes(&report)
             .iter()
             .filter(|note| note.id() == Some(ids::DRC_MODEL_UNREAD))
@@ -225,4 +225,101 @@ fn unread_models_reach_the_notes_as_catalog_lines() {
     assert!(said(Vec::new(), en).is_empty());
     let pseudo = I18n::new(&signex_i18n::LanguagePref::Locale("en-XA".into()));
     assert_ne!(said(one, &pseudo), one_text);
+}
+
+/// #4303: a rule set limit no limit field knows is listed by the DRC report
+/// as not checked: one incomplete note of the run, so Validate does not pass
+/// the board as checked against it. Without it the run says nothing new.
+/// A known board-wide limit in a set is listed the same way (#4305).
+#[test]
+fn an_unknown_rule_set_limit_is_a_not_checked_note_of_the_run() {
+    use signex_drc::findings::{NoteLevel, run_notes_by_level};
+    let board = BaseRule::Clearance.board(false);
+    let run = |limits: &[(&str, &str)]| {
+        let mut project = dsl(WIDTH);
+        let set = signex_types::project::NamedRuleSet {
+            limits: (limits.iter())
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            uses: vec![signex_types::project::RuleSetUse {
+                scope: "class == \"HV\"".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        project.sets.insert("HV".into(), set);
+        let layers = Layers {
+            profile: None,
+            project: Some(project),
+        };
+        run_check(&board, &[], &layers, &BodyModels::new())
+            .unwrap()
+            .0
+    };
+    let of_sets = |report: &DrcReport| -> Vec<NoteLevel> {
+        (run_notes_by_level(report).into_iter())
+            .filter(|(_, note)| note.id() == Some(ids::DRC_DSL_SET_LIMIT_NOT_CHECKED))
+            .map(|(level, _)| level)
+            .collect()
+    };
+    let unknown = run(&[("min_width", "0.2mm"), ("creepage_min", "2.0mm")]);
+    assert_eq!(of_sets(&unknown), [NoteLevel::Incomplete]);
+    let known = run(&[("min_width", "0.2mm")]);
+    assert!(of_sets(&known).is_empty());
+    assert_eq!(
+        signex_drc::findings::run_notes(&known).len() + 1,
+        signex_drc::findings::run_notes(&unknown).len()
+    );
+    // #4305: a known board-wide limit in the set is the same kind of gap,
+    // on the same path: one incomplete note of the run.
+    let board_wide = run(&[("min_width", "0.2mm"), ("min_silk_pad", "0.1mm")]);
+    let of_board_wide: Vec<NoteLevel> = (run_notes_by_level(&board_wide).into_iter())
+        .filter(|(_, note)| note.id() == Some(ids::DRC_DSL_SET_LIMIT_BOARD_WIDE))
+        .map(|(level, _)| level)
+        .collect();
+    assert_eq!(of_board_wide, [NoteLevel::Incomplete]);
+    assert_eq!(
+        signex_drc::findings::run_notes(&known).len() + 1,
+        signex_drc::findings::run_notes(&board_wide).len()
+    );
+}
+
+/// #4310: a set's track limit, used between two classes, is a not-checked
+/// note of the run: one incomplete note, on the #4303 path.
+#[test]
+fn a_pair_use_track_limit_is_a_not_checked_note_of_the_run() {
+    use signex_drc::findings::{NoteLevel, run_notes_by_level};
+    let board = BaseRule::Clearance.board(false);
+    let run = |limits: &[(&str, &str)]| {
+        let mut project = dsl(WIDTH);
+        let set = signex_types::project::NamedRuleSet {
+            limits: (limits.iter())
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            uses: vec![signex_types::project::RuleSetUse {
+                scope: "class == \"HV\" and other_class == \"LV\"".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        project.sets.insert("HV".into(), set);
+        let layers = Layers {
+            profile: None,
+            project: Some(project),
+        };
+        run_check(&board, &[], &layers, &BodyModels::new())
+            .unwrap()
+            .0
+    };
+    let both = run(&[("min_clearance", "0.8mm"), ("min_width", "0.2mm")]);
+    let of_pairs: Vec<NoteLevel> = (run_notes_by_level(&both).into_iter())
+        .filter(|(_, note)| note.id() == Some(ids::DRC_DSL_SET_LIMIT_NOT_BETWEEN))
+        .map(|(level, _)| level)
+        .collect();
+    assert_eq!(of_pairs, [NoteLevel::Incomplete]);
+    let clearance = run(&[("min_clearance", "0.8mm")]);
+    assert_eq!(
+        signex_drc::findings::run_notes(&clearance).len() + 1,
+        signex_drc::findings::run_notes(&both).len()
+    );
 }

@@ -6,9 +6,7 @@ use std::path::Path;
 
 use signex_i18n::{MessageId, ids};
 
-use super::super::Layout;
-use super::super::disk::LocalDisk;
-use super::write_package;
+use super::super::{Layout, package_for_parity};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 
 /// The job and its files in `project`, nothing grouped, zipped or cleared.
@@ -36,9 +34,7 @@ fn pdf(file: &str) -> JobFile {
 
 fn refused(layout: &Layout, files: &[&str]) -> Option<MessageId> {
     let files = files.iter().map(|&file| pdf(file)).collect();
-    write_package(&LocalDisk, &LocalDisk, layout, files)
-        .unwrap_err()
-        .id()
+    package_for_parity(layout, files).unwrap_err().id()
 }
 
 /// A project folder whose own name is not a dot name (a default temporary
@@ -123,12 +119,11 @@ fn a_file_name_ending_in_a_dot_or_a_space_is_refused() {
     assert_eq!(project, "{}");
 }
 
-/// `out/report.pdf` is a link to the project file: its real name is a
-/// Signex document, so the run is refused and the link and the project
-/// file stay as they are.
+/// `out/report.pdf` is a link to the project file: a link at an output's
+/// name is refused, and the link and the project file stay as they are.
 #[cfg(unix)]
 #[test]
-fn a_file_whose_real_name_is_a_signex_document_is_refused() {
+fn an_output_name_linked_to_a_signex_document_is_refused() {
     let dir = project_dir();
     let project = dir.path();
     std::fs::write(project.join("ProjectA.snxprj"), "{}").unwrap();
@@ -142,7 +137,7 @@ fn a_file_whose_real_name_is_a_signex_document_is_refused() {
     };
     assert_eq!(
         refused(&into_out, &["report.pdf"]),
-        Some(ids::OUTPUT_JOB_PACKAGE_KEPT_ON_DISK)
+        Some(ids::OUTPUT_JOB_PACKAGE_WRITE_FAILED)
     );
     assert!(std::fs::symlink_metadata(&link).unwrap().is_symlink());
     let text = std::fs::read_to_string(project.join("ProjectA.snxprj")).unwrap();

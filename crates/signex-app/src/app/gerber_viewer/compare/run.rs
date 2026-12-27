@@ -79,6 +79,16 @@ pub enum CompareFailure {
         path: PathBuf,
         failed: Vec<pcb_geom::FailedFill>,
     },
+    /// The board has solid zones the geometry cannot hold (#4211).
+    ZoneOutlinesFailed {
+        path: PathBuf,
+        failed: Vec<signex_output::fab::FailedZone>,
+    },
+    /// The board has pads whose shape cannot be built (#4288).
+    PadsUnbuildable {
+        path: PathBuf,
+        pads: Vec<signex_output::fab::UnbuildablePad>,
+    },
 }
 
 /// The sentence for [`CompareFailure::PourFillsFailed`]: the board, then
@@ -88,6 +98,30 @@ pub(super) fn pours_failure(path: &Path, failed: &[pcb_geom::FailedFill]) -> Tra
         .arg("board", super::state::file_name(path))
         .arg("count", failed.len())
         .arg("pours", signex_output::fab::failed_fills_list(failed))
+}
+
+/// The sentence for [`CompareFailure::ZoneOutlinesFailed`]: the board, then
+/// each zone with its layer.
+pub(super) fn zones_failure(
+    path: &Path,
+    failed: &[signex_output::fab::FailedZone],
+) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_ZONES)
+        .arg("board", super::state::file_name(path))
+        .arg("count", failed.len())
+        .arg("zones", signex_output::fab::failed_zones_list(failed))
+}
+
+/// The sentence for [`CompareFailure::PadsUnbuildable`]: the board, then
+/// each pad with its fault, as the fabrication refusal names it.
+pub(super) fn pads_failure(
+    path: &Path,
+    pads: &[signex_output::fab::UnbuildablePad],
+) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_PADS)
+        .arg("board", super::state::file_name(path))
+        .arg("count", pads.len())
+        .arg("pads", signex_output::fab::unbuildable_pads_list(pads))
 }
 
 /// Run `job`. Blocking.
@@ -100,12 +134,20 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
         tolerance_nm: job.tolerance_nm,
     };
     let comparison = compare_with_board(&job.package, &board.board, &options, &job.by_hand)
-        .map_err(
-            |CompareRefusal::PourFillsFailed(failed)| CompareFailure::PourFillsFailed {
-                path: board.path.clone(),
-                failed,
-            },
-        )?;
+        .map_err(|refusal| {
+            let path = board.path.clone();
+            match refusal {
+                CompareRefusal::PourFillsFailed(failed) => {
+                    CompareFailure::PourFillsFailed { path, failed }
+                }
+                CompareRefusal::ZoneOutlinesFailed(failed) => {
+                    CompareFailure::ZoneOutlinesFailed { path, failed }
+                }
+                CompareRefusal::PadsUnbuildable(pads) => {
+                    CompareFailure::PadsUnbuildable { path, pads }
+                }
+            }
+        })?;
     Ok(CompareRun {
         board,
         comparison: Arc::new(comparison),

@@ -235,7 +235,10 @@ fn an_unreadable_naming_refuses_the_netlist_file_and_writes_nothing() {
     let source = PathBuf::from(dir).join("top.snxsch");
     let target = std::env::temp_dir().join(format!("signex-{}.net", uuid::Uuid::now_v7()));
 
-    let _ = app.handle_export_netlist_finished(source, Ok(target.clone()));
+    let _ = app.handle_export_netlist_finished(
+        source,
+        Ok(crate::io_ports::SavePick::for_test(target.clone())),
+    );
 
     assert!(app.document_view.error_notice.is_some());
     assert!(!target.exists());

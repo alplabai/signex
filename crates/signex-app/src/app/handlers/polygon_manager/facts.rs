@@ -115,7 +115,7 @@ fn with_fill(mut row: PourRow, index: usize, zone: &Zone, fills: Option<&ZoneFil
     if let Some(fill) = fills.of(index).filter(|f| f.zone == zone.uuid) {
         row.area_mm2 = Some(fill.area_mm2());
         row.pieces = Some(fill.pieces.len());
-        row.islands_removed = Some(fill.islands_removed);
+        row.islands_removed = Some(fill.islands.len());
     } else if let Some(why) = fills.unfilled(index) {
         row.state = PourState::NotFilled;
         row.unfilled = Some(unfilled_reason(why));

@@ -148,6 +148,7 @@ fn written(f: &mut Fx, run: impl FnOnce(&mut Signex)) -> Vec<String> {
 }
 
 fn ctrl_s(f: &mut Fx) -> Vec<String> {
+    crate::test_adapter::saves_to_disk(&mut f.app);
     written(f, |app| {
         let task = app.update(Message::File(FileMsg::Save));
         settle_task(app, task);
@@ -319,6 +320,7 @@ fn ctrl_s_in_window(f: &mut Fx) -> (Vec<String>, Vec<u8>) {
         .canvases
         .insert(window, crate::canvas::CanvasSlot::new());
     let main = f.dir.path().join("main.snxsch");
+    crate::test_adapter::saves_to_disk(&mut f.app);
     let wrote = written(f, |app| {
         let task =
             app.dispatch_command(&command("save_document"), CommandArgs::none(), Some(window));

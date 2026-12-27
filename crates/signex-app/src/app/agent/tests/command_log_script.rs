@@ -6,10 +6,11 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use signex_commands::agent::operand_text;
 
 use super::{app_in, call};
 use crate::app::Signex;
-use crate::app::command::{CommandArgs, CommandOutcome, operand_text};
+use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::keymap::AppCommandId;
 use crate::panels::command_log::{CommandLogMsg, CopyTarget, LeftOut};
 

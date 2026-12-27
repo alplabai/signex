@@ -80,12 +80,15 @@ fn idle_cursor_move_drains_queued_git_commits() {
     let tmp = TempDir::new().unwrap();
     let (mut app, _t) = Signex::new();
     push_git_project(&mut app, tmp.path());
+    signex_app::test_adapter::saves_to_disk(&mut app);
     app.commit_save_to_project_git(&tmp.path().join("a.snxfpt"), "m");
-    assert!(!app.document_state.pending_git_commits.is_empty());
+    assert!(!app.document_state.version_queue.queued().is_empty());
 
     idle_move(&mut app);
 
-    assert!(app.document_state.pending_git_commits.is_empty());
+    let commits = &app.document_state.version_queue;
+    assert!(commits.queued().is_empty());
+    assert_eq!(commits.files_committing(|_| true), 1, "it runs");
 }
 
 #[test]
@@ -170,15 +173,19 @@ fn primitive_save_queues_and_drains_its_commit_without_a_later_message() {
     let (mut app, _t) = Signex::new();
     push_git_project(&mut app, tmp.path());
     open_footprint_editor(&mut app, &path);
+    signex_app::test_adapter::saves_to_disk(&mut app);
 
     save_primitive(&mut app, &path);
 
     // Queued (the in-flight pill shows) and already handed to the task
     // pool by the save message itself, not by a following idle move.
-    assert!(!app.document_state.inflight_git_commits.is_empty());
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert_eq!(
+        app.document_state.version_queue.files_committing(|_| true),
+        1
+    );
+    assert!(app.document_state.version_queue.queued().is_empty());
     idle_move(&mut app);
-    assert!(app.document_state.pending_git_commits.is_empty());
+    assert!(app.document_state.version_queue.queued().is_empty());
 }
 
 #[test]

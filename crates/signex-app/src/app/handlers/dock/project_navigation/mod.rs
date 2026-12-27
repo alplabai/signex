@@ -61,6 +61,7 @@ mod rename_apply;
 mod rename_library;
 #[cfg(all(test, unix))]
 mod rename_library_link_tests;
+mod rename_start;
 mod save_all;
 #[cfg(test)]
 mod save_all_case_variant_tests;

@@ -714,6 +714,7 @@ fn open_tab(app: &mut Signex, path: &Path) {
         .sheet;
     app.open_schematic_tab(path.to_path_buf(), "tab".into(), sheet);
     app.document_state.mark_document_clean(path);
+    crate::test_adapter::saves_to_disk(app);
 }
 
 fn close_tab_of(app: &mut Signex, path: &Path) {
@@ -769,6 +770,7 @@ fn a_saved_then_closed_sheet_keeps_its_listed_id() {
     let sub = dir.path().join("Sub.snxsch");
     write_sheet_file(&sub, uuid::Uuid::nil());
     let mut app = app_with_project(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     app.read_wanted_document_headers_now();
     open_tab(&mut app, &sub);
     let _ = headless(&mut app, "list_documents", &[]);
@@ -798,6 +800,7 @@ fn after_a_repaired_duplicate_is_saved_and_closed_each_id_names_its_own_file() {
     write_sheet_file(&top, uid(SHEET));
     write_sheet_file(&sub, uid(SHEET));
     let mut app = app_with_project(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     // The heads are read at project open, before any tab: both say the shared id.
     app.read_wanted_document_headers_now();
     open_tab(&mut app, &top);
@@ -1208,6 +1211,7 @@ fn a_copy_opened_while_a_board_is_parked_does_not_take_its_id() {
 fn saving_a_parked_board_by_its_id_writes_the_unsaved_edits() {
     let dir = temp_dir();
     let mut app = app_with_project(dir.path());
+    crate::test_adapter::saves_to_disk(&mut app);
     let board = dir.path().join("Board.snxpcb");
     parked_board(&mut app, &board, uid(900));
 

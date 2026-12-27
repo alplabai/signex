@@ -34,13 +34,21 @@ pub type ImportRead = (PathBuf, Result<ParameterCsv, ImportReadError>);
 pub enum ParameterIoMsg {
     /// Export… (the footer or the palette) was pressed.
     ExportRequested,
-    /// The save dialog of `sheet`'s export closed: the file written, or why
-    /// not; `None` when it was cancelled. `all_sheets` counts the sheets an
-    /// All sheets export listed; `None` for Active sheet.
+    /// The save dialog answered with `path` for `bytes`, taken when Export…
+    /// was pressed on `sheet`. `all_sheets` counts the sheets an All sheets
+    /// export listed; `None` for Active sheet.
+    ExportPicked {
+        sheet: PathBuf,
+        all_sheets: Option<usize>,
+        path: crate::io_ports::SavePick,
+        bytes: Vec<u8>,
+    },
+    /// The export to `path` was written, or why not.
     Exported {
         sheet: PathBuf,
         all_sheets: Option<usize>,
-        written: Option<(PathBuf, Result<(), String>)>,
+        path: PathBuf,
+        result: Result<(), String>,
     },
     /// Import… (the footer or the palette) was pressed.
     ImportRequested,
@@ -62,12 +70,19 @@ impl Signex {
     pub(crate) fn dispatch_parameter_io(&mut self, msg: ParameterIoMsg) -> Task<Message> {
         match msg {
             ParameterIoMsg::ExportRequested => self.export_parameters(),
+            ParameterIoMsg::ExportPicked {
+                sheet,
+                all_sheets,
+                path,
+                bytes,
+            } => self.write_parameters(sheet, all_sheets, path, bytes),
             ParameterIoMsg::Exported {
                 sheet,
                 all_sheets,
-                written,
+                path,
+                result,
             } => {
-                self.parameters_exported(&sheet, all_sheets, written);
+                self.parameters_exported(&sheet, all_sheets, &path, result);
                 Task::none()
             }
             ParameterIoMsg::ImportRequested => self.import_parameters(),

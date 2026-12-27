@@ -30,6 +30,22 @@ what rights (`.signex/agent-access.jsonl`). It only reads; what it skipped (a
 partial last line, a line of a newer version) goes to standard error. See
 `docs/AGENT_JOURNALS.md`.
 
+`agent-log` takes the project's `.snxprj` or its folder. A `.snxprj` reads
+the journal of the folder it is named in (a linked `.snxprj` reads the
+journal beside the link, a bare file name the current folder's); a folder
+named on the command line, a linked one included, is resolved and its own
+journal read. It exits `0` with
+the table (an empty one when the project has no journal yet), and `2` with
+the reason on standard error and nothing on standard output when the
+journal cannot be read: a path that does not exist (it never falls back to
+the parent folder), a folder that cannot be bound safely, a `.signex` or a
+journal that is a link, or a journal over the size cap. Folders that cannot
+be bound include FAT32 and exFAT volumes on macOS and Windows shares and
+mapped drives; copy the project to a local drive to read its journals there.
+Known limit: while a window has the project open, `agent-log` reads the
+journal as it is on disk then; lines the window has queued and not written
+yet are not in it. This case has no automated test.
+
 `<project>` is a `.snxprj` (or a loose `.snxsch`). The exit code is `0` when
 every command was ok, `1` when a command was refused or failed or a headless
 run ended with a typed timing source its sheet refused (each is named on
@@ -323,7 +339,8 @@ document id (the hyphenated uuid, as `list_documents` prints it) or a path. A
 `document` given as a path is confined and refused outside the project like a
 `path`; an id is not a path and is never confined. A run never falls back to
 the active document. `list_documents`, `document_info`, `resolve`,
-`find_items`, `read_document` and `query_pins` are queries: their result line is
+`find_items`, `read_document`, `query_pins` and `describe` ("Command schemas"
+below) are queries: their result line is
 `answered` with the answer in `data`. `document_info` on a project answers
 its `sheets` (each with `loaded`), its `net_classes` and, beside them,
 `libraries` (#4054): every library the project file declares, in its order,
@@ -449,6 +466,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
+| `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
 and do what the menu entry does after its dialog. `open_document` also takes
@@ -462,6 +480,44 @@ already exists is `refused` without `overwrite: true`. `save_document_as` takes
 or new that makes nothing, with an error notice, is `failed` with that notice.
 A command with no operand that opens a dialog is `refused`, never `ran`, when
 the dialog cannot be answered.
+
+## Command schemas {#command-schemas}
+
+`describe` (#2326) answers how a command is called and what it answers with,
+as JSON schemas (draft 2020-12). It is a query, reads no document, and answers
+the same headless, attached and on the agent socket:
+
+```
+{"id": "describe", "args": {"command": "list_documents"}}
+```
+
+| Field of `data` | Meaning |
+|---|---|
+| `protocol` | the version of the agent wire the schemas are for |
+| `id` | the command described |
+| `typed` | whether the answer has a schema |
+| `input_schema` | the schema of `args`: each operand, which are required, and the JSON forms it takes |
+| `output_schema` | the schema of the answer's `data`, `null` while `typed` is `false` |
+
+An id the catalog does not have is refused with the nearest id. That includes
+a command an extension adds.
+
+- The output schema is derived from the Rust type the answer is written from
+  (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
+  `check_erc`, `check_drc`, `check_requirements`, `describe` and
+  `list_documents`. A command without a type is on `scripts/untyped-replies.txt`,
+  which may only shrink.
+- The input schema comes from the command's catalog row. It covers the text
+  form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
+  lists and objects of `edits`, `documents`, `part`, `query`, `revisions` and
+  `expect_revisions` are not in it, nor is the JSON list of the `ids` of
+  `read_document` and `save_board_reuse_block`: there it shows the text form
+  only, though the list is accepted. Rules
+  that take two operands together, and ranges a command checks itself, are not
+  in it either; the command refuses those with its own reason.
+- The operands themselves are locked in `scripts/command-operands.txt`: an
+  operand that goes, changes its kind, or becomes required breaks the clients
+  that send it, so the check stops the pull request.
 
 ## Naming the sheet of a placement
 
@@ -1926,7 +1982,8 @@ too):
   the design (a sheet it did not read, a rules file it did not load), which
   is when `warnings` has an entry other than a DRC caution; `false` for a run
   that covered it all. A DRC caution (a rule that lowers a clearance or asks
-  below the fab floor, #3919) is listed in `warnings` but does not make the
+  below the fab floor, #3919; a footprint that still has a stock land drawn
+  mirrored before 0.0.2, #4244) is listed in `warnings` but does not make the
   run incomplete. A script reads this instead of parsing `warnings`.
   Validate counts each entry of `warnings` as an error of its check, except
   a caution, which it counts as a warning.
@@ -2002,11 +2059,10 @@ too):
   | complete | incomplete | list | `null`, `unobserved` |
   | incomplete | incomplete | `null`, `unconfirmed` | `null`, `unobserved` |
 
-  No check reuses an earlier run's results today. When incremental checks
-  come (#4139), they must ask
-  `signex_types::check::KeptBaseline::is_reuse_eligible` before reusing a
-  kept run, which is true only for a complete one, and run in full
-  otherwise.
+  These checks always run in full. Only the check of a route, via or
+  dragging `set_footprint_position` answer starts from an earlier one
+  (#4139), and only from one that was complete
+  (`signex_types::check::KeptBaseline::is_reuse_eligible`).
 
 Known limits:
 
@@ -2317,14 +2373,26 @@ The answer:
 - `remaining`: a check of the board after the fixes (for a dry run, of the
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
-  When a part's 3D model could not be read, that part was judged on its
-  stored height; when the rule text was not applied (a syntax error) or a
-  written rule was not applied, those rules were not checked. Either way
   `complete` is `false` and `count` is `null`, never a 0 the check could
-  not vouch for (#2986, #3044).
-- `warnings`: what the check behind the fixes could not judge, in Run
-  DRC's words: the rule text's notes, rule text not applied (a syntax
-  error), written rules not applied, and each 3D model it could not read.
+  not vouch for (#2986, #3044), exactly when `check_drc` would call that
+  check incomplete (#4313): the board is in no open project; the project
+  stores no rules and the machine's rule profile could not be read, so the
+  built-in defaults ran; the rule text was not applied (a syntax error), a
+  written rule was not applied, or the rules ask what the check does not
+  (a rule set limit this version does not know, a rule's warning that
+  something is not checked); a clearance was taken from the default; a
+  part's 3D model could not be read (that part was judged on its stored
+  height); or a keepout, item or drawing, the board edge, a pour's fill or
+  a pad's shape could not be checked. Both commands read the same leading
+  warnings (`pcb_drc_check::drc_leading_warnings`) and the same run notes
+  (`signex_drc::findings::run_is_complete`). A caution (a clearance over
+  10 mm, a disabled rule's warning, a mirrored stock land) leaves the
+  check complete, and so does a headless run without `--rules`: `check_drc`
+  names where its rules came from in `rule_set.rule_source_note` only.
+- `warnings`: every reason the check behind the fixes is incomplete, and
+  its cautions, in `check_drc`'s words and order: the leading warnings
+  (no open project, an unreadable rule profile), then the run's
+  notes (`run_notes_by_level`), then each 3D model it could not read.
   A remark (a rule scoped to a net the board lacks, or to a net class with
   no net on this board) is not here; Run DRC says it as info (#3919).
 
@@ -2932,9 +3000,19 @@ job's default when `profile` is left out; Validate, Generate, Package), every
 enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
-of the sheet's project as PNG files (300 dpi when `dpi` is left out). A
-schematic of the project must be open, and the board for a board output.
-Both need `--allow export`, and both answer once the files are written with
+of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
+`path` inside a `.git` folder is refused, and so is a folder whose name
+ends in `.snx` and anything (any letter case, `.snxlib` included, and also
+`out.snx_backup`: the #4254 rule of a file's name, #4313), before any
+folder is made; the document is
+left as it is. A folder below such a name (`board.snxpcb/out`) and a place of a library the
+app knows (its own folder, unless it is an open project's folder, or one
+inside the folders a library delete takes, `classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+library writer's `step/`) are refused too (#4287, #4313), as for `export_assembly_svg`;
+a library the app does not know is not caught yet, and a link into one is
+not followed (#4306). A schematic of the project must be
+open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
 run that cannot build every output writes nothing and is refused with the
@@ -3179,7 +3257,10 @@ The answer:
   `applied`; with no row to apply the list is empty (#3060).
 - Each change has a `kind`: `add_footprint`, `remove_footprint`,
   `change_footprint` (a footprint swap, with `reason` `footprint` or
-  `other_version`; another library version starts unticked),
+  `other_version`; another library version starts unticked, and one whose
+  pads move adds `pads_move`, the count of pad numbers at another place,
+  added or removed, #4244; [UPDATE_PCB.md](UPDATE_PCB.md), "Another library
+  version whose pads move"),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
   `rename_net` (with the board `net` number), `pad_net` (a pad's net,
   with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net
@@ -3430,12 +3511,13 @@ for a `stale` one `board_closed` or `board_changed`. `novelty`, for an
 was incomplete or failed (`check_failed`): the partial findings may then
 include ones the board already had. When the `before` pass failed, the `after`
 pass's findings on the edit's copper are all kept as partial findings. A
-caution (a rule that lowers a clearance, one below the fab floor) is no
-gap, as in Validate; a clearance taken from the default (none set, or 0)
-is a gap, so an assumed constraint stays visible. An incomplete check is
-never a baseline: an incomplete `before` pass takes no finding away from
-the `after` one, even one with the same key, so each is kept as partial
-with `novelty` `uncertain`. `check_drc`'s findings are unchanged by this;
+caution (a rule that lowers a clearance, one below the fab floor, an old
+mirrored stock land) is no gap, as in Validate; a clearance taken from the
+default (none set, or 0) is a gap, so an assumed constraint stays visible.
+An incomplete check is never a baseline: an incomplete `before` pass takes
+no finding away from the `after` one, even one with the same key, so each is
+kept as partial with `novelty` `uncertain`. `check_drc`'s findings are
+unchanged by this;
 its `baseline=` comparison with an incomplete run is qualified (#4158,
 "Checks on demand").
 
@@ -4081,7 +4163,12 @@ parts the project's board leaves out not listed), priced for a build of
 fitted quantity times `quantity`, at least the distributor's minimum order,
 at that quantity's price break, rounded to cents. `variant` is a variant of
 the project, or `Base`; without it the project's active variant is used. The
-answer comes when the build lands:
+BOM follows the project's variant settings for that variant (a fit or a value
+set in the Variant Manager) and reads the project's parameters and name, as
+the BOM export does; a value that reads `active_variant` reads the variant
+built, as print and PDF do, not the project's active one. The requirements
+check, `query_rail_budget` and the generated design report build their parts
+lists the same way. The answer comes when the build lands:
 
 - `project`, `variant` (`null` for the base design), `source` (`cache`),
   `quantity`, `currency` (upper-cased, `null` when not given) and `warnings`
@@ -4518,6 +4605,51 @@ export_board_pdf document=<board> path=<file.pdf> [overwrite=true] [layers=..] [
   the board's project folder ([AGENT_SOCKET.md](AGENT_SOCKET.md),
   "Allowlist").
 
+## Board 3D models
+
+`export_board_step` writes the board and its parts as a STEP model and
+`export_board_glb` as a binary glTF file (`docs/BOARD_OUTPUT.md`, "STEP
+export" and "GLB export"). Both need the `export` capability (`--allow
+export`) and an open board. Both leave the via drills out of the board
+unless `vias=true`.
+
+```text
+export_board_step document=<board> path=<file.step> [schema=ap214|ap242] [vias=true|false]
+export_board_glb document=<board> path=<file.glb> [overwrite=true] [vias=true|false]
+```
+
+- `export_board_step` answers once the file is written, or with the reason it
+  was not. A file already at `path` is replaced; a `path` that names a Signex
+  document or lies in a `.git` folder is refused, and so is one that is not a
+  `.step` or `.stp` file (any letter case; the refusal names both). Nothing
+  is written then. A relative `path` is read against the project folder.
+- `export_board_glb` follows the export rule of "Board reports and PDF"
+  above: the `.glb` extension, never a Signex document, never inside a
+  `.git` folder, and a file already at `path` is kept unless
+  `overwrite=true`. Its result line comes once the file is written:
+  `answered` with `document`, `path`, `vias`, `parts` and `warnings`, or
+  `refused` with the reason.
+- `export_board_glb` is refused, and writes nothing, when a sheet of the
+  board's project cannot be read, is missing, or is a child sheet outside
+  its parent's folder: which parts are fitted would be unknown. The reason
+  names the sheet. In a headless run a sheet is read only inside the
+  project folder.
+- Each part is its library footprint's model or 3D Body, as in the 3D view,
+  else its plain body box. `warnings` lists a board body made up from the
+  copper because the board has no outline, the holes and pockets left out
+  of the board body, the copper zones with no copper in the file (a pour
+  whose fill could not be computed, a pour not filled, a solid zone whose
+  outline cannot be converted; each by its id and layer), the models that
+  could not be read (those parts are plain bodies), and the footprints with
+  no part because their placement could not be read.
+- The `.glb` file records its own limits: `asset.extras` holds `variant`
+  (`null` for a board in no project), `vias` and `warnings`, and each part
+  node's `extras.shape` is `model`, `body` or `placeholder`. The file's
+  `warnings` are the answer's, in the same order, worded for the file: it
+  never holds a local path. A model that could not be read is named there
+  by its parts' designators alone, with no source or reason; the answer
+  keeps the full reason.
+
 ## Fabrication outputs
 
 `fabrication_outputs` writes what File ▸ Fabrication Outputs' Generate
@@ -4539,7 +4671,17 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
   the folder on a file's way (a `<name>-odb` folder link, or a link left
   in place of one output file) refuses the whole run before anything is
   written (#2983); a link swapped in between that check and the write is
-  not caught.
+  not caught. A folder no folder export writes into is refused before
+  anything is written (#4287): one inside a `.git` folder, one named as a
+  Signex document (a `*.snxlib` library folder) or below such a name
+  (`board.snxpcb/out`, after a `..` is taken out), a place of a library the
+  app knows (its own folder, unless it is an open project's folder, or one
+  inside the folders a library delete takes, `classes/`, `symbols/`,
+  `footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+  library writer's `step/`; #4313), and on Windows a name ending in a dot or a space or
+  holding `:`. The Fabrication Outputs dialog's folder is checked the same
+  way. A library the app does not know is not caught yet, and a link into
+  one is not followed (#4306).
 - `kinds` lists what to write, comma separated: `gerber`, `drill` (Excellon,
   with its drill table), `centroid` (pick and place), `test_netlist`
   (IPC-D-356), `ipc2581`, `odb` (the ODB++ archive), `odb_folder` (the ODB++
@@ -4649,7 +4791,10 @@ export_block_diagram document=<diagram.snxblk> path=<file> [kind=svg|pdf] [monoc
   id of an open or listed document. Anything but a `.snxblk` is refused.
 - `path` is the file to write; it is replaced if it exists. The format is
   `kind`, else the extension of `path` (`.svg` or `.pdf`); a path with
-  neither and no `kind` is refused, as is `path` naming the diagram itself.
+  neither and no `kind` is refused, as is a `path` that names a Signex
+  document or lies in a `.git` folder. With `kind`, any other name is
+  written, unlike `export_board_step` and `export_schematic_pdf`, whose
+  extension is checked.
 - `monochrome=true` draws every mark in black. `title_block=false` leaves
   the PDF's title block off; an SVG has none.
 - `pages` lists a PDF's pages in print order: `blocks` (the diagram, the
@@ -5051,8 +5196,8 @@ is enforced before the app sees a command.
   asked not to. No runnable command declares it yet; the window-only rows
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
-  and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` or the person has not granted it on the project
+  and the agent socket refuses such a command when the rights the request
+  claims lack `network-read` or the person has not granted it on the project
   (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on

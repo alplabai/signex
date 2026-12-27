@@ -292,3 +292,45 @@ fn the_join_keeps_a_piece_as_the_whole_fill_intersection_says() {
         "a spoke over the fill is kept"
     );
 }
+
+/// What [`super::joined`] gives by its definition: the pieces of the union
+/// whose intersection with the whole fill is not empty.
+fn joined_by_the_whole_fill(
+    fill: &[crate::region::Polygon],
+    spokes: &[crate::region::Polygon],
+) -> Vec<crate::region::Polygon> {
+    crate::region::union(fill, spokes)
+        .into_iter()
+        .filter(|p| !crate::region::intersection(std::slice::from_ref(p), fill).is_empty())
+        .collect()
+}
+
+/// #4137: a sliver of fill 1 nm high rounds away in the overlay, so the
+/// spoke over it meets no copper although it has the sliver's edge.
+#[test]
+fn a_spoke_that_only_has_an_edge_of_a_vanished_sliver_is_left_out() {
+    let p = PointNm::new;
+    let ring = vec![p(0, 0), p(250_000, 0), p(-500_000, 1)];
+    let fill = vec![crate::region::Polygon::new(ring, Vec::new())];
+    let spokes = [square(0, 0, 250_000, 250_000)];
+    assert!(joined_by_the_whole_fill(&fill, &spokes).is_empty());
+    assert!(super::joined(fill, &spokes).is_empty());
+}
+
+/// #4137: the join gives what the whole-fill intersection keeps, for spokes
+/// that join a plane, cross an island in its hole and meet nothing.
+#[test]
+fn the_join_keeps_what_the_whole_fill_intersection_keeps() {
+    let mut plane = square(0, 0, 9000, 9000);
+    plane.holes = vec![square(1000, 1000, 5000, 5000).outer];
+    let fill = vec![plane, square(2000, 2000, 3000, 3000)];
+    let spokes = [
+        square(4800, 3000, 5200, 3200),
+        square(2900, 2400, 3300, 2600),
+        square(3600, 3600, 3900, 3900),
+        square(8900, 100, 9400, 300),
+    ];
+    let whole = joined_by_the_whole_fill(&fill, &spokes);
+    assert_eq!(whole.len(), 2, "the lone spoke is dropped");
+    assert_eq!(super::joined(fill, &spokes), whole);
+}
