@@ -1032,6 +1032,46 @@ fn an_attached_project_settings_lists_the_projects_sheets_inside() {
     );
 }
 
+/// #4187 review: a sheet path is judged where the OS takes it, the link
+/// before the `..`. `ln` inside the project points outside, so
+/// `<project>/ln/../x.snxsch` is a file outside the run, though its text
+/// with `ln/..` taken out names one inside: not listed.
+#[test]
+fn an_attached_project_settings_judges_a_sheet_path_past_a_link() {
+    let w = world();
+    let elsewhere = w.dir.join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("sub")).unwrap();
+    std::fs::write(elsewhere.join("x.snxsch"), "outside").unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("sub"), w.fx.dir.join("ln")).unwrap();
+    let through = w.fx.dir.join("ln").join("..").join("x.snxsch");
+    let inside = w.fx.sheet.clone();
+    let sheet = |page: u32, file: &str, path: &Path| json!({"page": page, "name": file, "file": file, "path": path.to_str().unwrap()});
+    let app = w.app(&[answered(
+        json!({"sheets": [
+            sheet(1, "main.snxsch", &inside),
+            sheet(2, "ln/../x.snxsch", &through),
+        ]}),
+        &[],
+    )]);
+    let settings = w.cli(
+        &[
+            "run",
+            w.project(),
+            "project_settings",
+            "--arg",
+            &format!("document={PROJECT_DOC}"),
+        ],
+        "",
+    );
+    app.finish();
+    assert_eq!(
+        settings.lines[0]["data"]["sheets"],
+        json!([sheet(1, "main.snxsch", &inside)]),
+        "{}",
+        settings.stdout
+    );
+}
+
 /// #4054: `project_settings` lists the project's libraries too, each by its
 /// path as stored; an attached run is told only those inside its folders.
 #[test]
