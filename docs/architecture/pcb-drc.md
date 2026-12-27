@@ -799,6 +799,16 @@ setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
 courtyard as a box). Each is its own follow-up.
 
+The area of a filled drawing (#4324). The silkscreen checks measure a board
+drawing by its strokes, and the mask sliver check reads pads, vias and
+tracks, no board drawing. A run whose silkscreen limit (`min_silk_to_pad`,
+`min_silk_to_silk`) or `min_mask_sliver` is on, on a board with a filled
+board drawing on that silkscreen or solder mask layer, lists the layer in
+`DrcReport::unchecked_fills`: one incomplete note per layer
+(`drc-note-filled-drawing-not-checked`) and each drawing an item not
+checked, so the run is neither clean nor complete. A footprint's filled
+drawings are not noted yet (#4326).
+
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and
 copper-to-cutout clearance: an edge rule (`on edge`) measures the saved

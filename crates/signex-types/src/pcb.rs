@@ -566,8 +566,9 @@ pub struct Zone {
     pub clearance: f64,
     #[serde(default)]
     pub min_thickness: f64,
-    /// A pour's islands smaller than this, in mm², are dropped from its
-    /// fill; 0 keeps every island. Not written when 0.
+    /// A pour's islands whose area inside the outline (holes not
+    /// subtracted) is smaller than this, in mm², are dropped from its fill
+    /// (#4322); 0 keeps every island. Not written when 0.
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_unset_area")]
     pub min_island_area: f64,
     /// A pour drops the islands of its fill that touch no copper of its
@@ -673,6 +674,12 @@ pub struct BoardGraphic {
     /// ([`Self::drawn_end_cap`]). Not written when Round.
     #[serde(default, skip_serializing_if = "crate::pcb_end_cap::EndCap::is_round")]
     pub end_cap: crate::pcb_end_cap::EndCap,
+    /// A rectangle, circle or polygon drawn filled over its area (#4324):
+    /// a solder mask or paste opening, a silkscreen block. Not written when
+    /// off (`snxpcb/1.23`). [`Self::drawn_filled`] says whether it is drawn
+    /// so: never on copper, where a drawing is copper along its stroke.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub filled: bool,
 }
 
 fn is_zero(value: &f64) -> bool {

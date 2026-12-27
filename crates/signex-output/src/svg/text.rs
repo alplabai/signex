@@ -8,7 +8,7 @@
 //! motion, zero behaviour change.
 
 use super::*;
-use signex_types::markup::{RichSegment, parse_signex_markup};
+use signex_types::markup::runs::{OVERBAR_RISE_EM, OVERBAR_STROKE_EM, ShownText, lower_markup};
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
@@ -46,9 +46,9 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
     if units_per_em <= 0.0 {
         return;
     }
-    let runs = markup_runs(text);
+    let shown = lower_markup(&normalize_standard_text(text));
     let base_size = size_pt.max(1.0);
-    let advance = measure_text_advance_runs(&face, &runs, base_size, units_per_em);
+    let advance = measure_text_advance_runs(&face, &shown, base_size, units_per_em);
 
     let start_x = match align {
         SvgTextAlign::Left => x,
@@ -69,13 +69,13 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
     let mut paint = Paint::default();
     paint.set_color(rgb_to_color(fill_rgb.0, fill_rgb.1, fill_rgb.2));
 
-    for run in &runs {
+    for run in &shown.runs {
         let run_start = pen_x;
         let run_size = base_size * run.scale;
         let run_scale = run_size / units_per_em;
         let run_baseline = baseline_y + base_size * run.baseline_offset;
 
-        for ch in run.text.chars() {
+        for ch in shown.run_text(run).chars() {
             if ch == '\n' || ch == '\r' {
                 continue;
             }
@@ -95,7 +95,7 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
         }
 
         if run.overbar && pen_x > run_start {
-            let overbar_y = run_baseline - run_size * 0.78;
+            let overbar_y = run_baseline - run_size * OVERBAR_RISE_EM;
             let (x1, y1) = rotate_about(run_start, overbar_y, x, y, rotation_deg);
             let (x2, y2) = rotate_about(pen_x, overbar_y, x, y, rotation_deg);
             let mut pb = PathBuilder::new();
@@ -103,7 +103,7 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
             pb.line_to(x2, y2);
             if let Some(path) = pb.finish() {
                 let stroke = Stroke {
-                    width: (run_size * 0.08).max(0.5),
+                    width: (run_size * OVERBAR_STROKE_EM).max(0.5),
                     ..Stroke::default()
                 };
                 pixmap.stroke_path(&path, &paint, &stroke, Default::default(), None);
@@ -114,14 +114,14 @@ pub(super) fn draw_text_outline(pixmap: &mut Pixmap, style: &TextStyle, text: &s
 
 fn measure_text_advance_runs(
     face: &Face<'_>,
-    runs: &[MarkupRun],
+    shown: &ShownText,
     base_size: f32,
     units_per_em: f32,
 ) -> f32 {
     let mut advance = 0.0_f32;
-    for run in runs {
+    for run in &shown.runs {
         let run_scale = (base_size * run.scale) / units_per_em;
-        for ch in run.text.chars() {
+        for ch in shown.run_text(run).chars() {
             if ch == '\n' || ch == '\r' {
                 continue;
             }
@@ -133,73 +133,6 @@ fn measure_text_advance_runs(
         }
     }
     advance
-}
-
-#[derive(Clone)]
-struct MarkupRun {
-    text: String,
-    scale: f32,
-    baseline_offset: f32,
-    overbar: bool,
-}
-
-fn markup_runs(input: &str) -> Vec<MarkupRun> {
-    let expanded = normalize_standard_text(input);
-    let segments = parse_signex_markup(&expanded);
-    if segments.is_empty() {
-        return vec![MarkupRun {
-            text: expanded,
-            scale: 1.0,
-            baseline_offset: 0.0,
-            overbar: false,
-        }];
-    }
-
-    segments
-        .into_iter()
-        .map(|seg| match seg {
-            RichSegment::Normal(t) => MarkupRun {
-                text: t,
-                scale: 1.0,
-                baseline_offset: 0.0,
-                overbar: false,
-            },
-            // TODO: visual decoration for bold/italic/strike
-            RichSegment::Bold(t) | RichSegment::Italic(t) | RichSegment::Strike(t) => MarkupRun {
-                text: t,
-                scale: 1.0,
-                baseline_offset: 0.0,
-                overbar: false,
-            },
-            RichSegment::Overbar(t) => MarkupRun {
-                text: t,
-                scale: 1.0,
-                baseline_offset: 0.0,
-                overbar: true,
-            },
-            RichSegment::Subscript(t) => MarkupRun {
-                text: t,
-                scale: 0.72,
-                baseline_offset: 0.26,
-                overbar: false,
-            },
-            RichSegment::Superscript(t) => MarkupRun {
-                text: t,
-                scale: 0.72,
-                baseline_offset: -0.34,
-                overbar: false,
-            },
-            // Links render as plain label text on the canvas — URL is ignored
-            // until link rendering ships in a later phase.
-            RichSegment::Link { label, .. } => MarkupRun {
-                text: label,
-                scale: 1.0,
-                baseline_offset: 0.0,
-                overbar: false,
-            },
-        })
-        .filter(|run| !run.text.is_empty())
-        .collect()
 }
 
 fn rotate_about(px: f32, py: f32, ox: f32, oy: f32, rotation_deg: f32) -> (f32, f32) {
@@ -338,6 +271,57 @@ impl OutlineBuilder for TinyPathOutlineBuilder {
 
     fn close(&mut self) {
         self.pb.close();
+    }
+}
+
+#[cfg(test)]
+mod overbar_tests {
+    use super::*;
+
+    /// `(left, right, top)` of the ink `text` leaves, in pixels.
+    fn ink_box(text: &str) -> (u32, u32, u32) {
+        let mut pixmap = Pixmap::new(400, 120).expect("pixmap");
+        let style = TextStyle {
+            x: 20.0,
+            y: 20.0,
+            size_pt: 60.0,
+            align: SvgTextAlign::Left,
+            v_align: SvgTextVAlign::Top,
+            rotation_deg: 0.0,
+            fill_rgb: (0.0, 0.0, 0.0),
+            font_alias: "F3",
+        };
+        draw_text_outline(&mut pixmap, &style, text);
+        let width = pixmap.width();
+        let inked: Vec<(u32, u32)> = pixmap
+            .pixels()
+            .iter()
+            .enumerate()
+            .filter(|(_, px)| px.alpha() > 0)
+            .map(|(i, _)| (i as u32 % width, i as u32 / width))
+            .collect();
+        let left = inked.iter().map(|p| p.0).min().expect("ink");
+        let right = inked.iter().map(|p| p.0).max().expect("ink");
+        let top = inked.iter().map(|p| p.1).min().expect("ink");
+        (left, right, top)
+    }
+
+    #[test]
+    fn an_overbar_draws_its_letters_without_sigils_under_one_bar() {
+        let (plain_left, plain_right, plain_top) = ink_box("EN");
+        let (_, literal_right, _) = ink_box("\\_\\~EN\\~\\_");
+        let (left, right, top) = ink_box("_~EN~_");
+        // Two letters, not six: the sigils are not drawn.
+        assert!(right + 60 < literal_right, "{right} vs {literal_right}");
+        // One bar over both letters, above them.
+        assert!(
+            left <= plain_left && right >= plain_right,
+            "{left}..{right}"
+        );
+        assert!(
+            top + 2 < plain_top,
+            "bar at {top}, letters from {plain_top}"
+        );
     }
 }
 

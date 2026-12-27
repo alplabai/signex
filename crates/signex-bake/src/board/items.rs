@@ -280,6 +280,7 @@ fn mechanical(ctx: &Context<'_>) -> Result<Vec<BoardGraphic>, BoardBakeError> {
                 font_size: 0.0,
                 locked: false,
                 end_cap: Default::default(),
+                filled: false,
             });
         }
     }

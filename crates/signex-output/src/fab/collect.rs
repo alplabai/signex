@@ -462,7 +462,8 @@ fn pad_marks(
     stack: &CopperStack,
     frame: FabFrame,
 ) -> Result<(), GeomError> {
-    // Every size first, so a pad the geometry refuses is skipped whole.
+    // Copper the geometry refuses is skipped whole; an opening that cannot
+    // be built never takes the copper (#4328: `opening_faults` refuses it).
     let flashes = copper_layers(stack, pad_copper(footprint, pad))
         .map(|copper| {
             Ok((
@@ -479,7 +480,7 @@ fn pad_marks(
             let size = opening.size_on(face_copper(layer));
             Ok((layer, pad_aperture(frame, footprint, &opening, size)?))
         })
-        .collect::<Result<Vec<_>, GeomError>>()?;
+        .collect::<Result<Vec<_>, GeomError>>();
     let function = pad_function(pad);
     let pin = (!footprint.reference.is_empty())
         .then(|| (footprint.reference.clone(), pad.number.clone()));
@@ -501,7 +502,7 @@ fn pad_marks(
             },
         );
     }
-    for (layer, (shape, at)) in openings {
+    for (layer, (shape, at)) in openings? {
         push(
             images,
             layer,

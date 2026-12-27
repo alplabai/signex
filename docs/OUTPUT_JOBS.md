@@ -196,7 +196,9 @@ are variant-free.
   `GIT~1` of `.git`), before anything is written and again just before it
   is replaced; the release folder's name (from the revision and the naming
   pattern) must be one plain name; two files on one name are refused, the
-  zip that goes inside the folder counted.
+  zip that goes inside the folder counted; and the folder, and the folder
+  the zip goes beside, may not be named as a Signex document or lie below
+  one, nor be a place of a library Signex knows (#4315).
   Clear the folder then deletes the files there (and one level down) that
   an earlier run of the same job wrote and this run did not (#3275); a file
   no run of the job wrote is never deleted. Clear finds its files after the

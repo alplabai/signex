@@ -253,14 +253,17 @@ impl SchematicCanvas<'_> {
             overrides: self.scene_overrides(),
         };
         self.published_drag.moving_scene(&view, |frame| {
-            crate::schematic_runtime::build_schematic_scene(
-                &frame.moving,
-                transform,
-                &self.prefs.canvas_colors,
-                bounds,
-                focus_set.as_ref(),
-                self.scene_overrides(),
-            )
+            self.with_overbar_layouts(|overbars| {
+                crate::schematic_runtime::build_schematic_scene_with(
+                    &frame.moving,
+                    transform,
+                    &self.prefs.canvas_colors,
+                    bounds,
+                    focus_set.as_ref(),
+                    self.scene_overrides(),
+                    overbars,
+                )
+            })
         })
     }
 

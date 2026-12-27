@@ -174,6 +174,7 @@ fn fixture_scene() -> Scene {
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
         family: None,
+        overbars: Vec::new(),
     });
     scene.overlay_lines.push(LineSegment {
         p0: [3.0, 3.0],
@@ -265,6 +266,7 @@ fn fixture_scene_with_far_geometry() -> Scene {
         h_align: TextHAlign::Left,
         v_align: TextVAlign::Top,
         family: None,
+        overbars: Vec::new(),
     });
 
     scene.overlay_lines.push(LineSegment {
