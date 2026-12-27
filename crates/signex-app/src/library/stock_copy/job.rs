@@ -176,8 +176,10 @@ impl StockCopyJob {
             }
         };
         let mut older = None;
-        if !self.copy_again {
-            match reusable_copy(&target_dir, self.kind, source_uuid, stock_version) {
+        if !self.copy_again
+            && let Some(existing) = find_existing_copy(&target_dir, self.kind, source_uuid)
+        {
+            match reusable_copy(existing, stock_version) {
                 Reuse::Copy(path) => {
                     return Ok(Copied {
                         path,
@@ -293,23 +295,31 @@ enum Reuse {
     None,
 }
 
-/// The copy of the stock file `source_uuid` in `target_dir` to reuse: the
-/// first one whose footprint is not older than `stock_version`. A symbol,
-/// a version that does not read as `X.Y.Z` and a copy that does not read
-/// are never older, so such a copy is reused as before.
-fn reusable_copy(
+/// The copies of the stock file `source_uuid` already in `target_dir`, in
+/// file order, each with its text; `None` when there is none.
+fn find_existing_copy(
     target_dir: &Path,
     kind: StockPrimitiveKind,
     source_uuid: Uuid,
-    stock_version: Option<String>,
-) -> Reuse {
+) -> Option<Vec<(PathBuf, String)>> {
     let needle = format!("copied_from = \"{source_uuid}\"");
-    let copies = files_in(&target_dir.join(kind.directory()), kind)
-        .into_iter()
-        .filter_map(|path| {
-            let text = std::fs::read_to_string(&path).ok()?;
-            text.contains(&needle).then_some((path, text))
-        });
+    Some(
+        files_in(&target_dir.join(kind.directory()), kind)
+            .into_iter()
+            .filter_map(|path| {
+                let text = std::fs::read_to_string(&path).ok()?;
+                text.contains(&needle).then_some((path, text))
+            })
+            .collect::<Vec<_>>(),
+    )
+    .filter(|copies| !copies.is_empty())
+}
+
+/// Which of `copies` to reuse: the first one whose footprint is not older
+/// than `stock_version`. A symbol, a version that does not read as `X.Y.Z`
+/// and a copy that does not read are never older, so such a copy is reused
+/// as before. Pure: `copies` holds each copy's text.
+fn reusable_copy(copies: Vec<(PathBuf, String)>, stock_version: Option<String>) -> Reuse {
     let mut older = None;
     for (path, text) in copies {
         let copy_version = (stock_version.is_some())
