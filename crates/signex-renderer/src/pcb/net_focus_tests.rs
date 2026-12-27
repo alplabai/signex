@@ -59,7 +59,7 @@ fn zone(net: u32) -> ZonePolygonInput {
         dimmed: false,
         ink: CopperInk::Unknown,
         fill: None,
-        solid: None,
+        pieces: None,
         shelved: false,
         object: BoardObject::Polygons,
     }
