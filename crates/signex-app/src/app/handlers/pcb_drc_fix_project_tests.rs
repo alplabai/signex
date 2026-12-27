@@ -77,9 +77,9 @@ fn rules(findings: &Value) -> Vec<String> {
 }
 
 /// Named by the board's path, `fix_drc` and `check_drc` read the same
-/// project: what `fix_drc` says remains is what `check_drc` finds
-/// afterwards, and the check reads that project's stored rules, not the
-/// other project's that lists the same board.
+/// project: the fix acts on that project's rule, what it says remains is
+/// what `check_drc` finds afterwards, and the check reads that project's
+/// stored rules, not the other project's that lists the same board.
 #[test]
 fn fix_drc_reads_the_project_its_target_was_named_through() {
     let _serial = drc_serial();
@@ -92,11 +92,11 @@ fn fix_drc_reads_the_project_its_target_was_named_through() {
     let remaining = &fixed["remaining"];
     // check_drc is a query: it runs as the check_drc tests run it.
     let checked = report(&mut app, &path, &[]);
-    // The fix leaves a gap under the named project's 1 mm rule, so the
-    // rule lists below are compared on a real finding, not two empty lists.
+    // The fix acted on the named project's 1 mm rule: B's 0.01 mm rule
+    // finds no gap on this board, so a fix that read B would fix nothing.
     assert!(
-        rules(&checked["findings"]).contains(&"user::wide".to_string()),
-        "{checked}"
+        rules(&fixed["fixed"]).contains(&"user::wide".to_string()),
+        "{fixed}"
     );
     assert_eq!(checked["rule_set"]["source"], "project", "{checked}");
     assert_eq!(
