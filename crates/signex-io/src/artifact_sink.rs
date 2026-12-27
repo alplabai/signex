@@ -5,7 +5,8 @@
 //! read confine, so placement checks run before anything is written. An
 //! Export Job's package is its first caller (IO grant series S3).
 
-use crate::{EffectScope, Failure, Reply, StoreKey};
+use crate::document_store::no_such_change;
+use crate::{EffectScope, Failure, ListOutcome, Reply, StoreKey};
 
 /// One output file, landed crash-safely at `key`. The folder must be there;
 /// a link at the name is refused (`Failure::LinkAtName`), so an output never
@@ -117,6 +118,22 @@ pub trait ArtifactSink: Send + Sync {
         write: PickedFolderWrite,
         reply: Reply<PickedFolderOutcome>,
     );
+
+    /// List what `folder` holds, by its path and on no held folder: for the
+    /// folders [`Self::write_folder_by_path`] and
+    /// [`Self::write_picked_folder`] write in, which no root store bound. A
+    /// folder under a bound root is listed by `DocumentStore::list`. The
+    /// folder must be the one `scope`'s read confine names, or lie in it on
+    /// the disk with links followed, else `Failure::RefusedReference`. A sink
+    /// that lists nothing says so.
+    fn list_folder_by_path(
+        &self,
+        _scope: &EffectScope,
+        _folder: StoreKey,
+        reply: Reply<ListOutcome>,
+    ) {
+        reply.send(Err(no_such_change()));
+    }
 
     /// Make the folder `folder` and every missing folder above it, within
     /// `scope`'s write confine.

@@ -8,6 +8,7 @@
 //! - [`NativeDocumentStore`]: the `DocumentStore` port under them.
 //! - [`NativeArtifactSink`]: the `ArtifactSink` port under them.
 //! - [`NativeJournalSink`]: the `JournalSink` port under them.
+//! - [`NativePickedFiles`]: the `PickedFileReader` port, which holds no root.
 //! - [`NativeProjectLease`]: the `ProjectLease` port, in the user's runtime
 //!   folder.
 //! - [`NativeVersionHistory`]: the `VersionHistory` port of `signex-vcs`
@@ -24,6 +25,7 @@ mod journal_reader;
 mod journal_sink;
 mod named_folder;
 mod path_operation;
+mod picked_file_reader;
 mod picked_folder;
 mod project_lease;
 mod repository_change;
@@ -49,6 +51,8 @@ mod tests_journal_reader;
 #[cfg(test)]
 mod tests_path_operation;
 #[cfg(test)]
+mod tests_picked_read;
+#[cfg(test)]
 mod tests_ports;
 #[cfg(test)]
 mod tests_repository_change;
@@ -63,6 +67,7 @@ pub use document_store::{NativeDocumentStore, token_of};
 pub use journal_reader::NativeJournalReader;
 pub use journal_sink::NativeJournalSink;
 pub use named_folder::named_project_folder;
+pub use picked_file_reader::NativePickedFiles;
 pub use project_lease::NativeProjectLease;
 pub use roots::NativeRoots;
 pub use scoped_fs::{RootRefused, Scoped, ScopedFs};
