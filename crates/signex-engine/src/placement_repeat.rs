@@ -2,8 +2,10 @@
 //! The sheet is destructured with no `..`, so a new sheet field is a compile
 //! error here until it is sorted into "each copy" or "once".
 
+use std::collections::HashMap;
+
 use signex_types::object_id::IdSource;
-use signex_types::schematic::{Label, SchematicSheet, SheetHarness};
+use signex_types::schematic::{Label, SchDirective, SchematicSheet, SheetHarness};
 
 use crate::PlacementPayload;
 
@@ -27,11 +29,13 @@ impl PlacementPayload {
         for k in 1..=copies {
             let step = f64::from(k);
             let mut copy = self.translated(dx * step, dy * step).fragment;
+            let mut renamed = HashMap::new();
             for label in &mut copy.labels {
                 if let Some(text) = rename(k, label) {
-                    label.text = text;
+                    renamed.insert(std::mem::replace(&mut label.text, text.clone()), text);
                 }
             }
+            follow_renamed_nets(&mut copy, &renamed);
             if k > 1 {
                 give_fresh_ids(&mut copy, ids);
             }
@@ -54,6 +58,7 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         bus_entries,
         drawings,
         no_erc_directives,
+        directives,
         harness,
         // Carried once, from the source.
         uuid: _,
@@ -66,7 +71,6 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         root_sheet_page: _,
         grid_mm: _,
         child_sheets: _,
-        directives: _,
         unions: _,
         title_block: _,
         variables: _,
@@ -81,6 +85,7 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         page_template: _,
         unknown: _,
     } = sheet;
+    directives.clear();
     symbols.clear();
     wires.clear();
     junctions.clear();
@@ -100,6 +105,23 @@ fn clear_objects(sheet: &mut SchematicSheet) {
     harness_wires.clear();
 }
 
+/// A copied Net Blanket's board pour names its net by design name: where a
+/// label of the same copy was renamed from that name, the pour follows it,
+/// so it never names the source circuit's net (#4359). Class names are not
+/// nets and stay as they are.
+fn follow_renamed_nets(copy: &mut SchematicSheet, renamed: &HashMap<String, String>) {
+    for directive in &mut copy.directives {
+        if let SchDirective::Blanket {
+            board_pour: Some(pour),
+            ..
+        } = directive
+            && let Some(new) = renamed.get(&pour.net)
+        {
+            pour.net = new.clone();
+        }
+    }
+}
+
 /// Add the objects of `copy` to `merged`.
 fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
     let SchematicSheet {
@@ -113,6 +135,7 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         bus_entries,
         drawings,
         no_erc_directives,
+        directives,
         harness,
         // Carried once, from the source.
         uuid: _,
@@ -125,7 +148,6 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         root_sheet_page: _,
         grid_mm: _,
         child_sheets: _,
-        directives: _,
         unions: _,
         title_block: _,
         variables: _,
@@ -140,6 +162,7 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         page_template: _,
         unknown: _,
     } = copy;
+    merged.directives.extend(directives);
     merged.symbols.extend(symbols);
     merged.wires.extend(wires);
     merged.junctions.extend(junctions);
@@ -192,6 +215,10 @@ fn give_fresh_ids(sheet: &mut SchematicSheet, ids: &mut dyn IdSource) {
         .for_each(|o| o.uuid = ids.next_id());
     sheet
         .drawings
+        .iter_mut()
+        .for_each(|o| o.set_uuid(ids.next_id()));
+    sheet
+        .directives
         .iter_mut()
         .for_each(|o| o.set_uuid(ids.next_id()));
     for connector in &mut sheet.harness.connectors {

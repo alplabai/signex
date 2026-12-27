@@ -50,6 +50,9 @@ pub struct ClipboardSelection {
     pub junctions: Vec<Junction>,
     pub no_connects: Vec<NoConnect>,
     pub no_erc_directives: Vec<NoErcDirective>,
+    /// Net Parameters, Differential Pair, Net Blanket and Compile Mask
+    /// directives (#4359).
+    pub directives: Vec<signex_types::schematic::SchDirective>,
     pub text_notes: Vec<TextNote>,
     /// Selected harness connectors (with their entries) and wires (#1280).
     pub harness: signex_types::schematic::SheetHarness,
@@ -96,6 +99,7 @@ impl Engine {
         let junctions = ById::new(&doc.junctions, |j| j.uuid);
         let no_connects = ById::new(&doc.no_connects, |n| n.uuid);
         let no_erc_directives = ById::new(&doc.no_erc_directives, |d| d.uuid);
+        let directives = ById::new(&doc.directives, |d| d.uuid());
         let text_notes = ById::new(&doc.text_notes, |t| t.uuid);
 
         for item in items {
@@ -113,6 +117,7 @@ impl Engine {
                 ClipboardSlot::NoErcDirective => clipboard
                     .no_erc_directives
                     .extend(no_erc_directives.cloned(id)),
+                ClipboardSlot::Directive => clipboard.directives.extend(directives.cloned(id)),
                 ClipboardSlot::TextNote => clipboard.text_notes.extend(text_notes.cloned(id)),
                 // Gathered below in one pass, in sheet order.
                 ClipboardSlot::Harness => {}
@@ -790,6 +795,9 @@ enum ClipboardSlot {
     Junction,
     NoConnect,
     NoErcDirective,
+    /// A Net Parameters, Differential Pair, Net Blanket or Compile Mask
+    /// directive (#4359).
+    Directive,
     TextNote,
     /// A harness connector (entries included) or harness wire; copied by
     /// `clipboard_harness::copied_harness` in one pass.
@@ -805,11 +813,11 @@ fn clipboard_slot(kind: SelectedKind) -> Option<ClipboardSlot> {
         SelectedKind::Junction => Some(ClipboardSlot::Junction),
         SelectedKind::NoConnect => Some(ClipboardSlot::NoConnect),
         SelectedKind::NoErcDirective => Some(ClipboardSlot::NoErcDirective),
+        SelectedKind::Directive => Some(ClipboardSlot::Directive),
         SelectedKind::TextNote => Some(ClipboardSlot::TextNote),
         SelectedKind::HarnessConnector | SelectedKind::HarnessWire => Some(ClipboardSlot::Harness),
         // An entry lives in its connector's slot list; copy the connector.
         SelectedKind::HarnessEntry
-        | SelectedKind::Directive
         | SelectedKind::BusEntry
         | SelectedKind::SheetPin
         | SelectedKind::ChildSheet
@@ -882,6 +890,8 @@ mod tests {
                 SelectedKind::NoErcDirective,
                 SelectedKind::Label,
                 SelectedKind::TextNote,
+                // #4359: a sheet directive carries every field.
+                SelectedKind::Directive,
                 // #1280: a connector carries its entries.
                 SelectedKind::HarnessConnector,
                 SelectedKind::HarnessWire,

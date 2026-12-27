@@ -17,6 +17,8 @@ pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
 mod history;
 mod history_revert;
 pub use history_revert::{BlockingStep, StepRevertRefusal};
+#[cfg(test)]
+mod directive_clipboard_tests;
 mod history_snapshot;
 mod id_collision;
 mod lock;
