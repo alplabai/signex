@@ -237,3 +237,102 @@ fn a_part_binding_no_footprint_keeps_a_library_footprints_pads() {
         report_text(&list)
     );
 }
+
+// #4260: an unlabelled net whose only pin is on a footprint the sync leaves
+// alone gets no board net, so Update PCB converges.
+
+/// U1, whose footprint cannot be resolved, has one pin, pin 4, on the
+/// unlabelled `N$1`; its pad is on the board net `NC_U1_4`.
+fn unconnected_pin() -> Design {
+    let mut board = board(vec![board_fp(
+        0xa1,
+        "U1",
+        "",
+        &[0x101],
+        &resolved("SOIC", 0x804, "1.0.0", &["4"]),
+        (10.0, 10.0),
+    )]);
+    board.nets = vec![signex_types::pcb::NetDef {
+        number: 1,
+        name: "NC_U1_4".into(),
+    }];
+    board.footprints[0].pads[0].net = Some(signex_types::pcb::PadNet {
+        number: 1,
+        name: "NC_U1_4".into(),
+    });
+    let unresolved = Err(FootprintResolveError::NotFound {
+        library: u(LIB),
+        footprint: u(0x804),
+        version: "1.0.0".into(),
+    });
+    let parts = vec![part("U1", &[0x101], "", unresolved)];
+    Design::new(board, parts, netlist(&[("N$1", &[(0x101, "U1", "4")])]))
+}
+
+fn unresolved_notes(list: &EcoChangeList) -> usize {
+    (list.notes.iter())
+        .filter(|n| matches!(n, EcoNote::FootprintUnresolved { .. }))
+        .count()
+}
+
+/// Check, Update PCB, check, three times: nothing is listed or applied in
+/// any pass, the pad keeps `NC_U1_4`, and the unresolved part is noted once
+/// each pass.
+#[test]
+fn update_pcb_leaves_no_difference_on_a_board_with_an_unconnected_pin() {
+    let mut design = unconnected_pin();
+    for pass in 1..=3 {
+        let list = design.diff();
+        assert!(list.rows.is_empty(), "pass {pass}: {}", report_text(&list));
+        assert_eq!(unresolved_notes(&list), 1, "pass {pass}");
+        if !list.rows.is_empty() {
+            execute(&mut design, &list);
+        }
+        assert!(design.diff().rows.is_empty(), "pass {pass}: checked after");
+        assert_eq!(net_of(&design.board, "U1", "4"), Some("NC_U1_4"));
+        let nets: Vec<&str> = design.board.nets.iter().map(|n| n.name.as_str()).collect();
+        assert_eq!(nets, ["NC_U1_4"], "pass {pass}: no empty net is added");
+    }
+}
+
+/// A board an earlier build left with the empty `N$1` it kept re-adding:
+/// one Update PCB removes it, and the next pass has nothing to apply.
+#[test]
+fn an_empty_auto_named_net_left_by_earlier_passes_goes_once() {
+    let mut design = unconnected_pin();
+    design.board.nets.push(signex_types::pcb::NetDef {
+        number: 7,
+        name: "N$1".into(),
+    });
+    let list = design.diff();
+    assert!(
+        list.row(&EcoKey::RemoveNet(7)).is_some(),
+        "{}",
+        report_text(&list)
+    );
+    assert_eq!(list.rows.len(), 1, "{}", report_text(&list));
+    execute(&mut design, &list);
+    assert!(design.diff().rows.is_empty());
+    assert_eq!(net_of(&design.board, "U1", "4"), Some("NC_U1_4"));
+}
+
+/// On a resolvable board an unlabelled net still gets its board net under
+/// its auto name, as before.
+#[test]
+fn a_resolvable_unlabelled_net_still_syncs() {
+    let mut design = Design::new(
+        placed(),
+        parts(),
+        netlist(&[
+            ("VCC", &[(0x101, "R1", "1")]),
+            ("SIG", &[(0x101, "R1", "2"), (0x102, "R2", "1")]),
+            ("N$3", &[(0x102, "R2", "2")]),
+        ]),
+    );
+    let list = design.diff();
+    assert!(list.row(&EcoKey::AddNet("N$3".into())).is_some());
+    execute(&mut design, &list);
+    assert_eq!(net_of(&design.board, "R2", "2"), Some("N$3"));
+    assert!(design.diff().rows.is_empty());
+    assert_consistent(&design.board);
+}
