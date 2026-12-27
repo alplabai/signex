@@ -6,6 +6,8 @@ use iced::Task;
 use signex_types::schematic::{Point, SchDrawing, SchTable};
 
 use super::super::super::*;
+use super::commit_edit;
+use crate::app::command::RunShown;
 
 impl Signex {
     pub(super) fn place_table_click(&mut self, p: Point) {
@@ -31,12 +33,12 @@ impl Signex {
 
 fn place_table_click(app: &mut Signex, p: Point) {
     let table = SchTable::new_typed(uuid::Uuid::now_v7(), p);
-    let placed = app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing {
+    let placed = commit_edit(
+        app,
+        RunShown::PLACED,
+        vec![signex_engine::Command::PlaceSchDrawing {
             drawing: SchDrawing::Table(table),
-        },
-        false,
-        false,
+        }],
     );
     if placed {
         app.interaction_state.current_tool = Tool::Select;

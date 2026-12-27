@@ -9,7 +9,8 @@ use signex_i18n::{MessageId, ids};
 use signex_types::schematic::{CurveShape, CurveTool, FillType, Point, SchCurve, SchDrawing};
 
 use super::super::super::*;
-use super::pre_placement_shape;
+use super::{commit_edit, pre_placement_shape};
+use crate::app::command::RunShown;
 
 /// The curve tool a schematic `tool` arms; `None` for every other tool.
 pub(crate) fn curve_tool_of(tool: Tool) -> Option<CurveTool> {
@@ -118,12 +119,12 @@ fn place_curve_at(
         curve.fill = fill;
     }
     let id = curve.uuid;
-    app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing {
+    commit_edit(
+        app,
+        RunShown::PLACED,
+        vec![signex_engine::Command::PlaceSchDrawing {
             drawing: SchDrawing::Curve(curve),
-        },
-        false,
-        false,
+        }],
     )
     .then_some(id)
 }

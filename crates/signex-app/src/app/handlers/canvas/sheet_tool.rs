@@ -11,6 +11,8 @@ use signex_types::object_id::IdSource;
 use signex_types::schematic::{ChildSheet, Point, SchematicSheet, SheetPin};
 
 use super::super::super::*;
+use super::commit_edit;
+use crate::app::command::RunShown;
 
 /// The Place Sheet commit waiting for the listing of the `.snxsch` files in
 /// the sheet's and the project's folder (#859). At most one: a second commit
@@ -200,10 +202,10 @@ fn place_sheet(app: &mut Signex, anchor: Point, corner: Point, on_disk: Vec<Stri
     match signex_engine::child_sheet_from_corners(anchor, corner, &stem, &mut app_ids()) {
         Some(child_sheet) => {
             let symbol = child_sheet.uuid;
-            let placed = app.apply_engine_command(
-                signex_engine::Command::PlaceChildSheet { child_sheet },
-                false,
-                true,
+            let placed = commit_edit(
+                app,
+                RunShown::ONE_EDIT_OVERLAY_KEPT,
+                vec![signex_engine::Command::PlaceChildSheet { child_sheet }],
             );
             if placed {
                 // Ask where the new sheet's file goes (Later keeps the
@@ -233,7 +235,7 @@ fn place_sheet_entry_click(app: &mut Signex, world_x: f64, world_y: f64) {
         sheet_id: symbol.uuid,
         pin,
     };
-    app.apply_engine_command(command, false, true);
+    commit_edit(app, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command]);
 }
 
 /// What a Sheet Entry click at `cursor` adds to `sheet`: the sheet symbol it

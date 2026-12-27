@@ -15,7 +15,8 @@ use uuid::Uuid;
 
 use super::stale::DeviceSymbolStatus;
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::command::RunShown;
+use crate::app::handlers::canvas::try_commit_edit;
 
 /// What a device sheet symbol's menu rows and Properties section show.
 #[derive(Debug, Clone, PartialEq)]
@@ -162,12 +163,12 @@ impl Signex {
             Ok(command) => command,
             Err(why) => return refused(t!(i18n, why).into_string()),
         };
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        if outcome != MutationOutcome::Changed {
-            return refused(
-                reason
-                    .unwrap_or_else(|| t!(i18n, ids::SHEET_SYNC_DEVICE_WHY_CURRENT).into_string()),
-            );
+        match try_commit_edit(self, RunShown::COMMAND, vec![command]) {
+            Ok(true) => {}
+            Ok(false) => {
+                return refused(t!(i18n, ids::SHEET_SYNC_DEVICE_WHY_CURRENT).into_string());
+            }
+            Err(why) => return refused(why),
         }
         let library = found.library_sheet.map(|link| link.library);
         let line = t!(

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use signex_engine::Command;
 use signex_types::schematic::{SchDirective, parse_erc_exclusions};
 
-use super::placement_operands::{Planned, RunShown, run_edit, run_on_document, run_on_target};
+use super::placement_operands::{Planned, RunShown, run_on_document, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::engine_ids::next_app_id;
@@ -202,18 +202,17 @@ pub(super) fn rule_ids(args: &CommandArgs, name: &str) -> Result<Option<Vec<Stri
 /// One undo step through the same `SetNoErcRules` a Properties checkbox
 /// sends. Answers with the directive as stored (its list sorted).
 pub(super) fn edit_no_erc_rules(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run_edit(app, args, |app| {
-        let id = app.no_erc_named(args)?;
-        let rules = rule_ids(args, "rules")?.unwrap_or_default();
-        let command = signex_engine::Command::SetNoErcRules { id, rules };
-        let (outcome, refusal) = app.apply_engine_command_reporting(command, true, true);
-        if let Some(reason) = refusal {
-            return Err(reason);
-        }
-        if outcome == crate::app::mutation_gateway::MutationOutcome::Failed {
-            return Err("the edit was refused".to_string());
-        }
-        Ok(CommandOutcome::Answered(no_erc_answer(app, id)))
+    run_on_document(app, args, |app| {
+        let landed = run_on_target(app, RunShown::ONE_EDIT, |app| {
+            let id = app.no_erc_named(args)?;
+            let rules = rule_ids(args, "rules")?.unwrap_or_default();
+            Ok(Planned {
+                commands: vec![Command::SetNoErcRules { id, rules }],
+                kept: id,
+                step: None,
+            })
+        })?;
+        Ok(CommandOutcome::Answered(no_erc_answer(app, landed.kept)))
     })
 }
 

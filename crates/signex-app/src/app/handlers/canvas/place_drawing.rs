@@ -7,6 +7,8 @@ use signex_types::schematic::{FillType, Point, SchDrawing};
 use crate::app::engine_ids::next_app_id;
 
 use super::super::super::*;
+use super::commit_edit;
+use crate::app::command::RunShown;
 
 /// Below this a circle has no visible size and is not placed.
 const MIN_CIRCLE_RADIUS_MM: f64 = 0.01;
@@ -188,9 +190,9 @@ fn place_polyline_at(app: &mut Signex, points: Vec<Point>, width: f64, fill: Fil
 }
 
 fn place_drawing(app: &mut Signex, drawing: SchDrawing) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::PlaceSchDrawing { drawing },
-        false,
-        false,
+    commit_edit(
+        app,
+        RunShown::PLACED,
+        vec![signex_engine::Command::PlaceSchDrawing { drawing }],
     )
 }

@@ -2,6 +2,7 @@ use iced::Task;
 use signex_types::coord::Unit;
 
 use super::super::*;
+use crate::app::command::{Planned, RunShown, run_click};
 
 mod child_sheet_create;
 #[cfg(test)]
@@ -115,6 +116,7 @@ mod redraw_tests;
 mod status_activity;
 mod status_readout;
 mod sync_sheet_pins;
+pub(crate) use sync_sheet_pins::PendingFileSync;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -131,6 +133,34 @@ mod wire_merge_tests;
 mod wire_second_click_tests;
 #[cfg(test)]
 mod wire_undo_tests;
+
+/// Run `commands` on the sheet edits go to, one undo step shown as `shown`:
+/// whether the sheet changed, or why not, which Messages already says.
+/// Without commands nothing is asked and nothing changes.
+pub(crate) fn try_commit_edit(
+    app: &mut Signex,
+    shown: RunShown,
+    commands: Vec<signex_engine::Command>,
+) -> Result<bool, String> {
+    if commands.is_empty() {
+        return Ok(false);
+    }
+    let planned = Planned {
+        commands,
+        kept: (),
+        step: None,
+    };
+    run_click(app, shown, planned).map(|landed| landed.changed)
+}
+
+/// [`try_commit_edit`] for a caller that needs no reason.
+pub(crate) fn commit_edit(
+    app: &mut Signex,
+    shown: RunShown,
+    commands: Vec<signex_engine::Command>,
+) -> bool {
+    try_commit_edit(app, shown, commands).unwrap_or(false)
+}
 
 /// Read the shape width + fill defaults out of the current
 /// pre_placement slot (TAB-configured) so shape tools pick up the
@@ -366,17 +396,14 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
                     .selected
                     .is_empty()
             {
-                app.apply_engine_command(
-                    signex_engine::Command::MoveSelection {
-                        items: app.interaction_state.active_canvas().selected.clone(),
-                        dx,
-                        dy,
-                        keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
-                        wiring: app.interaction_state.drag_wiring,
-                    },
-                    true,
-                    true,
-                );
+                let command = signex_engine::Command::MoveSelection {
+                    items: app.interaction_state.active_canvas().selected.clone(),
+                    dx,
+                    dy,
+                    keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
+                    wiring: app.interaction_state.drag_wiring,
+                };
+                commit_edit(app, RunShown::ONE_EDIT, vec![command]);
             }
         }
         CanvasEvent::MovePicked { world_x, world_y } => {
@@ -391,16 +418,13 @@ fn handle_canvas_interaction_event(app: &mut Signex, event: CanvasEvent) -> Task
         } => {
             // The canvas already snapped the end; the engine keeps a
             // straight wire on its line and brings the attached wires.
-            app.apply_engine_command(
-                signex_engine::Command::MoveWireEnd {
-                    wire,
-                    start,
-                    to: signex_types::schematic::Point::new(x, y),
-                    keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
-                },
-                true,
-                true,
-            );
+            let command = signex_engine::Command::MoveWireEnd {
+                wire,
+                start,
+                to: signex_types::schematic::Point::new(x, y),
+                keep_wires: connections.keeps_wires(app.ui_state.move_keeps_wires),
+            };
+            commit_edit(app, RunShown::ONE_EDIT, vec![command]);
         }
         CanvasEvent::BezierPointsDragged { drawing, points } => {
             app.apply_annotation_edit_to(
