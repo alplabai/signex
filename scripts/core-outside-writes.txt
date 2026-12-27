@@ -202,16 +202,12 @@ field histories next_undo_group
 group settings 1
 field settings settings
 
-# what: `settings` leaves `histories` for its own group (#4202).
-# evidence: CoreSettings now holds the live ERC debounce and the autosave
-#   interval, which are not about history.
-# principle: Hakan's condition on #4199: such a field revisits the grouping.
-approved regroup settings:settings https://github.com/alplabai/signex/issues/4199#issuecomment-7983367706
-
 # what: the new `settings` group's baseline, 1.
-# evidence: the one write moved from `histories`, which falls from 17 to 16;
-#   the total stays the same.
-# principle: Hakan's condition on #4199, as for the regroup above.
+# evidence: the one write, the validated setter call in app/undo_depth.rs.
+#   The field is new in this change (#4199, grouped by #4202), so it moves
+#   from no group on trunk and needs no regroup line.
+# principle: Hakan's condition on #4199: a field not about history gets its
+#   own group.
 approved raise settings:1 https://github.com/alplabai/signex/issues/4199#issuecomment-7983367706
 
 # what: the agent journal, and the command refusal slot of the open and

@@ -10,15 +10,11 @@ use std::time::Duration;
 
 use super::settings::CoreSettings;
 
-/// A point in time the caller supplies.
-pub trait WakeTime: Copy + Ord + Add<Duration, Output = Self> {}
-
-impl<T: Copy + Ord + Add<Duration, Output = T>> WakeTime for T {}
-
 /// The next autosave tick: one interval of `settings` after `since` (the
-/// last tick, or when the timer began), while autosave is `enabled` or a
-/// recovery copy still owes its move after a rename; `None` otherwise.
-pub fn autosave_next_wake<T: WakeTime>(
+/// last tick, or when the timer began; any point in time the caller
+/// supplies), while autosave is `enabled` or a recovery copy still owes its
+/// move after a rename; `None` otherwise.
+pub fn autosave_next_wake<T: Copy + Add<Duration, Output = T>>(
     since: T,
     enabled: bool,
     moves_owed: bool,
