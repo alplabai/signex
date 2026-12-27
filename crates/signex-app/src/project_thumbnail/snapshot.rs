@@ -300,10 +300,9 @@ fn capsule_box(a: [f64; 2], b: [f64; 2], radius: f64) -> WorldGeometry {
     }
 }
 
-/// A placed drawing as line art; text is left out (it is noise at tile
-/// size).
 /// A placed drawing as line art; a filled circle or polygon (a footprint's
-/// `fill = "solid"`, a board drawing's `filled`, #4324) as an area.
+/// `fill = "solid"`, a board drawing's `filled`, #4324) as an area. Text is
+/// left out (it is noise at tile size).
 fn push_placed(art: &mut Vec<WorldPrimitive>, ink: Ink, placed: &PlacedGraphic) {
     let from = art.len();
     push_shape(art, ink, &placed.shape);

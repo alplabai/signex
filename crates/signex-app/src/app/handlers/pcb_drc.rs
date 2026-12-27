@@ -671,6 +671,9 @@ fn log_report(
     for pad in &report.unbuildable_pads {
         crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
     }
+    for fills in &report.unchecked_fills {
+        crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }
