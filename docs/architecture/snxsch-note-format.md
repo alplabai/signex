@@ -71,6 +71,49 @@ note and written back in place; a length that is not a finite number at or
 above zero reads as unset. The sections are kept when the note goes back to
 plain, which ignores them (`format::note_layout_tests`).
 
+## Colours and author
+
+A note of either format may have colours and an author of its own (#4368).
+They are optional keys of the note's row in `[[extras.sheet.text_notes]]`,
+written only when set:
+
+| Key | Value | Unset means |
+|---|---|---|
+| `fill` | `#rrggbbaa`, the box fill | no fill (a Filled frame keeps the paper tone) |
+| `border_color` | `#rrggbbaa`, the frame line | the theme's note colour |
+| `text_color` | `#rrggbbaa`, the text | the theme's text colour |
+| `author` | plain text | no author |
+
+A sheet whose notes set none keeps its token and its bytes; a note that sets
+one writes `snxsch/1.15` (`docs/FORMAT_VERSIONS.md`), which a 1.14 build opens
+read-only because it would drop these keys on save. The colour codec is the
+bus colour's: a value that is not `#RRGGBB` or `#RRGGBBAA` refuses the file.
+
+**Where each applies.** A set colour draws what it colours whatever the
+frame, on the canvas, in the SVG export and in the PDF export:
+
+- `text_color` replaces the theme's text colour for the note (a rich note's
+  glyphs drawn in the note's ink, a plain note's text).
+- `fill` fills the note's box. A rich note's box is its frame box; a plain
+  note's box is its text box with 0.5 mm around it. A set fill wins over a
+  Filled frame's paper tone.
+- `border_color` strokes the box in that colour. A rich note with frame
+  None and a set border colour or fill draws the box too (the line only when
+  a border colour is set); a plain note has no frame, so a set border colour
+  draws an outline around its text box.
+- The exports print no alpha for a fill or a line, so the colour's alpha is
+  not printed there.
+
+`author` is not drawn on the canvas or in an export; it is shown and edited
+in Properties.
+
+**Editing.** Properties shows an Appearance section for a selected note: Fill,
+Border color and Text color (each a colour field with its preset popover, a
+typed hex code and Default, which sends the colour back to the theme's) and
+Author. Each change is one undo step through `Command::UpdateTextNoteProps`
+(`TextNoteProps::fill`, `border_color`, `text_color`, `author`; a blank author
+clears it). A locked note refuses the change.
+
 ## Drawing
 
 A rich note compiles in the Design Notebook's Typst world

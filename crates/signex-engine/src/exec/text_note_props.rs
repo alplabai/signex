@@ -55,6 +55,27 @@ impl Engine {
             note.rich = rich;
             changed = true;
         }
+        for (set, own) in [
+            (props.fill, &mut note.fill),
+            (props.border_color, &mut note.border_color),
+            (props.text_color, &mut note.text_color),
+        ] {
+            if let Some(color) = set
+                && *own != color
+            {
+                *own = color;
+                changed = true;
+            }
+        }
+        if let Some(author) = props.author {
+            let author = author
+                .map(|text| text.trim().to_string())
+                .filter(|text| !text.is_empty());
+            if note.author != author {
+                note.author = author;
+                changed = true;
+            }
+        }
         let is_rich = !note.format.is_plain();
         // A note made rich is written for this build's Typst; Re-render
         // records it for a rich note's sheet (#3029).
@@ -100,6 +121,10 @@ mod tests {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         };
         let id = note.uuid;
         let sheet = SchematicSheet {
@@ -148,7 +173,7 @@ mod tests {
         let done = engine
             .execute(Command::UpdateTextNoteProps {
                 note_id: id,
-                props: Box::new(rich),
+                props: Box::new(rich.clone()),
             })
             .expect("applied");
         assert!(done.changed);
@@ -235,7 +260,7 @@ mod tests {
             let done = engine
                 .execute(Command::UpdateTextNoteProps {
                     note_id: id,
-                    props: Box::new(props),
+                    props: Box::new(props.clone()),
                 })
                 .expect("ran");
             assert!(!done.changed, "{props:?}");
@@ -305,13 +330,13 @@ mod tests {
             ..Default::default()
         };
         let (mut engine, id) = engine_with_note();
-        assert!(!set(&mut engine, id, rerender), "a plain note");
+        assert!(!set(&mut engine, id, rerender.clone()), "a plain note");
         let mut sheet = engine.document().clone();
         sheet.text_notes[0].format = TextNoteFormat::Typst;
         sheet.typst_release = Some("0.13.0".into());
         let mut engine = Engine::new(sheet).expect("engine");
         assert_eq!(engine.document().other_typst_release(), Some("0.13.0"));
-        assert!(set(&mut engine, id, rerender));
+        assert!(set(&mut engine, id, rerender.clone()));
         let recorded = engine.document().typst_release.as_deref();
         assert_eq!(recorded, Some(RICH_NOTE_TYPST_RELEASE));
         assert_eq!(engine.document().other_typst_release(), None, "cleared");
@@ -319,5 +344,64 @@ mod tests {
         engine.undo().expect("one step back");
         assert_eq!(engine.document().other_typst_release(), Some("0.13.0"));
         assert!(!engine.can_undo(), "one step only");
+    }
+
+    /// #4368: each own colour and the author is one undo step; `Some(None)`
+    /// goes back to the theme's; the same value again, and a blank author,
+    /// record nothing.
+    #[test]
+    fn the_own_colours_and_author_are_one_undo_step_each() {
+        use signex_types::theme::Color;
+        let (mut engine, id) = engine_with_note();
+        let red = Color::new(255, 0, 0, 255);
+        type Read = fn(&signex_types::schematic::TextNote) -> Option<Color>;
+        let cases: [(TextNoteProps, Read); 3] = [
+            (
+                TextNoteProps {
+                    fill: Some(Some(red)),
+                    ..Default::default()
+                },
+                |n| n.fill,
+            ),
+            (
+                TextNoteProps {
+                    border_color: Some(Some(red)),
+                    ..Default::default()
+                },
+                |n| n.border_color,
+            ),
+            (
+                TextNoteProps {
+                    text_color: Some(Some(red)),
+                    ..Default::default()
+                },
+                |n| n.text_color,
+            ),
+        ];
+        for (props, read) in cases {
+            assert!(set(&mut engine, id, props.clone()));
+            assert_eq!(read(&engine.document().text_notes[0]), Some(red));
+            assert!(!set(&mut engine, id, props), "the same colour again");
+            engine.undo().expect("one step back");
+            assert_eq!(read(&engine.document().text_notes[0]), None);
+        }
+        let named = TextNoteProps {
+            author: Some(Some("  A. Writer ".into())),
+            ..Default::default()
+        };
+        assert!(set(&mut engine, id, named));
+        let author = engine.document().text_notes[0].author.clone();
+        assert_eq!(author.as_deref(), Some("A. Writer"), "trimmed");
+        let blank = TextNoteProps {
+            author: Some(Some("   ".into())),
+            ..Default::default()
+        };
+        assert!(set(&mut engine, id, blank), "a blank author clears it");
+        assert_eq!(engine.document().text_notes[0].author, None);
+        engine.undo().expect("one step back");
+        assert_eq!(
+            engine.document().text_notes[0].author.as_deref(),
+            Some("A. Writer")
+        );
     }
 }

@@ -575,14 +575,11 @@ pub fn build_renderer_snapshot(
             continue;
         }
 
-        let color = focus_color(to_iced(&colors.value), focus_set, note.uuid);
+        // The note's own colours, else the theme's (#4368).
+        let inks = note_style::note_inks(note, colors, focus_set);
+        let color = note_style::text_color(note, colors, focus_set);
         // A compiled rich note draws as vector paths above the circuit
         // (#1114); one with no drawing yet shows its source as text.
-        let inks = rich_note::NoteInks {
-            ink: to_rgba(color),
-            paper: to_rgba(to_iced(&colors.paper)),
-            mark: to_rgba(to_iced(&colors.erc_error)),
-        };
         if note.format == signex_types::schematic::TextNoteFormat::Typst
             && rich_note::push_rich_note(
                 note,
@@ -594,6 +591,12 @@ pub fn build_renderer_snapshot(
         {
             continue;
         }
+        drawings.extend(note_style::plain_note_box(
+            note,
+            &aabb,
+            &inks,
+            &overrides.defaults,
+        ));
         let content = match overrides.special_strings {
             Some(special) => special.resolve_text(&note.text),
             None => note.text.clone(),

@@ -24,6 +24,12 @@ pub enum ColorRowKey {
     ChildSheetFill(uuid::Uuid),
     /// The Color row of a selected drawing.
     DrawingStroke(uuid::Uuid),
+    /// The Fill row of a selected text note.
+    NoteFill(uuid::Uuid),
+    /// The Border color row of a selected text note.
+    NoteBorder(uuid::Uuid),
+    /// The Text color row of a selected text note.
+    NoteText(uuid::Uuid),
 }
 
 impl ColorRowKey {
@@ -35,7 +41,10 @@ impl ColorRowKey {
             Self::Run(id)
             | Self::ChildSheetBorder(id)
             | Self::ChildSheetFill(id)
-            | Self::DrawingStroke(id) => selected == Some(id),
+            | Self::DrawingStroke(id)
+            | Self::NoteFill(id)
+            | Self::NoteBorder(id)
+            | Self::NoteText(id) => selected == Some(id),
         }
     }
 }

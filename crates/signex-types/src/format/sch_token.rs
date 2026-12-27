@@ -112,10 +112,18 @@ pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 /// byte.
 pub const SNXSCH_FORMAT_FIELD_TEXTS: &str = "snxsch/1.14";
 
+/// Written while a text note has a colour of its own (`fill`, `border_color`,
+/// `text_color`) or an author (`author`, #4368), refs-only or embedding,
+/// whatever else the sheet holds (1.15 is 1.14 plus note colours and
+/// author). A build that reads up to 1.14 drops the keys of a typed note on
+/// save, so it opens 1.15 read-only. A sheet whose notes set none keeps its
+/// token, byte for byte.
+pub const SNXSCH_FORMAT_NOTE_STYLE: &str = "snxsch/1.15";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_FIELD_TEXTS,
+    current: SNXSCH_FORMAT_NOTE_STYLE,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -132,6 +140,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
         SNXSCH_FORMAT_DEVICE_SHEETS,
         SNXSCH_FORMAT_FIELD_TEXTS,
+        SNXSCH_FORMAT_NOTE_STYLE,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -187,8 +196,19 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
     sheet.symbols.iter().any(|s| !s.field_texts.is_empty())
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
-/// part carries a parameter text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
+/// Whether a text note of `sheet` has a colour or an author of its own
+/// (#4368).
+fn has_note_style(sheet: &SchematicSheet) -> bool {
+    sheet
+        .text_notes
+        .iter()
+        .any(crate::schematic::TextNote::has_own_style)
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_NOTE_STYLE`] while a
+/// text note has a colour or an author, else [`SNXSCH_FORMAT_FIELD_TEXTS`]
+/// while a part carries a parameter text, else
+/// [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
 /// a sheet symbol links a device schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] while it holds a timing diagram, else
 /// [`SNXSCH_FORMAT_NET_PARAMETERS`] while a net has a parameter; else a
@@ -198,7 +218,9 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_note_style(sheet) {
+        SNXSCH_FORMAT_NOTE_STYLE
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
@@ -218,7 +240,8 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
-/// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
+/// [`SNXSCH_FORMAT_NOTE_STYLE`] when a text note has a colour or an author,
+/// else [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
 /// schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] when it holds a timing diagram, else
@@ -237,7 +260,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_note_style(sheet) {
+        SNXSCH_FORMAT_NOTE_STYLE
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS

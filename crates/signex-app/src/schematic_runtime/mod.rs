@@ -45,6 +45,7 @@ pub mod label;
 pub mod lock_indicator;
 pub mod net_tie_mark;
 mod not_fitted_marks;
+mod note_style;
 pub mod notebook_badges;
 pub mod overlay;
 mod parameter_bounds;

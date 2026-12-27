@@ -37,6 +37,10 @@ fn project(active: Option<&str>, note: &str) -> Signex {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     open_with(&mut app.document_state, &top, sheet);
     app

@@ -347,6 +347,23 @@ impl SvgRenderContext {
                     alias_for_family(note.font_family.as_deref(), document_family, "F1");
                 let size_pt =
                     label_size_pt(note.font_size, xform.mm_to_unit, &opts.scale, font_alias);
+                let text =
+                    normalize_standard_text(&match eval_inputs.and_then(|e| e.special_strings) {
+                        Some(special) => crate::resolve_text(&note.text, special),
+                        None => note.text.clone(),
+                    });
+                // The note's own box fill and border colour, behind the text
+                // (#4368).
+                if note.fill.is_some() || note.border_color.is_some() {
+                    let text_box = super::layout_text::note_box(&text, font_alias, note);
+                    elements.extend(super::note_style::plain_note_box(
+                        note,
+                        &text_box,
+                        &xform,
+                        &opts.schematic_defaults,
+                        palette.note_text,
+                    ));
+                }
                 elements.push(SvgElement::Text {
                     x: xform.x(note.position.x),
                     y: xform.px_y(note.position.y),
@@ -355,13 +372,8 @@ impl SvgRenderContext {
                     align: halign_to_svg(note.justify_h),
                     v_align: valign_to_svg(note.justify_v),
                     rotation_deg: note.rotation as f32,
-                    fill_rgb: palette.note_text,
-                    text: normalize_standard_text(
-                        &match eval_inputs.and_then(|e| e.special_strings) {
-                            Some(special) => crate::resolve_text(&note.text, special),
-                            None => note.text.clone(),
-                        },
-                    ),
+                    fill_rgb: super::note_style::text_ink(note, palette.note_text),
+                    text,
                 });
             }
         }

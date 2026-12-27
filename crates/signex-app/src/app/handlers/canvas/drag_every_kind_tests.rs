@@ -588,6 +588,10 @@ fn a_text_note_drags() {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     drag_one(s, SelectedItem::new(id(1), SelectedKind::TextNote));
 }

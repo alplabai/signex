@@ -58,7 +58,12 @@ pub(super) fn drawing_elements(
         y: xform.px_y(p[1]),
     };
     let mut out = Vec::with_capacity(drawing.shapes.len() + 1);
-    if note.rich.frame != NoteFrame::None {
+    // The note's own colours replace the page's; a colour of its own draws
+    // what it colours whatever the frame (#4368).
+    let frame_rgb = super::note_style::frame_ink(note, ink);
+    let ink = super::note_style::text_ink(note, ink);
+    let framed = note.rich.frame != NoteFrame::None;
+    if framed || note.fill.is_some() || note.border_color.is_some() {
         let border = note
             .rich
             .border_mm
@@ -75,8 +80,12 @@ pub(super) fn drawing_elements(
             commands,
             style: SvgStyle {
                 stroke_alpha: 1.0,
-                stroke_rgb: Some(ink),
-                fill_rgb: (note.rich.frame == NoteFrame::Filled).then_some(paper),
+                stroke_rgb: (framed || note.border_color.is_some()).then_some(frame_rgb),
+                fill_rgb: note
+                    .fill
+                    .as_ref()
+                    .map(super::note_style::rgb)
+                    .or_else(|| (note.rich.frame == NoteFrame::Filled).then_some(paper)),
                 stroke_width: (border * xform.mm_to_unit) as f32,
             },
         });
@@ -196,6 +205,10 @@ mod tests {
                 width_mm: 40.0,
                 ..RichNoteLayout::default()
             },
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }
     }
 
