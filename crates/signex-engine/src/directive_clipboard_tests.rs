@@ -96,6 +96,39 @@ fn paste(target: &mut Engine, payload: &PlacementPayload, at: Point) {
 }
 
 /// `d` moved by `(dx, dy)` under the id `uuid`: what a paste should make.
+/// Every stored point of `d`, in order.
+fn points_of(d: &SchDirective) -> Vec<Point> {
+    let out = std::cell::RefCell::new(Vec::new());
+    d.clone().map_points(|p| {
+        out.borrow_mut().push(p);
+        p
+    });
+    out.into_inner()
+}
+
+/// `now` is `want`: its points within 1e-9 mm (a paste adds and takes the
+/// offset in floating point), every other field exactly.
+#[track_caller]
+fn assert_same(now: &SchDirective, want: &SchDirective) {
+    let (got, expected) = (points_of(now), points_of(want));
+    assert_eq!(got.len(), expected.len());
+    for (g, e) in got.iter().zip(&expected) {
+        let close = (g.x - e.x).abs() < 1e-9 && (g.y - e.y).abs() < 1e-9;
+        assert!(close, "{g:?} vs {e:?}");
+    }
+    let next = std::cell::Cell::new(0);
+    let mut aligned = now.clone();
+    aligned.map_points(|_| {
+        let i = next.get();
+        next.set(i + 1);
+        expected[i]
+    });
+    assert_eq!(&aligned, want);
+}
+
+/// A directive turned or mirrored, as the turn test checks it.
+type Image = fn(Point) -> Point;
+
 fn moved(d: &SchDirective, dx: f64, dy: f64, uuid: Uuid) -> SchDirective {
     let mut out = d.clone();
     out.map_points(|p| Point::new(p.x + dx, p.y + dy));
@@ -118,7 +151,7 @@ fn every_directive_kind_pastes_with_every_field_under_a_fresh_id_as_one_step() {
     assert_eq!(all[..4], all_four()[..], "the originals stay");
     for (was, now) in all_four().iter().zip(&all[4..]) {
         assert_ne!(now.uuid(), was.uuid(), "a fresh id");
-        assert_eq!(*now, moved(was, 25.4, 12.7, now.uuid()), "every field kept");
+        assert_same(now, &moved(was, 25.4, 12.7, now.uuid()));
     }
     target.undo().unwrap();
     assert_eq!(target.document().directives, all_four(), "one undo step");
@@ -140,7 +173,10 @@ fn cut_now_takes_a_directive_and_paste_brings_it_back() {
     paste(&mut engine, &copy.payload, copy.origin);
     let back = &engine.document().directives;
     assert_eq!(back.len(), 1);
-    assert_eq!(back[0], moved(&net_parameters(), 0.0, 0.0, back[0].uuid()));
+    assert_same(
+        &back[0],
+        &moved(&net_parameters(), 0.0, 0.0, back[0].uuid()),
+    );
 }
 
 #[test]
@@ -211,7 +247,7 @@ fn a_copied_group_turns_its_directives() {
     let before = copy.payload.fragment().directives.clone();
     // The payload turns about its origin, the cursor point: clockwise on
     // screen takes (x, y) to (-y, x), and the horizontal mirror to (-x, y).
-    let cases: [(PlacementPayload, fn(Point) -> Point); 2] = [
+    let cases: [(PlacementPayload, Image); 2] = [
         (copy.payload.rotate(true).unwrap(), |p| {
             Point::new(-p.y, p.x)
         }),
@@ -226,7 +262,7 @@ fn a_copied_group_turns_its_directives() {
         for (was, now) in before.iter().zip(after) {
             let mut want = was.clone();
             want.map_points(image);
-            assert_eq!(*now, want, "every corner and the position, exactly");
+            assert_same(now, &want);
         }
     }
 }

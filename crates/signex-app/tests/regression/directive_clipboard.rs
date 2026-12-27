@@ -63,6 +63,36 @@ fn kinds(list: &[SchDirective]) -> Vec<&'static str> {
     list.iter().map(|d| d.kind().as_str()).collect()
 }
 
+/// Every stored point of `d`, in order.
+fn points_of(d: &SchDirective) -> Vec<Point> {
+    let out = std::cell::RefCell::new(Vec::new());
+    d.clone().map_points(|p| {
+        out.borrow_mut().push(p);
+        p
+    });
+    out.into_inner()
+}
+
+/// `now` is `want`: its points within 1e-9 mm (moving there and back adds
+/// and takes the offset in floating point), every other field exactly.
+#[track_caller]
+fn assert_same(now: &SchDirective, want: &SchDirective) {
+    let (got, expected) = (points_of(now), points_of(want));
+    assert_eq!(got.len(), expected.len());
+    for (g, e) in got.iter().zip(&expected) {
+        let close = (g.x - e.x).abs() < 1e-9 && (g.y - e.y).abs() < 1e-9;
+        assert!(close, "{g:?} vs {e:?}");
+    }
+    let next = std::cell::Cell::new(0);
+    let mut aligned = now.clone();
+    aligned.map_points(|_| {
+        let i = next.get();
+        next.set(i + 1);
+        expected[i]
+    });
+    assert_eq!(&aligned, want, "every field kept, only moved");
+}
+
 fn undo_position(app: &Signex) -> usize {
     app.document_state.active_engine().unwrap().undo_position()
 }
@@ -97,7 +127,7 @@ fn copy_and_paste_carry_every_directive_under_fresh_ids_as_one_step() {
         );
         back.map_points(|p| Point::new(p.x + dx, p.y + dy));
         back.set_uuid(was.uuid());
-        assert_eq!(&back, was, "every field kept, only moved");
+        assert_same(&back, was);
     }
     assert_eq!(undo_position(&app), before + 1, "one undo step");
 }
