@@ -271,7 +271,7 @@ mod retry_tests {
     const OTHER: i32 = 1;
 
     /// The code of a missing permission an answer reports.
-    fn code_of(answer: &Result<Option<Vec<u8>>, (OwnName, ConfineError)>) -> Option<i32> {
+    fn code_of(answer: &Answer) -> Option<i32> {
         match answer {
             Err((OwnName::File, ConfineError::PermissionNeeded(cause))) => cause.raw_os_error(),
             _ => None,
