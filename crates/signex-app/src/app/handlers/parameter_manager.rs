@@ -22,7 +22,7 @@ use signex_types::schematic::{InstancePath, SchematicSheet};
 
 use crate::app::command::RunShown;
 use crate::app::contracts::{ParameterScope, ParameterTablePane};
-use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::handlers::dock::row_edit::{row_batch, row_edit};
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
 use crate::app::state::{ModalId, ParameterCell, Signex};
 use crate::app::{Message, ParameterManagerMsg, UndoGroupKind};
@@ -163,7 +163,7 @@ impl Signex {
         parameter_commands_by_sheet(self, commands)
     }
 
-    /// Run each sheet's commands as one undo step: through the gateway when
+    /// Run each sheet's commands as one undo step: as a row's batch when
     /// only the active sheet has any, else as one undo group across the
     /// sheets, all or nothing. `true` when a sheet changed. Also Apply of a
     /// CSV import (`parameter_io`).
@@ -552,7 +552,7 @@ fn apply_sheet_commands(
         .is_some_and(|path| by_sheet.contains_key(path));
     if by_sheet.is_empty() || (has_active && by_sheet.len() == 1) {
         let commands = by_sheet.into_values().next().unwrap_or_default();
-        return app.apply_engine_commands(commands, false, false);
+        return row_batch(app, RunShown::PLACED_BATCH, commands);
     }
     // A channel tab of a repeated sheet is a compiled view (#1279), on
     // whichever listed sheet shows one.

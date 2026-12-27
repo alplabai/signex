@@ -1,5 +1,5 @@
 use super::super::super::*;
-use super::row_edit::row_edit;
+use super::row_edit::{row_batch, row_edit};
 use crate::app::command::RunShown;
 
 impl Signex {
@@ -152,7 +152,7 @@ fn handle_dock_property_editor_message(
             let commands = app
                 .designator_edit_commands(*uuid, new_value.clone())
                 .unwrap_or_default();
-            app.apply_engine_commands(commands, true, true);
+            row_batch(app, RunShown::COMMAND, commands);
         }
         crate::panels::PanelMsg::EditSymbolValue(uuid, new_value) => {
             row_edit(

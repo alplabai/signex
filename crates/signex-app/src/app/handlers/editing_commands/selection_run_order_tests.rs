@@ -508,7 +508,7 @@ fn clearing_the_colours_of_the_sheet_in_view_is_refused_and_redrawn_as_a_pen_cli
 
 /// One turn of a locked part is refused in the lock's words. An alignment
 /// that would move only a locked part skips it instead: it is a batch, though
-/// of one command, and so stays with the batch wrapper for now.
+/// of one command.
 #[test]
 fn a_locked_part_refuses_a_turn_and_is_skipped_by_an_alignment() {
     let mut app = app_barred(bars(false, false, false));

@@ -10,7 +10,7 @@ use iced::Task;
 use signex_i18n::{ids, t};
 
 use super::super::super::*;
-use super::row_edit::row_edit;
+use super::row_edit::{row_batch, row_edit};
 use crate::app::command::RunShown;
 use crate::panels::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
 use signex_types::schematic::{
@@ -537,8 +537,8 @@ fn rename_harness_type(app: &mut Signex, index: usize, name: String) {
         }
         engine.end_field_edit_run();
         if active.as_ref() == Some(&path) {
-            // The sheet in view goes through the gateway, so it redraws.
-            app.apply_engine_commands(commands, true, true);
+            // The core runs the sheet in view's, so it redraws.
+            row_batch(app, RunShown::COMMAND, commands);
             continue;
         }
         if let Err(error) = engine.execute_batch(commands) {

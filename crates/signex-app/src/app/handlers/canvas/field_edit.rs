@@ -8,7 +8,8 @@ use iced::widget::operation;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::super::super::*;
-use crate::app::handlers::dock::row_edit::refuse_early;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::{refuse_early, row_batch};
 
 /// The editor's placeholder, which names the field being edited; none for
 /// a label or a text note.
@@ -386,7 +387,7 @@ fn commit_text_edit(app: &mut Signex, state: TextEditState) {
         }],
         _ => return,
     };
-    app.apply_engine_commands(commands, true, true);
+    row_batch(app, RunShown::COMMAND, commands);
 }
 
 fn stale_text_edit(app: &Signex, state: &TextEditState) -> Option<&'static str> {

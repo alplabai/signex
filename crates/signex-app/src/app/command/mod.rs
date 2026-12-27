@@ -285,7 +285,9 @@ pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
-pub(crate) use placement_operands::{Planned, RunShown, run_click, run_from_row, run_on_target};
+pub(crate) use placement_operands::{
+    OwnStep, Planned, RunShown, run_click, run_from_row, run_on_target,
+};
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

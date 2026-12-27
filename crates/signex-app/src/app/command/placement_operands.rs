@@ -40,7 +40,7 @@ use crate::app::handlers::canvas::{
 };
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice};
-use crate::app::state::sheet_change::CommandsRun;
+use crate::app::state::sheet_change::{CommandsRun, OneCommand};
 use crate::extension::EditKind;
 
 /// What a placement id commits.
@@ -150,9 +150,19 @@ fn on_edit_target<T>(
 pub(crate) struct Planned<T> {
     pub commands: Vec<Command>,
     pub kept: T,
-    /// The commands are an undo step of their own, a request's. Only the
-    /// router of the core's commands says so (`core_route.rs`).
-    pub step: Option<CallStep>,
+    /// Set when the commands are an undo step of their own whatever their
+    /// number.
+    pub step: Option<OwnStep>,
+}
+
+/// Whose undo step a handler's commands are.
+pub(crate) enum OwnStep {
+    /// A request's. Only the router of the core's commands says so
+    /// (`core_route.rs`).
+    Request(CallStep),
+    /// A batch's, also when the list holds one command: a locked object is
+    /// skipped and named, not refused, and a typed value joins no typing run.
+    Batch,
 }
 
 /// The undo step a request's commands are: the call they are planned for, and
@@ -302,7 +312,8 @@ pub(crate) fn run_on_target<T>(
         kept,
         step,
     } = plan(app)?;
-    if commands.is_empty() && step.is_none() {
+    // A request's step lands without commands too: it takes a group id.
+    if commands.is_empty() && !matches!(step, Some(OwnStep::Request(_))) {
         return Ok(Landed {
             kept,
             notices: Vec::new(),
@@ -318,9 +329,15 @@ pub(crate) fn run_on_target<T>(
     let recorded = app.sheet_edit_to_record(&commands);
     let failure = shown.failure;
     let (run, landed_step) = match &step {
-        Some(step) => (app.document_state).run_call_commands(&step.call, commands, failure),
+        Some(OwnStep::Request(step)) => {
+            (app.document_state).run_call_commands(&step.call, commands, failure)
+        }
+        Some(OwnStep::Batch) => (
+            (app.document_state).run_edit_commands(commands, OneCommand::Batch),
+            None,
+        ),
         None => (
-            (app.document_state).run_edit_commands(commands, failure),
+            (app.document_state).run_edit_commands(commands, OneCommand::Alone(failure)),
             None,
         ),
     };
@@ -329,7 +346,7 @@ pub(crate) fn run_on_target<T>(
     if changed && let Some(commands) = recorded {
         app.note_sheet_edit(commands);
     }
-    if let Some((step, landed)) = step.zip(landed_step) {
+    if let (Some(OwnStep::Request(step)), Some(landed)) = (step, landed_step) {
         super::agent_edits::show_landed_step(app, landed, step.label);
     }
     Ok(Landed {
