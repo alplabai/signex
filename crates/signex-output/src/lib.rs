@@ -87,7 +87,8 @@ pub use svg::block_diagram::block_diagram_svg;
 pub use svg::board::{AssemblySvgOptions, assembly_svg};
 pub use template::{Template, TemplateError, TemplateId, TitleBlockField};
 pub use variant_fit::{
-    ChannelFit, CompareProblem, ComparedPart, DrawnValueMap, DrawnValues, FittedCounts,
+    ChannelFit, CompareProblem, ComparedPart, DrawnValueMap, DrawnValues, FitSources,
+    FittedCounts, FootprintFit,
     MatrixChannels, PartChange, PartInVariant, PlacedFits, RowChannel, VariantComparison,
     VariantCost, VariantMatrix, VariantRow, board_quantity, drawn_field_symbol, drawn_symbol,
     is_fitted, not_fitted_symbols, part_is_fitted, placed_part_fitted, project_fit, variant_matrix,
