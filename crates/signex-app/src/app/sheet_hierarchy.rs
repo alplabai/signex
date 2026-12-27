@@ -32,9 +32,10 @@ use std::path::{Path, PathBuf};
 use signex_types::schematic::{InstancePath, SchematicSheet};
 use uuid::Uuid;
 
+pub(crate) use crate::app::core::project::paths::normalised_key;
+use crate::app::core::project::paths::path_key_with;
 use crate::app::project_sheets::{lexically_normalize, resolve_child_reference};
 pub(crate) use crate::app::state::scope::CaseFold;
-use crate::app::state::scope::path_key_with;
 
 /// Upper bound on nodes in one built tree. A shared sub-sheet instantiated
 /// twice at every level of a deep hierarchy doubles per level; without a bound
@@ -403,10 +404,6 @@ struct Lookup<'a> {
     unreadable: HashMap<String, &'a str>,
 }
 
-pub(crate) fn normalised_key(path: &Path, fold: CaseFold) -> String {
-    path_key_with(&lexically_normalize(path), fold)
-}
-
 impl<'a> Lookup<'a> {
     fn new(
         sheets: &'a HashMap<PathBuf, SchematicSheet>,
@@ -616,21 +613,6 @@ mod tests {
         sheets.insert(p("mcu.snxsch"), sheet(&[("ADC", "adc.snxsch")]));
         sheets.insert(p("adc.snxsch"), sheet(&[]));
         sheets
-    }
-
-    #[test]
-    fn a_normalised_key_resolves_dot_segments_and_follows_the_fold() {
-        let key = |path: &str, fold| normalised_key(Path::new(path), fold);
-        let (spelled, plain) = ("/proj/sub/../A.snxsch", "/proj/a.snxsch");
-        assert_eq!(key(spelled, CaseFold::FOLD), key(plain, CaseFold::FOLD));
-        assert_ne!(
-            key(spelled, CaseFold::PRESERVE),
-            key(plain, CaseFold::PRESERVE)
-        );
-        assert_eq!(
-            key(spelled, CaseFold::PRESERVE),
-            key("/proj/A.snxsch", CaseFold::PRESERVE)
-        );
     }
 
     #[test]

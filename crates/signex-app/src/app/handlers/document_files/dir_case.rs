@@ -11,73 +11,15 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
+use crate::app::core::dir_case::IdentityRule;
+use crate::app::handlers::project_case::probe_case_outcome;
 use crate::app::state::project_case::{
-    CaseProbeOutcome, probe_case_outcome, undecided_identity_fold, undecided_message,
+    CaseProbeOutcome, undecided_identity_fold, undecided_message,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{FileMsg, Message, Signex};
 
-/// What is known about the identity rule of a path.
-enum IdentityRule {
-    /// A probe decided it.
-    Decided(CaseFold),
-    /// A probe ran and could not decide; treated as "one file".
-    Assumed,
-    /// No probe has answered yet.
-    Unknown,
-}
-
-/// An identity rule and whether a probe decided it.
-#[derive(Clone, Copy)]
-pub(crate) struct FoldAnswer {
-    pub(crate) fold: CaseFold,
-    pub(crate) decided: bool,
-}
-
-impl crate::app::state::DocumentState {
-    /// The one lookup behind every identity answer: the owning project's
-    /// rule once its own probe decided, else the directory's probe.
-    fn identity_rule(&self, path: &Path) -> IdentityRule {
-        if let Some(project) = self.project_owning(path)
-            && project.case_decided
-        {
-            return IdentityRule::Decided(project.case_fold);
-        }
-        let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) else {
-            return IdentityRule::Assumed;
-        };
-        match self.dir_case.answer(dir) {
-            None => IdentityRule::Unknown,
-            Some(CaseProbeOutcome::Decided(ignores_case)) => {
-                IdentityRule::Decided(CaseFold::from_probe(*ignores_case))
-            }
-            // Same fact as `undecided_identity_fold()`, which the Assumed
-            // arm of `identity_answer` and `identity_decision` returns.
-            Some(_) => IdentityRule::Assumed,
-        }
-    }
-
-    /// The rule that says whether two spellings of `path` are one file, and
-    /// whether a probe decided it; see [`Signex::identity_decision`].
-    pub(crate) fn identity_decision(&self, path: &Path) -> FoldAnswer {
-        match self.identity_rule(path) {
-            IdentityRule::Decided(fold) => FoldAnswer {
-                fold,
-                decided: true,
-            },
-            _ => FoldAnswer {
-                fold: undecided_identity_fold(),
-                decided: false,
-            },
-        }
-    }
-
-    /// The key every spelling of one document's file shares under the
-    /// identity rule ([`Signex::identity_fold_for`]).
-    pub(crate) fn document_path_key(&self, path: &Path) -> String {
-        path_key_with(path, self.identity_decision(path).fold)
-    }
-}
+pub(crate) use crate::app::core::dir_case::FoldAnswer;
 
 impl Signex {
     /// The identity rule of `path`, read from the document state.

@@ -11,6 +11,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+pub(crate) use crate::app::core::project::paths::strip_verbatim_prefix;
+
 /// How many projects File ▸ Open Recent remembers.
 pub const MAX_RECENT_PROJECTS: usize = 10;
 
@@ -39,16 +41,6 @@ fn canonical(path: &Path) -> PathBuf {
     CANONICALISED.with(|count| count.set(count.get() + 1));
     let resolved = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     strip_verbatim_prefix(resolved)
-}
-
-/// `std::fs::canonicalize` returns `\\?\C:\…` on Windows; strip the
-/// verbatim prefix so the label and the native dialogs show the path the
-/// user knows. A `\\?\UNC\` path keeps its spelling.
-pub(crate) fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
-    match path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
-        Some(rest) if !rest.starts_with("UNC") => PathBuf::from(rest),
-        _ => path,
-    }
 }
 
 impl RecentProjects {
@@ -225,18 +217,6 @@ mod tests {
         let path = dir.join(name);
         std::fs::write(&path, b"").expect("create project file");
         path
-    }
-
-    #[test]
-    fn the_verbatim_drive_prefix_is_dropped_and_a_share_keeps_its_spelling() {
-        let stripped = |path: &str| strip_verbatim_prefix(PathBuf::from(path));
-        assert_eq!(
-            stripped(r"\\?\C:\w\a.snxprj"),
-            PathBuf::from(r"C:\w\a.snxprj")
-        );
-        for kept in [r"\\?\UNC\srv\w\a.snxprj", r"C:\w\a.snxprj", "/w/a.snxprj"] {
-            assert_eq!(stripped(kept), PathBuf::from(kept));
-        }
     }
 
     #[test]

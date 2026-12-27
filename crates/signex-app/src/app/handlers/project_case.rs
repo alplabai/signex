@@ -1,10 +1,33 @@
-//! A project's volume probe landing (#694).
+//! A project's volume probe, started and landing (#694).
+
+use std::path::PathBuf;
 
 use iced::Task;
 
 use crate::app::state::ProjectId;
 use crate::app::state::project_case::CaseProbeOutcome;
-use crate::app::{Message, Signex};
+use crate::app::state::volume_case::probe_directory_case;
+use crate::app::{Message, ProjectMsg, Signex};
+
+/// Probe `dir`'s volume on a blocking worker.
+pub(crate) async fn probe_case_outcome(dir: PathBuf) -> CaseProbeOutcome {
+    match crate::io_ports::worker::run_job(move || probe_directory_case(&dir)).await {
+        Ok(Ok(Some(ignores_case))) => CaseProbeOutcome::Decided(ignores_case),
+        Ok(Ok(None)) => CaseProbeOutcome::Undecided,
+        Ok(Err(reason)) => CaseProbeOutcome::StatFailed(reason),
+        Err(error) => CaseProbeOutcome::Failed(error.to_string()),
+    }
+}
+
+/// Probe `dir`'s volume off the update thread.
+pub(crate) fn spawn_case_probe(project_id: ProjectId, dir: PathBuf) -> Task<Message> {
+    Task::perform(probe_case_outcome(dir), move |outcome| {
+        Message::Project(ProjectMsg::CaseProbed {
+            project_id,
+            outcome,
+        })
+    })
+}
 
 impl Signex {
     /// Store the probe answer. When it CHANGES the project's key rules,
