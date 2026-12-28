@@ -120,12 +120,15 @@ impl Signex {
     }
 
     /// Which rule set an ERC run started now would use: the project's own
-    /// (with its recorded profile name) or this machine's preferences.
+    /// (with its recorded profile name) or this machine's preferences. Runs
+    /// take [`Self::rule_set_identity_of`] their project; tests read this.
+    #[cfg(test)]
     pub(crate) fn current_rule_set_identity(&self) -> signex_output::ErcReportRuleSet {
         current_rule_set_identity(self)
     }
 
-    /// [`Self::current_rule_set_identity`] for the rules of `project`.
+    /// Which rule set an ERC run of `project` uses: its own (with its
+    /// recorded profile name) or this machine's preferences.
     pub(crate) fn rule_set_identity_of(
         &self,
         project: Option<&crate::app::state::LoadedProject>,
@@ -326,6 +329,7 @@ fn default_profile_name(app: &Signex) -> String {
     format!("{project} rules")
 }
 
+#[cfg(test)]
 fn current_rule_set_identity(app: &Signex) -> signex_output::ErcReportRuleSet {
     app.rule_set_identity_of(app.document_state.active_document_project())
 }

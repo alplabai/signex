@@ -104,9 +104,9 @@ impl Signex {
     /// mode, or the mode a Smart Paste on the cursor was given (mockup row 155).
     pub(crate) fn paste_numbering(&self, target: &Path) -> PasteNumbering {
         let mode = self
-            .interaction_state
-            .paste_designators_override
-            .unwrap_or(self.ui_state.paste_designators);
+            .document_state
+            .settings
+            .effective_paste_designators(self.interaction_state.paste_designators_override);
         self.paste_numbering_with(target, mode)
     }
 
@@ -184,8 +184,11 @@ impl Signex {
         board: &signex_types::pcb::PcbBoard,
     ) -> PasteNumbering {
         let references = || board.footprints.iter().map(|fp| fp.reference.trim());
-        PasteNumbering::new(self.ui_state.paste_designators, seed_counters(references()))
-            .with_used(references().map(str::to_owned).collect())
+        PasteNumbering::new(
+            self.document_state.settings.paste_designators,
+            seed_counters(references()),
+        )
+        .with_used(references().map(str::to_owned).collect())
     }
 }
 

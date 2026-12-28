@@ -16,7 +16,7 @@ fn open_child(app: &mut crate::app::Signex, dir: &std::path::Path) -> std::path:
 fn a_colour_step_on_a_member_sheet_blocks_a_project_wide_undo() {
     let _ = crate::diagnostics::init_logging();
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("R?", 1, 0.0)]);
-    app.ui_state.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
     let child = open_child(&mut app, &dir);
     let task = app.handle_annotate(signex_engine::AnnotateMode::ResetAndRenumber);
     settle_task(&mut app, task);

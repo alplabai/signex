@@ -469,7 +469,7 @@ fn the_open_sheet_of_a_run_is_one_undo_step() {
 #[test]
 fn the_project_undo_group_records_the_open_sheet_and_the_parked_one() {
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("R?", 1, 0.0)]);
-    app.ui_state.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
     let task = app.handle_annotate(ResetAndRenumber);
     settle_task(&mut app, task);
 
