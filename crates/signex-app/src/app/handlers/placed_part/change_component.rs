@@ -16,7 +16,7 @@ use super::change_session::compare_rows;
 use super::{PlacedPart, part_name};
 use crate::app::command::RunShown;
 use crate::app::contracts::Message;
-use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::handlers::dock::row_edit::row_batch;
 use crate::app::project_sheets::{project_pages, resolve_child_reference_quiet};
 use crate::app::state::Signex;
 use crate::app::state::scope::path_key_with;
@@ -414,8 +414,8 @@ fn confirm_change_component(app: &mut Signex) -> Task<Message> {
         .into_iter()
         .map(|(command, name, preview)| (command, (name, preview)))
         .unzip();
-    // A refusal (a locked part) is logged by the run.
-    if !row_edit(app, RunShown::COMMAND, commands) {
+    // A part a locked union holds is skipped and named by the run.
+    if !row_batch(app, RunShown::COMMAND, commands) {
         return Task::none();
     }
     crate::diagnostics::log_info(format!(
