@@ -47,19 +47,7 @@ pub(super) fn named(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, S
 
 /// The path of the loaded sheet `args` names.
 pub(super) fn named_sheet(app: &Signex, args: &CommandArgs, what: &str) -> Result<PathBuf, String> {
-    let entry = named(app, args)?;
-    match entry.key {
-        Some(DocumentKey::Schematic(path)) => Ok(path),
-        Some(_) => Err(format!(
-            "{what} acts on a sheet, and {} is a {}",
-            entry.name,
-            entry.kind.as_str()
-        )),
-        None => Err(format!(
-            "{} is referenced by a project but not loaded; open it first",
-            entry.name
-        )),
-    }
+    named(app, args)?.sheet(what).map(Path::to_path_buf)
 }
 
 fn file_name(path: &Path) -> String {
