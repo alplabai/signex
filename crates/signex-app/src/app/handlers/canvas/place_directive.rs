@@ -450,6 +450,7 @@ fn commit_directive(app: &mut Signex, command: signex_engine::Command) -> Result
     let planned = Planned {
         commands: vec![command],
         kept: (),
+        step: None,
     };
     if run_click(app, RunShown::ONE_EDIT, planned)?.changed {
         Ok(())

@@ -3,7 +3,7 @@
 //! an open diagram with a bound lane reaches and no read holds (no bound
 //! lane, or no closed sheet: no read and no poll); the task reads it off the
 //! update thread and its result lands in `ClosedNetsRead`. A read is
-//! dropped when the sheet is saved (`forget_saved_closed_sheet`) or when
+//! dropped when the sheet is saved (`document_save_ended`) or when
 //! the disk poll finds its file changed; the next update reads it again.
 //! While a read is pending the sheet counts as not read, so no binding
 //! flips on a partial scope.
@@ -35,12 +35,6 @@ impl Signex {
     /// Reads landed: keep each that is still the newest of its sheet.
     pub(super) fn closed_nets_read(&mut self, reads: &[LandedSheet]) {
         closed_nets_read(self, reads)
-    }
-
-    /// The sheet at `path` was saved: a read of it, kept or in flight, is
-    /// dropped, so the next update reads it again.
-    pub(crate) fn forget_saved_closed_sheet(&mut self, path: &Path) {
-        forget_saved_closed_sheet(self, path)
     }
 
     /// A branch checkout began: it rewrites files, so every read, kept or
@@ -81,10 +75,6 @@ fn sync_closed_lane_nets(app: &mut Signex) -> Task<Message> {
 
 fn closed_nets_read(app: &mut Signex, reads: &[LandedSheet]) {
     app.document_state.land_closed_lane_nets(reads);
-}
-
-fn forget_saved_closed_sheet(app: &mut Signex, path: &Path) {
-    app.document_state.forget_closed_lane_sheet(path);
 }
 
 fn forget_closed_lane_nets(app: &mut Signex) {

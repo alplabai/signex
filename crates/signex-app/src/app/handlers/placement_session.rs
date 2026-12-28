@@ -399,7 +399,15 @@ fn place_part_at(
 ) -> Result<std::collections::HashSet<uuid::Uuid>, String> {
     let commands = payload_commands(payload, at)?;
     let kept = placed_symbols(&commands);
-    match run_click(app, RunShown::PLACED_BATCH, Planned { commands, kept }) {
+    match run_click(
+        app,
+        RunShown::PLACED_BATCH,
+        Planned {
+            commands,
+            kept,
+            step: None,
+        },
+    ) {
         Ok(landed) if landed.changed => {
             warn_of_placed_versions(app, &landed.kept);
             Ok(landed.kept)

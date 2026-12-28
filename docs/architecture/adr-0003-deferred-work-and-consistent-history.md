@@ -103,7 +103,7 @@ A result applies only if its **instance and generation are still current**. Appl
 
 Examples of the check on trunk:
 
-- Save completion: `mark_saved` (`handlers/document_files/save_async.rs`) returns without clearing dirty unless the engine still exists at `path` and its revision and net-colour revision equal the snapshot's. Edit, undo, redo or a History restore while the write ran all leave the document dirty.
+- Save completion: `sheet_save_landed` (`app/state/save_landing.rs`) returns without clearing dirty unless the engine still exists at `path` and its revision and net-colour revision equal the snapshot's. Edit, undo, redo or a History restore while the write ran all leave the document dirty.
 - Library update from the drift modal: compares `engine_instance` with `Engine::instance_id()` and skips a sheet that was closed or reloaded (`dispatch/library/updates.rs`).
 - Place from library (`handlers/library_place.rs`): the one accepted **path-only** check. The target sheet is carried in the message and re-checked against the active tab and `engines`, not against an instance. That is enough here because the user aimed the command at that sheet, and the placement is one undoable engine command: a sheet reopened under the same path is still the sheet the user asked for, and the placement can be undone. Any other result that mutates a document must carry the instance (see the anti-patterns).
 - #1047: `apply_solved` drops an answer whose `instance`, `generation` or `footprint_idx` is not current (`library/editor/footprint/updates/sketch/solved.rs`).

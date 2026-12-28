@@ -1,15 +1,21 @@
 //! One command of the command client as one undo step (#2704, ADR-0006
-//! command inventory row 8): the core begins and ends it, and the shell runs
-//! the command's old handler in between. That is a temporary departure from
-//! question 9 of the inventory and ends area by area, as each area's handlers
-//! move into the core.
+//! command inventory row 8). A command that moved into the core returns its
+//! engine commands, and [`DocumentState::run_call_commands`] runs them as the
+//! step. For the others the core begins and ends the step and the shell runs
+//! the old handler in between: a temporary departure from question 9 of the
+//! inventory that ends area by area, as each area's handlers move.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use signex_engine::{DocumentPatch, EngineError, StepOrigin};
+use signex_engine::{Command, DocumentPatch, EngineError, StepOrigin};
+use signex_i18n_ids::MessageId;
 
+use super::edit_commands::CommandsRun;
 use super::step::{LandedStep, StepLanding, StepRefused};
+use crate::app::core::call_context::CallContext;
+use crate::app::core::event::CoreEvent;
+use crate::app::core::mutation_outcome::MutationOutcome;
 use crate::app::state::DocumentState;
 
 /// How a command on a named sheet starts.
@@ -46,6 +52,74 @@ pub(crate) enum StepEnd {
 }
 
 impl DocumentState {
+    /// Run the commands a core command planned for `call` on its sheet, the
+    /// edit target, as one undo step of its own when `transport` makes one.
+    /// The end of that step comes with the run, for its own events. No
+    /// commands is a step that changed nothing, which still takes a group id.
+    /// `failure` is as in [`Self::run_edit_commands`].
+    pub(crate) fn run_call_commands(
+        &mut self,
+        call: &CallContext,
+        transport: StepOrigin,
+        commands: Vec<Command>,
+        failure: MessageId,
+    ) -> (CommandsRun, Option<StepEnd>) {
+        // The step sets the target itself: under one it would owe its repaint
+        // to an edit list, and there is none.
+        let target = self.agent_edits.target.take();
+        let ran = match self.open_agent_step(&call.target, transport) {
+            StepStart::Open(step) => self.run_in_step(step, commands, failure),
+            StepStart::Plain => {
+                self.agent_edits.target = target;
+                return (self.run_edit_commands(commands, failure), None);
+            }
+            StepStart::Refused(why) => (refused_run(why, Vec::new()), None),
+        };
+        self.agent_edits.target = target;
+        ran
+    }
+
+    /// Run `commands` in the open `step` and end it. A landing that is refused
+    /// fails the run too.
+    fn run_in_step(
+        &mut self,
+        step: OpenStep,
+        commands: Vec<Command>,
+        failure: MessageId,
+    ) -> (CommandsRun, Option<StepEnd>) {
+        let mut run = self.run_edit_commands(commands, failure);
+        let end = self.close_agent_step(step, run.outcome != MutationOutcome::Failed);
+        if let StepEnd::Refused(refused) = &end {
+            run = refused_run(refused.reason.clone(), run.events);
+        }
+        (run, Some(end))
+    }
+
+    /// End what the person is typing on the sheet at `path`, as their own undo
+    /// step, before a command that will be a step by `transport` is checked:
+    /// opening the step does that, and used to come before the checks, so a
+    /// refused command keeps the typed value too. The error is the engine's.
+    pub(crate) fn end_typing_at(
+        &mut self,
+        path: &Path,
+        transport: StepOrigin,
+    ) -> Result<(), String> {
+        if transport != StepOrigin::Socket {
+            return Ok(());
+        }
+        let Some(engine) = self.engines.get_mut(path) else {
+            return Ok(());
+        };
+        match engine.begin_transaction() {
+            // Nothing ran in it: it leaves no entry and the same revision.
+            Ok(()) => (engine.commit_transaction(None))
+                .map(|_| ())
+                .map_err(|error| error.to_string()),
+            Err(EngineError::ReadOnly) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
     /// Open a step on the sheet at `path` and make it the edit target. Only a
     /// request on the command client's socket is one (`docs/AGENT_EDITS.md`,
     /// "Origin").
@@ -101,5 +175,15 @@ impl DocumentState {
                 ..refused
             }),
         }
+    }
+}
+
+/// A run that changed nothing, for `reason`.
+fn refused_run(reason: String, events: Vec<CoreEvent>) -> CommandsRun {
+    CommandsRun {
+        outcome: MutationOutcome::Failed,
+        refusal: Some(reason),
+        notices: Vec::new(),
+        events,
     }
 }
