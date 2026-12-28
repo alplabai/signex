@@ -66,8 +66,8 @@ pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
     if text.text.trim().is_empty() {
         return Ok(BoardTextInk::Filled(Vec::new()));
     }
-    if text.face.inverted && !text.face.has_usable_margin() {
-        return Err(GeomError::Unrepresentable("text.inverted_margin"));
+    if let Some(refused) = board_text_refusal(text) {
+        return Err(refused);
     }
     let size = board_text_size_mm(text.font_size);
     let at = board_text_placement(text)?;
@@ -94,6 +94,20 @@ pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
     let boxed = reach.inflate(mm_to_nm(margin, "text.inverted_margin")?);
     let cut = difference(&[Polygon::new(boxed.corners().to_vec(), Vec::new())], &ink);
     Ok(BoardTextInk::Filled(placed(&cut, &at)?))
+}
+
+/// Why [`board_text_ink`] refuses `text` before any geometry is built: an
+/// inverted margin out of bounds, or a placement that cannot be
+/// represented. Cheap, so `update` may ask it of every string; None for a
+/// blank string, which draws nothing but is not refused.
+pub fn board_text_refusal(text: &BoardText) -> Option<GeomError> {
+    if text.text.trim().is_empty() {
+        return None;
+    }
+    if text.face.inverted && !text.face.has_usable_margin() {
+        return Some(GeomError::Unrepresentable("text.inverted_margin"));
+    }
+    board_text_placement(text).err()
 }
 
 /// The glyph areas in the text's frame, nm.

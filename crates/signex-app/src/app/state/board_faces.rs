@@ -38,6 +38,12 @@ impl super::DocumentState {
         self.board_faces.first_missing_note(board, key)
     }
 
+    /// `key` on the board at `board` no longer applies: said again if it
+    /// comes back.
+    pub(crate) fn forget_board_font_note(&mut self, board: &Path, key: &str) {
+        self.board_faces.forget_note(board, key);
+    }
+
     /// Put `glyphs` on the strings of the open board at `path`: not an edit
     /// (no undo step, never dirty, and no content change a save landing or
     /// an agent's revision check waits on), but derived data changed, so

@@ -105,6 +105,11 @@ pub struct ProjectFontRead {
     /// reserved or held name too, since a board string draws from the
     /// project's own file (maintainer decision of 2026-12-28).
     pub(crate) board_faces: Vec<(String, Vec<pcb_geom::ProjectFace>)>,
+    /// Files read now that give board strings no face (not named by their
+    /// hash, or no font this build draws from): left out of the project's
+    /// board listing, so it never borrows the faces another project's file
+    /// under the same name gave.
+    pub(crate) board_faceless: Vec<String>,
 }
 
 impl ProjectFontRead {
@@ -155,15 +160,15 @@ impl<'a> ReadPlan<'a> {
     }
 }
 
-/// Per listed font file this read did not find gone, the families
-/// (trimmed, lower case) the project lists it under: the files board
-/// strings may draw from (#4383).
+/// Per listed font file this read did not find gone, nor read and find
+/// faceless, the families (trimmed, lower case) the project lists it
+/// under: the files board strings may draw from (#4383).
 pub(super) fn board_listing(
     fonts: &[ProjectFontFamily],
     read: &ProjectFontRead,
 ) -> std::collections::BTreeMap<String, Vec<String>> {
     (listed_paths(fonts).into_iter())
-        .filter(|path| !read.missing.contains(path))
+        .filter(|path| !read.missing.contains(path) && !read.board_faceless.contains(path))
         .map(|path| {
             let listed = (families_listing(fonts, &path).into_iter())
                 .map(pcb_geom::listed_family)
@@ -336,7 +341,9 @@ pub(super) fn read_font_files(
             // Board strings read the whole file, each face at its index,
             // whatever the fonts tab decides for it below (#4383).
             let board = pcb_geom::project_faces(&path, Arc::new(bytes.clone()));
-            if !board.is_empty() {
+            if board.is_empty() {
+                read.board_faceless.push(path.clone());
+            } else {
                 read.board_faces.push((path.clone(), board));
             }
             let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();
@@ -775,6 +782,26 @@ mod tests {
         assert!(family_file_missing(&fonts[0], &read.missing));
         assert!(family_file_missing(&fonts[1], &read.missing));
         assert!(!family_file_missing(&fonts[0], &[]));
+    }
+
+    /// Review #4383 round 3, T2: a file this project read and found no
+    /// face in (a tampered hash-named file) is not in its board listing,
+    /// so the faces another project's file under that name gave are not
+    /// borrowed; a kept file stays listed.
+    #[test]
+    fn a_file_read_faceless_is_not_in_the_board_listing() {
+        let (a, b) = (
+            "assets/fonts/a.ttf".to_string(),
+            "assets/fonts/b.ttf".to_string(),
+        );
+        let fonts = [family("Both", &[a.clone(), b.clone()])];
+        let read = ProjectFontRead {
+            kept: vec![a.clone()],
+            board_faceless: vec![b],
+            ..Default::default()
+        };
+        let listing = board_listing(&fonts, &read);
+        assert_eq!(listing.keys().collect::<Vec<_>>(), [&a]);
     }
 
     /// A project may list a family name its file does not contain (to take

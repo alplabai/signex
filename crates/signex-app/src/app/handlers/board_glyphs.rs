@@ -93,19 +93,23 @@ fn sync_board(app: &mut Signex, path: &Path) -> bool {
 }
 
 /// Strings whose ink the geometry refuses draw nothing anywhere: each is
-/// said once, so it does not vanish from the board with no word.
+/// said once, so it does not vanish from the board with no word, and said
+/// again if it is refused again after it drew. Only the cheap checks run
+/// here; no ink is built in `update`.
 fn say_refused_ink(app: &mut Signex, path: &Path) {
     let Some(engine) = app.document_state.board_engine(path) else {
         return;
     };
-    let refused: Vec<(String, pcb_geom::GeomError)> = (engine.board().texts.iter())
-        .filter_map(|text| {
-            let err = pcb_geom::board_text_ink(text).err()?;
-            Some((text.uuid.to_string(), err))
-        })
+    let checked: Vec<(String, Option<pcb_geom::GeomError>)> = (engine.board().texts.iter())
+        .map(|text| (text.uuid.to_string(), pcb_geom::board_text_refusal(text)))
         .collect();
-    for (id, err) in refused {
-        if !(app.document_state).first_board_font_note(path, &format!("ink:{id}")) {
+    for (id, refused) in checked {
+        let key = format!("ink:{id}");
+        let Some(err) = refused else {
+            app.document_state.forget_board_font_note(path, &key);
+            continue;
+        };
+        if !(app.document_state).first_board_font_note(path, &key) {
             continue;
         }
         let cause = match &err {

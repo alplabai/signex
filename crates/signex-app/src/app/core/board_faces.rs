@@ -100,6 +100,16 @@ impl BoardFaces {
         self.said_missing
             .insert((board.to_path_buf(), key.to_string()))
     }
+
+    /// `key` on the board at `board` no longer applies: the next
+    /// [`Self::first_missing_note`] for it says yes again.
+    pub(crate) fn forget_note(&mut self, board: &Path, key: &str) {
+        if self.said_missing.is_empty() {
+            return;
+        }
+        self.said_missing
+            .remove(&(board.to_path_buf(), key.to_string()));
+    }
 }
 
 #[cfg(test)]

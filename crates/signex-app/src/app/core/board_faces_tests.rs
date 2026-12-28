@@ -146,3 +146,15 @@ fn a_missing_family_is_said_once_per_board() {
     assert!(!faces.first_missing_note(board, "x"));
     assert!(faces.first_missing_note(Path::new("/p/c.snxpcb"), "x"));
 }
+
+/// Review #4383 round 3, T1: a note forgotten once its string draws again
+/// is said again when the string is refused again.
+#[test]
+fn a_forgotten_note_is_said_again() {
+    let mut faces = BoardFaces::default();
+    let board = Path::new("/p/b.snxpcb");
+    assert!(faces.first_missing_note(board, "ink:1"));
+    faces.forget_note(board, "ink:1");
+    assert!(faces.first_missing_note(board, "ink:1"));
+    assert!(!faces.first_missing_note(board, "ink:1"));
+}

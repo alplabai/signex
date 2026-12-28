@@ -1183,7 +1183,9 @@ for schematic text. A file is used when it is named by its content hash,
 as Add font file names it; each face of a collection is read at its
 own index, and a face is picked only for a family the project lists for
 that file and the face itself registers. The app and `signex-batch`
-apply this one rule. Bold and italic pick the
+apply this one rule. A project whose own copy of a file fails the check
+draws its strings in the stroke font, even when another open project's
+file under that name is good. Bold and italic pick the
 family's face of that weight and slant, else its regular face, else its
 first. The glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the

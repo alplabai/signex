@@ -206,3 +206,28 @@ fn an_inverted_margin_out_of_bounds_is_refused() {
         assert!(board_text_ink(&text).unwrap().is_filled(), "{margin:?}");
     }
 }
+
+/// Review #4383 round 3, T1: the cheap refusal `update` asks of every
+/// string says exactly what the ink refuses, with no geometry built.
+#[test]
+fn the_cheap_refusal_matches_the_inks() {
+    let inverted = |margin: f64| BoardTextFace {
+        inverted: true,
+        inverted_margin: Some(margin),
+        ..Default::default()
+    };
+    let mut turned = string("A", "TopSilkscreen", BoardTextFace::default());
+    turned.rotation = f64::NAN;
+    let cases = [
+        string("A", "TopSilkscreen", inverted(500.0)),
+        string("A", "TopSilkscreen", inverted(0.5)),
+        string(" ", "TopSilkscreen", inverted(500.0)),
+        string("A", "TopSilkscreen", BoardTextFace::default()),
+        turned,
+    ];
+    for text in cases {
+        let ink = board_text_ink(&text).err().map(|e| e.to_string());
+        let refusal = board_text_refusal(&text).map(|e| e.to_string());
+        assert_eq!(refusal, ink, "{:?}", text.text);
+    }
+}
