@@ -188,11 +188,10 @@ impl Signex {
             // the table already held are not: the project only has to stay
             // unsaved until its file holds them.
             Ok(Hoisted { added, .. }) => {
-                let docs = &mut self.document_state;
                 if added > 0 {
-                    docs.mark_document_dirty(&project_path);
-                } else if !docs.is_document_dirty(&project_path) {
-                    docs.hold_document_dirty(&project_path);
+                    self.document_state.mark_document_dirty(&project_path);
+                } else if !self.document_state.is_document_dirty(&project_path) {
+                    self.document_state.hold_document_dirty(&project_path);
                 }
                 None
             }
