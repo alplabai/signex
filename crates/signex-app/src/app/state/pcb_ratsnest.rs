@@ -256,6 +256,14 @@ impl PcbRatsnest {
         self.gaps_now.remove(path);
     }
 
+    /// Move the edge gaps held for the board at `from` to `to`: its file
+    /// moved (Save As, rename), so no entry stays at the old path.
+    pub(crate) fn rekey_gaps_now(&mut self, from: &Path, to: &Path) {
+        if let Some(held) = self.gaps_now.remove(from) {
+            self.gaps_now.insert(to.to_path_buf(), held);
+        }
+    }
+
     /// Drop what is held of `key` (that board at that revision) made with
     /// other edge gaps than `gaps`, those it keeps now: a rule edit does not
     /// move the revision (#4389). The fills stay drawn until the next job

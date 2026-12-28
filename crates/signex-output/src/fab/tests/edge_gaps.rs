@@ -227,6 +227,15 @@ fn rules_not_applied_are_said_only_for_a_board_with_pours() {
     assert_eq!(left_out_line(&bare, 1, 1), None, "no pour, no line");
 }
 
+/// #4389: a shelved pour writes no copper, so rules not applied to it are
+/// not said, as the edge rule's own scope leaves it out.
+#[test]
+fn rules_not_applied_are_not_said_for_a_shelved_pour() {
+    let mut board = poured(false);
+    board.zones[0].shelved = true;
+    assert_eq!(left_out_line(&board, 1, 1), None, "no filling pour");
+}
+
 /// Review of #4389, control: on the single board an own value of 0 fills
 /// up to the outline and not past it, with the edge rule on.
 #[test]

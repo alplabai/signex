@@ -248,7 +248,7 @@ fn edge_rules_left_out(
         (Some(one), None) | (None, Some(one)) => one,
         (Some(texts), Some(written)) => format!("{texts} and {written}"),
     };
-    if !board.zones.iter().any(|zone| zone.is_pour()) {
+    if !board.zones.iter().any(|zone| zone.is_filling_pour()) {
         return None;
     }
     let verb = if texts + written == 1 { "is" } else { "are" };
