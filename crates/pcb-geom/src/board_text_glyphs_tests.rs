@@ -120,6 +120,8 @@ fn a_missing_face_drops_old_glyphs_so_the_stroke_font_draws() {
 
     assert_eq!(work.updates, vec![(Uuid::from_u128(2), None)]);
     assert!(work.wanted.is_empty());
+    let missing: Vec<_> = work.missing.iter().map(|w| w.family.as_str()).collect();
+    assert_eq!(missing, ["other"]);
 }
 
 #[test]
@@ -141,4 +143,11 @@ fn a_string_back_in_the_stroke_font_drops_its_glyphs() {
 fn bytes_that_are_no_font_are_refused_once() {
     let refused = FaceBytes::checked(Arc::from(&b"not a font"[..]), 0);
     assert!(matches!(refused, Err(GlyphFault::NotAFont)));
+}
+
+#[test]
+fn a_regular_face_says_it_is_neither_bold_nor_italic() {
+    let face = face();
+    assert!(!face.is_bold());
+    assert!(!face.is_italic());
 }

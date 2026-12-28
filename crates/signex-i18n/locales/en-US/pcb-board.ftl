@@ -256,3 +256,9 @@ pcb-board-health-findings = { $count ->
 # A `layout_plan_get`, `layout_plan_set` or `layout_plan_status` run that
 # answered nothing; $why is the reason in words.
 pcb-board-layout-plan-refused = Layout plan not read or changed: { $why }
+# A board string's TrueType family is not in the project's fonts (#4383):
+# its strings are drawn in the stroke font. Said once per board and font.
+pcb-board-text-font-missing = Board strings in { $family } are drawn in the stroke font: the font is not in the project's fonts. Add it to the project's fonts to draw them in it.
+# A board string's font is in the project but drew no glyphs (#4383); $why
+# says why.
+pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: its font { $family } drew no glyphs ({ $why }).

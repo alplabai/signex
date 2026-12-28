@@ -39,13 +39,31 @@ impl FaceWanted {
 pub struct FaceBytes {
     bytes: Arc<[u8]>,
     index: u32,
+    bold: bool,
+    italic: bool,
 }
 
 impl FaceBytes {
     /// The face at `index` of `bytes`, if they hold one this build reads.
     pub fn checked(bytes: Arc<[u8]>, index: u32) -> Result<Self, GlyphFault> {
-        ttf_parser::Face::parse(&bytes, index).map_err(|_| GlyphFault::NotAFont)?;
-        Ok(Self { bytes, index })
+        let face = ttf_parser::Face::parse(&bytes, index).map_err(|_| GlyphFault::NotAFont)?;
+        let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
+        Ok(Self {
+            bytes,
+            index,
+            bold,
+            italic,
+        })
+    }
+
+    /// Whether the face says it is bold.
+    pub fn is_bold(&self) -> bool {
+        self.bold
+    }
+
+    /// Whether the face says it is italic or oblique.
+    pub fn is_italic(&self) -> bool {
+        self.italic
     }
 }
 
@@ -71,6 +89,9 @@ pub struct GlyphWork {
     pub wanted: BTreeSet<FaceWanted>,
     /// Strings whose face is at hand but drew no glyphs.
     pub faults: Vec<(Uuid, GlyphFault)>,
+    /// Faces looked for and not there: their strings draw in the stroke
+    /// font.
+    pub missing: BTreeSet<FaceWanted>,
 }
 
 /// The glyph work of `board`, with `face` saying what is known of each
@@ -94,7 +115,10 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
                 work.wanted.insert(wanted);
                 continue;
             }
-            FaceLookup::Missing => None,
+            FaceLookup::Missing => {
+                work.missing.insert(wanted);
+                None
+            }
             FaceLookup::Ready(bytes) => match draw_glyphs(&bytes.bytes, bytes.index, source) {
                 Ok(glyphs) => Some(Arc::new(glyphs)),
                 Err(fault) => {

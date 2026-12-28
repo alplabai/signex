@@ -101,6 +101,9 @@ pub struct ProjectFontRead {
     /// Per accepted or kept path, the family names the file contains: only
     /// these can be registered for it.
     pub names: HashMap<String, Vec<String>>,
+    /// The faces of `files` that board strings can be drawn in (#4383),
+    /// by path; filled in the read's job.
+    pub board_faces: Vec<(String, crate::app::state::board_faces::ProjectFace)>,
 }
 
 impl ProjectFontRead {
