@@ -818,7 +818,7 @@ impl signex_io::ArtifactSink for RecordingSink {
     fn write_picked(
         &self,
         scope: &signex_io::EffectScope,
-        write: signex_io::ArtifactWrite,
+        write: signex_io::PickedFileWrite,
         reply: signex_io::Reply<signex_io::ArtifactOutcome>,
     ) {
         self.inner.write_picked(scope, write, reply);
@@ -885,6 +885,7 @@ fn the_glb_file_is_written_through_the_installed_sink() {
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
         .with_store_roots(Box::new(NativeRoots::new(held)));
     let mut app = crate::app::handlers::menu::export::tests::app_workspace(
         &dir.path().to_string_lossy(),

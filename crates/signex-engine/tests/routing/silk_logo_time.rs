@@ -17,6 +17,8 @@ fn rev4369_time(name: &str, filled: bool) -> Option<Duration> {
         .expect("parses")
         .board;
     if !filled {
+        // Trunk does not measure a polygon drawn on the board.
+        board.graphics.retain(|g| !g.layer.contains("Silk"));
         for g in board.footprints.iter_mut().flat_map(|f| &mut f.graphics) {
             if g.layer.contains("Silk") {
                 g.fill = Default::default();
@@ -46,7 +48,11 @@ fn rev4369_time(name: &str, filled: bool) -> Option<Duration> {
 #[test]
 #[ignore]
 fn rev4369_logo_time() {
-    for name in ["ligra-back.snxpcb", "open64.snxpcb"] {
+    for name in [
+        "ligra-back.snxpcb",
+        "open64.snxpcb",
+        "riscv-fpga-badge.snxpcb",
+    ] {
         for filled in [false, true] {
             println!(
                 "{name} filled={filled}: {:?} (None = over 180 s)",
