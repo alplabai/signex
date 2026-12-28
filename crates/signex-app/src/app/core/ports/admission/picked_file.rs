@@ -45,10 +45,6 @@ impl Admission {
     /// # Errors
     ///
     /// As [`Self::admit_picked_file`], for a subject that may not read.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "slice 5b's open route calls it first")
-    )]
     pub(crate) fn admit_picked_read(
         &self,
         subject: &Subject,

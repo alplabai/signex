@@ -1,22 +1,37 @@
 //! Off-thread document opens (#859): start a read as a `Task`, then install
 //! the result in `update` only while it is still the read that was asked for.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use iced::Task;
+use signex_commands::admission::Subject;
+use signex_io::Failure;
 
 use super::super::super::*;
-use crate::app::document_read::{LoadedDocument, OpenFailure, ReadJob, ReadRequest};
+use crate::app::core::ports::effect::{EffectResult, InstalledPorts};
+use crate::app::document_read::{
+    LoadedDocument, OpenFailure, OpenRoute, ReadBytes, ReadFault, ReadJob, ReadRequest,
+};
+use crate::app::picked_file::ports_of;
+use crate::app::root_binding::run_effect;
+use crate::app::store_failure::failure_text;
+use crate::io_ports::worker::run_job;
 
-/// What the blocking part of an open answers.
+/// What the worker of an open answers.
 type ReadResult = Result<Box<LoadedDocument>, OpenFailure>;
 
 impl Signex {
-    /// Run `job` on a worker for `path`. A read already in flight for the
-    /// same path (a double click) spawns nothing: its completion opens the
-    /// one tab.
-    pub(crate) fn begin_document_read(&mut self, path: PathBuf, job: ReadJob) -> Task<Message> {
-        begin_document_read(self, path, job)
+    /// Read `path` for `asked_by` through its port and run `job` over the
+    /// bytes on a worker. A read already in flight for the same path (a
+    /// double click) spawns nothing: its completion opens the one tab.
+    pub(crate) fn begin_document_read(
+        &mut self,
+        path: PathBuf,
+        job: ReadJob,
+        asked_by: &Subject,
+    ) -> Task<Message> {
+        begin_document_read(self, path, job, asked_by)
     }
 
     /// [`Self::begin_document_read`] with the blocking part `read`, which
@@ -108,8 +123,92 @@ impl Signex {
     }
 }
 
-fn begin_document_read(app: &mut Signex, path: PathBuf, job: ReadJob) -> Task<Message> {
-    app.begin_read_job(path, move |path| job.run(path))
+/// The read of a document being opened, planned on the update thread; a
+/// worker runs it.
+pub(super) struct OpenRead {
+    ports: Option<Arc<InstalledPorts>>,
+    route: OpenRoute,
+}
+
+/// Plan the read of `path` for `asked_by`.
+pub(super) fn plan_read(app: &Signex, path: &Path, asked_by: &Subject) -> OpenRead {
+    OpenRead {
+        ports: ports_of(app),
+        route: app.document_state.plan_open(path, asked_by),
+    }
+}
+
+/// Run `read` and load what it answered on a worker; `Err` when the worker
+/// stopped.
+pub(super) async fn load_read<T: Send + 'static>(
+    read: OpenRead,
+    path: PathBuf,
+    load: impl FnOnce(&Path, ReadBytes) -> T + Send + 'static,
+) -> Result<T, String> {
+    let bytes = read_bytes(read, &path).await;
+    run_job(move || load(&path, bytes)).await
+}
+
+async fn read_bytes(read: OpenRead, path: &Path) -> ReadBytes {
+    let issued = match read.route {
+        OpenRoute::Port(issued) => issued,
+        OpenRoute::ByPath => return read_by_path(path).await,
+        OpenRoute::Refused(why) => return Err(ReadFault::Unread(why)),
+    };
+    match run_effect(read.ports, issued).await {
+        Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(bytes),
+        // A picked file on a volume that keeps no stable identity (a USB
+        // stick, a network volume) still opens, as an export still lands there.
+        Ok(EffectResult::ReadDocument(Err(Failure::NoStableIdentity))) => read_by_path(path).await,
+        Ok(EffectResult::ReadDocument(Err(failure))) => Err(fault_of(&failure)),
+        Ok(_) => Err(ReadFault::Unread("no port read it".into())),
+        Err(why) => Err(ReadFault::Unread(why)),
+    }
+}
+
+/// The read no port does ([`OpenRoute::ByPath`]).
+async fn read_by_path(path: &Path) -> ReadBytes {
+    let path = path.to_path_buf();
+    let read = run_job(move || std::fs::read(path)).await;
+    read.map_err(ReadFault::Unread)?.map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            ReadFault::Missing(error.to_string())
+        } else {
+            ReadFault::Unread(error.to_string())
+        }
+    })
+}
+
+/// The system's codes for a missing file and for a missing folder.
+const FILE_NOT_FOUND: i32 = 2;
+const FOLDER_NOT_FOUND: i32 = if cfg!(windows) { 3 } else { FILE_NOT_FOUND };
+
+/// `failure` in the words a direct read gave, where the system has them.
+fn fault_of(failure: &Failure) -> ReadFault {
+    let missing = |code| ReadFault::Missing(std::io::Error::from_raw_os_error(code).to_string());
+    match failure {
+        Failure::NotFound => missing(FILE_NOT_FOUND),
+        Failure::MissingParentDir => missing(FOLDER_NOT_FOUND),
+        Failure::PermissionNeeded(cause) | Failure::ReadOnly(cause) => {
+            ReadFault::Unread(cause.clone())
+        }
+        other => ReadFault::Unread(failure_text(
+            other,
+            "the folders this open may reach",
+            "the store could not read it",
+        )),
+    }
+}
+
+fn begin_document_read(
+    app: &mut Signex,
+    path: PathBuf,
+    job: ReadJob,
+    asked_by: &Subject,
+) -> Task<Message> {
+    let read = plan_read(app, &path, asked_by);
+    let loaded = load_read(read, path.clone(), move |path, bytes| job.load(path, bytes));
+    begin_read(app, path, loaded)
 }
 
 fn begin_read_job(
@@ -117,24 +216,27 @@ fn begin_read_job(
     path: PathBuf,
     read: impl FnOnce(&std::path::Path) -> ReadResult + Send + 'static,
 ) -> Task<Message> {
+    let read_path = path.clone();
+    begin_read(app, path, run_job(move || read(&read_path)))
+}
+
+/// Claim `path` and run `read`, the one read in flight for it.
+fn begin_read(
+    app: &mut Signex,
+    path: PathBuf,
+    read: impl Future<Output = Result<ReadResult, String>> + Send + 'static,
+) -> Task<Message> {
     if app.sheet_switch_refused_in_window("Opening a document") {
         return Task::none();
     }
     let Some(generation) = app.document_state.pending_opens.begin(path.clone()) else {
         return Task::none();
     };
-    let request = ReadRequest {
-        path: path.clone(),
-        generation,
-    };
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || read(&path))
-                .await
-                .unwrap_or_else(|e| Err(OpenFailure::Card(e)))
-        },
-        move |result| Message::File(FileMsg::DocumentReadFinished { request, result }),
-    )
+    let request = ReadRequest { path, generation };
+    Task::perform(read, move |ended| {
+        let result = ended.unwrap_or_else(|stopped| Err(OpenFailure::Card(stopped)));
+        Message::File(FileMsg::DocumentReadFinished { request, result })
+    })
 }
 
 fn handle_document_read_finished(

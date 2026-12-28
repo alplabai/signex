@@ -2,8 +2,9 @@
 //!
 //! Opening a schematic, PCB or primitive from the project tree used to read
 //! and parse the file inside `update`. The read is now a `Task`; this module
-//! holds the plain data that crosses the thread boundary and the blocking
-//! jobs themselves, none of which touch `Signex` state.
+//! holds the plain data that crosses the thread boundary and what a worker
+//! makes of the bytes, none of which touch `Signex` state. [`OpenRoute`] says
+//! which port reads them; `handlers/document_files/open_read.rs` runs it.
 //!
 //! A request is identified by its path plus a generation number from
 //! [`InFlightReads`]. The completion handler applies a result only while the
@@ -16,6 +17,10 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use signex_types::pcb::PcbBoard;
 use signex_types::schematic::SchematicSheet;
+
+mod open_plan;
+
+pub(crate) use open_plan::OpenRoute;
 
 /// Paths with a read in flight. A *tracked* claim (from [`Self::begin`])
 /// carries a generation its completion must present; an *untracked* one (from
@@ -281,7 +286,30 @@ pub enum OpenFailure {
     Missing(String),
 }
 
-/// The blocking part of an open.
+/// Why the bytes of a file being opened did not arrive.
+pub(crate) enum ReadFault {
+    /// It, or its folder, is not there.
+    Missing(String),
+    Unread(String),
+}
+
+impl ReadFault {
+    /// The reason, in the words a failed open says after what it read.
+    fn into_reason(self) -> String {
+        match self {
+            Self::Missing(why) | Self::Unread(why) => why,
+        }
+    }
+}
+
+/// What the read of a file being opened answered.
+pub(crate) type ReadBytes = Result<Vec<u8>, ReadFault>;
+
+/// A sheet or a board and what its read learned of its file, or why it did
+/// not load.
+pub(crate) type Loaded<T> = Result<(Box<T>, crate::persist::DiskRead), String>;
+
+/// What an open makes of the bytes its port read.
 #[derive(Debug, Clone)]
 pub enum ReadJob {
     TreeSchematic {
@@ -295,49 +323,66 @@ pub enum ReadJob {
     ChildSchematic {
         title: String,
     },
-    /// A symbol opened from outside the project tree, read directly from
-    /// disk: the library panel, File > Open, an agent's `open_document`,
-    /// Edit Symbol on a placed part, among others.
+    /// A symbol opened from outside the project tree: the library panel,
+    /// File > Open, Edit Symbol on a placed part, among others. The tree's
+    /// own open is `tree_symbol_read.rs`.
     DirectSymbol,
-    /// `from_tree` also checks the file exists first, with the project
-    /// tree's own message.
+    /// `from_tree` says a missing file in the project tree's own words.
     Footprint {
         from_tree: bool,
     },
 }
 
 impl ReadJob {
-    /// Run on a blocking thread; never touches app state.
-    pub fn run(self, path: &Path) -> Result<Box<LoadedDocument>, OpenFailure> {
+    /// The document in `read`, the bytes of `path`. Runs on a worker and
+    /// never touches app state.
+    pub(crate) fn load(
+        self,
+        path: &Path,
+        read: ReadBytes,
+    ) -> Result<Box<LoadedDocument>, OpenFailure> {
+        if let Err(ReadFault::Missing(_)) = &read
+            && let Some(missing) = self.missing(path)
+        {
+            return Err(missing);
+        }
         match self {
-            Self::TreeSchematic { title } => {
-                tree_checked(path).and_then(|()| read_schematic(path, title))
+            Self::TreeSchematic { title } | Self::ChildSchematic { title } => {
+                load_sheet(path, read)
+                    .map(|(sheet, disk)| LoadedDocument::Schematic { title, sheet, disk })
+                    .map_err(OpenFailure::LogOnly)
             }
-            Self::TreePcb { title } => tree_checked(path).and_then(|()| read_pcb(path, title)),
-            Self::ChildSchematic { title } => {
-                child_checked(path).and_then(|()| read_schematic(path, title))
-            }
-            Self::DirectSymbol => {
-                // A failed direct read is this job's own card ("could not read …"); a
-                // project tree open reports through its admitted command (`tree_symbol_read.rs`).
-                read_symbol(path)
-            }
-            Self::Footprint { from_tree } => {
-                if from_tree {
-                    tree_checked(path)?;
-                }
-                read_footprint(path)
-            }
+            Self::TreePcb { title } => load_board(path, read)
+                .map(|(board, disk)| LoadedDocument::Pcb { title, board, disk })
+                .map_err(OpenFailure::LogOnly),
+            Self::DirectSymbol => read
+                .map_err(|fault| unread(path, &fault.into_reason()))
+                .and_then(|bytes| parse_symbol(path, &bytes)),
+            Self::Footprint { .. } => text_of(read)
+                .map_err(|why| unread(path, &why))
+                .and_then(|text| parse_footprint(path, &text)),
         }
         .map(Box::new)
     }
+
+    /// What this open says of a file that is not there; `None` when it is a
+    /// failed read like any other.
+    fn missing(&self, path: &Path) -> Option<OpenFailure> {
+        match self {
+            Self::TreeSchematic { .. }
+            | Self::TreePcb { .. }
+            | Self::Footprint { from_tree: true } => Some(tree_file_missing(path)),
+            Self::ChildSchematic { .. } => Some(OpenFailure::Missing(format!(
+                "Child-sheet file not found: {}",
+                path.display()
+            ))),
+            Self::DirectSymbol | Self::Footprint { from_tree: false } => None,
+        }
+    }
 }
 
-fn tree_checked(path: &Path) -> Result<(), OpenFailure> {
-    if path.exists() {
-        return Ok(());
-    }
-    Err(tree_file_missing(path))
+fn unread(path: &Path, why: &str) -> OpenFailure {
+    OpenFailure::Card(format!("could not read {}: {why}", path.display()))
 }
 
 /// What a project tree open says of a file that is not there.
@@ -348,53 +393,32 @@ pub(crate) fn tree_file_missing(path: &Path) -> OpenFailure {
     ))
 }
 
-fn child_checked(path: &Path) -> Result<(), OpenFailure> {
-    if path.exists() {
-        return Ok(());
-    }
-    Err(OpenFailure::Missing(format!(
-        "Child-sheet file not found: {}",
-        path.display()
-    )))
+/// The text in `read`; bytes that are not UTF-8 fail as a read of the file
+/// as text does.
+fn text_of(read: ReadBytes) -> Result<String, String> {
+    let bytes = read.map_err(ReadFault::into_reason)?;
+    std::io::read_to_string(bytes.as_slice()).map_err(|error| error.to_string())
 }
 
-fn read_schematic(path: &Path, title: String) -> Result<LoadedDocument, OpenFailure> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("read schematic {}", path.display()))
-        .map_err(|e| OpenFailure::LogOnly(format!("{e:#}")))?;
-    let mut sheet = signex_types::format::SnxSchematic::parse(&text)
+/// The sheet in `read`, the bytes of `path`. Blocking: a 1.6 sheet's bodies
+/// are read from its project file (#2212).
+pub(crate) fn load_sheet(path: &Path, read: ReadBytes) -> Loaded<SchematicSheet> {
+    let text = text_of(read).map_err(|why| format!("read schematic {}: {why}", path.display()))?;
+    let disk = crate::persist::DiskRead::of(path, &text);
+    let parsed = crate::app::project_bodies::parse_sheet(&text, path)
         .with_context(|| format!("parse schematic {}", path.display()))
-        .map_err(|e| OpenFailure::LogOnly(format!("{e:#}")))?
-        .sheet;
-    // A 1.6 sheet's bodies are in its project file (#2212).
-    crate::app::project_bodies::hydrate_from_disk(&mut sheet, path);
-    Ok(LoadedDocument::Schematic {
-        title,
-        sheet: Box::new(sheet),
-        disk: crate::persist::DiskRead::of(path, &text),
-    })
+        .map_err(|error| format!("{error:#}"))?;
+    Ok((Box::new(parsed.sheet), disk))
 }
 
-fn read_pcb(path: &Path, title: String) -> Result<LoadedDocument, OpenFailure> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("read pcb {}", path.display()))
-        .map_err(|e| OpenFailure::LogOnly(format!("{e:#}")))?;
-    let board = signex_types::format::SnxPcb::parse(&text)
+/// The board in `read`, the bytes of `path`.
+pub(crate) fn load_board(path: &Path, read: ReadBytes) -> Loaded<PcbBoard> {
+    let text = text_of(read).map_err(|why| format!("read pcb {}: {why}", path.display()))?;
+    let disk = crate::persist::DiskRead::of(path, &text);
+    let parsed = signex_types::format::SnxPcb::parse(&text)
         .with_context(|| format!("parse pcb {}", path.display()))
-        .map_err(|e| OpenFailure::LogOnly(format!("{e:#}")))?
-        .board;
-    Ok(LoadedDocument::Pcb {
-        title,
-        board: Box::new(board),
-        disk: crate::persist::DiskRead::of(path, &text),
-    })
-}
-
-fn read_symbol(path: &Path) -> Result<LoadedDocument, OpenFailure> {
-    let card = |why: String| OpenFailure::Card(why);
-    let bytes =
-        std::fs::read(path).map_err(|e| card(format!("could not read {}: {e}", path.display())))?;
-    parse_symbol(path, &bytes)
+        .map_err(|error| format!("{error:#}"))?;
+    Ok((Box::new(parsed.board), disk))
 }
 
 /// The symbol container `bytes`, read from `path`, as an open document.
@@ -414,11 +438,9 @@ pub(crate) fn parse_symbol(path: &Path, bytes: &[u8]) -> Result<LoadedDocument, 
     })
 }
 
-fn read_footprint(path: &Path) -> Result<LoadedDocument, OpenFailure> {
+fn parse_footprint(path: &Path, text: &str) -> Result<LoadedDocument, OpenFailure> {
     let card = |why: String| OpenFailure::Card(why);
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| card(format!("could not read {}: {e}", path.display())))?;
-    let file = signex_library::FootprintFile::from_toml_str(&text)
+    let file = signex_library::FootprintFile::from_toml_str(text)
         .map_err(|e| card(format!("could not parse {}: {e}", path.display())))?;
     if file.footprints.is_empty() {
         return Err(card(format!("{} contains no footprints", path.display())));

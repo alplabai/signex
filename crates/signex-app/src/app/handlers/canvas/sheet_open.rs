@@ -256,6 +256,7 @@ fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task
     let task = app.begin_document_read(
         path.clone(),
         crate::app::document_read::ReadJob::ChildSchematic { title },
+        &app.command_subject(),
     );
     // The read this open rides on: the one just started, or the one
     // already in flight for the file.

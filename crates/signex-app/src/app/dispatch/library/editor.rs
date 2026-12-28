@@ -5,6 +5,8 @@
 //! Extracted verbatim from the library dispatcher (`dispatch/library`);
 //! pure code motion, zero behaviour change.
 
+use signex_commands::admission::Subject;
+
 use super::*;
 use crate::library::refresh::RefreshFollowUp;
 
@@ -87,13 +89,15 @@ impl Signex {
     }
 
     /// [`Self::handle_open_primitive`]; `from_tree` keeps the project tree's
-    /// "file does not exist" wording for a missing file.
+    /// "file does not exist" wording for a missing file, and the file is read
+    /// for `asked_by`.
     pub(crate) fn handle_open_primitive_from(
         &mut self,
         path: std::path::PathBuf,
         from_tree: bool,
+        asked_by: &Subject,
     ) -> Task<Message> {
-        handle_open_primitive_from(self, path, from_tree)
+        handle_open_primitive_from(self, path, from_tree, asked_by)
     }
 
     /// Open a `.snxsym` / `.snxfpt` tab, or say why it could not be
@@ -102,8 +106,9 @@ impl Signex {
         &mut self,
         path: std::path::PathBuf,
         from_tree: bool,
+        asked_by: &Subject,
     ) -> anyhow::Result<Task<Message>> {
-        open_primitive(self, path, from_tree)
+        open_primitive(self, path, from_tree, asked_by)
     }
 
     /// Apply a primitive-editor inner message to the matching tab's
@@ -217,7 +222,8 @@ impl Signex {
 }
 
 fn handle_open_primitive(app: &mut Signex, path: std::path::PathBuf) -> Task<Message> {
-    app.handle_open_primitive_from(path, false)
+    let asked_by = app.command_subject();
+    app.handle_open_primitive_from(path, false, &asked_by)
 }
 
 fn handle_renumber_symbol_read(
@@ -260,8 +266,9 @@ fn handle_open_primitive_from(
     app: &mut Signex,
     path: std::path::PathBuf,
     from_tree: bool,
+    asked_by: &Subject,
 ) -> Task<Message> {
-    match app.open_primitive(path, from_tree) {
+    match app.open_primitive(path, from_tree, asked_by) {
         Ok(task) => task,
         Err(error) => {
             crate::diagnostics::log_error("Failed to open primitive", &error);
@@ -277,6 +284,7 @@ fn open_primitive(
     app: &mut Signex,
     path: std::path::PathBuf,
     from_tree: bool,
+    asked_by: &Subject,
 ) -> anyhow::Result<Task<Message>> {
     let path = app.resolve_held_spelling_now(path);
     // A stock primitive is read-only: edit a copy in the user's library
@@ -377,7 +385,7 @@ fn open_primitive(
     };
     // The read + parse run off the UI thread; the tab is installed by
     // `handle_document_read_finished` (#859).
-    Ok(app.begin_document_read(path, job))
+    Ok(app.begin_document_read(path, job, asked_by))
 }
 
 fn handle_primitive_editor_event(
