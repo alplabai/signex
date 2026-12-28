@@ -125,9 +125,18 @@ other name the naming rule ranks, see `docs/NET_NAMING.md`) outranks it.
 harnesses of all its same-named peers: an entry a peer carries and this
 connector lacks (`Global port UART expects entry CTS; this harness has RX`,
 or `lacks it`) and an entry only this connector carries (`Global port UART
-has no entry CTS`), on the entry, as for a far side. These findings offer no
-rename. The project run reports the three findings across sheets; a sheet
-checked alone has no peer.
+has no entry CTS`), on the entry, as for a far side. A peer that only passes
+the harness on counts with the connectors its carry reaches, so an entry that
+stops at a carrying sheet is named as for a direct peer. Which harnesses a
+port meets comes from the netlist's own joins
+(`signex_net::global_harness_peer_paths`), not from a second list. These
+findings offer no rename. The project run reports the three findings across
+sheets; a sheet checked alone has no peer.
+
+The sheet's ERC nets take the harness joins from the netlist too
+(`HarnessEntryJoins`): same-path entries of one bundle and of same-named
+Global ports on the sheet are one net, so a pin conflict, a missing driver or
+any other net rule sees a net a harness joins as the netlist does.
 
 When the child only passes the harness on, the parent compares against the
 leaves of the connectors the carry reaches below it. When the carry reaches no

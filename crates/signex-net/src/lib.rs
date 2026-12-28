@@ -103,7 +103,7 @@ pub use project::{
     number_issues, parse_page_number, project_name_changes, project_occurrences, sheet_numbering,
     with_page_number,
 };
-pub use project::{CrossRefPartner, PortCrossRef};
+pub use project::{CrossRefPartner, PortCrossRef, global_harness_peer_paths};
 /// The nets an edit joined or split, by their component pins.
 pub use project::{NetJoin, NetRegroups, NetSplit, project_net_regroups};
 
@@ -131,8 +131,8 @@ mod harness_fixture;
 #[cfg(test)]
 mod harness_global_tests;
 pub use harness::{
-    HarnessBundle, HarnessLeaf, HarnessMismatch, HarnessPort, HarnessSheetEntry, harness_bundles,
-    harness_mismatches, harness_segments_touch, on_harness,
+    HarnessBundle, HarnessEntryJoins, HarnessLeaf, HarnessMismatch, HarnessPort, HarnessSheetEntry,
+    harness_bundles, harness_mismatches, harness_segments_touch, on_harness,
 };
 
 mod names_in_use;

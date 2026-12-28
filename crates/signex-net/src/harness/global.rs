@@ -5,11 +5,12 @@
 //! [`join_global_names`] puts each Global port name in the stitcher's carry
 //! chains. Rule text: `docs/SIGNAL_HARNESSES.md`, "Connectivity".
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use signex_types::schematic::LabelType;
+use uuid::Uuid;
 
-use super::{CarryId, SheetHarnessNets, Side, Topology, by_path, port_labels};
+use super::{CarryId, SheetHarnessNets, Side, Topology, by_path, carry_chains, port_labels};
 use crate::build::pt_key;
 use crate::uf::{Key, find, union};
 
@@ -79,10 +80,41 @@ pub(super) fn join_global_names<'a>(
                 union(chains, (occ, index), (NAME_NODE, node));
             }
         }
-        for (name, leaves) in &nets.global_ports {
+        for end in &nets.global_ports {
             let next = names.len();
-            let node = *names.entry(name.as_str()).or_insert(next);
-            sides.push(((NAME_NODE, node), (occ, leaves)));
+            let node = *names.entry(end.name.as_str()).or_insert(next);
+            sides.push(((NAME_NODE, node), (occ, end)));
         }
     }
+}
+
+/// The leaf paths each Global harness port meets by its name, keyed by the
+/// port's `(place_of(occurrence), label)`: the leaves of every other side of
+/// its name's chain ([`carry_chains`]), so a peer reached through sheets that
+/// only pass the harness on counts as one reached directly. A side of the
+/// port's own bundle, in any occurrence of the same place, is not a peer.
+pub(crate) fn global_peer_paths<'a, P: Ord + Clone>(
+    edges: &[(usize, usize, usize)],
+    occurrences: usize,
+    harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
+    place_of: impl Fn(usize) -> P,
+) -> BTreeMap<(P, Uuid), BTreeSet<String>> {
+    let mut out: BTreeMap<(P, Uuid), BTreeSet<String>> = BTreeMap::new();
+    for sides in carry_chains(edges, occurrences, harness_of).into_values() {
+        for &((attached, _), (occ, end)) in &sides {
+            // Only `join_global_names` attaches a side to a name node.
+            let (NAME_NODE, Some(label)) = (attached, end.label) else {
+                continue;
+            };
+            let place = place_of(occ);
+            let far = out.entry((place.clone(), label)).or_default();
+            for &(_, (peer_occ, peer)) in &sides {
+                if peer.bundle == end.bundle && place_of(peer_occ) == place {
+                    continue;
+                }
+                far.extend(peer.leaves.iter().map(|(path, _)| path.clone()));
+            }
+        }
+    }
+    out
 }

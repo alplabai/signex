@@ -8,7 +8,9 @@
 //! (`harness_type_conflict`) and, for one release, the ports that are now
 //! joined (`harness_port_joined`). A port with nothing to join is found per
 //! sheet (`rules::harness_port_unjoined`). A sheet checked alone has no peer,
-//! so only the project run reports these. Texts: `docs/ERC_RULES.md`.
+//! so only the project run reports these. Which harnesses a port meets comes
+//! from `signex_net::global_harness_peer_paths`, the netlist's own joins.
+//! Texts: `docs/ERC_RULES.md`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -38,10 +40,15 @@ struct PortAt<'g> {
 /// is filed under.
 pub fn project_global_harness_ports(graph: &ProjectGraph) -> Vec<(SheetKey, Violation)> {
     let ports = global_ports(graph);
+    if ports.is_empty() {
+        return Vec::new();
+    }
     let mut by_name: BTreeMap<&str, Vec<&PortAt<'_>>> = BTreeMap::new();
     for port in &ports {
         by_name.entry(port.name.as_str()).or_default().push(port);
     }
+    // What each port meets, as the netlist joins it (carries included).
+    let reach = signex_net::global_harness_peer_paths(graph);
     let mut out = Vec::new();
     for (name, group) in by_name {
         // One port, placed once, has no peer.
@@ -51,7 +58,7 @@ pub fn project_global_harness_ports(graph: &ProjectGraph) -> Vec<(SheetKey, Viol
         }
         joined(name, total, &group, &mut out);
         type_conflicts(name, &group, &mut out);
-        peer_mismatches(name, &group, &mut out);
+        peer_mismatches(name, &group, &reach, &mut out);
     }
     out
 }
@@ -148,22 +155,26 @@ fn type_conflicts(name: &str, group: &[&PortAt<'_>], out: &mut Vec<(SheetKey, Vi
     }
 }
 
-/// Each connector of a port's harness against the leaves of every peer's:
-/// what only one side carries is named on this side's connector, as for a
-/// harness that leaves through a sheet entry. A peer that is only a carry
-/// has no leaves, so it says nothing about the entries.
-fn peer_mismatches(name: &str, group: &[&PortAt<'_>], out: &mut Vec<(SheetKey, Violation)>) {
+/// Each connector of a port's harness against the leaves its name meets
+/// (`reach`, from `signex_net`): what only one side carries is named on this
+/// side's connector, as for a harness that leaves through a sheet entry. A
+/// peer that only passes the harness on counts with the harnesses it leads
+/// to.
+fn peer_mismatches(
+    name: &str,
+    group: &[&PortAt<'_>],
+    reach: &BTreeMap<(SheetKey, Uuid), BTreeSet<String>>,
+    out: &mut Vec<(SheetKey, Violation)>,
+) {
     let mut done: HashSet<(&SheetKey, &[Uuid])> = HashSet::new();
     for port in group {
         if !done.insert((port.key, port.bundle.connectors.as_slice())) {
             continue;
         }
-        let far: Vec<HarnessLeaf> = group
-            .iter()
-            .filter(|peer| {
-                !(peer.key == port.key && peer.bundle.connectors == port.bundle.connectors)
-            })
-            .flat_map(|peer| peer.bundle.leaves.iter().cloned())
+        let far: Vec<HarnessLeaf> = (reach.get(&(port.key.clone(), port.label)).into_iter())
+            .flatten()
+            .map(String::as_str)
+            .map(far_leaf)
             .collect();
         if far.is_empty() {
             continue;
@@ -181,5 +192,15 @@ fn peer_mismatches(name: &str, group: &[&PortAt<'_>], out: &mut Vec<(SheetKey, V
                 file(out, port, finding);
             }
         }
+    }
+}
+
+/// A far leaf as `compare_with_far` reads it: only its path counts, so it
+/// names no connector or entry.
+fn far_leaf(dotted: &str) -> HarnessLeaf {
+    HarnessLeaf {
+        connector: Uuid::nil(),
+        entry: Uuid::nil(),
+        path: dotted.split('.').map(str::to_string).collect(),
     }
 }

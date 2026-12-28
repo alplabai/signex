@@ -391,6 +391,13 @@ impl SheetConnectivity {
         Self { parent }
     }
 
+    /// Join the nets wired to same-path harness entries, the last layer
+    /// `build_netlist` applies (#1280, #4374). `joins` must come from the
+    /// sheet this connectivity was built from.
+    pub fn join_harness_entries(&mut self, joins: &crate::HarnessEntryJoins) {
+        joins.join_into(&mut self.parent);
+    }
+
     /// The union-find itself, for a derivation that reads it directly (see
     /// `incremental`).
     pub(crate) fn into_parent(self) -> PointMap<Key, Key> {

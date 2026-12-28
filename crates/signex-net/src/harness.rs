@@ -14,6 +14,7 @@ use crate::build::{SegmentIndex, pt_key};
 use crate::uf::{Key, find, union};
 
 mod global;
+pub(crate) use global::global_peer_paths;
 
 /// A harness-typed sheet entry lying on a bundle.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -378,8 +379,30 @@ pub(crate) fn join_entry_nets<S: BuildHasher>(
     sheet: &SchematicSheet,
     parent: &mut HashMap<Key, Key, S>,
 ) {
-    for (key, join) in entry_joins(sheet) {
-        union(parent, key, join);
+    HarnessEntryJoins::of_sheet(sheet).join_into(parent);
+}
+
+/// A sheet's harness joins ([`entry_joins`]) for a consumer that builds its
+/// own [`SheetConnectivity`](crate::SheetConnectivity): ERC joins them with
+/// [`join_harness_entries`](crate::SheetConnectivity::join_harness_entries),
+/// so it joins the entries the netlist joins (#4374).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HarnessEntryJoins(Vec<(Key, Key)>);
+
+impl HarnessEntryJoins {
+    /// The joins of `sheet`; none for a sheet without connectors.
+    #[must_use]
+    pub fn of_sheet(sheet: &SchematicSheet) -> Self {
+        let mut joins: Vec<(Key, Key)> = entry_joins(sheet).into_iter().collect();
+        joins.sort_unstable();
+        Self(joins)
+    }
+
+    /// Join each entry point with the one it is joined to in `parent`.
+    pub(crate) fn join_into<S: BuildHasher>(&self, parent: &mut HashMap<Key, Key, S>) {
+        for &(key, join) in &self.0 {
+            union(parent, key, join);
+        }
     }
 }
 
@@ -393,16 +416,29 @@ pub(crate) struct SheetHarnessNets {
     /// Net root -> its compiled name `<Type>.<path>`, the name a net takes
     /// when no label names it.
     pub(crate) names: HashMap<Key, String>,
-    /// Per `child_sheets` entry: each harness-typed sheet entry's name with
-    /// the leaves of the bundle it touches.
-    pub(crate) pins: Vec<Vec<(String, Leaves)>>,
-    /// Each harness port's name with the leaves of its bundle.
-    pub(crate) ports: Vec<(String, Leaves)>,
+    /// Per `child_sheets` entry: each harness-typed sheet entry on a bundle
+    /// with leaves.
+    pub(crate) pins: Vec<Vec<BundleEnd>>,
+    /// Each harness port on a bundle with leaves.
+    pub(crate) ports: Vec<BundleEnd>,
     /// The Global ones of `ports` (#4374): they join by name project-wide.
-    pub(crate) global_ports: Vec<(String, Leaves)>,
+    pub(crate) global_ports: Vec<BundleEnd>,
     /// The bundles that only pass a harness on; their ports and typed
     /// entries are listed here, not in `pins` / `ports`.
     pub(crate) carries: Vec<Carry>,
+}
+
+/// A typed sheet entry or a harness port where a harness leaves its sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BundleEnd {
+    /// The entry's or port's name.
+    pub(crate) name: String,
+    /// The port's label; `None` for a typed sheet entry.
+    pub(crate) label: Option<Uuid>,
+    /// The bundle it lies on, by its union-find class.
+    pub(crate) bundle: Key,
+    /// The bundle's leaves.
+    pub(crate) leaves: Leaves,
 }
 
 /// A bundle that passes a harness on (#2657): it has no nets of its own, so
@@ -461,8 +497,12 @@ pub(crate) fn sample(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) -> 
                 carry_types.entry(class).or_default().insert(ty);
                 continue;
             }
-            let leaves = root_leaves(&mut topo, class, parent);
-            out.pins[index].push((name.to_string(), leaves));
+            out.pins[index].push(BundleEnd {
+                name: name.to_string(),
+                label: None,
+                bundle: class,
+                leaves: root_leaves(&mut topo, class, parent),
+            });
         }
     }
     for label in port_labels(sheet) {
@@ -481,11 +521,16 @@ pub(crate) fn sample(sheet: &SchematicSheet, parent: &mut HashMap<Key, Key>) -> 
             }
             continue;
         }
-        let leaves = root_leaves(&mut topo, class, parent);
+        let end = BundleEnd {
+            name: name.to_string(),
+            label: Some(label.uuid),
+            bundle: class,
+            leaves: root_leaves(&mut topo, class, parent),
+        };
         if global {
-            out.global_ports.push((name.to_string(), leaves.clone()));
+            out.global_ports.push(end.clone());
         }
-        out.ports.push((name.to_string(), leaves));
+        out.ports.push(end);
     }
     // A connector-less bundle that is not a carry has no leaves, so it joins
     // nothing either way.
@@ -539,10 +584,10 @@ pub(crate) fn join_across_sheets<'a>(
             continue;
         };
         let ports = &harness_of(child_occ).ports;
-        for (pin_name, pin_leaves) in pins {
-            for (_, port_leaves) in ports.iter().filter(|(name, _)| name == pin_name) {
-                for (path, pr) in pin_leaves {
-                    for (_, cr) in port_leaves.iter().filter(|(p, _)| p == path) {
+        for pin in pins {
+            for port in ports.iter().filter(|port| port.name == pin.name) {
+                for (path, pr) in &pin.leaves {
+                    for (_, cr) in port.leaves.iter().filter(|(p, _)| p == path) {
                         union(l2, (parent_occ, *pr), (child_occ, *cr));
                     }
                 }
@@ -555,24 +600,51 @@ pub(crate) fn join_across_sheets<'a>(
 /// One carry of one occurrence: `(occurrence, index in its carries)`.
 type CarryId = (usize, usize);
 
-/// The leaves one side brings to a carry: `(occurrence, leaves)`.
-type Side<'a> = (usize, &'a Leaves);
+/// The end one side brings to a carry: `(occurrence, end)`.
+pub(crate) type Side<'a> = (usize, &'a BundleEnd);
 
 /// The net roots a carried harness joins, per harness path.
 type PathRoots<'a> = BTreeMap<&'a str, Vec<(usize, Key)>>;
 
-/// Join every side a chain of carries meets (#2657). Carries that face each
-/// other across an edge are one carry; each side with leaves (a parent's
-/// typed entry or a child's port on a bundle with connectors) is attached to
-/// it, and the attached sides' leaves of the same path are one net. A Global
-/// port's name is one more node of the chains (#4374): every carry and every
-/// side holding that name meets there.
+/// Join every side a chain of carries meets ([`carry_chains`]): the sides'
+/// leaves of the same path are one net.
 fn join_through_carries<'a>(
     l2: &mut HashMap<(usize, Key), (usize, Key)>,
     edges: &[(usize, usize, usize)],
     occurrences: usize,
     harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
 ) {
+    for sides in carry_chains(edges, occurrences, harness_of).into_values() {
+        // Path -> the net roots of that path, in a fixed order.
+        let mut paths: PathRoots<'_> = BTreeMap::new();
+        for (_, (occ, end)) in sides {
+            for (path, root) in &end.leaves {
+                paths.entry(path.as_str()).or_default().push((occ, *root));
+            }
+        }
+        for nodes in paths.values() {
+            let Some((&first, rest)) = nodes.split_first() else {
+                continue;
+            };
+            for &node in rest {
+                union(l2, first, node);
+            }
+        }
+    }
+}
+
+/// Every side a chain of carries meets, by chain, each with the carry it is
+/// attached to (#2657). Carries that face each other across an edge are one
+/// carry; each side with leaves (a parent's typed entry or a child's port on
+/// a bundle with connectors) is attached to it. A Global port's name is one
+/// more node of the chains (#4374): every carry and every side holding that
+/// name meets there. The one rule the netlist and ERC's Global port check
+/// read.
+pub(crate) fn carry_chains<'a>(
+    edges: &[(usize, usize, usize)],
+    occurrences: usize,
+    harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
+) -> BTreeMap<CarryId, Vec<(CarryId, Side<'a>)>> {
     let mut chains: HashMap<CarryId, CarryId> = HashMap::new();
     let mut sides: Vec<(CarryId, Side<'a>)> = Vec::new();
     for &(parent_occ, cs_index, child_occ) in edges {
@@ -584,37 +656,27 @@ fn join_through_carries<'a>(
             for &(cj, _) in down_carries.iter().filter(|(_, n)| *n == name) {
                 union(&mut chains, (parent_occ, ci), (child_occ, cj));
             }
-            for (_, leaves) in down.ports.iter().filter(|(n, _)| n == name) {
-                sides.push(((parent_occ, ci), (child_occ, leaves)));
+            for port in down.ports.iter().filter(|port| port.name == name) {
+                sides.push(((parent_occ, ci), (child_occ, port)));
             }
         }
         let Some(pins) = up.pins.get(cs_index) else {
             continue;
         };
         for &(cj, name) in &down_carries {
-            for (_, leaves) in pins.iter().filter(|(n, _)| n == name) {
-                sides.push(((child_occ, cj), (parent_occ, leaves)));
+            for pin in pins.iter().filter(|pin| pin.name == name) {
+                sides.push(((child_occ, cj), (parent_occ, pin)));
             }
         }
     }
     global::join_global_names(&mut chains, &mut sides, occurrences, harness_of);
-    // Chain root -> path -> the net roots of that path, in a fixed order.
-    let mut joined: BTreeMap<CarryId, PathRoots<'_>> = BTreeMap::new();
-    for (carry, (occ, leaves)) in sides {
-        let chain = find(&mut chains, carry);
-        let paths = joined.entry(chain).or_default();
-        for (path, root) in leaves {
-            paths.entry(path.as_str()).or_default().push((occ, *root));
-        }
+    let mut out: BTreeMap<CarryId, Vec<(CarryId, Side<'a>)>> = BTreeMap::new();
+    for (carry, side) in sides {
+        out.entry(find(&mut chains, carry))
+            .or_default()
+            .push((carry, side));
     }
-    for nodes in joined.values().flat_map(BTreeMap::values) {
-        let Some((&first, rest)) = nodes.split_first() else {
-            continue;
-        };
-        for &node in rest {
-            union(l2, first, node);
-        }
-    }
+    out
 }
 
 /// `(carry index, entry name)` of each carry's typed entry on the sheet

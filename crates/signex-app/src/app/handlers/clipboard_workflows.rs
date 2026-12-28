@@ -196,6 +196,9 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
     let grid = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
     match engine.copy_selection(selected, grid, &mut app_ids()) {
         Ok(Some(copied)) => {
+            if let Some(line) = left_out_line(selected) {
+                crate::diagnostics::log_info(line);
+            }
             app.interaction_state.clipboard = Some(copied);
             app.interaction_state.pcb_clipboard = None;
             CopyOutcome::Carried
@@ -214,6 +217,44 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
             CopyOutcome::Failed
         }
     }
+}
+
+/// The Messages line for what a Copy that carried part of `selected` left
+/// out, by kind (#4359), or `None` when it left nothing out. A symbol field
+/// and a harness entry travel with their symbol and connector, so they are
+/// not named.
+fn left_out_line(selected: &[signex_types::schematic::SelectedItem]) -> Option<String> {
+    use signex_types::schematic::SelectedKind;
+
+    let (_, left_out) = signex_engine::partition_cuttable(selected);
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for item in &left_out {
+        if matches!(
+            item.kind,
+            SelectedKind::SymbolRefField
+                | SelectedKind::SymbolValField
+                | SelectedKind::SymbolParamField
+                | SelectedKind::HarnessEntry
+        ) {
+            continue;
+        }
+        let kind = signex_engine::kind_label(item.kind);
+        match counts.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((kind, 1)),
+        }
+    }
+    if counts.is_empty() {
+        return None;
+    }
+    let listed: Vec<String> = counts
+        .iter()
+        .map(|(kind, n)| format!("{kind} ({n})"))
+        .collect();
+    Some(format!(
+        "Copy: left out what the clipboard does not carry: {}. Bus entries, sheet symbols, sheet pins and drawings are not copied.",
+        listed.join(", ")
+    ))
 }
 
 fn handle_clipboard_paste_requested(app: &mut Signex) {

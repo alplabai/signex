@@ -61,6 +61,7 @@ mod channels_tests;
 mod components;
 mod cross_refs;
 mod designators;
+mod harness_peers;
 mod members;
 mod name_changes;
 mod names;
@@ -77,6 +78,7 @@ pub use channels::{ChannelDesignators, EntryBuses, channel_uuid};
 pub(crate) use channels::{CompiledOccurrence, compiled_occurrences};
 pub use components::{ComponentPin, ComponentReport, PlacedPin, PlacedSymbol, UnconnectedPin};
 pub use cross_refs::{CrossRefPartner, PortCrossRef};
+pub use harness_peers::global_harness_peer_paths;
 pub use members::{NetMember, NetMemberKind, NetMembers};
 pub use name_changes::{
     ProjectNetChange, project_name_changes, project_name_changes_as_written,
