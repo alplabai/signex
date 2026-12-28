@@ -23,7 +23,7 @@
 
 use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
-use signex_engine::{Command, EngineNotice};
+use signex_engine::{Command, EngineNotice, StepOrigin};
 use signex_i18n_ids::{MessageId, ids};
 use signex_net::NameChange;
 use signex_types::schematic::{
@@ -40,7 +40,7 @@ use crate::app::handlers::canvas::{
 };
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice};
-use crate::app::state::sheet_change::{CommandsRun, OneCommand};
+use crate::app::state::sheet_change::{CommandsRun, LandedStep, OneCommand, StepEnd};
 use crate::extension::EditKind;
 
 /// What a placement id commits.
@@ -165,10 +165,11 @@ pub(crate) enum OwnStep {
     Batch,
 }
 
-/// The undo step a request's commands are: the call they are planned for, and
-/// the label the step is recorded under.
+/// The undo step a request's commands are: the call they are planned for, the
+/// transport the request came over, and the label the step is recorded under.
 pub(crate) struct CallStep {
     pub call: CallContext,
+    pub transport: StepOrigin,
     pub label: String,
 }
 
@@ -328,10 +329,10 @@ pub(crate) fn run_on_target<T>(
     }
     let recorded = app.sheet_edit_to_record(&commands);
     let failure = shown.failure;
-    let (run, landed_step) = match &step {
-        Some(OwnStep::Request(step)) => {
-            (app.document_state).run_call_commands(&step.call, commands, failure)
-        }
+    let (run, end) = match &step {
+        Some(OwnStep::Request(CallStep {
+            call, transport, ..
+        })) => (app.document_state).run_call_commands(call, *transport, commands, failure),
         Some(OwnStep::Batch) => (
             (app.document_state).run_edit_commands(commands, OneCommand::Batch),
             None,
@@ -342,7 +343,7 @@ pub(crate) fn run_on_target<T>(
         ),
     };
     let changed = run.outcome == MutationOutcome::Changed;
-    let notices = show_run(app, shown, run)?;
+    let (notices, landed_step) = show_run(app, shown, run, end)?;
     if changed && let Some(commands) = recorded {
         app.note_sheet_edit(commands);
     }
@@ -357,22 +358,34 @@ pub(crate) fn run_on_target<T>(
 }
 
 /// Show, as `shown`, what the core's run of a handler's commands did: what the
-/// engine said of it, or why nothing changed.
-fn show_run(
+/// engine said of it, or why nothing changed. `end` is the end of the run's
+/// own step: one that landed is handed back, for the caller to show last.
+pub(super) fn show_run(
     app: &mut Signex,
     shown: RunShown,
     run: CommandsRun,
-) -> Result<Vec<EngineNotice>, String> {
+    end: Option<StepEnd>,
+) -> Result<(Vec<EngineNotice>, Option<LandedStep>), String> {
     let scope = RefreshScope::ActiveCanvas {
         clear_overlay: shown.clear_overlay,
         update_selection_info: shown.update_selection_info,
     };
     app.project_events(run.events, scope);
+    let landed = match end {
+        Some(StepEnd::Landed(landed)) => Some(landed),
+        // What a refused landing took back is shown on its own sheet, which
+        // need not be the active one.
+        Some(StepEnd::Refused(refused)) => {
+            app.project_events(refused.events, RefreshScope::Sheet);
+            None
+        }
+        Some(StepEnd::RolledBack) | None => None,
+    };
     if run.outcome == MutationOutcome::Failed {
         let refusal = run.refusal;
         return Err(refusal.unwrap_or_else(|| "the engine refused the edit".into()));
     }
-    Ok(run.notices)
+    Ok((run.notices, landed))
 }
 
 /// `place_net_label` / `place_local_net_label at=x,y text=.. [rotation=..]`.

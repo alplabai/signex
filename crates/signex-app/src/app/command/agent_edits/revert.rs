@@ -303,13 +303,14 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         return refused(reason.clone());
     }
     if let Some(reason) = failure.as_ref() {
-        // The checks above make this unreachable. Documents already taken
-        // back stay so: the state below follows them, never a stale group.
+        // The checks above do not cover a value the person is typing: it can
+        // be refused once the step is back, say on a drawing that is locked
+        // again. Documents already taken back stay so: the state below follows
+        // them, never a stale group.
         crate::diagnostics::log_error(
             "A command client's revert stopped after some documents of the group were already taken back",
             &anyhow::anyhow!(reason.clone()),
         );
-        debug_assert!(false, "a revert failed after the checks: {reason}");
     }
     app.document_state.agent_edits.forget_step(group);
     app.document_state.take_undo_group_record(group);
@@ -399,13 +400,17 @@ pub(crate) fn take_back_on_sheet(
     let revision = revision_now(app, path);
     // A step taken back moves the revision, so one with an empty patch
     // still counts and reaches the check of the caller (#2645).
-    let stopped = failure.is_some() || revision == before;
-    if stopped && discard.patch == signex_engine::DocumentPatch::NONE {
+    let stopped = revision == before;
+    if stopped {
         let why = failure.unwrap_or_else(|| "nothing was changed".to_string());
         return (None, Some(why));
     }
-    let taken = (path.to_path_buf(), revision, Some(discard.patch));
-    (Some(taken), failure)
+    // The engine does not say what the entry that failed had moved already.
+    let patch = match failure {
+        Some(_) => signex_engine::DocumentPatch::FULL,
+        None => discard.patch,
+    };
+    (Some((path.to_path_buf(), revision, Some(patch))), failure)
 }
 
 /// The answer of a revert that took back `taken`, and its Messages line.
