@@ -12,12 +12,13 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use crate::app::core::dir_case::IdentityRule;
-use crate::app::handlers::project_case::probe_case_outcome;
+use crate::app::state::ProjectId;
 use crate::app::state::project_case::{
     CaseProbeOutcome, undecided_identity_fold, undecided_message,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
-use crate::app::{FileMsg, Message, Signex};
+use crate::app::state::volume_case::probe_directory_case;
+use crate::app::{FileMsg, Message, ProjectMsg, Signex};
 
 pub(crate) use crate::app::core::dir_case::FoldAnswer;
 
@@ -329,6 +330,27 @@ pub(crate) enum SaveGuard {
     Clear,
     /// Hold the write until the directory's probe (this task) has answered.
     Waiting(Task<Message>),
+}
+
+/// Probe `dir`'s volume on a blocking worker.
+async fn probe_case_outcome(dir: PathBuf) -> CaseProbeOutcome {
+    match crate::io_ports::worker::run_job(move || probe_directory_case(&dir)).await {
+        Ok(Ok(Some(ignores_case))) => CaseProbeOutcome::Decided(ignores_case),
+        Ok(Ok(None)) => CaseProbeOutcome::Undecided,
+        Ok(Err(reason)) => CaseProbeOutcome::StatFailed(reason),
+        Err(error) => CaseProbeOutcome::Failed(error.to_string()),
+    }
+}
+
+/// Probe the volume of project `project_id`'s folder `dir` off the update
+/// thread (#694).
+pub(super) fn spawn_case_probe(project_id: ProjectId, dir: PathBuf) -> Task<Message> {
+    Task::perform(probe_case_outcome(dir), move |outcome| {
+        Message::Project(ProjectMsg::CaseProbed {
+            project_id,
+            outcome,
+        })
+    })
 }
 
 /// Probe `dir`'s volume off the update thread.

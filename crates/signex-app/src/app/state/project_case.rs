@@ -13,7 +13,7 @@
 //!
 //! One fold per project: whoever picks the project reads `case_fold` once and
 //! passes it down; nothing downstream re-derives it from a path. The probe
-//! itself is started in `app/handlers/project_case.rs`.
+//! itself is started in `app/handlers/document_files/dir_case.rs`.
 
 use std::path::Path;
 
@@ -22,7 +22,6 @@ use crate::app::core::dir_case::{FoldAnswer, IdentityRule};
 use crate::app::core::project::paths::{path_is_under, path_key_with};
 
 pub use crate::app::core::case_probe::CaseProbeOutcome;
-pub(crate) use crate::app::handlers::project_case::spawn_case_probe;
 
 /// The one answer for a directory nobody could decide: its case variants are
 /// one file. Two documents for one file can lose edits; one document for two
