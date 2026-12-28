@@ -241,16 +241,28 @@ older repository, in `.git/info/attributes`, so nothing tracked changes):
 *.snxfpt diff=snxfpt
 ```
 
-and, only when a `signex-cli` executable is found (an absolute `PATH` entry,
-or next to the running app), the local setting with the absolute path, quoted
-for git's shell:
+and, only when a program that prints this text is found (an absolute `PATH`
+entry, or next to the running app), the local setting with its absolute path,
+quoted for git's shell. The program is `signex-textconv`, which the release
+packages install beside the app (the AppImage does not: its folder exists only
+while it runs). It reads the file on standard input, prints the same text as
+this verb and hosts nothing else of Signex. The setting is a shell function
+that prints the file as it is once the program is gone, because git fails the
+whole diff when it cannot start a driver:
+
+```
+f() { if [ -x '/path/to/signex-textconv' ]; then '/path/to/signex-textconv'; else cat; fi <"$1"; }; f
+```
+
+Where only a `signex-cli` is found, the setting names this verb, as every
+repository set up before `signex-textconv` does; the verb stays for them:
 
 ```
 git config diff.snxfpt.textconv "'/path/to/signex-cli' library textconv"
 ```
 
-An ordinary library's repository keeps a driver it already names. Release
-builds ship the app without `signex-cli`; then the setting is not
+An ordinary library's repository keeps a driver it already names. When neither
+program is found the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
 
