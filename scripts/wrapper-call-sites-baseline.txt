@@ -42,7 +42,7 @@ mark_active_document_dirty 2
 
 # what: calls of execute_on_sheet.
 # evidence: 6 on trunk e33264217 (inventory 1.2), less row 184 (a swap on the
-# sheet, #2704) and rows 11 and 13 (the net colours of a named sheet, #2326),
+# sheet, #2704) and rows 12 and 14 (the net colours of a named sheet, #2326),
 # whose commands the core's `run_edit_commands` runs.
 # principle: each goes with its area's handlers in slice 6.
 execute_on_sheet 3

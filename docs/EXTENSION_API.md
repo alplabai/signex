@@ -1883,7 +1883,8 @@ The edit paths that ask, by where they check:
 | An agent's edit list, for every sheet it names | `command/agent_edits/group_run.rs`, `run_listed` | Edit |
 | Edits that check the sheet first (a Parameter Manager cell and a pending Page Options or panel edit of a sheet not in view), and the rich text editor before it opens | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
 | Pin and gate swap from the sheet, by menu or from operands | `command/placement_operands.rs`, `run_on_target` | Edit |
-| By-path edit and step of a sheet (agent socket, command line) | `sheet_on.rs`, `execute_on_sheet` and `step_sheet_on` | Edit, Undo, Redo |
+| An edit of another sheet by its path (a Parameter Manager cell, a table's CSV import, a union) | `sheet_on.rs`, `execute_on_sheet` | Edit |
+| Undo and redo of a sheet by its path (agent socket, command line) | `sheet_on.rs`, `step_sheet_on` | Undo, Redo |
 | Undo and redo of the active sheet, its net-class picks and grouped steps | `mutation_gateway.rs`, `apply_engine_step`; `pick_undo.rs`, `step_net_class_pick` | Undo, Redo |
 | Board edits, undo and redo, grouped board steps | `handlers/pcb_edit.rs`, `execute_board_commands`, `execute_board_commands_grouped`, `step_board_once`; `undo_groups.rs`, `step_board_undo_group` | Edit, Undo, Redo |
 | Multi-sheet runs (sheet sync, rail rename, sheet numbering, the Parameter Manager's write, Reset Duplicates' write) | `sheet_write.rs`, `write_sheets_as_group` | Edit |
