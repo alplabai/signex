@@ -6,10 +6,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use signex_io::{ActorId, BindEpoch, Confine, EffectScope, OriginClass, StoreKey, answer_inline};
 use uuid::Uuid;
 
@@ -59,12 +59,25 @@ fn elsewhere() -> EffectScope {
     scope_of(&StoreKey::root("/conformance-elsewhere").expect("a key"))
 }
 
+/// An id no other call in this process gave. Counted, not random: this crate
+/// is a domain crate, and `--all-features` builds this module into it.
+fn next_id() -> Uuid {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let count = u128::from(LAST.fetch_add(1, Ordering::Relaxed)) + 1;
+    Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0000 | count)
+}
+
+/// The time the suites and fakes write.
+pub(super) fn test_time() -> DateTime<Utc> {
+    DateTime::UNIX_EPOCH + chrono::Duration::days(20_000)
+}
+
 /// The header of a library kept in `mode`.
 pub fn manifest(mode: LibraryMode) -> Manifest {
     Manifest {
         library: LibraryMeta {
             name: "Conformance".into(),
-            library_id: Uuid::now_v7(),
+            library_id: next_id(),
             description: None,
         },
         mode,
@@ -76,10 +89,10 @@ pub fn manifest(mode: LibraryMode) -> Manifest {
 
 /// A row named `pn` that one distributor lists.
 pub fn row(pn: &str) -> ComponentRow {
-    let now = Utc::now();
+    let now = test_time();
     ComponentRow {
         alternate_symbols: Vec::new(),
-        row_id: Uuid::now_v7(),
+        row_id: next_id(),
         internal_pn: InternalPn::new(pn),
         class: ComponentClass::new("resistor"),
         datasheet: DatasheetRef::default(),
@@ -87,7 +100,7 @@ pub fn row(pn: &str) -> ComponentRow {
         description: String::new(),
         more_datasheets: Vec::new(),
         state: LifecycleState::Draft,
-        symbol_ref: PrimitiveRef::new(Uuid::now_v7(), Uuid::now_v7()),
+        symbol_ref: PrimitiveRef::new(next_id(), next_id()),
         footprint_ref: None,
         alternate_footprints: Vec::new(),
         sim_ref: None,
@@ -343,7 +356,7 @@ fn a_row_is_kept_and_a_stale_write_refused(store: &dyn LibraryStore, library: &S
 
     let missing = RowAt {
         table: "R".into(),
-        row: Uuid::now_v7().into(),
+        row: next_id().into(),
     };
     let questions = vec![
         LibraryQuestion::Tables,
@@ -507,7 +520,7 @@ pub fn distributor_service_keeps_its_contract(
     }
     let own = scope_of(library);
     assert!(report(run(&own, refresh(RowsToRefresh::All, true))).cancelled);
-    let nobody = RowsToRefresh::Only(BTreeSet::from([Uuid::now_v7()]));
+    let nobody = RowsToRefresh::Only(BTreeSet::from([next_id()]));
     let none = report(run(&own, refresh(nobody, false)));
     assert_eq!(none.rows_considered, 0);
     assert_eq!(stored(), 0, "nothing was stored so far");
@@ -602,7 +615,7 @@ mod tests {
 
     #[test]
     fn the_distributor_fake_keeps_the_contract() {
-        let service = MemoryDistributors::new([Uuid::now_v7()].into(), "good", "DigiKey");
+        let service = MemoryDistributors::new([next_id()].into(), "good", "DigiKey");
 
         distributor_service_keeps_its_contract(&service, &library(), "good", &|| service.stored());
     }
