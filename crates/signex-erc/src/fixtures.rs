@@ -389,6 +389,8 @@ pub(crate) fn net_parameters(
         rules: Default::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 

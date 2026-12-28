@@ -878,6 +878,8 @@ pub use directive::{
     BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, DirectiveDisplay,
     NetRules, diff_pair_candidates, diff_pair_halves, diff_pair_halves_present,
 };
+mod directive_look;
+pub use directive_look::FlagDirection;
 mod directive_flag;
 pub use directive_flag::{
     DIRECTIVE_FLAG_LINE_MM, DIRECTIVE_FLAG_PAD_MM, DIRECTIVE_FLAG_TEXT_MM, DirectiveFlag,

@@ -693,6 +693,10 @@ mod schematic_field_drag;
 #[path = "regression/directive_display.rs"]
 mod directive_display;
 
+// #4358: a directive flag's own colour and direction: undo, dirty, save.
+#[path = "regression/directive_look.rs"]
+mod directive_look;
+
 // #2420 — Blanket, Compile Mask and Differential Pair directives.
 #[path = "regression/schematic_directives.rs"]
 mod schematic_directives;

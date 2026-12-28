@@ -100,6 +100,7 @@ pub(super) fn power_sheet() -> SchematicSheet {
         position: Point::new(3.0, 3.0),
         class: None,
         display: Default::default(),
+        color: None,
     });
     s
 }

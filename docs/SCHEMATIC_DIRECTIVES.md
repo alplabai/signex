@@ -348,7 +348,9 @@ documents disagree on.
 
 ## Drawing
 
-All four use the directive colour the No-ERC diamond uses (`no_connect`): a
+All four use the directive colour the No-ERC diamond uses (`no_connect`),
+unless a Net Parameters directive or a Differential Pair has a colour of its
+own ([Flag look](#flag-look)): a
 Net Blanket is a dashed outline, a Compile Mask a dotted one. A Net
 Parameters directive, a Differential Pair and a Net Blanket's class label
 are drawn in the directive's own **Display** style (#3397, mockup row 153),
@@ -358,7 +360,7 @@ use different styles; there is no sheet-wide setting.
 
 | Display | Net Parameters | Differential Pair | Net Blanket (with a class) |
 |---|---|---|---|
-| Box | a flag on a stem above its wire | the coupled-pair glyph | a flag below the outline's right end |
+| Box | a flag on a stem above its wire, or the way it points ([Flag look](#flag-look)) | the coupled-pair glyph | a flag below the outline's right end |
 | Tag | a pill on the wire: class glyph and the class | a pill on the wire: pair glyph and `USB +` / `USB −` | a pill on the top edge, near its right end |
 | Glyph only | a small square on the wire with the class glyph | the coupled-pair glyph | the square on the top edge |
 
@@ -399,6 +401,31 @@ kind has its own box under Schematics include in the export options: "Net
 Blankets" and "Net Parameters" are on by default, "Compile Masks" and
 "Differential Pairs" off (decision of 2026-11-25). Print Preview redraws
 when any of them changes.
+
+### Flag look {#flag-look}
+
+A Net Parameters directive and a Differential Pair can carry a colour of
+their own (#4358), picked in the Color row of their Display section on the
+shared colour field and saved as `color` (`r`, `g`, `b`, `a`). The canvas,
+SVG, PDF and print draw every mark of the directive in it, strokes, plates
+and text, instead of the directive colour; Theme (no colour, left out of the
+file) draws in the directive colour as before. A Net Blanket and a Compile
+Mask have no colour of their own. On paper the strokes take the colour's
+alpha but the text is drawn opaque: a page text element has no fill alpha.
+
+A Net Parameters directive's Box flag can point up (the default, left out
+of the file), right, left or down, picked in the Direction row and saved as
+`direction`. The stem leaves the directive that way and the box sits at its
+end: up or down, the box hangs to the right of the stem; right or left, it
+is centred on it. The text stays horizontal (DECISIONS 2026-12-27). The row is live only while the Display is Box; a Tag or a
+Glyph only keeps the direction for when the directive goes back to Box. A
+rotate or a flip of a selection turns a Box flag with the rest: a quarter
+turn in the rotate's sense, mirrored on a flip (`transform::about_centre`).
+A Tag or Glyph only draws no flag, so a turn leaves its direction alone and
+the sheet keeps its token.
+The pick area follows the drawn flag. Each pick is one undo step. A sheet
+with a colour or a direction writes `snxsch/1.15`
+([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
 
 ## No-ERC rule list
 
