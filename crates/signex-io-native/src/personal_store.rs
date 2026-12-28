@@ -2,9 +2,11 @@
 //! folder (#4205). The record of a project's notebook results is
 //! `cell-results/<hash of the project's real path>.json`, the folder, name
 //! and bytes the app always used, so a record kept before still counts. The
-//! data folder is no confine root of a project, so it is opened here at each
-//! call and never bound in `ScopedFs`; its files are reached only through
-//! `signex-io-platform-fs`, which follows no link at a name.
+//! data folder is held as a root of a [`ScopedFs`] of the store's own
+//! (write-ledger.md, B7), made here and handed to no one: the ports that
+//! work in projects share another one, so no scope of theirs, whatever its
+//! confine names, reaches the data folder by this hold. No link is followed
+//! at a name.
 //!
 //! shortcut: the version is compared right before the write, not under a
 //! lock, as `NativeDocumentStore` does; add a lock file when a kind cannot
@@ -12,29 +14,53 @@
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use signex_io::{
     ContentHash, EffectScope, Expect, Failure, PersonalItem, PersonalKind, PersonalReadOutcome,
-    PersonalRecord, PersonalStore, PersonalWrite, Reply, WriteOutcome,
+    PersonalRecord, PersonalStore, PersonalWrite, Reply, StoreKey, WriteOutcome,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, OwnName, Root};
 
 use crate::journal_sink::{journal_failure, not_a_folder};
-use crate::scoped_fs::{failure_of, path_of};
+use crate::scoped_fs::{ScopedFs, failure_of, real_path_of};
 use crate::token_of;
 
 /// The native personal store: the records under the person's data folder.
 #[derive(Debug, Clone)]
 pub struct NativePersonalStore {
+    /// Holds the data folder and nothing else. Never handed out.
+    fs: Arc<ScopedFs>,
     /// `None`: this computer names no data folder.
-    data: Option<PathBuf>,
+    data: Option<StoreKey>,
 }
 
 impl NativePersonalStore {
-    /// The store in the data folder `data`; `None` holds no record and
+    /// The store in the data folder `data`, opened here when it is there and
+    /// at the first call that finds it otherwise; `None` holds no record and
     /// refuses every write.
     pub fn new(data: Option<PathBuf>) -> Self {
-        Self { data }
+        // Only an empty path or one with a NUL has no key: it names no folder.
+        let data =
+            data.and_then(|path| StoreKey::root(path.into_os_string().into_encoded_bytes()).ok());
+        let fs = ScopedFs::default();
+        if let Some(Err(refused)) = data.as_ref().map(|data| fs.own_root(data)) {
+            tracing::debug!("{refused}; the next read or write tries again");
+        }
+        Self {
+            fs: Arc::new(fs),
+            data,
+        }
+    }
+
+    /// The held data folder `data`; `MissingParentDir` when it is not there.
+    fn root(&self, data: &StoreKey) -> Result<Arc<Root>, Failure> {
+        self.fs
+            .own_root(data)
+            .map_err(|refused| match refused.failure {
+                Failure::NotFound => Failure::MissingParentDir,
+                other => other,
+            })
     }
 
     fn read_now(&self, scope: &EffectScope, at: &PersonalItem) -> PersonalReadOutcome {
@@ -43,11 +69,13 @@ impl NativePersonalStore {
         let Some(data) = &self.data else {
             return Ok(None);
         };
-        match Root::open(data) {
-            Ok(root) => read_record(&root, at.kind, &name),
-            // Nothing was ever kept here.
-            Err(ConfineError::NotFound) => Ok(None),
-            Err(error) => Err(failure_of(error)),
+        let read = self
+            .root(data)
+            .and_then(|root| read_record(&root, at.kind, &name));
+        match read {
+            // No data folder: nothing is kept here.
+            Err(Failure::MissingParentDir) => Ok(None),
+            read => read,
         }
     }
 
@@ -66,10 +94,7 @@ impl NativePersonalStore {
         let data = (self.data.as_ref())
             .ok_or_else(|| Failure::Io("no data folder to record the results in".to_string()))?;
         // The data folder itself is never made here.
-        let root = Root::open(data).map_err(|error| match error {
-            ConfineError::NotFound => Failure::MissingParentDir,
-            other => failure_of(other),
-        })?;
+        let root = self.root(data)?;
         let observed = read_record(&root, kind, &name)?.map(|record| record.version);
         if !write.expect.admits(observed.as_ref()) {
             return Ok(WriteOutcome::ExpectationFailed { observed });
@@ -147,8 +172,7 @@ fn folder_name(kind: PersonalKind) -> &'static str {
 fn file_name(at: &PersonalItem) -> Result<String, Failure> {
     match at.kind {
         PersonalKind::NotebookResults => {
-            let path = path_of(&at.item).ok_or(Failure::UnsupportedKey)?;
-            let real = std::fs::canonicalize(&path).unwrap_or(path);
+            let real = real_path_of(&at.item).ok_or(Failure::UnsupportedKey)?;
             Ok(hashed_name(&real.to_string_lossy()))
         }
     }
