@@ -889,13 +889,6 @@ fn run_in_window(
         std::mem::swap(&mut app.interaction_state.pcb_selection, selection);
     }
     let board_revision_before = app.document_state.pcb_revisions.get(&target_path).copied();
-    // The main window's project, read before its tab leaves `active_tab` and
-    // its sheet `active_path` (an outer window's action already set it).
-    let saved_main_project = app.interaction_state.main_window_project;
-    if app.interaction_state.acting_window.is_none() {
-        let shown = app.document_state.active_document_project();
-        app.interaction_state.main_window_project = shown.map(|p| p.id);
-    }
     let retargeted_tab = pcb_tab.filter(|_| retarget_tab || swapped_pcb.is_some());
     if let Some(index) = retargeted_tab {
         app.document_state.active_tab = index;
@@ -915,6 +908,13 @@ fn run_in_window(
         .remove(&window_id)
         .unwrap_or_default();
     std::mem::swap(&mut app.document_view.history, &mut swapped_history);
+    // The main window's project, read before its sheet leaves `active_path`
+    // (an outer window's action already set it).
+    let saved_main_project = app.interaction_state.main_window_project;
+    if app.interaction_state.acting_window.is_none() {
+        let shown = app.document_state.active_document_project();
+        app.interaction_state.main_window_project = shown.map(|p| p.id);
+    }
     let saved_active_path = app.document_state.active_path.take();
     let revision_before = app
         .document_state

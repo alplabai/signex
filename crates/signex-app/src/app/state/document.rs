@@ -63,20 +63,21 @@ impl DocumentState {
     /// - active schematic owned by a project → that project;
     /// - active schematic owned by none (loose) → `None`, i.e. operate on
     ///   this one document;
-    /// - no active schematic at all, a PCB / symbol / footprint tab focused →
-    ///   the project of that tab, which the sticky pointer follows only on a
-    ///   tab switch, not when the tab has just opened (#4387);
-    /// - that tab has no project, or nothing is open → the sticky pointer,
-    ///   which is what "the workspace at large" means when there is no
-    ///   document to scope by.
+    /// - no active schematic at all (a PCB / symbol / footprint tab is
+    ///   focused, or nothing is open) → the sticky pointer, which is what
+    ///   "the workspace at large" means when there is no document to scope by.
     pub fn active_document_project(&self) -> Option<&LoadedProject> {
         let Some(path) = self.active_path.as_ref() else {
-            return (self.tabs.get(self.active_tab))
-                .and_then(|tab| tab.project_id)
-                .and_then(|id| self.project_by_id(id))
-                .or_else(|| self.active_loaded_project());
+            return self.active_loaded_project();
         };
         self.document_project(path)
+    }
+
+    /// The open project `tab` belongs to: the one it was opened in, or the
+    /// one that lists its document from another folder (#4387).
+    pub(crate) fn project_of_tab(&self, tab: &crate::app::TabInfo) -> Option<&LoadedProject> {
+        (tab.project_id.and_then(|id| self.project_by_id(id)))
+            .or_else(|| self.project_of(&tab.path))
     }
 
     /// The designator standard of the project that owns `sheet` (#1416).

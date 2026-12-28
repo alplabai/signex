@@ -1110,9 +1110,20 @@ fn a_live_check_of_one_project_is_no_result_for_another() {
 /// Q's: P's clean run is no result for it, and Run ERC runs Q.
 #[test]
 fn a_board_just_opened_does_not_take_another_projects_clean_run() {
+    open_a_board_of_q_after_a_clean_run_of_p("q.snxpcb");
+}
+
+/// #4387: the same for a board Q lists in a subfolder.
+#[test]
+fn a_board_listed_in_a_subfolder_does_not_take_another_projects_clean_run() {
+    open_a_board_of_q_after_a_clean_run_of_p("boards/q.snxpcb");
+}
+
+fn open_a_board_of_q_after_a_clean_run_of_p(file: &str) {
     let mut rig = rig();
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let (other, _) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.app.document_state.projects[1].data.pcb_file = Some(file.to_string());
     turn_every_rule_off(&mut rig.app);
     run_erc(&mut rig.app);
     assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
@@ -1120,7 +1131,7 @@ fn a_board_just_opened_does_not_take_another_projects_clean_run() {
     let board = signex_types::project::SetupProfile::Standard
         .pcb(2)
         .new_board();
-    let path = elsewhere.path().join("q.snxpcb");
+    let path = elsewhere.path().join(file);
     rig.app.open_pcb_tab(path, "q".into(), board);
     assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was not run");
     assert!(report_is_refused(&mut rig.app), "Q has no report");
@@ -1130,18 +1141,24 @@ fn a_board_just_opened_does_not_take_another_projects_clean_run() {
     assert!(rig.app.document_view.panel_ctx.erc_ran, "Q was run");
 }
 
-/// #4387: a window on a document of P that is no sheet, here its Design
-/// Notebook, answers for P.
+/// #4387: a window on a symbol in P's folder, which the project does not
+/// list, answers for P as its tab in the main window does.
 #[test]
-fn a_window_on_another_document_of_the_project_keeps_its_run() {
+fn a_window_on_a_symbol_of_the_project_keeps_its_run() {
     let mut rig = rig();
     turn_every_rule_off(&mut rig.app);
     run_erc(&mut rig.app);
     let docs = &mut rig.app.document_state;
-    let notebook = signex_notebook::notebook_path(docs.projects[0].dir());
+    let path = docs.projects[0].dir().join("part.snxsym");
+    docs.tabs.push(crate::app::TabInfo {
+        title: "part".into(),
+        path: path.clone(),
+        project_id: Some(docs.projects[0].id),
+        kind: crate::app::TabKind::SymbolEditor(path.clone()),
+    });
 
-    // What `run_in_window` does for a window on the notebook.
-    docs.active_path = Some(notebook);
+    // What `run_in_window` sets for a window on the symbol.
+    docs.active_path = Some(path);
 
     assert!(docs.erc_was_run_here());
 }
