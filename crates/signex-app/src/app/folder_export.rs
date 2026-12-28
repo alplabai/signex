@@ -7,7 +7,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use signex_i18n::{RenderTranslatable as _, Translatable, ids};
+use signex_i18n::{Translatable, ids};
 use signex_io::{
     ArtifactWrite, Failure, NotLanded, PickedFolderOutcome, PickedFolderWrite, StoreKey,
 };
