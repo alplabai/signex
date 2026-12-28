@@ -344,7 +344,7 @@ mod tests {
         let margin = label(ids::PCB_PRIM_STRING_INVERTED_MARGIN);
         assert!(!shown.contains(&margin), "not inverted: no margin row");
         string.face.inverted = Some(true);
-        string.face.margin = Some(0.25);
+        string.face.margin = Some(Some(0.25));
         assert!(texts(&string).contains(&margin));
     }
 }

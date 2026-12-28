@@ -164,10 +164,8 @@ fn bytes_that_are_no_font_are_refused_once() {
 fn glyphs_from_a_face_the_project_no_longer_holds_are_dropped() {
     let face = face();
     let mut board = board(vec![text(2, Some("Roboto"))]);
-    apply(
-        &mut board,
-        &glyph_work(&board, |_| FaceLookup::Ready(&face)),
-    );
+    let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &work);
     let drawn = board.texts[0].glyphs().expect("drawn");
     assert_eq!(drawn.drawn_from.as_ref(), Some(face.id()));
 
@@ -189,10 +187,8 @@ fn glyphs_from_a_face_the_project_no_longer_holds_are_dropped() {
 fn pasted_glyphs_are_dropped_in_a_project_without_the_font() {
     let face = face();
     let mut source = board(vec![text(2, Some("Roboto"))]);
-    apply(
-        &mut source,
-        &glyph_work(&source, |_| FaceLookup::Ready(&face)),
-    );
+    let work = glyph_work(&source, |_| FaceLookup::Ready(&face));
+    apply(&mut source, &work);
     // A paste clones the string with its derived glyphs.
     let mut pasted = board(vec![source.texts[0].clone()]);
     assert!(pasted.texts[0].glyphs().is_some());

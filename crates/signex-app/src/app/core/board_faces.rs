@@ -165,5 +165,4 @@ impl BoardFaces {
 }
 
 #[cfg(test)]
-#[path = "board_faces_tests.rs"]
 mod tests;

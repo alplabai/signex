@@ -9,7 +9,7 @@ use pcb_geom::{FaceLookup, FaceWanted};
 
 use super::{BoardFaces, ListedRead, Listing};
 
-const ROBOTO: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
+const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
 /// Roboto's file as Add font file names it.
 fn roboto_file() -> String {
@@ -140,11 +140,15 @@ fn a_file_failing_its_hash_in_another_project_neither_replaces_nor_borrows() {
         &[(file.clone(), Vec::new())],
         listing(&file, "Roboto", ListedRead::Faceless),
     );
-    let found = |faces: &BoardFaces, project| faces.lookup(Some(project), &wanted("roboto", false));
-    assert!(matches!(found(&faces, dir), FaceLookup::Ready(_)));
-    assert!(matches!(found(&faces, other), FaceLookup::Missing));
+    assert!(matches!(roboto_in(&faces, dir), FaceLookup::Ready(_)));
+    assert!(matches!(roboto_in(&faces, other), FaceLookup::Missing));
     faces.keep_read(other, &[], listing(&file, "Roboto", ListedRead::Unread));
-    assert!(matches!(found(&faces, other), FaceLookup::Missing));
+    assert!(matches!(roboto_in(&faces, other), FaceLookup::Missing));
+}
+
+/// What a board of the project at `project` finds for regular Roboto.
+fn roboto_in<'f>(faces: &'f BoardFaces, project: &Path) -> FaceLookup<'f> {
+    faces.lookup(Some(project), &wanted("roboto", false))
 }
 
 /// A file this project verified before and does not read again (refused
