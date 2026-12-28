@@ -1,21 +1,23 @@
-//! One `library` run of a converter (contract §2.2, §3): spawn it, read its
-//! progress as it comes, stop it when it goes silent or is cancelled, and
-//! map its summary and exit code. Blocking; call from `spawn_blocking`.
+//! One `library` run of a converter (contract §2.2, §3): run it through its
+//! port (`app/converter_port.rs`), read its progress as it comes, stop it
+//! when it goes silent or is cancelled, and map its summary and exit code.
+//! Blocking; call from `spawn_blocking`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use signex_library::ports::{ConversionEnd, ConverterLine};
 
 use super::confine::{ConfineError, confine};
 use super::error::ImportError;
 use super::events::{ExitKind, ProgressEvent, StreamFold, Summary};
 use super::output::{ClaimedOutput, Held, claim_output};
-use super::process::{Polled, ProcessGroup, Running};
 use super::report::{ImportReport, read_report};
 use super::run_state::JobStage;
-use super::stream::Line;
+use crate::app::converter_port::{ConverterAccess, ConverterAsk};
+use crate::io_ports::TimeLimit;
 
 /// How long a run may go without an event before it is stopped (§3.1).
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(120);
@@ -28,6 +30,10 @@ const RUN_STDOUT_CAP: usize = 256 << 20;
 
 /// Bound on what `describe` may print.
 const DESCRIBE_STDOUT_CAP: usize = 1 << 20;
+
+/// What a `describe` run may write: a name that is no folder, since it
+/// writes nothing. Being relative, it leaves the run in the temp folder.
+pub(crate) const DESCRIBE_FOLDER: &str = "describe";
 
 /// The program to run and what goes before the contract's own arguments
 /// (nothing for an installed converter; the script for a test's `sh`).
@@ -161,30 +167,6 @@ impl Default for RunLimits {
     }
 }
 
-/// The silence rule on its own, so it can be tested against made-up time.
-#[derive(Debug, Clone, Copy)]
-pub struct SilenceWatch {
-    limit: Duration,
-    last_heard: Instant,
-}
-
-impl SilenceWatch {
-    pub fn new(limit: Duration, now: Instant) -> Self {
-        Self {
-            limit,
-            last_heard: now,
-        }
-    }
-
-    pub fn heard(&mut self, now: Instant) {
-        self.last_heard = now;
-    }
-
-    pub fn expired(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.last_heard) >= self.limit
-    }
-}
-
 /// A run that wrote a library (exit 0 or 2), or a preview's report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunOutcome {
@@ -246,51 +228,35 @@ impl RunFailure {
 /// event as it arrives. A new import or a dry run takes `--output`
 /// ([`claim_output`]) and, when it fails, is cancelled or goes silent,
 /// removes what it created there; an update's folder is never removed.
-pub fn run_library(
+/// `stage` is settling while a failed run removes what it wrote, so quit
+/// waits for that cleanup to end.
+pub(crate) fn run_library_in(
+    converter: &ConverterAccess,
     command: &ConverterCommand,
     request: &LibraryRunRequest,
     limits: RunLimits,
     cancel: &AtomicBool,
-    on_event: &mut dyn FnMut(&ProgressEvent),
-) -> Result<RunOutcome, RunFailure> {
-    let group = ProcessGroup::default();
-    let stage = JobStage::default();
-    run_library_in(command, request, limits, cancel, &group, &stage, on_event)
-}
-
-/// [`run_library`], with the converter's process group published in
-/// `group` while it runs, and `stage` settling while a failed run removes
-/// what it wrote, so quit waits for that cleanup to end.
-pub fn run_library_in(
-    command: &ConverterCommand,
-    request: &LibraryRunRequest,
-    limits: RunLimits,
-    cancel: &AtomicBool,
-    group: &ProcessGroup,
     stage: &JobStage,
     on_event: &mut dyn FnMut(&ProgressEvent),
 ) -> Result<RunOutcome, RunFailure> {
-    run_library_claimed(command, request, limits, cancel, group, stage, on_event)
+    run_library_claimed(converter, command, request, limits, cancel, stage, on_event)
         .map(|(run, _)| run)
 }
 
 /// [`run_library_in`], also returning how the run took its output folder,
 /// so a staged preview can later be discarded through it.
-pub fn run_library_claimed(
+pub(crate) fn run_library_claimed(
+    converter: &ConverterAccess,
     command: &ConverterCommand,
     request: &LibraryRunRequest,
     limits: RunLimits,
     cancel: &AtomicBool,
-    group: &ProcessGroup,
     stage: &JobStage,
     on_event: &mut dyn FnMut(&ProgressEvent),
 ) -> Result<(RunOutcome, ClaimedOutput), RunFailure> {
     request.validate().map_err(RunFailure::refused)?;
     let claimed = claim_output(request).map_err(RunFailure::refused)?;
-    let mut args = command.leading_args.clone();
-    args.extend(request.args());
-    let cwd = neutral_dir(Some(&request.output));
-    let streamed = stream_run(command, &args, &cwd, limits, cancel, group, on_event);
+    let streamed = stream_run(converter, command, request, limits, cancel, on_event);
     match streamed.and_then(|finished| finish(request, finished)) {
         Ok(run) => Ok((run, claimed)),
         Err(mut failure) => {
@@ -307,9 +273,8 @@ pub fn run_library_claimed(
 
 /// A run whose process ended on its own.
 struct Finished {
-    status: ExitStatus,
+    end: ConversionEnd,
     summary: Option<Summary>,
-    stderr_tail: String,
 }
 
 /// The working directory a converter runs in: the output's parent when it
@@ -321,88 +286,59 @@ pub fn neutral_dir(output: Option<&Path>) -> PathBuf {
         .map_or_else(std::env::temp_dir, Path::to_path_buf)
 }
 
+/// Run the converter, handing each event on. The port counts any line as
+/// life; the silence rule counts events only (contract §3.1), so it is kept
+/// here.
 fn stream_run(
+    converter: &ConverterAccess,
     command: &ConverterCommand,
-    args: &[OsString],
-    cwd: &Path,
-    limits: RunLimits,
-    cancel: &AtomicBool,
-    group: &ProcessGroup,
-    on_event: &mut dyn FnMut(&ProgressEvent),
-) -> Result<Finished, RunFailure> {
-    let mut running =
-        Running::spawn(command, args, cwd, RUN_STDOUT_CAP).map_err(RunFailure::new)?;
-    // Cleared by `Running` itself as the converter's exit is seen, before
-    // the pipe drain that may follow for up to `PIPE_GRACE`.
-    running.publish(group);
-    let result = stream_loop(&mut running, limits, cancel, on_event);
-    group.clear();
-    result
-}
-
-fn stream_loop(
-    running: &mut Running,
+    request: &LibraryRunRequest,
     limits: RunLimits,
     cancel: &AtomicBool,
     on_event: &mut dyn FnMut(&ProgressEvent),
 ) -> Result<Finished, RunFailure> {
+    let ask = ConverterAsk {
+        program: command.program.clone(),
+        args: [command.leading_args.clone(), request.args()].concat(),
+        output: request.output.clone(),
+        silence: limits.silence,
+        stdout_cap: RUN_STDOUT_CAP,
+        poll: limits.poll,
+    };
     let mut fold = StreamFold::default();
-    let mut watch = SilenceWatch::new(limits.silence, Instant::now());
-    let mut take = |line: Line, watch: &mut SilenceWatch| {
-        let (was_event, event) = fold.take(line);
-        if was_event {
-            watch.heard(Instant::now());
-        }
-        if let Some(event) = event {
-            on_event(&event);
-        }
-    };
-    // A stopped run's stderr is not waited for.
-    let stopped = |running: &mut Running, error: ImportError| {
-        running.stop();
-        RunFailure::new(error)
-    };
-    let status = loop {
-        if let Polled::Line(line) = running.poll_line(limits.poll) {
-            take(line, &mut watch);
-        }
-        if cancel.load(Ordering::Relaxed) {
-            return Err(stopped(running, ImportError::Cancelled));
-        }
-        match running.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {}
-            Err(e) => {
-                let error = ImportError::WaitFailed {
-                    detail: e.to_string(),
-                };
-                return Err(stopped(running, error));
+    let mut quiet = TimeLimit::starting(limits.silence);
+    let end = converter.run(ask, &mut |line| {
+        if let Some(line) = line {
+            let (was_event, event) = fold.take(line);
+            if was_event {
+                quiet = TimeLimit::starting(limits.silence);
+            }
+            if let Some(event) = event {
+                on_event(&event);
             }
         }
-        if watch.expired(Instant::now()) {
-            let error = ImportError::Silent {
-                seconds: limits.silence.as_secs(),
-            };
-            return Err(stopped(running, error));
+        if cancel.load(Ordering::Relaxed) {
+            return Some(ImportError::Cancelled);
         }
-    };
-    // Exited: what is still in the pipes is read for a bounded time; a
-    // process it left holding them cannot hold the run.
-    running.drain_after_exit(&mut |line| take(line, &mut watch));
+        quiet.left().is_zero().then(|| ImportError::Silent {
+            seconds: limits.silence.as_secs(),
+        })
+    });
     Ok(Finished {
-        status,
+        end: end.map_err(RunFailure::new)?,
         summary: fold.into_summary(),
-        stderr_tail: running.stderr_tail(),
     })
 }
 
 /// Map exit code and summary (§3.3), then confine and read what it names.
 fn finish(request: &LibraryRunRequest, finished: Finished) -> Result<RunOutcome, RunFailure> {
-    let Finished {
+    let Finished { end, summary } = finished;
+    let ConversionEnd {
+        code,
         status,
-        summary,
         stderr_tail,
-    } = finished;
+        output_held: _,
+    } = end;
     let fail = |error: ImportError, report: Option<ImportReport>| RunFailure {
         error: Box::new(error),
         report: report.map(Box::new),
@@ -415,25 +351,25 @@ fn finish(request: &LibraryRunRequest, finished: Finished) -> Result<RunOutcome,
     let Some(summary) = summary else {
         return Err(fail(
             ImportError::NoSummary {
-                status: status.to_string(),
+                status,
                 stderr: stderr_tail.trim().to_string(),
             },
             None,
         ));
     };
-    let exit = match (status.code(), summary.exit, summary.ok) {
+    let exit = match (code, summary.exit, summary.ok) {
         (Some(0), ExitKind::Ok, true) => ExitKind::Ok,
         (Some(2), ExitKind::Partial, true) => ExitKind::Partial,
         (_, ExitKind::Failed, _) | (Some(1), _, _) | (_, _, false) => {
             let report =
                 confined_report(&summary, &request.output).and_then(|p| read_report(&p).ok());
-            let message = summary.error.clone().unwrap_or_else(|| status.to_string());
+            let message = summary.error.clone().unwrap_or(status);
             return Err(fail(ImportError::ConverterFailed { message }, report));
         }
         (code, exit, _) => {
             return Err(fail(
                 ImportError::ExitMismatch {
-                    code: code.map_or_else(|| status.to_string(), |c| c.to_string()),
+                    code: code.map_or(status, |c| c.to_string()),
                     exit: format!("{exit:?}").to_lowercase(),
                 },
                 None,
@@ -507,8 +443,10 @@ fn confined_report(summary: &Summary, output: &Path) -> Option<PathBuf> {
     confine(summary.report.as_deref()?, output).ok()
 }
 
-/// Run `describe --json` and parse it. A run past `timeout` is stopped.
-pub fn run_describe(
+/// Run `describe --json` and parse it. A run past `timeout` is stopped, and
+/// one that left a process holding its output has not answered.
+pub(crate) fn run_describe(
+    access: &ConverterAccess,
     command: &ConverterCommand,
     converter: &str,
     timeout: Duration,
@@ -518,40 +456,38 @@ pub fn run_describe(
         converter: converter.to_string(),
         detail,
     };
-    let mut args = command.leading_args.clone();
-    args.extend(["describe".into(), "--json".into()]);
-    let mut running = Running::spawn(command, &args, &neutral_dir(None), DESCRIBE_STDOUT_CAP)?;
-    let deadline = Instant::now() + timeout;
-    let mut text = String::new();
-    let status = loop {
-        match running.poll_line(Duration::from_millis(20)) {
-            Polled::Line(Line::Text(line)) => text.push_str(&line),
-            Polled::Line(Line::Oversized(len)) => {
-                running.stop();
-                return Err(failed(format!("a {len}-byte line")));
-            }
-            Polled::Nothing | Polled::Closed => {}
-        }
-        if !running.stdout_open() {
-            match running.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => {}
-                Err(e) => {
-                    running.stop();
-                    return Err(failed(e.to_string()));
-                }
-            }
-        }
-        if Instant::now() >= deadline {
-            running.stop();
-            return Err(failed(format!("no answer after {} s", timeout.as_secs())));
-        }
+    let no_answer = || failed(format!("no answer after {} s", timeout.as_secs()));
+    let describe = vec!["describe".into(), "--json".into()];
+    let ask = ConverterAsk {
+        program: command.program.clone(),
+        args: [command.leading_args.clone(), describe].concat(),
+        output: DESCRIBE_FOLDER.into(),
+        silence: timeout,
+        stdout_cap: DESCRIBE_STDOUT_CAP,
+        poll: Duration::from_millis(20),
     };
-    running.drain_after_exit(&mut |_| {});
-    // Nothing `describe` started may outlive it.
-    running.kill_group();
-    if !status.success() {
-        return Err(failed(format!("{status} {}", running.stderr_tail().trim())));
+    let limit = TimeLimit::starting(timeout);
+    let mut text = String::new();
+    let end = access
+        .run(ask, &mut |line| match line {
+            Some(ConverterLine::Oversized(len)) => Some(failed(format!("a {len}-byte line"))),
+            Some(ConverterLine::Text(line)) => {
+                text.push_str(&line);
+                limit.left().is_zero().then(no_answer)
+            }
+            None => limit.left().is_zero().then(no_answer),
+        })
+        .map_err(|error| match error {
+            ImportError::Silent { .. } => no_answer(),
+            ImportError::WaitFailed { detail } => failed(detail),
+            other => other,
+        })?;
+    if end.output_held {
+        return Err(no_answer());
+    }
+    if end.code != Some(0) {
+        let said = format!("{} {}", end.status, end.stderr_tail.trim());
+        return Err(failed(said));
     }
     parse_describe(&text).map_err(|e| match e {
         DescribeError::Malformed(why) => failed(why),

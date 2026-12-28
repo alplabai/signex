@@ -52,7 +52,13 @@ dirs = "6"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_Security",
     "Win32_System_Threading",
+    # The Job object a library converter runs in, so a stop or an exit kills
+    # what it started (#3134, `src/converter/job.rs`).
+    "Win32_System_JobObjects",
+    # Resuming the converter started suspended once it is in its job.
+    "Win32_System_Diagnostics_ToolHelp",
 ] }
 
 [dev-dependencies]

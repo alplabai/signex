@@ -11,7 +11,7 @@ use signex_io::{EffectScope, Reply, StoreKey};
 use uuid::Uuid;
 
 use super::{
-    ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialName,
+    ConversionEnd, ConverterFailure, ConverterLine, ConverterRun, CredentialChange, CredentialName,
     CredentialOutcome, CredentialVault, DistributorAnswer, DistributorOutcome, DistributorRequest,
     DistributorService, ForeignConverter, LibraryAnswer, LibraryChange, LibraryOutcome,
     LibraryQuestion, LibraryReply, LibraryRequest, LibraryStore, LibraryWritten, MountAccess,
@@ -425,7 +425,8 @@ impl ForeignConverter for ScriptedConverter {
         }
         for line in &self.lines {
             // A caller that stopped listening still gets the answer.
-            if run.lines.send(line.clone()).is_err() {
+            let line = ConverterLine::Text(line.clone());
+            if run.lines.send(line).is_err() {
                 break;
             }
         }

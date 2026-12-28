@@ -20,9 +20,11 @@
 //! - [`NativeLibraryStore`], [`NativeDistributors`], [`NativeVault`]: the
 //!   `LibraryStore`, `DistributorService` and `CredentialVault` ports of
 //!   `signex-library`.
+//! - [`NativeConverter`]: the `ForeignConverter` port of `signex-library`.
 
 mod artifact_sink;
 mod bin;
+mod converter;
 mod credential_vault;
 mod distributors;
 mod document_store;
@@ -83,6 +85,7 @@ mod tests_version_recorder;
 
 pub use artifact_sink::NativeArtifactSink;
 pub use bin::{Bin, OsBin};
+pub use converter::NativeConverter;
 pub use credential_vault::{Keychain, NativeVault, OsKeychain};
 pub use distributors::{DistributorHost, NativeDistributors};
 pub use document_store::{NativeDocumentStore, token_of};

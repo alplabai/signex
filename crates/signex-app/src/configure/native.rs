@@ -11,9 +11,9 @@ use std::sync::Arc;
 use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_memory::MemoryPersonalStore;
 use signex_io_native::{
-    Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots, NativeVersionHistory,
-    NativeVersionRecorder, OsBin, ScopedFs,
+    Bin, NativeArtifactSink, NativeConverter, NativeDocumentStore, NativeJournalReader,
+    NativeJournalSink, NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots,
+    NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
@@ -24,14 +24,16 @@ use crate::io_ports::RecycleBin;
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
-/// roots, the reader of picked files, which holds none, and the store of
-/// the person's own records, which holds their data folder alone.
+/// roots, the reader of picked files, which holds none, the store of the
+/// person's own records, which holds their data folder alone, and the runner
+/// of library converters.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
 
-/// [`native_ports`] without the version recorder: a headless run opens,
-/// creates and commits to no repository. Where a repository is (a `gitdir:`
+/// [`native_ports`] without the version recorder and the converter runner: a
+/// headless run opens, creates and commits to no repository, and starts no
+/// converter. Where a repository is (a `gitdir:`
 /// file, a link, config includes) is the project folder's say, not the
 /// caller's. Its personal records live in memory and end with the run; the
 /// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
@@ -53,6 +55,7 @@ pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     ports_over(Arc::clone(&held), bin)
         .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
+        .with_foreign_converter(Box::new(NativeConverter))
 }
 
 /// The folder of the project `named` on a command line, resolved by the

@@ -96,10 +96,6 @@ impl Admission {
     /// # Errors
     ///
     /// As [`Self::admit_credentials`].
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L7 runs converters with it")
-    )]
     pub(crate) fn admit_converter(
         &self,
         subject: &Subject,

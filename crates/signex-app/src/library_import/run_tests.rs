@@ -9,9 +9,11 @@ use std::time::{Duration, Instant};
 use super::error::ImportError;
 use super::events::{ExitKind, ProgressEvent};
 use super::run::{
-    ConverterCommand, DESCRIBE_TIMEOUT, LibraryRunRequest, ModelsMode, RunFailure, RunLimits,
-    RunMode, RunOutcome, SilenceWatch, run_describe, run_library,
+    ConverterCommand, DESCRIBE_FOLDER, DESCRIBE_TIMEOUT, LibraryRunRequest, ModelsMode, RunFailure,
+    RunLimits, RunMode, RunOutcome, run_describe, run_library_in,
 };
+use super::run_state::JobStage;
+use crate::app::converter_port::person_access;
 
 /// Fast timing: one second of silence stands in for 120.
 pub(super) const FAST: RunLimits = RunLimits {
@@ -58,6 +60,19 @@ pub(crate) fn write_report_line() -> String {
     format!("mkdir -p \"$out\" && cat > \"$out/import-report.json\" <<'EOF'\n{REPORT}\nEOF\n")
 }
 
+/// A run as the import makes it, for a person.
+fn run_library(
+    command: &ConverterCommand,
+    request: &LibraryRunRequest,
+    limits: RunLimits,
+    cancel: &AtomicBool,
+    on_event: &mut dyn FnMut(&ProgressEvent),
+) -> Result<RunOutcome, RunFailure> {
+    let access = person_access(&request.output);
+    let stage = JobStage::default();
+    run_library_in(&access, command, request, limits, cancel, &stage, on_event)
+}
+
 fn run(
     body: &str,
     mode: RunMode,
@@ -80,21 +95,6 @@ fn run(
         &mut |e| events.push(e.clone()),
     );
     (dir, out, events, result)
-}
-
-#[test]
-fn the_silence_rule_counts_from_the_last_event() {
-    let start = Instant::now();
-    let mut watch = SilenceWatch::new(Duration::from_secs(120), start);
-    // Ten minutes of events every 10 s never trip it.
-    for tick in 1..=60 {
-        let now = start + Duration::from_secs(10 * tick);
-        assert!(!watch.expired(now), "tripped at {} s", 10 * tick);
-        watch.heard(now);
-    }
-    let last = start + Duration::from_secs(600);
-    assert!(!watch.expired(last + Duration::from_secs(119)));
-    assert!(watch.expired(last + Duration::from_secs(120)));
 }
 
 #[test]
@@ -185,6 +185,19 @@ fn a_silent_converter_is_stopped_and_its_new_folder_removed() {
     );
 }
 
+/// Only an event is life: a converter that prints anything else is stopped
+/// as a silent one is (#3113).
+#[test]
+fn lines_that_are_no_events_do_not_keep_a_converter_alive() {
+    let body = "while :; do echo 'still here'; sleep 0.1; done\n";
+    let started = Instant::now();
+    let (_dir, out, events, result) = run(body, RunMode::Import, FAST);
+    let failure = result.unwrap_err();
+    assert_eq!(*failure.error, ImportError::Silent { seconds: 1 });
+    assert!(events.is_empty() && !out.exists());
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
 #[test]
 fn a_failed_run_keeps_a_folder_that_existed_and_carries_the_report() {
     let dir = tempfile::tempdir().unwrap();
@@ -235,9 +248,6 @@ fn a_failed_new_import_removes_its_folder() {
 /// quit waits for the removal past its bound instead of leaving half of it.
 #[test]
 fn quit_waits_for_a_failed_new_imports_cleanup() {
-    use super::process::ProcessGroup;
-    use super::run::run_library_in;
-    use super::run_state::JobStage;
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("Passives");
     let body = format!(
@@ -246,11 +256,11 @@ fn quit_waits_for_a_failed_new_imports_cleanup() {
     );
     let stage = JobStage::default();
     let failure = run_library_in(
+        &person_access(&out),
         &sh(dir.path(), &body),
         &request(out.clone(), RunMode::Import),
         FAST,
         &AtomicBool::new(false),
-        &ProcessGroup::default(),
         &stage,
         &mut |_| {},
     )
@@ -290,7 +300,7 @@ fn a_crash_without_summary_names_its_status_and_stderr() {
     );
     match *result.unwrap_err().error {
         ImportError::NoSummary { status, stderr } => {
-            assert!(status.contains("101"), "{status}");
+            assert_eq!(status, "exit status: 101");
             assert!(stderr.contains("reader panicked"), "{stderr}");
         }
         other => panic!("{other:?}"),
@@ -337,12 +347,36 @@ fn cancel_stops_the_run_at_once() {
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
+/// A cancel at the last event is a cancel, though the converter then ends
+/// well by itself.
+#[test]
+fn a_cancel_wins_over_a_converter_that_ends_right_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = format!(
+        "{}echo '{{\"event\":\"progress\",\"done\":1,\"total\":1}}'\n{}\nexit 0\n",
+        write_report_line(),
+        summary("ok", true)
+    );
+    let out = dir.path().join("P");
+    let cancel = AtomicBool::new(false);
+    let result = run_library(
+        &sh(dir.path(), &body),
+        &request(out.clone(), RunMode::Import),
+        FAST,
+        &cancel,
+        &mut |_| cancel.store(true, Ordering::Relaxed),
+    );
+    assert_eq!(*result.unwrap_err().error, ImportError::Cancelled);
+    assert!(!out.exists(), "nothing kept");
+}
+
 #[test]
 fn describe_is_parsed_and_a_newer_major_refused() {
+    let access = person_access(DESCRIBE_FOLDER.as_ref());
     let dir = tempfile::tempdir().unwrap();
     let fixture = include_str!("../../../../docs/fixtures/library-converter/describe.json");
     let ok = sh(dir.path(), &format!("cat <<'EOF'\n{fixture}\nEOF\n"));
-    let d = run_describe(&ok, "example-import", DESCRIBE_TIMEOUT).unwrap();
+    let d = run_describe(&access, &ok, "example-import", DESCRIBE_TIMEOUT).unwrap();
     assert_eq!(d.picker_filters().len(), 3);
     let newer = sh(
         dir.path(),
@@ -352,7 +386,7 @@ fn describe_is_parsed_and_a_newer_major_refused() {
         ),
     );
     assert_eq!(
-        run_describe(&newer, "example-import", DESCRIBE_TIMEOUT).unwrap_err(),
+        run_describe(&access, &newer, "example-import", DESCRIBE_TIMEOUT).unwrap_err(),
         ImportError::UnsupportedContract {
             converter: "example-import".into(),
             contract: "2.1".into()
@@ -360,7 +394,7 @@ fn describe_is_parsed_and_a_newer_major_refused() {
     );
     let hung = sh(dir.path(), "exec sleep 30\n");
     assert!(matches!(
-        run_describe(&hung, "c", Duration::from_millis(300)).unwrap_err(),
+        run_describe(&access, &hung, "c", Duration::from_millis(300)).unwrap_err(),
         ImportError::DescribeFailed { .. }
     ));
 }
@@ -549,82 +583,4 @@ fn a_failed_run_into_an_empty_folder_empties_it_and_a_full_one_never_runs() {
     );
     assert!(!ran.exists(), "not run");
     assert!(out.join("mine.txt").exists());
-}
-
-/// Quitting kills the converter through its published process group,
-/// without the run's own stop.
-#[test]
-fn the_published_group_kills_a_converter_that_never_exits() {
-    use super::process::ProcessGroup;
-    let dir = tempfile::tempdir().unwrap();
-    let command = sh(dir.path(), "trap '' TERM; while :; do sleep 0.1; done\n");
-    let group = ProcessGroup::default();
-    let limits = RunLimits {
-        silence: Duration::from_secs(60),
-        ..FAST
-    };
-    let started = Instant::now();
-    let result = std::thread::scope(|scope| {
-        let handle = scope.spawn(|| {
-            super::run::run_library_in(
-                &command,
-                &request(dir.path().join("P"), RunMode::Import),
-                limits,
-                &AtomicBool::new(false),
-                &group,
-                &super::run_state::JobStage::default(),
-                &mut |_| {},
-            )
-        });
-        while group.current().is_none() && started.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        group.kill();
-        handle.join().unwrap()
-    });
-    assert!(result.is_err(), "killed, so no library");
-    assert!(started.elapsed() < Duration::from_secs(10));
-    assert!(group.current().is_none(), "cleared once it ended");
-}
-
-/// The published group id is cleared as soon as the converter is reaped,
-/// not after the pipe drain that may follow for `PIPE_GRACE`: a quit in
-/// that window must not signal a group id the system handed out again.
-#[test]
-fn the_published_group_is_cleared_once_the_converter_is_reaped() {
-    use super::process::{PIPE_GRACE, ProcessGroup};
-    let dir = tempfile::tempdir().unwrap();
-    // The shell exits after a moment; the sleep it leaves holds stdout
-    // open, so the run drains for the whole grace period.
-    let command = sh(dir.path(), "sleep 5 &\nsleep 0.3\nexit 0\n");
-    let group = ProcessGroup::default();
-    let started = Instant::now();
-    let (cleared_at, ended_at) = std::thread::scope(|scope| {
-        let handle = scope.spawn(|| {
-            let result = super::run::run_library_in(
-                &command,
-                &request(dir.path().join("P"), RunMode::Import),
-                FAST,
-                &AtomicBool::new(false),
-                &group,
-                &super::run_state::JobStage::default(),
-                &mut |_| {},
-            );
-            (result, Instant::now())
-        });
-        while group.current().is_none() && started.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        while group.current().is_some() && started.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        let cleared_at = Instant::now();
-        let (result, ended_at) = handle.join().unwrap();
-        assert!(result.is_err(), "no summary, so no library");
-        (cleared_at, ended_at)
-    });
-    assert!(
-        ended_at.saturating_duration_since(cleared_at) >= PIPE_GRACE / 2,
-        "the id was published until the drain ended"
-    );
 }

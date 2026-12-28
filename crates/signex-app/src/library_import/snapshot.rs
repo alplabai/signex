@@ -19,6 +19,7 @@ use super::run::{
     run_library_claimed, run_library_in,
 };
 use super::staging::{StagedLibrary, TargetBefore, staging_dir_for};
+use crate::app::converter_port::ConverterAccess;
 
 /// Where the library is mounted after the import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -75,8 +76,6 @@ pub struct ImportJob {
     pub converter_version: String,
     pub request: LibraryRunRequest,
     pub limits: RunLimits,
-    /// The converter's process group while it runs, for a kill at quit.
-    pub group: super::process::ProcessGroup,
     /// How far [`Self::run`] has got, for the quit wait.
     pub stage: super::run_state::JobStage,
     /// A staged preview (#3171) to move into `request.output` and commit
@@ -104,26 +103,45 @@ pub struct ImportJobOutcome {
 }
 
 impl ImportJob {
-    /// Run the job. An update is refused before the converter starts unless
-    /// the library is a clean repository; it holds the library's write lock
-    /// until its commit, and a failed update puts the tree back to its last
-    /// import. A [`RunMode::Stage`] job writes a staged preview beside the
+    /// The folder the converter writes: a new staging folder beside the
+    /// target for a [`RunMode::Stage`] job, `request.output` for any other.
+    pub(crate) fn converter_folder(&self) -> Result<PathBuf, RunFailure> {
+        let target = &self.request.output;
+        if self.request.mode != RunMode::Stage {
+            return Ok(target.clone());
+        }
+        let staging = staging_dir_for(target).ok_or_else(|| {
+            RunFailure::refused(ImportError::OutputUnusable {
+                path: target.clone(),
+                detail: "no parent folder".to_string(),
+            })
+        })?;
+        Ok(staging)
+    }
+
+    /// Run the job, its converter as `converter`, the access to
+    /// [`Self::converter_folder`], or why there is none. An update is refused
+    /// before the converter starts unless the library is a clean repository;
+    /// it holds the library's write lock until its commit, and a failed
+    /// update puts the tree back to its last import. A [`RunMode::Stage`] job writes a staged preview beside the
     /// target; a job with [`Self::adopt`] moves one into place instead of
     /// running the converter (#3171). The stage is marked done once
     /// everything, the write lock included, is released.
-    pub fn run(
+    pub(crate) fn run(
         &self,
+        converter: Result<ConverterAccess, RunFailure>,
         cancel: &AtomicBool,
         on_event: &mut dyn FnMut(&ProgressEvent),
     ) -> Result<ImportJobOutcome, RunFailure> {
         // Declared first, so dropped last.
         let _done = self.stage.done_on_drop();
         if self.request.mode == RunMode::Stage {
-            return self.run_staged(cancel, on_event);
+            return self.run_staged(converter, cancel, on_event);
         }
         if let Some(staged) = &self.adopt {
             return self.adopt_staged(staged, cancel);
         }
+        let converter = converter?;
         let (local_commits, _write_lock) = match self.request.mode {
             RunMode::Update => {
                 let output = &self.request.output;
@@ -141,11 +159,11 @@ impl ImportJob {
             RunMode::Import | RunMode::Preview | RunMode::Stage => (0, None),
         };
         let run = run_library_in(
+            &converter,
             &self.command,
             &self.request,
             self.limits,
             cancel,
-            &self.group,
             &self.stage,
             on_event,
         )
@@ -194,27 +212,23 @@ impl ImportJob {
     /// ended (quitting) discards the staging folder, so none is left.
     fn run_staged(
         &self,
+        converter: Result<ConverterAccess, RunFailure>,
         cancel: &AtomicBool,
         on_event: &mut dyn FnMut(&ProgressEvent),
     ) -> Result<ImportJobOutcome, RunFailure> {
         let target = &self.request.output;
         let target_before = TargetBefore::read(target).map_err(RunFailure::refused)?;
-        let staging = staging_dir_for(target).ok_or_else(|| {
-            RunFailure::refused(ImportError::OutputUnusable {
-                path: target.clone(),
-                detail: "no parent folder".to_string(),
-            })
-        })?;
+        let converter = converter?;
         let inner = LibraryRunRequest {
-            output: staging,
+            output: converter.output().to_path_buf(),
             ..self.request.clone()
         };
         let (run, claimed) = run_library_claimed(
+            &converter,
             &self.command,
             &inner,
             self.limits,
             cancel,
-            &self.group,
             &self.stage,
             on_event,
         )?;
