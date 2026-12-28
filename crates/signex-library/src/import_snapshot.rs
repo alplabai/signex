@@ -73,13 +73,10 @@ pub(crate) fn find_textconv_command() -> Option<String> {
 }
 
 fn find_textconv_command_in(path_var: Option<&OsStr>, app_dir: Option<&Path>) -> Option<String> {
-    let programs: [(&str, fn(&Path) -> String); 2] = [
-        (TEXTCONV_NAME, textconv_program_command),
-        (CLI_NAME, footprint_textconv_command),
-    ];
-    programs.into_iter().find_map(|(name, command)| {
-        find_executable_in(path_var, app_dir, name).map(|exe| command(&exe))
-    })
+    let find = |name| find_executable_in(path_var, app_dir, name);
+    find(TEXTCONV_NAME)
+        .map(|exe| textconv_program_command(&exe))
+        .or_else(|| find(CLI_NAME).map(|exe| footprint_textconv_command(&exe)))
 }
 
 /// The executable `name` in an absolute entry of `path_var` (a `PATH`
