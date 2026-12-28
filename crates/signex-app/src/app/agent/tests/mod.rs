@@ -7,6 +7,7 @@ mod admission_journal;
 mod admission_journal_sites;
 mod at_work;
 mod changed_board;
+mod changed_project_bodies;
 mod channel_forms;
 mod channel_view;
 mod channel_writers;

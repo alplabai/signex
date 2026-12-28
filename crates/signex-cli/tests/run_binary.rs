@@ -4,7 +4,7 @@
 use crate::support;
 
 use serde_json::{Value, json};
-use support::{fixture, jsonl, run_cli, snapshot, temp_root};
+use support::{fixture, fixture_with_project_bodies, jsonl, run_cli, snapshot, temp_root};
 
 fn statuses(lines: &[Value]) -> Vec<&str> {
     lines
@@ -71,7 +71,9 @@ fn a_run_without_save_reports_what_would_change_and_writes_nothing() {
 #[test]
 fn a_run_with_save_writes_the_saved_sheet_and_every_line_carries_the_run_id() {
     let (_guard, root) = temp_root();
-    let fx = fixture(&root);
+    // The project already holds the sheet's body: the sheet's save leaves
+    // the project as it is.
+    let fx = fixture_with_project_bodies(&root);
     let before = snapshot(&root);
     let project = fx.project.to_str().unwrap();
 
