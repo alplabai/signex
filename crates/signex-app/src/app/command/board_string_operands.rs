@@ -56,6 +56,8 @@ fn field_edit(field: &str, value: &str) -> Result<TextEdit, String> {
         _ => Err(format!("`{field}` takes `true` or `false`")),
     };
     Ok(match field.trim() {
+        // A required operand is never empty, so `stroke` names the stroke font.
+        "font" if value.trim().eq_ignore_ascii_case("stroke") => TextEdit::Font(String::new()),
         "font" => TextEdit::Font(value.to_string()),
         "bold" => TextEdit::Bold(switch()?),
         "italic" => TextEdit::Italic(switch()?),

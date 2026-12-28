@@ -75,8 +75,8 @@ fn an_agent_sets_each_face_field_of_a_string() {
     let face = face(&app, &path);
     assert_eq!(face.family(), Some("Roboto"));
     assert!(face.bold && face.italic && face.inverted);
-    // An empty family is the stroke font again.
-    answered(set(&mut app, &path, "font", ""));
+    // `stroke` is the stroke font again.
+    answered(set(&mut app, &path, "font", "stroke"));
     assert_eq!(self::face(&app, &path).font, None);
 }
 

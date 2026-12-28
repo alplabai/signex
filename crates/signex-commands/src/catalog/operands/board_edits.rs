@@ -87,8 +87,8 @@ pub const BOARD_GRAPHIC_SET: &[Operand] = &[
 ];
 /// `set_board_string` (#4383): one face `field` (`font`, `bold`, `italic`,
 /// `inverted`, `inverted_margin`) of the string `id` set to `value`; a
-/// family name (empty for the stroke font), `true` or `false`, or a margin
-/// in mm.
+/// family name (`stroke` for the stroke font), `true` or `false`, or a
+/// margin in mm.
 pub const BOARD_STRING_SET: &[Operand] = &[
     required("document", OperandKind::Document),
     required("id", OperandKind::Text),
