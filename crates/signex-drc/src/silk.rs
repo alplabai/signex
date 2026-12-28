@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{Footprint, Pad, PcbBoard};
+use signex_types::pcb::{BoardGraphic, Footprint, Pad, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 
@@ -104,6 +104,12 @@ fn between(
     worst.into_values().collect()
 }
 
+/// How a board drawing picks: a polygon is no kind the Graphics tools
+/// draw, so it picks as other, as in the copper index.
+pub(crate) fn graphic_pick_kind(graphic: &BoardGraphic) -> PickKind {
+    graphic.kind().map_or(PickKind::Other, PickKind::of_graphic)
+}
+
 /// The overlay side `layer` names; `None` for any other layer.
 fn overlay_side(layer: &str) -> Option<BoardSide> {
     parse_pcb_layer(layer)
@@ -133,7 +139,7 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         }
     }
     for graphic in &board.graphics {
-        let (Some(side), Some(kind)) = (overlay_side(&graphic.layer), graphic.kind()) else {
+        let Some(side) = overlay_side(&graphic.layer) else {
             continue;
         };
         let Ok(Some(placed)) = board_graphic_placement(graphic) else {
@@ -141,7 +147,7 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         };
         let owner = ItemRef::Graphic {
             graphic: graphic.uuid,
-            kind: PickKind::of_graphic(kind),
+            kind: graphic_pick_kind(graphic),
         };
         let mut shapes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
         shapes.extend(solid_area(&placed));
