@@ -1,5 +1,10 @@
 //! End to end: the real program alone, and as the driver of a real `git diff`.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the tests run the program and git as child processes"
+)]
+
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};

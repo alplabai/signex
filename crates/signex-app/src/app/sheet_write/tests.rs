@@ -154,7 +154,7 @@ fn a_write_that_lands_records_the_loaded_and_the_clean_sheets() {
     assert_eq!(group.kind, UndoGroupKind::Parameters);
     let all = [sheets.a.clone(), sheets.b.clone(), sheets.c.clone()];
     assert_eq!(group.live, all);
-    assert_eq!(group.parked, [sheets.b.clone()]);
+    assert_eq!(group.parked, std::slice::from_ref(&sheets.b));
     assert_eq!(group.clean_before, [sheets.b.clone(), sheets.c.clone()]);
     assert!(all.iter().all(|sheet| docs.is_document_dirty(sheet)));
     assert!(!docs.engines.contains_key(&same), "d did not change");

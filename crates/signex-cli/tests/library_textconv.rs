@@ -1,6 +1,11 @@
 //! End to end (#3109): a repository set up before `signex-textconv` names
 //! `signex-cli library textconv` in its git settings, and its diff works.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "the test runs git on a repository set up for the CLI"
+)]
+
 use std::path::Path;
 use std::process::Command;
 
