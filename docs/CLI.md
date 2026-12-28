@@ -5184,7 +5184,10 @@ is enforced before the app sees a command.
   for that project folder in Signex (for those cells, the helper `.py`
   files under `notebook/` and the results Signex itself cached); otherwise
   it prints the results Signex cached and says why
-  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). What those cells give goes
+  into the PDF only (#4205): the run writes neither the project's
+  `.signex/notebook-cells.json` nor the person's own record of it, and the
+  answer says so with `"cell_results_saved": false`. Whoever passes `--allow
   run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
   program or one they set up to act for them with a shell, and passing the
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
@@ -5214,7 +5217,7 @@ is enforced before the app sees a command.
 - **No code execution, no network.** The run uses a throwaway config root,
   never the user's, and writes nothing in the user's config. A run never
   reads or writes the user's keyboard shortcuts: they are set only in
-  Preferences ▸ Keyboard shortcuts (#3451). Two read-only carve-outs: a run
+  Preferences ▸ Keyboard shortcuts (#3451). Three read-only carve-outs: a run
   that holds `run-cells` reads the Python-cell answers kept in the user's
   `prefs.json`, so its export runs only the cells the person allowed for
   that project folder (#2977). The second is used only on explicit request
@@ -5226,7 +5229,16 @@ is enforced before the app sees a command.
   profile reads none, so its checks give the same result on every machine
   (ADR-0006 N11). No command of the run writes, renames or deletes a
   profile, and `--rules` takes a profile name only, never a path, so no file
-  outside the library is read as rules. Nothing else in the run reads the
+  outside the library is read as rules. The third (#4205): at its start a
+  headless run reads the person's record of the one project it opened, which
+  says whether that project's saved cell results are the ones Signex itself
+  wrote on this computer (`cell-results/` in the app's data folder,
+  `docs/NOTEBOOK_CELLS.md`, "Asking before cells run"). It reads it once and
+  keeps the copy in memory; no command of the run writes the person's record.
+  A record it cannot read counts as no trust: the saved results are not used,
+  and the export's answer gives the reason in `"cell_results_unread"`. An
+  attached run uses the open Signex's own record and saves results as the
+  window does. Nothing else in the run reads the
   user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a

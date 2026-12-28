@@ -324,6 +324,8 @@ The port table stays as it is. In `signex-io-native`, every storage port that re
 
 Ports keep their own semantics on top. For example a set-aside write is create-only by type (ADR-0008 D11), and `JournalSink` appends.
 
+**`PersonalStore`'s first user** (#4205, 2026-12-28): this computer's record of a project's notebook cell results, the kind `cell-results`. It reaches the data folder through a `ScopedFs` of its own, apart from the project roots. Each read or write runs under a personal record stamp only admission makes, which names the kind and the one project, bound or not, and issues no other effect. A write names the version it read, so a record another Signex changed is reported and kept. The results file itself is still written directly, before the record. A headless run's store is in memory (ADR-0006 N11).
+
 ### B8. Removing `SaveBarrier`
 
 `SaveBarrier` goes only when all of these hold:
@@ -602,6 +604,7 @@ Stage A inventory (trunk `ee0f9187c`): end results and refusals of the four oper
 | Setup, author, new branch and new tag of a project's repository | `Effect::ChangeRepository` through the `VersionRecorder` port since slice 5c | outside the ledger, as the commits are (*this record's reading*; approved by Hakan (2026-12-26)): they write no document. The setup writes `.gitignore` and `.gitattributes`, which are no documents of the app, and takes them back when it fails. A library's own setup stays with the library until S-L |
 | Recovery writes (`RecoveryStore`) | `AutosaveBarrier` | after G (C4) |
 | Core settings and grants (`PersonalStore`, N11 import) | `background_pref_write` | after G (C4) |
+| This computer's record of a project's notebook cell results (`PersonalStore`, kind `cell-results`) | `app/notebook_cells/record.rs`, admitted and issued as `Effect::WritePersonal` since #4205; not counted by `SaveBarrier` | after G, with the other `PersonalStore` writes (*this record's reading*, 2026-12-28). It writes no document; until then its order is the caller's: the results file first, the record last |
 | Shell-own writes (UI values of preferences, layout, keymap) | `WriteBarrier`, `ProfileStore` | never: they stay in the shell (C4) |
 
 **Two-way `SaveBarrier` compatibility until Stage G** (moot: E, F and G land together, see "Stages E to G status"; decided 2026-12-14, Hakan, on Caner's review, finding 6; mandatory, each direction pinned by a test without sleeps):
