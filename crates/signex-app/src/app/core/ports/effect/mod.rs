@@ -17,9 +17,9 @@ use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
     EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
     JournalSink, ListOutcome, Made, OperationOutcome, PersonalItem, PersonalReadOutcome,
-    PersonalStore, PersonalWrite, PickedFileReader, PickedFolderOutcome, PickedFolderWrite,
-    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
-    Unsupported, WriteOutcome,
+    PersonalStore, PersonalWrite, PickedFileReader, PickedFileWrite, PickedFolderOutcome,
+    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
+    StoreRoots, Unsupported, WriteOutcome,
 };
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
@@ -97,7 +97,7 @@ pub(crate) enum Effect {
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
     /// Land the one file a person picked in a save dialog.
-    WritePickedFile(ArtifactWrite),
+    WritePickedFile(PickedFileWrite),
     /// Land the files of one export in the folder a person picked.
     WritePickedFolder(PickedFolderWrite),
     /// Land the files of one export by their paths: a command's outside
@@ -550,7 +550,8 @@ impl Effect {
                     vec![&record.document]
                 }
             },
-            Self::WriteArtifact(write) | Self::WritePickedFile(write) => vec![&write.key],
+            Self::WriteArtifact(write) => vec![&write.key],
+            Self::WritePickedFile(write) => vec![&write.file.key],
             Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
                 std::iter::once(&write.folder)
                     .chain(write.files.iter().map(|file| &file.key))

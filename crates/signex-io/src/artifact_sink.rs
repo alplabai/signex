@@ -20,6 +20,16 @@ pub struct ArtifactWrite {
     pub replace: bool,
 }
 
+/// The one file a person picked, in a folder no root store bound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFileWrite {
+    pub file: ArtifactWrite,
+    /// Whether the file's missing folders are made for this write. Only a
+    /// dialog whose own field names the file asks for it; without it a
+    /// missing folder is `Failure::MissingParentDir`.
+    pub makes_folder: bool,
+}
+
 /// The files of one export into one folder no root store bound: one the
 /// person picked, or one a command named outside every open project. Each key
 /// lies below `folder`; the folder and the ones on a file's way are made when
@@ -76,15 +86,16 @@ pub trait ArtifactSink: Send + Sync {
     /// Land `write.bytes` at `write.key`, within `scope`'s write confine.
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>);
 
-    /// Land `write.bytes` at `write.key`, the one file `scope`'s write
-    /// confine names itself: a file the person picked, whose folder no root
-    /// store bound. The store reaches that folder for this one write and
-    /// keeps no hold on it. A key the confine does not name exactly is
-    /// `Failure::RefusedReference`.
+    /// Land `write.file`, the one file `scope`'s write confine names itself:
+    /// a file the person picked, whose folder no root store bound. The store
+    /// reaches that folder for this one write, making it when it is missing
+    /// and `write.makes_folder` says so, and keeps no hold on it. A key the
+    /// confine does not name exactly is `Failure::RefusedReference`, and
+    /// makes no folder.
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     );
 

@@ -19,8 +19,9 @@ use signex_io::{
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
     JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
     OriginClass, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
-    RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken, WriteOutcome,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
+    RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin,
+    VersionToken, WriteOutcome,
 };
 use signex_vcs::change::{
     BranchQuery, BranchRead, BranchSwitch, BranchTarget, Change, RepositoryChange,
@@ -107,10 +108,13 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             bytes: b"x".to_vec(),
             replace: true,
         }),
-        Effect::WritePickedFile(ArtifactWrite {
-            key: root(),
-            bytes: b"x".to_vec(),
-            replace: true,
+        Effect::WritePickedFile(PickedFileWrite {
+            file: ArtifactWrite {
+                key: root(),
+                bytes: b"x".to_vec(),
+                replace: true,
+            },
+            makes_folder: true,
         }),
         Effect::WritePickedFolder(PickedFolderWrite {
             folder: root(),
@@ -517,7 +521,7 @@ impl ArtifactSink for Seen {
         self.saw("artifact write");
         drop(reply);
     }
-    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+    fn write_picked(&self, _: &EffectScope, _: PickedFileWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("picked file write");
         drop(reply);
     }

@@ -252,7 +252,7 @@ fn a_file_in_the_way_of_the_save_to_folder_refuses_the_export() {
         .as_ref()
         .expect("it says why");
     let why = signex_i18n::RenderTranslatable::render_en_us(&notice.detail);
-    assert!(why.contains("could not"), "{why}");
+    assert!(why.contains("could not write PDF to"), "{why}");
     assert_eq!(std::fs::read(dir.path().join("taken")).unwrap(), b"mine");
 }
 

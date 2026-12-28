@@ -4,7 +4,9 @@
 
 use signex_commands::admission::{RuleId, Subject, unrestricted};
 use signex_commands::capability::Capability;
-use signex_io::{ActorId, ArtifactWrite, OriginClass, PickedFolderWrite, StoreKey};
+use signex_io::{
+    ActorId, ArtifactWrite, OriginClass, PickedFileWrite, PickedFolderWrite, StoreKey,
+};
 
 use super::{Action, Admission, Admitted, EffectTarget};
 use crate::app::core::ports::effect::{Effect, IssueRefused};
@@ -25,6 +27,13 @@ fn output(key: StoreKey) -> ArtifactWrite {
         key,
         bytes: Vec::new(),
         replace: true,
+    }
+}
+
+fn picked_output(key: StoreKey) -> PickedFileWrite {
+    PickedFileWrite {
+        file: output(key),
+        makes_folder: true,
     }
 }
 
@@ -59,7 +68,7 @@ fn a_command_folder_stamp_issues_the_write_by_path_there_and_nothing_else() {
     );
     for other in [
         Effect::WritePickedFolder(export_into(&out)),
-        Effect::WritePickedFile(output(out.clone())),
+        Effect::WritePickedFile(picked_output(out.clone())),
         Effect::WriteArtifact(output(out.clone())),
         Effect::MakeArtifactFolder(out.clone()),
         Effect::ListFolderByPath(out.clone()),

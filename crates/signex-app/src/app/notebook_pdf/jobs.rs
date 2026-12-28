@@ -160,7 +160,7 @@ pub(super) fn inspect_task(
 }
 
 /// Read the notebook, make its PDF, save the results its cells gave and
-/// make the folder it goes in, off the update thread; the file itself is
+/// say where it goes, off the update thread; the file and its folder are
 /// written by the export write path. `record` is this computer's record of
 /// the project's results, admitted for whoever asked for the export.
 pub(super) fn build_task(
@@ -335,7 +335,7 @@ pub(crate) fn make_reported(
     Ok((made, report, export_runner.trust))
 }
 
-/// Blocking: where the PDF `export` goes, its folder made.
+/// Blocking: where the PDF `export` goes. Its write makes the folder.
 fn place(
     request: &BuildRequest,
     export: NotebookExport,
@@ -363,13 +363,6 @@ fn place(
     // allowed-path policy's to check.
     if request.path.is_none() {
         crate::app::notebook_project::confined_write(confine, &path)?;
-    }
-    // A command's write makes the folder itself.
-    if request.waiting.is_none()
-        && let Some(folder) = path.parent()
-    {
-        std::fs::create_dir_all(folder)
-            .map_err(|e| format!("{e}: could not make the folder {}", folder.display()))?;
     }
     Ok(BuiltPdf {
         path,

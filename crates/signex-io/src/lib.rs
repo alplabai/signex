@@ -24,7 +24,7 @@ mod version_token;
 mod write_outcome;
 
 pub use artifact_sink::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, NotLanded, PickedFolderOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, NotLanded, PickedFileWrite, PickedFolderOutcome,
     PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
 };
 pub use content_hash::ContentHash;

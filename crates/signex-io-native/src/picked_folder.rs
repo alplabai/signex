@@ -62,9 +62,9 @@ pub(crate) fn place_of(folder: &StoreKey, file: &ArtifactWrite) -> Result<PathBu
     path_of(&file.key).ok_or_else(|| nothing_landed(&file.key, Failure::UnsupportedKey))
 }
 
-/// Open the picked folder, made below the nearest folder that is there when
-/// it is missing.
-fn open_or_make(folder: &Path) -> Result<Root, ConfineError> {
+/// Open the picked folder, or a picked file's, made below the nearest folder
+/// that is there when it is missing.
+pub(crate) fn open_or_make(folder: &Path) -> Result<Root, ConfineError> {
     match Root::open(folder) {
         Err(ConfineError::NotFound) => {}
         opened => return opened,

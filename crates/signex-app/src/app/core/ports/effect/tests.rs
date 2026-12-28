@@ -7,8 +7,8 @@ use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
     DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFileReader,
-    PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply,
-    StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
+    ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
 };
 
 use super::{
@@ -790,7 +790,7 @@ impl ArtifactSink for TestSink {
     fn write_picked(
         &self,
         _scope: &EffectScope,
-        _write: ArtifactWrite,
+        _write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         reply.send(Ok(()));

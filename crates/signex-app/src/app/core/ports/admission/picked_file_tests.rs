@@ -3,7 +3,7 @@
 //! each issues the write, or the read, of its own place and nothing else.
 
 use signex_commands::admission::{ConfineRule, Decision, RuleId, Subject, unrestricted};
-use signex_io::{ArtifactWrite, PickedFolderWrite, StoreKey};
+use signex_io::{ArtifactWrite, PickedFileWrite, PickedFolderWrite, StoreKey};
 
 use super::stamp::NotAdmitted;
 use super::{Admission, EffectTarget};
@@ -21,6 +21,13 @@ fn output(name: &str) -> ArtifactWrite {
         key: key(name),
         bytes: Vec::new(),
         replace: true,
+    }
+}
+
+fn picked_output(name: &str) -> PickedFileWrite {
+    PickedFileWrite {
+        file: output(name),
+        makes_folder: true,
     }
 }
 
@@ -44,7 +51,7 @@ fn a_picked_read_stamp_issues_the_read_of_that_file_and_nothing_else() {
         Effect::ReadDocument(file.clone()),
         Effect::ListFolder(file.clone()),
         Effect::ListFolderByPath(file.clone()),
-        Effect::WritePickedFile(output("a.snxsch")),
+        Effect::WritePickedFile(picked_output("a.snxsch")),
     ] {
         assert_eq!(
             other.issue(&stamp).err(),
@@ -93,9 +100,9 @@ fn a_picked_file_stamp_issues_the_write_of_that_file_and_nothing_else() {
         .admit_picked_file(&person(), key("a.pdf"))
         .expect("admitted");
 
-    let picked = Effect::WritePickedFile(output("a.pdf")).issue(&stamp);
+    let picked = Effect::WritePickedFile(picked_output("a.pdf")).issue(&stamp);
     assert!(picked.is_ok());
-    let beside = Effect::WritePickedFile(output("b.pdf")).issue(&stamp);
+    let beside = Effect::WritePickedFile(picked_output("b.pdf")).issue(&stamp);
     assert_eq!(
         beside.err(),
         Some(IssueRefused::OutsideTarget(key("b.pdf")))
@@ -139,7 +146,7 @@ fn a_picked_folder_stamp_issues_an_export_under_that_folder_and_nothing_else() {
     );
     for other in [
         Effect::WriteArtifact(output("out")),
-        Effect::WritePickedFile(output("out")),
+        Effect::WritePickedFile(picked_output("out")),
         Effect::MakeArtifactFolder(inside.clone()),
         Effect::ListFolderByPath(key("out")),
         Effect::ReadDocument(inside),
@@ -189,7 +196,7 @@ fn no_command_stamp_writes_a_picked_file() {
     );
 
     assert_eq!(
-        Effect::WritePickedFile(output("a.pdf"))
+        Effect::WritePickedFile(picked_output("a.pdf"))
             .issue(&command)
             .err(),
         Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
