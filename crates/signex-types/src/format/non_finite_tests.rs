@@ -273,6 +273,7 @@ fn a_non_finite_manifest_stackup_or_zone_number_fails_the_save() {
         clearance: 0.0,
         min_thickness,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
         shelved: false,
         unfilled: false,

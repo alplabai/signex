@@ -317,8 +317,26 @@ fn needs_1_24(board: &PcbBoard) -> bool {
     (board.options.length_groups.iter()).any(|g| g.skew_mm.is_some())
 }
 
+/// Written while a pour sets a neck width (`neck_width`, #4371). A build
+/// that knows only 1.24 would drop the key on save and fill the pour with
+/// its necks, so it opens the board read-only. A board without one keeps
+/// its token, byte for byte. Code and tests name the token only through
+/// this constant, so a renumber is this line and the docs.
+pub const SNXPCB_FORMAT_POUR_NECKS: &str = "snxpcb/1.25";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_POUR_NECKS`] carries:
+/// a pour with a neck width above 0 (a negative or non-finite width cuts
+/// nothing and does not need it).
+fn needs_pour_necks(board: &PcbBoard) -> bool {
+    board
+        .zones
+        .iter()
+        .any(|zone| zone.pour_neck_width_mm().is_some())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a length group's skew needs [`SNXPCB_FORMAT_V1_24`]; a filled
+/// first: a pour neck width needs [`SNXPCB_FORMAT_POUR_NECKS`]; a length
+/// group's skew needs [`SNXPCB_FORMAT_V1_24`]; a filled
 /// drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
 /// step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
 /// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
@@ -354,7 +372,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_24(board) {
+    if needs_pour_necks(board) {
+        SNXPCB_FORMAT_POUR_NECKS
+    } else if needs_1_24(board) {
         SNXPCB_FORMAT_V1_24
     } else if needs_1_23(board) {
         SNXPCB_FORMAT_V1_23
@@ -406,7 +426,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_24,
+    current: SNXPCB_FORMAT_POUR_NECKS,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -433,6 +453,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_22,
         SNXPCB_FORMAT_V1_23,
         SNXPCB_FORMAT_V1_24,
+        SNXPCB_FORMAT_POUR_NECKS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -465,6 +486,9 @@ mod graphic_fill_tests;
 #[cfg(test)]
 #[path = "item_lock_token_tests.rs"]
 mod item_lock_token_tests;
+#[cfg(test)]
+#[path = "pour_neck_token_tests.rs"]
+mod pour_neck_token_tests;
 #[cfg(test)]
 #[path = "track_tenting_tests.rs"]
 mod track_tenting_tests;

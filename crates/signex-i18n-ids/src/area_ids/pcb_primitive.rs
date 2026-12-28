@@ -318,6 +318,8 @@ define_ids! {
     PCB_PRIM_POUR_CORNERS_TIP = "pcb-prim-pour-corners-tip";
     PCB_PRIM_POUR_REMOVE_ISLANDS = "pcb-prim-pour-remove-islands";
     PCB_PRIM_POUR_BELOW = "pcb-prim-pour-below";
+    PCB_PRIM_POUR_REMOVE_NECKS = "pcb-prim-pour-remove-necks";
+    PCB_PRIM_NECK_WIDTH = "pcb-prim-neck-width";
     PCB_PRIM_POUR_SHELVED_VALUE = "pcb-prim-pour-shelved-value";
     PCB_PRIM_POUR_REPOUR = "pcb-prim-pour-repour";
     PCB_PRIM_POUR_REPOUR_SHELVED_TIP = "pcb-prim-pour-repour-shelved-tip";

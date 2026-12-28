@@ -246,21 +246,29 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
             ids.as_str(),
             "priority=3",
             "islands_below=2.5",
+            "neck_width=0.25",
             "dead_copper=true",
         ],
     ));
     assert_eq!(
         answered["pours"],
-        json!([{"id": POUR, "priority": 3, "islands_below_mm2": 2.5, "dead_copper": true}])
+        json!([{
+            "id": POUR,
+            "priority": 3,
+            "islands_below_mm2": 2.5,
+            "neck_width_mm": 0.25,
+            "dead_copper": true
+        }])
     );
     let pour = &board_of(&app, &path).zones[0];
     assert_eq!(
         (
             pour.priority,
             pour.min_island_area,
+            pour.neck_width,
             pour.remove_dead_islands
         ),
-        (3, 2.5, true)
+        (3, 2.5, 0.25, true)
     );
     undo(&mut app);
     assert_eq!(live(&app, &path), before, "one step");
@@ -268,6 +276,8 @@ fn a_pour_takes_its_priority_and_island_rules_in_one_step() {
     for operands in [
         vec![ids.as_str(), "priority=1.5"],
         vec![ids.as_str(), "islands_below=-1"],
+        vec![ids.as_str(), "neck_width=-0.1"],
+        vec![ids.as_str(), "neck_width=nan"],
         vec![ids.as_str()],
     ] {
         let outcome = agent(&mut app, &path, "set_pour_properties", &operands);
