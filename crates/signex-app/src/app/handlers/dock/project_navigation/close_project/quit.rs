@@ -93,6 +93,11 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
 }
 
 fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
+    // A quit already waits for the project commits: it goes on, and looks
+    // for unsaved work again, once they ended (#4291).
+    if !app.agent.commit_waits.begin_quit_request() {
+        return Task::none();
+    }
     if !app.prepare_quit() {
         return Signex::decline_quit();
     }
@@ -169,6 +174,10 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
     // A keymap write that may not save is waited for before any quit
     // teardown, so a quit that then asks loses nothing (#3325).
     if let Some(wait) = app.wait_for_keymap_write_before_quit() {
+        return wait;
+    }
+    // So are the project commits still queued or running (#4291).
+    if let Some(wait) = app.wait_for_commits_before_quit() {
         return wait;
     }
     // Flush a debounced dock-layout write first so the last layout is

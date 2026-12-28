@@ -279,6 +279,13 @@ impl VersionQueue {
             || self.running.iter().any(|commit| commit.project == project)
     }
 
+    /// The projects with a commit queued or running; one with several comes
+    /// as often.
+    pub(crate) fn projects(&self) -> impl Iterator<Item = ProjectId> {
+        let running = self.running.iter().map(|commit| commit.project);
+        running.chain(self.queued.iter().map(|commit| commit.project))
+    }
+
     /// The app goes: drop the queued commits of `project`. Their files.
     pub(crate) fn take_queued(&mut self, project: ProjectId) -> Vec<RepoFile> {
         let (taken, kept): (Vec<_>, _) = std::mem::take(&mut self.queued)
