@@ -22,7 +22,11 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let sheet = named(call)?.sheet("a placement")?;
+        // Without `document`, the sheet edits go to takes it.
+        let sheet = match operands.get("document") {
+            Some(_) => named(call)?.sheet("a placement")?,
+            None => (self.edit_path()).ok_or_else(|| "no schematic is open".to_string())?,
+        };
         match self.bind_on_sheet(sheet, operands) {
             Ok(plan) => Ok(CommandPlan::Sheet(plan)),
             Err(reason) => Err(PlanRefusal::OnSheet {
