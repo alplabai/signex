@@ -31,7 +31,7 @@ fn pending(app: &Signex) -> bool {
 fn add_picture(s: &mut signex_library::primitive::Symbol) {
     let hash = content_hash(b"\x89PNG-4367-auto-update");
     let image = SchImage::new(
-        Uuid::from_u128(0x4367_0a),
+        Uuid::from_u128(0x0436_700a),
         Point::new(-2.0, -1.0),
         (4.0, 2.0),
         signex_library::symbol_picture_path(&hash, signex_types::image_asset::ImageFormat::Png),

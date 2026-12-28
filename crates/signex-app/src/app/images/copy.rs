@@ -182,11 +182,7 @@ impl Signex {
     /// `(file, hash)` of every picture a library body of an open sheet holds
     /// (#4367): a copy of one keeps its path.
     pub(crate) fn body_pictures(&self) -> BodyPictures {
-        let engines = self.document_state.engines.values();
-        engines
-            .flat_map(|engine| engine.document().body_images())
-            .map(|image| (image.file.clone(), image.hash.clone()))
-            .collect()
+        body_pictures(self)
     }
 
     /// Whether the open sheet at `path` shows a picture whose copy into its
@@ -353,6 +349,14 @@ fn begin_image_copies(app: &Signex, source: &Path, target: &Path) -> Task<Messag
             .into()
         },
     )
+}
+
+fn body_pictures(app: &Signex) -> BodyPictures {
+    let engines = app.document_state.engines.values();
+    engines
+        .flat_map(|engine| engine.document().body_images())
+        .map(|image| (image.file.clone(), image.hash.clone()))
+        .collect()
 }
 
 fn sheet_owes_image_copy(app: &Signex, path: &Path) -> bool {
