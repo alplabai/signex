@@ -1161,41 +1161,59 @@ A placed string can be drawn in a TrueType font family and can be
 inverted (#4383; `BoardText::face`, saved from `snxpcb/1.27`, see
 `docs/FORMAT_VERSIONS.md`). The String panel of a placed string has a
 Font field (a family name; empty is the stroke font), Bold and Italic
-(greyed while no family is set), Inverted and, while inverted, Margin in
-mm (empty is 0.2 of the text height; a negative or non-numeric value is
+(greyed while no family is set, and refused without one; clearing the
+family clears both), Inverted and, while inverted, Margin in mm (an
+empty field returns to the default, 0.2 of the text height, which the
+empty field shows greyed; a negative, non-numeric or over 100 mm value is
 refused). Each edit is one undo step; a selection whose strings differ
 reads as mixed. The placement form keeps its own fields: a string is
 placed in the stroke font and its face is set once it is placed.
 `set_board_string document=<board> id=<uuid> field=<field> value=<v>`
 sets the same fields from an agent or the CLI: `font` (a family, or
 `stroke` for the stroke font), `bold`, `italic`, `inverted` (`true` or
-`false`) and `inverted_margin` (mm).
+`false`) and `inverted_margin` (mm, at most 100, or `default`).
 
 Fonts come only from the project's fonts (`assets/fonts`, as the
 schematic's do), read through the project's own font read: a family that
 is only installed on the machine is not used (maintainer decision of
-2026-12-28, project fonts now, port later). Bold and italic pick the
+2026-12-28, project fonts now, port later). A board string draws from
+the project's own file even when the same family is installed, bundled
+or held by another open project, where the fonts tab refuses the file
+for schematic text. A file is used when it is named by its content hash,
+as Add font file names it; each face of a collection is read at its
+own index, and a face is picked only for a family the project lists for
+that file and the face itself registers. The app and `signex-batch`
+apply this one rule. Bold and italic pick the
 family's face of that weight and slant, else its regular face, else its
 first. The glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the
 string's text, family, weight, slant or size changes; they are derived
-and never saved. The canvas, the 3D legend, the Gerber files (filled
-regions with their holes), the PDF (filled paths, no embedded font), the
+and never saved. They record the face file they came from and are
+checked again on each pass, so a font that leaves the project, a
+replaced file or a pasted string in a project without the font draws in
+the stroke font. The canvas, the 3D legend, the Gerber files (dark filled
+regions cut into hole-free pieces: a hole is clear polarity and would
+erase ink drawn under the text), the PDF (filled paths, no embedded font), the
 assembly drawings and the design rule check all read the same outlines,
 and `signex-batch` works them out the same way before it builds.
 
 A string whose family is not in the project's fonts is drawn and written
 in the stroke font, as before. Messages says so once per family ("Board
 strings in <family> are drawn in the stroke font ... Add it to the
-project's fonts"), and the fab outputs note each such string. A font
-whose glyphs cannot be drawn (not a font, no TrueType outlines, or past
-the bounds below) is said in Messages for the string, which is drawn in
-the stroke font. The work is bounded: a string draws at most 512
+project's fonts"), and the fab outputs note each such string with its
+cause: not in the project's fonts, could not be read (with the reason),
+too complex to draw, or the fonts still being read. A font whose glyphs
+cannot be drawn (not a font, no TrueType outlines, or past the bounds
+below) is said in Messages for the string, which is drawn in the stroke
+font. Strings past one pass's point budget are drawn by the next pass
+(the app asks for another update; `signex-batch` runs passes until none
+is owed), with no note. The work is bounded: a string draws at most 512
 characters and 50 000 outline points, a glyph at most 64 parts, and a
 board at most 400 000 points per pass; each glyph is charged its parts
 and declared points before it is drawn.
 
-An inverted string is a filled box around the text with the text cut
+A blank string draws nothing, inverted or not, in every output and on
+copper. An inverted string is a filled box around the text with the text cut
 out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
