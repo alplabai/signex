@@ -110,6 +110,13 @@ impl Session {
         self.app.allow_headless_cells(answers);
     }
 
+    /// Read, once and read-only, the person's own record of the project's
+    /// notebook results, so an export prints the saved ones their Signex
+    /// made (#4205). The run itself keeps no record.
+    pub fn start_with_the_persons_result_record(&mut self) {
+        self.app.seed_result_record();
+    }
+
     /// A line that is not a command (too long, not UTF-8, malformed, over the
     /// command limit): refused without the app being asked.
     pub fn reject(&self, seq: u64, raw: &str, reason: String) -> ResultLine {
