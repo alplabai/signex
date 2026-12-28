@@ -310,19 +310,18 @@ fn run_part_swap(
                 document: Box::new(sheet),
             }];
             let sheets = BTreeMap::from([(path.clone(), commands)]);
-            let changed = app.run_linked_footprints(sheets, group, &what);
-            if changed.is_empty() {
+            let run = app.run_linked_footprints(sheets, group, &what);
+            if run.is_empty() {
                 return Err(format!(
                     "the sheet of {} could not be rewired; nothing changed",
                     plan.designator
                 ));
             }
             if let Err(error) = app.execute_board_commands_grouped(board, plan.board, step, group) {
-                app.roll_back_linked_footprints(&changed, group, &what);
+                app.put_group_back(run, &what);
                 return Err(error.to_string());
             }
-            let board = board.to_path_buf();
-            app.commit_linked_footprints(changed, group, board, UndoGroupKind::PartSwap);
+            app.land_linked_footprints(run, board.to_path_buf(), UndoGroupKind::PartSwap);
             report.sheet = Some(path.display().to_string());
         }
     }

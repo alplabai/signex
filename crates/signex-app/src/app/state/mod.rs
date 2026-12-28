@@ -106,6 +106,7 @@ mod save_plan;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
+pub(crate) mod sheet_group;
 mod sheet_read;
 pub(crate) mod sheet_refs;
 pub(crate) mod sheet_stamp;

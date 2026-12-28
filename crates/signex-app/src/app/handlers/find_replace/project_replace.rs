@@ -26,6 +26,7 @@ use super::super::super::*;
 use super::project_scan::{designator_scope_of, shown_path};
 use crate::app::project_sheets;
 use crate::app::sheet_hierarchy::build_sheet_hierarchy;
+use crate::app::state::sheet_group::{GroupRules, OnRefusal, SheetGroupRun};
 use crate::find_replace::{
     ChildSheetSignature, FindMatch, FindReplaceMsg, ReplaceJob, ReplacePrep,
 };
@@ -48,14 +49,14 @@ fn sheets_of(matches: &[FindMatch]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// One sheet a replace changed, before the whole run is committed.
-pub(super) struct Applied {
-    pub(super) path: PathBuf,
-    /// The sheet had no engine and this run loaded one for it.
-    pub(super) tabless: bool,
-    pub(super) hits: usize,
-    pub(super) patch: Option<signex_engine::DocumentPatch>,
-}
+/// How a replace runs over its sheets. Its batch clears each sheet's redo
+/// stack when it is recorded, so a replace put back still costs the user the
+/// redo entries they had on those sheets.
+pub(super) const REPLACE_RULES: GroupRules = GroupRules {
+    on_refusal: OnRefusal::PutAllBack,
+    says_notices: true,
+    records_clean: false,
+};
 
 impl Signex {
     /// Abandon the replace waiting on the disk (if any) and every scan in
@@ -131,28 +132,10 @@ impl Signex {
         replace_across_sheets(self, job, prep)
     }
 
-    /// Put back every sheet in `applied`: pop the group's entry (it never
-    /// reaches the redo stack) and drop the engines this run created. The
-    /// replace's own batch already cleared each sheet's redo stack when it
-    /// was recorded, so a rolled-back replace still costs the user the redo
-    /// entries they had on those sheets.
-    pub(super) fn roll_back_replace(
-        &mut self,
-        group: signex_engine::UndoGroupId,
-        applied: &[Applied],
-    ) {
-        roll_back_replace(self, group, applied)
-    }
-
-    /// Every sheet applied: mark them unsaved, register the group, refresh
-    /// the canvas and the cached netlist, and say what happened.
-    fn commit_replace(
-        &mut self,
-        group: signex_engine::UndoGroupId,
-        applied: Vec<Applied>,
-        project_dir: Option<&Path>,
-    ) {
-        commit_replace(self, group, applied, project_dir)
+    /// Every sheet applied: land the run, refresh the panels, and say that
+    /// `replaced` hits changed on which sheets.
+    fn finish_replace(&mut self, run: SheetGroupRun, replaced: usize, project_dir: Option<&Path>) {
+        finish_replace(self, run, replaced, project_dir)
     }
 
     /// A closed sheet's engine: tabless, adopting its net colours, held until
@@ -166,12 +149,6 @@ impl Signex {
         loaded: Option<&signex_types::schematic::SchematicSheet>,
     ) -> bool {
         install_tabless_engine(self, label, path, loaded)
-    }
-
-    /// An engine loaded only to be edited, left clean and tabless, would own
-    /// the path for the rest of the session and shadow a later open.
-    pub(crate) fn drop_unchanged_tabless(&mut self, path: &Path, tabless: bool) {
-        drop_unchanged_tabless(self, path, tabless)
     }
 }
 
@@ -347,12 +324,12 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
         .document_state
         .active_document_project()
         .map(|p| p.dir().to_path_buf());
-    let mut applied: Vec<Applied> = Vec::new();
-    let mut left_alone = 0usize;
+    let mut run = SheetGroupRun::new(group, REPLACE_RULES);
+    let (mut replaced, mut left_alone) = (0usize, 0usize);
 
     for listed in sheets_of(&job.matches) {
         let path = app.resolve_held_spelling(listed.clone());
-        if applied.iter().any(|a| a.path == path) {
+        if run.paths().any(|changed| changed == path) {
             continue;
         }
         if let Some((_, why)) = prep.unreadable.iter().find(|(p, _)| *p == listed) {
@@ -366,7 +343,7 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
         if tabless && !app.install_tabless_engine("Replace", &path, prep.loaded.get(&listed)) {
             continue;
         }
-        let Some(engine) = app.document_state.engines.get_mut(&path) else {
+        let Some(engine) = app.document_state.engines.get(&path) else {
             continue;
         };
         if engine.document().unknown.newer_minor_source.is_some() {
@@ -374,7 +351,10 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
                 "Replace: left unchanged, read-only (written by a newer Signex): {}",
                 path.display()
             ));
-            app.drop_unchanged_tabless(&path, tabless);
+            // Left tabless, it would own the path and shadow a later open.
+            if tabless {
+                app.abandon_parked_sheet(&path);
+            }
             continue;
         }
 
@@ -384,35 +364,22 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
             live_replacement(engine, job, prep, &path, &listed);
         left_alone += dropped;
         crate::diagnostics::log_locked_skips(&skipped);
-        let outcome = engine.execute_batch_grouped(commands, Some(group));
-        crate::app::Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-        match outcome {
-            Ok(result) if result.changed => applied.push(Applied {
-                path,
-                tabless,
-                hits,
-                patch: result.patch_pair.map(|pair| pair.document),
-            }),
-            Ok(_) => app.drop_unchanged_tabless(&path, tabless),
-            Err(error) => {
-                crate::diagnostics::log_error(
-                    &format!("Replace failed on '{}'", path.display()),
-                    &anyhow::Error::new(error),
-                );
-                app.drop_unchanged_tabless(&path, tabless);
-                app.roll_back_replace(group, &applied);
+        match app.run_group_sheet(&mut run, "Replace", &path, tabless, commands) {
+            Ok(true) => replaced += hits,
+            Ok(false) => {}
+            Err(refused) => {
                 crate::diagnostics::log_warning(format!(
                     "Replace stopped at {}; the {} sheet(s) already changed were put back. \
                          Nothing was replaced.",
                     shown_path(project_dir.as_deref(), &listed),
-                    applied.len()
+                    refused.put_back
                 ));
                 return;
             }
         }
     }
 
-    app.commit_replace(group, applied, project_dir.as_deref());
+    app.finish_replace(run, replaced, project_dir.as_deref());
     if left_alone > 0 {
         crate::diagnostics::log_warning(format!(
             "Replace: {left_alone} result{} changed since the search and {} left alone.",
@@ -422,60 +389,21 @@ fn replace_across_sheets(app: &mut Signex, job: &ReplaceJob, prep: &ReplacePrep)
     }
 }
 
-fn roll_back_replace(app: &mut Signex, group: signex_engine::UndoGroupId, applied: &[Applied]) {
-    for done in applied {
-        if let Some(engine) = app.document_state.engines.get_mut(&done.path) {
-            let discarded = engine.discard_undo_group_top(group);
-            // A discard can leave a notice (typed drawing edit dropped).
-            crate::app::Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-            if let Err(error) = discarded {
-                crate::diagnostics::log_error(
-                    &format!("Replace: could not put back '{}'", done.path.display()),
-                    &anyhow::Error::new(error),
-                );
-            }
-        }
-        app.drop_unchanged_tabless(&done.path, done.tabless);
-    }
-}
-
-fn commit_replace(
+fn finish_replace(
     app: &mut Signex,
-    group: signex_engine::UndoGroupId,
-    applied: Vec<Applied>,
+    run: SheetGroupRun,
+    replaced: usize,
     project_dir: Option<&Path>,
 ) {
-    let active = app.document_state.active_path.clone();
-    let mut recorded = crate::app::UndoGroupSheets {
-        kind: crate::app::UndoGroupKind::Replace,
+    let names: Vec<String> = run
+        .paths()
+        .map(|path| shown_path(project_dir, path))
+        .collect();
+    let recorded = UndoGroupSheets {
+        kind: UndoGroupKind::Replace,
         ..Default::default()
     };
-    let (mut active_patch, mut members) = (None, Vec::new());
-    let mut replaced = 0usize;
-    for done in &applied {
-        replaced += done.hits;
-        recorded.live.push(done.path.clone());
-        if done.tabless {
-            recorded.parked.push(done.path.clone());
-        }
-        if active.as_deref() == Some(done.path.as_path()) {
-            active_patch = done.patch;
-        } else {
-            let patch = done.patch.unwrap_or(signex_engine::DocumentPatch::FULL);
-            members.push((done.path.clone(), patch));
-        }
-    }
-    let names: Vec<String> = applied
-        .iter()
-        .map(|a| shown_path(project_dir, &a.path))
-        .collect();
-    let run = crate::app::state::sheet_change::SheetRun {
-        group,
-        recorded,
-        members,
-        notes_edit: false,
-    };
-    app.finish_schematic_mutation(active_patch, Some(run), true, true);
+    app.land_group(run, recorded, false);
     app.refresh_panel_ctx();
     crate::diagnostics::log_info(if names.is_empty() {
         "Replaced 0 on 0 sheets".to_string()
@@ -520,12 +448,6 @@ fn install_tabless_engine(
             );
             false
         }
-    }
-}
-
-fn drop_unchanged_tabless(app: &mut Signex, path: &Path, tabless: bool) {
-    if tabless {
-        app.abandon_parked_sheet(path);
     }
 }
 

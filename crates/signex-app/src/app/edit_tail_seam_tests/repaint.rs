@@ -52,7 +52,7 @@ fn live<T>(app: &Signex, path: &Path, read: impl Fn(&SchematicSheet) -> T) -> T 
     read(app.document_state.engines[path].document())
 }
 
-// ---- Number Schematic Sheets (`commit_sheet_write`).
+// ---- Number Schematic Sheets (`land_group`).
 
 /// Show `sheet`, the file of the closed `path`, in an undocked window.
 fn show_closed(app: &mut Signex, path: &Path, sheet: &SchematicSheet) {
@@ -87,7 +87,7 @@ fn a_sheet_numbering_run_repaints_a_window_on_its_non_active_member() {
     assert_eq!(drawn(&rig.app, &other, page).as_deref(), Some("1"));
 }
 
-// ---- A board swap's linked sheet (`commit_linked_footprints`) and its
+// ---- A board swap's linked sheet (`land_linked_footprints`) and its
 // ---- grouped undo from the board (`step_board_undo_group`).
 
 fn units(sheet: &SchematicSheet) -> Vec<(uuid::Uuid, u32)> {
