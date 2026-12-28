@@ -94,6 +94,7 @@ fn board_job_work(
     });
     let whole_panel = board.options.panel.is_some();
     let not_fitted = app.job_not_fitted(&path, variant);
+    let edge_gaps = app.board_pour_edge_gaps(&path, &board);
     let job = GenerateJob {
         board,
         whole_panel,
@@ -107,6 +108,7 @@ fn board_job_work(
         },
         designator_standard: app.document_state.designator_standard_for(&path),
         gerber: output.gerber.clone(),
+        edge_gaps,
         stop: None,
     };
     Ok(JobWork::Board {

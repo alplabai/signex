@@ -8,6 +8,7 @@
 //! with a panel is written whole. The STEP model and the assembly PDF are not
 //! here; `plan::refuse_unsupported` refuses them.
 
+use signex_drc::EdgeGaps;
 use signex_i18n::I18n;
 use signex_output::fab::{
     BuildRequest, FabMessage, build_files, kinds_of, note_message, variant_refusal,
@@ -34,6 +35,9 @@ pub(super) struct BoardWork {
     whole_panel: bool,
     designator_standard: Option<DesignatorStandard>,
     gerber: GerberSettings,
+    /// The board-edge clearance each pour keeps (#4299): that of the rules
+    /// Validate's DRC applies.
+    edge_gaps: EdgeGaps,
 }
 
 /// Whether the run needs the project's board: a board output, or a BOM,
@@ -107,6 +111,10 @@ pub(super) fn plan(
         kinds: kinds_of(output.kind, output.odb_folder),
         designator_standard: project.data.designator_standard(),
         gerber: output.gerber.clone(),
+        // Rules that do not compile fail Validate's DRC, so no file is made.
+        edge_gaps: super::validate::drc_rules(project, &loaded.board)
+            .map(|rules| rules.pour_edge_gaps(&loaded.board))
+            .unwrap_or_default(),
     })
 }
 
@@ -121,6 +129,7 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         whole_panel,
         designator_standard,
         gerber,
+        edge_gaps,
     } = work;
     let request = BuildRequest {
         kinds: &kinds,
@@ -128,6 +137,7 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         whole_panel,
         designator_standard,
         gerber: &gerber,
+        edge_gaps: &edge_gaps,
     };
     let built = build_files(board, &request)
         .map_err(|problem| format!("{output}: {}", said(&problem.message())))?;

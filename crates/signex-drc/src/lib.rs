@@ -49,7 +49,7 @@ use uuid::Uuid;
 use pcb_geom::{FailedFill, GeomError, ItemRef, PointNm, Rejected};
 use signex_types::violation::Severity;
 
-pub use pcb_geom::{OneWorker, Workers};
+pub use pcb_geom::{EdgeGaps, OneWorker, Workers};
 
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
 pub use check::{

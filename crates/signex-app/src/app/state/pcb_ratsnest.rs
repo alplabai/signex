@@ -12,13 +12,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pcb_geom::{ConnectionCounts, PointNm, RatLine, RouteRats, ZoneFills};
+use pcb_geom::{ConnectionCounts, EdgeGaps, PointNm, RatLine, RouteRats, ZoneFills};
 use signex_drc::Drawn;
 use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use super::pcb_board_job::{BoardJob, BoardJobs, BoardWorked};
+use super::pcb_board_job::{BoardJob, BoardJobs, BoardWorked, RefillBase};
 
 /// A board and the pour fills and ratsnest made of it, for a check of that
 /// board (#4139).
@@ -27,6 +27,9 @@ pub(crate) struct DrawnBoard {
     board: Arc<PcbBoard>,
     fills: Arc<ZoneFills>,
     lines: Vec<RatLine>,
+    /// The edge gaps the fills keep (#4299): a check takes the fills only
+    /// when its rules give the same.
+    gaps: Arc<EdgeGaps>,
 }
 
 impl DrawnBoard {
@@ -36,6 +39,7 @@ impl DrawnBoard {
         (*self.board == *board).then_some(Drawn {
             fills: &self.fills,
             lines: &self.lines,
+            gaps: &self.gaps,
         })
     }
 }
@@ -62,6 +66,8 @@ pub struct PcbRatsnest {
     route: Option<(RouteRatsKey, RouteRats)>,
     /// The pour fills of the board the lines were computed for.
     pub(super) fills: Arc<ZoneFills>,
+    /// The edge gaps those fills keep (#4299).
+    gaps: Arc<EdgeGaps>,
     /// That board: the next refresh refills from it only the pours its
     /// changes can reach (#3957).
     pub(super) board: Option<Arc<PcbBoard>>,
@@ -87,11 +93,24 @@ pub struct PcbRatsnest {
 }
 
 impl PcbRatsnest {
+    /// [`Self::refresh_keeping_edges`] with no edge gap: for tests.
+    #[cfg(test)]
+    pub(crate) fn refresh(&mut self, key: Option<RatsnestKey>, board: &PcbBoard) {
+        self.refresh_keeping_edges(key, board, EdgeGaps::none);
+    }
+
     /// Recompute the pour fills and the lines unless `key` is the board they
     /// were computed for. A `None` key (a board with no revision) always
     /// recomputes. The board job's work, run inline: where the job does
-    /// not run (`BoardJobs::inline`) and for a board with no revision.
-    pub(crate) fn refresh(&mut self, key: Option<RatsnestKey>, board: &PcbBoard) {
+    /// not run (`BoardJobs::inline`) and for a board with no revision. Each
+    /// pour keeps the board-edge clearance `gaps` gives (#4299), asked only
+    /// when the fills are made.
+    pub(crate) fn refresh_keeping_edges(
+        &mut self,
+        key: Option<RatsnestKey>,
+        board: &PcbBoard,
+        gaps: impl FnOnce() -> EdgeGaps,
+    ) {
         if key.is_some() && key == self.key {
             return;
         }
@@ -99,25 +118,37 @@ impl PcbRatsnest {
             Some((path, _)) => self.refill_base_for(path),
             None => self.refill_base(),
         };
-        let job = BoardJob::new(board.clone(), base);
+        let job = BoardJob::new(board.clone(), base).keeping_edges(gaps());
         self.install(key, job.run());
     }
 
-    /// The board and fills a job refills from: the last installed.
-    pub(super) fn refill_base(&self) -> Option<(Arc<PcbBoard>, Arc<ZoneFills>)> {
+    /// The board and fills a job refills from, the last installed, and the
+    /// edge gaps the fills keep.
+    pub(super) fn refill_base(&self) -> Option<RefillBase> {
         let board = self.board.as_ref()?;
-        Some((Arc::clone(board), Arc::clone(&self.fills)))
+        let (fills, gaps) = (Arc::clone(&self.fills), Arc::clone(&self.gaps));
+        Some((Arc::clone(board), fills, gaps))
+    }
+
+    /// The edge gaps the pours of the board at `path` keep (#4299): those
+    /// of the fills held when they are of that board, else none.
+    pub(crate) fn edge_gaps_of(&self, path: &Path) -> EdgeGaps {
+        match self.holds(path) {
+            true => (*self.gaps).clone(),
+            false => EdgeGaps::none(),
+        }
     }
 
     /// The board last installed with its fills and lines, for a check of the
     /// same board (#4139); `None` once a Repour threw them away.
     pub(crate) fn drawn(&self) -> Option<DrawnBoard> {
-        let (board, fills) = self.refill_base()?;
+        let (board, fills, gaps) = self.refill_base()?;
         let lines = self.lines.clone();
         Some(DrawnBoard {
             board,
             fills,
             lines,
+            gaps,
         })
     }
 
@@ -146,6 +177,7 @@ impl PcbRatsnest {
         }
         self.held = key.as_ref().map(|(path, _)| path.clone());
         self.fills = worked.fills;
+        self.gaps = worked.gaps;
         self.board = Some(worked.board);
         self.lines = worked.lines;
         self.key = key;
@@ -284,7 +316,8 @@ impl PcbRatsnest {
                 return;
             }
             None => {
-                fresh = pcb_geom::zone_fills(board);
+                let gaps = self.edge_gaps_of(&key.board.0);
+                fresh = pcb_geom::zone_fills_keeping_edges(board, &gaps);
                 &fresh
             }
         };

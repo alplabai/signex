@@ -141,7 +141,7 @@ fn held(app: &Signex, path: &Path, targets: &[Uuid]) -> Vec<Value> {
         return Vec::new();
     };
     let only: BTreeSet<Uuid> = targets.iter().copied().collect();
-    let fills = pcb_geom::zone_fills(b);
+    let fills = pcb_geom::zone_fills_keeping_edges(b, &app.board_pour_edge_gaps(path, b));
     let mut report = pour_report(b, &fills, Some(&only));
     for entry in &mut report {
         let zone = b

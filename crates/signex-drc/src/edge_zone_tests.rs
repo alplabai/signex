@@ -109,23 +109,32 @@ fn a_solid_zone_over_the_outline_is_at_no_distance() {
     }
 }
 
-/// A pour is cut at the outline but not pulled back from it, so one drawn
-/// past the board reaches the edge; one drawn inside keeps its distance.
+/// #4299: a pour fills kept the edge clearance of its rule, so one drawn
+/// past the board or near its edge is no finding: its fill stops at the
+/// rule's distance, which the check measures.
 #[test]
 fn a_pour_fill_is_measured_as_it_is_filled() {
-    let over = square(vec![pour(1, 1, "TopCopper", (-1.0, -1.0, 21.0, 21.0), 0.2)]);
-    let found = edge_findings(&over);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(zone_of(&found[0]), (id(4001), PickKind::Polygons));
-    assert_eq!(found[0].measured_nm, 0);
-
-    let near = square(vec![pour(1, 1, "TopCopper", (0.1, 1.0, 19.0, 19.0), 0.2)]);
-    let found = edge_findings(&near);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].measured_nm, 100_000);
-
-    let clear = square(vec![pour(1, 1, "TopCopper", (0.3, 0.3, 19.7, 19.7), 0.2)]);
-    assert_eq!(edge_findings(&clear), vec![]);
+    for rect in [
+        (-1.0, -1.0, 21.0, 21.0),
+        (0.1, 1.0, 19.0, 19.0),
+        (0.3, 0.3, 19.7, 19.7),
+    ] {
+        let b = square(vec![pour(1, 1, "TopCopper", rect, 0.2)]);
+        assert_eq!(edge_findings(&b), vec![], "{rect:?}");
+        let rules = DrcRules::new(200_000).with_user_rules(
+            &b,
+            &[],
+            vec![edge_rule(NetScope::Board, LIMIT)],
+        );
+        let fills = pcb_geom::zone_fills_keeping_edges(&b, &rules.pour_edge_gaps(&b));
+        let fill = fills.of(0).expect("the pour fills");
+        let points = (fill.pieces.iter()).flat_map(|piece| piece.outer.iter());
+        let nearest = points
+            .map(|p| p.x.min(p.y).min(20_000_000 - p.x).min(20_000_000 - p.y))
+            .min()
+            .expect("copper");
+        assert!(nearest >= LIMIT, "{rect:?}: {nearest} nm from the edge");
+    }
 }
 
 /// Each zone is held to the rule of its own net, not to the widest one.
@@ -160,6 +169,8 @@ fn no_edge_rule_measures_no_zone() {
 /// finds when all of it is too near: a pour, a solid zone, a string on
 /// copper, a track of no net and a footprint's copper drawing, beside a
 /// track and a pad of a net. A rule of one layer applies to that layer's.
+/// The pour is the one the check does not find: it fills kept the rule's
+/// clearance (#4299).
 #[test]
 fn an_edge_rule_applies_to_every_object_the_check_measures() {
     let mut b = square(vec![
@@ -184,8 +195,16 @@ fn an_edge_rule_applies_to_every_object_the_check_measures() {
     let written = vec![edge_rule(NetScope::Board, LIMIT), bottom];
     let rules = DrcRules::new(200_000).with_user_rules(&b, &[], written);
     let found = edge_items(&b, &rules);
-    assert_eq!(found.len(), 7, "{found:?}");
-    assert_eq!(rules.scope_items(&b, "edge"), Some(found));
+    assert_eq!(found.len(), 6, "{found:?}");
+    let pour = ItemRef::Zone {
+        zone: id(4001),
+        kind: PickKind::Polygons,
+    };
+    assert!(!found.contains(&pour), "the pour keeps clear: {found:?}");
+    let mut applies = found.clone();
+    applies.push(pour);
+    applies.sort_unstable();
+    assert_eq!(rules.scope_items(&b, "edge"), Some(applies));
     let of_bottom = rules.scope_items(&b, "bottom").expect("the rule");
     assert!(
         matches!(of_bottom[..], [ItemRef::Zone { zone, .. }] if zone == id(5001)),
@@ -234,7 +253,12 @@ fn an_edge_rule_of_a_net_applies_to_the_filled_pours_of_that_net() {
         zone: id(4001),
         kind: PickKind::Polygons,
     };
-    assert_eq!(edge_items(&b, &rules), [pour]);
+    // #4299: the GND pour fills kept the rule's clearance, the VCC pour
+    // none, so neither is a finding.
+    assert_eq!(edge_items(&b, &rules), Vec::<ItemRef>::new());
+    let top = layer_mask(std::iter::once("TopCopper"));
+    let gaps = rules.pour_edge_gaps(&b);
+    assert_eq!((gaps.of(1, top), gaps.of(2, top)), (LIMIT, 0));
     assert_eq!(rules.scope_items(&b, "edge"), Some(vec![pour]));
     assert_eq!(rules.scope_items(&b, "width"), Some(vec![]));
 }

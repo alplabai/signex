@@ -1,0 +1,188 @@
+//! #4299: the fabrication files hold each pour kept the board-edge
+//! clearance of its rule from the outline and from the through cutouts,
+//! the copper the design rule check measures. A board whose rules set no
+//! edge clearance is written as before.
+
+use pcb_geom::EdgeGaps;
+use signex_drc::{DrcRules, Limit, NetScope, UserRule};
+use signex_types::output_job::GerberSettings;
+use signex_types::pcb::{NetDef, PcbBoard, Point, Zone};
+use signex_types::pcb_panel::BoardPanel;
+use signex_types::pcb_sketch::{BoardSketch, PcbCutout};
+use signex_types::project::FabOutputKinds;
+use signex_types::violation::Severity;
+use signex_types::zone_pour::POUR_FILL;
+use uuid::Uuid;
+
+use super::fixture::{empty_board, p};
+use super::zone;
+use crate::fab::{BuildRequest, FabExtras, build_files};
+
+/// The rule's 0.3 mm, in mm and nm.
+const GAP_MM: f64 = 0.3;
+const GAP_NM: i64 = 300_000;
+const CUTOUT: (f64, f64, f64, f64) = (8.0, 4.0, 12.0, 6.0);
+
+/// A 20 x 10 mm board with one GND pour drawn past its outline on every
+/// side, and a through cutout when `cutout`.
+fn poured(cutout: bool) -> PcbBoard {
+    let mut board = empty_board();
+    board.outline = vec![p(0.0, 0.0), p(20.0, 0.0), p(20.0, 10.0), p(0.0, 10.0)];
+    board.nets = vec![NetDef {
+        number: 1,
+        name: "GND".into(),
+    }];
+    board.zones = vec![Zone {
+        uuid: Uuid::from_u128(4299),
+        fill_type: POUR_FILL.into(),
+        clearance: 0.2,
+        outline: vec![p(-5.0, -5.0), p(25.0, -5.0), p(25.0, 15.0), p(-5.0, 15.0)],
+        ..zone("TopCopper")
+    }];
+    if cutout {
+        let (x0, y0, x1, y1) = CUTOUT;
+        board.sketch = Some(BoardSketch {
+            cutouts: vec![PcbCutout {
+                uuid: Uuid::from_u128(50),
+                boundary: vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)],
+                edge_radius: 0.0,
+                through: true,
+                depth: None,
+                side: Default::default(),
+            }],
+            ..Default::default()
+        });
+    }
+    board
+}
+
+/// The rules of `board` with the written rules `limits`, board-wide.
+fn rules(board: &PcbBoard, limits: Vec<Limit>) -> DrcRules {
+    let rule = UserRule {
+        name: "written".into(),
+        severity: Severity::Error,
+        message: None,
+        nets: NetScope::Board,
+        layers: None,
+        pair: None,
+        limits,
+    };
+    DrcRules::new(200_000).with_user_rules(board, &[], vec![rule])
+}
+
+/// The gaps of `on edge require clearance >= 0.3mm`.
+fn edge_gaps(board: &PcbBoard) -> EdgeGaps {
+    rules(board, vec![Limit::MinEdgeClearance(GAP_NM)]).pour_edge_gaps(board)
+}
+
+/// Every point of every ring of the pour's copper in the files.
+fn fill_points(extras: &FabExtras) -> Vec<Point> {
+    let regions = extras.zone_fills.iter();
+    let rings = regions.flat_map(|r| std::iter::once(&r.outline).chain(&r.holes));
+    let points: Vec<Point> = rings.flatten().copied().collect();
+    assert!(!points.is_empty(), "the pour holds copper");
+    points
+}
+
+/// How far `at` lies from the rectangle `(x0, y0, x1, y1)`, mm.
+fn from_rect(at: Point, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> f64 {
+    let dx = (x0 - at.x).max(at.x - x1).max(0.0);
+    let dy = (y0 - at.y).max(at.y - y1).max(0.0);
+    dx.hypot(dy)
+}
+
+/// The top copper image `build_files` writes for `board`, the pours kept
+/// `gaps`, made from the board's panel when `whole_panel`.
+fn top_copper(board: PcbBoard, gaps: &EdgeGaps, whole_panel: bool) -> Vec<u8> {
+    let kinds = FabOutputKinds {
+        gerber: true,
+        ..FabOutputKinds::default()
+    };
+    let request = BuildRequest {
+        kinds: &kinds,
+        name: "fab",
+        whole_panel,
+        designator_standard: None,
+        gerber: &GerberSettings::default(),
+        edge_gaps: gaps,
+    };
+    let built = build_files(board, &request).expect("built");
+    let file = built
+        .files
+        .into_iter()
+        .find(|f| f.name == "fab-copper-l1-top.gbr");
+    file.expect("the top copper image").bytes
+}
+
+#[test]
+fn a_pour_keeps_the_edge_rules_gap_from_the_outline_in_the_fab_fill() {
+    let board = poured(false);
+    let extras = FabExtras::of_board_keeping_edges(&board, &edge_gaps(&board));
+    for at in fill_points(&extras) {
+        let inside = at.x.min(at.y).min(20.0 - at.x).min(10.0 - at.y);
+        assert!(
+            inside >= GAP_MM - 1e-9,
+            "{at:?} is {inside} mm from the edge"
+        );
+    }
+    // Without the gap the fill reaches the outline.
+    let plain = FabExtras::of_board(&board);
+    assert!(fill_points(&plain).iter().any(|at| at.x.abs() < 1e-9));
+}
+
+#[test]
+fn a_pour_keeps_the_edge_rules_gap_from_a_cutout_in_the_fab_fill() {
+    let board = poured(true);
+    let extras = FabExtras::of_board_keeping_edges(&board, &edge_gaps(&board));
+    for at in fill_points(&extras) {
+        let off = from_rect(at, CUTOUT);
+        assert!(off >= GAP_MM - 1e-9, "{at:?} is {off} mm from the cutout");
+    }
+    let plain = FabExtras::of_board(&board);
+    let nearest = (fill_points(&plain).into_iter())
+        .map(|at| from_rect(at, CUTOUT))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        nearest < GAP_MM,
+        "without the gap the fill reaches the cutout"
+    );
+}
+
+/// The Gerber `build_files` writes is the kept fill, not the one before.
+#[test]
+fn the_copper_gerber_holds_the_kept_fill() {
+    let gaps = edge_gaps(&poured(false));
+    let kept = top_copper(poured(false), &gaps, false);
+    assert_ne!(kept, top_copper(poured(false), &EdgeGaps::none(), false));
+    // The kept outline corner (0.3 mm in, plus the rounding allowance) is
+    // drawn; the outline's own corner is not a fill vertex any more.
+    let text = String::from_utf8(kept).expect("a Gerber is text");
+    let region = &text[text.find("G36*").expect("the pour's region")..];
+    assert!(!region.contains("X0Y0D0"), "{region}");
+}
+
+/// A panel's copy of the pour keeps its source pour's gap under the net
+/// the copy is renumbered to.
+#[test]
+fn a_panel_copy_of_a_pour_keeps_the_edge_gap() {
+    let mut board = poured(false);
+    board.options.panel = Some(BoardPanel::default());
+    let gaps = edge_gaps(&board);
+    let kept = top_copper(board.clone(), &gaps, true);
+    assert_ne!(kept, top_copper(board, &EdgeGaps::none(), true));
+}
+
+/// Rules with no edge clearance keep no gap: the files are the bytes they
+/// were.
+#[test]
+fn a_board_without_an_edge_rule_writes_the_bytes_it_did() {
+    let board = poured(true);
+    let gaps = rules(&board, vec![Limit::MinTrackWidth(GAP_NM)]).pour_edge_gaps(&board);
+    assert!(gaps.is_empty());
+    let before = top_copper(board.clone(), &EdgeGaps::none(), false);
+    assert_eq!(top_copper(board.clone(), &gaps, false), before);
+    assert_eq!(
+        FabExtras::of_board_keeping_edges(&board, &gaps),
+        FabExtras::of_board(&board)
+    );
+}

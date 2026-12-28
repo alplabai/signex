@@ -272,3 +272,31 @@ fn a_hatched_pour_keeps_its_strokes_inside_the_gap() {
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
     assert!(gap_to(&fills, &RECT) >= GAP as f64);
 }
+
+/// A refill from the fills of the board before an edit keeps the gaps as a
+/// whole fill does (the canvas's and the check's path after an edit), and
+/// so does the board job's pass.
+#[test]
+fn a_refill_keeps_the_edge_gap_as_a_whole_fill_does() {
+    let mut before = with_cutout(board(0.2));
+    before.footprints = vec![pad_part(10, (4.0, 5.0), 1.0, 2)];
+    let mut after = before.clone();
+    after.footprints[0].position = p(16.0, 5.0);
+    let edged = gaps(&before, GAP);
+    let whole = zone_fills_keeping_edges(&after, &edged);
+    let base = zone_fills_keeping_edges(&before, &edged);
+    let refilled = crate::zone_fills_after_keeping_edges(&before, &base, &after, &edged);
+    assert_eq!(refilled, whole);
+    keeps_exactly(&refilled, &RECT, GAP);
+    let pass = crate::fills_and_rats_keeping_edges_on(
+        &after,
+        Some((&before, &base)),
+        &edged,
+        &crate::OneWorker,
+    );
+    assert_eq!(pass.fills, whole);
+    // Without the gaps the refill is the one before #4299.
+    let plain = crate::zone_fills_after(&before, &zone_fills(&before), &after);
+    assert_eq!(plain, zone_fills(&after));
+    assert_ne!(plain, whole);
+}

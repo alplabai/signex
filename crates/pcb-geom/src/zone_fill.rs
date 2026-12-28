@@ -34,7 +34,10 @@ mod splice;
 pub use affected::zones_affected_by;
 pub use edge::EdgeGaps;
 pub use plan::{FillPlan, MissingFills};
-pub use refill::{zone_fills_after, zone_fills_after_on};
+pub use refill::{
+    zone_fills_after, zone_fills_after_keeping_edges, zone_fills_after_keeping_edges_on,
+    zone_fills_after_on,
+};
 pub use shape::shaped_outline_mm;
 
 use std::cmp::Reverse;

@@ -127,7 +127,9 @@ fn query_unrouted_connections(
         // A headless run has no window to keep answering: the board
         // job's pass runs here, its counts kept as a job's are.
         if let Some(board) = app.document_state.pcb_board(&key.0) {
-            let counts = pcb_geom::fills_and_rats(board, None).counts;
+            let gaps = app.board_pour_edge_gaps(&key.0, board);
+            let one = pcb_geom::OneWorker;
+            let counts = pcb_geom::fills_and_rats_keeping_edges_on(board, None, &gaps, &one).counts;
             (app.interaction_state.pcb_ratsnest).keep_counts(key.clone(), counts);
         }
         return match read_counts(app, args) {

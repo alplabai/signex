@@ -162,6 +162,7 @@ fn a_panel_refusal_names_the_pad_of_the_board_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &gerber,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = FabError::PadsUnbuildable(vec![r1_pad_3()]);
@@ -187,6 +188,7 @@ fn a_panel_refusal_names_a_part_without_a_designator_by_its_own_id_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &gerber,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = FabError::PadsUnbuildable(vec![UnbuildablePad {

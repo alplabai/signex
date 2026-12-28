@@ -63,6 +63,20 @@ impl Signex {
         board_design_rules(self, path, board)
     }
 
+    /// The board-edge clearance each pour of `board` (the board at `path`)
+    /// keeps when it fills (#4299): the gaps of the rules a check applies,
+    /// so the check finds no edge breach in the copper drawn. None when the
+    /// rules cannot be compiled; a check refuses to run then.
+    pub(crate) fn board_pour_edge_gaps(
+        &self,
+        path: &std::path::Path,
+        board: &signex_types::pcb::PcbBoard,
+    ) -> pcb_geom::EdgeGaps {
+        board_design_rules(self, path, board)
+            .map(|(rules, _)| rules.pour_edge_gaps(board))
+            .unwrap_or_default()
+    }
+
     /// Apply a finished run, unless a newer one superseded it. A `loose`
     /// board's run says first that it was in no open project. The report
     /// is moved out of the message, copied only if something else holds it.

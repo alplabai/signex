@@ -48,6 +48,9 @@ pub(crate) struct GenerateJob {
     /// How the Gerber images are written: an Export Job's Gerber output's
     /// settings (#1299), the writer's own from the dialog.
     pub gerber: signex_types::output_job::GerberSettings,
+    /// The board-edge clearance each pour keeps (#4299), from the rules a
+    /// check of `board` applies.
+    pub edge_gaps: pcb_geom::EdgeGaps,
     /// The dialog's Stop (#2498): once set, nothing is written; `None`
     /// cannot be stopped.
     pub stop: Option<StopFlag>,
@@ -120,6 +123,7 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
             whole_panel: job.whole_panel,
             designator_standard: job.designator_standard,
             gerber: &job.gerber,
+            edge_gaps: &job.edge_gaps,
         },
     )?;
     let (board, name, notes) = (built.board, built.name, built.notes);
@@ -127,6 +131,7 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
     let mut board_notes = Vec::new();
     made.extend(make_documents(
         &board,
+        &built.edge_gaps,
         &name,
         job.documents,
         &mut board_notes,
@@ -157,8 +162,9 @@ pub(crate) fn write_fab_outputs(
     folder: &Path,
 ) -> Result<FabWritten, FabProblem> {
     let mut made = Vec::new();
-    let notes =
-        signex_output::fab::fab_files(board, options, &mut made).map_err(FabProblem::Refused)?;
+    let none = pcb_geom::EdgeGaps::none();
+    let notes = signex_output::fab::fab_files(board, &none, options, &mut made)
+        .map_err(FabProblem::Refused)?;
     let target = FolderTarget::outside_projects(folder);
     write_made(made, target, options.name.trim(), notes, Vec::new())
 }

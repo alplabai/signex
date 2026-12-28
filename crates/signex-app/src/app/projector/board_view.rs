@@ -33,8 +33,10 @@ impl Signex {
         let unkeyed = ratsnest_key.is_none();
         let renderer_snapshot = self.active_pcb().map(|board| {
             if ratsnest.runs_inline() || unkeyed {
-                // Recomputed only when the board's revision moved.
-                ratsnest.refresh(ratsnest_key.clone(), board);
+                // Recomputed only when the board's revision moved, each pour
+                // kept its board-edge clearance (#4299).
+                let gaps = || self.board_pour_edge_gaps(&board_path, board);
+                ratsnest.refresh_keeping_edges(ratsnest_key.clone(), board, gaps);
             }
             let snapshot = self.pcb_snapshot_for(&board_path, board);
             let lines = ratsnest_drawn && (unkeyed || ratsnest.holds(&board_path));

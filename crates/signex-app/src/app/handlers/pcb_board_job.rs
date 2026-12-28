@@ -140,10 +140,12 @@ fn sync_board_work(app: &mut Signex, wanted: Option<RatsnestKey>) -> Task<Messag
     let Some(job) = ratsnest.start_job(&key, board) else {
         return Task::none();
     };
+    // The rules are compiled only for a job that starts (#4299).
+    let job = job.keeping_edges(app.board_pour_edge_gaps(&key.0, board));
     let id = job.id();
     // Held by the task, then its message: a task dropped unlanded (a
     // driver past its time budget) frees the board's slot.
-    let Some(ticket) = ratsnest.job_ticket(&key.0) else {
+    let Some(ticket) = (app.interaction_state.pcb_ratsnest).job_ticket(&key.0) else {
         return Task::none();
     };
     Task::perform(

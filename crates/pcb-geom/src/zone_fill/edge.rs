@@ -6,7 +6,7 @@
 //! removed by the same passes, and spokes and hatch strokes stop at the gap
 //! as they stop at other copper.
 //!
-//! The rule is resolved above this crate (`signex_drc::DrcRules::edge_clearance`),
+//! The rule is resolved above this crate (`signex_drc::DrcRules::pour_edge_gaps`),
 //! so a caller hands the gaps in as [`EdgeGaps`]. None, or a gap of 0, fills
 //! as before: up to the outline and the cutouts.
 

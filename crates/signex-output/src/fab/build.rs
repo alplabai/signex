@@ -4,7 +4,9 @@
 //! written. The STEP model and the assembly drawings are not here; they need
 //! the app's 3D and print code.
 
-use pcb_geom::FailedFill;
+use std::collections::BTreeMap;
+
+use pcb_geom::{EdgeGaps, FailedFill};
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind};
 use signex_types::pcb::PcbBoard;
@@ -56,6 +58,11 @@ pub struct BuildRequest<'a> {
     pub designator_standard: Option<DesignatorStandard>,
     /// How the Gerber images are written (#1299).
     pub gerber: &'a GerberSettings,
+    /// The board-edge clearance each pour of the board keeps (#4299):
+    /// `signex_drc::DrcRules::pour_edge_gaps` of the rules its check
+    /// applies, so the files hold the copper the check measured. A panel's
+    /// copy of a pour keeps its source pour's gap.
+    pub edge_gaps: &'a EdgeGaps,
 }
 
 /// The files of a [`BuildRequest`].
@@ -63,6 +70,9 @@ pub struct Built {
     /// The board the files were made from: its panel when asked for and it
     /// has one. The documents the app makes beside the files read it.
     pub board: PcbBoard,
+    /// The edge gaps `board`'s pours keep (#4299): a document drawn from
+    /// it draws the copper the files hold.
+    pub edge_gaps: EdgeGaps,
     /// The checked, trimmed file-name stem.
     pub name: String,
     pub files: Vec<MadeFile>,
@@ -74,6 +84,7 @@ pub struct Built {
 /// goes on to make documents from [`Built::board`] has a checked board.
 pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
     let pours: Vec<Uuid> = board.zones.iter().map(|zone| zone.uuid).collect();
+    let pour_nets: Vec<u32> = board.zones.iter().map(|zone| zone.net).collect();
     let pads: Vec<Uuid> = (board.footprints.iter().flat_map(|f| &f.pads))
         .chain(&board.free.pads)
         .map(|pad| pad.uuid)
@@ -85,6 +96,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
         .to_string();
+    let edge_gaps = gaps_on(&board, (&pours, &pour_nets), request.edge_gaps);
     let mut files = Vec::new();
     let mut notes = if request.kinds.has_fab_files() {
         let options = FabOptions {
@@ -92,7 +104,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files).map_err(|error| {
+        fab_files(&board, &edge_gaps, &options, &mut files).map_err(|error| {
             BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts)))
         })?
     } else {
@@ -103,6 +115,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     notes.extend(stale_lands);
     Ok(Built {
         board,
+        edge_gaps,
         name,
         files,
         notes,
@@ -157,6 +170,31 @@ fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[U
     }
 }
 
+/// The edge gaps of the pours of `built` from `gaps`, those of the board's
+/// own pours `(zones, nets)` (their uuids and nets, in board order): a
+/// panel's copy of a pour (#2410) keeps its source pour's gap under the net
+/// the copy renumbers it to. On the board itself each pour is its own
+/// source, so the gaps are `gaps`.
+fn gaps_on(built: &PcbBoard, (zones, nets): (&[Uuid], &[u32]), gaps: &EdgeGaps) -> EdgeGaps {
+    if gaps.is_empty() {
+        return EdgeGaps::none();
+    }
+    let source_net = |zone: &signex_types::pcb::Zone| {
+        let source = pcb_geom::panel::panel_source_uuid(zones, zone.uuid)?;
+        let at = zones.iter().position(|id| *id == source)?;
+        Some((zone.net, nets[at]))
+    };
+    let renumbered: BTreeMap<u32, u32> = (built.zones.iter())
+        .filter(|zone| zone.is_pour())
+        .filter_map(source_net)
+        .collect();
+    EdgeGaps::of_pours(built, |net, layers| {
+        renumbered
+            .get(&net)
+            .map_or(0, |source| gaps.of(*source, layers))
+    })
+}
+
 /// `items` in order, each once.
 fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
     items.fold(Vec::new(), |mut once, item| {
@@ -167,13 +205,15 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
     })
 }
 
-/// The fabrication files of `board` into `made`; their notes.
+/// The fabrication files of `board` into `made`, each pour kept the edge
+/// `gaps` (#4299); their notes.
 pub fn fab_files(
     board: &PcbBoard,
+    gaps: &EdgeGaps,
     options: &FabOptions,
     made: &mut Vec<MadeFile>,
 ) -> Result<Vec<FabNote>, FabError> {
-    let extras = FabExtras::of_board(board);
+    let extras = FabExtras::of_board_keeping_edges(board, gaps);
     let set = generate(board, &extras, options)?;
     made.extend(set.files.into_iter().map(|file| MadeFile {
         kind: kind_id(&file.kind),

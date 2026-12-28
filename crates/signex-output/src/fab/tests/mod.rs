@@ -6,6 +6,7 @@
 mod copper_drawings;
 mod custom_pad_openings;
 mod drill_slots;
+mod edge_gaps;
 mod end_caps;
 mod failed_fills;
 pub(crate) mod fixture;

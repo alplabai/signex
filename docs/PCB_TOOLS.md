@@ -833,8 +833,12 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   cut before the thin parts and islands go, so a sliver the gap leaves is
   removed with them, and spokes and hatch strokes stop at the gap. With no
   such rule the fill reaches the outline and the cutouts, as before. The
-  fill reads the gap from its caller (`pcb_geom::EdgeGaps`); until the
-  callers pass the compiled rules, every fill keeps none;
+  fill reads the gap from its caller (`pcb_geom::EdgeGaps`), built from the
+  rules a check of the board applies (`DrcRules::pour_edge_gaps`) by the
+  canvas, Repour, the design rule check, the fabrication outputs, the board
+  PDF and `signex-batch outjob`. A rule changed with no edit to the board
+  shows on the canvas at the next edit or Repour; the check fills again with
+  the new rule at once;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
 - hatched, when its Fill Mode is Hatched (#2579, below);

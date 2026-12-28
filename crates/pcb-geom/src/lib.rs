@@ -90,7 +90,9 @@ pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
 pub use fill_index::{FillGap, FillIndex};
-pub use fills_and_rats::{FillsAndRats, fills_and_rats, fills_and_rats_on};
+pub use fills_and_rats::{
+    FillsAndRats, fills_and_rats, fills_and_rats_keeping_edges_on, fills_and_rats_on,
+};
 pub use flip::flip_footprint;
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
@@ -176,7 +178,8 @@ pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
-    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
-    zone_fills_for_output, zone_fills_for_output_keeping_edges, zone_fills_keeping_edges,
-    zone_fills_of_nets, zones_affected_by,
+    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_keeping_edges,
+    zone_fills_after_keeping_edges_on, zone_fills_after_on, zone_fills_for_output,
+    zone_fills_for_output_keeping_edges, zone_fills_keeping_edges, zone_fills_of_nets,
+    zones_affected_by,
 };
