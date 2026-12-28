@@ -18,9 +18,10 @@ use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
     Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
     JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
-    OriginClass, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry,
-    Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken,
-    WriteOutcome,
+    OriginClass, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
+    RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin,
+    VersionToken, WriteOutcome,
 };
 use signex_vcs::change::{
     BranchQuery, BranchRead, BranchSwitch, BranchTarget, Change, RepositoryChange,
@@ -107,10 +108,13 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             bytes: b"x".to_vec(),
             replace: true,
         }),
-        Effect::WritePickedFile(ArtifactWrite {
-            key: root(),
-            bytes: b"x".to_vec(),
-            replace: true,
+        Effect::WritePickedFile(PickedFileWrite {
+            file: ArtifactWrite {
+                key: root(),
+                bytes: b"x".to_vec(),
+                replace: true,
+            },
+            makes_folder: true,
         }),
         Effect::WritePickedFolder(PickedFolderWrite {
             folder: root(),
@@ -185,6 +189,14 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             target: BranchTarget::Local("side".into()),
             query: BranchQuery::ChangedPaths,
         }),
+        Effect::ReadPickedFile(root()),
+        Effect::ListFolderByPath(root()),
+        Effect::ReadPersonal(results_item()),
+        Effect::WritePersonal(PersonalWrite {
+            at: results_item(),
+            bytes: b"x".to_vec(),
+            expect: Expect::Absent,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -196,8 +208,15 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
     effects
 }
 
+fn results_item() -> PersonalItem {
+    PersonalItem {
+        kind: PersonalKind::NOTEBOOK_RESULTS,
+        item: root(),
+    }
+}
+
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 26;
+const VARIANTS_LAST: usize = 30;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -231,6 +250,10 @@ fn variant(effect: &Effect) -> usize {
         Effect::ChangeRepository(_) => 24,
         Effect::SwitchBranch(_) => 25,
         Effect::ReadBranch(_) => 26,
+        Effect::ReadPickedFile(_) => 27,
+        Effect::ListFolderByPath(_) => 28,
+        Effect::ReadPersonal(_) => 29,
+        Effect::WritePersonal(_) => 30,
     }
 }
 
@@ -450,6 +473,18 @@ fn recording_ports(seen: &Seen) -> PortSet {
         .with_artifact_sink(Box::new(seen.clone()))
         .with_journal_sink(Box::new(seen.clone()))
         .with_journal_reader(Box::new(seen.clone()))
+        .with_personal_store(Box::new(seen.clone()))
+}
+
+impl PersonalStore for Seen {
+    fn read(&self, _: &EffectScope, _: PersonalItem, reply: Reply<PersonalReadOutcome>) {
+        self.saw("personal read");
+        drop(reply);
+    }
+    fn write(&self, _: &EffectScope, _: PersonalWrite, reply: Reply<WriteOutcome>) {
+        self.saw("personal write");
+        drop(reply);
+    }
 }
 
 impl DocumentStore for Seen {
@@ -486,7 +521,7 @@ impl ArtifactSink for Seen {
         self.saw("artifact write");
         drop(reply);
     }
-    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+    fn write_picked(&self, _: &EffectScope, _: PickedFileWrite, reply: Reply<ArtifactOutcome>) {
         self.saw("picked file write");
         drop(reply);
     }

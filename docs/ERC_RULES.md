@@ -195,7 +195,7 @@ Run ERC (F8) stays the full check. With it off, no finding reaches the canvas
 until the user runs ERC (`docs/RENDERING_RULES.md`, "ERC markers").
 
 - **When.** Every sheet edit (an undo and a redo included) restarts a
-  400 ms wait (`LIVE_ERC_DEBOUNCE`); when it ends with no newer edit, the
+  400 ms wait (`CoreSettings::live_erc_debounce`, #4202); when it ends with no newer edit, the
   check runs in the background, as Run ERC does. While a Run ERC or another
   live check is in flight the wait starts again, and a Run ERC started
   during a live check drops that check's result.

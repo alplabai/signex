@@ -320,11 +320,12 @@ fn delete_through_the_update_removes_the_selected_result() {
         .expect("a package")
         .measure
         .select(0);
-    let _ = app.update(Message::from(GerberViewerMsg::Measure(
-        MeasureMsg::CopyPressed,
-    )));
+    let mut driver = crate::task_driver::TaskDriver::new();
+    let copy = Message::from(GerberViewerMsg::Measure(MeasureMsg::CopyPressed));
+    driver.send(&mut app, copy).expect("the copy settled");
     let text = facts::copy_text(&app.ui_state.i18n, LengthUnit::Mm, open(&app))
         .expect("a selected result");
+    assert_eq!(driver.clipboard_text(), Some(text.as_str()));
     assert!(text.starts_with("M1\n"), "{text}");
     assert!(text.contains("From: "), "{text}");
     assert!(text.contains("Distance: 10.000 mm"), "{text}");

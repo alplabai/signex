@@ -1,102 +1,15 @@
-//! `query_pins`: the pins of a part on one sheet, each with its tip in mm.
-//!
-//! The tips come from `signex_types::schematic::pin_tips`, which symbol
-//! lowering, ERC and the full netlist build read too. The designator is the
-//! one the netlist names a terminal with, `Symbol::designator_in`, at every
-//! instance path of the sheet in its project (the root path for a sheet no
-//! project walk reaches), compared exactly. A multi-unit part is named by its
-//! bare designator and lists the pins of every unit placed on the sheet; a
-//! unit that is not placed is not listed.
+//! Pin references (`U1.3`): the tip an edit's point operand names. The parts
+//! and the pin ids are read as `query_pins` reads them
+//! (`state/queries/pins.rs`).
 
-use serde_json::{Value, json};
-use signex_types::net::Netlist;
-use signex_types::schematic::{InstancePath, Pin, Point, SchematicSheet, Symbol, pin_tips};
+use signex_types::schematic::{InstancePath, Point, SchematicSheet, Symbol, pin_tips};
 
-use super::{Answer, text_operand};
 use crate::app::Signex;
-use crate::app::command::CommandArgs;
 use crate::app::document::DocumentKey;
-use crate::app::document_ids::{DocumentEntry, DocumentKind};
-
-/// The placed units of the one part `designator` names on `sheet` at any of
-/// `paths`, by unit.
-fn part_units<'a>(
-    sheet: &'a SchematicSheet,
-    designator: &str,
-    paths: &[InstancePath],
-) -> Result<Vec<&'a Symbol>, String> {
-    if designator.is_empty() || designator.ends_with('?') {
-        return Err(format!(
-            "`{designator}` is not annotated, so it names no single part"
-        ));
-    }
-    let mut units: Vec<&Symbol> = sheet
-        .symbols
-        .iter()
-        .filter(|s| !s.is_power && paths.iter().any(|p| s.designator_in(p) == designator))
-        .collect();
-    let Some(first_lib) = units.first().map(|s| s.lib_id.as_str()) else {
-        let is_power_port = sheet
-            .symbols
-            .iter()
-            .any(|s| s.is_power && paths.iter().any(|p| s.designator_in(p) == designator));
-        return Err(if is_power_port {
-            format!("`{designator}` is a power port, not a part")
-        } else {
-            format!("no part `{designator}` on this sheet")
-        });
-    };
-    let one_lib = units.iter().all(|s| s.lib_id == first_lib);
-    units.sort_by_key(|s| s.unit);
-    let one_part = one_lib && units.windows(2).all(|pair| pair[0].unit != pair[1].unit);
-    if one_part {
-        Ok(units)
-    } else {
-        Err(format!(
-            "`{designator}` is ambiguous: two different parts, or one unit twice, share it"
-        ))
-    }
-}
-
-/// The `pins` array for the placed units of `designator` on `sheet`: one
-/// entry per placed unit for each pin it shows, as the netlist emits a
-/// terminal at every placed unit's tip. A pin shared by all units (unit 0)
-/// is marked `shared`. Each pin's `net` is the sheet's netlist net it is a
-/// terminal of, `null` when it is on none.
-pub(super) fn pins_of(
-    sheet: &SchematicSheet,
-    designator: &str,
-    paths: &[InstancePath],
-) -> Result<Vec<Value>, String> {
-    let units = part_units(sheet, designator, paths)?;
-    let netlist = signex_net::build_netlist(sheet);
-    let mut pins = Vec::new();
-    for sym in units {
-        let lib = sheet
-            .resolve_lib_symbol(sym)
-            .ok_or_else(|| format!("the library symbol `{}` is not in this sheet", sym.lib_id))?;
-        for (lp, tip) in pin_tips(&lib, sym) {
-            pins.push(json!({
-                "number": pin_id(&lp.pin),
-                "name": lp.pin.name,
-                "electrical_type": lp.pin.direction,
-                "hidden": !lp.pin.visible,
-                "unit": sym.unit,
-                "shared": lp.unit == 0 && lib.unit_count() > 1,
-                "position": [tip.x, tip.y],
-                "net": net_of_pin(&netlist, sym.uuid, pin_id(&lp.pin)),
-            }));
-        }
-    }
-    Ok(pins)
-}
-
-/// The name of the net whose terminals hold pin `pin` of `symbol`.
-fn net_of_pin(netlist: &Netlist, symbol: uuid::Uuid, pin: &str) -> Option<String> {
-    (netlist.nets.iter())
-        .find(|net| (net.terminals.iter()).any(|t| t.symbol == symbol && t.pin == pin))
-        .map(|net| net.name.clone())
-}
+use crate::app::document_ids::DocumentEntry;
+#[cfg(test)]
+pub(super) use crate::app::state::queries::pins::pins_of;
+use crate::app::state::queries::pins::{part_units, pin_id, pin_instance_paths};
 
 /// One pin of a placed unit, as a reference to it reads it.
 struct PlacedPin {
@@ -286,22 +199,6 @@ fn not_placed_or_missing(
     }
 }
 
-/// The pin id ERC and the netlist use: the number, else the name.
-pub(in crate::app::command) fn pin_id(pin: &Pin) -> &str {
-    if pin.number.is_empty() {
-        &pin.name
-    } else {
-        &pin.number
-    }
-}
-
-/// The refusal for a board, naming the reads that give its pads.
-const BOARD_HAS_PADS: &str = "`query_pins` reads a schematic sheet, and this is a board, \
-     whose parts have pads, not pins: they are listed inside `kinds=footprint` \
-     (`read_document kinds=footprint`: each footprint's `pads`, in the footprint's own \
-     frame about its `position`), and `measure_board ids=<designator>.<pad number>` (`U1.3`) reads one \
-     pad's place; a board command that takes a point takes that pad reference too";
-
 /// The refusal for a sheet hierarchy a re-read is replacing: a designator is
 /// only known per instance path, and the paths are about to change.
 const HIERARCHY_BEING_READ: &str = "the project's sheet hierarchy is being re-read; ask again";
@@ -311,13 +208,6 @@ impl Signex {
     /// landed (or is out of date).
     fn hierarchy_being_read(&self, entry: &DocumentEntry) -> bool {
         hierarchy_being_read(self, entry)
-    }
-
-    /// The instance paths `entry`'s sheet is placed at, for naming its parts:
-    /// refused while the project's hierarchy is unread. A sheet no walk
-    /// reaches is named at the root, as its own netlist is.
-    fn pin_instance_paths(&self, entry: &DocumentEntry) -> Result<Vec<InstancePath>, String> {
-        pin_instance_paths(self, entry)
     }
 
     /// The tip of `designator.pin` on the sheet an edit acts on (the agent's
@@ -338,11 +228,6 @@ impl Signex {
     ) -> Result<PinRefTip, String> {
         pin_ref(self, designator, pin)
     }
-
-    /// `query_pins document=<doc> designator=<ref>`.
-    pub(super) fn query_pins(&self, args: &CommandArgs) -> Answer {
-        query_pins(self, args)
-    }
 }
 
 fn hierarchy_being_read(app: &Signex, entry: &DocumentEntry) -> bool {
@@ -352,18 +237,6 @@ fn hierarchy_being_read(app: &Signex, entry: &DocumentEntry) -> bool {
         .as_ref()
         .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
         .is_some_and(|p| docs.project_fs.hierarchy_current(p.id) == Some(false))
-}
-
-fn pin_instance_paths(app: &Signex, entry: &DocumentEntry) -> Result<Vec<InstancePath>, String> {
-    let mut paths = app.instance_paths_of(entry).ok_or_else(|| {
-        "the project's sheet hierarchy is not read yet, so the designators of this sheet \
-             are not known; ask again once the project has loaded"
-            .to_string()
-    })?;
-    if paths.is_empty() {
-        paths.push(InstancePath::root());
-    }
-    Ok(paths)
 }
 
 fn pin_ref_tip(app: &Signex, designator: &str, pin: &str) -> Result<Point, String> {
@@ -384,30 +257,6 @@ fn pin_ref(app: &Signex, designator: &str, pin: &str) -> Result<PinRefTip, Strin
     if app.hierarchy_being_read(&entry) {
         return Err(HIERARCHY_BEING_READ.to_string());
     }
-    let paths = app.pin_instance_paths(&entry)?;
+    let paths = pin_instance_paths(docs, &entry)?;
     ref_tip_of(engine.document(), designator, pin, &paths)
-}
-
-fn query_pins(app: &Signex, args: &CommandArgs) -> Answer {
-    let entry = app.document_operand(args)?;
-    let designator = text_operand(args, "designator").unwrap_or_default().trim();
-    let sheet = match &entry.key {
-        Some(DocumentKey::Schematic(path)) => app
-            .document_state
-            .engines
-            .get(path)
-            .ok_or("the sheet is not loaded")?
-            .document(),
-        None if entry.kind == DocumentKind::Schematic => {
-            return Err("the sheet is not loaded".into());
-        }
-        // #4107, bench B1: on a board, say where a board's pads are read.
-        _ if entry.kind == DocumentKind::Pcb => return Err(BOARD_HAS_PADS.into()),
-        _ => {
-            return Err("`query_pins` reads a schematic sheet; this document is not one".into());
-        }
-    };
-    let paths = app.pin_instance_paths(&entry)?;
-    let pins = pins_of(sheet, designator, &paths)?;
-    Ok(json!({ "designator": designator, "count": pins.len(), "pins": pins }))
 }

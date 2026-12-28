@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{ArtifactWrite, Failure, StoreKey};
+use signex_io::{ArtifactWrite, Failure, PickedFileWrite, StoreKey};
 
 use super::root_binding::folder_key;
 use super::store_failure::{failure_text, unanswered};
@@ -21,6 +21,8 @@ use crate::io_ports::{LocalRegularFiles, RegularFileRead, SavePick};
 /// words its failure in one place.
 pub(crate) struct PickedFile {
     path: PathBuf,
+    /// As the pick says ([`SavePick::makes_folder`]).
+    makes_folder: bool,
     grant: Result<Box<PickedGrant>, String>,
 }
 
@@ -41,6 +43,7 @@ impl Signex {
 fn admit_picked_file(app: &Signex, pick: &SavePick) -> PickedFile {
     PickedFile {
         path: pick.to_path_buf(),
+        makes_folder: pick.makes_folder(),
         grant: grant_picked_file(app, pick),
     }
 }
@@ -89,10 +92,13 @@ impl PickedFile {
             admitted,
             key,
         } = *self.grant?;
-        let write = ArtifactWrite {
-            key,
-            bytes: bytes.to_vec(),
-            replace: true,
+        let write = PickedFileWrite {
+            file: ArtifactWrite {
+                key,
+                bytes: bytes.to_vec(),
+                replace: true,
+            },
+            makes_folder: self.makes_folder,
         };
         let answer = Performer::within(&ports, admitted, |performer| {
             performer.perform(Effect::WritePickedFile(write))

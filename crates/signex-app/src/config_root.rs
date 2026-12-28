@@ -102,6 +102,32 @@ pub fn user_config_root() -> Option<PathBuf> {
     unoverridden_root()
 }
 
+/// The person's own data folder, for what this computer keeps beside every
+/// project: the Python runtime (Q61) and the personal records. A test build
+/// uses its config root, a headless run's throwaway one included.
+pub(crate) fn data_root() -> Option<PathBuf> {
+    if is_test_redirect_active() {
+        return config_root();
+    }
+    os_data_root()
+}
+
+/// The person's own data folder, whatever [`set_config_root_override`]
+/// says: for one read-only carve-out from a headless run's throwaway root
+/// (`docs/CLI.md`, "Security"), the record of the one project the run opened
+/// (`crate::configure::native::person_records_port`, #4205). Nothing else
+/// may use it. Under the test redirect it is [`user_config_root`].
+pub(crate) fn user_data_root() -> Option<PathBuf> {
+    if is_test_redirect_active() {
+        return user_config_root();
+    }
+    os_data_root()
+}
+
+fn os_data_root() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|dir| dir.join("signex"))
+}
+
 /// The variable a test build reads for [`user_config_root`]; ignored
 /// outside the test redirect.
 pub const TEST_USER_CONFIG_ROOT_ENV: &str = "SIGNEX_TEST_USER_CONFIG_ROOT";

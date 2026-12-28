@@ -5,7 +5,7 @@ use crate::{AppCommandId, Modifiers, ShortcutContext};
 use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
-pub use closest::closest_command_ids;
+pub use closest::{closest_command_ids, did_you_mean};
 pub use footprint_operands::{
     IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, ids_take_designators, ids_take_item_refs,
 };
@@ -344,6 +344,14 @@ impl CommandMetadata {
                 (f.mutates_doc || !self.operands.is_empty()).then_some(HeadlessUse::Runs)
             }
         }
+    }
+
+    /// Why a headless caller is refused this command: `Some` for a command
+    /// that only works in a window, with the one wording every headless
+    /// surface reports (#2170). English by contract, like the agent wire.
+    pub fn window_only_refusal(&self) -> Option<String> {
+        (self.headless_use() == Some(HeadlessUse::WindowOnly))
+            .then(|| format!("`{}` only works in a window", self.id))
     }
 
     /// The message a menu surface displays: the terse `menu_label` override

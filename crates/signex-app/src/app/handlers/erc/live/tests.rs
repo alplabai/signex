@@ -63,7 +63,11 @@ fn on(new: &Wire, v: &signex_erc::Violation) -> bool {
 }
 
 fn subscription_ids(app: &Signex) -> Vec<u64> {
-    into_recipes(app.live_erc_subscription())
+    timer_ids(app.live_erc_subscription())
+}
+
+fn timer_ids(subscription: iced::Subscription<Message>) -> Vec<u64> {
+    into_recipes(subscription)
         .iter()
         .map(|recipe| {
             let mut hasher = Hasher::default();
@@ -177,6 +181,132 @@ fn no_wait_starts_with_live_erc_off_or_without_a_window() {
     }
 }
 
+/// #4202: the wait's timer runs at the core's debounce, 400 ms by default:
+/// it is the 400 ms timer of that wait and not a 401 ms one, so the period
+/// is part of the timer.
+#[test]
+fn the_wait_runs_at_the_cores_400_ms_debounce() {
+    use std::time::Duration;
+
+    let (mut app, _path, _old) = app_with_a_dangling_wire();
+    draw(
+        &mut app,
+        &wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0)),
+    );
+    let token = app.ui_state.live_erc.pending().expect("the edit's wait");
+    let timer = subscription_ids(&app);
+    let at = |ms: u64| timer_ids(super::run::live_erc_timer(token, Duration::from_millis(ms)));
+    assert_eq!(timer, at(400));
+    assert_ne!(timer, at(401), "the period is part of the timer");
+
+    app.document_state.settings.live_erc_debounce = Duration::from_millis(401);
+    assert_eq!(subscription_ids(&app), at(401), "it follows the setting");
+}
+
+/// #4225, the issue's two live rows on the state machine itself, live ERC
+/// on: a live check started before Clear is refused at its completion, and
+/// a wait owed before Clear is refused when its timer ends. (The manual
+/// run's row is `core::checks::erc` `clearing_refuses_the_run_in_flight`.)
+#[test]
+fn clear_refuses_a_live_check_and_a_wait_from_before_it() {
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit");
+    let check = live.begin();
+    live.clear();
+    assert!(!live.finish(check), "the check out is refused");
+    assert!(!live.is_running());
+
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit");
+    let token = live.pending().expect("the edit's wait");
+    live.clear();
+    assert!(!live.take_elapsed(token), "the old timer is refused");
+    assert_eq!(live.pending(), None, "nothing owed");
+}
+
+/// #4363 (Hakan): where the edit was made is kept across a switch's restart
+/// until a check of it lands with no newer edit waiting; Clear and turning
+/// live ERC off drop it.
+#[test]
+fn the_edits_project_outlives_a_restart_until_its_check_lands() {
+    let edit_in = |n: u32| super::EditedIn {
+        project: Some(crate::app::state::ProjectId::test_id(n)),
+        sheet: Some(PathBuf::from(format!("p{n}.snxsch"))),
+    };
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit");
+    live.note_edited_in(edit_in(1));
+    let check = live.begin();
+    live.restart_owed();
+    assert_eq!(live.edited_in(), Some(&edit_in(1)), "a switch keeps it");
+    assert!(!live.finish(check), "the check out was dropped");
+    assert_eq!(live.edited_in(), Some(&edit_in(1)));
+
+    let token = live.pending().expect("owed again");
+    assert!(live.take_elapsed(token));
+    let check = live.begin();
+    assert!(live.observe(2), "a newer edit while the check is out");
+    live.note_edited_in(edit_in(2));
+    assert!(live.finish(check));
+    assert_eq!(live.edited_in(), Some(&edit_in(2)), "the newer edit's");
+    let token = live.pending().expect("the newer edit's wait");
+    assert!(live.take_elapsed(token));
+    let check = live.begin();
+    assert!(live.finish(check));
+    assert_eq!(live.edited_in(), None, "checked");
+
+    live.note_edited_in(edit_in(3));
+    live.clear();
+    assert_eq!(live.edited_in(), None, "Clear drops it");
+    live.note_edited_in(edit_in(3));
+    live.set_enabled(false);
+    assert_eq!(live.edited_in(), None, "off drops it");
+    live.note_edited_in(edit_in(3));
+    assert_eq!(live.edited_in(), None, "and notes none while off");
+}
+
+/// #4363 review: a Run ERC that drops the check out with no wait owed
+/// leaves no note, so a later template change's recheck reads the project
+/// in view, not the edit's (closed) project. A restart with nothing owed
+/// drops the note too; one with the check out keeps it.
+#[test]
+fn a_run_erc_over_the_check_out_leaves_no_note_for_a_later_recheck() {
+    let edit_in = super::EditedIn {
+        project: Some(crate::app::state::ProjectId::test_id(1)),
+        sheet: Some(PathBuf::from("p.snxsch")),
+    };
+    let mut live = LiveErc::new(true);
+    assert!(live.observe(1), "an edit of P");
+    live.note_edited_in(edit_in.clone());
+    let token = live.pending().expect("its wait");
+    assert!(live.take_elapsed(token));
+    let _check = live.begin();
+    live.supersede();
+    assert_eq!(live.edited_in(), None, "Run ERC: nothing is owed");
+    live.restart_owed();
+    assert_eq!(live.pending(), None, "P's close owes nothing");
+    live.recheck_every_sheet();
+    assert!(live.pending().is_some(), "the template change owes a check");
+    assert_eq!(live.edited_in(), None, "of the project in view");
+
+    assert!(live.observe(2), "an edit owed while a Run ERC starts");
+    live.note_edited_in(edit_in.clone());
+    live.supersede();
+    assert_eq!(live.edited_in(), Some(&edit_in), "its wait is still owed");
+
+    let mut live = LiveErc::new(true);
+    live.note_edited_in(edit_in.clone());
+    live.restart_owed();
+    assert_eq!(live.edited_in(), None, "nothing owed: no note");
+    assert!(live.observe(1));
+    live.note_edited_in(edit_in.clone());
+    let token = live.pending().expect("its wait");
+    assert!(live.take_elapsed(token));
+    let _check = live.begin();
+    live.restart_owed();
+    assert_eq!(live.edited_in(), Some(&edit_in), "the check out: kept");
+}
+
 #[test]
 fn a_live_check_marks_only_what_the_edit_touched() {
     let (mut app, path, old) = app_with_a_dangling_wire();
@@ -245,7 +375,7 @@ fn a_run_erc_started_meanwhile_drops_the_live_check() {
         &mut app,
         &wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0)),
     );
-    let (generation, inputs) = app.begin_live_erc();
+    let (generation, inputs) = app.begin_live_erc().expect("its project is open");
     let outcome = Ok(super::job::run_live_erc_job(inputs));
     let _ = app.begin_erc_run();
     assert!(!app.apply_live_erc_result(generation, &outcome));

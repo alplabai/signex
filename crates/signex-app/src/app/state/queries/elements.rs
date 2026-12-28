@@ -6,7 +6,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::schematic::InstancePath;
 
 use super::sheet_view::{Element, sheet_elements};
-use crate::app::Signex;
+use super::{CallContext, DocumentState};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
@@ -18,7 +18,7 @@ pub(super) struct Located {
 
 impl Located {
     /// `{ document: {id, path, name}, placements, ..element }`.
-    pub(super) fn to_json(&self, app: &Signex) -> Value {
+    pub(super) fn to_json(&self, docs: &DocumentState) -> Value {
         let mut value = self.element.to_json();
         if let Value::Object(map) = &mut value {
             map.insert(
@@ -31,7 +31,7 @@ impl Located {
             );
             map.insert(
                 "placements".into(),
-                json!(app.placements_of(&self.document)),
+                json!(placements_of(docs, &self.document)),
             );
         }
         value
@@ -73,41 +73,23 @@ fn pcb_elements(board: &PcbBoard) -> Vec<Element> {
     out
 }
 
-impl Signex {
-    /// The placements of a sheet document within its project, as instance
-    /// paths from the top-level page; empty for anything else.
-    pub(super) fn placements_of(&self, entry: &DocumentEntry) -> Vec<String> {
-        placements_of(self, entry)
-    }
-
-    /// [`Self::placements_of`] as instance paths.
-    /// `None` when the sheet belongs to a project whose hierarchy has not
-    /// been walked; empty for a sheet no project names.
-    pub(super) fn instance_paths_of(&self, entry: &DocumentEntry) -> Option<Vec<InstancePath>> {
-        instance_paths_of(self, entry)
-    }
-
-    /// Every element of every loaded sheet and board in `scope`, with its
-    /// document. A document that is only referenced has nothing to read yet
-    /// and is named in the second list.
-    pub(super) fn located_elements(
-        &self,
-        scope: impl Fn(&DocumentEntry) -> bool,
-    ) -> (Vec<Located>, Vec<DocumentEntry>) {
-        located_elements(self, scope)
-    }
-}
-
-fn placements_of(app: &Signex, entry: &DocumentEntry) -> Vec<String> {
-    app.instance_paths_of(entry)
+/// The placements of a sheet document within its project, as instance
+/// paths from the top-level page; empty for anything else.
+pub(crate) fn placements_of(docs: &DocumentState, entry: &DocumentEntry) -> Vec<String> {
+    instance_paths_of(docs, entry)
         .unwrap_or_default()
         .iter()
         .map(ToString::to_string)
         .collect()
 }
 
-fn instance_paths_of(app: &Signex, entry: &DocumentEntry) -> Option<Vec<InstancePath>> {
-    let docs = &app.document_state;
+/// [`placements_of`] as instance paths.
+/// `None` when the sheet belongs to a project whose hierarchy has not
+/// been walked; empty for a sheet no project names.
+pub(super) fn instance_paths_of(
+    docs: &DocumentState,
+    entry: &DocumentEntry,
+) -> Option<Vec<InstancePath>> {
     let (Some(path), Some(named)) = (entry.path.as_deref(), entry.project.as_ref()) else {
         return Some(Vec::new());
     };
@@ -116,14 +98,17 @@ fn instance_paths_of(app: &Signex, entry: &DocumentEntry) -> Option<Vec<Instance
     Some(hierarchy.placements_of(path))
 }
 
-fn located_elements(
-    app: &Signex,
+/// Every element of every loaded sheet and board in `scope`, with its
+/// document. A document that is only referenced has nothing to read yet
+/// and is named in the second list.
+pub(super) fn located_elements(
+    docs: &DocumentState,
+    call: &CallContext<()>,
     scope: impl Fn(&DocumentEntry) -> bool,
 ) -> (Vec<Located>, Vec<DocumentEntry>) {
-    let docs = &app.document_state;
     let mut found = Vec::new();
     let mut unloaded = Vec::new();
-    for entry in app.document_entries().into_iter().filter(|e| scope(e)) {
+    for entry in docs.document_entries(call).into_iter().filter(|e| scope(e)) {
         let elements = match (&entry.key, entry.kind) {
             (Some(DocumentKey::Schematic(path)), _) => docs
                 .engines

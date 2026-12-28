@@ -17,7 +17,7 @@ use super::Signex;
 use super::core::ports::admission::Admitted;
 use super::core::ports::effect::{Effect, EffectResult, InstalledPorts, NotPerformed, Performer};
 use super::picked_file::ports_of;
-use super::root_binding::folder_key;
+use super::root_binding::{folder_key, run_effect};
 use super::store_failure::{OVERDUE, failure_text};
 
 /// What a write's effects may reach, for a refused reference.
@@ -49,16 +49,39 @@ pub(super) fn write_to(app: &Signex, folder: &Path) -> Result<RepositoryWrite, S
 }
 
 impl RepositoryWrite {
-    /// Make `change`, or say why it was not made. Blocks, so a job calls it.
-    pub(super) fn change(self, change: Change) -> Result<(), String> {
+    /// Make `change`: the inner error says why it was not made, the outer
+    /// one that the worker making it stopped.
+    pub(super) async fn change(self, change: Change) -> Result<Result<(), String>, String> {
         let folder = self.folder;
         let effect = Effect::ChangeRepository(RepositoryChange { folder, change });
-        let answer = Performer::within(&self.ports, self.admitted, |performer| {
-            performer.perform(effect)
-        });
-        match answer {
-            Ok(EffectResult::RepositoryChanged(done)) => done.map_err(not_changed),
-            answer => Err(unanswered(answer)),
+        let issued = match effect.issue(&self.admitted) {
+            Ok(issued) => issued,
+            Err(refused) => return Ok(Err(refused.to_string())),
+        };
+        Ok(match run_effect(Some(self.ports), issued).await? {
+            EffectResult::RepositoryChanged(done) => done.map_err(not_changed),
+            other => Err(other_answer(&other)),
+        })
+    }
+
+    /// The paths, relative to the repository, a switch to `target` would
+    /// change.
+    pub(super) async fn changed_paths(
+        self,
+        target: BranchTarget,
+    ) -> Result<Vec<PathBuf>, SwitchRefusal> {
+        let read = BranchRead {
+            repository: self.folder,
+            target,
+            query: BranchQuery::ChangedPaths,
+        };
+        let issued = Effect::ReadBranch(read)
+            .issue(&self.admitted)
+            .map_err(|refused| SwitchRefusal::Failed(refused.to_string()))?;
+        match run_effect(Some(self.ports), issued).await {
+            Ok(EffectResult::BranchRead(answer)) => paths_of(answer?),
+            Ok(other) => Err(SwitchRefusal::Failed(other_answer(&other))),
+            Err(why) => Err(SwitchRefusal::Failed(why)),
         }
     }
 
@@ -89,10 +112,7 @@ pub(super) struct OverBranch<'a> {
 impl OverBranch<'_> {
     /// The paths, relative to the repository, the switch would change.
     pub(super) fn changed_paths(&self) -> Result<Vec<PathBuf>, SwitchRefusal> {
-        match self.read(BranchQuery::ChangedPaths)? {
-            BranchAnswer::ChangedPaths(paths) => Ok(paths),
-            BranchAnswer::File(_) => Err(unexpected()),
-        }
+        paths_of(self.read(BranchQuery::ChangedPaths)?)
     }
 
     /// What the branch holds at `path`; `None` when it lacks it.
@@ -137,11 +157,33 @@ fn not_changed(not: NotChanged) -> String {
     }
 }
 
+/// Make `change` with `write`, or say why it was not made.
+pub(super) async fn make_change(
+    write: Result<RepositoryWrite, String>,
+    change: Change,
+) -> Result<(), String> {
+    write?.change(change).await?
+}
+
+fn paths_of(answer: BranchAnswer) -> Result<Vec<PathBuf>, SwitchRefusal> {
+    match answer {
+        BranchAnswer::ChangedPaths(paths) => Ok(paths),
+        BranchAnswer::File(_) => Err(unexpected()),
+    }
+}
+
+/// What an answer of another kind than the asked one says.
+fn other_answer(answer: &EffectResult) -> String {
+    match answer {
+        EffectResult::Unsupported(_) => "no version control is installed".into(),
+        _ => "version control answered something else".into(),
+    }
+}
+
 /// Why no answer of the asked kind came.
 fn unanswered(answer: Result<EffectResult, NotPerformed>) -> String {
     match answer {
-        Ok(EffectResult::Unsupported(_)) => "no version control is installed".into(),
-        Ok(_) => "version control answered something else".into(),
+        Ok(other) => other_answer(&other),
         Err(NotPerformed::Refused(refused)) => refused.to_string(),
         Err(NotPerformed::Lost) => "version control lost the request".into(),
         Err(NotPerformed::Overdue) => OVERDUE.into(),

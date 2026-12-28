@@ -21,7 +21,7 @@ use crate::persist::ContentHash;
 /// An open root (R5) and an unopened child (R7), one-step undo.
 fn fixture() -> (Signex, PathBuf, PathBuf) {
     let (mut app, dir) = project(vec![unit("R5", 1, 0.0)], vec![unit("R7", 1, 0.0)]);
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     app.document_state.tabs.push(TabInfo {
         title: "a_root.snxsch".into(),
         path: dir.join("a_root.snxsch"),

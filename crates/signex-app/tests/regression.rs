@@ -1025,3 +1025,6 @@ mod sample_layout_erc;
 // #3665: the layout measurement timed on the sample (ignored; run by hand).
 #[path = "regression/layout_timing.rs"]
 mod layout_timing;
+// #4201: Apply and Cancel of the editing and placement values slice 4c classifies.
+#[path = "regression/core_settings_candidates.rs"]
+mod core_settings_candidates;

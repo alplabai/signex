@@ -23,6 +23,7 @@ mod consent;
 #[cfg(test)]
 mod consent_tests;
 pub(crate) mod cross_select;
+mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
@@ -36,6 +37,9 @@ mod document_view;
 mod draft_ownership_tests;
 mod edit_checks;
 mod edit_preview;
+pub(crate) mod editing_settings;
+#[cfg(test)]
+mod editing_settings_tests;
 mod effect_admission;
 mod erc_run;
 mod error_notice;
@@ -91,6 +95,7 @@ pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
+pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
 mod reference_policy;
@@ -554,9 +559,15 @@ pub struct DocumentState {
         std::collections::HashMap<ProjectId, crate::app::core::rules_history::RulesHistory>,
     /// Undo / redo of each project's General settings (engine-owned).
     pub general_history: std::collections::HashMap<ProjectId, signex_engine::ProjectGeneralHistory>,
-    /// How many undo steps every history keeps (`undo_depth`); see
+    /// The settings the core runs on, supplied by the shell. `undo_depth` is how
+    /// many undo steps every history keeps; see
     /// [`Signex::set_undo_depth`](crate::app::Signex::set_undo_depth).
-    pub undo_depth: usize,
+    /// `default_rule_profile` names the profile new projects start from; see
+    /// [`Signex::set_default_rule_profile`](crate::app::Signex::set_default_rule_profile).
+    /// The annotate scope, the not-fitted cross-out, the PCB dimension
+    /// defaults and the paste designators default change only through
+    /// `DocumentState::commit_editing_settings` (#4201).
+    pub settings: crate::app::core::settings::CoreSettings,
     /// Engines (`Engine::instance_id`) already told, once per open, that an
     /// edit was refused because the sheet is read-only (#1402).
     pub read_only_refusal_noted: std::collections::HashSet<u64>,

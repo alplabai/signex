@@ -6650,6 +6650,7 @@ dependencies = [
  "signex-i18n-ids",
  "signex-io",
  "signex-io-fs",
+ "signex-io-memory",
  "signex-io-native",
  "signex-library",
  "signex-net",
@@ -6939,6 +6940,13 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "uuid",
+]
+
+[[package]]
+name = "signex-io-memory"
+version = "26.12.2"
+dependencies = [
+ "signex-io",
 ]
 
 [[package]]

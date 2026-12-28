@@ -14,10 +14,10 @@ use signex_vcs::view::{HistoryAnswer, HistoryQuery, HistoryRead};
 
 use super::Signex;
 use super::core::ports::admission::{Admitted, NotAdmitted};
-use super::core::ports::effect::{Effect, EffectResult, InstalledPorts, NotPerformed, Performer};
+use super::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use super::picked_file::ports_of;
-use super::root_binding::folder_key;
-use super::store_failure::{OVERDUE, no_version};
+use super::root_binding::{folder_key, run_effect};
+use super::store_failure::no_version;
 
 /// An admitted look, handed to its job.
 pub(super) struct HistoryLook {
@@ -74,9 +74,8 @@ pub(super) fn look_at(app: &Signex, document: &Path) -> Option<HistoryLook> {
 }
 
 impl HistoryLook {
-    /// Ask `query`; `None` when the document lies in no repository. Blocks,
-    /// so a job calls it.
-    pub(super) fn ask(self, query: HistoryQuery) -> Result<Option<HistoryAnswer>, NoLook> {
+    /// Ask `query`; `None` when the document lies in no repository.
+    pub(super) async fn ask(self, query: HistoryQuery) -> Result<Option<HistoryAnswer>, NoLook> {
         let Some(grant) = self.grant.map_err(NoLook::Failed)? else {
             return Ok(None);
         };
@@ -85,17 +84,16 @@ impl HistoryLook {
             admitted,
             document,
         } = grant;
-        let read = HistoryRead { document, query };
-        let answer = Performer::within(&ports, admitted, |performer| {
-            performer.perform(Effect::ViewHistory(read))
-        });
-        answered(answer)
+        let issued = Effect::ViewHistory(HistoryRead { document, query })
+            .issue(&admitted)
+            .map_err(|refused| NoLook::Failed(refused.to_string()))?;
+        answered(run_effect(Some(ports), issued).await)
     }
 }
 
-/// What the port's `answer` comes to. One that is lost or overdue is a
-/// failed read, so no surface waits for it forever.
-fn answered(answer: Result<EffectResult, NotPerformed>) -> Result<Option<HistoryAnswer>, NoLook> {
+/// What the port's `answer` comes to. One that is lost is a failed read, so
+/// no surface waits for it forever.
+fn answered(answer: Result<EffectResult, String>) -> Result<Option<HistoryAnswer>, NoLook> {
     let why = match answer {
         Ok(EffectResult::HistoryViewed(Ok(answer))) => return Ok(answer),
         Ok(EffectResult::HistoryViewed(Err(VersionFailure::FolderMissing))) => {
@@ -104,9 +102,7 @@ fn answered(answer: Result<EffectResult, NotPerformed>) -> Result<Option<History
         Ok(EffectResult::HistoryViewed(Err(failure))) => no_version(&failure),
         Ok(EffectResult::Unsupported(_)) => "no version history is installed".into(),
         Ok(_) => return Err(unexpected()),
-        Err(NotPerformed::Refused(refused)) => refused.to_string(),
-        Err(NotPerformed::Lost) => "the version history lost the read".into(),
-        Err(NotPerformed::Overdue) => OVERDUE.into(),
+        Err(why) => why,
     };
     Err(NoLook::Failed(why))
 }
@@ -122,9 +118,8 @@ mod tests {
 
     #[test]
     fn an_answer_that_never_comes_is_a_failed_read() {
-        for no_answer in [NotPerformed::Lost, NotPerformed::Overdue] {
-            assert!(matches!(answered(Err(no_answer)), Err(NoLook::Failed(_))));
-        }
+        let why = "the port lost its work".to_string();
+        assert_eq!(answered(Err(why.clone())), Err(NoLook::Failed(why)));
     }
 
     #[test]
