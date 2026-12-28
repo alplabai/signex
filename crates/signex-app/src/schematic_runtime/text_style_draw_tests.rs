@@ -104,3 +104,82 @@ fn a_parameter_texts_style_is_drawn() {
     assert_eq!(drawn.len(), 1);
     assert_eq!(drawn_style(&drawn[0]), (true, true));
 }
+
+const BOLD: TextStyle = TextStyle {
+    bold: true,
+    italic: false,
+};
+
+/// The width of an AABB, mm.
+fn width(b: Aabb) -> f64 {
+    b.max_x - b.min_x
+}
+
+/// Bold Roboto is wider than regular: a port's flag body and its hit box
+/// are sized to the bold glyphs, as the canvas draws them.
+#[test]
+fn a_bold_ports_flag_is_measured_in_the_bold_cut() {
+    crate::fonts::measure::install_hermetic();
+    for label_type in [LabelType::Global, LabelType::Hierarchical, LabelType::Net] {
+        let measure = |style: TextStyle| {
+            let mut label = Label::new("VOLTAGE REFERENCE", Point::new(10.0, 10.0), label_type);
+            label.font_family = Some("Roboto".into());
+            label.style = style;
+            label_aabb(&label, None)
+        };
+        let (regular, bold) = (width(measure(TextStyle::default())), width(measure(BOLD)));
+        assert!(
+            bold > regular + 0.05,
+            "{label_type:?}: regular {regular} mm, bold {bold} mm"
+        );
+    }
+}
+
+#[test]
+fn a_bold_notes_box_is_measured_in_the_bold_cut() {
+    crate::fonts::measure::install_hermetic();
+    let measure = |style: TextStyle| {
+        let note = TextNote {
+            uuid: uuid::Uuid::now_v7(),
+            text: "VOLTAGE REFERENCE".into(),
+            position: Point::new(10.0, 10.0),
+            rotation: 0.0,
+            font_size: signex_types::schematic::SCHEMATIC_TEXT_MM,
+            font_family: Some("Roboto".into()),
+            style,
+            justify_h: HAlign::Left,
+            justify_v: VAlign::Top,
+            locked: false,
+            format: Default::default(),
+            rich: Default::default(),
+        };
+        width(note_aabb(&note, None))
+    };
+    let (regular, bold) = (measure(TextStyle::default()), measure(BOLD));
+    assert!(
+        bold > regular + 0.05,
+        "regular {regular} mm, bold {bold} mm"
+    );
+}
+
+/// One sheet cache serves both cuts: a text measured plain and then bold is
+/// measured again, not read back at its plain width.
+#[test]
+fn the_width_cache_measures_a_restyled_text_again() {
+    crate::fonts::measure::install_hermetic();
+    let mut sheet = SchematicSheet::default();
+    let mut label = Label::new("VOLTAGE REFERENCE", Point::new(10.0, 10.0), LabelType::Net);
+    label.font_family = Some("Roboto".into());
+    sheet.labels.push(label);
+    let boxed = |sheet: &SchematicSheet| {
+        let widths = Some(text_width::WidthSources::of(sheet));
+        width(label_aabb_with(widths, &sheet.labels[0], None))
+    };
+    let regular = boxed(&sheet);
+    sheet.labels[0].style = BOLD;
+    let bold = boxed(&sheet);
+    assert!(
+        bold > regular + 0.05,
+        "regular {regular} mm, bold {bold} mm"
+    );
+}

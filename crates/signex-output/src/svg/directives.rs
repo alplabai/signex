@@ -52,7 +52,12 @@ pub(super) fn push_directives(
         fill_rgb: Some(palette.paper),
         ..style
     };
-    let face = alias_for_family(None, sheet.font_family.as_deref(), "F3");
+    let face = alias_for_family(
+        None,
+        sheet.font_family.as_deref(),
+        "F3",
+        signex_types::font::FaceStyle::REGULAR,
+    );
     let drawn: Vec<&SchDirective> = (sheet.directives.iter())
         .filter(|d| is_drawn(d, opts))
         .collect();

@@ -12,6 +12,7 @@ use signex_renderer::schematic::{
     TextInput, ViewRenderer, WireInput,
 };
 use signex_renderer::theme::ResolvedTheme;
+use signex_types::font::FaceStyle;
 use signex_types::net_class::NetLineStyle;
 use signex_types::schematic::{
     Aabb, DrawingPlacement, FillType, HAlign, Label, LabelType, Point, SchDrawing, SchematicSheet,
@@ -845,7 +846,10 @@ fn text_prop_aabb_with(
             document_family,
         ),
         text,
-        resolve_family(prop.font_family.as_deref(), document_family).as_deref(),
+        (
+            resolve_family(prop.font_family.as_deref(), document_family).as_deref(),
+            prop.style.face(),
+        ),
         prop.font_size,
         (prop.position.x, prop.position.y),
         rot,
@@ -854,21 +858,22 @@ fn text_prop_aabb_with(
     )
 }
 
-/// `text_aabb` for a text drawn in `family` (the resolved face). With a
-/// `slot` the width is the stored one, measured again only when the text,
-/// face or size changed.
+/// `text_aabb` for a text drawn in `face`: the resolved family and its cut
+/// (#4394). With a `slot` the width is the stored one, measured again only
+/// when the text, face, cut or size changed.
 #[allow(clippy::too_many_arguments)]
 fn drawn_text_aabb(
     slot: WidthSlot<'_>,
     text: &str,
-    family: Option<&str>,
+    face: (Option<&str>, FaceStyle),
     font_size: f64,
     anchor: (f64, f64),
     rotation_deg: f64,
     h_align: HAlign,
     v_align: VAlign,
 ) -> Aabb {
-    let width = text_width::text_width_mm(slot, text, family, text_height_mm(font_size));
+    let family = face.0;
+    let width = text_width::text_width_mm(slot, text, face, text_height_mm(font_size));
     text_aabb_lines(
         width,
         signex_types::font::line_count(text),
@@ -900,7 +905,10 @@ fn note_aabb_with(
             document_family,
         ),
         &note.text,
-        resolve_family(note.font_family.as_deref(), document_family).as_deref(),
+        (
+            resolve_family(note.font_family.as_deref(), document_family).as_deref(),
+            note.style.face(),
+        ),
         note.font_size,
         (note.position.x, note.position.y),
         note.rotation,
@@ -944,7 +952,7 @@ fn label_aabb_with(
         let text = drawn_text_aabb(
             slot(),
             &label.text,
-            family.as_deref(),
+            (family.as_deref(), label.style.face()),
             label.font_size,
             anchor,
             rotation,
@@ -956,7 +964,7 @@ fn label_aabb_with(
     drawn_text_aabb(
         slot(),
         &label.text,
-        family.as_deref(),
+        (family.as_deref(), label.style.face()),
         label.font_size,
         (label.position.x, label.position.y),
         label.rotation,

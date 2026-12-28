@@ -81,7 +81,8 @@ fn drawn_box(
 /// measured in the bundled face too, where the page asks the shaper.
 pub(crate) fn label_box(sheet: &SchematicSheet, label: &Label) -> Aabb {
     let document_family = sheet.font_family.as_deref();
-    let (alias, family) = export_face(label.font_family.as_deref(), document_family, "F3");
+    let style = label.style.face();
+    let (alias, family) = export_face(label.font_family.as_deref(), document_family, "F3", style);
     let flag_width = |shown: &str, unit: f64| bundled_width_mm(shown, alias, unit);
     let (anchor, align, valign, rot) = label_text_place(label, family, &flag_width);
     drawn_box(
@@ -101,7 +102,8 @@ pub(crate) fn reference_box(sheet: &SchematicSheet, sym: &Symbol) -> Option<Aabb
         return None;
     }
     let document_family = sheet.font_family.as_deref();
-    let (alias, _) = export_face(field.font_family.as_deref(), document_family, "F3");
+    let style = field.style.face();
+    let (alias, _) = export_face(field.font_family.as_deref(), document_family, "F3", style);
     let (rot, h, v) = field_effective_style(field, sym);
     let at = (field.position.x, field.position.y);
     // Read as the page reads it (`document.rs`), with no export's cell or
@@ -124,7 +126,8 @@ pub(crate) fn value_box(sheet: &SchematicSheet, sym: &Symbol) -> Option<Aabb> {
         return None;
     }
     let document_family = sheet.font_family.as_deref();
-    let (alias, _) = export_face(field.font_family.as_deref(), document_family, "F1");
+    let style = field.style.face();
+    let (alias, _) = export_face(field.font_family.as_deref(), document_family, "F1", style);
     let (rot, h, v) = field_effective_style(&field, sym);
     let at = (field.position.x, field.position.y);
     let scope = crate::ValueScope {
@@ -150,7 +153,8 @@ pub(crate) fn parameter_box(
     let text = crate::shown_field_text(&scope, sym, field)?;
     let prop = &field.text;
     let document_family = sheet.font_family.as_deref();
-    let (alias, _) = export_face(prop.font_family.as_deref(), document_family, "F1");
+    let style = prop.style.face();
+    let (alias, _) = export_face(prop.font_family.as_deref(), document_family, "F1", style);
     let (rot, h, v) = field_effective_style(prop, sym);
     let at = (prop.position.x, prop.position.y);
     Some(drawn_box(&text, alias, prop.font_size, at, rot, (h, v)))

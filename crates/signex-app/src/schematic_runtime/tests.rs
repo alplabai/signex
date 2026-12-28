@@ -559,7 +559,7 @@ fn a_flag_box_holds_its_drawn_text() {
                 let text = drawn_text_aabb(
                     None,
                     &label.text,
-                    None,
+                    (None, FaceStyle::REGULAR),
                     label.font_size,
                     anchor,
                     text_rotation,

@@ -120,7 +120,7 @@ fn default_face_text_box_is_the_shared_types_box() {
     let got = drawn_text_aabb(
         None,
         "R101",
-        None,
+        (None, FaceStyle::REGULAR),
         1.27,
         (3.0, 4.0),
         90.0,

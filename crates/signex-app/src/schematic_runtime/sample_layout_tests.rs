@@ -67,7 +67,7 @@ fn no_sample_net_label_sits_on_a_power_port_glyph() {
             let text = drawn_text_aabb(
                 None,
                 &label.text,
-                None,
+                (None, FaceStyle::REGULAR),
                 label.font_size,
                 (label.position.x, label.position.y),
                 0.0,

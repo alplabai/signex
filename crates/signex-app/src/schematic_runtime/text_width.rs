@@ -3,7 +3,7 @@
 //! substitute face's. The decision is `signex_types::schematic::decide_width_mm`;
 //! this wires it to the sheet's cache and stored widths.
 
-use signex_types::font::{drawn_width_mm_checked, requested_family};
+use signex_types::font::{FaceStyle, drawn_styled_width_mm_checked, requested_family};
 use signex_types::schematic::{
     SchematicSheet, TextExtents, TextField, TextProbe, TextWidths, decide_width_mm,
     face_is_available,
@@ -54,14 +54,14 @@ pub(super) fn slot<'a>(
 }
 
 /// Width in mm of `text` at cap height `size_mm`. `resolved` is the face the
-/// text draws in (`None` is the bundled default).
+/// text draws in (`None` is the bundled default), `style` its cut (#4394).
 pub(super) fn text_width_mm(
     slot: WidthSlot<'_>,
     text: &str,
-    resolved: Option<&str>,
+    (resolved, style): (Option<&str>, FaceStyle),
     size_mm: f64,
 ) -> f64 {
-    let live = || drawn_width_mm_checked(text, resolved, size_mm);
+    let live = || drawn_styled_width_mm_checked(text, resolved, size_mm, style);
     let Some(slot) = slot else {
         return live().0;
     };
@@ -76,6 +76,7 @@ pub(super) fn text_width_mm(
         field,
         text,
         requested,
+        style,
         size_mm,
     };
     let decide = || decide_width_mm(&probe, resolved, sources.extents, live);
@@ -87,7 +88,7 @@ pub(super) fn text_width_mm(
     }
     sources
         .widths
-        .width_mm(id, field, text, resolved, size_mm, decide)
+        .width_mm((id, field), text, (resolved, style), size_mm, decide)
 }
 
 /// The measurement a save writes into the file's stored widths: `Some` only
@@ -102,8 +103,12 @@ pub(crate) fn live_extent_measure() -> impl FnMut(&TextProbe<'_>) -> Option<f64>
         if !face_is_available(probe.requested, resolved.as_deref()) {
             return None;
         }
-        let (width_mm, is_final) =
-            drawn_width_mm_checked(probe.text, resolved.as_deref(), probe.size_mm);
+        let (width_mm, is_final) = drawn_styled_width_mm_checked(
+            probe.text,
+            resolved.as_deref(),
+            probe.size_mm,
+            probe.style,
+        );
         is_final.then_some(width_mm)
     }
 }

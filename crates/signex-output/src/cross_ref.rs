@@ -253,7 +253,9 @@ fn mark_origin(
 ) -> (f64, f64) {
     let cap_mm = port_flag_glyph_mm(label);
     let family = signex_types::font::resolve_family(label.font_family.as_deref(), document_family);
-    let text_mm = signex_types::font::family_width_mm(&label.text, family.as_deref(), cap_mm);
+    let cut = label.style.face();
+    let text_mm =
+        signex_types::font::styled_width_mm_checked(&label.text, family.as_deref(), cap_mm, cut).0;
     let flag = PortFlag::of_label(label, text_mm, port_flag_em_mm(label, family.as_deref()));
     let (sin, cos) = label.rotation.to_radians().sin_cos();
     let far = port_flag_to_world(label, (flag.length, 0.0));

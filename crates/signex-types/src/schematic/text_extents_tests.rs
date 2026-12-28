@@ -147,6 +147,32 @@ fn an_overbar_record_is_hashed_from_the_shown_text() {
     );
 }
 
+/// #4394: a bold or italic text's record hashes its cut too, so a record
+/// measured in another cut is stale; a plain text's hash is the one it had.
+#[test]
+fn a_styled_record_goes_stale_when_the_cut_changes() {
+    let mut bold = sheet();
+    bold.labels[0].style = crate::schematic::TextStyle {
+        bold: true,
+        italic: false,
+    };
+    let bold_hash = measured(&bold).iter().next().unwrap().1.text_hash.clone();
+    assert_ne!(bold_hash, text_hash("NET1"), "the cut is hashed");
+    let stored = measured(&bold);
+    assert!(stored.matching(&first_probe(&bold)).is_some());
+    assert!(
+        stored.matching(&first_probe(&sheet())).is_none(),
+        "plain text does not take the bold record"
+    );
+    let mut italic = bold.clone();
+    italic.labels[0].style.italic = true;
+    assert!(stored.matching(&first_probe(&italic)).is_none());
+    assert!(
+        measured(&sheet()).matching(&first_probe(&bold)).is_none(),
+        "bold text does not take the plain record"
+    );
+}
+
 #[test]
 fn a_record_for_a_missing_item_is_dropped() {
     let base = sheet();

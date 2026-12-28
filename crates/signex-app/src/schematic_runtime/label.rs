@@ -120,7 +120,8 @@ fn flag_local(
         label.font_family.as_deref(),
         document_family,
     );
-    let glyph_w = text_width::text_width_mm(slot, &label.text, family.as_deref(), size_mm);
+    let face = (family.as_deref(), label.style.face());
+    let glyph_w = text_width::text_width_mm(slot, &label.text, face, size_mm);
     signex_types::schematic::PortFlag::of_label(label, glyph_w, em_mm)
 }
 

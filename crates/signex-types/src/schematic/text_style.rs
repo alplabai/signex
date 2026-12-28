@@ -46,4 +46,14 @@ impl TextStyle {
         }
         Some(style)
     }
+
+    /// The face cut this text is measured and drawn in: the one conversion
+    /// from the item property to the font layer.
+    #[must_use]
+    pub fn face(self) -> crate::font::FaceStyle {
+        crate::font::FaceStyle {
+            bold: self.bold,
+            italic: self.italic,
+        }
+    }
 }
