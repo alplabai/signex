@@ -837,9 +837,10 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   rules a check of the board applies (`DrcRules::pour_edge_gaps`) by the
   canvas, Repour, the design rule check, the fabrication outputs, the board
   PDF, Compare with board and `signex-batch outjob`, and (#4382) by the 3D
-  view, the glTF export, Via Stitching and route gloss's island check: a
-  gloss that would leave copper held only by pour copper the gap takes
-  away lands unglossed. Loop removal's island check passes the gaps too,
+  view, the glTF export, Via Stitching and route gloss's island check,
+  which reads the pours as the board fills them: pour copper the gap
+  takes away no longer makes it refuse a gloss the filled board allows.
+  Loop removal's island check passes the gaps too,
   for consistency; the old run it takes off touches only itself and its
   two ends, so taking it off never splits copper and the gaps change no
   outcome there. The STEP file holds no copper. On a whole panel each

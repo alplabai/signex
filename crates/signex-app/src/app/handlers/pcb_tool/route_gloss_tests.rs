@@ -539,36 +539,38 @@ fn net_a_track(n: u128, a: (f64, f64), b: (f64, f64)) -> Value {
            "end": {"x": b.0, "y": b.1}, "width": 0.25, "layer": "TopCopper", "net": 1})
 }
 
-/// Net A's pads at (0, 0) and (5, 5) on a board whose bottom edge is at
-/// y = -2. A stub from pad 1 and a stub from (2.5, 0) both reach down into
-/// a net A pour strip from the edge up to y = -1.4.
-fn stubbed_strip_board() -> PcbBoard {
+/// Net A's pads at (0, 0) and (5, 5) on a board with a chamfered corner,
+/// the edge x - y = 6.5 from (4.5, -2) to (9, 2.5). A net A pour strip
+/// runs along it, 1.2 mm deep, so it reaches the corner at (5, 0), 1.06 mm
+/// from the edge, but not the diagonal from pad to pad, 4.6 mm from it. A
+/// stub inside the strip touches no track of the route.
+fn chamfered_strip_board() -> PcbBoard {
     serde_json::from_value(json!({
         "uuid": Uuid::from_u128(1),
         "setup": {"grid_size": 0.5, "trace_width": 0.25, "clearance": 0.2},
         "nets": [{"number": 1, "name": "A"}],
-        "outline": [{"x": -3.0, "y": -2.0}, {"x": 9.0, "y": -2.0},
-                    {"x": 9.0, "y": 9.0}, {"x": -3.0, "y": 9.0}],
+        "outline": [{"x": -3.0, "y": -2.0}, {"x": 4.5, "y": -2.0},
+                    {"x": 9.0, "y": 2.5}, {"x": 9.0, "y": 9.0},
+                    {"x": -3.0, "y": 9.0}],
         "footprints": [pad(1, 0.0, 0.0), pad(2, 5.0, 5.0)],
-        "segments": [net_a_track(20, (0.0, 0.0), (0.0, -1.5)),
-                     net_a_track(21, (2.5, 0.0), (2.5, -1.5))],
+        "segments": [net_a_track(20, (7.3, 1.5), (7.7, 1.9))],
         "zones": [{"uuid": Uuid::from_u128(40), "net": 1, "net_name": "A",
                    "layer": "TopCopper", "fill_type": "pour",
-                   "outline": [{"x": -0.5, "y": -2.0}, {"x": 3.0, "y": -2.0},
-                               {"x": 3.0, "y": -1.4}, {"x": -0.5, "y": -1.4}]}]
+                   "outline": [{"x": 4.5, "y": -2.0}, {"x": 9.0, "y": 2.5},
+                               {"x": 8.15, "y": 3.35}, {"x": 3.65, "y": -1.15}]}]
     }))
     .expect("a board")
 }
 
-/// #4382: the gloss of a route lands only when the islands match with the
-/// pours filled as the board shows them. The bend from pad 1 right to
-/// (5, 0) and up to pad 2 is cut into one diagonal, so the stub at (2.5, 0)
-/// is held by the strip alone. With no edge rule the strip is copper and
-/// the gloss lands; with a 1 mm edge rule the strip fills to nothing, the
-/// stub would come loose and the route lands unglossed.
+/// #4382: route gloss reads the pours as the board fills them. The bend
+/// from pad 1 right to (5, 0) and up to pad 2 is cut into one diagonal.
+/// With no edge rule the strip joins the stub to the corner before the
+/// gloss and not after, so the islands differ and the gloss is refused.
+/// With a 1.5 mm edge rule the strip fills to nothing, the stub is loose
+/// before and after, and the gloss lands.
 #[test]
 fn route_gloss_reads_the_pours_with_the_rules_edge_gap() {
-    let board = stubbed_strip_board();
+    let board = chamfered_strip_board();
     let draft = signex_engine::pcb::route::RouteDraft {
         tracks: vec![
             serde_json::from_value(net_a_track(100, (0.0, 0.0), (5.0, 0.0))).unwrap(),
@@ -594,8 +596,8 @@ fn route_gloss_reads_the_pours_with_the_rules_edge_gap() {
     };
     let plain = signex_drc::DrcRules::for_board(&board, &[]).unwrap();
     assert!(
-        glossed(&plain).is_some(),
-        "no edge rule: the strip holds the stub"
+        glossed(&plain).is_none(),
+        "no edge rule: the gloss would cut the stub off the strip"
     );
     let rule = signex_drc::UserRule {
         name: "edge".into(),
@@ -604,13 +606,13 @@ fn route_gloss_reads_the_pours_with_the_rules_edge_gap() {
         nets: signex_drc::NetScope::Board,
         layers: None,
         pair: None,
-        limits: vec![signex_drc::Limit::MinEdgeClearance(1_000_000)],
+        limits: vec![signex_drc::Limit::MinEdgeClearance(1_500_000)],
     };
     let ruled = signex_drc::DrcRules::for_board(&board, &[])
         .unwrap()
         .with_user_rules(&board, &[], vec![rule]);
     assert!(
-        glossed(&ruled).is_none(),
-        "1 mm from the edge takes the strip"
+        glossed(&ruled).is_some(),
+        "1.5 mm from the edge takes the strip: the stub is loose either way"
     );
 }
