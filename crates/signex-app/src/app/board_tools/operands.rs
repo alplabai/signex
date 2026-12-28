@@ -199,9 +199,32 @@ pub(crate) fn stitch_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
             _ => default_stitch_pitch_mm(board),
         };
         let net = net(board, args).map_err(|r| r.to_string())?;
-        stitch_vias_keeping_edges(board, area, net, pitch, gap, edge_gaps, Uuid::now_v7)
-            .map_err(|r| r.to_string())
+        let gap = KeptGaps {
+            pair: gap,
+            edges: edge_gaps,
+        };
+        stitch_vias(board, area, net, pitch, gap, Uuid::now_v7).map_err(|r| r.to_string())
     })
+}
+
+/// The clearance between two nets and the board-edge clearance each pour
+/// keeps (#4382), as Via Stitching reads them.
+struct KeptGaps<'a, F> {
+    pair: F,
+    edges: &'a pcb_geom::EdgeGaps,
+}
+
+/// The engine's Via Stitching over the pours as filled, their edge gaps
+/// kept: no via lands in a gap a pour keeps from the board edge.
+fn stitch_vias<F: Fn(u32, u32) -> i64>(
+    board: &PcbBoard,
+    area: StitchArea,
+    net: Option<u32>,
+    pitch_mm: f64,
+    gap: KeptGaps<'_, F>,
+    ids: impl FnMut() -> Uuid,
+) -> Result<ToolEdit, ToolRefusal> {
+    stitch_vias_keeping_edges(board, area, net, pitch_mm, gap.pair, gap.edges, ids)
 }
 
 /// The nets `net` names, or every net.

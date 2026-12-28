@@ -73,6 +73,9 @@ struct Picked {
     nets: BTreeSet<u32>,
     /// Whether anything at all is selected.
     is_any: bool,
+    /// The board-edge clearance each pour keeps under the board's rules,
+    /// for Via Stitching (#4382); none until the rules are read.
+    edge_gaps: pcb_geom::EdgeGaps,
 }
 
 impl Picked {
@@ -229,15 +232,19 @@ impl Signex {
             Err(_) => None,
         };
         let gap = |a: u32, b: u32| pair_gap(rules.as_ref(), a, b);
+        // The vias land on the pours as filled, edge gap kept (#4382).
+        let picked = match event {
+            BoardToolsMsg::StitchRequested => Picked {
+                edge_gaps: (rules.as_ref())
+                    .map(|r| r.pour_edge_gaps(board))
+                    .unwrap_or_default(),
+                ..picked
+            },
+            _ => picked,
+        };
         let nets = (!picked.nets.is_empty()).then_some(&picked.nets);
         let built = match event {
-            BoardToolsMsg::StitchRequested => {
-                // The vias land on the pours as filled, edge gap kept (#4382).
-                let edge_gaps = (rules.as_ref())
-                    .map(|r| r.pour_edge_gaps(board))
-                    .unwrap_or_default();
-                stitch_selection(board, &picked, gap, &edge_gaps)
-            }
+            BoardToolsMsg::StitchRequested => stitch_selection(board, &picked, gap),
             BoardToolsMsg::TeardropsAddRequested => add_teardrops(board, nets, gap, Uuid::now_v7),
             BoardToolsMsg::TeardropsRemoveRequested => remove_teardrops(board, nets),
             // Translated above; Arrange arms its box; the pad shape tools
@@ -374,7 +381,6 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
     board: &PcbBoard,
     picked: &Picked,
     gap: F,
-    edge_gaps: &pcb_geom::EdgeGaps,
 ) -> Result<ToolEdit, ToolRefusal> {
     if picked.is_any && picked.zones.is_empty() {
         return Err(ToolRefusal::NothingSelected);
@@ -406,7 +412,7 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
             None,
             pitch,
             gap,
-            edge_gaps,
+            &picked.edge_gaps,
             Uuid::now_v7,
         );
         match built {

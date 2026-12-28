@@ -125,9 +125,13 @@ pub(crate) fn violations(
     Ok(found)
 }
 
+/// A limit in nm and the written rule that set it; none for a pour's own
+/// edge clearance.
+type HeldTo = (i64, Option<String>);
+
 /// The limit `zone` is held to and the written rule that set it: its own
 /// edge clearance when it has one (none for 0), else the rule's.
-fn zone_limit(rules: &DrcRules, zone: &Party) -> Option<(i64, Option<String>)> {
+fn zone_limit(rules: &DrcRules, zone: &Party) -> Option<HeldTo> {
     match zone.own {
         Some(nm) => (nm > 0).then_some((nm, None)),
         None if rules.sets(LimitKind::MinEdgeClearance) => {
@@ -149,7 +153,7 @@ fn zone_violations(
     index: &FillIndex,
     reach: i64,
 ) -> Vec<Violation> {
-    let zones: Vec<(Party, Option<(i64, Option<String>)>)> = zones
+    let zones: Vec<(Party, Option<HeldTo>)> = zones
         .map(|zone| {
             let limit = zone_limit(rules, &zone);
             (zone, limit)

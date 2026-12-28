@@ -304,8 +304,14 @@ fn own_pour(rect: (f64, f64, f64, f64), own: f64) -> Zone {
 
 /// The edge findings of the gapless fills of `b` (as before #4299) under
 /// `rules`: copper a pour's fill would not hold, measured as if it did.
+/// Every fill keeps a pour's own edge clearance (#4380), so the pours are
+/// filled with it cleared; the check still reads it from `b`.
 fn gapless_findings(b: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
-    let gapless = pcb_geom::zone_fills(b);
+    let mut no_own = b.clone();
+    for zone in &mut no_own.zones {
+        zone.edge_clearance = None;
+    }
+    let gapless = pcb_geom::zone_fills(&no_own);
     let pours = super::pours::PourCopper::new(b, gapless.iter(), &OneWorker);
     let zones = super::edge::Zones {
         solids: &[],
