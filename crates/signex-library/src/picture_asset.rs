@@ -59,8 +59,8 @@ pub fn read_folder_picture(root: &Path, file: &str) -> Result<Vec<u8>, LibraryEr
     let disk: &dyn crate::io_ports::PartFiles = &crate::io_ports::LocalPartFiles;
     let assets: &dyn crate::io_ports::AssetFiles = &crate::io_ports::LocalAssetFiles;
     let path = root.join(picture_rel_path(file)?);
-    disk.confine(root, &path)?;
-    picture_bytes(file, assets.read_asset(&path)?)
+    disk.confine_chain(root, &path)?;
+    picture_bytes(file, assets.read_asset(&path, MAX_IMAGE_BYTES)?)
 }
 
 /// The pictures of `pictures` that `root` lacks, once each, after every
@@ -116,7 +116,7 @@ pub fn write_folder_pictures(
     let mut written = Vec::new();
     for (file, bytes) in wanted {
         let path = root.join(picture_rel_path(file)?);
-        disk.confine(root, &path)?;
+        disk.confine_chain(root, &path)?;
         match new_file.write_new(&path, bytes) {
             Ok(()) => written.push(file.clone()),
             // Another writer put a file there since the check: the same

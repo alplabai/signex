@@ -464,7 +464,7 @@ impl FootprintFile {
                 continue;
             }
             let path = step_dir.join(format!("{hash}.step"));
-            let bytes = match disk.read_asset(&path) {
+            let bytes = match disk.read_asset(&path, MAX_MODEL_BYTES) {
                 Ok(Some(bytes)) => bytes,
                 Ok(None) => continue,
                 Err(error) => {

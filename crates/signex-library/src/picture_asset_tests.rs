@@ -90,3 +90,29 @@ fn a_link_out_of_the_library_and_an_unresolvable_root_are_refused() {
     let refused = write_folder_pictures(&gone, &[picture(FILE, b"one")]);
     assert!(refused.is_err(), "a write into a missing root: {refused:?}");
 }
+
+/// #4381 re-review: a link higher up the chain, at `assets` with no
+/// `images` folder under it, leads neither the read nor the write (which
+/// makes the folders it lacks) out of the library.
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_assets_folder_leads_no_read_or_write_out_of_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("assets")).unwrap();
+
+    let refused = write_folder_pictures(dir.path(), &[picture(FILE, b"one")]);
+    assert!(refused.is_err(), "write through the link: {refused:?}");
+    assert!(
+        !outside.path().join("images").exists(),
+        "nothing is made outside the library"
+    );
+
+    std::fs::create_dir(outside.path().join("images")).unwrap();
+    std::fs::write(outside.path().join("images/abc.png"), b"secret").unwrap();
+    let refused = read_folder_picture(dir.path(), FILE);
+    assert!(
+        !matches!(refused, Ok(_) | Err(LibraryError::NotFound(_))),
+        "read through the link: {refused:?}"
+    );
+}

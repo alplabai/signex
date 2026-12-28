@@ -4,10 +4,11 @@
 //! The pictures are noted once the part has landed, never for a paste that
 //! was cancelled. A copy still owed elsewhere is owed to the target too,
 //! with no read. Any other picture is read off the UI thread through the
-//! canvas's own picture read (`cache::read_picture`): from an open sheet of
-//! another project that holds it, the bytes wait as a copy into the target,
-//! written when the sheet is saved, as placement does; with no such sheet,
-//! the target's own folder is read, and a file it lacks is said in Messages.
+//! canvas's own picture read (`cache::read_picture`): first from the
+//! target's own folder, where a file already there needs nothing; then from
+//! the open sheets of other projects that hold it, whose bytes wait as a
+//! copy into the target, written when the sheet is saved, as placement does.
+//! A picture none of them gives is said in Messages.
 //! While a read is pending the sheet owes the picture, so the close and quit
 //! gates keep it unsaved (`copy::sheet_owes_image_copy_into`).
 //! Rules: docs/SCHEMATIC_IMAGES.md, "Images in library symbols".
@@ -32,9 +33,9 @@ pub struct PastedPicture {
     pub root: PathBuf,
     pub file: String,
     pub hash: String,
-    /// The open sheets of other projects whose bodies hold the picture, as
-    /// `(project folder, sheet)`, in the order they are read from; an empty
-    /// list reads the target's own folder.
+    /// Where the picture is still to be read from, as `(project folder,
+    /// sheet)`, in order: the target's own folder first, then the open
+    /// sheets of other projects whose bodies hold it.
     pub sources: Vec<(PathBuf, PathBuf)>,
     /// Its read is running.
     pub started: bool,
@@ -95,10 +96,13 @@ fn note_pasted_pictures(app: &mut Signex, fragment: &SchematicSheet, target: &Pa
             super::place::queue_image_copy(app, copy);
             continue;
         }
-        let (known, sources) = holders(app, &roots, target, &root, &file, &hash);
+        let (known, others) = holders(app, &roots, target, &root, &file, &hash);
         if known {
             continue;
         }
+        // The project's own folder first: a file it holds needs nothing.
+        let mut sources = vec![(root.clone(), target.to_path_buf())];
+        sources.extend(others);
         app.document_state.pasted_pictures.push(PastedPicture {
             sheet: target.to_path_buf(),
             root: root.clone(),
@@ -143,9 +147,10 @@ fn holders(
 fn request_pasted_picture_reads(app: &mut Signex) -> Task<Message> {
     let mut tasks = Vec::new();
     for picture in (app.document_state.pasted_pictures.iter_mut()).filter(|p| !p.started) {
+        let Some((root, sheet)) = picture.sources.first().cloned() else {
+            continue;
+        };
         picture.started = true;
-        let (root, sheet) = (picture.sources.first().cloned())
-            .unwrap_or_else(|| (picture.root.clone(), picture.sheet.clone()));
         let key = ImageKey {
             file: picture.file.clone(),
             hash: picture.hash.clone(),
@@ -193,9 +198,12 @@ fn pasted_picture_read(
     if !app.document_state.engines.contains_key(&waiting.sheet) {
         return;
     }
-    let from_source = !waiting.sources.is_empty();
+    let read_root = waiting.sources.first().map(|(root, _)| root.clone());
+    let from_other = read_root.is_some_and(|read_root| read_root != waiting.root);
     match read {
-        Ok((_, bytes)) if from_source => {
+        // The project holds the picture itself.
+        Ok(_) if !from_other => {}
+        Ok((_, bytes)) => {
             let copy = PendingImageCopy {
                 root: waiting.root.clone(),
                 file: waiting.file,
@@ -207,15 +215,18 @@ fn pasted_picture_read(
             app.keep_unsaved_while_copy_owed_into(&waiting.sheet, &waiting.root);
             app.ui_state.image_cache.retry_missing();
         }
-        // The project holds the picture itself.
-        Ok(_) => {}
-        // The next source, and with none left the project's own folder.
-        Err(_) if from_source => {
-            waiting.sources.remove(0);
-            waiting.started = false;
-            app.document_state.pasted_pictures.push(waiting);
+        // The next place to read it from; with none left, it is missing.
+        Err(error) => {
+            if !waiting.sources.is_empty() {
+                waiting.sources.remove(0);
+            }
+            if waiting.sources.is_empty() {
+                say_missing(app, &waiting, &error);
+            } else {
+                waiting.started = false;
+                app.document_state.pasted_pictures.push(waiting);
+            }
         }
-        Err(error) => say_missing(app, &waiting, &error),
     }
 }
 

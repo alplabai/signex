@@ -64,3 +64,7 @@ pub(crate) fn report_picture_commit(library: &str, outcome: &CommitOutcome) {
 pub(crate) fn same_picture_folder(from: &Path, to: &Path) -> bool {
     crate::app::images::symbol_library_root(from) == crate::app::images::symbol_library_root(to)
 }
+
+#[cfg(test)]
+#[path = "symbol_pictures_tests.rs"]
+mod tests;

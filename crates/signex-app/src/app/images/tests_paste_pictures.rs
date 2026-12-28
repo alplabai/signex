@@ -74,6 +74,68 @@ fn b_holds(b: &Path, image: &SchImage) -> bool {
     b.join(&image.file).exists()
 }
 
+/// Start and land the pasted pictures' reads, place after place (the
+/// target's own folder, then the other projects), until none is left: each
+/// landed read's update starts the next one, and its task is landed too.
+fn land_pasted_reads(app: &mut Signex) {
+    let mut tasks = vec![app.request_image_loads()];
+    for _ in 0..8 {
+        let Some(task) = tasks.pop() else {
+            return;
+        };
+        for message in crate::persist::run_task::outputs(task) {
+            if matches!(message, Message::Edit(EditMsg::Images(_))) {
+                tasks.push(app.update(message));
+            }
+        }
+    }
+}
+
+/// Click the armed paste down on B.
+fn click(app: &mut Signex) -> iced::Task<Message> {
+    app.update(Message::CanvasEvent(crate::canvas::CanvasEvent::Clicked {
+        world_x: 101.6,
+        world_y: 101.6,
+    }))
+}
+
+#[test]
+fn a_picture_the_target_project_already_holds_needs_no_copy() {
+    let ArmedPaste {
+        mut app,
+        target,
+        image,
+        bytes,
+        a: _a,
+        b,
+    } = armed_paste();
+    write(&b.path().join(&image.file), &bytes);
+    let task = click(&mut app);
+    assert!(
+        !app.document_state.pasted_pictures.is_empty(),
+        "control: the picture is noted"
+    );
+    land_image_messages(&mut app, task);
+    land_pasted_reads(&mut app);
+
+    assert!(app.document_state.pasted_pictures.is_empty(), "read landed");
+    let root = app.image_root(&target);
+    assert!(
+        !(app.document_state.image_copies.iter()).any(|copy| copy.root == root),
+        "B's own file is read first, so no copy is owed"
+    );
+    assert!(
+        !app.ui_state.image_cache.has_warned(&target),
+        "nothing said"
+    );
+    app.try_save_dirty_path(&target)
+        .expect("control: B is saved");
+    assert!(
+        !app.document_state.is_document_dirty(&target),
+        "nothing keeps B unsaved"
+    );
+}
+
 #[test]
 fn a_cancelled_paste_reads_nothing_and_says_nothing() {
     let ArmedPaste {
@@ -126,10 +188,7 @@ fn a_save_before_the_pasted_picture_is_read_keeps_the_sheet_unsaved() {
         a: _a,
         b,
     } = armed_paste();
-    let read = app.update(Message::CanvasEvent(crate::canvas::CanvasEvent::Clicked {
-        world_x: 101.6,
-        world_y: 101.6,
-    }));
+    let read = click(&mut app);
     let pasted = app.document_state.engines[&target].document().clone();
     assert_eq!(pasted.symbols.len(), 1, "control: the part landed in B");
     assert!(
@@ -151,8 +210,7 @@ fn a_save_before_the_pasted_picture_is_read_keeps_the_sheet_unsaved() {
 
     // The read lands: the copy is owed, and the next save writes it.
     land_image_messages(&mut app, read);
-    let read = app.request_image_loads();
-    land_image_messages(&mut app, read);
+    land_pasted_reads(&mut app);
     assert!(
         app.document_state.pasted_pictures.is_empty(),
         "read landed: {:?}, B warned {}",
