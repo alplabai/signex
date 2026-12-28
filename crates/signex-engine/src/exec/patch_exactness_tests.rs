@@ -469,7 +469,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 86] = [
+const ALL_KINDS: [CommandKind; 87] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
