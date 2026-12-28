@@ -134,6 +134,38 @@ fn an_update_that_changed_nothing_draws_nothing_again() {
     assert_eq!(revision(&app, &path), after);
 }
 
+/// Review #4383 round 2, R5: a string whose ink the geometry refuses (an
+/// inverted margin out of bounds, read from a file) draws nothing, so
+/// Messages says why, once.
+#[test]
+fn a_string_whose_ink_is_refused_is_said_once_in_messages() {
+    let mark = mark();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("refused.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("refused.snxpcb".into());
+    let mut board = board("unused");
+    let text = &mut board.texts[0];
+    text.face.font = None;
+    text.face.inverted = true;
+    text.face.inverted_margin = Some(500.0);
+    app.open_pcb_tab(path, "board".into(), board);
+
+    let _task = app.update(Message::noop());
+    let _task = app.sync_board_glyphs();
+    let _task = app.update(Message::noop());
+
+    let id = Uuid::from_u128(TEXT).to_string();
+    let lines = (crate::diagnostics::entries_since(mark).entries.iter())
+        .filter(|entry| {
+            entry.message.contains(&id)
+                && entry.message.contains("is not drawn")
+                && entry.message.contains("inverted margin")
+        })
+        .count();
+    assert_eq!(lines, 1);
+}
+
 #[test]
 fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
     let mark = mark();

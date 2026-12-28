@@ -112,6 +112,46 @@ fn text_regions_carry_no_holes_so_ink_under_them_stays() {
     }
 }
 
+/// Twice the area of the regions on `board`'s legend, exact.
+fn legend_region_area(board: &PcbBoard) -> i128 {
+    let extras = FabExtras::default();
+    let stack = CopperStack::of(board, collect::used_copper(board, &extras).into_iter());
+    let images = collect::collect(board, &extras, &stack, &mut Tally::default());
+    (images.get(&legend()).into_iter().flatten())
+        .filter_map(|m| match m {
+            Mark::Region { outline, .. } => Some(pcb_geom::twice_signed_area(outline).abs()),
+            _ => None,
+        })
+        .sum()
+}
+
+/// Review #4383 round 2, R3: the hole-free pieces cover the ink and no
+/// more, so a counter split short of its budget (its outer ring kept,
+/// the counter filled) fails here.
+#[test]
+fn text_region_pieces_cover_the_inks_net_area() {
+    let inverted = BoardTextFace {
+        inverted: true,
+        ..Default::default()
+    };
+    for text in [
+        drawn(string(97, "TopSilkscreen", roboto())),
+        string(98, "TopSilkscreen", inverted),
+    ] {
+        let Ok(pcb_geom::BoardTextInk::Filled(ink)) = pcb_geom::board_text_ink(&text) else {
+            panic!("filled ink");
+        };
+        let net: i128 = ink.iter().map(|area| area.twice_area()).sum();
+        let mut board = fixture_board();
+        let before = legend_region_area(&board);
+        board.texts.push(text);
+        let added = legend_region_area(&board) - before;
+        // The pieces are cut on the nm grid: a few nm2 per cut at most.
+        let slack = net / 1000;
+        assert!((added - net).abs() <= slack, "pieces {added}, ink {net}");
+    }
+}
+
 #[test]
 fn a_face_not_found_is_written_in_strokes_and_noted() {
     let mut text = string(92, "TopSilkscreen", roboto());

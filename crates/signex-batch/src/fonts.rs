@@ -42,6 +42,15 @@ pub(crate) fn fill_board_glyphs(
     notes: &mut Vec<String>,
 ) {
     let listed = project_files(files, project);
+    // Each pass looks every string up again, so the same note would come
+    // from every pass: each is said once, in the order first met.
+    let mut said: Vec<String> = Vec::new();
+    let mut say = |note: String| {
+        if !said.contains(&note) {
+            said.push(note);
+        }
+    };
+    let mut owed = false;
     for _ in 0..MAX_GLYPH_PASSES {
         let work = glyph_work(board, |wanted| -> FaceLookup<'_> {
             let of = (listed.values()).map(|(faces, names)| ListedFile {
@@ -52,24 +61,27 @@ pub(crate) fn fill_board_glyphs(
         });
         for wanted in &work.missing {
             let family = spelled(board, &wanted.family);
-            notes.push(format!(
+            say(format!(
                 "signex-batch: board strings in {family} are drawn in the stroke font: the font is not in the project's fonts"
             ));
         }
         for (id, fault) in &work.faults {
-            notes.push(format!(
+            say(format!(
                 "signex-batch: board string {id} is drawn in the stroke font: its font drew no glyphs ({fault})"
             ));
         }
-        let owed = work.deferred;
+        owed = work.deferred;
         put_glyphs(board, work.updates);
         if !owed {
-            return;
+            break;
         }
     }
-    notes.push(format!(
-        "signex-batch: board strings past {MAX_GLYPH_PASSES} glyph passes are drawn in the stroke font"
-    ));
+    notes.extend(said);
+    if owed {
+        notes.push(format!(
+            "signex-batch: board strings past {MAX_GLYPH_PASSES} glyph passes are drawn in the stroke font"
+        ));
+    }
 }
 
 /// The project's listed font files, by path, read within the same caps as

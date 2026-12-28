@@ -266,3 +266,7 @@ pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: {
     [complex] it is too complex to draw in { $family }. Shorten it.
    *[unreadable] its font { $family } could not be read ({ $why }). Add a file of it this build reads to the project's fonts.
 }
+pcb-board-text-ink-refused = Board string { $id } is not drawn: { $cause ->
+    [margin] its inverted margin is out of bounds (0 to 100 mm). Set its Margin again.
+   *[geometry] its shape cannot be worked out ({ $why }).
+}

@@ -88,7 +88,40 @@ fn sync_board(app: &mut Signex, path: &Path) -> bool {
     for (id, family, fault) in faults {
         say_failed(app, path, &id, &family, &fault);
     }
+    say_refused_ink(app, path);
     work.deferred
+}
+
+/// Strings whose ink the geometry refuses draw nothing anywhere: each is
+/// said once, so it does not vanish from the board with no word.
+fn say_refused_ink(app: &mut Signex, path: &Path) {
+    let Some(engine) = app.document_state.board_engine(path) else {
+        return;
+    };
+    let refused: Vec<(String, pcb_geom::GeomError)> = (engine.board().texts.iter())
+        .filter_map(|text| {
+            let err = pcb_geom::board_text_ink(text).err()?;
+            Some((text.uuid.to_string(), err))
+        })
+        .collect();
+    for (id, err) in refused {
+        if !(app.document_state).first_board_font_note(path, &format!("ink:{id}")) {
+            continue;
+        }
+        let cause = match &err {
+            pcb_geom::GeomError::Unrepresentable("text.inverted_margin") => "margin",
+            _ => "geometry",
+        };
+        let i18n = &app.ui_state.i18n;
+        let line = t!(
+            i18n,
+            ids::PCB_BOARD_TEXT_INK_REFUSED,
+            "id" => id,
+            "cause" => cause.to_string(),
+            "why" => err.to_string()
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
 }
 
 fn say_missing(app: &mut Signex, board: &Path, family: &str) {

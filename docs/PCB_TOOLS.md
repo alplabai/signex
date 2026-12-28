@@ -1213,7 +1213,9 @@ board at most 400 000 points per pass; each glyph is charged its parts
 and declared points before it is drawn.
 
 A blank string draws nothing, inverted or not, in every output and on
-copper. An inverted string is a filled box around the text with the text cut
+copper. A string whose shape cannot be worked out (an inverted margin out
+of bounds, read from a file) draws nothing either, and Messages says why
+once per string. An inverted string is a filled box around the text with the text cut
 out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the

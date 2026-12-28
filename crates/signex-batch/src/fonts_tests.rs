@@ -119,3 +119,26 @@ fn strings_past_one_passs_budget_are_drawn_by_the_next() {
     assert!(board.texts.iter().all(|t| t.glyphs().is_some()));
     assert!(notes.is_empty(), "{notes:?}");
 }
+
+/// Review #4383 round 2, R2: a board that takes several passes says a
+/// missing family once, not once per pass.
+#[test]
+fn a_missing_family_is_noted_once_over_several_passes() {
+    let (files, project) = project(true);
+    let mut board = board("Other Sans");
+    let first = board.texts[0].clone();
+    for i in 0..60u128 {
+        let mut text = first.clone();
+        text.uuid = Uuid::from_u128(100 + i);
+        text.text = "W".repeat(400);
+        text.face.font = Some("Roboto".into());
+        board.texts.push(text);
+    }
+    let mut notes = Vec::new();
+
+    fill_board_glyphs(&files, &project, &mut board, &mut notes);
+
+    assert!(board.texts[1..].iter().all(|t| t.glyphs().is_some()));
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("Other Sans"), "{notes:?}");
+}
