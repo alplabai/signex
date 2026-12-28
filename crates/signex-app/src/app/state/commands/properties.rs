@@ -13,7 +13,8 @@ use signex_types::schematic::{
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, named, text};
+use super::edit_sheet::plan_on_edit_sheet;
+use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, text};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::engine_ids::with_app_ids;
 use crate::app::state::DocumentState;
@@ -123,23 +124,16 @@ impl DocumentState {
         operands: &OperandValues,
         edit: impl FnOnce(&SchematicSheet, SelectedItem) -> Result<ObjectEdit, String>,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let sheet = match operands.get("document") {
-            Some(_) => named(call)?.sheet("a placement")?,
-            None => (self.edit_path()).ok_or_else(|| "no schematic is open".to_string())?,
-        };
-        match object_edit(self.engines.get(sheet), operands, edit) {
-            Ok((command, answer)) => Ok(CommandPlan::Sheet(SheetPlan {
+        plan_on_edit_sheet(self, call, operands, |sheet| {
+            let (command, answer) = object_edit(self.engines.get(sheet), operands, edit)?;
+            Ok(SheetPlan {
                 sheet: sheet.to_path_buf(),
                 commands: vec![command],
                 answer,
                 shown: RunShown::COMMAND,
                 asked: AskedAs::Operands,
-            })),
-            Err(reason) => Err(PlanRefusal::OnSheet {
-                sheet: sheet.to_path_buf(),
-                reason: Box::new(reason.into()),
-            }),
-        }
+            })
+        })
     }
 }
 

@@ -48,7 +48,6 @@ use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::selection_filter_operands as filter;
-use super::selection_operands as selection;
 use super::sheet_swap_operands as sheet_swap;
 use super::sheet_sync_operands as sheet_sync;
 use super::smart_paste_operands as smart_paste;
@@ -189,7 +188,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_aligned_dimension", dimension::aligned),
     ("place_blanket", directive::blanket),
     ("edit_blanket", directive::edit_blanket),
-    ("edit_no_erc_rules", directive::edit_no_erc_rules),
     ("place_compile_mask", directive::compile_mask),
     ("place_diff_pair", directive::diff_pair),
     ("place_parameter_set", directive::net_parameters),
@@ -201,7 +199,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("import_graphics", extras::import_graphics),
     // #1116: an image as a project asset, its fields, Relink and its folder.
     ("place_graphic", super::image_operands::place_graphic),
-    ("set_image", super::image_operands::set_image),
     ("relink_image", super::image_operands::relink_image),
     (
         "show_image_in_folder",
@@ -239,16 +236,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("set_object_position", placed::set_object_position),
     ("set_object_rotation", placed::set_object_rotation),
-    ("set_sheet_symbol_size", placed::set_sheet_symbol_size),
     ("set_symbol_parameter", placed::set_symbol_parameter),
     ("set_object_text", placed::set_object_text),
-    // #4070: a part's designator, value or parameter text on the sheet.
-    ("set_part_text", placed::set_part_text),
     ("set_sheet_variable", placed::set_sheet_variable),
-    ("set_text_note_format", placed::set_text_note_format),
     // #1114, mockup row 203: a rich text note and its in-place editor.
-    ("set_text_note_frame", rich_note::set_text_note_frame),
-    ("set_text_note_size", rich_note::set_text_note_size),
     ("apply_rich_note_edit", rich_note::apply_rich_note_edit),
     ("edit_rich_note", crate::app::rich_note::edit_rich_note),
     (
@@ -267,7 +258,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "compile_rich_note",
         crate::app::rich_note::compile_rich_note,
     ),
-    ("set_net_tie", placed::set_net_tie),
     ("repair_pin_junctions", repair_reset::repair_pin_junctions),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
@@ -549,14 +539,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("swap_schematic_gates", sheet_swap::swap_schematic_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     ("place_board_reuse_block", reuse::place_board_reuse_block),
-    // #2326: the drawing order on the `document` named.
-    ("bring_drawings_forward", selection::bring_drawings_forward),
-    (
-        "bring_drawings_to_front",
-        selection::bring_drawings_to_front,
-    ),
-    ("send_drawings_backward", selection::send_drawings_backward),
-    ("send_drawings_to_back", selection::send_drawings_to_back),
     // #1689-#1693: the Project tab's section edits.
     (
         "project_move_sheet",

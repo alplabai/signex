@@ -52,7 +52,9 @@ pub(super) fn run_core(
         return waiting;
     }
     let ran = planned.and_then(|plan| match plan {
-        CommandPlan::Sheet(plan) => run_sheet(app, plan, own_step),
+        CommandPlan::Sheet(plan) => {
+            run_sheet(app, plan, own_step, args.operand("document").is_some())
+        }
         CommandPlan::Board(plan) => run_board(app, plan),
         CommandPlan::Project(plan) => run_project(app, plan),
         CommandPlan::Diagram(plan) => run_diagram(app, plan),
@@ -94,6 +96,7 @@ fn run_sheet(
     app: &mut Signex,
     plan: SheetPlan,
     own_step: Option<(StepOrigin, String)>,
+    names_document: bool,
 ) -> Result<Value, PlanRefusal> {
     let SheetPlan {
         sheet,
@@ -111,6 +114,9 @@ fn run_sheet(
     });
     let work = work(commands, step);
     let landed = match asked {
+        // Without `document` the edit is one of the sheet in view, whose
+        // canvas and Properties follow it.
+        AskedAs::Operands if !names_document => run_on_target(app, shown, |_| Ok(work)),
         AskedAs::Operands => {
             app.on_edit_target(&sheet, |app| run_on_target(app, shown, |_| Ok(work)))
         }

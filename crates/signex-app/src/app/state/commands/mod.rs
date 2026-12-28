@@ -20,11 +20,18 @@ use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;
 
+pub(crate) mod arrange;
 pub(crate) mod block_diagram;
+pub(crate) mod drawing;
+mod edit_sheet;
+pub(crate) mod hierarchy;
+pub(crate) mod images;
 pub(crate) mod modules;
+pub(crate) mod properties;
 mod run_shown;
 pub(crate) mod selection;
 mod timing_lanes;
+pub(crate) mod transform;
 
 pub(crate) use run_shown::RunShown;
 
@@ -120,8 +127,41 @@ pub(crate) type CoreHandler =
 pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("bind_timing_lane", DocumentState::plan_bind_timing_lane),
     ("block_remove", DocumentState::plan_block_remove),
+    (
+        "bring_drawings_forward",
+        DocumentState::plan_bring_drawings_forward,
+    ),
+    (
+        "bring_drawings_to_front",
+        DocumentState::plan_bring_drawings_to_front,
+    ),
     ("delete_module", DocumentState::plan_delete_module),
     ("delete_selection", DocumentState::plan_delete_selection),
+    ("edit_no_erc_rules", DocumentState::plan_edit_no_erc_rules),
+    (
+        "send_drawings_backward",
+        DocumentState::plan_send_drawings_backward,
+    ),
+    (
+        "send_drawings_to_back",
+        DocumentState::plan_send_drawings_to_back,
+    ),
+    ("set_image", DocumentState::plan_set_image),
+    ("set_net_tie", DocumentState::plan_set_net_tie),
+    ("set_part_text", DocumentState::plan_set_part_text),
+    (
+        "set_sheet_symbol_size",
+        DocumentState::plan_set_sheet_symbol_size,
+    ),
+    (
+        "set_text_note_format",
+        DocumentState::plan_set_text_note_format,
+    ),
+    (
+        "set_text_note_frame",
+        DocumentState::plan_set_text_note_frame,
+    ),
+    ("set_text_note_size", DocumentState::plan_set_text_note_size),
 ];
 
 /// The document the call names, or why it names none.

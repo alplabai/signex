@@ -34,6 +34,8 @@ mod agent_edit_sub_step_tests;
 #[cfg(test)]
 mod agent_edit_tests;
 mod agent_edits;
+#[cfg(test)]
+mod annotation_plan_tests;
 mod args;
 #[cfg(test)]
 mod board_area_operand_tests;
@@ -214,7 +216,6 @@ mod selection_filter_operand_tests;
 mod selection_filter_operands;
 #[cfg(test)]
 mod selection_operand_tests;
-mod selection_operands;
 #[cfg(test)]
 mod sheet_entry_ref_tests;
 #[cfg(test)]
