@@ -7159,6 +7159,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "signex-textconv"
+version = "26.12.2"
+dependencies = [
+ "git2",
+ "signex-library",
+ "tempfile",
+]
+
+[[package]]
 name = "signex-types"
 version = "26.12.2"
 dependencies = [

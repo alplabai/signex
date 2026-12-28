@@ -8,6 +8,7 @@ use super::repo_settings::{
 use super::*;
 use crate::import_snapshot::{
     BYTES_AS_WRITTEN_ATTRIBUTE, FOOTPRINT_DIFF_ATTRIBUTE, FOOTPRINT_TEXTCONV_KEY,
+    footprint_textconv_command, textconv_program_command,
 };
 use crate::library_file::{FORMAT_TOKEN, LibrarySection};
 use crate::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
@@ -129,12 +130,12 @@ fn a_new_repo_gets_the_textconv_driver_only_when_it_names_none() {
     crate::git_identity::test_identity::install();
     let dir = tempfile::tempdir().unwrap();
     let repo = git2::Repository::init(dir.path()).unwrap();
-    let cli = Path::new("signex-cli");
+    let cli = footprint_textconv_command(Path::new("signex-cli"));
 
     prepare_new_repo_with(&repo, dir.path(), None).unwrap();
     assert_eq!(local_string(dir.path(), FOOTPRINT_TEXTCONV_KEY), None);
 
-    prepare_new_repo_with(&repo, dir.path(), Some(cli)).unwrap();
+    prepare_new_repo_with(&repo, dir.path(), Some(&cli)).unwrap();
     assert_eq!(
         local_string(dir.path(), FOOTPRINT_TEXTCONV_KEY).as_deref(),
         Some("'signex-cli' library textconv")
@@ -142,7 +143,7 @@ fn a_new_repo_gets_the_textconv_driver_only_when_it_names_none() {
 
     set_local(dir.path(), FOOTPRINT_TEXTCONV_KEY, "my-driver");
     set_local(dir.path(), AUTOCRLF_KEY, "true");
-    prepare_new_repo_with(&repo, dir.path(), Some(cli)).unwrap();
+    prepare_new_repo_with(&repo, dir.path(), Some(&cli)).unwrap();
     assert_eq!(
         local_string(dir.path(), FOOTPRINT_TEXTCONV_KEY).as_deref(),
         Some("my-driver")
@@ -183,8 +184,10 @@ fn an_older_repo_gets_the_lines_in_its_info_attributes_on_open() {
     let dir = older_repo();
     set_local(dir.path(), AUTOCRLF_KEY, "false");
 
-    prepare_existing_repo_with(dir.path(), Some(Path::new("first-cli"))).unwrap();
-    prepare_existing_repo_with(dir.path(), Some(Path::new("second-cli"))).unwrap();
+    let first = footprint_textconv_command(Path::new("first-cli"));
+    prepare_existing_repo_with(dir.path(), Some(&first)).unwrap();
+    let second = textconv_program_command(Path::new("signex-textconv"));
+    prepare_existing_repo_with(dir.path(), Some(&second)).unwrap();
 
     assert_eq!(
         info_attributes(dir.path()),

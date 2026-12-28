@@ -27,7 +27,14 @@ pub const BYTES_AS_WRITTEN_ATTRIBUTE: &str = "* -text";
 /// The repo-local setting that names the textconv driver.
 pub const FOOTPRINT_TEXTCONV_KEY: &str = "diff.snxfpt.textconv";
 
-/// The file name of the CLI that provides the textconv driver.
+/// The file name of the textconv program (`crates/signex-textconv`).
+const TEXTCONV_NAME: &str = if cfg!(windows) {
+    "signex-textconv.exe"
+} else {
+    "signex-textconv"
+};
+
+/// The file name of the CLI, whose `library textconv` prints the same.
 const CLI_NAME: &str = if cfg!(windows) {
     "signex-cli.exe"
 } else {
@@ -37,25 +44,42 @@ const CLI_NAME: &str = if cfg!(windows) {
 /// The arguments after the CLI's path in the textconv command.
 const TEXTCONV_ARGS: &str = "library textconv";
 
-/// The textconv command for the CLI at `exe`: its absolute path quoted for
-/// the shell git runs the driver in.
-pub fn footprint_textconv_command(exe: &Path) -> String {
-    let quoted = exe.to_string_lossy().replace('\'', "'\\''");
-    format!("'{quoted}' {TEXTCONV_ARGS}")
+/// `exe` quoted for the shell git runs the driver in.
+fn shell_quoted(exe: &Path) -> String {
+    format!("'{}'", exe.to_string_lossy().replace('\'', "'\\''"))
 }
 
-/// The `signex-cli` executable, if one is installed: an absolute `PATH`
-/// entry first, then the folder of the running app. Release builds ship the
-/// app alone, so this is often `None`.
-pub fn find_signex_cli() -> Option<PathBuf> {
+/// The textconv command for the CLI at `exe`.
+pub fn footprint_textconv_command(exe: &Path) -> String {
+    format!("{} {TEXTCONV_ARGS}", shell_quoted(exe))
+}
+
+/// The textconv command for the `signex-textconv` at `exe`, which reads
+/// standard input. git fails the whole diff when a driver is gone, so once
+/// the program is removed or moved the file is shown as it is.
+pub fn textconv_program_command(exe: &Path) -> String {
+    let exe = shell_quoted(exe);
+    format!("f() {{ if [ -x {exe} ]; then {exe}; else cat; fi <\"$1\"; }}; f")
+}
+
+/// The textconv command of the installed program, if there is one:
+/// `signex-textconv`, else `signex-cli`, each in an absolute `PATH` entry
+/// first, then in the folder of the running app.
+pub(crate) fn find_textconv_command() -> Option<String> {
     let app_dir = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf));
-    find_signex_cli_in(std::env::var_os("PATH").as_deref(), app_dir.as_deref())
+    find_textconv_command_in(std::env::var_os("PATH").as_deref(), app_dir.as_deref())
 }
 
-fn find_signex_cli_in(path_var: Option<&OsStr>, app_dir: Option<&Path>) -> Option<PathBuf> {
-    find_executable_in(path_var, app_dir, CLI_NAME)
+fn find_textconv_command_in(path_var: Option<&OsStr>, app_dir: Option<&Path>) -> Option<String> {
+    let programs: [(&str, fn(&Path) -> String); 2] = [
+        (TEXTCONV_NAME, textconv_program_command),
+        (CLI_NAME, footprint_textconv_command),
+    ];
+    programs.into_iter().find_map(|(name, command)| {
+        find_executable_in(path_var, app_dir, name).map(|exe| command(&exe))
+    })
 }
 
 /// The executable `name` in an absolute entry of `path_var` (a `PATH`
@@ -254,14 +278,14 @@ fn remove_untracked(repo: &git2::Repository, root: &Path) -> Result<(), LibraryE
 
 /// Make `root` an import repository: `git init` when it has no `.git`
 /// (with Signex's managed `.gitignore` block), the footprint diff line in
-/// `.gitattributes`, and, when a `signex-cli` is installed, the repo-local
+/// `.gitattributes`, and, when a textconv program is installed, the repo-local
 /// textconv setting. Without a driver git falls back to the plain text diff.
 /// Returns whether this call created the repository. Safe to repeat.
 pub fn prepare_snapshot_repo(root: &Path) -> Result<bool, LibraryError> {
-    prepare_snapshot_repo_with(root, find_signex_cli().as_deref())
+    prepare_snapshot_repo_with(root, find_textconv_command().as_deref())
 }
 
-fn prepare_snapshot_repo_with(root: &Path, cli: Option<&Path>) -> Result<bool, LibraryError> {
+fn prepare_snapshot_repo_with(root: &Path, textconv: Option<&str>) -> Result<bool, LibraryError> {
     let created = !root.join(".git").exists();
     if created {
         let mut files = crate::vcs_init_files::VcsFilePlan::new(root, false, false, None, true)?;
@@ -272,13 +296,13 @@ fn prepare_snapshot_repo_with(root: &Path, cli: Option<&Path>) -> Result<bool, L
     let repo = git2::Repository::open(root).map_err(|e| backend("git open", e))?;
     keep_line_endings(&repo)?;
     let mut local = local_config(&repo)?;
-    match cli {
-        Some(exe) => local
-            .set_str(FOOTPRINT_TEXTCONV_KEY, &footprint_textconv_command(exe))
+    match textconv {
+        Some(command) => local
+            .set_str(FOOTPRINT_TEXTCONV_KEY, command)
             .map_err(|e| backend("git config diff.snxfpt.textconv", e))?,
         None => tracing::info!(
             target: "signex::library",
-            "signex-cli not found: footprint diffs in this library stay plain text"
+            "signex-textconv not found: footprint diffs in this library stay plain text"
         ),
     }
     Ok(created)
@@ -419,9 +443,9 @@ mod tests {
     #[test]
     fn a_fresh_folder_gets_a_repo_attributes_and_textconv() {
         let dir = library_dir();
-        let cli = Path::new("/opt/it's/signex-cli");
-        assert!(prepare_snapshot_repo_with(dir.path(), Some(cli)).unwrap());
-        assert!(!prepare_snapshot_repo_with(dir.path(), Some(cli)).unwrap());
+        let cli = footprint_textconv_command(Path::new("/opt/it's/signex-cli"));
+        assert!(prepare_snapshot_repo_with(dir.path(), Some(&cli)).unwrap());
+        assert!(!prepare_snapshot_repo_with(dir.path(), Some(&cli)).unwrap());
         let attributes = std::fs::read_to_string(dir.path().join(".gitattributes")).unwrap();
         assert_eq!(attributes.matches(FOOTPRINT_DIFF_ATTRIBUTE).count(), 1);
         let repo = git2::Repository::open(dir.path()).unwrap();
@@ -433,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_signex_cli_the_attribute_is_written_and_textconv_is_not() {
+    fn without_a_program_the_attribute_is_written_and_textconv_is_not() {
         let dir = library_dir();
         prepare_snapshot_repo_with(dir.path(), None).unwrap();
         let attributes = std::fs::read_to_string(dir.path().join(".gitattributes")).unwrap();
@@ -449,10 +473,10 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn signex_cli_is_found_on_an_absolute_path_entry_or_beside_the_app() {
+    fn a_program_is_found_on_an_absolute_path_entry_or_beside_the_app() {
         use std::os::unix::fs::PermissionsExt;
-        let make = |dir: &Path, mode| {
-            let exe = dir.join(CLI_NAME);
+        let make = |dir: &Path, name, mode| {
+            let exe = dir.join(name);
             std::fs::write(&exe, "#!/bin/sh\n").unwrap();
             std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(mode)).unwrap();
             exe
@@ -462,17 +486,22 @@ mod tests {
             tempfile::tempdir().unwrap(),
             tempfile::tempdir().unwrap(),
         );
-        let fake = make(bin.path(), 0o755);
+        let cli = make(bin.path(), CLI_NAME, 0o755);
         let path = std::env::join_paths([Path::new("relative"), empty.path(), bin.path()]).unwrap();
-        assert_eq!(find_signex_cli_in(Some(&path), None), Some(fake));
-        let beside = make(app.path(), 0o755);
         assert_eq!(
-            find_signex_cli_in(Some(empty.path().as_os_str()), Some(app.path())),
-            Some(beside)
+            find_textconv_command_in(Some(&path), None),
+            Some(footprint_textconv_command(&cli)),
+            "an install with only the CLI keeps its command"
         );
-        make(app.path(), 0o644);
-        assert_eq!(find_signex_cli_in(None, Some(app.path())), None);
-        assert_eq!(find_signex_cli_in(None, None), None);
+        let beside = make(app.path(), TEXTCONV_NAME, 0o755);
+        assert_eq!(
+            find_textconv_command_in(Some(&path), Some(app.path())),
+            Some(textconv_program_command(&beside)),
+            "signex-textconv wins over the CLI"
+        );
+        make(app.path(), TEXTCONV_NAME, 0o644);
+        assert_eq!(find_textconv_command_in(None, Some(app.path())), None);
+        assert_eq!(find_textconv_command_in(None, None), None);
     }
 
     #[test]

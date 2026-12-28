@@ -10,8 +10,8 @@ use signex_types::project_vcs_files::{ManagedFileError, read_for_edit};
 
 use crate::adapter::LibraryError;
 use crate::import_snapshot::{
-    BYTES_AS_WRITTEN_ATTRIBUTE, FOOTPRINT_DIFF_ATTRIBUTE, FOOTPRINT_TEXTCONV_KEY, find_signex_cli,
-    footprint_textconv_command, local_config,
+    BYTES_AS_WRITTEN_ATTRIBUTE, FOOTPRINT_DIFF_ATTRIBUTE, FOOTPRINT_TEXTCONV_KEY,
+    find_textconv_command, local_config,
 };
 
 /// The setting the line-ending guard turns off in the repository's config.
@@ -25,13 +25,13 @@ fn backend(what: &str, e: impl std::fmt::Display) -> LibraryError {
 /// the first commit records, and the settings into the repository's own
 /// config (never the user's global one).
 pub(super) fn prepare_new_repo(repo: &git2::Repository, root: &Path) -> Result<(), LibraryError> {
-    prepare_new_repo_with(repo, root, find_signex_cli().as_deref())
+    prepare_new_repo_with(repo, root, find_textconv_command().as_deref())
 }
 
 pub(super) fn prepare_new_repo_with(
     repo: &git2::Repository,
     root: &Path,
-    cli: Option<&Path>,
+    textconv: Option<&str>,
 ) -> Result<(), LibraryError> {
     add_missing_lines(
         &root.join(".gitattributes"),
@@ -39,7 +39,7 @@ pub(super) fn prepare_new_repo_with(
     )?;
     let mut local = local_config(repo)?;
     turn_off_autocrlf_if_unset(&mut local)?;
-    set_textconv_if_missing(&mut local, cli)
+    set_textconv_if_missing(&mut local, textconv)
 }
 
 /// On opening a repository an older build made: nothing tracked changes.
@@ -48,12 +48,12 @@ pub(super) fn prepare_new_repo_with(
 /// while a conversion shapes the checkout, as turning it off then would show
 /// every converted file as changed.
 pub(crate) fn prepare_existing_repo(root: &Path) -> Result<(), LibraryError> {
-    prepare_existing_repo_with(root, find_signex_cli().as_deref())
+    prepare_existing_repo_with(root, find_textconv_command().as_deref())
 }
 
 pub(super) fn prepare_existing_repo_with(
     root: &Path,
-    cli: Option<&Path>,
+    textconv: Option<&str>,
 ) -> Result<(), LibraryError> {
     let repo = git2::Repository::open(root).map_err(|e| backend("git open", e))?;
     let tracked = read_or_empty(&root.join(".gitattributes"))?;
@@ -70,7 +70,7 @@ pub(super) fn prepare_existing_repo_with(
         // The atomic write makes a missing `info` folder.
         add_missing_lines(&info_path, &rows)?;
     }
-    set_textconv_if_missing(&mut local, cli)
+    set_textconv_if_missing(&mut local, textconv)
 }
 
 /// Add each of `rows` that the attributes file at `path` lacks, keeping the
@@ -168,16 +168,16 @@ fn turn_off_autocrlf_if_unset(local: &mut git2::Config) -> Result<(), LibraryErr
         .map_err(|e| backend("git config core.autocrlf", e))
 }
 
-/// Name the textconv driver when a `signex-cli` is installed and the
+/// Name the textconv driver when its program is installed and the
 /// repository has no driver of its own. Without one git shows plain text.
 fn set_textconv_if_missing(
     local: &mut git2::Config,
-    cli: Option<&Path>,
+    textconv: Option<&str>,
 ) -> Result<(), LibraryError> {
-    let Some(exe) = cli else {
+    let Some(command) = textconv else {
         tracing::debug!(
             target: "signex::library",
-            "signex-cli not found: footprint diffs in this library stay plain text"
+            "signex-textconv not found: footprint diffs in this library stay plain text"
         );
         return Ok(());
     };
@@ -185,6 +185,6 @@ fn set_textconv_if_missing(
         return Ok(());
     }
     local
-        .set_str(FOOTPRINT_TEXTCONV_KEY, &footprint_textconv_command(exe))
+        .set_str(FOOTPRINT_TEXTCONV_KEY, command)
         .map_err(|e| backend("git config diff.snxfpt.textconv", e))
 }
