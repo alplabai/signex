@@ -21,6 +21,7 @@ use signex_notebook::{
 };
 
 use super::{NotebookMsg, NotebookTab};
+use crate::app::notebook_cells::{RecordRead, RecordUse, page_cells, result_record};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -155,8 +156,9 @@ struct CompileJob {
 
 impl CompileJob {
     /// Compile, draw the preview page and, when asked, the thumbnails; read
-    /// the margin lane's counts, attachments and timeline.
-    fn run(mut self) -> CompileOutcome {
+    /// the margin lane's counts, attachments and timeline. `kept` is this
+    /// computer's record of the cells' saved results.
+    fn run(mut self, kept: &RecordRead) -> CompileOutcome {
         let started = Instant::now();
         // An attachment is read only inside the project, as the PDF reads
         // it, in a person's preview too: a link a cell or a received project
@@ -184,7 +186,7 @@ impl CompileJob {
         let (page_cells, cells) = self
             .cells
             .as_ref()
-            .map(|input| crate::app::notebook_cells::page_cells(input, &self.sources, &values))
+            .map(|input| page_cells(input, &self.sources, &values, kept))
             .unwrap_or_default();
         let cache = std::mem::take(&mut self.timing);
         let (page_timings, timing) = super::timing::draw(cache, &self.sources);
@@ -359,6 +361,10 @@ fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
         .project_by_id(id)
         .map(|project| project.dir().to_path_buf());
     let runtime = app.ui_state.notebook_tabs.cells.runtime.status();
+    // The page is the window's, whoever's edit it shows.
+    let record = project_dir
+        .as_deref()
+        .map(|dir| result_record(app, &app.window_subject(), dir, RecordUse::Read));
     let Some((doc, tab)) = app.notebook_parts_mut(id) else {
         return Task::none();
     };
@@ -403,7 +409,14 @@ fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
     tab.compile.running = Some(job.generation);
     tab.compile.owed = false;
     let generation = job.generation;
-    let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
+    let compile = async move {
+        let kept = match &record {
+            Some(record) => record.read().await,
+            None => RecordRead::default(),
+        };
+        run_compile(move || job.run(&kept), generation).await
+    };
+    let compiled = Task::perform(compile, move |outcome| {
         Message::from(NotebookMsg::Compiled {
             project_id: id,
             outcome: Arc::new(outcome),

@@ -14,6 +14,7 @@ use signex_notebook::cell::{
     RunInputs, RunReport, SandboxPolicy, Trigger, Trust, WorkerProblem, run_cells,
 };
 
+use super::record::{RecordRead, ResultRecord};
 use super::results::{read_cells_on_disk, write_cache};
 use super::state::RuntimeState;
 use crate::app::notebook_measurements::DesignInputs;
@@ -21,10 +22,7 @@ use crate::app::notebook_measurements::DesignInputs;
 /// The folder the Python runtime is installed in, inside the person's own
 /// data folder (Q61). A test build uses its throwaway config folder.
 pub(crate) fn runtime_data_dir() -> Option<PathBuf> {
-    if crate::config_root::is_test_redirect_active() {
-        return crate::config_root::config_root();
-    }
-    dirs::data_local_dir().map(|dir| dir.join("signex"))
+    crate::config_root::data_root()
 }
 
 /// Blocking: the runtime as it is on disk now. Where the OS cannot confine
@@ -77,24 +75,56 @@ pub struct RanCells {
     pub changed: Option<RunInputs>,
 }
 
+/// The results a run ended with, not in the project yet.
+#[derive(Debug)]
+pub(crate) struct NewResults {
+    pub project_dir: PathBuf,
+    pub cache: CellCache,
+    /// The helper files' hash the run started with.
+    pub helpers: String,
+}
+
+impl NewResults {
+    /// Write them to the project's results file, then keep `record` of them.
+    pub(crate) async fn save(self, record: &ResultRecord) -> Result<(), String> {
+        write_cache(self.project_dir, self.cache, &self.helpers, record).await
+    }
+}
+
+/// Read this computer's record, run `job` on a worker, and save what it
+/// gave: the results file, then the record.
+pub(super) async fn run_and_save(job: RunJob, record: ResultRecord) -> Result<RanCells, String> {
+    let kept = record.read().await;
+    kept.warn_unread();
+    // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
+    let ended = tokio::task::spawn_blocking(move || job.run(&kept)).await;
+    let (ran, results) = ended.map_err(|error| error.to_string())?;
+    let saved = match results {
+        Some(results) => results.save(&record).await,
+        None => Ok(()),
+    };
+    Ok(RanCells { saved, ..ran })
+}
+
 impl RunJob {
     /// Blocking: run the cells, as the person asked (the tab asked any
-    /// question first, so the run is trusted).
-    pub(super) fn run(self) -> RanCells {
+    /// question first, so the run is trusted), against the record `kept`.
+    /// With the results to save, when a runtime was there to make some.
+    pub(super) fn run(self, kept: &RecordRead) -> (RanCells, Option<NewResults>) {
         let runtime = check_runtime(self.data_dir.as_deref());
         let values = self
             .design
             .as_ref()
             .map(DesignInputs::values)
             .unwrap_or_default();
-        let on_disk = read_cells_on_disk(&self.project_dir, &self.cells);
+        let on_disk = read_cells_on_disk(&self.project_dir, &self.cells, kept);
         // The helpers could not be checked (bytecode, a link out, too many,
         // unreadable): nothing runs, and the tab says why (fail closed).
         let refused = on_disk.problem.clone();
         let changed = (self.checked.as_ref() != Some(&on_disk.inputs) && refused.is_none())
             .then(|| on_disk.inputs.clone());
         if refused.is_some() || changed.is_some() {
-            return RanCells {
+            let ran = RanCells {
                 report: RunReport {
                     trigger: self.trigger,
                     runtime: runtime.status(),
@@ -108,6 +138,7 @@ impl RunJob {
                 worker_problem: refused,
                 changed,
             };
+            return (ran, None);
         }
         let cells = self.cells_inside();
         // Only results the app wrote, with these helpers (Caner, 2026-11-28).
@@ -133,20 +164,20 @@ impl RunJob {
             now: &now,
         };
         let report = run_cells(&context, &mut cache, self.trigger);
-        let saved = match runtime {
-            RuntimeState::Ready(_) => {
-                write_cache(&self.project_dir, &cache, &on_disk.inputs.helpers)
-            }
-            RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => Ok(()),
-        };
         let worker_problem = first_worker_problem(&report, &cache);
-        RanCells {
+        let results = matches!(runtime, RuntimeState::Ready(_)).then_some(NewResults {
+            project_dir: self.project_dir,
+            cache,
+            helpers: on_disk.inputs.helpers,
+        });
+        let ran = RanCells {
             report,
             runtime,
-            saved,
+            saved: Ok(()),
             worker_problem,
             changed: None,
-        }
+        };
+        (ran, results)
     }
 
     /// Blocking: the cells this run may run. With `confine`, a cell of a

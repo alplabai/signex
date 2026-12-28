@@ -229,7 +229,9 @@ fn results_the_app_did_not_write_ask_again_and_are_not_printed() {
     .expect("a results file");
     let (mut app, id) = app_with(dir.path(), CELL);
     assert!(
-        super::read_cells_on_disk(dir.path(), &[]).cache.is_empty(),
+        super::read_cells_on_disk(dir.path(), &[], &Default::default())
+            .cache
+            .is_empty(),
         "never printed nor reused"
     );
     let root = project_root(&app);
@@ -394,11 +396,13 @@ fn stop_stops_the_run_and_an_older_run_is_dropped() {
     let dir = tempfile::tempdir().expect("a folder");
     let (mut app, id) = app_with(dir.path(), CELL);
     let stop = signex_cell_runtime::StopFlag::new();
+    let asker = app.window_subject();
     let tab = &mut app.ui_state.notebook_tabs.get_mut(&id).expect("tab").cells;
     tab.generation = 2;
     tab.running = Some(super::state::Running {
         generation: 2,
         trigger: Trigger::All,
+        asker,
         stop: stop.clone(),
     });
     send(&mut app, NotebookCellsMsg::StopPressed { project_id: id });
@@ -430,11 +434,13 @@ fn stop_stops_the_run_and_an_older_run_is_dropped() {
 fn a_run_whose_worker_panicked_ends_and_cells_run_again() {
     let dir = tempfile::tempdir().expect("a folder");
     let (mut app, id) = app_with(dir.path(), CELL);
+    let asker = app.window_subject();
     let tab = &mut app.ui_state.notebook_tabs.get_mut(&id).expect("tab").cells;
     tab.generation = 3;
     tab.running = Some(super::state::Running {
         generation: 3,
         trigger: Trigger::All,
+        asker,
         stop: signex_cell_runtime::StopFlag::new(),
     });
     let older = super::run::cells_run_landed(id, 2, Err("an older run panicked".into()));

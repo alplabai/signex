@@ -20,6 +20,8 @@ use signex_notebook::export::{
     StaleRule,
 };
 
+#[cfg(test)]
+pub(crate) use jobs::{make, save_results};
 pub(crate) use operands::export_notebook_pdf;
 
 use crate::app::agent::WaitingCommand;
@@ -79,6 +81,7 @@ pub enum NotebookPdfMsg {
     Written {
         request: Box<BuildRequest>,
         summary: Box<ExportSummary>,
+        cells: Box<CellsNote>,
         outcome: Box<ExportWriteOutcome>,
     },
     /// The done card's Open PDF.
@@ -255,6 +258,18 @@ pub struct BuildRequest {
 pub struct BuiltPdf {
     pub path: PathBuf,
     pub export: NotebookExport,
+    pub cells: CellsNote,
+}
+
+/// What an export's answer says of the results of the notebook's cells.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CellsNote {
+    /// Whether the new results are saved in the project; `None` when the
+    /// export made none.
+    pub saved: Option<bool>,
+    /// Why this computer's record of the results could not be read, so no
+    /// saved result was trusted.
+    pub unread: Option<String>,
 }
 
 impl crate::app::Signex {
@@ -299,8 +314,9 @@ impl crate::app::Signex {
             M::Written {
                 request,
                 summary,
+                cells,
                 outcome,
-            } => return self.finish_notebook_pdf(*request, *summary, *outcome),
+            } => return self.finish_notebook_pdf(*request, *summary, &cells, *outcome),
             M::OpenPdfRequested => return self.open_exported_notebook_pdf(false),
             M::ShowInFolderRequested => return self.open_exported_notebook_pdf(true),
             M::OpenFailed(why) => self.report_notebook_pdf_open_failed(&why),

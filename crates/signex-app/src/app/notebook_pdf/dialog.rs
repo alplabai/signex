@@ -11,12 +11,14 @@ use signex_notebook::DEFAULT_NOTEBOOK_FILE;
 use signex_notebook::export::{ExportOptions, ExportSummary, StaleRule};
 
 use super::{
-    BuildRequest, BuiltPdf, ExportDone, NotebookPdfDialog, NotebookPdfMsg, PageChoice, Stage, jobs,
+    BuildRequest, BuiltPdf, CellsNote, ExportDone, NotebookPdfDialog, NotebookPdfMsg, PageChoice,
+    Stage, jobs,
 };
 use crate::app::command::CommandOutcome;
 use crate::app::contracts::{ExportMsg, ExportWriteOutcome};
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::WriteRule;
+use crate::app::notebook_cells::{ResultRecord, result_record};
 use crate::app::{Message, Signex};
 use crate::io_ports::SavePick;
 
@@ -166,12 +168,21 @@ impl Signex {
             return Task::none();
         };
         let design = self.notebook_design_inputs(dialog.project);
+        let record = self.export_result_record(&request);
         self.edit_notebook_pdf(|dialog| {
             if let Stage::Ready(inspection) = std::mem::replace(&mut dialog.stage, Stage::Reading) {
                 dialog.stage = Stage::Exporting(inspection);
             }
         });
-        jobs::build_task(request, design)
+        jobs::build_task(request, design, record)
+    }
+
+    /// This computer's record of the results `request`'s export reads, and
+    /// saves when its results are kept, for whoever asks for it now.
+    pub(super) fn export_result_record(&self, request: &BuildRequest) -> ResultRecord {
+        let asker = self.command_subject();
+        let reach = request.cells.record_use();
+        result_record(self, &asker, &request.project_dir, reach)
     }
 
     /// What Export would make; `Err(None)` when the dialog is not ready,
@@ -232,7 +243,11 @@ impl Signex {
             Ok(built) => built,
             Err(why) => return self.notebook_pdf_failed(request, why, true),
         };
-        let BuiltPdf { path, export } = built;
+        let BuiltPdf {
+            path,
+            export,
+            cells,
+        } = built;
         if let Err(why) = self.refuse_while_project_moves(&path, "export to") {
             return self.notebook_pdf_failed(request, why.to_string(), true);
         }
@@ -274,11 +289,13 @@ impl Signex {
         };
         let request = Box::new(request);
         let summary = Box::new(export.summary);
+        let cells = Box::new(cells);
         write.map(move |message| match message {
             Message::Export(ExportMsg::FileWritten(outcome)) => {
                 Message::from(NotebookPdfMsg::Written {
                     request: request.clone(),
                     summary: summary.clone(),
+                    cells: cells.clone(),
                     outcome,
                 })
             }
@@ -291,6 +308,7 @@ impl Signex {
         &mut self,
         request: BuildRequest,
         summary: ExportSummary,
+        cells: &CellsNote,
         outcome: ExportWriteOutcome,
     ) -> Task<Message> {
         let path = outcome.path.clone();
@@ -306,7 +324,13 @@ impl Signex {
             .insert(path.clone(), summary.sha256.clone())
             .map(|last| last == summary.sha256);
         if let Some(waiting) = request.waiting {
-            let answer = answer_json(&request.project_dir, &request.notebook, &path, &summary);
+            let answer = answer_json(
+                &request.project_dir,
+                &request.notebook,
+                &path,
+                &summary,
+                cells,
+            );
             let answered =
                 self.finish_written_command(waiting, &path, |_| CommandOutcome::Answered(answer));
             return Task::batch([written, answered]);
@@ -390,12 +414,15 @@ impl Signex {
 }
 
 /// The answer of `export_notebook_pdf`: the summary, with the project, the
-/// notebook and the file.
+/// notebook and the file; `cell_results_saved: false` when cells ran and
+/// their results are in the PDF only, and `cell_results_unread` with why
+/// when no saved result could be trusted (`docs/CLI.md`).
 pub(super) fn answer_json(
     project_dir: &Path,
     notebook: &str,
     path: &Path,
     summary: &ExportSummary,
+    cells: &CellsNote,
 ) -> serde_json::Value {
     let mut answer = serde_json::to_value(summary).unwrap_or(serde_json::Value::Null);
     if let Some(map) = answer.as_object_mut() {
@@ -408,6 +435,12 @@ pub(super) fn answer_json(
             format!("{}/{notebook}", signex_notebook::NOTEBOOK_DIR).into(),
         );
         map.insert("path".into(), path.display().to_string().into());
+        if cells.saved == Some(false) {
+            map.insert("cell_results_saved".into(), false.into());
+        }
+        if let Some(why) = &cells.unread {
+            map.insert("cell_results_unread".into(), why.as_str().into());
+        }
     }
     answer
 }
