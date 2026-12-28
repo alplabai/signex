@@ -167,7 +167,7 @@ impl Signex {
         path: &Path,
         edit: DiagramEdit,
     ) -> Result<Value, Refusal> {
-        let depth = self.document_state.undo_depth;
+        let depth = self.document_state.settings.undo_depth;
         let not_open = || Refusal::NotOpen {
             file: file_name(path),
         };

@@ -420,6 +420,11 @@ fn execute_close_project(
         }
     }
 
+    // Its sheets' ERC findings go with it, decided as the engine sweep below
+    // decides, while its tabs are still open.
+    let erc_gone = erc_sheets_closing(app, project_idx, sheet_refs, kept);
+    app.forget_erc_of_closing_project(target_id, &erc_gone);
+
     // Collect tab indices owned by this project, highest first —
     // `close_tab_now` removes by index, so descending order keeps
     // untouched indices valid as we iterate.
@@ -449,11 +454,7 @@ fn execute_close_project(
             .document_state
             .engines
             .keys()
-            .filter(|p| {
-                (p.parent() == Some(&dir) || reach.reached_by(project_idx, p))
-                    && !reach.reached_by_other(project_idx, p)
-                    && !kept.contains(p)
-            })
+            .filter(|p| closes_with_project(&reach, project_idx, &dir, kept, p))
             .cloned()
             .collect();
         for path in sweep {
@@ -555,6 +556,45 @@ fn execute_close_project(
     } else {
         Task::batch(tasks)
     }
+}
+
+/// Whether `path` closes with the project at `project_idx`, whose folder is
+/// `dir`: in that folder or reached through its hierarchy, reached by no
+/// other open project, and not a document `kept` open without it.
+fn closes_with_project(
+    reach: &ReachSets,
+    project_idx: usize,
+    dir: &std::path::Path,
+    kept: &[std::path::PathBuf],
+    path: &std::path::Path,
+) -> bool {
+    (path.parent() == Some(dir) || reach.reached_by(project_idx, path))
+        && !reach.reached_by_other(project_idx, path)
+        && !kept.iter().any(|k| k == path)
+}
+
+/// The filed and open sheets whose ERC findings close with the project at
+/// `project_idx` ([`closes_with_project`]).
+fn erc_sheets_closing(
+    app: &Signex,
+    project_idx: usize,
+    sheet_refs: &SheetRefs,
+    kept: &[std::path::PathBuf],
+) -> Vec<std::path::PathBuf> {
+    let ds = &app.document_state;
+    let Some(project) = ds.projects.get(project_idx) else {
+        return Vec::new();
+    };
+    let dir = project.dir().to_path_buf();
+    let reach = ds.reach_sets(sheet_refs);
+    let candidates: std::collections::BTreeSet<&std::path::PathBuf> =
+        (ds.erc.violations_by_path.keys())
+            .chain(ds.engines.keys())
+            .collect();
+    (candidates.into_iter())
+        .filter(|p| closes_with_project(&reach, project_idx, &dir, kept, p))
+        .cloned()
+        .collect()
 }
 
 /// A save wrote one spelling of a file whose other spellings, still dirty,

@@ -84,7 +84,7 @@ fn finish_pdf_options(
         .as_ref()
         .map(|numbering| numbering.cross_refs().clone())
         .unwrap_or_default();
-    options.draw_not_fitted = app.ui_state.cross_out_not_fitted;
+    options.draw_not_fitted = app.document_state.settings.cross_out_not_fitted;
     options.sheet_templates = app.pdf_sheet_templates(ctx);
 }
 

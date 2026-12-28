@@ -164,13 +164,10 @@ fn editing_the_machine_profile_uses_the_same_store_as_the_erc_dialog() {
 fn choosing_the_default_profile_is_remembered_and_can_go_back_to_automatic() {
     let lib = tempfile::tempdir().unwrap();
     let mut app = listed_app(lib.path());
-    assert_eq!(app.ui_state.default_rule_profile, None);
+    assert_eq!(app.default_rule_profile(), None);
 
     let task = app.handle_profiles_message(ProfilesMsg::DefaultChosen(Some("Company".into())));
-    assert_eq!(
-        app.ui_state.default_rule_profile.as_deref(),
-        Some("Company")
-    );
+    assert_eq!(app.default_rule_profile(), Some("Company"));
     assert_eq!(
         task.units(),
         1,
@@ -178,21 +175,21 @@ fn choosing_the_default_profile_is_remembered_and_can_go_back_to_automatic() {
     );
 
     let _ = app.handle_profiles_message(ProfilesMsg::DefaultChosen(None));
-    assert_eq!(app.ui_state.default_rule_profile, None);
+    assert_eq!(app.default_rule_profile(), None);
 }
 
 #[test]
 fn the_default_follows_a_rename_and_falls_back_after_a_delete() {
     let lib = tempfile::tempdir().unwrap();
     let mut app = listed_app(lib.path());
-    app.ui_state.default_rule_profile = Some("Company".into());
+    app.set_default_rule_profile(Some("Company".into()));
 
     let renamed = ProfileAction::Renamed {
         old: "Company".into(),
         new: "Acme".into(),
     };
     let _ = app.handle_profiles_message(ProfilesMsg::ActionFinished(Arc::new(Ok(renamed))));
-    assert_eq!(app.ui_state.default_rule_profile.as_deref(), Some("Acme"));
+    assert_eq!(app.default_rule_profile(), Some("Acme"));
     assert_eq!(manager(&app).selected.as_deref(), Some("Acme"));
 
     // Another profile's rename leaves the default alone.
@@ -201,12 +198,12 @@ fn the_default_follows_a_rename_and_falls_back_after_a_delete() {
         new: "Yak".into(),
     };
     let _ = app.handle_profiles_message(ProfilesMsg::ActionFinished(Arc::new(Ok(other))));
-    assert_eq!(app.ui_state.default_rule_profile.as_deref(), Some("Acme"));
+    assert_eq!(app.default_rule_profile(), Some("Acme"));
 
     let _ = app.handle_profiles_message(ProfilesMsg::ActionFinished(Arc::new(Ok(
         ProfileAction::Deleted("Acme".into()),
     ))));
-    assert_eq!(app.ui_state.default_rule_profile, None);
+    assert_eq!(app.default_rule_profile(), None);
     let (is_error, text) = manager(&app).status.clone().unwrap();
     assert!(!is_error && text.contains("automatic default"), "{text}");
 }

@@ -79,7 +79,7 @@ fn project(root_ref: &str, a_ref: &str, b_ref: &str) -> Project {
         (&b, sheet(vec![symbol("Device:L", b_ref)], Vec::new())),
     ];
     let (mut app, _task) = Signex::new();
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     for (path, document) in sheets {
         app.document_state.engines.insert(
             path.clone(),

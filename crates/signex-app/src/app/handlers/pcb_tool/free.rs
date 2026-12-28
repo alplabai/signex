@@ -531,9 +531,12 @@ fn next_board_dimension(app: &Signex) -> Option<BoardDimension> {
 }
 
 fn dimension_defaults_for(app: &Signex, board: &Path) -> DimensionDefaults {
-    app.owning_project(board)
-        .and_then(|project| project.data.project_defaults.dimension.clone())
-        .unwrap_or_else(|| app.ui_state.pcb_dimension_defaults.clone())
+    let own = app
+        .owning_project(board)
+        .and_then(|project| project.data.project_defaults.dimension.as_ref());
+    app.document_state
+        .settings
+        .effective_pcb_dimension_defaults(own)
 }
 
 fn tool_dimension_defaults(app: &Signex) -> DimensionDefaults {
@@ -543,6 +546,6 @@ fn tool_dimension_defaults(app: &Signex) -> DimensionDefaults {
         .or_else(|| app.active_tab_path());
     match board {
         Some(board) => app.dimension_defaults_for(&board),
-        None => app.ui_state.pcb_dimension_defaults.clone(),
+        None => app.document_state.settings.pcb_dimension_defaults.clone(),
     }
 }

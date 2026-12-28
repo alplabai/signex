@@ -20,7 +20,7 @@ fn the_print_preview_follows_the_cross_out_preference() {
     let job = app.preview_raster_job().expect("a page to render");
     assert!(job.options.pdf.draw_not_fitted, "on by default");
 
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     let job = app.preview_raster_job().expect("a page to render");
     assert!(!job.options.pdf.draw_not_fitted);
 }

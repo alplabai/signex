@@ -165,8 +165,10 @@ impl Signex {
     /// of every project sheet: the numbering in force counts them, or it is
     /// the Reuse Block's read, which numbers Keep unless taken (#3552).
     fn block_numbering_reads_project(&self, epoch: u64) -> bool {
-        let mode = (self.interaction_state.paste_designators_override)
-            .unwrap_or(self.ui_state.paste_designators);
+        let mode = self
+            .document_state
+            .settings
+            .effective_paste_designators(self.interaction_state.paste_designators_override);
         mode.reads_project() || self.ui_state.snippets.reuse_block_read == Some(epoch)
     }
 

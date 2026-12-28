@@ -4,11 +4,14 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use iced::{Subscription, Task};
+use signex_erc::live::edit_scope;
 
+use super::super::erc_job::ErcRunInputs;
 use super::job::{self, LiveErcInputs, LiveErcOutcome};
-use super::{LIVE_ERC_DEBOUNCE, LiveErcMsg};
+use super::{EditedIn, LiveErcMsg};
 use crate::app::{ErcMsg, Message, Signex};
 
 impl Signex {
@@ -18,9 +21,9 @@ impl Signex {
         sync_live_erc(self)
     }
 
-    /// The debounce timer: one tick [`LIVE_ERC_DEBOUNCE`] after the newest
-    /// edit, none while nothing is owed. Each wait has its own identity, so a
-    /// later edit restarts the timer.
+    /// The debounce timer: one tick `CoreSettings::live_erc_debounce` after
+    /// the newest edit (#4202), none while nothing is owed. Each wait has its
+    /// own identity, so a later edit restarts the timer.
     pub(crate) fn live_erc_subscription(&self) -> Subscription<Message> {
         live_erc_subscription(self)
     }
@@ -43,14 +46,28 @@ impl Signex {
 
     /// Capture a live check's inputs (memory only, no IO, no Messages line)
     /// and claim its token. The ERC panel does not show it as running.
-    pub(super) fn begin_live_erc(&mut self) -> (u64, LiveErcInputs) {
+    /// `None`, with the owed check dropped, when the project of its edit
+    /// closed and no open sheet is owed one ([`Self::owed_live_erc_inputs`]).
+    pub(super) fn begin_live_erc(&mut self) -> Option<(u64, LiveErcInputs)> {
         begin_live_erc(self)
+    }
+
+    /// What the check owed to the newest edit reads: the rules, waivers,
+    /// pages and root of the project the edit was made in, not of the
+    /// project in view (#4363). With no edit noted, the document in view's.
+    /// When that project closed, or that loose sheet did, the document in
+    /// view's if another open sheet still changed since the last check (an
+    /// older edit), else `None`.
+    fn owed_live_erc_inputs(&self) -> Option<ErcRunInputs> {
+        owed_live_erc_inputs(self)
     }
 
     /// Run a live check to completion on the calling thread - tests only.
     #[cfg(test)]
     pub(crate) fn run_live_erc_blocking(&mut self) -> bool {
-        let (generation, inputs) = self.begin_live_erc();
+        let Some((generation, inputs)) = self.begin_live_erc() else {
+            return false;
+        };
         let outcome = Ok(job::run_live_erc_job(inputs));
         self.apply_live_erc_result(generation, &outcome)
     }
@@ -75,6 +92,13 @@ fn sync_live_erc(app: &mut Signex) {
     if !live.is_active() {
         return;
     }
+    if edited {
+        let ds = &app.document_state;
+        live.note_edited_in(EditedIn {
+            project: ds.active_document_project().map(|p| p.id),
+            sheet: ds.active_path.clone(),
+        });
+    }
     let engines = &app.document_state.engines;
     live.baselines.retain(|path, _| engines.contains_key(path));
     for (path, engine) in engines {
@@ -88,11 +112,17 @@ fn sync_live_erc(app: &mut Signex) {
 
 fn live_erc_subscription(app: &Signex) -> Subscription<Message> {
     match app.ui_state.live_erc.pending() {
-        Some(token) => iced::time::every(LIVE_ERC_DEBOUNCE)
-            .with(token)
-            .map(|(token, _)| Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token)))),
+        Some(token) => live_erc_timer(token, app.document_state.settings.live_erc_debounce),
         None => Subscription::none(),
     }
+}
+
+/// The timer of the wait `token`: a tick every `debounce`, counted from the
+/// newest edit, since a new token restarts it.
+pub(super) fn live_erc_timer(token: u64, debounce: Duration) -> Subscription<Message> {
+    iced::time::every(debounce)
+        .with(token)
+        .map(|(token, _)| Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token))))
 }
 
 fn dispatch_live_erc_message(app: &mut Signex, msg: LiveErcMsg) -> Task<Message> {
@@ -132,7 +162,9 @@ fn handle_live_erc_due(app: &mut Signex, token: u64) -> Task<Message> {
     if app.document_state.engines.is_empty() {
         return Task::none();
     }
-    let (generation, inputs) = app.begin_live_erc();
+    let Some((generation, inputs)) = app.begin_live_erc() else {
+        return Task::none();
+    };
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || job::run_live_erc_job(inputs))
@@ -148,13 +180,44 @@ fn handle_live_erc_due(app: &mut Signex, token: u64) -> Task<Message> {
     )
 }
 
-fn begin_live_erc(app: &mut Signex) -> (u64, LiveErcInputs) {
-    let rules = app.active_erc_rule_settings();
-    let run = app.erc_run_inputs(rules);
+fn begin_live_erc(app: &mut Signex) -> Option<(u64, LiveErcInputs)> {
+    let Some(run) = app.owed_live_erc_inputs() else {
+        app.ui_state.live_erc.drop_owed_edit();
+        return None;
+    };
     let live = &mut app.ui_state.live_erc;
     let generation = live.begin();
     let baselines = live.baselines.clone();
-    (generation, LiveErcInputs { run, baselines })
+    Some((generation, LiveErcInputs { run, baselines }))
+}
+
+fn owed_live_erc_inputs(app: &Signex) -> Option<ErcRunInputs> {
+    let Some(edit) = app.ui_state.live_erc.edited_in() else {
+        return Some(app.erc_run_inputs(app.active_erc_rule_settings()));
+    };
+    let ds = &app.document_state;
+    let project = edit.project.and_then(|id| ds.project_by_id(id));
+    let closed = match edit.project {
+        Some(_) => project.is_none(),
+        None => (edit.sheet.as_ref()).is_some_and(|s| !ds.engines.contains_key(s)),
+    };
+    if closed {
+        // An older edit of a sheet still open is owed a check of the sheets
+        // left open; with none, nothing is owed.
+        return open_sheet_changed(app).then(|| app.erc_run_inputs(app.active_erc_rule_settings()));
+    }
+    let (overrides, pin_matrix, _notes) = app.erc_rule_settings_quiet(project);
+    Some(app.erc_run_inputs_of(project, edit.sheet.clone(), (overrides, pin_matrix)))
+}
+
+/// Whether an open sheet differs from what the last applied check read of
+/// it; a sheet with no baseline is new to live ERC and counts as changed.
+fn open_sheet_changed(app: &Signex) -> bool {
+    let baselines = &app.ui_state.live_erc.baselines;
+    (app.document_state.engines.iter()).any(|(path, engine)| match baselines.get(path) {
+        Some(Some(before)) => !edit_scope(Some(&**before), engine.document()).is_empty(),
+        _ => true,
+    })
 }
 
 fn apply_live_erc_result(
@@ -205,8 +268,7 @@ fn apply_live_erc_result(
         // The lists moved: no row stays selected under another finding.
         app.ui_state.erc_focus_global_index = None;
     }
-    let active = app.document_state.active_path.clone();
-    app.refresh_active_erc_from_cache(active.as_ref());
+    app.refresh_erc_views();
     app.refresh_panel_ctx();
     true
 }

@@ -27,7 +27,10 @@ fn dragging_the_slider_previews_nothing_until_save() {
     let _ = app.update(inner(PrefMsg::DraftUiScalePercent(150)));
     assert_eq!(app.ui_state.preferences_draft_ui_scale_percent, 150);
     assert_eq!(app.scale_factor(iced::window::Id::unique()), 1.0);
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
 }
 
 #[test]
@@ -57,7 +60,10 @@ fn saving_applies_and_persists_the_scale_and_a_restart_reads_it_back() {
     }
 
     assert_eq!(app.scale_factor(iced::window::Id::unique()), 1.5);
-    assert!(!app.ui_state.preferences_draft_differs());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert_eq!(signex_app::fonts::read_ui_scale_pref(), 1.5);
     let (restarted, _t) = Signex::new();
     assert_eq!(restarted.ui_state.ui_scale, 1.5);

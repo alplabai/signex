@@ -5,6 +5,7 @@
 use iced::Task;
 
 use super::super::super::*;
+use crate::app::core::settings::CoreSettings;
 use crate::app::state::UiState;
 use crate::preferences::{PrefMsg, PrefNav};
 
@@ -14,8 +15,9 @@ impl UiState {
     /// here or the dialog will not count it as unsaved.
     ///
     /// The three Symbol Editor terms joined in #629; before that they wrote
-    /// themselves to `prefs.json` on change.
-    pub fn preferences_page_differs(&self, page: PrefNav) -> bool {
+    /// themselves to `prefs.json` on change. The saved values `CoreSettings`
+    /// holds are read from `core` (#4201).
+    pub fn preferences_page_differs(&self, page: PrefNav, core: &CoreSettings) -> bool {
         match page {
             PrefNav::Appearance => {
                 self.preferences_draft_theme != self.theme_id
@@ -66,19 +68,19 @@ impl UiState {
                         .as_ref()
                         .is_some_and(|mode| mode.draft != mode.saved)
             }
-            PrefNav::Annotation => self.preferences_draft_annotate_undo != self.annotate_undo,
+            PrefNav::Annotation => self.preferences_draft_annotate_undo != core.annotate_undo,
             PrefNav::Editing => {
                 self.preferences_draft_move_keeps_wires != self.move_keeps_wires
                     || self.preferences_draft_drag_direction_select != self.drag_direction_select
                     || self.preferences_draft_net_hover_enabled != self.net_hover_enabled
                     || self.preferences_draft_edge_pan != self.edge_pan
                     || self.preferences_draft_increment_step != self.increment_step
-                    || self.preferences_draft_paste_designators != self.paste_designators
+                    || self.preferences_draft_paste_designators != core.paste_designators
                     || self.fast_grid_drafts_differ()
             }
             PrefNav::SchematicDisplay => {
                 self.preferences_draft_symbol_body_fill != self.symbol_body_fill
-                    || self.preferences_draft_cross_out_not_fitted != self.cross_out_not_fitted
+                    || self.preferences_draft_cross_out_not_fitted != core.cross_out_not_fitted
             }
             PrefNav::PcbDisplay => {
                 self.preferences_draft_pcb_dim_others_percent != self.pcb_dim_others_percent
@@ -86,7 +88,7 @@ impl UiState {
             }
             PrefNav::PcbDefaults => self
                 .preferences_pcb_defaults
-                .differs_from(&self.pcb_dimension_defaults),
+                .differs_from(&core.pcb_dimension_defaults),
             // Rule profiles save to their files at once, and distributor
             // settings live in the library state: neither has drafts.
             // An extension's page shows its values and holds no draft.
@@ -102,11 +104,11 @@ impl UiState {
     }
 
     /// The pages with unsaved drafts, in nav order (the nav's dots).
-    pub fn preferences_unsaved_pages(&self) -> Vec<PrefNav> {
+    pub fn preferences_unsaved_pages(&self, core: &CoreSettings) -> Vec<PrefNav> {
         PrefNav::ALL
             .iter()
             .copied()
-            .filter(|&page| self.preferences_page_differs(page))
+            .filter(|&page| self.preferences_page_differs(page, core))
             .collect()
     }
 
@@ -114,16 +116,16 @@ impl UiState {
     /// the single predicate behind every `PrefMsg::Draft*` handler, the
     /// footer and every dirty-close guard, so an appearance recompute cannot
     /// report "clean" while a pending rebind or class edit would be lost.
-    pub fn preferences_draft_differs(&self) -> bool {
+    pub fn preferences_draft_differs(&self, core: &CoreSettings) -> bool {
         PrefNav::ALL
             .iter()
-            .any(|&page| self.preferences_page_differs(page))
+            .any(|&page| self.preferences_page_differs(page, core))
     }
 
     /// True when closing Preferences without Save would lose work — drives
     /// the Save/Discard footer + every dirty-close guard.
-    pub fn preferences_has_unsaved_changes(&self) -> bool {
-        self.preferences_draft_differs()
+    pub fn preferences_has_unsaved_changes(&self, core: &CoreSettings) -> bool {
+        self.preferences_draft_differs(core)
     }
 
     /// Point [`Self::text_scale`] at the drafted text size while
@@ -160,7 +162,9 @@ impl Signex {
 }
 
 fn recompute_preferences_dirty(app: &mut Signex) {
-    app.ui_state.preferences_pages.dirty_pages = app.ui_state.preferences_unsaved_pages();
+    app.ui_state.preferences_pages.dirty_pages = app
+        .ui_state
+        .preferences_unsaved_pages(&app.document_state.settings);
     app.ui_state.preferences_dirty = !app.ui_state.preferences_pages.dirty_pages.is_empty();
 }
 
