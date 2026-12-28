@@ -83,7 +83,7 @@ fn a_calls_commands_are_a_step_only_on_the_socket() {
         let commands = vec![Command::SetPaperSize { paper_size }];
 
         let failure = ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED;
-        let (run, landed) =
+        let (run, end) =
             (app.document_state).run_call_commands(&call, transport, commands, failure);
 
         assert_eq!(run.outcome, MutationOutcome::Changed);
@@ -91,7 +91,10 @@ fn a_calls_commands_are_a_step_only_on_the_socket() {
         assert_eq!(docs.agent_edits.target.as_ref(), Some(&target));
         let engine = &docs.engines[&target];
         assert!(engine.can_undo() && !engine.in_transaction());
-        let group = landed.as_ref().map(|step| step.group);
+        let group = end.map(|end| match end {
+            StepEnd::Landed(step) => step.group,
+            other => panic!("it did not land: {other:?}"),
+        });
         assert_eq!(group.is_some(), transport == StepOrigin::Socket);
         assert_eq!(engine.next_undo_group(), group);
         // The step shows its change itself; without one the turn owes it.

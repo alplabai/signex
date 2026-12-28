@@ -399,13 +399,17 @@ pub(crate) fn take_back_on_sheet(
     let revision = revision_now(app, path);
     // A step taken back moves the revision, so one with an empty patch
     // still counts and reaches the check of the caller (#2645).
-    let stopped = failure.is_some() || revision == before;
-    if stopped && discard.patch == signex_engine::DocumentPatch::NONE {
+    let stopped = revision == before;
+    if stopped {
         let why = failure.unwrap_or_else(|| "nothing was changed".to_string());
         return (None, Some(why));
     }
-    let taken = (path.to_path_buf(), revision, Some(discard.patch));
-    (Some(taken), failure)
+    // The engine does not say what the entry that failed had moved already.
+    let patch = match failure {
+        Some(_) => signex_engine::DocumentPatch::FULL,
+        None => discard.patch,
+    };
+    (Some((path.to_path_buf(), revision, Some(patch))), failure)
 }
 
 /// The answer of a revert that took back `taken`, and its Messages line.
