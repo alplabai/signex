@@ -10,10 +10,12 @@ use signex_i18n::RenderTranslatable;
 use signex_types::schematic::{HAlign, Point, SchematicSheet, Symbol, TextProp, VAlign};
 use uuid::Uuid;
 
-use super::{PartText, PartTextChange, part_text_command};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
+use crate::app::state::commands::properties::part_text::{
+    PartText, PartTextChange, part_text_command,
+};
 use crate::keymap::AppCommandId;
 
 const PART: u128 = 1;
