@@ -185,6 +185,8 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             target: BranchTarget::Local("side".into()),
             query: BranchQuery::ChangedPaths,
         }),
+        Effect::ReadPickedFile(root()),
+        Effect::ListFolderByPath(root()),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -197,7 +199,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 26;
+const VARIANTS_LAST: usize = 28;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -231,6 +233,8 @@ fn variant(effect: &Effect) -> usize {
         Effect::ChangeRepository(_) => 24,
         Effect::SwitchBranch(_) => 25,
         Effect::ReadBranch(_) => 26,
+        Effect::ReadPickedFile(_) => 27,
+        Effect::ListFolderByPath(_) => 28,
     }
 }
 
