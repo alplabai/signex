@@ -206,6 +206,18 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
     );
     s.push(
         common,
+        ids::PCB_PRIM_EDGE_CLEARANCE,
+        labelled(
+            look,
+            ids::PCB_PRIM_EDGE_CLEARANCE,
+            with_unit(
+                mm_field(common, F::EdgeClearance, f.edge_clearance, look),
+                mm(),
+            ),
+        ),
+    );
+    s.push(
+        common,
         ids::PCB_PRIM_MIN_THICKNESS,
         labelled(
             look,
@@ -623,6 +635,7 @@ mod tests {
             priority: Some(0),
             min_island_area: Some(0.0),
             remove_dead_islands: Some(false),
+            edge_clearance: None,
             copper: None,
             shelved,
             corners: Some(signex_types::zone_pour_shape::PourCorners::Sharp),

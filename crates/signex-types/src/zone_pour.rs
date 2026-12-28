@@ -78,6 +78,14 @@ impl Zone {
         let area = self.min_island_area;
         (area.is_finite() && area > 0.0).then_some(area)
     }
+
+    /// The board-edge clearance, mm, this pour keeps in place of the
+    /// board's edge rule (#4380); 0 keeps none. `None` when unset or not a
+    /// number of 0 or more: the pour then follows the rule.
+    pub fn pour_edge_clearance_mm(&self) -> Option<f64> {
+        let edge = self.edge_clearance?;
+        (self.is_pour() && edge.is_finite() && edge >= 0.0).then_some(edge)
+    }
 }
 
 #[cfg(test)]

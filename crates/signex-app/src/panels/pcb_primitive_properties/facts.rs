@@ -72,6 +72,9 @@ pub enum PrimitiveField {
     TuneLength,
     /// A polygon pour's clearance from other nets.
     Clearance,
+    /// A polygon pour's own board-edge clearance (#4380); empty follows the
+    /// board's edge rule.
+    EdgeClearance,
     /// A polygon pour's minimum copper width.
     MinThickness,
     /// A via's diameter or a pad's x size on one copper layer (#2401).
@@ -516,6 +519,9 @@ pub struct ZoneFacts {
     pub min_island_area: Option<f64>,
     /// Whether the pours drop islands touching no copper of their net.
     pub remove_dead_islands: Option<bool>,
+    /// The pours' own board-edge clearance in mm (#4380); `None` when it is
+    /// unset, so they follow the board's edge rule, or when they differ.
+    pub edge_clearance: Option<f64>,
     /// The copper the selected pours' fills hold: area in mm² and pieces;
     /// `None` while the fills of the board are not computed.
     pub copper: Option<(f64, usize)>,

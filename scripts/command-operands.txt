@@ -1324,6 +1324,7 @@ set_pour_fill ids targets required
 set_pour_fill width text optional
 set_pour_properties dead_copper bool optional
 set_pour_properties document document required
+set_pour_properties edge_clearance text optional
 set_pour_properties ids targets required
 set_pour_properties islands_below text optional
 set_pour_properties priority text optional

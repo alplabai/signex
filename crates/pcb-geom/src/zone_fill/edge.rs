@@ -86,6 +86,17 @@ impl EdgeGaps {
         self.gaps.get(&(net, layers)).copied().unwrap_or(0)
     }
 
+    /// The gap the pour `zone` on `layers` keeps, nm: its own edge clearance
+    /// when it has one (#4380, [`Zone::pour_edge_clearance_mm`]), smaller or
+    /// larger than the rule's, else [`Self::of`] its net and layers; 0 for
+    /// none.
+    pub fn of_zone(&self, zone: &Zone, layers: u32) -> i64 {
+        match zone.pour_edge_clearance_mm() {
+            Some(mm) => mm_to_nm(mm, "zone.edge_clearance").unwrap_or(0),
+            None => self.of(zone.net, layers),
+        }
+    }
+
     /// Whether no pour keeps a gap: the fill is the one before #4299.
     pub fn is_empty(&self) -> bool {
         self.gaps.is_empty()

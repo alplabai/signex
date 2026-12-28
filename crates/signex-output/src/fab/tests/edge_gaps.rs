@@ -167,10 +167,27 @@ fn the_copper_gerber_holds_the_kept_fill() {
 /// its own edge into the gap between the copies.
 #[test]
 fn a_panel_copy_of_a_pour_keeps_the_edge_gap() {
+    let board = poured(false);
+    let gaps = edge_gaps(&board);
+    panel_copies_keep(board, &gaps, GAP_MM);
+}
+
+/// #4380: a pour's own edge clearance goes with each panel copy, kept from
+/// that copy's outline, with no edge rule and in place of a smaller one.
+#[test]
+fn a_panel_copy_of_a_pour_keeps_its_own_edge_clearance() {
     let mut board = poured(false);
+    board.zones[0].edge_clearance = Some(0.5);
+    panel_copies_keep(board.clone(), &EdgeGaps::none(), 0.5);
+    let gaps = edge_gaps(&board);
+    panel_copies_keep(board, &gaps, 0.5);
+}
+
+/// Every copy of `board`'s pour on its default panel, filled with `gaps`
+/// as the files are, keeps at least `mm` from its own copy's outline.
+fn panel_copies_keep(mut board: PcbBoard, gaps: &EdgeGaps, mm: f64) {
     let panel = BoardPanel::default();
     board.options.panel = Some(panel);
-    let gaps = edge_gaps(&board);
     let copies = pcb_geom::panel::layout(&board.outline, &panel)
         .expect("the panel lays out")
         .copies;
@@ -184,7 +201,7 @@ fn a_panel_copy_of_a_pour_keeps_the_edge_gap() {
         whole_panel: true,
         designator_standard: None,
         gerber: &GerberSettings::default(),
-        edge_gaps: &gaps,
+        edge_gaps: gaps,
     };
     let built = build_files(board, &request).expect("built");
     // The copper the files hold: the fill of the panel with its gaps.
@@ -201,7 +218,7 @@ fn a_panel_copy_of_a_pour_keeps_the_edge_gap() {
             let (x, y) = (at.x - offset.x, at.y - offset.y);
             let inside = x.min(y).min(20.0 - x).min(10.0 - y);
             assert!(
-                inside >= GAP_MM - 1e-9,
+                inside >= mm - 1e-9,
                 "copy {copy}: {at:?} is {inside} mm inside its own outline"
             );
         }

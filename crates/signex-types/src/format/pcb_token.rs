@@ -306,8 +306,24 @@ fn needs_1_23(board: &PcbBoard) -> bool {
     board.graphics.iter().any(|g| g.filled)
 }
 
+/// Written while a zone carries its own board-edge clearance
+/// (`edge_clearance`, #4380). A build that knows only an older token would
+/// drop the key on save and fill the pour to the board rule's gap, so it
+/// opens the board read-only. A board without one keeps its token, byte for
+/// byte. The number is the next free one after the tokens other open
+/// changes plan; the final number is set at merge, and code and tests name
+/// the token only through this constant.
+pub const SNXPCB_FORMAT_V1_26: &str = "snxpcb/1.26";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_26`] carries: a
+/// zone with an edge clearance set, whatever its kind, as the key is saved.
+fn needs_1_26(board: &PcbBoard) -> bool {
+    board.zones.iter().any(|z| z.edge_clearance.is_some())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a filled drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
+/// first: a zone's own edge clearance needs [`SNXPCB_FORMAT_V1_26`]; a
+/// filled drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
 /// step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
 /// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
 /// #2906 dimension kind or key needs [`SNXPCB_FORMAT_V1_20`]; a
@@ -342,7 +358,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_23(board) {
+    if needs_1_26(board) {
+        SNXPCB_FORMAT_V1_26
+    } else if needs_1_23(board) {
         SNXPCB_FORMAT_V1_23
     } else if needs_1_22(board) {
         SNXPCB_FORMAT_V1_22
@@ -392,7 +410,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_23,
+    current: SNXPCB_FORMAT_V1_26,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -418,6 +436,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_21,
         SNXPCB_FORMAT_V1_22,
         SNXPCB_FORMAT_V1_23,
+        SNXPCB_FORMAT_V1_26,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -441,6 +460,9 @@ pub fn snxpcb_refuse_save(source: &str) -> Result<(), FormatVersionError> {
 #[cfg(test)]
 #[path = "angle_step_token_tests.rs"]
 mod angle_step_token_tests;
+#[cfg(test)]
+#[path = "edge_clearance_token_tests.rs"]
+mod edge_clearance_token_tests;
 #[cfg(test)]
 #[path = "end_cap_format_tests.rs"]
 mod end_cap_format_tests;

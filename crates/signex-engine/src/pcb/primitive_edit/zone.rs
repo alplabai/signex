@@ -27,6 +27,10 @@ pub enum ZoneEdit {
     /// A pour's clearance in mm; 0 follows the board's. Other areas are
     /// left as they are.
     Clearance(f64),
+    /// A pour's own board-edge clearance in mm, from 0 (#4380), which takes
+    /// the place of the board's edge rule for it; `None` clears it, so the
+    /// pour follows the rule again. Other areas are left as they are.
+    EdgeClearance(Option<f64>),
     /// A pour's minimum copper width in mm. Other areas are left as they
     /// are.
     MinThickness(f64),
@@ -138,7 +142,8 @@ pub fn apply_zone_edit(
     | ZoneEdit::Priority(v)
     | ZoneEdit::CornerSize(v)
     | ZoneEdit::HatchWidth(v)
-    | ZoneEdit::HatchGap(v) = edit
+    | ZoneEdit::HatchGap(v)
+    | ZoneEdit::EdgeClearance(Some(v)) = edit
         && finite(v)? < 0.0
     {
         return Err(PrimitiveEditRefusal::Negative);
@@ -173,6 +178,7 @@ pub fn apply_zone_edit(
                 .unwrap_or_default();
         }
         ZoneEdit::Clearance(_)
+        | ZoneEdit::EdgeClearance(_)
         | ZoneEdit::MinThickness(_)
         | ZoneEdit::Priority(_)
         | ZoneEdit::MinIslandArea(_)
@@ -189,6 +195,7 @@ pub fn apply_zone_edit(
         | ZoneEdit::ThermalAirGap(_)
             if !zone.is_pour() => {}
         ZoneEdit::Clearance(v) => zone.clearance = v,
+        ZoneEdit::EdgeClearance(v) => zone.edge_clearance = v,
         ZoneEdit::MinThickness(v) => zone.min_thickness = v,
         // Checked above: a whole number from 0 within `u32`.
         ZoneEdit::Priority(v) => zone.priority = v as u32,

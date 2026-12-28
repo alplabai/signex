@@ -243,7 +243,7 @@ impl FillChain<'_> {
                     earlier: &fills.iter().collect::<Vec<_>>(),
                     grown: &grown,
                 };
-                let gap = self.plan.edge_gaps.of(zone.net, run.layers());
+                let gap = self.plan.edge_gaps.of_zone(zone, run.layers());
                 let gaps = &self.plan.edge_gaps;
                 let own_area = (gap > 0).then(|| edge::pour_area(board, zone, gaps, gap));
                 let inside = match &own_area {

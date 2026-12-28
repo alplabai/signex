@@ -564,6 +564,13 @@ pub struct Zone {
     pub thermal_width: f64,
     #[serde(default)]
     pub clearance: f64,
+    /// The board-edge clearance a pour keeps from the outline and the
+    /// through cutouts, mm (#4380): when set, it takes the place of the
+    /// board's edge rule for this pour, smaller or larger; unset, the pour
+    /// follows the rule ([`Zone::pour_edge_clearance_mm`]). Not written when
+    /// unset (`snxpcb/1.26`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_clearance: Option<f64>,
     #[serde(default)]
     pub min_thickness: f64,
     /// A pour's islands whose area inside the outline (holes not

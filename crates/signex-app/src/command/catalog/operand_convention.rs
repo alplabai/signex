@@ -226,6 +226,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("priority", OperandKind::Text),
     ("islands_below", OperandKind::Text),
     ("dead_copper", OperandKind::Bool),
+    // #4380: a pour's own board-edge clearance, mm or `rule`.
+    ("edge_clearance", OperandKind::Text),
     // #1298, #2609: the schematic PDF's watermark and its look, and the
     // link annotations switch.
     ("watermark", OperandKind::Text),

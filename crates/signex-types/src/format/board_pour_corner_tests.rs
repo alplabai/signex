@@ -150,6 +150,7 @@ fn sketch_pour_corners_win_over_the_shaped_zone_they_bake() {
         min_thickness: 0.0,
         min_island_area: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: PourCorners::Rounded,

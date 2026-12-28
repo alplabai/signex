@@ -2444,10 +2444,25 @@ pours of other nets overlap; Remove Islands drops copper pieces smaller
 than the area given (mm², 0 keeps every piece); Remove Dead Copper drops
 pieces that touch no copper of the pour's net (`pcb_geom::zone_fill`).
 `set_pour_properties document=.. ids=.. [priority=..] [islands_below=..]
-[dead_copper=..]` sets the same fields from operands as one undo step;
-priority is a whole number from 0, the area is not negative, and every id
-must be a polygon pour. It answers with `pours`: `id`, `priority`,
-`islands_below_mm2`, `dead_copper`.
+[dead_copper=..] [edge_clearance=..]` sets the same fields from operands as
+one undo step; priority is a whole number from 0, the area is not negative,
+and every id must be a polygon pour. `edge_clearance` is the pour's own
+board-edge clearance in mm, from 0, or `rule` to clear it (#4380, below).
+It answers with `pours`: `id`, `priority`, `islands_below_mm2`,
+`dead_copper`, `edge_clearance_mm` (`null` when the pour follows the edge
+rule).
+
+A pour's own Edge Clearance (#4380), the row under Clearance in its
+Properties, is the gap it keeps from the board outline when it fills, in
+place of the gap the board's edge rule sets for it: larger or smaller, and
+0 fills up to the outline. Empty follows the rule again. Every fill that
+keeps the edge gap reads it (`pcb_geom::EdgeGaps::of_zone`): the canvas,
+Repour, the fabrication outputs, the board PDF, Compare with board, the 3D
+view and the glTF export, Via Stitching and route gloss's island check; on
+a panel each copy's pour keeps it from its own copy's outline. The design
+rule check is unchanged: it still holds the pour to the edge rule, so a
+value below the rule is reported there. A board using it is saved as
+`snxpcb/1.26`; one with no pour setting it saves as before.
 
 ### Gloss
 

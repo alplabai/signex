@@ -8,7 +8,7 @@
 
 use signex_types::pcb::{
     BoardGraphic, ComponentAttributes, ComponentType, Footprint, NetDef,
-    PCB_DEFAULT_GRAPHIC_WIDTH_MM, Pad, PadShape, PadType, PcbBoard, Point,
+    PCB_DEFAULT_GRAPHIC_WIDTH_MM, Pad, PadShape, PadType, PcbBoard, Point, Zone,
 };
 use signex_types::pcb_panel::{BoardPanel, PanelError};
 use signex_types::pcb_sketch::{BoardSketch, PcbHole, PcbVScore};
@@ -83,7 +83,8 @@ pub fn panel_edge_gaps(
     gaps: &EdgeGaps,
 ) -> Result<EdgeGaps, PanelError> {
     let mut out = EdgeGaps::none();
-    if gaps.is_empty() {
+    let own = |zone: &&Zone| zone.pour_edge_clearance_mm().is_some();
+    if gaps.is_empty() && !board.zones.iter().any(|zone| own(&zone)) {
         return Ok(out);
     }
     let (_, copies) = placed_copies(board, panel)?;
@@ -91,9 +92,12 @@ pub fn panel_edge_gaps(
         let outline: Vec<Point> = board.outline.iter().map(|p| copy.at(*p)).collect();
         for zone in board.zones.iter().filter(|zone| zone.is_pour()) {
             let layers = layer_mask(std::iter::once(zone.layer.as_str()));
-            let gap = gaps.of(zone.net, layers);
-            if gap > 0 {
-                out.keep(copy.net(zone.net), layers, gap);
+            // A copy carries its pour's own clearance (#4380), so only the
+            // edge it keeps it from is added; the rule's gap goes by net.
+            if gaps.of_zone(zone, layers) > 0 {
+                if !own(&zone) {
+                    out.keep(copy.net(zone.net), layers, gaps.of(zone.net, layers));
+                }
                 out.keep_from(copy.uuid(zone.uuid), &outline);
             }
         }

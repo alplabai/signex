@@ -181,6 +181,9 @@ pcb-prim-area-count = { $count ->
 pcb-prim-pour-settings = Pour
 # Clearance 0 follows the board's clearance.
 pcb-prim-clearance = Clearance
+# A pour's own board-edge clearance (#4380); empty follows the board's edge
+# rule.
+pcb-prim-edge-clearance = Edge Clearance
 pcb-prim-min-thickness = Minimum Width
 pcb-prim-keepout-kinds = Keeps Out
 pcb-prim-keepout-all-copper = All copper

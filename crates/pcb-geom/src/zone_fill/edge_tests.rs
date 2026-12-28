@@ -313,3 +313,49 @@ fn the_fills_of_some_nets_keep_the_edge_gap() {
     let plain = crate::zone_fills_of_nets(&b, &nets);
     assert!(in_fill(&plain, at(10.0, 0.1)), "no gap without the rule");
 }
+
+/// The fixture board with its pour's own edge clearance `mm` (#4380).
+fn with_own_edge(mm: Option<f64>) -> PcbBoard {
+    let mut b = board(0.2);
+    b.zones[0].edge_clearance = mm;
+    b
+}
+
+/// #4380: a pour's own edge clearance is the gap it keeps where the board
+/// has no edge rule.
+#[test]
+fn a_pours_own_edge_clearance_keeps_its_gap_with_no_rule() {
+    let b = with_own_edge(Some(0.5));
+    let fills = zone_fills_keeping_edges(&b, &EdgeGaps::none());
+    keeps_exactly(&fills, &RECT, 500_000);
+    let plain = zone_fills_keeping_edges(&with_own_edge(None), &EdgeGaps::none());
+    assert!(in_fill(&plain, at(10.0, 0.1)), "unset: no gap");
+}
+
+/// #4380: the pour's own value takes the rule's place, larger or smaller,
+/// and 0 keeps no gap though the rule sets one.
+#[test]
+fn a_pours_own_edge_clearance_takes_the_rules_place() {
+    for (own, kept) in [(0.5, 500_000), (0.1, 100_000)] {
+        let b = with_own_edge(Some(own));
+        let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
+        keeps_exactly(&fills, &RECT, kept);
+    }
+    let b = with_own_edge(Some(0.0));
+    let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
+    assert!(in_fill(&fills, at(10.0, 0.1)), "0: up to the outline");
+    let ruled = with_own_edge(None);
+    let fills = zone_fills_keeping_edges(&ruled, &gaps(&ruled, GAP));
+    keeps_exactly(&fills, &RECT, GAP);
+}
+
+/// #4380: `EdgeGaps::of_zone` reads the pour's own value first.
+#[test]
+fn the_gap_of_a_zone_is_its_own_value_else_the_rules() {
+    let b = with_own_edge(Some(0.5));
+    let rule = gaps(&b, GAP);
+    let layers = crate::copper::layer_mask(std::iter::once("TopCopper"));
+    assert_eq!(rule.of_zone(&b.zones[0], layers), 500_000);
+    assert_eq!(rule.of_zone(&with_own_edge(None).zones[0], layers), GAP);
+    assert_eq!(EdgeGaps::none().of_zone(&b.zones[0], layers), 500_000);
+}
