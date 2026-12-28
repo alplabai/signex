@@ -303,13 +303,14 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         return refused(reason.clone());
     }
     if let Some(reason) = failure.as_ref() {
-        // The checks above make this unreachable. Documents already taken
-        // back stay so: the state below follows them, never a stale group.
+        // The checks above do not cover a value the person is typing: it can
+        // be refused once the step is back, say on a drawing that is locked
+        // again. Documents already taken back stay so: the state below follows
+        // them, never a stale group.
         crate::diagnostics::log_error(
             "A command client's revert stopped after some documents of the group were already taken back",
             &anyhow::anyhow!(reason.clone()),
         );
-        debug_assert!(false, "a revert failed after the checks: {reason}");
     }
     app.document_state.agent_edits.forget_step(group);
     app.document_state.take_undo_group_record(group);
