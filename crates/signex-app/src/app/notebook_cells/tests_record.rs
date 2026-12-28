@@ -21,7 +21,7 @@ use super::page::{CellsInput, page_cells};
 use super::record::{RecordRead, RecordUse, ResultRecord, result_record};
 use super::{CellPrefs, CellsRight, ExportCellsPlan, NewResults, RanCells, RuntimeState};
 use crate::app::Signex;
-use crate::app::notebook_pdf::{BuildRequest, build, make, save_results};
+use crate::app::notebook_pdf::{BuildRequest, build, make, make_reported, save_results};
 use crate::config_root::scoped::TestConfigRoot;
 
 const NOTEBOOK: &str = "design.snxnbk";
@@ -143,8 +143,7 @@ impl Project {
     /// holds the kept answers of a run given `--allow run-cells`.
     fn export(&self, allowed: Option<&TrustAnswers>) -> (Trust, Option<String>) {
         let request = self.request(CellsRight::Headless, allowed);
-        let made = make(&request, None, self.read()).expect("a PDF");
-        let (report, trust) = made.cells;
+        let (_, report, trust) = make_reported(&request, None, self.read()).expect("a PDF");
         // A test has no Python runtime, so a cell shows its saved result.
         match &report.cells[0].state {
             CellState::NoRuntime { cached_at } => (trust, cached_at.clone()),

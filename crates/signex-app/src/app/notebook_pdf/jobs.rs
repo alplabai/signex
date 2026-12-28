@@ -11,7 +11,7 @@ use std::sync::Arc;
 use iced::Task;
 use signex_i18n::{Translatable, ids};
 use signex_notebook::attachment::DesignValues;
-use signex_notebook::cell::{SandboxPolicy, notebook_cells};
+use signex_notebook::cell::{RunReport, SandboxPolicy, Trust, notebook_cells};
 use signex_notebook::export::{
     DesignNames, ExportCells, NotebookExport, NotebookInspection, OUTPUT_FOLDERS, StaleRule,
     TitleBlock, default_file_name, export_pdf_running_cells, inspect,
@@ -239,24 +239,28 @@ pub(crate) struct MadePdf {
     /// Why the record of the results could not be read, for a notebook
     /// with cells.
     unread: Option<String>,
-    /// What the cells ended as, and whether they were allowed to run.
-    #[cfg(test)]
-    pub(crate) cells: (
-        signex_notebook::cell::RunReport,
-        signex_notebook::cell::Trust,
-    ),
+}
+
+/// [`make_reported`]'s PDF.
+pub(crate) fn make(
+    request: &BuildRequest,
+    design: Option<&DesignInputs>,
+    kept: RecordRead,
+) -> Result<MadePdf, String> {
+    make_reported(request, design, kept).map(|(made, ..)| made)
 }
 
 /// Blocking: read, run the Python cells and export. The cells run as an
 /// export runs them (mockup row 200), each in its sandboxed worker process,
 /// when the runtime is installed and the export may run them
 /// (`notebook_cells::ExportCellsPlan`); otherwise each prints its cached
-/// result greyed with the reason, or none.
-pub(crate) fn make(
+/// result greyed with the reason, or none. Beside the PDF: what the cells
+/// ended as, and whether they were allowed to run.
+pub(crate) fn make_reported(
     request: &BuildRequest,
     design: Option<&DesignInputs>,
     kept: RecordRead,
-) -> Result<MadePdf, String> {
+) -> Result<(MadePdf, RunReport, Trust), String> {
     let confine = request.confined.then_some(request.project_dir.as_path());
     let sources = read_sources(&request.project_dir, &request.notebook, confine)?;
     let (names, values) = design_of(design, &request.project_dir);
@@ -313,17 +317,13 @@ pub(crate) fn make(
         // The tab's timing drawings: a broken block prints greyed (Q-N7).
         timings: request.timings.as_ref(),
     };
-    #[cfg_attr(
-        not(test),
-        expect(unused_variables, reason = "a test reads the report")
-    )]
     let (export, report) =
         export_pdf_running_cells(&sources, &request.options, &ident, |r| names.has(r), cells)
             .map_err(|e| e.to_string())?;
     let fresh = cells_to_run
         .iter()
         .any(|cell| cache.get(&cell.label) != on_disk.cache.get(&cell.label));
-    Ok(MadePdf {
+    let made = MadePdf {
         export,
         fresh,
         results: export_runner.runs_cells.then_some(NewResults {
@@ -332,9 +332,8 @@ pub(crate) fn make(
             helpers: export_runner.helpers,
         }),
         unread: kept.unread.filter(|_| !cells_to_run.is_empty()),
-        #[cfg(test)]
-        cells: (report, export_runner.trust),
-    })
+    };
+    Ok((made, report, export_runner.trust))
 }
 
 /// Blocking: where the PDF `export` goes, its folder made.
