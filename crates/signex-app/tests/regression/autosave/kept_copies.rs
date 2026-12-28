@@ -159,6 +159,26 @@ fn a_save_as_keeps_the_copy_of_its_source_the_user_put_off() {
     assert!(third.document_state.autosave.current_offer().is_some());
 }
 
+/// The replaced file has a copy an earlier run left and nobody has seen: it is
+/// offered as when that file opens, and autosave leaves it alone until then.
+#[test]
+fn a_save_as_over_a_file_offers_that_files_earlier_copy() {
+    let mut f = fixture(true);
+    let taken = f.doc.with_file_name("taken.snxsch");
+    std::fs::write(&taken, "the file to replace\n").unwrap();
+    sidecar::write(&f.recovery, &taken, b"edits nobody has seen").unwrap();
+
+    let doc = f.doc.clone();
+    save_as(&mut f.app, &doc, &taken);
+    edit(&mut f.app, &taken);
+    edit_and_tick(&mut f.app, &taken);
+
+    let kept = std::fs::read(sidecar::sidecar_path(&f.recovery, &taken)).unwrap();
+    assert_eq!(kept, b"edits nobody has seen");
+    let offer = f.app.document_state.autosave.current_offer();
+    assert_eq!(offer.expect("an offer").path, taken);
+}
+
 #[test]
 fn a_failed_save_as_keeps_the_copy_of_the_unsaved_sheet() {
     let mut f = fixture(true);

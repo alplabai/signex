@@ -339,6 +339,31 @@ fn decide_later_keeps_the_copy_and_autosave_does_not_overwrite_it() {
     });
 }
 
+/// The replaced file has a copy an earlier run left and nobody has seen.
+#[test]
+fn a_save_as_over_a_file_offers_that_files_earlier_copy() {
+    each_kind(|kind| {
+        let mut f = fixture(kind);
+        let taken = f.doc.with_file_name(format!("Taken{}", kind.file_name()));
+        kind.write_original(&taken);
+        sidecar::write(&f.recovery, &taken, b"edits nobody has seen").unwrap();
+
+        edit(&mut f.app, kind, &f.doc, "Edited");
+        let task = f.app.update(Message::File(FileMsg::SavePrimitiveAs {
+            from_path: f.doc.clone(),
+            to_path: taken.clone(),
+        }));
+        complete(&mut f.app, task);
+        edit(&mut f.app, kind, &taken, "Edited again");
+        tick(&mut f.app);
+
+        let kept = std::fs::read(sidecar::sidecar_path(&f.recovery, &taken)).unwrap();
+        assert_eq!(kept, b"edits nobody has seen");
+        let offer = f.app.document_state.autosave.current_offer();
+        assert_eq!(offer.expect("an offer").path, taken);
+    });
+}
+
 #[test]
 fn a_copy_identical_to_the_file_is_removed_at_open_and_never_offered() {
     each_kind(|kind| {
