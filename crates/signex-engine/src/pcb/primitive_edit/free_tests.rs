@@ -183,7 +183,7 @@ fn a_string_takes_its_face() {
         TextEdit::Bold(true),
         TextEdit::Italic(true),
         TextEdit::Inverted(true),
-        TextEdit::InvertedMargin(0.4),
+        TextEdit::InvertedMargin(Some(0.4)),
     ] {
         run!(&mut b, text_edit_command(&b, &ids, &edit).unwrap());
     }
@@ -194,16 +194,38 @@ fn a_string_takes_its_face() {
 
     run!(
         &mut b,
+        text_edit_command(&b, &ids, &TextEdit::InvertedMargin(None)).unwrap(),
+    );
+    assert_eq!(b.texts[0].face.inverted_margin, None, "back to the default");
+    run!(
+        &mut b,
         text_edit_command(&b, &ids, &TextEdit::Font("  ".into())).unwrap(),
     );
-    assert_eq!(b.texts[0].face.font, None, "blank is the stroke font");
+    let face = &b.texts[0].face;
+    assert_eq!(face.font, None, "blank is the stroke font");
+    assert!(!face.bold && !face.italic, "the stroke font has one face");
     for (margin, refusal) in [
         (-0.1, PrimitiveEditRefusal::Negative),
         (f64::NAN, PrimitiveEditRefusal::NonFinite),
+        (100.5, PrimitiveEditRefusal::MarginTooLarge),
     ] {
-        let edit = TextEdit::InvertedMargin(margin);
+        let edit = TextEdit::InvertedMargin(Some(margin));
         assert_eq!(text_edit_command(&b, &ids, &edit), Err(refusal));
     }
+}
+
+/// Review #4383 item 8: bold and italic need a family.
+#[test]
+fn bold_or_italic_without_a_family_is_refused() {
+    let b = board();
+    let ids = [Uuid::from_u128(3)];
+    for edit in [TextEdit::Bold(true), TextEdit::Italic(true)] {
+        assert_eq!(
+            text_edit_command(&b, &ids, &edit),
+            Err(PrimitiveEditRefusal::NoFamily)
+        );
+    }
+    assert!(text_edit_command(&b, &ids, &TextEdit::Bold(false)).is_ok());
 }
 
 #[test]

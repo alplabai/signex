@@ -26,6 +26,10 @@ pub struct BoardEngine {
     /// Changes on every execute, undo and redo, and never repeats for one
     /// engine. Derived data (the ratsnest, the pick index) is keyed on it.
     revision: u64,
+    /// The revision of the last change to what is saved: derived data
+    /// (the strings' glyphs, #4383) moves `revision` but not this, so a
+    /// save landing or an agent's revision check reads it.
+    content_revision: u64,
     /// Undo labels by timeline position (`History::position`), for steps
     /// made with [`Self::execute_labelled`].
     labels: BTreeMap<usize, String>,
@@ -57,6 +61,7 @@ impl BoardEngine {
             board,
             history,
             revision,
+            content_revision: revision,
             labels: BTreeMap::new(),
             groups: BTreeMap::new(),
             stamps: BTreeMap::new(),
@@ -80,6 +85,24 @@ impl BoardEngine {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// The revision of the last change to what is saved; at or below
+    /// [`Self::revision`], below it only while derived data moved since.
+    pub fn content_revision(&self) -> u64 {
+        self.content_revision
+    }
+
+    /// Whether nothing that is saved changed since the board was at
+    /// `revision`: it is the current one, or only derived data moved since.
+    pub fn is_content_at(&self, revision: u64) -> bool {
+        (self.content_revision..=self.revision).contains(&revision)
+    }
+
+    /// A change to what is saved: a new revision for both counters.
+    fn bump_content(&mut self) {
+        self.revision += 1;
+        self.content_revision = self.revision;
     }
 
     /// Apply one command as one undo step. On error the board, the history
@@ -124,7 +147,7 @@ impl BoardEngine {
         self.groups.retain(|at, _| *at <= applied);
         self.stamps.retain(|at, _| *at <= applied);
         self.history.record(undo_step(inverses));
-        self.revision += 1;
+        self.bump_content();
         self.stamp_recorded(&patches);
         self.prune_labels();
         Ok(patches)
@@ -139,7 +162,8 @@ impl BoardEngine {
         label: &str,
         expected_revision: u64,
     ) -> Result<Vec<BoardPatch>, BoardCommandError> {
-        if self.revision != expected_revision {
+        // Derived data moved since is no change the agent missed.
+        if !self.is_content_at(expected_revision) {
             return Err(BoardCommandError::StaleRevision {
                 expected: expected_revision,
                 current: self.revision,
@@ -259,7 +283,7 @@ impl BoardEngine {
             apply_all(&mut self.board, step).inspect_err(|error| self.note_failure(error))?;
         self.history.begin_step(undo);
         self.history.finish_step(undo_step(inverses), undo);
-        self.revision += 1;
+        self.bump_content();
         if !undo {
             self.stamp_redone();
         }
@@ -273,7 +297,7 @@ impl BoardEngine {
     /// point so the board reads unsaved.
     pub(super) fn note_failure(&mut self, error: &BoardCommandError) {
         if matches!(error, BoardCommandError::RollbackFailed(_)) {
-            self.revision += 1;
+            self.bump_content();
             self.history.forget();
         }
     }
@@ -357,8 +381,9 @@ impl BoardEngine {
     /// `BoardText::drawn_glyphs`). Not an edit: no history step and never
     /// dirty, since the glyphs are never saved. The revision moves when a
     /// string's glyphs changed, so what is worked out from the board (the
-    /// pour fills, the check, the canvas) is worked out again. Whether
-    /// anything changed.
+    /// pour fills, the check, the canvas) is worked out again; the content
+    /// revision does not, so a save taken before still lands clean and an
+    /// agent's revision still holds. Whether anything changed.
     pub fn set_drawn_glyphs(
         &mut self,
         glyphs: Vec<(uuid::Uuid, Option<std::sync::Arc<DrawnGlyphs>>)>,
