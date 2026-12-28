@@ -140,3 +140,21 @@ fn a_margin_the_board_file_cannot_store_is_refused_naming_the_pad() {
         ("pad paste margin", "pad 7: inf".to_string())
     );
 }
+
+/// #4328 refuses such an opening at fabrication output; placement names it
+/// first. The same margin on a rectangle, and one that closes the opening,
+/// place.
+#[test]
+fn a_margin_that_shrinks_a_trapezoid_past_its_delta_is_refused_naming_the_pad() {
+    let mut p = top_pad();
+    p.paste_margin = Some(-0.8);
+    assert!(place(p.clone()).is_ok(), "a rectangle");
+    p.shape = PadShape::Trapezoid { delta: [1.0, 0.0] };
+    let (what, value) = refusal(p.clone());
+    assert_eq!(what, "pad paste opening");
+    assert!(value.starts_with("pad 7: "), "{value}");
+    p.paste_margin = Some(-0.1);
+    assert!(place(p.clone()).is_ok(), "still a trapezoid");
+    p.paste_margin = Some(-1.0);
+    assert!(place(p).is_ok(), "no opening at all");
+}

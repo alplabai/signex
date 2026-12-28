@@ -2,11 +2,12 @@
 //! expansions (#4263). Rules: `docs/architecture/library-footprint-bindings.md`,
 //! "Board footprints".
 
-use signex_types::format::{mm_as_stored_nm, parse_pcb_layer};
+use signex_types::format::mm_as_stored_nm;
 use signex_types::part::FootprintResolveError;
-use signex_types::pcb::{self, PadType};
-use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb;
+use signex_types::pcb_layer::{BoardSide, TechnicalLayer};
 use signex_types::pcb_pad_mask::{MaskKind, MaskValue, PadMask};
+use signex_types::pcb_pad_shape::{PadShapeFault, pad_shape_fault};
 
 use super::unconvertible;
 use crate::primitive::footprint::Pad;
@@ -14,29 +15,37 @@ use crate::primitive::footprint::Pad;
 /// The expansions `board`, the board form of `pad`, is placed with. A side's
 /// own margin wins over the pad's global one, and only sides that open count:
 /// the bottom margin of a top surface pad reaches no output. Two open sides
-/// with different margins do not fit the board's one value, so they refuse.
+/// with different margins do not fit the board's one value, so they refuse,
+/// as does a margin whose opening the fabrication output could not build.
 pub(super) fn pad_mask(pad: &Pad, board: &pcb::Pad) -> Result<PadMask, FootprintResolveError> {
+    use TechnicalLayer::{PasteBottom, PasteTop, SolderMaskBottom, SolderMaskTop};
+    // A library footprint is placed top side up (`top_side_footprint`).
+    let opens = board.opening_layers(BoardSide::Top);
     let mut mask = PadMask::RULE;
-    for (kind, global, sides, differ, unstorable) in [
+    for (kind, layers, global, sides, differ, unstorable, unbuildable) in [
         (
             MaskKind::Solder,
+            [SolderMaskTop, SolderMaskBottom],
             pad.solder_mask_margin,
             [pad.mask_margin_top, pad.mask_margin_bottom],
             "pad solder mask margins that differ between top and bottom",
             "pad solder mask margin",
+            "pad solder mask opening",
         ),
         (
             MaskKind::Paste,
+            [PasteTop, PasteBottom],
             pad.paste_margin,
             [pad.paste_margin_top, pad.paste_margin_bottom],
             "pad paste margins that differ between top and bottom",
             "pad paste margin",
+            "pad paste opening",
         ),
     ] {
         let mut open = sides
             .into_iter()
-            .zip(open_sides(board, kind))
-            .filter_map(|(side, opens)| opens.then_some(side.or(global)));
+            .zip(layers)
+            .filter_map(|(side, layer)| opens.contains(&layer).then_some(side.or(global)));
         let Some(margin) = open.next() else {
             continue;
         };
@@ -55,36 +64,32 @@ pub(super) fn pad_mask(pad: &Pad, board: &pcb::Pad) -> Result<PadMask, Footprint
                 ));
             }
         }
-        mask.set(kind, margin.map(|mm| MaskValue::Length { mm }));
+        let value = margin.map(|mm| MaskValue::Length { mm });
+        if let Some(fault) = value.and_then(|value| opening_fault(board, value)) {
+            return Err(unconvertible(
+                unbuildable,
+                format!("pad {}: {fault}", pad.number),
+            ));
+        }
+        mask.set(kind, value);
     }
     Ok(mask)
 }
 
-fn text(margin: Option<f64>) -> String {
-    margin.map_or_else(|| "board rule".to_string(), |mm| format!("{mm} mm"))
+/// Why the opening `value` makes over `board`'s copper cannot be built
+/// (#4328): a trapezoid shrunk past what its edge delta allows. A custom
+/// pad's opening is its outline offset, not its box, so it is not judged.
+fn opening_fault(board: &pcb::Pad, value: MaskValue) -> Option<PadShapeFault> {
+    if board.shape == pcb::PadShape::Custom {
+        return None;
+    }
+    let size = value.opens(board.size)?;
+    pad_shape_fault(&pcb::Pad {
+        size,
+        ..board.clone()
+    })
 }
 
-/// Whether `pad`, placed on the top side, has a `kind` opening on the top and
-/// on the bottom, as the fabrication output reads it: the mask and paste
-/// layers it lists, or its type's openings when it lists none.
-fn open_sides(pad: &pcb::Pad, kind: MaskKind) -> [bool; 2] {
-    use TechnicalLayer::{PasteBottom, PasteTop, SolderMaskBottom, SolderMaskTop};
-    let lists = |layer| {
-        pad.layers
-            .iter()
-            .any(|token| parse_pcb_layer(token) == Some(PcbLayer::Technical(layer)))
-    };
-    let solder = [lists(SolderMaskTop), lists(SolderMaskBottom)];
-    let paste = [lists(PasteTop), lists(PasteBottom)];
-    if solder.into_iter().chain(paste).any(|listed| listed) {
-        return match kind {
-            MaskKind::Solder => solder,
-            MaskKind::Paste => paste,
-        };
-    }
-    match (pad.pad_type, kind) {
-        (PadType::Smd, _) | (PadType::Connect, MaskKind::Solder) => [true, false],
-        (PadType::Thru | PadType::NpThru, MaskKind::Solder) => [true, true],
-        (_, MaskKind::Paste) => [false, false],
-    }
+fn text(margin: Option<f64>) -> String {
+    margin.map_or_else(|| "board rule".to_string(), |mm| format!("{mm} mm"))
 }
