@@ -56,6 +56,7 @@ pub mod route;
 mod route_rats;
 mod selection;
 mod shape;
+mod shape_cut;
 mod shape_gap;
 mod shape_overlap;
 mod shape_polygon;
@@ -147,6 +148,7 @@ pub use selection::{
     pick_filtered, pick_stack, pick_under_texts,
 };
 pub use shape::Shape;
+pub use shape_cut::CutShape;
 pub use shape_gap::Separation;
 pub use shape_polygon::ccw_ring;
 pub use staging::{Staging, footprint_extent, stage, stage_up};

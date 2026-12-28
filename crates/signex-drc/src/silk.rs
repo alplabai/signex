@@ -19,7 +19,7 @@ use pcb_geom::{
 };
 
 use crate::grown::GrownOpenings;
-use crate::near::{gap_under, near_pairs};
+use crate::near::{CutShapes, near_pairs};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -74,8 +74,9 @@ fn between(
         sides && owners && p.side == q.side && p.owner != q.owner
     });
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        let Some((gap, at)) = gap_under(&shapes[i], &shapes[j], *limit) else {
+        let Some((gap, at)) = cut.gap_under(i, j, *limit) else {
             continue;
         };
         let (p, q) = (piece(i), piece(j));

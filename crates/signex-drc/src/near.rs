@@ -3,7 +3,9 @@
 //! openings, courtyards): a sweep along x over their bounds, so the cost
 //! follows what is near each shape, not the square of the count.
 
-use pcb_geom::{PointNm, RectNm, Separation, Shape};
+use std::cell::OnceCell;
+
+use pcb_geom::{CutShape, PointNm, RectNm, Separation, Shape};
 
 /// Every pair `(i, j)`, `i < j`, whose bounds come within `reach` nm, for
 /// which `wanted(i, j)` holds. Each pair once.
@@ -34,12 +36,60 @@ pub(crate) fn near_pairs(
 /// apart; `Some(0)` when they touch or overlap; else the gap, under
 /// `limit`, with the point between them.
 pub(crate) fn gap_under(a: &Shape, b: &Shape, limit: i64) -> Option<(i64, pcb_geom::PointNm)> {
-    if a.overlaps(b) {
+    cut_gap_under(a, &CutShape::new(a), b, &CutShape::new(b), limit)
+}
+
+/// [`gap_under`] of two shapes already cut into their pieces.
+fn cut_gap_under(
+    a: &Shape,
+    cut_a: &CutShape,
+    b: &Shape,
+    cut_b: &CutShape,
+    limit: i64,
+) -> Option<(i64, PointNm)> {
+    if cut_a.overlaps(cut_b) {
         return Some((0, overlap_point(a, b)));
     }
-    let gap: Separation = a.separation(b);
+    let gap: Separation = cut_a.separation(cut_b);
     gap.is_under(limit)
         .then(|| (gap.distance_nm().min(limit - 1).max(0), gap.midpoint()))
+}
+
+/// The shapes of a [`near_pairs`] sweep, each cut into its convex pieces
+/// the first time a pair asks, so a large filled drawing near many pads is
+/// cut once, not once per pad.
+pub(crate) struct CutShapes<'a> {
+    shapes: &'a [Shape],
+    cut: Vec<OnceCell<CutShape>>,
+}
+
+impl<'a> CutShapes<'a> {
+    pub(crate) fn new(shapes: &'a [Shape]) -> Self {
+        Self {
+            shapes,
+            cut: shapes.iter().map(|_| OnceCell::new()).collect(),
+        }
+    }
+
+    fn cut(&self, i: usize) -> &CutShape {
+        self.cut[i].get_or_init(|| CutShape::new(&self.shapes[i]))
+    }
+
+    /// [`Shape::overlaps`] of shapes `i` and `j`.
+    pub(crate) fn overlaps(&self, i: usize, j: usize) -> bool {
+        self.cut(i).overlaps(self.cut(j))
+    }
+
+    /// [`Shape::separation`] of shapes `i` and `j`.
+    pub(crate) fn separation(&self, i: usize, j: usize) -> Separation {
+        self.cut(i).separation(self.cut(j))
+    }
+
+    /// [`gap_under`] of shapes `i` and `j`.
+    pub(crate) fn gap_under(&self, i: usize, j: usize, limit: i64) -> Option<(i64, PointNm)> {
+        let (a, b) = (&self.shapes[i], &self.shapes[j]);
+        cut_gap_under(a, self.cut(i), b, self.cut(j), limit)
+    }
 }
 
 /// Where two overlapping shapes meet, near enough to point at: the middle

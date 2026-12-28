@@ -24,7 +24,7 @@ use pcb_geom::{
 
 use crate::grown::GrownOpenings;
 use crate::limits::Object;
-use crate::near::near_pairs;
+use crate::near::{CutShapes, near_pairs};
 use crate::silk::{Piece, mask_openings_in};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
@@ -53,11 +53,12 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
     // `near_pairs` never pairs an opening with itself.
     let pairs = near_pairs(&shapes, *limit, |i, j| openings[i].side == openings[j].side);
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        if shapes[i].overlaps(&shapes[j]) {
+        if cut.overlaps(i, j) {
             continue;
         }
-        let gap = shapes[i].separation(&shapes[j]);
+        let gap = cut.separation(i, j);
         if !gap.is_under(*limit) {
             continue;
         }
