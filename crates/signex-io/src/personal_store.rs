@@ -10,16 +10,19 @@ use crate::{EffectScope, Expect, Failure, Reply, StoreKey, VersionToken, WriteOu
 /// The most bytes one notebook result record takes: two hashes.
 const NOTEBOOK_RESULTS_MAX_BYTES: u64 = 64 * 1024;
 
-/// What a personal record is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PersonalKind {
-    /// Which results file this computer last wrote for a project, and the
-    /// helper files that run used. Its item is the project's root.
-    NotebookResults,
+/// What a personal record is: a value an adapter reads the name and the
+/// limit of, never a list it matches on (ADR-0006 N11, "Adapters address
+/// items by opaque kind name"). Not `Copy`, so a name made at run time fits
+/// later without a change for its users.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PersonalKind {
+    name: &'static str,
+    locality: Locality,
+    max_bytes: u64,
 }
 
 /// Whom a kind of record belongs to (ADR-0008 D18).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Locality {
     /// This computer: never synced or mirrored, so a record brought from
     /// another one is never taken for this one's.
@@ -29,18 +32,28 @@ pub enum Locality {
 }
 
 impl PersonalKind {
-    pub const fn locality(self) -> Locality {
-        match self {
-            Self::NotebookResults => Locality::Machine,
-        }
+    /// Which results file this computer last wrote for a project, and the
+    /// helper files that run used. Its item is the project's root.
+    pub const NOTEBOOK_RESULTS: Self = Self {
+        name: "cell-results",
+        locality: Locality::Machine,
+        max_bytes: NOTEBOOK_RESULTS_MAX_BYTES,
+    };
+
+    /// The name an adapter keeps records of this kind under: one plain name,
+    /// no path.
+    pub const fn name(&self) -> &str {
+        self.name
+    }
+
+    pub const fn locality(&self) -> Locality {
+        self.locality
     }
 
     /// The most bytes a record of this kind takes. A longer one is neither
     /// written nor read.
-    pub const fn max_bytes(self) -> u64 {
-        match self {
-            Self::NotebookResults => NOTEBOOK_RESULTS_MAX_BYTES,
-        }
+    pub const fn max_bytes(&self) -> u64 {
+        self.max_bytes
     }
 }
 

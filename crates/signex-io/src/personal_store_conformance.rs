@@ -16,7 +16,7 @@ pub fn personal_store_keeps_its_contract(
     other: &StoreKey,
 ) {
     assert_eq!(
-        PersonalKind::NotebookResults.locality(),
+        PersonalKind::NOTEBOOK_RESULTS.locality(),
         Locality::Machine,
         "a record of this computer's own runs is never synced"
     );
@@ -36,7 +36,7 @@ pub fn scope_of(project: &StoreKey) -> EffectScope {
 /// The notebook result record of `project`.
 pub fn results_of(project: &StoreKey) -> PersonalItem {
     PersonalItem {
-        kind: PersonalKind::NotebookResults,
+        kind: PersonalKind::NOTEBOOK_RESULTS,
         item: project.clone(),
     }
 }
@@ -173,7 +173,7 @@ fn a_record_too_long_is_refused(store: &dyn PersonalStore, project: &StoreKey) {
         Ok(Some(record)) => record.version.clone(),
         other => panic!("a record is there: {other:?}"),
     };
-    let max = usize::try_from(PersonalKind::NotebookResults.max_bytes()).expect("a small cap");
+    let max = usize::try_from(PersonalKind::NOTEBOOK_RESULTS.max_bytes()).expect("a small cap");
     let long = vec![b'x'; max + 1];
     let refused = write(
         store,

@@ -1,7 +1,7 @@
 //! `NativePersonalStore`: the `PersonalStore` port in the person's own data
-//! folder (#4205). The record of a project's notebook results is
-//! `cell-results/<hash of the project's real path>.json`, the folder, name
-//! and bytes the app always used, so a record kept before still counts. The
+//! folder (#4205). A record is `<kind's name>/<hash of its item's real
+//! path>.json`; for a project's notebook results that is the folder, name and
+//! bytes the app always used, so a record kept before still counts. The
 //! data folder is held as a root of a [`ScopedFs`] of the store's own
 //! (write-ledger.md, B7), made here and handed to no one: the ports that
 //! work in projects share another one, so no scope of theirs, whatever its
@@ -71,7 +71,7 @@ impl NativePersonalStore {
         };
         let read = self
             .root(data)
-            .and_then(|root| read_record(&root, at.kind, &name));
+            .and_then(|root| read_record(&root, &at.kind, &name));
         match read {
             // No data folder: nothing is kept here.
             Err(Failure::MissingParentDir) => Ok(None),
@@ -90,7 +90,7 @@ impl NativePersonalStore {
         write: &PersonalWrite,
     ) -> Result<WriteOutcome, Failure> {
         write.allowed_in(scope)?;
-        let (kind, name) = (write.at.kind, file_name(&write.at)?);
+        let (kind, name) = (&write.at.kind, file_name(&write.at)?);
         let data = (self.data.as_ref())
             .ok_or_else(|| Failure::Io("no data folder to record the results in".to_string()))?;
         // The data folder itself is never made here.
@@ -117,7 +117,7 @@ impl NativePersonalStore {
 /// is missing. A new record lands without replacing one. What failed after
 /// the bytes landed, or in the cleanup of a refused write, is logged.
 fn land(root: &Root, name: &str, write: &PersonalWrite) -> Result<(), ConfineError> {
-    let folder = root.path().join(folder_name(write.at.kind));
+    let folder = root.path().join(write.at.kind.name());
     root.create_folders(&folder)?;
     let landing = match write.expect {
         Expect::Absent => Landing::New,
@@ -144,8 +144,8 @@ fn land(root: &Root, name: &str, write: &PersonalWrite) -> Result<(), ConfineErr
 }
 
 /// The record `name` of `kind` in the data folder `root`.
-fn read_record(root: &Root, kind: PersonalKind, name: &str) -> PersonalReadOutcome {
-    let folder = folder_name(kind);
+fn read_record(root: &Root, kind: &PersonalKind, name: &str) -> PersonalReadOutcome {
+    let folder = kind.name();
     match root.read_own_in(OsStr::new(folder), OsStr::new(name), kind.max_bytes()) {
         Ok(bytes) => Ok(bytes.map(|bytes| PersonalRecord {
             version: token_of(&bytes),
@@ -159,23 +159,12 @@ fn read_record(root: &Root, kind: PersonalKind, name: &str) -> PersonalReadOutco
     }
 }
 
-/// The folder of a kind's records, in the data folder.
-fn folder_name(kind: PersonalKind) -> &'static str {
-    match kind {
-        PersonalKind::NotebookResults => "cell-results",
-    }
-}
-
-/// The file name of the record `at`. A project's is the hash of its real
-/// path, links followed, so every way to its folder finds one record and a
+/// The file name of the record `at`: the hash of its item's real path, links
+/// followed, so every way to a project's folder finds one record and a
 /// copied or moved project starts with none.
 fn file_name(at: &PersonalItem) -> Result<String, Failure> {
-    match at.kind {
-        PersonalKind::NotebookResults => {
-            let real = real_path_of(&at.item).ok_or(Failure::UnsupportedKey)?;
-            Ok(hashed_name(&real.to_string_lossy()))
-        }
-    }
+    let real = real_path_of(&at.item).ok_or(Failure::UnsupportedKey)?;
+    Ok(hashed_name(&real.to_string_lossy()))
 }
 
 /// The SHA-256 of `text` in lower-case hex, as a JSON file's name.
