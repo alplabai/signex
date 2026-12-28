@@ -15,6 +15,7 @@ use signex_types::pcb::Point;
 use signex_types::pcb_text_face::{DrawnGlyphs, GlyphRegion, GlyphSource};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
+use crate::glyph_parts::Glyphs;
 use crate::region::{Polygon, fill_rings};
 use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
 
@@ -34,11 +35,7 @@ const MAX_GLYPH_CHARS: usize = 512;
 
 /// The most outline points one string's glyphs may give; the fill's work
 /// grows with them.
-const MAX_GLYPH_POINTS: usize = 50_000;
-
-/// The most parts (a glyph and the components it names) one glyph may
-/// have; [`crate::glyph_parts`] counts them before the glyph is walked.
-const MAX_GLYPH_PARTS: usize = 64;
+pub(crate) const MAX_GLYPH_POINTS: usize = 50_000;
 
 /// The most outline points all of one board's strings may give in one
 /// pass: past it, the strings left draw in the stroke font.
@@ -49,6 +46,9 @@ pub(crate) const MAX_BOARD_GLYPH_POINTS: usize = 400_000;
 pub enum GlyphFault {
     /// The bytes are no font the reader knows.
     NotAFont,
+    /// The font's outlines are not TrueType ones, which is all board
+    /// strings are drawn from.
+    NotTrueType,
     /// The text, at its size, does not fit the board's geometry.
     Unrepresentable(GeomError),
     /// The string is longer, or its glyphs have more outline points, than
@@ -60,6 +60,7 @@ impl fmt::Display for GlyphFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             GlyphFault::NotAFont => f.write_str("the file is not a font this build reads"),
+            GlyphFault::NotTrueType => f.write_str("the font has no TrueType outlines"),
             GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
             GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
         }
@@ -94,7 +95,9 @@ pub(crate) fn draw_glyphs_within(
 ) -> Result<(DrawnGlyphs, usize), GlyphFault> {
     let max_points = max_points.min(MAX_GLYPH_POINTS);
     let face = Face::parse(font, face_index).map_err(|_| GlyphFault::NotAFont)?;
-    let scale = source.size_mm / cap_height_units(&face);
+    // Every glyph walked is checked first, the cap height's "H" too.
+    let glyphs = Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
+    let scale = source.size_mm / cap_height_units(&face, &glyphs);
     if !(scale.is_finite() && scale > 0.0) {
         return Err(GeomError::Unrepresentable("text.size").into());
     }
@@ -104,7 +107,7 @@ pub(crate) fn draw_glyphs_within(
     let mut rings = Rings::new(GLYPH_TOLERANCE_MM / scale, max_points);
     for glyph in source.content.chars() {
         let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
-        if crate::glyph_parts::glyph_parts(&face, id, MAX_GLYPH_PARTS).is_none() {
+        if !glyphs.walkable(id) {
             return Err(GlyphFault::TooComplex);
         }
         face.outline_glyph(id, &mut rings);
@@ -137,11 +140,11 @@ pub(crate) fn draw_glyphs_within(
 }
 
 /// The face's cap height in font units: the one it states, else the top of
-/// its "H", else a share of its em.
-fn cap_height_units(face: &Face<'_>) -> f64 {
+/// its "H" (when it may be walked), else a share of its em.
+fn cap_height_units(face: &Face<'_>, glyphs: &Glyphs<'_>) -> f64 {
     let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
     let of_h = || {
-        let id = face.glyph_index('H')?;
+        let id = face.glyph_index('H').filter(|id| glyphs.walkable(*id))?;
         let top = face.glyph_bounding_box(id)?.y_max;
         (top > 0).then_some(f64::from(top))
     };

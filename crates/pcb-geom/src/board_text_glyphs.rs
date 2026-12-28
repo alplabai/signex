@@ -11,7 +11,9 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_text_face::{DrawnGlyphs, GlyphSource};
 use uuid::Uuid;
 
-use crate::truetype_glyphs::{GlyphFault, MAX_BOARD_GLYPH_POINTS, draw_glyphs_within};
+use crate::truetype_glyphs::{
+    GlyphFault, MAX_BOARD_GLYPH_POINTS, MAX_GLYPH_POINTS, draw_glyphs_within,
+};
 
 /// The face a string's glyphs are drawn from: its family, case and outer
 /// spaces ignored, and its weight and slant.
@@ -47,6 +49,7 @@ impl FaceBytes {
     /// The face at `index` of `bytes`, if they hold one this build reads.
     pub fn checked(bytes: Arc<[u8]>, index: u32) -> Result<Self, GlyphFault> {
         let face = ttf_parser::Face::parse(&bytes, index).map_err(|_| GlyphFault::NotAFont)?;
+        crate::glyph_parts::Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
         Ok(Self {
             bytes,
@@ -121,13 +124,21 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
                 work.missing.insert(wanted);
                 None
             }
+            // The budget spent, the strings left are not walked at all.
+            FaceLookup::Ready(_) if points_left == 0 => {
+                work.faults.push((text.uuid, GlyphFault::TooComplex));
+                None
+            }
             FaceLookup::Ready(bytes) => {
                 match draw_glyphs_within(&bytes.bytes, bytes.index, source, points_left) {
                     Ok((glyphs, points)) => {
-                        points_left -= points;
+                        points_left = points_left.saturating_sub(points);
                         Some(Arc::new(glyphs))
                     }
+                    // A refused string may have walked up to its bound: it
+                    // is charged the whole of it.
                     Err(fault) => {
+                        points_left = points_left.saturating_sub(MAX_GLYPH_POINTS);
                         work.faults.push((text.uuid, fault));
                         None
                     }
