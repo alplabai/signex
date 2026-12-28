@@ -5,14 +5,18 @@
 //! need the project's folder bound.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use signex_i18n::RenderTranslatable;
+use signex_io::OriginClass;
 use signex_types::project::write_project;
 
 use super::ProjectFontsMsg;
+use crate::app::agent::Origin;
 use crate::app::agent::journal::tests_support::{bound_project, with_native_ports};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::document_lease::tests::{hold, holder_host};
+use crate::app::handlers::document_files::save_port_tests::{Watch, watched_ports};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
@@ -47,7 +51,7 @@ fn is_copy_landing(message: &Message) -> bool {
     matches!(
         message,
         Message::Project(ProjectMsg::Tab(ProjectTabMsg::Fonts {
-            msg: ProjectFontsMsg::FileStored { .. },
+            msg: ProjectFontsMsg::FileStored { .. } | ProjectFontsMsg::InstalledFilesStored { .. },
             ..
         }))
     )
@@ -57,15 +61,29 @@ fn is_copy_landing(message: &Message) -> bool {
 /// copied: the copy that landed, not handed to `update` yet. The file is not
 /// listed, so the landing removes it.
 fn copy_landed_on_a_held_project() -> (Signex, Message, PathBuf, tempfile::TempDir) {
+    copy_landed_after(&Arc::default(), |app, id, font| {
+        app.update(fonts_message(id, ProjectFontsMsg::FilePicked(Some(font))))
+    })
+}
+
+/// [`copy_landed_on_a_held_project`] for the add `ask` starts, the store
+/// watched by `watch`.
+fn copy_landed_after(
+    watch: &Arc<Watch>,
+    ask: impl FnOnce(&mut Signex, ProjectId, PathBuf) -> iced::Task<Message>,
+) -> (Signex, Message, PathBuf, tempfile::TempDir) {
     let _ = crate::diagnostics::init_logging();
     let (host, book) = holder_host();
     let dir = tempfile::tempdir().expect("a folder");
-    let workspace = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
-    let (mut app, id) = open_unbound(workspace.with_extensions(host));
+    let mut workspace =
+        app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]).with_extensions(host);
+    workspace
+        .configure_ports(watched_ports(watch))
+        .expect("every required port");
+    let (mut app, id) = open_unbound(workspace);
     bound_project(&mut app, dir.path());
     let outside = tempfile::tempdir().expect("a folder");
-    let picked = ProjectFontsMsg::FilePicked(Some(font_file(outside.path())));
-    let copy = app.update(fonts_message(id, picked));
+    let copy = ask(&mut app, id, font_file(outside.path()));
     let landed = crate::task_driver::TaskDriver::new()
         .outputs(copy)
         .expect("the copy ends")
@@ -193,6 +211,42 @@ fn a_font_removal_in_flight_counts_as_a_write_for_a_branch_switch() {
     settle(&mut app, task);
     assert!(!app.a_write_is_running(), "the removal finished");
     assert!(!copy.exists(), "the copy is removed");
+}
+
+/// ADR-0008 D3: the removal is stamped for who asked for the add, not for
+/// the window it lands in.
+#[test]
+fn an_agents_unlisted_copy_is_taken_back_as_the_agent() {
+    let watch = Arc::<Watch>::default();
+    let (mut app, landed, copy, _dir) = copy_landed_after(&watch, |app, _, font| {
+        app.with_origin(Origin::agent(None), |app| begin_add(app, &font).1)
+    });
+
+    let task = app.update(landed);
+    settle(&mut app, task);
+
+    assert!(!copy.exists(), "the copy is removed");
+    let writers = watch.writers.lock().expect("the writers");
+    assert_eq!(*writers, [OriginClass::Agent], "the copy");
+    let takers = watch.takers.lock().expect("the takers");
+    assert_eq!(*takers, [OriginClass::Agent], "its removal");
+}
+
+/// Add installed font... is the window's: its removal is the person's, also
+/// when it lands while an agent's command runs.
+#[test]
+fn a_persons_unlisted_family_copy_is_taken_back_as_the_person() {
+    let watch = Arc::<Watch>::default();
+    let (mut app, landed, copy, _dir) = copy_landed_after(&watch, |app, id, font| {
+        super::installed::copy_family_files(app, id, "Roboto".into(), move |_: &str| vec![font])
+    });
+
+    let task = app.with_origin(Origin::agent(None), |app| app.update(landed));
+    settle(&mut app, task);
+
+    assert!(!copy.exists(), "the copy is removed");
+    let takers = watch.takers.lock().expect("the takers");
+    assert_eq!(*takers, [OriginClass::Person]);
 }
 
 /// Only the copy the add made is removed: a file another program put at its

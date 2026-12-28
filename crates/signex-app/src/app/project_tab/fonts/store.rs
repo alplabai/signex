@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use sha2::{Digest, Sha256};
+use signex_commands::admission::Subject;
 use signex_i18n::{I18n, Translatable, ids, t};
 use signex_output::font_file::{FontFileProblem, inspect_font_file};
 use signex_types::project::{
@@ -203,12 +204,13 @@ pub(super) fn store_font_files(
 
 /// Take `font`'s copy back out of the open project `project_id` in
 /// `project_dir`, whose list does not name it, through the document store.
-/// It ends in `CopyRemoved`.
+/// `asked_by` asked for the add. It ends in `CopyRemoved`.
 pub(super) fn take_back_copy(
     app: &mut Signex,
     project_id: ProjectId,
     project_dir: &Path,
     font: &StoredFont,
+    asked_by: Subject,
 ) -> Task<Message> {
     let target = project_dir.join(&font.path);
     let place = CreatePlace {
@@ -218,7 +220,7 @@ pub(super) fn take_back_copy(
     let (copy, written) = (target.clone(), font.written);
     Creation::new(
         place,
-        app.command_subject(),
+        asked_by,
         move |files| files.take_back(&copy, written),
         move |taken| {
             let left = taken.err().map(|failed| (target, failed.why));

@@ -34,7 +34,7 @@ use crate::persist::{ContentHash, DiskDrift};
 
 /// What the watched store saw, and the writes it is still to drop.
 #[derive(Default)]
-pub(super) struct Watch {
+pub(crate) struct Watch {
     pub(super) writes: AtomicUsize,
     pub(super) reads: AtomicUsize,
     pub(super) drops: AtomicUsize,
@@ -46,7 +46,9 @@ pub(super) struct Watch {
     /// While set, a write waits inside the store before it lands.
     pub(super) held: AtomicBool,
     /// Who each write's scope was stamped for.
-    pub(super) writers: Mutex<Vec<OriginClass>>,
+    pub(crate) writers: Mutex<Vec<OriginClass>>,
+    /// Who each take-back's scope was stamped for.
+    pub(crate) takers: Mutex<Vec<OriginClass>>,
 }
 
 struct Watched {
@@ -97,6 +99,9 @@ impl DocumentStore for Watched {
     }
 
     fn take_back(&self, scope: &EffectScope, made: Made, reply: Reply<ChangeOutcome>) {
+        let mut takers = self.watch.takers.lock().expect("the takers");
+        takers.push(scope.origin().clone());
+        drop(takers);
         self.inner.take_back(scope, made, reply);
     }
 
@@ -181,7 +186,7 @@ pub(super) fn with_tab(app: &mut Signex, sheet: &Path) {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
 }
 
-pub(super) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
+pub(crate) fn watched_ports(watch: &Arc<Watch>) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     let store = Watched {
         inner: NativeDocumentStore::new(Arc::clone(&held)),

@@ -37,6 +37,7 @@ use std::sync::Arc;
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_commands::admission::Subject;
 use signex_engine::ProjectFontCommand;
 use signex_i18n::{Translatable, ids, t};
 use signex_types::project::{
@@ -66,18 +67,20 @@ pub enum ProjectFontsMsg {
     FilePicked(Option<PathBuf>),
     /// The file was read, checked and copied off the UI thread, or why not.
     /// `waiting` is the command run with operands answered now; `None` for
-    /// the picker's file.
+    /// the picker's file. `asked_by` asked for the add.
     FileStored {
         source: PathBuf,
         stored: Arc<Result<StoredFont, Translatable>>,
         waiting: Option<Box<WaitingCommand>>,
+        asked_by: Subject,
     },
     /// Add <family> to project (#3401): the installed family's own files
     /// were found and copied off the UI thread, each with what came of it;
-    /// none found is an empty list.
+    /// none found is an empty list. `asked_by` asked for the add.
     InstalledFilesStored {
         family: String,
         stored: Arc<Vec<(PathBuf, Result<StoredFont, Translatable>)>>,
+        asked_by: Subject,
     },
     Removed {
         family: String,
@@ -223,8 +226,9 @@ impl Signex {
         source: &Path,
         stored: &Result<StoredFont, Translatable>,
         waiting: Option<Box<WaitingCommand>>,
+        asked_by: &Subject,
     ) -> Task<Message> {
-        finish_font_store(self, project_id, source, stored, waiting)
+        finish_font_store(self, project_id, source, stored, waiting, asked_by)
     }
 
     /// A file this add copied that the project then did not list (refused
@@ -234,14 +238,16 @@ impl Signex {
     /// left alone. A project that closed lists nothing, so its copy is
     /// removed from the folder it was stored in.
     ///
-    /// The removal counts as a running write for its open project until it
-    /// ends (`CopyRemoved`), so a branch switch does not start meanwhile.
+    /// The removal is admitted for `asked_by`, who asked for the add. It
+    /// counts as a running write for its open project until it ends
+    /// (`CopyRemoved`), so a branch switch does not start meanwhile.
     fn discard_unlisted_copy(
         &mut self,
         project_id: ProjectId,
         stored: &Result<StoredFont, Translatable>,
+        asked_by: &Subject,
     ) -> Task<Message> {
-        discard_unlisted_copy(self, project_id, stored)
+        discard_unlisted_copy(self, project_id, stored, asked_by)
     }
 
     /// List a copied file under its families as one General step and say so
@@ -343,10 +349,13 @@ fn dispatch_project_fonts(
             source,
             stored,
             waiting,
-        } => return app.finish_font_store(project_id, &source, &stored, waiting),
-        ProjectFontsMsg::InstalledFilesStored { family, stored } => {
-            return app.finish_installed_store(project_id, &family, &stored);
-        }
+            asked_by,
+        } => return app.finish_font_store(project_id, &source, &stored, waiting, &asked_by),
+        ProjectFontsMsg::InstalledFilesStored {
+            family,
+            stored,
+            asked_by,
+        } => return app.finish_installed_store(project_id, &family, &stored, &asked_by),
         ProjectFontsMsg::Removed { family } => {
             app.edit_fonts_from_tab(project_id, &ProjectFontCommand::Remove { family })
                 .ignore("the refusal is kept in the tab and shown under the table");
@@ -408,6 +417,7 @@ fn drop_closed_fonts_message(
             source,
             stored,
             waiting,
+            asked_by,
         } => {
             let answered = match waiting {
                 Some(waiting) => {
@@ -417,7 +427,7 @@ fn drop_closed_fonts_message(
                 }
                 None => Task::none(),
             };
-            let removal = app.discard_unlisted_copy(project_id, &stored);
+            let removal = app.discard_unlisted_copy(project_id, &stored, &asked_by);
             Task::batch([answered, removal])
         }
         _ => {
@@ -466,6 +476,8 @@ fn begin_font_store(
     app.fonts_tab(project_id).adding = true;
     let place = store::font_place(project_id, &dir, &source);
     let reading = source.clone();
+    let asked_by = app.command_subject();
+    let asker = asked_by.clone();
     let copy =
         move |files: &mut StoreFiles| Ok(store::store_font_file(&reading, &dir, &listed, files));
     let landed = move |copied: Result<_, CreationFailed>| {
@@ -479,10 +491,11 @@ fn begin_font_store(
                 source,
                 stored: Arc::new(stored),
                 waiting,
+                asked_by,
             },
         )
     };
-    Ok(Creation::new(place, app.command_subject(), copy, landed).begin(app))
+    Ok(Creation::new(place, asker, copy, landed).begin(app))
 }
 
 fn font_store_dir(
@@ -520,11 +533,12 @@ fn finish_font_store(
     source: &Path,
     stored: &Result<StoredFont, Translatable>,
     waiting: Option<Box<WaitingCommand>>,
+    asked_by: &Subject,
 ) -> Task<Message> {
     let Some(waiting) = waiting else {
         app.list_stored_font(project_id, source, stored)
             .ignore("the outcome is in Messages and the tab");
-        let discard = app.discard_unlisted_copy(project_id, stored);
+        let discard = app.discard_unlisted_copy(project_id, stored, asked_by);
         return Task::batch([discard, app.load_project_fonts_task(project_id)]);
     };
     let target = app
@@ -537,7 +551,7 @@ fn finish_font_store(
             Err(reason) => CommandOutcome::Disabled { reason },
         }
     });
-    let discard = app.discard_unlisted_copy(project_id, stored);
+    let discard = app.discard_unlisted_copy(project_id, stored, asked_by);
     Task::batch([answered, discard, app.load_project_fonts_task(project_id)])
 }
 
@@ -545,6 +559,7 @@ fn discard_unlisted_copy(
     app: &mut Signex,
     project_id: ProjectId,
     stored: &Result<StoredFont, Translatable>,
+    asked_by: &Subject,
 ) -> Task<Message> {
     let font = match stored {
         Ok(font) if font.copied => font,
@@ -564,7 +579,7 @@ fn discard_unlisted_copy(
     }
     let dir = project.dir().to_path_buf();
     app.fonts_tab(project_id).removals += 1;
-    store::take_back_copy(app, project_id, &dir, font)
+    store::take_back_copy(app, project_id, &dir, font, asked_by.clone())
 }
 
 /// Say in Messages which copy an ended removal left, if it left one.

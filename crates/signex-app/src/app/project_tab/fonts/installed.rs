@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_engine::ProjectFontCommand;
 use signex_i18n::{Translatable, ids, t};
 
@@ -51,8 +52,9 @@ impl Signex {
         project_id: ProjectId,
         family: &str,
         stored: &[(PathBuf, Result<StoredFont, Translatable>)],
+        asked_by: &Subject,
     ) -> Task<Message> {
-        finish_installed_store(self, project_id, family, stored)
+        finish_installed_store(self, project_id, family, stored, asked_by)
     }
 
     fn list_installed_family(
@@ -97,6 +99,8 @@ pub(super) fn copy_family_files(
     app.fonts_tab(project_id).adding = true;
     let place = store::font_place(project_id, &dir, Path::new(&family));
     let searched = family.clone();
+    let asked_by = app.command_subject();
+    let asker = asked_by.clone();
     let copy = move |files: &mut StoreFiles| {
         let sources = find(&searched);
         Ok(store::store_font_files(&sources, &dir, &listed, files))
@@ -111,10 +115,11 @@ pub(super) fn copy_family_files(
             ProjectFontsMsg::InstalledFilesStored {
                 family,
                 stored: Arc::new(stored),
+                asked_by,
             },
         )
     };
-    Creation::new(place, app.command_subject(), copy, landed).begin(app)
+    Creation::new(place, asker, copy, landed).begin(app)
 }
 
 fn finish_installed_store(
@@ -122,10 +127,11 @@ fn finish_installed_store(
     project_id: ProjectId,
     family: &str,
     stored: &[(PathBuf, Result<StoredFont, Translatable>)],
+    asked_by: &Subject,
 ) -> Task<Message> {
     app.list_installed_family(project_id, family, stored);
     let mut tasks: Vec<Task<Message>> = (stored.iter())
-        .map(|(_, result)| app.discard_unlisted_copy(project_id, result))
+        .map(|(_, result)| app.discard_unlisted_copy(project_id, result, asked_by))
         .collect();
     tasks.push(app.load_project_fonts_task(project_id));
     Task::batch(tasks)
