@@ -932,6 +932,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_board_outline",
     "set_board_panel",
     "set_board_room",
+    "set_board_string",
     "set_diff_pair_width",
     "set_footprint_position",
     "set_footprint_rotation",

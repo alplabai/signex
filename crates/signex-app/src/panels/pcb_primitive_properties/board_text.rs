@@ -186,7 +186,7 @@ fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
             ids::PCB_PRIM_STRING_ITALIC_TIP
         ),
     ]
-    .spacing(SP.m);
+    .spacing(look.ctx.text_scale.spacing.m);
     s.push(
         common,
         ids::PCB_PRIM_STRING_BOLD,

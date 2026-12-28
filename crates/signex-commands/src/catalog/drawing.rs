@@ -431,6 +431,17 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         operands: super::operands::BOARD_GRAPHIC_SET,
         ..CommandMetadata::DEFAULT
     },
+    // #4383: a board string's face, as its Properties rows set it.
+    CommandMetadata {
+        id: "set_board_string",
+        category: "edit",
+        label: command_ids::CMD_SET_BOARD_STRING,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::BOARD_STRING_SET,
+        ..CommandMetadata::DEFAULT
+    },
     // #2368: a footprint's designator or comment placed on its own, as a
     // drag on the board moves it. No default key.
     CommandMetadata {

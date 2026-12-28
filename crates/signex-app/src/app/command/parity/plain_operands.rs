@@ -49,6 +49,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_object_visible",
     "set_object_transparency",
     "set_board_graphic",
+    "set_board_string",
     "set_footprint_text",
     "footprint_move_pads",
     "footprint_align_pads",

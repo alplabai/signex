@@ -209,6 +209,10 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              use the Shapes tools of the symbol editor",
         ),
         // #2368: a person drags the text on the board.
+        "set_board_string" => Some(
+            "`set_board_string` needs the operands `document`, `id`, `field` and `value`; \
+             select the string and use Properties",
+        ),
         "set_footprint_text" => Some(
             "`set_footprint_text` needs the operands `document`, `designator`, `text`, \
              `field` and `value` — drag the designator or comment on the board",

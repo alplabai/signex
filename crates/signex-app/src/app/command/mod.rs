@@ -47,6 +47,9 @@ mod board_operands;
 mod board_route_operands;
 mod board_rule_operands;
 #[cfg(test)]
+mod board_string_operand_tests;
+mod board_string_operands;
+#[cfg(test)]
 mod board_view_operand_tests;
 mod board_view_operands;
 pub(crate) mod bridge;

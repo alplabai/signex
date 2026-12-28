@@ -789,6 +789,7 @@ cmd-place-board-text-frame = Place text wrapped in a box on the active layer
 cmd-menu-place-board-text-frame = Text Frame
 cmd-add-board-graphic = Add a line, arc, circle, rectangle or text frame to a board
 cmd-set-board-graphic = Set one field of a board drawing
+cmd-set-board-string = Set the font, weight, slant or inversion of a board string
 cmd-set-footprint-text = Set the place, angle, height or justification of a component's designator or comment
 cmd-set-footprint-position = Move a component on the board to a point
 cmd-set-footprint-rotation = Set the rotation of a component on the board
