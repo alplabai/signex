@@ -188,18 +188,6 @@ impl Signex {
         say_put_back(&self.ui_state.i18n, label, put_back);
     }
 
-    fn say_put_back(&self, label: &str, put_back: Vec<PutBack>) {
-        for PutBack { path, discard } in put_back {
-            log_notices(&self.ui_state.i18n, &discard.notices);
-            if let Some(error) = discard.error {
-                crate::diagnostics::log_error(
-                    &format!("{label}: could not put back '{}'", path.display()),
-                    &anyhow::Error::new(error),
-                );
-            }
-        }
-    }
-
     /// Every sheet of `run` is done: the changed ones read unsaved and are
     /// redrawn, and the group is recorded as `recorded` names it. `notes_edit`
     /// as in `SheetRun`.
