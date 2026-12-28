@@ -204,6 +204,8 @@ fn a_take_back_that_fails_after_the_sheet_moved_reports_the_sheet() {
     let mut document = app.document_state.engines[&top].document().clone();
     document.drawings = vec![rect(20.0, true)];
     let mut engine = Engine::new(document).expect("engine");
+    // A new engine has no save point, and without one the sheet is never clean.
+    engine.mark_saved();
     let group = app.document_state.mint_undo_group();
     engine.begin_transaction().expect("it begins");
     let item = SelectedItem::new(id, SelectedKind::Drawing);
