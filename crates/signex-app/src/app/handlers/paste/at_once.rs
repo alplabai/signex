@@ -59,6 +59,8 @@ impl Signex {
             return Err(Translatable::new(ids::NOTICE_PASTE_READ_ONLY)
                 .arg("path", target.display().to_string()));
         }
+        // A part from another project brings its picture along (#4367).
+        self.note_pasted_pictures(copied.payload.fragment(), &target);
         let source = copied.payload.fragment();
         state.target_power = paste_target_power(self, &target);
         state.copied_nets = plan::copied_nets(source, &state.target_power);

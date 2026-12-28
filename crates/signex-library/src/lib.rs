@@ -48,6 +48,7 @@ pub mod manufacturer;
 pub mod param;
 pub mod param_edit;
 pub mod part_footprint;
+pub mod picture_asset;
 pub mod pin_name_match;
 pub mod placed_value;
 pub mod pricing;

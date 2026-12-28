@@ -104,7 +104,9 @@ pub fn pin_tips<'a>(
 }
 
 /// World box of `sym`'s body: the graphics of its unit and body style, with
-/// no pins and no text, strokes not counted. `None` when it draws no body.
+/// no pins and no text, strokes not counted. A picture counts with its whole
+/// box, with or without a border, so a part drawn only as a picture still
+/// has a body for the not-fitted marks. `None` when it draws no body.
 pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
     let t = SymbolTransform::from_symbol(sym);
     let body = lib.effective_body(sym.unit, sym.body_style);
@@ -114,6 +116,9 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
             lower_graphic(&lg.graphic, lg.fill_color(), &t, &mut lowered);
         }
     }
+    let pictures = super::symbol_images(lib, sym)
+        .into_iter()
+        .filter_map(|picture| points_bounds(&picture.corners()));
     lowered
         .iter()
         .filter_map(|p| match p {
@@ -128,6 +133,7 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
             | SymbolPrimitive::Pin { .. }
             | SymbolPrimitive::PinMark { .. } => None,
         })
+        .chain(pictures)
         .reduce(|a, b| a.union(&b))
 }
 

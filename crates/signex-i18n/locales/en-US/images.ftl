@@ -63,6 +63,9 @@ images-missing = Image file missing on { $sheet }: { $file }. The sheet keeps th
 # A part placed from a library whose symbol holds a picture the library
 # could not give (#4367); { $reason } is one of the refusals above.
 images-symbol-picture-missing = The picture { $file } of { $part } could not be read from its library ({ $reason }). The part is placed and draws a placeholder.
+# A part pasted onto { $sheet } (its file name) whose symbol holds a picture
+# its project lacks and no other open project could give (#4367).
+images-pasted-picture-missing = The picture { $file } of a part pasted on { $sheet } is missing from its project ({ $reason }). Put the file into the project's assets/images/.
 
 ## The Place Image dialog (mockup row 204)
 # { $sheet } is the sheet's file name.

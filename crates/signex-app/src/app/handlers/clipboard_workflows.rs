@@ -279,6 +279,8 @@ fn prepared_paste(
         ));
         return None;
     }
+    // A part from another project brings its picture along (#4367).
+    app.note_pasted_pictures(copied.payload.fragment(), &target);
     let payload = copied.payload.clone();
     Some((payload, target, copied.origin))
 }

@@ -278,7 +278,9 @@ Show in folder opens the file manager on the image's file, off the UI thread.
 
 The project's assets are scanned off the UI thread: every file of
 `assets/images/` and every file an image of the project's sheets names (closed
-sheets read from disk), each checked and hashed. A use is missing when its
+sheets read from disk), each checked and hashed. The pictures of placed parts
+(#4367) count too: each part that draws a picture is one use of its file
+(`image_asset_report::image_uses`). A use is missing when its
 file is gone, refused or holds other content than its hash names; a pick
 waiting for its save is not missing. The scan runs when the images of the
 open sheets, the picks waiting or the files on disk (a copy landed, a relink)
@@ -297,7 +299,8 @@ change; a project with no image is scanned when Place ▸ Graphic… opens or
   against the folder the canvas uses for it (its project's folder, or its own
   for a loose sheet); a closed sheet of the run's project against the project
   folder. A pick waiting for its copy is not missing in the folder it is copied
-  into, and only there.
+  into, and only there. A part's picture whose file is missing is one finding
+  per part, at the picture's centre, selecting the part.
 - `list_image_assets document=<sheet>` answers `{"root", "folder", "assets":
   [{"file", "format", "bytes", "width_px", "height_px", "uses", "missing",
   "pending", "sheets"}], "missing"}` once the scan lands.
@@ -343,11 +346,18 @@ for its picture too. A style that leaves the body out (`Hidden`, `Outline`)
 leaves the picture out. A style that greys the body (`Greyed`, `GreyCross`)
 lays the picture at the opacity that lets the paper show through by the
 share the grey moves an ink toward the paper, so the blend is the same. The
-other styles draw the picture as is. The picture is in its part's PDF
-layer: Not-fitted parts or Parts. The files an export reads are those of
-the pictures it draws (`signex_output::svg::drawn_images`, used by the app
-and the batch run), so a part whose body is left out reads no picture and
-names no missing file in Messages.
+other styles draw the picture as is. A picture is part of the body the
+marks are set on: the body box (`body_bounds`) takes the picture's whole
+box, border or not, so a part drawn only as a picture still gets its cross,
+its NF or its Δ badge. The marks of a part with a picture are painted after
+the picture, so an opaque picture never covers the cross. The canvas draws
+the same look: no picture for a style that leaves the body out, the same
+dimmed opacity for a greying style, and the cross drawn again over the
+picture. The picture is in its part's PDF layer: Not-fitted parts or
+Parts. The files an export reads are those of the pictures it draws
+(`signex_output::svg::drawn_images`, used by the app and the batch run), so
+a part whose body is left out reads no picture and names no missing file in
+Messages.
 
 ## Images in library symbols
 
@@ -394,6 +404,32 @@ sheets hold and of the bodies of the project's table, as it takes sheet
 images: a waiting one from memory, any other read from the project, and one
 that cannot be read is left out and said in Messages.
 
+**Read through the library.** The placement and Update from library read a
+picture through the library's adapter (`LibraryAdapter::read_picture`,
+ADR-0006 "One IO path"); a file-backed library reads it from its folder
+(`signex_library::picture_asset`), a library with no folder has none.
+
+**Paste into another project.** A part pasted (Paste, Smart Paste, Paste
+Array, Duplicate) onto a sheet of another project brings its picture along,
+as placement does. A copy still waiting for another project's save is owed
+to this one too. Otherwise the picture is read off the UI thread
+(`images/paste_pictures.rs`): a file the project already holds needs
+nothing; one an open sheet of another project holds waits as a copy, written
+when the sheet is saved; one that no open project gives is said in Messages,
+the sheet named as missing it.
+
+**Copy into another library.** Copy into library (a symbol from a file in no
+library) and a Save As of a symbol file into another library carry the
+pictures the symbols name, as a footprint carries its STEP models. Each is
+read from the folder the source file reads its pictures from and written into
+the target library before the symbol (`LibraryAdapter::store_pictures`, one
+commit), so the library never holds the symbol without them. A path that
+holds another picture, or a picture that cannot be read, refuses the copy.
+
+**A library in Git.** A library's `assets/images/` is its own folder: Re-init
+commits it and the uncommitted-changes check lists a file there that is not
+committed, so a clone holds every picture its symbols name.
+
 **A missing library picture.** When the library cannot give the picture
 (the file is gone, refused, or no longer matches its hash), the part is still
 placed and Messages says which picture of which part could not be read. The
@@ -421,13 +457,15 @@ Properties shows only its file.
 
 Not yet covered, each a follow-up:
 
-- the ERC check for a missing image file, and the asset report's counts
-  (the Projects tree's uses and the status bar's missing count), which see
-  sheet images only;
 - a picture of a part in a database library, whose library folder holds no
   `assets/images/`, so it is reported missing;
 - the alternate-drawing switch of a placed part, which does not copy the
   new drawing's pictures;
 - the Personal-mode update applied when a sheet opens, which leaves a body
   with a picture pending for Update from library rather than copy the
-  picture itself (see Placing the part).
+  picture itself (see Placing the part);
+- a paste from another Signex window or a closed project: only the open
+  sheets of this window are asked for the picture, so one they lack is said
+  missing (see Paste into another project);
+- a library delete, which leaves the library's `assets/images/` folder in
+  place.

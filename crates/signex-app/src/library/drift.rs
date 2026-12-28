@@ -729,9 +729,7 @@ pub fn read_symbols(input: ApplyInput, libs: &[MountedLibrary]) -> SymbolsRead {
                         || symbol.name.clone(),
                         |l| format!("{}/{}", l.display_name, symbol.name),
                     );
-                    let pictures = mounted
-                        .map(|l| super::place::read_pictures(&l.path, &symbol))
-                        .unwrap_or_default();
+                    let pictures = super::place::read_pictures(&opened.adapter, &symbol);
                     Ok((shown, symbol.to_lib_symbol(lib_id.clone()), pictures))
                 });
             let held_back = !decided.moved.is_empty();

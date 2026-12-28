@@ -19,6 +19,7 @@ pub(crate) mod export;
 mod folder;
 mod mirror;
 mod panel;
+mod paste_pictures;
 mod place;
 pub(crate) mod read;
 pub(crate) mod reencode;
@@ -52,6 +53,7 @@ pub(crate) use cache::{EditorPictures, ImageCache, ImageEntry, ImageKey, symbol_
 pub use copy::CopiesFor;
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;
+pub use paste_pictures::{PastedPicture, PastedPictureRead};
 pub use read::{CopyFailure, CopyLanded};
 pub use relink::{RelinkRead, RelinkScope};
 
@@ -91,6 +93,11 @@ pub enum ImagesMsg {
         key: ImageKey,
         sheet: PathBuf,
         error: String,
+    },
+    /// The pictures of pasted parts (#4367) were read, each with what it
+    /// came to.
+    PastedPicturesRead {
+        results: Vec<(PastedPicture, PastedPictureRead)>,
     },
     /// The copies the save `save` made into the project landed, each with
     /// its result.
@@ -159,6 +166,10 @@ fn dispatch_images(app: &mut Signex, msg: ImagesMsg) -> Task<Message> {
         }
         ImagesMsg::PictureUndecodable { key, sheet, error } => {
             app.picture_undecodable(key, &sheet, &error);
+            Task::none()
+        }
+        ImagesMsg::PastedPicturesRead { results } => {
+            app.pasted_pictures_read(results);
             Task::none()
         }
         ImagesMsg::CopiesWritten { save, results } => {

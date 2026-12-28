@@ -10,7 +10,24 @@
 
 use super::super::*;
 use crate::app::images::{ImageEntry, ImageKey};
-use signex_types::schematic::{DrawingPlacement, PlacedSymbolImage, SchDrawing, SchImage};
+use signex_types::schematic::{
+    DrawingPlacement, NOT_FITTED_PAPER_SHARE, NotFittedStyle, PlacedSymbolImage, SchDrawing,
+    SchImage, not_fitted_cross,
+};
+
+/// The pictures one placed part draws, in its not-fitted look.
+struct PartPictures<'a> {
+    pictures: Vec<PlacedSymbolImage<'a>>,
+    /// The share of each picture's own alpha it draws at.
+    opacity: f32,
+    /// The not-fitted cross drawn over the pictures, when its style crosses.
+    cross: Option<
+        [(
+            signex_types::schematic::Point,
+            signex_types::schematic::Point,
+        ); 2],
+    >,
+}
 
 /// Spacing of the placeholder's hatch lines, in screen pixels.
 const HATCH_SPACING_PX: f32 = 8.0;
@@ -47,7 +64,7 @@ impl SchematicCanvas<'_> {
             .peekable();
         // The pictures of the placed parts draw above the circuit (#4367).
         let parts = match placement {
-            DrawingPlacement::Above => sheet.placed_symbol_images(),
+            DrawingPlacement::Above => self.part_pictures(sheet),
             DrawingPlacement::Behind => Vec::new(),
         };
         if images.peek().is_none() && parts.is_empty() {
@@ -84,21 +101,97 @@ impl SchematicCanvas<'_> {
                 Some(ImageEntry::Loading) | None => {}
             }
         }
-        for placed in &parts {
-            self.draw_symbol_picture(&mut frame, bounds, view, placed);
+        for part in &parts {
+            for placed in &part.pictures {
+                self.draw_symbol_picture(&mut frame, bounds, view, placed, part.opacity);
+            }
+            if let Some(cross) = part.cross {
+                self.draw_cross_over_picture(&mut frame, bounds, cross);
+            }
         }
         Some(frame.into_geometry())
     }
 
+    /// The pictures of `sheet`'s placed parts, part by part, in the look of
+    /// the not-fitted style (#4373) as the export prints them: none for a
+    /// style that draws no body, dimmed by the paper share for a greyed one,
+    /// and the cross drawn again over them for a crossing one.
+    fn part_pictures<'a>(
+        &self,
+        sheet: &'a crate::schematic_runtime::SchematicRenderSnapshot,
+    ) -> Vec<PartPictures<'a>> {
+        // Asked every frame: a sheet whose bodies hold no picture answers
+        // without looking at its parts.
+        if !sheet.lib_symbols.values().any(|lib| lib.has_images()) {
+            return Vec::new();
+        }
+        let mut parts = Vec::new();
+        for sym in &sheet.symbols {
+            let look =
+                (self.slot.not_fitted.contains(&sym.uuid)).then_some(self.slot.not_fitted_style);
+            if look.is_some_and(|look| !look.draws_body()) {
+                continue;
+            }
+            let pictures = sheet.part_images(sym);
+            if pictures.is_empty() {
+                continue;
+            }
+            let opacity = if look.is_some_and(NotFittedStyle::greys) {
+                1.0 - NOT_FITTED_PAPER_SHARE
+            } else {
+                1.0
+            };
+            let cross = look
+                .filter(|look| look.crosses())
+                .and_then(|_| sheet.body_of(sym))
+                .and_then(|lib| not_fitted_cross(lib, sym));
+            parts.push(PartPictures {
+                pictures,
+                opacity,
+                cross,
+            });
+        }
+        parts
+    }
+
+    /// The not-fitted cross of a part drawn again over its picture, in the
+    /// error ink and at the width the scene draws it (`push_not_fitted_cross`).
+    fn draw_cross_over_picture(
+        &self,
+        frame: &mut canvas::Frame,
+        bounds: Rectangle,
+        cross: [(
+            signex_types::schematic::Point,
+            signex_types::schematic::Point,
+        ); 2],
+    ) {
+        let cam = self.camera();
+        let width_mm = self.prefs.schematic_defaults.symbol_line_mm(0.0)
+            * signex_types::schematic::NOT_FITTED_CROSS_WIDTH_SCALE;
+        let stroke = canvas::Stroke::default()
+            .with_color(crate::render_config::to_iced(
+                &self.prefs.canvas_colors.erc_error,
+            ))
+            .with_width((width_mm as f32 * cam.scale).max(1.0));
+        let screen = |p: signex_types::schematic::Point| {
+            cam.world_to_screen(iced::Point::new(p.x as f32, p.y as f32), bounds)
+        };
+        for (a, b) in cross {
+            frame.stroke(&canvas::Path::line(screen(a), screen(b)), stroke);
+        }
+    }
+
     /// One picture of a placed part, turned with the part and, for a part
-    /// placed mirrored, from the flipped picture the cache holds for it. A
-    /// missing file draws the placeholder over the picture's screen box.
+    /// placed mirrored, from the flipped picture the cache holds for it, at
+    /// `opacity` of its own alpha. A missing file draws the placeholder over
+    /// the picture's screen box.
     fn draw_symbol_picture(
         &self,
         frame: &mut canvas::Frame,
         bounds: Rectangle,
         view: Rectangle,
         placed: &PlacedSymbolImage<'_>,
+        opacity: f32,
     ) {
         let cam = self.camera();
         let [tl, tr, br, bl] = placed
@@ -123,18 +216,19 @@ impl SchematicCanvas<'_> {
             .prefs
             .image_cache
             .and_then(|cache| cache.entry(&ImageKey::shown(image, placed.mirrored)));
+        let alpha = image.alpha() * opacity;
         match entry {
             Some(ImageEntry::Raster(handle)) => frame.draw_image(
                 rect,
                 canvas::Image::new(handle.clone())
                     .rotation(rotation)
-                    .opacity(image.alpha()),
+                    .opacity(alpha),
             ),
             Some(ImageEntry::Vector(handle)) => frame.draw_svg(
                 rect,
                 iced::advanced::svg::Svg::new(handle.clone())
                     .rotation(rotation)
-                    .opacity(image.alpha()),
+                    .opacity(alpha),
             ),
             Some(ImageEntry::Missing) => self.draw_image_placeholder(frame, screen_box, image),
             Some(ImageEntry::Loading) | None => {}
