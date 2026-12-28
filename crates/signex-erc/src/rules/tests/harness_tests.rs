@@ -156,6 +156,37 @@ fn rev4381_two_outputs_joined_by_global_harness_ports_conflict() {
     );
 }
 
+/// Review of #4381 (#1280): two connectors on one bundle join their `TX`
+/// entries with no Global port, and the sheet's ERC sees that net too.
+#[test]
+fn two_outputs_joined_by_one_bundle_conflict() {
+    let mut s = SchematicSheet::default();
+    let mut tips = Vec::new();
+    for (reference, dy) in [("U1", 0.0), ("U2", 60.0)] {
+        let c = harness_connector("UART", pt(30.0, 10.0 + dy), &["TX"]);
+        let entry = c.entry_point(0);
+        let pin = pt(10.0, entry.y);
+        crate::fixtures::class_conflict_pin(&mut s, reference, pin);
+        s.wires.push(Wire {
+            uuid: Uuid::now_v7(),
+            start: pin,
+            end: entry,
+            ..Default::default()
+        });
+        tips.push(c.tip_point());
+        s.harness.connectors.push(c);
+    }
+    s.harness.wires.push(harness_wire(tips[0], tips[1]));
+    let body = s.lib_symbols.get_mut("R").expect("the body");
+    body.pins[0].pin.direction = signex_types::schematic::PinDirection::Output;
+
+    let nets = signex_net::build_netlist(&s).nets;
+    let joined = nets.iter().filter(|n| n.terminals.len() == 2).count();
+    assert_eq!(joined, 1, "control: the netlist joins both: {nets:?}");
+    let ctx = ErcContext::from_snapshot(&s);
+    assert_eq!(found(&ctx, RuleKind::PinTypeConflict).len(), 1);
+}
+
 #[test]
 fn an_entry_the_far_side_lacks_is_named_with_the_one_expected() {
     let ctx = with_child(&parent(&["SCK", "CS"]), &child(&["SCK", "CS_ADC"]));

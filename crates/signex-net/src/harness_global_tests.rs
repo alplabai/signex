@@ -368,6 +368,41 @@ fn only_the_entries_both_global_ports_of_one_sheet_have_join() {
     assert!(!nets_on_one(&netlist, ("U1", "2"), ("U2", "2")));
 }
 
+/// Review of #4381: the peers' leaf paths come as entry names, so a plain
+/// entry named `A.B` stays one entry, not `A` with `B` nested in it.
+#[test]
+fn a_global_ports_peer_paths_keep_a_dotted_entry_name_whole() {
+    let global = LabelType::Global;
+    let a = flat("U1", "UART", &["A.B", "TX"], "UART", global);
+    let b = flat("U2", "UART", &["TX"], "UART", global);
+    let (a_port, b_port) = (a.labels[0].uuid, b.labels[0].uuid);
+    let sheets: HashMap<SheetKey, SchematicSheet> = [("a.snxsch", a), ("b.snxsch", b)]
+        .into_iter()
+        .map(|(key, sheet)| (SheetKey::new(key), sheet))
+        .collect();
+    let resolved: HashMap<SheetKey, HashMap<String, SheetKey>> = (sheets.keys())
+        .map(|k| (k.clone(), HashMap::new()))
+        .collect();
+    let roots: Vec<ProjectRoot> = ["a.snxsch", "b.snxsch"]
+        .into_iter()
+        .map(|key| ProjectRoot {
+            key: SheetKey::new(key),
+        })
+        .collect();
+    let reach = crate::global_harness_peer_paths(&ProjectGraph {
+        sheets: &sheets,
+        resolved: &resolved,
+        roots: &roots,
+    });
+    let of = |key: &str, port| -> Vec<Vec<String>> {
+        let paths = reach.get(&(SheetKey::new(key), port)).expect("a port");
+        paths.iter().cloned().collect()
+    };
+    let one = |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
+    assert_eq!(of("b.snxsch", b_port), [one(&["A.B"]), one(&["TX"])]);
+    assert_eq!(of("a.snxsch", a_port), [one(&["TX"])]);
+}
+
 #[test]
 fn a_one_sheet_project_has_the_sheets_own_netlist() {
     for kind in [LabelType::Global, LabelType::Hierarchical] {

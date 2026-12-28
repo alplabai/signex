@@ -163,7 +163,7 @@ fn type_conflicts(name: &str, group: &[&PortAt<'_>], out: &mut Vec<(SheetKey, Vi
 fn peer_mismatches(
     name: &str,
     group: &[&PortAt<'_>],
-    reach: &BTreeMap<(SheetKey, Uuid), BTreeSet<String>>,
+    reach: &BTreeMap<(SheetKey, Uuid), BTreeSet<Vec<String>>>,
     out: &mut Vec<(SheetKey, Violation)>,
 ) {
     let mut done: HashSet<(&SheetKey, &[Uuid])> = HashSet::new();
@@ -173,8 +173,7 @@ fn peer_mismatches(
         }
         let far: Vec<HarnessLeaf> = (reach.get(&(port.key.clone(), port.label)).into_iter())
             .flatten()
-            .map(String::as_str)
-            .map(far_leaf)
+            .map(|path| far_leaf(path.clone()))
             .collect();
         if far.is_empty() {
             continue;
@@ -197,10 +196,10 @@ fn peer_mismatches(
 
 /// A far leaf as `compare_with_far` reads it: only its path counts, so it
 /// names no connector or entry.
-fn far_leaf(dotted: &str) -> HarnessLeaf {
+fn far_leaf(path: Vec<String>) -> HarnessLeaf {
     HarnessLeaf {
         connector: Uuid::nil(),
         entry: Uuid::nil(),
-        path: dotted.split('.').map(str::to_string).collect(),
+        path,
     }
 }

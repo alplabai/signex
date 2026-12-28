@@ -212,7 +212,7 @@ pub use project_general::{
     ProjectTaskCommand,
 };
 pub use selection::{
-    ClipboardSelection, SelectionAnchor, SelectionDetails, info_keys, partition_cuttable,
+    ClipboardSelection, LeftOut, SelectionAnchor, SelectionDetails, info_keys, partition_cuttable,
 };
 pub use selection_payload::CopiedSelection;
 pub use sheet::{

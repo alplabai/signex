@@ -135,8 +135,12 @@ sheets; a sheet checked alone has no peer.
 
 The sheet's ERC nets take the harness joins from the netlist too
 (`HarnessEntryJoins`): same-path entries of one bundle and of same-named
-Global ports on the sheet are one net, so a pin conflict, a missing driver or
-any other net rule sees a net a harness joins as the netlist does.
+Global ports on the sheet are one net, so `pin_type_conflict` and
+`net_has_multiple_names` see a net a harness joins as the netlist does. A
+net that touches a harness entry still counts as leaving the sheet, so the
+rules that look for a driver or a second pin on it (`net_with_no_driver`,
+`power_input_not_driven`, `net_carries_only_labels`, `single_pin_net`) are
+as before.
 
 When the child only passes the harness on, the parent compares against the
 leaves of the connectors the carry reaches below it. When the carry reaches no

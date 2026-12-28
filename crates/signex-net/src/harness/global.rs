@@ -10,7 +10,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use signex_types::schematic::LabelType;
 use uuid::Uuid;
 
-use super::{CarryId, SheetHarnessNets, Side, Topology, by_path, carry_chains, port_labels};
+use super::chains::{CarryId, Side, carry_chains};
+use super::{SheetHarnessNets, Topology, by_path, port_labels};
 use crate::build::pt_key;
 use crate::uf::{Key, find, union};
 
@@ -88,18 +89,19 @@ pub(super) fn join_global_names<'a>(
     }
 }
 
-/// The leaf paths each Global harness port meets by its name, keyed by the
-/// port's `(place_of(occurrence), label)`: the leaves of every other side of
-/// its name's chain ([`carry_chains`]), so a peer reached through sheets that
-/// only pass the harness on counts as one reached directly. A side of the
-/// port's own bundle, in any occurrence of the same place, is not a peer.
+/// The leaf paths, as entry names, each Global harness port meets by its
+/// name, keyed by the port's `(place_of(occurrence), label)`: the leaves of
+/// every other side of its name's chain ([`carry_chains`]), so a peer
+/// reached through sheets that only pass the harness on counts as one
+/// reached directly. A side of the port's own bundle, in any occurrence of
+/// the same place, is not a peer.
 pub(crate) fn global_peer_paths<'a, P: Ord + Clone>(
     edges: &[(usize, usize, usize)],
     occurrences: usize,
     harness_of: &impl Fn(usize) -> &'a SheetHarnessNets,
     place_of: impl Fn(usize) -> P,
-) -> BTreeMap<(P, Uuid), BTreeSet<String>> {
-    let mut out: BTreeMap<(P, Uuid), BTreeSet<String>> = BTreeMap::new();
+) -> BTreeMap<(P, Uuid), BTreeSet<Vec<String>>> {
+    let mut out: BTreeMap<(P, Uuid), BTreeSet<Vec<String>>> = BTreeMap::new();
     for sides in carry_chains(edges, occurrences, harness_of).into_values() {
         for &((attached, _), (occ, end)) in &sides {
             // Only `join_global_names` attaches a side to a name node.
@@ -112,7 +114,7 @@ pub(crate) fn global_peer_paths<'a, P: Ord + Clone>(
                 if peer.bundle == end.bundle && place_of(peer_occ) == place {
                     continue;
                 }
-                far.extend(peer.leaves.iter().map(|(path, _)| path.clone()));
+                far.extend(peer.paths.iter().cloned());
             }
         }
     }

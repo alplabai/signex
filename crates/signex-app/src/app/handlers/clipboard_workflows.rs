@@ -171,7 +171,7 @@ fn handle_selection_duplicate_requested(app: &mut Signex) -> Task<Message> {
     }
 
     // A failed copy must not paste whatever was on the clipboard before.
-    let outcome = app.handle_selection_copy_requested();
+    let outcome = copy_selection_for(app, "Duplicate");
     let write = app.mirror_copy_on_clipboard_task(outcome);
     if outcome != CopyOutcome::Carried {
         return Task::batch([write, app.finish_update()]);
@@ -186,6 +186,11 @@ fn handle_clipboard_smart_paste_requested(app: &mut Signex) {
 }
 
 fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
+    copy_selection_for(app, "Copy")
+}
+
+/// Copy the selection for `verb`, the command its Messages line names.
+fn copy_selection_for(app: &mut Signex, verb: &str) -> CopyOutcome {
     let Some(engine) = app.document_state.active_engine() else {
         return CopyOutcome::Failed;
     };
@@ -196,7 +201,7 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
     let grid = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
     match engine.copy_selection(selected, grid, &mut app_ids()) {
         Ok(Some(copied)) => {
-            if let Some(line) = left_out_line(selected) {
+            if let Some(line) = left_out_line(verb, &engine.left_out_of_copy(selected)) {
                 crate::diagnostics::log_info(line);
             }
             app.interaction_state.clipboard = Some(copied);
@@ -219,40 +224,18 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
     }
 }
 
-/// The Messages line for what a Copy that carried part of `selected` left
-/// out, by kind (#4359), or `None` when it left nothing out. A symbol field
-/// and a harness entry travel with their symbol and connector, so they are
-/// not named.
-fn left_out_line(selected: &[signex_types::schematic::SelectedItem]) -> Option<String> {
-    use signex_types::schematic::SelectedKind;
-
-    let (_, left_out) = signex_engine::partition_cuttable(selected);
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for item in &left_out {
-        if matches!(
-            item.kind,
-            SelectedKind::SymbolRefField
-                | SelectedKind::SymbolValField
-                | SelectedKind::SymbolParamField
-                | SelectedKind::HarnessEntry
-        ) {
-            continue;
-        }
-        let kind = signex_engine::kind_label(item.kind);
-        match counts.iter_mut().find(|(k, _)| *k == kind) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((kind, 1)),
-        }
-    }
-    if counts.is_empty() {
+/// The Messages line for what `verb` (Copy, Duplicate) left out of the
+/// selection, by kind (#4359; `Engine::left_out_of_copy` decides), or
+/// `None` when it left nothing out.
+fn left_out_line(verb: &str, left_out: &[signex_engine::LeftOut]) -> Option<String> {
+    if left_out.is_empty() {
         return None;
     }
-    let listed: Vec<String> = counts
-        .iter()
-        .map(|(kind, n)| format!("{kind} ({n})"))
+    let listed: Vec<String> = (left_out.iter())
+        .map(|l| format!("{} ({})", l.name, l.count))
         .collect();
     Some(format!(
-        "Copy: left out what the clipboard does not carry: {}. Bus entries, sheet symbols, sheet pins and drawings are not copied.",
+        "{verb}: left out what the clipboard does not carry: {}.",
         listed.join(", ")
     ))
 }

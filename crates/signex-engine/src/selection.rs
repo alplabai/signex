@@ -845,6 +845,69 @@ pub fn partition_cuttable(items: &[SelectedItem]) -> (Vec<SelectedItem>, Vec<Sel
         .copied()
         .partition(|item| clipboard_can_carry(item.kind))
 }
+
+/// One kind a Copy left out of the selection, with how many of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftOut {
+    pub kind: SelectedKind,
+    /// The kind as a Messages line names it.
+    pub name: &'static str,
+    pub count: usize,
+}
+
+impl Engine {
+    /// What a Copy of `items` leaves out, by kind in the order first
+    /// selected (#4359): every kind the clipboard does not carry
+    /// ([`clipboard_slot`]). A symbol field travels with its symbol and a
+    /// harness entry with its connector, so one counts only when its owner
+    /// is not in `items`.
+    #[must_use]
+    pub fn left_out_of_copy(&self, items: &[SelectedItem]) -> Vec<LeftOut> {
+        let has = |kind: SelectedKind, id: uuid::Uuid| {
+            (items.iter()).any(|i| i.kind == kind && i.uuid == id)
+        };
+        let doc = self.document();
+        let mut out: Vec<LeftOut> = Vec::new();
+        for item in items.iter().filter(|i| !clipboard_can_carry(i.kind)) {
+            let carried_by_owner = match item.kind {
+                SelectedKind::SymbolRefField
+                | SelectedKind::SymbolValField
+                | SelectedKind::SymbolParamField => {
+                    (doc.part_of_item(item)).is_some_and(|symbol| has(SelectedKind::Symbol, symbol))
+                }
+                SelectedKind::HarnessEntry => doc.harness.connectors.iter().any(|c| {
+                    has(SelectedKind::HarnessConnector, c.uuid)
+                        && c.entries.iter().any(|e| e.uuid == item.uuid)
+                }),
+                _ => false,
+            };
+            if carried_by_owner {
+                continue;
+            }
+            match out.iter_mut().find(|l| l.kind == item.kind) {
+                Some(left) => left.count += 1,
+                None => out.push(LeftOut {
+                    kind: item.kind,
+                    name: left_out_name(item.kind),
+                    count: 1,
+                }),
+            }
+        }
+        out
+    }
+}
+
+/// A kind as the left-out line names it: a symbol field by its own name,
+/// any other kind as [`crate::kind_label`] does.
+fn left_out_name(kind: SelectedKind) -> &'static str {
+    match kind {
+        SelectedKind::SymbolRefField => "Designator text",
+        SelectedKind::SymbolValField => "Value text",
+        SelectedKind::SymbolParamField => "Parameter text",
+        _ => crate::kind_label(kind),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -897,6 +960,71 @@ mod tests {
                 SelectedKind::HarnessWire,
             ]
         );
+    }
+
+    /// #4359: a Copy names what it leaves out, a field without its symbol
+    /// and an entry without its connector included.
+    #[test]
+    fn a_copy_counts_what_it_leaves_out_and_not_what_an_owner_carries() {
+        use signex_types::schematic::{
+            HarnessConnector, HarnessEntry, SchematicSheet, SheetHarness,
+        };
+        let id = |n: u128| uuid::Uuid::from_u128(0x4359_2000 + n);
+        let connector = |uuid, entry| HarnessConnector {
+            uuid,
+            harness_type: "UART".into(),
+            position: Point::new(0.0, 0.0),
+            width: 5.08,
+            entry_pitch: 2.54,
+            rotation: 0.0,
+            entries: vec![HarnessEntry {
+                uuid: entry,
+                name: "TX".into(),
+            }],
+            locked: false,
+        };
+        let sheet = SchematicSheet {
+            symbols: vec![
+                Symbol {
+                    uuid: id(1),
+                    ..Symbol::default()
+                },
+                Symbol {
+                    uuid: id(2),
+                    ..Symbol::default()
+                },
+            ],
+            harness: SheetHarness {
+                connectors: vec![connector(id(3), id(4)), connector(id(5), id(6))],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let engine = Engine::new(sheet).expect("engine");
+        let items = [
+            SelectedItem::new(id(7), SelectedKind::BusEntry),
+            SelectedItem::new(id(1), SelectedKind::SymbolRefField),
+            SelectedItem::new(id(2), SelectedKind::Symbol),
+            SelectedItem::new(id(2), SelectedKind::SymbolValField),
+            SelectedItem::new(id(4), SelectedKind::HarnessEntry),
+            SelectedItem::new(id(5), SelectedKind::HarnessConnector),
+            SelectedItem::new(id(6), SelectedKind::HarnessEntry),
+            SelectedItem::new(id(8), SelectedKind::BusEntry),
+            SelectedItem::new(id(9), SelectedKind::Wire),
+        ];
+        let left: Vec<(SelectedKind, &str, usize)> = (engine.left_out_of_copy(&items).iter())
+            .map(|l| (l.kind, l.name, l.count))
+            .collect();
+        assert_eq!(
+            left,
+            [
+                (SelectedKind::BusEntry, "Bus entry", 2),
+                (SelectedKind::SymbolRefField, "Designator text", 1),
+                (SelectedKind::HarnessEntry, "Harness entry", 1),
+            ]
+        );
+        let carried = [SelectedItem::new(id(9), SelectedKind::Wire)];
+        assert!(engine.left_out_of_copy(&carried).is_empty());
     }
 
     #[test]

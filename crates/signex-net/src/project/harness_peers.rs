@@ -9,14 +9,15 @@ use uuid::Uuid;
 use super::stitch_graph::StitchGraph;
 use super::{ProjectGraph, SheetKey, walk_graph};
 
-/// The leaf paths (`UART.TX`) each Global harness port of `graph` meets by
-/// its name, keyed by the port's sheet and label: those of every other
-/// harness its name joins, directly or through sheets that only pass the
-/// harness on. The port's own harness, in any placement of its sheet, is not
-/// counted. Compile Masks are applied, as for the netlist.
+/// The leaf paths, as entry names (`["UART", "TX"]`), each Global harness
+/// port of `graph` meets by its name, keyed by the port's sheet and label:
+/// those of every other harness its name joins, directly or through sheets
+/// that only pass the harness on. The port's own harness, in any placement
+/// of its sheet, is not counted. Compile Masks are applied, as for the
+/// netlist.
 pub fn global_harness_peer_paths(
     graph: &ProjectGraph,
-) -> BTreeMap<(SheetKey, Uuid), BTreeSet<String>> {
+) -> BTreeMap<(SheetKey, Uuid), BTreeSet<Vec<String>>> {
     let masked = crate::directives::masked_sheets(graph.sheets);
     let walked = StitchGraph::new(graph, masked.as_ref());
     let (occs, edges) = walk_graph(&walked, &mut Vec::new());
