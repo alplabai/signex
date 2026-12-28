@@ -511,6 +511,40 @@ mod tests {
         pcb
     }
 
+    /// The gaps an output takes under the rule text `dsl`, and the log lines
+    /// about missing edge clearance it left.
+    fn output_gaps_under(dsl: &str) -> (bool, usize) {
+        let _ = crate::diagnostics::init_logging();
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = app_with_pcb(dir.path(), poured());
+        let mut rules = ProjectRules::default();
+        rules.drc.dsl = Some(dsl.into());
+        app.document_state.projects[0].data.rules = Some(rules);
+        let mark = crate::diagnostics::newest_entry_id();
+        let gaps = app.output_pour_edge_gaps(&path, &poured());
+        let said = (crate::diagnostics::entries_since(mark).entries.iter())
+            .filter(|e| e.message.contains("edge clearance"))
+            .count();
+        (gaps.is_empty(), said)
+    }
+
+    /// Review of #4389, control: a rule text that compiles gives the gap
+    /// and no line.
+    #[test]
+    fn a_good_edge_rule_gives_an_output_its_gap() {
+        let good = "rule edge_gap on edge require clearance >= 1mm then error";
+        assert_eq!(output_gaps_under(good), (false, 0));
+    }
+
+    /// Review of #4389: rule text that does not parse leaves the output
+    /// without its gap, so the output says so.
+    #[test]
+    fn an_output_without_its_edge_gap_says_so_when_the_rule_text_does_not_parse() {
+        let broken = "rule edge_gap on edge require clearance >= 1mm then error\nrule broken on";
+        let (gapless, said) = output_gaps_under(broken);
+        assert!(!gapless || said > 0, "gapless {gapless}, lines {said}");
+    }
+
     /// Top copper in the 3D view's scene at board point (`x`, `y`).
     fn scene_copper_at(app: &Signex, x: f32, y: f32) -> bool {
         let built = app.board_3d_scene().expect("the 3D view is shown");

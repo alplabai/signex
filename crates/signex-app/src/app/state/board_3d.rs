@@ -144,7 +144,7 @@ pub struct Board3dSession {
 /// What a board's pour edge gaps are worked out from besides its pours: the
 /// board's revision, its project's stored DRC rules, this machine's rules
 /// and the project's net classes.
-#[derive(Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GapInputs {
     pub revision: u64,
     pub project: Option<signex_types::project::DrcRuleSet>,

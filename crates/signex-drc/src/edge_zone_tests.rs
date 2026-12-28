@@ -371,6 +371,28 @@ fn a_pour_piece_inside_its_own_band_is_a_finding() {
     assert_eq!(gapless_findings(&zero, &rules), vec![], "0 keeps no gap");
 }
 
+/// Review of #4389: the rule's scope lists what the rule is checked
+/// against, so a pour held to its own value is not in it.
+#[test]
+fn an_edge_rule_does_not_apply_to_a_pour_with_its_own_edge_clearance() {
+    let rect = (0.1, 1.0, 19.0, 19.0);
+    let scope = |zone: Zone| {
+        let b = square(vec![zone]);
+        DrcRules::new(200_000)
+            .with_user_rules(&b, &[], vec![edge_rule(NetScope::Board, LIMIT)])
+            .scope_items(&b, "edge")
+    };
+    let listed = ItemRef::Zone {
+        zone: id(4001),
+        kind: PickKind::Polygons,
+    };
+    let plain = pour(1, 1, "TopCopper", rect, 0.2);
+    assert_eq!(scope(plain), Some(vec![listed]), "control: no own value");
+    for own in [0.0, 0.1, 1.0] {
+        assert_eq!(scope(own_pour(rect, own)), Some(vec![]), "own {own}");
+    }
+}
+
 /// A whole run fills the pour with its own value, so the check finds
 /// nothing, with or without an edge rule.
 #[test]

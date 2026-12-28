@@ -77,8 +77,9 @@ impl Signex {
 
     /// [`Self::board_pour_edge_gaps`] for an output written from `board`
     /// (the fabrication files, Export Job, Board Print): when the rules do
-    /// not compile, one Messages line says the pours are written with no
-    /// board-edge gap, so the copper is never written gapless unsaid.
+    /// not compile, or some rule text or rules are not applied, one Messages
+    /// line says the pours keep less board-edge gap than the text asks, so
+    /// the copper is never written gapless unsaid (#4389).
     pub(crate) fn output_pour_edge_gaps(
         &self,
         path: &std::path::Path,
@@ -232,10 +233,7 @@ fn board_design_rules(
     path: &std::path::Path,
     board: &signex_types::pcb::PcbBoard,
 ) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
-    let project = app.document_state.board_project(path, None);
-    let setup = app.document_state.drc_setup(project);
-    let rules = compile_rules(board, &setup.net_classes, &setup.layers)?;
-    Ok((rules, setup.net_classes))
+    app.document_state.board_design_rules(path, board)
 }
 
 fn board_pour_edge_gaps(
@@ -243,9 +241,7 @@ fn board_pour_edge_gaps(
     path: &std::path::Path,
     board: &signex_types::pcb::PcbBoard,
 ) -> pcb_geom::EdgeGaps {
-    board_design_rules(app, path, board)
-        .map(|(rules, _)| rules.pour_edge_gaps(board))
-        .unwrap_or_default()
+    app.document_state.board_pour_edge_gaps(path, board)
 }
 
 fn output_pour_edge_gaps(
@@ -253,18 +249,20 @@ fn output_pour_edge_gaps(
     path: &std::path::Path,
     board: &signex_types::pcb::PcbBoard,
 ) -> pcb_geom::EdgeGaps {
-    match board_design_rules(app, path, board) {
-        Ok((rules, _)) => rules.pour_edge_gaps(board),
-        Err(why) => {
-            let name = path.file_name().unwrap_or(path.as_os_str());
-            crate::diagnostics::log_warning(format!(
-                "{}: {}",
-                name.to_string_lossy(),
-                signex_output::fab::no_edge_gaps(&why, signex_output::fab::GaplessPours::Written)
-            ));
-            pcb_geom::EdgeGaps::none()
-        }
+    let compiled = board_design_rules(app, path, board);
+    let (gaps, short) = signex_output::fab::pour_edge_gaps(
+        board,
+        compiled
+            .as_ref()
+            .map(|(rules, _)| rules)
+            .map_err(String::as_str),
+        signex_output::fab::GaplessPours::Written,
+    );
+    if let Some(line) = short {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        crate::diagnostics::log_warning(format!("{}: {line}", name.to_string_lossy()));
     }
+    gaps
 }
 
 /// The rules a check of `board` in `project` applies (#4332): as

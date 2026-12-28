@@ -296,7 +296,7 @@ fn measure_item(document: &str, board: &PcbBoard, item: ItemRef) -> Answer {
 }
 
 fn query_board_nets(app: &Signex, args: &CommandArgs) -> Answer {
-    let (board, name) = app.named_board(args)?;
+    let (board, path, name) = named_board_at(app, args)?;
     let wanted = match text_operand(args, "net").map(str::trim) {
         Some(net) => Some(
             pcb_geom::net_named(board, net)
@@ -304,7 +304,9 @@ fn query_board_nets(app: &Signex, args: &CommandArgs) -> Answer {
         ),
         None => None,
     };
-    let nets: Vec<Value> = pcb_geom::net_reports(board)
+    // The pours keep the edge gaps the canvas and the check keep (#4389).
+    let gaps = app.document_state.board_pour_edge_gaps(&path, board);
+    let nets: Vec<Value> = pcb_geom::net_reports_keeping_edges(board, &gaps)
         .iter()
         .filter(|r| wanted.is_none_or(|w| r.net == w))
         .map(net_json)

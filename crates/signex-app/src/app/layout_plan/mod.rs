@@ -13,7 +13,7 @@ use std::path::Path;
 use iced::Task;
 use serde_json::{Map, Value, json};
 use signex_drc::layout_plan::{
-    PlanInput, StageStatus, is_known_rule, missing_references, plan_status,
+    PlanInput, StageStatus, is_known_rule, missing_references, plan_status_keeping_edges,
 };
 use signex_engine::pcb::BoardCommand;
 use signex_i18n::{ids, t};
@@ -152,7 +152,9 @@ impl Signex {
         let plan = &engine.board().options.layout_plan;
         let requirements = self.board_requirement_ids(path);
         let input = self.plan_input(path, engine.board(), &requirements, true);
-        let all = plan_status(plan, &input);
+        // Routing reads the pours as the canvas fills them (#4389).
+        let gaps = (self.document_state).board_pour_edge_gaps(path, engine.board());
+        let all = plan_status_keeping_edges(plan, &input, &gaps);
         let next = all
             .iter()
             .find(|status| status.state != signex_drc::layout_plan::StageState::Done)

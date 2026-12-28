@@ -123,7 +123,7 @@ pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
     tracks_length_mm, via_span,
 };
-pub use net_report::{NetReport, net_named, net_reports};
+pub use net_report::{NetReport, net_named, net_reports, net_reports_keeping_edges};
 pub use off_board::{
     OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
     off_board_footprints, parts_off_board,

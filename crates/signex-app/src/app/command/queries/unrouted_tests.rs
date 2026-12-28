@@ -109,6 +109,99 @@ fn answered(app: &mut Signex, path: &Path, extra: &[&str]) -> Value {
     }
 }
 
+const STRIP_EDGE_RULE: &str = "rule e on edge require clearance >= 0.8mm then error\n";
+
+/// Two GND pads joined only by a pour strip 0.7 mm wide along the board
+/// edge, which an edge gap of 0.8 mm removes.
+fn strip_board() -> PcbBoard {
+    let mut board: PcbBoard = serde_json::from_value(json!({
+        "uuid": Uuid::from_u128(1),
+        "nets": [{"number": 0, "name": ""}, {"number": 1, "name": "GND"}],
+        "layers": [{"id": 0, "name": "TopCopper", "layer_type": "signal"}],
+        "footprints": [
+            footprint(0x10, "R1", 0.0, vec![pad(0x11, "1", 0.0, 1, "GND")]),
+            footprint(0x20, "R2", 10.0, vec![pad(0x21, "1", 0.0, 1, "GND")])
+        ],
+        "zones": [{
+            "uuid": Uuid::from_u128(0x50), "net": 1, "net_name": "GND",
+            "layer": "TopCopper", "fill_type": POUR_FILL, "clearance": 0.2,
+            "outline": [{"x": -1.0, "y": 9.0}, {"x": 11.0, "y": 9.0},
+                        {"x": 11.0, "y": 9.7}, {"x": -1.0, "y": 9.7}]
+        }]
+    }))
+    .expect("the strip board");
+    board.outline = [(-1.0, 9.0), (11.0, 9.0), (11.0, 15.0), (-1.0, 15.0)]
+        .map(|(x, y)| Point::new(x, y))
+        .to_vec();
+    board
+}
+
+fn open_strip_board(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+    let (mut app, path) = open_board(dir, strip_board());
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    (app, path)
+}
+
+fn store_strip_edge_rule(app: &mut Signex) {
+    let id = app.document_state.projects[0].id;
+    app.commit_rules_text(id, STRIP_EDGE_RULE.into(), &[])
+        .expect("the rule is stored");
+}
+
+/// GND's `unrouted` as `query_board_nets` answers it.
+fn gnd_unrouted_of_board_nets(app: &mut Signex, path: &Path) -> Value {
+    let id = AppCommandId::new("query_board_nets").expect("a catalog id");
+    let document = format!("document={}", path.display());
+    let args =
+        CommandArgs::parse_operands(&id, &[document.as_str(), "net=GND"]).expect("operands parse");
+    match app.run_query_headless(&id, &args).expect("a query").0 {
+        CommandOutcome::Answered(answer) => answer["nets"][0]["unrouted"].clone(),
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// Review of #4389, control: with no edge rule both queries read the strip
+/// as the connection; with the rule set before the first fill the
+/// connection query reads it as open.
+#[test]
+fn the_strip_joins_the_pads_until_the_edge_rule_cuts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    assert_eq!(answered(&mut app, &path, &[])["count"], 0);
+    assert_eq!(gnd_unrouted_of_board_nets(&mut app, &path), 0);
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    store_strip_edge_rule(&mut app);
+    assert_eq!(answered(&mut app, &path, &[])["count"], 1);
+}
+
+/// Review of #4389: the net query counts the same open connection.
+#[test]
+fn the_net_query_agrees_with_the_unrouted_query_under_an_edge_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    store_strip_edge_rule(&mut app);
+    let count = answered(&mut app, &path, &[])["count"].clone();
+    assert_eq!(gnd_unrouted_of_board_nets(&mut app, &path), count);
+}
+
+/// Review of #4389: an edge rule stored after the first answer changes the
+/// next one.
+#[test]
+fn the_unrouted_query_follows_an_edge_rule_stored_after_the_first_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    assert_eq!(answered(&mut app, &path, &[])["count"], 0, "control");
+    store_strip_edge_rule(&mut app);
+    let board = app.document_state.pcb_board(&path).unwrap().clone();
+    assert!(
+        !app.board_pour_edge_gaps(&path, &board).is_empty(),
+        "control: the rule applies to the board"
+    );
+    assert_eq!(answered(&mut app, &path, &[])["count"], 1);
+}
+
 #[test]
 fn the_endpoints_are_the_lines_the_canvas_draws() {
     let dir = tempfile::tempdir().unwrap();

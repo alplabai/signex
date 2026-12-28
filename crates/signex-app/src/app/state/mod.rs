@@ -72,6 +72,7 @@ mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
 mod pcb_drc;
+mod pcb_edge_gaps;
 pub(crate) mod pcb_edit;
 pub(crate) mod pcb_query;
 mod pcb_ratsnest;

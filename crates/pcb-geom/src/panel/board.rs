@@ -94,7 +94,8 @@ pub fn panel_edge_gaps(
             let layers = layer_mask(std::iter::once(zone.layer.as_str()));
             // A copy carries its pour's own clearance (#4380), so only the
             // edge it keeps it from is added; the rule's gap goes by net.
-            if gaps.of_zone(zone, layers) > 0 {
+            // An own value of 0 still stops at the copy's own outline.
+            if gaps.of_zone(zone, layers) > 0 || own(&zone) {
                 if !own(&zone) {
                     out.keep(copy.net(zone.net), layers, gaps.of(zone.net, layers));
                 }

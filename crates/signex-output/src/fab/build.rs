@@ -182,7 +182,8 @@ fn gaps_on(board: &PcbBoard, whole_panel: bool, gaps: &EdgeGaps) -> EdgeGaps {
     }
 }
 
-/// What was done with a board's pours when its design rules do not compile.
+/// What was done with a board's pours when its design rules do not compile,
+/// or apply only in part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GaplessPours {
     /// An output wrote them (#4299).
@@ -191,19 +192,60 @@ pub enum GaplessPours {
     Compared,
 }
 
+impl GaplessPours {
+    /// The word a Messages line says it with.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Compared => "compared",
+        }
+    }
+}
+
 /// What is said when the board's design rules do not compile (`why`), so
 /// its pours are `done` with no board-edge gap (#4299, #4382); the app and
 /// `signex-batch` say it alike. What was done leads: a Messages row is cut
 /// at 160 bytes, and `why` can be long.
 pub fn no_edge_gaps(why: &str, done: GaplessPours) -> String {
-    let done = match done {
-        GaplessPours::Written => "written",
-        GaplessPours::Compared => "compared",
-    };
+    let done = done.word();
     format!(
         "the pours are {done} with no board-edge clearance: the design rules \
          do not compile ({why})"
     )
+}
+
+/// The board-edge gaps of `board`'s pours under its `compiled` design
+/// rules (`Err`: why they do not compile), and the line to say when its
+/// pours are `done` keeping less than the rule text asks (#4389): no gap
+/// when the rules do not compile, or only the gaps of the rules that apply
+/// when some rule text does not parse or some rules are not applied. The
+/// app, the compare and `signex-batch` read the gaps through this alike.
+pub fn pour_edge_gaps(
+    board: &PcbBoard,
+    compiled: Result<&signex_drc::DrcRules, &str>,
+    done: GaplessPours,
+) -> (EdgeGaps, Option<String>) {
+    match compiled {
+        Ok(rules) => (
+            rules.pour_edge_gaps(board),
+            edge_rules_left_out(rules, done),
+        ),
+        Err(why) => (EdgeGaps::none(), Some(no_edge_gaps(why, done))),
+    }
+}
+
+/// What is said when some of `rules`' text or rules are not applied, so an
+/// edge rule among them may not be kept; `None` when all apply.
+fn edge_rules_left_out(rules: &signex_drc::DrcRules, done: GaplessPours) -> Option<String> {
+    let (texts, written) = (rules.texts_not_applied, rules.rules_not_applied);
+    if texts == 0 && written == 0 {
+        return None;
+    }
+    let done = done.word();
+    Some(format!(
+        "the pours are {done} with only the board-edge clearance of the rules \
+         that apply: {texts} rule texts and {written} rules are not applied"
+    ))
 }
 
 /// `items` in order, each once.

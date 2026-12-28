@@ -22,7 +22,7 @@ use crate::units::{PointNm, mm_to_nm};
 
 /// The board outline clearance each pour keeps, nm, by its net and copper
 /// layer (a [`crate::layer_bit`] mask). A pour not listed keeps none.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct EdgeGaps {
     gaps: BTreeMap<(u32, u32), i64>,
     /// The edge a pour keeps its gap from when that is not the board's
@@ -62,6 +62,12 @@ impl EdgeGaps {
     /// outline.
     fn edge_of(&self, zone: Uuid) -> Option<&[PointNm]> {
         self.edges.get(&zone).map(Vec::as_slice)
+    }
+
+    /// Whether the pour `zone` keeps its gap from an edge of its own (a
+    /// panel copy's outline), even a gap of 0.
+    pub(super) fn has_own_edge(&self, zone: Uuid) -> bool {
+        self.edges.contains_key(&zone)
     }
 
     /// The gap `gap(net, layers)` gives for each pour of `board`, nm; a gap
@@ -108,6 +114,7 @@ impl EdgeGaps {
 /// cutout by the larger of `gap` and the pour's clearance; `None` for a
 /// board with no outline. A clearance the geometry cannot hold leaves the
 /// cutouts at `gap`: such a pour is refused anyway (`Unfilled::Clearance`).
+/// A gap of 0 grows nothing, as [`kept_area`] with no gap.
 pub(super) fn pour_area(
     board: &PcbBoard,
     zone: &Zone,
@@ -119,7 +126,8 @@ pub(super) fn pour_area(
         Some(edge) => edge.to_vec(),
         None => ring_nm(&board.outline).filter(|r| r.len() >= 3)?,
     };
-    kept_area_within(board, outline, gap, gap.max(clearance))
+    let cutout = if gap > 0 { gap.max(clearance) } else { 0 };
+    kept_area_within(board, outline, gap, cutout)
 }
 
 /// The area the board outline encloses less the through cutouts, the

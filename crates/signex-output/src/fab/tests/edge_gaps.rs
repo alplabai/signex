@@ -197,6 +197,31 @@ fn a_panel_copy_of_a_pour_keeps_its_own_edge_clearance_below_the_rule() {
     );
 }
 
+/// Review of #4389, control: on the single board an own value of 0 fills
+/// up to the outline and not past it, with the edge rule on.
+#[test]
+fn edge_clearance_0_stops_at_the_outline_of_a_single_board() {
+    let mut board = poured(false);
+    board.zones[0].edge_clearance = Some(0.0);
+    let extras = FabExtras::of_board_keeping_edges(&board, &edge_gaps(&board));
+    let points = fill_points(&extras);
+    assert!(!points.is_empty());
+    let nearest = (points.iter())
+        .map(|at| at.x.min(at.y).min(20.0 - at.x).min(10.0 - at.y))
+        .fold(f64::INFINITY, f64::min);
+    assert!(nearest.abs() < 1e-6, "at the outline: {nearest} mm");
+}
+
+/// Review of #4389: on a panel the same pour stops at its own copy's
+/// outline too.
+#[test]
+fn a_panel_copy_of_a_pour_with_edge_clearance_0_stops_at_its_own_outline() {
+    let mut board = poured(false);
+    board.zones[0].edge_clearance = Some(0.0);
+    let gaps = edge_gaps(&board);
+    panel_copies_keep(board, &gaps, 0.0);
+}
+
 /// Every copy of `board`'s pour on its default panel, filled with `gaps`
 /// as the files are, keeps at least `mm` from its own copy's outline; the
 /// nearest any copy's copper comes, mm.

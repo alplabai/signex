@@ -63,8 +63,9 @@ pub struct CompareRun {
     pub comparison: Arc<Comparison>,
     /// When the package was written, Unix seconds.
     pub package_written: Option<i64>,
-    /// Why the board's pours were compared with no board-edge gap: its
-    /// rules do not compile (#4382). Said in Messages when it lands.
+    /// The line that says the board's pours were compared with less
+    /// board-edge gap than its rule text asks: its rules do not compile
+    /// (#4382) or apply only in part (#4389). Said in Messages when it lands.
     pub no_edge_gaps: Option<String>,
 }
 

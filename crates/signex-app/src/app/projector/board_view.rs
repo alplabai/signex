@@ -28,6 +28,13 @@ impl Signex {
         // Read only with a board tab in view, where it is that board's key.
         let ratsnest_key = self.active_board_work_key();
         let board_path = self.active_tab_path().unwrap_or_default();
+        // Inline, a rule edit refills the board as a job does (#4389).
+        let gaps_now = match &ratsnest_key {
+            Some(key) if self.interaction_state.pcb_ratsnest.runs_inline() => {
+                self.follow_edge_gaps(key)
+            }
+            _ => None,
+        };
         let mut ratsnest = std::mem::take(&mut self.interaction_state.pcb_ratsnest);
         let ratsnest_drawn = self.pcb_layer_view(&board_path).ratsnest_drawn();
         let unkeyed = ratsnest_key.is_none();
@@ -35,7 +42,10 @@ impl Signex {
             if ratsnest.runs_inline() || unkeyed {
                 // Recomputed only when the board's revision moved, each pour
                 // kept its board-edge clearance (#4299).
-                let gaps = || self.board_pour_edge_gaps(&board_path, board);
+                let gaps = || match &gaps_now {
+                    Some(gaps) => (**gaps).clone(),
+                    None => self.board_pour_edge_gaps(&board_path, board),
+                };
                 ratsnest.refresh_keeping_edges(ratsnest_key.clone(), board, gaps);
             }
             let snapshot = self.pcb_snapshot_for(&board_path, board);

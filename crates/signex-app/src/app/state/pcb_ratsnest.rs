@@ -18,6 +18,7 @@ use signex_renderer::pcb::PcbSnapshot;
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
+use super::GapInputs;
 use super::pcb_board_job::{BoardJob, BoardJobs, BoardWorked, RefillBase};
 
 /// A board and the pour fills and ratsnest made of it, for a check of that
@@ -82,9 +83,13 @@ pub struct PcbRatsnest {
     /// Hidden net numbers per board: a net number means nothing off its board.
     hidden_nets: BTreeMap<PathBuf, BTreeSet<u32>>,
     /// The status bar's Routed and Unrouted counts (#2460) of every board
-    /// the lines were computed for, with that board's revision: a board
-    /// shown in its own window keeps its counts while another is in view.
-    pub(super) counts: BTreeMap<PathBuf, (u64, ConnectionCounts)>,
+    /// the lines were computed for, with that board's revision and the edge
+    /// gaps its fills kept (#4389): a board shown in its own window keeps
+    /// its counts while another is in view.
+    pub(super) counts: BTreeMap<PathBuf, (u64, Arc<EdgeGaps>, ConnectionCounts)>,
+    /// The edge gaps one board keeps now, and what they were worked out
+    /// from: worked out again only when its revision or rules move.
+    gaps_now: Option<(PathBuf, GapInputs, Arc<EdgeGaps>)>,
     /// Per board, the pockets Messages was already told take the copper
     /// of every layer (#3206), so it is told once per pocket.
     told_pockets: BTreeMap<PathBuf, BTreeSet<Uuid>>,
@@ -173,7 +178,9 @@ impl PcbRatsnest {
         let wanted = self.runs_inline() && (key.as_ref()).is_some_and(|(path, _)| self.holds(path));
         self.before = if wanted { self.drawn() } else { None };
         if let Some((path, revision)) = &key {
-            self.counts.insert(path.clone(), (*revision, worked.counts));
+            let gaps = Arc::clone(&worked.gaps);
+            self.counts
+                .insert(path.clone(), (*revision, gaps, worked.counts));
         }
         self.held = key.as_ref().map(|(path, _)| path.clone());
         self.fills = worked.fills;
@@ -199,8 +206,57 @@ impl PcbRatsnest {
     pub(crate) fn counts_for(&self, path: &Path, revision: u64) -> Option<&ConnectionCounts> {
         self.counts
             .get(path)
-            .filter(|(at, _)| *at == revision)
-            .map(|(_, counts)| counts)
+            .filter(|(at, ..)| *at == revision)
+            .map(|(.., counts)| counts)
+    }
+
+    /// [`Self::counts_for`], only when its fills kept `gaps`, the edge gaps
+    /// the board keeps now: counts of other gaps (a rule edited since) are
+    /// owed again (#4389).
+    pub(crate) fn counts_keeping(
+        &self,
+        path: &Path,
+        revision: u64,
+        gaps: &EdgeGaps,
+    ) -> Option<&ConnectionCounts> {
+        self.counts
+            .get(path)
+            .filter(|(at, kept, _)| *at == revision && **kept == *gaps)
+            .map(|(.., counts)| counts)
+    }
+
+    /// The edge gaps the board at `path` keeps now, when they were worked
+    /// out from inputs `held` accepts (that board's revision and rules).
+    pub(crate) fn gaps_now(
+        &self,
+        path: &Path,
+        held: impl FnOnce(&GapInputs) -> bool,
+    ) -> Option<Arc<EdgeGaps>> {
+        let (at, inputs, gaps) = self.gaps_now.as_ref()?;
+        (at == path && held(inputs)).then(|| Arc::clone(gaps))
+    }
+
+    /// Hold `gaps` as those the board at `path` keeps now, worked out from
+    /// `inputs`.
+    pub(crate) fn keep_gaps_now(&mut self, path: PathBuf, inputs: GapInputs, gaps: Arc<EdgeGaps>) {
+        self.gaps_now = Some((path, inputs, gaps));
+    }
+
+    /// Drop what is held of `key` (that board at that revision) made with
+    /// other edge gaps than `gaps`, those it keeps now: a rule edit does not
+    /// move the revision (#4389). The fills stay drawn until the next job
+    /// or refresh, which fills every pour again, lands; the counts are owed.
+    pub(crate) fn follow_gaps(&mut self, key: &RatsnestKey, gaps: &EdgeGaps) {
+        if self.key.as_ref() == Some(key) && *self.gaps != *gaps {
+            self.key = None;
+            self.before = None;
+        }
+        let (path, revision) = key;
+        let stale =
+            (self.counts.get(path)).is_some_and(|(at, kept, _)| at == revision && **kept != *gaps);
+        if stale {
+            self.counts.remove(path);
+        }
     }
 
     pub fn lines(&self) -> &[RatLine] {

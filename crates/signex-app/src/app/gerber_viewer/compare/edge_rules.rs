@@ -69,18 +69,22 @@ impl EdgeRules {
         }
     }
 
-    /// The gaps of `board`, read from `path`, and why there are none when
-    /// its rules do not compile (#4382): a check refuses to run on that
-    /// board, and the compare, as Fabrication Outputs does, says so in
-    /// Messages. A board with no setup here keeps no gap and says nothing.
+    /// The gaps of `board`, read from `path`, and the Messages line when
+    /// they are short of the rule text: none when its rules do not compile
+    /// (#4382; a check refuses to run on that board), only those of the
+    /// rules that apply when some are not applied (#4389). The compare says
+    /// it as Fabrication Outputs does. A board with no setup here keeps no
+    /// gap and says nothing.
     pub(super) fn gaps(&self, path: &Path, board: &PcbBoard) -> (EdgeGaps, Option<String>) {
         let Some(setup) = self.boards.iter().find(|setup| setup.path == path) else {
             return (EdgeGaps::none(), None);
         };
-        match compile_rules(board, &setup.net_classes, &setup.layers) {
-            Ok(rules) => (rules.pour_edge_gaps(board), None),
-            Err(why) => (EdgeGaps::none(), Some(why)),
-        }
+        let compiled = compile_rules(board, &setup.net_classes, &setup.layers);
+        signex_output::fab::pour_edge_gaps(
+            board,
+            compiled.as_ref().map_err(String::as_str),
+            signex_output::fab::GaplessPours::Compared,
+        )
     }
 }
 

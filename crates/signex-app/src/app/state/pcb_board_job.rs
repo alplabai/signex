@@ -279,17 +279,22 @@ impl PcbRatsnest {
             return Landed::Installed;
         }
         // The counts of a board out of view are its status bar's.
-        self.keep_counts(key, worked.counts);
+        self.keep_counts(key, worked.gaps, worked.counts);
         Landed::Dropped
     }
 
-    /// Keep `counts` as those of `key`'s board at that revision, unless a
-    /// later revision's are kept already.
-    pub(crate) fn keep_counts(&mut self, key: RatsnestKey, counts: ConnectionCounts) {
+    /// Keep `counts` as those of `key`'s board at that revision, its fills
+    /// kept `gaps`, unless a later revision's are kept already.
+    pub(crate) fn keep_counts(
+        &mut self,
+        key: RatsnestKey,
+        gaps: Arc<EdgeGaps>,
+        counts: ConnectionCounts,
+    ) {
         let (path, revision) = key;
-        let newer = (self.counts.get(&path)).is_some_and(|(at, _)| *at > revision);
+        let newer = (self.counts.get(&path)).is_some_and(|(at, ..)| *at > revision);
         if !newer {
-            self.counts.insert(path, (revision, counts));
+            self.counts.insert(path, (revision, gaps, counts));
         }
     }
 

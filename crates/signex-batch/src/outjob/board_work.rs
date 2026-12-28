@@ -11,7 +11,7 @@
 use signex_drc::EdgeGaps;
 use signex_i18n::I18n;
 use signex_output::fab::{
-    BuildRequest, FabMessage, GaplessPours, build_files, kinds_of, no_edge_gaps, note_message,
+    BuildRequest, FabMessage, GaplessPours, build_files, kinds_of, note_message, pour_edge_gaps,
     variant_refusal,
 };
 use signex_types::designator::DesignatorStandard;
@@ -39,8 +39,9 @@ pub(super) struct BoardWork {
     /// The board-edge clearance each pour keeps (#4299): that of the rules
     /// Validate's DRC applies.
     edge_gaps: EdgeGaps,
-    /// Why the rules gave no gaps: they do not compile, so the pours are
-    /// written with none. Said with the output's warnings.
+    /// The line that says the pours keep less gap than the rule text asks:
+    /// the rules do not compile, so the pours are written with none, or
+    /// apply only in part (#4389). Said with the output's warnings.
     gaps_refused: Option<String>,
 }
 
@@ -109,10 +110,12 @@ pub(super) fn plan(
     })?;
     // Rules that do not compile fail Validate's DRC, so no file is made
     // when it runs; without it the files say they keep no gap.
-    let (edge_gaps, gaps_refused) = match super::validate::drc_rules(project, &loaded.board) {
-        Ok(rules) => (rules.pour_edge_gaps(&loaded.board), None),
-        Err(why) => (EdgeGaps::none(), Some(why)),
-    };
+    let compiled = super::validate::drc_rules(project, &loaded.board);
+    let (edge_gaps, gaps_refused) = pour_edge_gaps(
+        &loaded.board,
+        compiled.as_ref().map_err(String::as_str),
+        GaplessPours::Written,
+    );
     Ok(BoardWork {
         output: output.name.clone(),
         name: output.file.clone(),
@@ -155,11 +158,8 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         .iter()
         .map(|note| format!("{output}: {}", said(&note_message(note))))
         .collect();
-    if let Some(why) = gaps_refused {
-        warnings.push(format!(
-            "{output}: {}",
-            no_edge_gaps(&why, GaplessPours::Written)
-        ));
+    if let Some(line) = gaps_refused {
+        warnings.push(format!("{output}: {line}"));
     }
     let made = built
         .files
