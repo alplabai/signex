@@ -39,6 +39,8 @@ mod prefs_file;
 mod profile_page;
 mod profiles;
 #[cfg(test)]
+mod profiles_default_tests;
+#[cfg(test)]
 mod profiles_tests;
 mod save;
 #[cfg(test)]
@@ -284,16 +286,18 @@ fn seed_preferences_drafts_from_live(app: &mut Signex) {
     app.ui_state.preferences_draft_pcb_gpu_render = app.ui_state.pcb_gpu_render;
     app.ui_state.schematic_gpu.draft = app.ui_state.schematic_gpu.saved;
     app.ui_state.preferences_draft_antialiasing = app.ui_state.antialiasing;
-    app.ui_state.preferences_draft_annotate_undo = app.ui_state.annotate_undo;
+    app.ui_state.preferences_draft_annotate_undo = app.document_state.settings.annotate_undo;
     app.ui_state.preferences_draft_move_keeps_wires = app.ui_state.move_keeps_wires;
     app.ui_state.preferences_draft_net_hover_enabled = app.ui_state.net_hover_enabled;
     app.ui_state.preferences_draft_edge_pan = app.ui_state.edge_pan;
     app.ui_state.preferences_draft_symbol_body_fill = app.ui_state.symbol_body_fill;
-    app.ui_state.preferences_draft_cross_out_not_fitted = app.ui_state.cross_out_not_fitted;
+    app.ui_state.preferences_draft_cross_out_not_fitted =
+        app.document_state.settings.cross_out_not_fitted;
     app.ui_state.preferences_body_fill_palette_open = false;
     app.ui_state.preferences_body_fill_picker_open = false;
-    *app.ui_state.preferences_pcb_defaults =
-        crate::pcb_defaults_prefs::PcbDefaultsDraft::of(&app.ui_state.pcb_dimension_defaults);
+    *app.ui_state.preferences_pcb_defaults = crate::pcb_defaults_prefs::PcbDefaultsDraft::of(
+        &app.document_state.settings.pcb_dimension_defaults,
+    );
     app.ui_state.preferences_draft_trackpad_pan = app.ui_state.trackpad_pan;
     app.ui_state.preferences_draft_wheel_mode = app.ui_state.wheel_mode;
     app.ui_state.preferences_draft_layer_switcher = app.ui_state.layer_switcher;
@@ -302,7 +306,8 @@ fn seed_preferences_drafts_from_live(app: &mut Signex) {
     app.ui_state.preferences_draft_remember_window_geometry = app.ui_state.remember_window_geometry;
     app.ui_state.preferences_draft_drag_direction_select = app.ui_state.drag_direction_select;
     app.ui_state.preferences_draft_increment_step = app.ui_state.increment_step;
-    app.ui_state.preferences_draft_paste_designators = app.ui_state.paste_designators;
+    app.ui_state.preferences_draft_paste_designators =
+        app.document_state.settings.paste_designators;
     app.ui_state.preferences_draft_window_controls_placement =
         app.ui_state.window_controls_placement;
     app.ui_state.preferences_draft_autosave_enabled = app.ui_state.autosave_enabled;

@@ -28,7 +28,7 @@ fn app_with_a_copied_wire() -> Signex {
         vec![SelectedItem::new(id, SelectedKind::Wire)];
     let _ = app.update(Message::Edit(EditMsg::Copy));
     // Keep reads no project numbers, so the clipboard answer comes next.
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     assert!(app.headless_answers().is_none(), "a windowed app");
     assert!(
         app.interaction_state.clipboard.is_some(),

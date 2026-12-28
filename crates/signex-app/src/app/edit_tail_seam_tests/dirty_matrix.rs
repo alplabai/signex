@@ -71,7 +71,7 @@ fn annotated_root(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     app.document_state.active_path = Some(root.clone());
     app.document_state.mark_document_clean(&root);
-    app.ui_state.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
     (app, root)
 }
 

@@ -117,6 +117,29 @@ fn the_cli_writes_the_not_fitted_layer() {
     );
 }
 
+/// #4201: the options the export operand builds (`sheet_pdf_options`, which
+/// `export_schematic_pdf` calls) follow the person's "Cross out not-fitted
+/// parts" preference today, as the print preview does. A move of the value
+/// into the core keeps this result.
+#[test]
+fn the_cli_pdf_options_follow_the_cross_out_preference() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = three_sheets(dir.path());
+    let source = dir.path().join(SHEETS[0]);
+    let templates = app.ui_state.sheet_templates.set().clone();
+    let (ctx, _issues) =
+        super::super::build_export_scope_for_source(&app.document_state, &source, &templates)
+            .expect("the sheet's scope");
+    for on in [true, false] {
+        app.document_state.settings.cross_out_not_fitted = on;
+        assert_eq!(
+            app.sheet_pdf_options(&ctx, &source).draw_not_fitted,
+            on,
+            "preference {on}"
+        );
+    }
+}
+
 /// In a window the command opens the Export PDF dialog on the sheet in
 /// view, as `print` does; it is live only on a sheet.
 #[test]

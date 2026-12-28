@@ -268,6 +268,7 @@ mod symbol_split_tests;
 // The shared toast surface (#3350).
 pub(crate) mod toast;
 pub use toast::ToastMsg;
+mod default_rule_profile;
 mod undo_depth;
 mod undo_groups;
 pub(crate) mod unread_sheets;
