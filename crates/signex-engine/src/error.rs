@@ -79,6 +79,8 @@ pub enum EngineError {
     SaveFailed(#[source] std::io::Error),
     #[error("this symbol has no stored {0} text, so it cannot take a font family")]
     NoTextToStyle(&'static str),
+    #[error("this symbol has no stored {0} text, so it cannot be set bold or italic")]
+    NoTextForBoldItalic(&'static str),
     #[error(
         "rotate / mirror refused, the selection holds {what}, which cannot be rotated or mirrored yet; deselect it and try again"
     )]

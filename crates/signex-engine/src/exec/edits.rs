@@ -626,6 +626,7 @@ impl Engine {
                 target,
                 font_family,
             } => self.set_text_font_family(before, target, font_family),
+            Command::SetTextStyle { target, style } => self.set_text_style(before, target, style),
             Command::SetSymbolDesignatorIn {
                 symbol,
                 placement,

@@ -1,7 +1,7 @@
 //! `set_part_text` (#4070): a placed part's designator, value or parameter
 //! text on the sheet, for command clients. One call shows or hides it, shows
-//! a parameter's name in front, and sets its position, rotation, font size, font
-//! and justification, as one engine edit and one undo step. A parameter text
+//! a parameter's name in front, and sets its position, rotation, font size, font,
+//! justification, bold and italic, as one engine edit and one undo step. A parameter text
 //! is `Command::SetSymbolFieldText` (a first one placed under the part's
 //! lowest text, as the Properties eye places it), the designator and value
 //! `Command::SetSymbolTextProp`. Rules: `docs/CLI.md`, "Part texts".
@@ -51,6 +51,9 @@ pub(crate) struct PartTextChange {
     pub font: Option<Option<String>>,
     pub justify_h: Option<HAlign>,
     pub justify_v: Option<VAlign>,
+    /// Bold and italic, each on its own (#4394).
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
 }
 
 impl PartTextChange {
@@ -76,6 +79,12 @@ impl PartTextChange {
         }
         if let Some(v) = self.justify_v {
             prop.justify_v = v;
+        }
+        if let Some(bold) = self.bold {
+            prop.style.bold = bold;
+        }
+        if let Some(italic) = self.italic {
+            prop.style.italic = italic;
         }
     }
 }
@@ -116,7 +125,7 @@ pub(crate) fn part_text_command(
     if *change == PartTextChange::default() {
         return Err(
             "name what to set: shown, show_name, at, rotation, font_size, font, \
-             justify_h or justify_v"
+             justify_h, justify_v, bold or italic"
                 .into(),
         );
     }
@@ -169,7 +178,7 @@ fn parameter_command(
 
 /// `set_part_text id=.. text=designator|value|<parameter> [shown=..]
 /// [show_name=..] [at=x,y] [rotation=..] [font_size=..] [font=..] [justify_h=..]
-/// [justify_v=..] [document=..]`.
+/// [justify_v=..] [bold=..] [italic=..] [document=..]`.
 pub(in crate::app::command) fn set_part_text(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let item = app.placed_item_operand(args)?;
@@ -211,6 +220,8 @@ fn change_of(args: &CommandArgs) -> Result<PartTextChange, String> {
         font,
         justify_h: word(args, "justify_h", h_align)?,
         justify_v: word(args, "justify_v", v_align)?,
+        bold: flag("bold"),
+        italic: flag("italic"),
     })
 }
 
@@ -312,6 +323,8 @@ fn stored_part_text(app: &Signex, item: SelectedItem, which: &PartText) -> Value
         "font": prop.font_family,
         "justify_h": h_word(prop.justify_h),
         "justify_v": v_word(prop.justify_v),
+        "bold": prop.style.bold,
+        "italic": prop.style.italic,
     })
 }
 

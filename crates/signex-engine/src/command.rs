@@ -137,6 +137,7 @@ pub enum CommandKind {
     SetTitleBlockField,
     SetSheetVariable,
     SetTextFontFamily,
+    SetTextStyle,
     SetSymbolDesignatorIn,
     SetDocumentFontFamily,
     SetNetColors,
@@ -686,6 +687,12 @@ pub enum Command {
         target: TextTarget,
         font_family: Option<String>,
     },
+    /// Set the bold and italic of one text item (#4394); plain is
+    /// `TextStyle::default()`. Unchanged when the item already has it.
+    SetTextStyle {
+        target: TextTarget,
+        style: signex_types::schematic::TextStyle,
+    },
     /// Set or clear the sheet-wide default font family (Document Options).
     SetDocumentFontFamily {
         font_family: Option<String>,
@@ -981,6 +988,7 @@ impl Command {
             Command::SetTitleBlockField { .. } => CommandKind::SetTitleBlockField,
             Command::SetSheetVariable { .. } => CommandKind::SetSheetVariable,
             Command::SetTextFontFamily { .. } => CommandKind::SetTextFontFamily,
+            Command::SetTextStyle { .. } => CommandKind::SetTextStyle,
             Command::SetSymbolDesignatorIn { .. } => CommandKind::SetSymbolDesignatorIn,
             Command::SetDocumentFontFamily { .. } => CommandKind::SetDocumentFontFamily,
             Command::SetNetColors { .. } => CommandKind::SetNetColors,

@@ -204,12 +204,16 @@ pub const SYMBOL_PARAMETER: &[Operand] = &[
 /// `set_object_text` (#2953): `field` is `designator` or `value` of a placed
 /// part, or `text` of a label or a text note; a left-out `value` is empty.
 /// `allow_merge` lets a rename join or split the sheet's nets (#4068).
+/// `bold` and `italic` set that text's style (#4394); with either and no
+/// `value`, only the style is set.
 pub const OBJECT_TEXT: &[Operand] = &[
     required("id", OperandKind::Text),
     required("field", OperandKind::Text),
     optional("value", OperandKind::Text),
     optional("document", OperandKind::Document),
     optional("allow_merge", OperandKind::Bool),
+    optional("bold", OperandKind::Bool),
+    optional("italic", OperandKind::Bool),
 ];
 /// One sheet variable: its `name` and `value` (left out or empty: the
 /// variable stays, with no value), or `remove=true` to delete it.

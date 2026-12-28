@@ -534,6 +534,7 @@ const ALL_KINDS: [CommandKind; 86] = [
     CommandKind::SetTitleBlockField,
     CommandKind::SetSheetVariable,
     CommandKind::SetTextFontFamily,
+    CommandKind::SetTextStyle,
     CommandKind::SetSymbolDesignatorIn,
     CommandKind::SetDocumentFontFamily,
     CommandKind::SetNetColors,
@@ -627,6 +628,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::SetTitleBlockField
         | CommandKind::SetSheetVariable
         | CommandKind::SetTextFontFamily
+        | CommandKind::SetTextStyle
         | CommandKind::SetSymbolDesignatorIn
         | CommandKind::SetDocumentFontFamily
         | CommandKind::SetNetColors
@@ -1334,6 +1336,16 @@ fn samples() -> Vec<(String, Command)> {
         Command::SetTextFontFamily {
             target: crate::TextTarget::Label(uid(LABEL, 1)),
             font_family: Some("Fira Mono".into()),
+        },
+    );
+    add(
+        "SetTextStyle",
+        Command::SetTextStyle {
+            target: crate::TextTarget::Label(uid(LABEL, 1)),
+            style: signex_types::schematic::TextStyle {
+                bold: true,
+                italic: false,
+            },
         },
     );
     add(

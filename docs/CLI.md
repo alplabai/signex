@@ -1207,7 +1207,7 @@ one undo step; it takes an optional `document` like the placements and can be
 an edit of `apply_edits`.
 
 ```text
-set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [show_name=true|false] [at=x,y] [rotation=0|90|180|270] [font_size=<mm>] [font=<family>] [justify_h=left|center|right] [justify_v=top|center|bottom] [document=..]
+set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [show_name=true|false] [at=x,y] [rotation=0|90|180|270] [font_size=<mm>] [font=<family>] [justify_h=left|center|right] [justify_v=top|center|bottom] [bold=true|false] [italic=true|false] [document=..]
 ```
 
 - `text` names the designator, the value or one of the part's own parameters
@@ -1217,7 +1217,9 @@ set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [sh
   `at` is the text's anchor in stored mm on the sheet, `rotation` its turn
   relative to the part, `font_size` its height in mm, `font` a family name (empty:
   the sheet's font). `show_name` draws `Name: value` and is for a
-  parameter only.
+  parameter only. `bold` and `italic` set the text's style, each on its
+  own (#4394); the canvas and the exports draw it from the change that
+  draws styles.
 - A parameter shown for the first time is placed one line under the part's
   lowest text, as the eye places it, with the operands given applied; hiding
   it keeps its place, so showing it again brings it back there.
@@ -1225,7 +1227,7 @@ set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [sh
   part.
 - The answer is the placed-object answer plus `part_text`: `{"text",
   "shown", "show_name", "at", "rotation", "font_size", "font", "justify_h",
-  "justify_v"}` as stored after the edit (`show_name` is `null` for the
+  "justify_v", "bold", "italic"}` as stored after the edit (`show_name` is `null` for the
   designator and the value).
 
 ### Rich text notes
@@ -1292,6 +1294,14 @@ refused with `the designator cannot be written on this sheet: <why>` (#4063).
 A field the object does not have is refused with the reason. The answer is the
 object's `{"id", "kind", "position", …}` plus `"text": {"field", "value"}`,
 the text as stored after the edit.
+
+`[bold=true|false] [italic=true|false]` set the style of that same text
+(#4394): each one named is set, the other kept, in the same undo step as the
+text. With either and no `value`, only the style is set and the text is
+kept; the answer's `"text"` is then `{"field", "style"}`, and with a `value`
+it gains `"style"`: `{"bold", "italic"}` as stored. A part whose designator
+or value has no stored text of its own is refused. As the font family, the
+style stays open on a locked label or text note.
 
 Renaming a label (`text`) or a power port (`value`) renames that one object
 only. When the new name joins two nets of the sheet (another net already has

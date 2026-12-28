@@ -7,7 +7,7 @@
 
 use serde_json::json;
 use signex_engine::TextTarget;
-use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
+use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind, TextStyle};
 
 use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
@@ -56,19 +56,28 @@ fn field_word(target: TextTarget) -> &'static str {
     }
 }
 
-/// `set_object_text id=.. field=designator|value|text [value=..] [document=..]`.
+/// `set_object_text id=.. field=designator|value|text [value=..] [bold=..]
+/// [italic=..] [document=..]`. With `bold` or `italic` and no `value`, only
+/// the style is set (#4394); without any of them `value` is the empty text,
+/// as before.
 pub(in crate::app::command) fn set_object_text(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let item = app.placed_item_operand(args)?;
         let field = text(args, "field")?;
-        let value = text(args, "value").unwrap_or_default();
-        let target = {
+        let (target, style) = {
             let engine = app
                 .document_state
                 .edit_engine()
                 .ok_or("no schematic is open")?;
-            text_target(engine.document(), item, &field)?
+            let target = text_target(engine.document(), item, &field)?;
+            (target, style_change(args, engine.document(), target)?)
         };
+        if args.operand("value").is_none()
+            && let Some(style) = style
+        {
+            return set_text_style_only(app, item, target, style);
+        }
+        let value = text(args, "value").unwrap_or_default();
         // A rename that joins or splits nets needs `allow_merge`, as a
         // placement that does (#4068).
         let regroup = app.rename_regroup(target, &value);
@@ -77,8 +86,7 @@ pub(in crate::app::command) fn set_object_text(app: &mut Signex, args: &CommandA
         {
             return Err(regroup_refusal(target, &value, regroup));
         }
-        let mut answer = app
-            .set_object_text(item, target, &value)
+        let mut answer = set_object_text_body(app, item, target, &value, style)
             .map_err(|refusal| refusal.reason)?;
         if let Some(regroup) = &regroup {
             answer["regrouped"] = regroup_json(regroup);
@@ -99,7 +107,7 @@ impl Signex {
         target: TextTarget,
         value: &str,
     ) -> Placed {
-        set_object_text_body(self, item, target, value)
+        set_object_text_body(self, item, target, value, None)
     }
 
     /// The text `target` holds on the sheet an edit acts on, a designator
@@ -123,8 +131,9 @@ fn set_object_text_body(
     item: SelectedItem,
     target: TextTarget,
     value: &str,
+    style: Option<TextStyle>,
 ) -> Placed {
-    let commands = match target {
+    let mut commands = match target {
         TextTarget::SymbolReference(symbol) => {
             let ds = &app.document_state;
             if ds.edit_path() != ds.active_path.as_deref() {
@@ -151,6 +160,7 @@ fn set_object_text_body(
             value: value.to_string(),
         }],
     };
+    commands.extend(style.map(|style| signex_engine::Command::SetTextStyle { target, style }));
     app.end_parameter_typing_run();
     let applied = app.apply_placed_edits(commands);
     app.end_parameter_typing_run();
@@ -158,7 +168,66 @@ fn set_object_text_body(
     let mut answer = app.placed_answer(item)?;
     let stored = app.stored_object_text(target);
     answer["text"] = json!({ "field": field_word(target), "value": stored });
+    if style.is_some() {
+        answer["text"]["style"] = stored_style_json(app, target);
+    }
     Ok(answer)
+}
+
+/// The style the `bold` / `italic` operands give the text `target` on
+/// `sheet`: each named one set, the other kept; `None` when neither is named.
+fn style_change(
+    args: &CommandArgs,
+    sheet: &SchematicSheet,
+    target: TextTarget,
+) -> Result<Option<TextStyle>, String> {
+    let flag = |name: &str| match args.operand(name) {
+        Some(OperandValue::Bool(on)) => Some(*on),
+        _ => None,
+    };
+    let (bold, italic) = (flag("bold"), flag("italic"));
+    if bold.is_none() && italic.is_none() {
+        return Ok(None);
+    }
+    let mut style = signex_engine::stored_text_style(sheet, target).ok_or_else(|| {
+        format!(
+            "this object has no stored `{}` text to set bold or italic",
+            field_word(target)
+        )
+    })?;
+    style.bold = bold.unwrap_or(style.bold);
+    style.italic = italic.unwrap_or(style.italic);
+    Ok(Some(style))
+}
+
+/// Only the style of the text `target`: one engine edit, one undo step.
+fn set_text_style_only(
+    app: &mut Signex,
+    item: SelectedItem,
+    target: TextTarget,
+    style: TextStyle,
+) -> Result<CommandOutcome, String> {
+    app.end_parameter_typing_run();
+    let applied =
+        app.apply_placed_edits(vec![signex_engine::Command::SetTextStyle { target, style }]);
+    app.end_parameter_typing_run();
+    applied.map_err(|refusal| refusal.reason)?;
+    let mut answer = app.placed_answer(item).map_err(|refusal| refusal.reason)?;
+    answer["text"] = json!({
+        "field": field_word(target),
+        "style": stored_style_json(app, target),
+    });
+    Ok(CommandOutcome::Answered(answer))
+}
+
+/// `{ "bold": .., "italic": .. }` of the text `target` as stored now.
+fn stored_style_json(app: &Signex, target: TextTarget) -> serde_json::Value {
+    let style = (app.document_state.edit_engine())
+        .and_then(|engine| signex_engine::stored_text_style(engine.document(), target));
+    match style {
+        Some(style) => json!({ "bold": style.bold, "italic": style.italic }),
+        None => serde_json::Value::Null,
+    }
 }
 
 fn stored_object_text(app: &Signex, target: TextTarget) -> Option<String> {
