@@ -616,7 +616,9 @@ wrote, everywhere it is applied: a kind it no longer limits loses its rule,
 a kind it now limits gains one; each rule keeps its name, on/off, layer and
 objects. Each create, apply and change is one undo step that holds the set
 and its rules together. A rule a set wrote can still be edited in the
-grid; the set's next change writes over it. A severity entry for a rule
+grid; the set's next change writes over it. Renamed, it stays the set's:
+the rename updates the set's record of it in the same undo step, so
+removing that use removes the renamed rule too (#4329). A severity entry for a rule
 whose `then` word the set changes is dropped in the same step, so the set's
 severity governs it. A rule a set wrote that was edited in the text into one
 the grid cannot show (a scoped rule) is not written over: the set's change
