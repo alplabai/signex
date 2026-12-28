@@ -279,11 +279,15 @@ fn inspector_gnd_unrouted(app: &Signex) -> usize {
 fn the_net_inspector_reads_the_pours_with_the_edge_rules_gap() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, _) = open_strip_board(&dir);
-    let open = crate::panels::PanelKind::NetInspector;
-    let _ = app.update(Message::Overlay(crate::app::OverlayMsg::OpenPanel(open)));
+    let open = || {
+        let panel = crate::panels::PanelKind::NetInspector;
+        Message::Overlay(crate::app::OverlayMsg::OpenPanel(panel))
+    };
+    let _ = app.update(open());
     assert_eq!(inspector_gnd_unrouted(&app), 0, "control: the strip joins");
     store_strip_edge_rule(&mut app);
-    let _ = app.update(Message::Ui(UiMsg::Noop));
+    // Any update that ends with the panel syncs reads the board again.
+    let _ = app.update(open());
     assert_eq!(inspector_gnd_unrouted(&app), 1);
 }
 
