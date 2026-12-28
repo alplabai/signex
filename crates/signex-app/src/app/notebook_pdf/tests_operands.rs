@@ -122,9 +122,41 @@ fn with_no_path_the_default_file_is_written() {
     assert!(expected.exists());
     // The default file is there now: it is replaced only when asked.
     let refused = refusal(run(&mut app, &[]));
-    assert!(refused.contains("overwrite=true"), "{refused}");
+    assert_eq!(refused, exists_text(&expected));
     let again = answer(run(&mut app, &["overwrite=true"]));
     assert_eq!(again["sha256"], value["sha256"], "two exports, one file");
+}
+
+/// What a command is told when its default file is there already.
+fn exists_text(file: &Path) -> String {
+    format!(
+        "{} exists; pass overwrite=true to replace it",
+        file.display()
+    )
+}
+
+/// A headless run whose default file is a link to a file outside the project
+/// is told first that the file exists, then, with `overwrite=true`, that it
+/// lies outside; the file behind the link is kept.
+#[cfg(unix)]
+#[test]
+fn a_default_file_linked_out_is_refused_as_existing_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let kept = elsewhere.path().join("kept.pdf");
+    std::fs::write(&kept, b"mine").unwrap();
+    let mut app = app_with_notebook(&dir);
+    app.configure_headless(Default::default());
+    let folder = dir.path().join("Project Outputs").join("notebook");
+    std::fs::create_dir_all(&folder).unwrap();
+    let default = folder.join("ProjectA-DN-7-revA.pdf");
+    std::os::unix::fs::symlink(&kept, &default).unwrap();
+
+    assert_eq!(refusal(run(&mut app, &[])), exists_text(&default));
+    let outside = refusal(run(&mut app, &["overwrite=true"]));
+
+    assert!(!outside.contains("exists"), "{outside}");
+    assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
 }
 
 /// The stale check reads the named project's design from disk, though
