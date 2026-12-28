@@ -36,6 +36,18 @@ fn a_file_not_named_by_its_hash_gives_none() {
     assert!(faces.is_empty());
 }
 
+/// A crafted collection header counting u32::MAX faces in a 12-byte file,
+/// named by its hash, gives no face and never reaches the font parser
+/// (whose range checks it would break).
+#[test]
+fn a_collection_counting_more_faces_than_it_holds_gives_none() {
+    let crafted: [u8; 12] = [
+        0x74, 0x74, 0x63, 0x66, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+    ];
+    let path = format!("assets/fonts/{}.ttc", content_hash(&crafted));
+    assert!(project_faces(&path, Arc::new(crafted.to_vec())).is_empty());
+}
+
 #[test]
 fn a_face_is_picked_only_for_a_family_the_project_lists_for_its_file() {
     let faces = project_faces(&hashed(), Arc::new(ROBOTO.to_vec()));

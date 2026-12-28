@@ -26,6 +26,7 @@ mod extent;
 mod fill_index;
 mod fills_and_rats;
 mod flip;
+mod font_face;
 mod footprint_copper;
 mod free;
 #[cfg(test)]
@@ -103,6 +104,7 @@ pub use extent::{items_extent, items_named};
 pub use fill_index::{FillGap, FillIndex};
 pub use fills_and_rats::{FillsAndRats, fills_and_rats, fills_and_rats_on};
 pub use flip::flip_footprint;
+pub use font_face::collection_offsets_fit;
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
     footprint_copper_faults, footprint_drawn_copper, footprint_graphic, footprint_graphic_copper,

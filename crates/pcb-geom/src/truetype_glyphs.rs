@@ -94,7 +94,7 @@ pub(crate) fn draw_glyphs_within(
     max_points: usize,
 ) -> Result<(DrawnGlyphs, usize), GlyphFault> {
     let max_points = max_points.min(MAX_GLYPH_POINTS);
-    let face = Face::parse(font, face_index).map_err(|_| GlyphFault::NotAFont)?;
+    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
     // Every glyph walked is checked first, the cap height's "H" too.
     let glyphs = Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
     let scale = source.size_mm / cap_height_units(&face, &glyphs);

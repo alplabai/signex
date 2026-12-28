@@ -49,7 +49,7 @@ impl FaceBytes {
     /// The face at `index` of `bytes`, the font file `file`, if they hold
     /// one this build reads. The bytes are shared, not copied.
     pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
-        let face = ttf_parser::Face::parse(&bytes, index).map_err(|_| GlyphFault::NotAFont)?;
+        let face = crate::font_face::parse_face(&bytes, index).ok_or(GlyphFault::NotAFont)?;
         crate::glyph_parts::Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
         let id = FaceRef {

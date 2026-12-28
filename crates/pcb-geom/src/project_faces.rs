@@ -27,9 +27,11 @@ pub struct ProjectFace {
 /// font list names it) that board strings may be drawn in. None when the
 /// file is not named by the hash of its `bytes`; a face this build cannot
 /// draw from, or one that registers no family name, is left out. Every
-/// face of a collection is read, each at its own index.
+/// face of a collection is read, each at its own index; a collection whose
+/// header counts more faces than the file holds gives none.
 pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {
-    if !is_named_by_content_hash(path, &bytes) {
+    if !is_named_by_content_hash(path, &bytes) || !crate::font_face::collection_offsets_fit(&bytes)
+    {
         return Vec::new();
     }
     let count = ttf_parser::fonts_in_collection(&bytes)
@@ -50,7 +52,7 @@ pub fn project_faces(path: &str, bytes: Arc<Vec<u8>>) -> Vec<ProjectFace> {
 /// The family names the face at `index` of `bytes` registers: its family
 /// and typographic family names, in every language the file carries.
 fn registered_families(bytes: &[u8], index: u32) -> Vec<String> {
-    let Ok(face) = ttf_parser::Face::parse(bytes, index) else {
+    let Some(face) = crate::font_face::parse_face(bytes, index) else {
         return Vec::new();
     };
     let family_ids = [

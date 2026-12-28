@@ -135,14 +135,7 @@ impl DocumentState {
     /// [`Self::sheet_save_landed`]. Asked by path, so a tab closed mid-write
     /// (no tab left) still counts as unchanged.
     pub(crate) fn board_save_landed(&mut self, path: &Path, revision: u64) -> bool {
-        // A missing key reads as 0 on both sides (begin uses the same
-        // fallback), so it can never pin a tab dirty.
-        if self.pcb_revisions.get(path).copied().unwrap_or(0) == revision {
-            return true;
-        }
-        // Only derived data (the strings' glyphs, #4383) moved since the
-        // snapshot: the file holds what the board holds.
-        if (self.board_engine(path)).is_some_and(|engine| engine.is_content_at(revision)) {
+        if self.board_holds_content_of(path, revision) {
             return true;
         }
         // The file now holds a snapshot the board has moved past: no
@@ -150,6 +143,19 @@ impl DocumentState {
         self.forget_board_save_point(path);
         self.sync_history_dirty(path);
         false
+    }
+
+    /// Whether the board at `path` still holds what it held at `revision`:
+    /// its revision is unchanged, or only derived data (the strings'
+    /// glyphs, #4383) moved since and the revision moved only through its
+    /// engine. A missing key reads as 0 on both sides (begin uses the same
+    /// fallback), so it can never pin a tab dirty.
+    pub(crate) fn board_holds_content_of(&self, path: &Path, revision: u64) -> bool {
+        let current = self.pcb_revisions.get(path).copied().unwrap_or(0);
+        current == revision
+            || (self.board_engine(path)).is_some_and(|engine| {
+                engine.revision() == current && engine.is_content_at(revision)
+            })
     }
 
     /// The bytes on disk at `path` match its document: clear its dirty
