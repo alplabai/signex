@@ -8,7 +8,9 @@
 use std::path::{Path, PathBuf};
 
 use signex_i18n::{MessageId, RenderTranslatable as _, Translatable, ids};
-use signex_io::{ArtifactWrite, Failure, FileNotWritten, PlaceKind, Placement, StoreKey};
+use signex_io::{
+    ArtifactWrite, Failure, FileByPathWrite, FileNotWritten, PlaceKind, Placement, StoreKey,
+};
 
 use super::agent::WaitingCommand;
 use super::export_stamp::{ExportStamp, answered_else};
@@ -276,10 +278,14 @@ async fn write_outside(
     let key = name
         .and_then(|name| grant.key.join_host_name(name, HOST_SEPARATORS).ok())
         .ok_or_else(|| FileRefusal::Because("its path cannot be named as a store key".into()))?;
-    let write = ArtifactWrite {
-        key,
-        bytes,
-        replace,
+    let write = FileByPathWrite {
+        file: ArtifactWrite {
+            key,
+            bytes,
+            replace,
+        },
+        // A command's export never replaces a link.
+        replaces_link: false,
     };
     let answer = grant.stamp.ask(Effect::WriteFileByPath(write)).await;
     let written = match answer.map_err(FileRefusal::Because)? {

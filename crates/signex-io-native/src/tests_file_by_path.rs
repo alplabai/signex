@@ -5,7 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactSink, ArtifactWrite, BindEpoch, Failure, FileByPathOutcome, FileNotWritten, StoreKey,
+    ArtifactSink, ArtifactWrite, BindEpoch, Failure, FileByPathOutcome, FileByPathWrite,
+    FileNotWritten, StoreKey,
 };
 
 use crate::tests::{key_in, scope_at};
@@ -14,11 +15,32 @@ use crate::{NativeArtifactSink, ScopedFs};
 
 /// Write `new` at `key` for a caller whose confine is `within`.
 fn write(within: &Path, key: StoreKey, replace: bool) -> FileByPathOutcome {
-    let write = ArtifactWrite {
-        key,
-        bytes: b"new".to_vec(),
-        replace,
+    let write = FileByPathWrite {
+        file: ArtifactWrite {
+            key,
+            bytes: b"new".to_vec(),
+            replace,
+        },
+        replaces_link: false,
     };
+    ask(within, write)
+}
+
+/// Write `new` at `key`, a file the person picked, over a link there too.
+#[cfg(unix)]
+fn write_over_link(within: &Path, key: StoreKey) -> FileByPathOutcome {
+    let write = FileByPathWrite {
+        file: ArtifactWrite {
+            key,
+            bytes: b"new".to_vec(),
+            replace: true,
+        },
+        replaces_link: true,
+    };
+    ask(within, write)
+}
+
+fn ask(within: &Path, write: FileByPathWrite) -> FileByPathOutcome {
     let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
     let scope = scope_at(within, BindEpoch::NONE);
     answer(|reply| sink.write_file_by_path(&scope, write, reply))
@@ -57,10 +79,42 @@ fn a_folder_at_the_name_and_a_file_in_the_way_are_told_apart() {
     assert_eq!(std::fs::read(dir.path().join("a")).expect("read"), b"x");
 }
 
-/// Data loss: a link at the name is kept, with the design behind it.
+/// Maintainer decision of 2026-12-23: a write that says so replaces the link
+/// itself, and the design behind it is kept. A link to a folder is refused,
+/// and so is every link when the confine names a folder further up.
 #[cfg(unix)]
 #[test]
-fn a_link_at_the_name_is_never_replaced() {
+fn a_write_that_replaces_a_link_keeps_the_file_behind_it() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let design = dir.path().join("board.snxpcb");
+    std::fs::write(&design, b"design").expect("a design");
+    let folder = dir.path().join("fab");
+    std::fs::create_dir(&folder).expect("a folder");
+    let to_design = folder.join("board.pdf");
+    std::os::unix::fs::symlink(&design, &to_design).expect("a link");
+    let to_folder = dir.path().join("out.pdf");
+    std::os::unix::fs::symlink(&folder, &to_folder).expect("a link");
+    let picked = key_in(dir.path(), &["fab", "board.pdf"]);
+
+    let further_up = write_over_link(dir.path(), picked.clone());
+    assert_eq!(further_up, Err(FileNotWritten::Failed(Failure::LinkAtName)));
+    assert_eq!(std::fs::read_link(&to_design).expect("a link"), design);
+
+    assert_eq!(write_over_link(&folder, picked), Ok(()));
+    assert!(!to_design.is_symlink(), "the link itself was replaced");
+    assert_eq!(std::fs::read(&to_design).expect("read"), b"new");
+    assert_eq!(std::fs::read(&design).expect("read"), b"design");
+
+    let at_folder = write_over_link(dir.path(), key_in(dir.path(), &["out.pdf"]));
+    assert_eq!(at_folder, Err(FileNotWritten::NotAFile));
+    assert_eq!(std::fs::read_link(&to_folder).expect("a link"), folder);
+}
+
+/// Data loss: a link at the name is kept, with the design behind it, unless
+/// the write says that it replaces one.
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_name_is_kept_unless_the_write_replaces_it() {
     let dir = tempfile::tempdir().expect("a temp folder");
     let design = dir.path().join("board.snxpcb");
     std::fs::write(&design, b"design").expect("a design");

@@ -17,12 +17,12 @@ use signex_commands::capability::Capability;
 use signex_commands::permission::AgentPermissionMode;
 use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
-    ClearOutputs, Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER,
-    JournalAppend, JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
-    JournalSink, Made, OldFile, OriginClass, PackageWrite, PersonalItem, PersonalKind,
-    PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileWrite, PickedFolderOutcome,
-    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry,
-    StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken, WriteOutcome,
+    ClearOutputs, Confine, DocumentStore, DocumentWrite, EffectScope, Expect, FileByPathWrite,
+    JOURNAL_FOLDER, JournalAppend, JournalKind, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, Made, OldFile, OriginClass, PackageWrite, PersonalItem,
+    PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileWrite,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
+    RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken, WriteOutcome,
 };
 use signex_library::DistributorSource;
 use signex_library::ports::{
@@ -129,10 +129,13 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             folder: root(),
             files: Vec::new(),
         }),
-        Effect::WriteFileByPath(ArtifactWrite {
-            key: root(),
-            bytes: b"x".to_vec(),
-            replace: true,
+        Effect::WriteFileByPath(FileByPathWrite {
+            file: ArtifactWrite {
+                key: root(),
+                bytes: b"x".to_vec(),
+                replace: true,
+            },
+            replaces_link: false,
         }),
         Effect::WritePackage(Box::new(package_into(root()))),
         Effect::ClearOutputs(ClearOutputs {

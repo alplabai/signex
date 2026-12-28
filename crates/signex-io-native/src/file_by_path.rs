@@ -7,7 +7,10 @@ use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use signex_io::{ArtifactWrite, EffectScope, Failure, FileByPathOutcome, FileNotWritten, StoreKey};
+use signex_io::{
+    ArtifactWrite, EffectScope, Failure, FileByPathOutcome, FileByPathWrite, FileNotWritten,
+    StoreKey,
+};
 use signex_io_platform_fs::{Landing, Root};
 use signex_types::atomic_io::{atomic_write, atomic_write_new};
 
@@ -17,13 +20,17 @@ use crate::picked_folder::folder_failure;
 use crate::scoped_fs::path_of;
 
 /// Land `write`, whose place `scope` must reach.
-pub(crate) fn write_now(scope: &EffectScope, write: &ArtifactWrite) -> FileByPathOutcome {
+pub(crate) fn write_now(scope: &EffectScope, asked: &FileByPathWrite) -> FileByPathOutcome {
+    let write = &asked.file;
     let failed = FileNotWritten::Failed;
     let path = path_of(&write.key).ok_or(failed(Failure::UnsupportedKey))?;
     let folder = path.parent().ok_or(failed(Failure::UnsupportedKey))?;
     let roots = scope.confine().write();
     if names_place(roots, &write.key) {
-        refuse_taken(&path, write.replace)?;
+        match asked.replaces_link && path.is_symlink() {
+            true => refuse_non_file_behind(&path)?,
+            false => refuse_taken(&path, write.replace)?,
+        }
         return land_by_path(&path, folder, write);
     }
     let root = roots
@@ -53,6 +60,16 @@ fn refuse_taken(path: &Path, replace: bool) -> FileByPathOutcome {
         Ok(there) if !there.is_file() => Err(FileNotWritten::NotAFile),
         Ok(_) if !replace => Err(FileNotWritten::AlreadyThere),
         // What cannot be looked at is for the write to say.
+        Ok(_) | Err(_) => Ok(()),
+    }
+}
+
+/// Refuse the link at `path` when it leads to a folder or a device. One that
+/// leads to a file or to nothing is the write's to replace: its rename takes
+/// the link's name and never follows it.
+fn refuse_non_file_behind(path: &Path) -> FileByPathOutcome {
+    match std::fs::metadata(path) {
+        Ok(behind) if !behind.is_file() => Err(FileNotWritten::NotAFile),
         Ok(_) | Err(_) => Ok(()),
     }
 }

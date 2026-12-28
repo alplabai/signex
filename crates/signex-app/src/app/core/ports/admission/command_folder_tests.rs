@@ -5,7 +5,8 @@
 use signex_commands::admission::{RuleId, Subject, unrestricted};
 use signex_commands::capability::Capability;
 use signex_io::{
-    ActorId, ArtifactWrite, OriginClass, PickedFileWrite, PickedFolderWrite, StoreKey,
+    ActorId, ArtifactWrite, FileByPathWrite, OriginClass, PickedFileWrite, PickedFolderWrite,
+    StoreKey,
 };
 
 use super::{Action, Admission, Admitted, EffectTarget};
@@ -34,6 +35,13 @@ fn picked_output(key: StoreKey) -> PickedFileWrite {
     PickedFileWrite {
         file: output(key),
         makes_folder: true,
+    }
+}
+
+fn by_path_output(key: StoreKey) -> FileByPathWrite {
+    FileByPathWrite {
+        file: output(key),
+        replaces_link: false,
     }
 }
 
@@ -66,10 +74,10 @@ fn a_command_folder_stamp_issues_the_write_by_path_there_and_nothing_else() {
         beside.issue(&stamp).err(),
         Some(IssueRefused::OutsideTarget(key("beside")))
     );
-    let one = Effect::WriteFileByPath(output(out.join("a.svg").expect("a key")));
+    let one = Effect::WriteFileByPath(by_path_output(out.join("a.svg").expect("a key")));
     assert!(one.issue(&stamp).is_ok());
     assert_eq!(
-        Effect::WriteFileByPath(output(key("a.svg")))
+        Effect::WriteFileByPath(by_path_output(key("a.svg")))
             .issue(&stamp)
             .err(),
         Some(IssueRefused::OutsideTarget(key("a.svg")))

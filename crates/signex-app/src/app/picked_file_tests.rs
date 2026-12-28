@@ -1,13 +1,14 @@
 //! A file picked in a save dialog, written through the app's own route: it
-//! lands anywhere for the window's person, and a link at its name is kept.
+//! lands anywhere for the window's person, and a link at its name is kept
+//! except on a volume whose folders keep no stable identity.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FileByPathOutcome,
-    NotLanded, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply,
-    StoreKey,
+    FileByPathWrite, NotLanded, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
+    ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_native::NativeArtifactSink;
 
@@ -49,7 +50,7 @@ impl ArtifactSink for NoIdentitySink {
     fn write_file_by_path(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: FileByPathWrite,
         reply: Reply<FileByPathOutcome>,
     ) {
         NativeArtifactSink::new(Arc::default()).write_file_by_path(scope, write, reply);
@@ -101,22 +102,23 @@ fn a_file_picked_on_a_volume_without_identity_still_lands() {
     assert_eq!(std::fs::read(&picked).expect("read"), b"new");
 }
 
-/// An export never replaces a link, on such a volume neither (2026-12-28).
+/// On such a volume alone a picked export still replaces a link at the name;
+/// the file behind it is kept (maintainer decision of 2026-12-23).
 #[cfg(unix)]
 #[test]
-fn a_link_picked_on_a_volume_without_identity_is_kept() {
+fn a_link_picked_on_a_volume_without_identity_is_replaced() {
     let dir = tempfile::tempdir().expect("tempdir");
     let design = dir.path().join("board.snxpcb");
     std::fs::write(&design, b"design").expect("a design");
     let picked = dir.path().join("board.pdf");
     std::os::unix::fs::symlink(&design, &picked).expect("a link");
 
-    let refused = export(&app_without_identity(), &picked, b"%PDF");
+    let written = export(&app_without_identity(), &picked, b"%PDF");
 
-    let why = refused.expect_err("a link is refused");
-    assert!(why.contains("link"), "{why}");
+    assert_eq!(written, Ok(()));
+    assert!(!picked.is_symlink(), "the link itself was replaced");
+    assert_eq!(std::fs::read(&picked).expect("read"), b"%PDF");
     assert_eq!(std::fs::read(&design).expect("read"), b"design");
-    assert_eq!(std::fs::read_link(&picked).expect("a link"), design);
 }
 
 #[test]

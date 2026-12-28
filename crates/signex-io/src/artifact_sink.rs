@@ -33,6 +33,17 @@ pub struct PickedFileWrite {
     pub makes_folder: bool,
 }
 
+/// One file landed by its path ([`ArtifactSink::write_file_by_path`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileByPathWrite {
+    pub file: ArtifactWrite,
+    /// Whether a link at the name is replaced, the file behind it kept: only
+    /// for a file the person picked on a volume without stable identity
+    /// (maintainer decision, 2026-12-23). Without it the link is
+    /// `Failure::LinkAtName`.
+    pub replaces_link: bool,
+}
+
 /// The files of one export into one folder no root store bound: one the
 /// person picked, or one a command named outside every open project. Each key
 /// lies below `folder`; the folder and the ones on a file's way are made when
@@ -155,12 +166,15 @@ pub trait ArtifactSink: Send + Sync {
     /// or its folder; when it names a folder further up, the file must lie in
     /// that folder on the disk with links followed, else
     /// `Failure::RefusedReference`, and lands through that folder, held for
-    /// the write. A link at the name is `Failure::LinkAtName` and kept. A
-    /// sink that writes nothing this way says so.
+    /// the write. A link at the name is `Failure::LinkAtName` and kept, unless
+    /// `write.replaces_link` says otherwise and the confine names the file or
+    /// its folder; one that leads to a folder or a device is
+    /// `FileNotWritten::NotAFile` then. A sink that writes nothing this way
+    /// says so.
     fn write_file_by_path(
         &self,
         _scope: &EffectScope,
-        _write: ArtifactWrite,
+        _write: FileByPathWrite,
         reply: Reply<FileByPathOutcome>,
     ) {
         reply.send(Err(FileNotWritten::Failed(no_such_change())));

@@ -15,12 +15,12 @@ use std::time::Duration;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, ClearOutputs, DocumentStore,
-    DocumentWrite, EffectScope, FileByPathOutcome, JournalAppend, JournalOutcome, JournalRead,
-    JournalReadOutcome, JournalReader, JournalSink, ListOutcome, Made, OperationOutcome,
-    OutputsCleared, PackageWrite, PackageWritten, PersonalItem, PersonalReadOutcome, PersonalStore,
-    PersonalWrite, PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
-    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
-    Unsupported, WriteOutcome,
+    DocumentWrite, EffectScope, FileByPathOutcome, FileByPathWrite, JournalAppend, JournalOutcome,
+    JournalRead, JournalReadOutcome, JournalReader, JournalSink, ListOutcome, Made,
+    OperationOutcome, OutputsCleared, PackageWrite, PackageWritten, PersonalItem,
+    PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileReader, PickedFileWrite,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
+    RetargetEntry, StoreKey, StoreRoots, Unsupported, WriteOutcome,
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
@@ -109,7 +109,7 @@ pub(crate) enum Effect {
     WriteFolderByPath(PickedFolderWrite),
     /// Land one export file by its path: a command's outside every open
     /// project, or a picked file whose folder cannot be held.
-    WriteFileByPath(ArtifactWrite),
+    WriteFileByPath(FileByPathWrite),
     /// Make an output folder and the missing folders above it.
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
@@ -642,7 +642,8 @@ impl Effect {
                 .chain(write.zip.as_ref().and_then(|zip| zip.beside.as_ref()))
                 .collect(),
             Self::ClearOutputs(clear) => clear.files.iter().map(|file| &file.key).collect(),
-            Self::WriteArtifact(write) | Self::WriteFileByPath(write) => vec![&write.key],
+            Self::WriteArtifact(write) => vec![&write.key],
+            Self::WriteFileByPath(write) => vec![&write.file.key],
             Self::WritePickedFile(write) => vec![&write.file.key],
             Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
                 std::iter::once(&write.folder)

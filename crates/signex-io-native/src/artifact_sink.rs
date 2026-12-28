@@ -12,8 +12,9 @@ use std::sync::Arc;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ClearOutputs, EffectScope, Failure,
-    FileByPathOutcome, ListOutcome, OutputsCleared, PackageWrite, PackageWritten, PickedFileWrite,
-    PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
+    FileByPathOutcome, FileByPathWrite, ListOutcome, OutputsCleared, PackageWrite, PackageWritten,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
+    Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
@@ -189,7 +190,7 @@ impl ArtifactSink for NativeArtifactSink {
     fn write_file_by_path(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: FileByPathWrite,
         reply: Reply<FileByPathOutcome>,
     ) {
         reply.send(file_by_path::write_now(scope, &write));

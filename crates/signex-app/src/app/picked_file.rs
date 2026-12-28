@@ -6,7 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{ArtifactWrite, Failure, FileNotWritten, PickedFileWrite, StoreKey};
+use signex_io::{
+    ArtifactWrite, Failure, FileByPathWrite, FileNotWritten, PickedFileWrite, StoreKey,
+};
 
 use super::export_stamp::{ExportStamp, answered_else};
 use super::root_binding::folder_key;
@@ -77,7 +79,7 @@ impl PickedFile {
     }
 
     /// Land `bytes` at the picked file, replacing a file that is there but
-    /// never a link.
+    /// never a link, except on a volume without stable identity.
     ///
     /// # Errors
     ///
@@ -121,10 +123,15 @@ impl PickedFile {
 impl PickedGrant {
     /// The one branch for a picked file on a volume whose folders keep no
     /// stable identity (FAT, exFAT and some network shares on Windows): the
-    /// write by path such an export has always had, kept by maintainer
-    /// decision of 2026-12-23 (write-ledger.md, "A picked file").
+    /// write by path such an export has always had, a link at the name
+    /// replaced and the file behind it kept, by maintainer decision of
+    /// 2026-12-23 (write-ledger.md, "A picked file").
     async fn write_by_path(&self, file: ArtifactWrite) -> Result<(), String> {
-        let written = match self.stamp.ask(Effect::WriteFileByPath(file)).await? {
+        let write = FileByPathWrite {
+            file,
+            replaces_link: true,
+        };
+        let written = match self.stamp.ask(Effect::WriteFileByPath(write)).await? {
             EffectResult::FileByPathWritten(written) => written,
             other => return Err(answered_else(&other)),
         };
