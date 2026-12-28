@@ -254,10 +254,7 @@ pub enum WrittenRuleEdit<'a> {
     /// Switched on: an `off` entry would keep it off.
     SwitchedOn(&'a str),
     /// Renamed: its entry, and a rule set's record of it, take the new name.
-    Renamed {
-        from: &'a str,
-        to: &'a str,
-    },
+    Renamed { from: &'a str, to: &'a str },
     /// Removed, or newly added: no entry speaks for it.
     Dropped(&'a str),
 }

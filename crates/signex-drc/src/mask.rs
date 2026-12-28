@@ -17,9 +17,9 @@ use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, board_graphic_placement, footprint_graphic_placement,
-    layer_bit, layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape,
-    via_layers, via_removed_layers, via_shape,
+    ItemRef, PointNm, Shape, board_graphic_placement, footprint_graphic_placement, layer_bit,
+    layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape, via_layers,
+    via_removed_layers, via_shape,
 };
 
 use crate::grown::GrownOpenings;
