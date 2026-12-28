@@ -41,7 +41,7 @@ fn armed_paste() -> ArmedPaste {
 
     let target = b.path().join("b.snxsch");
     add_sheet_with(&mut app, &target, empty_sheet());
-    app.ui_state.paste_designators = crate::paste_prefs::PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = crate::paste_prefs::PasteDesignators::Keep;
     // The task reads the system clipboard: its answer is given by hand.
     let _ = app.update(Message::Edit(EditMsg::Paste));
     let request = PasteRequest {
