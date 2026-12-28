@@ -38,6 +38,9 @@ pub(super) struct Watch {
     pub(super) writes: AtomicUsize,
     pub(super) reads: AtomicUsize,
     pub(super) drops: AtomicUsize,
+    /// Writes that go through before `drops` counts: a run that fails
+    /// part-way.
+    pub(super) passes: AtomicUsize,
     /// Writes still to land on disk whose answer is then dropped.
     pub(super) lands_then_drops: AtomicUsize,
     /// While set, a write waits inside the store before it lands.
@@ -61,8 +64,10 @@ impl DocumentStore for Watched {
         let mut writers = self.watch.writers.lock().expect("the writers");
         writers.push(scope.origin().clone());
         drop(writers);
-        let drops = &self.watch.drops;
-        if drops.load(Ordering::SeqCst) > 0 {
+        let (passes, drops) = (&self.watch.passes, &self.watch.drops);
+        if passes.load(Ordering::SeqCst) > 0 {
+            passes.fetch_sub(1, Ordering::SeqCst);
+        } else if drops.load(Ordering::SeqCst) > 0 {
             drops.fetch_sub(1, Ordering::SeqCst);
             return drop(reply);
         }
