@@ -13,29 +13,12 @@ use std::fmt;
 
 use super::commands::CoreHandler;
 
+/// The commands of the window alone, one list per area. The table sits with
+/// the catalog, whose headless refusal the command line reads without the app.
+pub(crate) use signex_commands::catalog::window_only::GUI_ONLY;
+
 #[cfg(test)]
 mod tests;
-
-/// The commands of the window alone, one list per area: they only open a
-/// panel or dialog or move a highlight, and change no document
-/// (docs/architecture/adr-0006-command-inventory.md, question 2).
-pub(crate) const GUI_ONLY: &[&[&str]] = &[NETS];
-
-const NETS: &[&str] = &[
-    "clear_net_highlighting",
-    "go_to_net_partner",
-    "highlight_net_under_cursor",
-    "highlight_related_net_objects",
-    "next_highlighted_net_item",
-    "open_compiled_design",
-    "open_diff_pair_classes",
-    "open_harness_definitions",
-    "open_net_classes",
-    "open_net_classes_panel",
-    "open_net_color_palette",
-    "open_net_inspector",
-    "previous_highlighted_net_item",
-];
 
 /// How a registered command runs from its operands.
 #[derive(Debug, Clone, Copy)]

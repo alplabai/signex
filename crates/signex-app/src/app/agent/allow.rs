@@ -146,7 +146,11 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
             "`{id}` opens a dialog; on the agent channel send `{form}` with its `document`"
         ));
     }
-    if let Some(reason) = meta.headless_refusal() {
+    // The channel is a window's: a command that needs one to show what it
+    // does passes on to the checks below.
+    if !meta.is_shown_in_a_window()
+        && let Some(reason) = meta.headless_refusal()
+    {
         return Some(reason);
     }
     if opens_in_project(id) {

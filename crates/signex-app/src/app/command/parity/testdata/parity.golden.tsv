@@ -323,6 +323,7 @@ copy_board_3d_screenshot	refusal_needs	Board3dView	gui	active document,window	ro
 copy_board_3d_screenshot	headless_refusal	headless_refusal	gui	none	routing
 copy_project_path	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 copy_project_path	refusal_needs_operands	needs_operands_reason	gui	none	routing
+copy_project_path	headless_refusal	headless_refusal	gui	none	routing
 copy_stock_to_library	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 copy_stock_to_library	refusal_needs_operands	needs_operands_reason	gui	none	routing
 copy_stock_to_library	headless_missing_operand	needs `name`	core	none	routing
@@ -647,6 +648,7 @@ flip_board_view	headless_refusal	headless_refusal	gui	none	routing
 flip_gerber_view	bridge	GerberViewer(FlipToggled)	gui	tool state	handler
 flip_gerber_view	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 flip_gerber_view	in_window_rewrite	document_window	gui	window	routing
+flip_gerber_view	headless_refusal	headless_refusal	gui	none	routing
 flip_gerber_view	headless_without_operands	run_operands	gui	tool state	handler
 flip_selected_x	active_bar	FlipSelectedX	split	active document,window,selection,tool state,in-progress edit	handler
 flip_selected_x	in_window_rewrite	document_window	gui	window	routing
@@ -719,22 +721,27 @@ go_to_net_partner	headless_refusal	headless_refusal	gui	none	routing
 hide_layer	operand_handler	run_operands: named document	gui	origin	handler
 hide_layer	refusal_needs	Pcb	gui	active document	routing
 hide_layer	refusal_needs_operands	needs_operands_reason	gui	none	routing
+hide_layer	headless_refusal	headless_refusal	gui	none	routing
 hide_layer	headless_missing_operand	needs `layer`	gui	none	routing
 hide_layer_group	operand_handler	run_operands: named document	gui	origin	handler
 hide_layer_group	refusal_needs	Pcb	gui	active document	routing
 hide_layer_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
+hide_layer_group	headless_refusal	headless_refusal	gui	none	routing
 hide_layer_group	headless_missing_operand	needs `group`	gui	none	routing
 highlight_board_net	bridge	Pcb(Net(HighlightRequested(None)))	gui	active document,selection,cursor	handler
 highlight_board_net	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,selection,cursor	handler
 highlight_board_net	in_window_rewrite	document_window	gui	window	routing
 highlight_board_net	refusal_needs	Pcb	gui	active document	routing
+highlight_board_net	headless_refusal	headless_refusal	gui	none	routing
 highlight_gerber_net	bridge	GerberViewer(NetHighlightToggled)	gui	selection,tool state	handler
 highlight_gerber_net	operand_handler	run_operands: active-tab gate unless a document is named	gui	selection,tool state	handler
 highlight_gerber_net	in_window_rewrite	document_window	gui	window	routing
+highlight_gerber_net	headless_refusal	headless_refusal	gui	none	routing
 highlight_gerber_net	headless_without_operands	run_operands	gui	selection,tool state	handler
 highlight_layer	operand_handler	run_operands: named document	gui	origin	handler
 highlight_layer	refusal_needs	Pcb	gui	active document	routing
 highlight_layer	refusal_needs_operands	needs_operands_reason	gui	none	routing
+highlight_layer	headless_refusal	headless_refusal	gui	none	routing
 highlight_layer	headless_missing_operand	needs `layer`	gui	none	routing
 highlight_net_under_cursor	bridge	Ui(NetNav(NetHighlightRequested))	gui	cursor	handler
 highlight_net_under_cursor	bridge_context_menu	Ui(NetNav(NetHighlightAtRequested { at: (1.0, 2.0) }))	gui	active document	handler
@@ -851,6 +858,7 @@ measure_distance	headless_refusal	headless_refusal	gui	none	routing
 measure_gerber	bridge	GerberViewer(Measure(Toggled))	gui	tool state	handler
 measure_gerber	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 measure_gerber	in_window_rewrite	document_window	gui	window	routing
+measure_gerber	headless_refusal	headless_refusal	gui	none	routing
 measure_gerber	headless_without_operands	run_operands	gui	tool state	handler
 mirror_x	bridge	Edit(MirrorSelectedY)	split	active document,window,selection,tool state,in-progress edit	handler
 mirror_x	in_window_rewrite	document_window	gui	window	routing
@@ -975,6 +983,7 @@ notebook_timing_svg	refusal_needs_operands	needs_operands_reason	gui	none	routin
 notebook_timing_svg	headless_missing_operand	needs `document`	core	none	routing
 notebook_view	operand_handler	run_operands: named document	gui	origin	handler
 notebook_view	refusal_needs_operands	needs_operands_reason	gui	none	routing
+notebook_view	headless_refusal	headless_refusal	gui	none	routing
 notebook_view	headless_missing_operand	needs `document`	gui	none	routing
 number_schematic_sheets	bridge	Project(SheetNumbering(Requested))	gui	active document	gate
 number_schematic_sheets	in_window_rewrite	document_window	gui	window	routing
@@ -1876,6 +1885,7 @@ select_expand_connection	headless_refusal	headless_refusal	gui	none	routing
 select_gerber_object	bridge	GerberViewer(SelectionCleared)	gui	none	handler
 select_gerber_object	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 select_gerber_object	in_window_rewrite	document_window	gui	window	routing
+select_gerber_object	headless_refusal	headless_refusal	gui	none	routing
 select_gerber_object	headless_without_operands	run_operands	gui	none	handler
 select_node_or_connection_item	bridge	Selection(ConnectionItemAtCursorRequested)	gui	cursor,render cache	handler
 select_node_or_connection_item	in_window_rewrite	document_window	gui	window	routing
@@ -1923,6 +1933,7 @@ set_diff_pair_width	refusal_needs_operands	needs_operands_reason	gui	none	routin
 set_diff_pair_width	headless_missing_operand	needs `document`	core	none	routing
 set_dock_panel	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,window	handler
 set_dock_panel	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_dock_panel	headless_refusal	headless_refusal	gui	none	routing
 set_dock_panel	headless_missing_operand	needs `panel`	gui	none	routing
 set_dock_panel	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
 set_footprint_position	operand_handler	run_operands: named document	core	origin	handler
@@ -1987,6 +1998,7 @@ set_layer_tab_names	headless_missing_operand	needs `style`	gui	none	routing
 set_layer_visible	operand_handler	run_operands: named document	gui	origin	handler
 set_layer_visible	refusal_needs	Pcb	gui	active document	routing
 set_layer_visible	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_layer_visible	headless_refusal	headless_refusal	gui	none	routing
 set_layer_visible	headless_missing_operand	needs `layer`	gui	none	routing
 set_length_group	operand_handler	run_operands: named document	core	origin	handler
 set_length_group	refusal_needs	Pcb	core	active document,window	routing
@@ -1994,6 +2006,7 @@ set_length_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_length_group	headless_missing_operand	needs `document`	core	none	routing
 set_library_document_options	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 set_library_document_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_library_document_options	headless_refusal	headless_refusal	gui	none	routing
 set_library_document_options	headless_missing_operand	needs `library`	gui	none	routing
 set_module_core	operand_handler	run_operands: named document	core	origin	handler
 set_module_core	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -2019,10 +2032,12 @@ set_object_text	headless_missing_operand	needs `id`	core	none	routing
 set_object_transparency	operand_handler	run_operands: named document	gui	origin	handler
 set_object_transparency	refusal_needs	Pcb	gui	active document	routing
 set_object_transparency	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_object_transparency	headless_refusal	headless_refusal	gui	none	routing
 set_object_transparency	headless_missing_operand	needs `kind`	gui	none	routing
 set_object_visible	operand_handler	run_operands: named document	gui	origin	handler
 set_object_visible	refusal_needs	Pcb	gui	active document	routing
 set_object_visible	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_object_visible	headless_refusal	headless_refusal	gui	none	routing
 set_object_visible	headless_missing_operand	needs `kind`	gui	none	routing
 set_pad_shape	operand_handler	run_operands: named document	core	origin	handler
 set_pad_shape	refusal_needs	Pcb	core	active document,window	routing
@@ -2116,10 +2131,12 @@ show_drc_violation	headless_missing_operand	needs `document`	gui	none	routing
 show_gerber_drills_on_top	bridge	GerberViewer(DrillsToggled)	gui	tool state	handler
 show_gerber_drills_on_top	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 show_gerber_drills_on_top	in_window_rewrite	document_window	gui	window	routing
+show_gerber_drills_on_top	headless_refusal	headless_refusal	gui	none	routing
 show_gerber_drills_on_top	headless_without_operands	run_operands	gui	tool state	handler
 show_gerber_open_menu	bridge	GerberViewer(OpenMenuToggled)	gui	tool state	handler
 show_gerber_open_menu	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 show_gerber_open_menu	in_window_rewrite	document_window	gui	window	routing
+show_gerber_open_menu	headless_refusal	headless_refusal	gui	none	routing
 show_gerber_open_menu	headless_without_operands	run_operands	gui	tool state	handler
 show_image_in_folder	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,origin	handler
 show_image_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -2127,16 +2144,20 @@ show_image_in_folder	headless_missing_operand	needs `id`	gui	none	routing
 show_layer_group	operand_handler	run_operands: named document	gui	origin	handler
 show_layer_group	refusal_needs	Pcb	gui	active document	routing
 show_layer_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
+show_layer_group	headless_refusal	headless_refusal	gui	none	routing
 show_layer_group	headless_missing_operand	needs `group`	gui	none	routing
 show_layer_set	operand_handler	run_operands: named document	gui	origin,settings	handler
 show_layer_set	refusal_needs	Pcb	gui	active document	routing
 show_layer_set	refusal_needs_operands	needs_operands_reason	gui	none	routing
+show_layer_set	headless_refusal	headless_refusal	gui	none	routing
 show_layer_set	headless_missing_operand	needs `name`	gui	none	routing
 show_project_in_folder	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 show_project_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	routing
+show_project_in_folder	headless_refusal	headless_refusal	gui	none	routing
 show_used_layers_only	operand_handler	run_operands: named document	gui	origin	handler
 show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing
+show_used_layers_only	headless_refusal	headless_refusal	gui	none	routing
 show_used_layers_only	headless_missing_operand	needs `on`	gui	none	routing
 smart_paste	bridge	Edit(SmartPaste)	split	active document,window,selection,tool state,render cache,clipboard	handler
 smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,window,selection,tool state,clipboard,origin	handler

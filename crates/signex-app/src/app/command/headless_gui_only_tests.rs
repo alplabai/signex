@@ -88,6 +88,31 @@ const OTHERS: &[&str] = &[
     "next_sheet",
 ];
 
+/// Commands that run from operands and change only what a window shows.
+const SHOWN: &[&str] = &[
+    "copy_project_path",
+    "flip_gerber_view",
+    "hide_layer",
+    "hide_layer_group",
+    "highlight_board_net",
+    "highlight_gerber_net",
+    "highlight_layer",
+    "measure_gerber",
+    "notebook_view",
+    "select_gerber_object",
+    "set_dock_panel",
+    "set_layer_visible",
+    "set_library_document_options",
+    "set_object_transparency",
+    "set_object_visible",
+    "show_gerber_drills_on_top",
+    "show_gerber_open_menu",
+    "show_layer_group",
+    "show_layer_set",
+    "show_project_in_folder",
+    "show_used_layers_only",
+];
+
 fn id(name: &str) -> AppCommandId {
     AppCommandId::new(name).expect("a valid id")
 }
@@ -136,6 +161,11 @@ fn a_selection_mode_or_in_place_edit_command_is_refused_headless() {
 }
 
 #[test]
+fn a_command_that_only_changes_what_a_window_shows_is_refused_headless() {
+    run_probe("shown");
+}
+
+#[test]
 fn every_window_only_catalog_command_is_refused_headless() {
     run_probe("every_window_only");
 }
@@ -178,6 +208,7 @@ fn probe() {
         "view" => refused(VIEW),
         "tools" => refused(TOOLS),
         "others" => refused(OTHERS),
+        "shown" => refused(SHOWN),
         "every_window_only" => every_window_only(),
         "document_effect" => document_effect(),
         "selection_copy_check" => selection_copy_check(),

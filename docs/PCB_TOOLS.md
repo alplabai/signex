@@ -2128,6 +2128,8 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 `set_object_transparency` (`value` in percent), next to the layer strip's
 commands above. `set_active_layer` takes only a layer the board has; any
 other name is refused with the board's layers, in its own order (#4120).
+A CLI run with no window is refused the ones that only change what a window
+shows: all but `set_active_layer`, `set_layer_color` and `save_layer_set`.
 
 ## Orientation tile and Home View
 
@@ -2225,7 +2227,8 @@ as on a sheet (#2403). The numbers and matches come from the domain crates
   selection or of what is under the cursor. Select puts its tracks, vias,
   pads and areas in the selection; Highlight draws its copper bright until
   it is run again for that net or Esc is pressed. Neither changes the
-  board. A name the board does not have is refused.
+  board. A name the board does not have is refused. Highlight is refused in
+  a CLI run with no window.
 - **Ratsnest width** (#3983, DECISIONS 2026-12-16): the ratsnest is drawn a
   fixed width on screen, the same at every zoom: Preferences ▸ PCB ▸
   Display ▸ Ratsnest width, 0.5 to 3 px in tenths, default 1 px

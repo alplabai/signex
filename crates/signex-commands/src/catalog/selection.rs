@@ -12,7 +12,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -23,7 +23,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_LASSO_SELECT),
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -34,7 +34,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_SELECT_CONNECTION),
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -67,7 +67,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_SELECTION),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -78,7 +78,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -89,7 +89,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_FIND_SIMILAR_OBJECTS),
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -101,7 +101,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -112,7 +112,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -124,7 +124,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_CROSS_PROBE),
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -135,7 +135,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_CROSS_SELECT_MODE),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -174,7 +174,7 @@ pub(super) const SELECTION: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_SELECTION_FILTER),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

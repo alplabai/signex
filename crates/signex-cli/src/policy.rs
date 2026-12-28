@@ -82,8 +82,8 @@ impl Policy {
     }
 
     /// [`Self::authorize`] for a run attached to a window: the window-layout
-    /// commands the agent channel takes pass though they only work in a
-    /// window (#2470).
+    /// commands the agent channel takes (#2470), and the commands that change
+    /// only what a window shows, pass though they only work in a window.
     pub fn authorize_attached(
         &self,
         request: &Request,
@@ -103,7 +103,8 @@ impl Policy {
         let command = AppCommandId::new(request.id.as_str())?;
         let meta = metadata_for(&command)
             .ok_or_else(|| format!("unknown command `{}`", command.as_str()))?;
-        let window_command = attached && is_agent_window_command(command.as_str());
+        let window_command =
+            attached && (is_agent_window_command(command.as_str()) || meta.is_shown_in_a_window());
         if let Some(reason) = meta.window_only_refusal()
             && !window_command
         {
@@ -586,8 +587,8 @@ mod tests {
     }
 
     /// #2470: an attached run lets the window-layout commands through, which
-    /// only work in a window; a headless run and any other window-only
-    /// command still refuse.
+    /// only work in a window; a headless run and any other command of the
+    /// window alone still refuse.
     #[test]
     fn an_attached_run_passes_the_window_layout_commands_only() {
         let fx = fixture();
@@ -608,6 +609,20 @@ mod tests {
             gui.unwrap_err(),
             "`toggle_properties_panel` only works in a window"
         );
+    }
+
+    /// A command that only changes what a window shows is refused with no
+    /// window and passes on an attached run.
+    #[test]
+    fn a_command_shown_in_a_window_needs_an_attached_run() {
+        let fx = fixture();
+        let read = policy(&[Capability::Read]);
+        let roots = std::slice::from_ref(&fx.root);
+        let hide = request("hide_layer", &["layer=TopCopper", "document=b.snxpcb"]);
+        let refused = authorize(&read, &fx, &hide).unwrap_err();
+        assert_eq!(refused, "`hide_layer` only works in a window");
+        let attached = read.authorize_attached(&hide, &fx.root, roots);
+        assert!(attached.is_ok(), "{attached:?}");
     }
 
     /// `signex-cli` installs no extension (#2495), so an extension's command
