@@ -5,9 +5,24 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::discovery::{DiscoveryEnv, candidates, discover_with};
+use super::discovery::{Discovery, DiscoveryCache, DiscoveryEnv, candidates};
 use super::error::ImportError;
-use super::run::ConverterCommand;
+use super::run::{ConverterCommand, DESCRIBE_FOLDER};
+use crate::app::converter_port::tests::person_access;
+
+/// Discovery as the dialog runs it, each candidate as [`sh`].
+fn discover_cached(
+    cache: Option<&DiscoveryCache>,
+    env: &DiscoveryEnv,
+    timeout: Duration,
+) -> DiscoveryCache {
+    let access = person_access(DESCRIBE_FOLDER.as_ref());
+    super::discovery::discover_cached(&access, cache, env, timeout, sh)
+}
+
+fn discover(env: &DiscoveryEnv) -> Discovery {
+    discover_cached(None, env, Duration::from_secs(5)).discovery
+}
 
 fn describe_script(converter: &str) -> String {
     format!(
@@ -66,7 +81,7 @@ fn converters_are_found_by_name_and_describe_and_the_rest_skipped() {
         path: Some(path_of(&[bin.path(), bin.path(), Path::new("rel")])),
         ..Default::default()
     };
-    let found = discover_with(&env, Duration::from_secs(5), sh);
+    let found = discover(&env);
 
     let names: Vec<&str> = found
         .converters
@@ -116,7 +131,7 @@ fn the_list_and_single_variables_add_converters_deduplicated() {
     let (paths, bad) = candidates(&env);
     assert!(bad.is_empty());
     assert_eq!(paths, [single, custom, a]);
-    let found = discover_with(&env, Duration::from_secs(5), sh);
+    let found = discover(&env);
     assert_eq!(found.converters.len(), 3);
 }
 
@@ -156,7 +171,7 @@ fn a_newer_contract_major_is_skipped() {
         path: Some(path_of(&[bin.path()])),
         ..Default::default()
     };
-    let found = discover_with(&env, Duration::from_secs(5), sh);
+    let found = discover(&env);
     assert!(found.converters.is_empty());
     assert!(matches!(
         found.skipped[0].1,
@@ -166,7 +181,7 @@ fn a_newer_contract_major_is_skipped() {
 
 #[test]
 fn stuck_candidates_are_asked_in_parallel_and_the_answer_is_cached() {
-    use super::discovery::{PARALLEL_DESCRIBES, discover_cached};
+    use super::discovery::PARALLEL_DESCRIBES;
     let bin = tempfile::tempdir().unwrap();
     let asked = bin.path().join("asked");
     for name in [
@@ -189,7 +204,7 @@ fn stuck_candidates_are_asked_in_parallel_and_the_answer_is_cached() {
     };
     const { assert!(PARALLEL_DESCRIBES >= 4) };
     let started = std::time::Instant::now();
-    let first = discover_cached(None, &env, Duration::from_secs(1), sh);
+    let first = discover_cached(None, &env, Duration::from_secs(1));
     assert!(
         started.elapsed() < Duration::from_secs(3),
         "four stuck candidates cost one timeout, took {:?}",
@@ -198,7 +213,7 @@ fn stuck_candidates_are_asked_in_parallel_and_the_answer_is_cached() {
     assert_eq!(first.discovery.converters.len(), 1);
     assert_eq!(first.discovery.skipped.len(), 4);
 
-    let again = discover_cached(Some(&first), &env, Duration::from_secs(1), sh);
+    let again = discover_cached(Some(&first), &env, Duration::from_secs(1));
     assert_eq!(again, first);
     assert_eq!(
         std::fs::read_to_string(&asked).unwrap().lines().count(),
@@ -208,8 +223,25 @@ fn stuck_candidates_are_asked_in_parallel_and_the_answer_is_cached() {
 
     // A changed candidate is asked again.
     write(bin.path(), "signex-b-import", &describe_script("b"), true);
-    let changed = discover_cached(Some(&first), &env, Duration::from_secs(1), sh);
+    let changed = discover_cached(Some(&first), &env, Duration::from_secs(1));
     assert_eq!(changed.discovery.converters.len(), 2);
+}
+
+/// A `describe` whose child holds its output has not answered: it is not
+/// listed, whatever it printed.
+#[test]
+fn a_describe_that_leaves_its_output_held_is_skipped() {
+    let bin = tempfile::tempdir().unwrap();
+    let body = format!("sleep 30 &\n{}", describe_script("a"));
+    write(bin.path(), "signex-a-import", &body, true);
+    let env = DiscoveryEnv {
+        path: Some(path_of(&[bin.path()])),
+        ..Default::default()
+    };
+    let found = discover(&env);
+    assert!(found.converters.is_empty());
+    let why = found.skipped[0].1.to_string();
+    assert!(why.contains("no answer after 5 s"), "{why}");
 }
 
 #[cfg(target_os = "linux")]
@@ -225,7 +257,8 @@ fn describe_runs_in_a_neutral_folder_and_leaves_nothing_running() {
         describe_script("a")
     );
     let script = write(bin.path(), "signex-a-import", &body, true);
-    super::run::run_describe(&sh(&script), "a", Duration::from_secs(5)).unwrap();
+    let access = person_access(DESCRIBE_FOLDER.as_ref());
+    super::run::run_describe(&access, &sh(&script), "a", Duration::from_secs(5)).unwrap();
     let cwd = PathBuf::from(std::fs::read_to_string(&cwd_file).unwrap().trim());
     assert_eq!(
         cwd.canonicalize().unwrap(),

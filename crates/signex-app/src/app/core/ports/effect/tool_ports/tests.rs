@@ -68,6 +68,7 @@ fn one_per_port() -> [(Admitted, Effect); 4] {
         args: Vec::new(),
         folder: "/".into(),
         silence: Duration::from_secs(1),
+        stdout_cap: 1 << 10,
         cancel: Arc::default(),
         lines: channel().0,
     };
@@ -98,7 +99,9 @@ fn memory_library() -> MemoryLibraries {
 fn each_effect_completes_with_its_ports_answer() {
     let ended = ConversionEnd {
         code: Some(0),
+        status: "exit status: 0".into(),
         stderr_tail: String::new(),
+        output_held: false,
     };
     let converter = ScriptedConverter {
         lines: Vec::new(),

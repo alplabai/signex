@@ -21,9 +21,11 @@
 //!   `LibraryStore`, `DistributorService` and `CredentialVault` ports of
 //!   `signex-library`. [`DistributorClients`] is the distributors' real host,
 //!   over [`ReqwestTransport`].
+//! - [`NativeConverter`]: the `ForeignConverter` port of `signex-library`.
 
 mod artifact_sink;
 mod bin;
+mod converter;
 mod credential_vault;
 mod digikey_client;
 mod digikey_sign_in;
@@ -88,6 +90,7 @@ mod tests_version_recorder;
 
 pub use artifact_sink::NativeArtifactSink;
 pub use bin::{Bin, OsBin};
+pub use converter::NativeConverter;
 pub use credential_vault::{Keychain, NativeVault, OsKeychain};
 pub use digikey_client::digikey_client_configured;
 pub use distributor_clients::DistributorClients;

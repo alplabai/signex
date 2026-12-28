@@ -42,6 +42,7 @@ pub(crate) mod commit_waits;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
 pub mod contracts;
+pub(crate) mod converter_port;
 pub(crate) mod core;
 mod dir_listing;
 pub(crate) mod dispatch;

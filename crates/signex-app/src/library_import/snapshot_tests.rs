@@ -6,10 +6,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use super::error::ImportError;
-use super::run::RunMode;
+use super::events::ProgressEvent;
+use super::run::{RunFailure, RunMode};
 use super::run_tests::{FAST, request, sh, summary, write_report_line};
-use super::snapshot::{ImportJob, MountScope, check_update};
+use super::snapshot::{ImportJob, ImportJobOutcome, MountScope, check_update};
 use crate::app::Signex;
+use crate::app::converter_port::tests::person_access;
 
 fn fixture_library() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/fixtures/library-format/library")
@@ -41,10 +43,23 @@ fn job(dir: &Path, mode: RunMode) -> ImportJob {
         converter_version: "0.16.0".into(),
         request: request(dir.join("Conformance"), mode),
         limits: FAST,
-        group: Default::default(),
         stage: Default::default(),
         adopt: None,
     }
+}
+
+/// `job` as the import runs it on its worker, for a person.
+fn run_job(
+    job: &ImportJob,
+    cancel: &AtomicBool,
+    on_event: &mut dyn FnMut(&ProgressEvent),
+) -> Result<ImportJobOutcome, RunFailure> {
+    let converter = job.converter_folder().map(|folder| person_access(&folder));
+    job.run(converter, cancel, on_event)
+}
+
+fn run(job: &ImportJob) -> Result<ImportJobOutcome, RunFailure> {
+    run_job(job, &AtomicBool::new(false), &mut |_| {})
 }
 
 fn commit_count(dir: &Path) -> usize {
@@ -118,15 +133,11 @@ fn a_dirty_tree_refuses_the_update_before_the_converter_runs() {
     signex_library::git_identity::test_identity::install();
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("Conformance");
-    job(dir.path(), RunMode::Import)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap();
+    run(&job(dir.path(), RunMode::Import)).unwrap();
     std::fs::remove_file(dir.path().join("Conformance.ran")).unwrap();
     std::fs::write(out.join("symbols/mine.snxsym"), "x\n").unwrap();
 
-    let failure = job(dir.path(), RunMode::Update)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap_err();
+    let failure = run(&job(dir.path(), RunMode::Update)).unwrap_err();
 
     assert!(
         matches!(&*failure.error, ImportError::UncommittedChanges { paths } if paths == &["symbols/mine.snxsym"]),
@@ -143,16 +154,12 @@ fn local_commits_are_counted_for_the_warning() {
     signex_library::git_identity::test_identity::install();
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("Conformance");
-    job(dir.path(), RunMode::Import)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap();
+    run(&job(dir.path(), RunMode::Import)).unwrap();
     std::fs::write(out.join("symbols/mine.snxsym"), "x\n").unwrap();
     signex_library::import_snapshot::commit_snapshot(&out, "add my symbol\n").unwrap();
 
     assert_eq!(check_update(&out).unwrap().local_commits, 1);
-    let updated = job(dir.path(), RunMode::Update)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap();
+    let updated = run(&job(dir.path(), RunMode::Update)).unwrap();
     assert_eq!(updated.local_commits, 1);
     assert_eq!(commit_count(&out), 3);
 }
@@ -160,9 +167,7 @@ fn local_commits_are_counted_for_the_warning() {
 #[test]
 fn a_preview_writes_no_repository() {
     let dir = tempfile::tempdir().unwrap();
-    let outcome = job(dir.path(), RunMode::Preview)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap();
+    let outcome = run(&job(dir.path(), RunMode::Preview)).unwrap();
     assert!(outcome.library_file.is_none() && outcome.commit.is_none());
     assert!(outcome.run.report.is_some());
     assert!(!dir.path().join("Conformance/.git").exists());
@@ -174,9 +179,7 @@ fn an_update_of_a_folder_without_history_is_refused() {
     let out = dir.path().join("Conformance");
     std::fs::create_dir_all(&out).unwrap();
     std::fs::write(out.join("Conformance.snxlib"), "").unwrap();
-    let failure = job(dir.path(), RunMode::Update)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap_err();
+    let failure = run(&job(dir.path(), RunMode::Update)).unwrap_err();
     assert!(matches!(
         *failure.error,
         ImportError::NotAnImportedLibrary { .. }
@@ -195,9 +198,7 @@ fn an_update_of_a_repository_without_an_import_commit_is_refused() {
     std::fs::write(out.join("Conformance.snxlib"), "").unwrap();
     signex_library::import_snapshot::prepare_snapshot_repo(&out).unwrap();
     signex_library::import_snapshot::commit_snapshot(&out, "My own library\n").unwrap();
-    let failure = job(dir.path(), RunMode::Update)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap_err();
+    let failure = run(&job(dir.path(), RunMode::Update)).unwrap_err();
     assert!(matches!(
         *failure.error,
         ImportError::NoImportHistory { .. }
@@ -207,9 +208,7 @@ fn an_update_of_a_repository_without_an_import_commit_is_refused() {
 
 fn imported(dir: &Path) -> PathBuf {
     signex_library::git_identity::test_identity::install();
-    job(dir, RunMode::Import)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap();
+    run(&job(dir, RunMode::Import)).unwrap();
     dir.join("Conformance")
 }
 
@@ -226,9 +225,7 @@ fn a_failed_update_is_restored_to_the_last_import() {
     let before = std::fs::read(out.join("Conformance.snxlib")).unwrap();
     let body = "echo broken > \"$out/Conformance.snxlib\"\necho x > \"$out/symbols/added.snxsym\"\n\
                 echo '{\"event\":\"summary\",\"ok\":false,\"error\":\"disk full\",\"exit\":\"failed\",\"library\":null,\"report\":null,\"files\":[],\"warnings\":[]}'\nexit 1\n";
-    let failure = update_with(dir.path(), body)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap_err();
+    let failure = run(&update_with(dir.path(), body)).unwrap_err();
     assert_eq!(failure.restored, Some(Ok(())));
     assert_eq!(
         std::fs::read(out.join("Conformance.snxlib")).unwrap(),
@@ -244,9 +241,7 @@ fn a_silent_update_is_restored_too() {
     let dir = tempfile::tempdir().unwrap();
     let out = imported(dir.path());
     let body = "echo x > \"$out/symbols/added.snxsym\"\nexec sleep 30\n";
-    let failure = update_with(dir.path(), body)
-        .run(&AtomicBool::new(false), &mut |_| {})
-        .unwrap_err();
+    let failure = run(&update_with(dir.path(), body)).unwrap_err();
     assert_eq!(*failure.error, ImportError::Silent { seconds: 1 });
     assert_eq!(failure.restored, Some(Ok(())));
     assert!(!out.join("symbols/added.snxsym").exists());
@@ -270,11 +265,11 @@ fn quit_during_an_update_waits_until_the_library_is_put_back() {
         started.display()
     );
     let job = update_with(dir.path(), &body);
-    let (group, stage) = (job.group.clone(), job.stage.clone());
+    let stage = job.stage.clone();
     let cancel = Arc::new(AtomicBool::new(false));
     let worker = {
         let cancel = Arc::clone(&cancel);
-        std::thread::spawn(move || job.run(&cancel, &mut |_| {}))
+        std::thread::spawn(move || run_job(&job, &cancel, &mut |_| {}))
     };
     let deadline = Instant::now() + Duration::from_secs(10);
     while !started.exists() {
@@ -283,7 +278,6 @@ fn quit_during_an_update_waits_until_the_library_is_put_back() {
     }
     // What `Signex::stop_library_import_at_quit` and the quit wait do.
     cancel.store(true, Ordering::Relaxed);
-    group.kill();
     assert!(stage.wait_at_quit(crate::library::writes::QUIT_WAIT));
     // Read before the worker is joined: the wait alone covers the restore.
     assert_eq!(
@@ -305,13 +299,12 @@ fn an_update_holds_the_library_write_lock() {
     let mut update = job(dir.path(), RunMode::Update);
     // The callback waits out the lock; the run must not count that as silence.
     update.limits.silence = std::time::Duration::from_secs(60);
-    update
-        .run(&AtomicBool::new(false), &mut |_| {
-            if refused.is_none() {
-                refused = Some(signex_library::hold_library_write_lock(&file).is_err());
-            }
-        })
-        .unwrap();
+    run_job(&update, &AtomicBool::new(false), &mut |_| {
+        if refused.is_none() {
+            refused = Some(signex_library::hold_library_write_lock(&file).is_err());
+        }
+    })
+    .unwrap();
     assert_eq!(
         refused,
         Some(true),

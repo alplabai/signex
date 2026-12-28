@@ -11,10 +11,10 @@ use std::sync::Arc;
 use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_memory::MemoryPersonalStore;
 use signex_io_native::{
-    Bin, DistributorClients, Keychain, NativeArtifactSink, NativeDistributors, NativeDocumentStore,
-    NativeJournalReader, NativeJournalSink, NativePersonalStore, NativePickedFiles,
-    NativeProjectLease, NativeRoots, NativeVault, NativeVersionHistory, NativeVersionRecorder,
-    OsBin, OsKeychain, ScopedFs,
+    Bin, DistributorClients, Keychain, NativeArtifactSink, NativeConverter, NativeDistributors,
+    NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativePersonalStore,
+    NativePickedFiles, NativeProjectLease, NativeRoots, NativeVault, NativeVersionHistory,
+    NativeVersionRecorder, OsBin, OsKeychain, ScopedFs,
 };
 use signex_library::distributors::keyring::KeyringError;
 use signex_library::ports::{CredentialName, CredentialVault, DistributorService};
@@ -31,13 +31,15 @@ use crate::io_ports::{Opener, RecycleBin};
 /// version history, version recorder and root store over one set of held
 /// roots, the reader of picked files, which holds none, the store of the
 /// person's own records, which holds their data folder alone, the
-/// distributors and the person's credentials.
+/// distributors, the person's credentials and the runner of library
+/// converters.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
 
-/// [`native_ports`] without the version recorder: a headless run opens,
-/// creates and commits to no repository. Where a repository is (a `gitdir:`
+/// [`native_ports`] without the version recorder and the converter runner: a
+/// headless run opens, creates and commits to no repository, and starts no
+/// converter. Where a repository is (a `gitdir:`
 /// file, a link, config includes) is the project folder's say, not the
 /// caller's. Its personal records live in memory and end with the run; the
 /// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
@@ -60,6 +62,7 @@ pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     ports_over(Arc::clone(&held), bin, Opener::Native)
         .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
+        .with_foreign_converter(Box::new(NativeConverter))
 }
 
 /// The folder of the project `named` on a command line, resolved by the

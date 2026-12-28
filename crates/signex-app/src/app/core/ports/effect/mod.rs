@@ -134,10 +134,6 @@ pub(crate) enum Effect {
     /// Keep or forget one of the person's credentials.
     ChangeCredential(CredentialChange),
     /// Run a converter to its end.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L7 issues it first")
-    )]
     RunConverter(ConverterRun),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
@@ -216,10 +212,6 @@ pub(crate) enum EffectResult {
     /// Whether a credential was kept or forgotten.
     CredentialChanged(CredentialOutcome),
     /// How a converter run ended.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L7 reads it first")
-    )]
     ConverterEnded(Result<ConversionEnd, ConverterFailure>),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),
