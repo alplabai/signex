@@ -48,7 +48,9 @@ impl Admission {
             .map(|scope| Admitted::stamp_personal_save(scope, results_of(project)))
     }
 
-    fn record_scope(
+    /// The scope over `confine` of `action` for `subject`, with no bind asked
+    /// for. The library slice's grants use it too.
+    pub(super) fn record_scope(
         &self,
         subject: &Subject,
         action: &Action,

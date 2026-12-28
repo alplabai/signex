@@ -6,8 +6,9 @@
 //! The checks that build a document write take the time from
 //! `app/effect_clock_tests.rs`, since the core reads no clock.
 
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use signex_commands::admission::{
     Ceiling, Decision, Membership, RuleId, ScopeRefusal, Subject, unrestricted,
@@ -22,6 +23,10 @@ use signex_io::{
     PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
     RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin,
     VersionToken, WriteOutcome,
+};
+use signex_library::DistributorSource;
+use signex_library::ports::{
+    ConverterRun, CredentialChange, CredentialName, DistributorRequest, LibraryRequest,
 };
 use signex_vcs::change::{
     BranchQuery, BranchRead, BranchSwitch, BranchTarget, Change, RepositoryChange,
@@ -197,6 +202,24 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             bytes: b"x".to_vec(),
             expect: Expect::Absent,
         }),
+        Effect::UseLibrary(LibraryRequest::Read {
+            library: root(),
+            questions: Vec::new(),
+        }),
+        Effect::AskDistributor(DistributorRequest::SignIn {
+            source: DistributorSource::DigiKey,
+            cancel: Arc::default(),
+        }),
+        Effect::ChangeCredential(CredentialChange::Forget(CredentialName::MouserKey)),
+        Effect::RunConverter(ConverterRun {
+            output: root(),
+            program: "converter".into(),
+            args: Vec::new(),
+            folder: "/".into(),
+            silence: Duration::from_secs(1),
+            cancel: Arc::default(),
+            lines: channel().0,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -216,7 +239,7 @@ fn results_item() -> PersonalItem {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 30;
+const VARIANTS_LAST: usize = 34;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -254,6 +277,10 @@ fn variant(effect: &Effect) -> usize {
         Effect::ListFolderByPath(_) => 28,
         Effect::ReadPersonal(_) => 29,
         Effect::WritePersonal(_) => 30,
+        Effect::UseLibrary(_) => 31,
+        Effect::AskDistributor(_) => 32,
+        Effect::ChangeCredential(_) => 33,
+        Effect::RunConverter(_) => 34,
     }
 }
 

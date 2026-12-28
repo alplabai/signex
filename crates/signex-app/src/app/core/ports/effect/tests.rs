@@ -125,7 +125,7 @@ fn ports_with(
 }
 
 /// The installed ports with a store that answers `Written`, and the probe.
-fn probe_ports(probe: Option<Box<dyn ProbePort>>) -> InstalledPorts {
+pub(super) fn probe_ports(probe: Option<Box<dyn ProbePort>>) -> InstalledPorts {
     ports_with(Box::new(TestStore::new(StoreAnswer::Written).0), probe)
 }
 
@@ -252,6 +252,9 @@ enum Seen {
     BranchRead(signex_vcs::change::BranchReadOutcome),
     PathOperation(signex_io::OperationOutcome),
     PersonalRead(signex_io::PersonalReadOutcome),
+    /// An answer of a library slice port, as it prints (`tool_ports/tests.rs`
+    /// checks them).
+    Tool(String),
     Lost,
 }
 
@@ -329,6 +332,10 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::BranchSwitched(outcome)) => Seen::BranchSwitched(outcome),
             Ok(EffectResult::BranchRead(outcome)) => Seen::BranchRead(outcome),
             Ok(EffectResult::PathOperation(outcome)) => Seen::PathOperation(outcome),
+            Ok(EffectResult::LibraryAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::DistributorAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::CredentialChanged(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::ConverterEnded(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);

@@ -79,6 +79,22 @@ pub(crate) enum Purpose {
     /// row gives and which issues that record's read and, for a save, its
     /// write, and no other effect.
     PersonalRecord,
+    /// One library outside every open project: the stamp
+    /// `Admission::admit_library_read` and `Admission::admit_library_save`
+    /// alone make, which issues that library's requests and, for a save, its
+    /// price refresh, and no other effect.
+    Library,
+    /// A key test or a sign-in with a distributor: the stamp
+    /// `Admission::admit_distributor` alone makes, for a person only, which
+    /// reaches no store and issues no other effect.
+    Distributor,
+    /// One converter run: the stamp `Admission::admit_converter` alone
+    /// makes, for a person only, which issues that run and no other effect.
+    Converter,
+    /// A change to the person's stored credentials: the stamp
+    /// `Admission::admit_credentials` alone makes, for a person only, which
+    /// reaches no store and issues no other effect.
+    Credentials,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -121,7 +137,9 @@ impl EffectTarget {
 /// of one picked file, one export's files under one folder, picked or named by a
 /// command, the listing of that one folder, one delete or one commit of files
 /// below a project's root, a look at one document's history, a write to one
-/// repository, or the person's own record of one kind for one project.
+/// repository, the person's own record of one kind for one project, one
+/// library, one converter's output folder, or the person's account with a
+/// distributor or the credential vault.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -138,6 +156,10 @@ enum Grant {
     HistoryView(StoreKey),
     RepositoryWrite(StoreKey),
     PersonalRecord(PersonalItem),
+    Library(StoreKey),
+    Distributor,
+    Converter(StoreKey),
+    Credentials,
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -309,6 +331,55 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the reads of `library`, and nothing else.
+    pub(super) fn stamp_library_read(scope: EffectScope, library: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::Library(library),
+        }
+    }
+
+    /// Admission's stamp of the reads and the writes of `library`, and
+    /// nothing else.
+    pub(super) fn stamp_library_save(scope: EffectScope, library: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Library(library),
+        }
+    }
+
+    /// Admission's stamp of the person's account with the distributors, and
+    /// nothing else.
+    pub(super) fn stamp_distributor(scope: EffectScope) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Distributor,
+        }
+    }
+
+    /// Admission's stamp of one converter run into `output`, and nothing
+    /// else.
+    pub(super) fn stamp_converter(scope: EffectScope, output: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Converter(output),
+        }
+    }
+
+    /// Admission's stamp of the person's credential changes, and nothing
+    /// else.
+    pub(super) fn stamp_credentials(scope: EffectScope) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::Credentials,
+        }
+    }
+
     /// The kind of personal record a stamp was made for; `None` for any
     /// other stamp, which the purpose check keeps from the record. The
     /// project is checked as a key ([`Self::holds`]).
@@ -338,7 +409,11 @@ impl Admitted {
             | Grant::VersionRecord { .. }
             | Grant::HistoryView(_)
             | Grant::RepositoryWrite(_)
-            | Grant::PersonalRecord(_) => None,
+            | Grant::PersonalRecord(_)
+            | Grant::Library(_)
+            | Grant::Distributor
+            | Grant::Converter(_)
+            | Grant::Credentials => None,
         }
     }
 
@@ -367,6 +442,10 @@ impl Admitted {
             Grant::HistoryView(_) => Purpose::HistoryView,
             Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
             Grant::PersonalRecord(_) => Purpose::PersonalRecord,
+            Grant::Library(_) => Purpose::Library,
+            Grant::Distributor => Purpose::Distributor,
+            Grant::Converter(_) => Purpose::Converter,
+            Grant::Credentials => Purpose::Credentials,
         }
     }
 
@@ -377,14 +456,18 @@ impl Admitted {
     /// picked file's, a folder listing's, a history look's and a repository
     /// write's only at that file or folder, a picked folder's and a command
     /// folder's only under it, a delete's and a commit's only below its
-    /// project's root, never the root itself.
+    /// project's root, never the root itself, a library's and a converter's
+    /// only at the library or the output folder, an account's none.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(own)
             | Grant::PickedRead(own)
             | Grant::FolderListing(own)
             | Grant::HistoryView(own)
-            | Grant::RepositoryWrite(own) => key == own,
+            | Grant::RepositoryWrite(own)
+            | Grant::Library(own)
+            | Grant::Converter(own) => key == own,
+            Grant::Distributor | Grant::Credentials => false,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),

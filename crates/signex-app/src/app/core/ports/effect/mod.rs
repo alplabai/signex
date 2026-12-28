@@ -21,6 +21,10 @@ use signex_io::{
     PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
     StoreRoots, Unsupported, WriteOutcome,
 };
+use signex_library::ports::{
+    ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
+    DistributorOutcome, DistributorRequest, LibraryOutcome, LibraryRequest,
+};
 use signex_vcs::change::{
     BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
     SwitchOutcome,
@@ -35,8 +39,10 @@ use super::admission::{Admitted, BindCompletion, BindHolder, Purpose, effect_ref
 use crate::app::core::project_id::ProjectId;
 
 mod performer;
+mod tool_ports;
 
 pub(crate) use performer::{NotPerformed, Performer};
+use tool_ports::ToolPorts;
 
 /// How long a document save may go unanswered before the runner posts
 /// `Overdue` (write-ledger.md, Stage C; decided 2026-12-15, Hakan). A
@@ -115,6 +121,31 @@ pub(crate) enum Effect {
     ReadPersonal(PersonalItem),
     /// Write one of a person's own records (ADR-0006 N11).
     WritePersonal(PersonalWrite),
+    /// Open, close, read, write or lock one library.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library units L4 and L5 issue it first")
+    )]
+    UseLibrary(LibraryRequest),
+    /// Refresh a library's prices, or use the person's account with a
+    /// distributor.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L6 issues it first")
+    )]
+    AskDistributor(DistributorRequest),
+    /// Keep or forget one of the person's credentials.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L6 issues it first")
+    )]
+    ChangeCredential(CredentialChange),
+    /// Run a converter to its end.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L7 issues it first")
+    )]
+    RunConverter(ConverterRun),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
     /// Release a store root when what bound it closes.
@@ -175,6 +206,30 @@ pub(crate) enum EffectResult {
     PersonalRead(PersonalReadOutcome),
     /// A personal record's write outcome.
     PersonalWritten(WriteOutcome),
+    /// What a library request answered.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L4 reads it first")
+    )]
+    LibraryAnswered(LibraryOutcome),
+    /// What a distributor request answered.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L6 reads it first")
+    )]
+    DistributorAnswered(DistributorOutcome),
+    /// Whether a credential was kept or forgotten.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L6 reads it first")
+    )]
+    CredentialChanged(CredentialOutcome),
+    /// How a converter run ended.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "library unit L7 reads it first")
+    )]
+    ConverterEnded(Result<ConversionEnd, ConverterFailure>),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),
     RootReleased(bool),
@@ -225,6 +280,7 @@ pub struct PortSet {
     personal_store: Option<Box<dyn PersonalStore>>,
     version_history: Option<Box<dyn VersionHistory>>,
     version_recorder: Option<Box<dyn VersionRecorder>>,
+    tools: ToolPorts,
 }
 
 impl PortSet {
@@ -365,6 +421,7 @@ pub(crate) struct InstalledPorts {
     /// Behind a lock so a host made headless loses it for good, a worker's
     /// clone of these ports included.
     version_recorder: Mutex<Option<Arc<dyn VersionRecorder>>>,
+    tools: ToolPorts,
     #[cfg(test)]
     probe: Option<Box<dyn tests::ProbePort>>,
 }
@@ -382,6 +439,7 @@ impl InstalledPorts {
             personal_store,
             version_history,
             version_recorder,
+            tools,
         } = set;
         Ok(Self {
             document_store: document_store.ok_or(MissingPort(RequiredPort::DocumentStore))?,
@@ -393,6 +451,7 @@ impl InstalledPorts {
             picked_files,
             version_history,
             version_recorder: Mutex::new(version_recorder.map(Arc::from)),
+            tools,
             #[cfg(test)]
             probe: None,
         })
@@ -460,7 +519,12 @@ impl Effect {
     /// The capability group an effect of this kind needs (ADR-0008 D7).
     pub(crate) const fn needs(&self) -> Capability {
         match *self {
-            Self::WriteDocument(_)
+            Self::UseLibrary(ref request) if !request.writes() => Capability::Read,
+            Self::UseLibrary(_)
+            | Self::AskDistributor(_)
+            | Self::ChangeCredential(_)
+            | Self::RunConverter(_)
+            | Self::WriteDocument(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
             | Self::RetargetEntry(_)
@@ -500,7 +564,8 @@ impl Effect {
     /// What a stamp must be for to issue this effect: a root's lifecycle
     /// only under a person's root grant, a folder's files by path only under
     /// the two folder grants, its listing by path only under a listing's own,
-    /// everything else only under a command's stamp.
+    /// a library's requests and its price refresh under a command's stamp or
+    /// a library's own, everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -520,6 +585,14 @@ impl Effect {
             Self::ChangeRepository(_) | Self::SwitchBranch(_) | Self::ReadBranch(_) => {
                 &[Purpose::RepositoryWrite]
             }
+            Self::UseLibrary(_) | Self::AskDistributor(DistributorRequest::Refresh { .. }) => {
+                &[Purpose::Command, Purpose::Library]
+            }
+            Self::AskDistributor(
+                DistributorRequest::TestKey { .. } | DistributorRequest::SignIn { .. },
+            ) => &[Purpose::Distributor],
+            Self::ChangeCredential(_) => &[Purpose::Credentials],
+            Self::RunConverter(_) => &[Purpose::Converter],
             Self::RetargetEntry(_)
             | Self::WriteDocument(_)
             | Self::ReadDocument(_)
@@ -564,6 +637,10 @@ impl Effect {
             Self::TakeBack(made) => vec![made.key()],
             Self::RetargetEntry(retarget) => retarget.keys(),
             Self::RemoveEntry(removal) => removal.keys(),
+            Self::UseLibrary(request) => request.keys(),
+            Self::AskDistributor(request) => request.library().into_iter().collect(),
+            Self::RunConverter(run) => vec![&run.output],
+            Self::ChangeCredential(_) => Vec::new(),
             Self::ReadDocument(key)
             | Self::ReadPickedFile(key)
             | Self::ReadLastRecorded(key)
@@ -756,6 +833,10 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::PersonalWritten);
             ports.personal_store.write(scope, write, reply);
         }
+        Effect::UseLibrary(request) => ports.tools.use_library(scope, request, reply),
+        Effect::AskDistributor(request) => ports.tools.ask_distributor(scope, request, reply),
+        Effect::ChangeCredential(change) => ports.tools.change_credential(scope, change, reply),
+        Effect::RunConverter(run) => ports.tools.run_converter(scope, run, reply),
         Effect::BindRoot { root, holder } => {
             let reply = bind_reply(reply, holder, root.clone());
             ports.store_roots.bind(scope, root, reply);
