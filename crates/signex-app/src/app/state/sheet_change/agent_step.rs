@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use signex_engine::{Command, DocumentPatch, EngineError, StepOrigin};
 use signex_i18n_ids::MessageId;
 
-use super::edit_commands::CommandsRun;
+use super::edit_commands::{CommandsRun, OneCommand};
 use super::step::{LandedStep, StepLanding, StepRefused};
 use crate::app::core::call_context::CallContext;
 use crate::app::core::event::CoreEvent;
@@ -56,7 +56,7 @@ impl DocumentState {
     /// edit target, as one undo step of its own when `transport` makes one.
     /// The end of that step comes with the run, for its own events. No
     /// commands is a step that changed nothing, which still takes a group id.
-    /// `failure` is as in [`Self::run_edit_commands`].
+    /// `failure` is as in [`OneCommand::Alone`].
     pub(crate) fn run_call_commands(
         &mut self,
         call: &CallContext,
@@ -71,7 +71,8 @@ impl DocumentState {
             StepStart::Open(step) => self.run_in_step(step, commands, failure),
             StepStart::Plain => {
                 self.agent_edits.target = target;
-                return (self.run_edit_commands(commands, failure), None);
+                let run = self.run_edit_commands(commands, OneCommand::Alone(failure));
+                return (run, None);
             }
             StepStart::Refused(why) => (refused_run(why, Vec::new()), None),
         };
@@ -87,7 +88,7 @@ impl DocumentState {
         commands: Vec<Command>,
         failure: MessageId,
     ) -> (CommandsRun, Option<StepEnd>) {
-        let mut run = self.run_edit_commands(commands, failure);
+        let mut run = self.run_edit_commands(commands, OneCommand::Alone(failure));
         let end = self.close_agent_step(step, run.outcome != MutationOutcome::Failed);
         if let StepEnd::Refused(refused) = &end {
             run = refused_run(refused.reason.clone(), run.events);

@@ -5,10 +5,10 @@
 use std::collections::HashMap;
 
 use signex_engine::{Command, Engine, EngineError};
-use signex_i18n_ids::{MessageId, ids};
+use signex_i18n_ids::ids;
 use signex_types::schematic::{NoConnect, Point, SelectedItem, SelectedKind};
 
-use super::edit_commands::engine_notices_of;
+use super::edit_commands::{OneCommand, engine_notices_of};
 use super::step::StepLanding;
 use crate::app::Signex;
 use crate::app::command::placed_move_tests::blocked_resistor;
@@ -19,7 +19,7 @@ use crate::app::edit_tail_seam_tests::messages::{crossing_sheet, kept_move};
 use crate::app::handlers::editing_commands::net_color_driver as fixture;
 
 const FILE: &str = "a.snxsch";
-const REFUSED: MessageId = ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED;
+const REFUSED: OneCommand = OneCommand::Alone(ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED);
 
 fn place(x: f64) -> Command {
     Command::PlaceNoConnect {
@@ -130,10 +130,11 @@ fn a_run_on_its_own_says_the_notices_it_answers() {
     assert_eq!(engine_notices_of(&run.events), run.notices);
 }
 
-/// A locked part is passed over and named, and the rest of the list lands; a
-/// list of one that moves only the locked part is refused.
+/// A locked part is passed over and named, and the rest of the list lands. A
+/// list of one that moves only the locked part is refused, or skips it when
+/// the caller says the list is a batch.
 #[test]
-fn a_locked_part_is_skipped_in_a_list_and_refused_alone() {
+fn a_locked_part_is_skipped_in_a_batch_and_refused_alone() {
     let (mut sheet, part) = blocked_resistor();
     sheet.symbols[0].locked = true;
     let mut app = app_with(&[]);
@@ -156,6 +157,17 @@ fn a_locked_part_is_skipped_in_a_list_and_refused_alone() {
     assert!(matches!(skipped.body, NoticeBody::Text(_)));
     assert_eq!(engine(&app).document().symbols[0].position, at);
     assert_eq!(no_connects(&app), 1);
+
+    let steps = engine(&app).undo_position();
+    let batch = (app.document_state).run_edit_commands(vec![moved.clone()], OneCommand::Batch);
+    assert_eq!(batch.outcome, MutationOutcome::Unchanged);
+    assert_eq!(batch.refusal, None);
+    assert!(
+        matches!(&batch.events[..], [CoreEvent::Notice(_)]),
+        "the skip line alone: {:?}",
+        batch.events
+    );
+    assert_eq!(engine(&app).undo_position(), steps);
 
     let alone = (app.document_state).run_edit_commands(vec![moved], REFUSED);
     assert_eq!(alone.outcome, MutationOutcome::Failed);

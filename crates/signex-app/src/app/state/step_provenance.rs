@@ -57,6 +57,12 @@ impl DocumentState {
         for editor in self.footprint_editors.values_mut() {
             editor.clear_edit_coalescing();
         }
+        self.end_project_typing_runs();
+    }
+
+    /// Close the open typing run of every project's General history, as a tab
+    /// switch does: what is typed after coming back is its own step.
+    pub(crate) fn end_project_typing_runs(&mut self) {
         for history in self.general_history.values_mut() {
             history.close_run();
         }

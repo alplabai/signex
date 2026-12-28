@@ -1,7 +1,7 @@
 //! The channel strip under a repeated sheet's canvas and the compiled
 //! channel view (#1279). Editor is the editable sheet; a channel tab shows
 //! the compiled channels as cards, read-only (the gate is
-//! `Signex::refuse_if_channel_view`, at the mutation gateway). The strip's
+//! `Signex::refuse_if_channel_view`, asked before an edit runs). The strip's
 //! data is `PanelContext::compiled_design.strip`, built in update. A card's
 //! variant fit is a project setting, not a sheet edit, so the read-only gate
 //! does not apply to it (#2662).

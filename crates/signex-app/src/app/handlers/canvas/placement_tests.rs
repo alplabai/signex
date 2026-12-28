@@ -336,8 +336,20 @@ fn place_text_at_matches_a_text_click() {
         app.document_view.panel_ctx.pre_placement = Some(form(PrePlacementKind::TextNote, "Note"));
     };
     assert_method_matches_click(Tool::Text, setup, |app, at| {
-        assert!(app.place_text_at(at, "Note".into()));
+        place_from_operands(app, "place_text", at, &["text=Note"]);
     });
+}
+
+/// Run the point placement `id` at `at` with `operands`, as a command client
+/// does.
+fn place_from_operands(app: &mut Signex, id: &str, at: Point, operands: &[&str]) {
+    let id = AppCommandId::new(id).expect("a catalog id");
+    let at = format!("at={},{}", at.x, at.y);
+    let mut given = vec![at.as_str()];
+    given.extend_from_slice(operands);
+    let args = CommandArgs::parse_operands(&id, &given).expect("operands");
+    let outcome = app.run_operands_settled(&id, &args).0;
+    assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
 }
 
 #[test]
@@ -346,12 +358,8 @@ fn place_power_at_matches_a_power_click() {
         app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
     };
     assert_method_matches_click(Tool::Component, setup, |app, at| {
-        let id = AppCommandId::new("place_power_symbol").expect("a catalog id");
-        let at = format!("at={},{}", at.x, at.y);
-        let operands = [at.as_str(), "net_name=GND", "lib_id=power:GND"];
-        let args = CommandArgs::parse_operands(&id, &operands).expect("operands");
-        let outcome = app.run_operands_settled(&id, &args).0;
-        assert!(matches!(outcome, CommandOutcome::Ran), "{outcome:?}");
+        let operands = ["net_name=GND", "lib_id=power:GND"];
+        place_from_operands(app, "place_power_symbol", at, &operands);
     });
 }
 

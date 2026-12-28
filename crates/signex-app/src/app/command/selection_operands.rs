@@ -18,10 +18,9 @@ use uuid::Uuid;
 
 use super::document_operands::{named, named_sheet};
 use super::operand_handlers::refused;
-use super::{CommandArgs, CommandOutcome};
+use super::{CommandArgs, CommandOutcome, Planned, RunShown, run_click};
 use crate::app::Signex;
 use crate::app::document::DocumentKey;
-use crate::app::mutation_gateway::MutationOutcome;
 
 use super::Ran;
 
@@ -84,10 +83,13 @@ fn arrange(app: &mut Signex, args: &CommandArgs, how: DrawingArrange) -> Ran {
         arrange: how,
     };
     // The menu row's flags: the selection overlay is kept.
-    let ran = on_sheet(app, &path, |app| {
-        app.apply_engine_command_reporting(command, false, true)
-    });
-    answered(&path, &targets, ran)
+    run_one(
+        app,
+        &path,
+        &targets,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        command,
+    )
 }
 
 /// Delete the objects `targets` names on the sheet at `path`; a uuid that
@@ -104,10 +106,27 @@ fn delete_on_sheet(app: &mut Signex, path: &Path, targets: Vec<Uuid>) -> Ran {
         }
     }
     let command = Command::DeleteSelection { items };
-    let ran = on_sheet(app, path, |app| {
-        app.apply_engine_command_reporting(command, true, true)
-    });
-    answered(path, &targets, ran)
+    run_one(app, path, &targets, RunShown::ONE_EDIT, command)
+}
+
+/// Run `command` on the sheet at `path`, asked for as a click asks: the
+/// answer names `targets` and whether the sheet changed.
+fn run_one(
+    app: &mut Signex,
+    path: &Path,
+    targets: &[Uuid],
+    shown: RunShown,
+    command: Command,
+) -> Ran {
+    let planned = Planned {
+        commands: vec![command],
+        kept: (),
+        step: None,
+    };
+    match on_sheet(app, path, |app| run_click(app, shown, planned)) {
+        Ok(landed) => changed(path, targets, landed.changed),
+        Err(reason) => refused(reason),
+    }
 }
 
 /// Delete the items and rooms `targets` names on the board at `path`, as one
@@ -170,14 +189,6 @@ fn targets(args: &CommandArgs) -> Vec<Uuid> {
     args.targets("ids")
         .map(<[Uuid]>::to_vec)
         .unwrap_or_default()
-}
-
-fn answered(path: &Path, targets: &[Uuid], ran: (MutationOutcome, Option<String>)) -> Ran {
-    match ran {
-        (MutationOutcome::Failed, Some(reason)) => refused(reason),
-        (MutationOutcome::Failed, None) => disabled(Translatable::new(ids::NOTICE_NOT_AVAILABLE)),
-        (outcome, _) => changed(path, targets, outcome == MutationOutcome::Changed),
-    }
 }
 
 /// The answer: the document, the items named and whether it changed.

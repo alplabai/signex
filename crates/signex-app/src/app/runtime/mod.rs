@@ -338,9 +338,7 @@ fn sync_diagnostics_panel_ctx(app: &mut Signex) {
 fn sync_active_tab(app: &mut Signex) {
     // A tab switch ends every Project tab's typing run: what is typed
     // after coming back is its own undo step.
-    for history in app.document_state.general_history.values_mut() {
-        history.close_run();
-    }
+    app.document_state.end_project_typing_runs();
     // Follow the focused tab into its project: the Projects-panel
     // accent and active_project-scoped handlers (ERC / annotate /
     // save-all) should track the user's tab focus, not the most

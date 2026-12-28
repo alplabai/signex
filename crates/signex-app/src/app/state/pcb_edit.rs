@@ -114,10 +114,30 @@ impl DocumentState {
         self.step_board(path, false)
     }
 
+    /// Take back every step of `group` on top of the board at `path`, with
+    /// nothing left to redo (#4075, #4146): whether any was, and the refusal
+    /// that stopped it.
+    pub(crate) fn discard_board_group_steps(
+        &mut self,
+        path: &Path,
+        group: signex_engine::UndoGroupId,
+    ) -> (bool, Option<BoardEditError>) {
+        let mut taken = false;
+        while (self.board_engine(path))
+            .is_some_and(|engine| engine.next_undo_group() == Some(group))
+        {
+            match self.discard_board_group_top(path, group) {
+                Ok(true) => taken = true,
+                Ok(false) => break,
+                Err(error) => return (taken, Some(error)),
+            }
+        }
+        (taken, None)
+    }
+
     /// Take back the newest step of the board at `path` when it carries
-    /// `group`, with nothing left to redo (#4075, #4146). `Ok(false)` when
-    /// the newest step is not `group`'s.
-    pub(crate) fn discard_board_group_top(
+    /// `group`. `Ok(false)` when it is not `group`'s.
+    fn discard_board_group_top(
         &mut self,
         path: &Path,
         group: signex_engine::UndoGroupId,

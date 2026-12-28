@@ -12,6 +12,8 @@ use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
 use super::table::TableState;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_batch;
 use crate::app::{Message, Signex};
 use crate::library::messages::LibraryMessage;
 use crate::library::place::lib_id_of;
@@ -132,7 +134,7 @@ fn set_update_pcb_footprint(
                 .collect()
         });
     app.activate_tab_for_path(&path);
-    if !app.apply_engine_commands(commands, true, true) {
+    if !row_batch(app, RunShown::COMMAND, commands) {
         app.log_update_pcb_fix(ids::UPDATE_PCB_FIX_NOT_SET);
         return Task::none();
     }

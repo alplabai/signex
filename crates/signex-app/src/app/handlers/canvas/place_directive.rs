@@ -1,7 +1,7 @@
 //! The directive tools (#2420, #1489): a Net Blanket or Compile Mask is two
 //! corner clicks, a Differential Pair directive one click on a `_P` or `_N`
 //! net, a Net Parameters flag one click on a wire. Every placement and edit
-//! is one `Command` through the gateway, so one undo step. Design note:
+//! is one `Command` the core runs, so one undo step. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`.
 
 use signex_types::schematic::{
@@ -325,17 +325,17 @@ fn directive_region_point(app: &mut Signex, tool: Tool, p: Point, kind: ClickKin
             } else {
                 compile_mask_directive(next_app_id(), start, p)
             };
-            // The gateway logs a refusal itself.
+            // The run logs a refusal itself.
             app.place_directive(directive)
-                .ignore("the gateway logs a refusal itself");
+                .ignore("the run logs a refusal itself");
         }
     }
 }
 
 fn diff_pair_click(app: &mut Signex, at: Point) {
-    // The gateway logs a refusal itself.
+    // The run logs a refusal itself.
     app.place_directive(diff_pair_directive(next_app_id(), at))
-        .ignore("the gateway logs a refusal itself");
+        .ignore("the run logs a refusal itself");
 }
 
 fn net_parameters_click(app: &mut Signex, at: Point) {
@@ -344,9 +344,9 @@ fn net_parameters_click(app: &mut Signex, at: Point) {
         crate::diagnostics::log_info(line.into_string());
         return;
     }
-    // The gateway logs a refusal itself.
+    // The run logs a refusal itself.
     app.place_directive(net_parameters_directive(next_app_id(), at))
-        .ignore("the gateway logs a refusal itself");
+        .ignore("the run logs a refusal itself");
 }
 
 /// Whether a Net Parameters flag at `at` sits on a wire of the edit target.
@@ -432,9 +432,9 @@ fn commit_directive_edit(app: &mut Signex, edited: SchDirective, typing: bool) {
     if !typing {
         app.end_directive_edit_run();
     }
-    // The gateway logs a refusal itself; an unchanged value is no edit.
+    // The run logs a refusal itself; an unchanged value is no edit.
     app.update_directive(edited)
-        .ignore("the gateway logs a refusal itself; an unchanged value is no edit");
+        .ignore("the run logs a refusal itself; an unchanged value is no edit");
     if !typing {
         app.end_directive_edit_run();
     }

@@ -1,4 +1,6 @@
 use super::*;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_batch;
 
 impl Signex {
     /// Clear every cursor-following ghost preview. Call before arming a new
@@ -420,14 +422,14 @@ impl Signex {
         // One command for the whole align/distribute: one undo step, and a
         // wire between two symbols that move alike translates whole.
         if !moves.is_empty() {
-            self.apply_engine_commands(
+            row_batch(
+                self,
+                RunShown::COMMAND_PROPERTIES_KEPT,
                 vec![signex_engine::Command::MoveEach {
                     moves,
                     keep_wires,
                     wiring: signex_types::corner::DragWiringMode::Auto,
                 }],
-                true,
-                false,
             );
         }
     }

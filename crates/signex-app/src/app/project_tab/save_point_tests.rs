@@ -67,6 +67,21 @@ fn a_typing_run_is_one_step_and_undoes_to_clean() {
     assert!(!dirty(&app));
 }
 
+/// What is typed after the tab changed and came back is a step of its own.
+#[test]
+fn a_tab_switch_ends_the_typing_run() {
+    let mut app = app();
+    describe(&mut app, "a");
+    describe(&mut app, "ab");
+    app.sync_active_tab();
+    describe(&mut app, "abc");
+    assert!(step(&mut app, true));
+    let description = &app.document_state.projects[0].data.description;
+    assert_eq!(description.as_deref(), Some("ab"));
+    assert!(step(&mut app, true));
+    assert!(!dirty(&app));
+}
+
 #[test]
 fn undoing_only_one_of_two_histories_stays_dirty() {
     let mut app = app();
