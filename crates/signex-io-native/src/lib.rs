@@ -17,14 +17,20 @@
 //!   under them.
 //! - [`NativeVersionRecorder`]: the `VersionRecorder` port of `signex-vcs`
 //!   under them.
+//! - [`NativeLibraryStore`], [`NativeDistributors`], [`NativeVault`]: the
+//!   `LibraryStore`, `DistributorService` and `CredentialVault` ports of
+//!   `signex-library`.
 
 mod artifact_sink;
 mod bin;
+mod credential_vault;
+mod distributors;
 mod document_store;
 mod folder_by_path;
 mod history_view;
 mod journal_reader;
 mod journal_sink;
+mod library_store;
 mod named_folder;
 mod path_operation;
 mod personal_store;
@@ -52,6 +58,8 @@ mod tests_journal;
 #[cfg(test)]
 mod tests_journal_reader;
 #[cfg(test)]
+mod tests_library_slice;
+#[cfg(test)]
 mod tests_path_operation;
 #[cfg(test)]
 mod tests_personal_store;
@@ -68,9 +76,12 @@ mod tests_version_recorder;
 
 pub use artifact_sink::NativeArtifactSink;
 pub use bin::{Bin, OsBin};
+pub use credential_vault::{Keychain, NativeVault, OsKeychain};
+pub use distributors::{DistributorHost, NativeDistributors};
 pub use document_store::{NativeDocumentStore, token_of};
 pub use journal_reader::NativeJournalReader;
 pub use journal_sink::NativeJournalSink;
+pub use library_store::{LibraryOpener, NativeLibraryStore, OpenedLibrary};
 pub use named_folder::named_project_folder;
 pub use personal_store::NativePersonalStore;
 pub use picked_file_reader::NativePickedFiles;
