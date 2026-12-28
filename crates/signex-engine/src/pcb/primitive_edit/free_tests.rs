@@ -172,6 +172,40 @@ fn a_string_takes_its_text_height_and_text_layers_only() {
     );
 }
 
+/// #4383: a string's face: a family trimmed (blank is the stroke font),
+/// bold, italic, inverted and a margin that is finite and not below zero.
+#[test]
+fn a_string_takes_its_face() {
+    let mut b = board();
+    let ids = [Uuid::from_u128(3)];
+    for edit in [
+        TextEdit::Font("  Roboto ".into()),
+        TextEdit::Bold(true),
+        TextEdit::Italic(true),
+        TextEdit::Inverted(true),
+        TextEdit::InvertedMargin(0.4),
+    ] {
+        run!(&mut b, text_edit_command(&b, &ids, &edit).unwrap());
+    }
+    let face = &b.texts[0].face;
+    assert_eq!(face.font.as_deref(), Some("Roboto"));
+    assert!(face.bold && face.italic && face.inverted);
+    assert_eq!(face.inverted_margin, Some(0.4));
+
+    run!(
+        &mut b,
+        text_edit_command(&b, &ids, &TextEdit::Font("  ".into())).unwrap(),
+    );
+    assert_eq!(b.texts[0].face.font, None, "blank is the stroke font");
+    for (margin, refusal) in [
+        (-0.1, PrimitiveEditRefusal::Negative),
+        (f64::NAN, PrimitiveEditRefusal::NonFinite),
+    ] {
+        let edit = TextEdit::InvertedMargin(margin);
+        assert_eq!(text_edit_command(&b, &ids, &edit), Err(refusal));
+    }
+}
+
 #[test]
 fn a_dimension_keeps_two_ends_and_a_sane_precision() {
     let mut b = board();

@@ -163,6 +163,13 @@ pub enum TextEdit {
     Height(f64),
     Rotation(f64),
     Layer(PcbLayer),
+    /// The TrueType family (#4383); blank is the stroke font.
+    Font(String),
+    Bold(bool),
+    Italic(bool),
+    Inverted(bool),
+    /// The inverted box's margin around the glyphs, mm.
+    InvertedMargin(f64),
 }
 
 /// The command setting `edit` on every string in `texts`. Refused when a
@@ -187,6 +194,17 @@ pub fn apply_text(text: &mut BoardText, edit: &TextEdit) -> Result<(), Primitive
         TextEdit::Rotation(r) => text.rotation = finite(*r)?.rem_euclid(360.0),
         TextEdit::Layer(layer) if layer.takes_text() => text.layer = pcb_layer_token(*layer),
         TextEdit::Layer(_) => return Err(PrimitiveEditRefusal::LayerNotAllowed),
+        TextEdit::Font(family) => {
+            let family = family.trim();
+            text.face.font = (!family.is_empty()).then(|| family.to_string());
+        }
+        TextEdit::Bold(on) => text.face.bold = *on,
+        TextEdit::Italic(on) => text.face.italic = *on,
+        TextEdit::Inverted(on) => text.face.inverted = *on,
+        TextEdit::InvertedMargin(mm) if finite(*mm)? < 0.0 => {
+            return Err(PrimitiveEditRefusal::Negative);
+        }
+        TextEdit::InvertedMargin(mm) => text.face.inverted_margin = Some(*mm),
     }
     Ok(())
 }
