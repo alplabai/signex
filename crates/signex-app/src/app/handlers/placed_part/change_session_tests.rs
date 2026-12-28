@@ -11,13 +11,14 @@ use signex_library::{
     LifecycleState, ParamValue, PrimitiveRef, TemplateRegistry,
 };
 use signex_types::schematic::{
-    LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, RowStamp, SchematicSheet, Symbol,
-    Wire, pin_tips,
+    LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point, RowStamp, SchUnion, SchematicSheet,
+    Symbol, Wire, pin_tips,
 };
 use uuid::Uuid;
 
 use super::{compare_rows, distinct_pins, hidden_rows, placed_now};
 use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
+use crate::diagnostics::{entries_since, newest_entry_id};
 use crate::library::PickerState;
 use crate::library::messages::{
     LibraryMessage, PlacedPartMsg, PlacedPartTarget, ResolvedPlacement,
@@ -518,6 +519,48 @@ fn change_notes_the_new_symbol_s_pictures_for_the_save() {
         (file.as_str(), hash.as_str())
     );
     assert_eq!(copy.root, PathBuf::from("/p"), "into the sheet's folder");
+}
+
+/// The one command is a batch: a part a locked union holds, whose own lock is
+/// off, is skipped and named, not refused.
+#[test]
+fn change_skips_a_part_of_a_locked_union_and_names_the_union() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, target) = app_changing_r5();
+    let path = PathBuf::from(SHEET);
+    let union = SchUnion {
+        uuid: Uuid::from_u128(0x2326_0418),
+        name: "Divider 2326".into(),
+        tags: Vec::new(),
+        members: vec![target.symbol_id],
+        locked: true,
+    };
+    let engine = app.document_state.engines.get_mut(&path).expect("open");
+    engine
+        .execute(signex_engine::Command::CreateUnion { union })
+        .expect("the union");
+    let steps = engine.undo_position();
+    let before = serde_json::to_value(engine.document()).expect("a sheet serialises");
+    read_new_part(&mut app, &target);
+    let mark = newest_entry_id();
+
+    send(&mut app, PlacedPartMsg::ChangeConfirmed);
+
+    let said: Vec<String> = entries_since(mark)
+        .entries
+        .into_iter()
+        .map(|entry| entry.message)
+        .filter(|line| line.contains("Divider 2326"))
+        .collect();
+    let skipped = "Skipped 1 locked object(s): union Divider 2326; \
+                   unlock in Properties to change them";
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains(skipped), "{said:?}");
+    let engine = &app.document_state.engines[&path];
+    assert_eq!(engine.undo_position(), steps, "no undo step");
+    let after = serde_json::to_value(engine.document()).expect("a sheet serialises");
+    assert_eq!(after, before, "the sheet is unchanged");
+    assert!(app.library.picker.is_none(), "the dialog closes");
 }
 
 #[test]

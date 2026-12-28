@@ -1,10 +1,10 @@
 //! The operand handlers of the 17 placement commands (#2155): a CLI or an
 //! agent names the point(s) and text, and the edit makes the same engine
 //! commands a canvas click makes, so undo, the dirty flag and the Messages
-//! log behave as for a click. A power port, a junction, a no-connect and a
-//! No-ERC flag are planned here and run by the core (#2704); the others go
-//! through the click's `place_*_at`. Nothing click-only follows: no tool
-//! arming or reset, no repeat-placement memory, no wire continuation, no
+//! log behave as for a click. A power port, a junction, a no-connect, a
+//! No-ERC flag and a text are planned here and run by the core (#2704); the
+//! others go through the click's `place_*_at`. Nothing click-only follows: no
+//! tool arming or reset, no repeat-placement memory, no wire continuation, no
 //! shape anchor.
 //!
 //! The points are explicit input in mm and are not snapped: one the snap would
@@ -19,11 +19,11 @@
 //! state and bends a run as it does a click run; a wire or bus that is still
 //! diagonal after the bend is refused. Wires
 //! and buses are checked before they land and answer with a report
-//! (`wire_runs`); they still commit through the click's `apply_engine_commands`.
+//! (`wire_runs`); the core runs their commands too, through `row_edit`.
 
 use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
-use signex_engine::{Command, EngineNotice};
+use signex_engine::{Command, EngineNotice, StepOrigin};
 use signex_i18n_ids::{MessageId, ids};
 use signex_net::NameChange;
 use signex_types::schematic::{
@@ -33,12 +33,14 @@ use signex_types::schematic::{
 
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
+use crate::app::core::call_context::CallContext;
 use crate::app::handlers::canvas::{
     GLOBAL_PORT_SHAPE, default_shape, junction_command, label_command, no_connect_command,
     no_erc_command, power_commands,
 };
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice};
+use crate::app::state::sheet_change::{CommandsRun, LandedStep, OneCommand, StepEnd};
 use crate::extension::EditKind;
 
 /// What a placement id commits.
@@ -61,7 +63,9 @@ use super::Ran;
 
 fn run(app: &mut Signex, args: &CommandArgs, placement: Placement) -> Ran {
     let shown = match placement {
-        Placement::NoConnect | Placement::Junction | Placement::NoErc => RunShown::PLACED,
+        Placement::NoConnect | Placement::Junction | Placement::NoErc | Placement::Text => {
+            RunShown::PLACED
+        }
         _ => RunShown::PLACED_BATCH,
     };
     run_on_document(app, args, |app| {
@@ -84,6 +88,7 @@ pub(super) fn run_edit(
             edit(app).map(|kept| Planned {
                 commands: Vec::new(),
                 kept,
+                step: None,
             })
         });
         ran.map(|landed| landed.kept)
@@ -145,6 +150,27 @@ fn on_edit_target<T>(
 pub(crate) struct Planned<T> {
     pub commands: Vec<Command>,
     pub kept: T,
+    /// Set when the commands are an undo step of their own whatever their
+    /// number.
+    pub step: Option<OwnStep>,
+}
+
+/// Whose undo step a handler's commands are.
+pub(crate) enum OwnStep {
+    /// A request's. Only the router of the core's commands says so
+    /// (`core_route.rs`).
+    Request(CallStep),
+    /// A batch's, also when the list holds one command: a locked object is
+    /// skipped and named, not refused, and a typed value joins no typing run.
+    Batch,
+}
+
+/// The undo step a request's commands are: the call they are planned for, the
+/// transport the request came over, and the label the step is recorded under.
+pub(crate) struct CallStep {
+    pub call: CallContext,
+    pub transport: StepOrigin,
+    pub label: String,
 }
 
 /// How the run of a handler's commands shows in Messages and in Properties.
@@ -153,30 +179,56 @@ pub(crate) struct RunShown {
     /// The line of one command the engine refuses; several commands always
     /// have the batch's own.
     failure: MessageId,
+    /// Whether the canvas draws the selection overlay anew.
+    clear_overlay: bool,
     /// Whether Properties takes the selection anew. A placement leaves it.
-    refreshes_selection: bool,
+    update_selection_info: bool,
 }
 
 impl RunShown {
     /// An edit from operands.
     pub(crate) const COMMAND: Self = Self {
         failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
-        refreshes_selection: true,
+        clear_overlay: true,
+        update_selection_info: true,
+    };
+    /// [`Self::COMMAND`] that keeps the drawn overlay.
+    pub(crate) const COMMAND_OVERLAY_KEPT: Self = Self {
+        clear_overlay: false,
+        ..Self::COMMAND
+    };
+    /// [`Self::COMMAND`] that leaves Properties as it is.
+    pub(crate) const COMMAND_PROPERTIES_KEPT: Self = Self {
+        update_selection_info: false,
+        ..Self::COMMAND
     };
     /// One command, as a click or a Properties row sends it.
     pub(crate) const ONE_EDIT: Self = Self {
         failure: ids::NOTICE_EDIT_COMMAND_FAILED,
-        refreshes_selection: true,
+        clear_overlay: true,
+        update_selection_info: true,
+    };
+    /// [`Self::ONE_EDIT`] that keeps the drawn overlay.
+    pub(crate) const ONE_EDIT_OVERLAY_KEPT: Self = Self {
+        clear_overlay: false,
+        ..Self::ONE_EDIT
+    };
+    /// [`Self::ONE_EDIT`] that leaves Properties as it is.
+    pub(crate) const ONE_EDIT_PROPERTIES_KEPT: Self = Self {
+        update_selection_info: false,
+        ..Self::ONE_EDIT
     };
     /// An object of one command placed.
     pub(crate) const PLACED: Self = Self {
         failure: ids::NOTICE_EDIT_COMMAND_FAILED,
-        refreshes_selection: false,
+        clear_overlay: false,
+        update_selection_info: false,
     };
     /// A part, a power port or the content of a file placed.
     pub(crate) const PLACED_BATCH: Self = Self {
         failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
-        refreshes_selection: false,
+        clear_overlay: false,
+        update_selection_info: false,
     };
 }
 
@@ -256,8 +308,13 @@ pub(crate) fn run_on_target<T>(
     if let Some(reason) = app.refuse_if_leased(&path, EditKind::Edit) {
         return Err(reason);
     }
-    let Planned { commands, kept } = plan(app)?;
-    if commands.is_empty() {
+    let Planned {
+        commands,
+        kept,
+        step,
+    } = plan(app)?;
+    // A request's step lands without commands too: it takes a group id.
+    if commands.is_empty() && !matches!(step, Some(OwnStep::Request(_))) {
         return Ok(Landed {
             kept,
             notices: Vec::new(),
@@ -265,31 +322,70 @@ pub(crate) fn run_on_target<T>(
         });
     }
     // A channel tab of a repeated sheet is a compiled view (#1279).
-    if let Some(reason) = app.refuse_if_channel_view() {
+    if !commands.is_empty()
+        && let Some(reason) = app.refuse_if_channel_view()
+    {
         return Err(reason);
     }
     let recorded = app.sheet_edit_to_record(&commands);
-    let run = app
-        .document_state
-        .run_edit_commands(commands, shown.failure);
+    let failure = shown.failure;
+    let (run, end) = match &step {
+        Some(OwnStep::Request(CallStep {
+            call, transport, ..
+        })) => (app.document_state).run_call_commands(call, *transport, commands, failure),
+        Some(OwnStep::Batch) => (
+            (app.document_state).run_edit_commands(commands, OneCommand::Batch),
+            None,
+        ),
+        None => (
+            (app.document_state).run_edit_commands(commands, OneCommand::Alone(failure)),
+            None,
+        ),
+    };
+    let changed = run.outcome == MutationOutcome::Changed;
+    let (notices, landed_step) = show_run(app, shown, run, end)?;
+    if changed && let Some(commands) = recorded {
+        app.note_sheet_edit(commands);
+    }
+    if let (Some(OwnStep::Request(step)), Some(landed)) = (step, landed_step) {
+        super::agent_edits::show_landed_step(app, landed, step.label);
+    }
+    Ok(Landed {
+        kept,
+        notices,
+        changed,
+    })
+}
+
+/// Show, as `shown`, what the core's run of a handler's commands did: what the
+/// engine said of it, or why nothing changed. `end` is the end of the run's
+/// own step: one that landed is handed back, for the caller to show last.
+pub(super) fn show_run(
+    app: &mut Signex,
+    shown: RunShown,
+    run: CommandsRun,
+    end: Option<StepEnd>,
+) -> Result<(Vec<EngineNotice>, Option<LandedStep>), String> {
     let scope = RefreshScope::ActiveCanvas {
-        clear_overlay: shown.refreshes_selection,
-        update_selection_info: shown.refreshes_selection,
+        clear_overlay: shown.clear_overlay,
+        update_selection_info: shown.update_selection_info,
     };
     app.project_events(run.events, scope);
+    let landed = match end {
+        Some(StepEnd::Landed(landed)) => Some(landed),
+        // What a refused landing took back is shown on its own sheet, which
+        // need not be the active one.
+        Some(StepEnd::Refused(refused)) => {
+            app.project_events(refused.events, RefreshScope::Sheet);
+            None
+        }
+        Some(StepEnd::RolledBack) | None => None,
+    };
     if run.outcome == MutationOutcome::Failed {
         let refusal = run.refusal;
         return Err(refusal.unwrap_or_else(|| "the engine refused the edit".into()));
     }
-    let changed = run.outcome == MutationOutcome::Changed;
-    if changed && let Some(commands) = recorded {
-        app.note_sheet_edit(commands);
-    }
-    Ok(Landed {
-        kept,
-        notices: run.notices,
-        changed,
-    })
+    Ok((run.notices, landed))
 }
 
 /// `place_net_label` / `place_local_net_label at=x,y text=.. [rotation=..]`.
@@ -485,7 +581,7 @@ impl Signex {
     }
 
     /// The placements at one point: the commands the core runs, none for a
-    /// label or a text, which still edit by themselves.
+    /// label, which still edits by itself.
     fn place_at_from_operands(
         &mut self,
         placement: Placement,
@@ -650,7 +746,11 @@ fn place_from_operands(
             CommandOutcome::Ran,
         ),
     };
-    Ok(Planned { commands, kept })
+    Ok(Planned {
+        commands,
+        kept,
+        step: None,
+    })
 }
 
 fn place_at_from_operands(
@@ -715,7 +815,9 @@ fn place_at_from_operands(
             Ok(vec![no_erc_command(directive)])
         }
         Placement::Text => {
-            placed(app.place_text_at(app.grid_point(args, "at")?, text(args, "text")?))
+            let at = app.grid_point(args, "at")?;
+            let text_note = app.text_note_from_defaults(at, text(args, "text")?);
+            Ok(vec![Command::PlaceTextNote { text_note }])
         }
         Placement::Wire | Placement::Bus | Placement::Line | Placement::Rectangle => {
             Err("a segment placement is not a point placement".to_string())

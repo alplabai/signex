@@ -125,6 +125,7 @@ pub(super) fn place_timing_diagram(app: &mut Signex, args: &CommandArgs) -> Ran 
             Ok(Planned {
                 commands: vec![command],
                 kept: diagram,
+                step: None,
             })
         })?;
         if landed.changed {

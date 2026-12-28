@@ -226,17 +226,6 @@ impl Signex {
         engine.serialize_with_extents_as(storage, measure)
     }
 
-    /// A save of project `id`'s file `path` wrote `bytes`: the bodies in them
-    /// are on disk now, so sheets drawing with them may leave them out.
-    pub(crate) fn note_project_bodies_written(&mut self, id: ProjectId, path: &Path, bytes: &[u8]) {
-        let written = signex_types::project::written_body_refs(bytes);
-        if written.is_empty() {
-            return;
-        }
-        self.document_state
-            .note_project_bodies_on_disk(id, path, written);
-    }
-
     /// Whether the table of the project that owns `sheet` holds a different
     /// body under `body`'s ref; said in Messages. The Update checks this
     /// before it changes anything.

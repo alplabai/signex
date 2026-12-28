@@ -1,4 +1,6 @@
 use super::super::super::*;
+use super::row_edit::{row_batch, row_edit};
+use crate::app::command::RunShown;
 
 impl Signex {
     /// The symbol `uuid` in the active schematic, if any.
@@ -56,17 +58,18 @@ fn mirror_part(app: &mut Signex, uuid: uuid::Uuid, axis: signex_engine::MirrorAx
         signex_types::schematic::SelectedKind::Symbol,
     );
     let mirror = signex_engine::SelectionTransform::Mirror(axis);
+    let keep_wires = app.ui_state.move_keeps_wires;
     if app.transform_part_with_placed_texts(part, mirror) {
         return;
     }
-    app.apply_engine_command(
-        signex_engine::Command::MirrorSelection {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::MirrorSelection {
             items: vec![part],
             axis,
-            keep_wires: app.ui_state.move_keeps_wires,
-        },
-        true,
-        true,
+            keep_wires,
+        }],
     );
 }
 
@@ -81,13 +84,13 @@ fn active_symbol(app: &Signex, uuid: uuid::Uuid) -> Option<&signex_types::schema
 
 fn label_text_edit(app: &mut Signex, mark: signex_engine::TextMark, text: String) {
     app.document_state.mark_text_edit(Some(mark));
-    app.apply_engine_command(
-        signex_engine::Command::UpdateText {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::UpdateText {
             target: mark.target(),
             value: text,
-        },
-        true,
-        true,
+        }],
     );
     app.document_state.mark_text_edit(None);
 }
@@ -149,26 +152,26 @@ fn handle_dock_property_editor_message(
             let commands = app
                 .designator_edit_commands(*uuid, new_value.clone())
                 .unwrap_or_default();
-            app.apply_engine_commands(commands, true, true);
+            row_batch(app, RunShown::COMMAND, commands);
         }
         crate::panels::PanelMsg::EditSymbolValue(uuid, new_value) => {
-            app.apply_engine_command(
-                signex_engine::Command::UpdateText {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateText {
                     target: signex_engine::TextTarget::SymbolValue(*uuid),
                     value: new_value.clone(),
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditSymbolFootprint(uuid, new_value) => {
-            app.apply_engine_command(
-                signex_engine::Command::UpdateSymbolFootprint {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateSymbolFootprint {
                     symbol_id: *uuid,
                     footprint: new_value.clone(),
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::ToggleSymbolMirrorX(uuid) => {
@@ -179,13 +182,13 @@ fn handle_dock_property_editor_message(
         }
         crate::panels::PanelMsg::ToggleSymbolLocked(uuid) => {
             if let Some(locked) = app.active_symbol(*uuid).map(|s| s.locked) {
-                app.apply_engine_command(
-                    signex_engine::Command::SetSymbolLocked {
+                row_edit(
+                    app,
+                    RunShown::ONE_EDIT,
+                    vec![signex_engine::Command::SetSymbolLocked {
                         symbol_id: *uuid,
                         locked: !locked,
-                    },
-                    true,
-                    true,
+                    }],
                 );
             }
         }
@@ -198,38 +201,38 @@ fn handle_dock_property_editor_message(
                 .active_engine()
                 .and_then(|engine| engine.item_locked(item));
             if let Some(locked) = locked {
-                app.apply_engine_command(
-                    signex_engine::Command::SetItemLocked {
+                row_edit(
+                    app,
+                    RunShown::ONE_EDIT,
+                    vec![signex_engine::Command::SetItemLocked {
                         item: *item,
                         locked: !locked,
-                    },
-                    true,
-                    true,
+                    }],
                 );
             }
         }
         crate::panels::PanelMsg::ToggleSymbolDnp(uuid) => {
             if let Some(dnp) = app.active_symbol(*uuid).map(|s| s.dnp) {
-                app.apply_engine_command(
-                    signex_engine::Command::SetSymbolDnp {
+                row_edit(
+                    app,
+                    RunShown::ONE_EDIT,
+                    vec![signex_engine::Command::SetSymbolDnp {
                         symbol_id: *uuid,
                         dnp: !dnp,
-                    },
-                    true,
-                    true,
+                    }],
                 );
             }
         }
         crate::panels::PanelMsg::SymbolBodyStylePicked(uuid, body_style) => {
-            // A refusal (a wired pin would move) is logged by the
-            // gateway, so it reaches the Messages panel.
-            app.apply_engine_command(
-                signex_engine::Command::SetSymbolBodyStyle {
+            // A refusal (a wired pin would move) is logged by the run,
+            // so it reaches the Messages panel.
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetSymbolBodyStyle {
                     symbol_id: *uuid,
                     body_style: *body_style,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditPowerPortStyle {
@@ -237,21 +240,21 @@ fn handle_dock_property_editor_message(
             new_lib_id,
             rotation_degrees,
         } => {
-            app.apply_engine_commands(
+            row_edit(
+                app,
+                RunShown::COMMAND,
                 signex_engine::restyle_power_port(*symbol_id, new_lib_id, *rotation_degrees),
-                true,
-                true,
             );
         }
         crate::panels::PanelMsg::EditSymbolValueFontSizePt(uuid, pt) => {
-            app.apply_engine_command(
-                signex_engine::Command::UpdateSymbolTextSize {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateSymbolTextSize {
                     symbol_id: *uuid,
                     field: signex_engine::SymbolTextField::Value,
                     font_size_mm: (*pt as f64) * signex_types::schematic::SCHEMATIC_PT_TO_MM,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditLabelText(uuid, new_text) => {
@@ -282,61 +285,61 @@ fn handle_dock_property_editor_message(
             app.edit_no_erc_rules(*uuid, edit);
         }
         crate::panels::PanelMsg::EditTextFontFamily(target, family) => {
-            app.apply_engine_command(
-                signex_engine::Command::SetTextFontFamily {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetTextFontFamily {
                     target: *target,
                     font_family: family.clone(),
-                },
-                true,
-                true,
+                }],
             );
             app.report_missing_fonts_for_active_document();
         }
         crate::panels::PanelMsg::SetDocumentFontFamily(family) => {
-            app.apply_engine_command(
-                signex_engine::Command::SetDocumentFontFamily {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::SetDocumentFontFamily {
                     font_family: family.clone(),
-                },
-                true,
-                true,
+                }],
             );
             app.report_missing_fonts_for_active_document();
         }
         crate::panels::PanelMsg::EditLabelJustifyH(uuid, h) => {
-            app.apply_engine_command(
-                signex_engine::Command::UpdateLabelProps {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateLabelProps {
                     label_id: *uuid,
                     font_size_mm: None,
                     justify: Some(*h),
                     rotation_degrees: None,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditLabelDirection(uuid, deg, h) => {
-            app.apply_engine_command(
-                signex_engine::Command::UpdateLabelProps {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateLabelProps {
                     label_id: *uuid,
                     font_size_mm: None,
                     justify: Some(*h),
                     rotation_degrees: Some(*deg),
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditLabelFontSizePt(uuid, pt) => {
             let mm = (*pt as f64) * signex_types::schematic::SCHEMATIC_PT_TO_MM;
-            app.apply_engine_command(
-                signex_engine::Command::UpdateLabelProps {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateLabelProps {
                     label_id: *uuid,
                     font_size_mm: Some(mm),
                     justify: None,
                     rotation_degrees: None,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::ToggleChildSheetBorderPicker(_) => {
@@ -372,30 +375,30 @@ fn handle_dock_property_editor_message(
             let stroke = iced_color_to_stroke(*color);
             app.document_view.panel_ctx.child_sheet_border_picker_open = false;
             app.document_view.panel_ctx.child_sheet_border_advanced_open = false;
-            app.apply_engine_command(
-                signex_engine::Command::UpdateChildSheetStyle {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateChildSheetStyle {
                     sheet_id: *uuid,
                     stroke_width: None,
                     stroke_color: Some(Some(stroke)),
                     fill_color: None,
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::EditChildSheetFillColor(uuid, color) => {
             let stroke = iced_color_to_stroke(*color);
             app.document_view.panel_ctx.child_sheet_fill_picker_open = false;
             app.document_view.panel_ctx.child_sheet_fill_advanced_open = false;
-            app.apply_engine_command(
-                signex_engine::Command::UpdateChildSheetStyle {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateChildSheetStyle {
                     sheet_id: *uuid,
                     stroke_width: None,
                     stroke_color: None,
                     fill_color: Some(Some(stroke)),
-                },
-                true,
-                true,
+                }],
             );
         }
         crate::panels::PanelMsg::ChildSheetStrokeWidthTyping(_uuid, value) => {
@@ -413,15 +416,15 @@ fn handle_dock_property_editor_message(
                 .and_then(crate::numeric_field::typed_line_width);
             if let Some(width) = typed {
                 app.document_view.panel_ctx.child_sheet_stroke_width_buf = None;
-                app.apply_engine_command(
-                    signex_engine::Command::UpdateChildSheetStyle {
+                row_edit(
+                    app,
+                    RunShown::ONE_EDIT,
+                    vec![signex_engine::Command::UpdateChildSheetStyle {
                         sheet_id: *uuid,
                         stroke_width: Some(width),
                         stroke_color: None,
                         fill_color: None,
-                    },
-                    true,
-                    true,
+                    }],
                 );
             }
         }
@@ -443,15 +446,15 @@ fn handle_dock_property_editor_message(
             app.document_view.panel_ctx.child_sheet_border_advanced_open = false;
             app.document_view.panel_ctx.child_sheet_fill_advanced_open = false;
             app.document_view.panel_ctx.child_sheet_stroke_width_buf = None;
-            app.apply_engine_command(
-                signex_engine::Command::UpdateChildSheetStyle {
+            row_edit(
+                app,
+                RunShown::ONE_EDIT,
+                vec![signex_engine::Command::UpdateChildSheetStyle {
                     sheet_id: *uuid,
                     stroke_width: Some(0.0),
                     stroke_color: Some(None),
                     fill_color: Some(None),
-                },
-                true,
-                true,
+                }],
             );
         }
         _ => return false,

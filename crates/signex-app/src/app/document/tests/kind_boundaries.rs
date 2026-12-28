@@ -305,7 +305,7 @@ fn a_case_variant_finds_a_held_sheet_draft_or_project() {
         let held = world.path(doc);
         let name = held.file_name().unwrap().to_string_lossy().to_uppercase();
         let other = held.with_file_name(name);
-        world.app.held_spellings(&other, fold) == [held]
+        world.app.document_state.held_spellings(&other, fold) == [held]
     });
     assert_eq!(
         guarded,

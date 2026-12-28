@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory, not_saved_by_path};
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+};
 use crate::app::document::UnsavedDocuments;
 use crate::app::handlers::document_files::save_sheet_and_project;
 use crate::app::notebook_generate::ReportTabMsg;
@@ -27,7 +29,7 @@ impl OpenDocumentKind for NotebookKind {
         matches!(tab, TabKind::Notebook(_))
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 
@@ -144,7 +146,7 @@ impl OpenDocumentKind for DesignReportKind {
         matches!(tab, TabKind::DesignReport(_))
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 

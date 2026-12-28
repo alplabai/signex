@@ -116,17 +116,6 @@ impl Signex {
         listed_path_fold(self, path)
     }
 
-    /// Store the directory probes a Save All just ran, so the plan's writes
-    /// decide identity through [`Self::identity_fold_for`] like open and
-    /// Ctrl+S. An undecided one is reported once, as open does.
-    pub(crate) fn record_save_all_probes(
-        &mut self,
-        decided: &std::collections::HashMap<PathBuf, bool>,
-        undecided: &[(PathBuf, CaseProbeOutcome)],
-    ) {
-        record_save_all_probes(self, decided, undecided)
-    }
-
     /// Start the probe of `path`'s directory unless its rule is known or a
     /// probe is already running.
     pub(crate) fn probe_dir_case_if_unknown(&mut self, path: &Path) -> Task<Message> {
@@ -215,32 +204,6 @@ fn listed_path_fold(app: &Signex, path: &Path) -> CaseFold {
     }
 }
 
-fn record_save_all_probes(
-    app: &mut Signex,
-    decided: &std::collections::HashMap<PathBuf, bool>,
-    undecided: &[(PathBuf, CaseProbeOutcome)],
-) {
-    let answers = decided
-        .iter()
-        .map(|(dir, ignores_case)| (dir, CaseProbeOutcome::Decided(*ignores_case)))
-        .chain(
-            undecided
-                .iter()
-                .map(|(dir, outcome)| (dir, outcome.clone())),
-        );
-    for (dir, outcome) in answers {
-        if app.document_state.dir_case.record(dir, outcome.clone())
-            && !matches!(outcome, CaseProbeOutcome::Decided(_))
-        {
-            crate::diagnostics::log_warning(undecided_message(
-                &outcome,
-                dir,
-                undecided_identity_fold(),
-            ));
-        }
-    }
-}
-
 fn probe_dir_case_if_unknown(app: &mut Signex, path: &Path) -> Task<Message> {
     if app.identity_answer(path).is_some() {
         return Task::none();
@@ -305,7 +268,8 @@ fn guard_spelling_save(
     path: &Path,
     asked_by: Subject,
 ) -> anyhow::Result<SaveGuard> {
-    let held = app.held_spellings(path, app.identity_fold_for(path));
+    let fold = app.identity_fold_for(path);
+    let held = app.document_state.held_spellings(path, fold);
     if held.len() < 2 {
         return Ok(SaveGuard::Clear);
     }
@@ -316,7 +280,7 @@ fn guard_spelling_save(
             .defer_save(path.to_path_buf(), asked_by);
         return Ok(SaveGuard::Waiting(probe));
     }
-    app.ensure_variants_agree(&held)?;
+    app.document_state.ensure_variants_agree(&held)?;
     Ok(SaveGuard::Clear)
 }
 

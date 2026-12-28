@@ -1,5 +1,6 @@
 use super::super::*;
-use crate::app::command::{CommandOutcome, OperandValue, translator};
+use super::dock::row_edit::row_edit;
+use crate::app::command::{CommandOutcome, OperandValue, RunShown, translator};
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 impl Signex {
@@ -70,20 +71,25 @@ fn handle_selection_delete_requested(app: &mut Signex) -> bool {
     // A timing source being typed lands first, so the undo of the
     // delete brings the typed text back (#3522).
     app.commit_active_timing_drafts();
-    if let Some(engine) = app.document_state.active_engine()
-        && engine.has_selected_items(&app.interaction_state.active_canvas().selected)
-        && app.apply_engine_command(
-            signex_engine::Command::DeleteSelection {
-                items: app.interaction_state.active_canvas().selected.clone(),
-            },
-            true,
-            true,
-        )
-    {
+    let items = app.interaction_state.active_canvas().selected.clone();
+    let has_any = (app.document_state.active_engine())
+        .is_some_and(|engine| engine.has_selected_items(&items));
+    let command = signex_engine::Command::DeleteSelection { items };
+    if has_any && run_one_edit(app, RunShown::ONE_EDIT, command) {
         app.interaction_state.active_canvas_mut().selected.clear();
         return true;
     }
     false
+}
+
+/// Run the one command of a gesture on the sheet in view, shown as `shown`,
+/// as one undo step. Whether the sheet changed; a refusal is in Messages.
+pub(crate) fn run_one_edit(
+    app: &mut Signex,
+    shown: RunShown,
+    command: signex_engine::Command,
+) -> bool {
+    row_edit(app, shown, vec![command])
 }
 
 fn delete_sheet_selection(app: &mut Signex) -> Task<Message> {
@@ -174,22 +180,16 @@ fn handle_update_drawing_field(
     edit: crate::app::contracts::DrawingFieldEdit,
 ) -> iced::Task<crate::app::Message> {
     if let crate::app::contracts::DrawingFieldEdit::Placement(placement) = edit {
-        app.apply_engine_command(
-            signex_engine::Command::SetDrawingPlacement {
-                ids: vec![target_uuid],
-                placement,
-            },
-            true,
-            true,
-        );
+        let command = signex_engine::Command::SetDrawingPlacement {
+            ids: vec![target_uuid],
+            placement,
+        };
+        run_one_edit(app, RunShown::ONE_EDIT, command);
         return iced::Task::none();
     }
-    if let Some(next) = app.drawing_with_edit(target_uuid, edit) {
-        app.apply_engine_command(
-            signex_engine::Command::UpdateSchDrawing { drawing: next },
-            true,
-            true,
-        );
+    if let Some(drawing) = app.drawing_with_edit(target_uuid, edit) {
+        let command = signex_engine::Command::UpdateSchDrawing { drawing };
+        run_one_edit(app, RunShown::ONE_EDIT, command);
     }
     iced::Task::none()
 }
@@ -397,6 +397,8 @@ mod net_color_undo_order_tests;
 mod net_colors;
 #[cfg(test)]
 mod rect_edit_tests;
+#[cfg(test)]
+mod selection_run_order_tests;
 mod sheet_on;
 #[cfg(test)]
 mod undo_save_point_tests;

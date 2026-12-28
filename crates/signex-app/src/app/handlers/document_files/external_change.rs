@@ -338,20 +338,8 @@ fn record_disk_baseline(app: &mut Signex, path: &Path, hash: ContentHash) {
 }
 
 fn note_written_baseline(app: &mut Signex, path: &Path, saved: &crate::app::state::CommitBytes) {
-    if !app
-        .document_state
-        .document_saves
-        .is_newest_begun(path, saved.sequence)
-    {
-        return;
-    }
-    app.document_state
-        .document_saves
-        .set_baseline(path.to_path_buf(), ContentHash::of(&saved.bytes));
-    // The write just landed: the file's modified time is now, well
-    // within the day `${ModifiedDate}` shows.
     let now = app.ui_state.io.clock.now().into();
-    app.document_state.times.set_modified(path, now);
+    app.document_state.note_written_version(path, saved, now);
 }
 
 fn record_written_parent_baselines(

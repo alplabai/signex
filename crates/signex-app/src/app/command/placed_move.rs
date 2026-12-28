@@ -89,6 +89,7 @@ pub(super) fn plan_keeping_wires(
             item,
             before: engine.document().wires.clone(),
         },
+        step: None,
     })
 }
 

@@ -115,6 +115,8 @@ mod undocked_primitive_save_tests;
 pub(crate) use save::{
     begin_sheet_path_save, log_foreign_column_offenders, refuse_tab_save, save_sheet_and_project,
 };
+#[cfg(test)]
+mod save_all_store_tests;
 mod save_as_project;
 #[cfg(test)]
 mod save_as_project_tests;

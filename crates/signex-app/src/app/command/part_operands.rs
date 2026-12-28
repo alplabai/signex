@@ -52,7 +52,11 @@ pub(super) fn place_from_payload<T>(
     let (placed, kept) = run_placement(app, RunShown::PLACED_BATCH, NO_PART_PLACED, |app| {
         let (commands, kept) = plan(app)?;
         let kept = (placed_symbols(&commands), kept);
-        Ok(Planned { commands, kept })
+        Ok(Planned {
+            commands,
+            kept,
+            step: None,
+        })
     })?;
     warn_of_placed_versions(app, &placed);
     Ok((placed, kept))

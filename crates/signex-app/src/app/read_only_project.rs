@@ -116,13 +116,7 @@ impl Signex {
         &self,
         project_id: ProjectId,
     ) -> Option<ReadOnlyProjectSave> {
-        let project = self.document_state.project_by_id(project_id)?;
-        let source = project.data.refuse_save().err()?;
-        Some(ReadOnlyProjectSave {
-            project: project.data.name.clone(),
-            path: project.path.clone(),
-            source,
-        })
+        self.document_state.read_only_project_save(project_id)
     }
 
     /// The names of the read-only projects whose unsaved `.snxprj` is in
