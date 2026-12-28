@@ -6,7 +6,7 @@
 //! Decisions: docs/DECISIONS.md, "Commits waiting for a project's folder" and
 //! "Commits waiting at quit".
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use iced::Task;
@@ -27,6 +27,11 @@ pub(crate) struct CommitWaits {
     /// ended: what makes the quit wait for them, as it does for journal
     /// lines.
     quit_holds: HashMap<ProjectId, BindHold>,
+    /// The timer of a quit that waits for them before its teardown; dropped,
+    /// it stops.
+    quit_timer: Option<iced::task::Handle>,
+    /// That time ran out: the quit's flush does not wait for them again.
+    has_quit_given_up: bool,
     /// The closed projects whose release waits for their bind's answer.
     closing: HashMap<ProjectId, ClosingBind>,
     /// The quit's time ended: no commit waits any more.
@@ -49,6 +54,26 @@ impl CommitWaits {
     pub(crate) fn closing_folder(&self, project: ProjectId) -> Option<&StoreKey> {
         self.closing.get(&project).map(|closing| &closing.folder)
     }
+
+    /// A quit is asked for: `false` while an earlier one waits for the
+    /// commits. A new one has its own time for them.
+    pub(crate) fn begin_quit_request(&mut self) -> bool {
+        if self.quit_timer.is_some() {
+            return false;
+        }
+        self.has_quit_given_up = false;
+        true
+    }
+
+    /// The quit waits for the commits until the timer behind `timer` rings.
+    pub(crate) fn start_quit_wait(&mut self, timer: iced::task::Handle) {
+        self.quit_timer = Some(timer.abort_on_drop());
+    }
+
+    /// Whether the quit under way waited for the commits as long as it may.
+    pub(crate) fn quit_gave_up(&self) -> bool {
+        self.has_quit_given_up
+    }
 }
 
 impl Signex {
@@ -58,8 +83,9 @@ impl Signex {
     }
 
     /// Have the quit wait for the projects with commits queued or running,
-    /// each until all its commits ended.
-    pub(crate) fn hold_quit_for_commits(&mut self) {
+    /// each until all its commits ended. Once none is left, the task goes on
+    /// with a quit that waits for them before its teardown.
+    pub(crate) fn hold_quit_for_commits(&mut self) -> Task<Message> {
         hold_quit_for_commits(self)
     }
 
@@ -120,8 +146,23 @@ fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
             close_step(app, project, |closing| closing.is_flushed = true)
         }
         CommitWaitMsg::CloseTimedOut(project) => close_bind_answered(app, project),
+        CommitWaitMsg::QuitCommitsEnded => app.resume_quit_after_wait(),
+        CommitWaitMsg::QuitCommitsTimedOut => give_up_on_commits(app),
         CommitWaitMsg::QuitOver => end_quit_wait(app),
     }
+}
+
+/// The quit waited for the commits as long as it may: it goes on, and its
+/// end names those left.
+fn give_up_on_commits(app: &mut Signex) -> Task<Message> {
+    let waits = &mut app.agent.commit_waits;
+    // The last commit ended just before the time did: that goes on with it.
+    if waits.quit_timer.take().is_none() {
+        return Task::none();
+    }
+    waits.has_quit_given_up = true;
+    waits.quit_holds.clear();
+    app.resume_quit_after_wait()
 }
 
 /// The app goes now. What waited for a bind is refused by the drain; the
@@ -130,7 +171,7 @@ fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
 fn end_quit_wait(app: &mut Signex) -> Task<Message> {
     app.agent.commit_waits.is_over = true;
     let started = app.drain_pending_git_commits();
-    let held: Vec<ProjectId> = (app.agent.commit_waits.quit_holds.keys().copied()).collect();
+    let held: HashSet<ProjectId> = app.document_state.version_queue.projects().collect();
     for project in held {
         for file in app.document_state.take_queued_versions(project) {
             say_not_committed(&file, "the app quit before its turn came");
@@ -193,17 +234,28 @@ fn admit_closing_commits(app: &mut Signex, project: ProjectId) {
         });
 }
 
-fn hold_quit_for_commits(app: &mut Signex) {
+fn hold_quit_for_commits(app: &mut Signex) -> Task<Message> {
     let agent = &mut app.agent;
+    let queue = &app.document_state.version_queue;
+    if queue.projects().next().is_none() {
+        agent.commit_waits.quit_holds.clear();
+        let waited = agent.commit_waits.quit_timer.take();
+        return waited.map_or_else(Task::none, |_| {
+            Task::done(commit_wait(CommitWaitMsg::QuitCommitsEnded))
+        });
+    }
+    if agent.commit_waits.has_quit_given_up {
+        return Task::none();
+    }
     let holds = &mut agent.commit_waits.quit_holds;
     // Until the last one ended: a repository's commits run one at a time.
-    let queue = &app.document_state.version_queue;
     holds.retain(|project, _| queue.has_commits_of(*project));
     for project in queue.projects() {
         holds
             .entry(project)
             .or_insert_with(|| agent.journal.hold_for_bind(project));
     }
+    Task::none()
 }
 
 fn bind_awaited_at_close(app: &Signex, project: ProjectId) -> Option<StoreKey> {
