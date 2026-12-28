@@ -11,7 +11,7 @@ use super::run::{RunFailure, RunMode};
 use super::run_tests::{FAST, request, sh, summary, write_report_line};
 use super::snapshot::{ImportJob, ImportJobOutcome, MountScope, check_update};
 use crate::app::Signex;
-use crate::app::converter_port::person_access;
+use crate::app::converter_port::tests::person_access;
 
 fn fixture_library() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/fixtures/library-format/library")

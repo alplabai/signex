@@ -13,7 +13,7 @@ use super::run::{
     RunLimits, RunMode, RunOutcome, run_describe, run_library_in,
 };
 use super::run_state::JobStage;
-use crate::app::converter_port::person_access;
+use crate::app::converter_port::tests::person_access;
 
 /// Fast timing: one second of silence stands in for 120.
 pub(super) const FAST: RunLimits = RunLimits {

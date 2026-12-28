@@ -8,7 +8,7 @@ use std::time::Duration;
 use super::discovery::{Discovery, DiscoveryCache, DiscoveryEnv, candidates};
 use super::error::ImportError;
 use super::run::{ConverterCommand, DESCRIBE_FOLDER};
-use crate::app::converter_port::person_access;
+use crate::app::converter_port::tests::person_access;
 
 /// Discovery as the dialog runs it, each candidate as [`sh`].
 fn discover_cached(

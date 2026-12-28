@@ -123,10 +123,11 @@ impl ImportJob {
     /// [`Self::converter_folder`], or why there is none. An update is refused
     /// before the converter starts unless the library is a clean repository;
     /// it holds the library's write lock until its commit, and a failed
-    /// update puts the tree back to its last import. A [`RunMode::Stage`] job writes a staged preview beside the
-    /// target; a job with [`Self::adopt`] moves one into place instead of
-    /// running the converter (#3171). The stage is marked done once
-    /// everything, the write lock included, is released.
+    /// update puts the tree back to its last import. A [`RunMode::Stage`]
+    /// job writes a staged preview beside the target; a job with
+    /// [`Self::adopt`] moves one into place instead of running the converter
+    /// (#3171). The stage is marked done once everything, the write lock
+    /// included, is released.
     pub(crate) fn run(
         &self,
         converter: Result<ConverterAccess, RunFailure>,

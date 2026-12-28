@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{ImportDialogMsg, PreviewState, Step};
-use crate::app::converter_port::person_access;
+use crate::app::converter_port::tests::person_access;
 use crate::app::{Message, Signex};
 use crate::library_import::ConverterCommand;
 use crate::library_import::discovery::{DiscoveryEnv, discover_cached};
