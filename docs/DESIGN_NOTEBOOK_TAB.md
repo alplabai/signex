@@ -408,7 +408,8 @@ the project). JSON shapes:
 - `notebook_view {document, view?, panel?, next_problem?}` picks the view
   (`source`, `split`, `preview`) and the side panel (`outline`, `pages`,
   `references`), and with `next_problem=true` moves the cursor to the next
-  problem. Answers `view`, `panel`, `page`, `cursor` and `problem`.
+  problem. Answers `view`, `panel`, `page`, `cursor` and `problem`. A CLI
+  run with no window is refused.
 
 `notebook_insert` and `notebook_view` act on the open tab and are refused
 while it is not open. None of the three is run from a key or a menu

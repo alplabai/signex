@@ -424,13 +424,13 @@ toggle_layer_visibility	view	Show or hide the active layer	Toggle Layer Visibili
 show_all_layers	view	Show every layer	Show All Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 toggle_layers_panel	view	Show or hide the Layers panel	Layers	PCB	-	-	Always	gui_only	-	read
 toggle_ratsnest	view	Show or hide the ratsnest	Toggle Ratsnest	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
-show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	read
+show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	gui_only	name:text,document:document	read
 save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	save
 delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	name:text	read
-hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
-highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
-hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
-show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
+hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,document:document	read
+highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,document:document	read
+hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	group:text,document:document	read
+show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	group:text,document:document	read
 set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	style:text	read
 toggle_layer_numbers	view	Show or hide the numbers on the layer tabs	Show Layer Numbers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 board_layer_stack	design	Open the layer stack manager of the board	Layer Stack Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
@@ -441,14 +441,14 @@ set_pour_corners	modify	Set how polygon pours shape the corners of their outline
 set_pour_fill	modify	Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,fill:text,width:text?,gap:text?	edit
 set_pour_thermal_relief	modify	Set the thermal relief of polygon pours: on or off, spoke width and air gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,on:bool?,spoke_width:text?,air_gap:text?	edit
 set_pad_thermal_relief	modify	Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,air_gap:text?,spoke_width:text?,spokes:text?	edit
-set_layer_visible	view	Show or hide one layer of the board view	Set Layer Visible	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,on:bool,document:document	read
+set_layer_visible	view	Show or hide one layer of the board view	Set Layer Visible	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,on:bool,document:document	read
 set_active_layer	view	Make one layer the active layer	Set Active Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 set_layer_color	view	Give one layer its own color, saved with the board, or the palette color again	Set Layer Color	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	layer:text,color:color?,document:document	edit
 edit_layer_color	view	Open the color picker of one layer in the Layers panel	Layer Color…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 reset_layer_colors	view	Give every layer the board palette color again	Reset All Layer Colors	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
-show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	-	on:bool,document:document	read
-set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,on:bool,document:document	read
-set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,value:text,document:document	read
+show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	gui_only	on:bool,document:document	read
+set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	gui_only	kind:text,on:bool,document:document	read
+set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	gui_only	kind:text,value:text,document:document	read
 highlight_net_under_cursor	select	Highlight net under cursor	Highlight Net	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 highlight_related_net_objects	select	Highlight/select related net objects across sheets	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 clear_net_highlighting	select	Clear net highlighting	Clear Filter	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
@@ -473,7 +473,7 @@ delete_net_class	design	Delete a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutat
 set_net_class_rules	design	Set the color and board rules of a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text,color:color?,width:text?,clearance:text?,via_diameter:text?,via_drill:text?,diff_pair_gap:text?,diff_pair_width:text?	edit
 assign_board_net_class	design	Put a board net in a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net_name:text,class:text?	edit
 select_board_net	select	Select every track, via and pad of a board net	Select Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
-highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
+highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	gui_only	net:text?	read
 query_board_nets	search	Query board nets	-	PCB	-	-	Always	-	document:document,net:text?	read
 query_unrouted_connections	search	Query the unrouted connections of a board	-	PCB	-	-	Always	-	document:document,net:text?	read
 tool_select	select	Tool select	-	Schematic	-	-	Always	gui_only	-	read
@@ -560,7 +560,7 @@ edit_symbol_pins	edit	Set a symbol's pins by number, or paste pin rows	-	General
 footprint_move_pads	modify	Move footprint pads by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,by:point/mm	edit
 footprint_align_pads	modify	Align footprint pads	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,horizontal:text?,vertical:text?	edit
 footprint_sketch_move	modify	Move a footprint sketch point or line by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,entity:text,by:point/mm	edit
-set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	-	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?	read
+set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	gui_only	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?	read
 apply_library_updates	modify	Apply the library updates waiting for a sheet	-	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,designators:text?,use_library:text?	edit
 copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path	save
 recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?	save
@@ -589,7 +589,7 @@ move_tab_to_other_pane	window	Move the active tab to the other pane	Move Tab to 
 close_pane	window	Close the focused pane; its tabs join the next pane	Close Pane	General	-	-	Always	gui_only	-	read
 sync_pane_zoom	window	Give the other panes the focused pane's zoom	Sync Zoom with Other Pane	General	-	-	Always	gui_only	-	read
 equalize_panes	window	Make the panes the same size	Equal Pane Sizes	General	-	-	Always	gui_only	-	read
-set_dock_panel	panels	Open, close, collapse or expand a dock panel	-	General	-	-	Always	-	panel:text,state:text	read
+set_dock_panel	panels	Open, close, collapse or expand a dock panel	-	General	-	-	Always	gui_only	panel:text,state:text	read
 toggle_floating_panels	window	Toggle floating panels	-	General	-	-	Always	gui_only	-	read
 toggle_properties_panel	panels	Toggle Properties panel	-	General	-	-	Always	gui_only	-	read
 toggle_schematic_filter_panel	panels	Toggle schematic filter panel	-	General	-	-	Always	gui_only	-	read
@@ -605,12 +605,12 @@ reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset L
 keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-	read
 restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-	read
 leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-	read
-select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?	read
-flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	-	on:bool?	read
-show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?	read
-highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	-	net:text?,on:bool?	read
-show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	-	on:bool?	read
-measure_gerber	view	Measure on the Gerber board	-	General	-	-	Always	-	on:bool?,mode:text?,snap:bool?,clear:text?	read
+select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	gui_only	at:point/mm?,layer:text?	read
+flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	gui_only	on:bool?	read
+show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	gui_only	on:bool?	read
+highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	gui_only	net:text?,on:bool?	read
+show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	gui_only	on:bool?	read
+measure_gerber	view	Measure on the Gerber board	-	General	-	-	Always	gui_only	on:bool?,mode:text?,snap:bool?,clear:text?	read
 compare_gerber_with_board	view	Compare the Gerber files with the board	-	General	-	-	Always	-	on:bool?,board:path?	read
 new_block_diagram	file	New block diagram in the project	Block Diagram	General	-	-	Always	mutates_doc	name:text?	edit
 block_add	edit	Add a block to a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?	edit
@@ -636,7 +636,7 @@ notebook_fix_reference	design	Fix a stale notebook reference	-	General	-	-	Alway
 toggle_notebook_badges	view	Show or hide the Notebook badges on the schematic	Notebook Badges	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 notebook_compile	reports	Compile the project's Design Notebook and report its pages and problems	-	General	-	-	Always	-	document:document	read
 notebook_insert	edit	Insert a reference or a block into the open Design Notebook	-	General	-	-	Always	mutates_doc,undoable	document:document,kind:text,name:text?,line:text?	edit
-notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	-	document:document,view:text?,panel:text?,next_problem:bool?	read
+notebook_view	view	Set the view, the side panel or the next problem of the Design Notebook tab	-	General	-	-	Always	gui_only	document:document,view:text?,panel:text?,next_problem:bool?	read
 run_notebook_cells	design	Run the Python cells of the Design Notebook, one by its label or all, or stop them	-	General	-	-	Always	-	document:document,cell:text?,stop:text?	run-cells
 notebook_measurements	design	List the notebook's measurements with their results	-	General	-	-	Always	-	document:document	read
 notebook_timeline	design	Show the measurement timeline of a net, part or pin	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?	read
@@ -650,8 +650,8 @@ bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-
 bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text	edit
 query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?	read
 search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?,document:document?	read
-show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path	read
-copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path	read
+show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	gui_only	path:path	read
+copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	gui_only	path:path	read
 remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path	save
 locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?	save
 get_schematic_layout_rules	design	Show the project's schematic layout rules and modules	-	General	-	-	Always	-	document:document	read

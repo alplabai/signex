@@ -1,7 +1,6 @@
 //! "Showing is possible" and "a dialog can be asked" rows: in a headless
-//! run Show in Folder answers that nothing is shown, Locate… needs
-//! `located`, and Paste Special pastes at once instead of opening Smart
-//! Paste. The window rows sit next to the commands' own tests
+//! run Show in Folder is refused, Locate… needs `located`, and Paste
+//! Special pastes at once instead of opening Smart Paste. The window rows sit next to the commands' own tests
 //! (`start_project_operand_tests`, `images::tests_edit`) and here.
 
 use std::path::{Path, PathBuf};
@@ -55,8 +54,11 @@ pub(super) fn run_scenario(name: &str) -> bool {
             let dir = tempfile::tempdir().expect("tempdir");
             let listed = project(dir.path(), "shown.snxprj", true);
             match headless_outcome("show_project_in_folder", &listed) {
-                CommandOutcome::Answered(answer) => assert_eq!(answer["shown"], false),
-                other => panic!("not answered: {other:?}"),
+                CommandOutcome::Disabled { reason } => assert_eq!(
+                    reason.render_en_us(),
+                    "`show_project_in_folder` only works in a window"
+                ),
+                other => panic!("not refused: {other:?}"),
             }
         }
         "shown_locate_project" => {
@@ -80,7 +82,7 @@ pub(super) fn run_scenario(name: &str) -> bool {
 }
 
 #[test]
-fn show_project_in_folder_in_a_headless_run_answers_that_nothing_is_shown() {
+fn show_project_in_folder_in_a_headless_run_is_refused() {
     run_here("shown_show_project_in_folder");
 }
 

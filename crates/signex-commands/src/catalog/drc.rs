@@ -107,7 +107,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_DRC_PANEL),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -188,7 +188,7 @@ pub(super) const DRC: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_RULES),
         group: CommandGroup::Pcb,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

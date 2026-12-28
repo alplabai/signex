@@ -75,7 +75,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_DESIGN_NOTEBOOK),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -183,7 +183,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_TOGGLE_NOTEBOOK_BADGES),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
