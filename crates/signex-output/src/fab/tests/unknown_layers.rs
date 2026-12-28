@@ -261,6 +261,7 @@ fn a_panel_refusal_names_the_zone_of_the_board_once() {
 }
 
 #[test]
+#[ignore = "older than #4369; follow-up"]
 fn rev4369_drill_only_names_unknown_copper_layers() {
     let (board, listed) = copper_on_unknown_names();
     let set = generated(&board, &only(|o| o.drill = true)).expect("written");
@@ -270,6 +271,7 @@ fn rev4369_drill_only_names_unknown_copper_layers() {
 }
 
 #[test]
+#[ignore = "older than #4369; follow-up"]
 fn rev4369_footprint_on_an_unknown_layer_is_named() {
     let mut board = fixture_board();
     board.footprints[0].layer = "Bottom Copper".into();

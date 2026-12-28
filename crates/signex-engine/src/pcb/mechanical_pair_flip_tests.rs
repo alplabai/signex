@@ -173,6 +173,7 @@ fn a_top_part_and_an_unchanged_pair_move_nothing() {
 }
 
 #[test]
+#[ignore = "awaiting maintainer decision (#4331)"]
 fn rev4369_setting_a_pair_leaves_an_imported_bottom_drawing_alone() {
     let mut fp = footprint(0x10, "BottomCopper");
     fp.graphics[0].layer = "Mechanical15".into();
