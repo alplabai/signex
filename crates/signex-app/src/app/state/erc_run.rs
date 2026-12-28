@@ -34,7 +34,13 @@ impl DocumentState {
     /// [`ErcRun::was_run_for`](crate::app::core::checks::erc::ErcRun::was_run_for)
     /// the document in view: the one answer every front end reads (#4387).
     pub(crate) fn erc_was_run_here(&self) -> bool {
-        let project = self.active_document_project().map(|p| p.id);
+        // A window's document need not be a sheet: `project_of` knows the
+        // other kinds too.
+        let project = match self.active_path.as_deref() {
+            Some(path) => self.project_of(path),
+            None => self.active_document_project(),
+        }
+        .map(|p| p.id);
         let owner = |sheet: &Path| self.document_project(sheet).map(|p| p.id);
         self.erc
             .was_run_for(project, self.active_path.as_deref(), owner)

@@ -1106,6 +1106,46 @@ fn a_live_check_of_one_project_is_no_result_for_another() {
     assert!(report_is_refused(&mut rig.app));
 }
 
+/// #4387: a board of Q opened in front of P's sheet, with no tab switch, is
+/// Q's: P's clean run is no result for it, and Run ERC runs Q.
+#[test]
+fn a_board_just_opened_does_not_take_another_projects_clean_run() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, _) = open_a_second_project(&mut rig, elsewhere.path());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
+
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    let path = elsewhere.path().join("q.snxpcb");
+    rig.app.open_pcb_tab(path, "q".into(), board);
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was not run");
+    assert!(report_is_refused(&mut rig.app), "Q has no report");
+
+    run_erc(&mut rig.app);
+    assert_eq!(rig.app.document_state.erc.kept_project, Some(other));
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "Q was run");
+}
+
+/// #4387: a window on a document of P that is no sheet, here its Design
+/// Notebook, answers for P.
+#[test]
+fn a_window_on_another_document_of_the_project_keeps_its_run() {
+    let mut rig = rig();
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    let docs = &mut rig.app.document_state;
+    let notebook = signex_notebook::notebook_path(docs.projects[0].dir());
+
+    // What `run_in_window` does for a window on the notebook.
+    docs.active_path = Some(notebook);
+
+    assert!(docs.erc_was_run_here());
+}
+
 /// #4387: a run reads the loose open sheets too, so it counts for them; a
 /// loose sheet opened after it was not read.
 #[test]

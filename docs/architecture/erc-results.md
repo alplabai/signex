@@ -37,7 +37,11 @@ read it, and an undocked window asks it for its own sheet.
 |---|---|
 | A document of a project | the kept run is of that project (`kept_project`) |
 | A sheet of no project | the kept run read that sheet (`covered_sheets`) |
-| Nothing | any result is held |
+| A board or editor tab of no project, or nothing | the kept run is of the project last active, the one Run ERC would run; with no such project, any result is held |
+
+A board or editor tab in the main window counts for its own project from the
+moment it opens (`DocumentState::active_document_project`), so Run ERC runs
+that project too.
 
 A run of project P also reads the open tabs of project Q, but not the rest of
 Q, so it does not count as a run of Q. Its findings on those tabs stay listed
