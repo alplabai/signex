@@ -7,12 +7,11 @@ use std::path::Path;
 use iced::Task;
 use signex_types::output_job::{JobOutput, JobProfile, OutputJob, OutputKind};
 
+use super::JobTabMsg;
 use super::pipeline::RunStage;
 use super::pipeline_tests::write_job;
 use super::tests::{headless, project_app};
-use crate::app::command::CommandArgs;
 use crate::app::{Message, Signex, WindowMsg};
-use crate::keymap::AppCommandId;
 use crate::task_driver::TaskDriver;
 
 const BOM: &str = "ProjectA-bom.csv";
@@ -42,13 +41,15 @@ fn step(driver: &mut TaskDriver, app: &mut Signex, task: Task<Message>) -> Task<
     Task::batch(messages.into_iter().map(|message| app.update(message)))
 }
 
-/// Start the run of `job` and stop as its package starts: the package's
-/// first step, not run yet.
+/// Press Run on the tab of `job` and stop as its package starts: the
+/// package's first step, not run yet. A headless command would run it whole.
 fn run_until_package(driver: &mut TaskDriver, app: &mut Signex, job: &Path) -> Task<Message> {
-    let command = AppCommandId::new("run_output_job").expect("a catalog id");
-    let operand = format!("path={}", job.display());
-    let args = CommandArgs::parse_operands(&command, &[operand.as_str()]).expect("operands");
-    let (_, mut task) = app.run_headless_command_in_test(&command, args);
+    let open = app.open_output_job_tab(job.to_path_buf());
+    driver.settle(app, open).expect("the tab opened");
+    let mut task = app.update(Message::from(JobTabMsg::RunPressed {
+        job: job.to_path_buf(),
+        selected: false,
+    }));
     for _ in 0..50 {
         let run = app.output_jobs().runs.latest(job);
         if run.is_some_and(|run| run.stage == RunStage::Packaging) {
@@ -56,7 +57,9 @@ fn run_until_package(driver: &mut TaskDriver, app: &mut Signex, job: &Path) -> T
         }
         task = step(driver, app, task);
     }
-    panic!("the run did not come to its package");
+    let run = app.output_jobs().runs.latest(job);
+    let ended = run.map(|run| (run.stage, run.stopped.clone()));
+    panic!("the run did not come to its package: {ended:?}");
 }
 
 /// Quit as the package of `job` starts; the app has exited afterwards.
