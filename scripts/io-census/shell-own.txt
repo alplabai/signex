@@ -202,13 +202,20 @@ crates/signex-library-server
 #   crates/signex-library/src/io_ports/new_file.rs (LocalNewFile::write_new:
 #   the create-never-replace write of a library init, #3750), and
 #   crates/signex-library/src/io_ports/part_files.rs (LocalPartFiles: the
-#   folder probe, the missing folder made, the inside-the-library check and
-#   the removal of what a failed new part's write made, #4126), and
+#   folder probe, the missing folder made, the inside-the-library check,
+#   the same check on the nearest existing part of a symbol picture's path,
+#   #4381, and the removal of what a failed new part's write made, #4126),
+#   and
 #   crates/signex-library/src/io_ports/working_files.rs
 #   (LocalWorkingFiles::prepare: each extra file of a commit read, hashed
-#   and stored once, through the repository index, before index.lock).
+#   and stored once, through the repository index, before index.lock), and
+#   crates/signex-library/src/io_ports/asset_files.rs
+#   (LocalAssetFiles::read_asset: the read of a library asset file, moved
+#   here from primitive/footprint/models.rs, #4381, with a cap argument it
+#   gained there: a footprint's STEP model reads up to MAX_MODEL_BYTES, a
+#   symbol's picture up to MAX_IMAGE_BYTES).
 # principle: an adapter is where IO lives. It is held here only until the
 #   configurators pass signex-io-fs as a port (a follow-up issue); callers
-#   reach it through the AttributesFile, SkipStamp, LibraryLocks, NewFile,
-#   PartFiles and WorkingFiles traits.
+#   reach it through the AssetFiles, AttributesFile, SkipStamp, LibraryLocks,
+#   NewFile, PartFiles and WorkingFiles traits.
 crates/signex-library/src/io_ports

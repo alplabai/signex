@@ -16,6 +16,7 @@ use super::labels::{
     port_flag_element, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
+use super::symbol_pictures::marks_follow_pictures;
 use super::symbols::{
     push_symbol_body_fills, push_symbol_lib_graphics, push_symbol_pins, symbol_layer,
 };
@@ -512,15 +513,18 @@ impl SvgRenderContext {
                 } else if look.greys() {
                     super::not_fitted::grey_elements(&mut elements[symbol_start..], palette.paper);
                 }
-                super::not_fitted::push_not_fitted_marks(
-                    &mut elements,
-                    sym,
-                    lib.as_deref(),
-                    look,
-                    &xform,
-                    palette,
-                    &opts.schematic_defaults,
-                );
+                // A part with a picture takes its marks over the picture.
+                if !marks_follow_pictures(&sheet.schematic, sym, look) {
+                    super::not_fitted::push_not_fitted_marks(
+                        &mut elements,
+                        sym,
+                        lib.as_deref(),
+                        look,
+                        &xform,
+                        palette,
+                        &opts.schematic_defaults,
+                    );
+                }
                 if !look.draws_designator() {
                     continue;
                 }
@@ -614,9 +618,9 @@ impl SvgRenderContext {
             &mut elements,
             &sheet.schematic,
             &xform,
-            &opts.images,
+            opts,
             &not_fitted,
-            palette.paper,
+            palette,
             &mut layers,
         );
         // Timing diagrams are always above the circuit (#3522, Q-S6).

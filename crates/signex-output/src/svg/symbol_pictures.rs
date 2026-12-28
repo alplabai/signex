@@ -5,32 +5,45 @@
 //! Rules: docs/SCHEMATIC_IMAGES.md, "Export".
 
 use signex_types::schematic::{
-    NotFittedStyle, PlacedSymbolImage, SchDrawing, SchImage, SchematicSheet,
+    NotFittedStyle, PlacedSymbolImage, SchDrawing, SchImage, SchematicSheet, Symbol,
 };
 
+use super::SvgElement;
 use super::images::{ImageTurn, push_picture};
-use super::not_fitted::{NotFitted, grey_elements, not_fitted_with};
+use super::not_fitted::{NotFitted, grey_elements, not_fitted_with, push_not_fitted_marks};
 use super::symbols::symbol_layer;
-use super::{ExportImages, SvgElement};
 use crate::pdf::PdfOptions;
 use crate::pdf::layout::PageTransform;
 use crate::pdf::optional_content::LayerSpans;
+use crate::pdf::palette::SchematicPalette;
 use crate::{ExportContext, SheetSnapshot};
 
 /// Below this the picture's top edge is level: no turn to write.
 const LEVEL_DEG: f32 = 1e-4;
 
+/// Whether the not-fitted marks of `sym`, drawn in `look`, are pushed after
+/// its pictures rather than with its body: the part draws its body and has
+/// a picture, so an opaque picture would otherwise cover the cross.
+pub(super) fn marks_follow_pictures(
+    sheet: &SchematicSheet,
+    sym: &Symbol,
+    look: NotFittedStyle,
+) -> bool {
+    look.draws_body() && !sheet.part_images(sym).is_empty()
+}
+
 /// Push the picture of every placed part of `sheet` whose bytes `images`
 /// holds. A part not fitted in the printed variant takes its body's look:
 /// no picture when its style draws no body, a greyed one when the body is
-/// greyed, and the body's PDF layer either way.
+/// greyed, its not-fitted marks over the picture ([`marks_follow_pictures`]),
+/// and the body's PDF layer either way.
 pub(super) fn push_symbol_pictures(
     out: &mut Vec<SvgElement>,
     sheet: &SchematicSheet,
     xform: &PageTransform,
-    images: &ExportImages,
+    opts: &PdfOptions,
     not_fitted: &NotFitted,
-    paper: (f32, f32, f32),
+    palette: &SchematicPalette,
     layers: &mut LayerSpans,
 ) {
     for sym in &sheet.symbols {
@@ -39,12 +52,27 @@ pub(super) fn push_symbol_pictures(
         }
         let look = not_fitted.look_of(sym);
         let start = out.len();
-        for placed in sheet.part_images(sym) {
-            let (rect, turn) = page_frame(&placed, xform);
-            push_picture(out, placed.image, rect, turn, images);
+        let pictures = sheet.part_images(sym);
+        for placed in &pictures {
+            let (rect, turn) = page_frame(placed, xform);
+            push_picture(out, placed.image, rect, turn, &opts.images);
         }
         if look.is_some_and(NotFittedStyle::greys) {
-            grey_elements(&mut out[start..], paper);
+            grey_elements(&mut out[start..], palette.paper);
+        }
+        if let Some(look) = look
+            && !pictures.is_empty()
+        {
+            let lib = sheet.resolve_lib_symbol(sym);
+            push_not_fitted_marks(
+                out,
+                sym,
+                lib.as_deref(),
+                look,
+                xform,
+                palette,
+                &opts.schematic_defaults,
+            );
         }
         layers.mark(symbol_layer(sym, &not_fitted.in_variant), start..out.len());
     }

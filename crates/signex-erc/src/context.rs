@@ -567,7 +567,11 @@ impl ErcContext {
             harness,
             class_conflicts: class_conflicts(snapshot),
             lone_pairs: signex_net::lone_pair_members(snapshot),
-            images: crate::images::ErcImage::of_sheet(&snapshot.drawings),
+            images: [
+                crate::images::ErcImage::of_sheet(&snapshot.drawings),
+                crate::images::ErcImage::of_parts(snapshot),
+            ]
+            .concat(),
             timing: crate::timing::ErcTiming::of_sheet(snapshot),
             layout: crate::layout::SheetLayout::default(),
         }

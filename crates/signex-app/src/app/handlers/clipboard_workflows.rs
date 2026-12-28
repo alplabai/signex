@@ -268,7 +268,12 @@ fn paste_with_offset(app: &mut Signex, offset_x: f64, offset_y: f64) {
                 kept: (),
                 step: None,
             };
-            run_click(app, RunShown::COMMAND, planned).ignore("a refusal is already in Messages");
+            let landed = run_click(app, RunShown::COMMAND, planned);
+            if landed.as_ref().is_ok_and(|landed| landed.changed) {
+                // A part from another project brings its picture (#4367).
+                app.note_pasted_pictures(payload.fragment(), &target);
+            }
+            landed.ignore("a refusal is already in Messages");
         }
         Ok(_) => {}
         Err(error) => crate::diagnostics::log_warning(format!(

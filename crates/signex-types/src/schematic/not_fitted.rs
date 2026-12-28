@@ -4,7 +4,7 @@
 //! decided in `signex_output::variant_fit`. Rules: `docs/RENDERING_RULES.md`,
 //! "sch-not-fitted".
 
-use super::{LibSymbol, Point, Symbol, body_bounds};
+use super::{LibSymbol, Point, Symbol, marked_body_bounds};
 
 /// The share of the paper colour mixed into a not-fitted part's ink.
 pub const NOT_FITTED_PAPER_SHARE: f32 = 0.6;
@@ -21,12 +21,13 @@ pub fn greyed_ink(ink: [f32; 3], paper: [f32; 3]) -> [f32; 3] {
 }
 
 /// The two strokes of the cross over `sym`'s body, corner to corner of the
-/// body box (`body_bounds`: no pins, no text), in world mm. `None` when the
+/// body box (`marked_body_bounds`: no pins, no text, its pictures' boxes
+/// counted), in world mm. `None` when the
 /// symbol draws no body; a symbol without library graphics already draws a
 /// crossed placeholder.
 #[must_use]
 pub fn not_fitted_cross(lib: &LibSymbol, sym: &Symbol) -> Option<[(Point, Point); 2]> {
-    let b = body_bounds(lib, sym)?;
+    let b = marked_body_bounds(lib, sym)?;
     Some([
         (Point::new(b.min_x, b.min_y), Point::new(b.max_x, b.max_y)),
         (Point::new(b.min_x, b.max_y), Point::new(b.max_x, b.min_y)),

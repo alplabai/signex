@@ -1711,8 +1711,10 @@ project, at the new file (Relink…), or the one image `id` (Replace…), one
 undo step; it answers `{"relinked", "sheets", "file", "hash", …}`.
 `show_image_in_folder` answers the file's `path` and `folder`; a headless
 run launches nothing. `list_image_assets` is a query: it scans the project's
-`assets/images/` and every file its images name off the UI thread and
-answers each file's facts, use count and whether it is missing. Without
+`assets/images/` and every file its images and its placed parts' pictures
+name off the UI thread and answers each file's facts, use count and whether
+it is missing. A picture of a placed part (#4367) counts one use per part
+that draws it, and its sheet is in `sheets`. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 

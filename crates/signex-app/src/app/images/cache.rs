@@ -112,6 +112,12 @@ impl ImageCache {
         self.entries.insert(key, ImageEntry::of(format, bytes));
     }
 
+    /// Messages named a missing image of `sheet` outside a canvas read (a
+    /// pasted part's picture no project gives, #4367).
+    pub(crate) fn note_warned(&mut self, sheet: &Path) {
+        self.warned.insert(sheet.to_path_buf());
+    }
+
     /// Whether Messages already named the missing images of `sheet`.
     #[cfg(test)]
     pub(crate) fn has_warned(&self, sheet: &Path) -> bool {
@@ -141,8 +147,9 @@ impl Signex {
         image_roots(self)
     }
 
-    /// What `finish_update` starts for images: the pictures the canvas lacks
-    /// and, when it is owed, a scan of the active sheet's assets.
+    /// What `finish_update` starts for images: the pictures the canvas lacks,
+    /// the reads of pasted parts' pictures and, when it is owed, a scan of
+    /// the active sheet's assets.
     pub(crate) fn request_image_loads(&mut self) -> Task<Message> {
         request_image_loads(self)
     }
@@ -189,7 +196,8 @@ fn image_roots(app: &Signex) -> HashMap<PathBuf, PathBuf> {
 fn request_image_loads(app: &mut Signex) -> Task<Message> {
     let pictures = app.request_picture_loads();
     let editor = request_editor_picture_loads(app);
-    Task::batch([pictures, editor, app.request_asset_scan()])
+    let pasted = app.request_pasted_picture_reads();
+    Task::batch([pictures, editor, pasted, app.request_asset_scan()])
 }
 
 /// Start reading the pictures of the active Symbol Editor tab's symbol
@@ -294,8 +302,9 @@ fn request_picture_loads(app: &mut Signex) -> Task<Message> {
 
 /// Read the picture of `key` under `root` for `sheet` in a worker, or take
 /// `pending`, the bytes of a copy not yet in the project; flip it when the
-/// key is mirrored.
-fn read_picture(
+/// key is mirrored. The one read of a placed picture's file: a paste's read
+/// takes it too (`paste_pictures.rs`).
+pub(super) fn read_picture(
     root: PathBuf,
     sheet: PathBuf,
     key: ImageKey,

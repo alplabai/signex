@@ -59,7 +59,7 @@ pub(crate) use sheet_scene::{build_schematic_scene_with, render_schematic_with};
 mod snapshot;
 mod symbol;
 pub(crate) mod text_width;
-pub(crate) use symbol::{symbol_bounds, symbols_without_geometry};
+pub(crate) use symbol::{not_fitted_cross_width_mm, symbol_bounds, symbols_without_geometry};
 use text_width::{WidthSlot, WidthSources};
 pub mod text;
 pub mod unions;

@@ -37,7 +37,6 @@ pub mod hash;
 pub mod identity;
 #[cfg(feature = "local-git")]
 pub mod import_snapshot;
-#[cfg(feature = "local-git")]
 pub(crate) mod io_ports;
 pub mod library_file;
 #[cfg(feature = "local-git")]
@@ -48,6 +47,7 @@ pub mod manufacturer;
 pub mod param;
 pub mod param_edit;
 pub mod part_footprint;
+pub mod picture_asset;
 pub mod pin_name_match;
 pub mod placed_value;
 pub mod pricing;

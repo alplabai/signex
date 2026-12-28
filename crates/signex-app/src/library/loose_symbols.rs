@@ -93,9 +93,10 @@ pub(crate) fn read_loose_symbol(
 }
 
 /// Copy `symbol` of `file` into the library of `adapter` through its save
-/// path (container write inside the library, commit). The symbol keeps its
-/// uuid unless the library already has one with it. The source is left
-/// untouched. Returns the reference the row binds.
+/// path (container write inside the library, commit), with the pictures it
+/// names (`symbol_pictures`). The symbol keeps its uuid unless the library
+/// already has one with it. The source is left untouched. Returns the
+/// reference the row binds.
 pub fn copy_into_library(
     adapter: &dyn LibraryAdapter,
     file: &Path,
@@ -115,6 +116,18 @@ pub fn copy_into_library(
         |n| n.to_string_lossy().into_owned(),
     );
     let message = format!("copy symbol {} from {from}", copy.name);
+    // Its pictures land first, so the library never holds the symbol
+    // without them (#4367).
+    let root = crate::app::images::symbol_library_root(file);
+    let pictures = crate::library::symbol_pictures::carried_pictures(root, [&copy])
+        .map_err(|why| format!("Could not copy the symbol into the library: {why}"))?;
+    if !pictures.is_empty() {
+        let outcome = adapter
+            .store_pictures(&pictures, &message)
+            .map_err(|e| format!("Could not copy the symbol's pictures into the library: {e}"))?;
+        let library = &adapter.manifest().library.name;
+        crate::library::symbol_pictures::report_picture_commit(library, &outcome);
+    }
     adapter
         .save_symbol(copy, &message)
         .map_err(|e| format!("Could not copy the symbol into the library: {e}"))?;

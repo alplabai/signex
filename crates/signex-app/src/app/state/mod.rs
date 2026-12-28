@@ -768,6 +768,9 @@ pub struct DocumentState {
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,
+    /// The pictures of parts pasted into another project (#4367), to read
+    /// off the UI thread before a copy is owed (`images::paste_pictures`).
+    pub pasted_pictures: Vec<crate::app::images::PastedPicture>,
     /// The copies a Save As landed, by its target, until its write lands:
     /// owed again there when the project no longer lists the target (#3275).
     pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,
