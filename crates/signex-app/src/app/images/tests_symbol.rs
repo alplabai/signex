@@ -122,7 +122,8 @@ fn a_picture_the_library_cannot_give_is_said_and_drawn_as_missing() {
     let project = tempfile::tempdir().unwrap();
     let image = picture_of(b"gone-4367");
     let (mut app, sheet) = app_in(project.path(), sheet_with_part(&image, false));
-    let needle = "of LOGO-MISSING-4367 could not be read from its library";
+    // The catalog isolates the part name in the logged line.
+    let needle = "of \u{2068}LOGO-MISSING-4367\u{2069} could not be read from its library";
     let before = crate::diagnostics::logged_count(needle);
 
     let read = Err(ImageReadError::Unreadable("no such file".into()));

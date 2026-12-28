@@ -47,7 +47,8 @@ fn note_library_pictures(app: &mut Signex, sheet: &Path, part: &str, pictures: &
             Err(error) => {
                 let i18n = &app.ui_state.i18n;
                 let reason = super::read_error_text(i18n, error);
-                crate::diagnostics::log_warning(
+                // Kept whole: the path carries the reason past the log cut.
+                crate::diagnostics::log_worded_warning(
                     t!(
                         i18n,
                         ids::IMAGES_SYMBOL_PICTURE_MISSING,
