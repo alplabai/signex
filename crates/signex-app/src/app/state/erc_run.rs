@@ -2,7 +2,7 @@
 //! (`DocumentState::erc`, `app/core/checks/erc.rs`; ADR-0006 slice 4b,
 //! #2448). Reads go through the field; a handler writes through these.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::DocumentState;
 use crate::app::core::checks::erc::{ErcRunOutcome, PageFrames};
@@ -29,6 +29,15 @@ impl DocumentState {
         let in_view = self.active_document_project().map(|p| p.id);
         self.erc
             .lands_in(|id| self.project_by_id(id).is_some(), in_view)
+    }
+
+    /// [`ErcRun::was_run_for`](crate::app::core::checks::erc::ErcRun::was_run_for)
+    /// the document in view: the one answer every front end reads (#4387).
+    pub(crate) fn erc_was_run_here(&self) -> bool {
+        let project = self.active_document_project().map(|p| p.id);
+        let owner = |sheet: &Path| self.document_project(sheet).map(|p| p.id);
+        self.erc
+            .was_run_for(project, self.active_path.as_deref(), owner)
     }
 
     /// [`ErcRun::forget_sheets`](crate::app::core::checks::erc::ErcRun::forget_sheets).

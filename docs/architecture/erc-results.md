@@ -26,6 +26,25 @@ shows (Hakan, #4198):
 An edit in an undocked window changes only that window's markers; the main
 window's markers, Harness rows and ERC row navigation stay on its own sheet.
 
+## Whether ERC was run
+
+An empty list reads as "clean" only when ERC was run for what is in view.
+`ErcRun::was_run_for`, asked through `DocumentState::erc_was_run_here`, is the
+one answer (#4387). The ERC panel, the board's health card and the ERC report
+read it, and an undocked window asks it for its own sheet.
+
+| In view | ERC was run when |
+|---|---|
+| A document of a project | the kept run is of that project (`kept_project`) |
+| A sheet of no project | the kept run read that sheet (`covered_sheets`) |
+| Nothing | any result is held |
+
+A run of project P also reads the open tabs of project Q, but not the rest of
+Q, so it does not count as a run of Q. Its findings on those tabs stay listed
+in the panel, and P's result stands again when P comes back into view. With no
+run kept, what a live check filed counts for the project of that sheet, or for
+that loose sheet.
+
 ## GUI copies and when they are rebuilt
 
 Three copies stay in the GUI because a view reads them every frame. They are

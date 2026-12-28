@@ -3,7 +3,7 @@
 //! core state (#2448, ADR-0006 slice 4b).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::app::core::project_id::ProjectId;
 
@@ -129,6 +129,29 @@ impl ErcRun {
         };
         let shown = |id: ProjectId| id == run || Some(id) == self.run_view;
         is_open(run) && in_view.is_none_or(shown)
+    }
+
+    /// Whether the held results are a result for `sheet` of `project`
+    /// (#4387): only then may an empty list read as clean. `owner` names the
+    /// project of a filed sheet. A kept run counts for its own project and
+    /// for the loose sheets it read; without one, what a live check filed
+    /// counts for the project of its sheet.
+    pub fn was_run_for(
+        &self,
+        project: Option<ProjectId>,
+        sheet: Option<&Path>,
+        owner: impl Fn(&Path) -> Option<ProjectId>,
+    ) -> bool {
+        if self.violations_by_path.is_empty() {
+            return false;
+        }
+        let kept_run = !self.covered_sheets.is_empty();
+        match project {
+            Some(_) if kept_run => self.kept_project == project,
+            Some(_) => (self.violations_by_path.keys()).any(|filed| owner(filed) == project),
+            None if kept_run => sheet.is_none_or(|sheet| self.covered_sheets.contains(sheet)),
+            None => sheet.is_none_or(|sheet| self.violations_by_path.contains_key(sheet)),
+        }
     }
 
     /// Run `generation` ended, with or without an outcome. False when a newer

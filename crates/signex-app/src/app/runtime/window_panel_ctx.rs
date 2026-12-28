@@ -12,7 +12,8 @@ impl PanelContext {
     /// fonts, filters, diagnostics and the ERC results. The scalars are copied
     /// every time; a list is compared by value (or by its newest id) and
     /// cloned only when it differs, so a steady state costs no allocation.
-    /// The Navigator is not copied here: see `sync_window_panel_ctx_shared`.
+    /// The Navigator and `erc_ran`, which depend on the window's project, are
+    /// not copied here: see `sync_window_panel_ctx_shared`.
     fn adopt_shared_from(&mut self, main: &PanelContext) {
         self.tokens = main.tokens;
         self.canvas_colors = main.canvas_colors;
@@ -30,7 +31,6 @@ impl PanelContext {
         self.active_custom_filter_tab = main.active_custom_filter_tab;
         self.erc_running = main.erc_running;
         self.erc_results_stale = main.erc_results_stale;
-        self.erc_ran = main.erc_ran;
         self.erc_focus_index = main.erc_focus_index;
         if self.validation != main.validation {
             self.validation.clone_from(&main.validation);

@@ -90,13 +90,14 @@ fn build_and_write_erc_report(opts: &ErcReportOptions, file: PickedFile) -> Expo
 }
 
 impl Signex {
-    /// ERC has run when the per-sheet cache has an entry (a clean sheet is an
-    /// entry with no violations); an empty cache means it never has.
+    /// Whether ERC was run for the document in view; a run of another project
+    /// does not count (`DocumentState::erc_was_run_here`, #4387).
     fn erc_has_been_run(&self) -> bool {
         erc_has_been_run(self)
     }
 
-    /// The Messages panel's rows, or `None` when ERC has never been run.
+    /// The ERC panel's rows, or `None` when ERC was not run for the document
+    /// in view.
     fn erc_report_rows(&self) -> Option<Vec<ErcReportRow>> {
         erc_report_rows(self)
     }
@@ -127,7 +128,7 @@ impl Signex {
 }
 
 fn erc_has_been_run(app: &Signex) -> bool {
-    !app.document_state.erc.violations_by_path.is_empty()
+    app.document_state.erc_was_run_here()
 }
 
 fn erc_report_rows(app: &Signex) -> Option<Vec<ErcReportRow>> {

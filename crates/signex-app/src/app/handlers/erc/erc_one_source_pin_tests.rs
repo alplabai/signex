@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_erc::{LocationSpace, RuleKind, Severity, Violation};
+use signex_i18n::RenderTranslatable as _;
 use signex_types::check::Finding;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{
@@ -1031,6 +1032,100 @@ fn open_a_second_project(rig: &mut Rig, dir: &Path) -> (ProjectId, PathBuf) {
     (rig.app).open_schematic_tab(b1.clone(), "b1".into(), sheet_of(&[&loose]));
     rig.select_tab(rig.a.clone());
     (id, b1)
+}
+
+/// Every rule off for this machine, so a run finds nothing.
+fn turn_every_rule_off(app: &mut Signex) {
+    let severity = &mut app.document_state.machine_rules.severity;
+    for kind in RuleKind::ALL {
+        severity.insert(kind, Severity::Off);
+    }
+}
+
+/// Whether the ERC report is refused because ERC was not run.
+fn report_is_refused(app: &mut Signex) -> bool {
+    app.document_view.error_notice = None;
+    let _picker = app.update(Message::Menu(MenuMessage::ExportErcReport));
+    let notice = app.document_view.error_notice.take();
+    notice.is_some_and(|n| n.detail.render_en_us().contains("has not been run"))
+}
+
+/// #4387: P's clean run is no result for Q, in the panel or the report, and
+/// it is still P's when P comes back into view.
+#[test]
+fn a_clean_run_of_one_project_is_no_result_for_another() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    assert!(rig.rows().is_empty(), "the fixture: P is clean");
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
+    assert!(!report_is_refused(&mut rig.app));
+
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was not run");
+    assert!(report_is_refused(&mut rig.app), "Q has no report");
+
+    rig.select_tab(rig.a.clone());
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P's run is kept");
+    assert!(!report_is_refused(&mut rig.app));
+}
+
+/// #4387: an undocked window answers for the project of its own sheet, not
+/// for the main window's.
+#[test]
+fn a_window_of_another_project_does_not_take_the_main_windows_clean_run() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (_, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let of_q = rig.undock(b1);
+    let of_p = rig.undock(rig.b.clone());
+    rig.select_tab(rig.a.clone());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
+    assert!(rig.app.panel_ctx_for(of_p).erc_ran, "a window of P");
+    assert!(!rig.app.panel_ctx_for(of_q).erc_ran, "a window of Q");
+}
+
+/// #4387: what a live check of P filed, now empty, is no result for Q.
+#[test]
+fn a_live_check_of_one_project_is_no_result_for_another() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (_, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let a = rig.a.clone();
+    rig.app.document_state.file_erc_sheet(a, Vec::new());
+    rig.select_tab(b1);
+
+    assert!(!rig.app.document_view.panel_ctx.erc_ran);
+    assert!(report_is_refused(&mut rig.app));
+}
+
+/// #4387: a run reads the loose open sheets too, so it counts for them; a
+/// loose sheet opened after it was not read.
+#[test]
+fn a_run_counts_for_the_loose_sheets_it_read_and_no_others() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let read = elsewhere.path().join("read.snxsch");
+    let later = elsewhere.path().join("later.snxsch");
+    (rig.app).open_schematic_tab(read.clone(), "read".into(), sheet_of(&[]));
+    rig.select_tab(rig.a.clone());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    (rig.app).open_schematic_tab(later.clone(), "later".into(), sheet_of(&[]));
+
+    rig.select_tab(later);
+    let in_view = rig.app.document_state.active_document_project();
+    assert!(in_view.is_none(), "the fixture: a loose sheet");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "never read");
+    rig.select_tab(read);
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "the run read it");
 }
 
 #[test]
