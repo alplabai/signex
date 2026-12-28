@@ -110,8 +110,8 @@ fn a_pair_set_by_command_carries_a_bottom_part_s_drawing_to_the_partner() {
     );
 }
 
-/// Review of #4331: a pair set while U1 is on the bottom moves its drawing
-/// in the same undo step, and one undo puts both back.
+/// A pair set while U1 is on the bottom leaves its drawing where it is
+/// (maintainer, 2026-12-28), and one undo puts the pairs back.
 #[test]
 fn a_pair_set_while_a_part_is_on_the_bottom_moves_its_drawing_in_the_same_step() {
     let (mut app, path, _dir) = app();
@@ -133,7 +133,7 @@ fn a_pair_set_while_a_part_is_on_the_bottom_moves_its_drawing_in_the_same_step()
     );
     assert_eq!(
         graphic_layers(&app, &path),
-        ["Mechanical15", "BottomSilkscreen"]
+        ["Mechanical13", "BottomSilkscreen"]
     );
     let _ = app.update(Message::Edit(EditMsg::Undo));
     assert!(board(&app, &path).options.mechanical_pairs.is_empty());
@@ -187,6 +187,35 @@ fn a_layer_already_paired_or_a_pair_of_one_layer_is_refused_with_nothing_changed
         assert!(why.contains(says), "{operands:?}: {why}");
         assert_eq!(board(&app, &path), before, "{operands:?}");
     }
+}
+
+/// The answer names a bottom part left with a drawing on the new pair, so
+/// it can be flipped by hand; a pair on layers it has no drawing on names
+/// nothing.
+#[test]
+fn the_answer_names_a_bottom_part_left_on_the_new_pair() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let id = Uuid::from_u128(0x10);
+    let side = format!("id={id}");
+    let _ = headless(
+        &mut app,
+        "set_footprint_side",
+        &[&document, &side, "side=bottom"],
+    );
+    let set = answered(headless(
+        &mut app,
+        "set_mechanical_pair",
+        &[&document, "layer=13", "partner=15"],
+    ));
+    let left = json!([{"id": id.to_string(), "reference": "U1"}]);
+    assert_eq!(set["bottom_parts_left"], left, "{set}");
+    let other = answered(headless(
+        &mut app,
+        "set_mechanical_pair",
+        &[&document, "layer=1", "partner=2"],
+    ));
+    assert_eq!(other["bottom_parts_left"], json!([]), "{other}");
 }
 
 fn mech(n: u8) -> signex_types::pcb_layer::MechanicalLayer {

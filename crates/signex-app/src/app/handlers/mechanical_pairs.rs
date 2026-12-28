@@ -8,10 +8,11 @@ use std::path::Path;
 
 use iced::Task;
 use serde_json::Value;
-use signex_commands::reply::{MechanicalPairsReply, reply_data};
+use signex_commands::reply::{MechanicalPairPart, MechanicalPairsReply, reply_data};
 use signex_engine::pcb::mechanical_pairs;
 use signex_i18n::{ids, t};
 use signex_types::format::parse_pcb_layer;
+use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::{MechanicalLayer, PcbLayer};
 use signex_types::pcb_mechanical_pairs::MechanicalPairs;
 
@@ -35,7 +36,7 @@ fn set_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let path = app.named_output_board(args)?;
     let layer = mechanical_operand(args, "layer")?.ok_or("name the layer with `layer`")?;
     let partner = mechanical_operand(args, "partner")?;
-    app.edit_mechanical_pairs(&path, |pairs| match partner {
+    let left = app.edit_mechanical_pairs(&path, |pairs| match partner {
         Some(partner) => pairs.with_pair(layer, partner).map_err(|r| r.to_string()),
         None => Ok(pairs.without(layer)),
     })?;
@@ -44,10 +45,8 @@ fn set_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
         .pcb_board(&path)
         .map(|board| board.options.mechanical_pairs.clone())
         .unwrap_or_default();
-    reply_data(&MechanicalPairsReply::new(
-        path.display().to_string(),
-        &pairs,
-    ))
+    let reply = MechanicalPairsReply::new(path.display().to_string(), &pairs);
+    reply_data(&reply.with_bottom_parts_left(left))
 }
 
 /// The mechanical layer the operand `name` gives, as a number (`13`) or a
@@ -69,14 +68,14 @@ fn mechanical_operand(args: &CommandArgs, name: &str) -> Result<Option<Mechanica
 
 impl Signex {
     /// The pairs `edit` makes from those of the board at `path`, landed as
-    /// one undo step with every bottom part moved to them
-    /// (`signex_engine::pcb::mechanical_pairs`); nothing when they are the
-    /// same.
+    /// one undo step (`signex_engine::pcb::mechanical_pairs`); nothing when
+    /// they are the same. Parts already on the bottom are left alone; the
+    /// answer names those with a drawing on a newly paired layer.
     pub(crate) fn edit_mechanical_pairs(
         &mut self,
         path: &Path,
         edit: impl FnOnce(&MechanicalPairs) -> Result<MechanicalPairs, String>,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<MechanicalPairPart>, String> {
         edit_mechanical_pairs(self, path, edit)
     }
 }
@@ -85,7 +84,7 @@ fn edit_mechanical_pairs(
     app: &mut Signex,
     path: &Path,
     edit: impl FnOnce(&MechanicalPairs) -> Result<MechanicalPairs, String>,
-) -> Result<(), String> {
+) -> Result<Vec<MechanicalPairPart>, String> {
     let Some(engine) = app.document_state.board_engine(path) else {
         return Err(crate::app::BoardEditError::NotLoaded(path.to_path_buf()).to_string());
     };
@@ -94,9 +93,10 @@ fn edit_mechanical_pairs(
         return Err(t!(app.ui_state.i18n, ids::PCB_PRIM_READ_ONLY).into_string());
     }
     let pairs = edit(&board.options.mechanical_pairs)?;
+    let left = parts_left(board, &pairs);
     let commands = mechanical_pairs::set_mechanical_pairs(board, pairs);
     if commands.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let revision = engine.revision();
     let label = t!(app.ui_state.i18n, ids::PCB_BOARD_OPTIONS_UNDO).into_string();
@@ -105,6 +105,17 @@ fn edit_mechanical_pairs(
         expected_revision: revision,
     };
     app.execute_board_commands(path, commands, Some(step))
-        .map(|_| ())
+        .map(|_| left)
         .map_err(|error| error.to_string())
+}
+
+/// The bottom parts of `board` that setting `pairs` leaves on a newly
+/// paired layer, as the answer names them.
+fn parts_left(board: &PcbBoard, pairs: &MechanicalPairs) -> Vec<MechanicalPairPart> {
+    (mechanical_pairs::bottom_parts_on_new_pairs(board, pairs).into_iter())
+        .map(|footprint| MechanicalPairPart {
+            id: footprint.uuid.to_string(),
+            reference: footprint.reference.clone(),
+        })
+        .collect()
 }

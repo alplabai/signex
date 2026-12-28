@@ -99,8 +99,8 @@ fn a_bottom_footprint_swapped_for_its_library_form_uses_the_pairs() {
     assert_eq!(graphic_layers(&board.footprints[0]), BOTTOM);
 }
 
-// Review of #4331: a pair changed while a part is on the bottom moves its
-// drawing as if it had been flipped under the new pairs.
+// A pair changed while a part is on the bottom leaves its drawing where it
+// is (maintainer, 2026-12-28); only a later flip uses the new pairs.
 
 /// U1 on the bottom, flipped while the board had `pairs`.
 fn engine_with_bottom_part(pairs: &[(u8, u8)]) -> BoardEngine {
@@ -130,12 +130,18 @@ fn setting_a_pair_moves_a_bottom_part_s_drawing_and_one_undo_restores_it() {
         BOTTOM_UNPAIRED
     );
     change_pairs(&mut engine, &[(13, 15)]);
-    assert_eq!(graphic_layers(&engine.board().footprints[0]), BOTTOM);
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0]),
+        BOTTOM_UNPAIRED
+    );
     let id = Uuid::from_u128(0x10);
     engine
         .execute_batch(vec![BoardCommand::Flip { footprint: id }])
         .unwrap();
-    assert_eq!(graphic_layers(&engine.board().footprints[0]), TOP);
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0]),
+        ["Mechanical15", "Mechanical2", "TopSilkscreen"]
+    );
     engine.undo().unwrap();
     engine.undo().unwrap();
     let board = engine.board();
@@ -148,10 +154,7 @@ fn clearing_a_pair_moves_a_bottom_part_s_drawing_back_and_one_undo_restores_it()
     let mut engine = engine_with_bottom_part(&[(13, 15)]);
     assert_eq!(graphic_layers(&engine.board().footprints[0]), BOTTOM);
     change_pairs(&mut engine, &[]);
-    assert_eq!(
-        graphic_layers(&engine.board().footprints[0]),
-        BOTTOM_UNPAIRED
-    );
+    assert_eq!(graphic_layers(&engine.board().footprints[0]), BOTTOM);
     engine.undo().unwrap();
     let board = engine.board();
     assert_eq!(
@@ -173,7 +176,6 @@ fn a_top_part_and_an_unchanged_pair_move_nothing() {
 }
 
 #[test]
-#[ignore = "awaiting maintainer decision (#4331)"]
 fn rev4369_setting_a_pair_leaves_an_imported_bottom_drawing_alone() {
     let mut fp = footprint(0x10, "BottomCopper");
     fp.graphics[0].layer = "Mechanical15".into();
@@ -182,4 +184,26 @@ fn rev4369_setting_a_pair_leaves_an_imported_bottom_drawing_alone() {
     let mut engine = BoardEngine::new(board, 1);
     change_pairs(&mut engine, &[(13, 15)]);
     assert_eq!(graphic_layers(&engine.board().footprints[0])[0], "Mechanical15");
+}
+
+/// The bottom parts left alone with a drawing on a newly paired layer are
+/// named; a top part, a bottom part on an unpaired layer only, and a pair
+/// the board has already are not.
+#[test]
+fn a_pair_change_names_the_bottom_parts_on_its_layers() {
+    let mut on_pair = footprint(0x10, "BottomCopper");
+    on_pair.graphics[0].layer = "Mechanical15".into();
+    let mut unpaired = footprint(0x20, "BottomCopper");
+    unpaired.reference = "U2".into();
+    unpaired.graphics.retain(|g| g.layer == "Mechanical2");
+    let mut top = footprint(0x30, "TopCopper");
+    top.reference = "U3".into();
+    let mut board = board_with(vec![on_pair, unpaired, top]);
+    board.options.mechanical_pairs = MechanicalPairs::default();
+    let pairs = MechanicalPairs::from_numbers([(13, 15)]).unwrap();
+    let named = super::mechanical_pairs::bottom_parts_on_new_pairs(&board, &pairs);
+    let names: Vec<&str> = named.iter().map(|fp| fp.reference.as_str()).collect();
+    assert_eq!(names, ["U1"]);
+    board.options.mechanical_pairs = pairs.clone();
+    assert!(super::mechanical_pairs::bottom_parts_on_new_pairs(&board, &pairs).is_empty());
 }

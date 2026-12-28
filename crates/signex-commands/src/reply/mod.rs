@@ -19,7 +19,7 @@ mod tests;
 
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
-pub use mechanical_pairs::{MechanicalPairRow, MechanicalPairsReply};
+pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
 pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 
 /// The answer of the commands [`Self::COMMANDS`] names.

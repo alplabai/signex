@@ -169,12 +169,14 @@ different layers, and a layer is in at most one pair
 (`signex_types::pcb_mechanical_pairs::MechanicalPairs`, held in
 `BoardOptions::mechanical_pairs`).
 
-A change of the pairs moves the parts already on the bottom with it, in the
-same undo step (`signex_engine::pcb::mechanical_pairs`): the board ends as
-if every bottom part had been flipped under the new pairs, as a library
-update of the part would re-flip it. Adding a pair moves a bottom part's
-drawing from the layer to its partner; clearing one moves it back. Top-side
-parts never move. One undo puts the pairs and the parts back.
+Setting or changing the pairs leaves the parts already on the board alone
+(maintainer, 2026-12-28; `signex_engine::pcb::mechanical_pairs`): the pairs
+apply to parts that change side afterwards. A bottom part may hold its
+drawings on the right layer already, as an imported design does, so none is
+moved. The answer names, in `bottom_parts_left`, each bottom part with a
+drawing (a graphic or a property text) on a layer the change gives a new
+partner, for the person to check and flip by hand. One undo puts the pairs
+back.
 
 An older build that edits the file keeps the pairs but flips without them:
 a part it flips keeps its paired drawings on the same layer, so after such
@@ -185,8 +187,9 @@ moved there by hand.
 layers, by number (`13`) or name (`Mechanical13`); without `partner` it
 clears the pair `layer` is in. Each change is one `SetBoardOptions` undo
 step; a layer already in another pair, or a pair of one layer, is refused
-with nothing changed. It answers the board's pairs
-(`MechanicalPairsReply`). No panel edits the pairs yet.
+with nothing changed. It answers the board's pairs and the bottom parts
+left on a newly paired layer (`MechanicalPairsReply`: `pairs`,
+`bottom_parts_left` with each part's `id` and `reference`). No panel edits the pairs yet.
 
 In the file the pairs are `[[extras.board.mechanical_pairs]]`, one table per
 pair with `first` and `second` layer numbers, lower first, in layer order,

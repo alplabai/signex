@@ -1,36 +1,54 @@
-//! Changing a board's mechanical layer pairs (#4331): the new options and
-//! every bottom-side footprint moved to the new pairs, run together as one
-//! undo step, so the board ends as if each bottom part had been flipped
-//! under the new pairs (as `ReplaceFootprint` would re-flip it).
+//! Changing a board's mechanical layer pairs (#4331): the new options as one
+//! undo step. The pairs decide where a part's drawings go when it changes
+//! side afterwards; parts already on the bottom keep their drawing layers
+//! (maintainer, 2026-12-28): one may come from an import with its drawings
+//! on the right layer already. Those with a drawing on a newly paired layer
+//! are named instead, so the person can flip them by hand.
 
-use signex_types::pcb::PcbBoard;
+use signex_types::format::parse_pcb_layer;
+use signex_types::pcb::{Footprint, PcbBoard};
+use signex_types::pcb_layer::PcbLayer;
 use signex_types::pcb_mechanical_pairs::MechanicalPairs;
 
 use super::BoardCommand;
 
 /// The commands that give `board` the mechanical layer `pairs`: the board
-/// options, then each bottom-side footprint whose paired layers move
-/// (`pcb_geom::rebind_bottom_footprint`). Empty when the pairs are the
-/// board's already.
+/// options alone, no footprint moved. Empty when the pairs are the board's
+/// already.
 pub fn set_mechanical_pairs(board: &PcbBoard, pairs: MechanicalPairs) -> Vec<BoardCommand> {
-    let old = &board.options.mechanical_pairs;
-    if *old == pairs {
+    if board.options.mechanical_pairs == pairs {
         return Vec::new();
     }
-    let moved = board.footprints.iter().filter_map(|footprint| {
-        let mut rebound = footprint.clone();
-        pcb_geom::rebind_bottom_footprint(&mut rebound, old, &pairs).then(|| {
-            BoardCommand::RestoreFootprint {
-                footprint: Box::new(rebound),
-            }
-        })
-    });
-    let moved: Vec<BoardCommand> = moved.collect();
     let mut options = board.options.clone();
     options.mechanical_pairs = pairs;
-    let mut commands = vec![BoardCommand::SetBoardOptions {
+    vec![BoardCommand::SetBoardOptions {
         options: Box::new(options),
-    }];
-    commands.extend(moved);
-    commands
+    }]
+}
+
+/// The bottom-side parts of `board`, in board order, with a drawing (a
+/// graphic or a property text) on a layer `pairs` gives another partner
+/// than the board's pairs do now: setting `pairs` leaves them as they are.
+pub fn bottom_parts_on_new_pairs<'a>(
+    board: &'a PcbBoard,
+    pairs: &MechanicalPairs,
+) -> Vec<&'a Footprint> {
+    let old = &board.options.mechanical_pairs;
+    let newly_paired = |layer: &str| match parse_pcb_layer(layer) {
+        Some(PcbLayer::Mechanical(mech)) => {
+            let partner = pairs.partner(mech);
+            partner.is_some() && partner != old.partner(mech)
+        }
+        _ => false,
+    };
+    let on_bottom = |fp: &&Footprint| pcb_geom::Side::of_layer(&fp.layer) == pcb_geom::Side::Bottom;
+    let drawn_on_new_pair = |fp: &&Footprint| {
+        let graphics = fp.graphics.iter().map(|g| g.layer.as_str());
+        let texts = fp.properties.iter().filter_map(|p| p.layer.as_deref());
+        graphics.chain(texts).any(newly_paired)
+    };
+    (board.footprints.iter())
+        .filter(on_bottom)
+        .filter(drawn_on_new_pair)
+        .collect()
 }
