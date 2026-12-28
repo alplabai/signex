@@ -6697,6 +6697,7 @@ name = "signex-batch"
 version = "26.12.2"
 dependencies = [
  "chrono",
+ "pcb-geom",
  "serde_json",
  "signex-drc",
  "signex-drc-dsl",

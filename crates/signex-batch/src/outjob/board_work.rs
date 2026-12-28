@@ -68,9 +68,13 @@ pub(super) fn load(
         return Ok(None);
     }
     match load_board(files, project) {
-        Ok(loaded) => {
+        Ok(mut loaded) => {
             if let Some(note) = loaded.as_ref().and_then(|board| board.note.as_ref()) {
                 notes.push(format!("signex-batch: {note}"));
+            }
+            // Its strings in a project font get their glyphs first (#4383).
+            if let Some(loaded) = loaded.as_mut() {
+                crate::fonts::fill_board_glyphs(files, project, &mut loaded.board, notes);
             }
             Ok(loaded)
         }
