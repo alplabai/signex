@@ -246,3 +246,6 @@ pub(crate) fn disk_changed(stamps: &[(PathBuf, Option<FileStamp>)]) -> Vec<PathB
         .map(|(path, _)| path.clone())
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
