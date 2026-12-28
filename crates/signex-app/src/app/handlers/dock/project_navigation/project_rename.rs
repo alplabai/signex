@@ -18,6 +18,7 @@ use crate::app::handlers::document_files::CommitRequest;
 use crate::app::path_op_jobs::{rename_project_file, run_blocking};
 use crate::app::path_ops::RenameIoError;
 use crate::app::state::CommitBytes;
+use crate::app::state::document_kinds::recovery_kinds;
 use crate::persist::SharedBytes;
 
 /// Why a folder rename is refused when the project's journal writes in
@@ -166,9 +167,9 @@ impl Signex {
         begin_project_folder_rename(self, job)
     }
 
-    /// Every document open in a tab or an editor (a parked engine too). Their
-    /// recovery copies follow through the re-key; the rest are carried on
-    /// disk by [`carry_closed_copies`].
+    /// Every document open in a tab or an editor (a parked engine and a
+    /// loaded project too). Their recovery copies follow through the re-key;
+    /// the rest are carried on disk by [`carry_closed_copies`].
     fn open_document_paths(&self) -> std::collections::HashSet<PathBuf> {
         open_document_paths(self)
     }
@@ -752,13 +753,9 @@ fn begin_project_folder_rename(app: &mut Signex, job: ProjectRenameJob) -> Task<
 }
 
 fn open_document_paths(app: &Signex) -> std::collections::HashSet<PathBuf> {
-    let ds = &app.document_state;
-    ds.tabs
-        .iter()
+    (app.document_state.tabs.iter())
         .map(|t| t.path.clone())
-        .chain(ds.engines.keys().cloned())
-        .chain(ds.symbol_editors.keys().cloned())
-        .chain(ds.footprint_editors.keys().cloned())
+        .chain(recovery_kinds().flat_map(|kind| kind.held_paths(app)))
         .collect()
 }
 
