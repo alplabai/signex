@@ -243,6 +243,8 @@ mod symbol_shape_operands;
 #[cfg(test)]
 mod text_note_format_tests;
 #[cfg(test)]
+mod text_note_style_tests;
+#[cfg(test)]
 mod thermal_operand_tests;
 mod thermal_operands;
 // #3522 W5: placing and setting a sheet timing diagram.

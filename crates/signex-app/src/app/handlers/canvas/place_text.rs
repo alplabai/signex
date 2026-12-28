@@ -39,6 +39,7 @@ fn place_text_at(app: &mut Signex, at: Point, text: String) -> bool {
 
 fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
     let note = app.text_note_from_defaults(at, text);
+    let note = with_ghost_colours(app, note);
     match app.document_view.panel_ctx.pre_placement.as_ref() {
         Some(pp) => TextNote {
             rotation: pp.rotation,
@@ -50,6 +51,17 @@ fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
         },
         None => note,
     }
+}
+
+/// Copy Attributes leaves the copied note's own colours on the cursor ghost
+/// (#4368); the Text tool's own ghost has none.
+fn with_ghost_colours(app: &Signex, mut note: TextNote) -> TextNote {
+    if let Some(ghost) = app.interaction_state.active_canvas().ghost_text.as_ref() {
+        note.fill = ghost.fill;
+        note.border_color = ghost.border_color;
+        note.text_color = ghost.text_color;
+    }
+    note
 }
 
 fn text_note_from_defaults(app: &Signex, at: Point, text: String) -> TextNote {
@@ -68,6 +80,10 @@ fn text_note_from_defaults(app: &Signex, at: Point, text: String) -> TextNote {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 

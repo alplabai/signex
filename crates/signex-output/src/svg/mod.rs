@@ -32,6 +32,7 @@ pub(crate) use labels::port_flag_area;
 mod layout_text;
 mod markers;
 mod not_fitted;
+mod note_style;
 mod placed_image;
 mod repeat_stack;
 mod rich_note;
@@ -427,6 +428,10 @@ mod tests {
                 locked: false,
                 format: Default::default(),
                 rich: Default::default(),
+                fill: None,
+                border_color: None,
+                text_color: None,
+                author: None,
             });
         let opts = PdfOptions::default();
         let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);

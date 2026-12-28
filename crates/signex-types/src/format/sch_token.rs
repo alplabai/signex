@@ -129,10 +129,18 @@ pub const SNXSCH_FORMAT_DIRECTIVE_LOOK: &str = "snxsch/1.15";
 /// keeps its token, byte for byte.
 pub const SNXSCH_FORMAT_SYMBOL_IMAGES: &str = "snxsch/1.16";
 
+/// Written while a text note has a colour of its own (`fill`, `border_color`,
+/// `text_color`) or a non-blank author (`author`, #4368), refs-only or embedding,
+/// whatever else the sheet holds (1.17 is 1.16 plus note colours and
+/// author). A build that reads up to 1.16 drops the keys of a typed note on
+/// save, so it opens 1.17 read-only. A sheet whose notes set none keeps its
+/// token, byte for byte.
+pub const SNXSCH_FORMAT_NOTE_STYLE: &str = "snxsch/1.17";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_SYMBOL_IMAGES,
+    current: SNXSCH_FORMAT_NOTE_STYLE,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -151,6 +159,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_FIELD_TEXTS,
         SNXSCH_FORMAT_DIRECTIVE_LOOK,
         SNXSCH_FORMAT_SYMBOL_IMAGES,
+        SNXSCH_FORMAT_NOTE_STYLE,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -219,8 +228,18 @@ fn has_symbol_images(sheet: &SchematicSheet) -> bool {
         .any(crate::schematic::LibSymbol::has_images)
 }
 
-/// The token a save of `sheet` writes: an embedding save holding a symbol
-/// picture writes [`SNXSCH_FORMAT_SYMBOL_IMAGES`]; else
+/// Whether a text note of `sheet` has a colour or an author of its own
+/// (#4368).
+fn has_note_style(sheet: &SchematicSheet) -> bool {
+    sheet
+        .text_notes
+        .iter()
+        .any(crate::schematic::TextNote::has_own_style)
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_NOTE_STYLE`] while a
+/// text note has a colour or an author; else an embedding save holding a
+/// symbol picture writes [`SNXSCH_FORMAT_SYMBOL_IMAGES`]; else
 /// [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] while a directive has a flag look of its
 /// own, else [`SNXSCH_FORMAT_FIELD_TEXTS`] while a part carries a parameter
 /// text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while a sheet symbol links a
@@ -233,7 +252,9 @@ fn has_symbol_images(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if !refs_only && has_symbol_images(sheet) {
+    if has_note_style(sheet) {
+        SNXSCH_FORMAT_NOTE_STYLE
+    } else if !refs_only && has_symbol_images(sheet) {
         SNXSCH_FORMAT_SYMBOL_IMAGES
     } else if has_directive_look(sheet) {
         SNXSCH_FORMAT_DIRECTIVE_LOOK
@@ -257,9 +278,10 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
-/// [`SNXSCH_FORMAT_SYMBOL_IMAGES`] when an embedded body holds a picture, else
-/// [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] when a directive has a flag look of its
-/// own, else
+/// [`SNXSCH_FORMAT_NOTE_STYLE`] when a text note has a colour or an author,
+/// else [`SNXSCH_FORMAT_SYMBOL_IMAGES`] when an embedded body holds a picture,
+/// else [`SNXSCH_FORMAT_DIRECTIVE_LOOK`] when a directive has a flag look of
+/// its own, else
 /// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
 /// schematic, else
@@ -279,7 +301,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_symbol_images(sheet) {
+    if has_note_style(sheet) {
+        SNXSCH_FORMAT_NOTE_STYLE
+    } else if has_symbol_images(sheet) {
         SNXSCH_FORMAT_SYMBOL_IMAGES
     } else if has_directive_look(sheet) {
         SNXSCH_FORMAT_DIRECTIVE_LOOK

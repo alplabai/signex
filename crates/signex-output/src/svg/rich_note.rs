@@ -11,6 +11,7 @@ use signex_notebook::note::{
 use signex_types::schematic::{NoteFrame, SchematicDefaults, TextNote};
 
 use super::{SvgElement, SvgPathCommand, SvgPoint, SvgStyle};
+use crate::pdf::ColourMode;
 use crate::pdf::layout::PageTransform;
 
 /// Why a rich note is not drawn as paths.
@@ -32,6 +33,7 @@ pub(super) fn rich_note_elements(
     ink: (f32, f32, f32),
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
+    mode: ColourMode,
 ) -> Result<Vec<SvgElement>, NotDrawn> {
     let compiled = compiler.compile(&NoteInput::of(note));
     if compiled.unfinished.is_some() {
@@ -39,7 +41,7 @@ pub(super) fn rich_note_elements(
     }
     let drawing = compiled.drawing.ok_or(NotDrawn::DoesNotCompile)?;
     Ok(drawing_elements(
-        note, &drawing, xform, ink, paper, defaults,
+        note, &drawing, xform, ink, paper, defaults, mode,
     ))
 }
 
@@ -51,6 +53,7 @@ pub(super) fn drawing_elements(
     ink: (f32, f32, f32),
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
+    mode: ColourMode,
 ) -> Vec<SvgElement> {
     let placed = PlacedNote::of(note, Some(drawing));
     let point = |p: [f64; 2]| SvgPoint {
@@ -58,7 +61,12 @@ pub(super) fn drawing_elements(
         y: xform.px_y(p[1]),
     };
     let mut out = Vec::with_capacity(drawing.shapes.len() + 1);
-    if note.rich.frame != NoteFrame::None {
+    // The note's own colours replace the page's; a colour of its own draws
+    // what it colours whatever the frame (#4368).
+    let frame_rgb = super::note_style::frame_ink(note, ink);
+    let ink = super::note_style::text_ink(note, ink);
+    let framed = note.rich.frame != NoteFrame::None;
+    if framed || note.fill.is_some() || note.border_color.is_some() {
         let border = note
             .rich
             .border_mm
@@ -75,8 +83,9 @@ pub(super) fn drawing_elements(
             commands,
             style: SvgStyle {
                 stroke_alpha: 1.0,
-                stroke_rgb: Some(ink),
-                fill_rgb: (note.rich.frame == NoteFrame::Filled).then_some(paper),
+                stroke_rgb: (framed || note.border_color.is_some()).then_some(frame_rgb),
+                fill_rgb: super::note_style::own_fill(note, mode, paper)
+                    .or_else(|| (note.rich.frame == NoteFrame::Filled).then_some(paper)),
                 stroke_width: (border * xform.mm_to_unit) as f32,
             },
         });
@@ -175,6 +184,7 @@ mod tests {
             INK,
             PAPER,
             &SchematicDefaults::BUILT_IN,
+            ColourMode::Colour,
         )
     }
 
@@ -196,6 +206,10 @@ mod tests {
                 width_mm: 40.0,
                 ..RichNoteLayout::default()
             },
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }
     }
 
@@ -301,6 +315,7 @@ mod tests {
             INK,
             PAPER,
             &SchematicDefaults::BUILT_IN,
+            ColourMode::Colour,
         );
         assert!(matches!(unfinished, Err(NotDrawn::Unfinished)));
         let out = crate::pdf::PdfExporter.export(&ctx, &opts).expect("export");
