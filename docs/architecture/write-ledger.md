@@ -326,6 +326,8 @@ Ports keep their own semantics on top. For example a set-aside write is create-o
 
 **`PersonalStore`'s first user** (#4205, 2026-12-28): this computer's record of a project's notebook cell results, the kind `cell-results`. It reaches the data folder through a `ScopedFs` of its own, apart from the project roots. Each read or write runs under a personal record stamp only admission makes, which names the kind and the one project, bound or not, and issues no other effect. A write names the version it read, so a record another Signex changed is reported and kept. The results file itself is still written directly, before the record. A headless run's store is in memory (ADR-0006 N11).
 
+**Groundwork without a production caller** (#4205, 2026-12-28): the read of a picked file (`PickedFileReader::read_picked`, admitted by `Admission::admit_picked_read`) and the folder listing by path (`ArtifactSink::list_folder_by_path`, "A command's export" below). They are there for slices 5b and 5d. Until those slices move them, the direct reads and listings of these places in the app remain.
+
 ### B8. Removing `SaveBarrier`
 
 `SaveBarrier` goes only when all of these hold:

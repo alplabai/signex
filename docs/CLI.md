@@ -5187,7 +5187,9 @@ is enforced before the app sees a command.
   (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). What those cells give goes
   into the PDF only (#4205): the run writes neither the project's
   `.signex/notebook-cells.json` nor the person's own record of it, and the
-  answer says so with `"cell_results_saved": false`. Whoever passes `--allow
+  answer says so with `"cell_results_saved": false`. From an agent or an
+  attached command line, whose results the window saves, the same `false`
+  means that the save failed; Messages gives the reason. Whoever passes `--allow
   run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
   program or one they set up to act for them with a shell, and passing the
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
