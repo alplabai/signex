@@ -12,6 +12,8 @@ use signex_types::schematic::{Point, SchematicSheet};
 
 use super::listing::{DeviceLibrary, DeviceSheet, DeviceSheetListing, read_device_sheets};
 use super::{DeviceSheetMsg, DeviceSheetPicker, DeviceSheetPlacing};
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::{refuse_early, row_edit};
 use crate::app::{Message, Signex, Tool, ToolMessage};
 use crate::canvas::PlacementGhost;
 
@@ -45,7 +47,7 @@ impl Signex {
             crate::diagnostics::log_worded_warning(line.into_string());
             return None;
         }
-        if self.refuse_if_active_read_only().is_some() {
+        if refuse_early(self).is_some() {
             return None;
         }
         self.document_state.active_path.clone()
@@ -159,7 +161,7 @@ impl Signex {
         let entries = child_sheet.pins.len();
         let library = device.library.clone();
         let command = signex_engine::Command::PlaceChildSheet { child_sheet };
-        let line = if self.apply_engine_command(command, false, true) {
+        let line = if row_edit(self, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command]) {
             t!(
                 i18n,
                 ids::SHEET_SYNC_DEVICE_LOG_PLACED,

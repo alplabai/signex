@@ -88,9 +88,9 @@ impl Signex {
         write_zone_take(self, result)
     }
 
-    /// One frame edit on `sheet`: the active sheet's through the mutation
-    /// gateway, another open sheet's on its own engine. Either is one undo
-    /// step there and marks the sheet modified.
+    /// One frame edit on `sheet`: the active sheet's run by the core, another
+    /// open sheet's on its own engine. Either is one undo step there and
+    /// marks the sheet modified.
     fn write_zone_edit(&mut self, sheet: &Path, edit: SheetFrameEdit) {
         write_zone_edit(self, sheet, edit)
     }

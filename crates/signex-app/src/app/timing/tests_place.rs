@@ -116,6 +116,56 @@ fn place_puts_the_skeleton_on_the_cursor_and_one_click_places_it() {
     assert!(diagrams(&app).is_empty(), "one undo step");
 }
 
+/// A sheet that takes no edit gets no skeleton on the cursor, and Messages
+/// says why: the read-only sheet before the lease, the sheet's own line and
+/// then the tool's. A channel view refuses the click, not the tool.
+#[test]
+fn place_on_a_barred_sheet_puts_nothing_on_the_cursor() {
+    use crate::app::compiled_design::channel_view_tests::place_as_repeat;
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    use crate::diagnostics::{entries_since, newest_entry_id};
+    let _ = crate::diagnostics::init_logging();
+    let read_only_words = "is read-only";
+    for (read_only, leased, expected) in [
+        (true, true, read_only_words),
+        (true, false, read_only_words),
+        (false, true, HELD_REASON),
+    ] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (app, path) = app_in(dir.path());
+        let (host, book) = holder_host();
+        let mut app = app.with_extensions(host);
+        if read_only {
+            let mut newer = SchematicSheet::default();
+            newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+            let engine = signex_engine::Engine::new(newer).expect("engine");
+            app.document_state.engines.insert(path.clone(), engine);
+        }
+        if leased {
+            hold(&book, &path);
+        }
+        let mark = newest_entry_id();
+        let _ = app.update(Message::from(TimingMsg::PlaceRequested));
+
+        assert!(app.interaction_state.placement.is_none(), "{expected}");
+        let said: Vec<String> = entries_since(mark)
+            .entries
+            .into_iter()
+            .map(|entry| entry.message)
+            .filter(|line| line.starts_with("Not changed: main.snxsch "))
+            .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said.iter().all(|line| line.contains(expected)), "{said:?}");
+    }
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_in(dir.path());
+    place_as_repeat(&mut app, &path);
+    app.set_shown_channel(path, Some(1));
+    let _ = app.update(Message::from(TimingMsg::PlaceRequested));
+    assert!(app.interaction_state.placement.is_some(), "a channel view");
+}
+
 /// The operand form: a template at `at`, one undo step, answered with the
 /// diagram; without `template` or `source` it holds the skeleton.
 #[test]

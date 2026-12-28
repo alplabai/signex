@@ -19,6 +19,7 @@ use signex_types::schematic::Point;
 
 use super::SheetSyncMsg;
 use crate::app::command::EditReads;
+use crate::app::handlers::dock::row_edit::refuse_early;
 use crate::app::{Message, Signex};
 
 const LABEL: &str = "Create Sheet Symbol From Sheet";
@@ -77,7 +78,7 @@ impl Signex {
             crate::diagnostics::log_warning(format!("{LABEL} works on a schematic sheet."));
             return None;
         }
-        if let Some(reason) = self.refuse_if_active_read_only() {
+        if let Some(reason) = refuse_early(self) {
             crate::diagnostics::log_warning(format!("{LABEL}: {reason}"));
             return None;
         }

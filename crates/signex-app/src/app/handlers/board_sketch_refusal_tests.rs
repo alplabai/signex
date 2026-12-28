@@ -3,18 +3,26 @@
 //! naming an edge id; the place frames the gap on the canvas, the close
 //! button dismisses the toast, and the headless close names the place too.
 
+use std::path::{Path, PathBuf};
+
 use iced::Size;
 
 use super::tests::{send, sketch_edit, sketching};
-use crate::app::state::RefusedGap;
-use crate::app::{BoardSketchMsg, Message, PcbMsg, Signex};
+use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::project_git::{SwitchRequest, SwitchSurface};
+use crate::app::state::{ProjectId, RefusedGap};
+use crate::app::{
+    AppQuitConfirmState, BoardSketchMsg, Message, PcbMsg, ProjectCloseChoice, Signex,
+};
 use crate::layout_probe;
 use crate::library::editor::footprint::SketchTool;
 use crate::library::messages::FootprintEditorMsg;
+use crate::menu_bar::MenuMessage;
 use crate::panels::{BoardSketchAttrMsg, PanelMsg};
 use signex_i18n::RenderTranslatable as _;
 use signex_sketch::id::SketchEntityId;
 use signex_types::pcb::Point;
+use signex_vcs::change::BranchTarget;
 
 const TOAST: &str = "The sketch was not applied to the board: the outline is not closed.";
 
@@ -246,4 +254,154 @@ fn the_gap_frame_shows_both_ends_and_is_never_under_20_mm() {
     let label = lone.place_label().render_en_us();
     let label = label.replace(['\u{2068}', '\u{2069}'], "");
     assert_eq!(label, "Open end at (5.00, -3.00) mm");
+}
+
+// ─── Every request that settles the sketch waits for a refused bake ───
+
+/// A board with unsaved edits whose sketch the bake refuses, open with its
+/// project; saves land on the disk.
+struct Held {
+    app: Signex,
+    board: PathBuf,
+    project: ProjectId,
+    tmp: tempfile::TempDir,
+}
+
+fn held_board() -> Held {
+    let (mut app, tmp) = sketching();
+    let board = app.active_tab_path().expect("the board tab");
+    let project = add_project(&mut app, tmp.path());
+    let named = app.document_state.projects.last_mut().expect("just added");
+    named.data.pcb_file = Some("rover.snxpcb".to_string());
+    crate::test_adapter::saves_to_disk(&mut app);
+    app.document_state.mark_document_dirty(&board);
+    open_outline(&mut app);
+    app.document_view.error_notice = None;
+    Held {
+        app,
+        board,
+        project,
+        tmp,
+    }
+}
+
+/// Open an empty project in `dir`.
+fn add_project(app: &mut Signex, dir: &Path) -> ProjectId {
+    let mut other = app_workspace(&dir.to_string_lossy(), &[]);
+    let mut project = other.document_state.projects.remove(0);
+    project.id = app.document_state.mint_project_id();
+    let id = project.id;
+    app.document_state.projects.push(project);
+    id
+}
+
+/// The board keeps its sketch, its tab and its unsaved mark, and the notice
+/// card says why nothing went on.
+fn assert_held(held: &Held, request: &str) {
+    let app = &held.app;
+    let owed = app.board_sketch_owed();
+    assert_eq!(owed.as_ref(), Some(&held.board), "{request}: the sketch");
+    assert!(app.has_tab_for(&held.board), "{request}: the tab");
+    assert!(
+        app.document_state.is_document_dirty(&held.board),
+        "{request}: nothing was saved"
+    );
+    assert!(app.document_view.error_notice.is_some(), "{request}: why");
+}
+
+#[test]
+fn save_all_waits_for_a_refused_bake() {
+    let mut held = held_board();
+    send(&mut held.app, Message::Menu(MenuMessage::SaveAll));
+    assert_held(&held, "Save All");
+}
+
+#[test]
+fn a_quit_waits_for_a_refused_bake_before_it_asks() {
+    let mut held = held_board();
+    let _ = held.app.handle_app_quit_requested();
+    assert_held(&held, "quit");
+    assert!(held.app.ui_state.app_quit_confirm.is_none());
+}
+
+/// The sketch may be drawn behind the prompt: its Save All settles it again,
+/// and the prompt stays up.
+#[test]
+fn the_quit_prompts_save_all_waits_for_a_refused_bake() {
+    let mut held = held_board();
+    held.app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
+        dirty_paths: vec![held.board.clone()],
+        dirty_rows: Vec::new(),
+        keymap_draft: false,
+    });
+    let _ = held
+        .app
+        .handle_app_quit_confirm(ProjectCloseChoice::SaveAll);
+    assert_held(&held, "the prompt's Save All");
+    assert!(held.app.ui_state.app_quit_confirm.is_some());
+}
+
+#[test]
+fn a_project_close_waits_for_a_refused_bake_of_its_own_board_only() {
+    let mut held = held_board();
+    let _ = held.app.close_project_by_id(held.project, true);
+    assert_held(&held, "Close Project");
+    assert_eq!(held.app.ui_state.annotations.closing, None);
+
+    held.app.document_view.error_notice = None;
+    let elsewhere = tempfile::tempdir().expect("temp dir");
+    let other = add_project(&mut held.app, elsewhere.path());
+    let _ = held.app.close_project_by_id(other, true);
+    assert_eq!(
+        held.app.ui_state.annotations.closing,
+        Some(other),
+        "another project's close goes on"
+    );
+    assert!(held.app.document_view.error_notice.is_none());
+    assert_eq!(held.app.board_sketch_owed(), Some(held.board));
+}
+
+#[test]
+fn a_branch_switch_waits_for_a_refused_bake_before_it_checks() {
+    let mut held = held_board();
+    let request = SwitchRequest {
+        surface: SwitchSurface::History,
+        root: held.tmp.path().to_path_buf(),
+        target: BranchTarget::Local("other".into()),
+    };
+    let _ = held.app.request_branch_switch(request);
+    assert_held(&held, "a branch switch");
+    // The unsaved board would block it by name.
+    assert_eq!(held.app.document_view.history.ui.switch_block, None);
+    assert!(held.app.document_state.branch_switch.is_none());
+}
+
+/// The person's close waits; a close that discards takes the sketch along.
+#[test]
+fn a_tab_close_waits_for_a_refused_bake_unless_it_discards() {
+    let mut held = held_board();
+    let tab = held.app.document_state.active_tab;
+    let _ = held.app.close_tab_parking_dirty(tab);
+    assert_held(&held, "a tab close");
+
+    let _ = held.app.close_tab_now(tab);
+    assert!(!held.app.has_tab_for(&held.board));
+    assert!(held.app.interaction_state.board_sketch.is_none());
+}
+
+/// A tab switch settles nothing: the sketch waits, unbaked, for its board.
+#[test]
+fn a_tab_switch_leaves_the_sketch_alone() {
+    let mut held = held_board();
+    let index = held.app.document_state.projects.len() - 1;
+    held.app.open_project_tab(index);
+    assert_held_quietly(&held);
+    let _ = held.app.step_document_tab(true);
+    assert_eq!(held.app.active_tab_path().as_ref(), Some(&held.board));
+    assert_held_quietly(&held);
+}
+
+fn assert_held_quietly(held: &Held) {
+    assert_eq!(held.app.board_sketch_owed().as_ref(), Some(&held.board));
+    assert!(held.app.document_view.error_notice.is_none());
 }

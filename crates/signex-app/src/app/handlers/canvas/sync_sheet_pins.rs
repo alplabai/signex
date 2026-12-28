@@ -4,10 +4,11 @@
 //! The port model and the reconcile semantics live in `signex-engine`
 //! (`ports_for_pin_sync`, `Command::ReconcileChildSheetPins`); this file only
 //! resolves and loads the child, reports what could not be done, and sends the
-//! command through the mutation gateway so undo and netlist invalidation work
-//! like any other edit.
+//! command to the core's run so undo and netlist invalidation work like any
+//! other edit.
 
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 
 /// One child file validated and ready to reconcile, with the state needed to
 /// report its result after the batch runs.
@@ -99,9 +100,7 @@ fn sync_selected_sheet_pins(app: &mut crate::app::Signex) {
         return;
     }
     let commands = syncs.iter().map(PendingFileSync::command).collect();
-    let (outcome, reason) = app.apply_engine_commands_reporting(commands, true, true);
-    if outcome == MutationOutcome::Failed {
-        let reason = reason.unwrap_or_else(|| "the engine refused the batch".to_string());
+    if let Err(reason) = row_edit_reporting(app, RunShown::COMMAND, commands) {
         for sync in &syncs {
             crate::diagnostics::log_warning(format!(
                 "Sync Sheet Pins: could not update pins for '{}': {reason}",

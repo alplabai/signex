@@ -27,6 +27,7 @@ mod dirty;
 #[cfg(test)]
 mod dirty_tests;
 mod document;
+mod document_close;
 pub(crate) mod document_kinds;
 mod document_load;
 pub(crate) mod document_memos;
@@ -112,6 +113,7 @@ mod step_provenance;
 mod store_saves;
 mod tab_placements;
 mod ui;
+pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
 mod version_commits;
 pub(crate) mod volume_case;

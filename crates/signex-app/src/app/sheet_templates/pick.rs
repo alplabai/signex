@@ -11,6 +11,8 @@ use signex_output::template::Template;
 use signex_types::schematic::{PageFormatMode, SchematicSheet, SheetFrameSettings, SheetSize};
 
 use super::ResolvedTemplate;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::{Message, Signex};
 use crate::panels::PageTemplateMsg;
 
@@ -117,7 +119,7 @@ impl Signex {
         };
         let command = pick_command(id.clone(), template.as_ref(), sheet);
         // The Position rows read the paper height under a Lower Left origin.
-        if self.apply_engine_command(command, false, true) {
+        if row_edit(self, RunShown::ONE_EDIT_OVERLAY_KEPT, vec![command]) {
             let ctx = &mut self.document_view.panel_ctx;
             ctx.page_format_mode = PageFormatMode::Template;
             ctx.page_templates.current = id;

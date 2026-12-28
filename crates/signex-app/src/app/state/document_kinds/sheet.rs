@@ -7,7 +7,7 @@ use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
 };
@@ -28,9 +28,17 @@ impl OpenDocumentKind for SheetKind {
         matches!(tab, TabKind::Schematic)
     }
 
-    /// Nothing: Ctrl+S takes the title-block drafts of the active sheet
-    /// itself, and a client's save writes the sheet as it is (#2172).
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    /// The person's own close takes this sheet's typed drafts, so it parks
+    /// dirty like any other edit; another sheet's stay pending. A save takes
+    /// nothing: Ctrl+S lands the active sheet's drafts itself, and a client's
+    /// save writes the sheet as it is (#2172).
+    fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String> {
+        if let SettleFor::Close {
+            keep_session: false,
+        } = why
+        {
+            app.commit_title_block_drafts_where(|sheet| sheet == path);
+        }
         Ok(())
     }
 

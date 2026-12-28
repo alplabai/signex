@@ -1,10 +1,10 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Save, close, discard, recovery copies, re-key, undo
-//! and `revert` ask [`document_kinds`]; for these a new kind is one line in
-//! [`KINDS`] and one [`OpenDocumentKind`]. It still needs its `TabKind` and
-//! `DocumentKey` arms, and an arm at each boundary not moved yet (status,
-//! settle before a close, saved, open and others). Extensions cannot add a
-//! kind yet: [`KINDS`] is fixed.
+//! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
+//! re-key, undo and `revert` ask [`document_kinds`]; for these a new kind is
+//! one line in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its
+//! `TabKind` and `DocumentKey` arms, and an arm at each boundary not moved
+//! yet (status, saved, open and others). Extensions cannot add a kind yet:
+//! [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -30,9 +30,11 @@ mod primitives;
 mod project;
 mod project_pages;
 mod row;
+mod settle;
 mod sheet;
 mod steps;
 
+pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
 pub(crate) use steps::{
     AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
 };
@@ -47,10 +49,10 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// one of its pages?
     fn shows(&self, tab: &TabKind) -> bool;
 
-    /// Put what a mode holds apart from the document at `path` into it, as
-    /// Ctrl+S and `save_document` need before they write it. `Err` says why
-    /// the save must wait; the window has been told.
-    fn settle_before_save(&self, app: &mut Signex, path: &Path) -> Result<(), String>;
+    /// Put what is held apart from the document at `path`, by a mode or a
+    /// typed draft, into it. `Err` says why the save or close must wait; the
+    /// window has been told.
+    fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String>;
 
     /// Save All, and every save before a close or quit: start the write of
     /// the document held at `path`. `None` when there is nothing to start.

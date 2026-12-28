@@ -17,6 +17,8 @@ mod open;
 mod state;
 
 #[cfg(test)]
+mod target_tests;
+#[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;

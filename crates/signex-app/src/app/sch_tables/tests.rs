@@ -347,6 +347,38 @@ fn the_refresh_rebuilds_a_pin_table_as_one_undo_step_and_only_when_stale() {
     );
 }
 
+/// The one stale table of a sheet is locked: it is skipped and named, which
+/// is no failed refresh.
+#[test]
+fn the_refresh_skips_a_locked_table_and_says_so_once() {
+    let _ = crate::diagnostics::init_logging();
+    let mut sheet = sheet_with_pin_table();
+    for drawing in &mut sheet.drawings {
+        if let SchDrawing::Table(table) = drawing {
+            table.locked = true;
+            table.position = Point::new(23.26, 45.67);
+        }
+    }
+    let mut app = app_with_sheet(sheet);
+    let path = app.document_state.active_path.clone().expect("active");
+    let steps = app.document_state.engines[&path].undo_position();
+    let mark = crate::diagnostics::newest_entry_id();
+
+    app.refresh_bound_tables(None);
+
+    let lines: Vec<String> = crate::diagnostics::entries_since(mark)
+        .entries
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.contains("table (23.26, 45.67)") || m.contains("Table refresh failed on"))
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].contains("Skipped 1 locked object(s)"), "{lines:?}");
+    assert_eq!(pin_table(&app).cell(0, 1), "OLD");
+    let engine = &app.document_state.engines[&path];
+    assert_eq!(engine.undo_position(), steps);
+}
+
 /// The refresh is an edit through the gateway: a sheet showing a channel tab
 /// (a compiled view) and a read-only sheet refuse it.
 #[test]
