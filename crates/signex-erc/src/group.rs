@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 6, 6, 7, 15, 6]);
+        assert_eq!(sizes, [4, 10, 6, 6, 9, 15, 6]);
     }
 
     #[test]
