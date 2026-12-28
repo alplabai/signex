@@ -21,7 +21,7 @@ use signex_notebook::{
 };
 
 use super::{NotebookMsg, NotebookTab};
-use crate::app::notebook_cells::{RecordRead, RecordUse, page_cells, result_record};
+use crate::app::notebook_cells::{RecordRead, RecordUse, ResultRecord, page_cells, result_record};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -152,14 +152,20 @@ struct CompileJob {
     /// The tab's timing drawings, so only a block whose source changed is
     /// drawn again and a broken one keeps its last good drawing (#3522).
     timing: signex_notebook::timing::TimingCache,
+    /// This computer's record of the cells' saved results; `None` with no
+    /// project folder.
+    record: Option<ResultRecord>,
 }
 
 impl CompileJob {
     /// Compile, draw the preview page and, when asked, the thumbnails; read
-    /// the margin lane's counts, attachments and timeline. `kept` is this
-    /// computer's record of the cells' saved results.
-    fn run(mut self, kept: &RecordRead) -> CompileOutcome {
+    /// the margin lane's counts, attachments and timeline.
+    fn run(mut self) -> CompileOutcome {
         let started = Instant::now();
+        let kept = self
+            .record
+            .take()
+            .map_or_else(RecordRead::default, |record| record.read());
         // An attachment is read only inside the project, as the PDF reads
         // it, in a person's preview too: a link a cell or a received project
         // planted under `notebook/` shows no file from outside (#3080).
@@ -186,7 +192,7 @@ impl CompileJob {
         let (page_cells, cells) = self
             .cells
             .as_ref()
-            .map(|input| page_cells(input, &self.sources, &values, kept))
+            .map(|input| page_cells(input, &self.sources, &values, &kept))
             .unwrap_or_default();
         let cache = std::mem::take(&mut self.timing);
         let (page_timings, timing) = super::timing::draw(cache, &self.sources);
@@ -405,15 +411,12 @@ fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
             refused: tab.cells.refused,
         }),
         timing: tab.timing.cache.clone(),
+        record,
     };
     tab.compile.running = Some(job.generation);
     tab.compile.owed = false;
     let generation = job.generation;
-    let compile = move || {
-        let kept = record.map_or_else(RecordRead::default, |record| record.read());
-        job.run(&kept)
-    };
-    let compiled = Task::perform(run_compile(compile, generation), move |outcome| {
+    let compiled = Task::perform(run_compile(move || job.run(), generation), move |outcome| {
         Message::from(NotebookMsg::Compiled {
             project_id: id,
             outcome: Arc::new(outcome),
