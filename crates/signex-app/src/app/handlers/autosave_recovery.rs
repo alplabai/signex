@@ -277,9 +277,8 @@ fn autosave_after_landed_save(
         return own;
     };
     let removed = Task::batch([own, app.autosave_after_save(from)]);
-    // Only when the document went on at `path`; it stays at `from` when it
-    // was closed or `path` was opened during the write.
-    if !app.is_open_document(path) || app.is_open_document(from) {
+    // Closed during the write: the next open of `path` looks.
+    if !app.is_open_document(path) {
         return removed;
     }
     // Autosave is held from here on; the look itself waits for the removals.

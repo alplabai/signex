@@ -719,6 +719,13 @@ fn handle_primitive_saved(app: &mut Signex, done: PrimitiveSaveDone) -> Task<Mes
         // An edit made while the write ran is copied again by the next
         // tick.
         tasks.push(app.autosave_after_landed_save(&path, left.as_deref()));
+    } else if left.is_some() && app.primitive_save_generation(&path).is_some() {
+        // The draft could not go back to its own file, so it goes on here.
+        tasks.push(app.autosave_check_recovery(&path));
+    }
+    // After the look above took its own hold; every ending comes by here.
+    if left.is_some() {
+        app.document_state.save_as_target_settled(&path);
     }
     Task::batch(tasks)
 }
