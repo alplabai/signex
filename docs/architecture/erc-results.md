@@ -42,7 +42,9 @@ read it, and an undocked window asks it for its own sheet.
 A board or editor tab counts for its own project from the moment it opens
 (`DocumentState::project_of_tab`). A board that opens in front also makes that
 project the active one, as a tab switch does, so Run ERC runs it. An editor tab
-does that only on a tab switch.
+does that only on a tab switch. The Run button of an undocked window's ERC panel
+runs the main window's project (`PanelMsg::runs_in_window`), so a window of
+another project still says not run after it.
 
 A run of project P also reads the open tabs of project Q, but not the rest of
 Q, so it does not count as a run of Q. Its findings on those tabs stay listed

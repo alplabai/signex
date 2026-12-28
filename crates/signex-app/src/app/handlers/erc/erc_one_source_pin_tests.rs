@@ -1110,16 +1110,33 @@ fn a_live_check_of_one_project_is_no_result_for_another() {
 /// Q's: P's clean run is no result for it, and Run ERC runs Q.
 #[test]
 fn a_board_just_opened_does_not_take_another_projects_clean_run() {
-    open_a_board_of_q_after_a_clean_run_of_p("q.snxpcb");
+    open_a_board_of_q_after_a_clean_run_of_p("q.snxpcb", |app, path, board| {
+        app.open_pcb_tab(path, "q".into(), board);
+    });
 }
 
 /// #4387: the same for a board Q lists in a subfolder.
 #[test]
 fn a_board_listed_in_a_subfolder_does_not_take_another_projects_clean_run() {
-    open_a_board_of_q_after_a_clean_run_of_p("boards/q.snxpcb");
+    open_a_board_of_q_after_a_clean_run_of_p("boards/q.snxpcb", |app, path, board| {
+        app.open_pcb_tab(path, "q".into(), board);
+    });
 }
 
-fn open_a_board_of_q_after_a_clean_run_of_p(file: &str) {
+/// #4387: the same for a board closed with unsaved edits and opened again.
+#[test]
+fn a_parked_board_opened_again_does_not_take_another_projects_clean_run() {
+    open_a_board_of_q_after_a_clean_run_of_p("q.snxpcb", |app, path, board| {
+        let engine = app.document_state.new_board_engine(&path, board);
+        app.document_state.park_pcb_board(path.clone(), engine);
+        assert!(app.attach_parked_pcb_tab(path, "q".into()), "it was parked");
+    });
+}
+
+fn open_a_board_of_q_after_a_clean_run_of_p(
+    file: &str,
+    open: impl FnOnce(&mut Signex, PathBuf, signex_types::pcb::PcbBoard),
+) {
     let mut rig = rig();
     let elsewhere = tempfile::tempdir().expect("tempdir");
     let (other, _) = open_a_second_project(&mut rig, elsewhere.path());
@@ -1132,7 +1149,7 @@ fn open_a_board_of_q_after_a_clean_run_of_p(file: &str) {
         .pcb(2)
         .new_board();
     let path = elsewhere.path().join(file);
-    rig.app.open_pcb_tab(path, "q".into(), board);
+    open(&mut rig.app, path, board);
     assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was not run");
     assert!(report_is_refused(&mut rig.app), "Q has no report");
 
