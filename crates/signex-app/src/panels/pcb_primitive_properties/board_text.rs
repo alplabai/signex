@@ -2,7 +2,7 @@
 //! across the full width, its layer, position, height and rotation, and
 //! quick rotation steps.
 
-use iced::widget::container;
+use iced::widget::{container, row};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 
@@ -10,11 +10,14 @@ use super::drawing::text as dt;
 use super::linked::{
     Segment, illustration, linked, linked_row, prefixed, segments, two_fields, unit, with_unit,
 };
+use super::mask::{flag_box, greyed_unless};
 use super::rows::{
     Look, Section, any_layer_row, field, input, labelled, labelled_text, stack, sunken_value,
     with_tip,
 };
-use super::{PcbPrimitiveMsg, PrimitiveField as F, SP, TS, TextFacts, format_number};
+use super::{
+    PcbPrimitiveMsg, PrimitiveField as F, PrimitiveFlag, SP, TS, TextFacts, format_number,
+};
 use crate::panels::{PanelContext, PanelMsg, form_look};
 
 /// The quick rotation steps, in degrees.
@@ -142,7 +145,91 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
             ),
         ),
     );
+    // The face is a placed string's; the placement form keeps its fields.
+    if !common.target.is_placement() {
+        face_rows(look, f, &mut s);
+    }
     s.finish()
+}
+
+/// Font, Bold and Italic (live only for a TrueType family), Inverted and,
+/// for an inverted string, its margin (#4383).
+fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
+    let (common, face) = (&f.common, &f.face);
+    let font =
+        input(common, F::FontFamily, face.font.clone(), look).style(form_look::text_input_style);
+    s.push(
+        common,
+        ids::PCB_PRIM_STRING_FONT,
+        labelled(
+            look,
+            ids::PCB_PRIM_STRING_FONT,
+            with_tip(look, font.boxed(), ids::PCB_PRIM_STRING_FONT_TIP),
+        ),
+    );
+    let truetype = face.font.as_deref().is_some_and(|font| !font.is_empty());
+    let styles = row![
+        flag_box(
+            look,
+            common,
+            PrimitiveFlag::Bold,
+            ids::PCB_PRIM_STRING_BOLD,
+            face.bold,
+            ids::PCB_PRIM_STRING_BOLD_TIP
+        ),
+        flag_box(
+            look,
+            common,
+            PrimitiveFlag::Italic,
+            ids::PCB_PRIM_STRING_ITALIC,
+            face.italic,
+            ids::PCB_PRIM_STRING_ITALIC_TIP
+        ),
+    ]
+    .spacing(SP.m);
+    s.push(
+        common,
+        ids::PCB_PRIM_STRING_BOLD,
+        labelled_text(
+            look,
+            UserText::new(String::new()),
+            greyed_unless(look, truetype, styles.boxed()),
+        ),
+    );
+    s.push(
+        common,
+        ids::PCB_PRIM_STRING_INVERTED,
+        labelled_text(
+            look,
+            UserText::new(String::new()),
+            flag_box(
+                look,
+                common,
+                PrimitiveFlag::Inverted,
+                ids::PCB_PRIM_STRING_INVERTED,
+                face.inverted,
+                ids::PCB_PRIM_STRING_INVERTED_TIP,
+            ),
+        ),
+    );
+    if face.inverted == Some(true) {
+        let margin = field(
+            common,
+            F::InvertedMargin,
+            face.margin.map(format_number),
+            None,
+            look,
+        );
+        s.push(
+            common,
+            ids::PCB_PRIM_STRING_INVERTED_MARGIN,
+            labelled(
+                look,
+                ids::PCB_PRIM_STRING_INVERTED_MARGIN,
+                with_unit(margin, unit(look, ids::PCB_PRIM_UNIT_MM)),
+            ),
+        );
+    }
 }
 
 /// 0°, 90°, 180° and 270°: a pick sets the Rotation as one undo step; the
@@ -193,6 +280,7 @@ mod tests {
                 label: format!("{layer:?}"),
             }),
             layers: Vec::new(),
+            face: Default::default(),
         }
     }
 
@@ -226,5 +314,32 @@ mod tests {
         assert!(shows(&bottom), "a bottom string is mirrored");
         let top = on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenTop)));
         assert!(!shows(&top), "a top string is not");
+    }
+
+    /// #4383: a placed string shows its Font and Inverted rows; the Margin
+    /// row only while it is inverted.
+    #[test]
+    fn the_panel_shows_the_face_rows_and_the_margin_of_an_inverted_string() {
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let label = |id| t!(ctx.i18n, id).into_string();
+        let texts = |f: &TextFacts| -> Vec<String> {
+            let section = properties(Look::of(&ctx), f).expect("the section");
+            (lay_out_texts(section, iced::Size::new(300.0, 1600.0)).into_iter())
+                .map(|t| t.text)
+                .collect()
+        };
+        let mut string = on(Some(PcbLayer::Technical(TechnicalLayer::SilkscreenTop)));
+        string.face.font = Some("Roboto".into());
+        string.face.inverted = Some(false);
+        let shown = texts(&string);
+        for id in [ids::PCB_PRIM_STRING_FONT, ids::PCB_PRIM_STRING_INVERTED] {
+            assert!(shown.contains(&label(id)), "{shown:?}");
+        }
+        let margin = label(ids::PCB_PRIM_STRING_INVERTED_MARGIN);
+        assert!(!shown.contains(&margin), "not inverted: no margin row");
+        string.face.inverted = Some(true);
+        string.face.margin = Some(0.25);
+        assert!(texts(&string).contains(&margin));
     }
 }

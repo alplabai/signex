@@ -173,6 +173,9 @@ pub(crate) enum PrimitiveEdit {
     EndCap(EndCap),
     /// Whether a drawing is filled (#4324).
     Filled(bool),
+    /// A string's TrueType family as typed; blank is the stroke font
+    /// (#4383).
+    FontFamily(String),
 }
 
 impl Signex {
@@ -438,6 +441,8 @@ fn submit_primitive_text(
         } else {
             PrimitiveEdit::Text(text.to_string())
         }
+    } else if field == PrimitiveField::FontFamily {
+        PrimitiveEdit::FontFamily(text.to_string())
     } else if let Some(words) = dimension_style::words_edit(field, text) {
         PrimitiveEdit::DimensionStyle(words)
     } else if field.is_text() {
@@ -620,6 +625,8 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::ExtensionWidth => ids::PCB_PRIM_DIM_EXT_WIDTH,
         F::Prefix => ids::PCB_PRIM_DIM_PREFIX,
         F::Suffix => ids::PCB_PRIM_DIM_SUFFIX,
+        F::FontFamily => ids::PCB_PRIM_STRING_FONT,
+        F::InvertedMargin => ids::PCB_PRIM_STRING_INVERTED_MARGIN,
     }
 }
 
@@ -787,5 +794,8 @@ fn flag_name(flag: PrimitiveFlag) -> MessageId {
         PrimitiveFlag::Locked => ids::PCB_PRIM_LOCK,
         PrimitiveFlag::TentedTop | PrimitiveFlag::TentedBottom => ids::PCB_PRIM_TENTED,
         PrimitiveFlag::FromHoleEdge => ids::PCB_PRIM_FROM_HOLE_EDGE,
+        PrimitiveFlag::Bold => ids::PCB_PRIM_STRING_BOLD,
+        PrimitiveFlag::Italic => ids::PCB_PRIM_STRING_ITALIC,
+        PrimitiveFlag::Inverted => ids::PCB_PRIM_STRING_INVERTED,
     }
 }

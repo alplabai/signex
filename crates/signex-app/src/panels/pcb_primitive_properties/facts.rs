@@ -129,6 +129,11 @@ pub enum PrimitiveField {
     /// Text written before and after a dimension's value.
     Prefix,
     Suffix,
+    /// A string's TrueType family, typed as text; blank is the stroke font
+    /// (#4383).
+    FontFamily,
+    /// How far an inverted string's box reaches past its text, mm.
+    InvertedMargin,
 }
 
 /// An on / off setting of a track or via (#2378).
@@ -138,6 +143,10 @@ pub enum PrimitiveFlag {
     TentedTop,
     TentedBottom,
     FromHoleEdge,
+    /// A string's bold, italic and inverted settings (#4383).
+    Bold,
+    Italic,
+    Inverted,
 }
 
 /// One side's mask settings the selected vias share; `None` where they
@@ -153,7 +162,7 @@ impl PrimitiveField {
     pub fn is_text(self) -> bool {
         matches!(
             self,
-            Self::Designator | Self::Text | Self::Prefix | Self::Suffix
+            Self::Designator | Self::Text | Self::Prefix | Self::Suffix | Self::FontFamily
         )
     }
 
@@ -577,6 +586,20 @@ pub struct TextFacts {
     pub layer: Option<AreaLayerChoice>,
     /// The layers that take text.
     pub layers: Vec<AreaLayerChoice>,
+    /// The strings' face; each `None` where they differ.
+    pub face: TextFaceFacts,
+}
+
+/// The face settings the selected strings share (#4383); `None` where they
+/// differ. A shared stroke font reads as an empty family.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TextFaceFacts {
+    pub font: Option<String>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub inverted: Option<bool>,
+    /// The inverted box's margin, mm, as the strings draw it.
+    pub margin: Option<f64>,
 }
 
 impl TextFacts {
