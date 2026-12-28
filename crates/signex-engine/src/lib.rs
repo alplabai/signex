@@ -11,6 +11,8 @@ mod derived_ids;
 mod device_sheet;
 #[cfg(test)]
 mod device_sheet_tests;
+#[cfg(test)]
+mod directive_clipboard_tests;
 pub mod font_uses;
 mod notice;
 pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};

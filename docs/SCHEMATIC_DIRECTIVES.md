@@ -231,6 +231,24 @@ directive as stored (its `id` for a later `edit_blanket`); `place_diff_pair`
 also answers with the pair it found, `place_parameter_set` with its net.
 `read_document kinds=directive` lists them.
 
+### Copy and paste {#copy-and-paste}
+
+Copy, Cut, Paste, Duplicate, Smart Paste and Paste Array carry every
+directive kind with every field (#4359): one clipboard slot
+(`selection::clipboard_slot`), a fresh id for each pasted directive, moved
+and turned with the rest of the copy, in the paste's one undo step. Cut
+removes the directives it copied. The clipboard text another Signex process
+reads, and a design block saved from a selection, carry them too.
+
+A blanket stores no list of nets: a pasted blanket holds whatever lies under
+its outline where it lands, so a blanket copied with its circuit holds the
+same nets there. Class names (`net_class`, `diff_pair_class`, a pair's
+`class`) paste as they are, as a label's net name does; a project without
+the class treats them as it treats a typed one. A blanket's board pour
+names its net: on a renamed Smart Paste, where a label of a copy was renamed
+from that name, the copy's pour follows the new name (DECISIONS 2026-12-27).
+A paste onto a read-only sheet is refused, as for every object.
+
 ### Properties
 
 **Net Parameters**: a caption with the net and the sheet; a line-art
@@ -469,8 +487,6 @@ Copy, cut and paste carry No-ERC directives with their lists.
 
 ## Not yet
 
-- Copy and paste do not carry Net Blankets, Compile Masks, Differential Pair
-  or Net Parameters directives.
 - Compile Masks and Differential Pairs are not printed (open for the
   maintainer, #2656).
 - The board does not read a Blanket's `track_width` or `pour` (Keep short).
