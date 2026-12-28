@@ -400,13 +400,14 @@ pub(super) fn push_primitives(
                 size,
                 h_align,
                 v_align,
+                style: face,
             } => sink.texts.push(TextInput {
                 content: text.clone(),
                 position: [position.x as f32, position.y as f32],
                 size_mm: *size as f32,
                 color: stroke,
-                bold: false,
-                italic: false,
+                bold: face.bold,
+                italic: face.italic,
                 family: style.family.clone(),
                 rotation_rad: rotation_deg.to_radians() as f32,
                 h_align: *h_align,
@@ -453,3 +454,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pin_mark_tests.rs"]
 mod pin_mark_tests;
+
+#[cfg(test)]
+#[path = "symbol_style_tests.rs"]
+mod symbol_style_tests;

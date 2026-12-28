@@ -6,7 +6,7 @@
 //! bundled default, Iosevka, which is also what the canvas draws when the
 //! family is missing. The app's missing-font notice says so.
 
-use signex_types::font::requested_family;
+use signex_types::font::{FaceStyle, requested_family};
 
 /// Alias of Roboto Regular in `text::face_for_alias`.
 const ROBOTO_REGULAR: &str = "F1";
@@ -44,6 +44,27 @@ pub(super) fn export_face(
     };
     let family = (alias == ROBOTO_REGULAR).then_some(ROBOTO_FAMILY);
     (alias, family)
+}
+
+/// The bundled cut of the regular face `alias` that draws `style` (#4394).
+/// Roboto ships no italic, so italic text of either family is drawn in the
+/// Iosevka italic cuts.
+pub(super) fn styled_alias(alias: &'static str, style: FaceStyle) -> &'static str {
+    match (style.bold, style.italic) {
+        (false, false) => alias,
+        (true, false) if alias == ROBOTO_REGULAR => "F2",
+        (true, false) => "F4",
+        (false, true) => "F5",
+        (true, true) => "F6",
+    }
+}
+
+/// The weight and slant the bundled face `alias` is cut in.
+pub(super) fn alias_style(alias: &str) -> FaceStyle {
+    FaceStyle {
+        bold: matches!(alias, "F2" | "F4" | "F6"),
+        italic: matches!(alias, "F5" | "F6"),
+    }
 }
 
 #[cfg(test)]

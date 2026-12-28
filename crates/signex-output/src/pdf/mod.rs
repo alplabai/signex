@@ -11,7 +11,7 @@
 //! `/W` array, and a `/FontFile2` stream subset (`subset.rs`) to the glyphs
 //! the document actually shows, plus a `/ToUnicode` CMap so the text stays
 //! selectable and searchable. Content streams address fonts through the
-//! aliases `/F1`-`/F4` and show text as 2-byte glyph ids.
+//! aliases `/F1`-`/F6` and show text as 2-byte glyph ids.
 //!
 //! The options, their defaults, the watermark rule, the PDF layers and the
 //! bookmark rules are described in docs/PDF_EXPORT.md.
@@ -536,7 +536,7 @@ impl Exporter for PdfExporter {
                 page.annotations(annotations);
             }
 
-            // /Font resources dict — maps the F1-F4 aliases used in the
+            // /Font resources dict — maps the F1-F6 aliases used in the
             // content streams to the embedded Type0 font objects.
             let mut resources = page.resources();
             let mut font_dict = resources.fonts();
@@ -604,6 +604,8 @@ pub(crate) mod page_range;
 mod page_range_tests;
 #[cfg(test)]
 mod pin_mark_tests;
+#[cfg(test)]
+pub(crate) mod symbol_text_style_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]

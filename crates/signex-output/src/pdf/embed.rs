@@ -107,7 +107,7 @@ impl FaceUsage {
 
 /// Per-document record of which glyphs each bundled font must embed.
 pub(crate) struct FontUsage {
-    faces: [FaceUsage; 4],
+    faces: [FaceUsage; PdfFont::ALL.len()],
 }
 
 impl FontUsage {
