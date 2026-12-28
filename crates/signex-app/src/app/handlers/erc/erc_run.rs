@@ -300,11 +300,20 @@ fn begin_erc_run(app: &mut Signex) -> (u64, super::erc_job::ErcRunInputs) {
     // This run reads the sheets as they are now; an edit from here on
     // leaves its results stale. The cached results keep their own epoch
     // until this run's are applied.
-    let generation = app.document_state.begin_erc_run();
+    let generation = app.document_state.begin_erc_run(main_window_project(app));
     // This run replaces every finding: a live check still out is dropped.
     app.ui_state.live_erc.supersede();
     app.refresh_panel_ctx();
     (generation, inputs)
+}
+
+/// The project the main window shows, also while an undocked window's
+/// action has its own sheet in `active_path`.
+fn main_window_project(app: &Signex) -> Option<ProjectId> {
+    if app.interaction_state.acting_window.is_some() {
+        return app.interaction_state.main_window_project;
+    }
+    app.document_state.active_document_project().map(|p| p.id)
 }
 
 fn erc_run_inputs(
@@ -461,9 +470,11 @@ fn forget_erc_of_closing_project(
         // The cache shrank: no row stays selected under another finding.
         app.ui_state.erc_focus_global_index = None;
     }
-    if app.document_state.forget_erc_run_facts_of(project) {
-        // The clean-run banner must not show the closed project's counts.
+    if app.document_state.forget_kept_erc_run_of(project) {
+        // The clean-run banner must not show the closed project's counts,
+        // and no row stays selected in the emptied cache.
         app.ui_state.validation_panels.erc_checked = None;
+        app.ui_state.erc_focus_global_index = None;
     }
     app.refresh_erc_views();
 }

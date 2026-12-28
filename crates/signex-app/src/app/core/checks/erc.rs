@@ -71,9 +71,13 @@ pub struct ErcRun {
     /// The epoch the newest run read the sheets at, adopted by `epoch` when
     /// that run's results are kept (#1768).
     pub run_epoch: u64,
-    /// The project in view when the newest run began; `None` for a run on
-    /// sheets of no project.
+    /// The project of the sheet in view where the newest run began, in the
+    /// main window or an undocked one; `None` for a run on sheets of no
+    /// project.
     pub run_project: Option<ProjectId>,
+    /// The project the main window showed when the newest run began. It is
+    /// `run_project` unless the run began in an undocked window.
+    pub run_view: Option<ProjectId>,
     /// The project of the run whose results are kept, adopted from
     /// `run_project` by `keep`; a dropped or failed run leaves it.
     pub kept_project: Option<ProjectId>,
@@ -91,13 +95,19 @@ pub struct ErcRun {
 }
 
 impl ErcRun {
-    /// Start a run on the sheets as they are at `epoch`, for the project in
-    /// view; the token its result must bring back. A run still in flight is
-    /// superseded. The kept results keep their own epoch until this run's
-    /// are kept.
-    pub fn begin(&mut self, epoch: u64, project: Option<ProjectId>) -> u64 {
+    /// Start a run on the sheets as they are at `epoch`, for `project`, with
+    /// `view` in the main window; the token its result must bring back. A
+    /// run still in flight is superseded. The kept results keep their own
+    /// epoch until this run's are kept.
+    pub fn begin(
+        &mut self,
+        epoch: u64,
+        project: Option<ProjectId>,
+        view: Option<ProjectId>,
+    ) -> u64 {
         self.run_epoch = epoch;
         self.run_project = project;
+        self.run_view = view;
         self.forgotten.clear();
         self.generation += 1;
         self.running = true;
@@ -105,9 +115,10 @@ impl ErcRun {
     }
 
     /// Whether the newest run's result may still be kept: its project is
-    /// open and no other project came into view. `is_open` answers for a
-    /// project id; `in_view` is the project in view now. A run of no project
-    /// is not judged here.
+    /// open and the main window did not switch to another project since the
+    /// run began. `is_open` answers for a project id; `in_view` is the
+    /// project the main window shows now. A run of no project is not judged
+    /// here.
     pub fn lands_in(
         &self,
         is_open: impl Fn(ProjectId) -> bool,
@@ -116,7 +127,7 @@ impl ErcRun {
         let Some(run) = self.run_project else {
             return true;
         };
-        is_open(run) && in_view.is_none_or(|id| id == run)
+        is_open(run) && in_view.is_none_or(|id| Some(id) == self.run_view)
     }
 
     /// Run `generation` ended, with or without an outcome. False when a newer
@@ -186,9 +197,14 @@ impl ErcRun {
         went
     }
 
-    /// Drop what the newest kept run says beside its findings (rule set,
-    /// waiver facts), as when its project closes.
-    pub fn forget_run_facts(&mut self) {
+    /// Drop everything the newest kept run filed, as when its project
+    /// closes: the findings of every sheet it checked (open tabs of other
+    /// projects too, so none of them reads as a clean run), the page frames,
+    /// the rule set and the waiver facts. A run still out is not touched.
+    pub fn forget_kept_run(&mut self) {
+        self.violations_by_path.clear();
+        self.page_frames.clear();
+        self.covered_sheets.clear();
         self.kept_project = None;
         self.rule_set = None;
         self.waived_hidden.clear();
@@ -218,8 +234,8 @@ mod tests {
     #[test]
     fn a_superseded_run_is_refused() {
         let mut erc = ErcRun::default();
-        let first = erc.begin(3, None);
-        let second = erc.begin(4, None);
+        let first = erc.begin(3, None, None);
+        let second = erc.begin(4, None, None);
         assert!(!erc.end(first));
         assert!(erc.running);
         assert!(erc.end(second));
@@ -230,7 +246,7 @@ mod tests {
     #[test]
     fn clearing_refuses_the_run_in_flight() {
         let mut erc = ErcRun::default();
-        let run = erc.begin(1, None);
+        let run = erc.begin(1, None, None);
         erc.file_sheet(PathBuf::from("a.snxsch"), Vec::new());
         erc.clear(7);
         assert!(!erc.end(run));
@@ -243,15 +259,32 @@ mod tests {
     fn a_run_lands_only_while_its_project_is_open_and_no_other_is_in_view() {
         let (p, q) = (ProjectId::test_id(1), ProjectId::test_id(2));
         let mut erc = ErcRun::default();
-        erc.begin(1, Some(p));
+        erc.begin(1, Some(p), Some(p));
         let open = |id: ProjectId| id == p || id == q;
         assert!(erc.lands_in(open, Some(p)));
         assert!(erc.lands_in(open, None), "no project in view");
         assert!(!erc.lands_in(open, Some(q)), "another project in view");
         assert!(!erc.lands_in(|id| id == q, None), "its project closed");
 
-        erc.begin(2, None);
+        erc.begin(2, None, None);
         assert!(erc.lands_in(|_| false, Some(q)), "a run of no project");
+    }
+
+    /// #4363 (Hakan): a run of Q begun in an undocked window, with P in the
+    /// main window, lands while the main window still shows P.
+    #[test]
+    fn a_run_begun_in_another_projects_window_lands_until_the_main_window_switches() {
+        let (p, q, r) = (
+            ProjectId::test_id(1),
+            ProjectId::test_id(2),
+            ProjectId::test_id(3),
+        );
+        let mut erc = ErcRun::default();
+        erc.begin(1, Some(q), Some(p));
+        let open = |_: ProjectId| true;
+        assert!(erc.lands_in(open, Some(p)), "the main window still shows P");
+        assert!(!erc.lands_in(open, Some(r)), "the main window switched");
+        assert!(!erc.lands_in(|id| id == p, Some(p)), "Q closed");
     }
 
     #[test]
@@ -314,8 +347,8 @@ mod tests {
             did
         };
 
-        let first = erc.begin(1, None);
-        let second = erc.begin(2, None);
+        let first = erc.begin(1, None, None);
+        let second = erc.begin(2, None, None);
         assert!(!erc.end(first));
         assert!(!moved(&erc), "a run's start and a refused end");
         assert!(erc.end(second));
@@ -346,7 +379,7 @@ mod tests {
     fn a_sheet_forgotten_while_a_run_is_out_is_not_filed_by_it() {
         let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b1.snxsch"));
         let mut erc = ErcRun::default();
-        let run = erc.begin(1, None);
+        let run = erc.begin(1, None, None);
         assert!(!erc.forget_sheets(std::slice::from_ref(&b)), "none filed");
         assert!(erc.end(run));
         erc.keep(&outcome_on(&[&a, &b]));
@@ -356,7 +389,7 @@ mod tests {
         assert!(!erc.page_frames.contains_key(&b));
         assert!(erc.forgotten.is_empty(), "spent by the keep");
 
-        let next = erc.begin(2, None);
+        let next = erc.begin(2, None, None);
         assert!(erc.end(next));
         erc.keep(&outcome_on(&[&a, &b]));
         assert!(
@@ -371,29 +404,34 @@ mod tests {
     fn the_kept_project_is_the_kept_runs_not_the_newest_started() {
         let (p, q) = (ProjectId::test_id(1), ProjectId::test_id(2));
         let mut erc = ErcRun::default();
-        let run = erc.begin(1, Some(p));
+        let run = erc.begin(1, Some(p), Some(p));
         assert!(erc.end(run));
         erc.keep(&outcome_on(&[]));
         assert_eq!(erc.kept_project, Some(p));
 
-        let dropped = erc.begin(2, Some(q));
+        let dropped = erc.begin(2, Some(q), Some(q));
         assert!(erc.end(dropped));
         assert_eq!(erc.run_project, Some(q));
         assert_eq!(erc.kept_project, Some(p), "a run not kept leaves it");
     }
 
     #[test]
-    fn forgetting_the_run_facts_drops_the_rule_set_and_waiver_facts() {
+    fn forgetting_the_kept_run_drops_its_findings_rule_set_and_waiver_facts() {
+        let b1 = PathBuf::from("b1.snxsch");
         let mut erc = ErcRun::default();
-        let run = erc.begin(1, None);
+        let run = erc.begin(1, None, None);
         assert!(erc.end(run));
-        let mut outcome = outcome_on(&[]);
+        let mut outcome = outcome_on(&[&b1]);
         outcome.waived_hidden.insert(("r".into(), "n".into()), 2);
         outcome.lapsed_waivers.insert(("r".into(), Vec::new()));
         erc.keep(&outcome);
         assert!(erc.rule_set.is_some());
+        assert!(erc.violations_by_path.contains_key(&b1));
 
-        erc.forget_run_facts();
+        erc.forget_kept_run();
+        assert!(erc.violations_by_path.is_empty(), "no sheet reads as clean");
+        assert!(erc.page_frames.is_empty());
+        assert!(erc.covered_sheets.is_empty());
         assert!(erc.kept_project.is_none());
         assert!(erc.rule_set.is_none());
         assert!(erc.waived_hidden.is_empty());

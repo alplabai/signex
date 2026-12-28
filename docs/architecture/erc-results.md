@@ -53,8 +53,13 @@ the key.
 
 - A Run ERC result is kept only if its `generation` is still current
   (a newer run or a Clear moves it) and `ErcRun::lands_in` holds: the project
-  in view at the start (`run_project`) is still open and no other project is
-  in view. A run started with no project in view is not judged by project.
+  in view at the start (`run_project`) is still open and the main window shows
+  no other project than it did at the start (`run_view`). The two differ for a
+  run started in an undocked window of another project, such as a net waiver
+  picked there; `run_in_window` notes the main window's project
+  (`InteractionState::main_window_project`) while that window's sheet is in
+  `active_path`. A run started with no project in view is not judged by
+  project.
   A dropped run says so in Messages; a failed one adds its own error to
   that line.
 - A live check result is kept only if its live token is current. Clear drops
@@ -83,8 +88,10 @@ the key.
   A run still out records them in `ErcRun::forgotten` and does not file them
   when it is kept. When the kept results are of the closing project
   (`ErcRun::kept_project`, adopted from `run_project` by `keep`, so a newer
-  run that was dropped or failed does not count), their rule set, waiver
-  facts and checked counts go too (`ErcRun::forget_run_facts`).
+  run that was dropped or failed does not count), everything that run filed
+  goes: the findings and page frames of every sheet it checked, open tabs of
+  other projects too, so none of them reads as a clean run, and its rule
+  set, waiver facts and checked counts (`ErcRun::forget_kept_run`).
 
 ## Run ERC and `check_erc`
 

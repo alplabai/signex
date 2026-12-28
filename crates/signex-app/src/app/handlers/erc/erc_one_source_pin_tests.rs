@@ -2390,3 +2390,69 @@ fn a_live_check_from_before_clear_arriving_after_a_new_edit_leaves_the_fresh_res
     assert_eq!(rig.app.document_state.erc.result_revision, revision);
     assert_eq!(rig.markers(), markers, "the fresh markers");
 }
+
+/// #4363 (Hakan): the run of P also filed Q's open tab `b1` clean; closing P
+/// must not leave that as a clean run of Q, which was never checked.
+#[test]
+fn closing_the_kept_runs_project_leaves_no_clean_run_for_another_project() {
+    let mut rig = rig();
+    let own = rig.app.document_state.projects[0].id;
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    add_project(
+        &mut rig.app,
+        &elsewhere.path().to_string_lossy(),
+        &["b1.snxsch", "c1.snxsch"],
+    );
+    let b1 = elsewhere.path().join("b1.snxsch");
+    (rig.app).open_schematic_tab(b1.clone(), "b1".into(), sheet_of(&[]));
+    rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
+    assert!(!rig.filed(&rig.a).is_empty(), "the fixture: P has findings");
+    let filed = &rig.app.document_state.erc.violations_by_path;
+    assert!(
+        filed.get(&b1).is_some_and(Vec::is_empty),
+        "the fixture: b1 is filed clean"
+    );
+
+    close_project_discarding(&mut rig, own);
+
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was never run");
+    let report = rig
+        .app
+        .erc_report_options(signex_output::ErcReportFormat::Text);
+    assert!(report.violations.is_none(), "the report says not run");
+}
+
+/// #4363 (Hakan): a net waiver picked in an undocked window of Q, with P in
+/// the main window, runs ERC for Q; nobody switched projects, so it lands.
+#[test]
+fn a_net_waiver_picked_in_another_projects_window_lands_its_run() {
+    use crate::app::schematic_layout::{LayoutRulesMsg, PanelLayoutMsg, RowMenuTarget};
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.select_tab(b1.clone());
+    run_erc(&mut rig.app);
+    let window = rig.undock(b1.clone());
+    rig.select_tab(rig.a.clone());
+
+    let open = Message::Dock(DockMessage::Panel(PanelMsg::Layout(
+        PanelLayoutMsg::RuleOpened(LayoutRulesMsg::RowMenuOpened(RowMenuTarget::ErcFinding(0))),
+    )));
+    let open = rig.app.scope_dock_message(window, open);
+    let _ = rig.app.update(open);
+    let waive = Message::Dock(DockMessage::Panel(PanelMsg::ErcNetWaiverSet {
+        rule_id: "builtin::dangling_wire".into(),
+        net: "N".into(),
+        waive: true,
+    }));
+    let picked = LayoutRulesMsg::RowMenuPicked(Box::new(waive));
+    let task = rig.app.update(Message::Erc(ErcMsg::Layout(picked)));
+    assert_eq!(rig.app.document_state.erc.run_project, Some(other));
+    for message in collect_messages(task) {
+        let _ = rig.app.update(message);
+    }
+
+    assert!(!rig.app.document_state.erc.running, "the run came back");
+    assert!(!rig.app.erc_results_stale(), "the re-run of Q landed");
+}

@@ -1019,6 +1019,7 @@ impl Signex {
                 pcb_layer_tab_menu: None,
                 pcb_layer_set_menu: None,
                 acting_window: None,
+                main_window_project: None,
                 pointer_window: None,
                 selection_filters: crate::active_bar::SelectionFilter::ALL
                     .iter()
