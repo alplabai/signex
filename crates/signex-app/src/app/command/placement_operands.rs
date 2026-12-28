@@ -23,7 +23,7 @@
 
 use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
-use signex_engine::{Command, EngineNotice};
+use signex_engine::{Command, EngineNotice, StepOrigin};
 use signex_i18n_ids::{MessageId, ids};
 use signex_net::NameChange;
 use signex_types::schematic::{
@@ -153,10 +153,11 @@ pub(crate) struct Planned<T> {
     pub step: Option<CallStep>,
 }
 
-/// The undo step a request's commands are: the call they are planned for, and
-/// the label the step is recorded under.
+/// The undo step a request's commands are: the call they are planned for, the
+/// transport the request came over, and the label the step is recorded under.
 pub(crate) struct CallStep {
     pub call: CallContext,
+    pub transport: StepOrigin,
     pub label: String,
 }
 
@@ -290,7 +291,9 @@ pub(crate) fn run_on_target<T>(
     let recorded = app.sheet_edit_to_record(&commands);
     let failure = shown.failure;
     let (run, landed_step) = match &step {
-        Some(step) => (app.document_state).run_call_commands(&step.call, commands, failure),
+        Some(CallStep {
+            call, transport, ..
+        }) => (app.document_state).run_call_commands(call, *transport, commands, failure),
         None => (
             (app.document_state).run_edit_commands(commands, failure),
             None,
