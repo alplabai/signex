@@ -135,9 +135,19 @@ pub(super) fn number_nets(
 /// keep, so it gets no board net: adding one would leave an empty net that
 /// no later sync matches (the auto name is never matched by name), and each
 /// Update PCB would drop it and add it again under a new number. Its pins
-/// are reported as before.
+/// are reported as before. Only a net of fewer than two pins is dropped: one
+/// joining two pins of parts that could not be resolved is a join the board
+/// lacks, and it keeps its row so the comparison is no match.
 fn unusable_on_board(net: &signex_types::net::Net, with_pads: &HashSet<NetId>) -> bool {
-    is_auto_name(&net.name, net.id) && !with_pads.contains(&net.id)
+    is_auto_name(&net.name, net.id) && !with_pads.contains(&net.id) && !joins_two_pins(net)
+}
+
+/// Whether `net` holds two pins or more, each pin counted once.
+fn joins_two_pins(net: &signex_types::net::Net) -> bool {
+    let pins: HashSet<(&str, &str)> = (net.terminals.iter())
+        .map(|t| (t.reference.as_str(), t.pin.as_str()))
+        .collect();
+    pins.len() >= 2
 }
 
 /// The unlabelled-net name the netlist generates from its id.

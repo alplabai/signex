@@ -97,8 +97,9 @@ struct KeyedTerminals<'a> {
 /// under `key`. The board is only read; apply the returned edit to change it.
 ///
 /// A net matches the board net that holds most of its pads and keeps that
-/// number; new nets get fresh ones. An unlabelled net that gets no pad and
-/// matches nothing gets no board net (#4260). `0` stays free for "no net" on
+/// number; new nets get fresh ones. An unlabelled net of fewer than two
+/// pins that gets no pad and matches nothing gets no board net (#4260).
+/// `0` stays free for "no net" on
 /// disk.
 pub fn assign_pad_nets<K: PadLinkKey>(
     netlist: &Netlist,
