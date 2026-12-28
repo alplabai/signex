@@ -340,13 +340,23 @@ fn answered_when_copied(
     })
 }
 
-/// What a finished stock copy answers: `answer` with the copy's file, or
-/// why there is none.
+/// What a finished stock copy answers: `answer` with the copy's file,
+/// whether it is an existing copy reused, and the older copy left in place
+/// beside a new one (#4249: library rows still point at it), or why there
+/// is no copy.
 fn copy_answer(outcome: &StockCopyOutcome, answer: &Value) -> Result<Value, Translatable> {
     match &outcome.result {
         Ok(copy) => {
             let mut answer = answer.clone();
             answer["copy"] = json!(copy.display().to_string());
+            answer["reused"] = json!(outcome.reused);
+            answer["older_copy"] = outcome.older_copy.as_ref().map_or(Value::Null, |older| {
+                json!({
+                    "path": older.path.display().to_string(),
+                    "version": older.version,
+                    "stock_version": older.stock_version,
+                })
+            });
             Ok(answer)
         }
         Err(error) => {

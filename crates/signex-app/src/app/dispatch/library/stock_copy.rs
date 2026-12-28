@@ -312,7 +312,8 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
         ));
     }
     if let Some(older) = &outcome.older_copy {
-        crate::diagnostics::log_info(older_copy_line(older, &copy_path));
+        // Kept whole: the line names two paths, past a log record's cut.
+        crate::diagnostics::log_worded_info(older_copy_line(older, &copy_path));
     }
     if app.library.stock_copy_target.as_deref() != Some(outcome.library.as_path()) {
         app.library.stock_copy_target = Some(outcome.library.clone());

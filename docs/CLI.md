@@ -1481,7 +1481,12 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   is an open, writable library. The copy is written off the UI thread and
   opens in its editor, as from the dialog. The command is answered once the
   copy is written, the answer then also carrying `copy` (the copy's file),
-  or refused with why the copy failed. It needs `save`.
+  `reused` (`true` when the library already held a current copy, which is
+  opened and nothing written) and `older_copy` (`null`, or the `path`,
+  `version` and `stock_version` of a copy older than the stock footprint:
+  a new copy is made beside it, the old one is left as it is and library
+  rows that use it still point at it, #4249), or refused with why the copy
+  failed. It needs `save`.
 - `recover_library` answers the recovery open for the library (row 138):
   Library Missing's Locate… (`locate`, with `located`), Remove from project
   (`remove`) and Skip for now (`skip`); Git Repository Missing's Re-init
