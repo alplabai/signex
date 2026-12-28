@@ -1,64 +1,18 @@
-//! `list_documents` and `document_info`: which documents exist and what
-//! each is.
+//! `document_info`: what one document is. `list_documents` answers from the
+//! core (`state/queries/documents.rs`).
 
 use serde_json::{Value, json};
 
-use super::{Answer, bool_operand, text_operand};
+use super::Answer;
 use crate::app::Signex;
-use crate::app::command::{CommandArgs, OperandValue};
+use crate::app::command::CommandArgs;
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::state::LoadedProject;
+use crate::app::state::queries::placements_of;
 use signex_types::lexical_path::resolve_declared;
 
-/// Which documents a listing keeps: every filter given must hold.
-pub(super) struct DocumentFilter {
-    kind: Option<DocumentKind>,
-    project: Option<String>,
-    name: Option<String>,
-    dirty: Option<bool>,
-}
-
-impl DocumentFilter {
-    /// The filters in `args`; a `kind` that is no document kind is refused.
-    pub(super) fn from_args(args: &CommandArgs) -> Result<Self, String> {
-        let kind = match text_operand(args, "kind") {
-            None => None,
-            Some(text) => Some(DocumentKind::parse(text).ok_or_else(|| {
-                let kinds: Vec<&str> = DocumentKind::ALL.iter().map(|k| k.as_str()).collect();
-                format!("`{text}` is not a document kind ({})", kinds.join(", "))
-            })?),
-        };
-        Ok(Self {
-            kind,
-            project: text_operand(args, "project").map(str::to_lowercase),
-            name: text_operand(args, "name").map(str::to_lowercase),
-            dirty: bool_operand(args, "dirty"),
-        })
-    }
-
-    pub(super) fn matches(&self, entry: &DocumentEntry) -> bool {
-        self.kind.is_none_or(|kind| entry.kind == kind)
-            && self.dirty.is_none_or(|dirty| entry.dirty == dirty)
-            && self
-                .name
-                .as_ref()
-                .is_none_or(|name| entry.name.to_lowercase().contains(name))
-            && self.project.as_ref().is_none_or(|wanted| {
-                entry.project.as_ref().is_some_and(|project| {
-                    project.name.to_lowercase() == *wanted
-                        || project.path.display().to_string().to_lowercase() == *wanted
-                        || project.id.is_some_and(|id| id.to_string() == *wanted)
-                })
-            })
-    }
-}
-
 impl Signex {
-    pub(super) fn list_documents(&self, args: &CommandArgs) -> Answer {
-        list_documents(self, args)
-    }
-
     /// The document the required `document` operand names.
     pub(super) fn document_operand(&self, args: &CommandArgs) -> Result<DocumentEntry, String> {
         document_operand(self, args)
@@ -90,22 +44,9 @@ impl Signex {
     }
 }
 
-fn list_documents(app: &Signex, args: &CommandArgs) -> Answer {
-    let filter = DocumentFilter::from_args(args)?;
-    let documents: Vec<Value> = app
-        .document_entries()
-        .iter()
-        .filter(|entry| filter.matches(entry))
-        .map(DocumentEntry::to_json)
-        .collect();
-    Ok(json!({ "count": documents.len(), "documents": documents }))
-}
-
 fn document_operand(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, String> {
-    match args.operand("document") {
-        Some(OperandValue::Document(target)) => app.resolve_document_target(target),
-        _ => Err("`document` is needed".to_string()),
-    }
+    app.document_state
+        .document_operand(&app.call_context(()), &args.operands.values)
 }
 
 fn document_info(app: &Signex, args: &CommandArgs) -> Answer {
@@ -159,7 +100,7 @@ fn board_view_details(app: &Signex, entry: &DocumentEntry) -> Value {
 }
 
 fn sheet_details(app: &Signex, entry: &DocumentEntry) -> Value {
-    let placements = app.placements_of(entry);
+    let placements = placements_of(&app.document_state, entry);
     let page = entry
         .path
         .as_deref()

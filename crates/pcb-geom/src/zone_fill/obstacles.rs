@@ -6,12 +6,15 @@
 //! layer (#3206).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::sync::Arc;
 
 use signex_types::pcb::{PcbBoard, Zone};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::PcbLayer;
 
+use super::splice::rings;
 use super::{ZoneFill, ring_nm, zone_area};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
@@ -37,19 +40,20 @@ pub(super) struct Obstacles<'a> {
     pub reach: RectNm,
     /// The fills of the pours filled before this one (a higher priority).
     pub earlier: &'a [&'a ZoneFill],
-    /// Earlier fills already grown in this fill run.
+    /// Earlier fills already grown, in this fill run or the one before.
     pub grown: &'a GrownFills,
 }
 
-/// The rings of earlier fills grown by a distance, kept for one fill run
-/// (#3946): every pour on a layer grows the fills before it, so a big
-/// plane's fill was grown again for each later pour that it reaches. The
+/// The rings of earlier fills grown by a distance, kept for a fill run
+/// (#3946) and handed on to the next refill by [`GrownByLayer`] (#4136):
+/// every pour on a layer grows the fills before it, so a big plane's fill
+/// was grown again for each later pour that it reaches. The
 /// key, the distance and the ring, is the offset's whole input, so a kept
 /// result is the one the offset would give again, on an earlier version of
 /// the board too (#4139).
 #[derive(Default)]
 pub(super) struct GrownFills {
-    done: RefCell<HashMap<i64, GrownRings>>,
+    done: RefCell<GrownByDistance>,
 }
 
 /// Mean width, in nm, up to which an opening is a remnant of rounding.
@@ -77,20 +81,75 @@ pub(super) fn without_remnants(areas: Vec<Polygon>) -> Vec<Polygon> {
         .collect()
 }
 
-/// The areas grown by one distance, by the ring each was grown from.
-type GrownRings = HashMap<Vec<PointNm>, Vec<Polygon>>;
+/// The areas grown by each distance, by the ring each was grown from.
+pub(super) type GrownByDistance = HashMap<i64, HashMap<Arc<[PointNm]>, Arc<[Polygon]>>>;
+
+/// What the fills of each layer were grown to, in the order of the plan's
+/// layers, for the refill after the next edit (#4136): the rings that edit
+/// leaves alone are not grown again. It follows from the fills, so two
+/// boards' fills are equal whatever is kept here.
+#[derive(Clone, Default)]
+pub(super) struct GrownByLayer(Arc<[GrownByDistance]>);
+
+impl GrownByLayer {
+    pub(super) fn new(layers: Vec<GrownByDistance>) -> Self {
+        Self(layers.into())
+    }
+
+    pub(super) fn of(&self, layer: usize) -> GrownByDistance {
+        self.0.get(layer).cloned().unwrap_or_default()
+    }
+}
+
+impl PartialEq for GrownByLayer {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for GrownByLayer {}
+
+impl fmt::Debug for GrownByLayer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let rings: usize = (self.0.iter().flat_map(HashMap::values))
+            .map(HashMap::len)
+            .sum();
+        write!(f, "GrownByLayer({rings} rings)")
+    }
+}
 
 impl GrownFills {
+    /// Starting from what an earlier fill run `kept`.
+    pub(super) fn from_kept(kept: GrownByDistance) -> Self {
+        Self {
+            done: RefCell::new(kept),
+        }
+    }
+
+    /// What to keep for the next run: what was grown of the rings of
+    /// `fills`, and nothing of a fill that is gone.
+    pub(super) fn kept_for(self, fills: &[ZoneFill]) -> GrownByDistance {
+        let there: HashSet<&[PointNm]> = (fills.iter().flat_map(|fill| &fill.pieces))
+            .flat_map(rings)
+            .collect();
+        let mut done = self.done.into_inner();
+        for grown in done.values_mut() {
+            grown.retain(|ring, _| there.contains(&**ring));
+        }
+        done.retain(|_, grown| !grown.is_empty());
+        done
+    }
+
     /// The area inside `ring` grown by `by`, or shrunk for a negative `by`.
-    fn ring(&self, ring: &[PointNm], by: i64) -> Vec<Polygon> {
+    fn ring(&self, ring: &[PointNm], by: i64) -> Arc<[Polygon]> {
         let mut done = self.done.borrow_mut();
         let rings = done.entry(by).or_default();
         if let Some(grown) = rings.get(ring) {
-            return grown.clone();
+            return Arc::clone(grown);
         }
         let grown = offset(&[Polygon::new(ring.to_vec(), Vec::new())], by);
-        let grown = without_remnants(grown);
-        rings.insert(ring.to_vec(), grown.clone());
+        let grown: Arc<[Polygon]> = without_remnants(grown).into();
+        rings.insert(ring.into(), Arc::clone(&grown));
         grown
     }
 
@@ -101,13 +160,13 @@ impl GrownFills {
         let in_reach = |ring: &[PointNm]| {
             RectNm::bounding(ring.iter().copied()).is_some_and(|b| b.intersects(reach))
         };
-        let shrunk: Vec<Vec<PointNm>> = (piece.holes.iter())
-            .filter(|hole| in_reach(hole))
-            .flat_map(|hole| self.ring(hole, -by))
+        let mut shrunk: Vec<Vec<PointNm>> = Vec::new();
+        for hole in piece.holes.iter().filter(|hole| in_reach(hole)) {
+            let areas = self.ring(hole, -by);
             // A hole runs clockwise, an outer ring the other way.
-            .map(|hole| hole.outer.into_iter().rev().collect())
-            .collect();
-        let mut grown = self.ring(&piece.outer, by);
+            shrunk.extend((areas.iter()).map(|a| a.outer.iter().rev().copied().collect()));
+        }
+        let mut grown = self.ring(&piece.outer, by).to_vec();
         // One ring grows into one area.
         if let Some(area) = grown.first_mut() {
             area.holes.extend(shrunk);

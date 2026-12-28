@@ -11,6 +11,11 @@ mod extension_id;
 mod journal_reader;
 mod journal_sink;
 mod path_operation;
+mod personal_store;
+#[cfg(feature = "test-support")]
+pub mod personal_store_conformance;
+mod picked_file_reader;
+mod project_lease;
 mod reply;
 mod scope;
 mod store_key;
@@ -19,7 +24,7 @@ mod version_token;
 mod write_outcome;
 
 pub use artifact_sink::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, NotLanded, PickedFolderOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, NotLanded, PickedFileWrite, PickedFolderOutcome,
     PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
 };
 pub use content_hash::ContentHash;
@@ -38,7 +43,16 @@ pub use path_operation::{
     Destination, DiskState, EndReason, MoveIntent, NotDone, Observed, OperationOutcome,
     RemoveEntry, RetargetEntry, Rewrite, ToBin,
 };
-pub use reply::{Lost, Reply, Unsupported};
+pub use personal_store::{
+    Locality, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalRecord, PersonalStore,
+    PersonalWrite,
+};
+pub use picked_file_reader::PickedFileReader;
+pub use project_lease::{
+    ChannelAccess, ChannelToken, LeaseFence, OpenProjects, ProjectClaim, ProjectHold,
+    ProjectHolder, ProjectLease, RunningApp,
+};
+pub use reply::{Lost, Reply, Unsupported, answer_inline};
 pub use scope::{ActorId, BindEpoch, Confine, ConfineError, EffectScope, OriginClass};
 pub use store_key::{SeparatorRule, StoreKey, StoreKeyError};
 pub use store_roots::{BindOutcome, BindRefusal, StoreRoots};

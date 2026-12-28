@@ -32,6 +32,8 @@ mod auto_tests;
 #[cfg(test)]
 mod command_tests;
 #[cfg(test)]
+mod folder_rule_tests;
+#[cfg(test)]
 mod gerber_tests;
 #[cfg(test)]
 mod history_tests;

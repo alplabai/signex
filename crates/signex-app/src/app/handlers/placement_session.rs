@@ -13,9 +13,10 @@
 
 use std::path::Path;
 
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::app_ids;
 use iced::Task;
-use signex_engine::{MirrorAxis, PlacementPayload};
+use signex_engine::{Command, MirrorAxis, PlacementPayload};
 use signex_types::schematic::Point;
 
 use crate::app::state::{PlacementKind, PlacementSession};
@@ -125,10 +126,10 @@ impl Signex {
     }
 
     /// Commit `payload` with its origin at `at` on the sheet an edit acts on,
-    /// as ONE undo step: the commit a click and `place_component` from
-    /// operands share (#2199). Returns the placed symbols' uuids, or why
+    /// as ONE undo step, by a click; `place_component` from operands runs the
+    /// same commands (#2199). Returns the placed symbols' uuids, or why
     /// nothing was placed.
-    pub(crate) fn place_part_at(
+    fn place_part_at(
         &mut self,
         payload: &PlacementPayload,
         at: Point,
@@ -396,25 +397,59 @@ fn place_part_at(
     payload: &PlacementPayload,
     at: Point,
 ) -> Result<std::collections::HashSet<uuid::Uuid>, String> {
-    let commands = payload
+    let commands = payload_commands(payload, at)?;
+    let kept = placed_symbols(&commands);
+    match run_click(
+        app,
+        RunShown::PLACED_BATCH,
+        Planned {
+            commands,
+            kept,
+            step: None,
+        },
+    ) {
+        Ok(landed) if landed.changed => {
+            warn_of_placed_versions(app, &landed.kept);
+            Ok(landed.kept)
+        }
+        // A refusal is in Messages; an unchanged sheet has no part either.
+        Ok(_) | Err(_) => Err(NO_PART_PLACED.to_string()),
+    }
+}
+
+/// The answer of a part, a paste or a file's content that did not land.
+pub(crate) const NO_PART_PLACED: &str = "Nothing was placed; see the log for details.";
+
+/// The commands that place `payload` with its origin at `at`.
+pub(crate) fn payload_commands(
+    payload: &PlacementPayload,
+    at: Point,
+) -> Result<Vec<Command>, String> {
+    payload
         .place_commands(at, &mut app_ids())
-        .map_err(|error| format!("It could not be placed: {error}"))?;
-    let placed_ids: std::collections::HashSet<uuid::Uuid> = commands
+        .map_err(|error| format!("It could not be placed: {error}"))
+}
+
+/// The symbols `commands` place.
+pub(crate) fn placed_symbols(commands: &[Command]) -> std::collections::HashSet<uuid::Uuid> {
+    commands
         .iter()
         .filter_map(|c| match c {
-            signex_engine::Command::PlaceSymbol { symbol } => Some(symbol.uuid),
+            Command::PlaceSymbol { symbol } => Some(symbol.uuid),
             _ => None,
         })
-        .collect();
-    // `false` covers an engine error (logged by the gateway) or an
-    // unchanged result; either way nothing was placed.
-    if !app.apply_engine_commands(commands, false, false) {
-        return Err("Nothing was placed; see the log for details.".to_string());
-    }
+        .collect()
+}
+
+/// Say which of the `placed` symbols of the edit target have another version
+/// of their part on the sheet.
+pub(crate) fn warn_of_placed_versions(
+    app: &Signex,
+    placed: &std::collections::HashSet<uuid::Uuid>,
+) {
     if let Some(path) = app.document_state.edit_path().map(Path::to_path_buf) {
-        app.warn_mixed_version_parts(&[(path, placed_ids.clone())].into());
+        app.warn_mixed_version_parts(&[(path, placed.clone())].into());
     }
-    Ok(placed_ids)
 }
 
 fn after_placement_commit(app: &mut Signex, used: Option<&str>) {

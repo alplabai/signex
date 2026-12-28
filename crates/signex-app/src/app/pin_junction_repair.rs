@@ -11,8 +11,8 @@ use std::path::Path;
 use signex_types::schematic::SchematicSheet;
 
 use super::Signex;
+use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::core::event::ChangeCause;
-use crate::app::mutation_gateway::MutationOutcome;
 use crate::diagnostics::MessageLink;
 use crate::panels::messages_row::PIN_JUNCTIONS_TARGET;
 
@@ -65,8 +65,7 @@ impl Signex {
 
     /// Repair Pin Junctions from the menu: [`Self::repair_pin_junctions_on_target`]
     /// on the active sheet. A refusal is already in Messages: the read-only
-    /// notice or the gateway's line; with no sheet open there is nothing to
-    /// say.
+    /// notice or the run's line; with no sheet open there is nothing to say.
     pub(crate) fn repair_pin_junctions(&mut self) {
         if let Err(reason) = self.repair_pin_junctions_on_target() {
             crate::diagnostics::log_debug(format!("Repair Pin Junctions: {reason}"));
@@ -80,25 +79,22 @@ impl Signex {
     /// Says in Messages how many dots it added, or that there was nothing to
     /// repair; the count added.
     pub(crate) fn repair_pin_junctions_on_target(&mut self) -> Result<usize, String> {
-        if let Some(reason) = self.refuse_if_active_read_only() {
-            return Err(reason);
-        }
-        let engine = self
-            .document_state
-            .edit_engine()
-            .ok_or("no schematic is open")?;
-        let mut ids = crate::app::engine_ids::app_ids();
-        let repairs = signex_engine::pin_junction_repairs(engine.document(), &mut ids);
-        if repairs.is_empty() {
+        let landed = run_on_target(self, RunShown::COMMAND, |app| {
+            let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;
+            let mut ids = crate::app::engine_ids::app_ids();
+            let commands = signex_engine::pin_junction_repairs(engine.document(), &mut ids);
+            Ok(Planned {
+                kept: commands.len(),
+                commands,
+                step: None,
+            })
+        })?;
+        let count = landed.kept;
+        if count == 0 {
             crate::diagnostics::log_info("No pin touches a wire without a junction");
-            return Ok(0);
+        } else {
+            crate::diagnostics::log_info(format!("Added {count} pin junction(s)"));
         }
-        let count = repairs.len();
-        let (outcome, reason) = self.apply_engine_commands_reporting(repairs, true, true);
-        if outcome == MutationOutcome::Failed {
-            return Err(reason.unwrap_or_else(|| "the engine refused the repair".into()));
-        }
-        crate::diagnostics::log_info(format!("Added {count} pin junction(s)"));
         Ok(count)
     }
 

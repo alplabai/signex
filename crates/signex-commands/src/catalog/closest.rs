@@ -35,6 +35,22 @@ pub fn closest_command_ids(unknown: &str) -> Vec<&'static str> {
         .collect()
 }
 
+/// The "did you mean" tail for an id the catalog does not have (ADR-0006
+/// slice 7): `; did you mean `a`, `b` or `c`?` with the closest catalog ids,
+/// or nothing when none is close. English, like the agent reply and the log
+/// line it ends.
+pub fn did_you_mean(unknown: &str) -> String {
+    let close: Vec<String> = closest_command_ids(unknown)
+        .iter()
+        .map(|id| format!("`{id}`"))
+        .collect();
+    match close.as_slice() {
+        [] => String::new(),
+        [one] => format!("; did you mean {one}?"),
+        [rest @ .., last] => format!("; did you mean {} or {last}?", rest.join(", ")),
+    }
+}
+
 /// The edits allowed for an id of `len` characters: half of it, at most
 /// [`MAX_DISTANCE`], so `x` or an empty id is not "close" to `cut`.
 fn max_distance(len: usize) -> usize {
@@ -60,6 +76,15 @@ fn edit_distance(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_id_is_answered_with_its_closest_catalog_ids() {
+        assert_eq!(did_you_mean("redo_"), "; did you mean `redo`?");
+        assert_eq!(did_you_mean("redo"), "; did you mean `redo` or `undo`?");
+        assert_eq!(did_you_mean("zzzzzzzzzzzzzzzz"), "");
+        let tail = did_you_mean("plce_wire");
+        assert!(tail.starts_with("; did you mean `place_wire`"), "{tail}");
+    }
 
     #[test]
     fn edit_distance_counts_inserts_deletes_and_substitutions() {

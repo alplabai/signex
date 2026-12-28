@@ -3,9 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_library::adapters::local_git::project_repo::SwitchRefusal;
-use signex_library::repo_branches::BranchTarget;
 use signex_types::schematic::SchematicSheet;
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
 
 use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface};
 use crate::app::contracts::{SaveAllNext, SaveAllSettle};

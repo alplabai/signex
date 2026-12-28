@@ -19,7 +19,7 @@ fn over_the_socket_a_run_reaches_only_its_documents_projects_libraries() {
     let (mut app, id_a, id_b) = two_projects(a.path(), b.path());
     // The socket's request sets the flag for its own length.
     app.agent.serving = false;
-    app.agent.runtime_dir = Ok(root.path().join("run"));
+    app.agent.use_lease_in(root.path().join("run"), Vec::new());
     app.agent.endpoint = None;
     let config = app
         .agent

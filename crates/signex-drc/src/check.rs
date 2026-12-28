@@ -8,12 +8,14 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, FillPlan, ItemRef, MissingFills, OneWorker, PieceIndex,
-    PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper, ratsnest_with_copper,
-    zone_fills, zone_fills_after_on, zones_affected_by,
+    BoardIndex, CheckedCopper, CopperItem, FillPlan, GeomError, ItemRef, MissingFills, OneWorker,
+    PieceIndex, PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper,
+    ratsnest_with_copper, zone_fills, zone_fills_after_on, zones_affected_by,
 };
 
+use super::edge::Zones;
 use super::near::{midpoint, overlap_centre};
+use super::pours::{PourCopper, pour_violations};
 use super::{DrcReport, DrcRules, Violation, ViolationKind, copper_pairs};
 
 /// What a check leaves for the check of the board after the next edit
@@ -226,12 +228,11 @@ fn check_parts(
     let fills = &parts.fills;
     let mut violations = parts.pairs.clone();
     // The keepout check is one job, so it runs beside the two that split.
-    let (of_copper, keepouts) = both_on(
+    let ((of_copper, pours), keepouts) = both_on(
         workers,
         || {
-            let fills_of = fills.iter();
-            let mut found =
-                super::pours::pour_violations(board, fills_of, &items, &no_net, workers);
+            let pours = PourCopper::new(board, fills.iter(), workers);
+            let mut found = pour_violations(&pours, &items, &no_net, workers);
             let lines = lines.map_or_else(
                 || {
                     let index = PieceIndex::new(&items);
@@ -240,7 +241,7 @@ fn check_parts(
                 Cow::Borrowed,
             );
             found.extend(unconnected(&items, &lines));
-            found
+            (found, pours)
         },
         || super::keepout::check(board),
     );
@@ -254,7 +255,12 @@ fn check_parts(
     violations.extend(super::limits::violations(board, rules));
     let (hole_findings, unread_holes) = super::holes::violations(board, rules);
     violations.extend(hole_findings);
-    let edge_unchecked = match super::edge::violations(board, rules, &items, &no_net) {
+    let zones = Zones {
+        solids: &solids.solids,
+        pours: &pours,
+    };
+    let edges = super::edge::violations(board, rules, &items, &no_net, &zones, workers);
+    let edge_unchecked = match edges {
         Ok(found) => {
             violations.extend(found);
             None
@@ -285,6 +291,10 @@ fn check_parts(
     // A solid zone the board index refused is listed once; a teardrop the
     // index does not hold is listed by the solid zone check (#4155).
     list_once(&mut skipped, solids.skipped);
+    // A pad whose shape cannot be built is named once, by its fault
+    // (#4288), not also as an item that did not convert.
+    let unbuildable_pads = super::unbuildable_pads(board);
+    skipped.retain(|rejected| !names_unbuildable_pad(rejected, &unbuildable_pads));
     DrcReport {
         rules: rules.clone(),
         violations,
@@ -293,8 +303,18 @@ fn check_parts(
         skipped_drawings: super::drawings::skipped_drawings(board),
         edge_unchecked,
         failed_fills: fills.failed_fills(),
+        unbuildable_pads,
+        unchecked_fills: super::filled_drawings::unchecked_fills(board, rules),
         stale_stock_lands: super::stale_stock_lands(board),
     }
+}
+
+/// Whether `rejected` is a pad refused for its shape that `pads` lists.
+fn names_unbuildable_pad(rejected: &Rejected, pads: &[super::UnbuildablePad]) -> bool {
+    let (ItemRef::Pad { pad, .. } | ItemRef::FreePad(pad)) = rejected.item else {
+        return false;
+    };
+    matches!(rejected.error, GeomError::PadShape(_)) && pads.iter().any(|p| p.pad == pad)
 }
 
 /// Adds each of `more` to `skipped` unless its item is listed already.

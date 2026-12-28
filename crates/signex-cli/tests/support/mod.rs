@@ -413,6 +413,26 @@ pub fn jsonl(commands: &[Value]) -> String {
     commands.iter().map(|c| format!("{c}\n")).collect()
 }
 
+/// The registry entry file of `project` in the runtime folder `dir`: the name
+/// a run of a scratch folder gives it, which is of the project alone.
+pub fn agent_entry_file(dir: &Path, project: &Path) -> PathBuf {
+    let scratch = tempfile::tempdir().expect("a temp folder");
+    let run = scratch.path().join("run");
+    let lease = signex_app::configure::native::native_project_lease_in(run.clone(), Vec::new());
+    let key = signex_app::configure::native::project_key(project).expect("a key");
+    let _held = signex_io::answer_inline(|reply| lease.hold(key, reply))
+        .expect("the lease answers")
+        .expect("nobody holds it there");
+    let entry = std::fs::read_dir(run.join("registry"))
+        .expect("its registry")
+        .flatten()
+        .map(|item| item.path())
+        .find(|path| path.extension().is_some_and(|kind| kind == "json"))
+        .expect("its entry");
+    dir.join("registry")
+        .join(entry.file_name().expect("a name"))
+}
+
 /// A canonical temp folder (macOS temp dirs are symlinks).
 pub fn temp_root() -> (tempfile::TempDir, PathBuf) {
     let guard = tempfile::tempdir().expect("temp dir");

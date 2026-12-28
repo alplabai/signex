@@ -4,8 +4,12 @@
 //! export's files).
 
 use signex_io::Failure;
+use signex_vcs::VersionFailure;
 
 use crate::app::core::ports::effect::{EffectResult, NotPerformed};
+
+/// What a history failure this version cannot name says.
+const VERSION_UNREAD: &str = "the version could not be read";
 
 /// The store kept its reply past the performer's deadline.
 pub(super) const OVERDUE: &str = "the store did not answer in time";
@@ -18,6 +22,21 @@ pub(super) fn unanswered(answer: Result<EffectResult, NotPerformed>) -> String {
         Err(NotPerformed::Refused(refused)) => refused.to_string(),
         Err(NotPerformed::Lost) => "the store lost the write".into(),
         Err(NotPerformed::Overdue) => OVERDUE.into(),
+    }
+}
+
+/// Why the version history could not be read.
+pub(super) fn no_version(failure: &VersionFailure) -> String {
+    match failure {
+        VersionFailure::NoHistory(why) => {
+            format!("the project folder has no version history that opens ({why})")
+        }
+        VersionFailure::UnknownRevision(why) => format!("there is no such version ({why})"),
+        VersionFailure::NotInRevision => "the file is not in that version".into(),
+        VersionFailure::Store(failure) => {
+            failure_text(failure, "the project folder", VERSION_UNREAD)
+        }
+        _ => VERSION_UNREAD.into(),
     }
 }
 

@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use signex_io::{
     ActorId, ArtifactSink, ArtifactWrite, BindEpoch, Confine, EffectScope, Failure, Lost,
-    OriginClass, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, Reply, StoreKey,
+    OriginClass, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement,
+    Reply, StoreKey,
 };
 
 use signex_io_platform_fs::Landing;
@@ -245,12 +246,46 @@ fn write_picked(
     scope: &EffectScope,
     key: &StoreKey,
 ) -> Result<(), Failure> {
-    let write = ArtifactWrite {
+    write_picked_as(sink, scope, key, false)
+}
+
+fn write_picked_as(
+    sink: &NativeArtifactSink,
+    scope: &EffectScope,
+    key: &StoreKey,
+    makes_folder: bool,
+) -> Result<(), Failure> {
+    let file = ArtifactWrite {
         key: key.clone(),
         bytes: b"new".to_vec(),
         replace: true,
     };
+    let write = PickedFileWrite { file, makes_folder };
     answer(|reply| sink.write_picked(scope, write, reply))
+}
+
+/// A picked file's missing folders are made only when the write says so, and
+/// the made folder is not held after; a file out of reach makes none.
+#[test]
+fn a_picked_file_makes_its_missing_folder_only_when_the_write_says_so() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let sink = NativeArtifactSink::new(Arc::new(ScopedFs::default()));
+    let picked = key_in(dir.path(), &["a", "b", "nb.pdf"]);
+    let beside = key_in(dir.path(), &["c", "nb.pdf"]);
+    let scope = picked_scope(&picked);
+
+    let plain = write_picked_as(&sink, &scope, &picked, false);
+    let outside = write_picked_as(&sink, &scope, &beside, true);
+    assert_eq!(plain, Err(Failure::MissingParentDir));
+    assert_eq!(outside, Err(Failure::RefusedReference));
+    let made = std::fs::read_dir(dir.path()).expect("listed").count();
+    assert_eq!(made, 0, "nothing made");
+
+    assert_eq!(write_picked_as(&sink, &scope, &picked, true), Ok(()));
+    let landed = std::fs::read(dir.path().join("a/b/nb.pdf")).expect("written");
+    assert_eq!(landed, b"new");
+    let later = write(&sink, &scope, picked, b"x");
+    assert_eq!(later, Err(Failure::NotBound), "nothing is held");
 }
 
 /// A picked file lands in a folder nothing bound, over a file that is

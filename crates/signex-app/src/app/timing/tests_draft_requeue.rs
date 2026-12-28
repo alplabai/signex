@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use signex_library::repo_branches::BranchTarget;
+use signex_vcs::change::BranchTarget;
 
 use super::HeldDraftsWait;
 use super::tests_draft::{
@@ -13,10 +13,11 @@ use super::tests_draft::{
 };
 use super::tests_draft_agent::{empty_sheet, project_with, project_with_diagram, select};
 use super::tests_draft_close::refuse_the_draft_on;
+use crate::app::contracts::CommitWaitMsg;
 use crate::app::project_git::{SwitchRequest, SwitchSurface};
-use crate::app::state::{ErrorNotice, NoticeAction};
+use crate::app::state::{ErrorNotice, NoticeAction, QuitWaitUnsaved};
 use crate::app::{
-    Message, OverlayMsg, RemoveChoice, RemoveDialogState, RemoveMsg, Signex, WindowMsg,
+    Message, OverlayMsg, ProjectMsg, RemoveChoice, RemoveDialogState, RemoveMsg, Signex, WindowMsg,
 };
 
 /// A File Changed on Disk card waiting on its choice, set as a task's
@@ -80,6 +81,23 @@ fn a_replaced_held_card_comes_back() {
     disk_changed_card(&mut app, dir.path());
     send(&mut app, Message::Overlay(OverlayMsg::DismissErrorNotice));
     assert!(held_card_names(&app, &path), "the quit's card is back");
+}
+
+/// A draft its sheet refused while a quit waited for the project commits
+/// asks when the wait ends, as in any quit (#4291).
+#[test]
+fn a_draft_held_while_a_quit_waits_asks_before_exit() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    app.ui_state.main_window_opened = true;
+    app.ui_state.quit_wait_unsaved = Some(QuitWaitUnsaved::default());
+    type_source(&mut app, TYPED);
+    refuse_the_draft_on(&mut app, &path);
+
+    let ended = CommitWaitMsg::QuitCommitsEnded;
+    send(&mut app, Message::Project(ProjectMsg::CommitWait(ended)));
+
+    assert!(held_card_names(&app, &path), "the quit asks");
 }
 
 fn remove_dialog(app: &mut Signex, target: &Path, row: usize) {

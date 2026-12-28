@@ -10,6 +10,8 @@ license.workspace = true
 # lives in a signex-io-* adapter.
 [dependencies]
 signex-io = { workspace = true }
+# The type of a commit's time; nothing here reads a clock.
+chrono = { workspace = true }
 
 [lints]
 workspace = true

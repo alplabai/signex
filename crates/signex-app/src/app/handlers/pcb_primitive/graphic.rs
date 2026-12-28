@@ -9,7 +9,7 @@ use signex_engine::pcb::primitive_edit::{GraphicEdit, PrimitiveEditRefusal, grap
 use signex_i18n::I18n;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{BoardGraphic, PcbBoard};
-use signex_types::pcb_graphic::{takes_board_graphics, text_to_field};
+use signex_types::pcb_graphic::{takes_board_graphics, takes_fill, text_to_field};
 use signex_types::pcb_layer::PcbLayer;
 
 use super::PrimitiveEdit;
@@ -65,6 +65,9 @@ pub(super) fn graphic_facts(
         layers: graphic_layers(board, i18n),
         width: shared(graphics.iter().map(|g| g.width)),
         end_cap: shared(graphics.iter().map(|g| g.end_cap)),
+        takes_fill: !graphics.is_empty()
+            && (graphics.iter()).all(|g| takes_fill(&g.graphic_type, &g.layer)),
+        filled: shared(graphics.iter().map(|g| g.filled)),
         start: (
             shared(graphics.iter().map(|g| x(g.start))).flatten(),
             shared(graphics.iter().map(|g| y(g.start))).flatten(),
@@ -102,6 +105,7 @@ pub(crate) fn graphic_edit(edit: &PrimitiveEdit) -> Option<GraphicEdit> {
         PrimitiveEdit::Number(F::TextHeight, v) => GraphicEdit::TextHeight(*v),
         PrimitiveEdit::Text(text) => GraphicEdit::Text(text.clone()),
         PrimitiveEdit::EndCap(cap) => GraphicEdit::EndCap(*cap),
+        PrimitiveEdit::Filled(on) => GraphicEdit::Filled(*on),
         _ => return None,
     })
 }

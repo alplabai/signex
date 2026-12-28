@@ -9,7 +9,7 @@ use pcb_geom::{
 use serde_json::json;
 use signex_types::pcb::{BoardText, PadType, PcbBoard, Point, Zone};
 
-use super::pours::pour_violations;
+use super::pours::{PourCopper, pour_violations};
 use super::tests::{board, footprint, id, pad, track, via};
 use super::*;
 
@@ -69,7 +69,12 @@ pub(super) fn rect_piece(rect: (f64, f64, f64, f64)) -> Polygon {
 /// The pour check of `board` with the pours' copper taken from `fills`.
 fn check_fills(board: &PcbBoard, fills: &[ZoneFill]) -> Vec<Violation> {
     let (items, no_net) = (collect_copper(board), no_net_copper(board));
-    pour_violations(board, fills, &items, &no_net, &OneWorker)
+    pour_violations(
+        &PourCopper::new(board, fills, &OneWorker),
+        &items,
+        &no_net,
+        &OneWorker,
+    )
 }
 
 /// Workers whose last job ends first.
@@ -94,7 +99,12 @@ fn copper_checked_in_groups_gives_the_same_findings_in_the_same_order() {
     let one = check_fills(&b, &over_all);
     assert_eq!(one.len(), 600);
     let (items, no_net) = (collect_copper(&b), no_net_copper(&b));
-    let grouped = pour_violations(&b, &over_all, &items, &no_net, &LastFirst);
+    let grouped = pour_violations(
+        &PourCopper::new(&b, &over_all, &LastFirst),
+        &items,
+        &no_net,
+        &LastFirst,
+    );
     assert_eq!(grouped, one);
 }
 
@@ -338,6 +348,11 @@ fn a_correctly_filled_board_is_clean() {
     let report = run(&b, &DrcRules::new(RULE));
     assert!(report.is_clean(), "{:?}", report.violations);
     let (items, no_net) = (collect_copper(&b), no_net_copper(&b));
-    let found = pour_violations(&b, fills.iter(), &items, &no_net, &OneWorker);
+    let found = pour_violations(
+        &PourCopper::new(&b, fills.iter(), &OneWorker),
+        &items,
+        &no_net,
+        &OneWorker,
+    );
     assert!(found.is_empty(), "{found:?}");
 }

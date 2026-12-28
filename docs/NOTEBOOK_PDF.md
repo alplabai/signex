@@ -55,7 +55,8 @@ cell's result; the source prints only with Python cell source on
 as Run all, under the same limits, and their results are written back to the
 project's cache. The person's export runs them by the answers they gave;
 `signex-cli notebook export-pdf` runs them only with `--allow run-cells` and
-cells the person allowed for that project folder; an agent's export runs them
+cells the person allowed for that project folder, and puts what they give
+into the PDF without saving it in the project; an agent's export runs them
 only when Preferences ▸ Notebook lets agents run cells. Otherwise the export
 prints the cached results ("Who can run cells"). Without the Python runtime,
 and on Windows and macOS (#3215), a cell prints its cached result, greyed.

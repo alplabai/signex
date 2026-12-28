@@ -1,7 +1,13 @@
 //! Enable Version Control flow for the project-navigation dock.
 
 use super::*;
+use signex_vcs::change::{Change, SetUp};
+use signex_vcs::view::{Author, HistoryAnswer, HistoryQuery};
+
+use crate::app::EnableVersionControlOutcome;
 use crate::app::contracts::{CommitAuthor, TrackKind};
+use crate::app::history_port::look_at;
+use crate::app::repository_port::write_to;
 use crate::library::server_gate::ServerFeature;
 
 /// The generated-outputs folder; its row starts unticked (mockup row 26).
@@ -18,35 +24,52 @@ impl CommitAuthor {
     }
 
     /// The typed name and email, trimmed; `None` unless both are filled and
-    /// git would accept them. Checked by the repo-config writer's own
-    /// `parse_author`, so the dialog and the History panel agree.
+    /// git would accept them. Checked by [`Author::parse`], so the dialog
+    /// and the History panel agree.
     pub(crate) fn typed(&self) -> Option<(String, String)> {
         let Self::Missing { name, email } = self else {
             return None;
         };
         let (name, email) = (name.trim(), email.trim());
-        signex_library::adapters::local_git::project_repo::parse_author(&format!(
-            "{name} <{email}>"
-        ))
-        .filter(|(n, e)| n == name && e == email)
+        Author::parse(&format!("{name} <{email}>"))
+            .filter(|author| author.name == name && author.email == email)
+            .map(|author| (author.name, author.email))
     }
 }
 
 /// Ask git, off the UI thread, whether it resolves a commit author; the
 /// dialog asks for one only when it does not (mockup row 26). A probe that
-/// fails asks too.
+/// fails asks too. For a project's folder it is the `VersionHistory` port
+/// that is asked.
+fn probe_project_author(app: &Signex, project_dir: std::path::PathBuf) -> Task<Message> {
+    let look = look_at(app, &project_dir);
+    author_probe_task(project_dir, async move {
+        let Some(look) = look else { return false };
+        let answer = look.ask(HistoryQuery::NewAuthor).await;
+        matches!(answer, Ok(Some(HistoryAnswer::NewAuthor(Some(_)))))
+    })
+}
+
+/// [`probe_project_author`] for a library's own folder, asked of the library.
 fn probe_commit_author(project_dir: std::path::PathBuf) -> Task<Message> {
-    Task::perform(
-        crate::app::path_op_jobs::run_blocking(|| {
+    author_probe_task(project_dir, async {
+        let probe = crate::app::path_op_jobs::run_blocking(|| {
             signex_library::git_identity::identity_for_default_config().is_ok()
-        }),
-        move |joined| {
-            Message::EnableVersionControl(crate::app::EnableVersionControlMsg::AuthorProbed {
-                project_dir: project_dir.clone(),
-                has_identity: joined.unwrap_or(false),
-            })
-        },
-    )
+        });
+        probe.await.unwrap_or(false)
+    })
+}
+
+fn author_probe_task(
+    project_dir: std::path::PathBuf,
+    has_author: impl Future<Output = bool> + Send + 'static,
+) -> Task<Message> {
+    Task::perform(has_author, move |has_identity| {
+        Message::EnableVersionControl(crate::app::EnableVersionControlMsg::AuthorProbed {
+            project_dir: project_dir.clone(),
+            has_identity,
+        })
+    })
 }
 
 /// Read which entries the library folder holds, off the UI thread; see
@@ -179,8 +202,10 @@ fn open_enable_version_control_dialog(app: &mut Signex, tree_path: Vec<usize>) -
     let Some(project_dir) = project.path.parent().map(std::path::Path::to_path_buf) else {
         return Task::none();
     };
-    if !app.document_state.project_fs.facts.lacks_git(&project_dir) {
-        // Already version-controlled (or not probed yet) — nothing to enable.
+    let facts = &app.document_state.project_fs.facts;
+    if !facts.may_enable_git(&project_dir) {
+        // Already version-controlled, not probed yet, or gone: nothing to
+        // enable.
         return Task::none();
     }
     let items = collect_track_items(project, &project_dir);
@@ -199,7 +224,7 @@ fn open_enable_version_control_dialog(app: &mut Signex, tree_path: Vec<usize>) -
         scanning: false,
         author: CommitAuthor::Probing,
     });
-    probe_commit_author(project_dir)
+    probe_project_author(app, project_dir)
 }
 
 fn handle_enable_version_control_author_probed(
@@ -401,35 +426,44 @@ fn handle_enable_version_control_confirm(app: &mut Signex) -> Task<Message> {
     let gitignore = build_gitignore_body(&state.items);
     let gitignore = (!gitignore.is_empty()).then_some(gitignore);
     let (scope, project_dir, use_lfs) = (state.scope, state.project_dir.clone(), state.use_lfs);
-    let dir = project_dir.clone();
     // The project's "Keep agent journals in git" (#2253) decides whether the
     // block this writes lists them.
     let project_path = state.project_path.clone();
-    let keep_journals = app
+    let keep_agent_journals = app
         .document_state
         .projects
         .iter()
         .find(|p| p.path == project_path)
         .is_none_or(|p| p.data.agent_journal.keep_in_git);
-    // The only `.snxprj` the folder may hold (project scope).
-    let project_stem = matches!(scope, crate::app::VersionControlScope::Project)
-        .then(|| state.project_path.file_stem())
-        .flatten()
-        .map(|s| s.to_string_lossy().into_owned());
-    run_off_thread(scope, project_dir, move || {
-        enable_version_control_blocking(
-            scope,
-            &dir,
-            project_stem.as_deref(),
-            use_lfs,
-            gitignore.as_deref(),
-            keep_journals,
-            FirstCommit {
-                message: &message,
-                author: author.as_ref().map(|(n, e)| (n.as_str(), e.as_str())),
-            },
-        )
-    })
+    let set_up = SetUp {
+        // The only `.snxprj` the folder may hold (project scope).
+        project: matches!(scope, crate::app::VersionControlScope::Project)
+            .then(|| project_path.file_stem())
+            .flatten()
+            .map(|s| s.to_string_lossy().into_owned()),
+        use_lfs,
+        gitignore,
+        keep_agent_journals,
+        message,
+        author: author.map(|(name, email)| Author { name, email }),
+    };
+    match scope {
+        crate::app::VersionControlScope::Project => {
+            let write = write_to(app, &project_dir);
+            run_off_thread(scope, project_dir, async move {
+                match write {
+                    Ok(write) => write.change(Change::SetUp(set_up)).await.map(outcome_of),
+                    Err(why) => Ok(outcome_of(Err(why))),
+                }
+            })
+        }
+        crate::app::VersionControlScope::Library => {
+            let dir = project_dir.clone();
+            let job = move || outcome_of(set_up_library(&dir, &set_up));
+            let made = crate::io_ports::worker::run_job(job);
+            run_off_thread(scope, project_dir, made)
+        }
+    }
 }
 
 fn record_git_present(app: &mut Signex, dir: &std::path::Path) {
@@ -564,104 +598,61 @@ fn handle_enable_version_control_finished(
     }
 }
 
-/// Run `job` on the blocking pool and report its outcome as `Finished` for
-/// `project_dir`.
+/// Wait for `made`, a run on a worker, and report its outcome as `Finished`
+/// for `project_dir`. Its error is a worker that stopped.
 fn run_off_thread(
     scope: crate::app::VersionControlScope,
     project_dir: std::path::PathBuf,
-    job: impl FnOnce() -> crate::app::EnableVersionControlOutcome + Send + 'static,
+    made: impl Future<Output = Result<EnableVersionControlOutcome, String>> + Send + 'static,
 ) -> Task<Message> {
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(job)
-                .await
-                .unwrap_or_else(|e| {
-                    crate::app::EnableVersionControlOutcome::InitFailed(format!(
-                        "the version-control worker stopped: {e}"
-                    ))
-                })
-        },
-        move |outcome| {
-            Message::EnableVersionControl(crate::app::EnableVersionControlMsg::Finished {
-                scope,
-                project_dir: project_dir.clone(),
-                outcome,
-            })
-        },
-    )
+    Task::perform(made, move |made| {
+        let outcome = made.unwrap_or_else(|e| {
+            EnableVersionControlOutcome::InitFailed(format!(
+                "the version-control worker stopped: {e}"
+            ))
+        });
+        Message::EnableVersionControl(crate::app::EnableVersionControlMsg::Finished {
+            scope,
+            project_dir: project_dir.clone(),
+            outcome,
+        })
+    })
 }
 
-/// The first commit: its subject, and the author the dialog asked for when
-/// git had none (`None` uses git's own).
-#[derive(Debug, Clone, Copy)]
-struct FirstCommit<'a> {
-    message: &'a str,
-    author: Option<(&'a str, &'a str)>,
-}
-
-/// Blocking: everything Enable Version Control does on disk. Run from
-/// `spawn_blocking`.
-fn enable_version_control_blocking(
-    scope: crate::app::VersionControlScope,
-    project_dir: &std::path::Path,
-    project_stem: Option<&str>,
-    use_lfs: bool,
-    gitignore: Option<&str>,
-    keep_journals: bool,
-    commit: FirstCommit<'_>,
-) -> crate::app::EnableVersionControlOutcome {
+/// The managed ignore and attribute lines are part of the first commit, so
+/// a repository that was made has nothing left to write.
+fn outcome_of(made: Result<(), String>) -> crate::app::EnableVersionControlOutcome {
     use crate::app::EnableVersionControlOutcome as Outcome;
-    // Refuse a folder that holds other projects or personal files (#1205)
-    // before any `git init`; the library repeats the stem-less part.
-    if let Some(reason) =
-        signex_library::vcs_target_guard::system_version_control_refusal(project_dir, project_stem)
-    {
-        return Outcome::InitFailed(reason);
-    }
-    if let Err(error) = try_init_project_repo(
-        project_dir,
-        use_lfs,
-        matches!(scope, crate::app::VersionControlScope::Project),
-        gitignore,
-        keep_journals,
-        commit,
-    ) {
-        return Outcome::InitFailed(error.to_string());
-    }
-    // `enable_project_version_control` already merged the managed
-    // `.gitignore` block (both scopes) and `.gitattributes` block (project
-    // scope) before the initial commit, so nothing is left to write here.
-    Outcome::Created {
-        adapter_error: None,
-        commit_warning: None,
+    match made {
+        Ok(()) => Outcome::Created {
+            adapter_error: None,
+            commit_warning: None,
+        },
+        Err(why) => Outcome::InitFailed(why),
     }
 }
 
-/// Thin wrapper around `signex_library::enable_project_version_control`
-/// — kept here so the dispatch handler can stay synchronous and
-/// surface the `LibraryError` as a user-facing string.
-/// `project_scope` adds the managed `.gitattributes` block; both scopes
-/// get the managed `.gitignore` block. `gitignore` is the picker's unticked
-/// rows, merged in outside the block, or `None` for none. `commit` is the
-/// first commit's subject and the author the dialog asked for, which the
-/// library writes into the new repository's config (mockup row 26).
-fn try_init_project_repo(
-    project_dir: &std::path::Path,
-    use_lfs: bool,
-    project_scope: bool,
-    gitignore: Option<&str>,
-    keep_journals: bool,
-    commit: FirstCommit<'_>,
-) -> Result<(), signex_library::LibraryError> {
+/// Blocking: start the repository of a library's own folder. A library is no
+/// project, so it is made by the library crate and not through the
+/// `VersionRecorder` port. A folder that holds projects or personal files is
+/// refused before any `git init` (#1205).
+fn set_up_library(dir: &std::path::Path, set_up: &SetUp) -> Result<(), String> {
+    if let Some(reason) =
+        signex_library::vcs_target_guard::system_version_control_refusal(dir, None)
+    {
+        return Err(reason);
+    }
+    let author = set_up.author.as_ref();
     signex_library::enable_project_version_control_as(
-        project_dir,
-        use_lfs,
-        project_scope,
-        gitignore,
-        keep_journals,
-        commit.message,
-        commit.author,
+        dir,
+        set_up.use_lfs,
+        false,
+        set_up.gitignore.as_deref(),
+        set_up.keep_agent_journals,
+        &set_up.message,
+        author.map(|author| (author.name.as_str(), author.email.as_str())),
     )
+    .map_err(|error| error.to_string())
 }
 
 /// Build the per-row pick-list for the project-scope Enable Version

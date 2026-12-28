@@ -115,7 +115,7 @@ fn sync_timing_diagrams(app: &mut Signex) -> Task<Message> {
     changed |= timing.renders.revision() != before;
     timing.pending.extend(jobs.iter().map(|job| job.key));
     timing.drawings += jobs.len() as u64;
-    app.sync_lane_net_cache();
+    app.document_state.sync_open_lane_nets();
     let closed_reads = app.sync_closed_lane_nets();
     changed |= app.sync_timing_lane_marks();
     if changed {

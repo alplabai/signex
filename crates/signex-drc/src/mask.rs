@@ -9,9 +9,9 @@
 
 use std::collections::HashMap;
 
-use signex_types::pcb::PcbBoard;
+use signex_types::pcb::{Pad, PadShape, PcbBoard};
 use signex_types::pcb_layer::{BoardSide, CopperLayer};
-use signex_types::pcb_pad_mask::MaskKind;
+use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
 use pcb_geom::{
@@ -36,12 +36,13 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
 
 /// Each pair of openings on one side whose mask strip between them is
 /// wider than nothing and narrower than `limit`; openings that touch or
-/// overlap leave no strip.
+/// overlap leave no strip. An item opens once per side, but a custom pad
+/// its expansion shrinks apart opens each piece (#4311): the web between
+/// two pieces of one pad is measured too, a finding naming that pad once.
 fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> {
     let shapes: Vec<Shape> = openings.iter().map(|p| p.shape.clone()).collect();
-    let pairs = near_pairs(&shapes, *limit, |i, j| {
-        openings[i].side == openings[j].side && openings[i].owner != openings[j].owner
-    });
+    // `near_pairs` never pairs an opening with itself.
+    let pairs = near_pairs(&shapes, *limit, |i, j| openings[i].side == openings[j].side);
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
     for (i, j) in pairs {
         if shapes[i].overlaps(&shapes[j]) {
@@ -57,6 +58,7 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
         let (a, b) = (&openings[i], &openings[j]);
         let mut items = vec![a.owner, b.owner];
         items.sort_unstable();
+        items.dedup();
         if worst.get(&items).is_some_and(|v| v.measured_nm <= width) {
             continue;
         }
@@ -241,8 +243,9 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
 }
 
 /// The own solder mask and paste expansion of each placed pad (#3228),
-/// measured as its smaller per-edge growth, against the kinds `checks`
-/// turns on. A pad that follows the rule has none of its own.
+/// measured as its opening's edges move (`limit_edge_mm`, #4327), against
+/// the kinds `checks` turns on. A pad that follows the rule has none of its
+/// own.
 fn pad_expansions(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -271,7 +274,7 @@ fn pad_expansions(
                 let Some(value) = pad.mask.get(kind).filter(|_| on) else {
                     continue;
                 };
-                let Some(nm) = manual_nm(Some(value.edge_mm(pad.size))) else {
+                let Some(nm) = manual_nm(Some(limit_edge_mm(pad, value))) else {
                     continue;
                 };
                 for limit in kinds {
@@ -280,6 +283,23 @@ fn pad_expansions(
             }
         }
     }
+}
+
+/// The edge movement an expansion limit measures on `pad` (#4327): a custom
+/// pad's outline moves by one offset, read as the outline reads it
+/// (`MaskValue::edge_mm`, over its size on its own face); a box pad opens
+/// per axis and keeps its smaller per-edge growth (#3228).
+fn limit_edge_mm(pad: &Pad, value: MaskValue) -> f64 {
+    if pad.shape != PadShape::Custom {
+        return value.box_edge_mm(pad.size);
+    }
+    let on_top = pad.drill.is_some() || pad.layers.iter().any(|l| l == "TopCopper");
+    let face = if on_top {
+        CopperLayer::Top
+    } else {
+        CopperLayer::Bottom
+    };
+    value.edge_mm(pad.size_on(face))
 }
 
 fn untented_manual(side: ViaMaskSide) -> Option<i64> {

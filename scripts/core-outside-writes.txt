@@ -77,8 +77,8 @@ stays active_tab
 # principle: an escape of the whole struct can write every group; it is
 #   counted once, where it starts.
 #   35 (evidence): the direct save route beside the document store is gone
-#   (#2326).
-group whole_struct 35
+#   (#2326). 34: `abandon_parked_sheet` is a DocumentState op (#2704).
+group whole_struct 34
 
 # what: a call on the whole document_state of an accessor that hands a `&mut`
 #   out: an `impl DocumentState` fn whose return type holds `&mut`
@@ -92,16 +92,22 @@ group whole_struct 35
 #   accessors by their return type, not by the field they borrow, and a
 #   hand-kept accessor-to-field map would drift as accessors change; the
 #   count stays exact either way.
-group accessors 8
+#   7: a created library is listed on its project by a core op (#2326).
+group accessors 7
 
 # what: the open documents, their engines, ids, epochs and caches.
-# evidence: 107 on rv2/b01-i3734 (108 on #3775: two Export Job writes in
-#   output_job/document.rs became DocumentState ops, state/output_jobs.rs; the
-#   blocking Exclude save is test-only now, one write fewer). One of the 107 is
-#   in the `impl DocumentState` block of app/compiled_design/stale.rs, outside
-#   app/state/.
+# evidence: 105 on slice 6 (107 on rv2/b01-i3734: a re-key moves a board's
+#   save revision through a DocumentState op, two writes fewer). One of the 105
+#   is in the `impl DocumentState` block of app/compiled_design/stale.rs,
+#   outside app/state/. 96 once a command client's step opens, lands and rolls
+#   back its sheets in app/state/sheet_change/ (step.rs, agent_step.rs, #2704).
+#   94 once the core lands a save and ends a library's pending entry (#2326).
+#   93 once `revert` takes a sheet back through
+#   DocumentState::discard_sheet_group_top (#2704). 91 once
+#   app/state/document_close.rs lets go of a closing tab's sheet and
+#   app/state/undo_group_step.rs steps the sheets of a mixed group (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 107
+group documents 91
 field documents document_ids
 field documents engines
 field documents boards
@@ -124,13 +130,13 @@ field documents ownership
 field documents reuse_blocks
 
 # what: the editor drafts: symbol, footprint and component row.
-# evidence: 109 on rv2/b01-i3734 (112 on e72fe7d47: 21 calls of the three
-#   counted-method row accessors below, row_editor_mut 18, close_row_editor 2,
-#   open_row_editor 1, the three `&mut self.document_state.row_drafts` inside
-#   them in app/row_editors.rs, and 88 field writes). The blocking primitive
-#   save and its preview refreshes are test-only now, three writes fewer.
+# evidence: 101 on slice 6 (109 on rv2/b01-i3734: a re-key and a Save As move
+#   a symbol or footprint editor through DocumentState ops, eight writes
+#   fewer). They include the calls of the three counted-method row accessors
+#   below and the three `&mut self.document_state.row_drafts` inside them in
+#   app/row_editors.rs.
 # principle: ADR-0006 "Before 4a" splits and D1: a draft is core state.
-group drafts 109
+group drafts 101
 field drafts symbol_editors
 field drafts footprint_editors
 field drafts row_drafts
@@ -177,8 +183,14 @@ field admission person_loose_documents
 # what: the project histories and undo groups.
 # evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
+#   16 once DocumentState::mint_undo_group counts the groups (#2704).
+#   15 once the core plans a project write and ends the typing run (#2326).
+#   14 once `revert` drops its group through
+#   DocumentState::take_undo_group_record (#2704). 12 once
+#   app/state/undo_group_step.rs records a mixed group's step and
+#   DocumentState::end_project_typing_runs ends them on a tab switch (#2326).
 # principle: histories are core state (ADR-0006 slice table, #2975).
-group histories 17
+group histories 12
 field histories rules_history
 field histories general_history
 field histories net_class_history
@@ -188,14 +200,17 @@ field histories undo_depth
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).
-# evidence: 33 on 30d8fe0e024, mostly app/command/agent_edits/ (35 on
-#   0210bd8e81e; the agent-step records go through
-#   DocumentState::record_agent_step since #3895, so the copies in
+# evidence: 26 once a command client's step and the sheets that join it are
+#   kept in app/state/sheet_change/ (agent_step.rs, step_joined.rs, #2704);
+#   mostly app/command/agent_edits/. 30 once the edit target of
+#   `on_edit_target` is set and put back in app/state/sheet_change/target.rs
+#   (#2704). 33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go
+#   through DocumentState::record_agent_step since #3895, so the copies in
 #   group_run.rs and single.rs went. 37 on e72fe7d47; run_with_reads runs
 #   through with_gui_reads, which already sets and clears
 #   `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 33
+group agent_journal 26
 field agent_journal agent_edits
 field agent_journal command_refusal
 
@@ -233,9 +248,10 @@ field projects removed_profile_names
 field projects open_library_files
 
 # what: the once-per-open notice ledgers and due flags.
-# evidence: 11 on e72fe7d47.
+# evidence: 11 on e72fe7d47. 10 once app/state/document_close.rs forgets a
+#   closed loose sheet's designator note (#2326).
 # principle: ledgers are core state (ADR-0006 slice table).
-group ledgers 11
+group ledgers 10
 field ledgers erc_fallback_noted
 field ledgers profile_drift_noted
 field ledgers read_only_refusal_noted
@@ -245,7 +261,10 @@ field ledgers instance_note_due
 field ledgers recovery_check_due
 
 # what: owed work: saves, reads, restores, path moves, imports, probes.
-# evidence: 173: a library rename ends in two places fewer (#2326).
+# evidence: 153: app/state/document_close.rs cancels a closing document's
+#   restore and forgets its save records (#2326).
+#   156: a save and a Save All end in the core (#2326).
+#   173: a library rename ends in two places fewer (#2326).
 #   175: a project file queues no follow-up save of its own (#2326).
 #   176: a Save All is parked and taken through app/state/store_saves.rs
 #   (#2326). 178 on rv2/b01-i3734 (181 on rv/b01-i3734, 182 on e72fe7d47;
@@ -253,7 +272,7 @@ field ledgers recovery_check_due
 #   and primitive saves are test-only now, three writes fewer), most through
 #   the `&mut self` methods of document_saves, autosave and pending_path_ops.
 # principle: owed work is core state (ADR-0006 slice table, ADR-0003).
-group owed_work 173
+group owed_work 153
 field owed_work document_saves
 field owed_work parked_save_all_settles
 field owed_work autosave
@@ -280,3 +299,10 @@ field owed_work rail_rename
 # principle: owed work is core state (ADR-0006 slice table).
 group git 0
 field git version_queue
+
+# what: the net names a timing diagram's lanes may link to (#3522, #3626).
+# evidence: 0 since app/core/schematic/lane_nets.rs owns them (they were
+#   ui_state.timing before) and app/state/lane_nets.rs holds its core ops.
+# principle: a command's refusal reads core state only (ADR-0006 slice 6).
+group lane_nets 0
+field lane_nets lane_nets

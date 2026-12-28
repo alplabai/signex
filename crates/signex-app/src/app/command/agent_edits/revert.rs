@@ -13,14 +13,18 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::{Value, json};
+use signex_commands::agent::parse_documents;
 use signex_engine::UndoGroupId;
 
 use super::apply::file_name;
-use super::wire::parse_documents;
+use super::land::revision_now;
 use crate::app::Signex;
+use crate::app::agent::as_step_events;
 use crate::app::command::document_operands::named;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentTarget;
+use crate::app::projector::log_notices;
+use crate::app::state::document_kinds::agent_steps_at;
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 
@@ -75,9 +79,10 @@ fn named_document(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
     document_path(named(app, args)?)
 }
 
-/// Whether `path` is a board's (#4075).
-pub(super) fn is_board(app: &Signex, path: &Path) -> bool {
-    app.document_state.board_engine(path).is_some()
+/// Does the loaded document at `path` give back only its newest step, as a
+/// board does (#4075)?
+pub(super) fn gives_back_newest_only(app: &Signex, path: &Path) -> bool {
+    agent_steps_at(app, path).is_some_and(|steps| !steps.takes_back_as_new_step())
 }
 
 /// The documents of `group`: the sheets and boards its record holds, else
@@ -94,13 +99,19 @@ pub(super) fn members_of(app: &Signex, group: UndoGroupId, path: &Path) -> Vec<P
     }
 }
 
+/// Why `group` cannot be taken back on the document at `path` right now, or
+/// `None` when it can.
+fn blocked_on(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
+    match agent_steps_at(app, path) {
+        Some(steps) => steps.refusal(app, path, group),
+        None => Some(format!("{} is not loaded", file_name(path))),
+    }
+}
+
 /// Why `group` cannot be taken back on the sheet at `path` right now, or
 /// `None` when it can: it must be that sheet's newest step, with nothing the
 /// person undid to redo and nothing the person is in the middle of.
-fn blocked_on(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
-    if is_board(app, path) {
-        return board_blocked_on(app, path, group);
-    }
+pub(crate) fn sheet_step_refusal(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
     let name = file_name(path);
     let Some(engine) = app.document_state.engines.get(path) else {
         return Some(format!("{name} is not loaded"));
@@ -123,10 +134,10 @@ fn blocked_on(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
     app.person_busy_on(path).map(str::to_string)
 }
 
-/// [`blocked_on`] for the board at `path` (#4075): the same checks, with
-/// the person's work on a board (`board_busy`, as `restore_revisions` reads
-/// it).
-fn board_blocked_on(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
+/// [`sheet_step_refusal`] for the board at `path` (#4075): the same checks,
+/// with the person's work on a board (`board_busy`, as `restore_revisions`
+/// reads it).
+pub(crate) fn board_step_refusal(app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
     let name = file_name(path);
     // A parked board (its tab closed, kept for saving) takes no step.
     let engine =
@@ -172,12 +183,7 @@ fn redo_refusal(group: UndoGroupId, name: &str) -> String {
 /// Whether `group` is on the undo stack of the document at `path` under a
 /// later step.
 fn is_older(app: &Signex, path: &Path, group: UndoGroupId) -> bool {
-    if let Some(board) = app.document_state.board_engine(path) {
-        return board.next_undo_group() != Some(group) && board.has_undo_group(group);
-    }
-    (app.document_state.engines.get(path)).is_some_and(|engine| {
-        engine.next_undo_group() != Some(group) && engine.has_undo_group(group)
-    })
+    agent_steps_at(app, path).is_some_and(|steps| steps.is_older(app, path, group))
 }
 
 /// The documents the call names: `document`, and each of the `documents`
@@ -231,7 +237,7 @@ pub(super) fn cover_refusal(
 
 /// A document of the group taken back: its path, the revision it is at,
 /// and for a sheet the patch to settle (a board settled itself).
-type Taken = (PathBuf, u64, Option<signex_engine::DocumentPatch>);
+pub(crate) type TakenBack = (PathBuf, u64, Option<signex_engine::DocumentPatch>);
 
 pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match named_document(app, args) {
@@ -242,10 +248,9 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         Some(OperandValue::Text(text)) => parse_groups(text),
         _ => return refused("the operand `group` is needed"),
     };
-    let on_board = is_board(app, &path);
     // #4132: chosen edits of one call, taken back as a new step.
     if let Some(OperandValue::Text(list)) = args.operand("edits") {
-        if on_board {
+        if gives_back_newest_only(app, &path) {
             return refused(sheets_only("`edits`", &path));
         }
         return match groups {
@@ -274,7 +279,7 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
     // step is taken back only while it is the newest (#4075).
     let allow_older = matches!(args.operand("allow_older"), Some(OperandValue::Bool(true)));
     if allow_older && members.iter().any(|member| is_older(app, member, group)) {
-        if let Some(board) = members.iter().find(|member| is_board(app, member)) {
+        if let Some(board) = (members.iter()).find(|member| gives_back_newest_only(app, member)) {
             return refused(sheets_only("`allow_older=true`", board));
         }
         return super::revert_older::revert_older(app, &path, group, &members, &label);
@@ -298,16 +303,17 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
         return refused(reason.clone());
     }
     if let Some(reason) = failure.as_ref() {
-        // The checks above make this unreachable. Documents already taken
-        // back stay so: the state below follows them, never a stale group.
+        // The checks above do not cover a value the person is typing: it can
+        // be refused once the step is back, say on a drawing that is locked
+        // again. Documents already taken back stay so: the state below follows
+        // them, never a stale group.
         crate::diagnostics::log_error(
             "A command client's revert stopped after some documents of the group were already taken back",
             &anyhow::anyhow!(reason.clone()),
         );
-        debug_assert!(false, "a revert failed after the checks: {reason}");
     }
     app.document_state.agent_edits.forget_step(group);
-    app.document_state.undo_groups.remove(&group);
+    app.document_state.take_undo_group_record(group);
     // Undo can bring back an older embedded library symbol.
     app.library.drift.check_pending = true;
     for (member, _, patch) in &taken {
@@ -320,7 +326,7 @@ pub(in crate::app::command) fn revert(app: &mut Signex, args: &CommandArgs) -> R
             signex_engine::DocumentPatch::NONE,
             "#2645: a revert with no patch"
         );
-        app.after_sheet_change(member, *patch);
+        as_step_events(app, |app| app.after_sheet_change(member, *patch));
     }
     if let Some(reason) = failure {
         return refused(format!(
@@ -340,62 +346,71 @@ fn sheets_only(what: &str, board: &Path) -> String {
     )
 }
 
-/// Take back every step of `group` on top of each of `members`, sheets and
-/// boards: what was taken back, and why it stopped, if it did.
+/// Take back every step of `group` on top of each of `members`: what was
+/// taken back, and why it stopped, if it did.
 fn take_back(
     app: &mut Signex,
     members: &[PathBuf],
     group: UndoGroupId,
-) -> (Vec<Taken>, Option<String>) {
-    let mut taken: Vec<Taken> = Vec::new();
+) -> (Vec<TakenBack>, Option<String>) {
+    let mut taken: Vec<TakenBack> = Vec::new();
     for member in members {
-        if is_board(app, member) {
-            match app.discard_board_group(member, group) {
-                Ok(true) => {
-                    let revision =
-                        (app.document_state.board_engine(member)).map_or(0, |e| e.revision());
-                    taken.push((member.clone(), revision, None));
-                }
-                Ok(false) => return (taken, Some("nothing was changed".to_string())),
-                Err(error) => return (taken, Some(error.to_string())),
-            }
-            continue;
-        }
-        let Some(engine) = app.document_state.engines.get_mut(member) else {
+        let Some(steps) = agent_steps_at(app, member) else {
             continue;
         };
-        let mut patch: Option<signex_engine::DocumentPatch> = None;
-        let mut failure = None;
-        // Every step of the call on this sheet goes back (#4075).
-        while engine.next_undo_group() == Some(group) {
-            match engine.discard_undo_group_top(group) {
-                Ok(Some(pair)) => {
-                    patch = Some(patch.map_or(pair.document, |sum| sum | pair.document));
-                }
-                Ok(None) => break,
-                Err(error) => {
-                    failure = Some(error.to_string());
-                    break;
-                }
-            }
-        }
-        // A discard can leave a notice (typed drawing edit dropped).
-        Signex::report_engine_warnings(engine, &app.ui_state.i18n);
-        let revision = engine.revision();
-        match (patch, failure) {
-            (Some(patch), failure) => {
-                taken.push((member.clone(), revision, Some(patch)));
-                if failure.is_some() {
-                    return (taken, failure);
-                }
-            }
-            (None, failure) => {
-                let why = failure.unwrap_or_else(|| "nothing was changed".to_string());
-                return (taken, Some(why));
-            }
+        let (went_back, failure) = steps.take_back(app, member, group);
+        taken.extend(went_back);
+        if failure.is_some() {
+            return (taken, failure);
         }
     }
     (taken, None)
+}
+
+/// Take back every step of `group` on top of the board at `path`.
+pub(crate) fn take_back_on_board(
+    app: &mut Signex,
+    path: &Path,
+    group: UndoGroupId,
+) -> (Option<TakenBack>, Option<String>) {
+    match app.discard_board_group(path, group) {
+        Ok(true) => {
+            let revision = (app.document_state.board_engine(path)).map_or(0, |e| e.revision());
+            (Some((path.to_path_buf(), revision, None)), None)
+        }
+        Ok(false) => (None, Some("nothing was changed".to_string())),
+        Err(error) => (None, Some(error.to_string())),
+    }
+}
+
+/// Take back every step of `group` on top of the sheet at `path`.
+pub(crate) fn take_back_on_sheet(
+    app: &mut Signex,
+    path: &Path,
+    group: UndoGroupId,
+) -> (Option<TakenBack>, Option<String>) {
+    let before = revision_now(app, path);
+    // Every step of the call on this sheet goes back (#4075).
+    let Some(discard) = (app.document_state).discard_sheet_group_top(path, group) else {
+        return (None, None);
+    };
+    // A discard can leave a notice (typed drawing edit dropped).
+    log_notices(&app.ui_state.i18n, &discard.notices);
+    let failure = discard.error.map(|error| error.to_string());
+    let revision = revision_now(app, path);
+    // A step taken back moves the revision, so one with an empty patch
+    // still counts and reaches the check of the caller (#2645).
+    let stopped = revision == before;
+    if stopped {
+        let why = failure.unwrap_or_else(|| "nothing was changed".to_string());
+        return (None, Some(why));
+    }
+    // The engine does not say what the entry that failed had moved already.
+    let patch = match failure {
+        Some(_) => signex_engine::DocumentPatch::FULL,
+        None => discard.patch,
+    };
+    (Some((path.to_path_buf(), revision, Some(patch))), failure)
 }
 
 /// The answer of a revert that took back `taken`, and its Messages line.
@@ -404,7 +419,7 @@ fn answer(
     group: UndoGroupId,
     path: &Path,
     members: &[PathBuf],
-    taken: &[Taken],
+    taken: &[TakenBack],
 ) -> Ran {
     let names: Vec<String> = members.iter().map(|member| file_name(member)).collect();
     // A single command's label already says its document.

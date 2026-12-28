@@ -16,6 +16,8 @@ mod branch_switch_holds;
 mod case_fold_tests;
 mod channel_views;
 mod command_refusal;
+pub(crate) mod command_registry;
+pub(crate) mod commands;
 mod confine;
 mod consent;
 #[cfg(test)]
@@ -25,6 +27,8 @@ mod dirty;
 #[cfg(test)]
 mod dirty_tests;
 mod document;
+mod document_close;
+pub(crate) mod document_kinds;
 mod document_load;
 pub(crate) mod document_memos;
 mod document_view;
@@ -47,6 +51,7 @@ mod interaction;
 mod keymap_recorder;
 mod keymap_status;
 mod keymap_writing;
+mod lane_nets;
 pub(crate) mod library_entry;
 mod link_policy;
 mod machine_rules;
@@ -86,6 +91,7 @@ pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
 mod project_modules;
 mod project_task;
+pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
 mod reference_policy;
@@ -94,15 +100,20 @@ mod root_binds;
 mod row_retable;
 pub(crate) mod rule_profile_ui;
 pub(crate) mod rules_history;
+mod save_all;
+mod save_landing;
+mod save_plan;
 pub(crate) mod scope;
 mod setup_profile_names;
 pub(crate) mod sheet_change;
 mod sheet_read;
 pub(crate) mod sheet_refs;
+pub(crate) mod sheet_stamp;
 mod step_provenance;
 mod store_saves;
 mod tab_placements;
 mod ui;
+pub(crate) mod undo_group_step;
 pub(crate) mod untrusted_file;
 mod version_commits;
 pub(crate) mod volume_case;
@@ -117,7 +128,7 @@ pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub use agent_edits::AgentEdits;
-pub(crate) use agent_edits::{CallSteps, JoinedSheet, PlacedRun};
+pub(crate) use agent_edits::{CallSteps, PlacedRun};
 pub use benches::Benches;
 pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
@@ -132,7 +143,7 @@ pub use bom_columns::{
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
 pub(crate) use document::SheetReadOnly;
-pub(crate) use document_load::SheetInstall;
+pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
 pub use error_notice::{ErrorNotice, NoticeAction, NoticeSeverity, untranslated, verbatim};
 pub use exclude_saves::ExcludeSaves;
@@ -149,6 +160,7 @@ pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState}
 pub(crate) use pcb_board_job::tests::poured_board;
 pub(crate) use pcb_board_job::{BoardWorked, Landed};
 pub(crate) use pcb_board_job_slot::JobTicket;
+pub(crate) use pcb_drc::{DrcAsker, DrcSetup, DrcStart};
 pub(crate) use pcb_ratsnest::{DrawnBoard, PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,
@@ -168,6 +180,10 @@ pub use placement::{
 pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
+pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
+pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
+pub(crate) use save_plan::{AdmittedSave, DiskCheck, SaveExpect, SavePlace, SavePlan, UnboundSave};
 pub(crate) use sheet_read::SheetUnreadable;
 pub use sheet_read::UnreadableCause;
 pub use signex_types::path_key::CaseFold;
@@ -212,6 +228,9 @@ pub struct Signex {
     pub(crate) held_path_ops: Vec<crate::app::held_path_ops::HeldPathOp>,
     /// The shell's rule-profile write gate (`state/profile_writes.rs`).
     pub(crate) profile_write_gate: std::sync::Arc<rule_profile_ui::WriteGate>,
+    /// The registered commands (`state/command_registry/`), filled once
+    /// while the app is made; `run_operands` takes its handlers from it.
+    pub(crate) commands: command_registry::CommandRegistry<crate::app::command::OperandHandler>,
 }
 
 /// Role of a non-main window opened by Signex. Phase 2 adds detached
@@ -667,6 +686,9 @@ pub struct DocumentState {
     /// The project commits asked for and not finished; written through
     /// `state/version_commits.rs`.
     pub version_queue: crate::app::core::version_queue::VersionQueue,
+    /// The net names a timing diagram's lanes may link to (#3522, #3626);
+    /// written through `state/lane_nets.rs`.
+    pub(crate) lane_nets: crate::app::core::schematic::lane_nets::LaneNets,
     /// #478 review — paths whose async schematic/PCB read+parse
     /// (`open_schematic_file` / `open_pcb_file`) has been spawned but
     /// hasn't completed yet. Without this, firing the same open twice

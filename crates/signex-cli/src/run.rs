@@ -10,6 +10,7 @@ use signex_app::diagnostics;
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 
 use crate::attach::Attached;
+use crate::channel::Connection;
 use crate::cli::RunOptions;
 use crate::confine::canonical;
 use crate::input::{Line, read_line};
@@ -17,7 +18,7 @@ use crate::policy::Policy;
 use crate::protocol::{Request, ResultLine, parse_request, request_from_args};
 use crate::route::{Placement, place};
 use crate::session::Session;
-use signex_app::keymap::capability::Capability;
+use signex_commands::capability::Capability;
 
 /// `--dry-run`: `request` with `dry_run=true`, or why it cannot be one: only a
 /// command with a `dry_run` operand can promise to change nothing. A read-only
@@ -27,12 +28,12 @@ fn with_dry_run(mut request: Request, dry_run: bool) -> Result<Request, String> 
         return Ok(request);
     }
     let harmless = request.id == "open_document"
-        || signex_app::keymap::AppCommandId::new(request.id.as_str())
+        || signex_commands::AppCommandId::new(request.id.as_str())
             .is_ok_and(|id| signex_app::headless::is_query(&id));
     if harmless {
         return Ok(request);
     }
-    let takes_it = signex_app::command::catalog::metadata_for_str(&request.id)
+    let takes_it = signex_commands::catalog::metadata_for_str(&request.id)
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "dry_run"));
     if !takes_it {
         return Err(format!(
@@ -141,7 +142,7 @@ pub fn run(
 
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
-        Placement::Attach(peer) => {
+        Placement::Attach { lease, app } => {
             if !options.trust_origins.is_empty() {
                 return Err(
                     "--trust-origin applies to a headless run; a running Signex uses the \
@@ -159,7 +160,7 @@ pub fn run(
             // The app writes the access and edit journals; `Attached` names
             // this program, its rights and the policy's mode to it so they
             // are recorded there.
-            let connection = peer.connect()?;
+            let connection = Connection::to(&*lease, &app)?;
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }
@@ -203,6 +204,7 @@ fn run_headless(
     // only a headless run builds them.
     let ports = signex_app::configure::native::headless_ports();
     let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref(), ports)?;
+    session.start_with_the_persons_result_record();
     // #2977 (M4 of the 2026-11-27 security review): only a run that holds
     // `run-cells` runs notebook cells, and then only those the person
     // allowed for this project folder in Signex.
@@ -407,6 +409,7 @@ mod tests {
                 data: Some(self.0.clone()),
                 messages: Vec::new(),
                 changed: Vec::new(),
+                events: Vec::new(),
             }
         }
     }

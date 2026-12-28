@@ -1,14 +1,18 @@
 //! #2959: `RequestOutcome::Ran` and `Answered` report the undo group the run landed in, and
 //! undoing that group takes the whole run back as one step.
 
-use signex_engine::Command;
+use std::collections::HashSet;
+use std::path::PathBuf;
+
 use signex_engine::pcb::BoardCommand;
+use signex_engine::{Command, UndoGroupId};
 use signex_types::pcb::Point;
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::{AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface};
 use crate::app::agent::tests::{app_at_work, end_the_wire};
 use crate::app::command::queries::tests::{WIRE_A, app_with, path, uid};
+use crate::app::edit_tail_seam_tests::messages::short_unique;
 use crate::app::handlers::editing_commands::net_color_driver as colours;
 use crate::app::{Signex, UndoGroupKind, UndoGroupSheets};
 use crate::keymap::AppCommandId;
@@ -252,6 +256,49 @@ fn a_board_step_beside_a_minted_sheet_group_joins_it() {
     );
 }
 
+/// #2326: an undo and a redo from the board of a group that also changed
+/// sheets say `step` for each sheet, the active one and the other.
+#[test]
+fn a_board_step_with_sheets_says_step_for_each_sheet() {
+    use crate::app::root_binding::folder_key;
+    use signex_commands::agent::{Event, EventCause, Status};
+
+    let mut app = app_with(&[("a.snxsch", 100), ("b.snxsch", 101)]);
+    let sheets = [path("a.snxsch"), path("b.snxsch")];
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board_path = dir.path().join("board.snxpcb");
+    open_empty_board(&mut app, &board_path);
+    colours::activate(&mut app, &sheets[0]);
+
+    let watch = app.watch_run();
+    for sheet in &sheets {
+        let colors = [(uid(WIRE_A), colours::color(6))].into_iter().collect();
+        let engine = app.document_state.engines.get_mut(sheet).unwrap();
+        engine.execute(Command::SetNetColors { colors }).unwrap();
+    }
+    app.execute_board_commands(&board_path, vec![outline(10.0)], None)
+        .expect("the board takes the edit");
+    let outcome = app.with_landed_group(RequestOutcome::ran(), watch, RequestSurface::Headless);
+    let group = outcome.undo_group().expect("the run lands in a group");
+    assert_eq!(app.document_state.undo_groups[&group].live.len(), 2);
+
+    let changed = sheets.each_ref().map(|sheet| sheet.display().to_string());
+    for undo in [true, false] {
+        app.begin_request_events();
+        assert!(app.step_board_history(&board_path, undo));
+        let events = app.take_request_events(Status::Ran, &changed);
+        assert_eq!(events.len(), sheets.len(), "{events:?}");
+        for sheet in &sheets {
+            let wanted = Event::DocumentChanged {
+                document: folder_key(sheet).expect("a key"),
+                collections: vec!["net_colors".to_string()],
+                cause: EventCause::Step,
+            };
+            assert!(events.contains(&wanted), "undo {undo}: {events:?}");
+        }
+    }
+}
+
 /// #3573: a command group's record stays while a history holds the group,
 /// on its redo side too, and goes once none does.
 #[test]
@@ -321,4 +368,245 @@ fn a_project_wide_edit_reports_the_group_it_minted() {
             Some(group)
         );
     }
+}
+
+// ---- A mixed group: two sheets and a board in one step (#2366).
+
+/// Sheets named `names` (the first one active) and a board, each clean until
+/// one step of one group ran on it.
+struct MixedGroup {
+    app: Signex,
+    sheets: [PathBuf; 2],
+    board: PathBuf,
+    group: UndoGroupId,
+    _dir: tempfile::TempDir,
+}
+
+fn mixed_group(names: [&str; 2], board: &str) -> MixedGroup {
+    let mut app = app_with(&[(names[0], 100), (names[1], 101)]);
+    let sheets = [path(names[0]), path(names[1])];
+    let dir = tempfile::tempdir().expect("temp dir");
+    let board = dir.path().join(board);
+    open_empty_board(&mut app, &board);
+    app.document_state.mark_document_clean(&board);
+    colours::activate(&mut app, &sheets[0]);
+
+    let group = app.mint_undo_group();
+    for sheet in &sheets {
+        let engine = app.document_state.engines.get_mut(sheet).unwrap();
+        engine.begin_transaction().unwrap();
+        engine.execute(colour_wire_a(6)).unwrap();
+        engine.commit_transaction(Some(group)).unwrap();
+        app.document_state.sync_history_dirty(sheet);
+    }
+    let step = crate::app::CheckedStep {
+        label: "Swap",
+        expected_revision: app.document_state.board_engine(&board).unwrap().revision(),
+    };
+    app.execute_board_commands_grouped(&board, vec![outline(10.0)], step, group)
+        .expect("the board takes the edit");
+    let record = UndoGroupSheets {
+        kind: UndoGroupKind::FootprintSwap,
+        live: sheets.to_vec(),
+        boards: vec![board.clone()],
+        ..Default::default()
+    };
+    app.document_state.record_undo_group(group, record);
+    MixedGroup {
+        app,
+        sheets,
+        board,
+        group,
+        _dir: dir,
+    }
+}
+
+fn colour_wire_a(r: u8) -> Command {
+    let colors = [(uid(WIRE_A), colours::color(r))].into_iter().collect();
+    Command::SetNetColors { colors }
+}
+
+impl MixedGroup {
+    /// The revision of each sheet and of the board: any step moves one.
+    fn revisions(&self) -> [u64; 3] {
+        let docs = &self.app.document_state;
+        let [a, b] = &self.sheets;
+        [
+            docs.engines[a].revision(),
+            docs.engines[b].revision(),
+            docs.board_engine(&self.board).unwrap().revision(),
+        ]
+    }
+
+    fn unsaved(&self) -> [bool; 3] {
+        let docs = &self.app.document_state;
+        let [a, b] = &self.sheets;
+        [a, b, &self.board].map(|path| docs.is_document_dirty(path))
+    }
+
+    /// The step is refused with `line` in Messages, and nothing moved.
+    fn assert_refused(&mut self, undo: bool, line: &str) {
+        let before = (self.revisions(), self.unsaved());
+        assert!(!self.app.step_board_undo_group(self.group, undo));
+        assert_eq!((self.revisions(), self.unsaved()), before, "nothing moved");
+        assert_eq!(crate::diagnostics::logged_count(line), 1, "{line}");
+    }
+}
+
+#[test]
+fn a_later_step_on_the_board_alone_refuses_the_mixed_undo_whole() {
+    let name = format!("{}.snxpcb", short_unique("later"));
+    let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], &name);
+    mixed
+        .app
+        .execute_board_commands(&mixed.board, vec![outline(20.0)], None)
+        .expect("the board takes the later edit");
+    mixed.assert_refused(
+        true,
+        &format!(
+            "Cannot undo the footprint change: {name} has a later step. Undo the newer edit there first."
+        ),
+    );
+}
+
+#[test]
+fn a_later_step_on_one_sheet_alone_refuses_the_mixed_step_whole() {
+    let name = format!("{}.snxsch", short_unique("later"));
+    let mut mixed = mixed_group(["a.snxsch", &name], "board.snxpcb");
+    let edit = |mixed: &mut MixedGroup| {
+        let docs = &mut mixed.app.document_state;
+        let engine = docs.engines.get_mut(&mixed.sheets[1]).unwrap();
+        engine.execute(colour_wire_a(9)).unwrap();
+    };
+    edit(&mut mixed);
+    let line = |verb: &str| {
+        format!(
+            "Cannot {verb} the footprint change: {name} has a later step. Undo the newer edit there first."
+        )
+    };
+    mixed.assert_refused(true, &line("undo"));
+
+    // The same edit after the undo blocks the redo.
+    let engine = (mixed.app.document_state.engines).get_mut(&mixed.sheets[1]);
+    engine.unwrap().undo().unwrap();
+    assert!(mixed.app.step_board_undo_group(mixed.group, true));
+    edit(&mut mixed);
+    mixed.assert_refused(false, &line("redo"));
+}
+
+/// A board that no longer holds the step is found before any sheet moves.
+#[test]
+fn a_board_out_of_reach_refuses_the_mixed_undo_whole() {
+    let name = format!("{}.snxpcb", short_unique("gone"));
+    let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
+    let record = mixed.app.document_state.undo_groups.get_mut(&mixed.group);
+    record.unwrap().boards.push(PathBuf::from(&name));
+    mixed.assert_refused(
+        true,
+        &format!("Cannot undo the project-wide footprint change: {name} was saved and closed"),
+    );
+}
+
+#[test]
+fn a_mixed_undo_and_redo_leave_the_unsaved_marks_with_the_history() {
+    let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
+    assert_eq!(mixed.unsaved(), [true; 3], "the step is not saved");
+
+    assert!(mixed.app.step_board_undo_group(mixed.group, true));
+    assert_eq!(mixed.unsaved(), [false; 3], "back at the save point");
+    let [a, b] = mixed.sheets.clone();
+    assert_eq!(
+        mixed.app.document_state.undo_groups[&mixed.group].undone,
+        vec![a, b, mixed.board.clone()]
+    );
+
+    assert!(mixed.app.step_board_undo_group(mixed.group, false));
+    assert_eq!(mixed.unsaved(), [true; 3], "unsaved again");
+}
+
+/// Today's result, not a wanted one: a board whose tab closed with unsaved
+/// edits takes no step, and the sheets of its group move all the same.
+#[test]
+fn a_closed_unsaved_board_stays_while_the_sheets_of_its_group_move() {
+    let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
+    let [a, b] = mixed.sheets.clone();
+    let docs = &mut mixed.app.document_state;
+    let tab = (docs.tabs.iter()).position(|tab| tab.path == mixed.board);
+    let tab = tab.expect("the board's tab");
+    let engine = docs.take_tab_board_engine(tab).expect("its engine");
+    docs.tabs.remove(tab);
+    docs.park_pcb_board(mixed.board.clone(), engine);
+    colours::activate(&mut mixed.app, &a);
+
+    assert!(mixed.app.step_board_undo_group(mixed.group, true));
+    let docs = &mixed.app.document_state;
+    for sheet in [&a, &b] {
+        assert_eq!(docs.engines[sheet].next_redo_group(), Some(mixed.group));
+    }
+    let board = docs.board_engine(&mixed.board).unwrap();
+    assert_eq!(board.next_undo_group(), Some(mixed.group), "did not move");
+    assert_eq!(docs.undo_groups[&mixed.group].undone, vec![a, b]);
+}
+
+/// A net-class pick whose class edit is gone is read past in a group of
+/// sheets, and blocks a mixed one.
+#[test]
+fn a_dead_class_pick_blocks_a_mixed_group_and_not_a_sheet_group() {
+    let name = format!("{}.snxsch", short_unique("pick"));
+    let mut mixed = mixed_group(["a.snxsch", &name], "board.snxpcb");
+    let engine = (mixed.app.document_state.engines).get_mut(&mixed.sheets[1]);
+    // No project has this id, so the pick is dead.
+    engine
+        .unwrap()
+        .record_class_pick(signex_engine::ClassPickMarker {
+            project: u32::MAX,
+            step: 1,
+        });
+    mixed.assert_refused(
+        true,
+        &format!("Cannot undo the footprint change: {name} has a later step."),
+    );
+
+    let docs = &mut mixed.app.document_state;
+    docs.undo_groups
+        .get_mut(&mixed.group)
+        .unwrap()
+        .boards
+        .clear();
+    let step = docs.step_undo_group(mixed.group, true, &HashSet::new());
+    assert!(step.ran, "the sheets alone move past it: {step:?}");
+}
+
+/// A sheet the run parked and the undo took back to its file is dropped by a
+/// group of sheets, and kept by a mixed one.
+#[test]
+fn a_parked_sheet_back_at_its_file_is_kept_by_a_mixed_group_and_not_by_a_sheet_group() {
+    let parked_member = || {
+        let mut mixed = mixed_group(["a.snxsch", "b.snxsch"], "board.snxpcb");
+        let [a, b] = mixed.sheets.clone();
+        let docs = &mut mixed.app.document_state;
+        docs.tabs.retain(|tab| tab.path != b);
+        docs.undo_groups.get_mut(&mixed.group).unwrap().parked = vec![b.clone()];
+        colours::activate(&mut mixed.app, &a);
+        (mixed, b)
+    };
+
+    let (mut mixed, parked) = parked_member();
+    assert!(mixed.app.step_board_undo_group(mixed.group, true));
+    let docs = &mixed.app.document_state;
+    assert!(docs.engines.contains_key(&parked), "its engine stays");
+    assert!(!docs.is_document_dirty(&parked));
+    assert!(docs.undo_groups[&mixed.group].dropped.is_empty());
+
+    let (mut mixed, parked) = parked_member();
+    let docs = &mut mixed.app.document_state;
+    docs.undo_groups
+        .get_mut(&mixed.group)
+        .unwrap()
+        .boards
+        .clear();
+    let step = docs.step_undo_group(mixed.group, true, &HashSet::new());
+    assert!(step.ran, "{step:?}");
+    assert!(!docs.engines.contains_key(&parked), "its engine went");
+    assert_eq!(docs.undo_groups[&mixed.group].dropped, vec![parked]);
 }

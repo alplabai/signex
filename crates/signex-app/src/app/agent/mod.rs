@@ -11,7 +11,6 @@
 //! `docs/AGENT_SOCKET.md`.
 
 mod allow;
-pub mod client;
 mod consent;
 mod deferred;
 mod document_gate;
@@ -24,8 +23,9 @@ mod origin;
 mod owed_copper;
 mod owed_solve;
 mod permission;
-mod registry;
+mod project_lease;
 mod reply;
+mod request_events;
 mod save_settled;
 mod state;
 mod token;
@@ -53,13 +53,12 @@ pub(crate) use owed_copper::CheckedEdit;
 pub use permission::{AgentModeDraft, AgentPeer, ApprovalAnswer};
 pub(crate) use permission::{agent_peer_label, mode_label, peer_of};
 pub use reply::{
-    ChangeSnapshot, MessageLine, RequestMessages, Status, changed_between, messages_since,
-    outcome_verdict,
+    ChangeSnapshot, RequestMessages, changed_between, messages_since, outcome_verdict,
 };
+pub(crate) use request_events::{as_step_events, outside_request_events};
 pub use save_settled::SaveSettled;
+pub(crate) use signex_commands::agent::{MessageLine, Status};
 pub(crate) use state::AgentState;
-// A rendered view must fit one reply line (#3075).
-pub(crate) use wire::MAX_REPLY_BYTES;
 
 /// The agent channel's messages: `Message::Agent(..)`.
 #[derive(Debug, Clone)]
@@ -159,7 +158,7 @@ pub enum AgentMsg {
 #[derive(Clone)]
 pub(crate) enum Input {
     Line(String),
-    /// A line over [`wire::MAX_REQUEST_BYTES`].
+    /// A line over [`signex_commands::agent::MAX_REQUEST_BYTES`].
     Oversized,
     NotUtf8,
 }

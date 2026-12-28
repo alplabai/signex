@@ -204,6 +204,7 @@ fn app_asked() -> Signex {
 fn asked() -> Vec<(&'static str, Value)> {
     let sheet = || doc("a.snxsch");
     vec![
+        ("describe", json!({"command": "list_documents"})),
         ("rules_list", json!({"document": sheet()})),
         ("rules_list", json!({"document": sheet(), "enabled": true})),
         ("rules_get", json!({"document": sheet(), "id": "sig_b"})),

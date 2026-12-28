@@ -5,7 +5,7 @@ use crate::{AppCommandId, Modifiers, ShortcutContext};
 use signex_i18n_ids::{MessageId, command_ids};
 
 pub use categories::{category_title_id, title_words};
-pub use closest::closest_command_ids;
+pub use closest::{closest_command_ids, did_you_mean};
 pub use footprint_operands::{
     IDS_TAKE_DESIGNATORS, IDS_TAKE_ITEM_REFS, ids_take_designators, ids_take_item_refs,
 };
@@ -344,6 +344,14 @@ impl CommandMetadata {
                 (f.mutates_doc || !self.operands.is_empty()).then_some(HeadlessUse::Runs)
             }
         }
+    }
+
+    /// Why a headless caller is refused this command: `Some` for a command
+    /// that only works in a window, with the one wording every headless
+    /// surface reports (#2170). English by contract, like the agent wire.
+    pub fn window_only_refusal(&self) -> Option<String> {
+        (self.headless_use() == Some(HeadlessUse::WindowOnly))
+            .then(|| format!("`{}` only works in a window", self.id))
     }
 
     /// The message a menu surface displays: the terse `menu_label` override
@@ -893,6 +901,33 @@ mod tests {
             unlisted.is_empty(),
             "catalog ids missing from scripts/catalog-ids.txt, add one line \
              each: {unlisted:?}"
+        );
+    }
+
+    /// The compiled operands and `scripts/command-operands.txt` are the same
+    /// (#2326); `scripts/check_command_operands.sh` holds the list against
+    /// the base branch.
+    #[test]
+    fn compiled_operands_match_the_accepted_list() {
+        use std::collections::BTreeSet;
+        const LIST: &str = include_str!("../../../../scripts/command-operands.txt");
+        let listed: BTreeSet<String> = LIST
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(str::to_string)
+            .collect();
+        let compiled: BTreeSet<String> = all_metadata()
+            .flat_map(|meta| meta.operands.iter().map(move |op| (meta.id, op)))
+            .map(|(id, op)| {
+                let need = if op.required { "required" } else { "optional" };
+                format!("{id} {} {} {need}", op.name, op.kind.name())
+            })
+            .collect();
+        let gone: Vec<_> = listed.difference(&compiled).collect();
+        let new: Vec<_> = compiled.difference(&listed).collect();
+        assert!(
+            gone.is_empty() && new.is_empty(),
+            "scripts/command-operands.txt is off the catalog: remove {gone:?}, add {new:?}"
         );
     }
 }

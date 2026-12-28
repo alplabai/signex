@@ -12,6 +12,17 @@
 pub(crate) async fn run_pure<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
+    run_reported(job)
+        .await
+        .map_err(|why| format!("the background task failed: {why}"))
+}
+
+/// Run `job` as [`run_job`] does, for a caller that words a failure itself:
+/// the error is the pool's own reason, with nothing put before it. A job
+/// that started runs to its end even when this future is dropped.
+pub(crate) async fn run_reported<T: Send + 'static>(
+    job: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
     // A unit test's own config root goes with the job (#4133).
     #[cfg(test)]
     let job = crate::config_root::scoped::carry(job);
@@ -20,7 +31,7 @@ pub(crate) async fn run_pure<T: Send + 'static>(
     }
     tokio::task::spawn_blocking(job)
         .await
-        .map_err(|error| format!("the background task failed: {error}"))
+        .map_err(|error| error.to_string())
 }
 
 /// Run `job`, which does IO of its own, on the blocking pool (the STEP
@@ -103,7 +114,7 @@ pub(crate) fn run_detached_within<T: Send + 'static>(
     })
 }
 
-/// [`run_pure`] with no runtime: the job's thread sends its answer back.
+/// [`run_reported`] with no runtime: the job's thread sends its answer back.
 async fn run_on_thread<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
@@ -115,7 +126,7 @@ async fn run_on_thread<T: Send + 'static>(
     });
     answered
         .await
-        .map_err(|_| "the background task failed: its thread stopped without an answer".into())
+        .map_err(|_| "its thread stopped without an answer".into())
 }
 
 #[cfg(test)]
@@ -167,5 +178,22 @@ mod tests {
     fn a_panicking_job_with_no_runtime_comes_back_as_text() {
         let answer = futures::executor::block_on(super::run_pure(|| -> u8 { panic!("boom") }));
         assert!(answer.is_err());
+    }
+
+    /// `run_reported` gives the pool's own reason, for a caller that words
+    /// the failure itself; the other two name the background task first.
+    #[tokio::test]
+    async fn a_reported_job_fails_with_the_pools_own_reason() {
+        let bare = super::run_reported(|| -> u8 { panic!("boom") }).await;
+        let worded = super::run_job(|| -> u8 { panic!("boom") }).await;
+
+        let bare = bare.expect_err("it panicked");
+        assert!(bare.starts_with("task "), "{bare}");
+        assert!(bare.contains("boom"), "{bare}");
+        let worded = worded.expect_err("it panicked");
+        assert!(
+            worded.starts_with("the background task failed: task "),
+            "{worded}"
+        );
     }
 }

@@ -6,8 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_library::RowId;
-use signex_library::adapters::local_git::project_repo::SwitchRefusal;
-use signex_library::repo_branches::BranchTarget;
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
 
 use super::{DuringCheckout, during_checkout};
 use crate::app::handlers::menu::export::tests::app_workspace;

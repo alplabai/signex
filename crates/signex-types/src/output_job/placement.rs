@@ -59,6 +59,33 @@ pub fn is_owned_folder(name: &str) -> bool {
     name.starts_with('.') || PROJECT_OWNED.iter().any(|o| name.eq_ignore_ascii_case(o))
 }
 
+/// How a folder's path makes it a Signex document's place (#4287).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentFolder {
+    /// Its own name is a document's (`Board.snxpcb`).
+    Named,
+    /// A folder above it is named as one (`Board.snxpcb/out`).
+    Below,
+}
+
+/// Whether `folder`, its `..` already taken out, is named as a Signex
+/// document or lies below such a name. A document's name has one of the
+/// closed list of extensions (`project_vcs_files::is_document_extension`,
+/// any case), so `out.snx_backup` is not one. Only the path is read.
+pub fn document_folder(folder: &Path) -> Option<DocumentFolder> {
+    let is_document = |path: &Path| {
+        (path.extension().and_then(|ext| ext.to_str()))
+            .is_some_and(crate::project_vcs_files::is_document_extension)
+    };
+    if is_document(folder) {
+        return Some(DocumentFolder::Named);
+    }
+    let below = (folder.ancestors().skip(1))
+        .filter(|up| matches!(up.components().next_back(), Some(Component::Normal(_))))
+        .any(is_document);
+    below.then_some(DocumentFolder::Below)
+}
+
 /// Why a file name cannot be placed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaceRefusal {

@@ -104,6 +104,10 @@ fn check_start(
     if app.document_state.pcb_path_clash(from, to) {
         return Err("A board with that name is already open.".into());
     }
+    // The same for a diagram, whose edits stay held with its tab closed.
+    if app.document_state.block_diagram_path_clash(from, to) {
+        return Err("A block diagram with that name is open or has unsaved changes.".into());
+    }
     (app.refuse_start_while_path_op(project_file, "renamed")).map_err(|error| error.to_string())?;
     // Its save would put the old name back (#1821).
     if app.document_state.document_saves.is_saving(project_file) {

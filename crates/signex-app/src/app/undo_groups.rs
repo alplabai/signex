@@ -23,8 +23,10 @@ use super::*;
 
 use signex_i18n::RenderTranslatable;
 
+use crate::app::agent::as_step_events;
 use crate::app::core::undo_groups::file_names;
 pub use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
+use crate::app::state::undo_group_step::MixedGroupRefusal;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum StepDirection {
@@ -59,9 +61,7 @@ impl crate::app::state::DocumentState {
 impl Signex {
     /// Allocate a group id for a project-wide step.
     pub(super) fn mint_undo_group(&mut self) -> signex_engine::UndoGroupId {
-        let id = signex_engine::UndoGroupId::new(self.document_state.next_undo_group);
-        self.document_state.next_undo_group += 1;
-        id
+        self.document_state.mint_undo_group()
     }
 
     /// Record which sheets a group touched, once the run knows.
@@ -115,119 +115,36 @@ impl Signex {
         if self.refuse_if_group_leased(group, undo).is_some() {
             return false;
         }
-        let Some(recorded) = self.document_state.undo_groups.get(&group).cloned() else {
-            return false;
+        let plan = match self.document_state.plan_mixed_group(group, undo) {
+            Ok(plan) => plan,
+            Err(refusal) => {
+                log_mixed_refusal(refusal, undo);
+                return false;
+            }
         };
-        let direction = if undo {
-            StepDirection::Undo
-        } else {
-            StepDirection::Redo
-        };
-        let owed = |path: &std::path::PathBuf| undo || recorded.undone.contains(path);
-        let (mut sheets, mut boards, mut blocked, mut skipped) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        // #4146: a member holds the group as one run of steps on top, all
-        // of which move; a later step between them blocks like one on top.
-        let split = |top: usize, all: usize| undo && top < all;
-        for path in &recorded.live {
-            match self.document_state.engines.get(path) {
-                Some(engine)
-                    if direction.top(engine) == Some(group)
-                        && !split(
-                            engine.undo_group_top_len(group),
-                            engine.undo_group_len(group),
-                        ) =>
-                {
-                    sheets.push(path.clone())
-                }
-                // A redo with no history at all: reopened, not edited.
-                Some(engine)
-                    if (undo && engine.has_undo_group(group))
-                        || (!undo && owed(path) && (engine.can_undo() || engine.can_redo())) =>
-                {
-                    blocked.push(path.clone());
-                }
-                _ if owed(path) => skipped.push(path.clone()),
-                _ => {}
+        let steps = (self.document_state).step_mixed_sheets(&plan.sheets, group, undo);
+        for error in steps.errors {
+            crate::diagnostics::log_error("Engine group step failed", &anyhow::Error::new(error));
+        }
+        let mut moved = steps.moved;
+        if !moved.is_empty() {
+            // Undo/redo can bring back an older embedded library symbol.
+            self.library.drift.check_pending = true;
+        }
+        as_step_events(self, |app| {
+            for (path, patch) in &steps.members {
+                app.repaint_member_sheet(path, *patch);
+            }
+        });
+        for path in plan.boards {
+            if self.step_board_run(&path, group, undo) {
+                moved.push(path);
             }
         }
-        for path in &recorded.boards {
-            let Some(engine) = self.document_state.board_engine(path) else {
-                if owed(path) {
-                    skipped.push(path.clone());
-                }
-                continue;
-            };
-            let top = if undo {
-                engine.next_undo_group()
-            } else {
-                engine.next_redo_group()
-            };
-            let whole = !split(
-                engine.undo_group_top_len(group),
-                engine.undo_group_len(group),
-            );
-            if top == Some(group) && whole {
-                boards.push(path.clone());
-            } else if (undo && engine.has_undo_group(group)) || (!undo && owed(path)) {
-                blocked.push(path.clone());
-            } else if owed(path) {
-                skipped.push(path.clone());
-            }
-        }
-        let verb = if undo { "undo" } else { "redo" };
-        if !blocked.is_empty() {
-            crate::diagnostics::log_warning(format!(
-                "Cannot {verb} the {}: {} has a later step. Undo the newer edit there first.",
-                recorded.noun(),
-                file_names(&blocked),
-            ));
-            return false;
-        }
-        if !skipped.is_empty() {
-            let line = recorded.out_of_reach(undo, &skipped);
-            crate::diagnostics::log_warning(line.render_en_us());
-            return false;
-        }
-        if sheets.is_empty() && boards.is_empty() {
-            return false;
-        }
-        let active = self.document_state.active_path.clone();
-        let mut active_patch = None;
-        let mut moved = Vec::new();
-        for path in &sheets {
-            let Some(engine) = self.document_state.engines.get_mut(path) else {
-                continue;
-            };
-            match step_sheet_run(engine, group, direction) {
-                Ok(Some(patch)) => {
-                    moved.push(path.clone());
-                    // Undo/redo can bring back an older embedded library symbol.
-                    self.library.drift.check_pending = true;
-                    if active.as_ref() == Some(path) {
-                        active_patch = Some(patch);
-                    } else {
-                        self.document_state.sync_history_dirty(path);
-                        self.repaint_member_sheet(path, patch);
-                    }
-                }
-                Ok(None) => {}
-                Err(error) => crate::diagnostics::log_error(
-                    "Engine group step failed",
-                    &anyhow::Error::new(error),
-                ),
-            }
-        }
-        for path in &boards {
-            if self.step_board_run(path, group, undo) {
-                moved.push(path.clone());
-            }
-        }
-        if undo && let Some(record) = self.document_state.undo_groups.get_mut(&group) {
-            record.undone = moved;
-        }
-        self.document_state.note_sheet_edit();
-        self.finish_schematic_mutation(active_patch, None, true, true);
+        self.document_state.finish_mixed_group(group, undo, moved);
+        as_step_events(self, |app| {
+            app.finish_schematic_mutation(steps.active, None, true, true);
+        });
         self.refresh_panel_ctx();
         true
     }
@@ -242,6 +159,23 @@ impl Signex {
         undo: bool,
     ) -> bool {
         step_board_run(self, path, group, undo)
+    }
+}
+
+/// The Messages line of a mixed group's refused undo (`undo`) or redo.
+fn log_mixed_refusal(refusal: MixedGroupRefusal, undo: bool) {
+    match refusal {
+        MixedGroupRefusal::Blocked { noun, files } => {
+            let verb = if undo { "undo" } else { "redo" };
+            crate::diagnostics::log_warning(format!(
+                "Cannot {verb} the {noun}: {} has a later step. Undo the newer edit there first.",
+                file_names(&files),
+            ));
+        }
+        MixedGroupRefusal::OutOfReach(line) => {
+            crate::diagnostics::log_warning(line.render_en_us());
+        }
+        MixedGroupRefusal::NothingToStep => {}
     }
 }
 

@@ -223,7 +223,7 @@ severity := "error" | "warning" | "info"
 | `track` | `width >=`, `width <=` | none | checked |
 | `via` | `diameter >=`, `drill >=`, `pad_gap >=` | none | checked |
 | `hole` | `diameter >=`, `diameter <=`, `annular >=`, `spacing >=` | none | checked (#2435): every via and pad hole |
-| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net included (#2515) |
+| `edge` | `clearance >=` | none | checked: copper against the saved outline, copper of no net (#2515), solid zones and pour fills (#4257) included |
 | `silk`, `mask`, `paste`, `courtyard` | see `DRC_RULES.md`, "The base rules" | none | checked; board-wide only (no `when`) |
 
 | Condition | Scope | Net-scope rank |
@@ -247,7 +247,7 @@ spaces (`0.2 mm`); after a space only these unit words count, so `0.2 and`
 is a missing unit, not a unit called `and`. There is no expression
 arithmetic (#1984, #1989). A limit of 0 is a warning where it checks nothing
 (a gap or a minimum expansion of 0 still checks, `DRC_RULES.md`); a
-clearance over 10 mm is a warning and one over 100 mm is refused, since a
+clearance over 10 mm is a caution and one over 100 mm is refused, since a
 clearance widens the search around every copper item it covers.
 
 ### Precedence
@@ -420,7 +420,9 @@ gives, up to the rounding named below. Two parts are taken from the earlier chec
   then come or go.
 
   A pour is cut by the pours filled before it, each grown by the clearance.
-  They grow ring by ring, and a ring the edit left alone is not grown again.
+  They grow ring by ring, and a ring the edit left alone is not grown again:
+  a board's fills carry what their rings grew to (`GrownByLayer`), and only
+  the rings those fills have, so it does not build up from edit to edit.
   A rounded corner is cut into 64 points a turn, so a grown edge lies between
   the clearance and the clearance plus its chord sag, 2 nm of margin and the
   library's rounding: at most 0.13 % past a clearance of 0.1 mm or more
@@ -639,6 +641,17 @@ but holds no copper (it lies outside the board outline, or other copper
 takes all of it) is no failure either. The fabrication outputs refuse a
 board with a failed fill (`docs/FABRICATION_OUTPUTS.md`, "Refusals").
 
+A pad whose shape cannot be built (`pcb_pad_shape::pad_shape_fault`, a
+custom pad with no outline, say; only a board made in memory holds one) has
+no copper either, so the checks measure nothing for it. The board index
+refuses it as an item that did not convert; since #4288 the run names it by
+its fault instead, once: it is listed in `DrcReport::unbuildable_pads` and
+left out of `DrcReport::skipped`, and `is_clean()` stays false. The check
+report carries one incomplete note per pad, `DRC: pad <number> of
+<designator> (<fault>) was not checked, its shape cannot be built` (a free
+pad by its id), Messages says the same line, and the panel, summary line
+and status bar count it once among the items not checked.
+
 A pocket whose depth the stack cannot place (`ZoneFills::unresolved_pockets`,
 #3206) is no failed fill either, and leaves the run as it was. The fill
 computes under a fail-safe rule: the pocket takes the copper of every
@@ -683,6 +696,16 @@ pour fills on their layers go into a second one for the zone pairs, built
 only when there are two solid zones or a fill. On a board without a solid
 zone the check builds no index (`crates/signex-drc/src/solid_zones.rs`).
 
+**Zones are held to the edge clearance (#4257).** Where a rule sets one
+(`on edge`), the area of each solid zone and the fill of each pour, the same
+the checks above read, are measured against the sides of the saved outline
+through the `pcb_geom::FillIndex` the pour check built for the fills and one
+of the solid zones alone (`crates/signex-drc/src/edge.rs`): one
+finding per zone, at its closest point, at the limit of the zone's net and
+layer. Copper across the outline is at 0 mm. A fill is cut at the outline
+and not pulled back from it, so a pour drawn up to the outline or past it is
+a finding.
+
 The islands a pour keeps that join nothing are not reported.
 
 ## Keepouts
@@ -724,7 +747,9 @@ pads it placed, so the run names each footprint that still has one
 name, or the land's name with the ` (2)`, ` (3)`, ... suffix a library copy
 gets when the name is taken (`signex_library::unique_copy_name`), and its
 pads are the 0.0.1 land's numbers, each once, at the same place to the
-micrometre (`Point::um_key`). The places of the numbers are what make the
+micrometre (`Point::um_key`, through `signex_types::pcb_pad_places::PadPlaces`,
+the comparison Update PCB's "pads move" caption reads too, `docs/UPDATE_PCB.md`).
+The places of the numbers are what make the
 land mirrored, so pad size and pad rotation are not compared: a pad resized
 or turned by hand is still named. The pads are compared in the footprint's
 own frame, as the board stores them, so the part's rotation and side do not
@@ -772,8 +797,17 @@ Keepouts against copper drawings and strings, a board's and a footprint's
 (the rule language parses it), region-scoped rules (v2) and the board
 setup's minimum width and via sizes. The base rules of #2435 measure
 approximately where `DRC_RULES.md` says so (a part's silkscreen texts, a
-courtyard as a box). Solid zones against the board edge: they are written
-whole, and the edge check never reads them. Each is its own follow-up.
+courtyard as a box). Each is its own follow-up.
+
+The area of a filled drawing (#4324). The silkscreen checks measure a board
+drawing by its strokes, and the mask sliver check reads pads, vias and
+tracks, no board drawing. A run whose silkscreen limit (`min_silk_to_pad`,
+`min_silk_to_silk`) or `min_mask_sliver` is on, on a board with a filled
+board drawing on that silkscreen or solder mask layer, lists the layer in
+`DrcReport::unchecked_fills`: one incomplete note per layer
+(`drc-note-filled-drawing-not-checked`) and each drawing an item not
+checked, so the run is neither clean nor complete. A footprint's filled
+drawings are not noted yet (#4326).
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and

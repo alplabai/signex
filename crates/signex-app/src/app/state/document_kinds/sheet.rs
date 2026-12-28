@@ -1,0 +1,264 @@
+//! A schematic sheet: held by its engine, which outlives a tab closed dirty.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
+use signex_engine::UndoGroupId;
+
+use super::steps::{nothing_to_step, refuse_no_step};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
+use crate::app::command::{
+    CommandOutcome, Ran, TakenBack, refused, sheet_step_refusal, take_back_on_sheet,
+};
+use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::handlers::document_files::{begin_sheet_path_save, save_sheet_and_project};
+use crate::app::state::DocumentState;
+use crate::app::{Message, Signex, TabKind};
+
+pub(super) struct SheetKind;
+
+impl OpenDocumentKind for SheetKind {
+    fn holds(&self, app: &Signex, path: &Path) -> bool {
+        let key = app.document_state.document_key_for_path(path);
+        matches!(key, Some(DocumentKey::Schematic(_)))
+    }
+
+    fn shows(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::Schematic)
+    }
+
+    /// The person's own close takes this sheet's typed drafts, so it parks
+    /// dirty like any other edit; another sheet's stay pending. A save takes
+    /// nothing: Ctrl+S lands the active sheet's drafts itself, and a client's
+    /// save writes the sheet as it is (#2172).
+    fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String> {
+        if let SettleFor::Close {
+            keep_session: false,
+        } = why
+        {
+            app.commit_title_block_drafts_where(|sheet| sheet == path);
+        }
+        Ok(())
+    }
+
+    fn begin_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>> {
+        app.begin_schematic_save_asked(path.to_path_buf(), asked_by)
+            .map(Some)
+    }
+
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        begin_sheet_path_save(app, path, asked_by)
+    }
+
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        _tab: &TabKind,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&SheetKind)
+    }
+
+    fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps> {
+        (app.document_state.engines.get(path)).map(|_| &SheetKind as &dyn AgentSteps)
+    }
+
+    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+        None
+    }
+
+    fn case_variant_paths(&self, docs: &DocumentState) -> Vec<PathBuf> {
+        docs.engines.keys().cloned().collect()
+    }
+
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn unsaved_elsewhere(&self, _app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments::default()
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// Nothing: the shared close parks or drops the engine, by the dirty mark.
+    fn release_closing_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _tab: &TabKind,
+        _park_dirty: bool,
+    ) {
+    }
+
+    /// What was typed while the prompt was up goes with the edits.
+    fn discard(&self, app: &mut Signex, _path: &Path) -> Task<Message> {
+        app.drop_drafts_of_closed_sheets();
+        Task::none()
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&SheetKind)
+    }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    fn rekey(&self, app: &mut Signex, old: &Path, new: &Path) {
+        // Pending drafts belong to the sheet, not to the name it had.
+        app.document_view.drafts.rekey(old, new);
+        app.rekey_zone_drafts(old, new);
+        app.rekey_note_drafts(old, new);
+        // The channel the sheet shows goes with it (#2737).
+        app.document_state.rekey_channel_view(old, new);
+        app.rekey_timing_drafts(old, new);
+        // So do a power rail rename waiting on its reads and a drawing value
+        // still being typed: left at the old path, the rename would be refused
+        // and the typed value would not be committed on the sheet (#3320).
+        app.document_state.rekey_rail_renames(old, new);
+        if let Some(live) = app.document_view.live_drawing_edit.as_mut()
+            && live.path == old
+        {
+            live.path = new.to_path_buf();
+        }
+        // Before the engine moves: dropping it at the old path drops its preview.
+        app.document_state.rekey_preview(old, new);
+        if let Some(mut engine) = app.document_state.remove_engine(old) {
+            // `Engine::save` writes to its own path; leaving the old one
+            // would write the renamed sheet back under its old filename.
+            engine.set_path(Some(new.to_path_buf()));
+            app.document_state.insert_engine(new.to_path_buf(), engine);
+        }
+    }
+}
+
+impl StepHistory for SheetKind {
+    /// One timeline, whose steps are edits, net colours and net-class picks.
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Schematic(path) = key else {
+            return None;
+        };
+        Some((
+            app.sheet_has_step(path, true),
+            app.sheet_has_step(path, false),
+        ))
+    }
+
+    /// Through the active sheet: a window that shows one is made the active
+    /// one first (`run_in_window`).
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Schematic(_) = key else {
+            return None;
+        };
+        Some(if undo {
+            app.undo_active_sheet()
+        } else {
+            app.redo_active_sheet()
+        })
+    }
+
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        _name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let DocumentKey::Schematic(path) = key else {
+            return None;
+        };
+        if let Some(refusal) = refuse_no_step(self.availability(app, key)?, undo) {
+            return Some(refusal);
+        }
+        // What the person draws, types into or has armed on the sheet, in any
+        // window, is anchored to what is there; stepping the sheet under it
+        // would leave it on an undone segment (#1831). It is not the caller's
+        // to cancel; `revert` waits on the same check (#2548).
+        if let Some(busy) = app.person_busy_on(path) {
+            return Some(refused(busy));
+        }
+        Some(match app.step_sheet_on(path, undo) {
+            Ok(true) => (CommandOutcome::Ran, Task::none()),
+            Ok(false) => nothing_to_step(undo),
+            Err(reason) => refused(reason),
+        })
+    }
+}
+
+impl AgentSteps for SheetKind {
+    fn refusal(&self, app: &Signex, path: &Path, group: UndoGroupId) -> Option<String> {
+        sheet_step_refusal(app, path, group)
+    }
+
+    fn is_older(&self, app: &Signex, path: &Path, group: UndoGroupId) -> bool {
+        (app.document_state.engines.get(path)).is_some_and(|engine| {
+            engine.next_undo_group() != Some(group) && engine.has_undo_group(group)
+        })
+    }
+
+    /// A step nothing later depends on (#3895), chosen edits of one (#4132)
+    /// and several together (#3918).
+    fn takes_back_as_new_step(&self) -> bool {
+        true
+    }
+
+    fn take_back(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        group: UndoGroupId,
+    ) -> (Option<TakenBack>, Option<String>) {
+        take_back_on_sheet(app, path, group)
+    }
+}
+
+impl RecoveryCopies for SheetKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        app.document_state.engines.keys().cloned().collect()
+    }
+
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.engines.keys())
+            .filter(|path| self.holds_edits(app, path))
+            .cloned()
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.document_state.engines.contains_key(path) && app.document_state.is_document_dirty(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        app.autosave_snapshot_task(dir, path)
+    }
+}

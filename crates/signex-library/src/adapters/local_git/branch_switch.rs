@@ -11,14 +11,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
+
 use super::commit_lock::lock_repo_for_commit;
 use super::index_lock::update_index_locked;
 use super::lfs::{self, LfsPointer};
-use super::project_repo::SwitchRefusal;
 use super::switch_library_locks::lock_changed_libraries;
 use super::tree_path::is_safe_to_write;
 use crate::io_ports::{LibraryLocks, LocalLibraryLocks};
-use crate::repo_branches::{BranchTarget, local_name, target_commit};
+use crate::repo_branches::{local_name, target_commit};
 
 pub(crate) fn failed(what: &str, e: git2::Error) -> SwitchRefusal {
     SwitchRefusal::Failed(format!("{what}: {e}"))

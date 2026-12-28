@@ -4,7 +4,7 @@
 //! The previews are worked out again from the live sheets first; when they
 //! differ from what the dialog shows, nothing is changed and the dialog
 //! shows the new ones. Sheet to Symbol edits the dialog's parent sheet (the
-//! active one, or an undocked window's) through the mutation gateway, with
+//! active one, or an undocked window's) through the core's run, with
 //! that sheet as the edit target. Symbol to Sheet edits the child sheet through
 //! `write_sheets_as_group` (`app/sheet_write.rs`): a child no engine holds
 //! is loaded into a tabless engine from the copy read for the preview,
@@ -20,7 +20,8 @@ use signex_types::schematic::{ChildSheet, SchematicSheet};
 
 use super::open::{LABEL, entries_of, previews_of};
 use super::{SheetSyncMsg, SheetSyncPreviews, SheetSyncProblem};
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal, disk_changed};
 use crate::app::{Message, Signex, UndoGroupKind};
 
@@ -189,18 +190,16 @@ impl Signex {
         };
         let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
         let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
-        let (outcome, reason) = self.on_edit_target(&parent_path, |app| {
-            app.apply_engine_commands_reporting(vec![command], true, true)
+        let ran = self.on_edit_target(&parent_path, |app| {
+            row_edit_reporting(app, RunShown::COMMAND, vec![command])
         });
-        if outcome == MutationOutcome::Failed {
-            if let Some(reason) = reason {
-                crate::diagnostics::log_warning(format!("{LABEL}: {reason}"));
-            }
+        if let Err(reason) = ran {
+            crate::diagnostics::log_warning(format!("{LABEL}: {reason}"));
             self.note_sheet_sync_problem(SheetSyncProblem::NotChanged(parent_path));
             return;
         }
         // The edit target owed the repaint, so the selection refresh the
-        // gateway skips is done here.
+        // run skips is done here.
         self.refresh_selection_on(&parent_path);
         crate::diagnostics::log_info(format!(
             "{LABEL}: updated the entries of sheet symbol '{}'{}",

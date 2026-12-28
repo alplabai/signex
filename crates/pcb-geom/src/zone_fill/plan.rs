@@ -14,8 +14,10 @@ use std::sync::{Mutex, PoisonError};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use super::obstacles::GrownFills;
-use super::{PourRun, Unfilled, ZoneFill, ZoneFills, board_area, fill_pour, pour_fill_order};
+use super::obstacles::{GrownByDistance, GrownByLayer, GrownFills};
+use super::{
+    EdgeGaps, PourRun, Unfilled, ZoneFill, ZoneFills, board_area, edge, fill_pour, pour_fill_order,
+};
 use crate::copper::layer_mask;
 use crate::region::Polygon;
 use crate::workers::Workers;
@@ -30,6 +32,8 @@ pub struct FillPlan<'a> {
     pockets: bool,
     /// Whether the rings stay in the order the polygon library gives.
     as_made: bool,
+    /// The board outline clearance each pour keeps (#4299); none by default.
+    edge_gaps: EdgeGaps,
 }
 
 /// An earlier version of a plan's board, with the same pours in the same
@@ -54,6 +58,7 @@ struct ChainFills {
     at: usize,
     fills: Vec<ZoneFill>,
     unfilled: Vec<(usize, Uuid, Unfilled)>,
+    grown: GrownByDistance,
 }
 
 /// Parts of a [`FillPlan`] have no result, so the board's fills are not
@@ -100,6 +105,18 @@ impl<'a> FillPlan<'a> {
             chains: by_layer.into_values().collect(),
             pockets,
             as_made: false,
+            edge_gaps: EdgeGaps::none(),
+        }
+    }
+
+    /// The plan with each pour kept the board outline clearance `gaps`
+    /// gives it (#4299). An earlier fill a pour starts from (#4139) must have
+    /// been made with the same gaps: the splice cuts both versions with this
+    /// plan's area. When the gaps change, every pour must fill again.
+    pub fn with_edge_gaps(self, gaps: EdgeGaps) -> Self {
+        Self {
+            edge_gaps: gaps,
+            ..self
         }
     }
 
@@ -174,9 +191,11 @@ impl<'a> FillPlan<'a> {
     fn assemble(&self, parts: impl Iterator<Item = ChainFills>) -> ZoneFills {
         let mut fills = Vec::new();
         let mut unfilled = Vec::new();
+        let mut grown = Vec::with_capacity(self.chains.len());
         for part in parts {
             fills.extend(part.fills);
             unfilled.extend(part.unfilled);
+            grown.push(part.grown);
         }
         fills.sort_by_key(|fill| fill.index);
         unfilled.sort_by_key(|(index, _, _)| *index);
@@ -189,6 +208,7 @@ impl<'a> FillPlan<'a> {
             fills,
             unfilled,
             unresolved_pockets,
+            grown: GrownByLayer::new(grown),
         }
     }
 }
@@ -206,7 +226,8 @@ impl FillChain<'_> {
     ) -> ChainFills {
         let board = self.plan.board;
         let inside = self.plan.inside.as_deref();
-        let grown = GrownFills::default();
+        let kept_grown = before.map(|before| before.fills.grown.of(self.at));
+        let grown = GrownFills::from_kept(kept_grown.unwrap_or_default());
         let mut fills: Vec<ZoneFill> = Vec::with_capacity(self.pours.len());
         let mut unfilled = Vec::new();
         for (place, &index) in self.pours.iter().enumerate() {
@@ -221,6 +242,12 @@ impl FillChain<'_> {
                     zone,
                     earlier: &fills.iter().collect::<Vec<_>>(),
                     grown: &grown,
+                };
+                let gap = self.plan.edge_gaps.of(zone.net, run.layers());
+                let own_area = (gap > 0).then(|| edge::pour_area(board, zone, gap));
+                let inside = match &own_area {
+                    Some(area) => area.as_deref(),
+                    None => inside,
                 };
                 let was_earlier: Vec<&ZoneFill> = (before.iter())
                     .flat_map(|b| self.pours[..place].iter().filter_map(|&i| b.fills.of(i)))
@@ -243,6 +270,7 @@ impl FillChain<'_> {
         }
         ChainFills {
             at: self.at,
+            grown: grown.kept_for(&fills),
             fills,
             unfilled,
         }

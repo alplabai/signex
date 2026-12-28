@@ -10,7 +10,8 @@
 use std::path::Path;
 
 use super::super::super::*;
-use crate::app::command::PlacedRefusal;
+use super::row_edit::row_edit;
+use crate::app::command::{PlacedRefusal, RunShown};
 use crate::app::rail_rename::RailRename;
 use crate::panels::{NoteDraft, PlacedDraft, PlacedEditMsg, PlacedField, PortNameDraft};
 use signex_i18n::{ids, t};
@@ -361,7 +362,7 @@ fn apply_port_name_draft(app: &mut Signex, draft: PortNameDraft) {
         value: text,
     };
     if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
-        app.apply_engine_command(command, true, true);
+        row_edit(app, RunShown::ONE_EDIT, vec![command]);
     } else {
         app.apply_command_to_sheet(&sheet, command);
     }
@@ -416,7 +417,7 @@ fn apply_note_draft(app: &mut Signex, draft: NoteDraft) {
         value: text,
     };
     if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
-        app.apply_engine_command(command, true, true);
+        row_edit(app, RunShown::ONE_EDIT, vec![command]);
     } else {
         app.apply_command_to_sheet(&sheet, command);
     }
@@ -516,7 +517,7 @@ fn commit_note_length(
     app.set_text_note_layout(item, layout).map(|_| ())
 }
 
-/// Put a refusal in Messages unless the gateway already did.
+/// Put a refusal in Messages unless the run already did.
 fn say_refusal(refusal: &PlacedRefusal) {
     if !refusal.logged {
         crate::diagnostics::log_warning(format!("Properties: {}", refusal.reason));

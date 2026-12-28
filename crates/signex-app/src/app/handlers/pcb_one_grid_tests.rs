@@ -96,6 +96,16 @@ impl Rig {
         self.app.status_grid(self.main).size_mm
     }
 
+    /// Lines in Messages that name the finest grid a board takes.
+    fn grid_refusals(&mut self) -> usize {
+        self.app.refresh_panel_ctx();
+        let lines = &self.app.document_view.panel_ctx.diagnostics;
+        lines
+            .iter()
+            .filter(|e| e.message.contains("0.025 mm"))
+            .count()
+    }
+
     fn board_grid(&self) -> f64 {
         let board = self.app.document_state.pcb_board(&self.a).expect("board");
         grid_step_mm(board)
@@ -578,34 +588,47 @@ fn a_step_finer_than_a_board_takes_says_the_minimum() {
         rig.app.ui_state.fast_grids_mm = [0.02, 2.54];
         rig.run("fast_grid_1");
     };
-    let refusals = |rig: &Rig| {
-        let lines = &rig.app.document_view.panel_ctx.diagnostics;
-        lines
-            .iter()
-            .filter(|e| e.message.contains("0.025 mm"))
-            .count()
-    };
     let mut rig = rig();
     for (path, set) in [
         ("Grid Manager", &typed as &dyn Fn(&mut Rig)),
         ("popover", &popover),
         ("fast grid key", &fast_grid),
     ] {
-        let before = refusals(&rig);
+        let before = rig.grid_refusals();
         set(&mut rig);
-        rig.app.refresh_panel_ctx();
         assert_eq!(rig.board_grid(), 0.5, "{path}: the grid stays");
-        assert!(refusals(&rig) > before, "{path}: a line says why");
+        assert!(rig.grid_refusals() > before, "{path}: a line says why");
     }
 }
 
 /// #4241: a fast grid finer than a board takes does not hold the cycle up.
 #[test]
 fn the_fast_grid_cycle_passes_over_a_step_the_board_refuses() {
+    let _ = crate::diagnostics::init_logging();
     let mut rig = rig();
     rig.app.ui_state.fast_grids_mm = [0.02, 2.54];
     rig.run("cycle_fast_grid");
     assert_eq!(rig.status(), 2.54);
+    let before = rig.grid_refusals();
+    rig.run("cycle_fast_grid");
+    assert_eq!(rig.status(), 2.54, "no other fast grid to step to");
+    assert!(rig.grid_refusals() > before, "a line says why");
+}
+
+/// A board saved with a finer grid: picking that grid's ticked row is no edit
+/// and no refusal.
+#[test]
+fn picking_the_finer_grid_a_board_was_saved_with_says_nothing() {
+    let _ = crate::diagnostics::init_logging();
+    let mut rig = rig();
+    rig.app
+        .open_pcb_tab(PathBuf::from("/w/fine.snxpcb"), "fine".into(), board(0.01));
+    rig.select(3);
+    let before = rig.grid_refusals();
+    rig.open_popover();
+    rig.popover(BoardPopoverEvent::GridPresetPicked(0.01));
+    assert_eq!(rig.status(), 0.01);
+    assert_eq!(rig.grid_refusals(), before);
 }
 
 /// On a sheet the grid commands stay app-wide.

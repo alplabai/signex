@@ -13,6 +13,8 @@ use uuid::Uuid;
 use super::state::{
     CreateUnionPopover, RenameDraft, ScopeSheet, UnionPopoverMsg, UnionScope, UnionsMsg, panel_view,
 };
+use crate::app::command::RunShown;
+use crate::app::handlers::editing_commands::run_one_edit;
 use crate::app::{Message, Signex};
 
 #[cfg(test)]
@@ -191,17 +193,17 @@ impl Signex {
                 locked: popover.lock,
             },
         };
-        if self.apply_engine_command(command, true, true) {
+        if run_one_edit(self, RunShown::ONE_EDIT, command) {
             self.ui_state.unions.popover = None;
             self.ui_state.unions.picked = Some((popover.sheet, uuid));
         }
     }
 
-    /// Run a union command on the sheet at `sheet`: the gateway for the
-    /// sheet in view, the sheet's own engine for another open sheet.
+    /// Run a union command on the sheet at `sheet`: the core's operation for
+    /// the sheet in view, the sheet's own engine for another open sheet.
     fn run_union_command(&mut self, sheet: &Path, command: Command) -> bool {
         if self.document_state.active_path.as_deref() == Some(sheet) {
-            return self.apply_engine_command(command, true, true);
+            return run_one_edit(self, RunShown::ONE_EDIT, command);
         }
         match self.execute_on_sheet(sheet, command) {
             Ok(changed) => changed,

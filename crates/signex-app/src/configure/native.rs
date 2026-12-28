@@ -1,24 +1,31 @@
 //! The native ports of the desktop and the CLI: the one configurator file
-//! that names the native adapter crate (`scripts/io-census/adapter-users.txt`).
-//! Every port shares one set of held roots, so a document or an output is
-//! written only under a root the root store bound.
+//! that names an adapter crate (`scripts/io-census/adapter-users.txt`).
+//! Every port that works in projects shares one set of held roots, so a
+//! document or an output is written only under a root the root store bound.
+//! The window keeps the person's own records in their data folder; a
+//! headless run keeps its records in memory (ADR-0006 N11).
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use signex_io::{BindEpoch, Failure, StoreKey};
+use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
+use signex_io_memory::MemoryPersonalStore;
 use signex_io_native::{
     Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativeRoots, NativeVersionHistory, NativeVersionRecorder, OsBin, ScopedFs,
+    NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots, NativeVersionHistory,
+    NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
+use crate::config_root::{data_root, user_data_root};
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::io_ports::BinRefusal;
 use crate::io_ports::RecycleBin;
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
-/// roots.
+/// roots, the reader of picked files, which holds none, and the store of
+/// the person's own records, which holds their data folder alone.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
@@ -26,15 +33,25 @@ pub fn native_ports() -> PortSet {
 /// [`native_ports`] without the version recorder: a headless run opens,
 /// creates and commits to no repository. Where a repository is (a `gitdir:`
 /// file, a link, config includes) is the project folder's say, not the
-/// caller's.
+/// caller's. Its personal records live in memory and end with the run; the
+/// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
 pub fn headless_ports() -> PortSet {
     ports_over(Arc::new(ScopedFs::default()), RecycleBin::default())
+        .with_personal_store(Box::new(MemoryPersonalStore::new()))
+}
+
+/// The store of the person's own records in their real data folder, for the
+/// one read a headless run makes of it at its start (ADR-0006 N11). Not in
+/// the run's own [`PortSet`], so nothing later in the run reaches it.
+pub(crate) fn person_records_port() -> PortSet {
+    headless_ports().with_personal_store(Box::new(NativePersonalStore::new(user_data_root())))
 }
 
 /// [`native_ports`] whose deletes go to `bin`.
 pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(Arc::clone(&held), bin)
+        .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
 }
 
@@ -47,6 +64,34 @@ pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
 /// The path, or the folder it is named in, does not resolve.
 pub(crate) fn named_project_folder(named: &std::path::Path) -> Result<std::path::PathBuf, String> {
     signex_io_native::named_project_folder(named)
+}
+
+/// The lease the user's windows and `signex-cli` runs hold projects by, in
+/// the user's runtime folder (`docs/AGENT_SOCKET.md`, "Files"). Not in the
+/// [`PortSet`]: a shell holds a project before its core starts (ADR-0006,
+/// the port table's `ProjectLease` row).
+///
+/// # Errors
+///
+/// The user has no runtime folder.
+pub fn native_project_lease() -> Result<Arc<dyn ProjectLease>, String> {
+    Ok(Arc::new(NativeProjectLease::of_user()?))
+}
+
+/// [`native_project_lease`] in `folder` instead, with `others` as the user's
+/// other runtime folders: a test's own, so nothing of the user is looked at.
+pub fn native_project_lease_in(folder: PathBuf, others: Vec<PathBuf>) -> Arc<dyn ProjectLease> {
+    Arc::new(NativeProjectLease::in_folder(folder, others))
+}
+
+/// The key those leases know the project file at `path` by.
+///
+/// # Errors
+///
+/// No key can name the path.
+pub fn project_key(path: &std::path::Path) -> Result<StoreKey, String> {
+    StoreKey::root(path.as_os_str().as_encoded_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The document store's bin (#2652): the platform's, or a test's stand-in.
@@ -74,15 +119,20 @@ impl Bin for RecycleBin {
 pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch), Failure> {
     let held = Arc::new(ScopedFs::default());
     let epoch = held.bind(root).map_err(|refused| refused.failure)?;
-    Ok((ports_over(held, RecycleBin::default()), epoch))
+    let ports = ports_over(held, RecycleBin::default())
+        .with_personal_store(Box::new(MemoryPersonalStore::new()));
+    Ok((ports, epoch))
 }
 
+/// The ports that work in projects, over one set of held roots. The caller
+/// adds the store of the person's own records.
 fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(
             NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
         ))
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
+        .with_picked_files(Box::new(NativePickedFiles))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))

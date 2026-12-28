@@ -9,7 +9,7 @@ use super::*;
 
 const MM: i64 = 1_000_000;
 
-fn string(layer: &str, y: f64) -> BoardText {
+pub(super) fn string(layer: &str, y: f64) -> BoardText {
     BoardText {
         uuid: id(50),
         text: "A1".into(),
@@ -86,6 +86,7 @@ fn a_copper_rectangle_across_a_track_is_a_short() {
         font_size: 0.0,
         locked: false,
         end_cap: Default::default(),
+        filled: false,
     });
     let report = run(&b, &DrcRules::new(200_000));
     let rect = ItemRef::Graphic {

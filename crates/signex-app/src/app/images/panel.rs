@@ -14,6 +14,8 @@ use uuid::Uuid;
 
 use super::edit::ImageFieldEdit;
 use super::relink::RelinkScope;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::{Message, Signex};
 use crate::panels::{ImagePanelField, ImagePanelState};
 
@@ -211,7 +213,7 @@ fn remove_image(app: &mut Signex, id: Uuid) {
         );
         return;
     }
-    if app.apply_engine_command(command, true, true) {
+    if row_edit(app, RunShown::ONE_EDIT, vec![command]) {
         app.interaction_state
             .active_canvas_mut()
             .selected

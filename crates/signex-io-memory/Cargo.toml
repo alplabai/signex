@@ -1,0 +1,25 @@
+[package]
+name = "signex-io-memory"
+description = "Signex in-memory adapters: signex-io ports that keep everything in the process, for the hermetic CLI and tests (ADR-0006, \"Crates of the IO path\")"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "signex_io_memory"
+path = "src/lib.rs"
+
+[dependencies]
+# The port contracts this crate implements (ADR-0006: "implementations exist
+# only in signex-io-* crates").
+signex-io.workspace = true
+
+[dev-dependencies]
+signex-io = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "adapter"

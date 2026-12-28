@@ -217,3 +217,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pcb_item_locks_tests.rs"]
 mod item_locks_tests;
+
+#[cfg(test)]
+#[path = "pcb_graphic_fill_tests.rs"]
+mod graphic_fill_tests;

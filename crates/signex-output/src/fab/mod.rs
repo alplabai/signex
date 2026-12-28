@@ -34,6 +34,7 @@ mod naming;
 mod net_names;
 mod notes;
 mod odb;
+mod opening_faults;
 mod parts;
 mod pockets;
 mod roles;
@@ -44,7 +45,9 @@ mod build_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use opening_faults::UnbuildableOpening;
 use pcb_geom::{FailedFill, PointNm};
+pub use signex_drc::UnbuildablePad;
 use signex_types::output_job::{GERBER_ALL_COPPER, GerberSettings, GerberZeros};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -59,9 +62,9 @@ pub use build::{
 pub use frame::FabFrame;
 pub use messages::{
     FabMessage, failed_fills_list, failed_zones_list, note_message, panel_refused_message,
-    refused_message,
+    refused_message, unbuildable_openings_list, unbuildable_pads_list,
 };
-pub use notes::{DrawnCopperItem, FabNote};
+pub use notes::{DrawnCopperItem, FabNote, stale_stock_land_notes};
 pub use pcb_geom::DrawnCopperFault;
 
 use layers::{CopperStack, FabLayer, file_function, file_polarity, file_suffix, layer_id};
@@ -248,6 +251,15 @@ pub enum FabError {
     /// that also has failed pours reports those first.
     #[error("the outline of {} copper zone(s) could not be converted", .0.len())]
     ZoneOutlinesFailed(Vec<FailedZone>),
+    /// Pads whose shape cannot be built (#4288): Gerber, the test netlist,
+    /// IPC-2581 and ODB++ would leave them out. Listed as
+    /// [`signex_drc::unbuildable_pads`] lists them.
+    #[error("the shape of {} pad(s) cannot be built", .0.len())]
+    PadsUnbuildable(Vec<UnbuildablePad>),
+    /// Mask or paste openings that cannot be built (#4328): the images
+    /// would leave the opening out. Each pad's copper can be built.
+    #[error("{} mask or paste opening(s) cannot be built", .0.len())]
+    OpeningsUnbuildable(Vec<UnbuildableOpening>),
 }
 
 /// Characters a file-name stem may not hold on any platform.
@@ -309,6 +321,28 @@ fn check_failed_copper(
     }
 }
 
+/// Refuse the set when a pad's shape (#4288) or one of its mask or paste
+/// openings (#4328) cannot be built and an output that draws or places
+/// pads is chosen: the images, the test netlist, IPC-2581 and ODB++ would
+/// leave it out. The drill files and the pick-and-place file read no pad
+/// shape.
+fn check_pad_shapes(board: &PcbBoard, options: &FabOptions) -> Result<(), FabError> {
+    let draws_pads =
+        options.gerber || options.test_netlist || options.ipc2581 || options.odb.is_some();
+    if !draws_pads {
+        return Ok(());
+    }
+    let unbuildable = signex_drc::unbuildable_pads(board);
+    if !unbuildable.is_empty() {
+        return Err(FabError::PadsUnbuildable(unbuildable));
+    }
+    let openings = opening_faults::opening_faults(board);
+    match openings.is_empty() {
+        true => Ok(()),
+        false => Err(FabError::OpeningsUnbuildable(openings)),
+    }
+}
+
 /// The fabrication files of `board`.
 pub fn generate(
     board: &PcbBoard,
@@ -321,6 +355,7 @@ pub fn generate(
     let name = check_job(board, &options.name)?;
     let pours = options.gerber || options.ipc2581 || options.odb.is_some();
     check_failed_copper(board, extras, options)?;
+    check_pad_shapes(board, options)?;
     let stack = CopperStack::of(board, collect::used_copper(board, extras).into_iter());
     let mut tally = Tally::default();
     let mut skipped = 0;

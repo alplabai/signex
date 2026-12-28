@@ -151,6 +151,21 @@ fn a_taken_name_gets_the_next_free_suffix() {
     );
 }
 
+/// #4287: a folder named as a document, or below one, by the closed list of
+/// document extensions in any case; a name only like one is not.
+#[test]
+fn a_document_folder_is_one_named_as_a_document_or_below_one() {
+    use std::path::Path;
+    let named = |path: &str| document_folder(Path::new(path));
+    assert_eq!(named("/w/Board.snxpcb"), Some(DocumentFolder::Named));
+    assert_eq!(named("/w/parts.SNXLIB"), Some(DocumentFolder::Named));
+    assert_eq!(named("/w/Board.snxpcb/out"), Some(DocumentFolder::Below));
+    assert_eq!(named("Board.snxpcb/a/b"), Some(DocumentFolder::Below));
+    assert_eq!(named("/w/out.snx_backup"), None);
+    assert_eq!(named("/w/out.snx_backup/x"), None);
+    assert_eq!(named("/w/out"), None);
+}
+
 #[test]
 fn the_last_suffix_is_99_and_then_there_is_none() {
     let mut every: Vec<String> = vec!["r".to_string()];

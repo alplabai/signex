@@ -118,6 +118,7 @@ delete_layer_set	Pcb	119d310e454dd5e4
 delete_module	-	4e7c417219dca1bf
 delete_net_class	-	4e7c417219dca1bf
 delete_selection	DeleteTarget	c32fe7014858ad26
+describe	-	f2929686b07ef725
 distribute_horizontally	-	4e7c417219dca1bf
 distribute_vertically	-	4e7c417219dca1bf
 document_info	-	f2929686b07ef725

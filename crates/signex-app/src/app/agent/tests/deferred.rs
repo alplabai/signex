@@ -554,6 +554,10 @@ fn a_command_that_waited_for_its_reads_names_its_group_and_reverts() {
         "{reply}"
     );
     assert_eq!(reply["data"]["changed"], true, "{reply}");
+    assert_eq!(
+        reply["events"][0]["cause"], "edit",
+        "its own events: {reply}"
+    );
     let group = reply["data"]["group"].as_u64().expect("the group is named");
     let id = signex_engine::UndoGroupId::new(group);
     let labels = &app.document_state.agent_edits.labels;

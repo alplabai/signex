@@ -668,10 +668,12 @@ cannot read (the Messages panel names it), declares more than 64 different
 length units, or has a point too large to hold once converted to mm. A file
 refused for its units says so and asks you to export the model again with
 one length unit. Like any model that cannot be read, DRC then measures the
-part by its stored height. A few damaged files can still be read in a wrong
-unit without a warning: a converted unit whose definition is missing from the
-file counts as no unit, and a part that names two length units is read in the
-first one.
+part by its stored height. A damaged unit is not guessed either: a converted
+length unit whose definition, base unit or value is missing or cannot be
+read, a converted unit defined over itself, a metre whose prefix is missing
+or unknown, and one context that lists two different length units: the file
+is refused the same way, the unit named in the message. A model whose parts
+each name one unit of their own still reads, each part in its unit.
 
 A STEP model built as an assembly (a connector exported as a housing, pins
 and a shell, say) is drawn with each part where the assembly places it,

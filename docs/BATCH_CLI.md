@@ -580,7 +580,10 @@ times.
   an empty or new folder, and its release folder date is UTC (see `outjob`
   above). Each file and the zip are written only where nothing is, so
   concurrent runs on one checkout cannot replace each other's outputs (see
-  "Runs at the same time").
+  "Runs at the same time"). Like the app, it refuses a folder (its own,
+  `--out`, or the one a zip goes beside) named as a Signex document or below
+  one, or in a library's place, but it knows only the libraries the project
+  file lists, not the app's open, global, installed or stock ones (#4315).
 - **Declared pages.** A declared page or `schematic_root` that is an absolute
   path or leaves the project folder (`../x.snxsch`) is not read, as a child
   sheet reference that escapes the folder is not (#3638). A refused root ends
@@ -634,10 +637,12 @@ is given the command line's inputs, so the comparison covers the shared code:
 The folders and names an Export Job may write are covered by a table in
 `batch_parity/package.rs`: each case (`.git`, the project-owned folders in any
 case, dot names, `.snx*` file names, a folder outside the project, a link out of
-it or into an owned folder, release suffixes `-2` to `-99` and all taken) runs
-through the app's Package and through `outjob`, and both must accept or both
-refuse. The name rules are shared code; the probes that read the disk are
-written twice, which is what the table pins.
+it or into an owned folder, release suffixes `-2` to `-99` and all taken, a
+folder named as a document or below one, one only named like one, a listed
+library's kind folder, its own folder, a folder beside it and a zip beside a
+folder in it) runs through the app's folder check and Package and through
+`outjob`, and both must accept or both refuse. The name rules are shared code;
+the probes that read the disk are written twice, which is what the table pins.
 
 `batch_parity/outjob.rs` runs a whole job (`fixtures/outjob/release.snxout`:
 PDF, PNG, BOM and netlist, Validate on, group folders, a release folder, a

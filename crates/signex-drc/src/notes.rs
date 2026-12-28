@@ -69,6 +69,20 @@ pub fn pour_not_filled(pour: &str, reason: &str) -> Translatable {
         .arg("reason", reason)
 }
 
+/// A pad whose shape cannot be built, so its copper was not checked
+/// (#4288); `pad` is the pad as `unbuildable_pad_item` names it.
+pub fn pad_not_checked(pad: Translatable) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_PAD_UNBUILDABLE).arg("pad", pad)
+}
+
+/// `count` filled board drawings on `layer` (its on-disk name) whose area
+/// was not checked (#4324). The count is text, no digit grouping.
+pub fn filled_drawing_not_checked(count: usize, layer: &str) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_FILLED_DRAWING_NOT_CHECKED)
+        .arg("count", count.to_string())
+        .arg("layer", layer)
+}
+
 /// The footprint `designator` still has the stock land `land` as it was
 /// drawn, mirrored, before 0.0.2 (#4244).
 pub fn stale_stock_land(designator: &str, land: &str) -> Translatable {

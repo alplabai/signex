@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, NotLanded,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, NotLanded, PickedFileWrite,
     PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_native::NativeArtifactSink;
@@ -26,7 +26,7 @@ impl ArtifactSink for NoIdentitySink {
         reply.send(Err(Failure::NoStableIdentity));
     }
 
-    fn write_picked(&self, _: &EffectScope, _: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
+    fn write_picked(&self, _: &EffectScope, _: PickedFileWrite, reply: Reply<ArtifactOutcome>) {
         reply.send(Err(Failure::NoStableIdentity));
     }
 
@@ -95,6 +95,21 @@ fn a_file_picked_outside_any_project_lands_over_the_one_there() {
 
     assert_eq!(written, Ok(()));
     assert_eq!(std::fs::read(&picked).expect("read"), b"new");
+}
+
+/// A save dialog names a file in a folder that is there: a missing one is
+/// refused and not made.
+#[test]
+fn a_file_picked_in_a_missing_folder_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let app = window_app();
+
+    let written = app
+        .admit_picked_file(&SavePick::for_test(dir.path().join("a/b/report.csv")))
+        .write(b"new");
+
+    assert_eq!(written, Err("its folder is not there".into()));
+    assert!(!dir.path().join("a").exists(), "nothing made");
 }
 
 #[test]

@@ -5,14 +5,11 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use signex_app::command::catalog::{CatalogTextExt, CommandMetadata, OperandKind, metadata_for};
 use signex_app::headless::is_agent_window_command;
-use signex_app::keymap::AppCommandId;
-
-use signex_app::keymap::capability::{
-    Capability, capability_of, reaches_network, user_config_grant,
-};
-use signex_app::keymap::permission::AgentPermissionMode;
+use signex_commands::AppCommandId;
+use signex_commands::capability::{Capability, capability_of, reaches_network, user_config_grant};
+use signex_commands::catalog::{CommandMetadata, OperandKind, metadata_for};
+use signex_commands::permission::AgentPermissionMode;
 
 use crate::confine::confine;
 use crate::input::Limits;
@@ -107,7 +104,7 @@ impl Policy {
         let meta = metadata_for(&command)
             .ok_or_else(|| format!("unknown command `{}`", command.as_str()))?;
         let window_command = attached && is_agent_window_command(command.as_str());
-        if let Some(reason) = meta.headless_refusal()
+        if let Some(reason) = meta.window_only_refusal()
             && !window_command
         {
             return Err(reason);
@@ -428,7 +425,7 @@ mod tests {
     /// run names `network-read`; one that also edits needs both.
     #[test]
     fn a_network_command_is_refused_without_the_network_read_grant() {
-        use signex_app::command::catalog::CommandFlags;
+        use signex_commands::catalog::CommandFlags;
         let query = CommandMetadata {
             id: "network_query",
             category: "library",
@@ -565,7 +562,7 @@ mod tests {
         ] {
             let meta = metadata_for(&AppCommandId::new(id).unwrap()).unwrap();
             assert_eq!(user_config_grant(meta), Some(Capability::Save), "{id}");
-            if meta.headless_refusal().is_none() {
+            if meta.window_only_refusal().is_none() {
                 let why = authorize(&policy(&DEFAULT), &fx, &request(id, args)).unwrap_err();
                 assert!(why.contains("the person's own config"), "{id}: {why}");
                 assert!(authorize(&granted, &fx, &request(id, args)).is_ok(), "{id}");

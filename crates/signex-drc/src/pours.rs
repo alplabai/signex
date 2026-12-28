@@ -35,33 +35,49 @@ impl Pour<'_> {
     }
 }
 
-/// The shorts and clearance violations of the pours' `fills` against the
+/// The pours' fills and the index their edges are looked up in, built once
+/// for the pour check and the board-edge check (#4257).
+pub(crate) struct PourCopper<'a> {
+    pub(crate) pours: Vec<Pour<'a>>,
+    pub(crate) index: FillIndex,
+}
+
+impl<'a> PourCopper<'a> {
+    pub(crate) fn new(
+        board: &PcbBoard,
+        fills: impl IntoIterator<Item = &'a ZoneFill>,
+        workers: &dyn Workers,
+    ) -> Self {
+        let pours = pours(board, fills);
+        let index = FillIndex::new(
+            pours
+                .iter()
+                .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
+            workers,
+        );
+        PourCopper { pours, index }
+    }
+}
+
+/// The shorts and clearance violations of the pours' fills against the
 /// netted copper `items`, the copper of no net `no_net`, and each other; the
 /// copper is looked at in groups on `workers` (#4138).
-pub(crate) fn pour_violations<'a>(
-    board: &PcbBoard,
-    fills: impl IntoIterator<Item = &'a ZoneFill>,
+pub(crate) fn pour_violations(
+    PourCopper { pours, index }: &PourCopper<'_>,
     items: &[CopperItem],
     no_net: &[CopperItem],
     workers: &dyn Workers,
 ) -> Vec<Violation> {
-    let pours = pours(board, fills);
     if pours.is_empty() {
         return Vec::new();
     }
-    let index = FillIndex::new(
-        pours
-            .iter()
-            .map(|p| (p.fill.layers, p.fill.pieces.as_slice())),
-        workers,
-    );
     let reach = pours.iter().map(|p| p.clearance).max().unwrap_or(0);
     let mut found = Findings::default();
     let copper: Vec<&CopperItem> = items.iter().chain(no_net).collect();
     let groups: Vec<&[&CopperItem]> = copper.chunks(COPPER_PER_JOB).collect();
     let by_group = results_on(workers, groups.len(), |at| {
         (groups[at].iter())
-            .flat_map(|copper| copper_findings(copper, &pours, &index, reach))
+            .flat_map(|copper| copper_findings(copper, pours, index, reach))
             .collect::<Vec<Violation>>()
     });
     // Kept in the copper's order: of two equally bad findings of a pair the

@@ -1,0 +1,199 @@
+//! A Component row: a draft of its library's table, addressed by library,
+//! table and row, and never a file of its own.
+
+use std::path::{Path, PathBuf};
+
+use iced::Task;
+use signex_commands::admission::Subject;
+
+use super::steps::refuse_no_step;
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_automatically,
+    not_saved_by_path, not_stepped_by_command,
+};
+use crate::app::command::Ran;
+use crate::app::document::{DocumentKey, UnsavedDocuments};
+use crate::app::handlers::document_files::save_sheet_and_project;
+use crate::app::state::DocumentState;
+use crate::app::{Message, Signex, TabKind};
+use crate::library::state::EditorAddress;
+
+pub(super) struct RowKind;
+
+impl OpenDocumentKind for RowKind {
+    /// No file is a row: every list of files goes past it.
+    fn holds(&self, _app: &Signex, _path: &Path) -> bool {
+        false
+    }
+
+    fn shows(&self, tab: &TabKind) -> bool {
+        matches!(tab, TabKind::ComponentEditor(_))
+    }
+
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Refused: Save All writes the rows it is given by address, apart from
+    /// the files.
+    fn begin_save(
+        &self,
+        _app: &mut Signex,
+        _path: &Path,
+        _asked_by: Subject,
+    ) -> anyhow::Result<Option<Task<Message>>> {
+        Err(not_saved_automatically())
+    }
+
+    fn begin_path_save(
+        &self,
+        _app: &mut Signex,
+        _path: &Path,
+        _asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        Err(not_saved_by_path())
+    }
+
+    /// The row is saved by its own Save or by Save All; Ctrl+S here saves the
+    /// project.
+    fn begin_tab_save(
+        &self,
+        app: &mut Signex,
+        _tab: &TabKind,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>> {
+        save_sheet_and_project(app, path, None, asked_by)
+    }
+
+    fn step_history(&self) -> Option<&'static dyn StepHistory> {
+        Some(&RowKind)
+    }
+
+    /// None: `revert` acts on a sheet or a board.
+    fn agent_steps(&self, _app: &Signex, _path: &Path) -> Option<&'static dyn AgentSteps> {
+        None
+    }
+
+    fn save_error(&self, _app: &Signex, _path: &Path) -> Option<String> {
+        None
+    }
+
+    fn case_variant_paths(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// No file is a row; see [`Self::unsaved_elsewhere`].
+    fn unsaved_drafts(&self, _docs: &DocumentState) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// A row with its dirty flag or a half-typed value (#2132).
+    fn unsaved_elsewhere(&self, app: &Signex) -> UnsavedDocuments {
+        UnsavedDocuments {
+            files: Vec::new(),
+            rows: app.library.dirty_editors(&app.document_state.row_drafts),
+        }
+    }
+
+    fn close_tab(
+        &self,
+        _app: &mut Signex,
+        _idx: usize,
+        _park_dirty: bool,
+        _keep_session: bool,
+    ) -> Option<Task<Message>> {
+        None
+    }
+
+    /// Drop the row's editor, unless the user asked to close a dirty one:
+    /// that draft is parked (it stays in `document_state.row_drafts`, where
+    /// Save All / Close Library find it).
+    fn release_closing_tab(&self, app: &mut Signex, _idx: usize, tab: &TabKind, park_dirty: bool) {
+        let Some(row) = tab.as_component_editor() else {
+            return;
+        };
+        let address = EditorAddress::new(row.library_path.clone(), row.table.clone(), row.row_id);
+        if park_dirty && app.row_has_unsaved_edits(&address) {
+            return;
+        }
+        app.close_row_editor(&address);
+        app.library.alternate_generations.remove(&address);
+    }
+
+    /// Nothing: the prompts discard their rows by address
+    /// (`close_component_preview`).
+    fn discard(&self, _app: &mut Signex, _path: &Path) -> Task<Message> {
+        Task::none()
+    }
+
+    fn recovery_copies(&self) -> Option<&'static dyn RecoveryCopies> {
+        Some(&RowKind)
+    }
+
+    fn rekey_refusal(
+        &self,
+        _docs: &DocumentState,
+        _old: &Path,
+        _new: &Path,
+    ) -> Option<&'static str> {
+        None
+    }
+
+    /// Nothing: a row is addressed by its library, not by a file.
+    fn rekey(&self, _app: &mut Signex, _old: &Path, _new: &Path) {}
+}
+
+impl StepHistory for RowKind {
+    fn availability(&self, app: &Signex, key: &DocumentKey) -> Option<(bool, bool)> {
+        let DocumentKey::Row(address) = key else {
+            return None;
+        };
+        Some(app.component_history_of(address))
+    }
+
+    fn step(&self, app: &mut Signex, key: &DocumentKey, undo: bool) -> Option<bool> {
+        let DocumentKey::Row(address) = key else {
+            return None;
+        };
+        Some(app.step_component_editor_at(address, undo))
+    }
+
+    /// Refused, with or without a step to take.
+    fn step_by_command(
+        &self,
+        app: &mut Signex,
+        key: &DocumentKey,
+        name: &str,
+        undo: bool,
+    ) -> Option<Ran> {
+        let refusal = refuse_no_step(self.availability(app, key)?, undo);
+        Some(refusal.unwrap_or_else(|| not_stepped_by_command(key, name)))
+    }
+}
+
+/// A row's copy is keyed by the made-up path of its tab.
+impl RecoveryCopies for RowKind {
+    fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.row_drafts.keys())
+            .map(EditorAddress::synthetic_tab_path)
+            .collect()
+    }
+
+    /// A row with only half-typed text has nothing a copy could hold.
+    fn due_paths(&self, app: &Signex) -> Vec<PathBuf> {
+        (app.document_state.row_drafts.iter())
+            .filter(|(_, draft)| draft.dirty || draft.saving_row.is_some())
+            .map(|(address, _)| address.synthetic_tab_path())
+            .collect()
+    }
+
+    fn holds_edits(&self, app: &Signex, path: &Path) -> bool {
+        app.is_dirty_row(path)
+    }
+
+    fn begin_copy(&self, app: &mut Signex, dir: &Path, path: &Path) -> Option<Task<Message>> {
+        let bytes = app.row_autosave_bytes(path)?;
+        app.autosave_bytes_task(dir, path, bytes)
+    }
+}

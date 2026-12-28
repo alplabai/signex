@@ -10,6 +10,7 @@ members = [
     "crates/signex-cli",
     "crates/signex-batch",
     "crates/signex-io-fs",
+    "crates/signex-io-memory",
     "crates/signex-io-native",
     "crates/signex-io-platform-fs",
     "crates/signex-engine",
@@ -107,6 +108,9 @@ iced_aw = { path = "vendor/iced_aw", version = "0.13.1", default-features = fals
 # Serialization
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+# The JSON schemas `describe` serves, derived from the reply types and their
+# serde attributes (#2326). MIT.
+schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 toml = "0.8"
 # Format-preserving edit of a .snxlib that holds unknown keys (#1435). Same
 # version and features `toml` already builds, so it adds no crate.
@@ -178,6 +182,10 @@ signex-io-platform-fs = { path = "crates/signex-io-platform-fs" }
 # The native adapter (desktop and CLI); only a configurator file in
 # scripts/io-census/adapter-users.txt may name it.
 signex-io-native = { path = "crates/signex-io-native" }
+# The in-memory adapter (a headless run's personal records, and tests); in
+# production code only a configurator file in
+# scripts/io-census/adapter-users.txt may name it.
+signex-io-memory = { path = "crates/signex-io-memory" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature

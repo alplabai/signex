@@ -16,7 +16,10 @@ mod footprint_renumber;
 mod footprint_summaries;
 mod free_motion_summaries;
 mod history;
+#[cfg(test)]
+mod history_port_tests;
 mod history_repo;
+mod history_source;
 mod label_class_pick;
 pub(super) mod navigator_ctx;
 pub(in crate::app) mod net_class_styles;
@@ -335,9 +338,7 @@ fn sync_diagnostics_panel_ctx(app: &mut Signex) {
 fn sync_active_tab(app: &mut Signex) {
     // A tab switch ends every Project tab's typing run: what is typed
     // after coming back is its own undo step.
-    for history in app.document_state.general_history.values_mut() {
-        history.close_run();
-    }
+    app.document_state.end_project_typing_runs();
     // Follow the focused tab into its project: the Projects-panel
     // accent and active_project-scoped handlers (ERC / annotate /
     // save-all) should track the user's tab focus, not the most

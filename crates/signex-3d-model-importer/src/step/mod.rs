@@ -10,6 +10,8 @@ mod units;
 #[cfg(test)]
 mod units_file_tests;
 #[cfg(test)]
+mod units_malformed_tests;
+#[cfg(test)]
 mod units_reach_tests;
 #[cfg(test)]
 mod units_tests;

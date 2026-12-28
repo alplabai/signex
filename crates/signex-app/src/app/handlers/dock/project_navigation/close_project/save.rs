@@ -1,4 +1,5 @@
-//! Saving the dirty files a project close or app quit holds, one path and its case spellings at a time.
+//! Which case rule a file follows, and the blocking save the tests drive. The app saves a close's or quit's dirty files through
+//! `save_all.rs`.
 
 use super::*;
 
@@ -28,13 +29,6 @@ impl Signex {
         self.try_save_dirty_path_with(path)
     }
 
-    /// The project whose directory holds `path`; the deepest one when
-    /// directories nest (the inner volume is the one the file lives on). An
-    /// empty dir would claim every path, so it is skipped.
-    pub(crate) fn project_owning(&self, path: &std::path::Path) -> Option<&LoadedProject> {
-        project_owning(self, path)
-    }
-
     /// The volume rule of the project that owns `path`. A loose document has
     /// no probe, so it keys by the host default.
     pub(crate) fn fold_for_path(&self, path: &std::path::Path) -> CaseFold {
@@ -53,16 +47,17 @@ impl Signex {
         // open, Ctrl+S and Save All use. If one file, the second write would
         // silently replace the first's edits: refuse unless every variant is
         // an engine encoding to identical bytes; keep every marker and say so.
-        let FoldAnswer { fold, decided } = self.identity_decision(path);
-        let held = self.held_spellings(path, fold);
+        let docs = &self.document_state;
+        let FoldAnswer { fold, decided } = docs.identity_decision(path);
+        let held = docs.held_spellings(path, fold);
         if held.len() > 1 {
-            self.ensure_variants_agree(&held)?;
+            docs.ensure_variants_agree(&held)?;
         }
-        let target = self.write_target(&held).clone();
+        let target = docs.write_target(&held).clone();
         self.save_held_path(&target)?;
         if !decided {
             // The spellings may be two files: the others were not written.
-            let kept = self.unsaved_spellings(&held, &target);
+            let kept = self.document_state.unsaved_spellings(&held, &target);
             self.release_saved_sheet(&target);
             return match kept {
                 Some((_, message)) => Err(anyhow::Error::new(SpellingsKept(message))),
@@ -76,36 +71,6 @@ impl Signex {
             self.release_saved_sheet(spelling);
         }
         Ok(())
-    }
-
-    /// The other spellings of a file still dirty after only `target` was
-    /// written under an ASSUMED fold, with the Messages line that says so
-    /// (advice first, paths last). `None` when none of them is dirty.
-    pub(crate) fn unsaved_spellings(
-        &self,
-        held: &[std::path::PathBuf],
-        target: &std::path::Path,
-    ) -> Option<(Vec<std::path::PathBuf>, String)> {
-        unsaved_spellings(self, held, target)
-    }
-
-    /// Ok only when every spelling is a schematic engine and all of them
-    /// encode to the same bytes (so one write loses nothing). Otherwise errs
-    /// with the advice first and the paths last, because Messages clips an
-    /// entry; the caller logs it, so a refusal is one line.
-    pub(crate) fn ensure_variants_agree(&self, held: &[std::path::PathBuf]) -> anyhow::Result<()> {
-        ensure_variants_agree(self, held)
-    }
-
-    /// Every spelling an engine / editor / project is held under that matches
-    /// `path` under `fold` (sorted, so the save order is deterministic), or
-    /// `path` itself when nothing is held for it.
-    pub(crate) fn held_spellings(
-        &self,
-        path: &std::path::Path,
-        fold: CaseFold,
-    ) -> Vec<std::path::PathBuf> {
-        held_spellings(self, path, fold)
     }
 
     /// The save legs of [`Self::try_save_dirty_path`], for a path already
@@ -153,78 +118,6 @@ impl Signex {
     }
 }
 
-fn project_owning<'app>(app: &'app Signex, path: &std::path::Path) -> Option<&'app LoadedProject> {
-    app.document_state.project_owning(path)
-}
-
 fn fold_for_path(app: &Signex, path: &std::path::Path) -> CaseFold {
     app.document_state.fold_for_path(path)
-}
-
-fn unsaved_spellings(
-    app: &Signex,
-    held: &[std::path::PathBuf],
-    target: &std::path::Path,
-) -> Option<(Vec<std::path::PathBuf>, String)> {
-    let kept: Vec<_> = held
-        .iter()
-        .filter(|p| p.as_path() != target && app.document_state.is_document_dirty(p))
-        .cloned()
-        .collect();
-    if kept.is_empty() {
-        return None;
-    }
-    let names = kept
-        .iter()
-        .map(|p| p.display().to_string())
-        .collect::<Vec<_>>()
-        .join(" and ");
-    let count = kept.len();
-    let noun = if count == 1 { "spelling" } else { "spellings" };
-    let message = format!(
-        "Save each spelling separately, folder case rule unknown, {count} {noun} kept unsaved: {names}"
-    );
-    Some((kept, message))
-}
-
-fn ensure_variants_agree(app: &Signex, held: &[std::path::PathBuf]) -> anyhow::Result<()> {
-    let encode = |p: &std::path::PathBuf| -> Option<String> {
-        let engine = app.document_state.engines.get(p)?;
-        signex_types::format::SnxSchematic::new(engine.document().clone())
-            .write_string()
-            .ok()
-    };
-    let first = encode(&held[0]);
-    if first.is_some() && held[1..].iter().all(|p| encode(p) == first) {
-        return Ok(());
-    }
-    let names = held
-        .iter()
-        .map(|p| p.display().to_string())
-        .collect::<Vec<_>>()
-        .join(" and ");
-    anyhow::bail!(
-        "Nothing was saved, no edits overwritten: one file is open under different \
-             spellings with different contents, close one and retry: {names}"
-    )
-}
-
-fn held_spellings(app: &Signex, path: &std::path::Path, fold: CaseFold) -> Vec<std::path::PathBuf> {
-    let key = path_key_with(path, fold);
-    let doc = &app.document_state;
-    let mut held: Vec<std::path::PathBuf> = doc
-        .engines
-        .keys()
-        .chain(doc.symbol_editors.keys())
-        .chain(doc.footprint_editors.keys())
-        .chain(doc.projects.iter().map(|p| &p.path))
-        .filter(|held| path_key_with(held, fold) == key)
-        .cloned()
-        .collect();
-    held.sort();
-    held.dedup();
-    if held.is_empty() {
-        held.push(path.to_path_buf());
-    }
-    held
 }

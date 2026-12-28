@@ -1,6 +1,7 @@
 //! App quit: the quit request, its confirmation and the gates that hold it.
 
 use super::*;
+use crate::app::state::document_kinds::settle_open_documents;
 
 impl Signex {
     /// Entry point for every app-exit request — chrome ✕, File ▸ Exit,
@@ -92,6 +93,11 @@ fn handle_app_quit_started(app: &mut Signex) -> Task<Message> {
 }
 
 fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
+    // A quit already waits for the project commits: it goes on, and looks
+    // for unsaved work again, once they ended (#4291).
+    if !app.agent.commit_waits.begin_quit_request() {
+        return Task::none();
+    }
     if !app.prepare_quit() {
         return Signex::decline_quit();
     }
@@ -170,6 +176,10 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
     if let Some(wait) = app.wait_for_keymap_write_before_quit() {
         return wait;
     }
+    // So are the project commits still queued or running (#4291).
+    if let Some(wait) = app.wait_for_commits_before_quit() {
+        return wait;
+    }
     // Flush a debounced dock-layout write first so the last layout is
     // never lost to the quit (#692).
     let close = match app.ui_state.main_window_id {
@@ -180,11 +190,7 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
 }
 
 fn prepare_quit(app: &mut Signex) -> bool {
-    app.commit_pending_title_block_drafts();
-    if !app.settle_board_sketch_of(None) {
-        return false;
-    }
-    !app.hold_quit_while_path_op()
+    settle_open_documents(app, SettleScope::All) && !app.hold_quit_while_path_op()
 }
 
 fn hold_quit_while_path_op(app: &mut Signex) -> bool {
@@ -283,7 +289,7 @@ fn handle_app_quit_confirm(
             // reason for anything still unsaved so nothing is lost. A
             // sketch drawn behind the prompt is applied first, or the
             // prompt stays up.
-            if !app.settle_board_sketch_of(None) {
+            if !settle_open_sketch(app, SettleScope::All) {
                 app.ui_state.app_quit_confirm = Some(state);
                 return Task::none();
             }

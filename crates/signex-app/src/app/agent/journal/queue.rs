@@ -156,7 +156,7 @@ impl Lane {
 
 /// Held while a project's lines wait for its bind
 /// ([`JournalQueue::hold_for_bind`]); released when they are stamped and
-/// started, or refused.
+/// started, or refused. Its commits hold one too, until the last ended.
 pub(crate) struct BindHold {
     running: Running,
 }

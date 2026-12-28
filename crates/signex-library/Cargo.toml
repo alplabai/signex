@@ -53,6 +53,8 @@ tantivy = { workspace = true, optional = true }
 # Local + git adapter (WS-A).
 git2 = { workspace = true, optional = true }
 walkdir = { version = "2", optional = true }
+# What the repository readers return, the types of the `VersionHistory` port.
+signex-vcs = { workspace = true, optional = true }
 
 # Database adapter (WS-B): the library-server client (still blocking, #3220).
 # The distributor adapters link no HTTP client; the host supplies the
@@ -92,7 +94,7 @@ keyring = { workspace = true, features = ["async-secret-service", "crypto-rust",
 default = []
 ai-stub = ["dep:pdf-extract", "dep:regex"]
 search-tantivy = ["dep:tantivy"]
-local-git = ["dep:git2", "dep:walkdir", "dep:dirs"]
+local-git = ["dep:git2", "dep:walkdir", "dep:dirs", "dep:signex-vcs"]
 # Hermetic commit identity for tests that make real git commits; see
 # `git_identity::test_identity`. Enabled only through dev-dependencies.
 test-identity = ["local-git"]

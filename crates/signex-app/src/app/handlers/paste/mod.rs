@@ -76,10 +76,10 @@ impl Signex {
     fn continue_paste(&mut self, request: PasteRequest) -> Task<Message> {
         match request.intent {
             PasteIntent::Paste | PasteIntent::SmartPaste | PasteIntent::Array => {
-                iced::clipboard::read_text().map(move |text| {
+                crate::io_ports::clipboard_text().map(move |text| {
                     Message::Edit(EditMsg::PasteTextRead {
                         request: request.clone(),
-                        text: text.ok().map(|text| (*text).clone()),
+                        text,
                     })
                 })
             }
@@ -215,7 +215,7 @@ impl Signex {
     pub(crate) fn mirror_copy_on_clipboard_task(&mut self, outcome: CopyOutcome) -> Task<Message> {
         match outcome {
             CopyOutcome::Carried => self.clipboard_write_task(),
-            CopyOutcome::NothingToCarry => iced::clipboard::write(String::new()).discard(),
+            CopyOutcome::NothingToCarry => crate::io_ports::copy_text(String::new()),
             CopyOutcome::Failed => Task::none(),
         }
     }
@@ -231,14 +231,14 @@ impl Signex {
         match copied.to_clipboard_text() {
             Ok(text) => {
                 self.interaction_state.clipboard_text = Some(text.clone());
-                iced::clipboard::write(text).discard()
+                crate::io_ports::copy_text(text)
             }
             Err(error) => {
                 self.interaction_state.clipboard_text = None;
                 crate::diagnostics::log_warning(format!(
                     "Copy: the selection could not be written to the system clipboard ({error}); the clipboard was emptied so an older copy cannot be pasted instead, and this selection can still be pasted in this window."
                 ));
-                iced::clipboard::write(String::new()).discard()
+                crate::io_ports::copy_text(String::new())
             }
         }
     }

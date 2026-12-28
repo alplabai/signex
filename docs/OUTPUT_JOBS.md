@@ -196,7 +196,9 @@ are variant-free.
   `GIT~1` of `.git`), before anything is written and again just before it
   is replaced; the release folder's name (from the revision and the naming
   pattern) must be one plain name; two files on one name are refused, the
-  zip that goes inside the folder counted.
+  zip that goes inside the folder counted; and the folder, and the folder
+  the zip goes beside, may not be named as a Signex document or lie below
+  one, nor be a place of a library Signex knows (#4315).
   Clear the folder then deletes the files there (and one level down) that
   an earlier run of the same job wrote and this run did not (#3275); a file
   no run of the job wrote is never deleted. Clear finds its files after the
@@ -419,6 +421,20 @@ the output's five settings (`output`, `units`, `format`, `zeros`, `layers`,
 `apertures`) and is refused for an output that is not a Gerber output.
 `run_output_job` and `export_sheet_png` commit the project's pending
 Properties drafts first, as `export_schematic_pdf` does (#3247).
+`export_sheet_png` refuses a `path` inside a `.git` folder or a folder whose
+name ends in `.snx` and anything (any letter case, `.snxlib` included, and
+also `out.snx_backup`: the #4254 rule of a file's name, #4313), before any
+folder is made; the document is
+left as it is.
+Since #4287 it also refuses a folder below such a name (`board.snxpcb/out`,
+`parts.snxlib/out`, after a `..` is taken out) and a place of a library the
+app knows (its own folder, unless it is an open project's folder, or a
+folder inside the folders a library delete takes, `classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the library
+writer's `step/`; #4313), as `export_assembly_svg` does (`BOARD_OUTPUT.md`), and
+the sheet PNG folder picker refuses the same folders, `.git` included,
+before anything is written. A library the app does not know is not caught
+yet, and a link into a library is not followed (#4306).
 `run_output_job` answers, once the run ends, with:
 
 ```json

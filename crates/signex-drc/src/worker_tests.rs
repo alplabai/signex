@@ -1,11 +1,16 @@
 //! #4138: a check's report does not depend on how many workers ran it, on
 //! the order their jobs ended in, or on a job they left out.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use serde_json::json;
+use serde_json::{Map, json};
+use signex_i18n::I18n;
+use signex_types::check::CheckReport;
 use signex_types::pcb::{ComponentType, PadType, PcbBoard, Point, Zone};
+use signex_types::pcb_options::DrcWaiver;
 
+use super::findings::check_report;
 use super::run_after_tests::{Numbers, crowded_board, edit};
 use super::tests::{board, footprint, id, pad, track};
 use super::*;
@@ -144,6 +149,49 @@ fn a_job_the_workers_left_out_is_not_missing_from_the_report() {
     for by in [1, 2, 3] {
         assert!(on(&full, &LastFirst::new(Some(by))) == one, "each {by}th");
     }
+}
+
+/// `board` as the report a client reads, with its waivers applied.
+fn as_read(board: &PcbBoard, workers: &dyn Workers) -> CheckReport {
+    check_report(
+        &on(board, workers),
+        board,
+        &BTreeMap::new(),
+        "/p/board.snxpcb",
+        Vec::new(),
+        Map::new(),
+        &*I18n::en_us(),
+    )
+}
+
+/// Every third finding waived, and every sixth by a waiver whose objects
+/// changed since: the same are hidden, and the same lapse, on any workers.
+#[test]
+fn waivers_hide_and_lapse_the_same_findings_with_any_number_of_workers() {
+    let mut full = full_board();
+    let found = on(&full, &OneWorker).violations;
+    let waivers = (found.iter().step_by(3).enumerate()).map(|(n, v)| DrcWaiver {
+        key: waiver_key(v),
+        rule: rule_id(v).into(),
+        note: format!("accepted {n}"),
+        fingerprint: match n % 2 {
+            0 => fingerprint(v, &full),
+            _ => "of the objects before they changed".into(),
+        },
+        author: String::new(),
+    });
+    let waivers: Vec<DrcWaiver> = waivers.collect();
+    full.options.drc_waivers = waivers;
+
+    let one = as_read(&full, &OneWorker);
+    assert!(!one.findings.is_empty(), "some are not waived");
+    assert!(!one.waived.is_empty(), "some are hidden");
+    assert!(!one.lapsed.is_empty(), "some waivers lapsed");
+    for workers in [2, 4, 8] {
+        assert!(as_read(&full, &Threads(workers)) == one, "{workers}");
+    }
+    let last_first = LastFirst::new(None);
+    assert!(as_read(&full, &last_first) == one, "the last job first");
 }
 
 /// The check of an edit, started from the one before it, on several workers.

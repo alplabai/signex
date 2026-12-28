@@ -27,6 +27,8 @@ impl Signex {
         }
     }
 
+    /// Whether a batch changed the document. Only tests edit through it now.
+    #[cfg(test)]
     pub(crate) fn apply_engine_commands(
         &mut self,
         commands: Vec<signex_engine::Command>,
@@ -40,6 +42,7 @@ impl Signex {
     /// [`Self::apply_engine_commands`] that says whether the batch changed
     /// the document, left it as it was, or was rejected (and rolled back),
     /// for callers that report on the outcome.
+    #[cfg(test)]
     pub(crate) fn apply_engine_commands_checked(
         &mut self,
         commands: Vec<signex_engine::Command>,
@@ -50,9 +53,10 @@ impl Signex {
             .0
     }
 
-    /// [`Self::apply_engine_commands_checked`] that also hands back the
-    /// refusal text of a failed batch, so a caller can print the reason even
-    /// when the gateway's own line was already shown (or throttled).
+    /// Run a batch on the edit target: whether it changed the document, left
+    /// it as it was, or was rejected (and rolled back), and the refusal text
+    /// of a failed batch, so a caller can print the reason even when the
+    /// gateway's own line was already shown (or throttled).
     pub(crate) fn apply_engine_commands_reporting(
         &mut self,
         commands: Vec<signex_engine::Command>,
@@ -96,6 +100,8 @@ impl Signex {
         (edit.outcome, edit.refusal)
     }
 
+    /// Whether one command changed the document. Only tests edit through it now.
+    #[cfg(test)]
     pub(crate) fn apply_engine_command(
         &mut self,
         command: signex_engine::Command,
@@ -109,6 +115,7 @@ impl Signex {
     /// [`Self::apply_engine_command`] that says whether the command changed
     /// the document, left it as it was, or was rejected, for callers that
     /// report on the outcome.
+    #[cfg(test)]
     pub(crate) fn apply_engine_command_checked(
         &mut self,
         command: signex_engine::Command,
@@ -119,23 +126,22 @@ impl Signex {
             .0
     }
 
-    /// [`Self::apply_engine_command_checked`] that also hands back the
-    /// engine's refusal text, for callers that must show the user why an
-    /// edit did not happen. `None` means the engine accepted the command.
+    /// Run one command on the edit target: whether it changed the document,
+    /// left it as it was, or was rejected, and the refusal text, for callers
+    /// that must show the user why an edit did not happen. `None` means the
+    /// engine accepted the command.
     pub(crate) fn apply_engine_command_reporting(
         &mut self,
         command: signex_engine::Command,
         clear_overlay_cache: bool,
         update_selection_info: bool,
     ) -> (MutationOutcome, Option<String>) {
-        let (outcome, refusal, _) = self.apply_engine_command_recording(
+        self.apply_engine_command_recording(
             command,
             true,
             clear_overlay_cache,
             update_selection_info,
-            ids::NOTICE_EDIT_COMMAND_FAILED,
-        );
-        (outcome, refusal)
+        )
     }
 
     /// [`Self::apply_engine_command_reporting`] for load-time maintenance:
@@ -145,39 +151,7 @@ impl Signex {
         &mut self,
         command: signex_engine::Command,
     ) -> (MutationOutcome, Option<String>) {
-        let (outcome, refusal, _) = self.apply_engine_command_recording(
-            command,
-            false,
-            true,
-            true,
-            ids::NOTICE_EDIT_COMMAND_FAILED,
-        );
-        (outcome, refusal)
-    }
-
-    /// [`Self::apply_engine_command_reporting`] that also hands back the
-    /// engine notices the command raised (a pin the rubber band could not
-    /// keep), for a caller that answers with them (#2552). They still reach
-    /// Messages, after the commit inside an agent's edit list. A non-lock
-    /// refusal keeps the batch tail's Messages line, the operand move's on
-    /// trunk (Hakan, 2026-11-25, #2326 comment 7164045899).
-    pub(crate) fn apply_engine_command_noticing(
-        &mut self,
-        command: signex_engine::Command,
-        clear_overlay_cache: bool,
-        update_selection_info: bool,
-    ) -> (
-        MutationOutcome,
-        Option<String>,
-        Vec<signex_engine::EngineNotice>,
-    ) {
-        self.apply_engine_command_recording(
-            command,
-            true,
-            clear_overlay_cache,
-            update_selection_info,
-            ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
-        )
+        self.apply_engine_command_recording(command, false, true, true)
     }
 
     fn apply_engine_command_recording(
@@ -186,38 +160,28 @@ impl Signex {
         record_history: bool,
         clear_overlay_cache: bool,
         update_selection_info: bool,
-        failure: signex_i18n_ids::MessageId,
-    ) -> (
-        MutationOutcome,
-        Option<String>,
-        Vec<signex_engine::EngineNotice>,
-    ) {
+    ) -> (MutationOutcome, Option<String>) {
         if let Some(reason) = self.refuse_if_channel_view() {
-            return (MutationOutcome::Failed, Some(reason), Vec::new());
+            return (MutationOutcome::Failed, Some(reason));
         }
         if let Some(reason) = self.refuse_edit_path_if_leased() {
-            return (MutationOutcome::Failed, Some(reason), Vec::new());
+            return (MutationOutcome::Failed, Some(reason));
         }
         let recorded = record_history
             .then(|| self.sheet_edit_to_record(std::slice::from_ref(&command)))
             .flatten();
-        let mark = self.document_state.edit_engine().map(|e| e.notice_mark());
-        let edit = self
-            .document_state
-            .execute_on_edit_path(command, record_history, failure);
-        // An open transaction holds the notices until its commit (no event).
-        let notices = match (self.document_state.edit_engine(), mark) {
-            (Some(engine), Some(mark)) if engine.in_transaction() => engine.notices_since(mark),
-            _ => engine_notices_of(&edit.events),
-        };
-        let (outcome, refusal) =
-            self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
-        if outcome == MutationOutcome::Changed
+        let edit = self.document_state.execute_on_edit_path(
+            command,
+            record_history,
+            ids::NOTICE_EDIT_COMMAND_FAILED,
+        );
+        let done = self.project_sheet_edit(edit, clear_overlay_cache, update_selection_info);
+        if done.0 == MutationOutcome::Changed
             && let Some(commands) = recorded
         {
             self.note_sheet_edit(commands);
         }
-        (outcome, refusal, notices)
+        done
     }
 
     /// Mark the active document as having unsaved edits, without running a
@@ -225,10 +189,9 @@ impl Signex {
     ///
     /// For the one edit path that mutates the engine through a method that
     /// is not a `Command` — `Engine::annotate_with_seed_and_locks`, which
-    /// records its own history entry — so it cannot go through
-    /// [`Signex::apply_engine_command`] but still has to be
-    /// marked dirty (#585). Everything else should use the gateway, which
-    /// does the same as part of `finish_schematic_mutation`.
+    /// records its own history entry — so it cannot run as an edit of the
+    /// core's commands but still has to be marked dirty (#585). Everything
+    /// else should run as one, which marks the document itself.
     ///
     /// Returns `false` when there is no active schematic session to mark.
     pub(crate) fn mark_active_document_dirty(&mut self) -> bool {
@@ -375,21 +338,6 @@ impl Signex {
             docs.active_path,
         );
     }
-}
-
-/// The engine's own notices among an edit's events, in order.
-fn engine_notices_of(events: &[super::core::event::CoreEvent]) -> Vec<signex_engine::EngineNotice> {
-    use super::core::event::{CoreEvent, NoticeBody};
-    events
-        .iter()
-        .filter_map(|event| match event {
-            CoreEvent::Notice(notice) => match &notice.body {
-                NoticeBody::Engine(engine) => Some(engine.clone()),
-                NoticeBody::Text(_) => None,
-            },
-            CoreEvent::DocumentChanged(_) => None,
-        })
-        .collect()
 }
 
 #[cfg(test)]

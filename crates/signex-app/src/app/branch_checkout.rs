@@ -287,6 +287,7 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         ProjectMsg::Git(git) => match git {
             ProjectGitMsg::BranchSwitched { .. } => DuringCheckout::Run,
             ProjectGitMsg::RepoRead { .. }
+            | ProjectGitMsg::RepoFolderMissing { .. }
             | ProjectGitMsg::SwitchChecked { .. }
             | ProjectGitMsg::ReopenRefsResolved { .. }
             | ProjectGitMsg::AuthorWritten { .. } => Hold,

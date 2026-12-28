@@ -99,9 +99,8 @@ fn while_the_setting_is_off_nothing_is_served_and_no_socket_file_exists() {
     // Off in Preferences: the listener has no subscription and no files.
     app.ui_state.agent_connections_enabled = false;
     assert_eq!(app.agent_listener_subscription().units(), 0);
-    let dir = app.agent.runtime_dir().expect("a directory").clone();
-    let socket = super::super::transport::endpoint_name(&dir, "anything");
-    assert!(!std::path::Path::new(&socket).exists());
+    let socket = app.agent.runtime_dir_for_tests().join("anything.sock");
+    assert!(!socket.exists());
 
     let request = line(&app, "list_documents", json!({}));
     refuse_line(
@@ -618,6 +617,20 @@ fn closing_a_document_shown_in_a_window_of_its_own_is_refused_and_changes_nothin
             .tabs
             .iter()
             .any(|t| t.path == path("a.snxsch"))
+    );
+}
+
+/// The socket needs the `document` of a save: without it the request is
+/// refused and never falls back to the active tab.
+#[test]
+fn a_save_without_its_document_is_refused() {
+    let mut app = app_at_work();
+    let request = line(&app, "save_document", json!({}));
+    refuse_line(
+        &mut app,
+        request,
+        "`save_document`",
+        "`save_document` needs the operand `document`",
     );
 }
 

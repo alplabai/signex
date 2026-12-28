@@ -21,7 +21,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use signex_app::keymap::capability::{Capability, capability_of};
+use signex_commands::capability::{Capability, capability_of};
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;
@@ -110,6 +110,13 @@ impl Session {
         self.app.allow_headless_cells(answers);
     }
 
+    /// Read, once and read-only, the person's own record of the project's
+    /// notebook results, so an export prints the saved ones their Signex
+    /// made (#4205). The run itself keeps no record.
+    pub fn start_with_the_persons_result_record(&mut self) {
+        self.app.seed_result_record();
+    }
+
     /// A line that is not a command (too long, not UTF-8, malformed, over the
     /// command limit): refused without the app being asked.
     pub fn reject(&self, seq: u64, raw: &str, reason: String) -> ResultLine {
@@ -126,6 +133,7 @@ impl Session {
         let before = self.snapshot();
         let windows_before = self.driver.dropped_window_actions();
         let dialogs_before = self.dialog_refusals();
+        self.app.begin_request_events();
         let (status, reason, data) = self.run(request);
         let code = self.app.take_refusal_code();
         let windows_dropped = self.driver.dropped_window_actions() > windows_before;
@@ -134,6 +142,7 @@ impl Session {
         let (status, reason) =
             honest_status(status, reason, &request.id, windows_dropped, dialog_refused);
         let changed = changed_between(&before, &self.snapshot());
+        let events = self.app.take_request_events(status, &changed);
         self.audit(seq, raw, status, reason.as_deref());
         ResultLine {
             id: Some(request.id.clone()),
@@ -144,6 +153,7 @@ impl Session {
             data,
             messages,
             changed,
+            events,
             ..self.blank(seq, status)
         }
     }
@@ -385,6 +395,7 @@ impl Session {
             data: None,
             messages: Vec::new(),
             changed: Vec::new(),
+            events: Vec::new(),
         }
     }
 }
@@ -475,7 +486,7 @@ fn confine_library_target(
 mod tests {
     use super::*;
     use crate::input::Limits;
-    use signex_app::keymap::permission::AgentPermissionMode;
+    use signex_commands::permission::AgentPermissionMode;
 
     fn policy() -> Policy {
         Policy {

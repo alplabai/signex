@@ -621,19 +621,18 @@ fn load_or_activate_project(
     if let Err((pid, entry)) = app.claim_project(project_path) {
         // A run that has the lock and has not written its entry yet has no
         // process to name, and no entry to remove.
-        if pid == 0 {
+        let Some(pid) = pid else {
             anyhow::bail!(
                 "{} is being edited by another signex-cli run, so it was not opened. \
                      Open it again when that run has ended.",
                 super::save::file_label(project_path)
             );
-        }
+        };
         anyhow::bail!(
             "{} is being edited by a headless signex-cli run (process {pid}), so it was \
                  not opened. Open it again when that run has ended; if none is running, \
-                 remove {}",
-            super::save::file_label(project_path),
-            entry.display()
+                 remove {entry}",
+            super::save::file_label(project_path)
         );
     }
     let mut data = signex_types::project::parse_project(project_path)
@@ -648,13 +647,9 @@ fn load_or_activate_project(
             project_path.display()
         ));
     }
-    // A parameter named `pi` keeps its value and is said once (#2684).
-    let reserved = crate::app::reserved_variables::project_lines(
-        &data.name,
-        &data.parameters,
-        &app.ui_state.i18n,
-    );
-    crate::app::reserved_variables::report(reserved);
+    // A parameter named `pi` (#2684) and a setting this build cannot read
+    // (#4210) keep their values and are said once.
+    crate::app::project_open_notes::report(project_path, &data, &app.ui_state.i18n);
     // A project an older build wrote has no id yet: it gets one now and
     // the next save writes it (#2172). Not an edit, so not dirty.
     data.document_id
@@ -683,7 +678,7 @@ fn load_or_activate_project(
     let mount_tasks = crate::library::mount::spawn_pending_mounts(outcome.pending);
     // Probe the project's volume once, off-thread (#694); `update` only
     // stores the answer on the project.
-    let case_probe = crate::app::state::project_case::spawn_case_probe(
+    let case_probe = super::dir_case::spawn_case_probe(
         id,
         project_path.parent().unwrap_or(project_path).to_path_buf(),
     );

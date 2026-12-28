@@ -13,6 +13,7 @@ use signex_types::image_asset::{IMAGE_ASSET_DIR, ImageReadError, PendingImageCop
 use signex_types::schematic::{Point, SchDrawing, SchImage, first_size_mm, free_area_mm};
 
 use super::ImagesMsg;
+use crate::app::handlers::dock::row_edit::refuse_early;
 use crate::app::{Message, Signex};
 
 /// The file kinds the dialog offers.
@@ -81,7 +82,7 @@ fn image_target(app: &mut Signex) -> Option<PathBuf> {
         );
         return None;
     }
-    if let Some(reason) = app.refuse_if_active_read_only() {
+    if let Some(reason) = refuse_early(app) {
         crate::diagnostics::log_warning(reason);
         return None;
     }

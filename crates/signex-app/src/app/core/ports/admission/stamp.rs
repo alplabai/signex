@@ -5,10 +5,12 @@
 
 use std::fmt;
 
-use signex_commands::admission::{ConfineReach, Decision, ScopeRefusal, ScopeTarget, Subject};
+use signex_commands::admission::{
+    ConfineReach, Decision, RuleId, ScopeRefusal, ScopeTarget, Subject,
+};
 use signex_commands::capability::Capability;
 use signex_commands::permission::PermissionVerdict;
-use signex_io::{ActorId, EffectScope};
+use signex_io::{ActorId, EffectScope, OriginClass};
 
 use super::{Action, Admission, Admitted, EffectTarget, ModeFacts};
 use crate::app::core::ports::effect::IssueRefused;
@@ -81,6 +83,21 @@ impl Admission {
                 Some(actor),
             ) => Ok((capability, actor)),
             _ => Err(NotAdmitted::Scope(ScopeRefusal::ServiceRowsNotBound)),
+        }
+    }
+
+    /// Refuse every subject but a person whose reach is the whole store. An
+    /// agent never is one, and a headless run's confine rule keeps every
+    /// subject inside the project.
+    pub(super) fn only_the_person_in_the_window(
+        &self,
+        subject: &Subject,
+    ) -> Result<(), NotAdmitted> {
+        let in_window = self.confine.reach(subject) == ConfineReach::WholeStore;
+        if subject.origin() == OriginClass::Person && in_window {
+            Ok(())
+        } else {
+            Err(NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly)))
         }
     }
 

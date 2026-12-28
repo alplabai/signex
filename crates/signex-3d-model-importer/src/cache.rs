@@ -21,7 +21,8 @@ pub const MAX_CACHE_ENTRIES: usize = 256;
 /// How this importer reads a model. Raise it with every change that makes
 /// the same source file give a different GLB, so an entry an older reader
 /// wrote is never served. 2: STEP length units. 3: STEP assemblies.
-pub const READ_REVISION: u32 = 3;
+/// 4: malformed STEP length units refused (#4273).
+pub const READ_REVISION: u32 = 4;
 
 /// Compute the SHA-256-based cache path for a source file.
 ///

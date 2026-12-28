@@ -49,6 +49,7 @@ notebook-cells-no-confinement = OS confinement for cells is not available on thi
 notebook-cells-export-no-confinement = Python cells were not run: OS confinement for cells is not available on this platform yet. The PDF prints their cached results.
 notebook-cells-export-no-capability = Python cells were not run: this run does not hold the run-cells capability. The PDF prints their cached results.
 notebook-cells-export-not-allowed = Python cells were not run: no answer is kept that allows these cells in this project folder (run them once in { -brand-name } and allow them). The PDF prints their cached results.
+notebook-cells-export-not-saved = Python cells ran for this PDF only: their results were not saved in the project. Run them in { -brand-name } to save them.
 
 ## Why the runtime cannot be used
 notebook-cells-problem-unreadable = The Python runtime's manifest could not be read: { $why }

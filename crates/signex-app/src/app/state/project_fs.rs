@@ -88,6 +88,12 @@ impl ProjectFsFacts {
         self.is_missing(&git_marker(dir))
     }
 
+    /// Whether a repository can be started in `dir`: a probe saw that it has
+    /// none, and the folder is not known to be missing itself.
+    pub fn may_enable_git(&self, dir: &Path) -> bool {
+        self.lacks_git(dir) && !self.is_missing(dir)
+    }
+
     /// The sheet hierarchy last walked for `project`; `None` until the first
     /// walk lands, which leaves the tree flat.
     pub fn hierarchy_of(&self, project: ProjectId) -> Option<&SheetHierarchy> {

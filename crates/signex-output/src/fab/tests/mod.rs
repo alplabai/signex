@@ -4,6 +4,7 @@
 //! `UPDATE_GOLDEN=1 cargo test -p signex-output fab`.
 
 mod copper_drawings;
+mod custom_pad_openings;
 mod drill_slots;
 mod end_caps;
 mod failed_fills;
@@ -13,8 +14,10 @@ mod footprint_pockets;
 mod gerber_settings;
 mod ipc2581;
 mod layer_sizes;
+mod mask_cover;
 mod odb;
 mod odb_eda;
+mod opening_faults;
 mod origin;
 mod oval_barrel;
 mod panel;
@@ -23,6 +26,7 @@ mod reference_sign;
 mod removed_rings;
 mod same_net;
 mod self_crossing;
+mod unbuildable_pads;
 mod via_protection;
 mod via_protection_spec;
 
@@ -400,6 +404,24 @@ fn board_drawing(kind: &str, text: &str) -> signex_types::pcb::BoardGraphic {
         "center": null, "text": text, "font_size": 1.0
     }))
     .expect("a board drawing")
+}
+
+/// #4324: a filled rectangle on the top paste is a region (G36 ... G37) in
+/// the paste Gerber; the same rectangle unfilled is its outline only.
+#[test]
+fn a_filled_paste_rectangle_is_a_gerber_region() {
+    let regions = |filled: bool| {
+        let mut board = fixture_board();
+        let mut rect = board_drawing("rect", "");
+        rect.layer = "TopPaste".into();
+        rect.filled = filled;
+        board.graphics.push(rect);
+        let set = generated(&board);
+        let paste = file(&set, "fab-paste-top.gbr").expect("a top paste file");
+        paste.matches("G36*").count()
+    };
+    let unfilled = regions(false);
+    assert_eq!(regions(true), unfilled + 1);
 }
 
 #[test]

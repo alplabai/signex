@@ -339,7 +339,8 @@ document id (the hyphenated uuid, as `list_documents` prints it) or a path. A
 `document` given as a path is confined and refused outside the project like a
 `path`; an id is not a path and is never confined. A run never falls back to
 the active document. `list_documents`, `document_info`, `resolve`,
-`find_items`, `read_document` and `query_pins` are queries: their result line is
+`find_items`, `read_document`, `query_pins` and `describe` ("Command schemas"
+below) are queries: their result line is
 `answered` with the answer in `data`. `document_info` on a project answers
 its `sheets` (each with `loaded`), its `net_classes` and, beside them,
 `libraries` (#4054): every library the project file declares, in its order,
@@ -465,6 +466,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
 | `changed` | documents whose content or unsaved state differs after the command |
+| `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
 and do what the menu entry does after its dialog. `open_document` also takes
@@ -478,6 +480,44 @@ already exists is `refused` without `overwrite: true`. `save_document_as` takes
 or new that makes nothing, with an error notice, is `failed` with that notice.
 A command with no operand that opens a dialog is `refused`, never `ran`, when
 the dialog cannot be answered.
+
+## Command schemas {#command-schemas}
+
+`describe` (#2326) answers how a command is called and what it answers with,
+as JSON schemas (draft 2020-12). It is a query, reads no document, and answers
+the same headless, attached and on the agent socket:
+
+```
+{"id": "describe", "args": {"command": "list_documents"}}
+```
+
+| Field of `data` | Meaning |
+|---|---|
+| `protocol` | the version of the agent wire the schemas are for |
+| `id` | the command described |
+| `typed` | whether the answer has a schema |
+| `input_schema` | the schema of `args`: each operand, which are required, and the JSON forms it takes |
+| `output_schema` | the schema of the answer's `data`, `null` while `typed` is `false` |
+
+An id the catalog does not have is refused with the nearest id. That includes
+a command an extension adds.
+
+- The output schema is derived from the Rust type the answer is written from
+  (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
+  `check_erc`, `check_drc`, `check_requirements`, `describe` and
+  `list_documents`. A command without a type is on `scripts/untyped-replies.txt`,
+  which may only shrink.
+- The input schema comes from the command's catalog row. It covers the text
+  form and the JSON forms of a number, a boolean, a point and `ids`. The JSON
+  lists and objects of `edits`, `documents`, `part`, `query`, `revisions` and
+  `expect_revisions` are not in it, nor is the JSON list of the `ids` of
+  `read_document` and `save_board_reuse_block`: there it shows the text form
+  only, though the list is accepted. Rules
+  that take two operands together, and ranges a command checks itself, are not
+  in it either; the command refuses those with its own reason.
+- The operands themselves are locked in `scripts/command-operands.txt`: an
+  operand that goes, changes its kind, or becomes required breaks the clients
+  that send it, so the check stops the pull request.
 
 ## Naming the sheet of a placement
 
@@ -932,8 +972,8 @@ place_component library=<id, path or name> part=<row id or part number> at=x,y
 The row's symbol and the project's closed sheets are read off the UI thread
 before the edit runs, and the answer comes when it has run (see "Edits that
 read the disk" in `docs/AGENT_EDITS.md`); it can be one of an `apply_edits`
-list. The commit is the click's
-(`place_part_at`): one undo step, the same document a pick and click make.
+list. It runs the engine commands a click
+runs: one undo step, the same document a pick and click make.
 The answer is `{"designator", "unit", "lib_id", "at", "pins": [{"number",
 "name", "at"}]}`, the pins of the placed unit (shared pins included), so the
 next edit can wire them.
@@ -2277,8 +2317,9 @@ copper with `delete_selection document=<board> ids=<track or via ids>`.
 What each fix changes: `docs/DRC_RULES.md`, "Fixing findings" (#2940).
 
 The board must be open (`open_document` first in a headless run). The
-check uses Run DRC's rules for the board and the parts' 3D bodies, as
-`check_drc` does. The fixes are worked out off the UI thread on a copy of
+check reads the rules of the project the target was named through (else
+the board's own project) and the parts' 3D bodies, as `check_drc` does
+(#4332). The fixes are worked out off the UI thread on a copy of
 the board and the answer comes when they land; a board edited meanwhile
 refuses the run with nothing changed (run it again). A fix never
 waives a finding and never changes a locked item; one it cannot make, or
@@ -2333,14 +2374,26 @@ The answer:
 - `remaining`: a check of the board after the fixes (for a dry run, of the
   board the fixes would leave): the open findings in the same shape, their
   `count`, and how many are `waived`. A rule switched `off` is not listed.
-  When a part's 3D model could not be read, that part was judged on its
-  stored height; when the rule text was not applied (a syntax error) or a
-  written rule was not applied, those rules were not checked. Either way
   `complete` is `false` and `count` is `null`, never a 0 the check could
-  not vouch for (#2986, #3044).
-- `warnings`: what the check behind the fixes could not judge, in Run
-  DRC's words: the rule text's notes, rule text not applied (a syntax
-  error), written rules not applied, and each 3D model it could not read.
+  not vouch for (#2986, #3044), exactly when `check_drc` would call that
+  check incomplete (#4313): the board is in no open project; the project
+  stores no rules and the machine's rule profile could not be read, so the
+  built-in defaults ran; the rule text was not applied (a syntax error), a
+  written rule was not applied, or the rules ask what the check does not
+  (a rule set limit this version does not know, a rule's warning that
+  something is not checked); a clearance was taken from the default; a
+  part's 3D model could not be read (that part was judged on its stored
+  height); or a keepout, item or drawing, the board edge, a pour's fill or
+  a pad's shape could not be checked. Both commands read the same leading
+  warnings (`pcb_drc_check::drc_leading_warnings`) and the same run notes
+  (`signex_drc::findings::run_is_complete`). A caution (a clearance over
+  10 mm, a disabled rule's warning, a mirrored stock land) leaves the
+  check complete, and so does a headless run without `--rules`: `check_drc`
+  names where its rules came from in `rule_set.rule_source_note` only.
+- `warnings`: every reason the check behind the fixes is incomplete, and
+  its cautions, in `check_drc`'s words and order: the leading warnings
+  (no open project, an unreadable rule profile), then the run's
+  notes (`run_notes_by_level`), then each 3D model it could not read.
   A remark (a rule scoped to a net the board lacks, or to a net class with
   no net on this board) is not here; Run DRC says it as info (#3919).
 
@@ -2949,7 +3002,17 @@ enabled output of a job with no profile, or the one `name` names, into the
 job's folder. A profile's Validate that would ask stops the run instead.
 `export_sheet_png document=<sheet> path=<folder> [dpi=<n>]` writes the pages
 of the sheet's project as PNG files (300 dpi when `dpi` is left out); a
-`path` inside a `.git` folder is refused. A schematic of the project must be
+`path` inside a `.git` folder is refused, and so is a folder whose name
+ends in `.snx` and anything (any letter case, `.snxlib` included, and also
+`out.snx_backup`: the #4254 rule of a file's name, #4313), before any
+folder is made; the document is
+left as it is. A folder below such a name (`board.snxpcb/out`) and a place of a library the
+app knows (its own folder, unless it is an open project's folder, or one
+inside the folders a library delete takes, `classes/`, `symbols/`,
+`footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+library writer's `step/`) are refused too (#4287, #4313), as for `export_assembly_svg`;
+a library the app does not know is not caught yet, and a link into one is
+not followed (#4306). A schematic of the project must be
 open, and the board for a board output. Both need `--allow export`, and both answer once the files are written with
 `folder`, `variant`, `outputs` (each `name` and its `files`), `skipped` and
 `warnings` (and `profile`, `checks`, `zip` and `removed` when they apply); a
@@ -3195,7 +3258,10 @@ The answer:
   `applied`; with no row to apply the list is empty (#3060).
 - Each change has a `kind`: `add_footprint`, `remove_footprint`,
   `change_footprint` (a footprint swap, with `reason` `footprint` or
-  `other_version`; another library version starts unticked),
+  `other_version`; another library version starts unticked, and one whose
+  pads move adds `pads_move`, the count of pad numbers at another place,
+  added or removed, #4244; [UPDATE_PCB.md](UPDATE_PCB.md), "Another library
+  version whose pads move"),
   `set_designator`, `set_value`, `link`, `add_net`, `remove_net`,
   `rename_net` (with the board `net` number), `pad_net` (a pad's net,
   with `locked`), and `add_pour`, `change_pour` and `remove_pour` (a Net
@@ -4606,7 +4672,17 @@ fabrication_outputs document=<board> path=<folder> [kinds=<list>] [name=<stem>] 
   the folder on a file's way (a `<name>-odb` folder link, or a link left
   in place of one output file) refuses the whole run before anything is
   written (#2983); a link swapped in between that check and the write is
-  not caught.
+  not caught. A folder no folder export writes into is refused before
+  anything is written (#4287): one inside a `.git` folder, one named as a
+  Signex document (a `*.snxlib` library folder) or below such a name
+  (`board.snxpcb/out`, after a `..` is taken out), a place of a library the
+  app knows (its own folder, unless it is an open project's folder, or one
+  inside the folders a library delete takes, `classes/`, `symbols/`,
+  `footprints/`, `sims/`, `3dmodels/` and `assets/datasheets/`, or the
+  library writer's `step/`; #4313), and on Windows a name ending in a dot or a space or
+  holding `:`. The Fabrication Outputs dialog's folder is checked the same
+  way. A library the app does not know is not caught yet, and a link into
+  one is not followed (#4306).
 - `kinds` lists what to write, comma separated: `gerber`, `drill` (Excellon,
   with its drill table), `centroid` (pick and place), `test_netlist`
   (IPC-D-356), `ipc2581`, `odb` (the ODB++ archive), `odb_folder` (the ODB++
@@ -5108,7 +5184,12 @@ is enforced before the app sees a command.
   for that project folder in Signex (for those cells, the helper `.py`
   files under `notebook/` and the results Signex itself cached); otherwise
   it prints the results Signex cached and says why
-  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). Whoever passes `--allow
+  (`docs/NOTEBOOK_CELLS.md`, "Who can run cells"). What those cells give goes
+  into the PDF only (#4205): the run writes neither the project's
+  `.signex/notebook-cells.json` nor the person's own record of it, and the
+  answer says so with `"cell_results_saved": false`. From an agent or an
+  attached command line, whose results the window saves, the same `false`
+  means that the save failed; Messages gives the reason. Whoever passes `--allow
   run-cells` is the person (Caner, 2026-11-28): the CLI is the person's own
   program or one they set up to act for them with a shell, and passing the
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
@@ -5121,8 +5202,8 @@ is enforced before the app sees a command.
   asked not to. No runnable command declares it yet; the window-only rows
   that do (`open_library_browser`, `open_datasheet`) are refused as window
   only and keep `read` in `commands --json`. An attached run sends the grant,
-  and the agent socket refuses such a command when the request's `grants`
-  lack `network-read` or the person has not granted it on the project
+  and the agent socket refuses such a command when the rights the request
+  claims lack `network-read` or the person has not granted it on the project
   (#3686; the grant only narrows the person's, `docs/AGENT_SOCKET.md`). An `apply_edits` list never
   carries such a command: it runs as its own request with the grant. The
   row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
@@ -5138,7 +5219,7 @@ is enforced before the app sees a command.
 - **No code execution, no network.** The run uses a throwaway config root,
   never the user's, and writes nothing in the user's config. A run never
   reads or writes the user's keyboard shortcuts: they are set only in
-  Preferences ▸ Keyboard shortcuts (#3451). Two read-only carve-outs: a run
+  Preferences ▸ Keyboard shortcuts (#3451). Three read-only carve-outs: a run
   that holds `run-cells` reads the Python-cell answers kept in the user's
   `prefs.json`, so its export runs only the cells the person allowed for
   that project folder (#2977). The second is used only on explicit request
@@ -5150,7 +5231,16 @@ is enforced before the app sees a command.
   profile reads none, so its checks give the same result on every machine
   (ADR-0006 N11). No command of the run writes, renames or deletes a
   profile, and `--rules` takes a profile name only, never a path, so no file
-  outside the library is read as rules. Nothing else in the run reads the
+  outside the library is read as rules. The third (#4205): at its start a
+  headless run reads the person's record of the one project it opened, which
+  says whether that project's saved cell results are the ones Signex itself
+  wrote on this computer (`cell-results/` in the app's data folder,
+  `docs/NOTEBOOK_CELLS.md`, "Asking before cells run"). It reads it once and
+  keeps the copy in memory; no command of the run writes the person's record.
+  A record it cannot read counts as no trust: the saved results are not used,
+  and the export's answer gives the reason in `"cell_results_unread"`. An
+  attached run uses the open Signex's own record and saves results as the
+  window does. Nothing else in the run reads the
   user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a

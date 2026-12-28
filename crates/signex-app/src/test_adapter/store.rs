@@ -101,7 +101,7 @@ pub fn bind_open_documents(app: &mut Signex) {
         driver.settle(app, bind).expect("the bind settles");
     }
     for path in loose {
-        app.want_loose_folder_of(&path);
+        app.document_state.want_loose_document(&path);
     }
     let binds = app.sync_loose_folder_binds();
     driver.settle(app, binds).expect("the binds settle");

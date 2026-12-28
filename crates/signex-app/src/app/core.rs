@@ -4,6 +4,7 @@
 
 pub(crate) mod block_diagram_editor;
 pub(crate) mod block_diagram_export_vocab;
+pub(crate) mod call_context;
 pub(crate) mod call_steps;
 pub(crate) mod case_probe;
 pub(crate) mod check_runs;
@@ -23,17 +24,20 @@ pub(crate) mod joined_sheet;
 pub(crate) mod loaded_project;
 pub(crate) mod locked_items;
 pub(crate) mod mutation_outcome;
+pub(crate) mod operand_value;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
 pub(crate) mod pending_library;
 pub(crate) mod placed_run;
 pub(crate) mod ports;
 pub(crate) mod power_tree_read;
+pub(crate) mod project;
 pub(crate) mod project_id;
 pub(crate) mod rail_rename;
 pub(crate) mod resolved_placement;
 pub(crate) mod rule_state;
 pub(crate) mod rules_history;
+pub(crate) mod schematic;
 pub(crate) mod undo_groups;
 pub(crate) mod unreadable_cause;
 pub(crate) mod version_queue;

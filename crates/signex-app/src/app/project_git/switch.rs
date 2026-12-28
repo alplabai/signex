@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{ids, t};
-use signex_library::adapters::local_git::project_repo::SwitchRefusal;
-use signex_library::repo_branches::{self, BranchTarget};
+use signex_vcs::change::{BranchTarget, SwitchRefusal};
 
 use super::view::refusal_detail;
 use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface};
 use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
+use crate::app::repository_port::{OverBranch, RepositoryWrite, write_to};
+use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
 use crate::app::state::{ErrorNotice, ProjectId};
 use crate::app::{Message, Signex, TabKind, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
@@ -20,7 +21,6 @@ use crate::panels::history::HistoryRepoEvent;
 /// Everything the blocking half of a switch needs.
 struct SwitchJob {
     root: PathBuf,
-    target: BranchTarget,
     /// Held paths the switch may not change; project files are not among them.
     held: Vec<PathBuf>,
     /// The open projects' `.snxprj` files, relative to the root.
@@ -31,8 +31,8 @@ struct SwitchJob {
 
 /// Blocking. A project file that differs must parse on the target branch
 /// first: once the tree has moved, the project has to reopen from it.
-fn run_switch(job: SwitchJob) -> Result<SwitchDone, SwitchRefusal> {
-    let changed = repo_branches::changed_paths(&job.root, &job.target)?;
+fn run_switch(job: SwitchJob, branch: &OverBranch<'_>) -> Result<SwitchDone, SwitchRefusal> {
+    let changed = branch.changed_paths()?;
     let reopen: Vec<PathBuf> = job
         .project_files
         .iter()
@@ -42,8 +42,7 @@ fn run_switch(job: SwitchJob) -> Result<SwitchDone, SwitchRefusal> {
     for rel in &reopen {
         let unreadable =
             || SwitchRefusal::ProjectFileUnreadable(rel.to_string_lossy().replace('\\', "/"));
-        let bytes =
-            repo_branches::file_on_branch(&job.root, &job.target, rel)?.ok_or_else(unreadable)?;
+        let bytes = branch.file(rel)?.ok_or_else(unreadable)?;
         signex_types::project::parse_project_bytes(
             &job.root.join(rel),
             &bytes,
@@ -51,7 +50,7 @@ fn run_switch(job: SwitchJob) -> Result<SwitchDone, SwitchRefusal> {
         )
         .map_err(|_| unreadable())?;
     }
-    let branch = repo_branches::switch_branch(&job.root, &job.target, &job.held)?;
+    let branch = branch.switch_branch(job.held)?;
     Ok(SwitchDone {
         root: job.root,
         branch,
@@ -61,13 +60,14 @@ fn run_switch(job: SwitchJob) -> Result<SwitchDone, SwitchRefusal> {
     })
 }
 
-/// Blocking: whether a switch to `target` changes one of `project_files`.
-fn project_file_differs(
-    root: &Path,
-    target: &BranchTarget,
-    project_files: &[PathBuf],
+/// Whether a switch to `target` changes one of `project_files`.
+async fn project_file_differs(
+    write: Result<RepositoryWrite, String>,
+    target: BranchTarget,
+    project_files: Vec<PathBuf>,
 ) -> Result<bool, SwitchRefusal> {
-    let changed = repo_branches::changed_paths(root, target)?;
+    let write = write.map_err(SwitchRefusal::Failed)?;
+    let changed = write.changed_paths(target).await?;
     Ok(project_files.iter().any(|file| changed.contains(file)))
 }
 
@@ -279,6 +279,14 @@ impl Signex {
             self.show_switch_block(surface, SwitchBlock::WorkRunning);
             return Task::none();
         }
+        let write = match write_to(self, &root) {
+            Ok(write) => write,
+            Err(why) => {
+                let refusal = SwitchRefusal::Failed(why);
+                self.show_switch_block(surface, SwitchBlock::Refused(refusal));
+                return Task::none();
+            }
+        };
         let (project_files, held) = self.switch_job_paths(&root);
         let projects = self.projects_by_file_under(&root);
         self.document_state.branch_switch = Some(root.clone());
@@ -296,13 +304,14 @@ impl Signex {
         }
         let job = SwitchJob {
             root,
-            target,
             held,
             project_files,
             projects,
         };
         let checkout = Task::perform(
-            on_blocking_pool(move || Ok(run_switch(job))),
+            on_blocking_pool(move || {
+                Ok(write.over_branch(target, |branch| run_switch(job, branch)))
+            }),
             move |result| {
                 let result = result.unwrap_or_else(|why| Err(SwitchRefusal::Failed(why)));
                 switch_finished(surface, result)
@@ -514,19 +523,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
 }
 
 fn refuse_during_branch_switch(app: &Signex, path: &Path) -> anyhow::Result<()> {
-    let d = &app.document_state;
-    let under = |root: &Path| {
-        let key = d.document_path_key(path);
-        Path::new(&key).starts_with(Path::new(&d.document_path_key(root)))
-    };
-    match &d.branch_switch {
-        Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-            "A branch switch of {} is still running, so {} was left alone",
-            root.display(),
-            path.display()
-        ),
-        _ => Ok(()),
-    }
+    app.document_state.refuse_during_branch_switch(path)
 }
 
 fn project_files_under(app: &Signex, root: &Path) -> Vec<PathBuf> {
@@ -612,8 +609,7 @@ fn request_branch_switch(app: &mut Signex, request: SwitchRequest) -> Task<Messa
     // checked below by the usual rule (work running / unsaved edits).
     app.ui_state.project_git.parked = None;
     app.ui_state.project_git.saving.clear();
-    app.commit_pending_title_block_drafts();
-    if !app.settle_board_sketch_of(None) {
+    if !settle_open_documents(app, SettleScope::All) {
         return Task::none();
     }
     app.clear_save_offer();
@@ -635,18 +631,15 @@ fn check_project_file_task(app: &Signex, request: SwitchRequest) -> Task<Message
     if files.is_empty() {
         return Task::none();
     }
-    let (root, target) = (request.root.clone(), request.target.clone());
+    let (write, target) = (write_to(app, &request.root), request.target.clone());
     let pick = app.ui_state.project_git.pick;
-    Task::perform(
-        on_blocking_pool(move || Ok(project_file_differs(&root, &target, &files))),
-        move |result| {
-            Message::from(ProjectGitMsg::SwitchChecked {
-                request: Box::new(request),
-                pick,
-                result: result.unwrap_or_else(|why| Err(SwitchRefusal::Failed(why))),
-            })
-        },
-    )
+    Task::perform(project_file_differs(write, target, files), move |result| {
+        Message::from(ProjectGitMsg::SwitchChecked {
+            request: Box::new(request),
+            pick,
+            result,
+        })
+    })
 }
 
 fn finish_switch_check(

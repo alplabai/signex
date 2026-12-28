@@ -48,6 +48,7 @@ define_ids! {
         CMD_CYCLE_WIRING_MODE = "cmd-cycle-wiring-mode";
         CMD_DELETE_SELECTION = "cmd-delete-selection";
         CMD_MENU_DELETE_SELECTION = "cmd-menu-delete-selection";
+        CMD_DESCRIBE = "cmd-describe";
         CMD_DOCUMENT_INFO = "cmd-document-info";
         CMD_DRAG_KEEP_CONNECTIONS = "cmd-drag-keep-connections";
         CMD_DUPLICATE = "cmd-duplicate";

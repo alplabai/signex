@@ -33,12 +33,15 @@ impl Signex {
 
     /// Does the row editor at `path` hold edits that are not in the library?
     /// A save in flight still counts: if it fails the row stays dirty.
-    pub(super) fn is_dirty_row(&self, path: &Path) -> bool {
+    pub(in crate::app) fn is_dirty_row(&self, path: &Path) -> bool {
         is_dirty_row(self, path)
     }
 
     /// The snapshot of the row editor at `path`. `None` when none is open.
-    pub(super) fn row_autosave_bytes(&self, path: &Path) -> Option<Result<Vec<u8>, String>> {
+    pub(in crate::app) fn row_autosave_bytes(
+        &self,
+        path: &Path,
+    ) -> Option<Result<Vec<u8>, String>> {
         Some(row_snapshot_bytes(&self.row_draft_at(path)?.row))
     }
 

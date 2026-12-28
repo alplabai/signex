@@ -9,7 +9,8 @@ use signex_types::schematic::{DrawingPlacement, ImageEdit, SchDrawing, SchImage}
 use uuid::Uuid;
 
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 
 /// A field `set_image` sets.
 #[derive(Debug, Clone, PartialEq)]
@@ -173,13 +174,7 @@ fn commit_image_command(app: &mut Signex, command: signex_engine::Command) -> Re
     if let Some(reason) = engine.lock_refusal(&command) {
         return Err(reason);
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    match outcome {
-        MutationOutcome::Changed | MutationOutcome::Unchanged => Ok(()),
-        MutationOutcome::Failed => {
-            Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
-        }
-    }
+    row_edit_reporting(app, RunShown::COMMAND, vec![command]).map(|_| ())
 }
 
 fn edit_image(app: &mut Signex, id: Uuid, edit: &ImageFieldEdit) -> Result<Value, String> {

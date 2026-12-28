@@ -18,7 +18,7 @@ use signex_commands::admission::Subject;
 use signex_io::Failure;
 
 use super::save_port::{
-    PortSaveMsg, SavePlace, SaveRoute, StoreSave, admit_save, run_queued, written_by_the_store,
+    PortSaveMsg, SaveRoute, StoreSave, admit_save, run_queued, written_by_the_store,
 };
 use super::store_write::{SaveExpect, StoreWrite};
 use crate::app::core::ports::admission::EffectTarget;
@@ -206,7 +206,7 @@ fn admit_command_write(app: &Signex, path: &Path, asked_by: &Subject) -> Result<
     let ports = (app.effect_ports.clone())
         .ok_or_else(|| anyhow::anyhow!("no document store is installed"))?;
     let saves = &app.document_state.document_saves;
-    let place = SavePlace::of(app, path, None);
+    let place = app.document_state.save_place(path, None);
     let is_binding =
         (place.project).is_some_and(|id| app.agent.journal_binds_running.contains(&id));
     if saves.is_store_writing(path) || is_binding {
@@ -229,7 +229,7 @@ fn admit_command_write(app: &Signex, path: &Path, asked_by: &Subject) -> Result<
 /// The stamps of the folders between the project folder and `path`, the
 /// outermost first; the project folder itself is not one of them.
 fn admit_folders(app: &Signex, path: &Path, save: &StoreSave) -> Result<Vec<StoreSave>> {
-    let place = SavePlace::of(app, path, None);
+    let place = app.document_state.save_place(path, None);
     let mut folders: Vec<&Path> = (path.ancestors().skip(1))
         .take_while(|at| *at != place.folder && at.starts_with(&place.folder))
         .collect();

@@ -161,6 +161,14 @@ crates/signex-app/src/app/handlers/input_bench.rs
 #   journal through the journal reader port.
 crates/signex-cli/src/main.rs
 
+# what: the command line's connection to a running app.
+# evidence: channel.rs connects to the endpoint the ProjectLease port names,
+#   writes request lines and reads reply lines on a thread of its own. The
+#   registry, the locks and the token file are the port adapter's, not its.
+# principle: the transport of a driving adapter is shell-own. Approved by
+#   Hakan, 2026-12-26 (docs/DECISIONS.md).
+crates/signex-cli/src/channel.rs
+
 # what: the batch command line's entry point.
 # evidence: main.rs reads launch arguments and writes usage and errors to
 #   standard streams.

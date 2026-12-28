@@ -1,12 +1,25 @@
 //! `signex-vcs`: the version-control contracts (ADR-0006, port table).
 //! [`VersionHistory`] reads one document at one revision, for the History
-//! restore (write-ledger.md, B8); [`VersionRecorder`] records one document
-//! after its write. Implementations live in `signex-io-*` crates.
+//! restore (write-ledger.md, B8), and answers what the History view asks
+//! ([`view`]); [`VersionRecorder`] records one document after its write and
+//! makes what a person changes in a repository itself ([`change`]).
+//! Implementations live in `signex-io-*` crates.
 
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use signex_io::{EffectScope, Failure, Reply, StoreKey};
+
+pub mod change;
+pub mod names;
+pub mod repository;
+pub mod view;
+
+use change::{
+    BranchRead, BranchReadOutcome, BranchSwitch, RepositoryChange, RepositoryChangeOutcome,
+    SwitchOutcome,
+};
+use view::{HistoryRead, HistoryViewOutcome};
 
 /// A read of `document` as `revision` held it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +42,10 @@ pub enum VersionFailure {
     UnknownRevision(String),
     /// The revision does not hold the document as a file.
     NotInRevision,
+    /// The document's folder is not there, for example because its drive was
+    /// taken out. Said only when that is certain; any other trouble reaching
+    /// it is a [`Self::Store`] failure.
+    FolderMissing,
     /// The document cannot be reached, or the read failed.
     Store(Failure),
 }
@@ -64,6 +81,18 @@ pub trait VersionHistory: Send + Sync {
         document: StoreKey,
         reply: Reply<LastRecordedOutcome>,
     );
+
+    /// Answer `read.query` about the repository `read.document` lies in,
+    /// which may be started in a folder above it. The document must lie
+    /// within `scope`'s read confine, whose root need not be bound. Nothing
+    /// is written or created anywhere. It has no deadline: a long history
+    /// takes as long as it takes.
+    fn view(&self, scope: &EffectScope, read: HistoryRead, reply: Reply<HistoryViewOutcome>);
+
+    /// Answer what a switch to `read.target` asks first. `read.repository`
+    /// is the repository's own folder; it must lie within `scope`'s read
+    /// confine, whose root need not be bound. Nothing is written.
+    fn on_branch(&self, scope: &EffectScope, read: BranchRead, reply: Reply<BranchReadOutcome>);
 }
 
 /// One new version of `document`. It has no deadline: a large file may take
@@ -129,4 +158,21 @@ pub trait VersionRecorder: Send + Sync {
     /// without a history starts one. The caller keeps two recordings of one
     /// root from running at once.
     fn record(&self, scope: &EffectScope, record: VersionRecord, reply: Reply<RecordOutcome>);
+
+    /// Make `change`, or leave the folder as it was. The folder must lie
+    /// within `scope`'s write confine, whose root need not be bound. It has
+    /// no deadline: a first version of a large project takes long.
+    fn change(
+        &self,
+        scope: &EffectScope,
+        change: RepositoryChange,
+        reply: Reply<RepositoryChangeOutcome>,
+    );
+
+    /// Switch the files and the checked out branch, or put them back; what
+    /// could not be put back is named. The repository must lie within
+    /// `scope`'s write confine, whose root need not be bound. The caller
+    /// keeps every other write of the repository's files out meanwhile. It
+    /// has no deadline: a switch cut off leaves two branches' files.
+    fn switch(&self, scope: &EffectScope, switch: BranchSwitch, reply: Reply<SwitchOutcome>);
 }

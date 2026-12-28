@@ -115,6 +115,35 @@ fn a_changed_text_family_or_size_drops_the_record() {
     }
 }
 
+/// #4317: the hash is of what is measured, the text with its overbar sigils
+/// removed. A record hashed from the raw `_~EN~_` (saved before) is stale.
+#[test]
+fn an_overbar_record_is_hashed_from_the_shown_text() {
+    let mut base = sheet();
+    base.labels[0].text = "_~EN~_".into();
+    let probe = first_probe(&base);
+    let key = (probe.id, probe.field);
+    let record = |hashed: &str| StoredTextExtent {
+        width_nm: 2_000_000,
+        size_nm: mm_as_stored_nm(probe.size_mm).unwrap(),
+        family: probe.requested.map(str::to_string),
+        text_hash: text_hash(hashed),
+    };
+    let old: TextExtents = [(key, record("_~EN~_"))].into_iter().collect();
+    assert!(old.matching(&probe).is_none());
+    let shown: TextExtents = [(key, record("EN"))].into_iter().collect();
+    assert!(shown.matching(&probe).is_some());
+    assert_eq!(
+        measured(&base).iter().next().unwrap().1.text_hash,
+        text_hash("EN")
+    );
+    // Plain text hashes as written, as before.
+    assert_eq!(
+        measured(&sheet()).iter().next().unwrap().1.text_hash,
+        text_hash("NET1")
+    );
+}
+
 #[test]
 fn a_record_for_a_missing_item_is_dropped() {
     let base = sheet();

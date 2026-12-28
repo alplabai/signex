@@ -63,6 +63,8 @@ fn waived_counts_every_finding_of_the_report_not_the_panel_rows() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
+        unchecked_fills: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));
@@ -120,6 +122,8 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
         skipped_drawings: Vec::new(),
         edge_unchecked: None,
         failed_fills: Vec::new(),
+        unbuildable_pads: Vec::new(),
+        unchecked_fills: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(generation, report, BTreeMap::new(), SystemTime::now()));

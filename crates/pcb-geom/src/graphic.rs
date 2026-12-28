@@ -91,7 +91,8 @@ pub fn footprint_graphic_placement(
     )
 }
 
-/// Where the board drawing `graphic` lands: where it is saved.
+/// Where the board drawing `graphic` lands: where it is saved, filled when
+/// [`BoardGraphic::drawn_filled`] says so (#4324).
 pub fn board_graphic_placement(graphic: &BoardGraphic) -> Result<Option<PlacedGraphic>, GeomError> {
     let source = Source {
         kind: &graphic.graphic_type,
@@ -102,7 +103,7 @@ pub fn board_graphic_placement(graphic: &BoardGraphic) -> Result<Option<PlacedGr
         radius: graphic.radius,
         points: &graphic.points,
     };
-    place(&BOARD_FRAME, &source, graphic.width, false)
+    place(&BOARD_FRAME, &source, graphic.width, graphic.drawn_filled())
 }
 
 /// Where the board text `text` lands: at its position, turned by its
@@ -127,9 +128,10 @@ const BOARD_FRAME: Placement = Placement {
 };
 
 /// Whether `graphic_type` names a closed polygon through its `points`: the
-/// `poly` and `polygon` tokens, both drawn so by the Gerber.
+/// `poly` and `polygon` tokens, both drawn so by the Gerber. The one rule
+/// is `signex_types::pcb_graphic::is_polygon_token`.
 pub fn is_polygon_token(graphic_type: &str) -> bool {
-    matches!(graphic_type, "poly" | "polygon")
+    signex_types::pcb_graphic::is_polygon_token(graphic_type)
 }
 
 /// The fields one drawing kind reads, from a footprint or a board drawing.

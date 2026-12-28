@@ -17,7 +17,6 @@ use signex_renderer::board3d::StepSchema;
 use super::glb::GlbRun;
 use super::step::StepTarget;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::document_ids::DocumentKind;
 use crate::app::handlers::menu::export::command_file::CommandFile;
 use crate::app::handlers::menu::export::write::{CommandTarget, WriteRule};
 use crate::app::notebook_project::{
@@ -57,25 +56,13 @@ impl Signex {
     /// names none, names another kind, or the board is not open. Length
     /// tuning (#2389) reads its board the same way.
     pub(crate) fn named_output_board(&self, args: &CommandArgs) -> Result<PathBuf, String> {
-        let Some(OperandValue::Document(named)) = args.operand("document") else {
-            return Err("needs the operand `document`".to_string());
-        };
-        let entry = self.resolve_document_target(named)?;
-        if entry.kind != DocumentKind::Pcb {
-            return Err(format!(
-                "{} is a {}, not a board",
-                entry.name,
-                entry.kind.as_str()
-            ));
-        }
-        let path = entry
-            .path
-            .ok_or_else(|| format!("{} has no file", entry.name))?;
-        if self.document_state.pcb_board(&path).is_none() {
-            return Err(format!("{} is not open: open the board first", entry.name));
-        }
-        Ok(path)
+        named_output_board(self, args)
     }
+}
+
+fn named_output_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
+    app.document_state
+        .named_output_board(&app.call_context(()), args.operand("document"))
 }
 
 /// [`Signex::named_output_board`], refused with the same reasons as every

@@ -21,17 +21,17 @@ impl Signex {
         is_open_pcb(self, path)
     }
 
-    pub(super) fn open_pcb_paths(&self) -> Vec<PathBuf> {
+    pub(in crate::app) fn open_pcb_paths(&self) -> Vec<PathBuf> {
         open_pcb_paths(self)
     }
 
     /// Does the open PCB at `path` hold edits that are not on disk? A save
     /// clears the flags when it lands, so a write in flight still counts.
-    pub(super) fn is_dirty_pcb(&self, path: &Path) -> bool {
+    pub(in crate::app) fn is_dirty_pcb(&self, path: &Path) -> bool {
         is_dirty_pcb(self, path)
     }
 
-    pub(super) fn dirty_pcb_paths(&self) -> Vec<PathBuf> {
+    pub(in crate::app) fn dirty_pcb_paths(&self) -> Vec<PathBuf> {
         dirty_pcb_paths(self)
     }
 
@@ -43,7 +43,7 @@ impl Signex {
         pcb_autosave_bytes(self, path)
     }
 
-    pub(super) fn autosave_pcb_snapshot_task(
+    pub(in crate::app) fn autosave_pcb_snapshot_task(
         &mut self,
         dir: &Path,
         path: &Path,

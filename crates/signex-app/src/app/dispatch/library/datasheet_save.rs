@@ -12,8 +12,10 @@
 
 use std::path::Path;
 
+use signex_commands::admission::Subject;
 use signex_library::PdfAsset;
 
+use super::component_preview::RowStamp;
 use super::*;
 use crate::library::messages::{DatasheetMsg, PickedFile, PickedPdf};
 
@@ -121,9 +123,10 @@ impl Signex {
     pub(crate) fn begin_save_row_in_batch(
         &mut self,
         address: &EditorAddress,
+        asked_by: &Subject,
         batch: u64,
     ) -> anyhow::Result<Option<Task<Message>>> {
-        begin_save_row_in_batch(self, address, batch)
+        begin_save_row_in_batch(self, address, asked_by, batch)
     }
 
     /// Save a row that pins no staged PDF: mark it saving and write it on a
@@ -131,9 +134,10 @@ impl Signex {
     fn start_plain_row_save(
         &mut self,
         address: &EditorAddress,
+        asked_by: Subject,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        start_plain_row_save(self, address, batch)
+        start_plain_row_save(self, address, asked_by, batch)
     }
 
     /// Check the library can take the staged PDFs, mark the row as saving
@@ -141,9 +145,10 @@ impl Signex {
     fn start_staged_store(
         &mut self,
         address: &EditorAddress,
+        asked_by: Subject,
         batch: Option<u64>,
     ) -> anyhow::Result<Task<Message>> {
-        start_staged_store(self, address, batch)
+        start_staged_store(self, address, asked_by, batch)
     }
 
     /// The worker finished writing the staged PDFs: release the in-flight
@@ -261,6 +266,7 @@ fn refuse_unstorable(app: &Signex, library_path: &Path) -> anyhow::Result<()> {
 }
 
 fn begin_save_row(app: &mut Signex, address: &EditorAddress) -> anyhow::Result<Task<Message>> {
+    let asked_by = app.command_subject();
     let Some(state) = app.row_editor(address) else {
         return Ok(Task::none());
     };
@@ -275,14 +281,15 @@ fn begin_save_row(app: &mut Signex, address: &EditorAddress) -> anyhow::Result<T
         return Ok(Task::none());
     }
     if state.draft.staged_assets_in_use().is_empty() {
-        return app.start_plain_row_save(address, None);
+        return app.start_plain_row_save(address, asked_by, None);
     }
-    app.start_staged_store(address, None)
+    app.start_staged_store(address, asked_by, None)
 }
 
 fn begin_save_row_in_batch(
     app: &mut Signex,
     address: &EditorAddress,
+    asked_by: &Subject,
     batch: u64,
 ) -> anyhow::Result<Option<Task<Message>>> {
     let Some(state) = app.row_editor(address) else {
@@ -291,15 +298,19 @@ fn begin_save_row_in_batch(
     if state.draft.saving_row.is_some() || state.draft.binding_primitive {
         anyhow::bail!("this row is still being saved; try again in a moment");
     }
-    if state.draft.staged_assets_in_use().is_empty() {
-        return app.start_plain_row_save(address, Some(batch)).map(Some);
+    let has_staged = !state.draft.staged_assets_in_use().is_empty();
+    let (asked_by, batch) = (asked_by.clone(), Some(batch));
+    if has_staged {
+        app.start_staged_store(address, asked_by, batch).map(Some)
+    } else {
+        app.start_plain_row_save(address, asked_by, batch).map(Some)
     }
-    app.start_staged_store(address, Some(batch)).map(Some)
 }
 
 fn start_plain_row_save(
     app: &mut Signex,
     address: &EditorAddress,
+    asked_by: Subject,
     batch: Option<u64>,
 ) -> anyhow::Result<Task<Message>> {
     let generation = app.document_state.document_saves.mint_generation();
@@ -313,12 +324,13 @@ fn start_plain_row_save(
     state.draft.begin_save();
     state.draft.saving_generation = generation;
     state.draft.saving_batch = None;
-    app.begin_row_write(address, &[], None, batch)
+    app.begin_row_write(address, &[], RowStamp::For(asked_by), batch)
 }
 
 fn start_staged_store(
     app: &mut Signex,
     address: &EditorAddress,
+    asked_by: Subject,
     batch: Option<u64>,
 ) -> anyhow::Result<Task<Message>> {
     if !app.document_state.row_drafts.contains_key(address) {
@@ -331,7 +343,7 @@ fn start_staged_store(
     app.refuse_while_path_op(&library_path, "saved")?;
     // So would a rename of the row's table (#3260).
     app.refuse_while_table_renames(address)?;
-    let permit = app.admit_library_write(&library_path, app.command_subject())?;
+    let permit = app.admit_library_write(&library_path, asked_by)?;
     // A typed number still in its edit buffer is part of this save;
     // the copy saved is the row as it is now.
     let Some(mut state) = row_editor_mut(
@@ -417,14 +429,18 @@ fn finish_staged_asset_store(
     let batch = app
         .row_editor_mut(address)
         .and_then(|state| state.draft.saving_batch.take());
+    // The permit goes only with the save itself (`stop_row_write`).
     let stored = result
+        .and_then(|written| Ok((written, permit.ok_or("the save lost its admission")?)))
         .inspect_err(|_| {
             if let Some(state) = app.row_editor_mut(address) {
                 state.draft.abort_save();
             }
         })
         .map_err(anyhow::Error::msg);
-    let started = stored.and_then(|written| app.begin_row_write(address, &written, permit, batch));
+    let started = stored.and_then(|(written, permit)| {
+        app.begin_row_write(address, &written, RowStamp::Admitted(permit), batch)
+    });
     match started {
         // `preview_row_saved` ends this row's part of the batch.
         Ok(task) => task,

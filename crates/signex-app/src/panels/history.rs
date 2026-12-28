@@ -83,6 +83,9 @@ pub struct HistoryPanelState {
     pub visible: std::sync::Arc<Vec<signex_widgets::history_graph::GraphCommit>>,
     /// The graph load for the current target is still running.
     pub repo_loading: bool,
+    /// An agent brought this file up, and only the person's look is
+    /// admitted: the person's next event starts the load.
+    pub awaits_person: bool,
     /// Filters, selection and the switcher.
     pub ui: HistoryUi,
 }
@@ -92,6 +95,8 @@ pub struct HistoryPanelState {
 pub enum HistoryLoad {
     /// No `.git/` above the file: version control is not enabled here.
     NoRepo,
+    /// This folder, where the file lies, is not there.
+    FolderMissing(std::path::PathBuf),
     /// The file's commits, newest first (empty for a fresh repo).
     Entries(Vec<signex_widgets::HistoryEntry>),
 }
@@ -107,6 +112,9 @@ pub enum HistoryRenderMode {
     /// Active file exists but no `.git/` was found at the project
     /// root — the user hasn't enabled version control here.
     NoRepo,
+    /// The folder the file lies in is not there, as after a drive was
+    /// unplugged: neither "no repository" nor "no commits yet".
+    FolderMissing(std::path::PathBuf),
     /// Load is in flight, no result yet.
     Loading,
     /// Load resolved successfully — render `entries` (possibly
@@ -165,6 +173,9 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
             border,
             panel_bg,
         ),
+        HistoryRenderMode::FolderMissing(folder) => {
+            message_card(folder_missing_words(i18n, folder), muted, border, panel_bg)
+        }
         HistoryRenderMode::Loading => message_card(
             t!(i18n, ids::PANELS_HISTORY_LOADING),
             muted,
@@ -228,6 +239,12 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
             .height(Length::Fill)
             .boxed(),
     )
+}
+
+/// Why no history opens while `folder` is not there, for the panel, the
+/// Project tab and Messages.
+pub(crate) fn folder_missing_words(i18n: &I18n, folder: &std::path::Path) -> Localized {
+    t!(i18n, ids::PANELS_HISTORY_FOLDER_MISSING, "folder" => folder.display().to_string())
 }
 
 /// Single muted card used by the empty/no-repo/loading/error states.
