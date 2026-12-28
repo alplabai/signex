@@ -80,6 +80,8 @@ mod board_revision_tests;
 #[cfg(test)]
 mod board_sketch_tests;
 #[cfg(test)]
+mod drawn_glyphs_tests;
+#[cfg(test)]
 mod content_tests;
 #[cfg(test)]
 mod engine_tests;

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use signex_history::{DEFAULT_UNDO_DEPTH, History};
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_text_face::DrawnGlyphs;
 
 use super::board_tools::restore_touched_rings;
 use super::command::{BoardCommand, BoardPatch};
@@ -350,6 +351,32 @@ impl BoardEngine {
     /// [`Self::mark_saved`].
     pub fn forget_save_point(&mut self) {
         self.history.forget();
+    }
+
+    /// Set the derived glyphs of the board strings `glyphs` names (#4383,
+    /// `BoardText::drawn_glyphs`). Not an edit: no history step and never
+    /// dirty, since the glyphs are never saved. The revision moves when a
+    /// string's glyphs changed, so what is worked out from the board (the
+    /// pour fills, the check, the canvas) is worked out again. Whether
+    /// anything changed.
+    pub fn set_drawn_glyphs(
+        &mut self,
+        glyphs: Vec<(uuid::Uuid, Option<std::sync::Arc<DrawnGlyphs>>)>,
+    ) -> bool {
+        let mut changed = false;
+        for (id, drawn) in glyphs {
+            let Some(text) = self.board.texts.iter_mut().find(|t| t.uuid == id) else {
+                continue;
+            };
+            if text.drawn_glyphs.as_deref() != drawn.as_deref() {
+                text.drawn_glyphs = drawn;
+                changed = true;
+            }
+        }
+        if changed {
+            self.revision += 1;
+        }
+        changed
     }
 
     /// Drop the labels of steps the history no longer holds (evicted by the
