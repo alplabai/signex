@@ -97,7 +97,8 @@ fn a_write_that_replaces_a_link_keeps_the_file_behind_it() {
     let picked = key_in(dir.path(), &["fab", "board.pdf"]);
 
     let further_up = write_over_link(dir.path(), picked.clone());
-    assert_eq!(further_up, Err(FileNotWritten::Failed(Failure::LinkAtName)));
+    let refused = Err(FileNotWritten::Failed(Failure::RefusedReference));
+    assert_eq!(further_up, refused);
     assert_eq!(std::fs::read_link(&to_design).expect("a link"), design);
 
     assert_eq!(write_over_link(&folder, picked), Ok(()));

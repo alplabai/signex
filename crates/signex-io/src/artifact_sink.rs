@@ -165,12 +165,12 @@ pub trait ArtifactSink: Send + Sync {
     /// [`Self::write_folder_by_path`]. `scope`'s write confine names the file
     /// or its folder; when it names a folder further up, the file must lie in
     /// that folder on the disk with links followed, else
-    /// `Failure::RefusedReference`, and lands through that folder, held for
-    /// the write. A link at the name is `Failure::LinkAtName` and kept, unless
-    /// `write.replaces_link` says otherwise and the confine names the file or
-    /// its folder; one that leads to a folder or a device is
-    /// `FileNotWritten::NotAFile` then. A sink that writes nothing this way
-    /// says so.
+    /// `Failure::RefusedReference`, as for every link at the name, and lands
+    /// through that folder, held for the write. When the confine names the
+    /// file or its folder, a link at the name is `Failure::LinkAtName` and
+    /// kept, unless `write.replaces_link` says otherwise; one that leads to a
+    /// folder or a device is `FileNotWritten::NotAFile` then. A sink that
+    /// writes nothing this way says so.
     fn write_file_by_path(
         &self,
         _scope: &EffectScope,
