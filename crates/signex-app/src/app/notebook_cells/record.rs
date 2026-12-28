@@ -18,7 +18,7 @@ use crate::app::Signex;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 use crate::app::picked_file::ports_of;
-use crate::app::root_binding::{folder_key, run_effect};
+use crate::app::root_binding::{folder_key, perform_here};
 use crate::app::store_failure::failure_text;
 
 /// What one use of the cells may do with the record.
@@ -30,7 +30,9 @@ pub(crate) enum RecordUse {
     Save,
 }
 
-/// The admitted record of one project's results, handed to a job.
+/// The admitted record of one project's results, handed to a job. Its reads
+/// and writes block, on the job's own thread: a job that started saves what
+/// it ran even when nobody waits for it any more, as at quit.
 pub(crate) struct ResultRecord {
     /// Why there is none to ask: every read and write then answers it.
     grant: Result<Grant, String>,
@@ -100,25 +102,24 @@ impl Grant {
         })
     }
 
-    async fn run(&self, effect: Effect) -> Result<EffectResult, String> {
+    fn run(&self, effect: Effect) -> Result<EffectResult, String> {
         let issued = effect
             .issue(&self.admitted)
             .map_err(|refused| refused.to_string())?;
-        run_effect(Some(Arc::clone(&self.ports)), issued).await
+        perform_here(&self.ports, issued).map_err(|no_answer| no_answer.to_string())
     }
 
-    async fn stored(&self) -> Result<Option<PersonalRecord>, String> {
-        let answer = self.run(Effect::ReadPersonal(self.at.clone())).await?;
-        read_answer(answer)
+    fn stored(&self) -> Result<Option<PersonalRecord>, String> {
+        read_answer(self.run(Effect::ReadPersonal(self.at.clone()))?)
     }
 
-    async fn write(&self, bytes: Vec<u8>, expect: Expect) -> Result<(), String> {
+    fn write(&self, bytes: Vec<u8>, expect: Expect) -> Result<(), String> {
         let write = PersonalWrite {
             at: self.at.clone(),
             bytes,
             expect,
         };
-        write_answer(self.run(Effect::WritePersonal(write)).await?)
+        write_answer(self.run(Effect::WritePersonal(write))?)
     }
 }
 
@@ -136,8 +137,8 @@ impl ResultRecord {
     }
 
     /// The record as this computer last kept it.
-    pub(crate) async fn read(&self) -> RecordRead {
-        let stored = match self.stored().await {
+    pub(crate) fn read(&self) -> RecordRead {
+        let stored = match self.stored() {
             Ok(stored) => stored,
             Err(why) => return RecordRead::failed(why),
         };
@@ -152,30 +153,30 @@ impl ResultRecord {
     }
 
     /// The bytes the store holds, whatever they say.
-    pub(crate) async fn stored(&self) -> Result<Option<PersonalRecord>, String> {
+    pub(crate) fn stored(&self) -> Result<Option<PersonalRecord>, String> {
         match &self.grant {
-            Ok(grant) => grant.stored().await,
+            Ok(grant) => grant.stored(),
             Err(why) => Err(why.clone()),
         }
     }
 
     /// What a write made after this must find: the record as it is now.
-    pub(super) async fn expected(&self) -> Result<Expect, String> {
-        let stored = self.stored().await?;
+    pub(super) fn expected(&self) -> Result<Expect, String> {
+        let stored = self.stored()?;
         Ok(stored.map_or(Expect::Absent, |stored| Expect::Version(stored.version)))
     }
 
     /// Keep `record` when `expect` still holds. Nothing is forced: a record
     /// another Signex wrote since stays.
-    pub(super) async fn keep(&self, record: &CacheRecord, expect: Expect) -> Result<(), String> {
+    pub(super) fn keep(&self, record: &CacheRecord, expect: Expect) -> Result<(), String> {
         let bytes = serde_json::to_vec(record).map_err(|error| error.to_string())?;
-        self.put(bytes, expect).await
+        self.put(bytes, expect)
     }
 
     /// Write `bytes` as the record.
-    pub(crate) async fn put(&self, bytes: Vec<u8>, expect: Expect) -> Result<(), String> {
+    pub(crate) fn put(&self, bytes: Vec<u8>, expect: Expect) -> Result<(), String> {
         match &self.grant {
-            Ok(grant) => grant.write(bytes, expect).await,
+            Ok(grant) => grant.write(bytes, expect),
             Err(why) => Err(why.clone()),
         }
     }

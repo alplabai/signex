@@ -213,9 +213,8 @@ impl Signex {
             checked: (!unchecked).then_some(inputs),
             confine,
         };
-        Task::perform(run_and_save(job, record), move |ran| {
-            cells_run_landed(id, generation, ran)
-        })
+        let run = run_and_save(move |kept| job.run(kept), record);
+        Task::perform(run, move |ran| cells_run_landed(id, generation, ran))
     }
 
     /// Q71: write a label into the cell under the cursor (Run cell) or into

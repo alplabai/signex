@@ -85,25 +85,30 @@ pub(crate) struct NewResults {
 }
 
 impl NewResults {
-    /// Write them to the project's results file, then keep `record` of them.
-    pub(crate) async fn save(self, record: &ResultRecord) -> Result<(), String> {
-        write_cache(self.project_dir, self.cache, &self.helpers, record).await
+    /// Blocking: write them to the project's results file, then keep
+    /// `record` of them.
+    pub(crate) fn save(&self, record: &ResultRecord) -> Result<(), String> {
+        write_cache(&self.project_dir, &self.cache, &self.helpers, record)
     }
 }
 
-/// Read this computer's record, run `job` on a worker, and save what it
-/// gave: the results file, then the record.
-pub(super) async fn run_and_save(job: RunJob, record: ResultRecord) -> Result<RanCells, String> {
-    let kept = record.read().await;
-    kept.warn_unread();
-    // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
-    let ended = tokio::task::spawn_blocking(move || job.run(&kept)).await;
-    let (ran, results) = ended.map_err(|error| error.to_string())?;
-    let saved = match results {
-        Some(results) => results.save(&record).await,
-        None => Ok(()),
+/// Read this computer's record, `run` the cells, and save what they gave:
+/// the results file, then the record. One job on a worker, so a run that
+/// started is saved even when this future is dropped.
+pub(super) async fn run_and_save(
+    run: impl FnOnce(&RecordRead) -> (RanCells, Option<NewResults>) + Send + 'static,
+    record: ResultRecord,
+) -> Result<RanCells, String> {
+    let job = move || {
+        let kept = record.read();
+        kept.warn_unread();
+        let (ran, results) = run(&kept);
+        let saved = results.map_or(Ok(()), |results| results.save(&record));
+        RanCells { saved, ..ran }
     };
-    Ok(RanCells { saved, ..ran })
+    // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
+    let ended = tokio::task::spawn_blocking(job).await;
+    ended.map_err(|error| error.to_string())
 }
 
 impl RunJob {

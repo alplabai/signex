@@ -4,7 +4,6 @@
 
 use std::path::Path;
 
-use iced::futures::executor::block_on;
 use signex_io::Expect;
 use signex_io_native::NativePersonalStore;
 
@@ -37,7 +36,7 @@ fn record_of(app: &Signex, dir: &Path) -> ResultRecord {
 }
 
 fn read_of(app: &Signex, dir: &Path) -> RecordRead {
-    block_on(record_of(app, dir).read())
+    record_of(app, dir).read()
 }
 
 /// Keep `bytes` as the person's record of `dir`: the file it is in.
@@ -46,7 +45,8 @@ fn keep(data: &Path, dir: &Path, bytes: &[u8]) -> std::path::PathBuf {
     window
         .configure_ports(person_in(data))
         .expect("every required port");
-    block_on(record_of(&window, dir).put(bytes.to_vec(), Expect::Absent)).expect("kept");
+    let record = record_of(&window, dir);
+    record.put(bytes.to_vec(), Expect::Absent).expect("kept");
     let folder = std::fs::read_dir(data.join("cell-results")).expect("the kind's folder");
     let file = folder.last().expect("one record").expect("an entry");
     file.path()
@@ -66,9 +66,9 @@ fn a_run_starts_with_the_persons_record_and_writes_nothing_back() {
     let record = read.record.expect("the person's record");
     assert_eq!((&*record.cache, &*record.helpers), ("c1", "h1"));
     assert_eq!(read.unread, None);
-    let stored = block_on(record_of(&app, dir.path()).stored()).expect("read");
-    let version = stored.expect("a record").version;
-    block_on(record_of(&app, dir.path()).put(b"{}".to_vec(), Expect::Version(version)))
+    let ours = record_of(&app, dir.path());
+    let version = ours.stored().expect("read").expect("a record").version;
+    ours.put(b"{}".to_vec(), Expect::Version(version))
         .expect("the run's own store");
     assert_eq!(std::fs::read(&file).expect("the person's file"), RECORD);
 }

@@ -21,7 +21,7 @@ use signex_notebook::export::{
 };
 
 #[cfg(test)]
-pub(crate) use jobs::{make, save_results};
+pub(crate) use jobs::{build, make, save_results};
 pub(crate) use operands::export_notebook_pdf;
 
 use crate::app::agent::WaitingCommand;

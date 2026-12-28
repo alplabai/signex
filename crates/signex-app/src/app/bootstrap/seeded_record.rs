@@ -7,7 +7,6 @@
 
 use std::path::Path;
 
-use iced::futures::executor::block_on;
 use signex_io::Expect;
 
 use crate::app::Signex;
@@ -43,10 +42,8 @@ fn copy_record(app: &Signex, person: PortSet, dir: &Path) -> Result<(), String> 
     let person = InstalledPorts::install(person).map_err(|missing| missing.to_string())?;
     let theirs = ResultRecord::on_ports(app, person, &asker, dir);
     let ours = result_record(app, &asker, dir, RecordUse::Save);
-    block_on(async {
-        match theirs.stored().await? {
-            Some(stored) => ours.put(stored.bytes, Expect::Absent).await,
-            None => Ok(()),
-        }
-    })
+    match theirs.stored()? {
+        Some(stored) => ours.put(stored.bytes, Expect::Absent),
+        None => Ok(()),
+    }
 }

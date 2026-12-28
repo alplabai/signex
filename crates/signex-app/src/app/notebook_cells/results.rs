@@ -7,7 +7,7 @@
 //! never printed nor reused, and the run's question asks again; one whose
 //! helpers changed since is dropped and its cells run again.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use signex_cell_runtime::{is_link, linked_cell_folder, make_real_folder, notebook_helpers};
 use signex_notebook::cell::{
@@ -16,7 +16,6 @@ use signex_notebook::cell::{
 };
 
 use super::record::{RecordRead, ResultRecord};
-use crate::io_ports::worker::run_job;
 
 /// What a run, a page or an export reads of a project's cells on disk: the
 /// results it may print and reuse, the inputs a run's answer covers, and
@@ -60,21 +59,18 @@ pub(crate) fn read_cells_on_disk(
     }
 }
 
-/// Write the project's cell results, then `record` of them with `helpers`,
+/// Blocking: write the project's cell results, then `record` of them with `helpers`,
 /// the helper files' hash the run started with. The record is last: when it
 /// does not land, the new results are there and are not trusted.
-pub(super) async fn write_cache(
-    project_dir: PathBuf,
-    cache: CellCache,
+pub(super) fn write_cache(
+    project_dir: &Path,
+    cache: &CellCache,
     helpers: &str,
     record: &ResultRecord,
 ) -> Result<(), String> {
-    let expect = record.expected().await;
-    let bytes = run_job(move || write_results(&project_dir, &cache)).await??;
-    let kept = match expect {
-        Ok(expect) => record.keep(&CacheRecord::of(&bytes, helpers), expect).await,
-        Err(why) => Err(why),
-    };
+    let expect = record.expected();
+    let bytes = write_results(project_dir, cache)?;
+    let kept = expect.and_then(|expect| record.keep(&CacheRecord::of(&bytes, helpers), expect));
     kept.map_err(|why| format!("this computer's record of them: {why}"))
 }
 

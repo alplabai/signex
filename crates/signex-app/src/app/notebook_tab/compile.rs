@@ -409,14 +409,11 @@ fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
     tab.compile.running = Some(job.generation);
     tab.compile.owed = false;
     let generation = job.generation;
-    let compile = async move {
-        let kept = match &record {
-            Some(record) => record.read().await,
-            None => RecordRead::default(),
-        };
-        run_compile(move || job.run(&kept), generation).await
+    let compile = move || {
+        let kept = record.map_or_else(RecordRead::default, |record| record.read());
+        job.run(&kept)
     };
-    let compiled = Task::perform(compile, move |outcome| {
+    let compiled = Task::perform(run_compile(compile, generation), move |outcome| {
         Message::from(NotebookMsg::Compiled {
             project_id: id,
             outcome: Arc::new(outcome),

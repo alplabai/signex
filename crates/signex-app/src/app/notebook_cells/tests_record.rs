@@ -3,24 +3,25 @@
 //! results file when the record matches it, does not, or is not there.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
-use iced::futures::executor::block_on;
 use signex_cell_runtime::notebook_helpers;
 use signex_commands::admission::Subject;
 use signex_io::{Expect, VersionToken};
 use signex_notebook::NotebookSources;
 use signex_notebook::cell::{
-    CELL_CACHE_PATH, CacheRecord, CachedCell, CellCache, CellState, DesignValues, PythonCell,
-    RunInputs, RunOutput, RuntimeStatus, Trust, TrustAnswers, cache_file_hash, cells_in,
-    helpers_hash, source_hash,
+    CELL_CACHE_PATH, CacheRecord, CachedCell, CellCache, CellState, CellSummary, DesignValues,
+    PythonCell, RunInputs, RunOutput, RunReport, RuntimeStatus, Trigger, Trust, TrustAnswers,
+    cache_file_hash, cells_in, helpers_hash, source_hash,
 };
 use signex_notebook::export::ExportOptions;
 
+use super::jobs::run_and_save;
 use super::page::{CellsInput, page_cells};
 use super::record::{RecordRead, RecordUse, ResultRecord, result_record};
-use super::{CellPrefs, CellsRight, ExportCellsPlan, NewResults};
+use super::{CellPrefs, CellsRight, ExportCellsPlan, NewResults, RanCells, RuntimeState};
 use crate::app::Signex;
-use crate::app::notebook_pdf::{BuildRequest, make, save_results};
+use crate::app::notebook_pdf::{BuildRequest, build, make, save_results};
 use crate::config_root::scoped::TestConfigRoot;
 
 const NOTEBOOK: &str = "design.snxnbk";
@@ -91,10 +92,8 @@ impl Project {
     }
 
     fn read(&self) -> RecordRead {
-        block_on(
-            self.record_for(&self.app.window_subject(), RecordUse::Read)
-                .read(),
-        )
+        self.record_for(&self.app.window_subject(), RecordUse::Read)
+            .read()
     }
 
     /// What a run that finished keeps: its results, then the record.
@@ -104,7 +103,7 @@ impl Project {
 
     fn save_as(&self, asker: &Subject, stdout: &str) -> Result<(), String> {
         let record = self.record_for(asker, RecordUse::Save);
-        block_on(self.results(stdout).save(&record))
+        self.results(stdout).save(&record)
     }
 
     fn results(&self, stdout: &str) -> NewResults {
@@ -143,25 +142,29 @@ impl Project {
     /// result it prints was made (`None`: it prints no result). `allowed`
     /// holds the kept answers of a run given `--allow run-cells`.
     fn export(&self, allowed: Option<&TrustAnswers>) -> (Trust, Option<String>) {
-        let request = BuildRequest {
-            project_dir: self.path().to_path_buf(),
-            project_name: "ProjectA".into(),
-            notebook: NOTEBOOK.into(),
-            path: None,
-            overwrite: None,
-            confined: true,
-            cells: ExportCellsPlan::new(CellsRight::Headless, &CellPrefs::default(), allowed),
-            options: ExportOptions::default(),
-            generation: None,
-            waiting: None,
-            timings: None,
-        };
+        let request = self.request(CellsRight::Headless, allowed);
         let made = make(&request, None, self.read()).expect("a PDF");
         let (report, trust) = made.cells;
         // A test has no Python runtime, so a cell shows its saved result.
         match &report.cells[0].state {
             CellState::NoRuntime { cached_at } => (trust, cached_at.clone()),
             other => panic!("no runtime in a test: {other:?}"),
+        }
+    }
+
+    fn request(&self, right: CellsRight, allowed: Option<&TrustAnswers>) -> BuildRequest {
+        BuildRequest {
+            project_dir: self.path().to_path_buf(),
+            project_name: "ProjectA".into(),
+            notebook: NOTEBOOK.into(),
+            path: None,
+            overwrite: None,
+            confined: true,
+            cells: ExportCellsPlan::new(right, &CellPrefs::default(), allowed),
+            options: ExportOptions::default(),
+            generation: None,
+            waiting: None,
+            timings: None,
         }
     }
 
@@ -397,7 +400,7 @@ fn a_record_changed_meanwhile_is_kept_and_the_save_says_so() {
         Expect::Absent,
         Expect::Version(VersionToken::new(*b"older")),
     ] {
-        let why = block_on(record.keep(&ours, seen)).expect_err("a conflict");
+        let why = record.keep(&ours, seen).expect_err("a conflict");
         assert_eq!(why, "another Signex changed it at the same time");
     }
 
@@ -432,7 +435,7 @@ fn a_command_line_export_saves_neither_the_results_nor_the_record() {
         let asker = project.app.agent_subject();
         let record = project.record_for(&asker, RecordUse::Save);
         let results = Some(project.results("1.02 A\n"));
-        block_on(save_results(results, fresh, right, &record))
+        save_results(results, fresh, right, &record)
     };
 
     assert_eq!(save(plan.record_use(), true), Some(false), "said");
@@ -443,4 +446,98 @@ fn a_command_line_export_saves_neither_the_results_nor_the_record() {
     let window = ExportCellsPlan::new(CellsRight::Person, &prefs, None);
     assert_eq!(save(window.record_use(), true), Some(true));
     assert!(project.results_file().exists() && project.record_file().exists());
+}
+
+/// What a job under test calls once it has started: it says so and waits
+/// until the one who waited for the job is gone.
+struct Started {
+    said: mpsc::Sender<()>,
+    go_on: mpsc::Receiver<()>,
+}
+
+impl Started {
+    fn wait(&self) {
+        self.said.send(()).expect("the test listens");
+        self.go_on.recv().expect("the test lets it go on");
+    }
+}
+
+/// Drop `job`'s future once its work has started, as quitting drops it, and
+/// let what started run to its end.
+fn dropped_once_started<F>(job: impl FnOnce(Started) -> F)
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .build()
+        .expect("a runtime");
+    let (said, started) = mpsc::channel();
+    let (let_go_on, go_on) = mpsc::channel();
+    let waiting = runtime.spawn(job(Started { said, go_on }));
+    started.recv().expect("the work started");
+    waiting.abort();
+    let ended = runtime.block_on(waiting).err().expect("dropped");
+    assert!(ended.is_cancelled());
+    let_go_on.send(()).expect("the work still waits");
+    // Waits for the blocking work that started.
+    drop(runtime);
+}
+
+#[test]
+fn a_run_that_started_keeps_its_results_when_nobody_waits_for_it() {
+    let project = Project::new();
+    let answers = project.kept_answer();
+    let record = project.record_for(&project.app.window_subject(), RecordUse::Save);
+    let results = project.results("1.02 A\n");
+
+    dropped_once_started(|started| {
+        let run = move |_: &RecordRead| {
+            started.wait();
+            (ran_nothing(), Some(results))
+        };
+        run_and_save(run, record)
+    });
+
+    project.assert_trusted(&answers, "after the run");
+}
+
+#[test]
+fn an_export_that_started_keeps_its_results_when_nobody_waits_for_it() {
+    let project = Project::new();
+    let answers = project.kept_answer();
+    let record = project.record_for(&project.app.window_subject(), RecordUse::Save);
+    let results = project.results("1.02 A\n");
+    let request = project.request(CellsRight::Person, None);
+
+    dropped_once_started(|started| {
+        let asked = request.clone();
+        let work = move |kept: RecordRead| {
+            let mut made = make(&asked, None, kept)?;
+            made.results = Some(results);
+            started.wait();
+            Ok(made)
+        };
+        build(work, request, record)
+    });
+
+    project.assert_trusted(&answers, "after the export");
+}
+
+fn ran_nothing() -> RanCells {
+    RanCells {
+        report: RunReport {
+            trigger: Trigger::All,
+            runtime: RuntimeStatus::NotInstalled,
+            needs_trust: false,
+            unknown_cell: None,
+            cells: Vec::new(),
+            summary: CellSummary::of(&[]),
+        },
+        runtime: RuntimeState::Unknown,
+        saved: Ok(()),
+        worker_problem: None,
+        changed: None,
+    }
 }

@@ -168,7 +168,9 @@ pub(super) fn build_task(
     design: Option<DesignInputs>,
     record: ResultRecord,
 ) -> Task<Message> {
-    Task::perform(build(request.clone(), design, record), move |result| {
+    let job = request.clone();
+    let work = move |kept| make(&job, design.as_ref(), kept);
+    Task::perform(build(work, request.clone(), record), move |result| {
         Message::from(NotebookPdfMsg::Built {
             request: Box::new(request),
             result: Arc::new(result),
@@ -176,37 +178,33 @@ pub(super) fn build_task(
     })
 }
 
-async fn build(
+/// [`build_task`]'s work, `make` giving the PDF. One job on a worker, so an
+/// export that started saves its cells' results even when this future is
+/// dropped.
+pub(crate) async fn build(
+    make: impl FnOnce(RecordRead) -> Result<MadePdf, String> + Send + 'static,
     request: BuildRequest,
-    design: Option<DesignInputs>,
     record: ResultRecord,
 ) -> Result<BuiltPdf, String> {
-    let kept = record.read().await;
-    let job = request.clone();
-    // ast-grep-ignore: no-raw-blocking-spawn (make reads the clock and files itself; census edit rule)
-    let made = tokio::task::spawn_blocking(move || make(&job, design.as_ref(), kept)).await;
-    let not_finished = |e: &dyn std::fmt::Display| format!("the export did not finish: {e}");
-    let made = made.map_err(|e| not_finished(&e))??;
-    let cells = CellsNote {
-        saved: save_results(
-            made.results,
-            made.fresh,
-            request.cells.record_use(),
-            &record,
-        )
-        .await,
-        unread: made.unread,
+    let job = move || {
+        let made = make(record.read())?;
+        let reach = request.cells.record_use();
+        let cells = CellsNote {
+            saved: save_results(made.results, made.fresh, reach, &record),
+            unread: made.unread,
+        };
+        place(&request, made.export, cells)
     };
-    let export = made.export;
-    run_job(move || place(&request, export, cells))
+    // ast-grep-ignore: no-raw-blocking-spawn (make reads the clock and files itself; census edit rule)
+    tokio::task::spawn_blocking(job)
         .await
-        .map_err(|e| not_finished(&e))?
+        .unwrap_or_else(|e| Err(format!("the export did not finish: {e}")))
 }
 
-/// Save the results an export's cells gave: whether they are in the
-/// project now, `None` when none is `fresh`. A failed save is logged and
-/// the PDF still goes out.
-pub(crate) async fn save_results(
+/// Blocking: save the results an export's cells gave: whether they are in
+/// the project now, `None` when none is `fresh`. A failed save is logged
+/// and the PDF still goes out.
+pub(crate) fn save_results(
     results: Option<NewResults>,
     fresh: bool,
     reach: RecordUse,
@@ -222,7 +220,7 @@ pub(crate) async fn save_results(
         crate::diagnostics::log_warning(format!("[notebook] {line}"));
         return Some(false);
     }
-    let saved = results.save(record).await;
+    let saved = results.save(record);
     if let Err(why) = &saved {
         crate::diagnostics::log_warning(format!(
             "[notebook] the cell results were not saved: {why}"
@@ -235,7 +233,7 @@ pub(crate) async fn save_results(
 pub(crate) struct MadePdf {
     export: NotebookExport,
     /// The project's newest results, when the export might run cells.
-    results: Option<NewResults>,
+    pub(crate) results: Option<NewResults>,
     /// Whether a cell gave a new one.
     fresh: bool,
     /// Why the record of the results could not be read, for a notebook
