@@ -22,6 +22,14 @@ use crate::app::notebook_cells::{ResultRecord, result_record};
 use crate::app::{Message, Signex};
 use crate::io_ports::SavePick;
 
+/// This computer's record of the results `request`'s export reads, and saves
+/// when its results are kept, for whoever asks for it now.
+pub(super) fn export_result_record(app: &Signex, request: &BuildRequest) -> ResultRecord {
+    let asker = app.command_subject();
+    let reach = request.cells.record_use();
+    result_record(app, &asker, &request.project_dir, reach)
+}
+
 impl Signex {
     /// Open the dialog on the notebook of the project in view and read it.
     /// `current_page` is the page the notebook tab shows.
@@ -168,21 +176,13 @@ impl Signex {
             return Task::none();
         };
         let design = self.notebook_design_inputs(dialog.project);
-        let record = self.export_result_record(&request);
+        let record = export_result_record(self, &request);
         self.edit_notebook_pdf(|dialog| {
             if let Stage::Ready(inspection) = std::mem::replace(&mut dialog.stage, Stage::Reading) {
                 dialog.stage = Stage::Exporting(inspection);
             }
         });
         jobs::build_task(request, design, record)
-    }
-
-    /// This computer's record of the results `request`'s export reads, and
-    /// saves when its results are kept, for whoever asks for it now.
-    pub(super) fn export_result_record(&self, request: &BuildRequest) -> ResultRecord {
-        let asker = self.command_subject();
-        let reach = request.cells.record_use();
-        result_record(self, &asker, &request.project_dir, reach)
     }
 
     /// What Export would make; `Err(None)` when the dialog is not ready,

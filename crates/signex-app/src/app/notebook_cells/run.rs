@@ -69,6 +69,21 @@ pub(super) fn cells_run_landed(
     }
 }
 
+fn start_cells_run(
+    app: &mut Signex,
+    id: ProjectId,
+    trigger: Trigger,
+    asker: Subject,
+) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return Task::none();
+    };
+    // An agent's run reads the design's sheets, and runs the cells of held
+    // chapters, only inside the project (#3080).
+    let confine = app.read_confinement(project.dir());
+    app.start_cells_run_inside(id, trigger, asker, confine)
+}
+
 impl Signex {
     /// Run cell or Run all on `id`'s notebook.
     pub(super) fn run_notebook_cells(&mut self, id: ProjectId, ask: Ask) -> Task<Message> {
@@ -99,13 +114,7 @@ impl Signex {
         trigger: Trigger,
         asker: Subject,
     ) -> Task<Message> {
-        let Some(project) = self.document_state.project_by_id(id) else {
-            return Task::none();
-        };
-        // An agent's run reads the design's sheets, and runs the cells of
-        // held chapters, only inside the project (#3080).
-        let confine = self.read_confinement(project.dir());
-        self.start_cells_run_inside(id, trigger, asker, confine)
+        start_cells_run(self, id, trigger, asker)
     }
 
     /// [`Self::start_cells_run`] with the folder the run stays inside.

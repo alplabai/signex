@@ -175,7 +175,7 @@ pub(crate) fn export_notebook_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
         waiting: Some(waiting),
         timings: app.notebook_timing_cache(id),
     };
-    let record = app.export_result_record(&request);
+    let record = super::dialog::export_result_record(app, &request);
     (
         CommandOutcome::Deferred { ticket },
         jobs::build_task(request, design, record),

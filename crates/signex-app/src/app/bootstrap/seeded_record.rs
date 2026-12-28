@@ -21,8 +21,12 @@ impl Signex {
     /// first command. Blocking. A record that could not be read is kept as
     /// that, and an export then says why it trusts no saved result.
     pub fn seed_result_record(&mut self) {
-        seed_from(self, person_records_port());
+        seed_result_record(self)
     }
+}
+
+fn seed_result_record(app: &mut Signex) {
+    seed_from(app, person_records_port());
 }
 
 /// [`Signex::seed_result_record`] with the person's store in `person`.
