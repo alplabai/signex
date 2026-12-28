@@ -22,7 +22,7 @@ use signex_types::schematic::SheetOrientation;
 use thiserror::Error;
 use uuid::Uuid;
 
-use super::embed::{FontUsage, write_fonts};
+use super::embed::{FontUsage, write_fonts_last};
 use super::surface::PdfSurface;
 use super::{MM_TO_PT, PageSize, PdfError};
 use crate::assembly::{assembly_drawing_marked, assembly_ink};
@@ -415,7 +415,7 @@ pub(crate) fn assemble(
     let mut pdf = Pdf::new();
     pdf.catalog(catalog_id).pages(tree_id);
     pdf.pages(tree_id).kids(page_refs.iter().copied()).count(n);
-    let embedded = write_fonts(&mut pdf, fonts, font_base)?;
+    let embedded = write_fonts_last(&mut pdf, fonts, font_base)?;
     for (i, content) in contents.iter().enumerate() {
         pdf.stream(content_refs[i], content);
         let mut page = pdf.page(page_refs[i]);
