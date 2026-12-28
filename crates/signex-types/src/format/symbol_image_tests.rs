@@ -122,9 +122,13 @@ fn a_refs_only_save_does_not_write_1_16() {
 #[test]
 fn a_build_before_1_16_sees_a_newer_minor() {
     let readable = SNXSCH_VERSION.readable;
+    // The tokens up to 1.15, whatever minors came after 1.16.
+    let look = (readable.iter())
+        .position(|token| *token == SNXSCH_FORMAT_DIRECTIVE_LOOK)
+        .unwrap();
     let before = FormatVersion {
         current: SNXSCH_FORMAT_DIRECTIVE_LOOK,
-        readable: &readable[..readable.len() - 1],
+        readable: &readable[..=look],
         ..SNXSCH_VERSION
     };
     assert!(!before.readable.contains(&SNXSCH_FORMAT_SYMBOL_IMAGES));
