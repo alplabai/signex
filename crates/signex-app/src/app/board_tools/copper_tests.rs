@@ -438,7 +438,7 @@ fn via_reach(app: &Signex, path: &Path) -> Vec<f64> {
         .collect()
 }
 
-const EDGE_RULE: &str = "rule edge_gap on edge require clearance >= 1mm";
+const EDGE_RULE: &str = "rule edge_gap on edge require clearance >= 1mm then error";
 
 /// #4382: Via Stitching from the menu, through `update`, places its vias on
 /// the pour as it fills under the written edge rule: no via disc within the

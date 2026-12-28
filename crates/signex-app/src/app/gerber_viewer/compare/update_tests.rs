@@ -757,7 +757,7 @@ fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
     assert!(
         said.iter().any(|e| e
             .message
-            .contains("so the pours are compared with no board-edge clearance")),
+            .contains("the pours are compared with no board-edge clearance")),
         "{said:?}"
     );
 }

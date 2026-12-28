@@ -490,7 +490,7 @@ mod tests {
         let plain = board_glb_job(&app, &path, false).expect("the board is open");
         assert!(plain.edge_gaps.is_empty(), "no edge rule: no gap");
         let mut rules = ProjectRules::default();
-        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm".into());
+        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm then error".into());
         app.document_state.projects[0].data.rules = Some(rules);
         let job = board_glb_job(&app, &path, false).expect("the board is open");
         assert!(!job.edge_gaps.is_empty(), "the pour keeps the rule's gap");
@@ -538,7 +538,7 @@ mod tests {
             "no rule: copper to the edge"
         );
         let mut rules = ProjectRules::default();
-        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm".into());
+        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm then error".into());
         app.document_state.projects[0].data.rules = Some(rules);
         let _ = app.update(Message::Ui(crate::app::UiMsg::Noop));
         assert!(

@@ -193,15 +193,16 @@ pub enum GaplessPours {
 
 /// What is said when the board's design rules do not compile (`why`), so
 /// its pours are `done` with no board-edge gap (#4299, #4382); the app and
-/// `signex-batch` say it alike.
+/// `signex-batch` say it alike. What was done leads: a Messages row is cut
+/// at 160 bytes, and `why` can be long.
 pub fn no_edge_gaps(why: &str, done: GaplessPours) -> String {
     let done = match done {
         GaplessPours::Written => "written",
         GaplessPours::Compared => "compared",
     };
     format!(
-        "the design rules do not compile ({why}), so the pours are {done} \
-         with no board-edge clearance"
+        "the pours are {done} with no board-edge clearance: the design rules \
+         do not compile ({why})"
     )
 }
 
