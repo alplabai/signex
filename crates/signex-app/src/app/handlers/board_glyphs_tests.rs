@@ -92,7 +92,7 @@ fn a_string_in_a_project_font_is_drawn_at_the_end_of_update_without_dirt() {
     carry_font(&mut app, "GlyphFillSans");
     let before = revision(&app, &path);
 
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
 
     assert!(glyphs_drawn(&app, &path));
     assert!(
@@ -108,10 +108,10 @@ fn a_string_in_a_project_font_is_drawn_at_the_end_of_update_without_dirt() {
 fn an_update_that_changed_nothing_draws_nothing_again() {
     let (mut app, path) = app_with_text("GlyphOnceSans");
     carry_font(&mut app, "GlyphOnceSans");
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
     let after = revision(&app, &path);
 
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
 
     assert_eq!(revision(&app, &path), after);
 }
@@ -121,9 +121,9 @@ fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
     let mark = mark();
     let (mut app, path) = app_with_text("GlyphAbsentSans");
 
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
     app.sync_board_glyphs();
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
 
     assert!(!glyphs_drawn(&app, &path));
     assert_eq!(lines_naming(mark, "GlyphAbsentSans"), 1);
@@ -139,11 +139,11 @@ fn a_project_font_read_not_landed_yet_is_waited_for_quietly() {
     }]);
     (app.document_state.projects[0].data).restore_project_fonts_raw(Some(list));
 
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
 
     assert!(!glyphs_drawn(&app, &path));
     assert_eq!(lines_naming(mark, "GlyphLateSans"), 0, "not missing: owed");
     carry_font(&mut app, "GlyphLateSans");
-    let _task = app.update(Message::Noop);
+    let _task = app.update(Message::noop());
     assert!(glyphs_drawn(&app, &path));
 }
