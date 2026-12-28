@@ -460,6 +460,38 @@ fn an_editor_closed_during_its_save_as_leaves_the_unseen_copy() {
     });
 }
 
+/// The original file is opened again during the write, so the draft stays at
+/// the target whether the write lands or fails.
+#[test]
+fn a_save_as_whose_original_was_reopened_offers_the_unseen_copy() {
+    for fails in [false, true] {
+        each_kind(|kind| {
+            let (mut f, taken) = beside_an_unseen_copy(kind);
+            let write = start_save_as(&mut f, &taken);
+            open(&mut f.app, &f.doc);
+            if fails {
+                std::fs::remove_file(&taken).unwrap();
+                std::fs::create_dir(&taken).unwrap();
+            }
+            let messages = super::run(write);
+            if fails {
+                std::fs::remove_dir(&taken).unwrap();
+                kind.write_original(&taken);
+            }
+            for message in messages {
+                let next = f.app.update(message);
+                complete(&mut f.app, next);
+            }
+            edit(&mut f.app, kind, &taken, "Edited again");
+            tick(&mut f.app);
+
+            assert_unseen_copy_kept_and_autosave_free(&f, &taken);
+            let offer = f.app.document_state.autosave.current_offer();
+            assert_eq!(offer.expect("an offer").path, taken);
+        });
+    }
+}
+
 #[test]
 fn a_copy_identical_to_the_file_is_removed_at_open_and_never_offered() {
     each_kind(|kind| {
