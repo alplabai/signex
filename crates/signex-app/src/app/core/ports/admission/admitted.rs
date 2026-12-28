@@ -9,7 +9,7 @@
 //! the stamp holds the only one (round 13 of the IO grant series).
 
 use signex_commands::capability::Capability;
-use signex_io::{EffectScope, JournalKind, JournalRead, StoreKey};
+use signex_io::{EffectScope, JournalKind, JournalRead, PersonalItem, PersonalKind, StoreKey};
 
 /// What a stamp was made for. A root's lifecycle (bind, release, rebind)
 /// is stamped only by a person's grant (`Admission::admit_bind` and its
@@ -73,6 +73,12 @@ pub(crate) enum Purpose {
     /// repository's changes, the branch switch, what a switch reads first,
     /// and no other effect.
     RepositoryWrite,
+    /// The person's own record of one kind for one project, kept outside
+    /// it: the stamp `Admission::admit_result_record_read` and
+    /// `Admission::admit_result_record_save` alone make, which no command
+    /// row gives and which issues that record's read and, for a save, its
+    /// write, and no other effect.
+    PersonalRecord,
 }
 
 /// The keys an admitted command's effects may touch: its operation's own
@@ -114,8 +120,8 @@ impl EffectTarget {
 /// at one root, a read of one journal of one project, the write or the read
 /// of one picked file, one export's files under one folder, picked or named by a
 /// command, the listing of that one folder, one delete or one commit of files
-/// below a project's root, a look at one document's history, or a write to one
-/// repository.
+/// below a project's root, a look at one document's history, a write to one
+/// repository, or the person's own record of one kind for one project.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -131,6 +137,7 @@ enum Grant {
     VersionRecord { project: StoreKey },
     HistoryView(StoreKey),
     RepositoryWrite(StoreKey),
+    PersonalRecord(PersonalItem),
 }
 
 /// The scope, the row capability and the target admission stamped for one
@@ -282,6 +289,37 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the read of the personal record `at`, and
+    /// nothing else.
+    pub(super) fn stamp_personal_read(scope: EffectScope, at: PersonalItem) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::PersonalRecord(at),
+        }
+    }
+
+    /// Admission's stamp of the read and the write of the personal record
+    /// `at`, and nothing else.
+    pub(super) fn stamp_personal_save(scope: EffectScope, at: PersonalItem) -> Self {
+        Self {
+            scope,
+            capability: Capability::Save,
+            grant: Grant::PersonalRecord(at),
+        }
+    }
+
+    /// The kind of personal record a stamp was made for; `None` for any
+    /// other stamp, which the purpose check keeps from the record. The
+    /// project is checked as a key ([`Self::holds`]).
+    pub(crate) fn personal_kind(&self) -> Option<&PersonalKind> {
+        if let Grant::PersonalRecord(at) = &self.grant {
+            Some(&at.kind)
+        } else {
+            None
+        }
+    }
+
     /// The journal a read stamp was made for; `None` for any other stamp,
     /// which the purpose check keeps from reading a journal at all. The
     /// project is checked as a key ([`Self::holds`]).
@@ -299,7 +337,8 @@ impl Admitted {
             | Grant::Delete { .. }
             | Grant::VersionRecord { .. }
             | Grant::HistoryView(_)
-            | Grant::RepositoryWrite(_) => None,
+            | Grant::RepositoryWrite(_)
+            | Grant::PersonalRecord(_) => None,
         }
     }
 
@@ -327,12 +366,14 @@ impl Admitted {
             Grant::VersionRecord { .. } => Purpose::VersionRecord,
             Grant::HistoryView(_) => Purpose::HistoryView,
             Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
+            Grant::PersonalRecord(_) => Purpose::PersonalRecord,
         }
     }
 
     /// Whether an effect under this stamp may touch `key`: a command's
     /// within its target, a root grant's only at a root its scope names, a
-    /// journal stamp's (append or read) only at its project's root, a
+    /// journal stamp's (append or read) and a personal record's only at its
+    /// project's root, a
     /// picked file's, a folder listing's, a history look's and a repository
     /// write's only at that file or folder, a picked folder's and a command
     /// folder's only under it, a delete's and a commit's only below its
@@ -349,6 +390,7 @@ impl Admitted {
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,
             Grant::JournalRead(read) => key == &read.project,
+            Grant::PersonalRecord(at) => key == &at.item,
             Grant::Delete { project } | Grant::VersionRecord { project } => {
                 key != project && key.starts_with(project)
             }

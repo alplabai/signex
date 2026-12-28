@@ -1,26 +1,31 @@
 //! The native ports of the desktop and the CLI: the one configurator file
-//! that names the native adapter crate (`scripts/io-census/adapter-users.txt`).
-//! Every port shares one set of held roots, so a document or an output is
-//! written only under a root the root store bound.
+//! that names an adapter crate (`scripts/io-census/adapter-users.txt`).
+//! Every port that works in projects shares one set of held roots, so a
+//! document or an output is written only under a root the root store bound.
+//! The window keeps the person's own records in their data folder; a
+//! headless run keeps its records in memory (ADR-0006 N11).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
+use signex_io_memory::MemoryPersonalStore;
 use signex_io_native::{
     Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativePickedFiles, NativeProjectLease, NativeRoots, NativeVersionHistory,
+    NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots, NativeVersionHistory,
     NativeVersionRecorder, OsBin, ScopedFs,
 };
 
 use super::PortSet;
+use crate::config_root::{data_root, user_data_root};
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::io_ports::BinRefusal;
 use crate::io_ports::RecycleBin;
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
-/// roots, and the reader of picked files, which holds none.
+/// roots, the reader of picked files, which holds none, and the store of
+/// the person's own records, which holds their data folder alone.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
@@ -28,15 +33,25 @@ pub fn native_ports() -> PortSet {
 /// [`native_ports`] without the version recorder: a headless run opens,
 /// creates and commits to no repository. Where a repository is (a `gitdir:`
 /// file, a link, config includes) is the project folder's say, not the
-/// caller's.
+/// caller's. Its personal records live in memory and end with the run; the
+/// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
 pub fn headless_ports() -> PortSet {
     ports_over(Arc::new(ScopedFs::default()), RecycleBin::default())
+        .with_personal_store(Box::new(MemoryPersonalStore::new()))
+}
+
+/// The store of the person's own records in their real data folder, for the
+/// one read a headless run makes of it at its start (ADR-0006 N11). Not in
+/// the run's own [`PortSet`], so nothing later in the run reaches it.
+pub(crate) fn person_records_port() -> PortSet {
+    headless_ports().with_personal_store(Box::new(NativePersonalStore::new(user_data_root())))
 }
 
 /// [`native_ports`] whose deletes go to `bin`.
 pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     let held = Arc::new(ScopedFs::default());
     ports_over(Arc::clone(&held), bin)
+        .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
 }
 
@@ -104,9 +119,13 @@ impl Bin for RecycleBin {
 pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch), Failure> {
     let held = Arc::new(ScopedFs::default());
     let epoch = held.bind(root).map_err(|refused| refused.failure)?;
-    Ok((ports_over(held, RecycleBin::default()), epoch))
+    let ports = ports_over(held, RecycleBin::default())
+        .with_personal_store(Box::new(MemoryPersonalStore::new()));
+    Ok((ports, epoch))
 }
 
+/// The ports that work in projects, over one set of held roots. The caller
+/// adds the store of the person's own records.
 fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(

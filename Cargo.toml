@@ -182,6 +182,10 @@ signex-io-platform-fs = { path = "crates/signex-io-platform-fs" }
 # The native adapter (desktop and CLI); only a configurator file in
 # scripts/io-census/adapter-users.txt may name it.
 signex-io-native = { path = "crates/signex-io-native" }
+# The in-memory adapter (a headless run's personal records, and tests); in
+# production code only a configurator file in
+# scripts/io-census/adapter-users.txt may name it.
+signex-io-memory = { path = "crates/signex-io-memory" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
 # exporters (Apache-2.0; DECISIONS, Typst row). typst-assets' `fonts` feature

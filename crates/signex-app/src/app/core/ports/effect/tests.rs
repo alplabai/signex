@@ -78,6 +78,34 @@ impl signex_io::JournalSink for NoJournal {
     }
 }
 
+/// A personal store for tests that keep no personal record: it refuses
+/// every read and write, so a test that did use one sees it fail.
+pub(crate) struct NoPersonal;
+
+impl signex_io::PersonalStore for NoPersonal {
+    fn read(
+        &self,
+        _scope: &EffectScope,
+        _at: signex_io::PersonalItem,
+        reply: Reply<signex_io::PersonalReadOutcome>,
+    ) {
+        reply.send(Err(signex_io::Failure::Io(
+            "no personal store in this test".into(),
+        )));
+    }
+
+    fn write(
+        &self,
+        _scope: &EffectScope,
+        _write: signex_io::PersonalWrite,
+        reply: Reply<WriteOutcome>,
+    ) {
+        reply.send(WriteOutcome::Failed(signex_io::Failure::Io(
+            "no personal store in this test".into(),
+        )));
+    }
+}
+
 /// The installed ports with `document_store` and, when given, the probe.
 fn ports_with(
     document_store: Box<dyn DocumentStore>,
@@ -88,7 +116,8 @@ fn ports_with(
             .with_document_store(document_store)
             .with_store_roots(Box::new(AnyRoots))
             .with_journal_sink(Box::new(NoJournal))
-            .with_journal_reader(Box::new(NoJournal)),
+            .with_journal_reader(Box::new(NoJournal))
+            .with_personal_store(Box::new(NoPersonal)),
     )
     .expect("every required port is given");
     ports.probe = probe;
@@ -222,6 +251,7 @@ enum Seen {
     BranchSwitched(signex_vcs::change::SwitchOutcome),
     BranchRead(signex_vcs::change::BranchReadOutcome),
     PathOperation(signex_io::OperationOutcome),
+    PersonalRead(signex_io::PersonalReadOutcome),
     Lost,
 }
 
@@ -275,7 +305,10 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
         let seen = match completion {
             Ok(EffectResult::Unsupported(_)) => Seen::Unsupported,
             Ok(EffectResult::Probe(value)) => Seen::Probe(value),
-            Ok(EffectResult::WriteDocument(outcome)) => Seen::Write(outcome),
+            Ok(EffectResult::PersonalRead(outcome)) => Seen::PersonalRead(outcome),
+            Ok(EffectResult::WriteDocument(outcome) | EffectResult::PersonalWritten(outcome)) => {
+                Seen::Write(outcome)
+            }
             Ok(EffectResult::ReadDocument(outcome)) => Seen::Read(outcome),
             Ok(EffectResult::FolderListed(outcome)) => Seen::Listed(outcome),
             Ok(EffectResult::DocumentsChanged(outcome)) => Seen::Changed(outcome),
@@ -356,6 +389,16 @@ fn a_set_without_a_required_port_is_refused_at_install() {
     assert_eq!(
         InstalledPorts::install(no_reader).err(),
         Some(MissingPort(RequiredPort::JournalReader))
+    );
+    let (store, _) = TestStore::new(StoreAnswer::Written);
+    let no_personal = PortSet::default()
+        .with_document_store(Box::new(store))
+        .with_store_roots(Box::new(AnyRoots))
+        .with_journal_sink(Box::new(NoJournal))
+        .with_journal_reader(Box::new(NoJournal));
+    assert_eq!(
+        InstalledPorts::install(no_personal).err(),
+        Some(MissingPort(RequiredPort::PersonalStore))
     );
     assert!(InstalledPorts::install(PortSet::default()).is_err());
 }
@@ -795,7 +838,8 @@ fn sink_ports() -> InstalledPorts {
             .with_store_roots(Box::new(AnyRoots))
             .with_artifact_sink(Box::new(TestSink))
             .with_journal_sink(Box::new(NoJournal))
-            .with_journal_reader(Box::new(NoJournal)),
+            .with_journal_reader(Box::new(NoJournal))
+            .with_personal_store(Box::new(NoPersonal)),
     )
     .expect("every required port is given")
 }

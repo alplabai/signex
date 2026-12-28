@@ -17,6 +17,7 @@ mod history_view;
 mod journal_grant;
 mod journal_read_grant;
 mod loose_roots;
+mod personal_record;
 mod picked_file;
 mod repository_write;
 mod root_grants;
@@ -316,6 +317,9 @@ mod journal_grant_tests;
 pub(crate) mod journal_read_grant_tests;
 #[cfg(test)]
 mod monotonicity_tests;
+// `pub(crate)`: `app/effect_clock_tests.rs` runs the checks that need a time.
+#[cfg(test)]
+pub(crate) mod personal_record_tests;
 #[cfg(test)]
 mod picked_file_tests;
 #[cfg(test)]
