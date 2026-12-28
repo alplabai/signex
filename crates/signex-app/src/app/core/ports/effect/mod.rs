@@ -573,7 +573,8 @@ impl Effect {
     /// What a stamp must be for to issue this effect: a root's lifecycle
     /// only under a person's root grant, a folder's files by path only under
     /// the two folder grants, one file by path only under a picked file's or
-    /// a command folder's, its listing by path only under a listing's own, a
+    /// a command folder's (the picked file's alone when it replaces a link),
+    /// its listing by path only under a listing's own, a
     /// library's requests and its price refresh under a command's stamp or a
     /// library's own, everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
@@ -588,6 +589,11 @@ impl Effect {
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::ReadPickedFile(_) => &[Purpose::PickedRead],
             Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
+            // A command's export never replaces a link.
+            Self::WriteFileByPath(FileByPathWrite {
+                replaces_link: true,
+                ..
+            }) => &[Purpose::PickedFile],
             Self::WriteFileByPath(_) => &[Purpose::PickedFile, Purpose::CommandFolder],
             Self::ListFolderByPath(_) => &[Purpose::FolderListing],
             Self::RemoveEntry(_) => &[Purpose::Delete],

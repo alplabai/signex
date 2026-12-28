@@ -6,9 +6,10 @@ use signex_commands::admission::{RuleId, Subject, unrestricted};
 use signex_commands::capability::Capability;
 use signex_io::{
     ActorId, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome, Confine,
-    DocumentStore, DocumentWrite, EffectScope, Expect, Lost, OriginClass, PickedFileReader,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
-    ReadOutcome, Reply, StoreCapabilities, StoreKey, StoreRoots, VersionToken, WriteOutcome,
+    DocumentStore, DocumentWrite, EffectScope, Expect, FileByPathOutcome, FileByPathWrite, Lost,
+    OriginClass, PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
+    PlaceKind, Placement, ProbeOutcome, ReadOutcome, Reply, StoreCapabilities, StoreKey,
+    StoreRoots, VersionToken, WriteOutcome,
 };
 
 use super::{
@@ -16,7 +17,7 @@ use super::{
     PortSet, RequiredPort, SAVE_OVERDUE_AFTER, perform,
 };
 use crate::app::core::ports::admission::{
-    Admission, Admitted, BindCompletion, BindHolder, EffectTarget,
+    Action, Admission, Admitted, BindCompletion, BindHolder, EffectTarget,
 };
 use crate::app::core::project_id::ProjectId;
 
@@ -827,6 +828,15 @@ impl ArtifactSink for TestSink {
         reply.send(Ok(()));
     }
 
+    fn write_file_by_path(
+        &self,
+        _: &EffectScope,
+        _: FileByPathWrite,
+        reply: Reply<FileByPathOutcome>,
+    ) {
+        reply.send(Ok(()));
+    }
+
     fn make_folder(&self, scope: &EffectScope, _folder: StoreKey, reply: Reply<ArtifactOutcome>) {
         assert_eq!(scope, &test_scope(), "perform passes the stamped scope");
         reply.send(Ok(()));
@@ -996,6 +1006,48 @@ fn a_picked_read_and_a_listing_by_path_reach_their_ports() {
     assert!(matches!(listed, Seen::Listed(Err(_))), "{listed:?}");
     let bare = both(&probe_ports(None));
     assert_eq!(bare, [Seen::Unsupported, Seen::Unsupported]);
+}
+
+/// Only a picked file's stamp may replace a link. The sink answers `Ok` to
+/// every write that reaches it, so a refusal means that it was not asked.
+#[test]
+fn a_commands_file_write_that_replaces_a_link_never_reaches_the_sink() {
+    let ports = sink_ports();
+    let admission = Admission::desktop(unrestricted().0).0;
+    let export = Action::Row {
+        capability: Some(Capability::Export),
+        session_wide: false,
+    };
+    let folder = document_key("out");
+    let file = folder.join("a.pdf").expect("a key");
+    let command = || {
+        let agent = Subject::agent(unrestricted().1);
+        admission
+            .admit_command_folder(&agent, &export, folder.clone(), None)
+            .expect("admitted")
+    };
+    let picked = || {
+        let person = Subject::person(unrestricted().1);
+        admission
+            .admit_picked_file(&person, file.clone())
+            .expect("admitted")
+    };
+    let write = |stamp: Admitted, replaces_link: bool| {
+        let effect = Effect::WriteFileByPath(FileByPathWrite {
+            file: ArtifactWrite {
+                key: file.clone(),
+                ..output_write()
+            },
+            replaces_link,
+        });
+        Performer::within(&ports, stamp, |performer| performer.perform(effect))
+    };
+    let landed = |done| matches!(done, Ok(EffectResult::FileByPathWritten(Ok(()))));
+
+    let refused = write(command(), true).err();
+    assert_eq!(refused, Some(NotPerformed::Refused(exceeds())));
+    assert!(landed(write(command(), false)));
+    assert!(landed(write(picked(), true)));
 }
 
 /// The sink gets the stamped scope and its answers come back once each; a
