@@ -136,11 +136,11 @@ fn exists_text(file: &Path) -> String {
 }
 
 /// A headless run whose default file is a link to a file outside the project
-/// is told first that the file exists, then, with `overwrite=true`, that it
-/// lies outside; the file behind the link is kept.
+/// is told that it is not written there, never that the file exists, with
+/// `overwrite=true` or without; the file behind the link is kept.
 #[cfg(unix)]
 #[test]
-fn a_default_file_linked_out_is_refused_as_existing_first() {
+fn a_default_file_linked_out_is_refused_as_outside_before_it_is_looked_at() {
     let dir = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
     let kept = elsewhere.path().join("kept.pdf");
@@ -152,10 +152,12 @@ fn a_default_file_linked_out_is_refused_as_existing_first() {
     let default = folder.join("ProjectA-DN-7-revA.pdf");
     std::os::unix::fs::symlink(&kept, &default).unwrap();
 
-    assert_eq!(refusal(run(&mut app, &[])), exists_text(&default));
-    let outside = refusal(run(&mut app, &["overwrite=true"]));
-
-    assert!(!outside.contains("exists"), "{outside}");
+    let outside = format!(
+        "{} is outside the project or behind a link, so it is not written",
+        default.display()
+    );
+    assert_eq!(refusal(run(&mut app, &[])), outside);
+    assert_eq!(refusal(run(&mut app, &["overwrite=true"])), outside);
     assert_eq!(std::fs::read(&kept).unwrap(), b"mine");
 }
 

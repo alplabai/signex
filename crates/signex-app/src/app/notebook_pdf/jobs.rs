@@ -25,6 +25,7 @@ use crate::app::notebook_measurements::DesignInputs;
 use crate::app::notebook_project::read_notebook_file;
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
+use crate::io_ports::is_nothing_at;
 use crate::io_ports::worker::{run_job, run_reported};
 
 impl Signex {
@@ -350,19 +351,20 @@ fn place(
             &export.summary.title,
         )),
     };
-    // A command's default file is checked here, once the title block named
-    // it; a path it named was checked in `update`.
-    if request.path.is_none() && request.overwrite == Some(false) && path.exists() {
-        return Err(format!(
-            "{} exists; pass overwrite=true to replace it",
-            path.display()
-        ));
-    }
     // A headless or agent run writes its default file only inside the
     // project, through no link (#3020); a named `path` is the caller's
     // allowed-path policy's to check.
     if request.path.is_none() {
         crate::app::notebook_project::confined_write(confine, &path)?;
+    }
+    // A command's default file is checked here, once the title block named
+    // it; a path it named was checked in `update`. Only after the check
+    // above, since this one opens the file.
+    if request.path.is_none() && request.overwrite == Some(false) && !is_nothing_at(&path) {
+        return Err(format!(
+            "{} exists; pass overwrite=true to replace it",
+            path.display()
+        ));
     }
     Ok(BuiltPdf {
         path,
