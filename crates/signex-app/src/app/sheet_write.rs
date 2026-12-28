@@ -178,14 +178,14 @@ impl Signex {
         };
         crate::diagnostics::log_error(&line, &error);
         let put_back = ran.put_back.len();
-        self.say_put_back(label, ran.put_back);
+        say_put_back(&self.ui_state.i18n, label, ran.put_back);
         Err(SheetRefused { put_back })
     }
 
     /// Put back every sheet `run` changed, and let go of those it loaded.
     pub(crate) fn put_group_back(&mut self, run: SheetGroupRun, label: &str) {
         let put_back = self.document_state.put_sheet_group_back(run);
-        self.say_put_back(label, put_back);
+        say_put_back(&self.ui_state.i18n, label, put_back);
     }
 
     fn say_put_back(&self, label: &str, put_back: Vec<PutBack>) {
@@ -212,6 +212,18 @@ impl Signex {
         let docs = &self.document_state;
         let (active, run) = docs.end_sheet_group(run, recorded, notes_edit);
         self.finish_schematic_mutation(active, Some(run), true, true);
+    }
+}
+
+fn say_put_back(i18n: &signex_i18n::I18n, label: &str, put_back: Vec<PutBack>) {
+    for PutBack { path, discard } in put_back {
+        log_notices(i18n, &discard.notices);
+        if let Some(error) = discard.error {
+            crate::diagnostics::log_error(
+                &format!("{label}: could not put back '{}'", path.display()),
+                &anyhow::Error::new(error),
+            );
+        }
     }
 }
 
