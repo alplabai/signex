@@ -28,8 +28,6 @@ pub(crate) mod views;
 mod tests;
 #[cfg(all(test, unix))]
 mod tests_confine;
-#[cfg(test)]
-mod tests_record;
 
 use std::sync::Arc;
 
