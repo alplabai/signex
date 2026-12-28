@@ -202,6 +202,118 @@ fn the_unrouted_query_follows_an_edge_rule_stored_after_the_first_answer() {
     assert_eq!(answered(&mut app, &path, &[])["count"], 1);
 }
 
+/// The unrouted count the board job kept for `key`.
+fn kept_unrouted(app: &Signex, key: &RatsnestKey) -> Option<usize> {
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    ratsnest.counts_for(&key.0, key.1).map(|c| c.unrouted)
+}
+
+/// #4389: a rule edit does not move the board's revision, yet the board in
+/// view starts a new fill job with the rule's gap, and its counts follow.
+#[test]
+fn a_stored_edge_rule_starts_a_new_fill_job_at_the_same_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    app.interaction_state.pcb_ratsnest.run_jobs();
+    crate::app::handlers::pcb_board_job_tests::land_board_work(&mut app);
+    let key = key_of(&app, &path);
+    let control = kept_unrouted(&app, &key);
+    assert_eq!(control, Some(0), "control: the strip joins");
+    let started = app.interaction_state.pcb_ratsnest.jobs_started();
+    store_strip_edge_rule(&mut app);
+    assert_eq!(key_of(&app, &path), key, "the rule edit keeps the revision");
+    assert_eq!(kept_unrouted(&app, &key), Some(0), "not yet followed");
+    let _ = app.sync_board_work();
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    assert!(ratsnest.job_in_flight(&path), "a new fill job");
+    assert_eq!(ratsnest.jobs_started(), started + 1);
+    assert_eq!(kept_unrouted(&app, &key), None, "the old counts are owed");
+    land_jobs(&mut app);
+    assert_eq!(kept_unrouted(&app, &key), Some(1));
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    assert!(ratsnest.fills_for(&key).is_some(), "the new fill is held");
+}
+
+/// #4389: a board whose fill job failed starts no job by itself, but a
+/// rule edit that changes its edge gaps lets the job run again.
+#[test]
+fn a_rule_edit_lets_a_failed_fill_job_run_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    app.interaction_state.pcb_ratsnest.run_jobs();
+    let _ = app.sync_board_work();
+    let key = key_of(&app, &path);
+    let (_, job) = (app.interaction_state.pcb_ratsnest)
+        .job_of(&path)
+        .expect("a job runs");
+    let _ = app.update(Message::Pcb(PcbMsg::BoardWorkDone {
+        key: key.clone(),
+        job,
+        result: Err("the fill panicked".into()),
+        ticket: JobTicket::default(),
+    }));
+    let _ = app.sync_board_work();
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    assert!(ratsnest.job_failed(&key), "control: the job failed");
+    assert!(!ratsnest.job_in_flight(&path), "control: none starts again");
+    store_strip_edge_rule(&mut app);
+    let _ = app.sync_board_work();
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    assert!(!ratsnest.job_failed(&key), "the failure is forgotten");
+    assert!(ratsnest.job_in_flight(&path), "the job runs again");
+    land_jobs(&mut app);
+    assert_eq!(kept_unrouted(&app, &key), Some(1));
+}
+
+/// GND's row in the Net Inspector's board list.
+fn inspector_gnd_unrouted(app: &Signex) -> usize {
+    let view = app.document_view.panel_ctx.net_inspector.board.clone();
+    let view = view.expect("the board's nets");
+    let gnd = view.nets.iter().find(|row| row.name == "GND").expect("GND");
+    gnd.unrouted
+}
+
+/// #4389: the Net Inspector reads the pours with the edge rule's gap, and
+/// lists the board again when a rule is stored with the panel open.
+#[test]
+fn the_net_inspector_reads_the_pours_with_the_edge_rules_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = open_strip_board(&dir);
+    let open = crate::panels::PanelKind::NetInspector;
+    let _ = app.update(Message::Overlay(crate::app::OverlayMsg::OpenPanel(open)));
+    assert_eq!(inspector_gnd_unrouted(&app), 0, "control: the strip joins");
+    store_strip_edge_rule(&mut app);
+    let _ = app.update(Message::Ui(UiMsg::Noop));
+    assert_eq!(inspector_gnd_unrouted(&app), 1);
+}
+
+/// The Routing stage's `routed` count as `layout_plan_status` answers it.
+fn routing_stage_routed(app: &mut Signex, path: &Path) -> Value {
+    let id = AppCommandId::new("layout_plan_status").expect("a catalog id");
+    let document = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&id, &[document.as_str()]).expect("operands parse");
+    match app.run_headless_command_in_test(&id, args).0 {
+        CommandOutcome::Answered(answer) => {
+            let routing = &answer["stages"][1];
+            assert_eq!(routing["stage"], "routing", "{answer}");
+            routing["routed"].clone()
+        }
+        other => panic!("not answered: {other:?}"),
+    }
+}
+
+/// #4389: the Routing stage of `layout_plan_status` reads the pours with
+/// the edge rule's gap, so the net the gap opens is not routed.
+#[test]
+fn the_routing_stage_reads_the_pours_with_the_edge_rules_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = open_strip_board(&dir);
+    let control = routing_stage_routed(&mut app, &path);
+    assert_eq!(control, 1, "control: GND joins");
+    store_strip_edge_rule(&mut app);
+    assert_eq!(routing_stage_routed(&mut app, &path), 0);
+}
+
 #[test]
 fn the_endpoints_are_the_lines_the_canvas_draws() {
     let dir = tempfile::tempdir().unwrap();

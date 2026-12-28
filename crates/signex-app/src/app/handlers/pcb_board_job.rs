@@ -12,6 +12,7 @@ use std::sync::Arc;
 use iced::Task;
 use pcb_geom::EdgeGaps;
 use signex_i18n::{ids, t};
+use signex_types::pcb::PcbBoard;
 
 use crate::app::state::{BoardWorked, Landed, RatsnestKey};
 use crate::app::{Message, PcbMsg, Signex, TabKind};
@@ -60,6 +61,14 @@ impl Signex {
     /// for a board that is not open.
     pub(crate) fn follow_edge_gaps(&mut self, key: &RatsnestKey) -> Option<Arc<EdgeGaps>> {
         follow_edge_gaps(self, key)
+    }
+
+    /// The edge gaps `board`, the open board at `path`, keeps now: those
+    /// held for it when they were worked out from its current revision and
+    /// rules, else worked out here without keeping them. A query reads
+    /// this, so it compiles the rules only when nothing current is held.
+    pub(crate) fn pour_edge_gaps_now(&self, path: &Path, board: &PcbBoard) -> Arc<EdgeGaps> {
+        pour_edge_gaps_now(self, path, board)
     }
 
     /// Start the job of `key` (a board and its revision, in view or not),
@@ -133,6 +142,15 @@ fn panel_board_work_pending(app: &Signex) -> bool {
 
 fn start_board_work_for(app: &mut Signex, key: RatsnestKey) -> Task<Message> {
     sync_board_work(app, Some(key))
+}
+
+fn pour_edge_gaps_now(app: &Signex, path: &Path, board: &PcbBoard) -> Arc<EdgeGaps> {
+    let docs = &app.document_state;
+    let revision = app.board_revision(path);
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    ratsnest
+        .gaps_now(path, |inputs| docs.gap_inputs_are(path, revision, inputs))
+        .unwrap_or_else(|| Arc::new(docs.board_pour_edge_gaps(path, board)))
 }
 
 fn follow_edge_gaps(app: &mut Signex, key: &RatsnestKey) -> Option<Arc<EdgeGaps>> {

@@ -94,7 +94,7 @@ fn board_status_now(
 fn connection_counts_of(app: &Signex, path: &Path, board: &PcbBoard) -> pcb_geom::ConnectionCounts {
     let revision = app.board_revision(path);
     // Counts of other edge gaps (a rule edited since) are worked out again.
-    let gaps = app.board_pour_edge_gaps(path, board);
+    let gaps = app.pour_edge_gaps_now(path, board);
     match app
         .interaction_state
         .pcb_ratsnest

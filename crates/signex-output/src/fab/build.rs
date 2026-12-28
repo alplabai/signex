@@ -228,24 +228,45 @@ pub fn pour_edge_gaps(
     match compiled {
         Ok(rules) => (
             rules.pour_edge_gaps(board),
-            edge_rules_left_out(rules, done),
+            edge_rules_left_out(board, rules, done),
         ),
         Err(why) => (EdgeGaps::none(), Some(no_edge_gaps(why, done))),
     }
 }
 
 /// What is said when some of `rules`' text or rules are not applied, so an
-/// edge rule among them may not be kept; `None` when all apply.
-fn edge_rules_left_out(rules: &signex_drc::DrcRules, done: GaplessPours) -> Option<String> {
+/// edge rule among them may not be kept; `None` when all apply or `board`
+/// has no pour, whose copper no edge gap shapes.
+fn edge_rules_left_out(
+    board: &PcbBoard,
+    rules: &signex_drc::DrcRules,
+    done: GaplessPours,
+) -> Option<String> {
     let (texts, written) = (rules.texts_not_applied, rules.rules_not_applied);
-    if texts == 0 && written == 0 {
+    let left_out = match (counted(texts, "rule text"), counted(written, "rule")) {
+        (None, None) => return None,
+        (Some(one), None) | (None, Some(one)) => one,
+        (Some(texts), Some(written)) => format!("{texts} and {written}"),
+    };
+    if !board.zones.iter().any(|zone| zone.is_pour()) {
         return None;
     }
+    let verb = if texts + written == 1 { "is" } else { "are" };
     let done = done.word();
     Some(format!(
         "the pours are {done} with only the board-edge clearance of the rules \
-         that apply: {texts} rule texts and {written} rules are not applied"
+         that apply: {left_out} {verb} not applied"
     ))
+}
+
+/// `count` `what`s, singular or plural ("1 rule", "2 rules"); `None` for
+/// none.
+fn counted(count: usize, what: &str) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some(format!("1 {what}")),
+        n => Some(format!("{n} {what}s")),
+    }
 }
 
 /// `items` in order, each once.

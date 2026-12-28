@@ -197,6 +197,36 @@ fn a_panel_copy_of_a_pour_keeps_its_own_edge_clearance_below_the_rule() {
     );
 }
 
+/// The line `pour_edge_gaps` says for `board` with `texts` rule texts and
+/// `written` rules not applied.
+fn left_out_line(board: &PcbBoard, texts: usize, written: usize) -> Option<String> {
+    let mut rules = rules(board, vec![Limit::MinEdgeClearance(GAP_NM)]);
+    rules.texts_not_applied = texts;
+    rules.rules_not_applied = written;
+    crate::fab::pour_edge_gaps(board, Ok(&rules), crate::fab::GaplessPours::Written).1
+}
+
+/// #4389: rules not applied are said only for a board with pours, naming
+/// each count that is not 0, singular or plural.
+#[test]
+fn rules_not_applied_are_said_only_for_a_board_with_pours() {
+    let board = poured(false);
+    assert_eq!(left_out_line(&board, 0, 0), None, "all apply");
+    let said = |texts, written| left_out_line(&board, texts, written).expect("a line");
+    let text = said(1, 0);
+    assert!(text.ends_with(": 1 rule text is not applied"), "{text}");
+    let plural = said(0, 2);
+    assert!(plural.ends_with(": 2 rules are not applied"), "{plural}");
+    let both = said(1, 1);
+    let tail = ": 1 rule text and 1 rule are not applied";
+    assert!(both.ends_with(tail), "{both}");
+    let lead = "the pours are written with only the board-edge clearance";
+    assert!(both.starts_with(lead), "{both}");
+    let mut bare = poured(false);
+    bare.zones.clear();
+    assert_eq!(left_out_line(&bare, 1, 1), None, "no pour, no line");
+}
+
 /// Review of #4389, control: on the single board an own value of 0 fills
 /// up to the outline and not past it, with the edge rule on.
 #[test]

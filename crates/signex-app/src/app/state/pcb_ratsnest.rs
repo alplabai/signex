@@ -87,9 +87,9 @@ pub struct PcbRatsnest {
     /// gaps its fills kept (#4389): a board shown in its own window keeps
     /// its counts while another is in view.
     pub(super) counts: BTreeMap<PathBuf, (u64, Arc<EdgeGaps>, ConnectionCounts)>,
-    /// The edge gaps one board keeps now, and what they were worked out
+    /// Per board, the edge gaps it keeps now and what they were worked out
     /// from: worked out again only when its revision or rules move.
-    gaps_now: Option<(PathBuf, GapInputs, Arc<EdgeGaps>)>,
+    gaps_now: BTreeMap<PathBuf, (GapInputs, Arc<EdgeGaps>)>,
     /// Per board, the pockets Messages was already told take the copper
     /// of every layer (#3206), so it is told once per pocket.
     told_pockets: BTreeMap<PathBuf, BTreeSet<Uuid>>,
@@ -232,14 +232,28 @@ impl PcbRatsnest {
         path: &Path,
         held: impl FnOnce(&GapInputs) -> bool,
     ) -> Option<Arc<EdgeGaps>> {
-        let (at, inputs, gaps) = self.gaps_now.as_ref()?;
-        (at == path && held(inputs)).then(|| Arc::clone(gaps))
+        let (inputs, gaps) = self.gaps_now.get(path)?;
+        held(inputs).then(|| Arc::clone(gaps))
     }
 
     /// Hold `gaps` as those the board at `path` keeps now, worked out from
-    /// `inputs`.
+    /// `inputs`. When they replace other gaps of the same revision (a rule
+    /// edit), a failed job of that revision may run again (#4389): the
+    /// edit may be what makes its fill succeed.
     pub(crate) fn keep_gaps_now(&mut self, path: PathBuf, inputs: GapInputs, gaps: Arc<EdgeGaps>) {
-        self.gaps_now = Some((path, inputs, gaps));
+        let revision = inputs.revision;
+        let was = self
+            .gaps_now
+            .insert(path.clone(), (inputs, Arc::clone(&gaps)));
+        let moved = was.is_some_and(|(at, old)| at.revision == revision && *old != *gaps);
+        if moved {
+            self.jobs.forget_failure(&(path, revision));
+        }
+    }
+
+    /// Forget the edge gaps held for the board at `path`: its tab closed.
+    pub(crate) fn forget_gaps_now(&mut self, path: &Path) {
+        self.gaps_now.remove(path);
     }
 
     /// Drop what is held of `key` (that board at that revision) made with

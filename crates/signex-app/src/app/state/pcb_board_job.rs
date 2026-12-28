@@ -176,6 +176,14 @@ impl BoardJobs {
         }
     }
 
+    /// Forget that the job of `key` failed, so it may start again: the
+    /// edge gaps of that revision changed (#4389).
+    pub(super) fn forget_failure(&mut self, key: &RatsnestKey) {
+        if self.failed.as_ref() == Some(key) {
+            self.failed = None;
+        }
+    }
+
     /// Free the slot of the board at `path` if its job's task was dropped
     /// without landing it: that job never lands, so nothing waits for it.
     fn reclaim(&mut self, path: &Path) {
