@@ -364,6 +364,102 @@ fn a_save_as_over_a_file_offers_that_files_earlier_copy() {
     });
 }
 
+const UNSEEN: &[u8] = b"edits nobody has seen";
+
+/// An edited editor and a second file with a copy an earlier run left.
+fn beside_an_unseen_copy(kind: Kind) -> (Fixture, PathBuf) {
+    let mut f = fixture(kind);
+    let taken = f.doc.with_file_name(format!("Taken{}", kind.file_name()));
+    kind.write_original(&taken);
+    sidecar::write(&f.recovery, &taken, UNSEEN).unwrap();
+    edit(&mut f.app, kind, &f.doc, "Edited");
+    (f, taken)
+}
+
+/// Start the Save As of the open editor over `taken`; its write runs with the
+/// task.
+fn start_save_as(f: &mut Fixture, taken: &Path) -> iced::Task<Message> {
+    f.app.update(Message::File(FileMsg::SavePrimitiveAs {
+        from_path: f.doc.clone(),
+        to_path: taken.to_path_buf(),
+    }))
+}
+
+fn assert_unseen_copy_kept_and_autosave_free(f: &Fixture, taken: &Path) {
+    let kept = std::fs::read(sidecar::sidecar_path(&f.recovery, taken)).unwrap();
+    assert_eq!(kept, UNSEEN);
+    let held = f.app.document_state.autosave.checking_paths().count();
+    assert_eq!(held, 0, "autosave is held for good");
+}
+
+#[test]
+fn an_edit_and_a_tick_during_a_save_as_leave_the_unseen_copy() {
+    each_kind(|kind| {
+        let (mut f, taken) = beside_an_unseen_copy(kind);
+        let write = start_save_as(&mut f, &taken);
+        edit(&mut f.app, kind, &taken, "Edited while writing");
+        tick(&mut f.app);
+        complete(&mut f.app, write);
+
+        assert_unseen_copy_kept_and_autosave_free(&f, &taken);
+        let offer = f.app.document_state.autosave.current_offer();
+        assert_eq!(offer.expect("an offer").path, taken);
+
+        answer(&mut f.app, RecoveryChoice::Discard);
+        tick(&mut f.app);
+        let copy = std::fs::read(sidecar::sidecar_path(&f.recovery, &taken)).unwrap();
+        assert_ne!(copy, UNSEEN, "the edit gets its copy once answered");
+    });
+}
+
+#[test]
+fn a_save_as_whose_write_fails_leaves_the_unseen_copy() {
+    each_kind(|kind| {
+        let (mut f, taken) = beside_an_unseen_copy(kind);
+        let write = start_save_as(&mut f, &taken);
+        edit(&mut f.app, kind, &taken, "Edited while writing");
+        tick(&mut f.app);
+        // A folder sits at the target now, so the file cannot be written.
+        std::fs::remove_file(&taken).unwrap();
+        std::fs::create_dir(&taken).unwrap();
+        complete(&mut f.app, write);
+
+        assert!(is_dirty(&f.app, kind, &f.doc), "back at its own file");
+        assert_unseen_copy_kept_and_autosave_free(&f, &taken);
+    });
+}
+
+#[test]
+fn a_save_as_refused_before_its_write_leaves_autosave_free() {
+    each_kind(|kind| {
+        let (mut f, taken) = beside_an_unseen_copy(kind);
+        let docs = &mut f.app.document_state;
+        let _running = docs.document_saves.begin_work(taken.clone());
+        let refused = start_save_as(&mut f, &taken);
+        complete(&mut f.app, refused);
+
+        assert!(is_dirty(&f.app, kind, &f.doc), "back at its own file");
+        assert_unseen_copy_kept_and_autosave_free(&f, &taken);
+    });
+}
+
+#[test]
+fn an_editor_closed_during_its_save_as_leaves_the_unseen_copy() {
+    each_kind(|kind| {
+        let (mut f, taken) = beside_an_unseen_copy(kind);
+        let write = start_save_as(&mut f, &taken);
+        edit(&mut f.app, kind, &taken, "Edited while writing");
+        tick(&mut f.app);
+        let docs = &mut f.app.document_state;
+        docs.tabs.clear();
+        docs.symbol_editors.remove(&taken);
+        docs.footprint_editors.remove(&taken);
+        complete(&mut f.app, write);
+
+        assert_unseen_copy_kept_and_autosave_free(&f, &taken);
+    });
+}
+
 #[test]
 fn a_copy_identical_to_the_file_is_removed_at_open_and_never_offered() {
     each_kind(|kind| {
