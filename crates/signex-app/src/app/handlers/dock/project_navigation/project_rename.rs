@@ -187,6 +187,7 @@ impl Signex {
 
     /// Update the in-memory project and any tab / engine that referenced
     /// the `.snxprj` path itself after the file moved from `from` to `to`.
+    /// The caller runs [`Self::autosave_flush_moves`] for its recovery copy.
     fn rekey_renamed_project_file(&mut self, idx: usize, from: &Path, to: &Path, new_stem: &str) {
         if let Some(loaded) = self.document_state.projects.get_mut(idx) {
             loaded.path = to.to_path_buf();
@@ -197,6 +198,7 @@ impl Signex {
         saves.forget_where(|p| p == from);
         // The renamed file holds what it held: later saves compare with it.
         saves.rekey_disk_records(from, to, None);
+        self.document_state.owe_recovery_copy_move(from, to);
         crate::diagnostics::log_info(format!(
             "[rename] Project file {} renamed to {}",
             from.display(),
@@ -246,6 +248,7 @@ impl Signex {
             .chain(ds.dirty_document_paths())
             .chain(ds.pcb_revisions.keys().cloned())
             .chain(ds.active_path.iter().cloned())
+            .chain(ds.autosave.document_keys().map(Path::to_path_buf))
             .filter(|p| crate::app::state::scope::path_is_under(p, &job.old_dir, fold))
             .collect();
         under.sort();
@@ -498,7 +501,7 @@ fn handle_project_file_renamed(
         app.ui_state.rename_dialog = None;
     }
     app.refresh_panel_ctx();
-    recent_task
+    Task::batch([recent_task, app.autosave_flush_moves()])
 }
 
 fn report_project_file_not_renamed(app: &mut Signex, job: &ProjectFileRenameJob, reason: &str) {
@@ -802,7 +805,7 @@ fn handle_project_folder_renamed(
         app.set_rename_error(&reason);
         // The folder is where it was: its journal lines go on there.
         let journal = app.journal_rename_ended(job.project_id);
-        return Task::batch([recent_task, journal]);
+        return Task::batch([recent_task, app.autosave_flush_moves(), journal]);
     }
     let old_file = job.old_project_file();
     let new_file = job.new_project_file();
