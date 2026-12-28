@@ -11,15 +11,15 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, ClearOutputs, EffectScope, Failure, ListOutcome,
-    OutputsCleared, PackageWrite, PackageWritten, PickedFileWrite, PickedFolderOutcome,
-    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, ClearOutputs, EffectScope, Failure,
+    FileByPathOutcome, ListOutcome, OutputsCleared, PackageWrite, PackageWritten, PickedFileWrite,
+    PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
 use crate::scoped_fs::{failure_of, path_of};
 use crate::{Scoped, ScopedFs};
-use crate::{folder_by_path, old_outputs, package, picked_folder};
+use crate::{file_by_path, folder_by_path, old_outputs, package, picked_folder};
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -184,6 +184,15 @@ impl ArtifactSink for NativeArtifactSink {
         reply: Reply<PickedFolderOutcome>,
     ) {
         reply.send(folder_by_path::write_now(scope, &write));
+    }
+
+    fn write_file_by_path(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<FileByPathOutcome>,
+    ) {
+        reply.send(file_by_path::write_now(scope, &write));
     }
 
     fn list_folder_by_path(

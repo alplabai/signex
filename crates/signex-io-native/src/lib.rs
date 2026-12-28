@@ -26,6 +26,7 @@ mod bin;
 mod credential_vault;
 mod distributors;
 mod document_store;
+mod file_by_path;
 mod folder_by_path;
 mod history_view;
 mod journal_reader;
@@ -49,6 +50,8 @@ mod version_recorder;
 mod tests;
 #[cfg(test)]
 mod tests_artifacts;
+#[cfg(test)]
+mod tests_file_by_path;
 #[cfg(test)]
 mod tests_folder_by_path;
 #[cfg(test)]

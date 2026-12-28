@@ -52,6 +52,18 @@ pub struct NotLanded {
     pub landed: usize,
 }
 
+/// Why one file was not written by its path. Nothing at its name changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileNotWritten {
+    /// A file is there and the write may not replace it.
+    AlreadyThere,
+    /// A folder, a device or a pipe is at the name.
+    NotAFile,
+    /// The folder the file goes in could not be made.
+    FolderNotMade(Failure),
+    Failed(Failure),
+}
+
 /// What a probed place holds, its links followed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaceKind {
@@ -80,6 +92,9 @@ pub type ArtifactOutcome = Result<(), Failure>;
 
 /// Every file of an export into a picked folder landed, or where it stopped.
 pub type PickedFolderOutcome = Result<(), NotLanded>;
+
+/// One file landed by its path, or why not.
+pub type FileByPathOutcome = Result<(), FileNotWritten>;
 
 /// A probe's placement, or why the place cannot be named.
 pub type ProbeOutcome = Result<Placement, Failure>;
@@ -132,6 +147,24 @@ pub trait ArtifactSink: Send + Sync {
         write: PickedFolderWrite,
         reply: Reply<PickedFolderOutcome>,
     );
+
+    /// Land one file by its path, its missing folders made: a command's
+    /// outside every open project, or a picked file whose volume keeps no
+    /// stable identity. A caller asks for it by name, as for
+    /// [`Self::write_folder_by_path`]. `scope`'s write confine names the file
+    /// or its folder; when it names a folder further up, the file must lie in
+    /// that folder on the disk with links followed, else
+    /// `Failure::RefusedReference`, and lands through that folder, held for
+    /// the write. A link at the name is `Failure::LinkAtName` and kept. A
+    /// sink that writes nothing this way says so.
+    fn write_file_by_path(
+        &self,
+        _scope: &EffectScope,
+        _write: ArtifactWrite,
+        reply: Reply<FileByPathOutcome>,
+    ) {
+        reply.send(Err(FileNotWritten::Failed(no_such_change())));
+    }
 
     /// List what `folder` holds, by its path and on no held folder: for the
     /// folders [`Self::write_folder_by_path`] and
