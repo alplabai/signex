@@ -124,7 +124,7 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
     let Some(meta) = metadata_for(command) else {
         return Some(format!(
             "unknown command `{id}`{}",
-            crate::command::catalog::did_you_mean(id)
+            signex_commands::catalog::did_you_mean(id)
         ));
     };
     if PERSON_ONLY.contains(&id) {

@@ -7,9 +7,8 @@
 
 use pcb_geom::{Side, pad_openings_on};
 use signex_i18n_ids::{Translatable, ids};
-use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
-use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
+use signex_types::pcb::{Footprint, Pad, PcbBoard};
+use signex_types::pcb_layer::{BoardSide, CopperLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::MaskKind;
 use signex_types::pcb_pad_shape::{PadShapeFault, pad_shape_fault};
 use uuid::Uuid;
@@ -31,37 +30,24 @@ pub struct UnbuildableOpening {
     pub fault: PadShapeFault,
 }
 
-/// The mask openings and paste of a pad: the mask and paste layers it
-/// lists, or, when it lists none, its type's default (a surface pad opens
-/// the mask and takes paste on its footprint's side, a connector pad only
-/// opens the mask, a hole opens the mask on both faces). The one rule the
-/// fabrication images and the run read.
+/// The mask openings and paste of a pad placed on `footprint`'s side: the
+/// layers [`Pad::opening_layers`] names, the rule the fabrication images,
+/// the run and footprint placement read.
 pub fn pad_opening_faces(footprint: &Footprint, pad: &Pad) -> Vec<(MaskKind, BoardSide)> {
     use TechnicalLayer as T;
-    let listed: Vec<(MaskKind, BoardSide)> = (pad.layers.iter())
-        .filter_map(|t| match parse_pcb_layer(t)? {
-            PcbLayer::Technical(T::SolderMaskTop) => Some((MaskKind::Solder, BoardSide::Top)),
-            PcbLayer::Technical(T::SolderMaskBottom) => Some((MaskKind::Solder, BoardSide::Bottom)),
-            PcbLayer::Technical(T::PasteTop) => Some((MaskKind::Paste, BoardSide::Top)),
-            PcbLayer::Technical(T::PasteBottom) => Some((MaskKind::Paste, BoardSide::Bottom)),
-            _ => None,
-        })
-        .collect();
-    if !listed.is_empty() {
-        return listed;
-    }
     let side = match Side::of_layer(&footprint.layer) {
         Side::Top => BoardSide::Top,
         Side::Bottom => BoardSide::Bottom,
     };
-    match pad.pad_type {
-        PadType::Smd => vec![(MaskKind::Solder, side), (MaskKind::Paste, side)],
-        PadType::Connect => vec![(MaskKind::Solder, side)],
-        PadType::Thru | PadType::NpThru => vec![
-            (MaskKind::Solder, BoardSide::Top),
-            (MaskKind::Solder, BoardSide::Bottom),
-        ],
-    }
+    (pad.opening_layers(side).into_iter())
+        .filter_map(|layer| match layer {
+            T::SolderMaskTop => Some((MaskKind::Solder, BoardSide::Top)),
+            T::SolderMaskBottom => Some((MaskKind::Solder, BoardSide::Bottom)),
+            T::PasteTop => Some((MaskKind::Paste, BoardSide::Top)),
+            T::PasteBottom => Some((MaskKind::Paste, BoardSide::Bottom)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The outer copper layer under an opening on `side`: the one whose pad

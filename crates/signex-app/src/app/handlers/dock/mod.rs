@@ -10,6 +10,7 @@ mod child_sheet_identity;
 mod color_hex;
 #[cfg(test)]
 mod color_hex_tests;
+mod commit_quit_wait;
 mod doc_grid;
 #[cfg(test)]
 mod doc_grid_tests;

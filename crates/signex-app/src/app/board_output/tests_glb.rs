@@ -253,7 +253,7 @@ fn the_fit_does_not_follow_the_cross_out_preference() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, board) = app_with_board(dir.path());
     lite_leaves_out_r1_on_a_closed_sheet(&mut app, dir.path());
-    app.ui_state.cross_out_not_fitted = false;
+    app.document_state.settings.cross_out_not_fitted = false;
     let file = dir.path().join("preference-off.glb");
     export(&mut app, &board, &file, &[]);
     let json = glb_json(&file);

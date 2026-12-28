@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFolderOutcome,
-    PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, PickedFileWrite,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_native::{
     NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink, NativeRoots,
@@ -240,7 +240,7 @@ impl ArtifactSink for FailingWrite {
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         self.inner.write_picked(scope, write, reply);
@@ -292,6 +292,7 @@ pub(super) fn ports_over(held: Arc<ScopedFs>, sink: impl ArtifactSink + 'static)
         .with_artifact_sink(Box::new(sink))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
         .with_store_roots(Box::new(NativeRoots::new(held)))
 }
 

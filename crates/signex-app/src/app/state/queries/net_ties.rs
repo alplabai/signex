@@ -9,9 +9,7 @@ use serde_json::{Value, json};
 use signex_types::net_tie::{BoardNetTie, NetTie, NetTiePin, board_net_ties, net_ties};
 use signex_types::schematic::InstancePath;
 
-use super::Answer;
-use crate::app::Signex;
-use crate::app::command::CommandArgs;
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentKind;
 
@@ -42,19 +40,16 @@ fn board_tie_json(tie: &BoardNetTie) -> Value {
     })
 }
 
-impl Signex {
-    /// `query_net_ties document=<doc>`: a loaded sheet's or board's ties.
-    pub(super) fn query_net_ties(&self, args: &CommandArgs) -> Answer {
-        query_net_ties(self, args)
-    }
-}
-
-fn query_net_ties(app: &Signex, args: &CommandArgs) -> Answer {
-    let entry = app.document_operand(args)?;
+/// `query_net_ties document=<doc>`: a loaded sheet's or board's ties.
+pub(super) fn query_net_ties(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let entry = docs.document_operand(call, operands)?;
     let (kind, ties): (&str, Vec<Value>) = match &entry.key {
         Some(DocumentKey::Schematic(path)) => {
-            let sheet = app
-                .document_state
+            let sheet = docs
                 .engines
                 .get(path)
                 .ok_or("the sheet is not loaded")?
@@ -64,8 +59,7 @@ fn query_net_ties(app: &Signex, args: &CommandArgs) -> Answer {
             ("schematic", ties.iter().map(sheet_tie_json).collect())
         }
         Some(DocumentKey::Pcb(path)) => {
-            let board = app
-                .document_state
+            let board = docs
                 .pcb_board(path)
                 .ok_or_else(|| format!("{} is not loaded", entry.name))?;
             (

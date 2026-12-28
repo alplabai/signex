@@ -13,12 +13,10 @@ use super::{
     AuthorProblem, ProjectGitMsg, SwitchRequest, SwitchSurface, folder_reached, tell_folder_missing,
 };
 use crate::app::ProjectSection;
-use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::history_port::{HistoryLook, NoLook, look_at, unexpected};
-use crate::app::repository_port::write_to;
+use crate::app::repository_port::{make_change, write_to};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::io_ports::worker::run_job;
 
 /// Said when the repository went away after the last probe saw it.
 const NO_REPOSITORY: &str = "the project folder has no Git repository";
@@ -149,9 +147,8 @@ fn read_project_repo(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
     repo.is_reading = true;
     repo.generation += 1;
     let generation = repo.generation;
-    let job = run_job(move || read_facts(look));
-    Task::perform(job, move |read| {
-        let result = match read.unwrap_or_else(|why| Err(NoLook::Failed(why))) {
+    Task::perform(read_facts(look), move |read| {
+        let result = match read {
             Ok(facts) => Ok(facts),
             Err(NoLook::Failed(why)) => Err(why),
             Err(NoLook::FolderMissing) => {
@@ -170,8 +167,8 @@ fn read_project_repo(app: &mut Signex, project_id: ProjectId) -> Task<Message> {
     })
 }
 
-fn read_facts(look: HistoryLook) -> Result<RepoFacts, NoLook> {
-    match look.ask(HistoryQuery::Facts)? {
+async fn read_facts(look: HistoryLook) -> Result<RepoFacts, NoLook> {
+    match look.ask(HistoryQuery::Facts).await? {
         Some(HistoryAnswer::Facts(facts)) => Ok(facts),
         Some(_) => Err(unexpected()),
         None => Err(NoLook::Failed(NO_REPOSITORY.into())),
@@ -291,7 +288,7 @@ fn write_project_author(app: &mut Signex, project_id: ProjectId) -> Task<Message
     repo.author_problem = None;
     let write = write_to(app, &root);
     Task::perform(
-        on_blocking_pool(move || write?.change(Change::SetAuthor(author))),
+        make_change(write, Change::SetAuthor(author)),
         move |result| {
             Message::from(ProjectGitMsg::AuthorWritten {
                 project_id,

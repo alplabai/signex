@@ -466,6 +466,23 @@ fn copy_on_the_card_writes_the_clipboard_through_a_task() {
     assert_eq!(task.units(), 0, "no card, no work");
 }
 
+/// Copy on the card puts the card's own text on the clipboard.
+#[test]
+fn copy_on_the_card_puts_its_text_on_the_clipboard() {
+    let (mut app, _boot) = Signex::new();
+    let card = ErrorNotice::create(verbatim("it failed"));
+    app.document_view.error_notice = Some(card.clone());
+    let mut driver = crate::task_driver::TaskDriver::new();
+    driver
+        .send(
+            &mut app,
+            Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed),
+        )
+        .expect("the copy settled");
+    let text = card.copy_text(&app.ui_state.i18n);
+    assert_eq!(driver.clipboard_text(), Some(text.as_str()));
+}
+
 /// Answer the next Save As dialog with `path`, replacing a file that is there.
 fn answer_save_as(app: &mut Signex, path: &std::path::Path) {
     let answers = crate::io_ports::HeadlessAnswers::default();

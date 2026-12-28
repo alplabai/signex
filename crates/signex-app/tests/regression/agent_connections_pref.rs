@@ -20,7 +20,10 @@ fn it_is_off_by_default_and_a_draft_changes_nothing_until_save() {
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     let _ = app.update(inner(PrefMsg::DraftAgentConnectionsEnabled(true)));
 
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert!(!app.ui_state.agent_connections_enabled);
     assert_eq!(
         app.subscription().units(),

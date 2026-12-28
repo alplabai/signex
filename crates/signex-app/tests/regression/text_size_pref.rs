@@ -31,7 +31,10 @@ fn the_draft_previews_in_the_dialog_and_the_panels() {
     assert!(app.ui_state.text_scale.type_scale.body > TextScale::DEFAULT.type_scale.body);
     // Not saved yet: the committed size is unchanged and the page is dirty.
     assert_eq!(app.ui_state.text_size_px, 12);
-    assert!(app.ui_state.preferences_draft_differs());
+    assert!(
+        app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
 }
 
 #[test]
@@ -45,7 +48,10 @@ fn cancel_drops_the_previewed_size() {
     assert_eq!(app.ui_state.text_size_px, 12);
     assert_eq!(app.ui_state.text_scale, TextScale::DEFAULT);
     assert_eq!(app.document_view.panel_ctx.text_scale, TextScale::DEFAULT);
-    assert!(!app.ui_state.preferences_draft_differs());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
 }
 
 #[test]
@@ -73,7 +79,10 @@ fn saving_applies_and_persists_the_size_and_a_restart_reads_it_back() {
 
     assert_eq!(app.ui_state.text_size_px, 14);
     assert_eq!(app.ui_state.text_scale, scale_for_px(14));
-    assert!(!app.ui_state.preferences_draft_differs());
+    assert!(
+        !app.ui_state
+            .preferences_draft_differs(&app.document_state.settings)
+    );
     assert_eq!(signex_app::fonts::read_text_size_pref(), 14);
     let (restarted, _t) = Signex::new();
     assert_eq!(restarted.ui_state.text_size_px, 14);

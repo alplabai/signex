@@ -5,7 +5,8 @@
 //! read confine, so placement checks run before anything is written. An
 //! Export Job's package is its first caller (IO grant series S3).
 
-use crate::{EffectScope, Failure, Reply, StoreKey};
+use crate::document_store::no_such_change;
+use crate::{EffectScope, Failure, ListOutcome, Reply, StoreKey};
 
 /// One output file, landed crash-safely at `key`. The folder must be there;
 /// a link at the name is refused (`Failure::LinkAtName`), so an output never
@@ -17,6 +18,16 @@ pub struct ArtifactWrite {
     /// Whether a file at `key` is replaced. Without it the write lands only
     /// where nothing is, decided as the name is taken.
     pub replace: bool,
+}
+
+/// The one file a person picked, in a folder no root store bound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickedFileWrite {
+    pub file: ArtifactWrite,
+    /// Whether the file's missing folders are made for this write. Only a
+    /// dialog whose own field names the file asks for it; without it a
+    /// missing folder is `Failure::MissingParentDir`.
+    pub makes_folder: bool,
 }
 
 /// The files of one export into one folder no root store bound: one the
@@ -75,15 +86,16 @@ pub trait ArtifactSink: Send + Sync {
     /// Land `write.bytes` at `write.key`, within `scope`'s write confine.
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>);
 
-    /// Land `write.bytes` at `write.key`, the one file `scope`'s write
-    /// confine names itself: a file the person picked, whose folder no root
-    /// store bound. The store reaches that folder for this one write and
-    /// keeps no hold on it. A key the confine does not name exactly is
-    /// `Failure::RefusedReference`.
+    /// Land `write.file`, the one file `scope`'s write confine names itself:
+    /// a file the person picked, whose folder no root store bound. The store
+    /// reaches that folder for this one write, making it when it is missing
+    /// and `write.makes_folder` says so, and keeps no hold on it. A key the
+    /// confine does not name exactly is `Failure::RefusedReference`, and
+    /// makes no folder.
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     );
 
@@ -117,6 +129,22 @@ pub trait ArtifactSink: Send + Sync {
         write: PickedFolderWrite,
         reply: Reply<PickedFolderOutcome>,
     );
+
+    /// List what `folder` holds, by its path and on no held folder: for the
+    /// folders [`Self::write_folder_by_path`] and
+    /// [`Self::write_picked_folder`] write in, which no root store bound. A
+    /// folder under a bound root is listed by `DocumentStore::list`. The
+    /// folder must be the one `scope`'s read confine names, or lie in it on
+    /// the disk with links followed, else `Failure::RefusedReference`. A sink
+    /// that lists nothing says so.
+    fn list_folder_by_path(
+        &self,
+        _scope: &EffectScope,
+        _folder: StoreKey,
+        reply: Reply<ListOutcome>,
+    ) {
+        reply.send(Err(no_such_change()));
+    }
 
     /// Make the folder `folder` and every missing folder above it, within
     /// `scope`'s write confine.

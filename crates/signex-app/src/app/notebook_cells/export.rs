@@ -16,6 +16,7 @@ use signex_notebook::cell::{
 };
 
 use super::jobs::{check_runtime, runtime_data_dir};
+use super::record::RecordUse;
 use super::state::{CellPrefs, RuntimeState};
 
 /// Who started the export.
@@ -88,6 +89,16 @@ impl ExportCellsPlan {
         }
     }
 
+    /// What this export may do with this computer's record of the results.
+    /// A headless run saves none (Hakan, 2026-12-28): what its cells give
+    /// goes into the PDF only.
+    pub(crate) fn record_use(&self) -> RecordUse {
+        match self.right {
+            CellsRight::Person | CellsRight::AllowedAgent => RecordUse::Save,
+            CellsRight::Headless | CellsRight::Agent => RecordUse::Read,
+        }
+    }
+
     /// Why a run off the window prints the cached results, as a catalog
     /// line; `None` when the cells run or the person is in the window (the
     /// page says why there).
@@ -116,8 +127,8 @@ impl ExportCellsPlan {
 pub(crate) struct ExportRunner {
     pub runner: Box<dyn CellRunner>,
     pub trust: Trust,
-    /// Whether its results are written back to the project's cache file.
-    pub keeps_results: bool,
+    /// Whether it runs the cells, so that there may be new results.
+    pub runs_cells: bool,
     /// Why the cells print their cached results, for a run off the window.
     pub not_run: Option<Translatable>,
     /// The helper files' hash the run started with, kept with the results.
@@ -161,7 +172,7 @@ pub(crate) fn export_runner(
             ExportRunner {
                 runner: Box::new(runner),
                 trust,
-                keeps_results: trust == Trust::Trusted,
+                runs_cells: trust == Trust::Trusted,
                 not_run,
                 helpers,
             }
@@ -169,7 +180,7 @@ pub(crate) fn export_runner(
         RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => ExportRunner {
             runner: Box::new(NoRuntime),
             trust,
-            keeps_results: false,
+            runs_cells: false,
             not_run,
             helpers,
         },

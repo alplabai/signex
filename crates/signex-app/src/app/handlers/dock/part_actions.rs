@@ -150,7 +150,7 @@ fn handle_dock_part_message(app: &mut Signex, msg: &PartPanelMsg) -> Task<Messag
         PartPanelEffect::Action(action) => app.dispatch_library_message(
             LibraryMessage::PlacedPart(PlacedPartMsg::ActionRequested(action)),
         ),
-        PartPanelEffect::CopyToClipboard(text) => iced::clipboard::write(text).discard(),
+        PartPanelEffect::CopyToClipboard(text) => crate::io_ports::copy_text(text),
         PartPanelEffect::ShowNet(net) => app.show_net_in_inspector(net),
         PartPanelEffect::SetNetTie(part, on) => {
             // The `set_net_tie` command's path: one undo step, a power

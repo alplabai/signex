@@ -207,6 +207,10 @@ mod fab_outputs;
 // copper Gerber: pin numbers run counter-clockwise seen from above.
 #[path = "regression/stock_land_orientation.rs"]
 mod stock_land_orientation;
+// #4263: a placed pad keeps its footprint's mask and paste margins through
+// saving and into the Gerbers.
+#[path = "regression/footprint_margins.rs"]
+mod footprint_margins;
 // #2354: the board Component Properties view.
 #[path = "regression/pcb_component_properties.rs"]
 mod pcb_component_properties;
@@ -1016,3 +1020,6 @@ mod sample_layout_erc;
 // #3665: the layout measurement timed on the sample (ignored; run by hand).
 #[path = "regression/layout_timing.rs"]
 mod layout_timing;
+// #4201: Apply and Cancel of the editing and placement values slice 4c classifies.
+#[path = "regression/core_settings_candidates.rs"]
+mod core_settings_candidates;

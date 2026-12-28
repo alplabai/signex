@@ -521,7 +521,9 @@ fn rev4369_the_new_copy_line_and_answer() {
         .collect();
     println!("answer {second}\nsaid {said:#?}");
     let line = said.iter().any(|m| m.contains("the old copy is left"));
-    let told = second.to_string().contains(old.to_str().expect("utf-8"));
+    // The field, not the answer's JSON text, which doubles a Windows `\`.
+    let older = second["older_copy"]["path"].as_str().unwrap_or_default();
+    let told = older.contains(old.to_str().expect("utf-8"));
     assert!(
         line && told,
         "line whole: {line}, answer names the old copy: {told}"

@@ -21,6 +21,7 @@ use signex_notebook::{
 };
 
 use super::{NotebookMsg, NotebookTab};
+use crate::app::notebook_cells::{RecordRead, RecordUse, ResultRecord, page_cells, result_record};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -151,6 +152,9 @@ struct CompileJob {
     /// The tab's timing drawings, so only a block whose source changed is
     /// drawn again and a broken one keeps its last good drawing (#3522).
     timing: signex_notebook::timing::TimingCache,
+    /// This computer's record of the cells' saved results; `None` with no
+    /// project folder.
+    record: Option<ResultRecord>,
 }
 
 impl CompileJob {
@@ -158,6 +162,10 @@ impl CompileJob {
     /// the margin lane's counts, attachments and timeline.
     fn run(mut self) -> CompileOutcome {
         let started = Instant::now();
+        let kept = self
+            .record
+            .take()
+            .map_or_else(RecordRead::default, |record| record.read());
         // An attachment is read only inside the project, as the PDF reads
         // it, in a person's preview too: a link a cell or a received project
         // planted under `notebook/` shows no file from outside (#3080).
@@ -184,7 +192,7 @@ impl CompileJob {
         let (page_cells, cells) = self
             .cells
             .as_ref()
-            .map(|input| crate::app::notebook_cells::page_cells(input, &self.sources, &values))
+            .map(|input| page_cells(input, &self.sources, &values, &kept))
             .unwrap_or_default();
         let cache = std::mem::take(&mut self.timing);
         let (page_timings, timing) = super::timing::draw(cache, &self.sources);
@@ -359,6 +367,10 @@ fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
         .project_by_id(id)
         .map(|project| project.dir().to_path_buf());
     let runtime = app.ui_state.notebook_tabs.cells.runtime.status();
+    // The page is the window's, whoever's edit it shows.
+    let record = project_dir
+        .as_deref()
+        .map(|dir| result_record(app, &app.window_subject(), dir, RecordUse::Read));
     let Some((doc, tab)) = app.notebook_parts_mut(id) else {
         return Task::none();
     };
@@ -399,6 +411,7 @@ fn request_notebook_compile(app: &mut Signex, id: ProjectId) -> Task<Message> {
             refused: tab.cells.refused,
         }),
         timing: tab.timing.cache.clone(),
+        record,
     };
     tab.compile.running = Some(job.generation);
     tab.compile.owed = false;
