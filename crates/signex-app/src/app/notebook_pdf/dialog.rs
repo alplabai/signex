@@ -230,6 +230,7 @@ impl Signex {
             generation: Some(dialog.generation),
             waiting: None,
             timings: self.notebook_timing_cache(dialog.project),
+            clock: self.ui_state.io.clock,
         })
     }
 

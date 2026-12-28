@@ -39,6 +39,7 @@ fn job(project_dir: &Path, confine: Option<&Path>) -> RunJob {
         protected: Vec::new(),
         checked: None,
         confine: confine.map(Path::to_path_buf),
+        clock: crate::io_ports::Clock::System,
     }
 }
 

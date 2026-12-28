@@ -164,6 +164,7 @@ impl Project {
             generation: None,
             waiting: None,
             timings: None,
+            clock: self.app.ui_state.io.clock,
         }
     }
 

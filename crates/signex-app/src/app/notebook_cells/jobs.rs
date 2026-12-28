@@ -18,6 +18,8 @@ use super::record::{RecordRead, ResultRecord};
 use super::results::{read_cells_on_disk, write_cache};
 use super::state::RuntimeState;
 use crate::app::notebook_measurements::DesignInputs;
+use crate::io_ports::Clock;
+use crate::io_ports::worker::run_reported;
 
 /// The folder the Python runtime is installed in, inside the person's own
 /// data folder (Q61). A test build uses its throwaway config folder.
@@ -58,6 +60,8 @@ pub(super) struct RunJob {
     /// The project folder of a run while an agent is served (#3080): only
     /// cells of a file whose place resolves inside it run.
     pub confine: Option<PathBuf>,
+    /// The app's clock, read when the cells run: the time on their results.
+    pub clock: Clock,
 }
 
 /// What a run gave.
@@ -106,9 +110,7 @@ pub(super) async fn run_and_save(
         let saved = results.map_or(Ok(()), |results| results.save(&record));
         RanCells { saved, ..ran }
     };
-    // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
-    let ended = tokio::task::spawn_blocking(job).await;
-    ended.map_err(|error| error.to_string())
+    run_reported(job).await
 }
 
 impl RunJob {
@@ -149,7 +151,7 @@ impl RunJob {
         // Only results the app wrote, with these helpers (Caner, 2026-11-28).
         let mut cache = on_disk.cache;
         let policy = SandboxPolicy::new(&self.project_dir.to_string_lossy());
-        let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
+        let now = self.clock.now().format("%Y-%m-%dT%H:%M").to_string();
         let process;
         let runner: &dyn CellRunner = match &runtime {
             RuntimeState::Ready(installed) => {

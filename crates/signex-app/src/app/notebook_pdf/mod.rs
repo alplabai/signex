@@ -251,6 +251,8 @@ pub struct BuildRequest {
     /// whose source does not read prints its last good drawing greyed
     /// (#3522, Q-N7). `None` draws every block afresh.
     pub timings: Option<signex_notebook::timing::TimingCache>,
+    /// The app's clock, read when the cells run: the time on their results.
+    pub clock: crate::io_ports::Clock,
 }
 
 /// A made PDF and the file it goes to.

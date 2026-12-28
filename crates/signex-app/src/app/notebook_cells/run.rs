@@ -221,6 +221,7 @@ impl Signex {
             protected,
             checked: (!unchecked).then_some(inputs),
             confine,
+            clock: self.ui_state.io.clock,
         };
         let run = run_and_save(move |kept| job.run(kept), record);
         Task::perform(run, move |ran| cells_run_landed(id, generation, ran))

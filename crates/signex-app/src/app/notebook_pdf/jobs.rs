@@ -25,7 +25,7 @@ use crate::app::notebook_measurements::DesignInputs;
 use crate::app::notebook_project::read_notebook_file;
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
-use crate::io_ports::worker::run_job;
+use crate::io_ports::worker::{run_job, run_reported};
 
 impl Signex {
     /// What the design of `project` is read from on the worker: its sheets,
@@ -195,8 +195,7 @@ pub(crate) async fn build(
         };
         place(&request, made.export, cells)
     };
-    // ast-grep-ignore: no-raw-blocking-spawn (make reads the clock and files itself; census edit rule)
-    tokio::task::spawn_blocking(job)
+    run_reported(job)
         .await
         .unwrap_or_else(|e| Err(format!("the export did not finish: {e}")))
 }
@@ -280,7 +279,7 @@ pub(crate) fn make_reported(
     let values = &values;
     let ident = pdf_ident(&request.project_name, &request.notebook);
     let policy = SandboxPolicy::new(&request.project_dir.to_string_lossy());
-    let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
+    let now = request.clock.now().format("%Y-%m-%dT%H:%M").to_string();
     let notebook_file = request
         .project_dir
         .join(NOTEBOOK_DIR)
