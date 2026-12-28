@@ -114,6 +114,7 @@ fn say_refused_ink(app: &mut Signex, path: &Path) {
         }
         let cause = match &err {
             pcb_geom::GeomError::Unrepresentable("text.inverted_margin") => "margin",
+            pcb_geom::GeomError::Unrepresentable("text.extent") => "extent",
             _ => "geometry",
         };
         let i18n = &app.ui_state.i18n;

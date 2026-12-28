@@ -3,7 +3,7 @@
 //! `DocumentState::board_faces`. Rules: `docs/PCB_TOOLS.md`, "Fonts and
 //! inverted strings".
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -17,9 +17,15 @@ impl super::DocumentState {
         &mut self,
         project_dir: &Path,
         faces: &[(String, Vec<ProjectFace>)],
-        present: BTreeMap<String, Vec<String>>,
+        listing: crate::app::core::board_faces::Listing,
     ) {
-        self.board_faces.keep_read(project_dir, faces, present);
+        self.board_faces.keep_read(project_dir, faces, listing);
+    }
+
+    /// The listed files the project at `project_dir` already found good for
+    /// its board strings: its next font read does not read them again.
+    pub(crate) fn board_verified_files(&self, project_dir: &Path) -> BTreeSet<String> {
+        self.board_faces.verified_files(project_dir)
     }
 
     /// The project at `project_dir` closed: its boards draw from no face.

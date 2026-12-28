@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use pcb_geom::{FaceLookup, FaceWanted};
 
-use super::BoardFaces;
+use super::{BoardFaces, ListedRead, Listing};
 
 const ROBOTO: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
 
@@ -20,8 +20,9 @@ fn roboto_file() -> String {
 }
 
 /// The project's listing: `file` under `family`.
-fn listing(file: &str, family: &str) -> BTreeMap<String, Vec<String>> {
-    BTreeMap::from([(file.to_string(), vec![pcb_geom::listed_family(family)])])
+fn listing(file: &str, family: &str, read: ListedRead) -> Listing {
+    let families = vec![pcb_geom::listed_family(family)];
+    BTreeMap::from([(file.to_string(), (families, read))])
 }
 
 fn wanted(family: &str, bold: bool) -> FaceWanted {
@@ -36,7 +37,8 @@ fn faces_with_roboto(dir: &Path) -> BoardFaces {
     let mut faces = BoardFaces::default();
     let file = roboto_file();
     let of_file = pcb_geom::project_faces(&file, Arc::new(ROBOTO.to_vec()));
-    faces.keep_read(dir, &[(file.clone(), of_file)], listing(&file, " Roboto "));
+    let listed = listing(&file, " Roboto ", ListedRead::Verified);
+    faces.keep_read(dir, &[(file.clone(), of_file)], listed);
     faces
 }
 
@@ -111,7 +113,11 @@ fn a_reopened_project_draws_from_the_faces_its_files_gave() {
     let mut faces = faces_with_roboto(dir);
     faces.forget_project(dir);
     // The second read finds the file loaded and hands no new faces.
-    faces.keep_read(dir, &[], listing(&roboto_file(), "Roboto"));
+    faces.keep_read(
+        dir,
+        &[],
+        listing(&roboto_file(), "Roboto", ListedRead::Kept),
+    );
     assert!(matches!(
         faces.lookup(Some(dir), &wanted("roboto", false)),
         FaceLookup::Ready(_)
@@ -119,23 +125,43 @@ fn a_reopened_project_draws_from_the_faces_its_files_gave() {
 }
 
 /// Another project's file under the same hash name that gives no faces
-/// (it fails the hash check) cannot replace the faces already kept.
+/// (it fails the hash check) cannot replace the faces already kept, nor
+/// borrow them (review #4383 round 3, T2): that project draws in the
+/// stroke font, on this read and on the next, which does not read the
+/// refused file again.
 #[test]
-fn a_file_failing_its_hash_in_another_project_keeps_the_kept_faces() {
+fn a_file_failing_its_hash_in_another_project_neither_replaces_nor_borrows() {
     let dir = Path::new("/p");
     let mut faces = faces_with_roboto(dir);
     let other = Path::new("/q");
+    let file = roboto_file();
     faces.keep_read(
         other,
-        &[(roboto_file(), Vec::new())],
-        listing(&roboto_file(), "Roboto"),
+        &[(file.clone(), Vec::new())],
+        listing(&file, "Roboto", ListedRead::Faceless),
     );
-    for project in [dir, other] {
-        assert!(matches!(
-            faces.lookup(Some(project), &wanted("roboto", false)),
-            FaceLookup::Ready(_)
-        ));
-    }
+    let found = |faces: &BoardFaces, project| faces.lookup(Some(project), &wanted("roboto", false));
+    assert!(matches!(found(&faces, dir), FaceLookup::Ready(_)));
+    assert!(matches!(found(&faces, other), FaceLookup::Missing));
+    faces.keep_read(other, &[], listing(&file, "Roboto", ListedRead::Unread));
+    assert!(matches!(found(&faces, other), FaceLookup::Missing));
+}
+
+/// A file this project verified before and does not read again (refused
+/// by the fonts tab for a held name, say) still draws.
+#[test]
+fn a_file_verified_by_an_earlier_read_still_draws_unread() {
+    let dir = Path::new("/p");
+    let mut faces = faces_with_roboto(dir);
+    faces.keep_read(
+        dir,
+        &[],
+        listing(&roboto_file(), "Roboto", ListedRead::Unread),
+    );
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Ready(_)
+    ));
 }
 
 #[test]

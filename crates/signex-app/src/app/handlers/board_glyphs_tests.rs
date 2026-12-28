@@ -70,7 +70,8 @@ fn carry_font(app: &mut Signex, family: &str) {
         font_file(),
         pcb_geom::project_faces(&font_file(), Arc::new(ROBOTO.to_vec())),
     )];
-    let listing = [(font_file(), vec![pcb_geom::listed_family(family)])];
+    let read = crate::app::core::board_faces::ListedRead::Verified;
+    let listing = [(font_file(), (vec![pcb_geom::listed_family(family)], read))];
     (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
 }
 
@@ -162,6 +163,32 @@ fn a_string_whose_ink_is_refused_is_said_once_in_messages() {
                 && entry.message.contains("is not drawn")
                 && entry.message.contains("inverted margin")
         })
+        .count();
+    assert_eq!(lines, 1);
+}
+
+/// Review #4383 round 4, U2: a string placed where its line reaches past
+/// the coordinate range is said in Messages, not left to draw nothing.
+#[test]
+fn a_string_reaching_past_the_range_is_said_in_messages() {
+    let mark = mark();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("far.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("far.snxpcb".into());
+    let mut board = board("unused");
+    let text = &mut board.texts[0];
+    text.face.font = None;
+    text.position.x = 999_999.0;
+    app.open_pcb_tab(path, "board".into(), board);
+
+    let _task = app.update(Message::noop());
+    let _task = app.sync_board_glyphs();
+    let _task = app.update(Message::noop());
+
+    let id = Uuid::from_u128(TEXT).to_string();
+    let lines = (crate::diagnostics::entries_since(mark).entries.iter())
+        .filter(|entry| entry.message.contains(&id) && entry.message.contains("coordinate range"))
         .count();
     assert_eq!(lines, 1);
 }

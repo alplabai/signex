@@ -14,6 +14,29 @@ use std::path::{Path, PathBuf};
 
 use pcb_geom::{FaceLookup, FaceWanted, ListedFile, ProjectFace};
 
+/// How a project's font read saw one listed file on disk, for which files
+/// its board strings may draw from. Fails closed: a file the project's own
+/// read never found good draws nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListedRead {
+    /// Already loaded for the run under its hash name, so not read again:
+    /// trusted as the fonts tab trusts it.
+    Kept,
+    /// Read now and gave faces.
+    Verified,
+    /// Read now and gave none (not named by its hash, or no font this
+    /// build draws from).
+    Faceless,
+    /// Not read now (refused before, too large, unreadable, past the
+    /// caps): drawn from only if an earlier read of this project verified
+    /// it.
+    Unread,
+}
+
+/// A listed file on disk: the families (lower case) the project lists it
+/// under, and how the read saw it.
+pub(crate) type Listing = BTreeMap<String, (Vec<String>, ListedRead)>;
+
 /// The board faces of the open projects.
 #[derive(Debug, Default)]
 pub(crate) struct BoardFaces {
@@ -25,6 +48,8 @@ pub(crate) struct BoardFaces {
     /// Per project folder whose font read landed, its listed files on disk
     /// and the families (lower case) the project lists each under.
     present: BTreeMap<PathBuf, BTreeMap<String, Vec<String>>>,
+    /// Per project folder, the listed files its own reads found good.
+    verified: BTreeMap<PathBuf, BTreeSet<String>>,
     /// Per board, the families and strings already said in Messages.
     said_missing: BTreeSet<(PathBuf, String)>,
     /// Moves when the faces change: every board's glyphs are due again.
@@ -36,13 +61,13 @@ pub(crate) struct BoardFaces {
 
 impl BoardFaces {
     /// The project at `project_dir` read its fonts: keep the faces of the
-    /// files it read now (by file) and, per listed file on disk, the
-    /// families it is listed under.
+    /// files it read now (by file) and, per listed file on disk its boards
+    /// may draw from ([`ListedRead`]), the families it is listed under.
     pub(crate) fn keep_read(
         &mut self,
         project_dir: &Path,
         faces: &[(String, Vec<ProjectFace>)],
-        present: BTreeMap<String, Vec<String>>,
+        listing: Listing,
     ) {
         // A file is named by its content's hash, so the first faces kept
         // for a name stay: another project's file under the same name that
@@ -52,14 +77,41 @@ impl BoardFaces {
                 .entry(file.clone())
                 .or_insert_with(|| of_file.clone());
         }
+        let verified = self.verified.entry(project_dir.to_path_buf()).or_default();
+        let mut present = BTreeMap::new();
+        for (file, (families, read)) in listing {
+            let drawn_from = match read {
+                ListedRead::Kept => true,
+                ListedRead::Verified => {
+                    verified.insert(file.clone());
+                    true
+                }
+                ListedRead::Faceless => {
+                    verified.remove(&file);
+                    false
+                }
+                ListedRead::Unread => verified.contains(&file),
+            };
+            if drawn_from {
+                present.insert(file, families);
+            }
+        }
         self.present.insert(project_dir.to_path_buf(), present);
         self.generation += 1;
     }
 
+    /// The listed files the reads of the project at `project_dir` found
+    /// good, for the next read to trust without reading them again.
+    pub(crate) fn verified_files(&self, project_dir: &Path) -> BTreeSet<String> {
+        self.verified.get(project_dir).cloned().unwrap_or_default()
+    }
+
     /// The project at `project_dir` closed. The faces stay with their
-    /// file: a reopened project finds the file loaded and reads none again.
+    /// file; a reopened project reads each of its files once to find them
+    /// good again.
     pub(crate) fn forget_project(&mut self, project_dir: &Path) {
         self.present.remove(project_dir);
+        self.verified.remove(project_dir);
         self.said_missing
             .retain(|(board, _)| !board.starts_with(project_dir));
         self.generation += 1;

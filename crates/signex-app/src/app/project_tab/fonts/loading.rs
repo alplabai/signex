@@ -73,6 +73,7 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
         .get(&project_id)
         .map(|tab| tab.fonts.rejected_files.clone())
         .unwrap_or_default();
+    let verified = app.document_state.board_verified_files(&dir);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -85,8 +86,10 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
                 let held = |family: &str, content: Option<&str>| {
                     project_fonts::registered_by_other(&dir, family, content)
                 };
+                let verified_here = |path: &str| verified.contains(path);
                 let plan = load::ReadPlan {
                     held_elsewhere: &held,
+                    board_verified: &verified_here,
                     ..load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content)
                 };
                 // Reserved: bundled or installed.

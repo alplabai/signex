@@ -1183,9 +1183,10 @@ for schematic text. A file is used when it is named by its content hash,
 as Add font file names it; each face of a collection is read at its
 own index, and a face is picked only for a family the project lists for
 that file and the face itself registers. The app and `signex-batch`
-apply this one rule. A project whose own copy of a file fails the check
-draws its strings in the stroke font, even when another open project's
-file under that name is good. Bold and italic pick the
+apply this one rule. Each project's own copy of a file is checked once
+in a run, even when another open project already loaded a file under
+that name; a project whose copy fails the check, or whose copy it never
+read, draws its strings in the stroke font. Bold and italic pick the
 family's face of that weight and slant, else its regular face, else its
 first. The glyphs are filled outlines worked out in `pcb_geom` from the
 font bytes when the board opens, a font file is read again, or the
@@ -1216,8 +1217,14 @@ and declared points before it is drawn.
 
 A blank string draws nothing, inverted or not, in every output and on
 copper. A string whose shape cannot be worked out (an inverted margin out
-of bounds, read from a file) draws nothing either, and Messages says why
-once per string. An inverted string is a filled box around the text with the text cut
+of bounds, read from a file, or a line that reaches past the coordinate
+range, 1 km from the origin) draws nothing either, and Messages says why
+once per string. The check is cheap and runs before any outline is
+built; it counts the whole line width, twice the text height and the
+margin around the anchor, so a string that close to the edge is refused
+even where its ink would just fit.
+
+An inverted string is a filled box around the text with the text cut
 out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the

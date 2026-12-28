@@ -20,7 +20,7 @@ use crate::rect::RectNm;
 use crate::region::{Polygon, difference, union};
 use crate::stroke_font::{stroke_text_width_mm, text_stroke_width_mm, text_strokes};
 use crate::text::TextPlacement;
-use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
+use crate::units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 
 /// Points a full turn of a pen stroke's round end is cut into, in an
 /// inverted stroke string's cut-outs.
@@ -97,9 +97,11 @@ pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
 }
 
 /// Why [`board_text_ink`] refuses `text` before any geometry is built: an
-/// inverted margin out of bounds, or a placement that cannot be
-/// represented. Cheap, so `update` may ask it of every string; None for a
-/// blank string, which draws nothing but is not refused.
+/// inverted margin out of bounds, a placement that cannot be represented,
+/// or a string that may reach past the coordinate range. Cheap, so
+/// `update` may ask it of every string; None for a blank string, which
+/// draws nothing but is not refused. The ink asks it first, so a string it
+/// passes fails later only on a fault in its glyph data.
 pub fn board_text_refusal(text: &BoardText) -> Option<GeomError> {
     if text.text.trim().is_empty() {
         return None;
@@ -107,7 +109,29 @@ pub fn board_text_refusal(text: &BoardText) -> Option<GeomError> {
     if text.face.inverted && !text.face.has_usable_margin() {
         return Some(GeomError::Unrepresentable("text.inverted_margin"));
     }
-    board_text_placement(text).err()
+    if let Err(refused) = board_text_placement(text) {
+        return Some(refused);
+    }
+    (!fits_the_range(text)).then_some(GeomError::Unrepresentable("text.extent"))
+}
+
+/// Whether every point `text` may ink is inside the coordinate range: its
+/// anchor plus a reach no part of the line passes, at any rotation (the
+/// whole width, twice the size for the cap height, pen and glyph overhang,
+/// and the inverted margin).
+fn fits_the_range(text: &BoardText) -> bool {
+    let size = board_text_size_mm(text.font_size);
+    let width = (text.glyphs()).map_or(0.0, |glyphs| glyphs.width_mm.abs());
+    let width = width.max(stroke_text_width_mm(&text.text, size));
+    let margin = if text.face.inverted {
+        text.face.inverted_margin_mm(size)
+    } else {
+        0.0
+    };
+    let reach = width + 2.0 * size + margin;
+    let limit = (MAX_ABS_NM / NM_PER_MM) as f64;
+    let inside = |at: f64| at.is_finite() && at.abs() + reach <= limit;
+    reach.is_finite() && inside(text.position.x) && inside(text.position.y)
 }
 
 /// The glyph areas in the text's frame, nm.

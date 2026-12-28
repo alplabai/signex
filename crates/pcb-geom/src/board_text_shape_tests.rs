@@ -231,3 +231,35 @@ fn the_cheap_refusal_matches_the_inks() {
         assert_eq!(refusal, ink, "{:?}", text.text);
     }
 }
+
+/// Review #4383 round 4, U2: a string whose line reaches past the
+/// coordinate range (an anchor near its edge, or a size it cannot hold) is
+/// refused by the cheap checks, so Messages can say so, instead of drawing
+/// nothing with no word; one well inside still draws.
+#[test]
+fn a_string_reaching_past_the_range_is_refused_up_front() {
+    let edge_mm = (crate::units::MAX_ABS_NM / crate::units::NM_PER_MM) as f64;
+    let at = |x: f64, y: f64, face: BoardTextFace| {
+        let mut text = string("A LONG LINE OF TEXT", "TopSilkscreen", face);
+        text.position = Point::new(x, y);
+        text
+    };
+    let inverted = BoardTextFace {
+        inverted: true,
+        ..Default::default()
+    };
+    let mut huge = at(0.0, 0.0, BoardTextFace::default());
+    huge.font_size = 1.0e12;
+    for text in [
+        at(edge_mm - 1.0, 0.0, BoardTextFace::default()),
+        at(0.0, -(edge_mm - 1.0), inverted.clone()),
+        huge,
+    ] {
+        let refusal = board_text_refusal(&text).map(|e| e.to_string());
+        assert!(refusal.is_some(), "{:?} refused", text.position);
+        assert_eq!(board_text_ink(&text).err().map(|e| e.to_string()), refusal);
+    }
+    let inside = at(edge_mm - 1_000.0, 0.0, inverted);
+    assert!(board_text_refusal(&inside).is_none());
+    assert!(board_text_ink(&inside).is_ok());
+}

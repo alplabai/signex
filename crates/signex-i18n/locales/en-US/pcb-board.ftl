@@ -268,5 +268,6 @@ pcb-board-text-font-failed = Board string { $id } is drawn in the stroke font: {
 }
 pcb-board-text-ink-refused = Board string { $id } is not drawn: { $cause ->
     [margin] its inverted margin is out of bounds (0 to 100 mm). Set its Margin again.
+    [extent] it reaches past the board's coordinate range (1 km from the origin). Move it or make it smaller.
    *[geometry] its shape cannot be worked out ({ $why }).
 }
