@@ -2,10 +2,11 @@
 //! or an open whose bind still runs) wait for its answer. A close and the
 //! quit wait for it with them, within the time they already give the
 //! journal; what still waits then is refused, said in Messages, and its file
-//! stays as it was saved. Decision: docs/DECISIONS.md, "Commits waiting for
-//! a project's folder".
+//! stays as it was saved. The quit waits as long for every other commit too.
+//! Decisions: docs/DECISIONS.md, "Commits waiting for a project's folder" and
+//! "Commits waiting at quit".
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 
 use iced::Task;
@@ -22,7 +23,7 @@ use super::{Message, ProjectMsg, Signex};
 /// What waits for a bind on behalf of commits.
 #[derive(Default)]
 pub(crate) struct CommitWaits {
-    /// Per project whose commits waited for its bind, until the last of them
+    /// Per project with a commit queued or running, until the last of them
     /// ended: what makes the quit wait for them, as it does for journal
     /// lines.
     quit_holds: HashMap<ProjectId, BindHold>,
@@ -56,7 +57,7 @@ impl Signex {
         commit_waits_for_bind(self, project)
     }
 
-    /// Have the quit wait for the projects with commits waiting for a bind,
+    /// Have the quit wait for the projects with commits queued or running,
     /// each until all its commits ended.
     pub(crate) fn hold_quit_for_commits(&mut self) {
         hold_quit_for_commits(self)
@@ -193,16 +194,12 @@ fn admit_closing_commits(app: &mut Signex, project: ProjectId) {
 }
 
 fn hold_quit_for_commits(app: &mut Signex) {
-    let waiting: HashSet<ProjectId> = (app.document_state.version_queue.queued().iter())
-        .map(|commit| commit.project)
-        .filter(|project| app.commit_waits_for_bind(*project))
-        .collect();
     let agent = &mut app.agent;
     let holds = &mut agent.commit_waits.quit_holds;
     // Until the last one ended: a repository's commits run one at a time.
     let queue = &app.document_state.version_queue;
     holds.retain(|project, _| queue.has_commits_of(*project));
-    for project in waiting {
+    for project in queue.projects() {
         holds
             .entry(project)
             .or_insert_with(|| agent.journal.hold_for_bind(project));

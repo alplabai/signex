@@ -190,6 +190,57 @@ fn a_quit_whose_time_ends_says_the_commits_it_leaves() {
     assert_eq!(crate::diagnostics::logged_count(&running), 1);
 }
 
+/// Two files of a bound project saved and the app quit in one update, as
+/// Save All in the Exit prompt does: the quit, and the commits started at the
+/// end of that update (the first runs, the second is queued).
+fn quit_right_after_two_saves(s: &mut Scene) -> (Task<Message>, Task<Message>) {
+    let bind = std::mem::replace(&mut s.bind, Task::none());
+    settle(&mut s.app, bind);
+    for (file, message, text) in [("a.snxsch", "Save A", "a"), ("b.snxsch", "Save B", "b")] {
+        std::fs::write(s.dir.path().join(file), text).expect("the save");
+        queue_save(&mut s.app, s.dir.path(), file, message, text);
+    }
+    let quit = s.app.wait_for_journal_then(Task::none());
+    let commits = s.app.drain_pending_git_commits();
+    assert_eq!(s.app.document_state.version_queue.queued().len(), 1);
+    (quit, commits)
+}
+
+#[test]
+fn a_quit_right_after_two_saves_waits_for_both_commits() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let (quit, commits) = quit_right_after_two_saves(&mut s);
+
+    let (ended, end) = std::sync::mpsc::channel();
+    let quit = std::thread::spawn(move || {
+        let ran = TaskDriver::new().outputs(quit).map(|_| ());
+        ended.send(ran).expect("the test listens");
+    });
+    assert!(end.recv_timeout(SHORT).is_err(), "the commits still run");
+    settle(&mut s.app, commits);
+    let ran = end.recv_timeout(LONG / 2).expect("the last commit ends it");
+
+    ran.expect("the quit settled");
+    quit.join().expect("the quit ran");
+    assert_eq!(messages(s.dir.path()), ["Save A", "Save B"]);
+}
+
+#[test]
+fn a_quit_right_after_two_saves_names_the_commits_its_time_leaves() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = SHORT;
+    let (quit, _never_ends) = quit_right_after_two_saves(&mut s);
+
+    settle(&mut s.app, quit);
+
+    let root = s.dir.path().display();
+    let queued = format!("b.snxsch in {root} was not committed: the app quit before its turn came");
+    let running = format!("a.snxsch in {root} may not be committed: the app quit while");
+    assert_eq!(crate::diagnostics::logged_count(&queued), 1);
+    assert_eq!(crate::diagnostics::logged_count(&running), 1);
+}
+
 #[test]
 fn a_quit_whose_bind_never_answers_refuses_the_commit_after_its_wait() {
     let mut s = scene();

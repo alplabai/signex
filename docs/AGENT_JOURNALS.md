@@ -389,7 +389,9 @@ A connection still open at quit gets its `closed` line (reason `app quit`):
 queued after the lines are taken, so it goes to the flush and is bounded by
 the same 10 s. What a project's close could not write is kept in the gate
 until said: by the close's own answer, or, when the app quits before that
-answer is handled, by the quit; each line once.
+answer is handled, by the quit; each line once. The same 10 s cover the
+project commits still queued or running at quit (`docs/DECISIONS.md`,
+"Commits waiting at quit").
 
 ## Settings
 
