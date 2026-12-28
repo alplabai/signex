@@ -1,6 +1,10 @@
 //! `ForeignConverter`: one run of a converter process
 //! (docs/LIBRARY_CONVERTER_CONTRACT.md). What its lines mean, the staging
 //! folder and the move into place are not the port's.
+//!
+//! The process code is still the app's. The native adapter over it, and the
+//! contract suite run on that adapter, come with library unit L7; until then
+//! a host installs none and a run answers `Unsupported`.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
