@@ -1,8 +1,8 @@
 //! Mockup row 193 by id: the commands that select a pad or a plane, flip
 //! the board, put the holes on top, highlight a net and show the Open menu,
 //! on the GUI path (the palette's toolbar messages through `Signex::update`,
-//! then the laid-out tab) and on the headless path (their JSON answers). And
-//! the recent-package check failure as a catalog warning in Messages.
+//! then the laid-out tab) and from operands (their JSON answers). And the
+//! recent-package check failure as a catalog warning in Messages.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -66,18 +66,18 @@ fn args(name: &str, operands: &[&str]) -> CommandArgs {
     CommandArgs::parse_operands(&id(name), operands).expect("operands parse")
 }
 
-/// The headless path: the command's JSON answer.
+/// From operands, in the app of a window: the command's JSON answer.
 fn answer(app: &mut Signex, name: &str, operands: &[&str]) -> Value {
-    let (outcome, _task) = app.run_headless_command_in_test(&id(name), args(name, operands));
+    let (outcome, _task) = app.run_operands(&id(name), &args(name, operands));
     match outcome {
         CommandOutcome::Answered(value) => value,
         other => panic!("{name} {operands:?}: expected an answer, got {other:?}"),
     }
 }
 
-/// The headless path: the refusal's message id.
+/// From operands, in the app of a window: the refusal's message id.
 fn refusal(app: &mut Signex, name: &str, operands: &[&str]) -> Option<MessageId> {
-    let (outcome, _task) = app.run_headless_command_in_test(&id(name), args(name, operands));
+    let (outcome, _task) = app.run_operands(&id(name), &args(name, operands));
     match outcome {
         CommandOutcome::Disabled { reason } => reason.id(),
         other => panic!("{name} {operands:?}: expected a refusal, got {other:?}"),
