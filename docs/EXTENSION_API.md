@@ -1878,10 +1878,10 @@ The edit paths that ask, by where they check:
 
 | Path | Where it asks | Kind |
 |---|---|---|
-| Schematic edits of the active sheet or the edit target (every canvas tool, panel, dialog and menu edit, and every agent or command-line operand edit run on its target) | `command/placement_operands.rs`, `run_on_target`; a click, a Properties row, a panel and a dialog ask in `run_click` first. The content of a file, copied attributes, a timing diagram, an image, the editor in place and a drawing field's preview ask before there is a command, in `run_on_target` too | Edit |
-| Three schematic edits still on the gateway: the rule list of a No-ERC flag in Properties, a symbol adopted from its library, a footprint set by Update PCB's fix | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
+| Schematic edits of the active sheet or the edit target (every canvas tool, panel, dialog and menu edit, and every agent or command-line operand edit run on its target) | `command/placement_operands.rs`, `run_on_target`; a click, a Properties row, a panel and a dialog ask in `run_click` first. The content of a file, copied attributes, a timing diagram, an image, the editor in place, a drawing field's preview and the dialog of a new sheet symbol or a device sheet ask before there is a command, in `run_on_target` too | Edit |
+| A symbol adopted from its library, the one schematic edit still on the gateway | `mutation_gateway.rs`, `apply_engine_commands_reporting` and `apply_engine_command_recording` | Edit |
 | An agent's edit list, for every sheet it names | `command/agent_edits/group_run.rs`, `run_listed` | Edit |
-| Edits that check the sheet first (a Parameter Manager cell and a pending Page Options or panel edit of a sheet not in view, the net colours of the document operands), and the dialog of a new sheet symbol, a device sheet or the rich text editor before it opens | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
+| Edits that check the sheet first (a Parameter Manager cell and a pending Page Options or panel edit of a sheet not in view), and the rich text editor before it opens | `read_only_refusal.rs`, `refuse_if_read_only_at` | Edit |
 | Pin and gate swap from the sheet, by menu or from operands | `command/placement_operands.rs`, `run_on_target` | Edit |
 | By-path edit and step of a sheet (agent socket, command line) | `sheet_on.rs`, `execute_on_sheet` and `step_sheet_on` | Edit, Undo, Redo |
 | Undo and redo of the active sheet, its net-class picks and grouped steps | `mutation_gateway.rs`, `apply_engine_step`; `pick_undo.rs`, `step_net_class_pick` | Undo, Redo |
