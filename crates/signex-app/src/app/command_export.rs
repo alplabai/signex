@@ -106,13 +106,7 @@ impl Signex {
         path: &Path,
         confine: Option<&Path>,
     ) -> CommandRoute {
-        let folder = match path.parent() {
-            // A bare name goes into the folder the app runs in.
-            Some(parent) if parent.as_os_str().is_empty() => Path::new("."),
-            Some(parent) => parent,
-            None => path,
-        };
-        route_of(self, waiting, folder, path, confine)
+        admit_command_file(self, waiting, path, confine)
     }
 
     /// `Err` when `path` lies in the `project` folder a command started in
@@ -121,6 +115,21 @@ impl Signex {
     pub(crate) fn refuse_closed_project(&self, project: &Path, path: &Path) -> Result<(), String> {
         refuse_closed_project(self, project, path)
     }
+}
+
+fn admit_command_file(
+    app: &Signex,
+    waiting: &WaitingCommand,
+    path: &Path,
+    confine: Option<&Path>,
+) -> CommandRoute {
+    let folder = match path.parent() {
+        // A bare name goes into the folder the app runs in.
+        Some(parent) if parent.as_os_str().is_empty() => Path::new("."),
+        Some(parent) => parent,
+        None => path,
+    };
+    route_of(app, waiting, folder, path, confine)
 }
 
 fn refuse_closed_project(app: &Signex, project: &Path, path: &Path) -> Result<(), String> {

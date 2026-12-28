@@ -30,10 +30,7 @@ impl Signex {
     /// The end of a quit with no window left to ask in, or of a headless
     /// session: flush and exit, once no export runs.
     pub(crate) fn exit_once_exports_ended(&mut self) -> Task<Message> {
-        match self.wait_for_exports_before_quit(QuitStep::Exit) {
-            Some(wait) => wait,
-            None => self.flush_quit_writes_then(iced::exit()),
-        }
+        exit_once_exports_ended(self)
     }
 
     /// `CommitWaitMsg::QuitLooksAtExports`: go on with the quit that waits,
@@ -45,8 +42,19 @@ impl Signex {
     /// Say in a card that the quit waits for an export; asking to quit again
     /// brings a dismissed one back.
     pub(super) fn show_export_wait(&mut self) {
-        self.document_view.raise_or_queue_notice(export_wait_card());
+        show_export_wait(self)
     }
+}
+
+fn exit_once_exports_ended(app: &mut Signex) -> Task<Message> {
+    match app.wait_for_exports_before_quit(QuitStep::Exit) {
+        Some(wait) => wait,
+        None => app.flush_quit_writes_then(iced::exit()),
+    }
+}
+
+fn show_export_wait(app: &mut Signex) {
+    app.document_view.raise_or_queue_notice(export_wait_card());
 }
 
 fn export_wait_card() -> ErrorNotice {

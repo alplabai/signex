@@ -28,9 +28,7 @@ impl Signex {
     /// Admit the window's person's listing of the folder they picked for an
     /// export.
     pub(crate) fn admit_picked_folder_listing(&self, pick: &FolderPick) -> FolderListing {
-        FolderListing {
-            grant: grant_picked(self, pick),
-        }
+        admit_picked_folder_listing(self, pick)
     }
 
     /// Admit the listing of the folder `waiting` named for its export, with
@@ -41,9 +39,24 @@ impl Signex {
         folder: &Path,
         confine: Option<&Path>,
     ) -> FolderListing {
-        FolderListing {
-            grant: grant_command(self, waiting, folder, confine),
-        }
+        admit_command_folder_listing(self, waiting, folder, confine)
+    }
+}
+
+fn admit_picked_folder_listing(app: &Signex, pick: &FolderPick) -> FolderListing {
+    FolderListing {
+        grant: grant_picked(app, pick),
+    }
+}
+
+fn admit_command_folder_listing(
+    app: &Signex,
+    waiting: &WaitingCommand,
+    folder: &Path,
+    confine: Option<&Path>,
+) -> FolderListing {
+    FolderListing {
+        grant: grant_command(app, waiting, folder, confine),
     }
 }
 
