@@ -354,31 +354,35 @@ impl Signex {
     /// or the view has none yet. Run from `update` after each message: the
     /// inputs are compared in place, and the rules compiled only on a change.
     pub(crate) fn sync_board_3d_edge_gaps(&mut self) {
-        let Some(session) = self.interaction_state.board_3d.as_ref() else {
-            return;
-        };
-        let path = session.board_path.clone();
-        let Some(engine) = self.document_state.board_engine(&path) else {
-            return;
-        };
-        let revision = engine.revision();
-        let project = self.document_state.board_project(&path, None);
-        let stored = project.and_then(|p| p.data.rules.as_ref()).map(|r| &r.drc);
-        let classes = project.map_or(&[][..], |p| p.data.net_classes.as_slice());
-        let machine = &self.document_state.machine_rules.drc;
-        if !session.edge_gaps_stale(revision, stored, machine, classes) {
-            return;
-        }
-        let inputs = crate::app::state::GapInputs {
-            revision,
-            project: stored.cloned(),
-            machine: machine.clone(),
-            net_classes: classes.to_vec(),
-        };
-        let gaps = self.board_pour_edge_gaps(&path, engine.board());
-        if let Some(session) = self.interaction_state.board_3d.as_mut() {
-            session.keep_edge_gaps(gaps, inputs);
-        }
+        sync_board_3d_edge_gaps(self)
+    }
+}
+
+fn sync_board_3d_edge_gaps(app: &mut Signex) {
+    let Some(session) = app.interaction_state.board_3d.as_ref() else {
+        return;
+    };
+    let path = session.board_path.clone();
+    let Some(engine) = app.document_state.board_engine(&path) else {
+        return;
+    };
+    let revision = engine.revision();
+    let project = app.document_state.board_project(&path, None);
+    let stored = project.and_then(|p| p.data.rules.as_ref()).map(|r| &r.drc);
+    let classes = project.map_or(&[][..], |p| p.data.net_classes.as_slice());
+    let machine = &app.document_state.machine_rules.drc;
+    if !session.edge_gaps_stale(revision, stored, machine, classes) {
+        return;
+    }
+    let inputs = crate::app::state::GapInputs {
+        revision,
+        project: stored.cloned(),
+        machine: machine.clone(),
+        net_classes: classes.to_vec(),
+    };
+    let gaps = app.board_pour_edge_gaps(&path, engine.board());
+    if let Some(session) = app.interaction_state.board_3d.as_mut() {
+        session.keep_edge_gaps(gaps, inputs);
     }
 }
 
