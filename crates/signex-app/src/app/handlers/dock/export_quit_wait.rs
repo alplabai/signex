@@ -9,10 +9,12 @@
 use std::time::Duration;
 
 use iced::Task;
+use signex_i18n::ids;
 
 use crate::app::commit_waits::commit_wait;
 use crate::app::contracts::CommitWaitMsg;
 use crate::app::running_exports::QuitStep;
+use crate::app::state::ErrorNotice;
 use crate::app::{Message, Signex};
 
 /// How long the quit waits before it looks at the exports again.
@@ -39,17 +41,39 @@ impl Signex {
     pub(crate) fn look_at_exports_again(&mut self) -> Task<Message> {
         look_at_exports_again(self)
     }
+
+    /// Say in a card that the quit waits for an export; asking to quit again
+    /// brings a dismissed one back.
+    pub(super) fn show_export_wait(&mut self) {
+        self.document_view.raise_or_queue_notice(export_wait_card());
+    }
+}
+
+fn export_wait_card() -> ErrorNotice {
+    ErrorNotice::quit_held(ids::NOTICE_QUIT_HELD_EXPORT)
+}
+
+/// The wait is over: take its card away, and return the quit's next step.
+fn end_export_wait(app: &mut Signex) -> Option<QuitStep> {
+    let step = app.ui_state.running_exports.end_quit_wait()?;
+    let card = export_wait_card();
+    let view = &mut app.document_view;
+    view.queued_notices.retain(|queued| *queued != card);
+    if view.error_notice.as_ref() == Some(&card) {
+        view.close_error_notice();
+    }
+    Some(step)
 }
 
 fn wait_for_exports_before_quit(app: &mut Signex, step: QuitStep) -> Option<Task<Message>> {
-    let running = &mut app.ui_state.running_exports;
-    if !running.is_any() {
-        running.end_quit_wait();
+    if !app.ui_state.running_exports.is_any() {
+        end_export_wait(app);
         return None;
     }
-    let is_waiting = running.start_quit_wait(step);
+    let is_waiting = app.ui_state.running_exports.start_quit_wait(step);
     if step == QuitStep::CloseWindow {
         app.ui_state.quit_wait_unsaved = Some(app.unsaved_with_revisions());
+        app.show_export_wait();
     }
     if is_waiting {
         return Some(Task::none());
@@ -65,11 +89,11 @@ fn look_later() -> Task<Message> {
 }
 
 fn look_at_exports_again(app: &mut Signex) -> Task<Message> {
-    let running = &mut app.ui_state.running_exports;
+    let running = &app.ui_state.running_exports;
     if running.is_any() && running.is_quit_waiting() {
         return look_later();
     }
-    match running.end_quit_wait() {
+    match end_export_wait(app) {
         Some(QuitStep::CloseWindow) => app.resume_quit_after_wait(),
         Some(QuitStep::Exit) => app.flush_quit_writes_then(iced::exit()),
         None => Task::none(),

@@ -50,14 +50,46 @@ fn a_quit_while_a_file_is_made_leaves_the_whole_file() {
 
     let quit = app.update(Message::Window(WindowMsg::QuitRequested));
     let quit = assert_it_waits(&mut driver, &mut app, quit);
+    assert!(is_card_up(&app), "the person sees why");
+    app.document_view.close_error_notice();
     let again = app.update(Message::Window(WindowMsg::QuitRequested));
     driver.settle(&mut app, again).expect("it settled");
     assert!(!driver.has_exited(), "asking twice does not cut it short");
+    assert!(is_card_up(&app), "asking again says it again");
     driver
         .settle(&mut app, Task::batch([export, quit]))
         .expect("the quit settled");
 
     assert!(driver.has_exited(), "the quit exits");
+    assert_eq!(std::fs::read(&path).expect("the file"), WHOLE);
+}
+
+fn is_card_up(app: &Signex) -> bool {
+    app.document_view.error_notice == Some(super::export_wait_card())
+}
+
+/// The edit opens the Exit confirm, and the wait's card is gone.
+#[test]
+fn an_edit_while_a_quit_waits_for_an_export_asks_before_exit() {
+    let dir = tempfile::tempdir().expect("a temp folder");
+    let path = dir.path().join("report.txt");
+    let edited = dir.path().join("a.snxsch");
+    let mut app = window_app();
+    let export = export(&app, &path, Ok(WHOLE.to_vec()));
+    let mut driver = TaskDriver::new();
+
+    let quit = app.update(Message::Window(WindowMsg::QuitRequested));
+    let quit = assert_it_waits(&mut driver, &mut app, quit);
+    app.document_state.mark_document_dirty(&edited);
+    driver
+        .settle(&mut app, Task::batch([export, quit]))
+        .expect("the quit settled");
+
+    assert!(!driver.has_exited(), "the quit exited and lost the edit");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm opened");
+    assert_eq!(confirm.dirty_paths, [edited]);
+    assert!(!is_card_up(&app), "the wait is over");
     assert_eq!(std::fs::read(&path).expect("the file"), WHOLE);
 }
 

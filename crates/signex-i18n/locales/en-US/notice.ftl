@@ -185,6 +185,8 @@ notice-delete-still-opening = { $path } is still opening, so { $name } was not d
 notice-delete-still-restoring = A History restore of { $path } is still running, so { $name } was not deleted. Delete it again once the restore has finished.
 notice-quit-held-rewrite = Annotate or Reset Duplicate Designators is still running, so the app was not closed. Try again once it finishes.
 notice-quit-held-path-op = A rename or delete is still running, so the app was not closed. Try again once it finishes.
+# The quit goes on by itself, so there is nothing to try again.
+notice-quit-held-export = An export is still running. The app closes once it finishes.
 # $reason is why the rename failed, in English.
 notice-rename-failed-why = Rename failed: { $reason }
 

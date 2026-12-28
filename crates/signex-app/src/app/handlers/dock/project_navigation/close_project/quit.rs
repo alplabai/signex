@@ -101,6 +101,7 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     }
     // The same while it waits for an export.
     if app.ui_state.running_exports.is_quit_waiting() {
+        app.show_export_wait();
         return Task::none();
     }
     if !app.prepare_quit() {

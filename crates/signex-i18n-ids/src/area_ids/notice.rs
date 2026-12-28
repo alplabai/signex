@@ -89,6 +89,7 @@ define_ids! {
     NOTICE_DELETE_STILL_RESTORING = "notice-delete-still-restoring";
     NOTICE_QUIT_HELD_REWRITE = "notice-quit-held-rewrite";
     NOTICE_QUIT_HELD_PATH_OP = "notice-quit-held-path-op";
+    NOTICE_QUIT_HELD_EXPORT = "notice-quit-held-export";
     NOTICE_RENAME_FAILED_WHY = "notice-rename-failed-why";
     NOTICE_RENAME_READ_ONLY_PARENTS = "notice-rename-read-only-parents";
     NOTICE_RENAME_REFS_FAILED = "notice-rename-refs-failed";
