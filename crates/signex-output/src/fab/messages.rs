@@ -232,6 +232,11 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("designator", designator.as_str())
                 .arg("land", *land)
         }
+        FabNote::TextInStrokeFont { id, family } => {
+            FabMessage::new(ids::FAB_OUTPUTS_NOTE_TEXT_STROKE_FONT)
+                .arg("id", id.to_string())
+                .arg("family", family.as_str())
+        }
     }
 }
 

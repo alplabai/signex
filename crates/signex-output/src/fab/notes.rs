@@ -70,6 +70,24 @@ pub enum FabNote {
         /// The stock land's name.
         land: &'static str,
     },
+    /// A board string whose TrueType family was not found (#4383): it is
+    /// written in the board's stroke font, as the canvas shows it.
+    TextInStrokeFont { id: Uuid, family: String },
+}
+
+/// A [`FabNote::TextInStrokeFont`] for each board string of `board` that
+/// names a family whose glyphs are not drawn, in board order.
+pub fn stroke_font_text_notes(board: &PcbBoard) -> Vec<FabNote> {
+    (board.texts.iter())
+        .filter(|text| text.glyphs().is_none())
+        .filter_map(|text| {
+            let family = text.face.family()?;
+            Some(FabNote::TextInStrokeFont {
+                id: text.uuid,
+                family: family.to_owned(),
+            })
+        })
+        .collect()
 }
 
 /// A [`FabNote::StaleStockLand`] for each footprint of `board` that still
@@ -221,7 +239,8 @@ impl FabNote {
             | FabNote::FootprintCopperSkipped { .. }
             | FabNote::PocketSkipped { .. }
             | FabNote::PocketImageNotListed { .. }
-            | FabNote::StaleStockLand { .. } => 1,
+            | FabNote::StaleStockLand { .. }
+            | FabNote::TextInStrokeFont { .. } => 1,
         }
     }
 }

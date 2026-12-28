@@ -99,6 +99,27 @@ pub(crate) fn texts(
             tally.skip_drawn_copper(item, (copper, &board.copper_order()), fault);
             continue;
         }
+        // TrueType glyphs and an inverted box are regions (#4383); stroke
+        // text is written as before. A blank string writes nothing.
+        match pcb_geom::board_text_ink(text) {
+            Ok(pcb_geom::BoardTextInk::Filled(_)) if text.text.trim().is_empty() => continue,
+            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+                let marks = areas.into_iter().map(|area| Mark::Region {
+                    outline: area.outer.into_iter().map(|p| frame.point(p)).collect(),
+                    holes: (area.holes.into_iter())
+                        .map(|hole| hole.into_iter().map(|p| frame.point(p)).collect())
+                        .collect(),
+                    attributes: Attributes::default(),
+                });
+                images.entry(layer).or_default().extend(marks);
+                continue;
+            }
+            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+            Err(_) => {
+                tally.skipped += 1;
+                continue;
+            }
+        }
         match pcb_geom::board_text_placement(text) {
             Ok(at) => {
                 let line = Line {
