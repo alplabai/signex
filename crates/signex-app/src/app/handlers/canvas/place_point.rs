@@ -9,6 +9,7 @@ use signex_types::schematic::{Junction, NoConnect, NoErcDirective, Point, Schema
 use crate::app::command::RunShown;
 use crate::app::engine_ids::app_ids;
 use crate::app::handlers::dock::row_edit::row_edit;
+use crate::app::state::commands::drawing::plan_no_erc_rules;
 use crate::panels::NoErcRuleEdit;
 
 use super::super::super::*;
@@ -199,16 +200,15 @@ fn place_no_erc_directive_at(app: &mut Signex, at: Point) -> bool {
 }
 
 fn edit_no_erc_rules(app: &mut Signex, id: uuid::Uuid, edit: &NoErcRuleEdit) {
-    let Some(mut rules) = app.document_state.edit_engine().and_then(|engine| {
-        engine
-            .document()
-            .no_erc_directives
-            .iter()
-            .find(|d| d.uuid == id)
-            .map(|d| d.rules.clone())
-    }) else {
+    let state = &app.document_state;
+    let (Some(sheet), Some(engine)) = (state.edit_path(), state.edit_engine()) else {
         return;
     };
+    let directives = &engine.document().no_erc_directives;
+    let Some(directive) = directives.iter().find(|d| d.uuid == id) else {
+        return;
+    };
+    let mut rules = directive.rules.clone();
     match edit {
         NoErcRuleEdit::AllRules => rules.clear(),
         NoErcRuleEdit::Rule { rule_id, silenced } => {
@@ -218,10 +218,7 @@ fn edit_no_erc_rules(app: &mut Signex, id: uuid::Uuid, edit: &NoErcRuleEdit) {
             }
         }
     }
+    let plan = plan_no_erc_rules(sheet, directive, rules);
     // The run logs a refusal itself; an unchanged list is no edit.
-    row_edit(
-        app,
-        RunShown::ONE_EDIT,
-        vec![signex_engine::Command::SetNoErcRules { id, rules }],
-    );
+    row_edit(app, plan.shown, plan.commands);
 }
