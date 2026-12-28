@@ -289,11 +289,14 @@ impl StoreFiles {
         Ok(())
     }
 
-    /// What the file at `path` holds; `None` when there is none.
+    /// What the file at `path` holds; `None` when there is none, or no folder
+    /// for it yet.
     pub(crate) fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
         match self.ask(Effect::ReadDocument(key_of(path)?))? {
             EffectResult::ReadDocument(Ok(bytes)) => Ok(Some(bytes)),
-            EffectResult::ReadDocument(Err(Failure::NotFound)) => Ok(None),
+            EffectResult::ReadDocument(Err(Failure::NotFound | Failure::MissingParentDir)) => {
+                Ok(None)
+            }
             EffectResult::ReadDocument(Err(failure)) => Err(words(&failure)),
             _ => Err(OTHER_ANSWER.into()),
         }
