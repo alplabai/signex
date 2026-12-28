@@ -97,7 +97,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let refused = |why| PlanRefusal::Named(refused_why(why));
+        let refused = |why: String| PlanRefusal::Named(refused_why(why));
         let entry = named(call).map_err(refused)?;
         let project = (self.project_of_entry(entry))
             .map_err(|why| refused(why.english()))?
