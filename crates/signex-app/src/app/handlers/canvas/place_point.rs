@@ -218,10 +218,10 @@ fn edit_no_erc_rules(app: &mut Signex, id: uuid::Uuid, edit: &NoErcRuleEdit) {
             }
         }
     }
-    // The gateway logs a refusal itself; an unchanged list is no edit.
-    app.apply_engine_command(
-        signex_engine::Command::SetNoErcRules { id, rules },
-        true,
-        true,
+    // The run logs a refusal itself; an unchanged list is no edit.
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::SetNoErcRules { id, rules }],
     );
 }

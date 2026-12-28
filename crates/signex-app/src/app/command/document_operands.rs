@@ -10,11 +10,15 @@
 //! read-only) is refused with the reason; nothing is reported as run that did
 //! not run.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_types::schematic::SchematicSheet;
 use signex_types::theme::Color;
+use uuid::Uuid;
 
+use super::placement_operands::{Planned, RunShown, run_on_target};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
@@ -78,20 +82,17 @@ pub(super) fn color_net(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(path) => path,
         Err(reason) => return refused(reason),
     };
-    if let Some(reason) = app.refuse_if_read_only_at(&path) {
-        return refused(reason);
-    }
-    let Some(engine) = app.document_state.engines.get(&path) else {
-        return refused(format!("{} is not loaded", path.display()));
-    };
-    let net = net_elements_in(engine.document(), *x, *y);
-    if net.is_empty() {
-        return refused(format!("there is no wire at {x},{y}"));
-    }
     let color = Color::new(*r, *g, *b, 255);
-    let mut colors = engine.document().net_colors.clone();
-    colors.extend(net.into_iter().map(|id| (id, color)));
-    match app.execute_on_sheet(&path, signex_engine::Command::SetNetColors { colors }) {
+    let coloured = set_net_colors(app, &path, |sheet| {
+        let net = net_elements_in(sheet, *x, *y);
+        if net.is_empty() {
+            return Err(format!("there is no wire at {x},{y}"));
+        }
+        let mut colors = sheet.net_colors.clone();
+        colors.extend(net.into_iter().map(|id| (id, color)));
+        Ok(colors)
+    });
+    match coloured {
         Ok(true) => ran(Task::none()),
         Ok(false) => refused("the net already has that colour"),
         Err(reason) => refused(reason),
@@ -104,27 +105,22 @@ pub(super) fn clear_all_net_colors(app: &mut Signex, args: &CommandArgs) -> Ran 
         Ok(path) => path,
         Err(reason) => return refused(reason),
     };
-    if let Some(reason) = app.refuse_if_read_only_at(&path) {
-        return refused(format!(
-            "the sheet is read-only: its net colours were kept ({reason})"
-        ));
-    }
-    let painted = app.document_state.engines.get(&path).is_some_and(|engine| {
-        let sheet = engine.document();
-        sheet
+    let mut is_admitted = false;
+    let cleared = set_net_colors(app, &path, |sheet| {
+        is_admitted = true;
+        let is_painted = sheet
             .wires
             .iter()
             .map(|w| w.uuid)
             .chain(sheet.junctions.iter().map(|j| j.uuid))
-            .any(|id| sheet.net_colors.contains_key(&id))
+            .any(|id| sheet.net_colors.contains_key(&id));
+        if is_painted {
+            Ok(HashMap::new())
+        } else {
+            Err("there are no net colours to clear".to_string())
+        }
     });
-    if !painted {
-        return refused("there are no net colours to clear");
-    }
-    let cleared = signex_engine::Command::SetNetColors {
-        colors: Default::default(),
-    };
-    match app.execute_on_sheet(&path, cleared) {
+    match cleared {
         Ok(true) => {
             crate::diagnostics::log_info(format!(
                 "Cleared net-color overrides on {}",
@@ -133,8 +129,32 @@ pub(super) fn clear_all_net_colors(app: &mut Signex, args: &CommandArgs) -> Ran 
             ran(Task::none())
         }
         Ok(false) => refused("there are no net colours to clear"),
+        Err(reason) if !is_admitted => refused(format!(
+            "the sheet is read-only: its net colours were kept ({reason})"
+        )),
         Err(reason) => refused(reason),
     }
+}
+
+/// Give the sheet at `path` the net colours `plan` makes from it, as one undo
+/// step, and whether they changed. `plan` is asked once the sheet takes edits.
+fn set_net_colors(
+    app: &mut Signex,
+    path: &Path,
+    plan: impl FnOnce(&SchematicSheet) -> Result<HashMap<Uuid, Color>, String>,
+) -> Result<bool, String> {
+    let landed = app.on_edit_target(path, |app| {
+        run_on_target(app, RunShown::ONE_EDIT, |app| {
+            let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;
+            let colors = plan(engine.document())?;
+            Ok(Planned {
+                commands: vec![signex_engine::Command::SetNetColors { colors }],
+                kept: (),
+                step: None,
+            })
+        })
+    })?;
+    Ok(landed.changed)
 }
 
 /// `undo document=..` / `redo document=..`: one step of that document's own
