@@ -120,7 +120,8 @@ the length, the target or the skew changes.
 A member with a via on a stack that cannot place its barrels (for example
 a copper or dielectric row with no thickness, a negative mask thickness, a
 copper row that names no copper layer, or no copper row) is measured
-without them, so its findings cannot be trusted. The run then names it,
+without them, so it is not compared: it gets no length finding and is
+left out of the spread a skew is checked against. The run then names it,
 "DRC: DDR_DQ6 in length group DDR_DQ was not checked: the layer stack
 cannot place its vias" (`drc-note-length-not-measured`,
 `DrcReport::unmeasured_lengths`), and is not complete: `check_drc`

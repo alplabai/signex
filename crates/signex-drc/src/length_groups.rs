@@ -121,7 +121,8 @@ impl GroupReport {
 
     /// The spread of the measured members against the group's skew; `None`
     /// with no skew set or fewer than two measured members. Unrouted and
-    /// missing members are left out: they are reported on their own.
+    /// missing members are left out: they are reported on their own. A
+    /// member not measured is left out too, and named in the run's notes.
     pub fn skew(&self) -> Option<Skew> {
         let skew_mm = self.group.skew_mm?;
         let spread = self.extremes()?;

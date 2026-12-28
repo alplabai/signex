@@ -898,7 +898,7 @@ fn an_empty_tolerance_in_the_tab_is_refused_and_keeps_the_band() {
 /// with `tolerance=` empty, and refuses an emptied band field beside a
 /// value for the other, or `tolerance=` empty alone, with the board kept.
 #[test]
-fn an_agent_drops_a_band_only_with_the_target_emptied() {
+fn a_command_drops_a_band_only_with_the_target_emptied() {
     let (mut app, path, _dir) = app();
     let document = format!("document={}", path.display());
     let made = answered(headless(
