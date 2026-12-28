@@ -72,9 +72,7 @@ impl Signex {
         path: &std::path::Path,
         board: &signex_types::pcb::PcbBoard,
     ) -> pcb_geom::EdgeGaps {
-        board_design_rules(self, path, board)
-            .map(|(rules, _)| rules.pour_edge_gaps(board))
-            .unwrap_or_default()
+        board_pour_edge_gaps(self, path, board)
     }
 
     /// [`Self::board_pour_edge_gaps`] for an output written from `board`
@@ -86,21 +84,7 @@ impl Signex {
         path: &std::path::Path,
         board: &signex_types::pcb::PcbBoard,
     ) -> pcb_geom::EdgeGaps {
-        match board_design_rules(self, path, board) {
-            Ok((rules, _)) => rules.pour_edge_gaps(board),
-            Err(why) => {
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                crate::diagnostics::log_warning(format!(
-                    "{}: {}",
-                    name.to_string_lossy(),
-                    signex_output::fab::no_edge_gaps(
-                        &why,
-                        signex_output::fab::GaplessPours::Written
-                    )
-                ));
-                pcb_geom::EdgeGaps::none()
-            }
-        }
+        output_pour_edge_gaps(self, path, board)
     }
 
     /// Apply a finished run, unless a newer one superseded it. A `loose`
@@ -252,6 +236,35 @@ fn board_design_rules(
     let setup = app.document_state.drc_setup(project);
     let rules = compile_rules(board, &setup.net_classes, &setup.layers)?;
     Ok((rules, setup.net_classes))
+}
+
+fn board_pour_edge_gaps(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> pcb_geom::EdgeGaps {
+    board_design_rules(app, path, board)
+        .map(|(rules, _)| rules.pour_edge_gaps(board))
+        .unwrap_or_default()
+}
+
+fn output_pour_edge_gaps(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> pcb_geom::EdgeGaps {
+    match board_design_rules(app, path, board) {
+        Ok((rules, _)) => rules.pour_edge_gaps(board),
+        Err(why) => {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            crate::diagnostics::log_warning(format!(
+                "{}: {}",
+                name.to_string_lossy(),
+                signex_output::fab::no_edge_gaps(&why, signex_output::fab::GaplessPours::Written)
+            ));
+            pcb_geom::EdgeGaps::none()
+        }
+    }
 }
 
 /// The rules a check of `board` in `project` applies (#4332): as
