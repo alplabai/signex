@@ -393,7 +393,7 @@ impl DistributorAdapter for OnePrice {
             unit_price: 0.25,
         };
         Ok(PricingSnapshot {
-            captured_at: chrono::Utc::now(),
+            captured_at: super::conformance::test_time(),
             currency: "EUR".into(),
             stock: Some(7),
             part_number: None,
