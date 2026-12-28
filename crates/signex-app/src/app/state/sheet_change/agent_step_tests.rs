@@ -72,27 +72,30 @@ fn only_a_request_on_the_socket_opens_a_step() {
 /// target is the caller's again after it.
 #[test]
 fn a_calls_commands_are_a_step_only_on_the_socket() {
-    for transport in [Some(StepOrigin::Socket), Some(StepOrigin::Cli), None] {
+    for transport in [StepOrigin::Socket, StepOrigin::Cli, StepOrigin::Window] {
         let mut app = three_sheets();
         let target = path("b.snxsch");
         let turn = app.document_state.begin_edit_target(&target);
         let call = CallContext {
             target: target.clone(),
-            transport,
         };
         let paper_size = "A3".to_string();
         let commands = vec![Command::SetPaperSize { paper_size }];
 
         let failure = ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED;
-        let (run, landed) = (app.document_state).run_call_commands(&call, commands, failure);
+        let (run, end) =
+            (app.document_state).run_call_commands(&call, transport, commands, failure);
 
         assert_eq!(run.outcome, MutationOutcome::Changed);
         let docs = &app.document_state;
         assert_eq!(docs.agent_edits.target.as_ref(), Some(&target));
         let engine = &docs.engines[&target];
         assert!(engine.can_undo() && !engine.in_transaction());
-        let group = landed.as_ref().map(|step| step.group);
-        assert_eq!(group.is_some(), transport == Some(StepOrigin::Socket));
+        let group = end.map(|end| match end {
+            StepEnd::Landed(step) => step.group,
+            other => panic!("it did not land: {other:?}"),
+        });
+        assert_eq!(group.is_some(), transport == StepOrigin::Socket);
         assert_eq!(engine.next_undo_group(), group);
         // The step shows its change itself; without one the turn owes it.
         let owed = app.document_state.finish_edit_target(turn);

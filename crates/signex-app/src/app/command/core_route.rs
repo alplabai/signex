@@ -40,16 +40,18 @@ pub(super) fn run_core(
         let ran = run_on_target(app, RunShown::COMMAND, |app| {
             let state = &app.document_state;
             let target = state.edit_path().ok_or("no schematic is open")?;
-            let (transport, label) = own_step.unzip();
             let call = CallContext {
                 target: target.to_path_buf(),
-                transport,
             };
             match handler(state, &call, &args.operands.values) {
                 Ok(plan) => Ok(Planned {
                     commands: plan.commands,
                     kept: CommandOutcome::Answered(plan.answer),
-                    step: label.map(|label| CallStep { call, label }),
+                    step: own_step.map(|(transport, label)| CallStep {
+                        call,
+                        transport,
+                        label,
+                    }),
                 }),
                 // Nothing ran, so there is no step either.
                 Err(PlanRefusal::Named(reason)) => Ok(Planned {

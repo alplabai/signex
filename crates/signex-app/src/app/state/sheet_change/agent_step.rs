@@ -53,23 +53,21 @@ pub(crate) enum StepEnd {
 
 impl DocumentState {
     /// Run the commands a core command planned for `call` on its sheet, the
-    /// edit target, as one undo step of its own when its transport makes one.
-    /// The step that landed comes with the run. No commands is a step that
-    /// changed nothing, which still takes a group id. `failure` is as in
-    /// [`Self::run_edit_commands`].
+    /// edit target, as one undo step of its own when `transport` makes one.
+    /// The end of that step comes with the run, for its own events. No
+    /// commands is a step that changed nothing, which still takes a group id.
+    /// `failure` is as in [`Self::run_edit_commands`].
     pub(crate) fn run_call_commands(
         &mut self,
         call: &CallContext,
+        transport: StepOrigin,
         commands: Vec<Command>,
         failure: MessageId,
-    ) -> (CommandsRun, Option<LandedStep>) {
+    ) -> (CommandsRun, Option<StepEnd>) {
         // The step sets the target itself: under one it would owe its repaint
         // to an edit list, and there is none.
         let target = self.agent_edits.target.take();
-        let start = (call.transport).map_or(StepStart::Plain, |transport| {
-            self.open_agent_step(&call.target, transport)
-        });
-        let ran = match start {
+        let ran = match self.open_agent_step(&call.target, transport) {
             StepStart::Open(step) => self.run_in_step(step, commands, failure),
             StepStart::Plain => {
                 self.agent_edits.target = target;
@@ -81,22 +79,20 @@ impl DocumentState {
         ran
     }
 
-    /// Run `commands` in the open `step` and end it.
+    /// Run `commands` in the open `step` and end it. A landing that is refused
+    /// fails the run too.
     fn run_in_step(
         &mut self,
         step: OpenStep,
         commands: Vec<Command>,
         failure: MessageId,
-    ) -> (CommandsRun, Option<LandedStep>) {
+    ) -> (CommandsRun, Option<StepEnd>) {
         let mut run = self.run_edit_commands(commands, failure);
-        match self.close_agent_step(step, run.outcome != MutationOutcome::Failed) {
-            StepEnd::Landed(landed) => (run, Some(landed)),
-            StepEnd::RolledBack => (run, None),
-            StepEnd::Refused(refused) => {
-                run.events.extend(refused.events);
-                (refused_run(refused.reason, run.events), None)
-            }
+        let end = self.close_agent_step(step, run.outcome != MutationOutcome::Failed);
+        if let StepEnd::Refused(refused) = &end {
+            run = refused_run(refused.reason.clone(), run.events);
         }
+        (run, Some(end))
     }
 
     /// End what the person is typing on the sheet at `path`, as their own undo
