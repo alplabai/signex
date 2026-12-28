@@ -230,15 +230,11 @@ impl DocumentState {
     /// Refuse the write of `file` while it is held under spellings that
     /// differ.
     ///
-    /// The document maps are keyed by the exact spelling a document was
-    /// opened under, while the requested path may match a held spelling only
-    /// under the volume rule. On a folding host `Lib.snxsch` and `lib.snxsch`
-    /// are ONE file, so two documents held under both spellings cannot both
-    /// be written: the second write would silently replace the first's edits
-    /// (#1077). The write is refused unless every variant is an engine
-    /// encoding to identical bytes, and then the first dirty spelling is
-    /// written once. The other spellings' dirty markers are cleared when the
-    /// Save All settles ([`Self::clear_saved_case_variants`]).
+    /// On a folding host `Lib.snxsch` and `lib.snxsch` are one file, so the
+    /// second write would silently replace the first's edits (#1077). Only
+    /// engines that encode to identical bytes are written, once; the other
+    /// spellings go clean when the Save All settles
+    /// ([`Self::clear_saved_case_variants`]).
     pub(crate) fn check_save_all_file(&self, file: &SaveAllFile) -> anyhow::Result<()> {
         if file.held.len() > 1 {
             self.ensure_variants_agree(&file.held)?;

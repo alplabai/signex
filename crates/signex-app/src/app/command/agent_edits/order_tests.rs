@@ -6,11 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
-use signex_engine::{Engine, EngineNotice, UndoGroupId};
+use signex_engine::{Command, Engine, EngineNotice, UndoGroupId};
 use signex_i18n::RenderTranslatable;
-use signex_types::schematic::SchDrawing;
+use signex_types::schematic::{FillType, Point, SchDrawing, SelectedItem, SelectedKind};
+use uuid::Uuid;
 
 use super::super::{CommandArgs, CommandOutcome};
+use super::revert::take_back_on_sheet;
 use crate::app::Signex;
 use crate::app::command::agent_edit_cross_sheet_tests::{kid, run, top, two_sheets};
 use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
@@ -177,6 +179,58 @@ fn the_calls_own_sheet_is_checked_for_a_list_that_does_not_touch_it() {
     let landed = apply(&mut app, &dir, [NONE, NONE], &edits);
     assert!(matches!(landed, CommandOutcome::Answered(_)), "{landed:?}");
     assert!(app.agent.drafts_landed.is_some(), "a list that runs does");
+}
+
+/// The client's step unlocked a rectangle and the person types into it. Taking
+/// the step back locks the rectangle again, so the typed value is refused after
+/// the step went: the sheet still counts as taken back, and its dirty mark
+/// follows. No engine step fails before it moved the sheet, so this is the
+/// failing entry a test can make.
+#[test]
+fn a_take_back_that_fails_after_the_sheet_moved_reports_the_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = two_sheets(&dir);
+    let top = top(&dir);
+    let id = Uuid::from_u128(0x2704_0007);
+    let rect = |width: f64, locked: bool| SchDrawing::Rect {
+        uuid: id,
+        start: Point::new(10.0, 10.0),
+        end: Point::new(10.0 + width, 20.0),
+        width: 0.2,
+        fill: FillType::None,
+        stroke_color: None,
+        locked,
+    };
+    let mut document = app.document_state.engines[&top].document().clone();
+    document.drawings = vec![rect(20.0, true)];
+    let mut engine = Engine::new(document).expect("engine");
+    // A new engine has no save point, and without one the sheet is never clean.
+    engine.mark_saved();
+    let group = app.document_state.mint_undo_group();
+    engine.begin_transaction().expect("it begins");
+    let item = SelectedItem::new(id, SelectedKind::Drawing);
+    let unlock = Command::SetItemLocked {
+        item,
+        locked: false,
+    };
+    assert!(engine.execute(unlock).expect("it unlocks").changed);
+    engine.commit_transaction(Some(group)).expect("it lands");
+    let typed = engine.preview_drawing(rect(35.0, false)).expect("shown");
+    assert!(typed.changed);
+    app.document_state.engines.insert(top.clone(), engine);
+    app.document_state.sync_history_dirty(&top);
+    assert!(app.document_state.is_document_dirty(&top));
+
+    let (taken, failure) = take_back_on_sheet(&mut app, &top, group);
+
+    let failure = failure.expect("the typed value is refused");
+    assert!(failure.contains("is locked"), "{failure}");
+    let (sheet, revision, patch) = taken.expect("the sheet went back");
+    let engine = &app.document_state.engines[&top];
+    assert_eq!((&sheet, revision), (&top, engine.revision()));
+    assert_eq!(engine.document().drawings, [rect(20.0, true)]);
+    app.after_sheet_change(&sheet, patch.expect("a sheet has a patch"));
+    assert!(!app.document_state.is_document_dirty(&top));
 }
 
 /// `revert` of the step that drew the rectangle the person is typing into:

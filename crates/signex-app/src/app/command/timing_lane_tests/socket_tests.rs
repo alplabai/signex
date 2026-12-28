@@ -3,12 +3,19 @@
 //! what becomes of a drawing the person is typing into.
 
 use signex_commands::agent::Status;
+use signex_engine::{Command, DocumentPatch};
 use signex_types::schematic::FillType;
 
 use super::*;
 use crate::app::agent::Origin;
+use crate::app::command::placement_operands::{RunShown, show_run};
 use crate::app::command::translator;
+use crate::app::core::event::{ChangeCause, DocumentChanged};
+use crate::app::core::mutation_outcome::MutationOutcome;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::state::WindowKind;
+use crate::app::state::sheet_change::{CommandsRun, StepEnd, StepRefused};
+use crate::panels::paper_dimensions;
 
 const FILE: &str = "socket.snxsch";
 const RECT: Uuid = Uuid::from_u128(0x2704_0008);
@@ -143,9 +150,11 @@ fn a_refused_bind_applies_nothing_and_names_the_first_reason() {
         let mut app = barred_in_project(lanes_sheet(1), bars);
         let before = document(&app, FILE);
         let next = app.document_state.next_undo_group;
+        let connectivity = engine(&app).connectivity_revision();
 
         let (outcome, lines) = on_socket(&mut app, |app| bind_lane(app, lane, net));
 
+        assert_eq!(engine(&app).connectivity_revision(), connectivity);
         let reason = refusal(outcome);
         assert!(reason.contains(expected), "{expected}: {reason}");
         assert_eq!(lines.len(), said, "{expected}: {lines:?}");
@@ -155,6 +164,51 @@ fn a_refused_bind_applies_nothing_and_names_the_first_reason() {
         assert_eq!(app.document_state.next_undo_group, next, "{expected}");
         assert_no_step_is_left(&app);
     }
+}
+
+/// What a refused landing took back is repainted where its sheet is shown: an
+/// undocked window, with another sheet active. The end is made by hand,
+/// because a step of one sheet has nothing landed to take back.
+#[test]
+fn a_refused_landing_repaints_its_background_sheet_in_an_undocked_window() {
+    let mut app = barred_in_project(lanes_sheet(1), Bars::default());
+    add_lanes_sheet(&mut app, "front.snxsch", 2);
+    let sheet = path(FILE);
+    assert_ne!(app.document_state.active_path.as_ref(), Some(&sheet));
+    let window = iced::window::Id::unique();
+    let shown = WindowKind::UndockedTab {
+        path: sheet.clone(),
+        title: FILE.to_string(),
+    };
+    app.ui_state.windows.insert(window, shown);
+    let slot = app.seeded_canvas_slot(&sheet, paper_dimensions("A4"));
+    app.interaction_state.canvases.insert(window, slot);
+    let paper_size = "A3".to_string();
+    let moved = (app.document_state.engines.get_mut(&sheet)).expect("open");
+    (moved.execute(Command::SetPaperSize { paper_size })).expect("the sheet moves on");
+    let taken_back = DocumentChanged {
+        path: sheet,
+        patch: DocumentPatch::FULL,
+        cause: ChangeCause::Edit,
+    };
+    let run = CommandsRun {
+        outcome: MutationOutcome::Failed,
+        refusal: Some("not landed".to_string()),
+        notices: Vec::new(),
+        events: Vec::new(),
+    };
+    let end = StepEnd::Refused(StepRefused {
+        reason: "not landed".to_string(),
+        events: vec![taken_back.into()],
+        after_ready: true,
+    });
+
+    let refused = show_run(&mut app, RunShown::COMMAND, run, Some(end)).err();
+
+    assert_eq!(refused.as_deref(), Some("not landed"));
+    let slot = &app.interaction_state.canvases[&window];
+    let drawn = (slot.paper_width_mm, slot.paper_height_mm);
+    assert_eq!(drawn, paper_dimensions("A3"));
 }
 
 fn rect(width: f64) -> SchDrawing {
