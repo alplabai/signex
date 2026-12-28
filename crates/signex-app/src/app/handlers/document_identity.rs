@@ -32,7 +32,7 @@ impl Signex {
         old_path: &std::path::Path,
         new_path: &std::path::Path,
     ) {
-        rekey_document_to(self, old_path, new_path, None);
+        rekey_to_recorded(self, old_path, new_path)
     }
 
     /// Extension marks on the document at `old_path` follow it to
@@ -69,6 +69,10 @@ fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::
     if rekey_document_to(app, old_path, new_path, new_real) {
         app.document_state.autosave.rekey(old_path, new_path);
     }
+}
+
+fn rekey_to_recorded(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
+    rekey_document_to(app, old_path, new_path, None);
 }
 
 /// `new_real` is the real file `new_path` names, unless it is recorded.
