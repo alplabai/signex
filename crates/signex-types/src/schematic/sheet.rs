@@ -112,6 +112,7 @@ impl Label {
             shape: String::new(),
             font_size: SCHEMATIC_TEXT_MM,
             font_family: None,
+            style: Default::default(),
             justify: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,
