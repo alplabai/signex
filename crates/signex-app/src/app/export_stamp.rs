@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
+use super::Signex;
 use super::root_binding::run_effect;
+use super::running_exports::ExportHold;
 use crate::app::core::ports::admission::Admitted;
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 
@@ -13,11 +15,23 @@ use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
 pub(super) struct ExportStamp {
     ports: Arc<InstalledPorts>,
     admitted: Admitted,
+    /// A quit waits for this export until its stamp is gone.
+    _hold: Option<ExportHold>,
 }
 
 impl ExportStamp {
-    pub(super) fn new(ports: Arc<InstalledPorts>, admitted: Admitted) -> Self {
-        Self { ports, admitted }
+    pub(super) fn new(app: &Signex, ports: Arc<InstalledPorts>, admitted: Admitted) -> Self {
+        Self {
+            ports,
+            admitted,
+            _hold: Some(app.ui_state.running_exports.hold()),
+        }
+    }
+
+    /// With `None` no quit waits for this export: a stamp kept in the app's
+    /// state would outlive a task that is dropped.
+    pub(super) fn set_hold(&mut self, hold: Option<ExportHold>) {
+        self._hold = hold;
     }
 
     /// Perform `effect` under this stamp and wait for its answer.

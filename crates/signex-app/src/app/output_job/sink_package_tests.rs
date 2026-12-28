@@ -57,7 +57,7 @@ fn job_where(edit: impl FnOnce(&mut JobProfile)) -> OutputJob {
 
 /// The person runs `job` from the palette: its row opens the picker, which
 /// answers with the job.
-fn run_by_person(app: &mut Signex, job: &Path) {
+pub(super) fn run_by_person(app: &mut Signex, job: &Path) {
     answer_picker(app, job);
     let task = app.update(Message::Menu(MenuMessage::command("run_output_job")));
     settle(app, task);
@@ -323,7 +323,7 @@ fn a_write_failing_part_way_reports_the_outputs_written_before_it() {
 }
 
 /// What the notice card of the person's run says.
-fn notice_text(app: &Signex) -> String {
+pub(super) fn notice_text(app: &Signex) -> String {
     let notice = app.document_view.error_notice.as_ref().expect("a notice");
     notice.detail.render_en_us()
 }

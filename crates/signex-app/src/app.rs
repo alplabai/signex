@@ -155,6 +155,7 @@ pub use timing::TimingMsg;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
+pub(crate) mod running_exports;
 pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;

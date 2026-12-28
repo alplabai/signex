@@ -78,6 +78,20 @@ impl CommandTarget {
         }
     }
 
+    /// The target of a STEP or glTF model, kept in the app's state while
+    /// the model is made: a quit waits only for its write.
+    pub(crate) fn kept_while_made(mut self) -> Self {
+        self.route.set_hold(None);
+        self
+    }
+
+    /// [`Self::kept_while_made`]'s target, about to be written.
+    pub(super) fn held(mut self, app: &Signex) -> Self {
+        let hold = app.ui_state.running_exports.hold();
+        self.route.set_hold(Some(hold));
+        self
+    }
+
     /// Land `bytes` crash-safely; `what` names the deliverable in the
     /// failure text ("PDF", "netlist", "BOM").
     async fn land(self, bytes: Vec<u8>, what: &str) -> Result<(), String> {

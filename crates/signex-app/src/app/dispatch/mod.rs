@@ -255,7 +255,7 @@ fn dispatch_window_message(app: &mut Signex, message: WindowMsg) -> Task<Message
                 // No window is left to ask in: a keymap write that does
                 // not save no longer holds the exit (#3325).
                 app.ui_state.main_window_opened = false;
-                return app.flush_quit_writes_then(iced::exit());
+                return app.exit_once_exports_ended();
             }
             app.ui_state.forget_window_os_scale(id);
             app.forget_window_geometry(id);

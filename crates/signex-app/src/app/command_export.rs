@@ -15,6 +15,7 @@ use super::export_stamp::{ExportStamp, answered_else};
 use super::folder_export::{FolderFile, FolderGrant, FolderRefusal, artifact_of, named_key};
 use super::picked_file::ports_of;
 use super::root_binding::{HOST_SEPARATORS, folder_key};
+use super::running_exports::ExportHold;
 use super::store_failure::failure_text;
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, EffectTarget};
@@ -28,6 +29,17 @@ pub(crate) enum CommandRoute {
     /// Outside every open project, by path, or why not. With a confine (an
     /// agent's write) only inside that folder, links followed.
     Outside(Result<Box<FolderGrant>, FileRefusal>),
+}
+
+impl CommandRoute {
+    /// [`ExportStamp::set_hold`] of the route's stamp, if it has one.
+    pub(crate) fn set_hold(&mut self, hold: Option<ExportHold>) {
+        match self {
+            Self::Project(Ok(export)) => export.stamp.set_hold(hold),
+            Self::Outside(Ok(grant)) => grant.stamp.set_hold(hold),
+            Self::Project(Err(_)) | Self::Outside(Err(_)) => {}
+        }
+    }
 }
 
 /// One command export admitted under one folder of an open project.
@@ -158,7 +170,7 @@ fn route_of(
     );
     let export = admitted.map(|admitted| {
         Box::new(ProjectExport {
-            stamp: ExportStamp::new(ports, admitted),
+            stamp: ExportStamp::new(app, ports, admitted),
             project: project.dir().to_path_buf(),
             root,
             folder,
@@ -200,7 +212,7 @@ fn grant_outside(
             within,
         )
         .map_err(|refused| FileRefusal::Because(refused.to_string()))?;
-    let stamp = ExportStamp::new(ports, admitted);
+    let stamp = ExportStamp::new(app, ports, admitted);
     Ok(Box::new(FolderGrant { stamp, key }))
 }
 

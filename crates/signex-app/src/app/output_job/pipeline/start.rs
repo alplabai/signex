@@ -208,6 +208,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
             ..JobReport::default()
         },
         stopped: None,
+        is_package_unknown: false,
         viewable: Vec::new(),
         layout: Layout {
             project_dir: scope.project_dir,

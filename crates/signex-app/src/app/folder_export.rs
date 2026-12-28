@@ -281,7 +281,7 @@ fn grant_picked_folder(app: &Signex, folder: &Path) -> Result<Box<FolderGrant>, 
         .admission
         .admit_picked_folder(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
-    let stamp = ExportStamp::new(ports, admitted);
+    let stamp = ExportStamp::new(app, ports, admitted);
     Ok(Box::new(FolderGrant { stamp, key }))
 }
 

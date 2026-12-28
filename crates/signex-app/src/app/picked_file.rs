@@ -55,7 +55,7 @@ fn grant_picked_file(app: &Signex, path: &Path) -> Result<Box<PickedGrant>, Stri
         .admission
         .admit_picked_file(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
-    let stamp = ExportStamp::new(ports, admitted);
+    let stamp = ExportStamp::new(app, ports, admitted);
     Ok(Box::new(PickedGrant { stamp, key }))
 }
 

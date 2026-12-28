@@ -58,7 +58,7 @@ fn grant_picked(app: &Signex, folder: &Path) -> Result<(ExportStamp, StoreKey), 
         .admission
         .admit_picked_folder_listing(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
-    Ok((ExportStamp::new(ports, admitted), key))
+    Ok((ExportStamp::new(app, ports, admitted), key))
 }
 
 fn grant_command(
@@ -82,7 +82,7 @@ fn grant_command(
             within,
         )
         .map_err(|refused| refused.to_string())?;
-    Ok((ExportStamp::new(ports, admitted), key))
+    Ok((ExportStamp::new(app, ports, admitted), key))
 }
 
 impl FolderListing {

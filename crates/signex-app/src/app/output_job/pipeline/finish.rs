@@ -101,9 +101,9 @@ impl Signex {
         trigger: RunTrigger,
         waiting: Option<WaitingCommand>,
         result: Result<JobReport, String>,
-        wrote: Vec<String>,
+        partial: Option<Translatable>,
     ) -> Task<Message> {
-        say_run_ended(self, job, trigger, waiting, result, wrote)
+        say_run_ended(self, job, trigger, waiting, result, partial)
     }
 
     /// Keep `record` in the history of `job`: in its open draft, and in the
@@ -202,16 +202,11 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
         None => job.report.outputs.iter().map(|o| o.name.clone()).collect(),
         Some(_) => Vec::new(),
     };
-    let wrote: Vec<String> = job
-        .report
-        .outputs
-        .iter()
-        .flat_map(|o| o.files.iter().cloned())
-        .collect();
     let result: Result<JobReport, String> = match &job.stopped {
         None => Ok(job.report.clone()),
         Some(stopped) => Err(stopped_text(&stopped.at, &stopped.reason)),
     };
+    let partial = (result.as_ref().err()).and_then(|reason| partial_end(job, reason));
     app.end_project_write(&job_path);
     app.note_job_outputs_written(&job_path, &current);
     app.show_run_end(&job_path, result.is_ok());
@@ -219,8 +214,28 @@ fn end_job_run(app: &mut Signex, run: u64) -> Task<Message> {
     if waiting.is_none() && trigger != RunTrigger::Command {
         tasks.push(app.record_job_run(&job_path, record, asked_by));
     }
-    tasks.push(app.say_run_ended(job_path, trigger, waiting, result, wrote));
+    tasks.push(app.say_run_ended(job_path, trigger, waiting, result, partial));
     Task::batch(tasks)
+}
+
+/// What a run that stopped for `reason` says when it wrote files, or may
+/// have; `None` when it wrote nothing. No atomicity across a run's files
+/// (Hakan 2026-12-19).
+fn partial_end(run: &JobRun, reason: &str) -> Option<Translatable> {
+    let wrote: Vec<&str> = (run.report.outputs.iter())
+        .flat_map(|output| output.files.iter().map(String::as_str))
+        .collect();
+    let said = if run.is_package_unknown {
+        Translatable::new(ids::NOTICE_OUTPUT_JOB_UNFINISHED)
+    } else if wrote.is_empty() {
+        return None;
+    } else {
+        Translatable::new(ids::NOTICE_OUTPUT_JOB_STOPPED_PART_WAY).arg("files", wrote.join(", "))
+    };
+    Some(
+        said.arg("job", run.job.display().to_string())
+            .arg("reason", reason.to_string()),
+    )
 }
 
 fn finish_unstarted_run(
@@ -230,7 +245,7 @@ fn finish_unstarted_run(
     waiting: Option<WaitingCommand>,
     reason: String,
 ) -> Task<Message> {
-    app.say_run_ended(job, trigger, waiting, Err(reason), Vec::new())
+    app.say_run_ended(job, trigger, waiting, Err(reason), None)
 }
 
 fn say_run_ended(
@@ -239,21 +254,9 @@ fn say_run_ended(
     trigger: RunTrigger,
     waiting: Option<WaitingCommand>,
     result: Result<JobReport, String>,
-    wrote: Vec<String>,
+    partial: Option<Translatable>,
 ) -> Task<Message> {
     let by_person = matches!(trigger, RunTrigger::Manual | RunTrigger::Selected);
-    // A run that stopped after writing some files names them, never says it
-    // wrote nothing (no atomicity across a run's files; Hakan 2026-12-19).
-    let partial = result
-        .as_ref()
-        .err()
-        .filter(|_| !wrote.is_empty())
-        .map(|reason| {
-            Translatable::new(ids::NOTICE_OUTPUT_JOB_STOPPED_PART_WAY)
-                .arg("job", job.display().to_string())
-                .arg("files", wrote.join(", "))
-                .arg("reason", reason.clone())
-        });
     let card = waiting.is_none() && by_person && !app.has_output_job_tab(&job);
     match (&result, &partial) {
         (Ok(report), _) => super::super::run::log_report(WHAT, report),

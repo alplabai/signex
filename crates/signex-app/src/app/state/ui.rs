@@ -527,6 +527,8 @@ pub struct UiState {
     /// What was unsaved when the last quit started waiting for that write;
     /// a saved wait asks again only for edits made since (#3991).
     pub quit_wait_unsaved: Option<super::QuitWaitUnsaved>,
+    /// The exports under way, and the quit that waits for them.
+    pub(crate) running_exports: crate::app::running_exports::RunningExports,
     /// What was unsaved when the open Exit confirm was shown; its Discard
     /// All asks again for an edit made since, to a listed item too (#3996).
     /// Boxed: no mark is one pointer of `UiState` (#2412 ceiling).

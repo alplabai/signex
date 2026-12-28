@@ -322,6 +322,9 @@ notice-output-job-failed = Export Job { $job } wrote nothing: { $reason }
 # $job is the .snxout file; $files the files it wrote before it stopped,
 # comma-separated; $reason is why, in English. Those files stay written.
 notice-output-job-stopped-part-way = Export Job { $job } stopped part-way after writing { $files }: { $reason }
+# $job is the .snxout file; $reason is why, in English. The answer to the write
+# was lost, so which files were written is not known.
+notice-output-job-unfinished = Export Job { $job }: the package may be unfinished: { $reason }
 # $job is the .snxout file, $profile the run profile, $count its outputs out of
 # date when the project closed (mockup row 114, Before closing the project: Ask).
 notice-output-job-out-of-date = Export Job { $job }: profile { $profile } has { $count } outputs out of date. Open the project and run it to bring them up to date.

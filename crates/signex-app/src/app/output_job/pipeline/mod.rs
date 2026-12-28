@@ -139,6 +139,9 @@ pub struct JobRun {
     pub seconds: u32,
     pub report: JobReport,
     pub stopped: Option<Stopped>,
+    /// The store's answer to the package was lost, so what was written is
+    /// not known and the run never says it wrote nothing.
+    pub is_package_unknown: bool,
     /// The files the Gerber Viewer reads, relative to the folder written.
     pub viewable: Vec<String>,
     pub(crate) layout: Layout,
