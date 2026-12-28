@@ -537,10 +537,10 @@ fn handle_erc_quick_fix(app: &mut Signex, index: usize) -> Task<Message> {
                 uuid: uuid::Uuid::now_v7(),
                 position: signex_types::schematic::Point::new(target.world_x, target.world_y),
             };
-            app.apply_engine_command(
+            crate::app::handlers::editing_commands::run_one_edit(
+                app,
+                crate::app::command::RunShown::PLACED,
                 signex_engine::Command::PlaceNoConnect { no_connect: nc },
-                false,
-                false,
             );
             // Re-run ERC so the cleared violation drops out of the
             // panel without forcing the user to press F8, then focus

@@ -13,6 +13,7 @@ use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface
 use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::repository_port::{OverBranch, write_to};
+use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
 use crate::app::state::{ErrorNotice, ProjectId};
 use crate::app::{Message, Signex, TabKind, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
@@ -606,8 +607,7 @@ fn request_branch_switch(app: &mut Signex, request: SwitchRequest) -> Task<Messa
     // checked below by the usual rule (work running / unsaved edits).
     app.ui_state.project_git.parked = None;
     app.ui_state.project_git.saving.clear();
-    app.commit_pending_title_block_drafts();
-    if !app.settle_board_sketch_of(None) {
+    if !settle_open_documents(app, SettleScope::All) {
         return Task::none();
     }
     app.clear_save_offer();

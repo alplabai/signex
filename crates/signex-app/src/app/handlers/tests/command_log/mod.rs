@@ -206,6 +206,46 @@ fn a_move_replays_its_offset_on_its_item_while_another_is_selected() {
     assert_eq!(newest(&app).outcome, LogOutcome::Ok(None));
 }
 
+/// The replay of one command is a batch: an object locked since, here by the
+/// union it is in, is skipped and named, and the row says nothing changed.
+#[test]
+fn a_replayed_move_of_an_object_locked_since_changes_nothing() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, path) = app_with_parts();
+    select(&mut app, &[1]);
+    move_part(&mut app, 1, 2.54, 0.0);
+    let seq = newest(&app).seq;
+    let union = signex_types::schematic::SchUnion {
+        uuid: uuid::Uuid::from_u128(88),
+        name: "Kept2326".to_string(),
+        tags: Vec::new(),
+        members: vec![uuid::Uuid::from_u128(1), uuid::Uuid::from_u128(2)],
+        locked: true,
+    };
+    let engine = app.document_state.engines.get_mut(&path).expect("open");
+    assert!(engine.execute(Command::CreateUnion { union }).is_ok());
+    let at = position(&app, &path, 1);
+    let steps = app.document_state.engines[&path].undo_position();
+    let mark = crate::diagnostics::newest_entry_id();
+
+    replay(&mut app, seq);
+
+    assert_eq!(position(&app, &path, 1), at);
+    assert_eq!(
+        app.document_state.engines[&path].undo_position(),
+        steps,
+        "no undo step"
+    );
+    let reason = failure(&newest(&app)).to_string();
+    assert!(reason.contains("changed nothing"), "{reason}");
+    let skipped = crate::diagnostics::entries_since(mark)
+        .entries
+        .into_iter()
+        .filter(|entry| entry.message.contains("union Kept2326"))
+        .count();
+    assert_eq!(skipped, 1);
+}
+
 #[test]
 fn a_finished_move_tool_is_one_row_with_its_input() {
     let (mut app, path) = app_with_parts();

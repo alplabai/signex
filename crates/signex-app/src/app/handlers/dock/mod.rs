@@ -4,6 +4,8 @@ use crate::dock::DockMessage;
 
 use super::super::*;
 
+#[cfg(test)]
+mod batch_of_one_tests;
 mod child_sheet_identity;
 mod color_hex;
 #[cfg(test)]
@@ -47,9 +49,12 @@ mod port_name_tests;
 mod pre_placement_position;
 pub(crate) mod project_navigation;
 mod property_editor;
+#[cfg(test)]
+mod property_row_tests;
 mod quit_prompt_mark;
 #[cfg(test)]
 mod quit_prompt_mark_tests;
+pub(crate) mod row_edit;
 mod sch_library;
 mod search_prefs_persist;
 #[cfg(test)]

@@ -6,7 +6,8 @@
 //! unknown name) is reported in Messages.
 
 use super::super::super::*;
-use crate::app::mutation_gateway::MutationOutcome;
+use super::row_edit::row_edit_reporting;
+use crate::app::command::RunShown;
 use crate::panels::SheetVariableMsg;
 
 impl Signex {
@@ -147,18 +148,11 @@ fn set_sheet_variable(app: &mut Signex, name: &str, value: Option<String>) -> Re
         name: name.to_string(),
         value,
     };
-    let (outcome, refusal) = app.apply_engine_command_reporting(command, false, false);
-    if let Some(reason) = refusal {
-        return Err(reason);
+    let changed = row_edit_reporting(app, RunShown::PLACED, vec![command])?;
+    if changed {
+        app.report_sheet_variable_issues();
     }
-    match outcome {
-        MutationOutcome::Failed => Err("the edit was refused".to_string()),
-        MutationOutcome::Unchanged => Ok(false),
-        MutationOutcome::Changed => {
-            app.report_sheet_variable_issues();
-            Ok(true)
-        }
-    }
+    Ok(changed)
 }
 
 fn report_sheet_variable_issues(app: &Signex) {

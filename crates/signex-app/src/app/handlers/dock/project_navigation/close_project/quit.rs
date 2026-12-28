@@ -1,6 +1,7 @@
 //! App quit: the quit request, its confirmation and the gates that hold it.
 
 use super::*;
+use crate::app::state::document_kinds::settle_open_documents;
 
 impl Signex {
     /// Entry point for every app-exit request — chrome ✕, File ▸ Exit,
@@ -180,11 +181,7 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
 }
 
 fn prepare_quit(app: &mut Signex) -> bool {
-    app.commit_pending_title_block_drafts();
-    if !app.settle_board_sketch_of(None) {
-        return false;
-    }
-    !app.hold_quit_while_path_op()
+    settle_open_documents(app, SettleScope::All) && !app.hold_quit_while_path_op()
 }
 
 fn hold_quit_while_path_op(app: &mut Signex) -> bool {
@@ -283,7 +280,7 @@ fn handle_app_quit_confirm(
             // reason for anything still unsaved so nothing is lost. A
             // sketch drawn behind the prompt is applied first, or the
             // prompt stays up.
-            if !app.settle_board_sketch_of(None) {
+            if !settle_open_sketch(app, SettleScope::All) {
                 app.ui_state.app_quit_confirm = Some(state);
                 return Task::none();
             }

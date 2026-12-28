@@ -10,6 +10,8 @@ use signex_engine::{Command, MirrorAxis, SelectionTransform};
 
 use signex_types::schematic::BusEntry;
 
+use super::editing_commands::run_one_edit;
+use crate::app::command::RunShown;
 use crate::app::{Signex, Tool};
 
 impl Signex {
@@ -158,15 +160,12 @@ fn handle_selection_rotate_requested(app: &mut Signex, clockwise: bool) {
         .or_else(|| app.lone_bus_entry(&selected))
         .or_else(|| only_part_texts(app, &selected))
     {
-        app.apply_engine_command(
-            Command::RotateSelection {
-                items: item,
-                angle_degrees: if clockwise { -90.0 } else { 90.0 },
-                keep_wires: app.ui_state.move_keeps_wires,
-            },
-            true,
-            true,
-        );
+        let command = Command::RotateSelection {
+            items: item,
+            angle_degrees: if clockwise { -90.0 } else { 90.0 },
+            keep_wires: app.ui_state.move_keeps_wires,
+        };
+        run_one_edit(app, RunShown::ONE_EDIT, command);
         return;
     }
     app.transform_selection_about_centre(selected, transform);
@@ -213,15 +212,12 @@ fn mirror_selection(app: &mut Signex, axis: MirrorAxis) {
         .lone_symbol(&selected)
         .or_else(|| app.lone_bus_entry(&selected))
     {
-        app.apply_engine_command(
-            Command::MirrorSelection {
-                items: item,
-                axis,
-                keep_wires: app.ui_state.move_keeps_wires,
-            },
-            true,
-            true,
-        );
+        let command = Command::MirrorSelection {
+            items: item,
+            axis,
+            keep_wires: app.ui_state.move_keeps_wires,
+        };
+        run_one_edit(app, RunShown::ONE_EDIT, command);
         return;
     }
     app.transform_selection_about_centre(selected, SelectionTransform::Mirror(axis));
@@ -293,16 +289,13 @@ fn transform_part_with_placed_texts(
     let Some(centre) = part.map(|s| s.position) else {
         return false;
     };
-    app.apply_engine_command(
-        Command::TransformSelection {
-            items: vec![item],
-            centre,
-            transform,
-            keep_wires: app.ui_state.move_keeps_wires,
-        },
-        true,
-        true,
-    );
+    let command = Command::TransformSelection {
+        items: vec![item],
+        centre,
+        transform,
+        keep_wires: app.ui_state.move_keeps_wires,
+    };
+    run_one_edit(app, RunShown::ONE_EDIT, command);
     true
 }
 
@@ -318,16 +311,13 @@ fn transform_selection_about_centre(
         // Nothing transformable is selected; let the engine name a
         // sheet symbol / pin / field if that is what blocked it.
         if !selected.is_empty() {
-            app.apply_engine_command(
-                Command::TransformSelection {
-                    items: selected,
-                    centre: signex_types::schematic::Point::new(0.0, 0.0),
-                    transform,
-                    keep_wires: app.ui_state.move_keeps_wires,
-                },
-                true,
-                true,
-            );
+            let command = Command::TransformSelection {
+                items: selected,
+                centre: signex_types::schematic::Point::new(0.0, 0.0),
+                transform,
+                keep_wires: app.ui_state.move_keeps_wires,
+            };
+            run_one_edit(app, RunShown::ONE_EDIT, command);
         }
         return;
     };
@@ -338,16 +328,13 @@ fn transform_selection_about_centre(
     } else {
         grid_pivot(centre, transform, f64::from(app.ui_state.grid_size_mm))
     };
-    app.apply_engine_command(
-        Command::TransformSelection {
-            items: selected,
-            centre,
-            transform,
-            keep_wires: app.ui_state.move_keeps_wires,
-        },
-        true,
-        true,
-    );
+    let command = Command::TransformSelection {
+        items: selected,
+        centre,
+        transform,
+        keep_wires: app.ui_state.move_keeps_wires,
+    };
+    run_one_edit(app, RunShown::ONE_EDIT, command);
 }
 
 /// A pivot near `centre` about which `transform` maps grid points to grid

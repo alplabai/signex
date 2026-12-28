@@ -2,6 +2,8 @@
 //! of the group, one undo step.
 
 use super::super::super::*;
+use super::row_edit::row_batch;
+use crate::app::command::RunShown;
 use crate::panels::{MultiEditMsg, multi_edit_from_text};
 use iced::Task;
 
@@ -65,8 +67,8 @@ fn apply_multi_edit(app: &mut Signex, edit: &signex_engine::MultiEdit) {
         );
         return;
     }
-    // A refused batch is logged by the gateway.
-    app.apply_engine_commands(commands, true, true);
+    // A refusal is already in Messages.
+    row_batch(app, RunShown::COMMAND, commands);
 }
 
 impl Signex {

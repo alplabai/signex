@@ -47,7 +47,7 @@ use crate::app::core::event::{
 use crate::app::core::mutation_outcome::MutationOutcome;
 
 pub(crate) use agent_step::{StepEnd, StepStart};
-pub(crate) use edit_commands::CommandsRun;
+pub(crate) use edit_commands::{CommandsRun, OneCommand};
 pub(crate) use group::GroupStep;
 pub(crate) use run::SheetRun;
 pub(crate) use step::{LandedStep, StepLanding, StepRefused};

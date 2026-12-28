@@ -3,6 +3,8 @@
 //! the sheet's undo timeline, its depth limit and its save point.
 
 use super::super::super::*;
+use super::run_one_edit;
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::mutation_gateway::MutationOutcome;
 use signex_types::theme::Color;
 
@@ -38,11 +40,16 @@ impl Signex {
             }
         }
         self.end_parameter_edit_runs();
-        self.apply_engine_command_reporting(
-            signex_engine::Command::SetNetColors { colors },
-            false,
-            false,
-        )
+        let planned = Planned {
+            commands: vec![signex_engine::Command::SetNetColors { colors }],
+            kept: (),
+            step: None,
+        };
+        match run_click(self, RunShown::PLACED, planned) {
+            Ok(landed) if landed.changed => (MutationOutcome::Changed, None),
+            Ok(_) => (MutationOutcome::Unchanged, None),
+            Err(reason) => (MutationOutcome::Failed, Some(reason)),
+        }
     }
 
     /// The Active Bar's "Clear All Net Colors", the command of the same id
@@ -109,7 +116,7 @@ impl Signex {
                 let command = signex_engine::Command::SetNetColors {
                     colors: Default::default(),
                 };
-                cleared.sheets += usize::from(self.apply_engine_command(command, false, false));
+                cleared.sheets += usize::from(run_one_edit(self, RunShown::PLACED, command));
             } else {
                 cleared.sheets += usize::from(self.clear_colors_of_parked_sheet(&path));
             }
