@@ -405,20 +405,20 @@ fn text_of(read: ReadBytes) -> Result<String, String> {
 pub(crate) fn load_sheet(path: &Path, read: ReadBytes) -> Loaded<SchematicSheet> {
     let text = text_of(read).map_err(|why| format!("read schematic {}: {why}", path.display()))?;
     let disk = crate::persist::DiskRead::of(path, &text);
-    let parsed = crate::app::project_bodies::parse_sheet(&text, path)
+    crate::app::project_bodies::parse_sheet(&text, path)
         .with_context(|| format!("parse schematic {}", path.display()))
-        .map_err(|error| format!("{error:#}"))?;
-    Ok((Box::new(parsed.sheet), disk))
+        .map(|parsed| (Box::new(parsed.sheet), disk))
+        .map_err(|error| format!("{error:#}"))
 }
 
 /// The board in `read`, the bytes of `path`.
 pub(crate) fn load_board(path: &Path, read: ReadBytes) -> Loaded<PcbBoard> {
     let text = text_of(read).map_err(|why| format!("read pcb {}: {why}", path.display()))?;
     let disk = crate::persist::DiskRead::of(path, &text);
-    let parsed = signex_types::format::SnxPcb::parse(&text)
+    signex_types::format::SnxPcb::parse(&text)
         .with_context(|| format!("parse pcb {}", path.display()))
-        .map_err(|error| format!("{error:#}"))?;
-    Ok((Box::new(parsed.board), disk))
+        .map(|parsed| (Box::new(parsed.board), disk))
+        .map_err(|error| format!("{error:#}"))
 }
 
 /// The symbol container `bytes`, read from `path`, as an open document.

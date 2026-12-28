@@ -16,7 +16,9 @@ use crate::app::document_read::{
 use crate::app::picked_file::ports_of;
 use crate::app::root_binding::run_effect;
 use crate::app::store_failure::failure_text;
+use crate::app::untrusted_file::UntrustedRead;
 use crate::io_ports::worker::run_job;
+use crate::io_ports::{LocalRegularFiles, RegularFileRead};
 
 /// What the worker of an open answers.
 type ReadResult = Result<Box<LoadedDocument>, OpenFailure>;
@@ -166,17 +168,25 @@ async fn read_bytes(read: OpenRead, path: &Path) -> ReadBytes {
     }
 }
 
-/// The read no port does ([`OpenRoute::ByPath`]).
+/// The read no root and no pick admits ([`OpenRoute::ByPath`]).
 async fn read_by_path(path: &Path) -> ReadBytes {
     let path = path.to_path_buf();
-    let read = run_job(move || std::fs::read(path)).await;
-    read.map_err(ReadFault::Unread)?.map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            ReadFault::Missing(error.to_string())
-        } else {
-            ReadFault::Unread(error.to_string())
-        }
-    })
+    let read = run_job(move || {
+        let disk: &dyn RegularFileRead = &LocalRegularFiles;
+        disk.read_capped(&path, u64::MAX)
+    });
+    read.await
+        .map_err(ReadFault::Unread)?
+        .map_err(|why| match why {
+            UntrustedRead::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                ReadFault::Missing(error.to_string())
+            }
+            UntrustedRead::Io(error) => ReadFault::Unread(error.to_string()),
+            UntrustedRead::NotARegularFile => ReadFault::Unread("not a regular file".into()),
+            UntrustedRead::TooLarge { bytes } => {
+                ReadFault::Unread(format!("too large ({bytes} bytes)"))
+            }
+        })
 }
 
 /// The system's codes for a missing file and for a missing folder.

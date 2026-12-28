@@ -8,6 +8,7 @@ use signex_commands::admission::Subject;
 
 use super::super::super::*;
 use crate::app::document_read::{Loaded, load_board, load_sheet};
+use crate::io_ports::is_nothing_at;
 
 use super::new_project::{
     NewProjectPlan, RuleSeed, new_project_parts, write_new_project,
@@ -872,7 +873,7 @@ fn open_schematic_resolved(
             .and_then(|segment| segment.to_str())
             .unwrap_or("");
         let companion = dir.join(format!("{stem}.snxprj"));
-        if companion.exists() && !app.companion_project_is_busy(&companion) {
+        if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
             match app.load_or_activate_project(&companion) {
                 // The companion project's cold `.snxlib` mounts
                 // prepare off-thread (#99 part 2c); its task is
@@ -961,7 +962,7 @@ fn open_pcb_resolved(
             .and_then(|segment| segment.to_str())
             .unwrap_or("");
         let companion = dir.join(format!("{stem}.snxprj"));
-        if companion.exists() && !app.companion_project_is_busy(&companion) {
+        if !is_nothing_at(&companion) && !app.companion_project_is_busy(&companion) {
             match app.load_or_activate_project(&companion) {
                 // The companion project's cold `.snxlib` mounts
                 // prepare off-thread (#99 part 2c); its task is
