@@ -1121,6 +1121,8 @@ mod tests;
 #[cfg(test)]
 mod text_extents_tests;
 #[cfg(test)]
+mod text_style_draw_tests;
+#[cfg(test)]
 mod variant_value_tests;
 #[cfg(test)]
 mod wire_style_render_tests;
