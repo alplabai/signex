@@ -921,7 +921,7 @@ fn a_picked_read_and_a_listing_by_path_reach_their_ports() {
         .admit_picked_read(&person, file.clone())
         .expect("admitted");
     let folder = admission
-        .admit_picked_folder(&person, out.clone())
+        .admit_picked_folder_listing(&person, out.clone())
         .expect("admitted");
     let both = |ports: &InstalledPorts| {
         let log = SeenLog::default();

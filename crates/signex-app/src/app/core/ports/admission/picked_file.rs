@@ -1,9 +1,11 @@
-//! The one-shot grants of a file or a folder the person picked in a dialog
-//! (maintainer decisions of 2026-12-19 and 2026-12-23; write-ledger.md, "A
-//! picked file", "A picked folder"). Only admission makes them, here, apart
-//! from every command row: a file's reaches that one file, to write it or to
-//! read it, and gives no right on its folder, a folder's reaches the files of
-//! one export under it, and none records a bind.
+//! The one-shot grants of a file or a folder the person picked in a dialog.
+//! The writes rest on the maintainer decisions of 2026-12-19 and 2026-12-23
+//! about exports (write-ledger.md, "A picked file", "A picked folder"). The
+//! read of a picked file does not: it serves the picked-file port of
+//! ADR-0006's port table. Only admission makes them, here, apart from every
+//! command row: a file's reaches that one file, to write it or to read it,
+//! and gives no right on its folder, a folder's reaches the files of one
+//! export under it, its listing's that one folder, and none records a bind.
 
 use signex_commands::admission::{ScopeRefusal, Subject};
 use signex_commands::capability::Capability;
@@ -69,6 +71,28 @@ impl Admission {
     ) -> Result<Admitted, NotAdmitted> {
         self.export_scope(subject, &folder)
             .map(|scope| Admitted::stamp_picked_folder(scope, folder))
+    }
+
+    /// The stamp of the listing of `folder`, which `subject` picked for an
+    /// export. Its scope reaches nothing to write.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::admit_picked_folder`], for the same subjects.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "the fabrication outputs ask for it when slice 5d moves them"
+        )
+    )]
+    pub(crate) fn admit_picked_folder_listing(
+        &self,
+        subject: &Subject,
+        folder: StoreKey,
+    ) -> Result<Admitted, NotAdmitted> {
+        self.picked_scope(subject, &EXPORT, confine_to(&folder))
+            .map(|scope| Admitted::stamp_folder_listing(scope, folder))
     }
 
     /// The scope of an export to the `picked` place alone.

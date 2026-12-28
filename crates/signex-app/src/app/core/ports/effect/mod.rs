@@ -472,9 +472,9 @@ impl Effect {
     }
 
     /// What a stamp must be for to issue this effect: a root's lifecycle
-    /// only under a person's root grant, a folder's files and its listing by
-    /// path only under the two folder grants, everything else only under a
-    /// command's stamp.
+    /// only under a person's root grant, a folder's files by path only under
+    /// the two folder grants, its listing by path only under a listing's own,
+    /// everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -485,9 +485,8 @@ impl Effect {
             Self::WritePickedFile(_) => &[Purpose::PickedFile],
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::ReadPickedFile(_) => &[Purpose::PickedRead],
-            Self::WriteFolderByPath(_) | Self::ListFolderByPath(_) => {
-                &[Purpose::PickedFolder, Purpose::CommandFolder]
-            }
+            Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
+            Self::ListFolderByPath(_) => &[Purpose::FolderListing],
             Self::RemoveEntry(_) => &[Purpose::Delete],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::ViewHistory(_) => &[Purpose::HistoryView],

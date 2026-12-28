@@ -59,7 +59,8 @@ impl Admission {
 
 /// The document alone, whether a bind holds its folder or not. This is the
 /// one place that decides a look at the history needs no bind. The read of a
-/// picked file is confined the same way (`picked_file.rs`).
+/// picked file and the listing of an export's folder are confined the same
+/// way (`picked_file.rs`, `command_folder.rs`).
 pub(super) fn confine_to(document: &StoreKey) -> Result<Confine, ConfineError> {
     Confine::new([document.clone()], document.join(WRITES_NOWHERE))
 }

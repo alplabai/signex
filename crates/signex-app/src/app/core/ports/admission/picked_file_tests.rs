@@ -141,6 +141,7 @@ fn a_picked_folder_stamp_issues_an_export_under_that_folder_and_nothing_else() {
         Effect::WriteArtifact(output("out")),
         Effect::WritePickedFile(output("out")),
         Effect::MakeArtifactFolder(inside.clone()),
+        Effect::ListFolderByPath(key("out")),
         Effect::ReadDocument(inside),
     ] {
         assert_eq!(

@@ -40,14 +40,19 @@ pub(crate) enum Purpose {
     PickedRead,
     /// The files of one export into the folder a person picked: the stamp
     /// `Admission::admit_picked_folder` alone makes, which no command row
-    /// gives and which issues that write, held or by path, the folder's
-    /// listing by path, and no other effect.
+    /// gives and which issues that write, held or by path, and no other
+    /// effect.
     PickedFolder,
     /// The files of one command's export into a folder outside every open
     /// project: the stamp `Admission::admit_command_folder` alone makes,
-    /// which issues the folder write and the listing by path and no other
-    /// effect.
+    /// which issues the folder write by path and no other effect.
     CommandFolder,
+    /// The listing of the one folder an export goes into: the stamp
+    /// `Admission::admit_picked_folder_listing` and
+    /// `Admission::admit_command_folder_listing` alone make, for whoever may
+    /// make that export, which issues the folder's listing by path and no
+    /// other effect.
+    FolderListing,
     /// One delete in one project: the stamp `Admission::admit_delete` alone
     /// makes, for the person in the window only, which no command row gives
     /// and which issues a removal and no other effect.
@@ -108,8 +113,9 @@ impl EffectTarget {
 /// lifecycle on the roots its scope names, a journal line in the project
 /// at one root, a read of one journal of one project, the write or the read
 /// of one picked file, one export's files under one folder, picked or named by a
-/// command, one delete or one commit of files below a project's root, a
-/// look at one document's history, or a write to one repository.
+/// command, the listing of that one folder, one delete or one commit of files
+/// below a project's root, a look at one document's history, or a write to one
+/// repository.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -120,6 +126,7 @@ enum Grant {
     PickedRead(StoreKey),
     PickedFolder(StoreKey),
     CommandFolder(StoreKey),
+    FolderListing(StoreKey),
     Delete { project: StoreKey },
     VersionRecord { project: StoreKey },
     HistoryView(StoreKey),
@@ -225,6 +232,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the listing of the one `folder` an export goes
+    /// into, and nothing else.
+    pub(super) fn stamp_folder_listing(scope: EffectScope, folder: StoreKey) -> Self {
+        Self {
+            scope,
+            capability: Capability::Read,
+            grant: Grant::FolderListing(folder),
+        }
+    }
+
     /// Admission's stamp of one delete below the root of the project at
     /// `project`, and nothing else.
     pub(super) fn stamp_delete(scope: EffectScope, project: StoreKey) -> Self {
@@ -278,6 +295,7 @@ impl Admitted {
             | Grant::PickedRead(_)
             | Grant::PickedFolder(_)
             | Grant::CommandFolder(_)
+            | Grant::FolderListing(_)
             | Grant::Delete { .. }
             | Grant::VersionRecord { .. }
             | Grant::HistoryView(_)
@@ -304,6 +322,7 @@ impl Admitted {
             Grant::PickedRead(_) => Purpose::PickedRead,
             Grant::PickedFolder(_) => Purpose::PickedFolder,
             Grant::CommandFolder(_) => Purpose::CommandFolder,
+            Grant::FolderListing(_) => Purpose::FolderListing,
             Grant::Delete { .. } => Purpose::Delete,
             Grant::VersionRecord { .. } => Purpose::VersionRecord,
             Grant::HistoryView(_) => Purpose::HistoryView,
@@ -314,14 +333,15 @@ impl Admitted {
     /// Whether an effect under this stamp may touch `key`: a command's
     /// within its target, a root grant's only at a root its scope names, a
     /// journal stamp's (append or read) only at its project's root, a
-    /// picked file's, a history look's and a repository write's only at that
-    /// file or folder, a picked folder's and a command folder's only under
-    /// it, a delete's and a commit's only below its project's root, never
-    /// the root itself.
+    /// picked file's, a folder listing's, a history look's and a repository
+    /// write's only at that file or folder, a picked folder's and a command
+    /// folder's only under it, a delete's and a commit's only below its
+    /// project's root, never the root itself.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(own)
             | Grant::PickedRead(own)
+            | Grant::FolderListing(own)
             | Grant::HistoryView(own)
             | Grant::RepositoryWrite(own) => key == own,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
