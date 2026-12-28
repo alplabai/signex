@@ -416,8 +416,9 @@ fn image_copies_written(
             )
         {
             // A library body names this path: the copy never takes another
-            // name, so the body stays its library's version (#4367).
-            crate::diagnostics::log_warning(
+            // name, so the body stays its library's version (#4367). The
+            // line is kept whole: the path carries its point past the log cut.
+            crate::diagnostics::log_worded_warning(
                 t!(i18n, ids::IMAGES_SYMBOL_PICTURE_NAME_TAKEN, "file" => file).into_string(),
             );
             app.keep_image_copy_owed(save, copy);
