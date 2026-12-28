@@ -409,6 +409,84 @@ fn an_agent_sets_clears_and_is_refused_a_skew() {
     assert_eq!(board(&app, &path).options.length_groups[0].skew_mm, None);
 }
 
+/// #4365 item 1 (#4381 review): the New group row makes a group with a
+/// skew and no target, held to its skew only; an empty Target drops a
+/// group's band while it keeps a skew; `set_length_group` makes one with
+/// `skew` alone, answers `null` for its target and tolerance, and refuses
+/// to leave a group with neither a band nor a skew.
+#[test]
+fn a_skew_only_group_is_made_in_the_tab_and_by_the_command() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    type_in(&mut app, LengthField::NewName, "DDR_DQ");
+    type_in(&mut app, LengthField::NewSkew, "0.25");
+    send(&mut app, LengthMatchingMsg::GroupAdded);
+    let group = board(&app, &path).options.length_groups[0].clone();
+    assert!(!group.has_target(), "{group:?}");
+    assert_eq!(group.skew_mm, Some(0.25));
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    let row = &facts.expect("facts").groups[0];
+    assert!(!row.has_target(), "{row:?}");
+
+    let document = format!("document={}", path.display());
+    let made = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "skew=0.1", "members=CLK"],
+    ));
+    let clk = &made["groups"][0];
+    assert!(clk["target_mm"].is_null(), "{made}");
+    assert!(clk["tolerance_mm"].is_null(), "{made}");
+    assert_eq!(clk["out_of_band"], 0, "{made}");
+    assert!(clk["members"][0]["delta_mm"].is_null(), "{made}");
+
+    let before = board(&app, &path).options;
+    let refused = headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "skew="],
+    );
+    assert!(
+        matches!(&refused, CommandOutcome::Disabled { reason }
+            if signex_i18n::RenderTranslatable::render_en_us(reason)
+                .contains("a target and a tolerance, or a skew")),
+        "{refused:?}"
+    );
+    assert_eq!(board(&app, &path).options, before, "nothing changed");
+
+    let banded = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "target=10", "tolerance=0.5"],
+    ));
+    assert_eq!(banded["groups"][0]["target_mm"], 10.0, "{banded}");
+    let unbanded = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "target="],
+    ));
+    assert!(unbanded["groups"][0]["target_mm"].is_null(), "{unbanded}");
+
+    // In the tab: a typed target bands the DDR group, an empty one drops it.
+    let ddr = group.uuid;
+    send(&mut app, LengthMatchingMsg::GroupPicked(ddr));
+    type_in(&mut app, LengthField::Target, "28.5");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Target),
+    );
+    let stored = &board(&app, &path).options.length_groups[0];
+    assert!(stored.has_target(), "{stored:?}");
+    type_in(&mut app, LengthField::Target, "");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Target),
+    );
+    let stored = &board(&app, &path).options.length_groups[0];
+    assert!(!stored.has_target(), "{stored:?}");
+    assert_eq!(stored.skew_mm, Some(0.25));
+}
+
 // #3462: drag between groups, Show on board, the Delete group confirm.
 
 /// A second group, CLK at 10 ± 0.5 mm; the DDR group stays.

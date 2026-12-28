@@ -182,6 +182,8 @@ pub fn report(board: &PcbBoard) -> Vec<GroupReport> {
         .collect()
 }
 
+/// A member of a group without a target (#4365 item 1) has no band: it is
+/// in band whatever its length, with no delta; its skew is the group's.
 fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberReport {
     let length = member_net(board, net).map(|number| net_matched_length_mm(board, number));
     let (length_mm, status) = match length {
@@ -195,11 +197,46 @@ fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberRepo
     MemberReport {
         net: net.to_string(),
         delta_mm: length_mm
-            .filter(|_| status != MemberStatus::Unrouted)
+            .filter(|_| status != MemberStatus::Unrouted && group.has_target())
             .map(|mm| mm - group.target_mm),
         length_mm,
         status,
     }
+}
+
+/// The members of `board`'s length groups whose via barrels cannot be
+/// measured (#4381 review): the net has a via, and the board's stack
+/// cannot place its copper layers (a copper or dielectric row with no
+/// thickness). Their lengths leave the barrels out, so the run says it
+/// could not check them.
+pub fn unmeasured_members(board: &PcbBoard) -> Vec<UnmeasuredMember> {
+    let mut out = Vec::new();
+    for group in &board.options.length_groups {
+        for net in &group.members {
+            let Some(number) = member_net(board, net) else {
+                continue;
+            };
+            if !pcb_geom::net_via_barrels_measurable(board, number) {
+                out.push(UnmeasuredMember {
+                    group: group.name.clone(),
+                    net: net.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// A length-group member whose via barrels the run could not measure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnmeasuredMember {
+    pub group: String,
+    pub net: String,
+}
+
+/// The run note of `member`; shared with Run DRC's Messages.
+pub fn unmeasured_member_warning(member: &UnmeasuredMember) -> signex_i18n_ids::Translatable {
+    crate::notes::length_not_measured(&member.group, &member.net)
 }
 
 /// The number of the net a group names `name`, matched exactly; `None`

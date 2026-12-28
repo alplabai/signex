@@ -120,8 +120,9 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// board-edge check when it was skipped (#3764), then each pour whose fill
 /// could not be computed (#4013), then each pad whose shape cannot be built
 /// (#4288), then each layer whose filled board drawings' area was not
-/// checked (#4324), then each footprint that still has a mirrored stock
-/// land (#4244). The remarks included:
+/// checked (#4324), then each length-group member whose via barrels could
+/// not be measured (#4381 review), then each footprint that still has a
+/// mirrored stock land (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -166,6 +167,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unmeasured_lengths.iter())
+            .map(crate::unmeasured_member_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -176,7 +182,8 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
 /// Whether `report`'s run checked everything it says: no
 /// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
 /// clearance taken from the default, a keepout, item or drawing skipped,
-/// the board edge, a fill, a pad or a filled drawing's area not checked).
+/// the board edge, a fill, a pad, a filled drawing's area or a length
+/// member's via barrels not checked).
 /// The answer `check_drc`'s `incomplete` gives (#4313 review); `fix_drc`'s
 /// `complete` reads it too.
 pub fn run_is_complete(report: &DrcReport) -> bool {

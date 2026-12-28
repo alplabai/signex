@@ -661,6 +661,13 @@ length-matching-all-in-band = all in band
 # second while fewer than two members are routed.
 length-matching-skew = skew { $spread } / { $skew } mm
 length-matching-skew-unmeasured = skew max { $skew } mm
+# #4381 review: groups whose spread is over their skew, every member in its
+# band or not; never "all in band" beside them.
+length-matching-over-skew-count = { $count ->
+    [one] 1 group over skew
+   *[other] { $count } groups over skew
+}
+length-matching-over-skew = over skew
 # The rule box's skew field label (empty field = no skew), and a group's
 # current spread readout (a dash while fewer than two members are routed).
 length-matching-skew-field = Skew

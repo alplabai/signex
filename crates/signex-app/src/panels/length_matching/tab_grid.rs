@@ -151,6 +151,13 @@ fn header<'a>(
             t!(ctx.i18n, ids::LENGTH_MATCHING_OUT_COUNT, "count" => out),
             PillTone::Err,
         )
+    } else if group.is_over_skew() {
+        // The skew pill beside it says by how much (#4381 review).
+        status_pill(
+            ctx,
+            t!(ctx.i18n, ids::LENGTH_MATCHING_OVER_SKEW),
+            PillTone::Err,
+        )
     } else {
         status_pill(
             ctx,
@@ -197,8 +204,8 @@ fn header<'a>(
 }
 
 /// Target, tolerance, skew (empty = none) and topology in a dashed box
-/// tagged "rule". Typing
-/// picks the group; Enter applies the value.
+/// tagged "rule"; a skew-only group's target and tolerance are empty too.
+/// Typing picks the group; Enter applies the value.
 fn rule_box<'a>(
     ctx: &'a PanelContext,
     facts: &LengthMatchingFacts,
@@ -208,11 +215,19 @@ fn rule_box<'a>(
     let r = resolve(&ctx.tokens);
     let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
     let editable = !facts.read_only;
+    // A skew-only group's target and tolerance read empty, as no skew does.
+    let band_value = |mm: f64| {
+        if group.has_target() {
+            format.number(mm)
+        } else {
+            String::new()
+        }
+    };
     let target = rule_value(
         ctx,
         group.uuid,
         LengthField::Target,
-        format.number(group.target_mm),
+        band_value(group.target_mm),
         is_current,
         editable,
     );
@@ -220,7 +235,7 @@ fn rule_box<'a>(
         ctx,
         group.uuid,
         LengthField::Tolerance,
-        format.number(group.tolerance_mm),
+        band_value(group.tolerance_mm),
         is_current,
         editable,
     );
@@ -300,7 +315,9 @@ fn rule_value<'a>(
 /// Member / Length (mm) / Δ target over the axis ends of the bars.
 fn axis_row<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let span = AXIS_TOLERANCES * group.tolerance_mm.max(0.0);
+    // A skew-only group's axis is centred on its members (`bar_axis_mm`).
+    let (centre, half) = group.bar_axis_mm();
+    let span = AXIS_TOLERANCES * half;
     let end = |mm: f64| {
         text(UserText::new(fixed(mm)))
             .size(TS.caption)
@@ -308,9 +325,9 @@ fn axis_row<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, Panel
             .color(r.ink4)
     };
     let axis = row![
-        end(group.target_mm - span),
+        end(centre - span),
         Space::new().width(Length::Fill),
-        text(UserText::new(fixed(group.target_mm)))
+        text(UserText::new(fixed(centre)))
             .size(TS.caption)
             .font(Font {
                 weight: font::Weight::Bold,
@@ -318,7 +335,7 @@ fn axis_row<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, Panel
             })
             .color(ti(ctx.tokens.text)),
         Space::new().width(Length::Fill),
-        end(group.target_mm + span),
+        end(centre + span),
     ]
     .width(Length::FillPortion(BAR_PORTION));
     let head = |id: MessageId, width: Length| {
@@ -414,10 +431,11 @@ fn member_row<'a>(
             .boxed(),
         None => Space::new().width(number_width()).boxed(),
     };
+    let (centre, half) = group.bar_axis_mm();
     let bar = container(target_band(
         member.length_mm.unwrap_or(0.0),
-        group.target_mm,
-        group.tolerance_mm,
+        centre,
+        half,
         BandSize::Full,
         TargetBandStyle::from_tokens(&ctx.tokens, TS.body),
     ))

@@ -636,6 +636,11 @@ fn log_report(
     for fills in &report.unchecked_fills {
         crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
     }
+    for member in &report.unmeasured_lengths {
+        crate::diagnostics::log_warning(
+            signex_drc::unmeasured_member_warning(member).render_en_us(),
+        );
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }

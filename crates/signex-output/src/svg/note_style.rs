@@ -3,15 +3,16 @@
 //! A plain note's box prints behind the circuit, its text and every rich
 //! note above it. Where each applies and the stacking rule:
 //! `docs/architecture/snxsch-note-format.md`, "Colours and author". The
-//! export has no alpha for a fill or a line, so the colour's alpha is not
-//! printed.
+//! export has no alpha for a fill or a line: a fully clear fill prints
+//! none, and a see-through one prints laid over the paper, at the back
+//! under the circuit, a rich note's box too (#4381 review).
 
 use signex_types::schematic::{Aabb, SchematicDefaults, TextNote, TextNoteFormat};
 use signex_types::theme::Color;
 
 use super::family::alias_for_family;
 use super::geometry::rect_path;
-use super::rich_note::{NotDrawn, rich_note_elements};
+use super::rich_note::{NotDrawn, RichPrint, rich_note_print};
 use super::{SvgElement, SvgStyle, normalize_standard_text};
 use crate::pdf::ColourMode;
 use crate::pdf::PdfOptions;
@@ -20,8 +21,9 @@ use crate::pdf::palette::SchematicPalette;
 
 /// How the page prints one note.
 pub(super) enum NotePrint {
-    /// A rich note that compiled: its frame and its paths.
-    Rich(Vec<SvgElement>),
+    /// A rich note that compiled: the back box of a see-through fill, then
+    /// its frame and its paths.
+    Rich(RichPrint),
     /// A plain note, or a rich note printed as its source: the font alias,
     /// the text with `${...}` resolved, and whether its rich compile did not
     /// finish (#3248).
@@ -47,7 +49,7 @@ pub(super) fn plan_notes(
         .map(|note| {
             let mut unfinished = false;
             if note.format == TextNoteFormat::Typst {
-                match rich_note_elements(
+                match rich_note_print(
                     note,
                     &opts.note_compiler,
                     xform,
@@ -75,8 +77,9 @@ pub(super) fn plan_notes(
         .collect()
 }
 
-/// The boxes of the notes `plan` prints as plain text, in note order: the
-/// back layer, pushed before the circuit.
+/// The boxes of the notes `plan` prints as plain text and the see-through
+/// boxes of its rich notes, in note order: the back layer, pushed before
+/// the circuit.
 pub(super) fn push_plain_note_boxes(
     elements: &mut Vec<SvgElement>,
     notes: &[TextNote],
@@ -86,11 +89,14 @@ pub(super) fn push_plain_note_boxes(
     palette: &SchematicPalette,
 ) {
     for (note, print) in notes.iter().zip(plan) {
-        let NotePrint::Plain {
-            font_alias, text, ..
-        } = print
-        else {
-            continue;
+        let (font_alias, text) = match print {
+            NotePrint::Rich(rich) => {
+                elements.extend(rich.back.clone());
+                continue;
+            }
+            NotePrint::Plain {
+                font_alias, text, ..
+            } => (font_alias, text),
         };
         if note.fill.is_none() && note.border_color.is_none() {
             continue;
@@ -107,15 +113,31 @@ pub(super) fn push_plain_note_boxes(
     }
 }
 
-/// The fill `note`'s box prints in: its own, except in Black & White, where
-/// it prints as `paper` so the black text over it stays readable.
+/// The fill `note`'s box prints in: its own laid over `paper` by its alpha,
+/// except in Black & White, where it prints as `paper` so the black text
+/// over it stays readable. A fully clear fill prints none.
 pub(super) fn own_fill(note: &TextNote, mode: ColourMode, paper: Rgb) -> Option<Rgb> {
-    let own = rgb(note.fill.as_ref()?);
+    let own = note.fill.as_ref().filter(|fill| fill.a > 0)?;
     Some(if mode == ColourMode::BlackAndWhite {
         paper
     } else {
-        own
+        over_paper(own, paper)
     })
+}
+
+/// Whether `note`'s own fill lets what is under it show: neither clear nor
+/// solid. Its box prints at the back, under the circuit (#4368).
+pub(super) fn is_see_through(note: &TextNote) -> bool {
+    (note.fill.as_ref()).is_some_and(|fill| fill.a > 0 && fill.a < u8::MAX)
+}
+
+/// `color` laid over `paper` by its alpha: what a see-through fill looks
+/// like on the page where nothing else is under it.
+fn over_paper(color: &Color, paper: Rgb) -> Rgb {
+    let alpha = f32::from(color.a) / 255.0;
+    let (r, g, b) = rgb(color);
+    let mix = |own: f32, page: f32| own * alpha + page * (1.0 - alpha);
+    (mix(r, paper.0), mix(g, paper.1), mix(b, paper.2))
 }
 
 /// How far a plain note's box reaches past its text, in mm.

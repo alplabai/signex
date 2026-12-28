@@ -64,7 +64,7 @@ pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
 pub use filled_drawings::{UncheckedFills, unchecked_fills_warning};
 pub use flags::{FlaggedRule, RuleFlag};
-pub use length_groups::LengthSubject;
+pub use length_groups::{LengthSubject, UnmeasuredMember, unmeasured_member_warning};
 pub use profile::{DrcRuleChange, DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
 pub use rules::{DEFAULT_CLEARANCE_MM, DrcRules};
 pub use severity::{
@@ -222,6 +222,9 @@ pub struct DrcReport {
     /// Layers with filled board drawings (#4324) whose check is on but
     /// reads no drawing's area: silkscreen and solder mask, in that order.
     pub unchecked_fills: Vec<UncheckedFills>,
+    /// Length-group members whose via barrels could not be measured (#4381
+    /// review), in group then member order: their length was not checked.
+    pub unmeasured_lengths: Vec<UnmeasuredMember>,
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
@@ -249,6 +252,7 @@ impl DrcReport {
             && self.failed_fills.is_empty()
             && self.unbuildable_pads.is_empty()
             && self.unchecked_fills.is_empty()
+            && self.unmeasured_lengths.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary

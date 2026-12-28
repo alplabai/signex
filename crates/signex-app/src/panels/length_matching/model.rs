@@ -81,6 +81,33 @@ impl LengthGroupRow {
         let tolerance = self.tolerance_mm.max(0.0);
         (self.target_mm - tolerance, self.target_mm + tolerance)
     }
+
+    /// Whether the group has a target (`LengthGroup::has_target`); a group
+    /// without one has a skew only (#4365 item 1) and shows no band.
+    pub fn has_target(&self) -> bool {
+        signex_types::pcb_length::is_a_target(self.target_mm)
+    }
+
+    /// The centre and half width the bars are drawn against, in mm: the
+    /// band, or for a skew-only group the middle of its measured members
+    /// with half the skew each side, so a member reads outside exactly when
+    /// the spread is over the skew.
+    pub fn bar_axis_mm(&self) -> (f64, f64) {
+        if self.has_target() {
+            return (self.target_mm, self.tolerance_mm.max(0.0));
+        }
+        let half = self.skew_mm.unwrap_or(0.0).max(0.0) / 2.0;
+        let mut measured = (self.members.iter())
+            .filter(|m| m.status.is_measured())
+            .filter_map(|m| m.length_mm);
+        let Some(first) = measured.next() else {
+            return (0.0, half);
+        };
+        let (low, high) = measured.fold((first, first), |(low, high), mm| {
+            (low.min(mm), high.max(mm))
+        });
+        ((low + high) / 2.0, half)
+    }
 }
 
 /// The groups of the board in view.
@@ -104,6 +131,11 @@ impl LengthMatchingFacts {
 
     pub fn out_of_band(&self) -> usize {
         self.groups.iter().map(LengthGroupRow::out_of_band).sum()
+    }
+
+    /// Groups whose measured members are further apart than their skew.
+    pub fn over_skew(&self) -> usize {
+        self.groups.iter().filter(|g| g.is_over_skew()).count()
     }
 
     pub fn group(&self, uuid: Uuid) -> Option<&LengthGroupRow> {
@@ -171,6 +203,9 @@ pub enum LengthField {
     NewName,
     NewTarget,
     NewTolerance,
+    /// A new group's skew: with it, target and tolerance may stay empty
+    /// (#4365 item 1).
+    NewSkew,
 }
 
 impl LengthField {

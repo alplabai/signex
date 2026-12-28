@@ -332,3 +332,95 @@ fn a_target_that_rounds_to_zero_nm_is_refused() {
     });
     assert!(refused.is_err(), "{refused:?}");
 }
+
+/// #4365 item 1: a new group with a skew needs no target or tolerance; it
+/// is held to its skew only, and its members are never out of band.
+#[test]
+fn a_new_group_with_a_skew_needs_no_target() {
+    let skew_only = GroupEdit {
+        name: "DDR_DQ".into(),
+        skew_mm: Some(Some(0.25)),
+        members: Some(vec!["DDR_DQ0".into(), "DDR_DQ6".into()]),
+        ..GroupEdit::default()
+    };
+    let board = with(&board(), &skew_only, 100);
+    let group = &board.options.length_groups[0];
+    assert!(!group.has_target(), "{group:?}");
+    assert_eq!((group.target_mm, group.tolerance_mm), (0.0, 0.0));
+    let report = &report(&board)[0];
+    assert_eq!(report.out_of_band(), 0, "no band: {report:?}");
+    let spread = report.skew().expect("two measured members");
+    assert!(spread.is_over, "28.91 - 28.40 is over 0.25: {spread:?}");
+    assert!(report.members.iter().all(|m| m.delta_mm.is_none()));
+
+    let mut engine = BoardEngine::new(self::board(), 1);
+    let landed = engine.execute(BoardCommand::SetBoardOptions {
+        options: Box::new(board.options.clone()),
+    });
+    assert!(landed.is_ok(), "the options command takes it: {landed:?}");
+
+    // A target alone or a tolerance alone is still refused, and so is a
+    // group with neither a band nor a skew.
+    for half in [
+        GroupEdit {
+            target_mm: Some(28.5),
+            ..skew_only.clone()
+        },
+        GroupEdit {
+            tolerance_mm: Some(0.25),
+            ..skew_only.clone()
+        },
+        GroupEdit {
+            skew_mm: None,
+            ..skew_only.clone()
+        },
+    ] {
+        assert_eq!(
+            set_group(&self::board(), &half, Uuid::nil),
+            Err(LengthGroupRefusal::NewGroupNeedsBand),
+            "{half:?}"
+        );
+    }
+}
+
+/// An edit drops a group's band and keeps its skew; clearing the skew of a
+/// group without a target, or dropping the band of one without a skew,
+/// is refused and the board keeps its group.
+#[test]
+fn a_band_is_dropped_only_where_a_skew_stays() {
+    let board = with(&board(), &ddr(), 100);
+    let drop_band = GroupEdit {
+        name: "DDR_DQ".into(),
+        clear_band: true,
+        ..GroupEdit::default()
+    };
+    assert_eq!(
+        set_group(&board, &drop_band, Uuid::nil),
+        Err(LengthGroupRefusal::NeedsTargetOrSkew)
+    );
+    let with_skew = GroupEdit {
+        skew_mm: Some(Some(0.25)),
+        ..drop_band.clone()
+    };
+    let board = with(&board, &with_skew, 0);
+    assert!(!board.options.length_groups[0].has_target());
+    assert_eq!(board.options.length_groups[0].skew_mm, Some(0.25));
+    let clear_skew = GroupEdit {
+        name: "DDR_DQ".into(),
+        skew_mm: Some(None),
+        ..GroupEdit::default()
+    };
+    assert_eq!(
+        set_group(&board, &clear_skew, Uuid::nil),
+        Err(LengthGroupRefusal::NeedsTargetOrSkew)
+    );
+    let band_back = GroupEdit {
+        name: "DDR_DQ".into(),
+        target_mm: Some(28.5),
+        tolerance_mm: Some(0.25),
+        ..GroupEdit::default()
+    };
+    let board = with(&board, &band_back, 0);
+    assert!(board.options.length_groups[0].has_target());
+    assert_eq!(board.options.length_groups[0].tolerance_mm, 0.25);
+}

@@ -714,6 +714,12 @@ else the selection, on the board in view only) and for Length Tuning the
 target in mm (`value`); the answer lists each tuned net and its length.
 Coupled (both nets at once) pair meanders are not done yet.
 
+What a set of nets must reach is a length-matching group
+([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)): a target with its
+tolerance, a skew (how far apart its longest and shortest member may be),
+or both (#4365). A skew-only group gives tuning no target: lengthen its
+shortest members toward the longest, as Length Tuning does.
+
 ### A differential pair in Properties
 
 Selecting a track of a differential pair (the pair the router finds:

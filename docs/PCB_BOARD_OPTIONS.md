@@ -216,7 +216,7 @@ of a layer tab, the Layers panel's colour chips and `set_layer_color` /
 Length-matching groups (#2797) are `[[board_options.length_groups]]`, written
 only when the board has one, and then the board writes `snxpcb/1.12`; a
 group's `skew` (#4365) is written only when set and raises it to
-`snxpcb/1.24`. The
+`snxpcb/1.24`; a skew-only group leaves out `target` and `tolerance`. The
 Length Matching tab and `set_length_group` / `remove_length_group` set them,
 each as one `SetBoardOptions` undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)).
 

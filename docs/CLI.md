@@ -3098,6 +3098,12 @@ with none) and `spread_mm`, the longest minus the shortest measured member
 (`null` while fewer than two members are routed), the spread Run DRC checks
 against the skew.
 
+A new group needs `target` and `tolerance`, or a `skew` (#4365 item 1): a
+skew-only group is checked against its skew only, and its `target_mm` and
+`tolerance_mm` answer `null`. `target=` or `tolerance=` with nothing after
+it drops the band of a group that keeps a skew; an edit that would leave a
+group with neither is refused.
+
 ## Design Notebook
 
 `notebook <verb>` runs a Design Notebook command by its own name, as `run`

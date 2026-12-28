@@ -217,3 +217,71 @@ fn a_target_that_rounds_to_zero_nm_is_refused_on_write() {
         Err(FormatError::NonFiniteField { .. })
     ));
 }
+
+/// A group with a skew and no target (#4365 item 1).
+fn skew_only(n: u128, name: &str) -> LengthGroup {
+    LengthGroup {
+        target_mm: 0.0,
+        tolerance_mm: 0.0,
+        skew_mm: Some(0.25),
+        ..group(n, name, &["DDR_DQ0", "DDR_DQ1"])
+    }
+}
+
+/// #4365 item 1: a skew-only group leaves out `target` and `tolerance`,
+/// writes `snxpcb/1.24` and reads back the same; a re-save is identical,
+/// and a group with a target beside it keeps its keys.
+#[test]
+fn a_skew_only_group_round_trips_under_snxpcb_1_24() {
+    let mut board = empty_board();
+    board.options.length_groups = vec![skew_only(1, "DDR_DQ"), group(2, "CLK", &["CLK"])];
+    let text = save(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_24, "{text}");
+    assert_eq!(text.matches("\ntarget =").count(), 1, "CLK only: {text}");
+    assert_eq!(text.matches("\ntolerance =").count(), 1, "CLK only: {text}");
+    let file = SnxPcb::parse(&text).unwrap();
+    assert!(!file.is_from_newer_minor());
+    assert_eq!(
+        file.board.options.length_groups,
+        board.options.length_groups
+    );
+    assert!(!file.board.options.length_groups[0].has_target());
+    assert!(file.board.options.length_groups[1].has_target());
+    assert_eq!(file.write_string().unwrap(), text, "re-save is identical");
+}
+
+/// A group that has neither a target nor a skew, or only one of target and
+/// tolerance, refuses the file on load; a skew-only group whose skew goes
+/// refuses the save, as does one that keeps a tolerance without a target.
+#[test]
+fn a_group_without_a_target_needs_a_skew() {
+    let mut board = empty_board();
+    board.options.length_groups = vec![skew_only(1, "DDR_DQ")];
+    let text = save(&board);
+    for (from, to) in [
+        ("skew = 250000", "tolerance = 1"),
+        ("skew = 250000", "target = 1"),
+        ("skew = 250000\n", ""),
+    ] {
+        let broken = text.replacen(from, to, 1);
+        assert_ne!(broken, text, "{from} is in {text}");
+        assert!(
+            matches!(
+                SnxPcb::parse(&broken),
+                Err(FormatError::TsvFieldParse { .. })
+            ),
+            "{to}: {broken}"
+        );
+    }
+    let mut no_skew = board.clone();
+    no_skew.options.length_groups[0].skew_mm = None;
+    assert!(matches!(
+        SnxPcb::new(no_skew).write_string(),
+        Err(FormatError::NonFiniteField { .. })
+    ));
+    board.options.length_groups[0].tolerance_mm = 0.1;
+    assert!(matches!(
+        SnxPcb::new(board).write_string(),
+        Err(FormatError::NonFiniteField { .. })
+    ));
+}

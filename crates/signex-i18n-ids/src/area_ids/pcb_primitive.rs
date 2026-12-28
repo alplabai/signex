@@ -470,6 +470,8 @@ define_ids! {
     // #4365: a skew group's spread against its skew.
     LENGTH_MATCHING_SKEW = "length-matching-skew";
     LENGTH_MATCHING_SKEW_UNMEASURED = "length-matching-skew-unmeasured";
+    LENGTH_MATCHING_OVER_SKEW_COUNT = "length-matching-over-skew-count";
+    LENGTH_MATCHING_OVER_SKEW = "length-matching-over-skew";
     // #4366: the skew field of the rule box and the spread readout.
     LENGTH_MATCHING_SKEW_FIELD = "length-matching-skew-field";
     LENGTH_MATCHING_SPREAD = "length-matching-spread";

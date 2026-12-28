@@ -300,9 +300,14 @@ impl Signex {
                     .into_string()
             })
         };
+        // An empty Target or Tolerance drops the band of a group that keeps
+        // a skew (#4365 item 1); the engine refuses it for one without.
+        let is_empty = text.trim().is_empty();
         let value = match field {
             LengthField::Name => Ok(None),
-            LengthField::Skew if text.trim().is_empty() => Ok(None),
+            LengthField::Skew | LengthField::Target | LengthField::Tolerance if is_empty => {
+                Ok(None)
+            }
             _ => length().map(Some),
         };
         let value = match value {
@@ -315,6 +320,7 @@ impl Signex {
         let rename = text.clone();
         self.edit_length_group(board, group, |edit, _| match field {
             LengthField::Name => edit.rename = Some(rename),
+            LengthField::Target | LengthField::Tolerance if is_empty => edit.clear_band = true,
             LengthField::Target => edit.target_mm = value,
             LengthField::Skew => edit.skew_mm = Some(value),
             _ => edit.tolerance_mm = value,
@@ -325,31 +331,45 @@ impl Signex {
             .drop_drafts(&[field]);
     }
 
-    /// Add Group: the New group row's name, target and tolerance.
+    /// Add Group: the New group row's name with its target and tolerance,
+    /// its skew, or both (#4365 item 1). An empty target, tolerance or skew
+    /// is left out; the engine refuses a group with neither a band nor a
+    /// skew.
     fn add_length_group(&mut self, board: &Path) {
         let ui = &self.document_view.panel_ctx.length_matching_ui;
         let typed = |field| ui.drafts.get(&field).cloned().unwrap_or_default();
-        let (name, target, tolerance) = (
-            typed(LengthField::NewName),
-            typed(LengthField::NewTarget),
-            typed(LengthField::NewTolerance),
-        );
-        let (Some(target_mm), Some(tolerance_mm)) =
-            (parse_number(&target), parse_number(&tolerance))
-        else {
-            let bad = if parse_number(&target).is_none() {
-                target
+        let name = typed(LengthField::NewName);
+        let mut values = [None; 3];
+        let fields = [
+            LengthField::NewTarget,
+            LengthField::NewTolerance,
+            LengthField::NewSkew,
+        ];
+        for (value, field) in values.iter_mut().zip(fields) {
+            let text = typed(field);
+            if text.trim().is_empty() {
+                continue;
+            }
+            // A skew that is not finite goes to the engine, which refuses it
+            // with the board file's wording.
+            let read = if field == LengthField::NewSkew {
+                parse_typed_number(&text)
             } else {
-                tolerance
+                parse_number(&text)
             };
-            let why = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => bad);
-            self.refuse_length_edit(why.into_string());
-            return;
-        };
+            let Some(mm) = read else {
+                let why = t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text);
+                self.refuse_length_edit(why.into_string());
+                return;
+            };
+            *value = Some(mm);
+        }
+        let [target_mm, tolerance_mm, skew_mm] = values;
         let edit = GroupEdit {
             name: name.clone(),
-            target_mm: Some(target_mm),
-            tolerance_mm: Some(tolerance_mm),
+            target_mm,
+            tolerance_mm,
+            skew_mm: skew_mm.map(Some),
             ..GroupEdit::default()
         };
         match self.set_length_group_on(board, &edit) {
@@ -367,6 +387,7 @@ impl Signex {
                     LengthField::NewName,
                     LengthField::NewTarget,
                     LengthField::NewTolerance,
+                    LengthField::NewSkew,
                 ]);
                 if let Some(made) = made {
                     ui.apply(&LengthMatchingMsg::GroupPicked(made));
