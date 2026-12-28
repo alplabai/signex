@@ -2,9 +2,14 @@
 //! (`state/commands/`): the handler plans over the core's state, and each
 //! kind of plan runs through the one commit that kind of document has.
 
+use std::path::Path;
+
 use iced::Task;
 use serde_json::Value;
+use signex_engine::pcb::BoardCommand;
 use signex_engine::{Command, StepOrigin};
+use signex_i18n::t;
+use signex_i18n_ids::{MessageId, Translatable};
 
 use super::document_operands::named;
 use super::operand_handlers::refused;
@@ -14,8 +19,10 @@ use crate::app::Signex;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::modules::refused_why;
 use crate::app::state::commands::{
-    AskedAs, BoardPlan, CommandPlan, CoreHandler, DiagramPlan, PlanRefusal, ProjectPlan, SheetPlan,
+    AskedAs, BoardAnswer, BoardPlan, CommandPlan, CoreHandler, DiagramPlan, PlanRefusal,
+    ProjectPlan, SheetPlan,
 };
+use crate::app::state::pcb_edit::CheckedStep;
 use crate::keymap::AppCommandId;
 
 /// Run `command` from its operands by `route`.
@@ -134,15 +141,61 @@ fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
     let BoardPlan {
         board,
         commands,
+        label,
+        refused_as,
         answer,
     } = plan;
+    let changed = if commands.is_empty() {
+        None
+    } else {
+        let ran = commit_board(app, &board, commands, label);
+        Some(ran.map_err(|why| match refused_as {
+            Some(id) => PlanRefusal::Named(Translatable::new(id).arg("why", why)),
+            None => PlanRefusal::Text(why),
+        })?)
+    };
+    let answer = match answer {
+        BoardAnswer::Planned(answer) => answer,
+        BoardAnswer::Read(read) => {
+            let engine = (app.document_state.board_engine(&board))
+                .ok_or_else(|| "the board is not open".to_string())?;
+            read.answer(&board, engine)
+        }
+    };
+    // With nothing run the answer stands: a dry run keeps its own `changed`.
+    Ok(match changed {
+        Some(changed) => with_changed(answer, changed),
+        None => answer,
+    })
+}
+
+/// Run `commands` on `board` as one undo step named `label`. Whether they
+/// changed it.
+fn commit_board(
+    app: &mut Signex,
+    board: &Path,
+    commands: Vec<BoardCommand>,
+    label: Option<MessageId>,
+) -> Result<bool, String> {
+    let label = label.map(|id| t!(app.ui_state.i18n, id).into_string());
+    let step = match &label {
+        Some(label) => {
+            let engine = (app.document_state.board_engine(board))
+                .ok_or_else(|| "the board is not open".to_string())?;
+            Some(CheckedStep {
+                label,
+                expected_revision: engine.revision(),
+            })
+        }
+        None => None,
+    };
     let patches = app
-        .execute_board_commands(&board, commands, None)
+        .execute_board_commands(board, commands, step)
         .map_err(|error| error.to_string())?;
-    if app.active_tab_path().as_deref() == Some(board.as_path()) {
+    if app.active_tab_path().as_deref() == Some(board) {
         app.refresh_pcb_highlight();
     }
-    Ok(with_changed(answer, !patches.is_empty()))
+    Ok(!patches.is_empty())
 }
 
 fn run_project(app: &mut Signex, plan: ProjectPlan) -> Result<Value, PlanRefusal> {

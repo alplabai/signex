@@ -9,7 +9,6 @@
 use std::path::PathBuf;
 
 use serde_json::Value;
-use signex_engine::pcb::BoardCommand;
 use signex_engine::{Command, ProjectModulesCommand};
 use signex_i18n_ids::Translatable;
 use uuid::Uuid;
@@ -21,18 +20,29 @@ use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;
 
 pub(crate) mod arrange;
+mod auto_place;
 pub(crate) mod block_diagram;
+pub(crate) mod board;
+pub(crate) mod board_items;
+mod board_layers;
+mod board_outline;
+pub(crate) mod board_panel;
+pub(crate) mod board_rooms;
+mod board_rules;
 pub(crate) mod drawing;
 mod edit_sheet;
+pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
 pub(crate) mod modules;
 pub(crate) mod properties;
+pub(crate) mod room_answer;
 mod run_shown;
 pub(crate) mod selection;
 mod timing_lanes;
 pub(crate) mod transform;
 
+pub(crate) use board::{BoardAnswer, BoardPlan};
 pub(crate) use run_shown::RunShown;
 
 /// The call a handler plans for. Its target is the document the `document`
@@ -69,15 +79,6 @@ pub(crate) enum AskedAs {
     /// The channel view first, then the lease, then read-only, as a click
     /// and a Properties row ask.
     Click,
-}
-
-/// Board commands, run as one undo step.
-#[derive(Debug)]
-pub(crate) struct BoardPlan {
-    pub(crate) board: PathBuf,
-    pub(crate) commands: Vec<BoardCommand>,
-    /// The run fills in `changed`.
-    pub(crate) answer: Value,
 }
 
 /// An edit of a project file, one step of its history.
@@ -125,6 +126,8 @@ pub(crate) type CoreHandler =
 /// The commands of the core, by id. `scripts/check_sheet_change_seam.sh`
 /// reads the handlers' names here.
 pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
+    ("arrange_in_room", DocumentState::plan_arrange_in_room),
+    ("auto_place", DocumentState::plan_auto_place),
     ("bind_timing_lane", DocumentState::plan_bind_timing_lane),
     ("block_remove", DocumentState::plan_block_remove),
     (
@@ -162,6 +165,32 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         DocumentState::plan_set_text_note_frame,
     ),
     ("set_text_note_size", DocumentState::plan_set_text_note_size),
+    ("lock_board_items", DocumentState::plan_lock_board_items),
+    ("remove_board_panel", DocumentState::plan_remove_board_panel),
+    ("set_board_outline", DocumentState::plan_set_board_outline),
+    ("set_board_panel", DocumentState::plan_set_board_panel),
+    ("set_board_room", DocumentState::plan_set_board_room),
+    (
+        "set_footprint_rotation",
+        DocumentState::plan_set_footprint_rotation,
+    ),
+    ("set_footprint_side", DocumentState::plan_set_footprint_side),
+    ("set_footprint_text", DocumentState::plan_set_footprint_text),
+    ("set_layer_sizes", DocumentState::plan_set_layer_sizes),
+    ("set_layer_stack", DocumentState::plan_set_layer_stack),
+    ("set_pad_shape", DocumentState::plan_set_pad_shape),
+    ("set_pad_teardrop", DocumentState::plan_set_pad_teardrop),
+    (
+        "set_pad_thermal_relief",
+        DocumentState::plan_set_pad_thermal_relief,
+    ),
+    (
+        "set_pour_thermal_relief",
+        DocumentState::plan_set_pour_thermal_relief,
+    ),
+    ("set_teardrop_rule", DocumentState::plan_set_teardrop_rule),
+    ("set_via_span", DocumentState::plan_set_via_span),
+    ("unlock_board_items", DocumentState::plan_unlock_board_items),
 ];
 
 /// The document the call names, or why it names none.

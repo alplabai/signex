@@ -14,7 +14,6 @@ use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
 use super::board_area_operands as area;
-use super::board_edit_operands as board_edit;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
@@ -30,7 +29,6 @@ use super::footprint_assign_operands as fp_assign;
 use super::footprint_pad_operands as fp_pads;
 use super::footprint_place_operands as fp_place;
 use super::footprint_sketch_operands as fp_sketch;
-use super::footprint_text_operands as fp_text;
 use super::hierarchy_operands as hierarchy;
 use super::layer_strip_operands as strip;
 use super::library_dialog_operands as lib_dialog;
@@ -54,7 +52,6 @@ use super::smart_paste_operands as smart_paste;
 use super::start_project_operands as start_rows;
 use super::symbol_pin_operands as symbol_pins;
 use super::symbol_shape_operands as symbol_shape;
-use super::thermal_operands as thermal;
 use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
@@ -356,7 +353,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_board_polygon_pour", area::place_polygon_pour),
     ("place_board_keepout", area::place_keepout),
     ("place_board_pour_cutout", area::place_pour_cutout),
-    ("set_footprint_text", fp_text::set_footprint_text),
     // #2838: the symbol editor's curve shapes on the symbol named.
     ("symbol_draw_elliptical_arc", symbol_shape::elliptical_arc),
     ("symbol_draw_bezier", symbol_shape::bezier),
@@ -366,8 +362,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("edit_symbol_pins", symbol_pins::edit_symbol_pins),
     // #2936, #2937: board footprints by id, and footprint assignment.
     ("set_footprint_position", fp_place::set_footprint_position),
-    ("set_footprint_rotation", fp_place::set_footprint_rotation),
-    ("set_footprint_side", fp_place::set_footprint_side),
     ("assign_footprint", fp_assign::assign_footprint),
     ("change_footprint", fp_assign::change_footprint),
     // #2470: a dock panel by its layout key.
@@ -426,17 +420,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("assign_board_net_class", board::assign_board_net_class),
     // #2719: the Interactive Routing options, read and set.
     ("route_options", board::route_options),
-    ("set_layer_stack", board_edit::set_layer_stack),
-    ("lock_board_items", board_edit::lock_board_items),
-    ("unlock_board_items", board_edit::unlock_board_items),
-    ("set_via_span", board_edit::set_via_span),
-    ("set_layer_sizes", board_edit::set_layer_sizes),
-    ("set_pad_shape", board_edit::set_pad_shape),
     ("set_pour_corners", pour::set_pour_corners),
     ("set_pour_fill", pour::set_pour_fill),
-    // #2580, #2593: a pour's thermal relief and a pad's own values.
-    ("set_pour_thermal_relief", thermal::set_pour_thermal_relief),
-    ("set_pad_thermal_relief", thermal::set_pad_thermal_relief),
     ("select_board_net", select_board_net),
     ("highlight_board_net", highlight_board_net),
     // #2408, #2409: the board Tools edits on the board `document` names.
@@ -449,13 +434,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         tools::remove_unused_pad_shapes_by_operands,
     ),
     ("restore_pad_shapes", tools::restore_pad_shapes_by_operands),
-    // The board's teardrop rule, a pad's own setting, a pour's fill rules.
-    ("set_teardrop_rule", board_rule::set_teardrop_rule),
-    ("set_pad_teardrop", board_rule::set_pad_teardrop),
+    // A pour's fill rules.
     ("set_pour_properties", board_rule::set_pour_properties),
     ("gloss_selected_routes", tools::gloss_by_operands),
     ("board_shape_from_selection", tools::board_shape_by_operands),
-    ("set_board_outline", tools::set_board_outline_by_operands),
     ("keepout_from_selection", tools::keepout_by_operands),
     ("arrange_in_box", tools::arrange_in_box_by_operands),
     // #2470: the routing tools and the via, net by net on a named board.
@@ -468,9 +450,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #2457, #2941, #2935: rooms on the board `document` names.
     ("place_board_room", rooms::place_room_by_operands),
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
-    ("arrange_in_room", rooms::arrange_in_room_by_operands),
-    ("auto_place", rooms::auto_place_by_operands),
-    ("set_board_room", rooms::set_board_room_by_operands),
     (
         "import_dxf",
         crate::app::handlers::pcb_dxf_import::import_dxf,
@@ -525,11 +504,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_length_group", length::set_length_group),
     ("remove_length_group", length::remove_length_group),
     ("panelize_board", crate::app::board_panel::panelize_board),
-    (
-        "remove_board_panel",
-        crate::app::board_panel::remove_board_panel,
-    ),
-    ("set_board_panel", crate::app::board_panel::set_board_panel),
     // #2942: one stage of the named board's layout plan.
     ("layout_plan_set", crate::app::layout_plan::layout_plan_set),
     ("swap_pins", swap::swap_pins),
