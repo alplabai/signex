@@ -6,7 +6,7 @@
 use signex_types::schematic::{SelectedItem, SelectedKind};
 
 use super::*;
-use crate::canvas_marks::{MarkLayer, WorldBox};
+use crate::canvas_marks::{MarkInk, MarkInput, MarkKind, MarkLayer, WorldBox};
 
 /// Every kind an object of a sheet is drawn and selected as, its two symbol
 /// fields left out: a uuid alone names the symbol. A parameter text has its
@@ -68,7 +68,16 @@ impl<'a> SchematicCanvas<'a> {
         snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
     ) -> Option<canvas::Geometry> {
         let layer = self.marks.as_ref()?;
-        let placed = self.place_marks(layer, snapshot);
+        // Only a group mark has a wash: the other marks are placed once, by
+        // `draw_marks`, not a second time here.
+        let groups: Vec<MarkInput> = (layer.inputs.iter())
+            .filter(|mark| matches!(mark.kind, MarkKind::Group))
+            .cloned()
+            .collect();
+        if groups.is_empty() {
+            return None;
+        }
+        let placed = self.place_inputs(&groups, &layer.ink, snapshot);
         let grouped = |mark: &crate::canvas_marks::ScreenMark| {
             matches!(mark, crate::canvas_marks::ScreenMark::Group { .. })
         };
@@ -85,16 +94,23 @@ impl<'a> SchematicCanvas<'a> {
         layer: &MarkLayer,
         snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
     ) -> Vec<crate::canvas_marks::ScreenMark> {
+        self.place_inputs(&layer.inputs, &layer.ink, snapshot)
+    }
+
+    /// `inputs` in screen space at the camera now, in `ink`.
+    fn place_inputs(
+        &self,
+        inputs: &[MarkInput],
+        ink: &MarkInk,
+        snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
+    ) -> Vec<crate::canvas_marks::ScreenMark> {
         let cam = self.camera().clone();
         let object_box = |id: uuid::Uuid| self.object_world_box(id, snapshot);
         let group_box = |id: uuid::Uuid| self.object_group_box(id, snapshot);
         let to_screen = |x: f64, y: f64| {
             cam.world_to_screen(iced::Point::new(x as f32, y as f32), Rectangle::default())
         };
-        let inputs = &layer.inputs;
-        crate::canvas_marks::place_with_group_boxes(
-            inputs, object_box, group_box, to_screen, &layer.ink,
-        )
+        crate::canvas_marks::place_with_group_boxes(inputs, object_box, group_box, to_screen, ink)
     }
 
     /// The box a group mark frames for the sheet object `id`, in document
