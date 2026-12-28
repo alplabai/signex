@@ -79,9 +79,9 @@ are the lines the command wrote to the Messages panel, its own only: those its
 work and its owed solve logged. Lines the person, another request or a
 background worker logged meanwhile that the request did not cause are not
 included (#3687). `changed` the documents
-whose content or unsaved state differ; a document with no revision (the
-project file, a component row) is listed only when its unsaved state
-flips ([CLI.md](CLI.md), the `changed` row, #4285). `id` is `null` until the token has
+whose content or unsaved state differ; a document is listed on every edit
+that moves its revision, and one with no revision yet only when its
+unsaved state flips ([CLI.md](CLI.md), the `changed` row, #4285). `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_commands::agent::Status` and
 `signex_app::headless::outcome_verdict`, shared with `signex-cli`: one mapping,

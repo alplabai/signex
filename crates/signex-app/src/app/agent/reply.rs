@@ -5,7 +5,7 @@
 //! `signex_commands::agent`. See `docs/AGENT_SOCKET.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::Value;
 use signex_commands::agent::{MessageLine, Status};
@@ -117,27 +117,15 @@ fn change_snapshot(app: &Signex) -> ChangeSnapshot {
         .iter()
         .map(|(path, engine)| (path.clone(), (engine.revision(), dirty.contains(path))))
         .collect();
-    // #4285: an unsaved board, symbol or footprint carries its revision, so
-    // a second edit before a save still differs. A clean one stays out, as
-    // before, so loading one is no change. A document with no revision (a
-    // project file, a component row) is only its unsaved flag.
+    // #4285: an unsaved document of any kind carries its revision, so a
+    // second edit before a save still differs. A clean one stays out, as
+    // before, so loading one is no change. A document with no revision yet
+    // is only its unsaved flag.
     for path in dirty {
-        let revision = unsaved_revision(state, &path).unwrap_or(0);
+        let revision = state.revision_now(&path).unwrap_or(0);
         all.entry(path).or_insert((revision, true));
     }
     all
-}
-
-/// The revision of the open board, symbol or footprint at `path`.
-fn unsaved_revision(state: &crate::app::state::DocumentState, path: &Path) -> Option<u64> {
-    (state.board_engine(path).map(|board| board.revision()))
-        .or_else(|| state.symbol_editors.get(path).map(|e| e.draft.revision()))
-        .or_else(|| {
-            state
-                .footprint_editors
-                .get(path)
-                .map(|e| e.draft.revision())
-        })
 }
 
 #[cfg(test)]

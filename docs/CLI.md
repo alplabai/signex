@@ -465,7 +465,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
-| `changed` | documents whose content or unsaved state differs after the command: a sheet, board, symbol or footprint on every edit that changes it, saved or not (#4285). A document with no revision (the project file, a component row) is listed only when its unsaved state flips, so a second edit of one already unsaved is not listed |
+| `changed` | documents whose content or unsaved state differs after the command: every document whose revision the command moved (a sheet, board, symbol, footprint, block diagram or project file), saved or not (#4285); the revision is the one `DocumentState::document_revision` keeps for every kind. A document with no revision yet is listed only when its unsaved state flips |
 | `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
