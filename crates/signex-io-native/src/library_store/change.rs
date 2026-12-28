@@ -1,6 +1,6 @@
 //! One change of a `LibraryRequest::Write`, made in an open library.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use signex_library::ports::{LibraryAnswer, LibraryChange, LibraryOutcome, LibraryWritten, RowAt};
 use signex_library::{LibraryAdapter, LibraryError, RowId, cascade_after_saves};
@@ -115,19 +115,11 @@ fn replace_file(
     }))
 }
 
-/// `path` in the library's folder. One that is not a plain path below it is
-/// refused, so no request names a file of another folder.
+/// `path` in the library's folder. The library itself refuses one it does
+/// not write to.
 fn file_in(library: &dyn LibraryAdapter, path: &Path) -> Result<PathBuf, LibraryError> {
     let root = library.root_dir().ok_or_else(|| {
         LibraryError::Backend("a library on a server keeps no files in a folder".into())
     })?;
-    let mut parts = path.components();
-    let plain = parts.all(|part| matches!(part, Component::Normal(_)));
-    if !plain || path.as_os_str().is_empty() {
-        return Err(LibraryError::Backend(format!(
-            "{} is not a file below the library's folder",
-            path.display()
-        )));
-    }
     Ok(root.join(path))
 }
