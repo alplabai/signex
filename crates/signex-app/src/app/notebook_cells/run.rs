@@ -6,6 +6,7 @@
 //! thread.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
@@ -101,10 +102,24 @@ impl Signex {
         let Some(project) = self.document_state.project_by_id(id) else {
             return Task::none();
         };
-        let project_dir = project.dir().to_path_buf();
         // An agent's run reads the design's sheets, and runs the cells of
         // held chapters, only inside the project (#3080).
-        let confine = self.read_confinement(&project_dir);
+        let confine = self.read_confinement(project.dir());
+        self.start_cells_run_inside(id, trigger, asker, confine)
+    }
+
+    /// [`Self::start_cells_run`] with the folder the run stays inside.
+    fn start_cells_run_inside(
+        &mut self,
+        id: ProjectId,
+        trigger: Trigger,
+        asker: Subject,
+        confine: Option<PathBuf>,
+    ) -> Task<Message> {
+        let Some(project) = self.document_state.project_by_id(id) else {
+            return Task::none();
+        };
+        let project_dir = project.dir().to_path_buf();
         let design = DesignInputs::of(
             project,
             crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
@@ -182,6 +197,7 @@ impl Signex {
             generation,
             trigger: trigger.clone(),
             asker,
+            confine: confine.clone(),
             stop: stop.clone(),
         });
         tab.cells.notice = None;
@@ -311,7 +327,13 @@ impl Signex {
         // again with what the job found, which may ask again.
         if let (Some(found), Some(running)) = (&ran.changed, running) {
             tab.cells.found = Some(found.clone());
-            return self.start_cells_run(id, running.trigger, running.asker);
+            let Running {
+                trigger,
+                asker,
+                confine,
+                ..
+            } = running;
+            return self.start_cells_run_inside(id, trigger, asker, confine);
         }
         tab.cells.last_run = Some(Arc::new(ran.report.clone()));
         // Refused before any cell ran (the helper files could not be

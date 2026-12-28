@@ -32,7 +32,7 @@ const UNLABELLED: &str = "+++\nformat = \"snxnbk/1\"\n+++\n\
     = Ripple\n\
     #python[```python\nprint(1)\n```]\n";
 
-fn app_with(dir: &Path, text: &str) -> (Signex, ProjectId) {
+pub(super) fn app_with(dir: &Path, text: &str) -> (Signex, ProjectId) {
     let _ = crate::diagnostics::init_logging();
     let path = dir.join("notebook").join("design.snxnbk");
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
@@ -403,6 +403,7 @@ fn stop_stops_the_run_and_an_older_run_is_dropped() {
         generation: 2,
         trigger: Trigger::All,
         asker,
+        confine: None,
         stop: stop.clone(),
     });
     send(&mut app, NotebookCellsMsg::StopPressed { project_id: id });
@@ -441,6 +442,7 @@ fn a_run_whose_worker_panicked_ends_and_cells_run_again() {
         generation: 3,
         trigger: Trigger::All,
         asker,
+        confine: None,
         stop: signex_cell_runtime::StopFlag::new(),
     });
     let older = super::run::cells_run_landed(id, 2, Err("an older run panicked".into()));

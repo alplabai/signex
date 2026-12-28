@@ -162,6 +162,9 @@ pub struct Running {
     pub trigger: Trigger,
     /// Who asked for it: a run checked again on landing is still theirs.
     pub asker: Subject,
+    /// The folder it stays inside, if any: a run that starts again keeps
+    /// what the first one was given.
+    pub confine: Option<PathBuf>,
     pub stop: StopFlag,
 }
 
