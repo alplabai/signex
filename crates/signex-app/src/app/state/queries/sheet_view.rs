@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use signex_types::schematic::{LabelType, SchematicSheet};
 use uuid::Uuid;
 
-use crate::app::handlers::canvas::net_color_click::{point_on_segment, wire_at};
+use crate::app::core::schematic::wire_point::{point_on_segment, wire_at};
 
 /// One object of a sheet.
 #[derive(Debug, Clone)]
