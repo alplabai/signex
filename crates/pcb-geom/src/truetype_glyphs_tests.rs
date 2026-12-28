@@ -99,6 +99,16 @@ fn curves_follow_the_tolerance() {
     );
 }
 
+/// A board's strings share one budget: a string drawn within what is left
+/// says how much it used, and one past it is refused.
+#[test]
+fn a_string_is_drawn_within_the_budget_left() {
+    let (_, used) = draw_glyphs_within(ROBOTO, 0, source("OO", 1.0), 10_000).expect("drawn");
+    assert!(used > 0);
+    let refused = draw_glyphs_within(ROBOTO, 0, source("OO", 1.0), used - 1);
+    assert_eq!(refused.err(), Some(GlyphFault::TooComplex));
+}
+
 /// A project font is untrusted and drawn on the update thread: a string
 /// past the bound is refused, and its glyphs fall back to the stroke font.
 #[test]

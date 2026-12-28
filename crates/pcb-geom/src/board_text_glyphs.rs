@@ -11,7 +11,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_text_face::{DrawnGlyphs, GlyphSource};
 use uuid::Uuid;
 
-use crate::truetype_glyphs::{GlyphFault, draw_glyphs};
+use crate::truetype_glyphs::{GlyphFault, MAX_BOARD_GLYPH_POINTS, draw_glyphs_within};
 
 /// The face a string's glyphs are drawn from: its family, case and outer
 /// spaces ignored, and its weight and slant.
@@ -99,6 +99,8 @@ pub struct GlyphWork {
 /// again on an unchanged board finds nothing to do.
 pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup<'a>) -> GlyphWork {
     let mut work = GlyphWork::default();
+    // One pass's glyph work is bounded for the whole board, not per string.
+    let mut points_left = MAX_BOARD_GLYPH_POINTS;
     for text in &board.texts {
         let Some(source) = GlyphSource::of(text) else {
             if text.drawn_glyphs.is_some() {
@@ -119,13 +121,18 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
                 work.missing.insert(wanted);
                 None
             }
-            FaceLookup::Ready(bytes) => match draw_glyphs(&bytes.bytes, bytes.index, source) {
-                Ok(glyphs) => Some(Arc::new(glyphs)),
-                Err(fault) => {
-                    work.faults.push((text.uuid, fault));
-                    None
+            FaceLookup::Ready(bytes) => {
+                match draw_glyphs_within(&bytes.bytes, bytes.index, source, points_left) {
+                    Ok((glyphs, points)) => {
+                        points_left -= points;
+                        Some(Arc::new(glyphs))
+                    }
+                    Err(fault) => {
+                        work.faults.push((text.uuid, fault));
+                        None
+                    }
                 }
-            },
+            }
         };
         if drawn.is_some() || text.drawn_glyphs.is_some() {
             work.updates.push((text.uuid, drawn));
