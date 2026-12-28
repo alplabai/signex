@@ -10,6 +10,7 @@
 //! is not gated by what the active tab can do.
 
 use iced::Task;
+use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
 use super::board_area_operands as area;
@@ -973,7 +974,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
-        agent::run_as_one_step(app, command, args, |app, args| run_route(app, route, args))
+        agent::run_as_one_step(app, command, args, route, StepOrigin::Socket)
     } else {
         run_route(app, route, args)
     };

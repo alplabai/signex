@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 use signex_library::{Footprint, FootprintFile};
 use signex_widgets::tree_view::{TreeIcon, TreeKey, TreeNode, get_node, resolve_path};
 
+use crate::app::document_read::Finished;
 use crate::app::{
     CaseFold, ContextMenuMsg, FootprintDocument, LoadedProject, Message, ProjectId, Signex,
     TabContextAction, TabInfo, TabKind,
 };
+use crate::persist::ContentHash;
 use crate::tab_bar::TabMessage;
 
 fn push_tab(app: &mut Signex, path: &Path) {
@@ -107,6 +109,54 @@ fn close_tabs_to_the_right_parks_a_dirty_tab_and_drops_a_clean_one() {
             .contains_key(Path::new("c.snxfpt")),
         "a clean tab's editor goes with it"
     );
+}
+
+/// A loose sheet in the active tab, with the records its file left: the disk
+/// baseline, a failed save, its designator note, and a History restore still
+/// running (the claim's generation).
+fn sheet_with_records(dirty: bool) -> (Signex, PathBuf, u64) {
+    let (mut app, _boot) = Signex::new();
+    let path = PathBuf::from("/w/closing/a.snxsch");
+    app.open_schematic_tab(path.clone(), "a".into(), Default::default());
+    let docs = &mut app.document_state;
+    let on_disk = ContentHash::of(b"a");
+    docs.document_saves.set_baseline(path.clone(), on_disk);
+    (docs.document_saves).record_failure(path.clone(), "disk full".into());
+    docs.instance_note_scopes.insert(path.clone());
+    let restore = docs.pending_restores.begin(path.clone());
+    if dirty {
+        docs.mark_document_dirty(&path);
+    }
+    (app, path, restore.expect("no other restore runs"))
+}
+
+#[test]
+fn closing_a_clean_sheet_forgets_it_but_keeps_the_running_restores_claim() {
+    let (mut app, path, restore) = sheet_with_records(false);
+    let _ = app.close_tab_parking_dirty(app.document_state.active_tab);
+    let docs = &mut app.document_state;
+    assert!(!docs.engines.contains_key(&path));
+    assert_ne!(docs.active_path.as_ref(), Some(&path));
+    assert_eq!(docs.document_saves.baseline(&path), None);
+    assert_eq!(docs.document_saves.failure(&path), None);
+    assert!(!docs.instance_note_scopes.contains(&path));
+    let ended = docs.pending_restores.finish_claim(&path, restore);
+    assert_eq!(ended, Finished::Cancelled, "claimed, and lands nowhere");
+}
+
+#[test]
+fn closing_an_unsaved_sheet_parks_it_with_what_its_next_save_compares() {
+    let (mut app, path, restore) = sheet_with_records(true);
+    let _ = app.close_tab_parking_dirty(app.document_state.active_tab);
+    let docs = &mut app.document_state;
+    assert!(docs.engines.contains_key(&path), "parked, not dropped");
+    assert!(docs.is_document_dirty(&path));
+    assert_ne!(docs.active_path.as_ref(), Some(&path));
+    let on_disk = Some(ContentHash::of(b"a"));
+    assert_eq!(docs.document_saves.baseline(&path), on_disk);
+    assert_eq!(docs.document_saves.failure(&path), Some("disk full"));
+    let ended = docs.pending_restores.finish_claim(&path, restore);
+    assert_eq!(ended, Finished::Cancelled, "claimed, and lands nowhere");
 }
 
 /// An undocked tab lives in its own window, off the main strip: Close Tabs

@@ -12,9 +12,7 @@ use signex_commands::admission::Subject;
 use signex_io::{DocumentWrite, Expect, Failure, Made, StoreKey, WriteOutcome};
 use signex_types::project::{encode_project, parse_project_bytes};
 
-use super::save_port::{
-    SavePlace, StoreSave, UnboundSave, admit_save, is_loose_refused, waits_for_bind,
-};
+use super::save_port::{SavePlace, StoreSave, UnboundSave, admit_save};
 use super::store_write::version_of;
 use crate::app::core::ports::admission::{Admitted, EffectTarget};
 use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, SAVE_OVERDUE_AFTER};
@@ -104,8 +102,16 @@ impl<T: Send + 'static> Creation<T> {
             is_save_as: false,
         };
         // Refused after it waited: it does not ask for the same bind again.
-        let is_refused = self.has_waited && is_loose_refused(app, &place);
-        if !is_refused && waits_for_bind(app, &self.place.beside, &place, &self.asked_by) {
+        let is_refused = self.has_waited && app.document_state.is_loose_place_refused(&place);
+        let binds = &app.agent.journal_binds_running;
+        if !is_refused
+            && (app.document_state).save_waits_for_bind(
+                &self.place.beside,
+                &place,
+                &self.asked_by,
+                |project| binds.contains(&project),
+            )
+        {
             crate::diagnostics::log_info(format!(
                 "{} is created once its folder is bound",
                 self.place.file.display()

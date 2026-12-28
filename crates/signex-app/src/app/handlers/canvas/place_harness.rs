@@ -16,7 +16,9 @@ use signex_types::schematic::{
 };
 
 use super::super::super::*;
+use crate::app::command::RunShown;
 use crate::app::engine_ids::next_app_id;
+use crate::app::handlers::dock::row_edit::row_edit;
 use crate::canvas::ShapePreviewKind;
 
 /// How far outside a connector's body a Harness Entry click still picks it
@@ -171,7 +173,7 @@ fn place_harness_wire_at(
 ) -> (Point, bool) {
     let segments = rule.legs(start, end);
     let commands = harness_wire_commands(&segments);
-    let changed = !commands.is_empty() && app.apply_engine_commands(commands, false, false);
+    let changed = !commands.is_empty() && row_edit(app, RunShown::PLACED_BATCH, commands);
     (segments.last().map(|s| s.1).unwrap_or(end), changed)
 }
 
@@ -204,10 +206,10 @@ fn harness_connector_click(app: &mut Signex, at: Point) {
     app.set_shape_anchor(None);
     let (harness_type, entries) = next_connector_kind(app);
     let connector = connector_from_clicks(next_app_id(), anchor, at, harness_type.clone(), entries);
-    if app.apply_engine_command(
-        signex_engine::Command::PlaceHarnessConnector { connector },
-        false,
-        true,
+    if row_edit(
+        app,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        vec![signex_engine::Command::PlaceHarnessConnector { connector }],
     ) {
         app.interaction_state.last_harness_type = Some(harness_type);
     }
@@ -247,36 +249,36 @@ fn harness_entry_click(app: &mut Signex, at: Point) {
         );
         return;
     };
-    app.apply_engine_command(
-        signex_engine::Command::PlaceHarnessEntry {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT_OVERLAY_KEPT,
+        vec![signex_engine::Command::PlaceHarnessEntry {
             connector_id,
             entry,
             index,
-        },
-        false,
-        true,
+        }],
     );
 }
 
 fn update_harness_connector(app: &mut Signex, connector: HarnessConnector) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::UpdateHarnessConnector {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::UpdateHarnessConnector {
             uuid: connector.uuid,
             connector,
-        },
-        true,
-        true,
+        }],
     )
 }
 
 fn set_harness_entry_type(app: &mut Signex, pin: uuid::Uuid, harness_type: Option<String>) -> bool {
-    app.apply_engine_command(
-        signex_engine::Command::SetHarnessEntryType {
+    row_edit(
+        app,
+        RunShown::ONE_EDIT,
+        vec![signex_engine::Command::SetHarnessEntryType {
             sheet_pin_id: pin,
             harness_type,
-        },
-        true,
-        true,
+        }],
     )
 }
 

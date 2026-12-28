@@ -511,7 +511,8 @@ fn a_second_save_and_a_reload_wait_for_the_running_save() {
         "reload did not replace the copy being saved"
     );
     // Save All / quit does not race the worker either.
-    assert!(app.begin_save_row_in_batch(&address, 1).is_err());
+    let asked_by = app.window_subject();
+    assert!(app.begin_save_row_in_batch(&address, &asked_by, 1).is_err());
 }
 
 #[test]
@@ -711,6 +712,38 @@ fn start_save_all(app: &mut Signex, address: &EditorAddress) -> iced::Task<Messa
         probes: Default::default(),
         undecided: Vec::new(),
     })
+}
+
+/// A row a Save All writes after its folders were probed is the save of who
+/// asked for the Save All, not of the message that starts it.
+#[test]
+fn a_save_all_writes_a_row_for_who_asked_after_its_probe() {
+    use crate::app::contracts::{SaveAllNext, SaveAllPlan};
+    for as_agent in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let (mut app, address, _file) = app_with_git_library(tmp.path());
+        pick(&mut app, &address, PDF);
+        let asked_by = match as_agent {
+            true => app.agent_subject(),
+            false => app.window_subject(),
+        };
+        app.document_state.begin_save_all_probe();
+        let plan = SaveAllPlan {
+            context: "Save All".into(),
+            paths: Vec::new(),
+            asked_by: asked_by.clone(),
+            rows: vec![address.clone()],
+            next: SaveAllNext::Nothing,
+            probes: Default::default(),
+            undecided: Vec::new(),
+        };
+        let _task = app.update(Message::File(crate::app::FileMsg::SaveAllProbed(Box::new(
+            plan,
+        ))));
+        let generation = editor(&app, &address).draft.saving_generation;
+        let permit = &app.library.staged_row_permits[&generation];
+        assert_eq!(permit.asked_by.origin(), asked_by.origin());
+    }
 }
 
 /// Run a Save All's task: the store completions, then the settle message,
@@ -986,7 +1019,8 @@ fn a_library_that_keeps_no_files_refuses_a_pinned_pdf() {
     pick(&mut app, &address, PDF);
 
     for result in [
-        app.begin_save_row_in_batch(&address, 1).map(|_| ()),
+        app.begin_save_row_in_batch(&address, &app.window_subject(), 1)
+            .map(|_| ()),
         app.begin_save_row(&address).map(|_| ()),
     ] {
         let err = result.unwrap_err();
@@ -1083,7 +1117,9 @@ fn save_all_reports_the_library_hold_as_a_refusal() {
     let (mut app, address, file, hash, _tmp) =
         app_with_library_op(crate::app::path_ops::PathOpKind::RenameLibrary);
 
-    let result = app.begin_save_row_in_batch(&address, 1).map(|_| ());
+    let result = app
+        .begin_save_row_in_batch(&address, &app.window_subject(), 1)
+        .map(|_| ());
 
     assert!(format!("{:#}", result.unwrap_err()).contains("is still running"));
     assert!(editor(&app, &address).draft.saving_row.is_none());

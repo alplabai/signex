@@ -34,6 +34,8 @@ pub(crate) use target::PcbSyncLabel;
 #[cfg(test)]
 mod answer_tests;
 #[cfg(test)]
+mod fix_tests;
+#[cfg(test)]
 mod in_sync_tests;
 #[cfg(test)]
 mod layer_notice_tests;

@@ -108,12 +108,12 @@ struct crates/signex-app/src/app/path_ops.rs PathOpId
 enum crates/signex-app/src/app/path_ops.rs PathOpKind
 struct crates/signex-app/src/app/core/dir_case.rs DirCases
 enum crates/signex-app/src/app/core/case_probe.rs CaseProbeOutcome
-struct crates/signex-app/src/app/contracts/state.rs SaveAllSettle
-enum crates/signex-app/src/app/contracts/state.rs SaveAllNext
-struct crates/signex-app/src/app/contracts/state.rs CaseVariants
-struct crates/signex-app/src/app/contracts/state.rs PinnedSpelling
+struct crates/signex-app/src/app/state/save_all.rs SaveAllSettle
+enum crates/signex-app/src/app/state/save_all.rs SaveAllNext
+struct crates/signex-app/src/app/state/save_all.rs CaseVariants
+struct crates/signex-app/src/app/state/save_all.rs PinnedSpelling
 struct crates/signex-app/src/app/state/sheet_refs.rs SheetRefs
-enum crates/signex-app/src/app/contracts/state.rs SaveAllWrite
+enum crates/signex-app/src/app/state/save_all.rs SaveAllWrite
 struct crates/signex-app/src/autosave/mod.rs AutosaveState
 struct crates/signex-app/src/autosave/mod.rs DocStamp
 struct crates/signex-app/src/autosave/mod.rs RecoveryOffer

@@ -13,6 +13,7 @@ use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SchematicShee
 use signex_wavedrom::{Template, TemplateGroup, templates};
 
 use crate::app::Signex;
+use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::engine_ids::app_ids;
 use crate::app::state::PlacementKind;
 
@@ -130,7 +131,13 @@ fn timing_target(app: &mut Signex) -> Option<PathBuf> {
         );
         return None;
     }
-    if let Some(reason) = app.refuse_if_active_read_only() {
+    // Nothing is edited yet: the run only says whether an edit may start.
+    let nothing = Planned {
+        commands: Vec::new(),
+        kept: (),
+        step: None,
+    };
+    if let Err(reason) = run_on_target(app, RunShown::PLACED_BATCH, |_| Ok(nothing)) {
         crate::diagnostics::log_warning(reason);
         return None;
     }

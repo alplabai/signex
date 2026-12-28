@@ -4,7 +4,7 @@
 //! refused and said, and its file stays. docs/DECISIONS.md, "Commits waiting
 //! for a project's folder".
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -20,7 +20,8 @@ use crate::app::agent::journal::tests_support::{bind, with_native_ports};
 use crate::app::handlers::menu::export::settle;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::state::CommitBytes;
-use crate::app::{Message, ProjectId, Signex};
+use crate::app::{Message, ProjectCloseChoice, ProjectId, ProjectMsg, Signex, WindowMsg};
+use crate::autosave::{AutosaveMsg, sidecar};
 use crate::ignore::IgnoreResult as _;
 use crate::task_driver::TaskDriver;
 
@@ -184,6 +185,226 @@ fn a_quit_whose_time_ends_says_the_commits_it_leaves() {
     let quit = s.app.wait_for_journal_then(Task::none());
     settle(&mut s.app, quit);
 
+    let said = refusals_since(s.before, s.dir.path());
+    assert_eq!(said, ["the app quit before its turn came"]);
+    let running = format!("a.snxsch in {} may not be", s.dir.path().display());
+    assert_eq!(crate::diagnostics::logged_count(&running), 1);
+}
+
+/// Two files of a bound project saved and the app quit in one update, as
+/// Save All in the Exit prompt does: the quit, and the commits started at the
+/// end of that update (the first runs, the second is queued).
+fn quit_right_after_two_saves(s: &mut Scene) -> (Task<Message>, Task<Message>) {
+    let bind = std::mem::replace(&mut s.bind, Task::none());
+    settle(&mut s.app, bind);
+    for (file, message, text) in [("a.snxsch", "Save A", "a"), ("b.snxsch", "Save B", "b")] {
+        std::fs::write(s.dir.path().join(file), text).expect("the save");
+        queue_save(&mut s.app, s.dir.path(), file, message, text);
+    }
+    let quit = s.app.wait_for_journal_then(Task::none());
+    let commits = s.app.drain_pending_git_commits();
+    assert_eq!(s.app.document_state.version_queue.queued().len(), 1);
+    (quit, commits)
+}
+
+#[test]
+fn a_quit_right_after_two_saves_waits_for_both_commits() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let (quit, commits) = quit_right_after_two_saves(&mut s);
+
+    let (ended, end) = std::sync::mpsc::channel();
+    let quit = std::thread::spawn(move || {
+        let ran = TaskDriver::new().outputs(quit).map(|_| ());
+        ended.send(ran).expect("the test listens");
+    });
+    assert!(end.recv_timeout(SHORT).is_err(), "the commits still run");
+    settle(&mut s.app, commits);
+    let ran = end.recv_timeout(LONG / 2).expect("the last commit ends it");
+
+    ran.expect("the quit settled");
+    quit.join().expect("the quit ran");
+    assert_eq!(messages(s.dir.path()), ["Save A", "Save B"]);
+}
+
+#[test]
+fn a_quit_right_after_two_saves_names_the_commits_its_time_leaves() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = SHORT;
+    let (quit, _never_ends) = quit_right_after_two_saves(&mut s);
+
+    settle(&mut s.app, quit);
+
+    let root = s.dir.path().display();
+    let queued = format!("b.snxsch in {root} was not committed: the app quit before its turn came");
+    let running = format!("a.snxsch in {root} may not be committed: the app quit while");
+    assert_eq!(crate::diagnostics::logged_count(&queued), 1);
+    assert_eq!(crate::diagnostics::logged_count(&running), 1);
+}
+
+/// Two files of a bound project saved in an app whose main window is open:
+/// the commits started (the first runs, the second is queued).
+fn two_saves_with_a_window(s: &mut Scene) -> Task<Message> {
+    let bind = std::mem::replace(&mut s.bind, Task::none());
+    settle(&mut s.app, bind);
+    s.app.ui_state.main_window_opened = true;
+    s.app.ui_state.main_window_id = Some(iced::window::Id::unique());
+    for (file, message, text) in [("a.snxsch", "Save A", "a"), ("b.snxsch", "Save B", "b")] {
+        std::fs::write(s.dir.path().join(file), text).expect("the save");
+        queue_save(&mut s.app, s.dir.path(), file, message, text);
+    }
+    s.app.drain_pending_git_commits()
+}
+
+/// [`two_saves_with_a_window`] and the app quit: the commits, and the quit's
+/// wait for them.
+fn quit_with_a_window_after_two_saves(s: &mut Scene) -> (Task<Message>, Task<Message>) {
+    let commits = two_saves_with_a_window(s);
+    let quit = s.app.update(Message::Window(WindowMsg::QuitRequested));
+    assert!(s.app.ui_state.app_quit_confirm.is_none(), "nothing to ask");
+    (commits, quit)
+}
+
+/// The file edited while the quit waits: unsaved from now on.
+fn edit_during_the_wait(s: &mut Scene) -> PathBuf {
+    let edited = s.dir.path().join("a.snxsch");
+    s.app.document_state.mark_document_dirty(&edited);
+    edited
+}
+
+fn assert_the_quit_asks_about(driver: &TaskDriver, app: &Signex, edited: &Path) {
+    assert!(!driver.has_exited(), "the quit exited and lost the edit");
+    let confirm = app.ui_state.app_quit_confirm.as_ref();
+    let confirm = confirm.expect("the Exit confirm opened");
+    assert_eq!(confirm.dirty_paths, [edited]);
+}
+
+#[test]
+fn a_quit_with_a_window_exits_once_the_last_commit_ended() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let (commits, _timer_never_ends) = quit_with_a_window_after_two_saves(&mut s);
+    let mut driver = TaskDriver::new();
+    let asked_again = s.app.update(Message::Window(WindowMsg::QuitRequested));
+    driver.settle(&mut s.app, asked_again).expect("it settled");
+    assert!(!driver.has_exited(), "asking twice does not cut it short");
+
+    driver
+        .settle(&mut s.app, commits)
+        .expect("the quit settled");
+
+    assert!(driver.has_exited(), "the quit exits");
+    assert_eq!(messages(s.dir.path()), ["Save A", "Save B"]);
+}
+
+#[test]
+fn an_edit_while_a_quit_waits_for_the_commits_asks_before_exit() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let (commits, _timer_never_ends) = quit_with_a_window_after_two_saves(&mut s);
+    let edited = edit_during_the_wait(&mut s);
+    let mut driver = TaskDriver::new();
+
+    driver
+        .settle(&mut s.app, commits)
+        .expect("the quit settled");
+
+    assert_the_quit_asks_about(&driver, &s.app, &edited);
+    assert_eq!(messages(s.dir.path()), ["Save A", "Save B"]);
+}
+
+/// The time ends with an edit made meanwhile: it asks. Discard All then
+/// waits for the commits afresh, and exits with both made.
+#[test]
+fn a_quit_that_asks_after_its_time_ended_waits_for_the_commits_again() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = SHORT;
+    let (commits, quit) = quit_with_a_window_after_two_saves(&mut s);
+    let edited = edit_during_the_wait(&mut s);
+    let mut driver = TaskDriver::new();
+    driver.settle(&mut s.app, quit).expect("the quit settled");
+    assert_the_quit_asks_about(&driver, &s.app, &edited);
+
+    s.app.agent.quit_journal_wait = LONG;
+    let discard = ProjectMsg::AppQuitConfirm(ProjectCloseChoice::DiscardAll);
+    let _timer_never_ends = s.app.update(Message::Project(discard));
+    driver
+        .settle(&mut s.app, commits)
+        .expect("the quit settled");
+
+    assert!(driver.has_exited(), "Discard All exits");
+    assert_eq!(messages(s.dir.path()), ["Save A", "Save B"]);
+}
+
+/// Discard All, and the autosave ticks while the quit waits: the recovery
+/// copy it writes of the discarded edits is gone before the exit.
+#[test]
+fn discarded_edits_keep_no_recovery_copy_from_the_wait() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let recovery = tempfile::tempdir().expect("a folder");
+    (s.app.document_state.autosave).set_dir(Some(recovery.path().to_path_buf()));
+    s.app.ui_state.autosave_enabled = true;
+    let commits = two_saves_with_a_window(&mut s);
+    let edited = s.app.document_state.projects[0].path.clone();
+    s.app.document_state.mark_document_dirty(&edited);
+    let _asks = s.app.update(Message::Window(WindowMsg::QuitRequested));
+    let discard = ProjectMsg::AppQuitConfirm(ProjectCloseChoice::DiscardAll);
+    let _timer_never_ends = s.app.update(Message::Project(discard));
+    let tick = s.app.update(Message::Autosave(AutosaveMsg::Ticked));
+    let mut driver = TaskDriver::new();
+    driver.settle(&mut s.app, tick).expect("the tick settled");
+    let copy = sidecar::sidecar_path(recovery.path(), &edited);
+    assert!(copy.exists(), "fixture: the tick wrote a copy");
+
+    driver
+        .settle(&mut s.app, commits)
+        .expect("the quit settled");
+
+    assert!(driver.has_exited(), "Discard All exits");
+    assert!(!copy.exists(), "the next start would offer it");
+}
+
+/// A New Project write started while the quit waits holds the quit, as any
+/// quit; the next one goes through.
+#[test]
+fn a_quit_held_after_its_wait_leaves_signex_open() {
+    let mut s = scene();
+    s.app.agent.quit_journal_wait = LONG;
+    let (commits, _timer_never_ends) = quit_with_a_window_after_two_saves(&mut s);
+    let new_project = s.dir.path().join("New.snxprj");
+    (s.app.document_state.new_project_writes).insert(new_project.clone());
+    let mut driver = TaskDriver::new();
+
+    driver
+        .settle(&mut s.app, commits)
+        .expect("the quit settled");
+
+    assert!(!driver.has_exited(), "the new project is still written");
+    assert_eq!(driver.cancelled_quits(), 1);
+    (s.app.document_state.new_project_writes).remove(&new_project);
+    driver
+        .send(&mut s.app, Message::Window(WindowMsg::QuitRequested))
+        .expect("the quit settled");
+    assert!(driver.has_exited(), "the next quit exits");
+}
+
+/// The time is given once: the flush after it does not wait for the same
+/// commits again.
+#[test]
+fn a_quit_with_a_window_names_the_commits_its_one_wait_leaves() {
+    let mut s = scene();
+    let limit = Duration::from_secs(3);
+    s.app.agent.quit_journal_wait = limit;
+    let (_never_ends, quit) = quit_with_a_window_after_two_saves(&mut s);
+    let mut driver = TaskDriver::new();
+    let started = Instant::now();
+
+    driver.settle(&mut s.app, quit).expect("the quit settled");
+
+    let took = started.elapsed();
+    assert!(driver.has_exited(), "the quit exits");
+    assert!(took >= limit && took < limit * 2, "{took:?}");
     let said = refusals_since(s.before, s.dir.path());
     assert_eq!(said, ["the app quit before its turn came"]);
     let running = format!("a.snxsch in {} may not be", s.dir.path().display());

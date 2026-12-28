@@ -7,7 +7,9 @@ use signex_commands::admission::Subject;
 use signex_engine::UndoGroupId;
 
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory, not_saved_by_path};
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_saved_by_path,
+};
 use crate::app::command::{
     CommandOutcome, Ran, TakenBack, board_step_refusal, refused, take_back_on_board,
 };
@@ -34,8 +36,8 @@ impl OpenDocumentKind for BoardKind {
     }
 
     /// A board in sketch mode takes its sketch; a refused bake holds the
-    /// save (#2234).
-    fn settle_before_save(&self, app: &mut Signex, path: &Path) -> Result<(), String> {
+    /// save, or keeps the tab open (#2234).
+    fn settle(&self, app: &mut Signex, path: &Path, _why: SettleFor) -> Result<(), String> {
         if app.settle_board_sketch_of(Some(path)) {
             Ok(())
         } else {

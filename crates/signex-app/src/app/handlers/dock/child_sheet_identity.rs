@@ -1,16 +1,18 @@
 //! Properties-panel Name / File editing for a selected sheet symbol (#794).
 //!
 //! The text inputs buffer keystrokes; Enter commits one
-//! `Command::ModifyChildSheet` through the mutation gateway (undo, dirty,
-//! netlist invalidation). A refused edit leaves the document alone and
+//! `Command::ModifyChildSheet`, run by the core (undo, dirty, netlist
+//! invalidation). A refused edit leaves the document alone and
 //! raises an [`ErrorNotice`]. Re-pointing only changes the reference — no
 //! file is ever created, moved or renamed here.
 
+use crate::app::command::RunShown;
 use crate::app::project_sheets::ownership_reference;
 use crate::app::state::ErrorNotice;
 use signex_i18n::{Translatable, ids};
 
 use super::super::super::*;
+use super::row_edit::row_edit_reporting;
 
 impl Signex {
     pub(super) fn type_child_sheet_name(&mut self, id: uuid::Uuid, text: &str) {
@@ -197,17 +199,13 @@ fn apply_child_sheet_edit(
     name: Option<String>,
     filename: Option<String>,
 ) {
-    let (_, refusal) = app.apply_engine_command_reporting(
-        signex_engine::Command::ModifyChildSheet {
-            sheet_id: id,
-            name,
-            filename,
-        },
-        true,
-        true,
-    );
+    let command = signex_engine::Command::ModifyChildSheet {
+        sheet_id: id,
+        name,
+        filename,
+    };
     // The engine words its own refusals (#2060).
-    if let Some(reason) = refusal {
+    if let Err(reason) = row_edit_reporting(app, RunShown::ONE_EDIT, vec![command]) {
         app.refuse_child_sheet_edit(crate::app::state::untranslated(reason));
     }
 }

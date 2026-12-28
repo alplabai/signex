@@ -97,7 +97,7 @@ fn save_all_is_enabled_and_refuses_the_same_way() {
     assert!(app.command_context(None).has_dirty_documents);
 
     let err = app
-        .begin_save_row_in_batch(&address, 1)
+        .begin_save_row_in_batch(&address, &app.window_subject(), 1)
         .map(|_| ())
         .unwrap_err();
     assert!(format!("{err:#}").contains(FIELD), "{err:#}");

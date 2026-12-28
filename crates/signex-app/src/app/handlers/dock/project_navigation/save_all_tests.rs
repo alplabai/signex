@@ -65,7 +65,8 @@ fn save_all_probed(
 
 /// A Save All probed against the real filesystem, synchronously.
 pub(super) fn save_all(app: &mut Signex, paths: &[PathBuf]) -> iced::Task<Message> {
-    let (probes, undecided) = super::save_all::probe_dirs(app.loose_parent_dirs(paths));
+    let (probes, undecided) =
+        super::save_all::probe_dirs(app.document_state.loose_parent_dirs(paths));
     app.begin_save_all_planned(SaveAllPlan {
         context: "Save All".into(),
         paths: paths.to_vec(),
