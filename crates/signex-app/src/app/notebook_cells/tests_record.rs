@@ -352,6 +352,28 @@ fn a_damaged_record_trusts_nothing_says_why_and_the_next_run_replaces_it() {
     project.assert_trusted(&answers, "the record is whole again");
 }
 
+/// Signex holds the data folder it opened: another one at its path is not
+/// used, and the reason says what to do.
+#[test]
+fn a_data_folder_made_again_is_refused_and_the_reason_names_the_restart() {
+    let mut project = Project::new();
+    // As the window does: one set of ports for the whole run.
+    let ports = crate::configure::native::native_ports();
+    project.app.configure_ports(ports).expect("every port");
+    project.save("1.02 A\n").expect("saved");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    std::fs::rename(project.data.path(), elsewhere.path().join("old")).expect("moved away");
+    std::fs::create_dir(project.data.path()).expect("made again");
+
+    let why = project.read().unread.expect("said");
+
+    assert_eq!(
+        why,
+        "this computer's data folder is not the one Signex opened, or a folder in it is a \
+         link; if the data folder was made again, restart Signex"
+    );
+}
+
 /// A link in the record's place is neither read nor written through.
 #[cfg(unix)]
 #[test]

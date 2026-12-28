@@ -231,6 +231,12 @@ fn failure_words(failure: &Failure) -> String {
     match failure {
         Failure::LinkAtName => "a link sits at its name, and it is not followed".into(),
         Failure::MissingParentDir => "this computer's data folder is not there".into(),
+        // The failure does not say which of the two it is.
+        Failure::RefusedReference => {
+            "this computer's data folder is not the one Signex opened, or a folder in it is a \
+             link; if the data folder was made again, restart Signex"
+                .into()
+        }
         other => failure_text(other, "this project", "the store could not do it"),
     }
 }
