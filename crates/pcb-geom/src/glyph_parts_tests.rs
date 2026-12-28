@@ -153,6 +153,22 @@ fn the_count_reads_the_table_the_reader_reads() {
     assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
 }
 
+/// A glyph is charged its parts and the points its simple parts declare,
+/// before it is walked: one declaring more than the budget is refused.
+#[test]
+fn a_glyph_is_charged_its_declared_points_before_it_is_walked() {
+    let mut simple = vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    simple.extend_from_slice(&59_999u16.to_be_bytes());
+    let bytes = face_bytes(&[composite(&[1, 1]), simple]);
+    let face = Face::parse(&bytes, 0).expect("the built face parses");
+    let glyphs = Glyphs::of(&face).expect("TrueType outlines");
+    assert_eq!(glyphs.cost(GlyphId(1), usize::MAX), Some(60_001));
+    assert_eq!(glyphs.cost(GlyphId(0), usize::MAX), Some(120_003));
+    assert_eq!(glyphs.cost(GlyphId(0), 120_002), None);
+    let drawn = draw_glyphs(&bytes, 0, source("A"));
+    assert_eq!(drawn.err(), Some(GlyphFault::TooComplex));
+}
+
 /// A face with no TrueType outlines is not drawn from, nor costed.
 #[test]
 fn a_face_without_truetype_outlines_is_refused() {

@@ -105,18 +105,22 @@ pub(crate) fn draw_glyphs_within(
         return Err(GlyphFault::TooComplex);
     }
     let mut rings = Rings::new(GLYPH_TOLERANCE_MM / scale, max_points);
+    // Each glyph is charged its parts and declared points before it is
+    // walked; the flattened points are bounded as they are made.
+    let mut charged = 0usize;
     for glyph in source.content.chars() {
         let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
-        if !glyphs.walkable(id) {
-            return Err(GlyphFault::TooComplex);
-        }
-        face.outline_glyph(id, &mut rings);
+        let cost = glyphs
+            .cost(id, max_points - charged)
+            .ok_or(GlyphFault::TooComplex)?;
+        charged += cost;
+        glyphs.outline(id, &mut rings);
         rings.end_glyph(f64::from(face.glyph_hor_advance(id).unwrap_or(0)));
         if rings.points > max_points {
             return Err(GlyphFault::TooComplex);
         }
     }
-    let points = rings.points;
+    let points = charged.max(rings.points);
     let width_mm = rings.pen * scale;
     let (start, half) = (-width_mm / 2.0, source.size_mm / 2.0);
     let to_frame = |(x, y): (f64, f64)| -> Result<PointNm, GeomError> {
@@ -145,7 +149,7 @@ fn cap_height_units(face: &Face<'_>, glyphs: &Glyphs<'_>) -> f64 {
     let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
     let of_h = || {
         let id = face.glyph_index('H').filter(|id| glyphs.walkable(*id))?;
-        let top = face.glyph_bounding_box(id)?.y_max;
+        let top = glyphs.stated_top(id)?;
         (top > 0).then_some(f64::from(top))
     };
     stated
@@ -235,6 +239,10 @@ impl OutlineBuilder for Rings {
     }
 
     fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        // Past the bound nothing more is flattened; the string is refused.
+        if self.points > self.limit {
+            return;
+        }
         let (p0, p1) = (self.at, (f64::from(x1), f64::from(y1)));
         let p2 = (f64::from(x), f64::from(y));
         let n = self.steps(bend(p0, p1, p2), 0.25);
@@ -247,6 +255,9 @@ impl OutlineBuilder for Rings {
     }
 
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        if self.points > self.limit {
+            return;
+        }
         let p0 = self.at;
         let (p1, p2) = (
             (f64::from(x1), f64::from(y1)),

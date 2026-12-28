@@ -29,43 +29,79 @@ const HAS_TWO_BY_TWO: u16 = 0x0080;
 
 /// The face's glyph data, when its outlines are TrueType ones this build
 /// draws; `None` for any other face, which board strings do not draw from.
+/// Glyphs are walked through the plain glyph table (never a variation of
+/// it), the path that is counted here.
 pub(crate) struct Glyphs<'a> {
     glyf: &'a [u8],
     loca: loca::Table<'a>,
+    table: ttf_parser::glyf::Table<'a>,
 }
 
 impl<'a> Glyphs<'a> {
     pub(crate) fn of(face: &Face<'a>) -> Option<Self> {
         // The reader's own glyph table must be there: no other outlines.
-        face.tables().glyf?;
+        let table = face.tables().glyf?;
         let glyf = reader_table(face, b"glyf")?;
         let format = face.tables().head.index_to_location_format;
         let count = std::num::NonZeroU16::new(face.number_of_glyphs())?;
         let loca = loca::Table::parse(count, format, reader_table(face, b"loca")?)?;
-        Some(Glyphs { glyf, loca })
+        Some(Glyphs { glyf, loca, table })
     }
 
-    /// Whether `id` may be walked: its parts, followed down, are at most
-    /// [`MAX_GLYPH_PARTS`], no deeper than the reader follows, and each
-    /// composite record reads whole.
+    /// Whether `id` may be walked within the per-glyph bounds.
     pub(crate) fn walkable(&self, id: GlyphId) -> bool {
-        self.parts(id, MAX_GLYPH_PARTS).is_some()
+        self.cost(id, usize::MAX).is_some()
     }
 
-    /// The glyph's parts, or `None` past `bound` or unreadable.
+    /// What walking `id` costs: its parts plus the points its simple parts
+    /// declare, or `None` when that is over `budget`, its parts are more
+    /// than [`MAX_GLYPH_PARTS`], it is deeper than the reader follows, or
+    /// a composite record does not read whole.
+    pub(crate) fn cost(&self, id: GlyphId, budget: usize) -> Option<usize> {
+        let (parts, points) = self.parts_and_points(id)?;
+        let cost = parts.checked_add(points)?;
+        (cost <= budget).then_some(cost)
+    }
+
+    /// `id`'s outline into `builder`, through the plain glyph table.
+    pub(crate) fn outline(&self, id: GlyphId, builder: &mut dyn ttf_parser::OutlineBuilder) {
+        self.table.outline(id, builder);
+    }
+
+    /// The top of `id`'s box as its description states it, read without
+    /// walking the glyph.
+    pub(crate) fn stated_top(&self, id: GlyphId) -> Option<i16> {
+        Some(self.table.bbox(id)?.y_max)
+    }
+
+    /// The glyph's parts, or `None` when [`Glyphs::cost`] says so.
+    #[cfg(test)]
     pub(crate) fn parts(&self, id: GlyphId, bound: usize) -> Option<usize> {
-        let mut parts = 0usize;
+        let (parts, _) = self.parts_and_points(id)?;
+        (parts <= bound).then_some(parts)
+    }
+
+    fn parts_and_points(&self, id: GlyphId) -> Option<(usize, usize)> {
+        let (mut parts, mut points) = (0usize, 0usize);
         let mut stack = vec![(id, 0usize)];
         while let Some((glyph, depth)) = stack.pop() {
             parts += 1;
-            if parts > bound || depth > MAX_DEPTH {
+            if parts > MAX_GLYPH_PARTS || depth > MAX_DEPTH {
                 return None;
             }
             // A glyph with no description draws nothing, as the reader has it.
             let Some(data) = self.data(glyph) else {
                 continue;
             };
-            if data.len() < 10 || i16::from_be_bytes([data[0], data[1]]) >= 0 {
+            if data.len() < 10 {
+                continue;
+            }
+            let contours = i16::from_be_bytes([data[0], data[1]]);
+            if contours > 0 {
+                points += declared_points(data, contours as usize)?;
+                continue;
+            }
+            if contours == 0 {
                 continue;
             }
             let mut at = 10;
@@ -81,13 +117,20 @@ impl<'a> Glyphs<'a> {
                 }
             }
         }
-        Some(parts)
+        Some((parts, points))
     }
 
     fn data(&self, glyph: GlyphId) -> Option<&'a [u8]> {
         let range = self.loca.glyph_range(glyph)?;
         self.glyf.get(range)
     }
+}
+
+/// The points a simple glyph of `contours` contours declares: its last
+/// contour's end point plus one.
+fn declared_points(data: &[u8], contours: usize) -> Option<usize> {
+    let last = read_u16(data, 10 + 2 * (contours - 1))?;
+    Some(usize::from(last) + 1)
 }
 
 /// The bytes of one composite record after its flags and glyph, in the
