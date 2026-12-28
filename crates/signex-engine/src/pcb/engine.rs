@@ -363,16 +363,7 @@ impl BoardEngine {
         &mut self,
         glyphs: Vec<(uuid::Uuid, Option<std::sync::Arc<DrawnGlyphs>>)>,
     ) -> bool {
-        let mut changed = false;
-        for (id, drawn) in glyphs {
-            let Some(text) = self.board.texts.iter_mut().find(|t| t.uuid == id) else {
-                continue;
-            };
-            if text.drawn_glyphs.as_deref() != drawn.as_deref() {
-                text.drawn_glyphs = drawn;
-                changed = true;
-            }
-        }
+        let changed = pcb_geom::put_glyphs(&mut self.board, glyphs);
         if changed {
             self.revision += 1;
         }

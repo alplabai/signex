@@ -98,3 +98,19 @@ fn curves_follow_the_tolerance() {
         corners(0.5)
     );
 }
+
+/// A project font is untrusted and drawn on the update thread: a string
+/// past the bound is refused, and its glyphs fall back to the stroke font.
+#[test]
+fn a_string_past_the_bound_is_refused() {
+    let long = "O".repeat(MAX_GLYPH_CHARS + 1);
+    let refused = draw_glyphs(ROBOTO, 0, source(&long, 1.0));
+    assert_eq!(refused.err(), Some(GlyphFault::TooComplex));
+    let points = "O".repeat(MAX_GLYPH_CHARS);
+    let refused = draw_glyphs(ROBOTO, 0, source(&points, 400.0));
+    assert_eq!(
+        refused.err(),
+        Some(GlyphFault::TooComplex),
+        "too many points"
+    );
+}

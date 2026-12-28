@@ -27,6 +27,14 @@ const MAX_CURVE_STEPS: f64 = 64.0;
 /// The cap height of a face that states none, as a share of its em.
 const CAP_HEIGHT_EM: f64 = 0.7;
 
+/// The most characters one string is drawn from in a face. A project font
+/// is untrusted and the glyphs are drawn on the update thread, so the work
+/// is bounded, not only the file's size.
+const MAX_GLYPH_CHARS: usize = 512;
+
+/// The most outline points one string's glyphs may give.
+const MAX_GLYPH_POINTS: usize = 100_000;
+
 /// Why a face drew no glyphs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GlyphFault {
@@ -34,6 +42,9 @@ pub enum GlyphFault {
     NotAFont,
     /// The text, at its size, does not fit the board's geometry.
     Unrepresentable(GeomError),
+    /// The string is longer, or its glyphs have more outline points, than
+    /// a board string is drawn from.
+    TooComplex,
 }
 
 impl fmt::Display for GlyphFault {
@@ -41,6 +52,7 @@ impl fmt::Display for GlyphFault {
         match self {
             GlyphFault::NotAFont => f.write_str("the file is not a font this build reads"),
             GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
+            GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
         }
     }
 }
@@ -64,11 +76,17 @@ pub fn draw_glyphs(
     if !(scale.is_finite() && scale > 0.0) {
         return Err(GeomError::Unrepresentable("text.size").into());
     }
+    if source.content.chars().count() > MAX_GLYPH_CHARS {
+        return Err(GlyphFault::TooComplex);
+    }
     let mut rings = Rings::new(GLYPH_TOLERANCE_MM / scale);
     for glyph in source.content.chars() {
         let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
         face.outline_glyph(id, &mut rings);
         rings.end_glyph(f64::from(face.glyph_hor_advance(id).unwrap_or(0)));
+        if rings.points > MAX_GLYPH_POINTS {
+            return Err(GlyphFault::TooComplex);
+        }
     }
     let width_mm = rings.pen * scale;
     let (start, half) = (-width_mm / 2.0, source.size_mm / 2.0);
@@ -126,6 +144,8 @@ struct Rings {
     at: (f64, f64),
     ring: Vec<(f64, f64)>,
     done: Vec<Vec<(f64, f64)>>,
+    /// Points given so far; past [`MAX_GLYPH_POINTS`] no more are kept.
+    points: usize,
 }
 
 impl Rings {
@@ -136,6 +156,7 @@ impl Rings {
             at: (0.0, 0.0),
             ring: Vec::new(),
             done: Vec::new(),
+            points: 0,
         }
     }
 
@@ -153,7 +174,10 @@ impl Rings {
 
     fn push(&mut self, x: f64, y: f64) {
         self.at = (x, y);
-        self.ring.push((x + self.pen, y));
+        self.points += 1;
+        if self.points <= MAX_GLYPH_POINTS {
+            self.ring.push((x + self.pen, y));
+        }
     }
 
     /// Lines enough that a curve whose control polygon bends by `bend`

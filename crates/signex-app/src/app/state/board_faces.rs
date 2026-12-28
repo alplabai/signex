@@ -88,13 +88,7 @@ impl BoardFaces {
             .filter(|face| face.families.contains(&wanted.family))
             .map(|face| &face.face)
             .collect();
-        let styled = |bold: bool, italic: bool| {
-            (faces.iter()).find(|face| face.is_bold() == bold && face.is_italic() == italic)
-        };
-        let chosen = styled(wanted.bold, wanted.italic)
-            .or_else(|| styled(false, false))
-            .or(faces.first());
-        chosen.map_or(FaceLookup::Missing, |face| FaceLookup::Ready(face))
+        pcb_geom::pick_face(&faces, wanted).map_or(FaceLookup::Missing, FaceLookup::Ready)
     }
 
     /// Whether `family` on the board at `board` is said missing for the

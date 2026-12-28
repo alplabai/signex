@@ -134,6 +134,34 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
     work
 }
 
+/// The face of `faces` (one family's) a `wanted` string is drawn in: the
+/// one of its weight and slant, else the regular one, else the first.
+pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a FaceBytes> {
+    let styled = |bold: bool, italic: bool| {
+        (faces.iter()).find(|face| face.is_bold() == bold && face.is_italic() == italic)
+    };
+    styled(wanted.bold, wanted.italic)
+        .or_else(|| styled(false, false))
+        .or(faces.first())
+        .copied()
+}
+
+/// Put `updates` (from [`glyph_work`]) on `board`'s strings; an update for
+/// a string not on the board is dropped. Whether any string changed.
+pub fn put_glyphs(board: &mut PcbBoard, updates: Vec<(Uuid, Option<Arc<DrawnGlyphs>>)>) -> bool {
+    let mut changed = false;
+    for (id, drawn) in updates {
+        let Some(text) = board.texts.iter_mut().find(|t| t.uuid == id) else {
+            continue;
+        };
+        if text.drawn_glyphs.as_deref() != drawn.as_deref() {
+            text.drawn_glyphs = drawn;
+            changed = true;
+        }
+    }
+    changed
+}
+
 #[cfg(test)]
 #[path = "board_text_glyphs_tests.rs"]
 mod tests;
