@@ -50,6 +50,7 @@ pub mod param_edit;
 pub mod part_footprint;
 pub mod pin_name_match;
 pub mod placed_value;
+pub mod ports;
 pub mod pricing;
 pub mod pricing_refresh;
 pub mod pricing_refresh_rows;

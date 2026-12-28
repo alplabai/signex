@@ -7003,6 +7003,7 @@ dependencies = [
  "signex-bom",
  "signex-drc",
  "signex-i18n-ids",
+ "signex-io",
  "signex-library",
  "signex-sketch",
  "signex-types",
