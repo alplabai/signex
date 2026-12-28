@@ -258,13 +258,15 @@ impl DrcReport {
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
     /// out (#2912), pours whose fill could not be computed (#4013), pads
-    /// whose shape cannot be built (#4288) and filled board drawings whose
-    /// area was not checked (#4324).
+    /// whose shape cannot be built (#4288), filled board drawings whose
+    /// area was not checked (#4324) and length-group members whose length
+    /// was not measured (#4381 review).
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
             + self.failed_fills.len()
             + self.unbuildable_pads.len()
+            + self.unmeasured_lengths.len()
             + (self.unchecked_fills.iter())
                 .map(|fills| fills.count)
                 .sum::<usize>()

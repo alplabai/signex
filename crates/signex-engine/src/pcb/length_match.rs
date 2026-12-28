@@ -33,6 +33,10 @@ pub enum LengthGroupRefusal {
     TargetNotPositive,
     #[error("the tolerance must be a length of zero or more that the board file can store")]
     ToleranceNegative,
+    /// A tolerance given to a group with a skew and no target (#4365 item
+    /// 1): it makes no band without a target.
+    #[error("a tolerance needs a target: give the group a target too")]
+    ToleranceNeedsTarget,
     /// A skew below zero, not a number or past what the file stores; the
     /// board file's own wording.
     #[error("{}", SKEW_NEGATIVE)]
@@ -129,7 +133,7 @@ pub fn set_group(
         }
         // A tolerance alone gives a skew-only group no band: it needs a target.
         if !groups[at].has_target() {
-            return Err(LengthGroupRefusal::TargetNotPositive);
+            return Err(LengthGroupRefusal::ToleranceNeedsTarget);
         }
         groups[at].tolerance_mm = tolerance;
     }

@@ -29,6 +29,10 @@ pub enum MemberStatus {
     Unrouted,
     /// The board has no net of that name.
     Missing,
+    /// Routed, but with a via the layer stack cannot place (#4381 review):
+    /// its length leaves out the barrels, so it is not compared, and the
+    /// run names it as not checked ([`unmeasured_members`]).
+    NotMeasured,
 }
 
 impl MemberStatus {
@@ -40,6 +44,7 @@ impl MemberStatus {
             MemberStatus::Short => "short",
             MemberStatus::Unrouted => "unrouted",
             MemberStatus::Missing => "missing",
+            MemberStatus::NotMeasured => "not_measured",
         }
     }
 
@@ -190,6 +195,7 @@ fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberRepo
         None => (None, MemberStatus::Missing),
         Some(None) => (None, MemberStatus::Unrouted),
         Some(Some(mm)) if mm <= 0.0 => (Some(mm), MemberStatus::Unrouted),
+        Some(Some(mm)) if !barrels_measurable(board, net) => (Some(mm), MemberStatus::NotMeasured),
         Some(Some(mm)) if !group.is_out_of_band(mm) => (Some(mm), MemberStatus::InBand),
         Some(Some(mm)) if mm > group.target_mm => (Some(mm), MemberStatus::Over),
         Some(Some(mm)) => (Some(mm), MemberStatus::Short),
@@ -197,29 +203,32 @@ fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberRepo
     MemberReport {
         net: net.to_string(),
         delta_mm: length_mm
-            .filter(|_| status != MemberStatus::Unrouted && group.has_target())
+            .filter(|_| status.is_measured() && group.has_target())
             .map(|mm| mm - group.target_mm),
         length_mm,
         status,
     }
 }
 
-/// The members of `board`'s length groups whose via barrels cannot be
-/// measured (#4381 review): the net has a via, and the board's stack
-/// cannot place its copper layers (a copper or dielectric row with no
-/// thickness). Their lengths leave the barrels out, so the run says it
-/// could not check them.
+/// Whether the member net called `net` has its via barrels measured: it
+/// has no via, or the board's stack can place its copper layers.
+fn barrels_measurable(board: &PcbBoard, net: &str) -> bool {
+    member_net(board, net).is_none_or(|number| pcb_geom::net_via_barrels_measurable(board, number))
+}
+
+/// The members of `board`'s length groups the report marks
+/// [`MemberStatus::NotMeasured`] (#4381 review): routed, with a via the
+/// board's stack cannot place. Their lengths leave the barrels out, so the
+/// run says it could not check them; the Length Matching tab reads the
+/// same status.
 pub fn unmeasured_members(board: &PcbBoard) -> Vec<UnmeasuredMember> {
     let mut out = Vec::new();
-    for group in &board.options.length_groups {
-        for net in &group.members {
-            let Some(number) = member_net(board, net) else {
-                continue;
-            };
-            if !pcb_geom::net_via_barrels_measurable(board, number) {
+    for group in report(board) {
+        for member in group.members {
+            if member.status == MemberStatus::NotMeasured {
                 out.push(UnmeasuredMember {
-                    group: group.name.clone(),
-                    net: net.clone(),
+                    group: group.group.name.clone(),
+                    net: member.net,
                 });
             }
         }
@@ -270,7 +279,11 @@ pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
     let mut found = Vec::new();
     for group in report(board) {
         let uuid = group.group.uuid;
-        for member in (group.members.iter()).filter(|m| m.status != MemberStatus::InBand) {
+        // A member not measured is a run note, not a finding.
+        let reported = |m: &&MemberReport| {
+            !matches!(m.status, MemberStatus::InBand | MemberStatus::NotMeasured)
+        };
+        for member in (group.members.iter()).filter(reported) {
             let net = member_net(board, &member.net).unwrap_or(0);
             let kind = if member.status.is_measured() {
                 ViolationKind::MatchedLength

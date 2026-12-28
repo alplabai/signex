@@ -71,6 +71,14 @@ impl LengthGroupRow {
             .count()
     }
 
+    /// Members whose via barrels the layer stack cannot place, so their
+    /// length is not compared (#4381 review).
+    pub fn not_measured(&self) -> usize {
+        (self.members.iter())
+            .filter(|m| m.status == MemberStatus::NotMeasured)
+            .count()
+    }
+
     /// The measured members are further apart than the skew.
     pub fn is_over_skew(&self) -> bool {
         self.spread.as_ref().is_some_and(|spread| spread.is_over)
@@ -131,6 +139,11 @@ impl LengthMatchingFacts {
 
     pub fn out_of_band(&self) -> usize {
         self.groups.iter().map(LengthGroupRow::out_of_band).sum()
+    }
+
+    /// Members not measured, in every group (#4381 review).
+    pub fn not_measured(&self) -> usize {
+        self.groups.iter().map(LengthGroupRow::not_measured).sum()
     }
 
     /// Groups whose measured members are further apart than their skew.

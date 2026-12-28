@@ -497,6 +497,8 @@ define_ids! {
     LENGTH_MATCHING_STATUS_SHORT = "length-matching-status-short";
     LENGTH_MATCHING_STATUS_UNROUTED = "length-matching-status-unrouted";
     LENGTH_MATCHING_STATUS_MISSING = "length-matching-status-missing";
+    LENGTH_MATCHING_STATUS_NOT_MEASURED = "length-matching-status-not-measured";
+    LENGTH_MATCHING_NOT_MEASURED_COUNT = "length-matching-not-measured-count";
     LENGTH_MATCHING_PAIR = "length-matching-pair";
     LENGTH_MATCHING_MEASURED = "length-matching-measured";
     LENGTH_MATCHING_FOOTER = "length-matching-footer";

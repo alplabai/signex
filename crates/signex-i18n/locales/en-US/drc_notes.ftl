@@ -35,8 +35,14 @@ drc-note-filled-drawing-not-checked = DRC: the area of { $count ->
 } on { $layer } was not checked
 # A length-group member (#4381 review) with a via whose barrel the layer
 # stack cannot place, so its length was not checked; $group is the group's
-# name, $net the member's.
-drc-note-length-not-measured = DRC: { $net } in length group { $group } was not checked, its via barrels cannot be measured: the layer stack has a copper or dielectric layer with no thickness
+# name, $net the member's. No cause is named: several stack faults lead here.
+drc-note-length-not-measured = DRC: { $net } in length group { $group } was not checked: the layer stack cannot place its vias
+# The same, as the tail of Run DRC's summary line in Messages; $count is
+# digits, the members not measured.
+drc-note-summary-lengths-not-measured = ; { $count ->
+    [one] { $count } length-group member
+   *[other] { $count } length-group members
+} not measured
 # A footprint that still has a stock land drawn mirrored before 0.0.2
 # (#4244): a caution, the run stays clean. $land is the land's name.
 drc-note-stale-stock-land = DRC: footprint { $designator } { drc-note-stale-stock-land-detail }

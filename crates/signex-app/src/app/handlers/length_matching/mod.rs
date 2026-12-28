@@ -300,14 +300,13 @@ impl Signex {
                     .into_string()
             })
         };
-        // An empty Target or Tolerance drops the band of a group that keeps
-        // a skew (#4365 item 1); the engine refuses it for one without.
+        // An empty Target drops the band of a group that keeps a skew
+        // (#4365 item 1); the engine refuses it for one without. An empty
+        // Tolerance is not a number, as before.
         let is_empty = text.trim().is_empty();
         let value = match field {
             LengthField::Name => Ok(None),
-            LengthField::Skew | LengthField::Target | LengthField::Tolerance if is_empty => {
-                Ok(None)
-            }
+            LengthField::Skew | LengthField::Target if is_empty => Ok(None),
             _ => length().map(Some),
         };
         let value = match value {
@@ -320,7 +319,7 @@ impl Signex {
         let rename = text.clone();
         self.edit_length_group(board, group, |edit, _| match field {
             LengthField::Name => edit.rename = Some(rename),
-            LengthField::Target | LengthField::Tolerance if is_empty => edit.clear_band = true,
+            LengthField::Target if is_empty => edit.clear_band = true,
             LengthField::Target => edit.target_mm = value,
             LengthField::Skew => edit.skew_mm = Some(value),
             _ => edit.tolerance_mm = value,

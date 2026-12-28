@@ -206,10 +206,12 @@ fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar
         "members" => facts.member_count()
     );
     // Out-of-band members and groups over their skew are the mockup's red
-    // pill; only with neither, all in band a caption.
+    // pill, members not measured a warning one; only with none of them,
+    // all in band a caption.
     let (out, over_skew) = (facts.out_of_band(), facts.over_skew());
-    let err_pill =
-        |label| crate::kit::list_box::tone_pill(&ctx.tokens, crate::styles::PillTone::Err, label);
+    let not_measured = facts.not_measured();
+    let tone_pill = |tone, label| crate::kit::list_box::tone_pill(&ctx.tokens, tone, label);
+    let err_pill = |label| tone_pill(crate::styles::PillTone::Err, label);
     let mut band = row![].spacing(SP.xs).align_y(Alignment::Center);
     if out > 0 {
         band = band.push(err_pill(t!(
@@ -225,7 +227,17 @@ fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar
             "count" => over_skew
         )));
     }
-    if out == 0 && over_skew == 0 {
+    if not_measured > 0 {
+        band = band.push(tone_pill(
+            crate::styles::PillTone::Warn,
+            t!(
+                ctx.i18n,
+                ids::LENGTH_MATCHING_NOT_MEASURED_COUNT,
+                "count" => not_measured
+            ),
+        ));
+    }
+    if out == 0 && over_skew == 0 && not_measured == 0 {
         band = band.push(caption(
             ctx,
             t!(ctx.i18n, ids::LENGTH_MATCHING_ALL_IN_BAND).into(),
@@ -378,6 +390,17 @@ fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
             label: t!(i18n, ids::LENGTH_MATCHING_OVER_SKEW).into(),
             tone: StatusTone::Err,
         }
+    } else if group.not_measured() > 0 {
+        // The pill has no warning tone; a member not checked is not in band.
+        StatusPill {
+            label: t!(
+                i18n,
+                ids::LENGTH_MATCHING_NOT_MEASURED_COUNT,
+                "count" => group.not_measured()
+            )
+            .into(),
+            tone: StatusTone::Err,
+        }
     } else {
         StatusPill {
             label: t!(i18n, ids::LENGTH_MATCHING_ALL_IN_BAND).into(),
@@ -434,6 +457,7 @@ fn member<'a>(
         MemberStatus::Missing => Some(ids::LENGTH_MATCHING_STATUS_MISSING),
         MemberStatus::Over => Some(ids::LENGTH_MATCHING_STATUS_OVER),
         MemberStatus::Short => Some(ids::LENGTH_MATCHING_STATUS_SHORT),
+        MemberStatus::NotMeasured => Some(ids::LENGTH_MATCHING_STATUS_NOT_MEASURED),
         MemberStatus::InBand => None,
     };
     let caption: Option<Label<'a>> = match (status, &row.pair) {

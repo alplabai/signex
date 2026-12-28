@@ -405,6 +405,16 @@ fn a_band_is_dropped_only_where_a_skew_stays() {
     let board = with(&board, &with_skew, 0);
     assert!(!board.options.length_groups[0].has_target());
     assert_eq!(board.options.length_groups[0].skew_mm, Some(0.25));
+    // A tolerance alone makes no band on a group without a target.
+    let tolerance_only = GroupEdit {
+        name: "DDR_DQ".into(),
+        tolerance_mm: Some(0.25),
+        ..GroupEdit::default()
+    };
+    assert_eq!(
+        set_group(&board, &tolerance_only, Uuid::nil),
+        Err(LengthGroupRefusal::ToleranceNeedsTarget)
+    );
     let clear_skew = GroupEdit {
         name: "DDR_DQ".into(),
         skew_mm: Some(None),

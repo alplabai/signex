@@ -700,6 +700,10 @@ length-matching-status-over = over
 length-matching-status-short = short
 length-matching-status-unrouted = unrouted
 length-matching-status-missing = no such net
+# #4381 review: a routed member with a via the layer stack cannot place, so
+# its length is not compared; the toolbar counts them.
+length-matching-status-not-measured = not measured
+length-matching-not-measured-count = { $count } not measured
 # A member that is one net of a differential pair.
 length-matching-pair = pair { $pair }
 length-matching-measured = A member's length is its net's routed length through its vias: every track and copper arc of the net, plus the barrel of each via it changes layer through, from the layer stack.

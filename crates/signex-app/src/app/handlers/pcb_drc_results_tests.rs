@@ -61,7 +61,7 @@ fn board() -> PcbBoard {
 }
 
 /// The board open in its tab, in the project, on an 800 x 600 canvas.
-fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+pub(super) fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     board_app_with(dir, board())
 }
 
@@ -190,7 +190,7 @@ fn on_screen(app: &Signex, x: f32, y: f32) -> (f32, f32) {
 }
 
 /// The texts the DRC results panel shows, bidi marks dropped.
-fn panel_texts(app: &Signex) -> Vec<String> {
+pub(super) fn panel_texts(app: &Signex) -> Vec<String> {
     let ctx = &app.document_view.panel_ctx;
     let view = crate::panels::view_panel(PanelKind::Drc, ctx);
     crate::layout_probe::lay_out_texts(view, iced::Size::new(1400.0, 2000.0))

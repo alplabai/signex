@@ -158,6 +158,16 @@ fn header<'a>(
             t!(ctx.i18n, ids::LENGTH_MATCHING_OVER_SKEW),
             PillTone::Err,
         )
+    } else if group.not_measured() > 0 {
+        status_pill(
+            ctx,
+            t!(
+                ctx.i18n,
+                ids::LENGTH_MATCHING_NOT_MEASURED_COUNT,
+                "count" => group.not_measured()
+            ),
+            PillTone::Warn,
+        )
     } else {
         status_pill(
             ctx,
@@ -503,6 +513,7 @@ fn member_pill<'a>(ctx: &PanelContext, status: MemberStatus) -> Element<'a, Pane
         MemberStatus::Short => (ids::LENGTH_MATCHING_STATUS_SHORT, PillTone::Err),
         MemberStatus::Unrouted => (ids::LENGTH_MATCHING_STATUS_UNROUTED, PillTone::Neutral),
         MemberStatus::Missing => (ids::LENGTH_MATCHING_STATUS_MISSING, PillTone::Neutral),
+        MemberStatus::NotMeasured => (ids::LENGTH_MATCHING_STATUS_NOT_MEASURED, PillTone::Warn),
     };
     status_pill(ctx, t!(ctx.i18n, id), tone)
 }

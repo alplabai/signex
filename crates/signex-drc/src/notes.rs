@@ -77,6 +77,12 @@ pub fn length_not_measured(group: &str, net: &str) -> Translatable {
         .arg("net", net)
 }
 
+/// The tail of Run DRC's summary line naming the `count` length-group
+/// members whose length was not measured (#4381 review).
+pub fn summary_lengths_not_measured(count: usize) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_SUMMARY_LENGTHS_NOT_MEASURED).arg("count", count)
+}
+
 /// A pad whose shape cannot be built, so its copper was not checked
 /// (#4288); `pad` is the pad as `unbuildable_pad_item` names it.
 pub fn pad_not_checked(pad: Translatable) -> Translatable {

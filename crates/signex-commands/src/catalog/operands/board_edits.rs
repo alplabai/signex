@@ -48,8 +48,9 @@ pub const SET_PAIR_WIDTH: &[Operand] = &[
 /// and shortest member may differ, in mm (#4366); given empty it clears the
 /// skew, not given it keeps it. A new group needs `target` and `tolerance`,
 /// or a `skew` (#4365 item 1): a skew-only group is held to its skew only.
-/// `target` or `tolerance` given empty drops the band of a group that keeps
-/// a skew.
+/// `target` given empty, alone or with `tolerance` empty, drops the band of
+/// a group that keeps a skew; an emptied band field beside a value for the
+/// other, or `tolerance` empty alone, is refused.
 pub const LENGTH_GROUP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("name", OperandKind::Text),

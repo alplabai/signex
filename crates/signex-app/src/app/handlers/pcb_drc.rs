@@ -523,6 +523,11 @@ pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
     if report.edge_unchecked.is_some() {
         tail.push_str(&notes::summary_edge_not_checked().render_en_us());
     }
+    // Counted among the items above too; this names which kind they are.
+    if !report.unmeasured_lengths.is_empty() {
+        let note = notes::summary_lengths_not_measured(report.unmeasured_lengths.len());
+        tail.push_str(&note.render_en_us());
+    }
     format!(
         "DRC: {} clearance, {} short, {} unconnected, {} keepout ({clearance}){tail}",
         count(ViolationKind::Clearance),

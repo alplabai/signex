@@ -33,22 +33,6 @@ pub(super) struct RichPrint {
     pub(super) front: Vec<SvgElement>,
 }
 
-/// The rich note's elements, compiled with `compiler`, or why there are
-/// none: [`rich_note_print`] in page order, the back box first.
-#[cfg(test)]
-pub(super) fn rich_note_elements(
-    note: &TextNote,
-    compiler: &NoteCompiler,
-    xform: &PageTransform,
-    ink: (f32, f32, f32),
-    paper: (f32, f32, f32),
-    defaults: &SchematicDefaults,
-    mode: ColourMode,
-) -> Result<Vec<SvgElement>, NotDrawn> {
-    let print = rich_note_print(note, compiler, xform, ink, paper, defaults, mode)?;
-    Ok(print.back.into_iter().chain(print.front).collect())
-}
-
 /// The rich note compiled with `compiler` and drawn, or why it is not.
 pub(super) fn rich_note_print(
     note: &TextNote,
@@ -220,6 +204,21 @@ mod tests {
     use signex_types::schematic::{
         HAlign, NoteSize, Point, RichNoteLayout, TextNoteFormat, VAlign,
     };
+
+    /// The rich note's elements, compiled with `compiler`, or why there are
+    /// none: [`rich_note_print`] in page order, the back box first.
+    fn rich_note_elements(
+        note: &TextNote,
+        compiler: &NoteCompiler,
+        xform: &PageTransform,
+        ink: (f32, f32, f32),
+        paper: (f32, f32, f32),
+        defaults: &SchematicDefaults,
+        mode: ColourMode,
+    ) -> Result<Vec<SvgElement>, NotDrawn> {
+        let print = rich_note_print(note, compiler, xform, ink, paper, defaults, mode)?;
+        Ok(print.back.into_iter().chain(print.front).collect())
+    }
 
     /// The note exported with the shared compiler.
     fn export(note: &TextNote) -> Result<Vec<SvgElement>, NotDrawn> {
