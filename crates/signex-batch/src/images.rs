@@ -12,22 +12,26 @@ use std::path::{Path, PathBuf};
 
 use signex_erc::missing_images::{ImageKey, MissingImages, placed_images};
 use signex_i18n::{RenderTranslatable as _, Translatable, ids};
-use signex_output::SheetSnapshot;
-use signex_output::svg::{ExportImages, FILE_NOT_THERE, placed_image_path, verify_placed_image};
+use signex_output::svg::{
+    ExportImages, FILE_NOT_THERE, drawn_images, placed_image_path, verify_placed_image,
+};
+use signex_output::{ExportContext, PdfOptions};
 use signex_types::image_asset::{ImageReadError, ImageRefusal, MAX_IMAGE_BYTES};
 use signex_types::image_asset_report::image_uses;
-use signex_types::schematic::{SchDrawing, SchematicSheet};
+use signex_types::schematic::SchematicSheet;
 
 use crate::files::{FileError, ProjectFiles};
 
-/// The bytes of every image the `sheets` place, and a note for each file left
-/// out. `root` is the project folder the image paths are relative to.
+/// The bytes of every image an export of `ctx` with `opts` draws, and a note
+/// for each file left out. `root` is the project folder the image paths are
+/// relative to.
 pub(crate) fn read_placed_images(
     files: &dyn ProjectFiles,
     root: &Path,
-    sheets: &[SheetSnapshot],
+    ctx: &ExportContext,
+    opts: &PdfOptions,
 ) -> (ExportImages, Vec<String>) {
-    let (images, left_out) = read_each(files, root, sheets);
+    let (images, left_out) = read_each(files, root, ctx, opts);
     let notes = left_out
         .into_iter()
         .map(|(file, why)| {
@@ -46,9 +50,10 @@ pub(crate) fn read_placed_images(
 pub(crate) fn read_job_images(
     files: &dyn ProjectFiles,
     root: &Path,
-    sheets: &[SheetSnapshot],
+    ctx: &ExportContext,
+    opts: &PdfOptions,
 ) -> (ExportImages, Vec<String>) {
-    let (images, left_out) = read_each(files, root, sheets);
+    let (images, left_out) = read_each(files, root, ctx, opts);
     let warnings = left_out
         .into_iter()
         .map(|(file, why)| {
@@ -61,28 +66,21 @@ pub(crate) fn read_job_images(
     (images, warnings)
 }
 
-/// The bytes of each distinct image the `sheets` place, and the `(file,
-/// why)` of each one that cannot be used.
+/// The bytes of each distinct image an export of `ctx` with `opts` draws,
+/// and the `(file, why)` of each one that cannot be used.
 fn read_each(
     files: &dyn ProjectFiles,
     root: &Path,
-    sheets: &[SheetSnapshot],
+    ctx: &ExportContext,
+    opts: &PdfOptions,
 ) -> (ExportImages, Vec<(String, ImageReadError)>) {
     let mut images = ExportImages::default();
     let mut left_out = Vec::new();
     let mut tried: HashSet<(String, String)> = HashSet::new();
-    for sheet in sheets {
-        let sheet_images = sheet.schematic.drawings.iter().filter_map(|d| match d {
-            SchDrawing::Image(image) => Some(image),
-            _ => None,
-        });
-        // The pictures of the placed parts read like the sheet's own (#4373).
-        let part_images = sheet
-            .schematic
-            .placed_symbol_images()
-            .into_iter()
-            .map(|placed| placed.image);
-        for image in sheet_images.chain(part_images) {
+    // The pictures of the placed parts read like the sheet's own (#4373),
+    // but only those the pages draw.
+    for (_, drawn) in drawn_images(ctx, opts) {
+        for image in drawn {
             if !tried.insert((image.file.clone(), image.hash.clone())) {
                 continue;
             }

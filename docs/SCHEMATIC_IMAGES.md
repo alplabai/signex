@@ -344,7 +344,10 @@ leaves the picture out. A style that greys the body (`Greyed`, `GreyCross`)
 lays the picture at the opacity that lets the paper show through by the
 share the grey moves an ink toward the paper, so the blend is the same. The
 other styles draw the picture as is. The picture is in its part's PDF
-layer: Not-fitted parts or Parts.
+layer: Not-fitted parts or Parts. The files an export reads are those of
+the pictures it draws (`signex_output::svg::drawn_images`, used by the app
+and the batch run), so a part whose body is left out reads no picture and
+names no missing file in Messages.
 
 ## Images in library symbols
 

@@ -51,6 +51,7 @@ pub use images::{ExportImages, ImageTurn, SvgPicture};
 pub(crate) use images::{PictureAxes, decode_rgba};
 pub(crate) use layout_text::{label_box, parameter_box, reference_box, value_box};
 pub use placed_image::{FILE_NOT_THERE, placed_image_path, verify_placed_image};
+pub use symbol_pictures::drawn_images;
 #[cfg(test)]
 mod annotation_drawing_tests;
 #[cfg(test)]

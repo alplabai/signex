@@ -6,7 +6,9 @@
 use std::path::Path;
 
 use signex_library::{Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind};
-use signex_types::schematic::SchImage;
+use signex_output::PdfOptions;
+use signex_types::project::StoredNotFittedStyle;
+use signex_types::schematic::{NotFittedStyle, SchImage};
 
 use super::copy::write_image_copies_keeping;
 use super::tests::{app_in, land_image_messages, png, write};
@@ -220,7 +222,9 @@ fn an_export_reads_the_symbol_picture_from_the_project() {
     write(&project.path().join(&image.file), &bytes);
     let (app, path) = app_in(project.path(), sheet_with_part(&image, false));
 
-    let read = app.export_image_reads(&export_of(&app, path)).read();
+    let read = app
+        .export_image_reads(&export_of(&app, path), &PdfOptions::default())
+        .read();
 
     assert_eq!(read.images.len(), 1, "the picture's bytes");
     assert!(read.images.get(&image).is_some());
@@ -235,7 +239,9 @@ fn an_export_names_a_symbol_picture_whose_file_is_missing() {
     let image = picture_of(&png_bytes());
     let (app, path) = app_in(project.path(), sheet_with_part(&image, false));
 
-    let read = app.export_image_reads(&export_of(&app, path)).read();
+    let read = app
+        .export_image_reads(&export_of(&app, path), &PdfOptions::default())
+        .read();
 
     assert!(read.images.is_empty());
     assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
@@ -257,7 +263,45 @@ fn a_symbol_picture_used_by_two_parts_is_named_once() {
     sheet.symbols.push(second);
     let (app, path) = app_in(project.path(), sheet);
 
-    let read = app.export_image_reads(&export_of(&app, path)).read();
+    let read = app
+        .export_image_reads(&export_of(&app, path), &PdfOptions::default())
+        .read();
 
     assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
+}
+
+/// The Messages lines of an export whose one part is not fitted (DNP),
+/// drawn in the project's not-fitted `style`, and whose picture file is
+/// not there.
+fn not_fitted_warnings(style: NotFittedStyle) -> Vec<String> {
+    let project = tempfile::tempdir().unwrap();
+    let image = picture_of(&png_bytes());
+    let mut sheet = sheet_with_part(&image, false);
+    sheet.symbols[0].dnp = true;
+    let (app, path) = app_in(project.path(), sheet);
+    let mut ctx = export_of(&app, path);
+    ctx.metadata.variant_settings.not_fitted_style = Some(StoredNotFittedStyle::Known(style));
+    let opts = PdfOptions {
+        draw_not_fitted: true,
+        ..PdfOptions::default()
+    };
+    app.export_image_reads(&ctx, &opts).read().warnings
+}
+
+/// #4373: a part whose not-fitted look leaves its body out draws no
+/// picture, so its missing file is neither read nor named.
+#[test]
+fn a_part_its_variant_style_leaves_out_names_no_missing_picture() {
+    for style in [NotFittedStyle::Hidden, NotFittedStyle::Outline] {
+        let warnings = not_fitted_warnings(style);
+        assert!(warnings.is_empty(), "{style:?}: {warnings:?}");
+    }
+}
+
+/// #4373: a greyed not-fitted part still draws its picture, so a missing
+/// file is still named.
+#[test]
+fn a_greyed_not_fitted_part_still_names_its_missing_picture() {
+    let warnings = not_fitted_warnings(NotFittedStyle::Greyed);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
 }

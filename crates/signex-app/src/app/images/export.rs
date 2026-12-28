@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use signex_i18n::{I18n, RenderTranslatable, Translatable, ids};
 use signex_output::svg::ExportImages;
-use signex_types::schematic::{SchDrawing, SchImage};
+use signex_types::schematic::SchImage;
 
 use crate::app::Signex;
 
@@ -88,29 +88,30 @@ impl ExportImageReads {
 }
 
 impl Signex {
-    /// The image files the sheets of `ctx` name, each with the folder it is
-    /// relative to; a pick waiting for its save comes with its bytes.
+    /// The image files an export of `ctx` with `opts` draws, each with the
+    /// folder it is relative to; a pick waiting for its save comes with its
+    /// bytes.
     pub(crate) fn export_image_reads(
         &self,
         ctx: &signex_output::ExportContext,
+        opts: &signex_output::PdfOptions,
     ) -> ExportImageReads {
-        export_image_reads(self, ctx)
+        export_image_reads(self, ctx, opts)
     }
 }
 
-fn export_image_reads(app: &Signex, ctx: &signex_output::ExportContext) -> ExportImageReads {
+fn export_image_reads(
+    app: &Signex,
+    ctx: &signex_output::ExportContext,
+    opts: &signex_output::PdfOptions,
+) -> ExportImageReads {
     let mut out = ExportImageReads::default();
-    for sheet in &ctx.sheets {
+    // The pictures of the placed parts read as the sheet's own do (#4373),
+    // but only those the pages draw: a part whose not-fitted look leaves
+    // its body out reads none and names none.
+    for (sheet, images) in signex_output::svg::drawn_images(ctx, opts) {
         let root = app.image_root(&sheet.path);
-        let sheet_images = sheet.schematic.drawings.iter().filter_map(|d| match d {
-            SchDrawing::Image(image) => Some(image),
-            _ => None,
-        });
-        // The pictures of the placed parts read as the sheet's own do
-        // (#4373): a missing one gets the same line.
-        let part_images =
-            (sheet.schematic.placed_symbol_images().into_iter()).map(|placed| placed.image);
-        for image in sheet_images.chain(part_images) {
+        for image in images {
             out.want(app, &root, image);
         }
     }
