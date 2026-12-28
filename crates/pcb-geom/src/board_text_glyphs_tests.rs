@@ -93,10 +93,8 @@ fn a_face_at_hand_draws_the_strings_and_a_second_run_finds_nothing() {
 fn an_edited_string_is_drawn_again() {
     let face = face();
     let mut board = board(vec![text(2, Some("Roboto"))]);
-    apply(
-        &mut board,
-        &glyph_work(&board, |_| FaceLookup::Ready(&face)),
-    );
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &first);
 
     board.texts[0].text = "ABC".into();
     let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
@@ -110,10 +108,8 @@ fn an_edited_string_is_drawn_again() {
 fn a_missing_face_drops_old_glyphs_so_the_stroke_font_draws() {
     let face = face();
     let mut board = board(vec![text(2, Some("Roboto"))]);
-    apply(
-        &mut board,
-        &glyph_work(&board, |_| FaceLookup::Ready(&face)),
-    );
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &first);
     board.texts[0].face.font = Some("Other".into());
 
     let work = glyph_work(&board, |_| FaceLookup::Missing);
@@ -128,10 +124,8 @@ fn a_missing_face_drops_old_glyphs_so_the_stroke_font_draws() {
 fn a_string_back_in_the_stroke_font_drops_its_glyphs() {
     let face = face();
     let mut board = board(vec![text(2, Some("Roboto"))]);
-    apply(
-        &mut board,
-        &glyph_work(&board, |_| FaceLookup::Ready(&face)),
-    );
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &first);
     board.texts[0].face.font = None;
 
     let work = glyph_work(&board, |_| FaceLookup::Unknown);
