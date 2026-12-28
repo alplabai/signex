@@ -65,8 +65,13 @@ impl Signex {
 }
 
 fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
-    let new_real = std::fs::canonicalize(new_path).ok();
-    if rekey_document_to(app, old_path, new_path, new_real) {
+    let is_rekeyed = rekey_document_to(
+        app,
+        old_path,
+        new_path,
+        std::fs::canonicalize(new_path).ok(),
+    );
+    if is_rekeyed {
         app.document_state.autosave.rekey(old_path, new_path);
     }
 }

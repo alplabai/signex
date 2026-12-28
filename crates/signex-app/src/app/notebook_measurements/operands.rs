@@ -193,14 +193,17 @@ fn start(
     let ticket = waiting.ticket;
     let task = Task::perform(
         async move {
-            // ast-grep-ignore: no-raw-blocking-spawn (job::run does file IO itself; census edit rule)
-            let ran = tokio::task::spawn_blocking(move || run(job))
-                .await
-                .map_err(|e| {
-                    Translatable::new(ids::NOTEBOOK_TAB_CMD_READ_STOPPED).arg("why", e.to_string())
-                })
-                .and_then(|done| done);
-            let (done, export) = ran?;
+            let read = async {
+                // ast-grep-ignore: no-raw-blocking-spawn (job::run does file IO itself; census edit rule)
+                tokio::task::spawn_blocking(move || run(job))
+                    .await
+                    .map_err(|e| {
+                        Translatable::new(ids::NOTEBOOK_TAB_CMD_READ_STOPPED)
+                            .arg("why", e.to_string())
+                    })
+                    .and_then(|done| done)
+            };
+            let (done, export) = read.await?;
             if let Some((export, route)) = export.zip(route) {
                 export.write(route).await?;
             }
