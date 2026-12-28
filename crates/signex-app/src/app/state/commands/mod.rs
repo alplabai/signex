@@ -2,6 +2,9 @@
 //! and answers what to run on one document, or why not. The router runs each
 //! kind of plan through that kind's one commit (`command/core_route.rs`;
 //! ADR-0006 command inventory, question 14).
+//!
+//! Missing on purpose: a plan for effects, and project edits other than
+//! modules in [`ProjectPlan`]. The area that needs one first adds it.
 
 use std::path::PathBuf;
 

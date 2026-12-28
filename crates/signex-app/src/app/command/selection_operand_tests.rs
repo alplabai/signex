@@ -192,6 +192,58 @@ fn a_delete_on_another_sheet_leaves_the_persons_selection_and_view() {
     assert_eq!(app.document_state.active_tab, tab);
 }
 
+/// One delete by a command client, on the sheet in view and on another: the
+/// request's own labelled undo step, which the client's `revert` takes back.
+/// Run below the request path, which would group and label a plain step too.
+#[test]
+fn a_clients_delete_is_its_own_step_on_the_sheet_in_view_and_on_another() {
+    for (file, target) in [("b.snxsch", PART), ("a.snxsch", WIRE)] {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _, b) = two_sheets(dir.path());
+        // The socket reaches only the sheets of an open project.
+        let folder = dir.path().to_string_lossy();
+        let listing = app_workspace(&folder, &["a.snxsch", "b.snxsch"]);
+        app.document_state.projects = listing.document_state.projects;
+        let selected = vec![SelectedItem::new(id(WIRE), SelectedKind::Wire)];
+        app.interaction_state.active_canvas_mut().selected = selected.clone();
+        let sheet = dir.path().join(file);
+        let content = |app: &Signex| serde_json::to_value(sheet_at(app, &sheet)).unwrap();
+        let before = content(&app);
+        app.agent.serving = true;
+
+        let outcome = by_operands(&mut app, "delete_selection", &sheet, &[target]);
+
+        let CommandOutcome::Answered(answer) = outcome else {
+            panic!("{file}: not answered: {outcome:?}");
+        };
+        assert_eq!(answer["changed"], true, "{file}: {answer}");
+        let engine = &app.document_state.engines[&sheet];
+        assert!(engine.item_by_uuid(id(target)).is_none(), "{file}: it went");
+        assert_eq!(engine.undo_position(), 1, "{file}: one step");
+        let group = engine.next_undo_group().expect("a grouped step");
+        let label = app.document_state.agent_edits.labels.get(&group);
+        let expected = format!("Command client: delete_selection on {file}");
+        assert_eq!(label, Some(&expected));
+        assert_eq!(app.document_state.agent_edits.target, None, "{file}");
+        assert_eq!(app.document_state.edit_path(), Some(b.as_path()), "{file}");
+        let left = &app.interaction_state.active_canvas().selected;
+        assert_eq!(left, &selected, "{file}: the person's selection");
+
+        let revert = AppCommandId::new("revert").expect("a catalog id");
+        let document = format!("document={}", sheet.display());
+        let step = format!("group={}", group.get());
+        let args = CommandArgs::parse_operands(&revert, &[document.as_str(), step.as_str()])
+            .expect("operands parse");
+        let outcome = app.run_operands(&revert, &args).0;
+        let CommandOutcome::Answered(answer) = outcome else {
+            panic!("{file}: not taken back: {outcome:?}");
+        };
+        assert_eq!(answer["reverted"], true, "{file}: {answer}");
+        assert_eq!(content(&app), before, "{file}: as it was");
+        assert_eq!(app.document_state.engines[&sheet].undo_position(), 0);
+    }
+}
+
 /// As the sheet's: a request for a board not in view leaves the selection on
 /// the board in view.
 #[test]
