@@ -606,6 +606,36 @@ fn the_dialog_opens_probing_the_author_and_withholds_enable() {
     assert!(!dialog(&app).working);
 }
 
+/// The person's probe reads git's author. One an agent opened the dialog
+/// with reads nothing, so the dialog asks for the author.
+#[test]
+fn only_the_persons_probe_reads_the_author_git_has() {
+    use crate::app::core::origin::Origin;
+    signex_library::git_identity::test_identity::install();
+    let tmp = tempfile::TempDir::new().unwrap();
+    let marker = crate::app::state::project_fs::git_marker(tmp.path());
+    let author_after = |origin: Option<Origin>| {
+        let (mut app, _task) = Signex::new();
+        push_demo_project(&mut app, tmp.path());
+        let facts = &mut app.document_state.project_fs.facts;
+        facts.set_exists(marker.clone(), false);
+        let probe = match origin {
+            Some(agent) => {
+                app.with_origin(agent, |app| app.open_enable_version_control_dialog(vec![0]))
+            }
+            None => app.open_enable_version_control_dialog(vec![0]),
+        };
+        crate::app::handlers::menu::export::settle(&mut app, probe);
+        dialog(&app).author.clone()
+    };
+
+    assert_eq!(
+        author_after(None),
+        crate::app::contracts::CommitAuthor::Resolved
+    );
+    assert_eq!(author_after(Some(Origin::agent(Some(7)))), missing_author());
+}
+
 /// Mockup row 26: git with an author shows no fields; one with none shows
 /// them. An answer for another folder is dropped.
 #[test]

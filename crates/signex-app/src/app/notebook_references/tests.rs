@@ -392,6 +392,21 @@ fn a_part_card_lays_out_its_facts_and_actions() {
     );
 }
 
+/// Copy reference puts the call that writes it on the clipboard.
+#[test]
+fn copy_reference_puts_its_call_on_the_clipboard() {
+    let (mut app, _boot) = Signex::new();
+    let reference = Reference::Component("L1".into());
+    let task = app.handle_notebook_reference_message(NotebookReferenceMsg::CardActionPicked {
+        reference: reference.clone(),
+        action: CardAction::CopyReference,
+    });
+    let mut driver = crate::task_driver::TaskDriver::new();
+    driver.outputs(task).expect("the copy settled");
+    let call = reference.to_markup();
+    assert_eq!(driver.clipboard_text(), Some(call.as_str()));
+}
+
 /// A message with arguments, as the view lays it out (Fluent isolates the
 /// arguments).
 fn shown(id: signex_i18n::MessageId, args: &[(&str, signex_i18n::Arg)]) -> String {

@@ -6,17 +6,20 @@
 //! thread.
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
 use signex_cell_runtime::RuntimeProblem;
+use signex_commands::admission::Subject;
 use signex_i18n::{Translatable, ids};
 use signex_notebook::NotebookLoad;
 use signex_notebook::cell::{
     PythonCell, RunInputs, Trigger, Trust, cells_hash, label_unlabelled, notebook_cells,
 };
 
-use super::jobs::{RunJob, runtime_data_dir};
+use super::jobs::{RunJob, run_and_save, runtime_data_dir};
+use super::record::{RecordUse, result_record};
 use super::state::Running;
 use super::{NotebookCellsMsg, RuntimeState};
 use crate::app::notebook_measurements::DesignInputs;
@@ -66,6 +69,21 @@ pub(super) fn cells_run_landed(
     }
 }
 
+fn start_cells_run(
+    app: &mut Signex,
+    id: ProjectId,
+    trigger: Trigger,
+    asker: Subject,
+) -> Task<Message> {
+    let Some(project) = app.document_state.project_by_id(id) else {
+        return Task::none();
+    };
+    // An agent's run reads the design's sheets, and runs the cells of held
+    // chapters, only inside the project (#3080).
+    let confine = app.read_confinement(project.dir());
+    app.start_cells_run_inside(id, trigger, asker, confine)
+}
+
 impl Signex {
     /// Run cell or Run all on `id`'s notebook.
     pub(super) fn run_notebook_cells(&mut self, id: ProjectId, ask: Ask) -> Task<Message> {
@@ -84,19 +102,33 @@ impl Signex {
                 return labelled;
             }
         };
-        Task::batch([labelled, self.start_cells_run(id, trigger)])
+        let asker = self.command_subject();
+        Task::batch([labelled, self.start_cells_run(id, trigger, asker)])
     }
 
-    /// Run `trigger` once the questions are answered: ask the next one, or
-    /// start the run.
-    pub(super) fn start_cells_run(&mut self, id: ProjectId, trigger: Trigger) -> Task<Message> {
+    /// Run `trigger` for `asker` once the questions are answered: ask the
+    /// next one, or start the run.
+    pub(super) fn start_cells_run(
+        &mut self,
+        id: ProjectId,
+        trigger: Trigger,
+        asker: Subject,
+    ) -> Task<Message> {
+        start_cells_run(self, id, trigger, asker)
+    }
+
+    /// [`Self::start_cells_run`] with the folder the run stays inside.
+    fn start_cells_run_inside(
+        &mut self,
+        id: ProjectId,
+        trigger: Trigger,
+        asker: Subject,
+        confine: Option<PathBuf>,
+    ) -> Task<Message> {
         let Some(project) = self.document_state.project_by_id(id) else {
             return Task::none();
         };
         let project_dir = project.dir().to_path_buf();
-        // An agent's run reads the design's sheets, and runs the cells of
-        // held chapters, only inside the project (#3080).
-        let confine = self.read_confinement(&project_dir);
         let design = DesignInputs::of(
             project,
             crate::app::project_sheets::open_sheets_snapshot(&self.document_state),
@@ -120,6 +152,7 @@ impl Signex {
         let prefs = &self.ui_state.notebook_tabs.cells.prefs;
         let limits = prefs.limits();
         let answers = prefs.trust.clone();
+        let record = result_record(self, &asker, &project_dir, RecordUse::Save);
         let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
             return Task::none();
         };
@@ -172,6 +205,8 @@ impl Signex {
         tab.cells.running = Some(Running {
             generation,
             trigger: trigger.clone(),
+            asker,
+            confine: confine.clone(),
             stop: stop.clone(),
         });
         tab.cells.notice = None;
@@ -186,16 +221,10 @@ impl Signex {
             protected,
             checked: (!unchecked).then_some(inputs),
             confine,
+            clock: self.ui_state.io.clock,
         };
-        Task::perform(
-            async move {
-                // ast-grep-ignore: no-raw-blocking-spawn (RunJob::run reads the clock itself; census edit rule)
-                tokio::task::spawn_blocking(move || job.run())
-                    .await
-                    .map_err(|error| error.to_string())
-            },
-            move |ran| cells_run_landed(id, generation, ran),
-        )
+        let run = run_and_save(move |kept| job.run(kept), record);
+        Task::perform(run, move |ran| cells_run_landed(id, generation, ran))
     }
 
     /// Q71: write a label into the cell under the cursor (Run cell) or into
@@ -273,7 +302,8 @@ impl Signex {
             Trigger::All => self.label_cells_before_run(id, Ask::All).0,
             Trigger::Cell(_) | Trigger::Export => Task::none(),
         };
-        Task::batch([labelled, self.start_cells_run(id, trigger)])
+        let asker = self.command_subject();
+        Task::batch([labelled, self.start_cells_run(id, trigger, asker)])
     }
 
     /// Esc or Stop: the running cell's worker is killed, the run ends.
@@ -306,7 +336,13 @@ impl Signex {
         // again with what the job found, which may ask again.
         if let (Some(found), Some(running)) = (&ran.changed, running) {
             tab.cells.found = Some(found.clone());
-            return self.start_cells_run(id, running.trigger);
+            let Running {
+                trigger,
+                asker,
+                confine,
+                ..
+            } = running;
+            return self.start_cells_run_inside(id, trigger, asker, confine);
         }
         tab.cells.last_run = Some(Arc::new(ran.report.clone()));
         // Refused before any cell ran (the helper files could not be

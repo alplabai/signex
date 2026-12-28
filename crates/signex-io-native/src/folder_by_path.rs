@@ -2,14 +2,16 @@
 //! for: one a command named outside every open project, or a picked one whose
 //! volume keeps no stable identity (write-ledger.md, "A command's export").
 //! Reached only through `ArtifactSink::write_folder_by_path`; no other write
-//! of this crate falls back to it.
+//! of this crate falls back to it. The listing of such a folder is here too
+//! (`ArtifactSink::list_folder_by_path`).
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Component, Path};
 
 use signex_io::{
-    ArtifactWrite, EffectScope, Failure, NotLanded, PickedFolderOutcome, PickedFolderWrite,
-    StoreKey,
+    ArtifactWrite, EffectScope, Failure, ListOutcome, Listed, ListedKind, NotLanded,
+    PickedFolderOutcome, PickedFolderWrite, StoreKey,
 };
 use signex_types::atomic_io::{atomic_write, atomic_write_new};
 
@@ -21,7 +23,7 @@ pub(crate) fn write_now(scope: &EffectScope, write: &PickedFolderWrite) -> Picke
     let folder = &write.folder;
     let refused = |failure| nothing_landed(folder, failure);
     let path = path_of(folder).ok_or_else(|| refused(Failure::UnsupportedKey))?;
-    if !reaches(scope, folder, &path) {
+    if !reaches(scope.confine().write(), folder, &path) {
         return Err(refused(Failure::RefusedReference));
     }
     // Every name and place is checked before anything is made.
@@ -50,15 +52,45 @@ pub(crate) fn write_now(scope: &EffectScope, write: &PickedFolderWrite) -> Picke
     Ok(())
 }
 
+/// What `folder`, which `scope` must reach, holds.
+pub(crate) fn list_now(scope: &EffectScope, folder: &StoreKey) -> ListOutcome {
+    let path = path_of(folder).ok_or(Failure::UnsupportedKey)?;
+    if !reaches(scope.confine().read(), folder, &path) {
+        return Err(Failure::RefusedReference);
+    }
+    std::fs::read_dir(&path)
+        .and_then(|entries| entries.map(listed).collect())
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => Failure::NotFound,
+            _ => io_failure(&error),
+        })
+}
+
+/// One entry as it is itself, a link not followed.
+fn listed(entry: io::Result<std::fs::DirEntry>) -> io::Result<Listed> {
+    let entry = entry?;
+    let of = entry.file_type()?;
+    let kind = if of.is_file() {
+        ListedKind::File
+    } else if of.is_dir() {
+        ListedKind::Folder
+    } else {
+        ListedKind::Other
+    };
+    Ok(Listed {
+        name: entry.file_name().to_string_lossy().into_owned(),
+        kind,
+    })
+}
+
 /// The system's own words: these writes always failed with them.
 fn io_failure(error: &io::Error) -> Failure {
     Failure::Io(error.to_string())
 }
 
-/// Whether `scope` may write in `folder`, at `path`: its confine names that
-/// very folder, or `path` lies on the disk in a folder it names.
-fn reaches(scope: &EffectScope, folder: &StoreKey, path: &Path) -> bool {
-    let roots = scope.confine().write();
+/// Whether the confine's `roots` reach `folder`, at `path`: they name that
+/// very folder, or `path` lies on the disk in a folder they name.
+fn reaches(roots: &BTreeSet<StoreKey>, folder: &StoreKey, path: &Path) -> bool {
     roots.contains(folder)
         || roots
             .iter()

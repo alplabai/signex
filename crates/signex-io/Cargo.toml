@@ -14,6 +14,10 @@ path = "src/lib.rs"
 # unicode-normalization once a key fold lives here). Any other normal
 # dependency fails scripts/check_io_contract_deps.sh. The crate builds for
 # wasm32-unknown-unknown (ci.yml).
+[features]
+# The conformance suites an adapter tests itself with (ADR-0006, "Crates of the IO path").
+test-support = []
+
 [dependencies]
 serde = { workspace = true }
 sha2 = { workspace = true }

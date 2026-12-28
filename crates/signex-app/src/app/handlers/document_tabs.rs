@@ -618,7 +618,7 @@ fn handle_tab_context_action(
             Task::batch(tasks)
         }
         A::CopyPath(idx) => match app.tab_copy_path_text(idx) {
-            Some(text) => iced::clipboard::write(text).discard(),
+            Some(text) => crate::io_ports::copy_text(text),
             None => Task::none(),
         },
         A::RevealInProjects(idx) => app.reveal_tab_in_projects(idx),
