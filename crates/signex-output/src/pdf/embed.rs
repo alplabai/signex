@@ -15,7 +15,7 @@ use pdf_writer::{Finish, Name, Pdf, Rect, Ref, Str};
 use ttf_parser::{Face, GlyphId};
 
 use super::PdfError;
-use super::font::PdfFont;
+use super::font::{PdfFont, RESERVED_FACES};
 use super::subset::subset_truetype;
 
 /// PDF objects written per embedded font: Type0, CIDFont, descriptor,
@@ -153,12 +153,6 @@ pub(super) struct EmbeddedFont {
     pub font: PdfFont,
     pub type0: Ref,
 }
-
-/// Faces of [`PdfFont::ALL`] whose refs are always reserved after the
-/// content streams. The faces after them (the italic cuts, #4394) get refs
-/// only when used, numbered after every other object but the images, so a
-/// document without them keeps its object numbers.
-pub(super) const RESERVED_FACES: usize = 4;
 
 impl FontUsage {
     /// Refs the used faces past [`RESERVED_FACES`] take.

@@ -46,9 +46,11 @@ pub(super) fn export_face(
     (alias, family)
 }
 
-/// The bundled cut of the regular face `alias` that draws `style` (#4394).
-/// Roboto ships no italic, so italic text of either family is drawn in the
-/// Iosevka italic cuts.
+/// The bundled cut that draws `style` in the family of `alias`, which must be
+/// a regular face (`F1` Roboto or `F3` Iosevka, as [`alias_for_family`]
+/// returns); a regular `style` returns `alias` itself (#4394). Roboto ships
+/// no italic, so italic text of either family is drawn in the Iosevka
+/// italic cuts.
 pub(super) fn styled_alias(alias: &'static str, style: FaceStyle) -> &'static str {
     match (style.bold, style.italic) {
         (false, false) => alias,
@@ -56,14 +58,6 @@ pub(super) fn styled_alias(alias: &'static str, style: FaceStyle) -> &'static st
         (true, false) => "F4",
         (false, true) => "F5",
         (true, true) => "F6",
-    }
-}
-
-/// The weight and slant the bundled face `alias` is cut in.
-pub(super) fn alias_style(alias: &str) -> FaceStyle {
-    FaceStyle {
-        bold: matches!(alias, "F2" | "F4" | "F6"),
-        italic: matches!(alias, "F5" | "F6"),
     }
 }
 

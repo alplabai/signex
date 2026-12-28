@@ -3,7 +3,7 @@
 //! One `TextMeasurer` for the process, built on the startup scan's worker
 //! thread beside the installed-font catalog so nothing on the update thread
 //! ever builds a font system. [`shaped_advance_em`] returns `None` until it
-//! exists. Results are cached per (family, text): hit-testing asks for the
+//! exists. Results are cached per (cut, family, text): hit-testing asks for the
 //! same label many times a second.
 
 use std::collections::HashMap;
