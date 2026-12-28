@@ -215,7 +215,7 @@ impl LocalGitAdapter {
             return Ok(rel);
         }
         Err(LibraryError::Backend(format!(
-            "{asked}: {} is not a plain path in the library's folder",
+            "{asked}: {} is not a plain path in the library's folder, or one of its folders is a link",
             abs_path.display()
         )))
     }
