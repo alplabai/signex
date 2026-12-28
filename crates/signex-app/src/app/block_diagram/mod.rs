@@ -65,6 +65,7 @@ pub(crate) use canvas_review::{Preview, previews};
 pub use on_demand::CommandRerun;
 pub use power::PowerTreeLanded;
 pub(crate) use power::PowerTreeRun;
+pub(crate) use refusal::Refusal;
 pub use review::ReviewEvent;
 
 use std::path::{Path, PathBuf};
@@ -79,9 +80,10 @@ use crate::persist::ContentHash;
 
 pub(crate) use commands::{
     block_add, block_group, block_group_set, block_link, block_link_set, block_port_add,
-    block_port_remove, block_remove, block_set, block_ungroup, block_unlink, new_block_diagram,
-    save_by_command, step_by_command,
+    block_port_remove, block_set, block_ungroup, block_unlink, new_block_diagram, save_by_command,
+    step_by_command,
 };
+pub(crate) use edit::DiagramEdit;
 /// The tab's state in one place. The diagram, its history, the export
 /// vocabulary and the power tree read are core-bound (ADR-0006) and live in
 /// the application core;

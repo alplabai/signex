@@ -46,12 +46,12 @@ pub(crate) fn run_as_one_step(
 ) -> Ran {
     // No sheet named or loaded: the handler says so itself.
     let Ok(path) = named_sheet(app, args, "the command") else {
-        return run_route(app, route, args);
+        return run_route(app, command, route, args);
     };
     let label = super::step_label::command_on(command.as_str(), &file_name(&path));
     if let CommandRoute::Core(handler) = route {
         return match app.document_state.end_typing_at(&path, transport) {
-            Ok(()) => run_core(app, handler, args, Some((transport, label))),
+            Ok(()) => run_core(app, command, handler, args, Some((transport, label))),
             Err(why) => refused(why),
         };
     }
@@ -59,10 +59,10 @@ pub(crate) fn run_as_one_step(
         StepStart::Open(step) => step,
         // A read-only sheet too: the handler's own check gives the person's
         // reason and the once-per-sheet Messages warning.
-        StepStart::Plain => return run_route(app, route, args),
+        StepStart::Plain => return run_route(app, command, route, args),
         StepStart::Refused(why) => return refused(why),
     };
-    let ran = run_route(app, route, args);
+    let ran = run_route(app, command, route, args);
     let done = matches!(ran.0, CommandOutcome::Ran | CommandOutcome::Answered(_));
     match (app.document_state).close_agent_step(step, done) {
         StepEnd::RolledBack => ran,

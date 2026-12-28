@@ -165,6 +165,86 @@ fn a_uuid_that_names_nothing_refuses_the_whole_delete() {
     assert_eq!(sheet_at(&app, &a).wires.len(), 1);
 }
 
+/// Inventory question 4: `ids` is the whole target list. A request for sheet
+/// `a` leaves what the person selected on `b`, though `a` holds an object of
+/// the same id, and what the person looks at.
+#[test]
+fn a_delete_on_another_sheet_leaves_the_persons_selection_and_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a, b) = two_sheets(dir.path());
+    let selected = vec![SelectedItem::new(id(WIRE), SelectedKind::Wire)];
+    app.interaction_state.active_canvas_mut().selected = selected.clone();
+    let tab = app.document_state.active_tab;
+
+    let outcome = by_operands(&mut app, "delete_selection", &a, &[WIRE]);
+
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(
+        answer,
+        serde_json::json!({"document": a, "ids": [id(WIRE)], "changed": true})
+    );
+    assert!(sheet_at(&app, &a).wires.is_empty(), "the wire of `a` went");
+    assert_eq!(sheet_at(&app, &b).wires.len(), 1, "the wire of `b` stays");
+    assert_eq!(app.interaction_state.active_canvas().selected, selected);
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&b));
+    assert_eq!(app.document_state.active_tab, tab);
+}
+
+/// As the sheet's: a request for a board not in view leaves the selection on
+/// the board in view.
+#[test]
+fn a_delete_on_another_board_leaves_the_persons_selection_and_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a) = app_with_board(dir.path());
+    let b = dir.path().join("other.snxpcb");
+    app.open_pcb_tab(b.clone(), "other".into(), board());
+    app.select_pcb_items(&[ItemRef::Footprint(id(1))]);
+    let before = live(&app, &b);
+
+    let outcome = by_operands(&mut app, "delete_selection", &a, &[1]);
+
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(
+        answer,
+        serde_json::json!({"document": a, "ids": [id(1)], "changed": true})
+    );
+    assert_eq!(undo_len(&app, &a), 1, "one step on `a`");
+    assert_eq!(live(&app, &b), before, "`b` is untouched");
+    let selection = app.interaction_state.pcb_selection.selection();
+    let left: Vec<ItemRef> = selection.items().collect();
+    assert_eq!(left, [ItemRef::Footprint(id(1))]);
+    assert_eq!(app.active_tab_path(), Some(b));
+}
+
+/// What Delete names first when several things bar it: an unknown object,
+/// then the lease, then a read-only sheet, as a click does.
+#[test]
+fn a_delete_names_the_unknown_object_then_the_lease_then_the_read_only_sheet() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
+    let dir = tempfile::tempdir().unwrap();
+    let (host, book) = holder_host();
+    let app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let mut app = app.with_extensions(host);
+    let path = dir.path().join("newer.snxsch");
+    let mut newer = sheet(0xc00);
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    add_sheet_with(&mut app, &path, newer);
+    hold(&book, &path);
+
+    let unknown = refusal(by_operands(&mut app, "delete_selection", &path, &[999]));
+    assert!(unknown.contains("names nothing on the sheet"), "{unknown}");
+    let held = refusal(by_operands(&mut app, "delete_selection", &path, &[WIRE]));
+    assert!(held.contains(HELD_REASON), "{held}");
+    release(&book);
+    let read_only = refusal(by_operands(&mut app, "delete_selection", &path, &[WIRE]));
+    assert!(read_only.contains("read-only"), "{read_only}");
+    assert_eq!(sheet_at(&app, &path).wires.len(), 1);
+}
+
 /// The menu's Delete on a wire, a locked part's designator and a free
 /// part's value deletes what the direct engine path deleted (the wire),
 /// names the lock in Messages as it did, clears the selection and adds one

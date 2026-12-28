@@ -11,8 +11,7 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_types::schematic::{SchDrawing, SchTimingDiagram};
 use uuid::Uuid;
 
-use super::{CommandPlan, PlanRefusal, text};
-use crate::app::core::call_context::CallContext;
+use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, named, text};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::core::schematic::lane_bindings::{LaneChange, answer, rebound, source_lanes};
 use crate::app::state::DocumentState;
@@ -20,9 +19,24 @@ use crate::app::state::DocumentState;
 impl DocumentState {
     pub(super) fn plan_bind_timing_lane(
         &self,
-        call: &CallContext,
+        call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
+        let sheet = named(call)?.sheet("a placement")?;
+        match self.bind_on_sheet(sheet, operands) {
+            Ok(plan) => Ok(CommandPlan::Sheet(plan)),
+            Err(reason) => Err(PlanRefusal::OnSheet {
+                sheet: sheet.to_path_buf(),
+                reason: Box::new(reason),
+            }),
+        }
+    }
+
+    fn bind_on_sheet(
+        &self,
+        sheet: &Path,
+        operands: &OperandValues,
+    ) -> Result<SheetPlan, PlanRefusal> {
         let id = diagram_id(operands)?;
         let lane = lane_index(operands)?;
         let change = match operands.get("net") {
@@ -30,11 +44,11 @@ impl DocumentState {
             None => LaneChange::Unbind,
         };
         if let LaneChange::Bind(net) = change
-            && let Some(refusal) = self.unknown_net(&call.target, net.trim())
+            && let Some(refusal) = self.unknown_net(sheet, net.trim())
         {
             return Err(PlanRefusal::Named(refusal));
         }
-        Ok(self.plan_lane_binding(&call.target, id, lane, change)?)
+        Ok(self.plan_lane_binding(sheet, id, lane, change)?)
     }
 
     /// The edit that makes `change` to lane `lane` of the diagram `id` on
@@ -45,7 +59,14 @@ impl DocumentState {
         id: Uuid,
         lane: u32,
         change: LaneChange<'_>,
-    ) -> Result<CommandPlan, String> {
+    ) -> Result<SheetPlan, String> {
+        let plan = |commands, answer| SheetPlan {
+            sheet: sheet.to_path_buf(),
+            commands,
+            answer,
+            shown: RunShown::COMMAND,
+            asked: AskedAs::Operands,
+        };
         let engine = self.engines.get(sheet).ok_or("no schematic is open")?;
         let diagram = (engine.document().timing_diagrams())
             .find(|diagram| diagram.uuid == id)
@@ -67,10 +88,7 @@ impl DocumentState {
             }
         };
         let Some(bindings) = rebound(&diagram.bindings, lane, name, net) else {
-            return Ok(CommandPlan {
-                commands: Vec::new(),
-                answer: answer(&diagram.bindings, false),
-            });
+            return Ok(plan(Vec::new(), answer(&diagram.bindings, false)));
         };
         // The run cannot leave the sheet as it was: `rebound` answers only a
         // difference, and a locked drawing is refused below.
@@ -84,10 +102,7 @@ impl DocumentState {
         if let Some(reason) = engine.lock_refusal(&command) {
             return Err(reason);
         }
-        Ok(CommandPlan {
-            commands: vec![command],
-            answer,
-        })
+        Ok(plan(vec![command], answer))
     }
 
     /// The refusal of a net no name in scope of `sheet` holds

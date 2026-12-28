@@ -549,7 +549,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("swap_schematic_gates", sheet_swap::swap_schematic_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     ("place_board_reuse_block", reuse::place_board_reuse_block),
-    // #2326: the drawing order and Delete on the `document` named.
+    // #2326: the drawing order on the `document` named.
     ("bring_drawings_forward", selection::bring_drawings_forward),
     (
         "bring_drawings_to_front",
@@ -557,7 +557,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("send_drawings_backward", selection::send_drawings_backward),
     ("send_drawings_to_back", selection::send_drawings_to_back),
-    ("delete_selection", selection::delete_selection),
     // #1689-#1693: the Project tab's section edits.
     (
         "project_move_sheet",
@@ -649,7 +648,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_module_core", project::set_module_core),
     ("add_module_members", project::add_module_members),
     ("remove_module_members", project::remove_module_members),
-    ("delete_module", project::delete_module),
     (
         "project_run_requirements",
         crate::app::project_tab::project_run_requirements,
@@ -707,7 +705,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("new_block_diagram", diagram::new_block_diagram),
     ("block_add", diagram::block_add),
     ("block_set", diagram::block_set),
-    ("block_remove", diagram::block_remove),
     ("block_port_add", diagram::block_port_add),
     ("block_port_remove", diagram::block_port_remove),
     ("block_link", diagram::block_link),
@@ -976,7 +973,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
         agent::run_as_one_step(app, command, args, route, StepOrigin::Socket)
     } else {
-        run_route(app, route, args)
+        run_route(app, command, route, args)
     };
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.
