@@ -7,7 +7,7 @@
 //! when it lands ([`CommandOutcome::Deferred`]). Refusals are catalog
 //! lines (`notebook_tab.ftl`, "Commands").
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::Task;
@@ -19,6 +19,7 @@ use super::design::DesignInputs;
 use super::job::{Ask, Job, NotebookRead, TabEdit, run};
 use crate::app::agent::{AgentMsg, WaitingCommand};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::command_export::CommandRoute;
 use crate::app::handlers::document_files::{PageLanded, PageRefused, begin_command_writes};
 use crate::app::notebook_project::{because, export_target, needs_operand, overwrite, refusal};
 use crate::app::project_sheets::open_sheets_snapshot;
@@ -185,7 +186,7 @@ fn start(
         Err(reason) => return refusal(reason),
     };
     let waiting = app.wait_for_command(command, args);
-    let (project, project_id, job) = match app.notebook_job(&waiting, args, ask) {
+    let (project, project_id, job, route) = match app.notebook_job(&waiting, args, ask) {
         Ok(found) => found,
         Err(reason) => return refusal(reason),
     };
@@ -193,12 +194,17 @@ fn start(
     let task = Task::perform(
         async move {
             // ast-grep-ignore: no-raw-blocking-spawn (job::run does file IO itself; census edit rule)
-            tokio::task::spawn_blocking(move || run(job))
+            let ran = tokio::task::spawn_blocking(move || run(job))
                 .await
                 .map_err(|e| {
                     Translatable::new(ids::NOTEBOOK_TAB_CMD_READ_STOPPED).arg("why", e.to_string())
                 })
-                .and_then(|done| done)
+                .and_then(|done| done);
+            let (done, export) = ran?;
+            if let Some((export, route)) = export.zip(route) {
+                export.write(route).await?;
+            }
+            Ok::<_, Translatable>(done)
         },
         move |answer| {
             Message::Agent(AgentMsg::NotebookRead(Box::new(NotebookRead {
@@ -215,27 +221,25 @@ fn start(
 impl Signex {
     /// The project file `args` names and the job for it, captured here: the
     /// project folder, the open sheets and the notebook file as its tab
-    /// holds it. Refused when `document` names no open project, or an
+    /// holds it; and how the file an export writes lands, `None` when `ask`
+    /// writes none. Refused when `document` names no open project, or an
     /// export path is not one it writes.
     fn notebook_job(
         &self,
         waiting: &WaitingCommand,
         args: &CommandArgs,
         ask: Ask,
-    ) -> Result<(PathBuf, ProjectId, Job), Translatable> {
+    ) -> Result<(PathBuf, ProjectId, Job, Option<CommandRoute>), Translatable> {
         let project = self.notebook_project_named(waiting.command.as_str(), args)?;
         let project_id = project.id;
         let confine = self.read_confinement(project.dir());
         let design = DesignInputs::of(project, open_sheets_snapshot(&self.document_state))
             .map(|design| design.confined(confine.clone()));
         let mut ask = ask;
-        let route_to = |path: &Path, confine: Option<&Path>| {
-            self.admit_command_export(waiting, path.parent().unwrap_or(path), confine)
-        };
         let route = match &mut ask {
             Ask::ExportTimeline { path, .. } => {
                 *path = export_target(project.dir(), path, "csv", overwrite(args))?;
-                Some(route_to(path, None))
+                Some(self.admit_command_file(waiting, path, None))
             }
             // #3522: a timing block's SVG replaces the file `path` names; it
             // is still an `.svg`, never a Signex document or a reserved
@@ -244,12 +248,11 @@ impl Signex {
                 path: Some(path), ..
             } => {
                 *path = crate::app::notebook_project::export_path(project.dir(), path, "svg")?;
-                Some(route_to(path, confine.as_deref()))
+                Some(self.admit_command_file(waiting, path, confine.as_deref()))
             }
             _ => None,
         };
         let job = Job {
-            route,
             ask,
             project_dir: project.dir().to_path_buf(),
             design,
@@ -257,7 +260,7 @@ impl Signex {
             confine,
             plans_writes: self.effect_ports.is_some(),
         };
-        Ok((project.path.clone(), project_id, job))
+        Ok((project.path.clone(), project_id, job, route))
     }
 
     /// Make `edit` on the notebook file text the tab holds now, through the

@@ -1,5 +1,5 @@
 //! Off-thread export file writes (#859): the exporters build their bytes in
-//! `update`, but the disk write runs on a blocking task and its outcome comes
+//! `update`, but a task asks the store to write them and its outcome comes
 //! back as `ExportMsg::FileWritten`.
 
 use signex_i18n::RenderTranslatable;
@@ -10,12 +10,10 @@ use iced::Task;
 use super::super::super::super::*;
 use super::command_file::{CommandFile, MadeFile};
 use crate::app::agent::WaitingCommand;
-use crate::app::command_export::{CommandRoute, write_admitted};
+use crate::app::command_export::CommandRoute;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::picked_file::PickedFile;
 use crate::app::state::ErrorNotice;
-use crate::app::state::untrusted_file::UntrustedRead;
-use crate::io_ports::{LocalRegularFiles, RegularFileRead};
 use signex_i18n::Translatable;
 
 /// How a command's export may land (#2470): with `confine` (an agent's
@@ -34,20 +32,15 @@ struct ExportNotes {
     warnings: Vec<String>,
 }
 
-/// Run `write` off the UI thread and report it as the write of `path`.
-/// `what` names the deliverable in the failure text ("PDF", "netlist",
-/// "BOM").
+/// Report `write`, which asks the store, as the write of `path`.
 fn export_task(
     path: PathBuf,
-    what: &'static str,
     notes: ExportNotes,
-    write: impl FnOnce() -> Result<(), String> + Send + 'static,
+    write: impl Future<Output = Result<(), String>> + Send + 'static,
 ) -> Task<Message> {
     Task::perform(
         async move {
-            let result = crate::io_ports::worker::run_job(write)
-                .await
-                .unwrap_or_else(|e| Err(format!("Could not write {what}: {e}")));
+            let result = write.await;
             ExportWriteOutcome {
                 path,
                 result,
@@ -59,18 +52,6 @@ fn export_task(
         },
         |outcome| Message::Export(ExportMsg::FileWritten(Box::new(outcome))),
     )
-}
-
-/// Write a command's `bytes` off the UI thread to `target`.
-fn write_export_task(
-    target: CommandTarget,
-    bytes: Vec<u8>,
-    what: &'static str,
-    notes: ExportNotes,
-) -> Task<Message> {
-    export_task(target.path.clone(), what, notes, move || {
-        target.land(bytes, what)
-    })
 }
 
 /// The file a command's export goes to and how it lands there. An export
@@ -90,71 +71,23 @@ impl CommandTarget {
         path: PathBuf,
         rule: WriteRule,
     ) -> Self {
-        let folder = path.parent().unwrap_or(&path);
         Self {
-            route: app.admit_command_export(waiting, folder, rule.confine.as_deref()),
+            route: app.admit_command_file(waiting, &path, rule.confine.as_deref()),
             replace: rule.replace,
             path,
         }
     }
 
-    /// Blocking: land `bytes` crash-safely.
-    fn land(self, bytes: Vec<u8>, what: &str) -> Result<(), String> {
+    /// Land `bytes` crash-safely; `what` names the deliverable in the
+    /// failure text ("PDF", "netlist", "BOM").
+    async fn land(self, bytes: Vec<u8>, what: &str) -> Result<(), String> {
         let Self {
             path,
             route,
             replace,
         } = self;
-        match route {
-            CommandRoute::Project(export) => write_admitted(export, &path, &bytes, replace)
-                .map_err(|refusal| refusal.worded(|why| not_written(why, what, &path))),
-            // Outside every open project, as the rule says.
-            CommandRoute::Direct { confine } => {
-                let rule = WriteRule { confine, replace };
-                crate::app::notebook_project::confined_write(rule.confine.as_deref(), &path)?;
-                // A folder, a device or a pipe is never replaced (#3250).
-                let disk: &dyn RegularFileRead = &LocalRegularFiles;
-                let is_no_file = || {
-                    matches!(
-                        disk.read_head(&path, 0),
-                        Err(UntrustedRead::NotARegularFile)
-                    )
-                };
-                if is_no_file() {
-                    return Err(Translatable::new(
-                        signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_NOT_FILE,
-                    )
-                    .arg("value", path.display().to_string())
-                    .render_en_us());
-                }
-                // Confined, the opened folder decides where it lands (#3443).
-                let landing = if rule.replace {
-                    crate::app::document_ids::Landing::Replace
-                } else {
-                    crate::app::document_ids::Landing::New
-                };
-                let written = crate::app::document_ids::write_file_in(
-                    rule.confine.as_deref(),
-                    &path,
-                    &bytes,
-                    landing,
-                );
-                written.map_err(|e| {
-                    // Only the claim of a new file says the file is there;
-                    // a folder in the way of a replace is a plain failure.
-                    let taken = !rule.replace
-                        && e.kind() == std::io::ErrorKind::AlreadyExists
-                        && !is_no_file();
-                    if taken {
-                        Translatable::new(signex_i18n::ids::NOTEBOOK_TAB_CMD_TARGET_EXISTS)
-                            .arg("value", path.display().to_string())
-                            .render_en_us()
-                    } else {
-                        not_written(&e, what, &path)
-                    }
-                })
-            }
-        }
+        let written = route.write_file(&path, bytes, replace).await;
+        written.map_err(|refusal| refusal.worded(|why| not_written(why, what, &path)))
     }
 }
 
@@ -174,15 +107,15 @@ impl PdfTarget {
         }
     }
 
-    /// Blocking: land the made `bytes`.
-    fn land(self, bytes: Vec<u8>) -> Result<(), String> {
+    /// Land the made `bytes`.
+    async fn land(self, bytes: Vec<u8>) -> Result<(), String> {
         match self {
             Self::Picked(file) => {
                 let path = file.path().to_path_buf();
-                file.write(&bytes)
-                    .map_err(|why| not_written(why, "PDF", &path))
+                let written = file.write(bytes).await;
+                written.map_err(|why| not_written(why, "PDF", &path))
             }
-            Self::Command(target) => target.land(bytes, "PDF"),
+            Self::Command(target) => target.land(bytes, "PDF").await,
         }
     }
 }
@@ -217,64 +150,62 @@ fn export_pdf_task(
         options,
         source,
     } = job;
-    let target = file.path().to_path_buf();
-    let failed_source = source.clone();
+    let path = file.path().to_path_buf();
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || {
+            let made = crate::io_ports::worker::run_job(move || {
                 // The placed images' files are read here, off the UI thread
                 // (#1116); a file left out is said, not hidden (#3249).
                 let (options, image_warnings) = images.into_options(options);
-                let mut outcome = build_and_write_pdf(&ctx, &options, file, &source);
-                outcome.warnings.extend(image_warnings);
-                outcome
-            })
-            .await
-            .unwrap_or_else(|e| ExportWriteOutcome {
-                path: target,
-                result: Err(format!("PDF export failed: {e}")),
-                success_log: String::new(),
+                build_pdf(&ctx, &options).map(|made| MadePdf {
+                    warnings: made.warnings.into_iter().chain(image_warnings).collect(),
+                    ..made
+                })
+            });
+            let made = made.await.and_then(|made| made);
+            let (result, wrote, warnings) = match made {
+                Ok(made) => (file.land(made.bytes).await, made.wrote, made.warnings),
+                Err(e) => (
+                    Err(format!("PDF export failed: {e}")),
+                    String::new(),
+                    Vec::new(),
+                ),
+            };
+            ExportWriteOutcome {
+                success_log: format!("Wrote {} {wrote}", path.display()),
+                path,
+                result,
                 advisory: None,
-                warnings: Vec::new(),
-                preview_source: Some(failed_source),
-            })
+                warnings,
+                preview_source: Some(source),
+            }
         },
         |outcome| Message::Export(ExportMsg::FileWritten(Box::new(outcome))),
     )
 }
 
-fn build_and_write_pdf(
+/// A laid out PDF and what its write says besides its outcome.
+struct MadePdf {
+    bytes: Vec<u8>,
+    /// How much it holds, for the line of a written file.
+    wrote: String,
+    warnings: Vec<String>,
+}
+
+fn build_pdf(
     ctx: &signex_output::ExportContext,
     options: &signex_output::PdfOptions,
-    file: PdfTarget,
-    source: &std::path::Path,
-) -> ExportWriteOutcome {
+) -> Result<MadePdf, String> {
     use signex_output::Exporter;
-    let path = file.path().to_path_buf();
-    let failed = |reason: String| ExportWriteOutcome {
-        path: path.clone(),
-        result: Err(reason),
-        success_log: String::new(),
-        advisory: None,
-        warnings: Vec::new(),
-        preview_source: Some(source.to_path_buf()),
-    };
-    let output = match signex_output::PdfExporter.export(ctx, options) {
-        Ok(output) => output,
-        Err(e) => return failed(format!("PDF export failed: {e}")),
-    };
-    let success_log = format!(
-        "Wrote {} ({} page(s), {} bytes)",
-        path.display(),
-        output.page_count,
-        output.bytes.len(),
-    );
-    let result = file.land(output.bytes);
-    ExportWriteOutcome {
-        path,
-        result,
-        success_log,
-        advisory: None,
+    let output = signex_output::PdfExporter
+        .export(ctx, options)
+        .map_err(|e| e.to_string())?;
+    Ok(MadePdf {
+        wrote: format!(
+            "({} page(s), {} bytes)",
+            output.page_count,
+            output.bytes.len(),
+        ),
         warnings: super::uncovered_chars_warning(&output.uncovered_chars)
             .into_iter()
             .chain(super::unfinished_notes_warning(output.unfinished_notes))
@@ -285,8 +216,8 @@ fn build_and_write_pdf(
                 &output.broken_timing_diagrams,
             ))
             .collect(),
-        preview_source: Some(source.to_path_buf()),
-    }
+        bytes: output.bytes,
+    })
 }
 
 /// The Export window's one-line outcome for a PDF export.
@@ -432,9 +363,9 @@ fn write_export(
         warnings,
     };
     let path = path.into_path();
-    export_task(path.clone(), what, notes, move || {
-        file.write(&bytes)
-            .map_err(|why| not_written(why, what, &path))
+    export_task(path.clone(), notes, async move {
+        let written = file.write(bytes).await;
+        written.map_err(|why| not_written(why, what, &path))
     })
 }
 
@@ -444,12 +375,18 @@ fn write_to_command_target(
     made: MadeFile,
 ) -> Task<Message> {
     app.begin_project_write(&target.path);
+    let MadeFile {
+        what,
+        bytes,
+        success_log,
+        warnings,
+    } = made;
     let notes = ExportNotes {
-        success_log: made.success_log,
+        success_log,
         advisory: None,
-        warnings: made.warnings,
+        warnings,
     };
-    write_export_task(target, made.bytes, made.what, notes)
+    export_task(target.path.clone(), notes, target.land(bytes, what))
 }
 
 fn export_command_pdf(

@@ -33,7 +33,8 @@ pub(crate) enum Purpose {
     JournalRead,
     /// The write of the one file a person picked in a save dialog: the
     /// stamp `Admission::admit_picked_file` alone makes, which no command
-    /// row gives and which issues no other effect.
+    /// row gives and which issues that write, held or by path, and no other
+    /// effect.
     PickedFile,
     /// The read of the one file a person picked: the stamp
     /// `Admission::admit_picked_read` alone makes, for the person in the
@@ -47,7 +48,8 @@ pub(crate) enum Purpose {
     PickedFolder,
     /// The files of one command's export into a folder outside every open
     /// project: the stamp `Admission::admit_command_folder` alone makes,
-    /// which issues the folder write by path and no other effect.
+    /// which issues the writes by path, of one file or of several, and no
+    /// other effect.
     CommandFolder,
     /// The listing of the one folder an export goes into: the stamp
     /// `Admission::admit_picked_folder_listing` and

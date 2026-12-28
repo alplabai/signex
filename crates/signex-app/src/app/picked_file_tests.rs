@@ -1,11 +1,13 @@
 //! A file picked in a save dialog, written through the app's own route: it
 //! lands anywhere for the window's person, and a link at its name is kept.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, NotLanded, PickedFileWrite,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, FileByPathOutcome,
+    NotLanded, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply,
+    StoreKey,
 };
 use signex_io_native::NativeArtifactSink;
 
@@ -43,7 +45,16 @@ impl ArtifactSink for NoIdentitySink {
         }));
     }
 
-    /// The one call that needs no identity.
+    /// The calls by path need no identity.
+    fn write_file_by_path(
+        &self,
+        scope: &EffectScope,
+        write: ArtifactWrite,
+        reply: Reply<FileByPathOutcome>,
+    ) {
+        NativeArtifactSink::new(Arc::default()).write_file_by_path(scope, write, reply);
+    }
+
     fn write_folder_by_path(
         &self,
         scope: &EffectScope,
@@ -62,6 +73,20 @@ impl ArtifactSink for NoIdentitySink {
     }
 }
 
+/// Write `bytes` to `picked` as the window's person's pick.
+fn export(app: &Signex, picked: &Path, bytes: &[u8]) -> Result<(), String> {
+    let file = app.admit_picked_file(&SavePick::for_test(picked));
+    futures::executor::block_on(file.write(bytes.to_vec()))
+}
+
+fn app_without_identity() -> Signex {
+    let mut app = window_app();
+    let ports =
+        crate::configure::native::native_ports().with_artifact_sink(Box::new(NoIdentitySink));
+    app.configure_ports(ports).expect("every port is there");
+    app
+}
+
 /// An export picked on a USB stick or such a share still lands, by the
 /// maintainer decision of 2026-12-23.
 #[test]
@@ -69,17 +94,29 @@ fn a_file_picked_on_a_volume_without_identity_still_lands() {
     let dir = tempfile::tempdir().expect("tempdir");
     let picked = dir.path().join("report.csv");
     std::fs::write(&picked, b"old").expect("an old report");
-    let mut app = window_app();
-    let ports =
-        crate::configure::native::native_ports().with_artifact_sink(Box::new(NoIdentitySink));
-    app.configure_ports(ports).expect("every port is there");
 
-    let written = app
-        .admit_picked_file(&SavePick::for_test(&picked))
-        .write(b"new");
+    let written = export(&app_without_identity(), &picked, b"new");
 
     assert_eq!(written, Ok(()));
     assert_eq!(std::fs::read(&picked).expect("read"), b"new");
+}
+
+/// An export never replaces a link, on such a volume neither (2026-12-28).
+#[cfg(unix)]
+#[test]
+fn a_link_picked_on_a_volume_without_identity_is_kept() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let design = dir.path().join("board.snxpcb");
+    std::fs::write(&design, b"design").expect("a design");
+    let picked = dir.path().join("board.pdf");
+    std::os::unix::fs::symlink(&design, &picked).expect("a link");
+
+    let refused = export(&app_without_identity(), &picked, b"%PDF");
+
+    let why = refused.expect_err("a link is refused");
+    assert!(why.contains("link"), "{why}");
+    assert_eq!(std::fs::read(&design).expect("read"), b"design");
+    assert_eq!(std::fs::read_link(&picked).expect("a link"), design);
 }
 
 #[test]
@@ -87,11 +124,8 @@ fn a_file_picked_outside_any_project_lands_over_the_one_there() {
     let dir = tempfile::tempdir().expect("tempdir");
     let picked = dir.path().join("report.csv");
     std::fs::write(&picked, b"old").expect("an old report");
-    let app = window_app();
 
-    let written = app
-        .admit_picked_file(&SavePick::for_test(&picked))
-        .write(b"new");
+    let written = export(&window_app(), &picked, b"new");
 
     assert_eq!(written, Ok(()));
     assert_eq!(std::fs::read(&picked).expect("read"), b"new");
@@ -102,11 +136,8 @@ fn a_file_picked_outside_any_project_lands_over_the_one_there() {
 #[test]
 fn a_file_picked_in_a_missing_folder_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let app = window_app();
 
-    let written = app
-        .admit_picked_file(&SavePick::for_test(dir.path().join("a/b/report.csv")))
-        .write(b"new");
+    let written = export(&window_app(), &dir.path().join("a/b/report.csv"), b"new");
 
     assert_eq!(written, Err("its folder is not there".into()));
     assert!(!dir.path().join("a").exists(), "nothing made");
@@ -119,9 +150,7 @@ fn a_headless_run_gets_no_picked_file() {
     let mut app = window_app();
     app.configure_headless(Default::default());
 
-    let written = app
-        .admit_picked_file(&SavePick::for_test(&picked))
-        .write(b"new");
+    let written = export(&app, &picked, b"new");
 
     assert!(written.is_err(), "{written:?}");
     assert!(!picked.exists(), "nothing written");
@@ -137,11 +166,8 @@ fn an_export_onto_a_link_keeps_the_link_and_the_design_behind_it() {
     std::fs::write(&design, b"design").expect("a design");
     let picked = dir.path().join("board.pdf");
     std::os::unix::fs::symlink(&design, &picked).expect("a link");
-    let app = window_app();
 
-    let refused = app
-        .admit_picked_file(&SavePick::for_test(&picked))
-        .write(b"%PDF");
+    let refused = export(&window_app(), &picked, b"%PDF");
 
     let why = refused.expect_err("a link is refused");
     assert!(why.contains("link"), "{why}");

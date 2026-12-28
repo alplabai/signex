@@ -257,6 +257,7 @@ enum Seen {
     Tool(String),
     Package(signex_io::PackageWritten),
     Cleared(signex_io::OutputsCleared),
+    FileByPath(signex_io::FileByPathOutcome),
     Lost,
 }
 
@@ -340,6 +341,7 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::ConverterEnded(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Ok(EffectResult::PackageWritten(done)) => Seen::Package(*done),
             Ok(EffectResult::OutputsCleared(done)) => Seen::Cleared(done),
+            Ok(EffectResult::FileByPathWritten(outcome)) => Seen::FileByPath(outcome),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);

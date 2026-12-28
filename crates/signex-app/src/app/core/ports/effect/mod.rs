@@ -15,12 +15,12 @@ use std::time::Duration;
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, ClearOutputs, DocumentStore,
-    DocumentWrite, EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome,
-    JournalReader, JournalSink, ListOutcome, Made, OperationOutcome, OutputsCleared, PackageWrite,
-    PackageWritten, PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite,
-    PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome,
-    ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots, Unsupported,
-    WriteOutcome,
+    DocumentWrite, EffectScope, FileByPathOutcome, JournalAppend, JournalOutcome, JournalRead,
+    JournalReadOutcome, JournalReader, JournalSink, ListOutcome, Made, OperationOutcome,
+    OutputsCleared, PackageWrite, PackageWritten, PersonalItem, PersonalReadOutcome, PersonalStore,
+    PersonalWrite, PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
+    ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots,
+    Unsupported, WriteOutcome,
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
@@ -66,13 +66,6 @@ pub(crate) enum Effect {
     /// List what one folder holds.
     ListFolder(StoreKey),
     /// List the folder of one export no root is bound for, by its path.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the fabrication outputs issue it when slice 5d moves them"
-        )
-    )]
     ListFolderByPath(StoreKey),
     /// Read a document as a past revision held it.
     ReadVersion(VersionRead),
@@ -114,6 +107,9 @@ pub(crate) enum Effect {
     /// Land the files of one export by their paths: a command's outside
     /// every open project, or a picked folder's that cannot be held.
     WriteFolderByPath(PickedFolderWrite),
+    /// Land one export file by its path: a command's outside every open
+    /// project, or a picked file whose folder cannot be held.
+    WriteFileByPath(ArtifactWrite),
     /// Make an output folder and the missing folders above it.
     MakeArtifactFolder(StoreKey),
     /// Where an output's place really lies and what is there.
@@ -205,6 +201,8 @@ pub(crate) enum EffectResult {
     /// The files of an export into a picked folder, or by path into a
     /// command's, landed, or where it stopped.
     PickedFolderWritten(PickedFolderOutcome),
+    /// An export file landed by its path, or why not.
+    FileByPathWritten(FileByPathOutcome),
     /// An output place's placement, or why it cannot be named.
     ArtifactProbed(ProbeOutcome),
     /// A journal line appended, or why not.
@@ -548,6 +546,7 @@ impl Effect {
             | Self::WritePickedFile(_)
             | Self::WritePickedFolder(_)
             | Self::WriteFolderByPath(_)
+            | Self::WriteFileByPath(_)
             | Self::MakeArtifactFolder(_) => Capability::Export,
             // A read; holding a folder open reads and writes nothing.
             Self::ReadDocument(_)
@@ -573,9 +572,10 @@ impl Effect {
 
     /// What a stamp must be for to issue this effect: a root's lifecycle
     /// only under a person's root grant, a folder's files by path only under
-    /// the two folder grants, its listing by path only under a listing's own,
-    /// a library's requests and its price refresh under a command's stamp or
-    /// a library's own, everything else only under a command's stamp.
+    /// the two folder grants, one file by path only under a picked file's or
+    /// a command folder's, its listing by path only under a listing's own, a
+    /// library's requests and its price refresh under a command's stamp or a
+    /// library's own, everything else only under a command's stamp.
     const fn purposes(&self) -> &'static [Purpose] {
         match *self {
             Self::BindRoot { .. } | Self::ReleaseRoot(_) | Self::RebindRoot { .. } => {
@@ -588,6 +588,7 @@ impl Effect {
             Self::WritePickedFolder(_) => &[Purpose::PickedFolder],
             Self::ReadPickedFile(_) => &[Purpose::PickedRead],
             Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
+            Self::WriteFileByPath(_) => &[Purpose::PickedFile, Purpose::CommandFolder],
             Self::ListFolderByPath(_) => &[Purpose::FolderListing],
             Self::RemoveEntry(_) => &[Purpose::Delete],
             Self::ClearOutputs(_) => &[Purpose::ClearOutputs],
@@ -641,7 +642,7 @@ impl Effect {
                 .chain(write.zip.as_ref().and_then(|zip| zip.beside.as_ref()))
                 .collect(),
             Self::ClearOutputs(clear) => clear.files.iter().map(|file| &file.key).collect(),
-            Self::WriteArtifact(write) => vec![&write.key],
+            Self::WriteArtifact(write) | Self::WriteFileByPath(write) => vec![&write.key],
             Self::WritePickedFile(write) => vec![&write.file.key],
             Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
                 std::iter::once(&write.folder)
@@ -835,6 +836,13 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             Some(sink) => {
                 let reply = reply.map(EffectResult::PickedFolderWritten);
                 sink.write_folder_by_path(scope, write, reply);
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::WriteFileByPath(write) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(EffectResult::FileByPathWritten);
+                sink.write_file_by_path(scope, write, reply);
             }
             None => reply.send(EffectResult::Unsupported(Unsupported)),
         },

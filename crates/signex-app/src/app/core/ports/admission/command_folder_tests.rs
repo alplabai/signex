@@ -66,6 +66,14 @@ fn a_command_folder_stamp_issues_the_write_by_path_there_and_nothing_else() {
         beside.issue(&stamp).err(),
         Some(IssueRefused::OutsideTarget(key("beside")))
     );
+    let one = Effect::WriteFileByPath(output(out.join("a.svg").expect("a key")));
+    assert!(one.issue(&stamp).is_ok());
+    assert_eq!(
+        Effect::WriteFileByPath(output(key("a.svg")))
+            .issue(&stamp)
+            .err(),
+        Some(IssueRefused::OutsideTarget(key("a.svg")))
+    );
     for other in [
         Effect::WritePickedFolder(export_into(&out)),
         Effect::WritePickedFile(picked_output(out.clone())),

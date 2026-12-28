@@ -107,6 +107,12 @@ fn a_picked_file_stamp_issues_the_write_of_that_file_and_nothing_else() {
         beside.err(),
         Some(IssueRefused::OutsideTarget(key("b.pdf")))
     );
+    let by_path = |name| Effect::WriteFileByPath(output(name)).issue(&stamp).err();
+    assert_eq!(by_path("a.pdf"), None);
+    assert_eq!(
+        by_path("b.pdf"),
+        Some(IssueRefused::OutsideTarget(key("b.pdf")))
+    );
     for other in [
         Effect::WriteArtifact(output("a.pdf")),
         Effect::MakeArtifactFolder(key("a.pdf")),
@@ -195,10 +201,13 @@ fn no_command_stamp_writes_a_picked_file() {
         EffectTarget::Exact(key("a.pdf")),
     );
 
-    assert_eq!(
-        Effect::WritePickedFile(picked_output("a.pdf"))
-            .issue(&command)
-            .err(),
-        Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
-    );
+    for write in [
+        Effect::WritePickedFile(picked_output("a.pdf")),
+        Effect::WriteFileByPath(output("a.pdf")),
+    ] {
+        assert_eq!(
+            write.issue(&command).err(),
+            Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+        );
+    }
 }

@@ -129,6 +129,11 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             folder: root(),
             files: Vec::new(),
         }),
+        Effect::WriteFileByPath(ArtifactWrite {
+            key: root(),
+            bytes: b"x".to_vec(),
+            replace: true,
+        }),
         Effect::WritePackage(Box::new(package_into(root()))),
         Effect::ClearOutputs(ClearOutputs {
             files: vec![OldFile {
@@ -259,7 +264,7 @@ fn results_item() -> PersonalItem {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 36;
+const VARIANTS_LAST: usize = 37;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -303,6 +308,7 @@ fn variant(effect: &Effect) -> usize {
         Effect::RunConverter(_) => 34,
         Effect::WritePackage(_) => 35,
         Effect::ClearOutputs(_) => 36,
+        Effect::WriteFileByPath(_) => 37,
     }
 }
 

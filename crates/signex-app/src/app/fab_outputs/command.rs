@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
 
 use super::notes::problem_reason;
-use super::write::{FileFacts, run_generate_listed};
+use super::write::{FileFacts, GenerateInto, run_generate_listed};
 use super::{
     FabOutput, FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem, FabWritten, Listed,
     NoteSeverity, outcome_notes,
@@ -106,7 +106,10 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
     let command = AppCommandId::new("fabrication_outputs").expect("a catalog id is valid");
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let target = app.admit_command_folder(&waiting, folder, confine.as_deref());
+    let into = GenerateInto {
+        listing: app.admit_command_folder_listing(&waiting, &folder, confine.as_deref()),
+        target: app.admit_command_folder(&waiting, folder, confine.as_deref()),
+    };
     let run = FabCommandRun {
         waiting,
         board,
@@ -114,17 +117,12 @@ pub(crate) fn fabrication_outputs(app: &mut Signex, args: &CommandArgs) -> Ran {
         kinds,
         whole_panel: state.whole_panel,
     };
-    let task = Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || run_generate_listed(job, target)),
-        move |result| {
-            Message::from(FabOutputsMsg::CommandWritten {
-                run: Box::new(run),
-                result: result
-                    .map_err(FabProblem::WriteFailed)
-                    .and_then(|listed| listed),
-            })
-        },
-    );
+    let task = Task::perform(run_generate_listed(job, into), move |result| {
+        Message::from(FabOutputsMsg::CommandWritten {
+            run: Box::new(run),
+            result,
+        })
+    });
     (CommandOutcome::Deferred { ticket }, task)
 }
 
