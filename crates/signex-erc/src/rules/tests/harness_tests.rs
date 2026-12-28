@@ -416,3 +416,44 @@ fn a_wire_into_a_harness_entry_does_not_dangle() {
         .collect();
     assert!(dangling.is_empty(), "{dangling:?}");
 }
+
+/// #4374: a Global port that joins nothing is reported.
+#[test]
+fn a_global_port_with_no_connector_and_no_typed_entry_is_reported() {
+    let ctx = crate::fixtures::context_for(RuleKind::HarnessPortUnjoined);
+    let hits = found(&ctx, RuleKind::HarnessPortUnjoined);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(
+        hits[0].message,
+        "Global harness port SPI_BUS has no connector of its own or typed sheet entry on its harness; it joins nothing"
+    );
+    assert_eq!(hits[0].severity, crate::Severity::Warning);
+    assert!(hits[0].primary.is_some());
+}
+
+#[test]
+fn a_hierarchical_port_with_nothing_on_its_harness_is_not_reported() {
+    let mut s = SchematicSheet::default();
+    let at = pt(40.0, 10.0);
+    s.harness.wires.push(harness_wire(pt(20.0, 10.0), at));
+    s.labels
+        .push(Label::new("SPI_BUS", at, LabelType::Hierarchical));
+    let ctx = ErcContext::from_snapshot(&s);
+    assert!(found(&ctx, RuleKind::HarnessPortUnjoined).is_empty());
+}
+
+#[test]
+fn a_global_port_with_a_connector_or_a_typed_entry_is_not_reported() {
+    let mut with_connector = child(&["SCK"]);
+    with_connector.labels[0].label_type = LabelType::Global;
+    let ctx = ErcContext::from_snapshot(&with_connector);
+    assert!(found(&ctx, RuleKind::HarnessPortUnjoined).is_empty());
+    // The typed entry `SPI_BUS` of `parent` is where the harness ends.
+    let mut with_entry = parent(&["SCK"]);
+    with_entry.harness.connectors.clear();
+    with_entry
+        .labels
+        .push(Label::new("SPI_BUS", pt(60.0, 20.0), LabelType::Global));
+    let ctx = ErcContext::from_snapshot(&with_entry);
+    assert!(found(&ctx, RuleKind::HarnessPortUnjoined).is_empty());
+}
