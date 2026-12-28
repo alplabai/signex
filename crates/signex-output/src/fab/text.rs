@@ -100,15 +100,15 @@ pub(crate) fn texts(
             continue;
         }
         // TrueType glyphs and an inverted box are regions (#4383); stroke
-        // text is written as before. A blank string writes nothing.
+        // text is written as before. The regions go out dark and with no
+        // holes: texts are written last, and a hole is clear polarity,
+        // which would erase whatever ink was drawn under it.
         match pcb_geom::board_text_ink(text) {
-            Ok(pcb_geom::BoardTextInk::Filled(_)) if text.text.trim().is_empty() => continue,
             Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
-                let marks = areas.into_iter().map(|area| Mark::Region {
-                    outline: area.outer.into_iter().map(|p| frame.point(p)).collect(),
-                    holes: (area.holes.into_iter())
-                        .map(|hole| hole.into_iter().map(|p| frame.point(p)).collect())
-                        .collect(),
+                let pieces = pcb_geom::hole_free_pieces(&areas);
+                let marks = pieces.into_iter().map(|piece| Mark::Region {
+                    outline: piece.outer.into_iter().map(|p| frame.point(p)).collect(),
+                    holes: Vec::new(),
                     attributes: Attributes::default(),
                 });
                 images.entry(layer).or_default().extend(marks);

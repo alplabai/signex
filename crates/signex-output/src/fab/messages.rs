@@ -232,11 +232,25 @@ pub fn note_message(note: &FabNote) -> FabMessage {
                 .arg("designator", designator.as_str())
                 .arg("land", *land)
         }
-        FabNote::TextInStrokeFont { id, family } => {
+        FabNote::TextInStrokeFont { id, family, miss } => {
+            let (cause, why) = stroke_font_cause(miss);
             FabMessage::new(ids::FAB_OUTPUTS_NOTE_TEXT_STROKE_FONT)
                 .arg("id", id.to_string())
                 .arg("family", family.as_str())
+                .arg("cause", cause)
+                .arg("why", why)
         }
+    }
+}
+
+/// The `$cause` selector and the `$why` of a string's stroke-font note.
+fn stroke_font_cause(miss: &signex_types::pcb_text_face::GlyphMiss) -> (&'static str, String) {
+    use signex_types::pcb_text_face::GlyphMiss;
+    match miss {
+        GlyphMiss::NotInProject => ("missing", String::new()),
+        GlyphMiss::Unreadable(why) => ("unreadable", why.clone()),
+        GlyphMiss::TooComplex => ("complex", String::new()),
+        GlyphMiss::FontsLoading => ("loading", String::new()),
     }
 }
 

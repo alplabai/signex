@@ -399,15 +399,15 @@ fn frame_lines(graphic: &BoardGraphic, layer: PcbLayer) -> Vec<FootprintTextInpu
         .collect()
 }
 
-/// The filled areas of `text` when its ink is filled; `None` for stroke
-/// text, which the text layer draws.
+/// The filled areas of `text` when its ink is filled, or none for a string
+/// the geometry refuses (never stroke text in its face's place); `None`
+/// for stroke text, which the text layer draws.
 fn text_areas(text: &BoardText, layer: PcbLayer, dimmed: bool) -> Option<Vec<GraphicInput>> {
-    let pcb_geom::BoardTextInk::Filled(areas) = pcb_geom::board_text_ink(text).ok()? else {
-        return None;
+    let areas = match pcb_geom::board_text_ink(text) {
+        Ok(pcb_geom::BoardTextInk::Filled(areas)) => areas,
+        Ok(pcb_geom::BoardTextInk::Strokes { .. }) => return None,
+        Err(_) => return Some(Vec::new()),
     };
-    if text.text.trim().is_empty() {
-        return Some(Vec::new());
-    }
     let ring = |points: &[PointNm]| -> Vec<[f32; 2]> { points.iter().map(|&p| xy(p)).collect() };
     let input = |area: &pcb_geom::Polygon| GraphicInput {
         shape: GraphicShapeInput::Area {

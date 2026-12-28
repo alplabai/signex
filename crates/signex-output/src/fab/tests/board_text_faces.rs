@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use signex_types::pcb::{BoardText, PcbBoard};
-use signex_types::pcb_text_face::{BoardTextFace, GlyphSource};
+use signex_types::pcb_text_face::{BoardTextFace, DrawnGlyphs, GlyphMiss, GlyphSource};
 use uuid::Uuid;
 
 use super::fixture::{fixture_board, p};
@@ -79,18 +79,48 @@ fn added_on_legend(text: BoardText) -> ((usize, usize), PcbBoard) {
 }
 
 #[test]
-fn drawn_glyphs_are_regions_with_their_counters() {
+fn drawn_glyphs_are_dark_regions_cut_around_their_counters() {
     let text = drawn(string(91, "TopSilkscreen", roboto()));
     let ((regions, strokes), board) = added_on_legend(text);
     assert_eq!(strokes, 0, "no stroke font");
-    // "O" and "B": one region each, the counters as holes.
-    assert_eq!(regions, 2);
+    // "O" and "B": their counters open the glyphs into pieces, no holes.
+    assert!(regions > 2);
     assert!(stroke_font_text_notes(&board).is_empty());
+}
+
+/// Review #4383 item 1: a hole is clear polarity, and texts are written
+/// last, so a hole would erase ink drawn under it. No text region has one.
+#[test]
+fn text_regions_carry_no_holes_so_ink_under_them_stays() {
+    let inverted = BoardTextFace {
+        inverted: true,
+        ..Default::default()
+    };
+    for text in [
+        drawn(string(95, "TopSilkscreen", roboto())),
+        string(96, "TopSilkscreen", inverted),
+    ] {
+        let mut board = fixture_board();
+        board.texts.push(text);
+        let extras = FabExtras::default();
+        let stack = CopperStack::of(&board, collect::used_copper(&board, &extras).into_iter());
+        let images = collect::collect(&board, &extras, &stack, &mut Tally::default());
+        let holed = (images.get(&legend()).into_iter().flatten())
+            .filter(|m| matches!(m, Mark::Region { holes, .. } if !holes.is_empty()))
+            .count();
+        assert_eq!(holed, 0);
+    }
 }
 
 #[test]
 fn a_face_not_found_is_written_in_strokes_and_noted() {
-    let ((regions, strokes), board) = added_on_legend(string(92, "TopSilkscreen", roboto()));
+    let mut text = string(92, "TopSilkscreen", roboto());
+    let source = GlyphSource::of(&text).expect("a family");
+    text.drawn_glyphs = Some(Arc::new(DrawnGlyphs::missed(
+        source,
+        GlyphMiss::NotInProject,
+    )));
+    let ((regions, strokes), board) = added_on_legend(text);
     assert_eq!(regions, 0);
     assert!(strokes > 0);
     assert_eq!(
@@ -98,6 +128,7 @@ fn a_face_not_found_is_written_in_strokes_and_noted() {
         vec![FabNote::TextInStrokeFont {
             id: Uuid::from_u128(92),
             family: "Roboto".into(),
+            miss: GlyphMiss::NotInProject,
         }]
     );
 }
@@ -123,7 +154,7 @@ fn drawn_glyphs_on_copper_are_regions_too() {
     let (before, _) = marks_on(&board, copper);
     board.texts.push(drawn(string(94, "TopCopper", roboto())));
     let (regions, _) = marks_on(&board, copper);
-    assert_eq!(regions, before + 2);
+    assert!(regions > before + 2, "the glyphs in hole-free pieces");
     assert!(
         !pcb_geom::board_text_copper(&board.texts[0])
             .unwrap()

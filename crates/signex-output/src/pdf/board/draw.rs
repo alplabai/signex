@@ -287,13 +287,17 @@ fn draw_set(
     for text in board.texts.iter().filter(|t| on_set(set, &t.layer)) {
         // TrueType glyphs and an inverted box are drawn as filled paths, the
         // same areas the Gerber writes; no font is embedded (#4383).
-        if let Ok(pcb_geom::BoardTextInk::Filled(areas)) = pcb_geom::board_text_ink(text) {
-            if !text.text.trim().is_empty() {
+        // A string the geometry refuses draws nothing, never stroke text
+        // in place of its face.
+        match pcb_geom::board_text_ink(text) {
+            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
                 for area in &areas {
                     fill(s, &polygon_rings(frame, area), rgb);
                 }
+                continue;
             }
-            continue;
+            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+            Err(_) => continue,
         }
         if let Ok(placement) = pcb_geom::board_text_placement(text) {
             let at = placement.anchor;
