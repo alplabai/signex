@@ -4,6 +4,7 @@ use super::*;
 #[cfg(test)]
 use crate::app::handlers::document_files::FoldAnswer;
 use crate::app::state::ProjectId;
+use crate::app::state::document_kinds::{SettleScope, settle_open_sketch};
 #[cfg(test)]
 use crate::app::state::scope::path_key_with;
 use crate::app::state::scope::{CaseFold, ReachSets};
@@ -218,12 +219,7 @@ fn close_project_at(app: &mut Signex, tree_path: &[usize], run_auto: bool) -> Ta
     }
     // A board of this project in sketch mode takes its sketch before the
     // close reads what is unsaved; a refused bake holds the close.
-    let sketched = app.board_sketch_owed().is_some_and(|board| {
-        app.document_state
-            .document_project(&board)
-            .is_some_and(|project| project.id == project_id)
-    });
-    if sketched && !app.settle_board_sketch_of(None) {
+    if !settle_open_sketch(app, SettleScope::Project(project_id)) {
         return Task::none();
     }
     // Export Job profiles that run before close (mockup row 114), once.

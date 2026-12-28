@@ -11,6 +11,7 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 use super::{ProjectGitMsg, SwitchDone};
 use crate::app::ProjectSection;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
+use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
 use crate::app::state::sheet_refs::SheetRefs;
 use crate::app::state::volume_case::directory_ignores_case;
 use crate::app::state::{ErrorNotice, ProjectId};
@@ -219,13 +220,7 @@ fn continue_reopen(
 }
 
 fn settle_before_reopen(app: &mut Signex, project_id: ProjectId) -> bool {
-    app.commit_drafts_of_project(project_id);
-    let sketched = app.board_sketch_owed().is_some_and(|board| {
-        app.document_state
-            .document_project(&board)
-            .is_some_and(|project| project.id == project_id)
-    });
-    !sketched || app.settle_board_sketch_of(None)
+    settle_open_documents(app, SettleScope::Project(project_id))
 }
 
 fn report_reopen_problem(app: &mut Signex, detail: Translatable) {

@@ -7,7 +7,9 @@ use iced::Task;
 use signex_commands::admission::Subject;
 
 use super::steps::{nothing_to_step, refuse_no_step};
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory, not_stepped_by_command};
+use super::{
+    AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory, not_stepped_by_command,
+};
 use crate::app::command::{CommandOutcome, Ran};
 use crate::app::dispatch::library::SaveCause;
 use crate::app::document::{DocumentKey, UnsavedDocuments};
@@ -30,7 +32,7 @@ impl OpenDocumentKind for SymbolKind {
         matches!(tab, TabKind::SymbolEditor(_) | TabKind::PinTable)
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 
@@ -171,7 +173,7 @@ impl OpenDocumentKind for FootprintKind {
         matches!(tab, TabKind::FootprintEditor(_))
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 

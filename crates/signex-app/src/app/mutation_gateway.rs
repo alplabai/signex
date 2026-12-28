@@ -27,6 +27,8 @@ impl Signex {
         }
     }
 
+    /// Whether a batch changed the document. Only tests edit through it now.
+    #[cfg(test)]
     pub(crate) fn apply_engine_commands(
         &mut self,
         commands: Vec<signex_engine::Command>,
@@ -40,6 +42,7 @@ impl Signex {
     /// [`Self::apply_engine_commands`] that says whether the batch changed
     /// the document, left it as it was, or was rejected (and rolled back),
     /// for callers that report on the outcome.
+    #[cfg(test)]
     pub(crate) fn apply_engine_commands_checked(
         &mut self,
         commands: Vec<signex_engine::Command>,
@@ -50,9 +53,10 @@ impl Signex {
             .0
     }
 
-    /// [`Self::apply_engine_commands_checked`] that also hands back the
-    /// refusal text of a failed batch, so a caller can print the reason even
-    /// when the gateway's own line was already shown (or throttled).
+    /// Run a batch on the edit target: whether it changed the document, left
+    /// it as it was, or was rejected (and rolled back), and the refusal text
+    /// of a failed batch, so a caller can print the reason even when the
+    /// gateway's own line was already shown (or throttled).
     pub(crate) fn apply_engine_commands_reporting(
         &mut self,
         commands: Vec<signex_engine::Command>,
@@ -96,6 +100,8 @@ impl Signex {
         (edit.outcome, edit.refusal)
     }
 
+    /// Whether one command changed the document. Only tests edit through it now.
+    #[cfg(test)]
     pub(crate) fn apply_engine_command(
         &mut self,
         command: signex_engine::Command,
@@ -109,6 +115,7 @@ impl Signex {
     /// [`Self::apply_engine_command`] that says whether the command changed
     /// the document, left it as it was, or was rejected, for callers that
     /// report on the outcome.
+    #[cfg(test)]
     pub(crate) fn apply_engine_command_checked(
         &mut self,
         command: signex_engine::Command,
@@ -119,9 +126,10 @@ impl Signex {
             .0
     }
 
-    /// [`Self::apply_engine_command_checked`] that also hands back the
-    /// engine's refusal text, for callers that must show the user why an
-    /// edit did not happen. `None` means the engine accepted the command.
+    /// Run one command on the edit target: whether it changed the document,
+    /// left it as it was, or was rejected, and the refusal text, for callers
+    /// that must show the user why an edit did not happen. `None` means the
+    /// engine accepted the command.
     pub(crate) fn apply_engine_command_reporting(
         &mut self,
         command: signex_engine::Command,
@@ -181,10 +189,9 @@ impl Signex {
     ///
     /// For the one edit path that mutates the engine through a method that
     /// is not a `Command` — `Engine::annotate_with_seed_and_locks`, which
-    /// records its own history entry — so it cannot go through
-    /// [`Signex::apply_engine_command`] but still has to be
-    /// marked dirty (#585). Everything else should use the gateway, which
-    /// does the same as part of `finish_schematic_mutation`.
+    /// records its own history entry — so it cannot run as an edit of the
+    /// core's commands but still has to be marked dirty (#585). Everything
+    /// else should run as one, which marks the document itself.
     ///
     /// Returns `false` when there is no active schematic session to mark.
     pub(crate) fn mark_active_document_dirty(&mut self) -> bool {

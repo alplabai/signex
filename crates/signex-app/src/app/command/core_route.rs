@@ -5,7 +5,9 @@
 use signex_engine::StepOrigin;
 
 use super::operand_handlers::refused;
-use super::placement_operands::{CallStep, Planned, RunShown, run_on_document, run_on_target};
+use super::placement_operands::{
+    CallStep, OwnStep, Planned, RunShown, run_on_document, run_on_target,
+};
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
 use crate::app::core::call_context::CallContext;
@@ -47,10 +49,12 @@ pub(super) fn run_core(
                 Ok(plan) => Ok(Planned {
                     commands: plan.commands,
                     kept: CommandOutcome::Answered(plan.answer),
-                    step: own_step.map(|(transport, label)| CallStep {
-                        call,
-                        transport,
-                        label,
+                    step: own_step.map(|(transport, label)| {
+                        OwnStep::Request(CallStep {
+                            call,
+                            transport,
+                            label,
+                        })
                     }),
                 }),
                 // Nothing ran, so there is no step either.

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use signex_commands::admission::Subject;
 
-use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, StepHistory};
+use super::{AgentSteps, OpenDocumentKind, RecoveryCopies, SettleFor, StepHistory};
 use crate::app::document::UnsavedDocuments;
 use crate::app::state::DocumentState;
 use crate::app::{Message, Signex, TabKind};
@@ -22,7 +22,7 @@ impl OpenDocumentKind for OutputJobKind {
         matches!(tab, TabKind::OutputJob)
     }
 
-    fn settle_before_save(&self, _app: &mut Signex, _path: &Path) -> Result<(), String> {
+    fn settle(&self, _app: &mut Signex, _path: &Path, _why: SettleFor) -> Result<(), String> {
         Ok(())
     }
 

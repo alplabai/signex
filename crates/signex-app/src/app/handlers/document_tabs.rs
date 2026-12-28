@@ -1,7 +1,7 @@
 use iced::Task;
 
 use super::super::*;
-use crate::app::state::document_kinds::document_kind_shown;
+use crate::app::state::document_kinds::{SettleFor, document_kind_shown};
 
 impl Signex {
     pub(crate) fn handle_document_tab_message(
@@ -405,21 +405,17 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     {
         return closed;
     }
-    if let Some(tab) = app.document_state.tabs.get(idx) {
+    if park_dirty && let Some(tab) = app.document_state.tabs.get(idx) {
         let path = tab.path.clone();
-        if park_dirty && !keep_session {
-            // The user's own close: this sheet's drafts become its edit,
-            // so the sheet parks dirty like any other edit. Another
-            // sheet's drafts stay pending.
-            app.commit_title_block_drafts_where(|sheet| sheet == path);
-            // A timing source the sheet refused asks first (#3579).
-            if app.ask_if_held_on(&path) {
-                return Task::none();
-            }
+        // What is still held apart goes into the document before the dirty
+        // check parks it; a refusal keeps the tab open (#2234).
+        if let Some(kind) = shown
+            && (kind.settle(app, &path, SettleFor::Close { keep_session })).is_err()
+        {
+            return Task::none();
         }
-        // A board in sketch mode takes its sketch before the dirty
-        // check parks it; a refused bake keeps the tab open (#2234).
-        if park_dirty && !app.settle_board_sketch_of(Some(path.as_path())) {
+        // A timing source the sheet refused asks first (#3579).
+        if !keep_session && app.ask_if_held_on(&path) {
             return Task::none();
         }
     }
@@ -433,12 +429,6 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
         return Task::none();
     }
     let closing_path = app.document_state.tabs[idx].path.clone();
-    // A History restore still running for this document must not land in
-    // a tab reopened later, but its worker may still write the file, so
-    // the claim stays (and saves stay refused) until it reports (#859).
-    app.document_state
-        .pending_restores
-        .cancel_retaining(&closing_path);
     // Capture the tab kind before removal so the editor-state
     // cleanup below can run after the tab is dropped.
     let closing_kind = app.document_state.tabs[idx].kind.clone();
@@ -470,18 +460,7 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
         })
         .collect();
 
-    // Park dirty engines: when the file is dirty, keep its
-    // engine entry alive so reopening the tab restores the in-memory
-    // edits. Drop the engine only when the file is clean.
-    app.document_state.note_documents_changed();
-    if !app.document_state.is_document_dirty(&closing_path) {
-        app.document_state.remove_engine(&closing_path);
-    } else {
-        app.document_state.mark_closed_sheet_parked(&closing_path);
-    }
-    if app.document_state.active_path.as_ref() == Some(&closing_path) {
-        app.document_state.active_path = None;
-    }
+    app.document_state.release_closing_document(&closing_path);
     // The part on the cursor was armed for this sheet.
     if app
         .interaction_state
@@ -498,14 +477,6 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     // So is a `query_unrouted_connections` waiting for its counts: it is
     // refused now, never answered later.
     let unrouted_refused = app.refuse_unrouted_queries_of(&closing_path);
-    // A loose sheet's designator note is keyed by its own path; forget it
-    // so reopening the sheet says it again (a project's is forgotten on
-    // project close).
-    if app.document_state.document_project(&closing_path).is_none() {
-        app.document_state
-            .instance_note_scopes
-            .remove(&closing_path);
-    }
 
     if let Some(kind) = shown {
         kind.release_closing_tab(app, idx, &closing_kind, park_dirty);
@@ -517,53 +488,29 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
         app.library.library_browsers.remove(p);
     }
     app.document_state.tabs.remove(idx);
-    // A parked draft keeps its baseline; nothing left means a later engine
-    // for the file must start without one (#1865).
-    if !app.document_state.engines.contains_key(&closing_path)
-        && !app.document_state.holds_pcb(&closing_path)
-        && !app.has_tab_for(&closing_path)
-    {
-        app.document_state
-            .document_saves
-            .forget_disk_records(&closing_path);
-    }
+    let after = (app.document_state).forget_closed_document(&closing_path);
     app.document_view.tab_placements.forget(&closing_path);
     // A zone count, note box or rail rename still typed or waiting on a
     // sheet that closed clean, or by a close that discards, goes with it
     // (#3320).
     app.drop_drafts_of_closed_sheets();
-    // The remembered page setup is session memory for an open document;
-    // once no tab holds the path any more it has nothing to restore into.
-    // A dirty tab parked in the background comes back with its unsaved
-    // edits when reopened, so it gets its page setup back too.
-    let parked_dirty = park_dirty && app.document_state.is_document_dirty(&closing_path);
-    let no_tab_left = !app
-        .document_state
-        .tabs
-        .iter()
-        .any(|tab| tab.path == closing_path);
     // A Mirror card is session state of the tab's editor (#2859), and so
     // is its Import DXF card (#2818).
-    if no_tab_left {
+    if after.is_last_tab {
         app.library.mirror_cards.remove(&closing_path);
         app.library.footprint_origins.remove(&closing_path);
         app.interaction_state
             .footprint_dxf_dialogs
             .remove(&closing_path);
-    }
-    // Nothing of the document is left: its save failure or queued save
-    // must not name a later document at the same path.
-    if no_tab_left && !app.document_state.is_document_dirty(&closing_path) {
-        app.document_state
-            .document_saves
-            .forget_where(|p| p == closing_path);
-    }
-    if no_tab_left {
         app.drop_canvas_marks(&closing_path);
-        app.document_state.forget_edit_checks(&closing_path);
         (app.interaction_state.pcb_ratsnest).forget_before(&closing_path);
     }
-    if !parked_dirty && no_tab_left {
+    // The remembered page setup is session memory for an open document;
+    // once no tab holds the path any more it has nothing to restore into.
+    // A dirty tab parked in the background comes back with its unsaved
+    // edits when reopened, so it gets its page setup back too.
+    let parked_dirty = park_dirty && after.is_unsaved;
+    if !parked_dirty && after.is_last_tab {
         crate::app::state::forget_page_setup(
             &mut app.document_view.page_setup_memory,
             app.document_view.preview.as_mut(),
@@ -671,7 +618,7 @@ fn handle_tab_context_action(
             Task::batch(tasks)
         }
         A::CopyPath(idx) => match app.tab_copy_path_text(idx) {
-            Some(text) => iced::clipboard::write(text).discard(),
+            Some(text) => crate::io_ports::copy_text(text),
             None => Task::none(),
         },
         A::RevealInProjects(idx) => app.reveal_tab_in_projects(idx),

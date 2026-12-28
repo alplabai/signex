@@ -1,8 +1,8 @@
 //! The Messages line for an edit refused on a read-only sheet (#1402).
 //!
-//! A sheet written by a newer Signex loads for viewing only. The mutation
-//! gateway asks [`Signex::refuse_if_active_read_only`] before it touches the
-//! engine, so the document never changes and the tab never turns dirty.
+//! A sheet written by a newer Signex loads for viewing only. The core asks
+//! `DocumentState::refuse_read_only_at` before an edit touches the engine, so
+//! the document never changes and the tab never turns dirty.
 
 use super::*;
 
