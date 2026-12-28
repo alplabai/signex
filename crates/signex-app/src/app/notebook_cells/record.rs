@@ -13,6 +13,7 @@ use signex_io::{
     PersonalWrite, WriteOutcome,
 };
 use signex_notebook::cell::CacheRecord;
+use signex_types::lexical_path::lexically_normalize;
 
 use crate::app::Signex;
 use crate::app::core::ports::admission::Admitted;
@@ -83,7 +84,7 @@ impl Grant {
         project_dir: &Path,
         reach: RecordUse,
     ) -> Result<Self, String> {
-        let project = folder_key(project_dir)
+        let project = folder_key(&lexically_normalize(project_dir))
             .ok_or_else(|| "the project folder has no usable path".to_string())?;
         let admission = &app.document_state.admission;
         let admitted = match reach {

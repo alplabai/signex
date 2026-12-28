@@ -228,6 +228,29 @@ fn a_run_keeps_its_record_in_the_data_folder_by_the_projects_real_path() {
     assert_eq!(kept.count(), 1, "the record and nothing else");
 }
 
+/// `signex ../proj/x.snxprj` opens the project by a path with `..` in it.
+#[test]
+fn a_project_opened_by_a_path_with_a_parent_step_has_the_same_record() {
+    let project = Project::new();
+    let answers = project.kept_answer();
+    project.save("1.02 A\n").expect("saved");
+    let person = project.app.window_subject();
+    let stepped = project.path().join("notebook").join("..");
+    let record_by = |reach| result_record(&project.app, &person, &stepped, reach);
+
+    let found = record_by(RecordUse::Read).read();
+    assert_eq!(found.unread, None);
+    assert!(found.record.is_some(), "the record of the run");
+
+    let saved = project
+        .results("1.03 A\n")
+        .save(&record_by(RecordUse::Save));
+    saved.expect("saved by the stepped path");
+    project.assert_trusted(&answers, "after the save by the stepped path");
+    let kept = std::fs::read_dir(project.data.path().join("cell-results")).expect("the folder");
+    assert_eq!(kept.count(), 1, "one record for the one project");
+}
+
 /// The window ran the cells; a command-line export prints their results
 /// with and without `--allow run-cells`, and so does the export after it.
 #[test]
