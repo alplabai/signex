@@ -45,7 +45,7 @@ fn outline(board: &PcbBoard, outline: &RoomOutline) -> Value {
 /// A room as the commands answer it: its settings, its outline and area,
 /// and each member part, `inside` when its body is inside the outline
 /// shrunk by the margin.
-pub(super) fn room(room: &Room, board: &PcbBoard) -> Value {
+pub(crate) fn room(room: &Room, board: &PcbBoard) -> Value {
     let outside: Vec<Uuid> = members_outside(room, board)
         .iter()
         .map(|fp| fp.uuid)
@@ -77,7 +77,7 @@ pub(super) fn room(room: &Room, board: &PcbBoard) -> Value {
 }
 
 /// Each footprint of `moves` with where it was on `board` and where it goes.
-pub(super) fn moves(board: &PcbBoard, moves: &[(Uuid, Point)]) -> Vec<Value> {
+pub(crate) fn moves(board: &PcbBoard, moves: &[(Uuid, Point)]) -> Vec<Value> {
     moves
         .iter()
         .filter_map(|(id, to)| {

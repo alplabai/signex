@@ -3,15 +3,13 @@
 //! one labelled undo step; the model, the commands and the planner are in
 //! `signex_types::pcb::room` and `signex_engine::pcb::rooms`, the rule in
 //! `signex_drc::rooms`. See `docs/PCB_ROOMS.md`. Every rooms command also
-//! runs from its operands (`operands`, `auto_place`, #2935), and Arrange in
-//! Room and Auto Place in Rooms reach those handlers from the GUI (`tool`).
+//! runs from its operands (`operands` and the core's
+//! `state/commands/board_rooms.rs` and `auto_place.rs`, #2935), and Arrange
+//! in Room and Auto Place in Rooms reach those from the GUI (`tool`).
 //! A polygon room's corners are edited on the canvas (`corners`, #2693).
 
-mod answer;
-mod auto_place;
 mod corners;
 mod operands;
-mod set_room;
 mod state;
 mod tool;
 mod tree;
@@ -24,12 +22,8 @@ mod operand_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub(crate) use auto_place::auto_place_by_operands;
 pub(crate) use corners::CornerDrag;
-pub(crate) use operands::{
-    RoomsRequest, arrange_in_room_by_operands, create_rooms_by_operands, place_room_by_operands,
-};
-pub(crate) use set_room::set_board_room_by_operands;
+pub(crate) use operands::{RoomsRequest, create_rooms_by_operands, place_room_by_operands};
 pub(crate) use state::{CreateRoomsDialog, MarginProblem, RoomRow, RoomsUi};
 
 use pcb_geom::ItemRef;

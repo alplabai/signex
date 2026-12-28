@@ -1,0 +1,58 @@
+//! `set_layer_stack document=.. stack=<json>` (#2401): the whole layer stack
+//! of a named board, as the Layer Stack manager stores it, in one undo step.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use signex_engine::pcb::BoardCommand;
+use signex_i18n_ids::ids;
+use signex_types::pcb::PcbBoard;
+use signex_types::pcb_stack::{LayerStack, StackLayer};
+
+use super::board::{BoardAnswer, BoardRead, labelled_edit};
+use super::{CommandCall, CommandPlan, PlanRefusal};
+use crate::app::core::operand_value::OperandValues;
+use crate::app::state::DocumentState;
+use crate::app::state::queries::text;
+
+impl DocumentState {
+    pub(super) fn plan_set_layer_stack(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let (path, board) = self.board_for(call, operands, "`set_layer_stack`")?;
+        let raw = text(operands, "stack")
+            .ok_or_else(|| "`set_layer_stack` needs the operand `stack`".to_string())?;
+        let stack = Box::new(typed_stack(raw)?);
+        let command = BoardCommand::SetLayerStack { stack };
+        let answer = BoardAnswer::Read(BoardRead::LayerStack);
+        labelled_edit(path, board, [command], ids::PCB_STACK_EDIT, answer)
+    }
+}
+
+/// The stack `raw` holds as JSON: a whole one, or its layers alone.
+fn typed_stack(raw: &str) -> Result<LayerStack, String> {
+    serde_json::from_str::<LayerStack>(raw)
+        .or_else(|_| {
+            serde_json::from_str::<Vec<StackLayer>>(raw).map(|layers| LayerStack {
+                layers,
+                ..LayerStack::default()
+            })
+        })
+        .map_err(|error| format!("`stack` is not a layer stack: {error}"))
+}
+
+/// The stack the board holds, with its totals.
+pub(super) fn stack_answer(path: &Path, board: &PcbBoard) -> Value {
+    let stored = board.stackup.clone().unwrap_or_default();
+    let copper: Vec<String> = stored.copper().map(|l| l.layer.clone()).collect();
+    let thickness = stored.total_thickness_mm();
+    json!({
+        "document": path,
+        "total_thickness_mm": thickness,
+        "copper_layers": copper,
+        "summary": format!("{} copper layers, {thickness} mm", copper.len()),
+        "stack": stored,
+    })
+}
