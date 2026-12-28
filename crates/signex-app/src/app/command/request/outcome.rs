@@ -64,7 +64,7 @@ impl RequestOutcome {
             CommandOutcome::UnknownId => Self::Refused {
                 reason: format!(
                     "unknown command `{id}`{}",
-                    crate::command::catalog::did_you_mean(id)
+                    signex_commands::catalog::did_you_mean(id)
                 ),
                 cause: RefusalCause::NoSuchCommand,
             },

@@ -477,9 +477,13 @@ impl ProjectRenameJob {
     }
 }
 
-/// What a wait for the commits queued behind a project's bind came to.
+/// What a wait for the project commits of a close or a quit came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitWaitMsg {
+    /// The last commit a quit waited for before its teardown ended.
+    QuitCommitsEnded,
+    /// The quit's time for those commits ended first.
+    QuitCommitsTimedOut,
     /// The journal lines of the closing project were written.
     CloseFlushed(crate::app::state::ProjectId),
     /// The close's time for the bind of the closing project ran out.

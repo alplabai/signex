@@ -906,7 +906,7 @@ fn dispatch_preferences_message(app: &mut Signex, msg: PreferencesMsg) -> Task<M
         PreferencesMsg::Nav(nav) => app.handle_preferences_navigation_requested(nav),
         PreferencesMsg::Inner(msg) => app.handle_preferences_message(msg),
         PreferencesMsg::KeymapWriteNotSavedAtQuit => app.keep_keymap_draft_at_quit(),
-        PreferencesMsg::KeymapWriteSavedAtQuit => app.resume_quit_after_keymap_write(),
+        PreferencesMsg::KeymapWriteSavedAtQuit => app.resume_quit_after_wait(),
         PreferencesMsg::AgentConnectionsRequested { from_agent } => {
             app.handle_agent_connections_requested(from_agent)
         }

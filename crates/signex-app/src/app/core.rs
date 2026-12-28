@@ -31,6 +31,7 @@ pub(crate) mod pending_library;
 pub(crate) mod placed_run;
 pub(crate) mod ports;
 pub(crate) mod power_tree_read;
+pub(crate) mod project;
 pub(crate) mod project_id;
 pub(crate) mod rail_rename;
 pub(crate) mod resolved_placement;

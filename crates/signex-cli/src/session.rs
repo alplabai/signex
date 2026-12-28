@@ -21,7 +21,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use signex_app::keymap::capability::{Capability, capability_of};
+use signex_commands::capability::{Capability, capability_of};
 
 /// How much of a command line the audit log keeps.
 const AUDIT_LINE_CHARS: usize = 400;
@@ -486,7 +486,7 @@ fn confine_library_target(
 mod tests {
     use super::*;
     use crate::input::Limits;
-    use signex_app::keymap::permission::AgentPermissionMode;
+    use signex_commands::permission::AgentPermissionMode;
 
     fn policy() -> Policy {
         Policy {

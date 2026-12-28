@@ -18,7 +18,7 @@ use crate::policy::Policy;
 use crate::protocol::{Request, ResultLine, parse_request, request_from_args};
 use crate::route::{Placement, place};
 use crate::session::Session;
-use signex_app::keymap::capability::Capability;
+use signex_commands::capability::Capability;
 
 /// `--dry-run`: `request` with `dry_run=true`, or why it cannot be one: only a
 /// command with a `dry_run` operand can promise to change nothing. A read-only
@@ -28,12 +28,12 @@ fn with_dry_run(mut request: Request, dry_run: bool) -> Result<Request, String> 
         return Ok(request);
     }
     let harmless = request.id == "open_document"
-        || signex_app::keymap::AppCommandId::new(request.id.as_str())
+        || signex_commands::AppCommandId::new(request.id.as_str())
             .is_ok_and(|id| signex_app::headless::is_query(&id));
     if harmless {
         return Ok(request);
     }
-    let takes_it = signex_app::command::catalog::metadata_for_str(&request.id)
+    let takes_it = signex_commands::catalog::metadata_for_str(&request.id)
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "dry_run"));
     if !takes_it {
         return Err(format!(

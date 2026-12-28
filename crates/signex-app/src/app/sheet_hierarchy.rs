@@ -32,9 +32,10 @@ use std::path::{Path, PathBuf};
 use signex_types::schematic::{InstancePath, SchematicSheet};
 use uuid::Uuid;
 
+pub(crate) use crate::app::core::project::paths::normalised_key;
+use crate::app::core::project::paths::path_key_with;
 use crate::app::project_sheets::{lexically_normalize, resolve_child_reference};
 pub(crate) use crate::app::state::scope::CaseFold;
-use crate::app::state::scope::path_key_with;
 
 /// Upper bound on nodes in one built tree. A shared sub-sheet instantiated
 /// twice at every level of a deep hierarchy doubles per level; without a bound
@@ -401,10 +402,6 @@ struct Lookup<'a> {
     fold: CaseFold,
     sheets: HashMap<String, &'a SchematicSheet>,
     unreadable: HashMap<String, &'a str>,
-}
-
-pub(crate) fn normalised_key(path: &Path, fold: CaseFold) -> String {
-    path_key_with(&lexically_normalize(path), fold)
 }
 
 impl<'a> Lookup<'a> {

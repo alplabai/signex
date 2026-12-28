@@ -28,8 +28,11 @@ use signex_types::path_key::CaseFold;
 use signex_types::schematic::SchematicSheet;
 
 pub(crate) use crate::app::core::file_stamp::DiskStamps;
+/// The identity of a sheet path under the owning project's key rules.
+pub(crate) use crate::app::core::project::paths::path_key_with as fold_key;
+use crate::app::core::project::paths::path_key_with;
+pub(crate) use crate::app::core::project::paths::{project_pages, project_root_sheet_path};
 use crate::app::core::unreadable_cause::UnreadableCause;
-use crate::app::state::scope::path_key_with;
 use crate::app::state::{DocumentState, SheetUnreadable};
 use crate::library::closed_sheets::FileStamp;
 /// The one resolution rule without the error log, for a caller that only
@@ -184,19 +187,6 @@ pub(crate) fn assemble_project_sheets_for(
     (pages, set)
 }
 
-pub(crate) fn project_pages(project: Option<&crate::app::state::LoadedProject>) -> Vec<PathBuf> {
-    project
-        .map(|p| {
-            let dir = p.dir();
-            p.data
-                .sheets
-                .iter()
-                .map(|s| dir.join(&s.filename))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// The sheet-walk order every whole-project Annotate operation must agree
 /// on: `project_set.sheets` in sorted-path order, with `active_path`
 /// appended at the end if it has a path the set doesn't already cover (an
@@ -220,15 +210,6 @@ pub(crate) fn ordered_project_sheet_paths(
         paths.push(active.to_path_buf());
     }
     paths
-}
-
-/// Absolute path of a project's declared root schematic (`schematic_root`
-/// joined to the project directory). `None` when the project declares none.
-pub(crate) fn project_root_sheet_path(
-    project: &crate::app::state::LoadedProject,
-) -> Option<PathBuf> {
-    let filename = project.data.schematic_root.as_ref()?;
-    Some(project.dir().join(filename))
 }
 
 /// The single answer to "which sheet roots the project netlist": the owning
@@ -306,11 +287,6 @@ fn load_sheet_guarded(
         Some(text) => parse_sheet(&text, path).map(Some),
         None => Ok(None),
     }
-}
-
-/// The identity of a sheet path under `fold`, the owning project's key rules.
-pub(crate) fn fold_key(path: &Path, fold: CaseFold) -> String {
-    path_key_with(path, fold)
 }
 
 /// [`load_sheet`] over an arbitrary "is it open?" lookup, so a background job
