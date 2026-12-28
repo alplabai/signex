@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::documents::DocumentFilter;
 use super::elements::{Located, located_elements};
 use super::sheet_view::{ELEMENT_KINDS, elements_on_net, net_name_of_wire};
-use super::{DocumentState, OperandValue, OperandValues, QueryAnswer, QueryContext, text};
+use super::{CallContext, DocumentState, OperandValue, OperandValues, QueryAnswer, text};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 
@@ -83,7 +83,7 @@ fn equals(field: &Option<String>, wanted: &str) -> bool {
 /// `resolve id=<uuid>`: what a uuid points to, a document or an element.
 pub(super) fn resolve_id(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let given = text(operands, "id").unwrap_or_default();
@@ -120,7 +120,7 @@ pub(super) fn resolve_id(
 /// `project` or in every open document.
 pub(super) fn find_items(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let elements = ElementFilter::from_operands(operands);
@@ -182,7 +182,7 @@ fn net_members(
 
 fn find_documents(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let filter = DocumentFilter::from_operands(operands)?;

@@ -9,11 +9,11 @@ use signex_drc::layout_plan::{PlanInput, missing_references};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layout_plan::{LayoutPlan, LayoutSetting, LayoutStage};
 
-use super::{DocumentState, OperandValues, QueryAnswer, QueryContext};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
 
 pub(super) fn layout_plan_get(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let path = docs.named_output_board(call, operands.get("document"))?;

@@ -6,7 +6,7 @@ use signex_types::pcb::PcbBoard;
 use signex_types::schematic::InstancePath;
 
 use super::sheet_view::{Element, sheet_elements};
-use super::{DocumentState, QueryContext};
+use super::{CallContext, DocumentState};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
@@ -103,7 +103,7 @@ pub(super) fn instance_paths_of(
 /// and is named in the second list.
 pub(super) fn located_elements(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     scope: impl Fn(&DocumentEntry) -> bool,
 ) -> (Vec<Located>, Vec<DocumentEntry>) {
     let mut found = Vec::new();

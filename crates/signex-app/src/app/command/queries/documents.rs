@@ -46,7 +46,7 @@ impl Signex {
 
 fn document_operand(app: &Signex, args: &CommandArgs) -> Result<DocumentEntry, String> {
     app.document_state
-        .document_operand(&app.query_context(), &args.operands.values)
+        .document_operand(&app.call_context(()), &args.operands.values)
 }
 
 fn document_info(app: &Signex, args: &CommandArgs) -> Answer {

@@ -14,7 +14,7 @@ use signex_engine::{
 };
 
 use super::board_nets::find_similar_on_board;
-use super::{DocumentState, OperandValues, QueryAnswer, QueryContext, text};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer, text};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentKind;
 
@@ -29,7 +29,7 @@ pub(super) fn criteria_json(criteria: &[SimilarValue]) -> Vec<Value> {
 /// `find_similar_items`: on a schematic sheet, or on a board.
 pub(super) fn find_similar_items(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let entry = docs.document_operand(call, operands)?;

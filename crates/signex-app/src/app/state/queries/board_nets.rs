@@ -13,7 +13,7 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::similar_items::criteria_json;
-use super::{DocumentState, OperandValue, OperandValues, QueryAnswer, QueryContext, text};
+use super::{CallContext, DocumentState, OperandValue, OperandValues, QueryAnswer, text};
 use crate::app::document::DocumentKey;
 
 /// The item of `board` whose uuid is `text`: a footprint, pad, track, via
@@ -65,7 +65,7 @@ fn net_json(report: &NetReport) -> Value {
 /// The loaded board the operand `document` names, its path and its name.
 pub(crate) fn named_board<'docs>(
     docs: &'docs DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     document: Option<&OperandValue>,
 ) -> Result<(&'docs PcbBoard, PathBuf, String), String> {
     let Some(OperandValue::Document(target)) = document else {
@@ -85,7 +85,7 @@ pub(crate) fn named_board<'docs>(
 /// one named, with its routed length, members and routed state.
 pub(super) fn query_board_nets(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let (board, _, name) = named_board(docs, call, operands.get("document"))?;
@@ -110,7 +110,7 @@ pub(super) fn query_board_nets(
 /// selects them.
 pub(super) fn find_similar_on_board(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let (board, _, name) = named_board(docs, call, operands.get("document"))?;

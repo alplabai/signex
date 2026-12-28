@@ -6,11 +6,11 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use signex_types::pcb_panel::{BoardPanel, PanelField, PanelFieldKind};
 
-use super::{DocumentState, OperandValues, QueryAnswer, QueryContext};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
 
 pub(super) fn board_panel(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let path = docs.named_output_board(call, operands.get("document"))?;

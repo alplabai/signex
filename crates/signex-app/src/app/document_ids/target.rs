@@ -8,16 +8,17 @@ use signex_types::document_id::DocumentId;
 
 use super::entries::DocumentEntry;
 use crate::app::Signex;
-use crate::app::core::call_context::QueryContext;
+use crate::app::core::call_context::CallContext;
 use crate::app::document::DocumentKey;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::{DocumentState, WindowKind};
 
 impl Signex {
-    /// What the shell tells the core with a query: whether an agent's
-    /// request is being served, and the documents with a window of their own.
-    pub(crate) fn query_context(&self) -> QueryContext {
-        query_context(self)
+    /// What the shell tells the core with a call on `target` (`()` for a
+    /// query): whether an agent's request is being served, and the documents
+    /// with a window of their own.
+    pub(crate) fn call_context<Target>(&self, target: Target) -> CallContext<Target> {
+        call_context(self, target)
     }
 
     /// [`DocumentState::resolve_document_target`] for the request being
@@ -56,12 +57,13 @@ impl Signex {
     }
 }
 
-fn query_context(app: &Signex) -> QueryContext {
+fn call_context<Target>(app: &Signex, target: Target) -> CallContext<Target> {
     let shown = app.ui_state.windows.values().filter_map(|kind| match kind {
         WindowKind::UndockedTab { path, .. } => Some(path.clone()),
         _ => None,
     });
-    QueryContext {
+    CallContext {
+        target,
         project_documents_only: app.agent.serving,
         in_own_window: shown.collect(),
     }
@@ -69,7 +71,7 @@ fn query_context(app: &Signex) -> QueryContext {
 
 fn resolve_document_target(app: &Signex, target: &DocumentTarget) -> Result<DocumentEntry, String> {
     app.document_state
-        .resolve_document_target(&app.query_context(), target)
+        .resolve_document_target(&app.call_context(()), target)
 }
 
 fn entry_named(
@@ -102,7 +104,7 @@ impl DocumentState {
     /// target that names nothing is refused with the reason.
     pub(crate) fn resolve_document_target(
         &self,
-        call: &QueryContext,
+        call: &CallContext<()>,
         target: &DocumentTarget,
     ) -> Result<DocumentEntry, String> {
         let mut entries = self.document_entries(call);

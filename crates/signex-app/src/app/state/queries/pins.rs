@@ -13,7 +13,7 @@ use signex_types::net::Netlist;
 use signex_types::schematic::{InstancePath, Pin, SchematicSheet, Symbol, pin_tips};
 
 use super::elements::instance_paths_of;
-use super::{DocumentState, OperandValues, QueryAnswer, QueryContext, text};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer, text};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
@@ -134,7 +134,7 @@ pub(crate) fn pin_instance_paths(
 /// `query_pins document=<doc> designator=<ref>`.
 pub(super) fn query_pins(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let entry = docs.document_operand(call, operands)?;

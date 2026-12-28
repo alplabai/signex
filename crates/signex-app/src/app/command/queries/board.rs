@@ -56,7 +56,7 @@ pub(super) fn named_board_at<'app>(
 ) -> Result<(&'app PcbBoard, PathBuf, String), String> {
     named_board(
         &app.document_state,
-        &app.query_context(),
+        &app.call_context(()),
         args.operand("document"),
     )
 }

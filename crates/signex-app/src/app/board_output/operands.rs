@@ -62,7 +62,7 @@ impl Signex {
 
 fn named_output_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, String> {
     app.document_state
-        .named_output_board(&app.query_context(), args.operand("document"))
+        .named_output_board(&app.call_context(()), args.operand("document"))
 }
 
 /// [`Signex::named_output_board`], refused with the same reasons as every

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use signex_types::net_tie::{BoardNetTie, NetTie, NetTiePin, board_net_ties, net_ties};
 use signex_types::schematic::InstancePath;
 
-use super::{DocumentState, OperandValues, QueryAnswer, QueryContext};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentKind;
 
@@ -43,7 +43,7 @@ fn board_tie_json(tie: &BoardNetTie) -> Value {
 /// `query_net_ties document=<doc>`: a loaded sheet's or board's ties.
 pub(super) fn query_net_ties(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let entry = docs.document_operand(call, operands)?;

@@ -3,7 +3,7 @@
 
 use signex_commands::reply::{DocumentList, DocumentRow, reply_data};
 
-use super::{DocumentState, OperandValues, QueryAnswer, QueryContext, flag, text};
+use super::{CallContext, DocumentState, OperandValues, QueryAnswer, flag, text};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
 /// Which documents a listing keeps: every filter given must hold.
@@ -52,7 +52,7 @@ impl DocumentFilter {
 
 pub(super) fn list_documents(
     docs: &DocumentState,
-    call: &QueryContext,
+    call: &CallContext<()>,
     operands: &OperandValues,
 ) -> QueryAnswer {
     let filter = DocumentFilter::from_operands(operands)?;

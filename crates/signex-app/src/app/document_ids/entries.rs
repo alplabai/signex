@@ -7,7 +7,7 @@
 //! engine and no tab; its id was read from the file head in the background
 //! (`headers`). Only [`DocumentState`] is read; no window, tab order, focus
 //! or selection. Which documents have a window of their own, and whether an
-//! agent asks, comes in with the call ([`QueryContext`]).
+//! agent asks, comes in with the call ([`CallContext`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use signex_commands::reply::{DocumentProject, DocumentRow};
 use signex_types::document_id::DocumentId;
 
-use crate::app::core::call_context::QueryContext;
+use crate::app::core::call_context::CallContext;
 use crate::app::document::DocumentKey;
 use crate::app::state::scope::path_key_with;
 use crate::app::state::{DocumentState, LoadedProject};
@@ -165,12 +165,12 @@ impl Signex {
 }
 
 fn document_entries(app: &Signex) -> Vec<DocumentEntry> {
-    app.document_state.document_entries(&app.query_context())
+    app.document_state.document_entries(&app.call_context(()))
 }
 
 fn all_document_entries(app: &Signex) -> Vec<DocumentEntry> {
     app.document_state
-        .all_document_entries(&app.query_context().in_own_window)
+        .all_document_entries(&app.call_context(()).in_own_window)
 }
 
 impl DocumentState {
@@ -218,7 +218,7 @@ impl DocumentState {
     ///
     /// For an agent's request (#1924) only the documents of an open project:
     /// the queries and the `document` operand never see a loose sheet.
-    pub(crate) fn document_entries(&self, call: &QueryContext) -> Vec<DocumentEntry> {
+    pub(crate) fn document_entries(&self, call: &CallContext<()>) -> Vec<DocumentEntry> {
         let mut entries = self.all_document_entries(&call.in_own_window);
         if call.project_documents_only {
             entries.retain(|entry| entry.project.is_some());

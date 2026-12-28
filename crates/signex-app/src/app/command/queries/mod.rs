@@ -355,7 +355,7 @@ fn run_query(
 /// The answer of the core, when `id` is one of its queries.
 fn core_answer(app: &Signex, id: &str, args: &CommandArgs) -> Option<Answer> {
     app.document_state
-        .query(id, &app.query_context(), &args.operands.values)
+        .query(id, &app.call_context(()), &args.operands.values)
 }
 
 /// `answer` as an outcome. The heads of referenced files that were never

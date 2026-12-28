@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use super::DocumentState;
-use crate::app::core::call_context::QueryContext;
+use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
@@ -35,7 +35,7 @@ pub(crate) use layout_plan::{plan_answer, plan_input, requirement_ids};
 pub(crate) type QueryAnswer = Result<Value, String>;
 
 /// Answers one query from its operands.
-pub(crate) type CoreQuery = fn(&DocumentState, &QueryContext, &OperandValues) -> QueryAnswer;
+pub(crate) type CoreQuery = fn(&DocumentState, &CallContext<()>, &OperandValues) -> QueryAnswer;
 
 /// The queries of the core, by id.
 pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
@@ -57,7 +57,7 @@ impl DocumentState {
     pub(crate) fn query(
         &self,
         id: &str,
-        call: &QueryContext,
+        call: &CallContext<()>,
         operands: &OperandValues,
     ) -> Option<QueryAnswer> {
         let (_, answer) = CORE_QUERIES.iter().find(|(query, _)| *query == id)?;
@@ -67,7 +67,7 @@ impl DocumentState {
     /// The document the required `document` operand names.
     pub(crate) fn document_operand(
         &self,
-        call: &QueryContext,
+        call: &CallContext<()>,
         operands: &OperandValues,
     ) -> Result<DocumentEntry, String> {
         match operands.get("document") {
@@ -80,7 +80,7 @@ impl DocumentState {
     /// when it names none, names another kind, or the board is not open.
     pub(crate) fn named_output_board(
         &self,
-        call: &QueryContext,
+        call: &CallContext<()>,
         document: Option<&OperandValue>,
     ) -> Result<PathBuf, String> {
         let Some(OperandValue::Document(named)) = document else {
