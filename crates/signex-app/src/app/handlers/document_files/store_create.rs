@@ -320,6 +320,19 @@ impl StoreFiles {
         Err(why)
     }
 
+    /// Remove the file `path` an earlier creation wrote as `written`.
+    /// `false`: it is gone, or holds something else by now and was left alone.
+    pub(crate) fn take_back(&self, path: &Path, written: ContentHash) -> Result<bool, String> {
+        let made = Made::Document {
+            key: key_of(path)?,
+            version: version_of(written),
+        };
+        match self.ask(Effect::TakeBack(made))? {
+            EffectResult::DocumentsChanged(taken) => taken.map_err(|failure| words(&failure)),
+            _ => Err(OTHER_ANSWER.into()),
+        }
+    }
+
     /// Create the sheet `path` holding `text` and list it as `entry` in the
     /// saved project at `project_file`, so both are there or neither (#1821).
     pub(crate) fn create_listed_sheet(

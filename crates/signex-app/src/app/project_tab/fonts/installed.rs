@@ -16,7 +16,7 @@ use signex_engine::ProjectFontCommand;
 use signex_i18n::{Translatable, ids, t};
 
 use super::{ProjectFontsMsg, StoredFont, message, problem_words, store};
-use crate::app::path_op_jobs::run_blocking;
+use crate::app::handlers::document_files::store_create::{Creation, CreationFailed, StoreFiles};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -70,6 +70,23 @@ fn store_installed_family(
     project_id: ProjectId,
     family: String,
 ) -> Task<Message> {
+    copy_family_files(
+        app,
+        project_id,
+        family,
+        crate::fonts::catalog::installed_files,
+    )
+}
+
+/// Copy the files `find` names for `family`, on the worker, through the
+/// document store. The copies stay whatever comes of each: what is listed or
+/// removed is decided once they land.
+pub(super) fn copy_family_files(
+    app: &mut Signex,
+    project_id: ProjectId,
+    family: String,
+    find: impl FnOnce(&str) -> Vec<PathBuf> + Send + 'static,
+) -> Task<Message> {
     let (dir, listed) = match app.font_store_dir(project_id) {
         Ok(target) => target,
         Err(reason) => {
@@ -78,26 +95,26 @@ fn store_installed_family(
         }
     };
     app.fonts_tab(project_id).adding = true;
+    let place = store::font_place(project_id, &dir, Path::new(&family));
     let searched = family.clone();
-    let copy = move || {
-        let files = crate::fonts::catalog::installed_files(&searched);
-        store::store_font_files(&files, &dir, &listed)
+    let copy = move |files: &mut StoreFiles| {
+        let sources = find(&searched);
+        Ok(store::store_font_files(&sources, &dir, &listed, files))
     };
-    Task::perform(run_blocking(copy), move |result| {
-        let stored = result.unwrap_or_else(|why| {
-            let failed = Translatable::new(ids::PROJECT_FONTS_IO)
-                .arg("file", family.clone())
-                .arg("why", why);
-            vec![(PathBuf::from(&family), Err(failed))]
+    let landed = move |copied: Result<_, CreationFailed>| {
+        let stored = copied.unwrap_or_else(|failed| {
+            let refused = store::not_copied(&family, failed.why);
+            vec![(PathBuf::from(&family), Err(refused))]
         });
         message(
             project_id,
             ProjectFontsMsg::InstalledFilesStored {
-                family: family.clone(),
+                family,
                 stored: Arc::new(stored),
             },
         )
-    })
+    };
+    Creation::new(place, app.command_subject(), copy, landed).begin(app)
 }
 
 fn finish_installed_store(

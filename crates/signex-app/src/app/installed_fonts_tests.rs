@@ -104,6 +104,7 @@ fn picking_a_family_adds_it_to_the_project_through_update() {
     const FAMILY: &str = "Nowhere Mono 3401 pick";
     let dir = tempfile::tempdir().expect("a folder");
     let (mut app, id) = open_picker(&dir);
+    crate::app::agent::journal::tests_support::bound_project(&mut app, dir.path());
 
     TaskDriver::new()
         .send(

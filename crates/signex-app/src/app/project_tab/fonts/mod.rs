@@ -52,30 +52,10 @@ pub(super) use view::view;
 use super::ProjectTabMsg;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
-use crate::app::state::LoadedProject;
+use crate::app::handlers::document_files::store_create::{Creation, CreationFailed, StoreFiles};
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, Signex};
 use crate::ignore::IgnoreResult;
-
-/// A folder a project's font files live in, open project or not.
-trait ProjectFolder {
-    fn dir(&self) -> &Path;
-}
-
-impl ProjectFolder for LoadedProject {
-    fn dir(&self) -> &Path {
-        LoadedProject::dir(self)
-    }
-}
-
-/// The folder of a project that closed, as the copy recorded it.
-struct ClosedProjectDir<'a>(&'a PathBuf);
-
-impl ProjectFolder for ClosedProjectDir<'_> {
-    fn dir(&self) -> &Path {
-        self.0
-    }
-}
 
 /// Messages of the Fonts section, under `ProjectTabMsg::Fonts`.
 #[derive(Debug, Clone)]
@@ -112,8 +92,11 @@ pub enum ProjectFontsMsg {
     },
     /// The project's font files were read off the UI thread (#3358).
     FontsRead(Arc<ProjectFontRead>),
-    /// An unlisted copy was removed on its worker (#3743).
-    CopyRemoved,
+    /// The removal of an unlisted copy ended on its worker (#3743); `left`
+    /// is the copy that is still there, and why.
+    CopyRemoved {
+        left: Option<(PathBuf, String)>,
+    },
     /// iced took a face into its font system, or could not.
     FaceLoaded {
         loaded: bool,
@@ -248,7 +231,8 @@ impl Signex {
     /// after the copy, a held project file among the reasons, #3076): it is
     /// ours and nothing names it, so it is removed on a worker. A file that
     /// was already there, or that the list names or cannot be read for, is
-    /// left alone.
+    /// left alone. A project that closed lists nothing, so its copy is
+    /// removed from the folder it was stored in.
     ///
     /// The removal counts as a running write for its open project until it
     /// ends (`CopyRemoved`), so a branch switch does not start meanwhile.
@@ -258,22 +242,6 @@ impl Signex {
         stored: &Result<StoredFont, Translatable>,
     ) -> Task<Message> {
         discard_unlisted_copy(self, project_id, stored)
-    }
-
-    /// The worker that removes the copy, or nothing to do. A project that
-    /// closed lists nothing, so its copy is removed from the folder it was
-    /// stored in.
-    fn unlisted_copy_removal(
-        &self,
-        project_id: ProjectId,
-        stored: &Result<StoredFont, Translatable>,
-    ) -> Task<Message> {
-        unlisted_copy_removal(self, project_id, stored)
-    }
-
-    /// Remove `font`'s copy from the folder `project` names.
-    fn remove_copy_from(&self, project: &impl ProjectFolder, font: &StoredFont) -> Task<Message> {
-        remove_copy_from(self, project, font)
     }
 
     /// List a copied file under its families as one General step and say so
@@ -387,7 +355,8 @@ fn dispatch_project_fonts(
         ProjectFontsMsg::FontsRead(read) => {
             return app.finish_project_fonts_read(project_id, read);
         }
-        ProjectFontsMsg::CopyRemoved => {
+        ProjectFontsMsg::CopyRemoved { left } => {
+            say_copy_left(app, left);
             let tab = app.fonts_tab(project_id);
             tab.removals = tab.removals.saturating_sub(1);
         }
@@ -431,7 +400,10 @@ fn drop_closed_fonts_message(
     msg: ProjectFontsMsg,
 ) -> Task<Message> {
     match msg {
-        ProjectFontsMsg::CopyRemoved => Task::none(),
+        ProjectFontsMsg::CopyRemoved { left } => {
+            say_copy_left(app, left);
+            Task::none()
+        }
         ProjectFontsMsg::FileStored {
             source,
             stored,
@@ -492,29 +464,25 @@ fn begin_font_store(
 ) -> Result<Task<Message>, Translatable> {
     let (dir, listed) = app.font_store_dir(project_id)?;
     app.fonts_tab(project_id).adding = true;
+    let place = store::font_place(project_id, &dir, &source);
     let reading = source.clone();
-    Ok(Task::perform(
-        async move {
-            // ast-grep-ignore: no-raw-blocking-spawn (store_font_file does file IO itself; census edit rule)
-            tokio::task::spawn_blocking(move || store::store_font_file(&reading, &dir, &listed))
-                .await
-                .unwrap_or_else(|error| {
-                    Err(Translatable::new(ids::PROJECT_FONTS_IO)
-                        .arg("file", String::new())
-                        .arg("why", error.to_string()))
-                })
-        },
-        move |stored| {
-            message(
-                project_id,
-                ProjectFontsMsg::FileStored {
-                    source,
-                    stored: Arc::new(stored),
-                    waiting,
-                },
-            )
-        },
-    ))
+    let copy =
+        move |files: &mut StoreFiles| Ok(store::store_font_file(&reading, &dir, &listed, files));
+    let landed = move |copied: Result<_, CreationFailed>| {
+        let stored = copied.unwrap_or_else(|failed| {
+            let file = source.file_name().unwrap_or(source.as_os_str());
+            Err(store::not_copied(file.to_string_lossy(), failed.why))
+        });
+        message(
+            project_id,
+            ProjectFontsMsg::FileStored {
+                source,
+                stored: Arc::new(stored),
+                waiting,
+            },
+        )
+    };
+    Ok(Creation::new(place, app.command_subject(), copy, landed).begin(app))
 }
 
 fn font_store_dir(
@@ -578,49 +546,32 @@ fn discard_unlisted_copy(
     project_id: ProjectId,
     stored: &Result<StoredFont, Translatable>,
 ) -> Task<Message> {
-    let removal = app.unlisted_copy_removal(project_id, stored);
-    if app.document_state.project_by_id(project_id).is_none() {
-        return removal;
-    }
-    app.fonts_tab(project_id).removals += 1;
-    removal.chain(Task::done(message(
-        project_id,
-        ProjectFontsMsg::CopyRemoved,
-    )))
-}
-
-fn unlisted_copy_removal(
-    app: &Signex,
-    project_id: ProjectId,
-    stored: &Result<StoredFont, Translatable>,
-) -> Task<Message> {
-    let Ok(font) = stored else {
-        return Task::none();
+    let font = match stored {
+        Ok(font) if font.copied => font,
+        _ => return Task::none(),
     };
     let Some(project) = app.document_state.project_by_id(project_id) else {
-        return match font.copied {
-            true => app.remove_copy_from(&ClosedProjectDir(&font.dir), font),
-            false => Task::none(),
-        };
+        let i18n = Arc::clone(&app.ui_state.i18n);
+        return store::remove_closed_projects_copy(font.dir.clone(), font.path.clone(), i18n);
     };
     // A list that cannot be read may name it: left alone.
     let listed = match listed_font_paths(&project.data) {
         Ok(paths) => paths.contains(&font.path),
         Err(_) => true,
     };
-    if !font.copied || listed {
+    if listed {
         return Task::none();
     }
-    app.remove_copy_from(project, font)
+    let dir = project.dir().to_path_buf();
+    app.fonts_tab(project_id).removals += 1;
+    store::take_back_copy(app, project_id, &dir, font)
 }
 
-fn remove_copy_from(
-    app: &Signex,
-    project: &impl ProjectFolder,
-    font: &StoredFont,
-) -> Task<Message> {
-    let dir = project.dir().to_path_buf();
-    store::remove_unlisted_copy(dir, font.path.clone(), Arc::clone(&app.ui_state.i18n))
+/// Say in Messages which copy an ended removal left, if it left one.
+fn say_copy_left(app: &Signex, left: Option<(PathBuf, String)>) {
+    if let Some((copy, why)) = left {
+        store::say_copy_left(&copy, &why, &app.ui_state.i18n);
+    }
 }
 
 fn list_stored_font(
