@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use signex_io::{ActorId, EffectScope, OriginClass};
 use signex_library::adapters::database::{
     DatabaseAdapter, LockTarget, RowLock, RowLockSession, with_row_lock,
 };
@@ -16,8 +17,19 @@ pub(super) struct RowLocks {
     held: Mutex<HashMap<RowAt, HeldLock>>,
 }
 
+/// The subject a lock belongs to: who asked, for which user.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct LockOwner(OriginClass, ActorId);
+
+impl LockOwner {
+    pub(super) fn of(scope: &EffectScope) -> Self {
+        Self(scope.origin().clone(), scope.actor().clone())
+    }
+}
+
 #[derive(Clone)]
 struct HeldLock {
+    owner: LockOwner,
     /// The lock as taken. Only its target is read, so a save marks it for
     /// release without waiting for a renew that holds the session.
     taken: RowLock,
@@ -29,10 +41,22 @@ impl RowLocks {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The lock held on `at`.
-    fn lock_on(&self, at: &RowAt) -> Result<HeldLock, LibraryError> {
+    /// The lock `asked_by` holds on `at`, if any is held. Refused when it is
+    /// another subject's.
+    fn lock_of(&self, asked_by: &LockOwner, at: &RowAt) -> Result<Option<HeldLock>, LibraryError> {
         let held = self.held().get(at).cloned();
-        held.ok_or_else(|| {
+        if held.as_ref().is_some_and(|held| held.owner != *asked_by) {
+            return Err(LibraryError::Unauthorized(format!(
+                "the edit lock on {} was taken by another subject",
+                target_of(at)
+            )));
+        }
+        Ok(held)
+    }
+
+    /// [`Self::lock_of`], where one has to be held.
+    fn own_lock(&self, asked_by: &LockOwner, at: &RowAt) -> Result<HeldLock, LibraryError> {
+        self.lock_of(asked_by, at)?.ok_or_else(|| {
             LibraryError::NotFound(format!("no edit lock is held on {}", target_of(at)))
         })
     }
@@ -40,16 +64,17 @@ impl RowLocks {
     pub(super) fn answer(
         &self,
         server: &Arc<DatabaseAdapter>,
+        asked_by: &LockOwner,
         ask: LockAsk,
     ) -> Result<LockAnswer, LibraryError> {
         match ask {
-            LockAsk::Take(at) => self.take(server, at),
-            LockAsk::Renew(at) => self.renew(&at),
+            LockAsk::Take(at) => self.take(server, asked_by, at),
+            LockAsk::Renew(at) => self.renew(asked_by, &at),
             LockAsk::ReleaseWithNextWrite(at) => {
-                server.release_lock_with_next_save(&self.lock_on(&at)?.taken);
+                server.release_lock_with_next_save(&self.own_lock(asked_by, &at)?.taken);
                 Ok(LockAnswer::Released)
             }
-            LockAsk::Release(at) => self.release(server, &at),
+            LockAsk::Release(at) => self.release(server, asked_by, &at),
             LockAsk::List => {
                 let listed = server.list_row_locks()?;
                 let rows = listed.into_iter().map(|lock| HeldRow {
@@ -65,7 +90,13 @@ impl RowLocks {
         }
     }
 
-    fn take(&self, server: &Arc<DatabaseAdapter>, at: RowAt) -> Result<LockAnswer, LibraryError> {
+    fn take(
+        &self,
+        server: &Arc<DatabaseAdapter>,
+        asked_by: &LockOwner,
+        at: RowAt,
+    ) -> Result<LockAnswer, LibraryError> {
+        self.lock_of(asked_by, &at)?;
         let started =
             RowLockSession::start(Arc::clone(server), target_of(&at), None, Instant::now());
         let session = match started {
@@ -74,6 +105,7 @@ impl RowLocks {
             Err(error) => return Err(error),
         };
         let lock = HeldLock {
+            owner: asked_by.clone(),
             taken: session.lock().clone(),
             session: Arc::new(Mutex::new(session)),
         };
@@ -81,8 +113,8 @@ impl RowLocks {
         Ok(LockAnswer::Held)
     }
 
-    fn renew(&self, at: &RowAt) -> Result<LockAnswer, LibraryError> {
-        let held = self.lock_on(at)?;
+    fn renew(&self, asked_by: &LockOwner, at: &RowAt) -> Result<LockAnswer, LibraryError> {
+        let held = self.own_lock(asked_by, at)?;
         let renewed = session(&held).tick(Instant::now());
         match renewed {
             Ok(()) => Ok(LockAnswer::Held),
@@ -95,11 +127,16 @@ impl RowLocks {
     }
 
     /// Waits for a renew still running. A lost lock has nothing to release.
-    fn release(&self, server: &DatabaseAdapter, at: &RowAt) -> Result<LockAnswer, LibraryError> {
-        let held = self.held().remove(at);
-        let Some(held) = held else {
+    fn release(
+        &self,
+        server: &DatabaseAdapter,
+        asked_by: &LockOwner,
+        at: &RowAt,
+    ) -> Result<LockAnswer, LibraryError> {
+        let Some(held) = self.lock_of(asked_by, at)? else {
             return Ok(LockAnswer::Released);
         };
+        self.held().remove(at);
         let lock = {
             let session = session(&held);
             (!session.is_lost()).then(|| session.lock().clone())

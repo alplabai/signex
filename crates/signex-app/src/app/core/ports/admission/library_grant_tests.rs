@@ -5,16 +5,22 @@
 
 use std::time::Instant;
 
-use signex_commands::admission::{ConfineRule, Decision, RuleId, Subject, unrestricted};
+use signex_commands::admission::{
+    ConfineRule, Decision, RuleId, ScopeTarget, Subject, unrestricted,
+};
 use signex_commands::capability::Capability;
-use signex_io::StoreKey;
-use signex_library::DistributorSource;
-use signex_library::ports::{DistributorRequest, LibraryChange, LibraryRequest, RowsToRefresh};
+use signex_io::{BindEpoch, StoreKey};
+use signex_library::ports::{
+    DistributorRequest, LibraryChange, LibraryRequest, LockAsk, RowAt, RowsToRefresh,
+};
+use signex_library::{DistributorSource, RowId};
 
+use super::bound_roots::Recorded;
 use super::journal_read_grant_tests::one_of_each;
 use super::stamp::NotAdmitted;
-use super::{Admission, Admitted, EffectTarget, Purpose};
+use super::{Action, Admission, Admitted, EffectTarget, Purpose};
 use crate::app::core::ports::effect::{Effect, IssueRefused};
+use crate::app::core::project_id::ProjectId;
 
 /// The key [`one_of_each`] names in every effect.
 fn library() -> StoreKey {
@@ -148,6 +154,89 @@ fn a_save_commands_stamp_writes_its_own_library() {
             .err(),
         Some(IssueRefused::OutsideTarget(other))
     );
+}
+
+/// The stamp `path_op_files` gives a rename in the open project at
+/// [`library`]'s key, here for an agent, whose scope is that project alone.
+fn rename_stamp() -> Admitted {
+    let mut admission = desktop();
+    let project = ProjectId::test_id(1);
+    let bound = (admission.roots).project_bound(project, library(), BindEpoch::new(1), true);
+    assert_eq!(bound, Recorded::Bound);
+    let save = Action::Row {
+        capability: Some(Capability::Save),
+        session_wide: false,
+    };
+    let folder = EffectTarget::Under(library());
+    let place = ScopeTarget::ProjectReference;
+    admission
+        .admit(&agent(), &save, None, Some(project), place, folder)
+        .expect("admitted")
+}
+
+/// A renamed library is followed under the rename's own stamp, which holds
+/// both names; a stamp for one library holds one of them.
+#[test]
+fn a_library_is_followed_under_the_stamp_of_its_rename() {
+    let named = |name: &str| library().join(name).expect("a key");
+    let follow = |to: StoreKey| {
+        Effect::UseLibrary(LibraryRequest::Relocate {
+            from: named("L.snxlib"),
+            to,
+        })
+    };
+    let rename = rename_stamp();
+    let new = named("M.snxlib");
+    let elsewhere = StoreKey::root("/")
+        .and_then(|root| root.join("q"))
+        .expect("a key");
+
+    assert_eq!(follow(new.clone()).issue(&rename).err(), None);
+    let reached = rename.scope().confine().write();
+    assert!(reached.iter().any(|root| new.starts_with(root)));
+    assert_eq!(
+        follow(elsewhere.clone()).issue(&rename).err(),
+        Some(IssueRefused::OutsideTarget(elsewhere))
+    );
+    let one_library = desktop()
+        .admit_library_save(&person(), named("L.snxlib"))
+        .expect("admitted");
+    assert_eq!(
+        follow(new.clone()).issue(&one_library).err(),
+        Some(IssueRefused::OutsideTarget(new))
+    );
+}
+
+/// A row's edit lock is admitted as the write it is taken for.
+#[test]
+fn a_row_lock_goes_under_a_save_stamp_and_the_list_of_locks_is_a_read() {
+    let read = desktop()
+        .admit_library_read(&person(), library())
+        .expect("admitted");
+    let save = desktop()
+        .admit_library_save(&person(), library())
+        .expect("admitted");
+    let at = RowAt {
+        table: "R".into(),
+        row: RowId::from_uuid(uuid::Uuid::nil()),
+    };
+    let lock = |ask| {
+        Effect::UseLibrary(LibraryRequest::Lock {
+            library: library(),
+            ask,
+        })
+    };
+
+    for ask in [
+        LockAsk::Take(at.clone()),
+        LockAsk::Renew(at.clone()),
+        LockAsk::ReleaseWithNextWrite(at.clone()),
+        LockAsk::Release(at),
+    ] {
+        assert_eq!(lock(ask.clone()).issue(&read).err(), exceeds(), "{ask:?}");
+        assert_eq!(lock(ask).issue(&save).err(), None);
+    }
+    assert_eq!(lock(LockAsk::List).issue(&read).err(), None);
 }
 
 /// The one grant whose stamps issue `effect`, of the library slice's.

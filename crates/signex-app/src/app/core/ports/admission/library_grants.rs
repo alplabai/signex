@@ -38,10 +38,12 @@ impl Admission {
             .map(|scope| Admitted::stamp_library_read(scope, library))
     }
 
-    /// The stamp of `subject`'s writes to `library`, a price refresh
-    /// included, and of the reads they need. The caller answers for the
-    /// library being outside every open project: one inside is saved under
-    /// its command's stamp.
+    /// The stamp of `subject`'s writes to `library`, its row locks and a
+    /// price refresh included, and of the reads they need. The caller answers
+    /// for the library being outside every open project: one inside is saved
+    /// under its command's stamp. No rename goes under this one: only a
+    /// project's own library is renamed, and the rename's stamp reaches the
+    /// project's folder, so both names of the file.
     ///
     /// # Errors
     ///

@@ -80,6 +80,9 @@ impl MemoryLibraries {
         match request {
             LibraryRequest::Mount { library, access } => {
                 let kept = kept.get_mut(&library).ok_or_else(|| missing("library"))?;
+                if kept.open.is_some_and(|open| open != access) {
+                    return Err(LibraryError::Conflict("open another way".into()));
+                }
                 kept.open = Some(access);
                 Ok(LibraryAnswer::Mounted(Box::new(MountedLibrary {
                     manifest: kept.manifest.clone(),
@@ -96,9 +99,11 @@ impl MemoryLibraries {
                 })
             }
             LibraryRequest::Read { library, questions } => {
-                let library = open(&mut kept, &library)?;
-                let answers = questions.iter().map(|asked| library.ask(asked));
-                Ok(LibraryAnswer::Read(answers.collect()))
+                Ok(open(&mut kept, &library)?.answers(&questions))
+            }
+            LibraryRequest::ReadOnce { library, questions } => {
+                let kept = kept.get(&library).ok_or_else(|| missing("library"))?;
+                Ok(kept.answers(&questions))
             }
             LibraryRequest::Write {
                 library, change, ..
@@ -149,6 +154,10 @@ fn writable<'k>(
 }
 
 impl Kept {
+    fn answers(&self, questions: &[LibraryQuestion]) -> LibraryAnswer {
+        LibraryAnswer::Read(questions.iter().map(|asked| self.ask(asked)).collect())
+    }
+
     fn ask(&self, asked: &LibraryQuestion) -> Result<LibraryReply, LibraryError> {
         let table = |name: &String| self.tables.get(name).ok_or_else(|| missing(name));
         Ok(match asked {

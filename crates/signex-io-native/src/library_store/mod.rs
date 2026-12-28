@@ -14,12 +14,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, TryLockError};
 use signex_io::{EffectScope, Reply, StoreKey};
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::ports::{
-    LibraryAnswer, LibraryOutcome, LibraryRequest, LibraryStore, MountAccess, MountedLibrary,
+    LibraryAnswer, LibraryOutcome, LibraryQuestion, LibraryRequest, LibraryStore, MountAccess,
+    MountedLibrary,
 };
 use signex_library::{LibraryAdapter, LibraryError, LibraryProvenance, LocalGitAdapter};
 
 use crate::scoped_fs::path_of;
-use row_locks::RowLocks;
+use row_locks::{LockOwner, RowLocks};
 
 /// A library as the host opened it.
 pub enum OpenedLibrary {
@@ -65,11 +66,10 @@ impl NativeLibraryStore {
             LibraryRequest::Release { library } => self.release(&file_of(&library)?),
             LibraryRequest::Read { library, questions } => {
                 let mounted = self.mounted(&file_of(&library)?)?;
-                let answers = mounted.with(|library| {
-                    let asked = questions.iter();
-                    asked.map(|asked| question::ask(library, asked)).collect()
-                });
-                Ok(LibraryAnswer::Read(answers))
+                Ok(mounted.with(|library| question::answers(library, &questions)))
+            }
+            LibraryRequest::ReadOnce { library, questions } => {
+                self.read_once(&file_of(&library)?, &questions)
             }
             LibraryRequest::Write {
                 library,
@@ -79,7 +79,9 @@ impl NativeLibraryStore {
                 let mounted = self.mounted(&file_of(&library)?)?;
                 change::write(&mounted, change, &message)
             }
-            LibraryRequest::Relocate { from, to } => self.relocate(&file_of(&from)?, file_of(&to)?),
+            LibraryRequest::Relocate { from, to } => {
+                self.relocate(&file_of(&from)?, &file_of(&to)?)
+            }
             LibraryRequest::Lock { library, ask } => {
                 let mounted = self.mounted(&file_of(&library)?)?;
                 let Backing::Server(server) = &mounted.backing else {
@@ -87,7 +89,8 @@ impl NativeLibraryStore {
                         "a library kept in files has no row locks".into(),
                     ));
                 };
-                (mounted.locks.answer(server, ask)).map(LibraryAnswer::Lock)
+                let asked_by = LockOwner::of(scope);
+                (mounted.locks.answer(server, &asked_by, ask)).map(LibraryAnswer::Lock)
             }
         }
     }
@@ -102,19 +105,33 @@ impl NativeLibraryStore {
     }
 
     fn mount(&self, file: &Path, access: MountAccess) -> LibraryOutcome {
-        let open = self.mounted(file).ok();
-        if let Some(open) = open.filter(|open| open.access == access) {
-            return Ok(open.describe());
+        if let Ok(open) = self.mounted(file) {
+            return open.mounted_as(file, access);
         }
         // Opened with no lock held: a server may take long to answer.
-        let mounted = Arc::new(Mounted {
+        let opened = Arc::new(Mounted {
             access,
             backing: self.opener.open(file, access)?.into(),
             locks: RowLocks::default(),
         });
-        let answer = mounted.describe();
-        self.open_libraries().insert(file.to_path_buf(), mounted);
-        Ok(answer)
+        // One opened there meanwhile stays, and this one is dropped.
+        let mounted = Arc::clone(
+            self.open_libraries()
+                .entry(file.to_path_buf())
+                .or_insert(opened),
+        );
+        mounted.mounted_as(file, access)
+    }
+
+    /// Read the library's own files, past the open libraries.
+    fn read_once(&self, file: &Path, questions: &[LibraryQuestion]) -> LibraryOutcome {
+        match (self.opener).open(file, MountAccess::ReadOnlyWithoutHistory)? {
+            OpenedLibrary::Local(library) => Ok(question::answers(&*library, questions)),
+            OpenedLibrary::Server(_) => Err(LibraryError::InvalidData(format!(
+                "{} lives on a library server and has no files to read; open it first",
+                file.display()
+            ))),
+        }
     }
 
     fn release(&self, file: &Path) -> LibraryOutcome {
@@ -125,19 +142,35 @@ impl NativeLibraryStore {
         })
     }
 
-    fn relocate(&self, from: &Path, to: PathBuf) -> LibraryOutcome {
+    /// The library is under both names while it moves, and the table is free:
+    /// a request on it waits for the move, one on another library does not.
+    fn relocate(&self, from: &Path, to: &Path) -> LibraryOutcome {
+        let mounted = self.hold_name(from, to)?;
+        let moved = mounted.relocate(from, to);
         let mut open = self.open_libraries();
-        if open.contains_key(&to) {
+        let is_still_open = open.contains_key(from);
+        if moved.is_ok() {
+            open.remove(from);
+        }
+        // Closed while it moved: it is closed under the new name too.
+        if moved.is_err() || !is_still_open {
+            open.remove(to);
+        }
+        moved.map(|()| LibraryAnswer::Relocated)
+    }
+
+    /// Put the library open at `from` under the name `to` as well.
+    fn hold_name(&self, from: &Path, to: &Path) -> Result<Arc<Mounted>, LibraryError> {
+        let mut open = self.open_libraries();
+        if open.contains_key(to) {
             return Err(LibraryError::Conflict(format!(
                 "library at {} is already mounted",
                 to.display()
             )));
         }
         let mounted = open.get(from).cloned().ok_or_else(|| not_open(from))?;
-        mounted.relocate(from, &to)?;
-        open.remove(from);
-        open.insert(to, mounted);
-        Ok(LibraryAnswer::Relocated)
+        open.insert(to.to_path_buf(), Arc::clone(&mounted));
+        Ok(mounted)
     }
 }
 
@@ -178,6 +211,17 @@ impl Mounted {
             }
             Backing::Server(server) => run(&**server),
         }
+    }
+
+    /// The answer to a mount of this library, open at `file`, as `access`.
+    fn mounted_as(&self, file: &Path, access: MountAccess) -> LibraryOutcome {
+        if self.access == access {
+            return Ok(self.describe());
+        }
+        Err(LibraryError::Conflict(format!(
+            "library at {} is already open another way; close it first",
+            file.display()
+        )))
     }
 
     fn describe(&self) -> LibraryAnswer {

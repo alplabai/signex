@@ -146,7 +146,7 @@ struct AppLibraries;
 impl LibraryOpener for AppLibraries {
     fn open(&self, path: &Path, access: MountAccess) -> Result<OpenedLibrary, LibraryError> {
         if access == MountAccess::ReadOnlyWithoutHistory {
-            let local = LocalGitAdapter::open_to_read(path)?;
+            let local = read_open::open_local_to_read(path)?;
             return Ok(OpenedLibrary::Local(Box::new(local)));
         }
         if let Some(manifest) = database_mounts::database_manifest_at(path) {

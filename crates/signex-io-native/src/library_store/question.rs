@@ -1,9 +1,17 @@
-//! One question of a `LibraryRequest::Read`, asked of an open library.
+//! The questions of a `LibraryRequest::Read` or `ReadOnce`, asked of an open
+//! library.
 
-use signex_library::ports::{LibraryQuestion, LibraryReply};
+use signex_library::ports::{LibraryAnswer, LibraryQuestion, LibraryReply};
 use signex_library::{LibraryAdapter, LibraryError};
 
-pub(super) fn ask(
+pub(super) fn answers(
+    library: &dyn LibraryAdapter,
+    questions: &[LibraryQuestion],
+) -> LibraryAnswer {
+    LibraryAnswer::Read(questions.iter().map(|asked| ask(library, asked)).collect())
+}
+
+fn ask(
     library: &dyn LibraryAdapter,
     question: &LibraryQuestion,
 ) -> Result<LibraryReply, LibraryError> {

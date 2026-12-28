@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use signex_io::StoreKey;
+use signex_io::{BindEpoch, StoreKey};
 use signex_library::adapters::database::DatabaseAdapter;
 use signex_library::adapters::local_git::LibraryInitOptions;
 use signex_library::ports::conformance::{
@@ -24,7 +24,7 @@ use signex_library::{
     LibraryMode, LibrarySection, LocalGitAdapter, SnxlibManifest, UsersConfig, WorkflowConfig,
 };
 
-use crate::tests::key_in;
+use crate::tests::{key_in, scope_at};
 use crate::{
     DistributorHost, Keychain, LibraryOpener, NativeDistributors, NativeLibraryStore, NativeVault,
     OpenedLibrary,
@@ -55,6 +55,18 @@ fn native() -> NativeLibraryStore {
 
 /// An empty library made in `dir`, its file and its key.
 fn library_in(dir: &Path) -> (PathBuf, StoreKey) {
+    library_made(dir, LibraryInitOptions::default())
+}
+
+fn versioned_library_in(dir: &Path) -> (PathBuf, StoreKey) {
+    let options = LibraryInitOptions {
+        enable_git: true,
+        use_lfs: false,
+    };
+    library_made(dir, options)
+}
+
+fn library_made(dir: &Path, options: LibraryInitOptions) -> (PathBuf, StoreKey) {
     signex_library::git_identity::test_identity::install();
     let file = dir.join("L").join("L.snxlib");
     let header = SnxlibManifest {
@@ -70,7 +82,7 @@ fn library_in(dir: &Path) -> (PathBuf, StoreKey) {
         users: UsersConfig::default(),
         classes: Vec::new(),
     };
-    LocalGitAdapter::init(&file, header, LibraryInitOptions::default()).expect("a library");
+    LocalGitAdapter::init(&file, header, options).expect("a library");
     (file, key_in(dir, &["L", "L.snxlib"]))
 }
 
@@ -137,14 +149,82 @@ fn a_library_opened_read_only_is_not_moved() {
     let (_, library) = library_in(dir.path());
     let store = native();
     mount(&store, &library, MountAccess::ReadOnly);
+    let to = key_in(dir.path(), &["L", "M.snxlib"]);
     let follow = LibraryRequest::Relocate {
-        from: library,
-        to: key_in(dir.path(), &["L", "M.snxlib"]),
+        from: library.clone(),
+        to: to.clone(),
     };
 
     let refused = ask(&store, &scope_of(&key_in(dir.path(), &["L"])), follow);
 
     assert!(matches!(refused, Err(LibraryError::ReadOnly { .. })));
+    let answers = read(&store, &library, vec![LibraryQuestion::Tables]);
+    assert!(
+        answers[0].is_ok(),
+        "it is open under its old name: {answers:?}"
+    );
+    let new = change(&store, &to, LibraryChange::CommitPending);
+    assert!(matches!(new, Err(LibraryError::NotFound(_))), "{new:?}");
+}
+
+/// The rename's commit waits here for another committer of its repository.
+#[test]
+fn another_library_answers_while_one_is_being_moved() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (file, library) = versioned_library_in(dir.path());
+    let other_dir = tempfile::tempdir().expect("a folder");
+    let (_, other) = library_in(other_dir.path());
+    let store = native();
+    mount(&store, &library, MountAccess::ReadWrite);
+    mount(&store, &other, MountAccess::ReadWrite);
+    std::fs::rename(&file, file.with_file_name("M.snxlib")).expect("renamed");
+    let to = key_in(dir.path(), &["L", "M.snxlib"]);
+    let follow = LibraryRequest::Relocate {
+        from: library,
+        to: to.clone(),
+    };
+    let scope = scope_of(&key_in(dir.path(), &["L"]));
+    let lock = signex_library::write_lock_path(&file).with_file_name("commit.lock");
+    std::fs::create_dir_all(lock.parent().expect("a folder")).expect("the lock's folder");
+    let committer = std::fs::File::create(lock).expect("the lock file");
+    committer.lock().expect("the lock");
+
+    std::thread::scope(|threads| {
+        let moving = threads.spawn(|| ask(&store, &scope, follow));
+        for _ in 0..20 {
+            read(&store, &other, vec![LibraryQuestion::Tables]);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!moving.is_finished(), "the move still waits to commit");
+        drop(committer);
+        let moved = moving.join().expect("the move ended");
+        assert!(matches!(moved, Ok(LibraryAnswer::Relocated)), "{moved:?}");
+    });
+    insert(&store, &to, row("R-1"));
+}
+
+/// A library writes below its own folder alone, by plain names.
+#[test]
+fn a_file_change_keeps_to_the_librarys_own_paths() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (file, library) = versioned_library_in(dir.path());
+    let store = native();
+    mount(&store, &library, MountAccess::ReadWrite);
+    for path in [".git/x", ".GIT/x", "git~1/x", ".git./x", "../x", ""] {
+        let replace = LibraryChange::ReplaceFile {
+            path: path.into(),
+            read: None,
+            bytes: b"x".to_vec(),
+        };
+        for asked in [replace, LibraryChange::CommitFile(path.into())] {
+            let refused = change(&store, &library, asked);
+            assert!(
+                matches!(refused, Err(LibraryError::Backend(_))),
+                "{path}: {refused:?}"
+            );
+        }
+    }
+    assert!(!file.with_file_name(".git").join("x").exists());
 }
 
 /// A keychain in memory: no test touches the person's own.
@@ -366,6 +446,64 @@ mod row_locks {
         let released = lock(&store, &library, LockAsk::Release(at));
         assert_eq!(released.expect("released"), LockAnswer::Released);
         assert_eq!(seen(&log), ["delete lock locked"]);
+    }
+
+    /// A read of the library's own files and a mount of another kind leave
+    /// the open library, and the row locks it holds, as they are.
+    #[test]
+    fn a_held_lock_outlives_a_read_of_its_own_and_a_refused_mount() {
+        let (store, library, log) = serve(grants);
+        let at = at();
+        lock(&store, &library, LockAsk::Take(at.clone())).expect("taken");
+        let read_once = LibraryRequest::ReadOnce {
+            library: library.clone(),
+            questions: vec![LibraryQuestion::Tables],
+        };
+        let mount_to_read = LibraryRequest::Mount {
+            library: library.clone(),
+            access: MountAccess::ReadOnly,
+        };
+
+        let read = ask(&store, &scope_of(&library), read_once);
+        let mounted = ask(&store, &scope_of(&library), mount_to_read);
+
+        assert!(matches!(read, Err(LibraryError::InvalidData(_))));
+        assert!(matches!(mounted, Err(LibraryError::Conflict(_))));
+        change(&store, &library, delete(&at)).expect("written");
+        assert_eq!(seen(&log), ["post lock", "delete row locked"]);
+    }
+
+    /// A lock is its taker's: here the person's, asked about by an agent.
+    #[test]
+    fn a_lock_answers_only_the_subject_that_took_it() {
+        let (store, library, log) = serve(grants);
+        let at = at();
+        lock(&store, &library, LockAsk::Take(at.clone())).expect("taken");
+        let agent = scope_at(&std::env::temp_dir(), BindEpoch::NONE);
+
+        for asked in [
+            LockAsk::Take(at.clone()),
+            LockAsk::Renew(at.clone()),
+            LockAsk::ReleaseWithNextWrite(at.clone()),
+            LockAsk::Release(at.clone()),
+        ] {
+            let request = LibraryRequest::Lock {
+                library: library.clone(),
+                ask: asked,
+            };
+            let refused = ask(&store, &agent, request);
+            assert!(
+                matches!(refused, Err(LibraryError::Unauthorized(_))),
+                "{refused:?}"
+            );
+        }
+
+        change(&store, &library, delete(&at)).expect("written");
+        lock(&store, &library, LockAsk::Release(at)).expect("released");
+        assert_eq!(
+            seen(&log),
+            ["post lock", "delete row locked", "delete lock locked"]
+        );
     }
 
     #[test]

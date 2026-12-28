@@ -34,8 +34,9 @@ pub type LibraryOutcome = Result<LibraryAnswer, LibraryError>;
 /// One request about the library whose `.snxlib` file `library` names.
 #[derive(Debug)]
 pub enum LibraryRequest {
-    /// Open the library and keep it open. One already open the same way
-    /// answers with what it is.
+    /// Open the library and keep it open, once per file. One already open
+    /// the same way answers with what it is; one open another way stays as
+    /// it is, and the request is refused with [`LibraryError::Conflict`].
     Mount {
         library: StoreKey,
         access: MountAccess,
@@ -48,13 +49,23 @@ pub enum LibraryRequest {
         library: StoreKey,
         questions: Vec<LibraryQuestion>,
     },
+    /// Open the library's own files to read them, answer as
+    /// [`Self::Read`] does, and close them. Whether the library is open, how,
+    /// and its row locks stay as they were. One on a library server has no
+    /// files to read and is refused: it is read while open.
+    ReadOnce {
+        library: StoreKey,
+        questions: Vec<LibraryQuestion>,
+    },
     /// Make one change, committed with `message` where it is versioned.
     Write {
         library: StoreKey,
         change: LibraryChange,
         message: String,
     },
-    /// Follow the `.snxlib` file, already renamed on disk, to `to`.
+    /// Follow the `.snxlib` file, already renamed on disk, to `to`. It
+    /// touches both keys, so it goes under the stamp the rename was admitted
+    /// with, whose target is the project's folder.
     Relocate { from: StoreKey, to: StoreKey },
     /// Take, keep or give up the edit lock of a library server's row.
     Lock { library: StoreKey, ask: LockAsk },
@@ -67,16 +78,24 @@ impl LibraryRequest {
             Self::Mount { library, .. }
             | Self::Release { library }
             | Self::Read { library, .. }
+            | Self::ReadOnce { library, .. }
             | Self::Write { library, .. }
             | Self::Lock { library, .. } => vec![library],
             Self::Relocate { from, to } => vec![from, to],
         }
     }
 
-    /// Whether it changes the stored library. A lock does not: a row opens
-    /// under its lock before anything is written.
+    /// Whether it needs the right to write the library. A row's edit lock
+    /// does, as the write it is taken for; the list of the locks is a read.
     pub const fn writes(&self) -> bool {
-        matches!(self, Self::Write { .. } | Self::Relocate { .. })
+        match self {
+            Self::Write { .. } | Self::Relocate { .. } => true,
+            Self::Lock { ask, .. } => !matches!(ask, LockAsk::List),
+            Self::Mount { .. }
+            | Self::Release { .. }
+            | Self::Read { .. }
+            | Self::ReadOnce { .. } => false,
+        }
     }
 }
 
@@ -218,7 +237,9 @@ pub enum LibraryWritten {
     Committed(CommitOutcome),
 }
 
-/// What to do with a row's edit lock.
+/// What to do with a row's edit lock. A lock belongs to the subject of the
+/// scope that took it: another one's ask about it is refused with
+/// [`LibraryError::Unauthorized`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LockAsk {
     Take(RowAt),

@@ -195,6 +195,9 @@ pub fn read(
 /// On a broken rule.
 pub fn library_store_keeps_its_contract(store: &dyn LibraryStore, library: &StoreKey) {
     a_library_that_is_not_open_answers_nothing(store, library);
+    assert!(read_tables_once(store, library).is_empty());
+    // Read once, it is still not open.
+    a_library_that_is_not_open_answers_nothing(store, library);
     let opened = mount(store, library, MountAccess::ReadWrite);
     assert!(!opened.read_only);
     assert_eq!(
@@ -205,14 +208,57 @@ pub fn library_store_keeps_its_contract(store: &dyn LibraryStore, library: &Stor
     a_scope_that_does_not_reach_it_is_refused(store, library);
     a_row_is_kept_and_a_stale_write_refused(store, library);
     a_file_is_replaced_only_as_it_was_read(store, library);
+    an_open_library_stays_open_as_it_is(store, library);
+    release(store, library);
     a_library_opened_read_only_keeps_what_it_has(store, library);
+    a_library_that_is_not_open_answers_nothing(store, library);
+}
 
-    let release = || LibraryRequest::Release {
+fn release(store: &dyn LibraryStore, library: &StoreKey) {
+    let request = LibraryRequest::Release {
         library: library.clone(),
     };
-    let released = ask(store, &scope_of(library), release());
-    assert!(matches!(released, Ok(LibraryAnswer::Released { .. })));
-    a_library_that_is_not_open_answers_nothing(store, library);
+    let released = ask(store, &scope_of(library), request);
+    assert!(
+        matches!(released, Ok(LibraryAnswer::Released { .. })),
+        "{released:?}"
+    );
+}
+
+/// Neither a mount of another kind nor a read of its own changes the
+/// library open for writing.
+fn an_open_library_stays_open_as_it_is(store: &dyn LibraryStore, library: &StoreKey) {
+    for access in [MountAccess::ReadOnly, MountAccess::ReadOnlyWithoutHistory] {
+        mount_is_refused(store, library, access);
+    }
+    assert_eq!(read_tables_once(store, library), ["R"]);
+
+    let table = |name: &str| LibraryChange::CreateTable(name.into());
+    change(store, library, table("S")).expect("it is still open for writing");
+    assert_eq!(read_tables_once(store, library), ["R", "S"]);
+}
+
+fn mount_is_refused(store: &dyn LibraryStore, library: &StoreKey, access: MountAccess) {
+    let request = LibraryRequest::Mount {
+        library: library.clone(),
+        access,
+    };
+    let refused = ask(store, &scope_of(library), request);
+    assert!(
+        matches!(refused, Err(LibraryError::Conflict(_))),
+        "{refused:?}"
+    );
+}
+
+fn read_tables_once(store: &dyn LibraryStore, library: &StoreKey) -> Vec<String> {
+    let request = LibraryRequest::ReadOnce {
+        library: library.clone(),
+        questions: vec![LibraryQuestion::Tables],
+    };
+    match ask(store, &reading_scope_of(library), request) {
+        Ok(LibraryAnswer::Read(answers)) => tables_of(answers),
+        other => panic!("the library reads: {other:?}"),
+    }
 }
 
 fn is_not_open<T>(answer: &Result<T, LibraryError>) -> bool {
@@ -235,8 +281,13 @@ fn a_scope_that_does_not_reach_it_is_refused(store: &dyn LibraryStore, library: 
         library: library.clone(),
         questions: vec![LibraryQuestion::Tables],
     };
+    let read_once = LibraryRequest::ReadOnce {
+        library: library.clone(),
+        questions: vec![LibraryQuestion::Tables],
+    };
     for (scope, request) in [
         (elsewhere(), read),
+        (elsewhere(), read_once),
         (elsewhere(), table()),
         (reading_scope_of(library), table()),
     ] {
@@ -251,7 +302,11 @@ fn a_scope_that_does_not_reach_it_is_refused(store: &dyn LibraryStore, library: 
 }
 
 fn read_tables(store: &dyn LibraryStore, library: &StoreKey) -> Vec<String> {
-    match read(store, library, vec![LibraryQuestion::Tables]).pop() {
+    tables_of(read(store, library, vec![LibraryQuestion::Tables]))
+}
+
+fn tables_of(mut answers: Vec<Result<LibraryReply, LibraryError>>) -> Vec<String> {
+    match answers.pop() {
         Some(Ok(LibraryReply::Tables(tables))) => tables,
         other => panic!("the tables read: {other:?}"),
     }
@@ -370,7 +425,9 @@ fn a_library_opened_read_only_keeps_what_it_has(store: &dyn LibraryStore, librar
             matches!(refused, Err(LibraryError::ReadOnly { .. })),
             "{refused:?}"
         );
-        assert_eq!(read_tables(store, library), ["R"]);
+        assert_eq!(read_tables(store, library), ["R", "S"]);
+        mount_is_refused(store, library, MountAccess::ReadWrite);
+        release(store, library);
     }
 }
 
