@@ -215,6 +215,10 @@ fn change_component_from_operands(
     if outcome == Applied::Failed {
         return Err(reason.unwrap_or_else(|| format!("{name} was not changed")));
     }
+    if outcome == Applied::Changed {
+        // The new symbol's pictures wait to be copied into the project (#4367).
+        app.note_library_pictures(&sheet, &resolved.internal_pn, &resolved.pictures);
+    }
     answer["changed"] = json!(outcome == Applied::Changed);
     Ok(CommandOutcome::Answered(answer))
 }

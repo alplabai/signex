@@ -1,6 +1,7 @@
 //! #3660: a copy takes the picture files its sheets place, each at the path
 //! the sheet names, read only from inside the project; a picture that cannot
-//! be written takes back the whole copy.
+//! be written takes back the whole copy. #4367: the pictures of library
+//! bodies, on a sheet or in the project's table, too.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,7 @@ use super::unsaved::UnsavedCopy;
 use super::write::{CopyOutcome, write_copy};
 use super::write_tests::current_project;
 use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::images::tests_symbol::{given, picture_of, png_bytes, sheet_with_part};
 use crate::app::new_project::TargetStatus;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -280,4 +282,79 @@ fn a_clean_open_sheet_gives_the_pictures_its_file_places() {
         !images(&copy).join("engine.png").exists(),
         "the engine's picture is not: the written sheet does not place it"
     );
+}
+
+/// #4367 review (data loss): a part placed from a library whose picture
+/// already landed in the project takes that picture into the copy.
+#[test]
+fn a_placed_part_whose_picture_landed_takes_it_into_the_copy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let dir = tmp.path().join("ProjectA");
+    fs::create_dir_all(&dir).expect("project folder");
+    let bytes = png_bytes();
+    let image = picture_of(&bytes);
+    let sheet = dir.join("a.snxsch");
+    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch"]);
+    let engine = signex_engine::Engine::new(sheet_with_part(&image, false)).expect("engine");
+    app.document_state.engines.insert(sheet.clone(), engine);
+    // Placed: the sheet is edited and its picture waits as a copy.
+    app.document_state.mark_document_dirty(&sheet);
+    let pictures = given(&image, Ok(bytes.clone().into()));
+    app.note_library_pictures(&sheet, "LOGO-4367", &pictures);
+    // The copy lands in the project; nothing waits in memory any more.
+    app.write_image_copies_blocking(&sheet);
+    assert!(app.document_state.image_copies.is_empty(), "landed");
+    assert_eq!(fs::read(dir.join(&image.file)).ok(), Some(bytes.clone()));
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+    let project = app.document_state.projects[0].id;
+
+    save_copy_through_the_dialog(&mut app, project, &out);
+
+    let copy = out.join("ProjectA copy");
+    assert_eq!(
+        fs::read(copy.join(&image.file)).ok(),
+        Some(bytes),
+        "the part's picture is in the copy, byte for byte"
+    );
+}
+
+/// A closed sheet that embeds a body with a picture gives that picture to
+/// the copy as its bytes are written.
+#[test]
+fn a_closed_sheet_s_body_picture_is_in_the_copy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    let bytes = png_bytes();
+    let image = picture_of(&bytes);
+    put(&dir.join(&image.file), &bytes);
+    let engine = signex_engine::Engine::new(sheet_with_part(&image, false)).expect("engine");
+    let encoded = engine.serialize_with_extents(|_| None).expect("encode");
+    put(&dir.join("part.snxsch"), encoded.as_bytes());
+    list_sheet(&mut data, "part.snxsch");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let copy = write_the_copy(&dir, &data, &out, Vec::new());
+
+    assert_eq!(fs::read(copy.join(&image.file)).ok(), Some(bytes));
+}
+
+/// A picture of a body the project's table holds is in the copy, whose
+/// `.snxprj` keeps that body.
+#[test]
+fn a_table_body_picture_is_in_the_copy() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let (dir, mut data) = current_project(tmp.path());
+    let bytes = png_bytes();
+    let image = picture_of(&bytes);
+    put(&dir.join(&image.file), &bytes);
+    let body = sheet_with_part(&image, false).lib_symbols["lib:logo"].clone();
+    data.lib_symbols.adopt(body).expect("held");
+    let out = tmp.path().join("out");
+    fs::create_dir(&out).expect("out");
+
+    let copy = write_the_copy(&dir, &data, &out, Vec::new());
+
+    assert_eq!(fs::read(copy.join(&image.file)).ok(), Some(bytes));
 }

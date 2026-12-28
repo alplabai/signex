@@ -133,6 +133,7 @@ fn write_all(
     let mut placed = Some(PlacedPictures::of(
         &plan.listed,
         &plan.open_sheet_pictures,
+        &plan.table_pictures,
         plan.i18n.clone(),
     ));
     let mut queue: VecDeque<QueuedFile<'_>> = (files.iter())

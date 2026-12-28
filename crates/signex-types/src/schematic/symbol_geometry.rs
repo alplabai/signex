@@ -371,6 +371,14 @@ fn lower_graphic(
                 VAlign::Top,
             ));
         }
+        // The picture itself is drawn from the image cache
+        // (`symbol_image::symbol_images`); only its border line is a path.
+        Graphic::Image(image) => {
+            if image.border {
+                let (lo, hi) = image.bounds();
+                out.push(path(&rect_corners(lo, hi), true, 0.0, FillType::None));
+            }
+        }
     }
 }
 

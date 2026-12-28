@@ -621,6 +621,10 @@ pub enum Graphic {
         #[serde(default)]
         fill: FillType,
     },
+    /// A picture (#4367), the sheet image's fields in library space: see
+    /// `symbol_image` for its frame and docs/SCHEMATIC_IMAGES.md, "Images in
+    /// library symbols".
+    Image(SchImage),
 }
 
 // ---------------------------------------------------------------------------
@@ -1020,9 +1024,13 @@ pub use sch_table::{
 mod drawing_kinds_tests;
 mod sch_image;
 pub use sch_image::{SchImage, first_size_mm, free_area_mm};
+mod symbol_image;
+pub use symbol_image::{PlacedSymbolImage, picture_frame, symbol_images};
 mod sch_timing;
 #[cfg(test)]
 mod sch_timing_tests;
+#[cfg(test)]
+mod symbol_image_tests;
 pub use sch_timing::{
     LaneBinding, SchTimingDiagram, TIMING_SCALE_FULL_PERCENT, TIMING_SCALE_MAX_PERCENT,
     TIMING_SCALE_MIN_PERCENT, timing_point_on_sheet,

@@ -309,7 +309,16 @@ fn place_component_from_operands(
     app: &mut Signex,
     args: &CommandArgs,
 ) -> Result<CommandOutcome, String> {
-    let (placed, ()) = place_from_payload(app, |app| Ok((component_commands(app, args)?, ())))?;
+    // The pictures are taken with the plan, so a failure refuses the edit
+    // before anything is placed.
+    let (placed, (part, pictures)) = place_from_payload(app, |app| {
+        let commands = component_commands(app, args)?;
+        Ok((commands, part_pictures(app, args)?))
+    })?;
+    // The symbol's pictures wait to be copied into the project (#4367).
+    if let Some(sheet) = app.document_state.edit_path().map(Path::to_path_buf) {
+        app.note_library_pictures(&sheet, &part, &pictures);
+    }
     let sheet = app
         .document_state
         .edit_engine()
@@ -321,6 +330,18 @@ fn place_component_from_operands(
         .find(|s| placed.contains(&s.uuid))
         .ok_or("the part was placed but is not on the sheet")?;
     Ok(CommandOutcome::Answered(placed_answer(sheet, symbol)))
+}
+
+/// The part number and the library pictures of the part `args` name, as the
+/// edit's reads found them.
+fn part_pictures(
+    app: &Signex,
+    args: &CommandArgs,
+) -> Result<(String, Vec<crate::library::messages::LibraryPicture>), String> {
+    let library = app.open_library_scoped(&text(args, "library")?, args)?;
+    let (table, row_id) = library_row(library, &text(args, "part")?)?;
+    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    Ok((resolved.internal_pn, resolved.pictures))
 }
 
 /// The commands that place the part `args` name, refused when it would touch

@@ -68,6 +68,7 @@ fn kind_title(kind: &GraphicKindSummary) -> MessageId {
         GraphicKindSummary::Pie { .. } => ids::EDITORS_SYMPROPS_PIE,
         GraphicKindSummary::EllipticalArc { .. } => ids::EDITORS_SYMPROPS_ELLIPTICAL_ARC,
         GraphicKindSummary::RoundRectangle { .. } => ids::EDITORS_SYMPROPS_ROUND_RECTANGLE,
+        GraphicKindSummary::Image { .. } => ids::IMAGES_PANEL_TITLE,
     }
 }
 
@@ -266,6 +267,13 @@ fn geometry_rows<'a>(g: &GraphicSummary, form: &Form<'_>) -> Vec<Element<'a, Pan
         GraphicKindSummary::Polygon { vertex_count } => vec![form.field(
             t!(i18n, ids::EDITORS_SYMPROPS_VERTICES),
             form.read_only(UserText::new(i18n.count(*vertex_count as i64)).into(), true),
+            None,
+        )],
+        // Read-only: editing a picture in the Symbol Editor is a follow-up
+        // (#4367).
+        GraphicKindSummary::Image { file } => vec![form.field(
+            t!(i18n, ids::IMAGES_PANEL_FILE),
+            form.read_only(UserText::new(file.as_str()).into(), true),
             None,
         )],
     }

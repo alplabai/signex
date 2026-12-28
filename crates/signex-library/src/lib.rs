@@ -175,7 +175,7 @@ pub use primitive::{
     StepFileRefusal, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair,
     SymbolPin, UnstorablePinText, chain_into_closed_contour, check_step_bytes,
     duplicate_pin_numbers, has_step_extension, normalize_arc_endpoints_deg, refuse_size,
-    step_model_hash, textconv_footprint_text, unique_copy_name,
+    step_model_hash, symbol_picture_path, textconv_footprint_text, unique_copy_name,
 };
 pub use range_filter::{
     EQUALS_RELATIVE_TOLERANCE, FilterBound, RangeFilter, RangeOn, RangeOp, RangeVerdict,

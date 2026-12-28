@@ -657,6 +657,9 @@ mod library_row_documents;
 mod library_link_reopen;
 #[path = "regression/library_update_apply.rs"]
 mod library_update_apply;
+// #4367 — the open-time Personal update leaves a body with a picture pending.
+#[path = "regression/library_update_picture_skip.rs"]
+mod library_update_picture_skip;
 // #1234 — pick a row's footprint when placing and on a placed part.
 #[path = "regression/assign_footprints.rs"]
 mod assign_footprints;
