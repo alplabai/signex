@@ -44,8 +44,13 @@ impl BoardFaces {
         faces: &[(String, Vec<ProjectFace>)],
         present: BTreeMap<String, Vec<String>>,
     ) {
-        for (file, of_file) in faces {
-            self.by_file.insert(file.clone(), of_file.clone());
+        // A file is named by its content's hash, so the first faces kept
+        // for a name stay: another project's file under the same name that
+        // fails the hash check gives none and cannot replace them.
+        for (file, of_file) in faces.iter().filter(|(_, of_file)| !of_file.is_empty()) {
+            (self.by_file)
+                .entry(file.clone())
+                .or_insert_with(|| of_file.clone());
         }
         self.present.insert(project_dir.to_path_buf(), present);
         self.generation += 1;

@@ -153,7 +153,12 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
                             ref other => GlyphMiss::Unreadable(other.to_string()),
                         };
                         work.faults.push((text.uuid, fault));
-                        missed(miss)
+                        // The refusal names its face: final until the
+                        // string or the face changes, so it is not drawn,
+                        // nor charged, again on every pass.
+                        let mut refused = DrawnGlyphs::missed(source.clone(), miss);
+                        refused.drawn_from = Some(bytes.id().clone());
+                        Some(Arc::new(refused))
                     }
                 }
             }
@@ -165,10 +170,14 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
     work
 }
 
-/// Whether `text`'s glyphs were drawn from `face` for what it holds now.
+/// Whether `text`'s glyphs, or its refusal, came from `face` for what it
+/// holds now: nothing to draw again.
 fn is_current(text: &BoardText, face: &FaceBytes) -> bool {
-    text.glyphs()
-        .is_some_and(|glyphs| glyphs.drawn_from.as_ref() == Some(face.id()))
+    let Some(drawn) = text.drawn_glyphs.as_deref() else {
+        return false;
+    };
+    GlyphSource::of(text).is_some_and(|source| drawn.drawn_for == source)
+        && drawn.drawn_from.as_ref() == Some(face.id())
 }
 
 /// What drawing one string from its face gave.

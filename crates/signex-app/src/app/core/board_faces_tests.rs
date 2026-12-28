@@ -118,6 +118,26 @@ fn a_reopened_project_draws_from_the_faces_its_files_gave() {
     ));
 }
 
+/// Another project's file under the same hash name that gives no faces
+/// (it fails the hash check) cannot replace the faces already kept.
+#[test]
+fn a_file_failing_its_hash_in_another_project_keeps_the_kept_faces() {
+    let dir = Path::new("/p");
+    let mut faces = faces_with_roboto(dir);
+    let other = Path::new("/q");
+    faces.keep_read(
+        other,
+        &[(roboto_file(), Vec::new())],
+        listing(&roboto_file(), "Roboto"),
+    );
+    for project in [dir, other] {
+        assert!(matches!(
+            faces.lookup(Some(project), &wanted("roboto", false)),
+            FaceLookup::Ready(_)
+        ));
+    }
+}
+
 #[test]
 fn a_missing_family_is_said_once_per_board() {
     let mut faces = BoardFaces::default();

@@ -240,6 +240,42 @@ fn a_spent_budget_defers_the_rest_without_a_fault() {
     assert!(board.texts.iter().all(|t| t.glyphs().is_some()));
 }
 
+/// A refusal names its face, so a string past the bounds is refused once
+/// and charged once: the passes after it reach the strings behind it and
+/// end, rather than refusing the same strings forever.
+#[test]
+fn refused_strings_are_refused_once_and_the_rest_still_draw() {
+    let face = face();
+    let mut texts: Vec<BoardText> = (0..8)
+        .map(|i| {
+            let mut t = text(200 + i, Some("Roboto"));
+            t.text = "A".repeat(600);
+            t
+        })
+        .collect();
+    texts.push(text(300, Some("Roboto")));
+    let mut board = board(texts);
+
+    let mut passes = 0;
+    loop {
+        let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+        apply(&mut board, &work);
+        passes += 1;
+        if !work.deferred {
+            break;
+        }
+        assert!(passes < 10, "every pass makes progress");
+    }
+
+    assert!(
+        board.texts[8].glyphs().is_some(),
+        "the string behind them draws"
+    );
+    let again = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    assert!(again.updates.is_empty() && again.faults.is_empty());
+    assert!(!again.deferred);
+}
+
 #[test]
 fn a_regular_face_says_it_is_neither_bold_nor_italic() {
     let face = face();

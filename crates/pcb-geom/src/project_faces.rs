@@ -57,16 +57,34 @@ fn registered_families(bytes: &[u8], index: u32) -> Vec<String> {
         ttf_parser::name_id::FAMILY,
         ttf_parser::name_id::TYPOGRAPHIC_FAMILY,
     ];
-    let mut names: Vec<String> = (face.names().into_iter())
+    // Bounded for a hostile file: only short records are decoded, and a
+    // face keeps a handful of distinct names.
+    let mut names = std::collections::BTreeSet::new();
+    let records = (face.names().into_iter())
         .filter(|name| family_ids.contains(&name.name_id))
-        .filter_map(|name| name.to_string())
-        .map(|name| name.trim().to_lowercase())
-        .filter(|name| !name.is_empty())
-        .collect();
-    names.sort();
-    names.dedup();
-    names
+        .filter(|name| name.name.len() <= MAX_NAME_RECORD_BYTES)
+        .take(MAX_NAME_RECORDS);
+    for record in records {
+        let Some(name) = record.to_string() else {
+            continue;
+        };
+        let name = name.trim().to_lowercase();
+        if !name.is_empty() {
+            names.insert(name);
+        }
+        if names.len() >= MAX_FAMILY_NAMES {
+            break;
+        }
+    }
+    names.into_iter().collect()
 }
+
+/// The longest family name record read, bytes (UTF-16: 128 characters).
+const MAX_NAME_RECORD_BYTES: usize = 256;
+/// The family name records read per face.
+const MAX_NAME_RECORDS: usize = 256;
+/// The distinct family names kept per face.
+const MAX_FAMILY_NAMES: usize = 32;
 
 /// One font file of a project's list as board strings read it.
 #[derive(Debug, Clone, Copy)]

@@ -336,7 +336,9 @@ pub(super) fn read_font_files(
             // Board strings read the whole file, each face at its index,
             // whatever the fonts tab decides for it below (#4383).
             let board = pcb_geom::project_faces(&path, Arc::new(bytes.clone()));
-            read.board_faces.push((path.clone(), board));
+            if !board.is_empty() {
+                read.board_faces.push((path.clone(), board));
+            }
             let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();
             let listed = families_listing(plan.fonts, &path);
             // A collection some project loaded for other families: the
