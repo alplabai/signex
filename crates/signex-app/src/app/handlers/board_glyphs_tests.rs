@@ -4,18 +4,26 @@
 //! face is one the app already ships; no font is added for the tests.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::json;
 use signex_types::pcb::{BoardText, PcbBoard, Point};
+use signex_types::pcb_text_face::GlyphMiss;
 use uuid::Uuid;
 
 use crate::app::agent::tests::app_at_work;
-use crate::app::state::board_faces::ProjectFace;
 use crate::app::{Message, Signex};
 
 const ROBOTO: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
-const FONT_FILE: &str = "assets/fonts/roboto.ttf";
 const TEXT: u128 = 0x40;
+
+/// Roboto's file as Add font file names it.
+fn font_file() -> String {
+    format!(
+        "assets/fonts/{}.ttf",
+        signex_types::image_asset::content_hash(ROBOTO)
+    )
+}
 
 fn board(family: &str) -> PcbBoard {
     let mut board: PcbBoard =
@@ -36,34 +44,44 @@ fn board(family: &str) -> PcbBoard {
     board
 }
 
-/// The fixture project with `family` on a board string, open in its tab.
-fn app_with_text(family: &str) -> (Signex, PathBuf) {
+/// The fixture project with `family` on a board string, open in its tab
+/// as the board `stem`.
+fn app_with_text(family: &str, stem: &str) -> (Signex, PathBuf) {
     let mut app = app_at_work();
     let dir = app.document_state.projects[0].dir().to_path_buf();
-    let file = format!("{}.snxpcb", family.to_lowercase());
+    let file = format!("{stem}.snxpcb");
     let path = dir.join(&file);
     app.document_state.projects[0].data.pcb_file = Some(file);
     app.open_pcb_tab(path.clone(), "board".into(), board(family));
     (app, path)
 }
 
-/// The project lists `family` in its fonts and its font read kept the face.
+/// The project lists Roboto's file under `family` and its font read kept
+/// the file's faces.
 fn carry_font(app: &mut Signex, family: &str) {
     let list = json!([{
         "family": family,
-        "files": [{"path": FONT_FILE, "embedding": "installable"}]
+        "files": [{"path": font_file(), "embedding": "installable"}]
     }]);
     let project = &mut app.document_state.projects[0];
     project.data.restore_project_fonts_raw(Some(list));
     let dir = project.dir().to_path_buf();
-    let face = ProjectFace::checked(ROBOTO, 0, &[family.to_string()]).expect("a font");
-    let faces = [(FONT_FILE.to_string(), face)];
-    (app.document_state.board_faces).keep_read(&dir, &faces, [FONT_FILE.to_string()]);
+    let faces = vec![(
+        font_file(),
+        pcb_geom::project_faces(&font_file(), Arc::new(ROBOTO.to_vec())),
+    )];
+    let listing = [(font_file(), vec![pcb_geom::listed_family(family)])];
+    (app.document_state).keep_board_faces(&dir, &faces, listing.into_iter().collect());
 }
 
 fn glyphs_drawn(app: &Signex, path: &Path) -> bool {
     let board = app.document_state.pcb_board(path).expect("the board");
     board.texts[0].glyphs().is_some()
+}
+
+fn miss(app: &Signex, path: &Path) -> Option<GlyphMiss> {
+    let board = app.document_state.pcb_board(path).expect("the board");
+    board.texts[0].glyph_miss().cloned()
 }
 
 fn revision(app: &Signex, path: &Path) -> u64 {
@@ -88,8 +106,8 @@ fn mark() -> Option<u64> {
 
 #[test]
 fn a_string_in_a_project_font_is_drawn_at_the_end_of_update_without_dirt() {
-    let (mut app, path) = app_with_text("GlyphFillSans");
-    carry_font(&mut app, "GlyphFillSans");
+    let (mut app, path) = app_with_text("Roboto", "fill");
+    carry_font(&mut app, "Roboto");
     let before = revision(&app, &path);
 
     let _task = app.update(Message::noop());
@@ -106,8 +124,8 @@ fn a_string_in_a_project_font_is_drawn_at_the_end_of_update_without_dirt() {
 
 #[test]
 fn an_update_that_changed_nothing_draws_nothing_again() {
-    let (mut app, path) = app_with_text("GlyphOnceSans");
-    carry_font(&mut app, "GlyphOnceSans");
+    let (mut app, path) = app_with_text("Roboto", "once");
+    carry_font(&mut app, "Roboto");
     let _task = app.update(Message::noop());
     let after = revision(&app, &path);
 
@@ -119,31 +137,83 @@ fn an_update_that_changed_nothing_draws_nothing_again() {
 #[test]
 fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
     let mark = mark();
-    let (mut app, path) = app_with_text("GlyphAbsentSans");
+    let (mut app, path) = app_with_text("GlyphAbsentSans", "absent");
 
     let _task = app.update(Message::noop());
-    app.sync_board_glyphs();
+    let _task = app.sync_board_glyphs();
     let _task = app.update(Message::noop());
 
     assert!(!glyphs_drawn(&app, &path));
+    assert_eq!(miss(&app, &path), Some(GlyphMiss::NotInProject));
     assert_eq!(lines_naming(mark, "GlyphAbsentSans"), 1);
 }
 
 #[test]
 fn a_project_font_read_not_landed_yet_is_waited_for_quietly() {
     let mark = mark();
-    let (mut app, path) = app_with_text("GlyphLateSans");
+    let (mut app, path) = app_with_text("Roboto", "late");
     let list = json!([{
-        "family": "GlyphLateSans",
-        "files": [{"path": FONT_FILE, "embedding": "installable"}]
+        "family": "Roboto",
+        "files": [{"path": font_file(), "embedding": "installable"}]
     }]);
     (app.document_state.projects[0].data).restore_project_fonts_raw(Some(list));
 
     let _task = app.update(Message::noop());
 
     assert!(!glyphs_drawn(&app, &path));
-    assert_eq!(lines_naming(mark, "GlyphLateSans"), 0, "not missing: owed");
-    carry_font(&mut app, "GlyphLateSans");
+    assert_eq!(miss(&app, &path), Some(GlyphMiss::FontsLoading));
+    assert_eq!(
+        lines_naming(mark, "Board strings in Roboto"),
+        0,
+        "not missing: owed"
+    );
+    carry_font(&mut app, "Roboto");
     let _task = app.update(Message::noop());
     assert!(glyphs_drawn(&app, &path));
+}
+
+/// Review #4383 item 3: a file listed under a name it does not register
+/// itself is not drawn from, whatever the list says.
+#[test]
+fn a_file_listed_under_a_name_it_does_not_register_is_not_drawn_from() {
+    let (mut app, path) = app_with_text("GlyphRenamedSans", "renamed");
+    carry_font(&mut app, "GlyphRenamedSans");
+
+    let _task = app.update(Message::noop());
+
+    assert!(!glyphs_drawn(&app, &path));
+    assert_eq!(miss(&app, &path), Some(GlyphMiss::NotInProject));
+}
+
+/// Review #4383 item 2: a font that leaves the project while the board is
+/// open takes its glyphs with it on the next pass.
+#[test]
+fn a_font_removed_while_the_board_is_open_draws_in_the_stroke_font() {
+    let (mut app, path) = app_with_text("Roboto", "removed");
+    carry_font(&mut app, "Roboto");
+    let _task = app.update(Message::noop());
+    assert!(glyphs_drawn(&app, &path));
+
+    // The project's font list no longer has the file: the next read lands
+    // with nothing on disk for it.
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    (app.document_state).keep_board_faces(&dir, &[], Default::default());
+    let _task = app.update(Message::noop());
+
+    assert!(!glyphs_drawn(&app, &path));
+    assert_eq!(miss(&app, &path), Some(GlyphMiss::NotInProject));
+}
+
+/// Review #4383 item 7: the glyph pass changes no content, so a save
+/// taken before it lands clean and the board is not left dirty.
+#[test]
+fn a_save_taken_before_the_glyph_pass_lands_clean() {
+    let (mut app, path) = app_with_text("Roboto", "saved");
+    carry_font(&mut app, "Roboto");
+    let taken = (app.document_state.pcb_revisions.get(&path).copied()).unwrap_or(0);
+
+    let _task = app.update(Message::noop());
+    assert!(glyphs_drawn(&app, &path));
+
+    assert!(app.document_state.board_save_landed(&path, taken));
 }

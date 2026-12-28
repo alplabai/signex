@@ -140,6 +140,11 @@ impl DocumentState {
         if self.pcb_revisions.get(path).copied().unwrap_or(0) == revision {
             return true;
         }
+        // Only derived data (the strings' glyphs, #4383) moved since the
+        // snapshot: the file holds what the board holds.
+        if (self.board_engine(path)).is_some_and(|engine| engine.is_content_at(revision)) {
+            return true;
+        }
         // The file now holds a snapshot the board has moved past: no
         // history step reproduces it, so undo must not read clean.
         self.forget_board_save_point(path);

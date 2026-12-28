@@ -3,37 +3,50 @@
 //! faces come from the project fonts the project's own font read kept
 //! (`state/board_faces.rs`), so nothing here reads a file. A family the
 //! project does not carry draws in the stroke font, said once per board
-//! in Messages. Rules: `docs/PCB_TOOLS.md`, "Board text fonts".
+//! in Messages. A pass whose point budget ran out asks for another update,
+//! which draws the rest. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted
+//! strings".
 
 use std::path::{Path, PathBuf};
 
-use pcb_geom::{FaceLookup, glyph_work};
+use iced::Task;
+use pcb_geom::{FaceLookup, GlyphFault, glyph_work};
 use signex_i18n::{ids, t};
 
-use crate::app::Signex;
+use crate::app::{Message, Signex};
 
 impl Signex {
-    /// Work out the glyphs every open board owes.
-    pub(crate) fn sync_board_glyphs(&mut self) {
+    /// Work out the glyphs every open board owes; a task when some are
+    /// owed to the next update.
+    pub(crate) fn sync_board_glyphs(&mut self) -> Task<Message> {
         sync_board_glyphs(self)
     }
 }
 
-fn sync_board_glyphs(app: &mut Signex) {
+fn sync_board_glyphs(app: &mut Signex) -> Task<Message> {
     let paths: Vec<PathBuf> = app.document_state.boards.keys().cloned().collect();
+    let mut owed = false;
     for path in paths {
-        sync_board(app, &path);
+        owed |= sync_board(app, &path);
+    }
+    // The next update runs the next pass: the budget bounds one update's
+    // work, not the board's.
+    if owed {
+        Task::done(Message::noop())
+    } else {
+        Task::none()
     }
 }
 
-fn sync_board(app: &mut Signex, path: &Path) {
+/// One board's glyph pass; whether glyphs are still owed after it.
+fn sync_board(app: &mut Signex, path: &Path) -> bool {
     let docs = &app.document_state;
     let Some(engine) = docs.board_engine(path) else {
-        return;
+        return false;
     };
     let revision = engine.revision();
     if !docs.board_faces.is_due(path, revision) {
-        return;
+        return false;
     }
     // A board in no project, or in one that lists no fonts, has none to
     // wait for: its families are missing at once.
@@ -46,21 +59,24 @@ fn sync_board(app: &mut Signex, path: &Path) {
     let work = glyph_work(engine.board(), |wanted| -> FaceLookup<'_> {
         faces.lookup(project_dir.as_deref(), wanted)
     });
-    let families: Vec<String> = (engine.board().texts.iter())
+    let board = engine.board();
+    let families: Vec<String> = (board.texts.iter())
         .filter_map(|text| text.face.family().map(str::to_string))
         .collect();
-    let faults: Vec<(String, String, String)> = (work.faults.iter())
+    let faults: Vec<(String, String, GlyphFault)> = (work.faults.iter())
         .map(|(id, fault)| {
-            let family = (engine.board().texts.iter())
+            let family = (board.texts.iter())
                 .find(|text| text.uuid == *id)
                 .and_then(|text| text.face.family())
                 .unwrap_or_default();
-            (id.to_string(), family.to_string(), fault.to_string())
+            (id.to_string(), family.to_string(), fault.clone())
         })
         .collect();
     app.document_state.set_board_glyphs(path, work.updates);
-    let revision = (app.document_state.board_engine(path)).map_or(revision, |e| e.revision());
-    app.document_state.board_faces.note_synced(path, revision);
+    if !work.deferred {
+        let revision = (app.document_state.board_engine(path)).map_or(revision, |e| e.revision());
+        app.document_state.note_board_glyphs_synced(path, revision);
+    }
     for wanted in &work.missing {
         // Said in the family's own spelling, as the string names it.
         let family = (families.iter())
@@ -69,18 +85,15 @@ fn sync_board(app: &mut Signex, path: &Path) {
             .unwrap_or_else(|| wanted.family.clone());
         say_missing(app, path, &family);
     }
-    for (id, family, why) in faults {
-        say_failed(app, path, &id, &family, &why);
+    for (id, family, fault) in faults {
+        say_failed(app, path, &id, &family, &fault);
     }
+    work.deferred
 }
 
 fn say_missing(app: &mut Signex, board: &Path, family: &str) {
     let key = family.trim().to_lowercase();
-    if !app
-        .document_state
-        .board_faces
-        .first_missing_note(board, &key)
-    {
+    if !app.document_state.first_board_font_note(board, &key) {
         return;
     }
     let i18n = &app.ui_state.i18n;
@@ -88,17 +101,24 @@ fn say_missing(app: &mut Signex, board: &Path, family: &str) {
     crate::diagnostics::log_warning(line.into_string());
 }
 
-fn say_failed(app: &mut Signex, board: &Path, id: &str, family: &str, why: &str) {
-    if !app.document_state.board_faces.first_missing_note(board, id) {
+/// A string whose face is at hand but drew no glyphs, said once: past the
+/// bounds a string may take, or a font that cannot be drawn from.
+fn say_failed(app: &mut Signex, board: &Path, id: &str, family: &str, fault: &GlyphFault) {
+    if !app.document_state.first_board_font_note(board, id) {
         return;
     }
+    let cause = match fault {
+        GlyphFault::TooComplex => "complex",
+        _ => "unreadable",
+    };
     let i18n = &app.ui_state.i18n;
     let line = t!(
         i18n,
         ids::PCB_BOARD_TEXT_FONT_FAILED,
         "id" => id.to_string(),
         "family" => family.to_string(),
-        "why" => why.to_string()
+        "cause" => cause.to_string(),
+        "why" => fault.to_string()
     );
     crate::diagnostics::log_warning(line.into_string());
 }

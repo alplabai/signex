@@ -337,17 +337,30 @@ pub(super) fn input<'a>(
     value: Option<String>,
     look: Look<'a>,
 ) -> iced::widget::TextInput<'a, PanelMsg> {
+    input_hinted(common, field, value, None, look)
+}
+
+/// [`input`] whose empty box reads `hint` in place of the "Mixed" guess:
+/// the caller knows whether the selection differs (a value that follows a
+/// default shows the default, #4383).
+pub(super) fn input_hinted<'a>(
+    common: &PrimitiveCommon,
+    field: PrimitiveField,
+    value: Option<String>,
+    hint: Option<Label<'a>>,
+    look: Look<'a>,
+) -> iced::widget::TextInput<'a, PanelMsg> {
     let shown = common
         .drafts
         .get(&field)
         .cloned()
         .or(value)
         .unwrap_or_default();
-    let is_mixed = shown.is_empty() && common.target.items.len() > 1;
-    let placeholder = if is_mixed {
-        Label::from(look.t(signex_i18n::ids::PCB_PRIM_MIXED))
-    } else {
-        Label::from(UserText::new(String::new()))
+    let is_mixed = hint.is_none() && shown.is_empty() && common.target.items.len() > 1;
+    let placeholder = match hint {
+        Some(hint) => hint,
+        None if is_mixed => Label::from(look.t(signex_i18n::ids::PCB_PRIM_MIXED)),
+        None => Label::from(UserText::new(String::new())),
     };
     let mut input = text_input(placeholder, shown)
         .size(TS.body)

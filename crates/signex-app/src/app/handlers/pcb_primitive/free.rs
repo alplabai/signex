@@ -135,7 +135,11 @@ pub(super) fn text_facts(
             bold: shared(texts.iter().map(|t| t.face.bold)),
             italic: shared(texts.iter().map(|t| t.face.italic)),
             inverted: shared(texts.iter().map(|t| t.face.inverted)),
-            margin: shared(texts.iter().map(|t| t.face.inverted_margin_mm(t.font_size))),
+            margin: shared(texts.iter().map(|t| t.face.inverted_margin)),
+            default_margin: shared(texts.iter().map(|t| {
+                let size = signex_types::pcb_text_face::board_text_size_mm(t.font_size);
+                size * signex_types::pcb_text_face::INVERTED_MARGIN_EM
+            })),
         },
         common,
     }
@@ -358,7 +362,7 @@ fn text_edit(edit: &PrimitiveEdit) -> Option<TextEdit> {
         PrimitiveEdit::Flag(PrimitiveFlag::Bold, on) => TextEdit::Bold(*on),
         PrimitiveEdit::Flag(PrimitiveFlag::Italic, on) => TextEdit::Italic(*on),
         PrimitiveEdit::Flag(PrimitiveFlag::Inverted, on) => TextEdit::Inverted(*on),
-        PrimitiveEdit::Number(F::InvertedMargin, v) => TextEdit::InvertedMargin(*v),
+        PrimitiveEdit::InvertedMargin(margin) => TextEdit::InvertedMargin(*margin),
         _ => return None,
     })
 }

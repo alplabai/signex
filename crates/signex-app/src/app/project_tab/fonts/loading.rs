@@ -102,29 +102,13 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
                     // another one carrying the file, does not load it again.
                     project_fonts::note_loaded(&file.path, file.loaded_content());
                 }
-                // Board strings are drawn from the same faces (#4383).
-                with_board_faces(read)
+                read
             })
             .await
             .unwrap_or_default()
         },
         move |read| message(project_id, ProjectFontsMsg::FontsRead(Arc::new(read))),
     )
-}
-
-/// `read` with the faces of its new files that board strings can be drawn
-/// in (#4383). Run in the read's job: checking a face parses it.
-fn with_board_faces(mut read: ProjectFontRead) -> ProjectFontRead {
-    use crate::app::state::board_faces::ProjectFace;
-    read.board_faces = (read.files.iter())
-        .filter_map(|file| {
-            // The bytes are a whole file, or a face cut out of a collection
-            // as a font of its own: their first face either way.
-            let face = ProjectFace::checked(file.bytes.as_slice(), 0, &file.families)?;
-            Some((file.path.clone(), face))
-        })
-        .collect();
-    read
 }
 
 fn finish_project_fonts_read(
@@ -142,9 +126,10 @@ fn finish_project_fonts_read(
     let read = Arc::try_unwrap(read).unwrap_or_else(|shared| (*shared).clone());
     crate::fonts::project_fonts::register_sourced(&dir, load::present_sources(&fonts, &read));
     app.warn_refused_project_fonts(&read);
-    // Board strings in these families are drawn at the end of this update.
-    let present = read.loaded_paths();
-    (app.document_state.board_faces).keep_read(&dir, &read.board_faces, present);
+    // Board strings in these families are drawn at the end of this update,
+    // from every listed file on disk, refused by the fonts tab or not.
+    let present = load::board_listing(&fonts, &read);
+    (app.document_state).keep_board_faces(&dir, &read.board_faces, present);
     let tab = app.fonts_tab(project_id);
     tab.missing_files = read.missing.clone();
     tab.rejected_files = read.refused.iter().cloned().collect();

@@ -62,9 +62,13 @@ fn field_edit(field: &str, value: &str) -> Result<TextEdit, String> {
         "bold" => TextEdit::Bold(switch()?),
         "italic" => TextEdit::Italic(switch()?),
         "inverted" => TextEdit::Inverted(switch()?),
-        "inverted_margin" => TextEdit::InvertedMargin(
-            parse_number(value).ok_or("`inverted_margin` is a length in mm")?,
-        ),
+        // `default` returns to the default share of the height.
+        "inverted_margin" if value.trim().eq_ignore_ascii_case("default") => {
+            TextEdit::InvertedMargin(None)
+        }
+        "inverted_margin" => TextEdit::InvertedMargin(Some(
+            parse_number(value).ok_or("`inverted_margin` is a length in mm or `default`")?,
+        )),
         _ => return Err(format!("`field` is one of {}", FIELDS.join(", "))),
     })
 }

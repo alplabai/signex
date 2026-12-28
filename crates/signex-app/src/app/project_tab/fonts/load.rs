@@ -27,7 +27,6 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
-use sha2::{Digest, Sha256};
 use signex_i18n::{Translatable, ids};
 use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::project::{
@@ -101,9 +100,11 @@ pub struct ProjectFontRead {
     /// Per accepted or kept path, the family names the file contains: only
     /// these can be registered for it.
     pub names: HashMap<String, Vec<String>>,
-    /// The faces of `files` that board strings can be drawn in (#4383),
-    /// by path; filled in the read's job.
-    pub(crate) board_faces: Vec<(String, crate::app::state::board_faces::ProjectFace)>,
+    /// The faces board strings can be drawn in (#4383), per file read now:
+    /// every file named by its hash, a file the fonts tab refuses for a
+    /// reserved or held name too, since a board string draws from the
+    /// project's own file (maintainer decision of 2026-12-28).
+    pub(crate) board_faces: Vec<(String, Vec<pcb_geom::ProjectFace>)>,
 }
 
 impl ProjectFontRead {
@@ -152,6 +153,24 @@ impl<'a> ReadPlan<'a> {
             max_total_bytes: MAX_PROJECT_FONT_TOTAL_BYTES,
         }
     }
+}
+
+/// Per listed font file this read did not find gone, the families
+/// (trimmed, lower case) the project lists it under: the files board
+/// strings may draw from (#4383).
+pub(super) fn board_listing(
+    fonts: &[ProjectFontFamily],
+    read: &ProjectFontRead,
+) -> std::collections::BTreeMap<String, Vec<String>> {
+    (listed_paths(fonts).into_iter())
+        .filter(|path| !read.missing.contains(path))
+        .map(|path| {
+            let listed = (families_listing(fonts, &path).into_iter())
+                .map(pcb_geom::listed_family)
+                .collect();
+            (path, listed)
+        })
+        .collect()
 }
 
 /// Every file the list names, each once, in list order.
@@ -212,12 +231,7 @@ fn judge(
 
 /// Whether the file name of `path` is the SHA-256 of `bytes`.
 fn is_named_by_hash(path: &str, bytes: &[u8]) -> bool {
-    let stem = path
-        .rsplit('/')
-        .next()
-        .and_then(|name| name.rsplit_once('.'))
-        .map(|(stem, _)| stem);
-    stem.is_some_and(|stem| stem.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(bytes))))
+    signex_types::project::is_named_by_content_hash(path, bytes)
 }
 
 /// Read the listed files under `project_dir`. Blocking. A path that is not a
@@ -319,6 +333,10 @@ pub(super) fn read_font_files(
             count += 1;
             total = total.saturating_add(bytes.len() as u64);
             let faces = registered_families(&bytes);
+            // Board strings read the whole file, each face at its index,
+            // whatever the fonts tab decides for it below (#4383).
+            let board = pcb_geom::project_faces(&path, Arc::new(bytes.clone()));
+            read.board_faces.push((path.clone(), board));
             let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();
             let listed = families_listing(plan.fonts, &path);
             // A collection some project loaded for other families: the
@@ -458,6 +476,7 @@ pub(super) fn family_file_missing(family: &ProjectFontFamily, missing: &[String]
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
     use signex_i18n::RenderTranslatable;
     use signex_types::project::{FontEmbedding, ProjectFontFile};
 

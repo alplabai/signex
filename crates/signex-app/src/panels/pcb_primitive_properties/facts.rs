@@ -598,8 +598,11 @@ pub struct TextFaceFacts {
     pub bold: Option<bool>,
     pub italic: Option<bool>,
     pub inverted: Option<bool>,
-    /// The inverted box's margin, mm, as the strings draw it.
-    pub margin: Option<f64>,
+    /// The strings' own inverted margin, mm: `Some(None)` when they all
+    /// follow the default share of their height.
+    pub margin: Option<Option<f64>>,
+    /// The default margin they draw with when they follow it, mm.
+    pub default_margin: Option<f64>,
 }
 
 impl TextFacts {

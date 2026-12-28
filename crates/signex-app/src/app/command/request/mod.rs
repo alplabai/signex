@@ -185,8 +185,8 @@ fn run_command_request(
     // A request run outside `update` starts the board job it owes, as
     // the end of `update` does (#3971), after the glyphs its strings owe
     // (#4383).
-    app.sync_board_glyphs();
-    let follow = [app.start_admission_lines(), app.sync_board_work()];
+    let glyphs = app.sync_board_glyphs();
+    let follow = [glyphs, app.start_admission_lines(), app.sync_board_work()];
     (outcome, Task::batch([task].into_iter().chain(follow)))
 }
 

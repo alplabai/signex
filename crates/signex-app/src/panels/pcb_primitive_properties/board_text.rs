@@ -12,13 +12,14 @@ use super::linked::{
 };
 use super::mask::{flag_box, greyed_unless};
 use super::rows::{
-    Look, Section, any_layer_row, field, input, labelled, labelled_text, stack, sunken_value,
-    with_tip,
+    Look, Section, any_layer_row, field, input, input_hinted, labelled, labelled_text, stack,
+    sunken_value, with_tip,
 };
 use super::{
     PcbPrimitiveMsg, PrimitiveField as F, PrimitiveFlag, SP, TS, TextFacts, format_number,
 };
 use crate::panels::{PanelContext, PanelMsg, form_look};
+use signex_widgets::Label;
 
 /// The quick rotation steps, in degrees.
 const QUICK_TURNS: [u32; 4] = [0, 90, 180, 270];
@@ -213,13 +214,17 @@ fn face_rows<'a>(look: Look<'a>, f: &'a TextFacts, s: &mut Section<'a>) {
         ),
     );
     if face.inverted == Some(true) {
-        let margin = field(
-            common,
-            F::InvertedMargin,
-            face.margin.map(format_number),
-            None,
-            look,
-        );
+        // A margin that follows the default shows it greyed in the empty
+        // box; an empty Enter returns to it.
+        let hint = match (face.margin, face.default_margin) {
+            (Some(None), Some(default)) => Some(Label::from(UserText::new(format_number(default)))),
+            (Some(None), None) => Some(Label::from(UserText::new(String::new()))),
+            _ => None,
+        };
+        let own = face.margin.flatten().map(format_number);
+        let margin = input_hinted(common, F::InvertedMargin, own, hint, look)
+            .style(form_look::text_input_style)
+            .boxed();
         s.push(
             common,
             ids::PCB_PRIM_STRING_INVERTED_MARGIN,

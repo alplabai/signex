@@ -1,13 +1,28 @@
 //! #4383: which project face a board string is drawn in. The face is one
 //! the app already ships; no font is added for the tests.
 
+use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use pcb_geom::{FaceLookup, FaceWanted};
 
-use super::{BoardFaces, ProjectFace};
+use super::BoardFaces;
 
 const ROBOTO: &[u8] = include_bytes!("../../../assets/fonts/Roboto-Regular.ttf");
+
+/// Roboto's file as Add font file names it.
+fn roboto_file() -> String {
+    format!(
+        "assets/fonts/{}.ttf",
+        signex_types::image_asset::content_hash(ROBOTO)
+    )
+}
+
+/// The project's listing: `file` under `family`.
+fn listing(file: &str, family: &str) -> BTreeMap<String, Vec<String>> {
+    BTreeMap::from([(file.to_string(), vec![pcb_geom::listed_family(family)])])
+}
 
 fn wanted(family: &str, bold: bool) -> FaceWanted {
     FaceWanted {
@@ -19,8 +34,9 @@ fn wanted(family: &str, bold: bool) -> FaceWanted {
 
 fn faces_with_roboto(dir: &Path) -> BoardFaces {
     let mut faces = BoardFaces::default();
-    let face = ProjectFace::checked(ROBOTO, 0, &[" Roboto ".to_string()]).expect("a font");
-    faces.keep_read(dir, &[("r.ttf".into(), face)], ["r.ttf".to_string()]);
+    let file = roboto_file();
+    let of_file = pcb_geom::project_faces(&file, Arc::new(ROBOTO.to_vec()));
+    faces.keep_read(dir, &[(file.clone(), of_file)], listing(&file, " Roboto "));
     faces
 }
 
@@ -66,7 +82,7 @@ fn a_project_whose_read_has_not_landed_is_waited_for_and_a_loose_board_has_none(
 fn a_file_the_project_no_longer_has_is_not_drawn_from() {
     let dir = Path::new("/p");
     let mut faces = faces_with_roboto(dir);
-    faces.keep_read(dir, &[], Vec::<String>::new());
+    faces.keep_read(dir, &[], BTreeMap::new());
     assert!(matches!(
         faces.lookup(Some(dir), &wanted("roboto", false)),
         FaceLookup::Missing
@@ -83,6 +99,23 @@ fn new_faces_make_every_board_due_again() {
     assert!(faces.is_due(board, 8));
     faces.forget_project(dir);
     assert!(faces.is_due(board, 7));
+}
+
+/// Maintainer decision of 2026-12-28: the project's file is drawn from
+/// even when the family is installed or another project holds the name;
+/// the faces stay with the file when its project closes, so a reopened
+/// project, which reads no file again, still finds them.
+#[test]
+fn a_reopened_project_draws_from_the_faces_its_files_gave() {
+    let dir = Path::new("/p");
+    let mut faces = faces_with_roboto(dir);
+    faces.forget_project(dir);
+    // The second read finds the file loaded and hands no new faces.
+    faces.keep_read(dir, &[], listing(&roboto_file(), "Roboto"));
+    assert!(matches!(
+        faces.lookup(Some(dir), &wanted("roboto", false)),
+        FaceLookup::Ready(_)
+    ));
 }
 
 #[test]
