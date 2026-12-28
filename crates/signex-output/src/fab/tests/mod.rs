@@ -365,6 +365,8 @@ fn board_text_is_written_on_its_legend_in_the_stroke_font() {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     });
     let set = generated(&board);
     assert!(set.notes.is_empty(), "{:?}", set.notes);

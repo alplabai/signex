@@ -567,6 +567,8 @@ mod tests {
             font_size: 1.0,
             rotation: 0.0,
             locked: false,
+            face: Default::default(),
+            drawn_glyphs: None,
         });
         let ids = |items: Vec<CopperItem>| {
             let mut ids: Vec<ItemRef> = items.into_iter().map(|c| c.item).collect();
