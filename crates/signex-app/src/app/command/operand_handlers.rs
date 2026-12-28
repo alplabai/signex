@@ -70,7 +70,7 @@ use crate::app::notebook_references::commands as notebook;
 use crate::app::project_tab as project;
 use crate::app::rooms;
 use crate::app::state::command_registry::{
-    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY,
+    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::{Message, Signex};
@@ -861,7 +861,7 @@ pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<Ope
 /// core's, then every handler of the table above.
 pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
     CommandRegistryBuilder::new()
-        .gui_only(NETS_GUI_ONLY)
+        .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .core(CORE_COMMANDS.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
