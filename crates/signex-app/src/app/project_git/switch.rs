@@ -13,6 +13,7 @@ use super::{ProjectGitMsg, SwitchBlock, SwitchDone, SwitchRequest, SwitchSurface
 use crate::app::contracts::SaveAllNext;
 use crate::app::handlers::dock::project_navigation::add_io::on_blocking_pool;
 use crate::app::repository_port::{OverBranch, write_to};
+use crate::app::state::document_kinds::{SettleScope, settle_open_documents};
 use crate::app::state::{ErrorNotice, ProjectId};
 use crate::app::{Message, Signex, TabKind, UiMsg};
 use crate::panels::history::HistoryRepoEvent;
@@ -520,19 +521,7 @@ fn branch_switch_held_paths(app: &Signex, root: &Path) -> Vec<PathBuf> {
 }
 
 fn refuse_during_branch_switch(app: &Signex, path: &Path) -> anyhow::Result<()> {
-    let d = &app.document_state;
-    let under = |root: &Path| {
-        let key = d.document_path_key(path);
-        Path::new(&key).starts_with(Path::new(&d.document_path_key(root)))
-    };
-    match &d.branch_switch {
-        Some(root) if path.starts_with(root) || under(root) => anyhow::bail!(
-            "A branch switch of {} is still running, so {} was left alone",
-            root.display(),
-            path.display()
-        ),
-        _ => Ok(()),
-    }
+    app.document_state.refuse_during_branch_switch(path)
 }
 
 fn project_files_under(app: &Signex, root: &Path) -> Vec<PathBuf> {
@@ -618,8 +607,7 @@ fn request_branch_switch(app: &mut Signex, request: SwitchRequest) -> Task<Messa
     // checked below by the usual rule (work running / unsaved edits).
     app.ui_state.project_git.parked = None;
     app.ui_state.project_git.saving.clear();
-    app.commit_pending_title_block_drafts();
-    if !app.settle_board_sketch_of(None) {
+    if !settle_open_documents(app, SettleScope::All) {
         return Task::none();
     }
     app.clear_save_offer();

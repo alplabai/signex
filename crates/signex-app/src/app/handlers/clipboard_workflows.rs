@@ -1,4 +1,6 @@
+use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::app_ids;
+use crate::ignore::IgnoreResult as _;
 use iced::Task;
 use signex_i18n::RenderTranslatable;
 
@@ -237,7 +239,12 @@ fn paste_with_offset(app: &mut Signex, offset_x: f64, offset_y: f64) {
     let at = signex_types::schematic::Point::new(origin.x + offset_x, origin.y + offset_y);
     match payload.place_commands(at, &mut app_ids()) {
         Ok(commands) if !commands.is_empty() => {
-            app.apply_engine_commands(commands, true, true);
+            let planned = Planned {
+                commands,
+                kept: (),
+                step: None,
+            };
+            run_click(app, RunShown::COMMAND, planned).ignore("a refusal is already in Messages");
         }
         Ok(_) => {}
         Err(error) => crate::diagnostics::log_warning(format!(

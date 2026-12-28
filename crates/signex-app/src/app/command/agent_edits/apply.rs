@@ -7,8 +7,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use iced::Task;
-use serde_json::json;
 use signex_commands::admission::{Decision, Subject};
 use signex_commands::agent::{EditSpec, parse_edit_list, parse_expect_revisions};
 use signex_commands::permission::PermissionVerdict;
@@ -26,7 +24,7 @@ use crate::app::state::command_registry::CommandRoute;
 use crate::command::catalog::metadata_for;
 use crate::keymap::AppCommandId;
 
-use super::super::{CommandArgs, CommandOutcome, OperandValue};
+use super::super::{CommandArgs, OperandValue};
 
 pub(super) use super::super::Ran;
 
@@ -327,56 +325,6 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
         Ok(expected) => expected,
         Err(reason) => return refused(reason),
     };
-    // The call's own sheet is always checked; the others when an edit touches them.
-    let mut checked = vec![path.clone()];
-    checked.extend(sheets.iter().filter(|sheet| **sheet != path).cloned());
-    for sheet in &checked {
-        if let Some(reason) = app.refuse_if_read_only_at(sheet) {
-            return refused(reason);
-        }
-        let Some(engine) = app.document_state.engines.get(sheet) else {
-            return refused(format!("{} is not loaded", sheet.display()));
-        };
-        if engine.revision() != expected[sheet] {
-            let which = if *sheet == path {
-                String::new()
-            } else {
-                format!("{}: ", file_name(sheet))
-            };
-            return refused(format!(
-                "{which}the document changed since revision {} (it is at {}); read it again and retry. Nothing was applied",
-                expected[sheet],
-                engine.revision()
-            ));
-        }
-    }
-    // A call that changed nothing answers `edit_steps: []`, an empty list
-    // included (#4208, docs/AGENT_EDITS.md).
-    if edits.is_empty() {
-        let revision = app
-            .document_state
-            .engines
-            .get(&path)
-            .map_or(0, signex_engine::Engine::revision);
-        return (
-            CommandOutcome::Answered(
-                json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []}),
-            ),
-            Task::none(),
-        );
-    }
     let label = label_for(text(args, "summary"), &specs);
-    land_person_drafts(app);
-    run_group(app, &path, &sheets, &edits, label)
-}
-
-/// What the person is typing lands before the list's transactions open: the
-/// timing Source drafts of every sheet, from every Properties, each as its
-/// own undo step outside the agent's group, kept when the list refuses
-/// (#3577, as #3522 does for one command). After the revision checks, as a
-/// request checks `if_revision` before its own settle. Those steps are not
-/// the request's: its undo group is looked for after them (#3615).
-fn land_person_drafts(app: &mut Signex) {
-    app.commit_timing_drafts_where(&|_| true);
-    app.mark_person_drafts_landed();
+    run_group(app, &path, &sheets, &expected, &edits, label)
 }

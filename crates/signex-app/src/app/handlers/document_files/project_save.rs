@@ -19,23 +19,32 @@ use signex_commands::admission::Subject;
 
 use super::project_store_save::begin_project_store_write;
 use super::save_port::SaveRoute;
-use super::store_write::SaveExpect;
 
-use crate::app::state::{CommitBytes, ProjectId};
+use crate::app::state::{CommitBytes, DiskCheck, ProjectId, ProjectWriteEnd};
 use crate::app::{Message, Signex};
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
-use crate::persist::{LibraryCreated, ProjectSaveDone, ProjectWritePlan, SaveOutcome};
+use crate::persist::{LibraryCreated, ProjectSaveDone, SaveOutcome};
 
 impl Signex {
-    /// Save the project's `.snxprj` off the UI thread. A clean project is
-    /// not rewritten. While a write of the file runs, one follow-up save is
-    /// queued for when it completes and no task is returned.
-    pub(crate) fn begin_project_save(&mut self, project_id: ProjectId) -> Result<Task<Message>> {
-        begin_person_project_save(self, project_id)
+    /// Save the project's `.snxprj` off the UI thread, asked by `asked_by`.
+    /// A clean project is not rewritten. While a write of the file runs, one
+    /// follow-up save is queued for when it completes and no task is
+    /// returned.
+    pub(crate) fn begin_project_save_asked(
+        &mut self,
+        project_id: ProjectId,
+        asked_by: Subject,
+    ) -> Result<Task<Message>> {
+        begin_project_save(self, project_id, asked_by, false)
     }
 
-    /// [`Self::begin_project_save`] of the project file at `path`, asked by
-    /// `asked_by`.
+    /// [`Self::begin_project_save_asked`] by the window's person, for tests.
+    #[cfg(test)]
+    pub(crate) fn begin_project_save(&mut self, project_id: ProjectId) -> Result<Task<Message>> {
+        self.begin_project_save_asked(project_id, self.window_subject())
+    }
+
+    /// [`Self::begin_project_save_asked`] of the project file at `path`.
     pub(crate) fn begin_project_save_at(
         &mut self,
         path: &Path,
@@ -89,21 +98,9 @@ impl Signex {
         library_id: uuid::Uuid,
         spec: &crate::library::commands::PendingLibrarySpec,
     ) -> bool {
-        let registered = self
-            .document_state
-            .project_by_id_mut(project_id)
-            .filter(|loaded| loaded.path == path)
-            .and_then(|loaded| {
-                loaded.pending_libraries.remove(&library_id)?;
-                crate::library::commands::register_library_entry(
-                    &mut loaded.data,
-                    &spec.lib_path,
-                    library_id,
-                    loaded.case_fold,
-                );
-                Some(())
-            });
-        if registered.is_none() {
+        let is_registered =
+            (self.document_state).register_created_library(project_id, path, library_id, spec);
+        if !is_registered {
             crate::diagnostics::log_warning(format!(
                 "[save] The library {} was created, but project {} no longer asks for it; \
                  it is on disk and not in the open project",
@@ -122,49 +119,25 @@ impl Signex {
         true
     }
 
-    /// Decide what the write's result means for the project: failures reach
-    /// the Messages panel, and the dirty marker clears only for the newest
-    /// write begun, of the same loaded project, whose bytes are exactly what
-    /// the project encodes to now (design doc §3).
+    /// Tell the person how the write ended (`DocumentState::project_save_ended`)
+    /// and, when it left the project clean, commit it.
     fn settle_project_write(
         &mut self,
         project_id: ProjectId,
         path: &Path,
-
         saved: CommitBytes,
         result: Result<SaveOutcome, String>,
     ) -> Task<Message> {
-        let sequence = saved.sequence;
-        if !self.note_project_write_result(path, sequence, result) {
+        if !self.note_project_write_result(path, saved.sequence, result) {
             return Task::none();
         }
         // Later saves compare with what this one wrote.
         self.note_written_baseline(path, &saved);
-        // The file holds these library symbol bodies now (#2212).
-        self.note_project_bodies_written(project_id, path, &saved.bytes);
-        let newest = self
-            .document_state
-            .document_saves
-            .is_newest_begun(path, sequence);
-        let unchanged = newest
-            && self
-                .document_state
-                .project_by_id(project_id)
-                .is_some_and(|project| {
-                    project.path == path
-                        && project.pending_libraries.is_empty()
-                        && signex_types::project::encode_project(&project.data)
-                            .is_ok_and(|now| now == *saved.bytes)
-                });
-        if unchanged {
-            self.finish_clean_project_save(path, saved);
+        if (self.document_state).project_save_landed(project_id, path, &saved) {
+            self.commit_clean_project_save(path, saved);
             // The file holds what the copy held: the copy goes (#2141).
             return self.autosave_after_save(path);
         }
-        // The file now holds `saved`: undoing back to it is clean unless a
-        // non-history edit is pending.
-        self.document_state
-            .note_project_bytes_on_disk(path, saved.bytes.to_vec(), newest);
         if self.document_state.is_document_dirty(path) {
             crate::diagnostics::log_info(format!(
                 "[save] {} changed while it was being written; it stays modified",
@@ -174,8 +147,8 @@ impl Signex {
         Task::none()
     }
 
-    /// Record the write's outcome. True when the file was written, so the
-    /// caller may go on to decide whether the project is clean.
+    /// Record the write's outcome and say it. True when the file was written,
+    /// so the caller may go on to decide whether the project is clean.
     fn note_project_write_result(
         &mut self,
         path: &Path,
@@ -185,10 +158,10 @@ impl Signex {
         note_project_write_result(self, path, sequence, result)
     }
 
-    /// The project's bytes on disk match it: clear the marker and queue the
-    /// project git commit of exactly `saved`. The caller refreshes the panels.
-    fn finish_clean_project_save(&mut self, path: &Path, saved: crate::app::state::CommitBytes) {
-        finish_clean_project_save(self, path, saved)
+    /// The project's bytes on disk match it: queue the project git commit of
+    /// exactly `saved`. The caller refreshes the panels.
+    fn commit_clean_project_save(&mut self, path: &Path, saved: CommitBytes) {
+        commit_clean_project_save(self, path, saved)
     }
 }
 
@@ -198,11 +171,6 @@ fn loaded_project_at(app: &Signex, path: &Path) -> Result<ProjectId> {
         .find(|project| project.path == path)
         .map(|project| project.id)
         .with_context(|| format!("no loaded project at {}", path.display()))
-}
-
-fn begin_person_project_save(app: &mut Signex, project_id: ProjectId) -> Result<Task<Message>> {
-    let person = app.window_subject();
-    begin_project_save(app, project_id, person, false)
 }
 
 fn begin_project_save_at(
@@ -234,91 +202,26 @@ fn begin_project_save(
     if !app.document_state.is_document_dirty(&path) {
         return Ok(Task::none());
     }
-    let saves = &app.document_state.document_saves;
-
     // Behind its own running write the route queues it, checked when it runs.
-    if !saves.is_store_writing(&path) {
-        refuse_project_write(app, project_id)?;
+    if !app.document_state.document_saves.is_store_writing(&path) {
+        // The write would race a project folder move: it can land in the old
+        // folder before the re-key and never reach the new one.
+        app.refuse_while_project_moves(&path, "save")?;
+        app.document_state.refuse_project_save(project_id)?;
     }
     let store = match app.store_route(&path, None, asked_by)? {
         SaveRoute::Store(store) => *store,
         SaveRoute::Held(task) => return Ok(task),
     };
-    let plan = plan_project_write(app, project_id)?;
-
-    let seen = (app.document_state.document_saves)
-        .seen_version(&path)
-        .filter(|_| is_overwrite);
-    let expect = seen.map_or(SaveExpect::Recorded, SaveExpect::Seen);
+    let defaults = app.library.new_library_defaults.clone();
+    let plan = (app.document_state).plan_project_write(project_id, defaults)?;
+    let check = if is_overwrite {
+        DiskCheck::Overwrite
+    } else {
+        DiskCheck::Compare
+    };
+    let expect = (app.document_state).save_expectation(check, &path, false);
     Ok(begin_project_store_write(app, store, plan, expect))
-}
-
-/// Refuse a save the project may not have now; a refused save writes and
-/// creates nothing.
-fn refuse_project_write(app: &mut Signex, project_id: ProjectId) -> Result<()> {
-    // The write would race a project folder move: it can land in the old
-    // folder before the re-key and never reach the new one.
-    let project_path = app
-        .document_state
-        .project_by_id(project_id)
-        .map(|project| project.path.clone())
-        .with_context(|| format!("project {project_id:?} is no longer loaded"))?;
-    app.refuse_while_project_moves(&project_path, "save")?;
-    app.refuse_while_path_op(&project_path, "saved")?;
-    app.refuse_project_while_delete_pending(project_id, "saved")?;
-    app.refuse_during_branch_switch(&project_path)?;
-    // A branch switch rewrote the file but the project could not reopen
-    // from it (#3076): this content is the old branch's, so it is not
-    // written over the new file.
-    if (app.document_state.projects_behind_disk).contains(&project_id) {
-        anyhow::bail!(
-            "{} changed on disk with the branch switch and the project kept its \
-                 earlier content; close and reopen the project to read it before saving",
-            project_path.display()
-        );
-    }
-    // A project read from a newer minor is read-only: refuse before any
-    // pending library is created, so a refused save writes nothing.
-    if let Some(refusal) = app.read_only_project_save(project_id) {
-        return Err(anyhow::Error::new(refusal));
-    }
-    let project = app
-        .document_state
-        .project_by_id(project_id)
-        .with_context(|| format!("project {project_id:?} vanished before write"))?;
-    for spec in project.pending_libraries.values() {
-        app.refuse_while_path_op(&spec.lib_path, "created")?;
-    }
-    Ok(())
-}
-
-/// Everything a project write needs from the model, taken before the
-/// worker starts. Also ends the Project tab's typing run, so what is typed
-/// after a save is its own undo step.
-fn plan_project_write(app: &mut Signex, project_id: ProjectId) -> Result<ProjectWritePlan> {
-    if let Some(history) = app.document_state.general_history.get_mut(&project_id) {
-        history.close_run();
-    }
-    let project = app
-        .document_state
-        .project_by_id(project_id)
-        .with_context(|| format!("project {project_id:?} vanished before write"))?;
-    let mut pending: Vec<_> = project
-        .pending_libraries
-        .iter()
-        .map(|(id, spec)| (*id, spec.clone()))
-        .collect();
-    // A stable order, so the entries land in the file the same way on
-    // every save.
-    pending.sort_by(|a, b| a.1.lib_path.cmp(&b.1.lib_path));
-    Ok(ProjectWritePlan {
-        project_id,
-        path: project.path.clone(),
-        snapshot: project.data.clone(),
-        fold: project.case_fold,
-        pending,
-        defaults: app.library.new_library_defaults.clone(),
-    })
 }
 
 fn handle_project_file_saved(
@@ -334,7 +237,7 @@ fn handle_project_file_saved(
         libraries,
         result,
     } = done;
-    app.document_state.document_saves.finish(&path);
+    app.document_state.project_write_reported(&path);
     // First, whatever the write's own result: a library the worker
     // created is on disk, so the project must list it and drop it from
     // the pending set, or the next save would fail on "already exists".
@@ -351,9 +254,7 @@ fn handle_project_file_saved(
     if !failed.is_empty() {
         let error = unmaterialised_error(&path, &failed);
         // Save All names this reason for the file it kept unsaved.
-        app.document_state
-            .document_saves
-            .record_failure(path, format!("{error:#}"));
+        (app.document_state).store_save_failed(path, format!("{error:#}"));
         app.report_save_failure("Failed to save project file", &error);
     }
     app.refresh_panel_ctx();
@@ -417,49 +318,27 @@ fn note_project_write_result(
     sequence: u64,
     result: Result<SaveOutcome, String>,
 ) -> bool {
-    let newest = app
-        .document_state
-        .document_saves
-        .is_newest_begun(path, sequence);
-    match result {
-        Ok(SaveOutcome::Written) => {}
-        // Defensive: one writer per file, so no newer write can have
-        // landed first. If one ever did, its completion decides.
-        Ok(SaveOutcome::Superseded) => return false,
-
-        // The state this write carried never reached the file.
-        Ok(SaveOutcome::DiskChanged(drift)) => {
-            app.document_state.forget_project_saved_state(path);
+    match (app.document_state).project_save_ended(path, sequence, result) {
+        ProjectWriteEnd::Written => {
+            crate::diagnostics::log_info(format!("[save] Wrote project {}", path.display()));
+            return true;
+        }
+        ProjectWriteEnd::Superseded => {}
+        ProjectWriteEnd::DiskChanged(drift) => {
             app.handle_save_found_disk_drift(path.to_path_buf(), drift);
-            return false;
         }
-        // Defensive, same reason: only the newest write's failure counts.
-        Err(reason) if !newest => {
-            crate::diagnostics::log_warning(format!(
-                "[save] An earlier write of project {} failed after a newer one began: {reason}",
-                path.display()
-            ));
-            return false;
-        }
-        Err(reason) => {
-            // The state this write carried never reached the file.
-            app.document_state.forget_project_saved_state(path);
-            app.document_state
-                .document_saves
-                .record_failure(path.to_path_buf(), reason.clone());
+        ProjectWriteEnd::FailedBeforeNewer(reason) => crate::diagnostics::log_warning(format!(
+            "[save] An earlier write of project {} failed after a newer one began: {reason}",
+            path.display()
+        )),
+        ProjectWriteEnd::Failed(reason) => {
             app.report_save_failure("Failed to save project file", &anyhow::anyhow!(reason));
-            return false;
         }
     }
-    // The file on disk changed behind every engine (#1401).
-    app.document_state.note_documents_changed();
-    app.document_state.document_saves.clear_failure(path);
-    crate::diagnostics::log_info(format!("[save] Wrote project {}", path.display()));
-    true
+    false
 }
 
-fn finish_clean_project_save(app: &mut Signex, path: &Path, saved: crate::app::state::CommitBytes) {
-    app.document_state.mark_document_clean(path);
+fn commit_clean_project_save(app: &mut Signex, path: &Path, saved: CommitBytes) {
     let label = path
         .file_name()
         .map(|f| f.to_string_lossy().into_owned())

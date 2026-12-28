@@ -17,7 +17,8 @@ use uuid::Uuid;
 
 use super::scale::timing_diagram_in;
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::panels::TimingFacts;
 
 /// What one edit sets; `None` leaves a field as it is.
@@ -125,12 +126,6 @@ fn edit_timing_diagram(app: &mut Signex, id: Uuid, edit: &TimingEdit) -> Result<
     if let Some(reason) = engine.lock_refusal(&command) {
         return Err(reason);
     }
-    let (outcome, reason) = app.apply_engine_commands_reporting(vec![command], true, true);
-    match outcome {
-        MutationOutcome::Changed => Ok(timing_answer(&next, true)),
-        MutationOutcome::Unchanged => Ok(timing_answer(&next, false)),
-        MutationOutcome::Failed => {
-            Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
-        }
-    }
+    let changed = row_edit_reporting(app, RunShown::COMMAND, vec![command])?;
+    Ok(timing_answer(&next, changed))
 }

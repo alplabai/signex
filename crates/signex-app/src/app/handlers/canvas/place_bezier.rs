@@ -7,6 +7,8 @@ use signex_types::schematic::{Point, SchBezier, SchDrawing};
 
 use super::super::super::*;
 use super::pre_placement_shape;
+use crate::app::command::RunShown;
+use crate::app::handlers::dock::row_edit::row_edit;
 
 /// The curve the four clicks `[start, c1, c2, end]` draw, at `width` mm.
 pub(crate) fn bezier_from_clicks(points: [Point; 4], width: f64) -> SchBezier {
@@ -34,12 +36,12 @@ fn bezier_tool_point(app: &mut Signex, p: Point) {
     if let [start, c1, c2, end] = clicked[..] {
         let (width, _) = pre_placement_shape(&app.document_state, &app.document_view);
         let b = bezier_from_clicks([start, c1, c2, end], width);
-        app.apply_engine_command(
-            signex_engine::Command::PlaceSchDrawing {
+        row_edit(
+            app,
+            RunShown::PLACED,
+            vec![signex_engine::Command::PlaceSchDrawing {
                 drawing: SchDrawing::Bezier(b),
-            },
-            false,
-            false,
+            }],
         );
     }
     app.sync_annotation_draft();

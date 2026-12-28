@@ -2,6 +2,8 @@
 //! which words (#2704): a canvas click and a command from operands ask in a
 //! different order, and each keeps its own.
 
+use std::path::PathBuf;
+
 use signex_engine::{CopiedSelection, Engine};
 use signex_i18n::RenderTranslatable;
 use signex_types::object_id::SequentialIds;
@@ -59,6 +61,11 @@ const ONLY_READ_ONLY: Bars = Bars {
     channel: false,
     leased: false,
     read_only: true,
+};
+const ONLY_LEASED: Bars = Bars {
+    channel: false,
+    leased: true,
+    read_only: false,
 };
 const NO_BARS: Bars = Bars {
     channel: false,
@@ -170,10 +177,14 @@ enum Armed {
     Point(Tool),
     /// The first corner is down.
     Corner(Tool),
+    /// A power port is picked.
+    Power,
     OnCursor,
 }
 
-const CLICKS: [Armed; 6] = [
+const CLICKS: [Armed; 8] = [
+    Armed::Power,
+    Armed::Point(Tool::Text),
     Armed::Point(Tool::NoConnect),
     Armed::Point(Tool::Junction),
     Armed::Point(Tool::NoErcDirective),
@@ -188,6 +199,10 @@ fn arm(app: &mut Signex, file: &str, armed: Armed) {
         Armed::Corner(tool) => {
             app.interaction_state.current_tool = tool;
             click(app, (25.4, 50.8 + 25.4));
+        }
+        Armed::Power => {
+            app.interaction_state.current_tool = Tool::Component;
+            app.interaction_state.pending_power = Some(("GND".into(), "power:GND".into()));
         }
         Armed::OnCursor => app.arm_fragment(copied_wire(), &path(file)),
     }
@@ -226,6 +241,26 @@ fn a_placing_click_names_the_channel_then_the_lease_then_read_only() {
     }
 }
 
+/// A power port is two engine commands and a text one; each click is one
+/// undo step.
+#[test]
+fn one_undo_takes_back_a_power_or_a_text_click() {
+    let file = "click-undo.snxsch";
+    for armed in [Armed::Power, Armed::Point(Tool::Text)] {
+        let (mut app, _) = open(file);
+        arm(&mut app, file, armed);
+        let before = document(&app, file);
+        click(&mut app, FREE);
+        assert_ne!(document(&app, file), before, "{armed:?}");
+        assert!(app.document_state.is_document_dirty(&path(file)));
+
+        assert!(app.undo_active_sheet(), "{armed:?}");
+
+        assert_eq!(document(&app, file), before, "{armed:?}");
+        assert!(!app.document_state.is_document_dirty(&path(file)));
+    }
+}
+
 /// The commands on the sheet of these tests, and what each answers on a
 /// channel view.
 fn commands() -> Vec<(&'static str, Vec<String>, &'static str)> {
@@ -239,6 +274,7 @@ fn commands() -> Vec<(&'static str, Vec<String>, &'static str)> {
         ("place_no_connect", given(&["at=50.8,50.8"]), NOTHING),
         ("place_junction", given(&["at=50.8,50.8"]), NOTHING),
         ("place_no_erc", given(&["at=50.8,50.8"]), NOTHING),
+        ("place_text", given(&["at=50.8,50.8", "text=Note"]), NOTHING),
         ("place_diff_pair", given(&["at=50.8,50.8"]), CHANNEL),
         (
             "place_compile_mask",
@@ -298,6 +334,7 @@ fn a_wrong_operand_is_named_after_the_lease_and_before_the_channel() {
     let file = "operand-first.snxsch";
     for (id, operands) in [
         ("place_junction", vec!["at=50.9,50.8"]),
+        ("place_text", vec!["at=50.9,50.8", "text=Note"]),
         ("place_diff_pair", vec!["at=50.9,50.8"]),
         ("place_timing_diagram", vec!["at=50.9,50.8"]),
     ] {
@@ -319,17 +356,69 @@ fn with_library(app: &mut Signex, lib: &Library) {
         .expect("mount library");
 }
 
+/// The file `name` of the test's folder, holding `text`.
+fn file_of(name: &str, text: &str) -> PathBuf {
+    let file = path(name);
+    std::fs::create_dir_all(file.parent().expect("a folder")).expect("the folder");
+    std::fs::write(&file, text).expect("the file is written");
+    file
+}
+
+/// A design block's file: the sheet of these tests.
+fn block_file() -> PathBuf {
+    let text = signex_types::format::SnxSchematic::new(sheet())
+        .write_string()
+        .expect("the block encodes");
+    file_of("block.snxsch", &text)
+}
+
+/// A file's content placed on a sheet named by `document` meets the bars of
+/// that sheet, never those of the sheet in view.
+#[test]
+fn a_file_placed_on_a_named_sheet_meets_that_sheets_bars_alone() {
+    let (in_view, named) = ("in-view.snxsch", "named.snxsch");
+    let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n10.16\n21\n0\n\
+               0\nENDSEC\n0\nEOF\n";
+    let on_named = format!("document={}", path(named).display());
+    for (id, file) in [
+        ("place_design_block", block_file()),
+        ("import_graphics", file_of("line.dxf", dxf)),
+    ] {
+        let from = format!("path={}", file.display());
+        let operands = [on_named.as_str(), from.as_str(), "at=50.8,50.8"];
+        for (bars, answer) in [(ONLY_READ_ONLY, READ_ONLY), (ONLY_LEASED, HELD_REASON)] {
+            for (barred, free) in [(named, in_view), (in_view, named)] {
+                let (mut app, bar) = open(barred);
+                let other = SchematicSheet {
+                    uuid: Uuid::from_u128(0x2705),
+                    ..sheet()
+                };
+                fixture::add_sheet_with(&mut app, &path(free), other);
+                fixture::activate(&mut app, &path(in_view));
+                bar(&mut app, bars);
+                let before = [document(&app, in_view), document(&app, named)];
+
+                let outcome = run(&mut app, id, &operands);
+
+                assert_eq!(document(&app, in_view), before[0], "{id} {bars:?}");
+                if barred == named {
+                    let reason = refusal(outcome);
+                    assert!(reason.contains(answer), "{id} {bars:?}: {reason}");
+                    assert_eq!(document(&app, named), before[1], "{id} {bars:?}");
+                } else {
+                    assert_ne!(document(&app, named), before[1], "{id}: {outcome:?}");
+                }
+            }
+        }
+    }
+}
+
 /// A part and a file's content keep the words of the placement they share.
 #[test]
 fn a_part_or_a_block_from_operands_keeps_the_order_and_its_own_words() {
     let lib = library();
     let file = "part-order.snxsch";
-    let block = path("block.snxsch");
-    std::fs::create_dir_all(block.parent().expect("a folder")).expect("the folder");
-    let text = signex_types::format::SnxSchematic::new(sheet())
-        .write_string()
-        .expect("the block encodes");
-    std::fs::write(&block, text).expect("the block is written");
+    let block = block_file();
     let from_library = format!("library={}", lib.id);
     let from_file = format!("path={}", block.display());
     for (id, operands) in [

@@ -620,6 +620,20 @@ fn closing_a_document_shown_in_a_window_of_its_own_is_refused_and_changes_nothin
     );
 }
 
+/// The socket needs the `document` of a save: without it the request is
+/// refused and never falls back to the active tab.
+#[test]
+fn a_save_without_its_document_is_refused() {
+    let mut app = app_at_work();
+    let request = line(&app, "save_document", json!({}));
+    refuse_line(
+        &mut app,
+        request,
+        "`save_document`",
+        "`save_document` needs the operand `document`",
+    );
+}
+
 /// #3076: while a branch switch's checkout runs the app is modal, and an
 /// agent's command, a write included, is answered with a refusal that says
 /// so, not left unanswered; nothing changes.

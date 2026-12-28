@@ -141,6 +141,8 @@ mod timing_lane_tests;
 #[cfg(test)]
 pub(crate) use needs::needs as enablement_gate;
 #[cfg(test)]
+mod net_color_operand_tests;
+#[cfg(test)]
 mod net_tie_operand_tests;
 #[cfg(test)]
 mod no_erc_operand_tests;
@@ -260,6 +262,9 @@ mod wire_runs;
 mod wire_snap_sheet_tests;
 
 pub use agent_edits::edit_refusal;
+pub(crate) use agent_edits::{
+    TakenBack, board_step_refusal, sheet_step_refusal, take_back_on_board, take_back_on_sheet,
+};
 pub use args::CommandArgs;
 pub(crate) use args::InvocationContext;
 pub(crate) use board_edit_operands::mm_points;
@@ -277,14 +282,16 @@ pub(crate) use enablement::{disabled_reason, is_enabled};
 pub(crate) use footprint_ids::{footprint_by_designator, footprint_ids};
 pub(crate) use opened::answers_with_the_new_document;
 pub(crate) use operand_handlers::{
-    OperandHandler, built_in_commands, runs_headless_without_operands,
+    OperandHandler, built_in_commands, refused, runs_headless_without_operands,
 };
 pub use operands::{OperandError, OperandValue};
 pub(crate) use operands::{missing_headless_operand, operand_str, parse_targets};
 pub(crate) use part_operands::library_row;
 pub(crate) use placed_operands::PlacedRefusal;
 pub(crate) use placed_operands::field_text::{set_parameter_font, set_parameter_shown};
-pub(crate) use placement_operands::{Planned, RunShown, run_click, run_from_row, run_on_target};
+pub(crate) use placement_operands::{
+    OwnStep, Planned, RunShown, run_click, run_from_row, run_on_target,
+};
 pub use request::{AgentGatePassed, CommandRequest, RefusalCause, RequestOutcome, RequestSurface};
 pub use signex_commands::CommandOutcome;
 

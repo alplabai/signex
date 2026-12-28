@@ -6,7 +6,7 @@ use signex_types::schematic::SelectedKind;
 use uuid::Uuid;
 
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome as Applied;
+use crate::app::command::{Planned, RunShown, run_on_target};
 
 impl Signex {
     /// The parts in the active selection; a selected reference or value field
@@ -86,19 +86,13 @@ impl Signex {
     /// the commit the key and the operand form share. `Ok(false)` when no
     /// field moved.
     pub(crate) fn autoplace_fields_of(&mut self, ids: Vec<Uuid>) -> Result<bool, String> {
-        if self.document_state.edit_engine().is_none() {
-            return Err("no schematic is open".to_string());
-        }
-        if let Some(reason) = self.refuse_if_active_read_only() {
-            return Err(reason);
-        }
         let command = signex_engine::Command::AutoplaceFields { symbol_ids: ids };
-        match self.apply_engine_command_reporting(command, false, true) {
-            (Applied::Changed, _) => Ok(true),
-            (Applied::Unchanged, _) => Ok(false),
-            (Applied::Failed, reason) => {
-                Err(reason.unwrap_or_else(|| "nothing was changed".to_string()))
-            }
-        }
+        let planned = Planned {
+            commands: vec![command],
+            kept: (),
+            step: None,
+        };
+        run_on_target(self, RunShown::ONE_EDIT_OVERLAY_KEPT, |_| Ok(planned))
+            .map(|landed| landed.changed)
     }
 }

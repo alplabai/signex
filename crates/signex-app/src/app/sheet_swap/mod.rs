@@ -249,6 +249,7 @@ fn plan_swap(
     Ok(Planned {
         commands: replaced.into_iter().collect(),
         kept: swap,
+        step: None,
     })
 }
 

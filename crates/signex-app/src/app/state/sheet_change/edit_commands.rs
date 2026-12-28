@@ -22,21 +22,35 @@ pub(crate) struct CommandsRun {
     pub(crate) events: Vec<CoreEvent>,
 }
 
+/// How a list that holds exactly one command runs; several are always a batch.
+#[derive(Clone, Copy)]
+pub(crate) enum OneCommand {
+    /// On its own: a command that is nothing but locked objects is refused, a
+    /// typed value joins its typing run, and a refusal of the engine is logged
+    /// as this line.
+    Alone(MessageId),
+    /// As a batch: a locked object is skipped and named, and the undo step is
+    /// its own.
+    Batch,
+}
+
 impl DocumentState {
     /// Run `commands` on the sheet the edit acts on: all of them as one undo
-    /// step, or none when one is refused. A locked object is skipped and
-    /// named; one command that is nothing but locked objects is refused. One
-    /// command the engine refuses is logged as `failure`; several have the
-    /// batch's own line.
+    /// step, or none when one is refused. A batch skips and names a locked
+    /// object and has its own line for a refusal; `one` says whether a single
+    /// command is a batch too.
     pub(crate) fn run_edit_commands(
         &mut self,
         commands: Vec<Command>,
-        failure: MessageId,
+        one: OneCommand,
     ) -> CommandsRun {
         let mark = self.edit_engine().map(|engine| engine.notice_mark());
-        let edit = match <[Command; 1]>::try_from(commands) {
-            Ok([command]) => self.execute_on_edit_path(command, true, failure),
-            Err(commands) => self.execute_batch_on_edit_path(commands),
+        let edit = match (<[Command; 1]>::try_from(commands), one) {
+            (Ok([command]), OneCommand::Alone(failure)) => {
+                self.execute_on_edit_path(command, true, failure)
+            }
+            (Ok([command]), OneCommand::Batch) => self.execute_batch_on_edit_path(vec![command]),
+            (Err(commands), _) => self.execute_batch_on_edit_path(commands),
         };
         let SheetEdit {
             outcome,

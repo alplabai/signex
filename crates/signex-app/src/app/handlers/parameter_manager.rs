@@ -1,7 +1,7 @@
 //! Parameter Manager: the message router, the sheets the table lists and
 //! the table edits (cell writes, column add and remove, Revert changes).
 //!
-//! An edit of the active sheet goes through the mutation gateway; a cell of
+//! A cell of the active sheet is a row edit the core runs; a cell of
 //! another listed sheet goes through `execute_on_sheet`, one undo step on
 //! that sheet. An edit that changes several sheets (a column, Revert
 //! changes) is one undo group through `write_sheets_as_group`, so one
@@ -20,7 +20,9 @@ use signex_output::parameter_csv::{self, ListedPart, ListedSheet};
 use signex_types::designator::DesignatorStandard;
 use signex_types::schematic::{InstancePath, SchematicSheet};
 
+use crate::app::command::RunShown;
 use crate::app::contracts::{ParameterScope, ParameterTablePane};
+use crate::app::handlers::dock::row_edit::{row_batch, row_edit};
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
 use crate::app::state::{ModalId, ParameterCell, Signex};
 use crate::app::{Message, ParameterManagerMsg, UndoGroupKind};
@@ -161,7 +163,7 @@ impl Signex {
         parameter_commands_by_sheet(self, commands)
     }
 
-    /// Run each sheet's commands as one undo step: through the gateway when
+    /// Run each sheet's commands as one undo step: as a row's batch when
     /// only the active sheet has any, else as one undo group across the
     /// sheets, all or nothing. `true` when a sheet changed. Also Apply of a
     /// CSV import (`parameter_io`).
@@ -416,10 +418,10 @@ fn handle_parameter_manager_edit(
     }
     if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
         // Same reasoning as `handle_move_selection_apply` (#585): the
-        // gateway clears the content cache, syncs the canvas and
+        // run clears the content cache, syncs the canvas and
         // refreshes the panel context; the overlay cache and the
         // selection info are not touched.
-        app.apply_engine_command(command, false, false);
+        row_edit(app, RunShown::PLACED, vec![command]);
     } else if app.refuse_if_read_only_at(&sheet).is_none()
         && app.refuse_if_channel_view_at(&sheet).is_none()
         && let Err(reason) = app.execute_on_sheet(&sheet, command)
@@ -550,7 +552,7 @@ fn apply_sheet_commands(
         .is_some_and(|path| by_sheet.contains_key(path));
     if by_sheet.is_empty() || (has_active && by_sheet.len() == 1) {
         let commands = by_sheet.into_values().next().unwrap_or_default();
-        return app.apply_engine_commands(commands, false, false);
+        return row_batch(app, RunShown::PLACED_BATCH, commands);
     }
     // A channel tab of a repeated sheet is a compiled view (#1279), on
     // whichever listed sheet shows one.

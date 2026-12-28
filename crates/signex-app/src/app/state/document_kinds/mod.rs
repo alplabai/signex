@@ -1,9 +1,10 @@
 //! What each kind of document does at the boundaries of the app (ADR-0006,
-//! "Stage C", slice 6). Save, close, discard, recovery copies and re-key ask
-//! [`document_kinds`]; for these a new kind is one line in [`KINDS`] and one
-//! [`OpenDocumentKind`]. It still needs its `TabKind` and `DocumentKey` arms,
-//! and an arm at each boundary not moved yet (status, settle, saved, undo,
-//! open and others). Extensions cannot add a kind yet: [`KINDS`] is fixed.
+//! "Stage C", slice 6). Settle, save, close, discard, recovery copies,
+//! re-key, undo and `revert` ask [`document_kinds`]; for these a new kind is
+//! one line in [`KINDS`] and one [`OpenDocumentKind`]. It still needs its
+//! `TabKind` and `DocumentKey` arms, and an arm at each boundary not moved
+//! yet (status, saved, open and others). Extensions cannot add a kind yet:
+//! [`KINDS`] is fixed.
 //!
 //! The trait has no default methods: a kind that skips a boundary says so in
 //! its own file. The hooks that start IO still take the whole app and answer
@@ -29,7 +30,14 @@ mod primitives;
 mod project;
 mod project_pages;
 mod row;
+mod settle;
 mod sheet;
+mod steps;
+
+pub(crate) use settle::{SettleFor, SettleScope, settle_open_documents, settle_open_sketch};
+pub(crate) use steps::{
+    AgentSteps, StepHistory, agent_steps_at, not_stepped_by_command, step_histories,
+};
 
 /// One kind of document, at each boundary.
 pub(crate) trait OpenDocumentKind: Sync {
@@ -41,6 +49,11 @@ pub(crate) trait OpenDocumentKind: Sync {
     /// one of its pages?
     fn shows(&self, tab: &TabKind) -> bool;
 
+    /// Put what is held apart from the document at `path`, by a mode or a
+    /// typed draft, into it. `Err` says why the save or close must wait; the
+    /// window has been told.
+    fn settle(&self, app: &mut Signex, path: &Path, why: SettleFor) -> Result<(), String>;
+
     /// Save All, and every save before a close or quit: start the write of
     /// the document held at `path`. `None` when there is nothing to start.
     fn begin_save(
@@ -50,8 +63,13 @@ pub(crate) trait OpenDocumentKind: Sync {
         asked_by: Subject,
     ) -> anyhow::Result<Option<Task<Message>>>;
 
-    /// `save_document` on a path, as the subject of the running command.
-    fn begin_path_save(&self, app: &mut Signex, path: &Path) -> anyhow::Result<Task<Message>>;
+    /// `save_document` on a path.
+    fn begin_path_save(
+        &self,
+        app: &mut Signex,
+        path: &Path,
+        asked_by: Subject,
+    ) -> anyhow::Result<Task<Message>>;
 
     /// Ctrl+S on a tab this kind shows, whose path is `path`. The kind
     /// refuses it while a rename or a restore of the file runs.
@@ -60,7 +78,15 @@ pub(crate) trait OpenDocumentKind: Sync {
         app: &mut Signex,
         tab: &TabKind,
         path: &Path,
+        asked_by: Subject,
     ) -> anyhow::Result<Task<Message>>;
+
+    /// The Undo and Redo of this kind; `None` for a kind no Undo steps.
+    fn step_history(&self) -> Option<&'static dyn StepHistory>;
+
+    /// How `revert` takes a step back on the document held at `path`;
+    /// `None` for a kind it does not act on, or a document not loaded.
+    fn agent_steps(&self, app: &Signex, path: &Path) -> Option<&'static dyn AgentSteps>;
 
     /// The save error the document at `path` keeps itself, which Save All
     /// names when the save records hold none.
