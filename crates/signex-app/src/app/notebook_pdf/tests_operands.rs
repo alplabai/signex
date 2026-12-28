@@ -6,11 +6,13 @@
 use std::path::{Path, PathBuf};
 
 use signex_i18n::RenderTranslatable as _;
-use signex_notebook::PACKAGE_IMPORT;
-use signex_notebook::export::sha256_hex;
+use signex_notebook::export::{BookmarkCounts, ExportSummary, PaperSize, TitleBlock, sha256_hex};
+use signex_notebook::{PACKAGE_IMPORT, PageInfo};
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{SchematicSheet, Symbol};
 
+use super::CellsNote;
+use super::dialog::answer_json;
 use super::operands::{export_options, notebook_file};
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, CommandOutcome};
@@ -416,4 +418,46 @@ fn an_agents_export_does_not_read_a_fifo_cell_cache() {
         .recv_timeout(std::time::Duration::from_secs(90))
         .expect("the export answers, not hangs");
     assert!(outcome.starts_with("Answered"), "{outcome}");
+}
+
+/// #4205: the answer names results that were not saved and a record that
+/// could not be read, and has neither field when there is nothing to say.
+#[test]
+fn the_answer_says_when_the_cell_results_were_not_saved_or_not_read() {
+    let paper = PaperSize::of(&PageInfo {
+        number: 1,
+        width_pt: 595.28,
+        height_pt: 841.89,
+    });
+    let summary = ExportSummary {
+        pages: 1,
+        page_count: 1,
+        first_page: 1,
+        last_page: 1,
+        paper,
+        bytes: 1,
+        references: 0,
+        stale: Vec::new(),
+        variant: "Base".into(),
+        bookmarks: BookmarkCounts::default(),
+        sha256: String::new(),
+        title: TitleBlock::default(),
+        warnings: Vec::new(),
+        broken_timing_blocks: Vec::new(),
+    };
+    let answer = |saved: Option<bool>, unread: Option<&str>| {
+        let unread = unread.map(str::to_string);
+        let note = CellsNote { saved, unread };
+        let (dir, pdf) = (Path::new("p"), Path::new("p/a.pdf"));
+        answer_json(dir, "design.snxnbk", pdf, &summary, &note)
+    };
+
+    let not_saved = answer(Some(false), Some("it is damaged"));
+    assert_eq!(not_saved["cell_results_saved"], false);
+    assert_eq!(not_saved["cell_results_unread"], "it is damaged");
+    for saved in [None, Some(true)] {
+        let plain = answer(saved, None);
+        assert_eq!(plain.get("cell_results_saved"), None);
+        assert_eq!(plain.get("cell_results_unread"), None);
+    }
 }
