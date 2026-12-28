@@ -130,16 +130,8 @@ pub(crate) enum Effect {
     UseLibrary(LibraryRequest),
     /// Refresh a library's prices, or use the person's account with a
     /// distributor.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 issues it first")
-    )]
     AskDistributor(DistributorRequest),
     /// Keep or forget one of the person's credentials.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 issues it first")
-    )]
     ChangeCredential(CredentialChange),
     /// Run a converter to its end.
     #[cfg_attr(
@@ -220,16 +212,8 @@ pub(crate) enum EffectResult {
     )]
     LibraryAnswered(LibraryOutcome),
     /// What a distributor request answered.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 reads it first")
-    )]
     DistributorAnswered(DistributorOutcome),
     /// Whether a credential was kept or forgotten.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 reads it first")
-    )]
     CredentialChanged(CredentialOutcome),
     /// How a converter run ended.
     #[cfg_attr(

@@ -60,9 +60,8 @@ signex-wavedrom = { workspace = true }
 # The notebook's Python cells (#2977): each runs in a worker process of the
 # installed runtime; the runtime installs from its pinned, signed download.
 signex-cell-runtime = { workspace = true }
-# Install Python runtime… downloads the runtime; `blocking` is the distributor
-# HTTP port's adapter (`library::http_transport`, #3329). Already in the lock.
-reqwest = { workspace = true, features = ["blocking"] }
+# Install Python runtime… downloads the runtime. Already in the lock.
+reqwest = { workspace = true }
 signex-net = { workspace = true }
 signex-output = { workspace = true }
 # The Gerber Viewer's reader and compare (#2539), UI-free.
@@ -97,7 +96,7 @@ base64 = "0.22"
 resvg = { version = "0.48", default-features = false, features = ["text"] }
 # UI-WS7 — Distributor APIs flows
 # `webbrowser` opens the DigiKey OAuth2 authorization URL in the user's
-# default browser (the localhost callback is a plain `TcpListener`);
+# default browser (the sign-in itself is `signex-io-native`'s);
 # `dirs` finds the OS config
 # directory for `distributors.toml` persistence; `toml` (de)serialises
 # the order-of-preference list. `tokio` is already a transitive dep

@@ -11,21 +11,27 @@ use std::sync::Arc;
 use signex_io::{BindEpoch, Failure, ProjectLease, StoreKey};
 use signex_io_memory::MemoryPersonalStore;
 use signex_io_native::{
-    Bin, NativeArtifactSink, NativeDocumentStore, NativeJournalReader, NativeJournalSink,
-    NativePersonalStore, NativePickedFiles, NativeProjectLease, NativeRoots, NativeVersionHistory,
-    NativeVersionRecorder, OsBin, ScopedFs,
+    Bin, DistributorClients, Keychain, NativeArtifactSink, NativeDistributors, NativeDocumentStore,
+    NativeJournalReader, NativeJournalSink, NativePersonalStore, NativePickedFiles,
+    NativeProjectLease, NativeRoots, NativeVault, NativeVersionHistory, NativeVersionRecorder,
+    OsBin, OsKeychain, ScopedFs,
 };
+use signex_library::distributors::keyring::KeyringError;
+use signex_library::ports::{CredentialName, CredentialVault, DistributorService};
 
 use super::PortSet;
-use crate::config_root::{data_root, user_data_root};
+use crate::config_root::{
+    KEYRING_UNUSED_UNDER_OVERRIDE, data_root, is_override_active, user_data_root,
+};
 #[cfg(any(test, feature = "__internal_tests"))]
 use crate::io_ports::BinRefusal;
-use crate::io_ports::RecycleBin;
+use crate::io_ports::{Opener, RecycleBin};
 
 /// The native document store, artifact sink, journal sink, journal reader,
 /// version history, version recorder and root store over one set of held
-/// roots, the reader of picked files, which holds none, and the store of
-/// the person's own records, which holds their data folder alone.
+/// roots, the reader of picked files, which holds none, the store of the
+/// person's own records, which holds their data folder alone, the
+/// distributors and the person's credentials.
 pub fn native_ports() -> PortSet {
     native_ports_binning_into(RecycleBin::default())
 }
@@ -36,7 +42,8 @@ pub fn native_ports() -> PortSet {
 /// caller's. Its personal records live in memory and end with the run; the
 /// one it starts with is put in by [`crate::app::Signex::seed_result_record`].
 pub fn headless_ports() -> PortSet {
-    ports_over(Arc::new(ScopedFs::default()), RecycleBin::default())
+    let held = Arc::new(ScopedFs::default());
+    ports_over(held, RecycleBin::default(), Opener::Refuse)
         .with_personal_store(Box::new(MemoryPersonalStore::new()))
 }
 
@@ -50,7 +57,7 @@ pub(crate) fn person_records_port() -> PortSet {
 /// [`native_ports`] whose deletes go to `bin`.
 pub(crate) fn native_ports_binning_into(bin: RecycleBin) -> PortSet {
     let held = Arc::new(ScopedFs::default());
-    ports_over(Arc::clone(&held), bin)
+    ports_over(Arc::clone(&held), bin, Opener::Native)
         .with_personal_store(Box::new(NativePersonalStore::new(data_root())))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(held)))
 }
@@ -119,14 +126,65 @@ impl Bin for RecycleBin {
 pub(crate) fn native_ports_holding(root: StoreKey) -> Result<(PortSet, BindEpoch), Failure> {
     let held = Arc::new(ScopedFs::default());
     let epoch = held.bind(root).map_err(|refused| refused.failure)?;
-    let ports = ports_over(held, RecycleBin::default())
+    let ports = ports_over(held, RecycleBin::default(), Opener::Refuse)
         .with_personal_store(Box::new(MemoryPersonalStore::new()));
     Ok((ports, epoch))
 }
 
-/// The ports that work in projects, over one set of held roots. The caller
-/// adds the store of the person's own records.
-fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
+/// Whether a DigiKey client id is present, from the environment or built in.
+pub(crate) fn digikey_client_configured() -> bool {
+    signex_io_native::digikey_client_configured()
+}
+
+/// The distributors over the network, whose sign-in opens `browser`.
+pub fn distributors(browser: Opener) -> Box<dyn DistributorService> {
+    let browse = move |url: &str| browser.browse(url).map_err(|error| error.to_string());
+    let clients = DistributorClients::new(browse, keychain_closed);
+    Box::new(NativeDistributors::new(Box::new(clients)))
+}
+
+/// The person's credentials in the OS keychain.
+pub fn credential_vault() -> Box<dyn CredentialVault> {
+    Box::new(NativeVault::new(Box::new(PersonKeychain)))
+}
+
+/// Why this run leaves the distributor entries of the keychain alone: it is
+/// isolated under a config root of its own.
+fn keychain_closed() -> Option<&'static str> {
+    is_override_active().then_some(KEYRING_UNUSED_UNDER_OVERRIDE)
+}
+
+/// The OS keychain, closed to an isolated run. A library token is the CLI's
+/// to keep there in any run.
+struct PersonKeychain;
+
+fn refusal_for(name: &CredentialName) -> Option<&'static str> {
+    match name {
+        CredentialName::LibraryToken { .. } => None,
+        CredentialName::MouserKey | CredentialName::DigiKeySignIn => keychain_closed(),
+    }
+}
+
+impl Keychain for PersonKeychain {
+    fn keep(&self, name: &CredentialName, secret: &str) -> Result<(), String> {
+        match refusal_for(name) {
+            Some(why) => Err(KeyringError::Backend(why.to_owned()).to_string()),
+            None => OsKeychain.keep(name, secret),
+        }
+    }
+
+    fn forget(&self, name: &CredentialName) -> Result<(), String> {
+        match refusal_for(name) {
+            Some(why) => Err(why.to_owned()),
+            None => OsKeychain.forget(name),
+        }
+    }
+}
+
+/// The ports that work in projects, over one set of held roots, and the
+/// distributors with the person's credentials. The caller adds the store of
+/// the person's own records.
+fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin, browser: Opener) -> PortSet {
     PortSet::default()
         .with_document_store(Box::new(
             NativeDocumentStore::new(Arc::clone(&held)).with_bin(Arc::new(bin)),
@@ -137,4 +195,6 @@ fn ports_over(held: Arc<ScopedFs>, bin: RecycleBin) -> PortSet {
         .with_journal_reader(Box::new(NativeJournalReader::new(Arc::clone(&held))))
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)))
+        .with_distributors(distributors(browser))
+        .with_credential_vault(credential_vault())
 }

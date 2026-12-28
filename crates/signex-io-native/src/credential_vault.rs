@@ -3,6 +3,7 @@
 //! a stand-in, so no test touches the real one.
 
 use signex_io::{EffectScope, Reply};
+use signex_library::distributors::digikey::DigiKeyAuth;
 use signex_library::distributors::keyring::{
     KeyringError, KeyringStore, delete_library_token, write_library_token,
 };
@@ -45,7 +46,10 @@ impl Keychain for OsKeychain {
         let forgotten = match name {
             CredentialName::LibraryToken { account } => delete_library_token(account),
             CredentialName::MouserKey => mouser_key().and_then(|entry| entry.delete()),
-            CredentialName::DigiKeySignIn => digikey_sign_in().and_then(|entry| entry.delete()),
+            CredentialName::DigiKeySignIn => {
+                let forgotten = DigiKeyAuth::remove_stored_refresh_token();
+                return forgotten.map_err(|error| error.to_string());
+            }
         };
         forgotten.map_err(|error| error.to_string())
     }

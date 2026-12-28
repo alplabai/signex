@@ -272,9 +272,6 @@ mod tests {
         let mut s = settings();
         assert_eq!(DigiKeyCard::of(&s), DigiKeyCard::NotConnected);
 
-        // The card and the OAuth flow share one test of the client id.
-        assert!(!crate::library::settings::digikey_oauth::client_id_configured(""));
-        assert!(crate::library::settings::digikey_oauth::client_id_configured("id"));
         s.digikey_client_configured = false;
         assert_eq!(
             DigiKeyCard::of(&s),

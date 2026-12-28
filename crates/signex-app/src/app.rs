@@ -134,6 +134,7 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod distributor_port;
 mod history_port;
 mod repository_port;
 #[cfg(test)]

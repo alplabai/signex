@@ -28,6 +28,9 @@ git2 = { workspace = true }
 # library slice's port contracts, with the adapters and the keychain code its
 # ports are implemented over (ADR-0006, port table, S-L).
 signex-library = { workspace = true, features = ["local-git", "database", "distributors-community"] }
+# The distributor HTTP port's adapter (`http_transport`, #3329). Moved here
+# with the code from signex-app, at its version.
+reqwest = { workspace = true, features = ["blocking"] }
 # A delete moves files to the OS bin (#2652), through `OsBin`.
 trash = { workspace = true }
 # An IO crate logs what it cannot return: cleanup that failed after a write

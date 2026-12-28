@@ -117,6 +117,7 @@ pub(crate) use editor::SaveCause;
 #[cfg(test)]
 pub(crate) use import_dialog::check_target as import_dialog_check_target;
 pub(crate) use rename_guard::LIBRARY_BACKGROUND_WRITE_REFUSAL;
+pub(crate) use save_admission::key_in_project;
 #[cfg(test)]
 mod component_save_point_tests;
 #[cfg(test)]

@@ -6957,6 +6957,7 @@ dependencies = [
  "getrandom 0.4.2",
  "git2",
  "libc",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -1,10 +1,17 @@
 //! Library settings dispatcher — distributor / API credential
-//! settings (`SettingsMsg`), including DigiKey OAuth and persistence.
-//!
-//! Extracted verbatim from the library dispatcher (`dispatch/library`);
-//! pure code motion, zero behaviour change.
+//! settings (`SettingsMsg`), including the DigiKey sign-in, the Mouser key
+//! and the saved distributor order.
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use signex_library::DistributorSource;
+use signex_library::ports::{
+    CredentialChange, CredentialName, DistributorAnswer, DistributorRequest, Secret,
+};
 
 use super::*;
+use crate::app::distributor_port::{account_request, credential_change, unexpected};
 
 impl Signex {
     pub(super) fn handle_library_settings_message(&mut self, msg: SettingsMsg) -> Task<Message> {
@@ -58,13 +65,6 @@ impl Signex {
 }
 
 fn handle_library_settings_message(app: &mut Signex, msg: SettingsMsg) -> Task<Message> {
-    use crate::library::http_transport::ReqwestTransport;
-    use crate::library::settings::digikey_oauth;
-    use signex_library::distributor::DistributorAdapter;
-    use signex_library::distributors::digikey::{DIGIKEY_AUTH_URL, DIGIKEY_TOKEN_URL};
-    use signex_library::distributors::keyring::KeyringStore;
-    use signex_library::distributors::mouser::MouserAdapter;
-
     match msg {
         SettingsMsg::DigiKeyConnect => {
             if app.library.settings.digikey_in_flight {
@@ -100,44 +100,7 @@ fn handle_library_settings_message(app: &mut Signex, msg: SettingsMsg) -> Task<M
             app.library.settings.digikey_status = Some("Waiting for browser…".to_string());
             let cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             app.library.settings.digikey_cancel = Some(cancel_flag.clone());
-            let (client_id, client_secret) = digikey_oauth::client_credentials();
-            let auth_url = DIGIKEY_AUTH_URL.to_string();
-            let token_url = DIGIKEY_TOKEN_URL.to_string();
-            let opener = app.ui_state.io.opener;
-            let i18n = std::sync::Arc::clone(&app.ui_state.i18n);
-            return Task::perform(
-                async move {
-                    let cancel = digikey_oauth::CancelHandle::from_flag(cancel_flag);
-                    crate::io_ports::worker::run_job(move || {
-                        digikey_oauth::run_blocking(
-                            client_id,
-                            client_secret,
-                            auth_url,
-                            token_url,
-                            cancel,
-                            Some(opener),
-                        )
-                    })
-                    .await
-                    .unwrap_or_else(|e| digikey_oauth::Outcome::Failed {
-                        reason: worker_panicked(&i18n, &e),
-                    })
-                },
-                move |outcome| {
-                    let (label, err) = match outcome {
-                        digikey_oauth::Outcome::Connected { account_label } => {
-                            (Some(account_label), None)
-                        }
-                        digikey_oauth::Outcome::Failed { reason } => (None, Some(reason)),
-                        digikey_oauth::Outcome::Cancelled => (None, None),
-                    };
-                    Message::Library(LibraryMessage::Settings(SettingsMsg::DigiKeyOAuthResult {
-                        generation,
-                        connected_label: label,
-                        error: err,
-                    }))
-                },
-            );
+            return sign_in_to_digikey(app, generation, cancel_flag);
         }
         SettingsMsg::DigiKeyCancel => {
             if let Some(flag) = app.library.settings.digikey_cancel.as_ref() {
@@ -172,20 +135,7 @@ fn handle_library_settings_message(app: &mut Signex, msg: SettingsMsg) -> Task<M
                     app.library.settings.digikey_worker_busy = false;
                 } else {
                     // Stays busy until `DigiKeyStaleTokenRemoved`.
-                    let remove = app.library.settings.digikey_token_remover;
-                    let i18n = std::sync::Arc::clone(&app.ui_state.i18n);
-                    return Task::perform(
-                        async move {
-                            crate::io_ports::worker::run_job(remove)
-                                .await
-                                .unwrap_or_else(|e| Err(worker_panicked(&i18n, &e)))
-                        },
-                        |result| {
-                            Message::Library(LibraryMessage::Settings(
-                                SettingsMsg::DigiKeyStaleTokenRemoved(result),
-                            ))
-                        },
-                    );
+                    return forget_digikey_sign_in(app, SettingsMsg::DigiKeyStaleTokenRemoved);
                 }
                 return Task::none();
             }
@@ -211,7 +161,7 @@ fn handle_library_settings_message(app: &mut Signex, msg: SettingsMsg) -> Task<M
         SettingsMsg::DigiKeyStaleTokenRemoved(result) => {
             app.library.settings.digikey_worker_busy = false;
             let removed = result.is_ok();
-            digikey_oauth::log_stale_token_removal(result);
+            log_stale_token_removal(result);
             // The keyring is now empty: the panel must not keep saying
             // "Connected" over it (a reconnect cancelled late took the
             // earlier token with it).
@@ -240,60 +190,14 @@ fn handle_library_settings_message(app: &mut Signex, msg: SettingsMsg) -> Task<M
             if app.library.settings.mouser_in_flight {
                 return Task::none();
             }
-            let key = app.library.settings.mouser_api_key_buf.clone();
-            if key.is_empty() {
+            if app.library.settings.mouser_api_key_buf.is_empty() {
                 app.library.settings.mouser_status =
                     Some("Cannot test — paste an API key first.".to_string());
                 return Task::none();
             }
             app.library.settings.mouser_in_flight = true;
             app.library.settings.mouser_status = Some("Testing…".to_string());
-            let key_for_writeback = key.clone();
-            let i18n = std::sync::Arc::clone(&app.ui_state.i18n);
-            return Task::perform(
-                async move {
-                    let key_for_test = key.clone();
-                    crate::io_ports::worker::run_job(move || {
-                        const SENTINEL_MPN: &str = "RC0805FR-0710KL";
-                        let adapter = MouserAdapter::with_api_key(
-                            "https://api.mouser.com/api/v1/search/keyword",
-                            key_for_test,
-                            None,
-                            ReqwestTransport::shared(),
-                        );
-                        adapter
-                            .lookup_by_mpn(SENTINEL_MPN)
-                            .map(|_| ())
-                            .map_err(|e| e.to_string())
-                    })
-                    .await
-                    .unwrap_or_else(|e| Err(worker_panicked(&i18n, &e)))
-                },
-                move |result| {
-                    let result = match result {
-                        Ok(()) => {
-                            // MD-17 / #976: a missing OS keychain is a
-                            // visible failure, never a silent skip.
-                            persist_mouser_key(
-                                |key| {
-                                    if crate::config_root::is_override_active() {
-                                        return Err(signex_library::distributors::keyring::KeyringError::Backend(
-                                                crate::config_root::KEYRING_UNUSED_UNDER_OVERRIDE
-                                                    .to_string(),
-                                            ));
-                                    }
-                                    KeyringStore::for_provider("mouser", "default")?.set_secret(key)
-                                },
-                                &key_for_writeback,
-                            )
-                        }
-                        Err(e) => Err(e),
-                    };
-                    Message::Library(LibraryMessage::Settings(SettingsMsg::MouserTestResult(
-                        result,
-                    )))
-                },
-            );
+            return test_and_keep_mouser_key(app);
         }
         SettingsMsg::MouserTestResult(result) => {
             app.library.settings.mouser_in_flight = false;
@@ -347,20 +251,103 @@ fn request_digikey_disconnect(app: &mut Signex) -> Task<Message> {
     }
     settings.digikey_worker_busy = true;
     settings.digikey_disconnect_error = None;
-    let remove = settings.digikey_token_remover;
-    let i18n = std::sync::Arc::clone(&app.ui_state.i18n);
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(remove)
-                .await
-                .unwrap_or_else(|e| Err(worker_panicked(&i18n, &e)))
-        },
-        |result| {
-            Message::Library(LibraryMessage::Settings(SettingsMsg::DigiKeyDisconnected(
-                result,
-            )))
-        },
-    )
+    forget_digikey_sign_in(app, SettingsMsg::DigiKeyDisconnected)
+}
+
+/// Sign in to DigiKey in the browser, off `update`; `cancel` gives up.
+fn sign_in_to_digikey(app: &Signex, generation: u64, cancel: Arc<AtomicBool>) -> Task<Message> {
+    let source = DistributorSource::DigiKey;
+    let sign_in = account_request(app, DistributorRequest::SignIn { source, cancel });
+    let answer = on_worker(app, move || sign_in.answered());
+    Task::perform(answer, move |answer| {
+        let (connected_label, error) = match answer {
+            Ok(DistributorAnswer::SignedIn { account }) => (Some(account), None),
+            Ok(DistributorAnswer::Cancelled) => (None, None),
+            Ok(_) => (None, Some(unexpected())),
+            Err(reason) => (None, Some(reason)),
+        };
+        Message::Library(LibraryMessage::Settings(SettingsMsg::DigiKeyOAuthResult {
+            generation,
+            connected_label,
+            error,
+        }))
+    })
+}
+
+/// Take the DigiKey sign-in out of the keyring, off `update` (it can block on
+/// an unlock prompt); `done` says how that went.
+fn forget_digikey_sign_in(
+    app: &Signex,
+    done: fn(Result<(), String>) -> SettingsMsg,
+) -> Task<Message> {
+    let forget = CredentialChange::Forget(CredentialName::DigiKeySignIn);
+    let change = credential_change(app, forget);
+    let forgotten = on_worker(app, move || change.changed());
+    Task::perform(forgotten, move |result| {
+        Message::Library(LibraryMessage::Settings(done(result)))
+    })
+}
+
+/// Test the typed Mouser key and keep it when it works, off `update`.
+fn test_and_keep_mouser_key(app: &Signex) -> Task<Message> {
+    let typed = || Secret::new(app.library.settings.mouser_api_key_buf.clone());
+    let test = DistributorRequest::TestKey {
+        source: DistributorSource::Mouser,
+        key: typed(),
+    };
+    let test = account_request(app, test);
+    let keep = CredentialChange::Keep {
+        name: CredentialName::MouserKey,
+        secret: typed(),
+    };
+    let keep = credential_change(app, keep);
+    let kept = on_worker(app, move || match test.answered()? {
+        DistributorAnswer::KeyWorks => keep.changed().map_err(|why| key_not_saved(&why)),
+        _ => Err(unexpected()),
+    });
+    Task::perform(kept, |result| {
+        Message::Library(LibraryMessage::Settings(SettingsMsg::MouserTestResult(
+            result,
+        )))
+    })
+}
+
+/// Run `job` off `update`; a panic is a failure in the catalog's words.
+fn on_worker<T, J>(app: &Signex, job: J) -> impl Future<Output = Result<T, String>> + use<T, J>
+where
+    T: Send + 'static,
+    J: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    let i18n = Arc::clone(&app.ui_state.i18n);
+    async move {
+        crate::io_ports::worker::run_job(job)
+            .await
+            .unwrap_or_else(|e| Err(worker_panicked(&i18n, &e)))
+    }
+}
+
+/// Report the outcome of removing a token a cancelled flow stored anyway.
+///
+/// Cancel can land after the persist veto granted and the refresh token was
+/// written; the flow's `Connected` result is then dropped as stale, and
+/// nothing else would ever show the user that a valid token sits in the
+/// keyring. Best effort: a failed delete is reported with the manual remedy.
+/// Neither the token nor the authorization code is ever logged.
+fn log_stale_token_removal(result: Result<(), String>) {
+    match result {
+        Ok(()) => tracing::info!(
+            target: "signex::distributor",
+            distributor = "digikey",
+            "a DigiKey token stored by a cancelled OAuth flow was removed"
+        ),
+        Err(error) => tracing::warn!(
+            target: "signex::distributor",
+            distributor = "digikey",
+            error = %error,
+            "a cancelled DigiKey OAuth flow stored a token and it could not be removed; \
+             remove the `signex-distributor-digikey` / `refresh` entry from the OS credential store"
+        ),
+    }
 }
 
 fn finish_digikey_disconnect(app: &mut Signex, result: Result<(), String>) {
@@ -476,15 +463,11 @@ pub(super) fn save_in_turn(
     save()
 }
 
-/// Save a validated Mouser API key through `save` (the OS keychain in
-/// production) and turn a failure into the user-visible status text. There is
-/// no fallback store: when the keychain is unavailable the user is told why,
-/// and the key is not kept anywhere.
-fn persist_mouser_key(
-    save: impl FnOnce(&str) -> Result<(), signex_library::distributors::keyring::KeyringError>,
-    key: &str,
-) -> Result<(), String> {
-    save(key).map_err(|e| format!("API key valid, but it could not be saved: {e}"))
+/// The status text of a key that works but is not kept (MD-17 / #976). There
+/// is no fallback store: when the keychain is unavailable the user is told
+/// why, and the key is not kept anywhere.
+fn key_not_saved(why: &str) -> String {
+    format!("API key valid, but it could not be saved: {why}")
 }
 
 /// The reason a distributor settings worker gives when its thread panicked,
@@ -496,41 +479,6 @@ fn worker_panicked(i18n: &signex_i18n::I18n, error: impl std::fmt::Display) -> S
         "error" => error.to_string()
     )
     .into_string()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::persist_mouser_key;
-    use signex_library::distributors::keyring::KeyringError;
-
-    #[test]
-    fn mouser_key_save_failure_tells_user_why() {
-        let err = persist_mouser_key(
-            |_| Err(KeyringError::Backend("no Secret Service provider".into())),
-            "k",
-        )
-        .unwrap_err();
-        assert!(
-            err.starts_with("API key valid, but it could not be saved"),
-            "{err}"
-        );
-        assert!(err.contains("OS keychain unavailable"), "{err}");
-        assert!(err.contains("no Secret Service provider"), "{err}");
-    }
-
-    #[test]
-    fn mouser_key_save_success_passes_key_through() {
-        let mut seen = String::new();
-        let r = persist_mouser_key(
-            |k| {
-                seen = k.to_string();
-                Ok(())
-            },
-            "abc",
-        );
-        assert!(r.is_ok());
-        assert_eq!(seen, "abc");
-    }
 }
 
 /// Messages-panel text for a failed DigiKey connect.
