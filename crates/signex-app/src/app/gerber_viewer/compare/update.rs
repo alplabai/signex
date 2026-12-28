@@ -177,7 +177,10 @@ impl Signex {
                     crate::diagnostics::log_warning(format!(
                         "{}: {}",
                         super::state::file_name(&run.board.path),
-                        signex_output::fab::no_edge_gaps(why)
+                        signex_output::fab::no_edge_gaps(
+                            why,
+                            signex_output::fab::GaplessPours::Compared
+                        )
                     ));
                 }
                 compare.landed(run);

@@ -93,7 +93,10 @@ impl Signex {
                 crate::diagnostics::log_warning(format!(
                     "{}: {}",
                     name.to_string_lossy(),
-                    signex_output::fab::no_edge_gaps(&why)
+                    signex_output::fab::no_edge_gaps(
+                        &why,
+                        signex_output::fab::GaplessPours::Written
+                    )
                 ));
                 pcb_geom::EdgeGaps::none()
             }

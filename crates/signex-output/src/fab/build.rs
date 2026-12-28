@@ -182,12 +182,25 @@ fn gaps_on(board: &PcbBoard, whole_panel: bool, gaps: &EdgeGaps) -> EdgeGaps {
     }
 }
 
-/// What an output says when the board's design rules do not compile
-/// (`why`), so its pours are written with no board-edge gap (#4299); the
-/// app and `signex-batch` say it alike.
-pub fn no_edge_gaps(why: &str) -> String {
+/// What was done with a board's pours when its design rules do not compile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GaplessPours {
+    /// An output wrote them (#4299).
+    Written,
+    /// Compare with board compared them (#4382).
+    Compared,
+}
+
+/// What is said when the board's design rules do not compile (`why`), so
+/// its pours are `done` with no board-edge gap (#4299, #4382); the app and
+/// `signex-batch` say it alike.
+pub fn no_edge_gaps(why: &str, done: GaplessPours) -> String {
+    let done = match done {
+        GaplessPours::Written => "written",
+        GaplessPours::Compared => "compared",
+    };
     format!(
-        "the design rules do not compile ({why}), so the pours are written \
+        "the design rules do not compile ({why}), so the pours are {done} \
          with no board-edge clearance"
     )
 }

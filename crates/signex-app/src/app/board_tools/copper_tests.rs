@@ -420,3 +420,59 @@ fn stitching_keeps_a_written_clearance_rule() {
     );
     assert_eq!(checked(&app), 0);
 }
+
+/// The fixture board with its GND area a pour and the board outline its
+/// own (-5, -5)..(5, 5).
+fn poured_to_the_edge() -> PcbBoard {
+    let mut board = board();
+    board.zones[0].fill_type = signex_types::zone_pour::POUR_FILL.into();
+    board.outline = board.zones[0].outline.clone();
+    board
+}
+
+/// How far from the board's centre each new via's disc reaches, mm.
+fn via_reach(app: &Signex, path: &Path) -> Vec<f64> {
+    (board_of(app, path).vias.iter())
+        .filter(|v| v.uuid != id(20))
+        .map(|v| v.position.x.abs().max(v.position.y.abs()) + v.diameter / 2.0)
+        .collect()
+}
+
+const EDGE_RULE: &str = "rule edge_gap on edge require clearance >= 1mm";
+
+/// #4382: Via Stitching from the menu, through `update`, places its vias on
+/// the pour as it fills under the written edge rule: no via disc within the
+/// 1 mm gap. With no edge rule the outer row reaches into that band.
+#[test]
+fn menu_stitching_keeps_vias_out_of_the_pours_edge_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), poured_to_the_edge());
+    app.document_state.machine_rules.drc = signex_types::project::DrcRuleSet::default();
+    select_zone(&mut app, &path, id(10));
+    run(&mut app, "stitch_vias");
+    assert!(
+        via_reach(&app, &path).iter().any(|r| *r > 4.0),
+        "no rule: the band holds vias"
+    );
+    undo(&mut app);
+    app.document_state.machine_rules.drc.dsl = Some(EDGE_RULE.into());
+    select_zone(&mut app, &path, id(10));
+    run(&mut app, "stitch_vias");
+    let reach = via_reach(&app, &path);
+    assert!(!reach.is_empty(), "the pour inside the gap is stitched");
+    assert!(reach.iter().all(|r| *r <= 4.0 + 1e-9), "{reach:?}");
+}
+
+/// #4382: `stitch_vias id=<pour>` from operands keeps the same gap.
+#[test]
+fn stitching_a_pour_by_id_keeps_its_edge_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), poured_to_the_edge());
+    app.document_state.machine_rules.drc = signex_types::project::DrcRuleSet::default();
+    app.document_state.machine_rules.drc.dsl = Some(EDGE_RULE.into());
+    let zone = format!("id={}", id(10));
+    let outcome = run_operands(&mut app, &path, "stitch_vias", &[zone.as_str(), "pitch=2"]);
+    assert!(answered_uuids(&outcome, "added") > 0);
+    let reach = via_reach(&app, &path);
+    assert!(reach.iter().all(|r| *r <= 4.0 + 1e-9), "{reach:?}");
+}

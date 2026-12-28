@@ -117,8 +117,12 @@ fn stitching_a_pour_keeps_off_its_edge_gap() {
     let after = one_step(kept);
     let new = after.vias.iter().filter(|v| v.uuid != id(20));
     for via in new {
-        let reach = via.position.x.abs().max(via.position.y.abs());
-        assert!(reach <= 3.5 + 1e-9, "a via at {reach} mm from the centre");
+        // The via's whole disc (0.6 mm across) stays inside the fill.
+        let reach = via.position.x.abs().max(via.position.y.abs()) + via.diameter / 2.0;
+        assert!(
+            reach <= 3.5 + 1e-9,
+            "a via reaching {reach} mm from the centre"
+        );
     }
 }
 

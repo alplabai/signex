@@ -721,3 +721,43 @@ fn the_cross_selection_names_the_net_and_the_part_of_the_pin() {
         .expect("the fab notes");
     assert!(super::show_pcb::cross_selection(&edited_board(), none).is_empty());
 }
+
+/// #4382: a compare whose board rules do not compile (a net class whose
+/// clearance is no number covers every net) compares the pours with no
+/// edge gap and, when it lands through `update`, says so in Messages in
+/// the compare's own words.
+#[test]
+fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let board = save_board(dir.path(), &edited_board());
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let mut broken = signex_types::net_class::NetClass::named("Broken");
+    broken.patterns = vec!["*".into()];
+    broken.clearance = f64::NAN;
+    let edge_rules = super::edge_rules::EdgeRules::of_setup(&board, vec![broken]);
+    let opened = open(&app);
+    let result = run::run(CompareJob {
+        source: BoardSource::Search(vec![board.clone()]),
+        package: opened.package.clone(),
+        paths: opened.paths.clone(),
+        tolerance_nm: 10_000,
+        by_hand: Vec::new(),
+        edge_rules: std::sync::Arc::new(edge_rules),
+    });
+    assert!(
+        result.as_ref().is_ok_and(|run| run.no_edge_gaps.is_some()),
+        "the run keeps why"
+    );
+    let mark = crate::diagnostics::newest_entry_id();
+    send(&mut app, CompareMsg::Compared { job, result });
+    let said = crate::diagnostics::entries_since(mark).entries;
+    assert!(
+        said.iter().any(|e| e
+            .message
+            .contains("so the pours are compared with no board-edge clearance")),
+        "{said:?}"
+    );
+}

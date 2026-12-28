@@ -18,7 +18,9 @@ use std::path::Path;
 
 use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
-use signex_engine::pcb::route::{GlossAsk, RouteDraft, RouteGloss, RoutedLeg, checked_gloss};
+use signex_engine::pcb::route::{
+    GlossAsk, RouteDraft, RouteGloss, RoutedLeg, checked_gloss_keeping_edges,
+};
 use signex_i18n::{ids, t};
 use signex_types::corner::CornerMode;
 use signex_types::net_class::NetClass;
@@ -108,12 +110,15 @@ pub(super) fn checked_route_gloss(inputs: &GlossInputs, draft: &RouteDraft) -> O
         classes: inputs.classes,
         excluded: &excluded,
     };
-    checked_gloss(
+    // The island check reads pours as the board shows them (#4382).
+    let gaps = rules.pour_edge_gaps(inputs.board);
+    checked_gloss_keeping_edges(
         inputs.board,
         draft,
         &ask,
         &clearance,
         rules.widest_clearance(),
+        &gaps,
     )
 }
 

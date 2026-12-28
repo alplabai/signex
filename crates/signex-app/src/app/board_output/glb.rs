@@ -495,4 +495,59 @@ mod tests {
         let job = board_glb_job(&app, &path, false).expect("the board is open");
         assert!(!job.edge_gaps.is_empty(), "the pour keeps the rule's gap");
     }
+
+    /// A net-2 pour drawn past the fixture board's 50 x 30 mm outline.
+    fn poured() -> PcbBoard {
+        let mut pcb = board();
+        pcb.zones.push(
+            serde_json::from_value(json!({
+                "uuid": uuid::Uuid::from_u128(40), "net": 2, "net_name": "GND",
+                "layer": "TopCopper", "fill_type": "pour",
+                "outline": [{"x": -5.0, "y": -5.0}, {"x": 55.0, "y": -5.0},
+                            {"x": 55.0, "y": 35.0}, {"x": -5.0, "y": 35.0}],
+            }))
+            .expect("a pour"),
+        );
+        pcb
+    }
+
+    /// Top copper in the 3D view's scene at board point (`x`, `y`).
+    fn scene_copper_at(app: &Signex, x: f32, y: f32) -> bool {
+        let built = app.board_3d_scene().expect("the 3D view is shown");
+        let scene = &built.scene;
+        let origin = [x, -y, scene.thickness_mm + 1.0];
+        (scene.layer_ranges.iter())
+            .filter(|(name, _)| name.as_str() == "Top/Copper")
+            .any(|(_, range)| {
+                (scene.scene)
+                    .ray_hit(range.clone(), origin, [0.0, 0.0, -1.0])
+                    .is_some()
+            })
+    }
+
+    /// #4382: the 3D view, opened through `update`, fills the pour with
+    /// the gap of the project's edge rule; set after the view opened, the
+    /// rule reaches the scene at the next message, worked out in `update`.
+    #[test]
+    fn the_3d_view_keeps_the_pours_edge_gap_from_the_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _path) = app_with_pcb(dir.path(), poured());
+        crate::app::board_output::tests::run(&mut app, "view_board_3d");
+        assert!(
+            scene_copper_at(&app, 49.5, 15.0),
+            "no rule: copper to the edge"
+        );
+        let mut rules = ProjectRules::default();
+        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm".into());
+        app.document_state.projects[0].data.rules = Some(rules);
+        let _ = app.update(Message::Ui(crate::app::UiMsg::Noop));
+        assert!(
+            !scene_copper_at(&app, 49.5, 15.0),
+            "0.5 mm from the edge: bare"
+        );
+        assert!(
+            scene_copper_at(&app, 48.0, 15.0),
+            "past the 1 mm gap: copper"
+        );
+    }
 }

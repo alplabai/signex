@@ -129,7 +129,7 @@ pub(crate) use crate::app::core::edit_preview::EditPreview;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::{CallSteps, PlacedRun};
 pub use benches::Benches;
-pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
+pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{

@@ -11,7 +11,8 @@
 use signex_drc::EdgeGaps;
 use signex_i18n::I18n;
 use signex_output::fab::{
-    BuildRequest, FabMessage, build_files, kinds_of, no_edge_gaps, note_message, variant_refusal,
+    BuildRequest, FabMessage, GaplessPours, build_files, kinds_of, no_edge_gaps, note_message,
+    variant_refusal,
 };
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind, PlannedOutput};
@@ -155,7 +156,10 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         .map(|note| format!("{output}: {}", said(&note_message(note))))
         .collect();
     if let Some(why) = gaps_refused {
-        warnings.push(format!("{output}: {}", no_edge_gaps(&why)));
+        warnings.push(format!(
+            "{output}: {}",
+            no_edge_gaps(&why, GaplessPours::Written)
+        ));
     }
     let made = built
         .files

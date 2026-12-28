@@ -116,8 +116,8 @@ pub use item_box::item_box;
 pub use measure::{Span, edge_gap, outline_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
-    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph,
-    net_graph_all_rings, nodes_touch,
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match,
+    islands_match_keeping_edges, net_graph, net_graph_all_rings, nodes_touch,
 };
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,

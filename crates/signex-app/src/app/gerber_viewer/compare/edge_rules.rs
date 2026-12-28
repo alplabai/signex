@@ -54,6 +54,21 @@ impl EdgeRules {
         Self { boards }
     }
 
+    /// One board's setup, `net_classes` and no rule layers, for a test.
+    #[cfg(test)]
+    pub(super) fn of_setup(path: &Path, net_classes: Vec<NetClass>) -> Self {
+        Self {
+            boards: vec![BoardSetup {
+                path: path.to_path_buf(),
+                net_classes,
+                layers: Layers {
+                    profile: None,
+                    project: None,
+                },
+            }],
+        }
+    }
+
     /// The gaps of `board`, read from `path`, and why there are none when
     /// its rules do not compile (#4382): a check refuses to run on that
     /// board, and the compare, as Fabrication Outputs does, says so in

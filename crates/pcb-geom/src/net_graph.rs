@@ -127,11 +127,23 @@ pub fn end_contacts(board: &PcbBoard, net: u32, route: &BTreeSet<ItemRef>) -> Ve
 /// ([`left_alone`]). `false` when either board's copper of `nets` cannot
 /// all be read.
 pub fn islands_match(before: &PcbBoard, after: &PcbBoard, nets: &BTreeSet<u32>) -> bool {
+    islands_match_keeping_edges(before, after, nets, &EdgeGaps::none())
+}
+
+/// [`islands_match`] with each board's pours filled keeping the board
+/// outline clearance `gaps` gives them (#4382), as the board shows them:
+/// copper the edge gap takes away joins nothing on either board.
+pub fn islands_match_keeping_edges(
+    before: &PcbBoard,
+    after: &PcbBoard,
+    nets: &BTreeSet<u32>,
+    gaps: &EdgeGaps,
+) -> bool {
     let (Some(old), Some(new)) = (net_graph(before, nets), net_graph(after, nets)) else {
         return false;
     };
-    let (was, was_pieces) = old.item_islands(before);
-    let (now, now_pieces) = new.item_islands(after);
+    let (was, was_pieces) = old.item_islands(before, gaps);
+    let (now, now_pieces) = new.item_islands(after, gaps);
     if left_alone(&was_pieces, &now_pieces) {
         return false;
     }
@@ -634,8 +646,12 @@ impl NetGraph {
     /// The island of every item of the graph on `board` (the board it was
     /// built from), the zones joining through their copper; and every piece
     /// of zone copper, marked when its island holds no item.
-    fn item_islands(&self, board: &PcbBoard) -> (BTreeMap<ItemRef, usize>, Vec<ZonePiece>) {
-        let (areas, _) = self.zone_copper(board);
+    fn item_islands(
+        &self,
+        board: &PcbBoard,
+        gaps: &EdgeGaps,
+    ) -> (BTreeMap<ItemRef, usize>, Vec<ZonePiece>) {
+        let (areas, _) = self.zone_copper(board, gaps);
         let links = self.area_links(&areas);
         let roots = self.islands(areas.len(), &links, &BTreeSet::new());
         let count = self.nodes.len();

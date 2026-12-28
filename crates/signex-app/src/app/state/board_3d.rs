@@ -133,6 +133,39 @@ pub struct Board3dSession {
     /// The exploded scene, keyed by the assembled scene's generation and
     /// the explode it was moved by.
     exploded: RefCell<Option<(u64, Explode, BuiltScene)>>,
+    /// The board-edge clearance the board's pours keep (#4382), worked out
+    /// in `update` (`Signex::sync_board_3d_edge_gaps`) when what it reads
+    /// changed; the view only reads it, so no frame compiles rules.
+    edge_gaps: pcb_geom::EdgeGaps,
+    /// What `edge_gaps` was worked out from; `None` before the first time.
+    gaps_from: Option<GapInputs>,
+}
+
+/// What a board's pour edge gaps are worked out from besides its pours: the
+/// board's revision, its project's stored DRC rules, this machine's rules
+/// and the project's net classes.
+#[derive(Clone, PartialEq)]
+pub struct GapInputs {
+    pub revision: u64,
+    pub project: Option<signex_types::project::DrcRuleSet>,
+    pub machine: signex_types::project::DrcRuleSet,
+    pub net_classes: Vec<signex_types::net_class::NetClass>,
+}
+
+impl GapInputs {
+    /// Whether these are the inputs given, compared in place (no copy).
+    pub fn are(
+        &self,
+        revision: u64,
+        project: Option<&signex_types::project::DrcRuleSet>,
+        machine: &signex_types::project::DrcRuleSet,
+        net_classes: &[signex_types::net_class::NetClass],
+    ) -> bool {
+        self.revision == revision
+            && self.project.as_ref() == project
+            && self.machine == *machine
+            && self.net_classes.as_slice() == net_classes
+    }
 }
 
 impl Board3dSession {
@@ -165,7 +198,28 @@ impl Board3dSession {
             models_version: 0,
             built: RefCell::new(None),
             exploded: RefCell::new(None),
+            edge_gaps: pcb_geom::EdgeGaps::none(),
+            gaps_from: None,
         }
+    }
+
+    /// Whether the edge gaps were worked out from other inputs than these,
+    /// or not yet: `update` then works them out again.
+    pub fn edge_gaps_stale(
+        &self,
+        revision: u64,
+        project: Option<&signex_types::project::DrcRuleSet>,
+        machine: &signex_types::project::DrcRuleSet,
+        net_classes: &[signex_types::net_class::NetClass],
+    ) -> bool {
+        !(self.gaps_from.as_ref())
+            .is_some_and(|from| from.are(revision, project, machine, net_classes))
+    }
+
+    /// Keep `gaps`, worked out from `inputs`, for the scene.
+    pub fn keep_edge_gaps(&mut self, gaps: pcb_geom::EdgeGaps, inputs: GapInputs) {
+        self.edge_gaps = gaps;
+        self.gaps_from = Some(inputs);
     }
 
     /// Is the Explode popover or the screenshot menu open?
@@ -175,18 +229,16 @@ impl Board3dSession {
 
     /// The scene of `board` at `revision` as `view` shows it, moved apart by
     /// the explode, built when anything it depends on changed since the last
-    /// call. Drawing and picking both read it. The pours fill keeping
-    /// `edge_gaps`, the board-edge clearance the board's rules give them
-    /// (#4382).
+    /// call. Drawing and picking both read it. The pours fill keeping the
+    /// edge gaps `update` keeps here (#4382); the view never works them out.
     pub fn scene(
         &self,
         board: &PcbBoard,
         revision: u64,
         view: &PcbLayerView,
         colors: Board3dColors,
-        edge_gaps: &pcb_geom::EdgeGaps,
     ) -> BuiltScene {
-        let assembled = self.assembled_scene(board, revision, view, colors, edge_gaps);
+        let assembled = self.assembled_scene(board, revision, view, colors);
         if self.explode.is_assembled() {
             return assembled;
         }
@@ -211,20 +263,24 @@ impl Board3dSession {
         revision: u64,
         view: &PcbLayerView,
         colors: Board3dColors,
-        edge_gaps: &pcb_geom::EdgeGaps,
     ) -> BuiltScene {
+        let mut built = self.built.borrow_mut();
+        // Compared in place: a frame that reuses the scene copies nothing.
+        if let Some((cached, scene)) = built.as_ref()
+            && cached.revision == revision
+            && cached.view == *view
+            && cached.models == self.models_version
+            && cached.edge_gaps == self.edge_gaps
+        {
+            return scene.clone();
+        }
         let key = SceneKey {
             revision,
             view: view.clone(),
             models: self.models_version,
-            edge_gaps: edge_gaps.clone(),
+            edge_gaps: self.edge_gaps.clone(),
         };
-        let mut built = self.built.borrow_mut();
-        if let Some((cached, scene)) = built.as_ref()
-            && *cached == key
-        {
-            return scene.clone();
-        }
+        let edge_gaps = &self.edge_gaps;
         let scene = BuiltScene {
             scene: Arc::new(build_board_scene(&Board3dInput {
                 board,
@@ -527,18 +583,38 @@ mod tests {
         );
     }
 
-    /// #4382: the scene is built with the pours' board-edge gap and rebuilt
-    /// when the gap changes with the board unchanged (an edge rule edited),
-    /// not when it is asked again with the same gap.
+    /// #4382: the scene is built with the edge gaps the session keeps and
+    /// rebuilt when they change with the board unchanged (an edge rule
+    /// edited), not when it is asked again with the same gaps; the gaps are
+    /// stale exactly when what they were worked out from changed.
     #[test]
     fn a_changed_edge_gap_rebuilds_the_scene() {
-        let session = Board3dSession::open(Path::new("board.snxpcb"));
+        let mut session = Board3dSession::open(Path::new("board.snxpcb"));
         let board = crate::app::handlers::document_files::save_async_tests::empty_board();
         let view = PcbLayerView::default();
         let colors = crate::pcb_canvas::layer_style::board_3d_colors();
-        let none = pcb_geom::EdgeGaps::none();
-        let first = session.scene(&board, 1, &view, colors, &none);
-        let again = session.scene(&board, 1, &view, colors, &none);
+        let machine = signex_types::project::DrcRuleSet::default();
+        assert!(session.edge_gaps_stale(1, None, &machine, &[]), "none yet");
+        let inputs = GapInputs {
+            revision: 1,
+            project: None,
+            machine: machine.clone(),
+            net_classes: Vec::new(),
+        };
+        session.keep_edge_gaps(pcb_geom::EdgeGaps::none(), inputs.clone());
+        assert!(!session.edge_gaps_stale(1, None, &machine, &[]));
+        assert!(
+            session.edge_gaps_stale(2, None, &machine, &[]),
+            "a new revision"
+        );
+        let mut ruled_set = machine.clone();
+        ruled_set.dsl = Some("rule e on edge require clearance >= 1mm".into());
+        assert!(
+            session.edge_gaps_stale(1, Some(&ruled_set), &machine, &[]),
+            "new rules"
+        );
+        let first = session.scene(&board, 1, &view, colors);
+        let again = session.scene(&board, 1, &view, colors);
         assert_eq!(first.generation, again.generation, "the same gap: cached");
         let mut ruled = board.clone();
         ruled.zones.push(
@@ -551,7 +627,8 @@ mod tests {
             .expect("a pour"),
         );
         let gaps = pcb_geom::EdgeGaps::of_pours(&ruled, |_, _| 300_000);
-        let gapped = session.scene(&board, 1, &view, colors, &gaps);
+        session.keep_edge_gaps(gaps, inputs);
+        let gapped = session.scene(&board, 1, &view, colors);
         assert_ne!(gapped.generation, first.generation, "a new gap: rebuilt");
     }
 }
