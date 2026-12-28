@@ -182,12 +182,15 @@ pub(super) fn board_listing(fonts: &[ProjectFontFamily], read: &ProjectFontRead)
             let listed = (families_listing(fonts, &path).into_iter())
                 .map(pcb_geom::listed_family)
                 .collect();
-            let seen = if read.kept.contains(&path) {
-                ListedRead::Kept
-            } else if read.board_faces.iter().any(|(file, _)| *file == path) {
+            // A file read in this pass is judged by that read, even when the
+            // fonts tab also keeps it (a loaded file read again for this
+            // project), so it is verified once and then trusted.
+            let seen = if read.board_faces.iter().any(|(file, _)| *file == path) {
                 ListedRead::Verified
             } else if read.board_faceless.contains(&path) {
                 ListedRead::Faceless
+            } else if read.kept.contains(&path) {
+                ListedRead::Kept
             } else {
                 ListedRead::Unread
             };
@@ -815,10 +818,13 @@ mod tests {
             "assets/fonts/b.ttf".to_string(),
             "assets/fonts/c.ttf".to_string(),
         );
-        let fonts = [family("All", &[a.clone(), b.clone(), c.clone()])];
+        let d = "assets/fonts/d.ttf".to_string();
+        let fonts = [family("All", &[a.clone(), b.clone(), c.clone(), d.clone()])];
+        // d: read in this pass and kept by the fonts tab too.
         let read = ProjectFontRead {
-            kept: vec![a.clone()],
+            kept: vec![a.clone(), d.clone()],
             board_faceless: vec![b.clone()],
+            board_faces: vec![(d.clone(), Vec::new())],
             ..Default::default()
         };
         let listing = board_listing(&fonts, &read);
@@ -826,6 +832,11 @@ mod tests {
         assert_eq!(seen(&a), Some(ListedRead::Kept));
         assert_eq!(seen(&b), Some(ListedRead::Faceless));
         assert_eq!(seen(&c), Some(ListedRead::Unread));
+        assert_eq!(
+            seen(&d),
+            Some(ListedRead::Verified),
+            "this pass's read first"
+        );
     }
 
     /// A project may list a family name its file does not contain (to take
@@ -966,5 +977,11 @@ mod tests {
         assert!(draws(&a), "the project that loaded it");
         assert!(!draws(&b), "a tampered file under the loaded name");
         assert!(draws(&c), "a genuine copy under the loaded name");
+        // The genuine copy read in that pass is verified, though the fonts
+        // tab keeps it, so its next read trusts it instead of reading again.
+        let path = hashed(ROBOTO);
+        assert!(faces.verified_files(&a).contains(&path));
+        assert!(faces.verified_files(&c).contains(&path));
+        assert!(!faces.verified_files(&b).contains(&path));
     }
 }
