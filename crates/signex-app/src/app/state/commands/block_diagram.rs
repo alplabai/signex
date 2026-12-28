@@ -7,7 +7,8 @@ use signex_commands::DocumentTarget;
 use uuid::Uuid;
 
 use super::{CommandCall, CommandPlan, DiagramPlan, PlanRefusal};
-use crate::app::block_diagram::{DiagramEdit, Refusal};
+use crate::app::core::block_diagram_edit::DiagramEdit;
+use crate::app::core::block_diagram_refusal::Refusal;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::{DocumentEntry, DocumentKind};
 use crate::app::state::DocumentState;

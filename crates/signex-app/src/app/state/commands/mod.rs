@@ -15,7 +15,7 @@ use signex_i18n_ids::Translatable;
 use uuid::Uuid;
 
 use super::{DocumentState, ProjectId};
-use crate::app::block_diagram::DiagramEdit;
+use crate::app::core::block_diagram_edit::DiagramEdit;
 use crate::app::core::call_context::CallContext;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;

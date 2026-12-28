@@ -10,64 +10,18 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
-use signex_types::block_diagram::{
-    BlockDiagram, BlockDiagramError, BlockFields, BlockPatch, Endpoint, Interface, PortDirection,
-    PortSide,
-};
+use signex_types::block_diagram::{BlockDiagram, BlockDiagramError, BlockPatch};
 use signex_types::object_id::IdSource;
-use signex_types::theme::Color;
 use uuid::Uuid;
 
 use super::file_name;
 use super::refusal::Refusal;
 use super::state::{DiagramItem, has_item};
 use crate::app::Signex;
+pub(crate) use crate::app::core::block_diagram_edit::DiagramEdit;
 use crate::app::engine_ids::app_ids;
 use crate::app::state::DocumentState;
 use crate::extension::EditKind;
-
-/// One edit of a block diagram.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum DiagramEdit {
-    AddBlock(BlockFields),
-    SetBlock(Uuid, BlockPatch),
-    RemoveBlock(Uuid),
-    AddPort {
-        block: Uuid,
-        name: String,
-        side: PortSide,
-        offset_mm: f64,
-        direction: PortDirection,
-    },
-    RemovePort(Uuid),
-    Connect {
-        from: Endpoint,
-        to: Endpoint,
-        interface: Interface,
-        label: String,
-    },
-    SetConnection {
-        id: Uuid,
-        interface: Option<Interface>,
-        label: Option<String>,
-    },
-    Disconnect(Uuid),
-    AddGroup {
-        name: String,
-        color: Option<Color>,
-        blocks: Vec<Uuid>,
-    },
-    SetGroup {
-        id: Uuid,
-        name: Option<String>,
-        color: Option<Option<Color>>,
-    },
-    RemoveGroup(Uuid),
-    /// The selection deleted as one step. A block takes its ports and
-    /// connections with it; an object already gone with an earlier one is
-    /// passed over.
-    RemoveItems(Vec<DiagramItem>),
-}
 
 fn to_json<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
