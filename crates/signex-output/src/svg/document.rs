@@ -609,6 +609,16 @@ impl SvgRenderContext {
             &opts.schematic_defaults,
             &opts.images,
         );
+        // The pictures of the placed parts, above the circuit (#4373).
+        super::symbol_pictures::push_symbol_pictures(
+            &mut elements,
+            &sheet.schematic,
+            &xform,
+            &opts.images,
+            &not_fitted,
+            palette.paper,
+            &mut layers,
+        );
         // Timing diagrams are always above the circuit (#3522, Q-S6).
         let timing_start = elements.len();
         let broken_timing =
@@ -706,12 +716,14 @@ impl SvgRenderContext {
                     y,
                     width,
                     height,
+                    turn,
                     opacity,
                     picture,
                 } => super::images::draw_raster(
                     &mut pixmap,
                     picture,
                     (*x, *y, *width, *height),
+                    *turn,
                     *opacity,
                 ),
             }
@@ -756,13 +768,14 @@ fn encode_svg_document(width: f32, height: f32, elements: &[SvgElement]) -> Stri
                 y,
                 width,
                 height,
+                turn,
                 opacity,
                 picture,
             } => {
                 let _ = writeln!(
                     out,
                     "  {}",
-                    super::images::image_tag(picture, (*x, *y, *width, *height), *opacity)
+                    super::images::image_tag(picture, (*x, *y, *width, *height), *turn, *opacity)
                 );
             }
             SvgElement::Text {

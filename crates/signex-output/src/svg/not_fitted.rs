@@ -14,9 +14,9 @@ use crate::pdf::palette::SchematicPalette;
 use signex_types::net_class::NetLineStyle;
 use signex_types::project::VariantSettings;
 use signex_types::schematic::{
-    Aabb, LibSymbol, NOT_FITTED_BADGE_TEXT_MM, NOT_FITTED_CROSS_WIDTH_SCALE, NotFittedBadge,
-    NotFittedStyle, Point, SchematicDefaults, Symbol, aabb_edges, body_bounds, greyed_ink,
-    not_fitted_cross,
+    Aabb, LibSymbol, NOT_FITTED_BADGE_TEXT_MM, NOT_FITTED_CROSS_WIDTH_SCALE,
+    NOT_FITTED_PAPER_SHARE, NotFittedBadge, NotFittedStyle, Point, SchematicDefaults, Symbol,
+    aabb_edges, body_bounds, greyed_ink, not_fitted_cross,
 };
 
 /// The symbols of one page whose part is not fitted in the printed variant
@@ -37,6 +37,12 @@ impl NotFitted {
     pub(super) fn look_of(&self, sym: &Symbol) -> Option<NotFittedStyle> {
         self.drawn.contains(&sym.uuid).then_some(self.style)
     }
+
+    /// Whether `sym`'s body draws: fitted, or not fitted in a style that
+    /// draws it. Its pictures draw when it does (#4373).
+    pub(super) fn draws_body_of(&self, sym: &Symbol) -> bool {
+        self.look_of(sym).is_none_or(NotFittedStyle::draws_body)
+    }
 }
 
 /// The not-fitted symbols of `sheet`. Read only when something uses them:
@@ -46,17 +52,32 @@ pub(super) fn not_fitted_on_page(
     opts: &PdfOptions,
     inputs: Option<&SvgEvaluatorInputs<'_>>,
 ) -> NotFitted {
+    not_fitted_with(
+        sheet,
+        opts,
+        inputs.and_then(|inputs| inputs.variant_settings),
+        inputs.and_then(|inputs| inputs.placed_fits),
+    )
+}
+
+/// [`not_fitted_on_page`] from the project's variant `settings` and the
+/// export's `fits` (`None` decides the page on its own).
+pub(super) fn not_fitted_with(
+    sheet: &SheetSnapshot,
+    opts: &PdfOptions,
+    settings: Option<&VariantSettings>,
+    fits: Option<&crate::PlacedFits>,
+) -> NotFitted {
     if !opts.draw_not_fitted && opts.layers.is_none() {
         return NotFitted::default();
     }
-    let in_variant = variant_not_fitted(sheet, opts, inputs);
+    let in_variant = variant_not_fitted(sheet, opts, settings, fits);
     let drawn = if opts.draw_not_fitted {
         in_variant.clone()
     } else {
         HashSet::new()
     };
-    let style = inputs
-        .and_then(|inputs| inputs.variant_settings)
+    let style = settings
         .map(VariantSettings::not_fitted_style)
         .unwrap_or_default();
     NotFitted {
@@ -70,14 +91,13 @@ pub(super) fn not_fitted_on_page(
 fn variant_not_fitted(
     sheet: &SheetSnapshot,
     opts: &PdfOptions,
-    inputs: Option<&SvgEvaluatorInputs<'_>>,
+    settings: Option<&VariantSettings>,
+    fits: Option<&crate::PlacedFits>,
 ) -> HashSet<uuid::Uuid> {
     let sheets_only = VariantSettings::default();
-    let settings = inputs
-        .and_then(|inputs| inputs.variant_settings)
-        .unwrap_or(&sheets_only);
+    let settings = settings.unwrap_or(&sheets_only);
     let variant = opts.variant.as_deref();
-    match inputs.and_then(|inputs| inputs.placed_fits) {
+    match fits {
         Some(fits) => fits.not_fitted_on(&sheet.schematic, &sheet.placement, variant, settings),
         None => crate::variant_fit::not_fitted_symbols(
             &sheet.schematic,
@@ -107,9 +127,9 @@ pub(super) fn grey_elements(elements: &mut [SvgElement], paper: (f32, f32, f32))
                 }
             }
             SvgElement::Text { fill_rgb, .. } => *fill_rgb = greyed_rgb(*fill_rgb, paper),
-            // A part never draws a picture: images are sheet drawings, not
-            // symbol graphics, so nothing here is greyed.
-            SvgElement::Image { .. } => {}
+            // A part's picture (#4373) lets the paper show through by the
+            // share `greyed_ink` moves an ink toward it: the same blend.
+            SvgElement::Image { opacity, .. } => *opacity *= 1.0 - NOT_FITTED_PAPER_SHARE,
         }
     }
 }

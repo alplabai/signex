@@ -329,6 +329,26 @@ The Export PDF window's print preview reads the same files on its layout
 job's thread and draws the pictures the PDF embeds (#3249). A file it could
 not read is named in Messages once per layout.
 
+The pictures of placed parts (#4367) go through the same drawing (#4373):
+above the circuit, in the frame the canvas draws them in
+(`SchematicSheet::placed_symbol_images`), flipped left to right in their box
+when the part is mirrored and the box turned with the part. A page element
+carries the box and its turn (`SvgElement::Image::turn`), and the PDF, the
+SVG document and the preview place it from the same axes. The files are the
+project's `assets/images` copies, read like a sheet image's, so a picture
+that is missing, refused or changed is named in Messages the same way.
+
+A part not fitted in the printed variant takes its body's not-fitted look
+for its picture too. A style that leaves the body out (`Hidden`, `Outline`)
+leaves the picture out. A style that greys the body (`Greyed`, `GreyCross`)
+lays the picture at the opacity that lets the paper show through by the
+share the grey moves an ink toward the paper, so the blend is the same. The
+other styles draw the picture as is. The picture is in its part's PDF
+layer: Not-fitted parts or Parts. The files an export reads are those of
+the pictures it draws (`signex_output::svg::drawn_images`, used by the app
+and the batch run), so a part whose body is left out reads no picture and
+names no missing file in Messages.
+
 ## Images in library symbols
 
 A library symbol can hold a picture (#4367): a logo, a connector drawing, a
@@ -404,9 +424,6 @@ Not yet covered, each a follow-up:
 - the ERC check for a missing image file, and the asset report's counts
   (the Projects tree's uses and the status bar's missing count), which see
   sheet images only;
-- the SVG and PDF exports and the print preview (#4373), which draw a symbol
-  picture's border only; until then each export says in one Messages line
-  how many symbol pictures it left out;
 - a picture of a part in a database library, whose library folder holds no
   `assets/images/`, so it is reported missing;
 - the alternate-drawing switch of a placed part, which does not copy the

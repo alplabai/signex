@@ -4,15 +4,14 @@
 //! thread into `PdfOptions::images`. A pick not saved yet is taken from
 //! memory; a file that is missing, refused or changed is left out, its image
 //! prints as an empty box, and the export says so (#3249). The pictures of
-//! placed parts (#4367) are not drawn yet (#4373): the export counts them
-//! in one Messages line.
+//! placed parts (#4367) are read and said the same way (#4373).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_i18n::{I18n, RenderTranslatable, Translatable, ids};
 use signex_output::svg::ExportImages;
-use signex_types::schematic::SchDrawing;
+use signex_types::schematic::SchImage;
 
 use crate::app::Signex;
 
@@ -45,19 +44,6 @@ pub(crate) struct ExportImageReads {
     reads: Vec<(PathBuf, String, String)>,
     /// `(file, hash, bytes)` of the picks a save will copy.
     ready: Vec<(String, String, Arc<[u8]>)>,
-    /// How many pictures the placed parts draw (#4367): the exports draw
-    /// only their borders until #4373, and say so.
-    symbol_pictures: usize,
-}
-
-/// The Messages line for the symbol pictures an export left out; `None`
-/// when there are none.
-pub(crate) fn symbol_pictures_warning(count: usize) -> Option<String> {
-    (count > 0).then(|| {
-        Translatable::new(ids::IMAGES_EXPORT_SYMBOL_PICTURES)
-            .arg("count", count)
-            .render_en_us()
-    })
 }
 
 impl ExportImageReads {
@@ -65,8 +51,6 @@ impl ExportImageReads {
     /// each that does not. Blocking: it reads the files.
     pub(crate) fn read(self) -> ReadImages {
         let mut out = ReadImages::default();
-        out.warnings
-            .extend(symbol_pictures_warning(self.symbol_pictures));
         for (file, hash, bytes) in self.ready {
             out.images.insert(file, hash, bytes);
         }
@@ -104,50 +88,63 @@ impl ExportImageReads {
 }
 
 impl Signex {
-    /// The image files the sheets of `ctx` name, each with the folder it is
-    /// relative to; a pick waiting for its save comes with its bytes.
+    /// The image files an export of `ctx` with `opts` draws, each with the
+    /// folder it is relative to; a pick waiting for its save comes with its
+    /// bytes.
     pub(crate) fn export_image_reads(
         &self,
         ctx: &signex_output::ExportContext,
+        opts: &signex_output::PdfOptions,
     ) -> ExportImageReads {
-        export_image_reads(self, ctx)
+        export_image_reads(self, ctx, opts)
     }
 }
 
-fn export_image_reads(app: &Signex, ctx: &signex_output::ExportContext) -> ExportImageReads {
+fn export_image_reads(
+    app: &Signex,
+    ctx: &signex_output::ExportContext,
+    opts: &signex_output::PdfOptions,
+) -> ExportImageReads {
     let mut out = ExportImageReads::default();
-    for sheet in &ctx.sheets {
-        out.symbol_pictures += sheet.schematic.placed_symbol_images().len();
+    // The pictures of the placed parts read as the sheet's own do (#4373),
+    // but only those the pages draw: a part whose not-fitted look leaves
+    // its body out reads none and names none.
+    for (sheet, images) in signex_output::svg::drawn_images(ctx, opts) {
         let root = app.image_root(&sheet.path);
-        for drawing in &sheet.schematic.drawings {
-            let SchDrawing::Image(image) = drawing else {
-                continue;
-            };
-            let waiting = app
-                .document_state
-                .image_copies
-                .iter()
-                .find(|copy| copy.file == image.file && copy.hash == image.hash);
-            if let Some(copy) = waiting {
-                let entry = (
-                    copy.file.clone(),
-                    copy.hash.clone(),
-                    Arc::clone(&copy.bytes),
-                );
-                if !out
-                    .ready
-                    .iter()
-                    .any(|(f, h, _)| *f == entry.0 && *h == entry.1)
-                {
-                    out.ready.push(entry);
-                }
-                continue;
-            }
-            let read = (root.clone(), image.file.clone(), image.hash.clone());
-            if !out.reads.contains(&read) {
-                out.reads.push(read);
-            }
+        for image in images {
+            out.want(app, &root, image);
         }
     }
     out
+}
+
+impl ExportImageReads {
+    /// Take `image` once: from a copy a save will write, else to be read
+    /// from the project at `root`.
+    fn want(&mut self, app: &Signex, root: &std::path::Path, image: &SchImage) {
+        let waiting = app
+            .document_state
+            .image_copies
+            .iter()
+            .find(|copy| copy.file == image.file && copy.hash == image.hash);
+        if let Some(copy) = waiting {
+            let entry = (
+                copy.file.clone(),
+                copy.hash.clone(),
+                Arc::clone(&copy.bytes),
+            );
+            if !self
+                .ready
+                .iter()
+                .any(|(f, h, _)| *f == entry.0 && *h == entry.1)
+            {
+                self.ready.push(entry);
+            }
+            return;
+        }
+        let read = (root.to_path_buf(), image.file.clone(), image.hash.clone());
+        if !self.reads.contains(&read) {
+            self.reads.push(read);
+        }
+    }
 }

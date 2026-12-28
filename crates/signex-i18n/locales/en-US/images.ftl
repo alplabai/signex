@@ -51,12 +51,6 @@ images-pdf-blank = PDF export: { $count ->
     }: { $files }
 # { $reason } is one of the refusals above.
 images-pdf-left-out = PDF export: { $file } was not embedded ({ $reason }); its image prints as an empty box.
-# An export that draws only the border of each symbol picture (#4367);
-# { $count } is how many placed pictures were left out.
-images-export-symbol-pictures = Export: { $count ->
-        [one] 1 symbol picture is not drawn yet; only its border is exported
-       *[other] { $count } symbol pictures are not drawn yet; only their borders are exported
-    }.
 # A Personal-mode library update applied when a sheet opens does not copy
 # symbol pictures yet (#4367), so a body that holds one waits for Update from
 # library; { $part } is the placed part's designator.

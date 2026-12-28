@@ -38,6 +38,9 @@ mod repeat_stack;
 mod rich_note;
 mod sch_table;
 mod sheet_entries;
+mod symbol_pictures;
+#[cfg(test)]
+mod symbol_pictures_tests;
 mod symbols;
 mod text;
 mod timing;
@@ -45,10 +48,11 @@ mod timing;
 mod timing_tests;
 mod wire_style;
 pub(crate) use drawings::annotation_extent;
-pub(crate) use images::decode_rgba;
-pub use images::{ExportImages, SvgPicture};
+pub use images::{ExportImages, ImageTurn, SvgPicture};
+pub(crate) use images::{PictureAxes, decode_rgba};
 pub(crate) use layout_text::{label_box, parameter_box, reference_box, value_box};
 pub use placed_image::{FILE_NOT_THERE, placed_image_path, verify_placed_image};
+pub use symbol_pictures::drawn_images;
 #[cfg(test)]
 mod annotation_drawing_tests;
 #[cfg(test)]
@@ -109,12 +113,14 @@ pub enum SvgElement {
         text: String,
     },
     /// A placed image's pixels (#1116): its top-left corner and size in
-    /// page units. An SVG picture is drawn as paths instead.
+    /// page units. An SVG picture is drawn as paths instead. A placed
+    /// part's picture (#4373) is flipped and turned in this box by `turn`.
     Image {
         x: f32,
         y: f32,
         width: f32,
         height: f32,
+        turn: Option<ImageTurn>,
         /// 0.0 to 1.0.
         opacity: f32,
         picture: std::sync::Arc<SvgPicture>,
