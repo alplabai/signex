@@ -131,6 +131,57 @@ fn a_uuid_that_is_no_drawing_of_the_sheet_refuses_the_order() {
     assert_eq!(order(&app, &a), [1, 2, 3]);
 }
 
+/// The answer names the document, the drawings and whether the order changed;
+/// a drawing already in front adds no undo step. The person's selection and
+/// view stay.
+#[test]
+fn a_drawing_order_answers_whether_it_changed_and_leaves_the_persons_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, a, b) = two_sheets(dir.path());
+    let selected = vec![SelectedItem::new(id(1), SelectedKind::Drawing)];
+    app.interaction_state.active_canvas_mut().selected = selected.clone();
+    for changed in [true, false] {
+        let outcome = by_operands(&mut app, "bring_drawings_to_front", &a, &[1]);
+        let CommandOutcome::Answered(answer) = outcome else {
+            panic!("not answered: {outcome:?}");
+        };
+        assert_eq!(
+            answer,
+            serde_json::json!({"document": a, "ids": [id(1)], "changed": changed})
+        );
+        assert_eq!(app.document_state.engines[&a].undo_position(), 1);
+    }
+    assert_eq!(app.interaction_state.active_canvas().selected, selected);
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&b));
+}
+
+/// As a delete: an unknown drawing is named first, then the lease, then the
+/// read-only sheet.
+#[test]
+fn a_drawing_order_names_the_unknown_drawing_then_the_lease_then_the_read_only_sheet() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
+    let dir = tempfile::tempdir().unwrap();
+    let (host, book) = holder_host();
+    let app = app_workspace(&dir.path().to_string_lossy(), &[]);
+    let mut app = app.with_extensions(host);
+    let path = dir.path().join("newer.snxsch");
+    let mut newer = sheet(0xc00);
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    add_sheet_with(&mut app, &path, newer);
+    hold(&book, &path);
+    let mut order_of =
+        |n: u128| refusal(by_operands(&mut app, "send_drawings_to_back", &path, &[n]));
+
+    let unknown = order_of(999);
+    assert!(unknown.contains("names nothing on the sheet"), "{unknown}");
+    let held = order_of(3);
+    assert!(held.contains(HELD_REASON), "{held}");
+    release(&book);
+    let read_only = order_of(3);
+    assert!(read_only.contains("read-only"), "{read_only}");
+    assert_eq!(order(&app, &path), [1, 2, 3]);
+}
+
 #[test]
 fn an_agent_deletes_sheet_objects_by_uuid_on_a_sheet_not_in_view() {
     let dir = tempfile::tempdir().unwrap();
