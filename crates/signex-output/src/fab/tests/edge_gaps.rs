@@ -183,9 +183,24 @@ fn a_panel_copy_of_a_pour_keeps_its_own_edge_clearance() {
     panel_copies_keep(board, &gaps, 0.5);
 }
 
+/// #4380: an own value below the rule is the copies' gap too: their copper
+/// comes closer to their own outlines than the 0.3 mm rule, down to it.
+#[test]
+fn a_panel_copy_of_a_pour_keeps_its_own_edge_clearance_below_the_rule() {
+    let mut board = poured(false);
+    board.zones[0].edge_clearance = Some(0.1);
+    let gaps = edge_gaps(&board);
+    let nearest = panel_copies_keep(board, &gaps, 0.1);
+    assert!(
+        nearest < GAP_MM - 1e-6,
+        "closer than the rule: {nearest} mm"
+    );
+}
+
 /// Every copy of `board`'s pour on its default panel, filled with `gaps`
-/// as the files are, keeps at least `mm` from its own copy's outline.
-fn panel_copies_keep(mut board: PcbBoard, gaps: &EdgeGaps, mm: f64) {
+/// as the files are, keeps at least `mm` from its own copy's outline; the
+/// nearest any copy's copper comes, mm.
+fn panel_copies_keep(mut board: PcbBoard, gaps: &EdgeGaps, mm: f64) -> f64 {
     let panel = BoardPanel::default();
     board.options.panel = Some(panel);
     let copies = pcb_geom::panel::layout(&board.outline, &panel)
@@ -207,6 +222,7 @@ fn panel_copies_keep(mut board: PcbBoard, gaps: &EdgeGaps, mm: f64) {
     // The copper the files hold: the fill of the panel with its gaps.
     let extras = FabExtras::of_board_keeping_edges(&built.board, &built.edge_gaps);
     let mut filled = vec![false; copies.len()];
+    let mut nearest = f64::INFINITY;
     for region in &extras.zone_fills {
         let copy: usize = (region.net_name.strip_prefix("GND/"))
             .and_then(|n| n.parse().ok())
@@ -221,9 +237,11 @@ fn panel_copies_keep(mut board: PcbBoard, gaps: &EdgeGaps, mm: f64) {
                 inside >= mm - 1e-9,
                 "copy {copy}: {at:?} is {inside} mm inside its own outline"
             );
+            nearest = nearest.min(inside);
         }
     }
     assert_eq!(filled, vec![true; copies.len()], "every copy's pour fills");
+    nearest
 }
 
 /// Rules with no edge clearance keep no gap: the files are the bytes they

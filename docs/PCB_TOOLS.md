@@ -2460,9 +2460,12 @@ keeps the edge gap reads it (`pcb_geom::EdgeGaps::of_zone`): the canvas,
 Repour, the fabrication outputs, the board PDF, Compare with board, the 3D
 view and the glTF export, Via Stitching and route gloss's island check; on
 a panel each copy's pour keeps it from its own copy's outline. The design
-rule check is unchanged: it still holds the pour to the edge rule, so a
-value below the rule is reported there. A board using it is saved as
-`snxpcb/1.26`; one with no pour setting it saves as before.
+rule check holds the pour to the same value (maintainer decision of
+2026-12-28): smaller or larger than the rule, and with no edge rule on the
+board too, so the fill and the check agree; 0 checks nothing for that
+pour. Tracks, pads and the rest of the board's copper keep the rule. A
+value past 1 km, which the geometry cannot hold, is refused. A board using
+it is saved as `snxpcb/1.26`; one with no pour setting it saves as before.
 
 ### Gloss
 

@@ -216,7 +216,7 @@ pub(super) fn zone_facts(
         priority: shared(zones.iter().map(|z| z.priority)),
         min_island_area: shared(zones.iter().map(|z| z.min_island_area)),
         remove_dead_islands: shared(zones.iter().map(|z| z.remove_dead_islands)),
-        edge_clearance: shared(zones.iter().map(|z| z.edge_clearance)).flatten(),
+        edge_clearance: shared(zones.iter().map(|z| z.edge_clearance)),
         copper: pour_copper(board, zones, fills),
         shelved: zones
             .iter()

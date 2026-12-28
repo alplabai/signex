@@ -63,9 +63,22 @@ fn a_pours_edge_clearance_is_set_and_cleared() {
         edit(&mut b, ZoneEdit::EdgeClearance(Some(-0.1))),
         Err(PrimitiveEditRefusal::Negative)
     );
+    for bad in [f64::INFINITY, f64::NAN] {
+        assert_eq!(
+            edit(&mut b, ZoneEdit::EdgeClearance(Some(bad))),
+            Err(PrimitiveEditRefusal::NonFinite),
+            "{bad}"
+        );
+    }
     assert_eq!(
-        edit(&mut b, ZoneEdit::EdgeClearance(Some(f64::INFINITY))),
-        Err(PrimitiveEditRefusal::NonFinite)
+        edit(&mut b, ZoneEdit::EdgeClearance(Some(2.0e6))),
+        Err(PrimitiveEditRefusal::TooLarge),
+        "2 km: the geometry holds 1 km"
+    );
+    assert_eq!(
+        b.zones[0].edge_clearance,
+        Some(0.0),
+        "a refusal changes nothing"
     );
     assert_eq!(edit(&mut b, ZoneEdit::EdgeClearance(None)), Ok(true));
     assert_eq!(b.zones[0].edge_clearance, None);

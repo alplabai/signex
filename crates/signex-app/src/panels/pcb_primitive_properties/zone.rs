@@ -22,8 +22,8 @@ use super::linked::{
 };
 use super::pour_shape;
 use super::rows::{
-    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
-    with_tip,
+    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row,
+    optional_mm_field, stack, with_tip,
 };
 use super::{
     PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField as F, PrimitiveTarget, SP, TS, ZoneFacts,
@@ -211,7 +211,7 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
             look,
             ids::PCB_PRIM_EDGE_CLEARANCE,
             with_unit(
-                mm_field(common, F::EdgeClearance, f.edge_clearance, look),
+                optional_mm_field(common, F::EdgeClearance, f.edge_clearance, look),
                 mm(),
             ),
         ),
@@ -635,7 +635,7 @@ mod tests {
             priority: Some(0),
             min_island_area: Some(0.0),
             remove_dead_islands: Some(false),
-            edge_clearance: None,
+            edge_clearance: Some(None),
             copper: None,
             shelved,
             corners: Some(signex_types::zone_pour_shape::PourCorners::Sharp),

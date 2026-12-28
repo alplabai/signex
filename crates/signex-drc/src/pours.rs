@@ -23,6 +23,10 @@ pub(crate) struct Pour<'a> {
     pub(crate) item: ItemRef,
     /// The gap its fill keeps from other nets' copper, nm.
     pub(crate) clearance: i64,
+    /// Its own board-edge clearance (#4380), nm, in place of the edge
+    /// rule; 0 when it keeps none or the value does not convert, as the
+    /// fill reads it.
+    pub(crate) edge_clearance: Option<i64>,
     /// Its place in the fill order.
     rank: usize,
 }
@@ -152,7 +156,10 @@ pub(crate) fn pours<'a>(
             let index = board.zones.iter().position(|z| z.uuid == fill.zone)?;
             let zone = &board.zones[index];
             let clearance = mm_to_nm(zone.pour_clearance_mm(board), "zone.clearance").ok()?;
+            let edge_clearance = (zone.pour_edge_clearance_mm())
+                .map(|mm| mm_to_nm(mm, "zone.edge_clearance").unwrap_or(0));
             Some(Pour {
+                edge_clearance,
                 fill,
                 item: ItemRef::Zone {
                     zone: fill.zone,

@@ -309,6 +309,23 @@ fn a_pour_takes_its_own_edge_clearance_and_gives_it_back() {
         &[ids.as_str(), "edge_clearance=-1"],
     );
     assert!(is_refused(&negative), "{negative:?}");
+    for (bad, says) in [
+        ("edge_clearance=NaN", "rule"),
+        ("edge_clearance=Rule", "`rule`"),
+        ("edge_clearance=2000000", "1 km"),
+    ] {
+        let outcome = agent(&mut app, &path, "set_pour_properties", &[ids.as_str(), bad]);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{bad} refused: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains(says), "{bad}: {reason}");
+        assert_eq!(
+            board_of(&app, &path).zones[0].edge_clearance,
+            Some(0.8),
+            "{bad}"
+        );
+    }
     let cleared = answer(agent(
         &mut app,
         &path,

@@ -148,6 +148,12 @@ pub fn apply_zone_edit(
     {
         return Err(PrimitiveEditRefusal::Negative);
     }
+    // The fill and the check could not hold it and would read 0 (#4380).
+    if let ZoneEdit::EdgeClearance(Some(v)) = edit
+        && pcb_geom::mm_to_nm(v, "zone.edge_clearance").is_err()
+    {
+        return Err(PrimitiveEditRefusal::TooLarge);
+    }
     if let ZoneEdit::Priority(v) = edit
         && (v.fract() != 0.0 || v > f64::from(u32::MAX))
     {

@@ -200,7 +200,9 @@ fn pour_edits(args: &CommandArgs) -> Result<Vec<ZoneEdit>, String> {
     // #4380: `edge_clearance=rule` clears the pour's own value.
     if text(args, "edge_clearance").map(str::trim) == Some("rule") {
         edits.push(ZoneEdit::EdgeClearance(None));
-    } else if let Some(mm) = number(args, "edge_clearance")? {
+    } else if let Some(mm) = number(args, "edge_clearance")
+        .map_err(|why| format!("{why}, or `rule` to follow the board's edge rule"))?
+    {
         edits.push(ZoneEdit::EdgeClearance(Some(mm)));
     }
     if edits.is_empty() {
@@ -255,7 +257,7 @@ pub(super) fn set_pour_properties(app: &mut Signex, args: &CommandArgs) -> Ran {
                         "priority": z.priority,
                         "islands_below_mm2": z.min_island_area,
                         "dead_copper": z.remove_dead_islands,
-                        "edge_clearance_mm": z.edge_clearance,
+                        "edge_clearance_mm": z.pour_edge_clearance_mm(),
                     })
                 })
                 .collect()
