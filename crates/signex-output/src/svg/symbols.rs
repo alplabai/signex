@@ -4,6 +4,7 @@
 //! `lower_placed_symbol` lowering, the same list the canvas draws. Pin numbers and names come from
 //! the shared `lower_pin_labels`, with the expression text evaluated here.
 
+use super::family::styled_alias;
 use super::geometry::{arc_path_commands, circle_path};
 use super::labels::{halign_to_svg, valign_to_svg};
 use super::not_fitted::NotFitted;
@@ -199,21 +200,25 @@ pub(super) fn push_symbol_lib_graphics(
                 size,
                 h_align,
                 v_align,
-            } => out.push(SvgElement::Text {
-                x: xform.x(position.x),
-                y: xform.px_y(position.y),
-                font_alias: "F1",
-                size_pt: glyph_em_pt("F1", size, xform.mm_to_unit),
-                align: halign_to_svg(h_align),
-                v_align: valign_to_svg(v_align),
-                rotation_deg: rotation_deg as f32,
-                fill_rgb: if sym.is_power {
-                    body_rgb
-                } else {
-                    (0.15, 0.15, 0.15)
-                },
-                text: normalize_standard_text(&text),
-            }),
+                style: face,
+            } => {
+                let font_alias = styled_alias("F1", face);
+                out.push(SvgElement::Text {
+                    x: xform.x(position.x),
+                    y: xform.px_y(position.y),
+                    font_alias,
+                    size_pt: glyph_em_pt(font_alias, size, xform.mm_to_unit),
+                    align: halign_to_svg(h_align),
+                    v_align: valign_to_svg(v_align),
+                    rotation_deg: rotation_deg as f32,
+                    fill_rgb: if sym.is_power {
+                        body_rgb
+                    } else {
+                        (0.15, 0.15, 0.15)
+                    },
+                    text: normalize_standard_text(&text),
+                });
+            }
             SymbolPrimitive::Pin { tip, body, width } => out.push(SvgElement::Path {
                 commands: vec![
                     SvgPathCommand::MoveTo(px(&tip)),
@@ -298,6 +303,10 @@ pub(super) fn push_symbol_pins(
 #[cfg(test)]
 #[path = "symbols_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "symbol_text_style_tests.rs"]
+mod symbol_text_style_tests;
 
 #[cfg(test)]
 #[path = "pin_mark_tests.rs"]

@@ -10,12 +10,14 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use signex_gfx::pipeline::text_measure::TextMeasurer;
+use signex_types::font::FaceStyle;
 
 static MEASURER: OnceLock<Mutex<TextMeasurer>> = OnceLock::new();
 static CAP_HEIGHTS: Mutex<Option<HashMap<String, Option<f32>>>> = Mutex::new(None);
 /// Per family, then per text: a hit looks both up by `&str`, no allocation.
 type AdvanceCache = HashMap<String, HashMap<String, f32>>;
-static CACHE: Mutex<Option<AdvanceCache>> = Mutex::new(None);
+/// One [`AdvanceCache`] per cut, by [`FaceStyle::index`].
+static CACHE: Mutex<Option<[AdvanceCache; 4]>> = Mutex::new(None);
 
 /// Most texts kept per family; at the cap half of that family's entries go
 /// (a miss only costs one shaping, so which half does not matter).
@@ -26,7 +28,7 @@ const CACHE_CAP: usize = 8192;
 pub fn install_blocking() {
     MEASURER.get_or_init(|| Mutex::new(TextMeasurer::new(&super::bundled::BUNDLED_FONTS, true)));
     signex_types::font::set_cap_height_resolver(cap_height_per_em);
-    signex_types::font::set_advance_resolver(shaped_advance_em);
+    signex_types::font::set_advance_resolver(shaped_advance_em_styled);
     signex_types::font::set_family_resolver(resolve_for_export);
 }
 
@@ -61,16 +63,21 @@ pub fn installed() -> bool {
 /// Width of `text` in em, shaped in `family`, or `None` before the measurer
 /// is installed.
 pub fn shaped_advance_em(text: &str, family: &str) -> Option<f32> {
+    shaped_advance_em_styled(text, family, FaceStyle::REGULAR)
+}
+
+/// [`shaped_advance_em`] in the `style` cut of `family` (#4394).
+pub fn shaped_advance_em_styled(text: &str, family: &str, style: FaceStyle) -> Option<f32> {
     let measurer = MEASURER.get()?;
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    let map = cache.get_or_insert_with(HashMap::new);
+    let map = &mut cache.get_or_insert_with(Default::default)[style.index()];
     if let Some(&em) = map.get(family).and_then(|texts| texts.get(text)) {
         return Some(em);
     }
     let em = measurer
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .advance_em(text, family);
+        .advance_em_styled(text, family, style.bold, style.italic);
     let texts = map.entry(family.to_string()).or_default();
     if texts.len() >= CACHE_CAP {
         let evict: Vec<String> = texts.keys().take(CACHE_CAP / 2).cloned().collect();
@@ -104,6 +111,6 @@ pub fn add_font(bytes: std::sync::Arc<Vec<u8>>) {
 pub fn install_hermetic() {
     MEASURER.get_or_init(|| Mutex::new(TextMeasurer::new(&super::bundled::BUNDLED_FONTS, false)));
     signex_types::font::set_cap_height_resolver(cap_height_per_em);
-    signex_types::font::set_advance_resolver(shaped_advance_em);
+    signex_types::font::set_advance_resolver(shaped_advance_em_styled);
     signex_types::font::set_family_resolver(resolve_for_export);
 }

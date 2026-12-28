@@ -765,8 +765,21 @@ fn encode_svg_document(width: f32, height: f32, elements: &[SvgElement]) -> Stri
                 rotation_deg,
                 fill_rgb,
                 text,
-                ..
+                font_alias,
             } => {
+                // A bold or italic cut is named (#4394); regular text keeps
+                // its bytes.
+                let face = super::family::alias_style(font_alias);
+                let weight = if face.bold {
+                    " font-weight=\"bold\""
+                } else {
+                    ""
+                };
+                let slant = if face.italic {
+                    " font-style=\"italic\""
+                } else {
+                    ""
+                };
                 let anchor = match align {
                     SvgTextAlign::Left => "start",
                     SvgTextAlign::Center => "middle",
@@ -784,7 +797,7 @@ fn encode_svg_document(width: f32, height: f32, elements: &[SvgElement]) -> Stri
                 };
                 let _ = writeln!(
                     out,
-                    "  <text x=\"{x}\" y=\"{y}\" text-anchor=\"{anchor}\" dominant-baseline=\"{baseline}\"{transform} fill=\"{}\" font-size=\"{size_pt}\">{}</text>",
+                    "  <text x=\"{x}\" y=\"{y}\" text-anchor=\"{anchor}\" dominant-baseline=\"{baseline}\"{transform} fill=\"{}\" font-size=\"{size_pt}\"{weight}{slant}>{}</text>",
                     rgb_css(*fill_rgb),
                     escape_markup(text)
                 );

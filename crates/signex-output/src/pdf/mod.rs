@@ -11,7 +11,7 @@
 //! `/W` array, and a `/FontFile2` stream subset (`subset.rs`) to the glyphs
 //! the document actually shows, plus a `/ToUnicode` CMap so the text stays
 //! selectable and searchable. Content streams address fonts through the
-//! aliases `/F1`-`/F4` and show text as 2-byte glyph ids.
+//! aliases `/F1`-`/F6` and show text as 2-byte glyph ids.
 //!
 //! The options, their defaults, the watermark rule, the PDF layers and the
 //! bookmark rules are described in docs/PDF_EXPORT.md.
@@ -63,7 +63,7 @@ use crate::svg::{
     SvgElement, SvgEvaluatorInputs, SvgPathCommand, SvgRenderContext, SvgTextAlign, SvgTextVAlign,
 };
 use colour::ColourMap;
-use embed::{FontUsage, REFS_PER_FONT, write_fonts};
+use embed::{FontUsage, REFS_PER_FONT, RESERVED_FACES, write_fonts};
 use font::{PdfFont, best_alias_for_text, normalize_pdf_text, text_advance_pt};
 use surface::{PdfSurface, write_alpha_states};
 
@@ -434,10 +434,10 @@ impl Exporter for PdfExporter {
             .map(|i| Ref::new(3 + sheet_indices.len() as i32 + i as i32))
             .collect();
 
-        // Reserve REFS_PER_FONT refs per PdfFont variant after the content
-        // stream refs. Only the fonts the document uses are written.
+        // Reserve REFS_PER_FONT refs per reserved PdfFont variant after the
+        // content stream refs. Only the fonts the document uses are written.
         let font_base: i32 = 3 + 2 * sheet_indices.len() as i32;
-        let font_ref_count = font::PdfFont::ALL.len() as i32 * REFS_PER_FONT;
+        let font_ref_count = RESERVED_FACES as i32 * REFS_PER_FONT;
 
         // Build bookmark items up front so the catalog can decide
         // whether to write `/Outlines` and how many `Ref` slots to
@@ -495,12 +495,13 @@ impl Exporter for PdfExporter {
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let embedded = write_fonts(&mut pdf, &fonts, font_base)?;
 
         // Link annotations (#1298) and the cross-reference entries (#1273),
         // numbered after the layer groups, then the table rows' links
-        // (#2663), then the placed images' objects (#1116). Each page has
-        // one `/Annots` array holding both kinds of link.
+        // (#2663), then the used italic faces (#4394), then the placed
+        // images' objects (#1116). Each page has one `/Annots` array holding
+        // both kinds of link. Numbering only; the fonts are still written
+        // first, so the file's object order is unchanged.
         let page_links = links::page_links(
             ctx,
             opts,
@@ -512,7 +513,10 @@ impl Exporter for PdfExporter {
             bookmark_id_base + pending_bookmarks.len() as i32 + layer_groups.len() as i32;
         let annot_refs = links::assign_refs(&page_links, annot_base);
         let link_base = annot_base + annot_refs.iter().map(Vec::len).sum::<usize>() as i32;
-        let mut image_objects = images::ImageObjects::new(link_base + row_links.len() as i32);
+        let extra_font_base = link_base + row_links.len() as i32;
+        let embedded = write_fonts(&mut pdf, &fonts, font_base, extra_font_base)?;
+        let mut image_objects =
+            images::ImageObjects::new(extra_font_base + fonts.extra_ref_count());
 
         for (idx, content) in contents.iter().enumerate() {
             let content_ref = content_refs[idx];
@@ -536,7 +540,7 @@ impl Exporter for PdfExporter {
                 page.annotations(annotations);
             }
 
-            // /Font resources dict — maps the F1-F4 aliases used in the
+            // /Font resources dict — maps the F1-F6 aliases used in the
             // content streams to the embedded Type0 font objects.
             let mut resources = page.resources();
             let mut font_dict = resources.fonts();
@@ -604,6 +608,8 @@ pub(crate) mod page_range;
 mod page_range_tests;
 #[cfg(test)]
 mod pin_mark_tests;
+#[cfg(test)]
+pub(crate) mod symbol_text_style_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]

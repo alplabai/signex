@@ -1,5 +1,5 @@
 //! Bundled Roboto + Iosevka faces for PDF export: style mapping, the
-//! `/F1`-`/F4` content-stream aliases, and TTF-metric text measurement.
+//! `/F1`-`/F6` content-stream aliases, and TTF-metric text measurement.
 //!
 //! The faces are embedded in the PDF as Type0 fonts by `embed.rs`.
 
@@ -14,6 +14,9 @@ const ROBOTO_BOLD: &[u8] = include_bytes!("../../../signex-app/assets/fonts/Robo
 const IOSEVKA_REGULAR: &[u8] =
     include_bytes!("../../../signex-app/assets/fonts/Iosevka-Regular.ttf");
 const IOSEVKA_BOLD: &[u8] = include_bytes!("../../../signex-app/assets/fonts/Iosevka-Bold.ttf");
+const IOSEVKA_ITALIC: &[u8] = include_bytes!("../../../signex-app/assets/fonts/Iosevka-Italic.ttf");
+const IOSEVKA_BOLD_ITALIC: &[u8] =
+    include_bytes!("../../../signex-app/assets/fonts/Iosevka-BoldItalic.ttf");
 
 /// Embedded font variants, backed by TTF bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,16 +25,21 @@ pub enum PdfFont {
     RobotoBold,
     IosevkaRegular,
     IosevkaBold,
+    /// The italic cuts draw italic schematic text (#4394).
+    IosevkaItalic,
+    IosevkaBoldItalic,
 }
 
 impl PdfFont {
     /// Every variant of the enum — handy for allocating refs / emitting
     /// the /Font resources dict without duplicating the match list.
-    pub const ALL: [PdfFont; 4] = [
+    pub const ALL: [PdfFont; 6] = [
         PdfFont::RobotoRegular,
         PdfFont::RobotoBold,
         PdfFont::IosevkaRegular,
         PdfFont::IosevkaBold,
+        PdfFont::IosevkaItalic,
+        PdfFont::IosevkaBoldItalic,
     ];
 
     /// Map template FontStyle to the appropriate font.
@@ -53,6 +61,8 @@ impl PdfFont {
             PdfFont::RobotoBold => "F2",
             PdfFont::IosevkaRegular => "F3",
             PdfFont::IosevkaBold => "F4",
+            PdfFont::IosevkaItalic => "F5",
+            PdfFont::IosevkaBoldItalic => "F6",
         }
     }
 
@@ -64,6 +74,8 @@ impl PdfFont {
             PdfFont::RobotoBold => "Roboto-Bold",
             PdfFont::IosevkaRegular => "Iosevka",
             PdfFont::IosevkaBold => "Iosevka-Bold",
+            PdfFont::IosevkaItalic => "Iosevka-Italic",
+            PdfFont::IosevkaBoldItalic => "Iosevka-BoldItalic",
         }
     }
 
@@ -74,6 +86,8 @@ impl PdfFont {
             PdfFont::RobotoBold => ROBOTO_BOLD,
             PdfFont::IosevkaRegular => IOSEVKA_REGULAR,
             PdfFont::IosevkaBold => IOSEVKA_BOLD,
+            PdfFont::IosevkaItalic => IOSEVKA_ITALIC,
+            PdfFont::IosevkaBoldItalic => IOSEVKA_BOLD_ITALIC,
         }
     }
 
@@ -82,17 +96,14 @@ impl PdfFont {
     /// Each embedded font is parsed once and shared; the bytes are
     /// `'static` and immutable, so the cache holds no document state.
     pub fn face(&self) -> Option<&'static Face<'static>> {
-        static FACES: [OnceLock<Option<Face<'static>>>; 4] = [
-            OnceLock::new(),
-            OnceLock::new(),
-            OnceLock::new(),
-            OnceLock::new(),
-        ];
+        static FACES: [OnceLock<Option<Face<'static>>>; 6] = [const { OnceLock::new() }; 6];
         let slot = match self {
             PdfFont::RobotoRegular => 0,
             PdfFont::RobotoBold => 1,
             PdfFont::IosevkaRegular => 2,
             PdfFont::IosevkaBold => 3,
+            PdfFont::IosevkaItalic => 4,
+            PdfFont::IosevkaBoldItalic => 5,
         };
         FACES[slot]
             .get_or_init(|| Face::parse(self.font_bytes(), 0).ok())
@@ -100,13 +111,15 @@ impl PdfFont {
     }
 }
 
-/// Resolve alias (`F1`..`F4`) to PdfFont.
+/// Resolve alias (`F1`..`F6`) to PdfFont.
 pub fn font_for_alias(alias: &str) -> PdfFont {
     match alias {
         "F1" => PdfFont::RobotoRegular,
         "F2" => PdfFont::RobotoBold,
         "F3" => PdfFont::IosevkaRegular,
         "F4" => PdfFont::IosevkaBold,
+        "F5" => PdfFont::IosevkaItalic,
+        "F6" => PdfFont::IosevkaBoldItalic,
         _ => PdfFont::RobotoRegular,
     }
 }

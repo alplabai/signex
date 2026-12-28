@@ -65,9 +65,17 @@ impl TextMeasurer {
 
     /// Width of `text` in em, single line, shaped in `family`.
     pub fn advance_em(&mut self, text: &str, family: &str) -> f32 {
+        self.advance_em_styled(text, family, false, false)
+    }
+
+    /// [`Self::advance_em`] in the bold and/or italic cut, the face
+    /// `attrs_for_item` draws such text in.
+    pub fn advance_em_styled(&mut self, text: &str, family: &str, bold: bool, italic: bool) -> f32 {
         let item = TextItem {
             content: text.to_string(),
             family: Some(family.into()),
+            bold,
+            italic,
             ..Default::default()
         };
         let attrs = attrs_for_item(&item, family);
@@ -126,6 +134,21 @@ mod tests {
         let narrow = m.advance_em("iiiiiiii", "Roboto");
         let wide = m.advance_em("WWWWWWWW", "Roboto");
         assert!(wide > narrow * 2.0, "{narrow} vs {wide}");
+    }
+
+    /// #4394 — bold text is measured in the bold cut it is drawn in.
+    #[test]
+    fn a_bold_request_measures_the_bold_cut() {
+        let mut m = TextMeasurer::new(
+            &[
+                include_bytes!("../../../signex-app/assets/fonts/Roboto-Regular.ttf"),
+                include_bytes!("../../../signex-app/assets/fonts/Roboto-Bold.ttf"),
+            ],
+            false,
+        );
+        let regular = m.advance_em("Bold body text", "Roboto");
+        let bold = m.advance_em_styled("Bold body text", "Roboto", true, false);
+        assert!(bold > regular + 0.02, "{regular} em vs {bold} em");
     }
 
     static SYSTEM: std::sync::OnceLock<std::sync::Mutex<TextMeasurer>> = std::sync::OnceLock::new();
