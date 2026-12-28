@@ -4,7 +4,7 @@
 
 use serde_json::json;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_length::LengthTopology;
+use signex_types::pcb_length::{LengthTopology, SKEW_NEGATIVE};
 use uuid::Uuid;
 
 use super::*;
@@ -174,6 +174,64 @@ fn an_edit_keeps_what_it_does_not_name() {
         0,
         "DQ6 is in the wider band"
     );
+}
+
+/// #4365: the edit has no skew operand, so a rename, a new tolerance and a
+/// new member list each keep the skew the board file carries.
+#[test]
+fn an_edit_keeps_the_groups_skew() {
+    let mut board = with(&board(), &ddr(), 100);
+    board.options.length_groups[0].skew_mm = Some(0.25);
+    let edits = [
+        GroupEdit {
+            name: "DDR_DQ".into(),
+            rename: Some("DDR_DATA".into()),
+            ..GroupEdit::default()
+        },
+        GroupEdit {
+            name: "DDR_DATA".into(),
+            tolerance_mm: Some(0.5),
+            ..GroupEdit::default()
+        },
+        GroupEdit {
+            name: "DDR_DATA".into(),
+            members: Some(vec!["DDR_DQ0".into(), "DDR_DQ6".into()]),
+            ..GroupEdit::default()
+        },
+    ];
+    for edit in &edits {
+        board = with(&board, edit, 999);
+        let group = &board.options.length_groups[0];
+        assert_eq!(group.uuid, Uuid::from_u128(100), "the same group");
+        assert_eq!(group.skew_mm, Some(0.25), "after {edit:?}");
+    }
+    let group = &board.options.length_groups[0];
+    assert_eq!(group.name, "DDR_DATA");
+    assert_eq!(group.tolerance_mm, 0.5);
+    assert_eq!(group.members, ["DDR_DQ0", "DDR_DQ6"]);
+}
+
+/// #4366: a skew is set, kept by an edit without one, cleared, and refused
+/// when negative or not a number, with the board file's wording.
+#[test]
+fn a_skew_is_set_cleared_and_refused() {
+    let skew = |value| GroupEdit {
+        name: "DDR_DQ".into(),
+        skew_mm: Some(value),
+        ..GroupEdit::default()
+    };
+    let board = with(&board(), &ddr(), 100);
+    let board = with(&board, &skew(Some(0.25)), 0);
+    assert_eq!(board.options.length_groups[0].skew_mm, Some(0.25));
+    let board = with(&board, &skew(Some(0.0)), 0);
+    assert_eq!(board.options.length_groups[0].skew_mm, Some(0.0));
+    let board = with(&board, &skew(None), 0);
+    assert_eq!(board.options.length_groups[0].skew_mm, None);
+    for bad in [-0.1, f64::NAN, f64::INFINITY] {
+        let refusal = set_group(&board, &skew(Some(bad)), Uuid::nil).unwrap_err();
+        assert_eq!(refusal, LengthGroupRefusal::SkewNegative, "{bad}");
+        assert_eq!(refusal.to_string(), SKEW_NEGATIVE);
+    }
 }
 
 #[test]

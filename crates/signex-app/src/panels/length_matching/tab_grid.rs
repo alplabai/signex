@@ -165,6 +165,8 @@ fn header<'a>(
         muted(ctx, rule),
         link,
         Space::new().width(Length::Fill),
+        spread_readout(ctx, group),
+        skew_pill(ctx, group),
         status,
     ]
     .spacing(SP.m)
@@ -194,7 +196,8 @@ fn header<'a>(
         .boxed()
 }
 
-/// Target, tolerance and topology in a dashed box tagged "rule". Typing
+/// Target, tolerance, skew (empty = none) and topology in a dashed box
+/// tagged "rule". Typing
 /// picks the group; Enter applies the value.
 fn rule_box<'a>(
     ctx: &'a PanelContext,
@@ -221,6 +224,17 @@ fn rule_box<'a>(
         is_current,
         editable,
     );
+    let skew = rule_value(
+        ctx,
+        group.uuid,
+        LengthField::Skew,
+        group
+            .skew_mm
+            .map(|mm| format.number(mm))
+            .unwrap_or_default(),
+        is_current,
+        editable,
+    );
     let topology = topology::picker(ctx, editable.then_some(group.uuid), group.topology);
     let values = row![
         status_pill(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_RULE_TAG), TAG_TONE),
@@ -228,6 +242,9 @@ fn rule_box<'a>(
         target,
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM_PLUS_MINUS)),
         tolerance,
+        muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM)),
+        muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_FIELD)),
+        skew,
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM)),
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_TOPOLOGY)),
         topology,
@@ -535,6 +552,53 @@ fn fixed(mm: f64) -> String {
         "0.00".to_owned()
     } else {
         shown
+    }
+}
+
+/// The group's current spread, longest minus shortest measured member,
+/// beside its other readouts (#4366); a dash while fewer than two members
+/// are routed. Nothing for a group with a skew: its pill shows the spread.
+fn spread_readout<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    if group.skew_mm.is_some() {
+        return Space::new().boxed();
+    }
+    let label = match group.spread_mm {
+        Some(mm) => {
+            let spread = LengthFormat::new(&ctx.i18n, Unit::Mm).number_rounded(mm, 3);
+            t!(ctx.i18n, ids::LENGTH_MATCHING_SPREAD, "spread" => spread)
+        }
+        None => t!(ctx.i18n, ids::LENGTH_MATCHING_SPREAD_NONE),
+    };
+    muted(ctx, label)
+}
+
+/// A skew group's spread against its skew (#4365): red when over, green
+/// when within, a neutral tag with only the skew while fewer than two
+/// members are routed. Nothing for a group without a skew.
+fn skew_pill<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    let Some(skew_mm) = group.skew_mm else {
+        return Space::new().boxed();
+    };
+    let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
+    let skew = format.number_rounded(skew_mm, 3);
+    match &group.spread {
+        Some(spread) => {
+            let label = t!(
+                ctx.i18n, ids::LENGTH_MATCHING_SKEW,
+                "spread" => format.number_rounded(spread.spread_mm, 3),
+                "skew" => skew
+            );
+            let tone = if spread.is_over {
+                PillTone::Err
+            } else {
+                PillTone::Ok
+            };
+            status_pill(ctx, label, tone)
+        }
+        None => {
+            let label = t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_UNMEASURED, "skew" => skew);
+            status_pill(ctx, label, TAG_TONE)
+        }
     }
 }
 

@@ -306,8 +306,20 @@ fn needs_1_23(board: &PcbBoard) -> bool {
     board.graphics.iter().any(|g| g.filled)
 }
 
+/// Written while a length-matching group sets a skew (`skew`, #4365). A
+/// build that knows only 1.23 would drop the key on save and check no skew,
+/// so it opens the board read-only. A board without one keeps its token,
+/// byte for byte.
+pub const SNXPCB_FORMAT_V1_24: &str = "snxpcb/1.24";
+
+/// Whether `board` holds content only [`SNXPCB_FORMAT_V1_24`] carries.
+fn needs_1_24(board: &PcbBoard) -> bool {
+    (board.options.length_groups.iter()).any(|g| g.skew_mm.is_some())
+}
+
 /// The token a save of `board` writes, from its content, highest need
-/// first: a filled drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
+/// first: a length group's skew needs [`SNXPCB_FORMAT_V1_24`]; a filled
+/// drawing needs [`SNXPCB_FORMAT_V1_23`]; a board angle
 /// step needs [`SNXPCB_FORMAT_V1_22`]; a removed via
 /// or pad ring needs [`SNXPCB_FORMAT_V1_21`]; a
 /// #2906 dimension kind or key needs [`SNXPCB_FORMAT_V1_20`]; a
@@ -342,7 +354,9 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
     let look = super::board_uses_dimension_style(board);
     let shaped = board.zones.iter().any(|zone| zone.has_pour_shape());
     let options = &board.options;
-    if needs_1_23(board) {
+    if needs_1_24(board) {
+        SNXPCB_FORMAT_V1_24
+    } else if needs_1_23(board) {
         SNXPCB_FORMAT_V1_23
     } else if needs_1_22(board) {
         SNXPCB_FORMAT_V1_22
@@ -392,7 +406,7 @@ pub fn snxpcb_token(board: &PcbBoard) -> &'static str {
 /// `.snxpcb` version policy: a newer minor opens read-only. A save writes
 /// the lowest token its content needs ([`snxpcb_token`]).
 pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
-    current: SNXPCB_FORMAT_V1_23,
+    current: SNXPCB_FORMAT_V1_24,
     readable: &[
         "snxpcb/1",
         "snxpcb/1.1",
@@ -418,6 +432,7 @@ pub const SNXPCB_VERSION: FormatVersion = FormatVersion {
         SNXPCB_FORMAT_V1_21,
         SNXPCB_FORMAT_V1_22,
         SNXPCB_FORMAT_V1_23,
+        SNXPCB_FORMAT_V1_24,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,

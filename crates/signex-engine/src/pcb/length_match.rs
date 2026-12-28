@@ -1,17 +1,19 @@
 //! Length matching (#2797, mockup row 107): the edits of a board's
-//! length-matching groups and the report of each member against its
-//! group's band. The groups live in the board options, so an edit is the
-//! options it leaves, landed by the caller as one
-//! [`super::BoardCommand::SetBoardOptions`] undo step. Lengths are
-//! `pcb_geom::net_matched_length_mm`: the routed length the Track panel and
-//! the board reports show, plus the net's via barrels (#3462).
+//! length-matching groups. The groups live in the board options, so an
+//! edit is the options it leaves, landed by the caller as one
+//! [`super::BoardCommand::SetBoardOptions`] undo step. The report of each
+//! member against its group's band, and of a group's skew (#4365), is
+//! `signex_drc::length_groups`, the one the design rule check reads; it is
+//! re-exported here for the Length Matching tab and the commands.
 
-use pcb_geom::net_matched_length_mm;
+use signex_drc::length_groups::member_net;
 use signex_types::format::mm_as_stored_nm;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_length::{LengthGroup, LengthTopology};
+use signex_types::pcb_length::{LengthGroup, LengthTopology, SKEW_NEGATIVE};
 use signex_types::pcb_options::BoardOptions;
 use uuid::Uuid;
+
+pub use signex_drc::length_groups::{GroupReport, MemberReport, MemberStatus, Skew, report};
 
 /// Why a group edit changes nothing.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -28,6 +30,10 @@ pub enum LengthGroupRefusal {
     TargetNotPositive,
     #[error("the tolerance must be a length of zero or more that the board file can store")]
     ToleranceNegative,
+    /// A skew below zero, not a number or past what the file stores; the
+    /// board file's own wording.
+    #[error("{}", SKEW_NEGATIVE)]
+    SkewNegative,
     #[error("the board has no net called `{0}`")]
     UnknownNet(String),
 }
@@ -41,6 +47,9 @@ pub struct GroupEdit {
     pub target_mm: Option<f64>,
     pub tolerance_mm: Option<f64>,
     pub topology: Option<LengthTopology>,
+    /// `None` keeps the skew, `Some(None)` clears it, `Some(Some(mm))` sets
+    /// it (#4366).
+    pub skew_mm: Option<Option<f64>>,
     /// The whole member list, by net name. A net that sits in another
     /// group moves here, in the same step.
     pub members: Option<Vec<String>>,
@@ -72,6 +81,7 @@ pub fn set_group(
                 tolerance_mm,
                 topology: LengthTopology::default(),
                 members: Vec::new(),
+                skew_mm: None,
             });
             groups.len() - 1
         }
@@ -99,6 +109,14 @@ pub fn set_group(
         }
         groups[at].tolerance_mm = tolerance;
     }
+    if let Some(skew) = edit.skew_mm {
+        if let Some(mm) = skew
+            && !(mm >= 0.0 && mm_as_stored_nm(mm).is_some_and(|nm| nm >= 0))
+        {
+            return Err(LengthGroupRefusal::SkewNegative);
+        }
+        groups[at].skew_mm = skew;
+    }
     if let Some(topology) = edit.topology {
         groups[at].topology = topology;
     }
@@ -119,7 +137,7 @@ pub fn set_group(
 fn member_list(board: &PcbBoard, wanted: &[String]) -> Result<Vec<String>, LengthGroupRefusal> {
     let mut members: Vec<String> = Vec::new();
     for name in wanted.iter().map(|m| m.trim()).filter(|m| !m.is_empty()) {
-        if net_number(board, name).is_none() {
+        if member_net(board, name).is_none() {
             return Err(LengthGroupRefusal::UnknownNet(name.to_string()));
         }
         if !members.iter().any(|m| m == name) {
@@ -139,119 +157,6 @@ pub fn remove_group(board: &PcbBoard, name: &str) -> Result<BoardOptions, Length
         return Err(LengthGroupRefusal::NoSuchGroup(name.trim().to_string()));
     }
     Ok(options)
-}
-
-/// Where a member stands against its group's band.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MemberStatus {
-    InBand,
-    /// Longer than the band: a reroute must shorten it.
-    Over,
-    /// Shorter than the band: tuning can lengthen it.
-    Short,
-    /// The net has no routed copper yet.
-    Unrouted,
-    /// The board has no net of that name.
-    Missing,
-}
-
-impl MemberStatus {
-    /// The word the JSON answers use.
-    pub const fn token(self) -> &'static str {
-        match self {
-            MemberStatus::InBand => "in_band",
-            MemberStatus::Over => "over",
-            MemberStatus::Short => "short",
-            MemberStatus::Unrouted => "unrouted",
-            MemberStatus::Missing => "missing",
-        }
-    }
-
-    pub const fn is_out_of_band(self) -> bool {
-        matches!(self, MemberStatus::Over | MemberStatus::Short)
-    }
-}
-
-/// One member's routed length against its group's target.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MemberReport {
-    pub net: String,
-    /// `None` for a missing net or a length the geometry cannot hold.
-    pub length_mm: Option<f64>,
-    /// Length minus target, mm; `None` with no length.
-    pub delta_mm: Option<f64>,
-    pub status: MemberStatus,
-}
-
-/// One group with its members' lengths.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GroupReport {
-    pub group: LengthGroup,
-    pub members: Vec<MemberReport>,
-}
-
-impl GroupReport {
-    /// Members longer or shorter than the band.
-    pub fn out_of_band(&self) -> usize {
-        self.members
-            .iter()
-            .filter(|m| m.status.is_out_of_band())
-            .count()
-    }
-
-    /// Members with no routed copper yet.
-    pub fn unrouted(&self) -> usize {
-        self.members
-            .iter()
-            .filter(|m| m.status == MemberStatus::Unrouted)
-            .count()
-    }
-}
-
-/// Every group of `board` with its members' lengths, in group order.
-pub fn report(board: &PcbBoard) -> Vec<GroupReport> {
-    board
-        .options
-        .length_groups
-        .iter()
-        .map(|group| GroupReport {
-            members: group
-                .members
-                .iter()
-                .map(|net| member_report(board, group, net))
-                .collect(),
-            group: group.clone(),
-        })
-        .collect()
-}
-
-fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberReport {
-    let length = net_number(board, net).map(|number| net_matched_length_mm(board, number));
-    let (length_mm, status) = match length {
-        None => (None, MemberStatus::Missing),
-        Some(None) => (None, MemberStatus::Unrouted),
-        Some(Some(mm)) if mm <= 0.0 => (Some(mm), MemberStatus::Unrouted),
-        Some(Some(mm)) if !group.is_out_of_band(mm) => (Some(mm), MemberStatus::InBand),
-        Some(Some(mm)) if mm > group.target_mm => (Some(mm), MemberStatus::Over),
-        Some(Some(mm)) => (Some(mm), MemberStatus::Short),
-    };
-    MemberReport {
-        net: net.to_string(),
-        delta_mm: length_mm
-            .filter(|_| status != MemberStatus::Unrouted)
-            .map(|mm| mm - group.target_mm),
-        length_mm,
-        status,
-    }
-}
-
-/// The number of the net called `name`; `None` for no such net or net 0.
-fn net_number(board: &PcbBoard, name: &str) -> Option<u32> {
-    board
-        .nets
-        .iter()
-        .find(|n| n.name == name && n.number != 0)
-        .map(|n| n.number)
 }
 
 #[cfg(test)]

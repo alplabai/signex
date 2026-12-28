@@ -652,6 +652,16 @@ length-matching-summary = { $groups ->
 }
 length-matching-out-count = { $count } out of band
 length-matching-all-in-band = all in band
+# #4365: a group with a skew; $spread is how far apart its longest and
+# shortest routed members are, $skew how far they may be, both in mm. The
+# second while fewer than two members are routed.
+length-matching-skew = skew { $spread } / { $skew } mm
+length-matching-skew-unmeasured = skew max { $skew } mm
+# The rule box's skew field label (empty field = no skew), and a group's
+# current spread readout (a dash while fewer than two members are routed).
+length-matching-skew-field = Skew
+length-matching-spread = spread { $spread } mm
+length-matching-spread-none = spread -
 length-matching-members = { $count ->
     [one] 1 member
    *[other] { $count } members

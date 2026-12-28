@@ -1,7 +1,8 @@
 //! #2797: length-matching groups round-trip in
 //! `[[board_options.length_groups]]` under `snxpcb/1.12`; a board without
 //! one keeps its lower token, byte for byte, and a build that stops at 1.11
-//! opens a board with one read-only.
+//! opens a board with one read-only. A group's skew (#4365) needs
+//! `snxpcb/1.24` and is written only when set.
 
 use uuid::Uuid;
 
@@ -19,6 +20,7 @@ fn group(n: u128, name: &str, members: &[&str]) -> LengthGroup {
         tolerance_mm: 0.25,
         topology: LengthTopology::FlyBy,
         members: members.iter().map(|m| (*m).to_string()).collect(),
+        skew_mm: None,
     }
 }
 
@@ -134,6 +136,72 @@ fn groups_open_read_only_in_a_build_that_knows_only_1_11() {
     assert!(older.is_newer_minor(token), "{token}");
     assert!(older.refuse_save(token).is_err(), "{token}");
     assert!(!SNXPCB_VERSION.is_newer_minor(token), "this build reads it");
+}
+
+/// #4365: a group's skew rides `skew` (nm) and needs `snxpcb/1.24`; it
+/// reads back the same and a re-save is identical.
+#[test]
+fn a_skew_round_trips_under_snxpcb_1_24() {
+    let mut board = empty_board();
+    let mut skewed = group(1, "DDR_DQ", &["DDR_DQ0", "DDR_DQ1"]);
+    skewed.skew_mm = Some(0.25);
+    board.options.length_groups = vec![skewed, group(2, "CLK", &["CLK"])];
+    let text = save(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_24, "{text}");
+    assert!(text.contains("\nskew = 250000\n"), "lengths are nm: {text}");
+    let keys = text.matches("\nskew =").count();
+    assert_eq!(keys, 1, "only where set: {text}");
+    let file = SnxPcb::parse(&text).unwrap();
+    assert!(!file.is_from_newer_minor(), "this build reads 1.24");
+    assert_eq!(
+        file.board.options.length_groups,
+        board.options.length_groups
+    );
+    assert_eq!(file.write_string().unwrap(), text, "re-save is identical");
+}
+
+/// A board whose groups set no skew writes the bytes it wrote before the
+/// key: no `skew`, token 1.12; clearing the last skew goes back to them.
+#[test]
+fn a_board_without_a_skew_keeps_its_bytes() {
+    let mut board = empty_board();
+    board.options.length_groups = vec![group(1, "DDR_DQ", &["DDR_DQ0"])];
+    let before = save(&board);
+    assert_eq!(token_of(&before), SNXPCB_FORMAT_V1_12, "{before}");
+    assert!(!before.contains("\nskew ="), "{before}");
+    board.options.length_groups[0].skew_mm = Some(0.1);
+    assert_eq!(token_of(&save(&board)), SNXPCB_FORMAT_V1_24);
+    board.options.length_groups[0].skew_mm = None;
+    assert_eq!(save(&board), before, "the file is what it was");
+}
+
+/// A negative skew refuses the file on load and the save on write; a
+/// build that stops at 1.23 opens a board with a skew read-only.
+#[test]
+fn a_negative_skew_is_refused_and_an_older_build_opens_read_only() {
+    let mut board = empty_board();
+    let mut skewed = group(1, "CLK", &["CLK"]);
+    skewed.skew_mm = Some(0.25);
+    board.options.length_groups.push(skewed);
+    let text = save(&board);
+    let broken = text.replacen("skew = 250000", "skew = -1", 1);
+    assert_ne!(broken, text, "{text}");
+    assert!(matches!(
+        SnxPcb::parse(&broken),
+        Err(FormatError::TsvFieldParse { .. })
+    ));
+    let older = FormatVersion {
+        current: SNXPCB_FORMAT_V1_23,
+        ..SNXPCB_VERSION
+    };
+    assert!(older.is_newer_minor(token_of(&text)));
+    assert!(older.refuse_save(token_of(&text)).is_err());
+
+    board.options.length_groups[0].skew_mm = Some(-0.1);
+    assert!(matches!(
+        SnxPcb::new(board).write_string(),
+        Err(FormatError::NonFiniteField { .. })
+    ));
 }
 
 /// A target under half a nm would be written as 0 nm, which the reader

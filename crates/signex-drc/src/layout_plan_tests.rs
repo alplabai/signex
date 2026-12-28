@@ -199,6 +199,7 @@ fn clearance() -> Violation {
         required_nm: 200_000,
         keepout: None,
         rule: None,
+        length_group: None,
     }
 }
 

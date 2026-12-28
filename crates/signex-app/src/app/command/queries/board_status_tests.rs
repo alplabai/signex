@@ -25,6 +25,7 @@ fn finding(n: i64) -> Violation {
         required_nm: 200_000,
         keepout: None,
         rule: None,
+        length_group: None,
     }
 }
 

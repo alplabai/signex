@@ -31,7 +31,7 @@ use crate::panels::PanelKind;
 use crate::panels::length_matching::{
     LengthField, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg, LengthMemberRow,
 };
-use crate::panels::pcb_primitive_properties::parse_number;
+use crate::panels::pcb_primitive_properties::{parse_number, parse_typed_number};
 
 /// The rows of `board`'s groups, each member with the pair it is half of;
 /// `rules` is the project's rule table, for which group rules it writes.
@@ -44,6 +44,9 @@ fn facts_of(
     let groups = length_match::report(board)
         .into_iter()
         .map(|report| LengthGroupRow {
+            spread: report.skew(),
+            spread_mm: report.spread_mm(),
+            skew_mm: report.group.skew_mm,
             uuid: report.group.uuid,
             has_rule: rules.is_some_and(|t| t.row(&report.group.rule_name()).is_some()),
             rule: report.group.rule_name(),
@@ -274,7 +277,8 @@ impl Signex {
         }
     }
 
-    /// Enter in the picked group's Name, Target or Tolerance.
+    /// Enter in the picked group's Name, Target, Tolerance or Skew (an empty
+    /// Skew clears it).
     fn submit_length_field(&mut self, board: &Path, field: LengthField) {
         if !field.is_group_field() {
             return;
@@ -283,14 +287,22 @@ impl Signex {
         let (Some(text), Some(group)) = (ui.drafts.get(&field).cloned(), ui.current) else {
             return;
         };
+        // A skew that is not finite goes to the engine, which refuses it
+        // with the board file's wording.
         let length = || {
-            parse_number(&text).ok_or_else(|| {
+            let read = if field == LengthField::Skew {
+                parse_typed_number(&text)
+            } else {
+                parse_number(&text)
+            };
+            read.ok_or_else(|| {
                 t!(self.ui_state.i18n, ids::PCB_PRIM_NOT_A_NUMBER, "text" => text.clone())
                     .into_string()
             })
         };
         let value = match field {
             LengthField::Name => Ok(None),
+            LengthField::Skew if text.trim().is_empty() => Ok(None),
             _ => length().map(Some),
         };
         let value = match value {
@@ -304,6 +316,7 @@ impl Signex {
         self.edit_length_group(board, group, |edit, _| match field {
             LengthField::Name => edit.rename = Some(rename),
             LengthField::Target => edit.target_mm = value,
+            LengthField::Skew => edit.skew_mm = Some(value),
             _ => edit.tolerance_mm = value,
         });
         self.document_view

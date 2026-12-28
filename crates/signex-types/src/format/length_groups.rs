@@ -2,15 +2,17 @@
 //! length-matching groups (`pcb_length`). Written only when the board has
 //! one, and then the board writes `snxpcb/1.12` (`format::snxpcb_token`),
 //! so a build that does not know them opens it read-only instead of
-//! dropping them on save. Lengths are integer nm like every other on-disk
-//! length. See `docs/PCB_LENGTH_MATCHING.md`, "File format".
+//! dropping them on save. A group's `skew` (#4365) is written only when
+//! set, and then the board writes `snxpcb/1.24`. Lengths are integer nm
+//! like every other on-disk length. See `docs/PCB_LENGTH_MATCHING.md`,
+//! "File format".
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
 use super::units::{NonFiniteField, checked_nm_to_mm, mm_to_nm};
-use crate::pcb_length::{LengthGroup, LengthTopology};
+use crate::pcb_length::{LengthGroup, LengthTopology, SKEW_NEGATIVE};
 
 const BLOCK: &str = "board_options.length_groups";
 
@@ -24,6 +26,9 @@ pub(in crate::format) struct LengthGroupRaw {
     topology: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     members: Vec<String>,
+    /// The skew in nm (#4365, only in `snxpcb/1.24`), written only when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    skew: Option<i64>,
 }
 
 fn refused(row: usize, field: &str, message: impl Into<String>) -> FormatError {
@@ -58,6 +63,9 @@ fn read_group(row: usize, g: LengthGroupRaw) -> Result<LengthGroup, FormatError>
             "the tolerance cannot be negative",
         ));
     }
+    if g.skew.is_some_and(|skew| skew < 0) {
+        return Err(refused(row, "skew", SKEW_NEGATIVE));
+    }
     let topology = LengthTopology::from_token(&g.topology).ok_or_else(|| {
         refused(
             row,
@@ -72,6 +80,10 @@ fn read_group(row: usize, g: LengthGroupRaw) -> Result<LengthGroup, FormatError>
         tolerance_mm: checked_nm_to_mm(g.tolerance, BLOCK, row, "tolerance")?,
         topology,
         members: g.members,
+        skew_mm: g
+            .skew
+            .map(|skew| checked_nm_to_mm(skew, BLOCK, row, "skew"))
+            .transpose()?,
     })
 }
 
@@ -85,9 +97,9 @@ pub(in crate::format) fn write(groups: &[LengthGroup]) -> Result<Vec<LengthGroup
         .collect()
 }
 
-/// A target or tolerance the reader would refuse (a target stored as 0 nm or
-/// less, a negative tolerance) is not written, so the board can always
-/// reopen.
+/// A target, tolerance or skew the reader would refuse (a target stored as
+/// 0 nm or less, a negative tolerance or skew) is not written, so the board
+/// can always reopen.
 fn write_group(g: &LengthGroup) -> Result<LengthGroupRaw, NonFiniteField> {
     let target = mm_to_nm(g.target_mm, "target")?;
     let tolerance = mm_to_nm(g.tolerance_mm, "tolerance")?;
@@ -97,6 +109,10 @@ fn write_group(g: &LengthGroup) -> Result<LengthGroupRaw, NonFiniteField> {
     if tolerance < 0 {
         return Err(NonFiniteField("tolerance"));
     }
+    let skew = g.skew_mm.map(|mm| mm_to_nm(mm, "skew")).transpose()?;
+    if skew.is_some_and(|nm| nm < 0) {
+        return Err(NonFiniteField("skew"));
+    }
     Ok(LengthGroupRaw {
         uuid: g.uuid,
         name: g.name.clone(),
@@ -104,5 +120,6 @@ fn write_group(g: &LengthGroup) -> Result<LengthGroupRaw, NonFiniteField> {
         tolerance,
         topology: g.topology.token().to_string(),
         members: g.members.clone(),
+        skew,
     })
 }
