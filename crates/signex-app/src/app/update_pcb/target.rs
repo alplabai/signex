@@ -28,7 +28,7 @@ impl Signex {
 
     /// [`DocumentState::owning_project`](crate::app::state::DocumentState).
     pub(crate) fn owning_project(&self, path: &Path) -> Option<&LoadedProject> {
-        self.document_state.owning_project(path)
+        owning_project(self, path)
     }
 
     /// The board file a project names, joined to its folder.
@@ -85,6 +85,10 @@ fn update_pcb_source(app: &Signex) -> Option<PathBuf> {
     } else {
         app.active_tab_path()
     }
+}
+
+fn owning_project<'app>(app: &'app Signex, path: &Path) -> Option<&'app LoadedProject> {
+    app.document_state.owning_project(path)
 }
 
 fn project_board(project: &LoadedProject) -> Option<PathBuf> {
