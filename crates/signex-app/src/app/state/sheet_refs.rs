@@ -22,12 +22,14 @@ use super::link_policy::link_leads_to_refused;
 use super::reference_policy::{
     Share, is_path_refused, is_walk_refused, names_windows_device, share_of, trust_real_shares,
 };
-use super::scope::{CaseFold, KeyMap, ReachSets, path_key_with};
 use super::sheet_read::{WalkLimits, read_child_refs};
 use super::volume_case::{IgnoresCase, VolumeCase};
-use super::{DocumentState, LoadedProject, ProjectId, scope};
-use crate::app::project_sheets::{normalize_clamped, ownership_reference};
+use super::{CaseFold, DocumentState, LoadedProject, ProjectId, scope};
+use crate::app::core::project::paths::path_key_with;
+use crate::app::core::project::reach::{KeyMap, ReachSets};
 use crate::library::state::EditorAddress;
+use signex_net::assemble::ownership_reference;
+use signex_types::lexical_path::normalize_clamped;
 
 /// How many file names a single Messages-panel or dialog line spells out
 /// before it falls back to a count.
@@ -86,7 +88,7 @@ pub(crate) fn bounded_names(names: &[String]) -> String {
 
 /// What the off-thread resolve learned: the saved files' child references,
 /// the sheets that could not be read, and how paths map to file identity.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct SheetRefs {
     /// Child references as saved on disk, per walked sheet (normalised path).
     /// An open engine's references are merged in at use time
@@ -105,6 +107,20 @@ pub struct SheetRefs {
     /// a reason to resolve again (that would hit the same cap); Discard All
     /// is already off through `unreadable`.
     pub(crate) truncated: bool,
+}
+
+impl Default for SheetRefs {
+    /// Nothing resolved: every key is lexical under the host's rule.
+    fn default() -> Self {
+        Self {
+            disk: HashMap::new(),
+            unreadable: Vec::new(),
+            resolved_for: Vec::new(),
+            keys: KeyMap::lexical(CaseFold::host_default()),
+            walked: HashSet::new(),
+            truncated: false,
+        }
+    }
 }
 
 impl SheetRefs {
@@ -922,6 +938,13 @@ mod tests {
         let reason = refs.discard_blocked_reason().expect("blocked");
         assert!(reason.len() < 250, "{reason}");
         assert!(SheetRefs::default().discard_blocked_reason().is_none());
+    }
+
+    #[test]
+    fn unresolved_refs_key_paths_by_the_host_default_rule() {
+        let refs = SheetRefs::default();
+        assert_eq!(refs.keys.fold, CaseFold::host_default());
+        assert!(refs.keys.real.is_empty());
     }
 
     #[test]

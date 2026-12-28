@@ -54,6 +54,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [dev-dependencies]
+signex-io = { workspace = true, features = ["test-support"] }
 signex-library = { workspace = true, features = ["test-identity"] }
 tempfile = "3"
 

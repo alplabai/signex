@@ -108,7 +108,7 @@ fn os_close_request_proceeds_when_preferences_is_clean() {
 fn annotate_undo_draft_marks_dirty_and_discard_restores_it() {
     use signex_app::annotate_undo::AnnotateUndo;
     let (mut app, _t) = Signex::new();
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     assert!(!app.ui_state.preferences_dirty);
 
@@ -116,7 +116,10 @@ fn annotate_undo_draft_marks_dirty_and_discard_restores_it() {
         PrefMsg::DraftAnnotateUndo(AnnotateUndo::PerSheet),
     )));
     assert!(app.ui_state.preferences_dirty, "a changed draft is unsaved");
-    assert_eq!(app.ui_state.annotate_undo, AnnotateUndo::Project);
+    assert_eq!(
+        app.document_state.settings.annotate_undo,
+        AnnotateUndo::Project
+    );
 
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
         PrefMsg::DiscardAndClose,
@@ -195,7 +198,10 @@ fn increment_step_and_paste_designators_drafts_mark_dirty_commit_on_save_and_dis
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
         PrefMsg::DraftPasteDesignators(PasteDesignators::NextFree),
     )));
-    assert_eq!(app.ui_state.paste_designators, PasteDesignators::KeepIfFree);
+    assert_eq!(
+        app.document_state.settings.paste_designators,
+        PasteDesignators::KeepIfFree
+    );
 
     let _ = app.update(Message::Preferences(PreferencesMsg::Inner(
         PrefMsg::DiscardAndClose,

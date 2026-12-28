@@ -393,6 +393,32 @@ fn copy_screenshot_captures_a_frame_and_writes_the_clipboard() {
     assert!(!f.can_undo());
 }
 
+/// The clipboard's answer to the copy comes back as a message, so Messages
+/// can say whether the screenshot was copied.
+#[test]
+fn a_copied_screenshot_reports_back() {
+    let mut f = in_3d();
+    f.view_3d(Board3dMsg::ScreenshotCopyRequested);
+    // The capture itself is not run: the shot is handed in below.
+    let _capture = f
+        .app
+        .update(msg(Board3dMsg::AnimationTicked(Instant::now())));
+    let copy = f.app.update(msg(Board3dMsg::ScreenshotTaken {
+        save_to: None,
+        shot: Some(red_shot()),
+    }));
+    let answers = signex_app::task_driver::TaskDriver::new()
+        .outputs(copy)
+        .expect("the copy settled");
+    assert!(
+        answers.iter().any(|answer| matches!(
+            answer,
+            Message::Pcb(PcbMsg::Board3d(Board3dMsg::ScreenshotCopied(Ok(()))))
+        )),
+        "{answers:?}"
+    );
+}
+
 /// Save PNG asks for a path through the file dialog, captures the next
 /// frame and writes the PNG there.
 #[test]

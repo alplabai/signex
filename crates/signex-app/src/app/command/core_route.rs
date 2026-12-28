@@ -10,7 +10,6 @@ use super::placement_operands::{
 };
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
-use crate::app::core::call_context::CallContext;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::{CoreHandler, PlanRefusal};
 
@@ -42,9 +41,7 @@ pub(super) fn run_core(
         let ran = run_on_target(app, RunShown::COMMAND, |app| {
             let state = &app.document_state;
             let target = state.edit_path().ok_or("no schematic is open")?;
-            let call = CallContext {
-                target: target.to_path_buf(),
-            };
+            let call = app.call_context(target.to_path_buf());
             match handler(state, &call, &args.operands.values) {
                 Ok(plan) => Ok(Planned {
                     commands: plan.commands,

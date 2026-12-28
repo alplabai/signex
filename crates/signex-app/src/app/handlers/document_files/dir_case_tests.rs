@@ -61,6 +61,27 @@ fn active_path(app: &Signex) -> &Path {
     &app.document_state.tabs[app.document_state.active_tab].path
 }
 
+/// Two spellings share one document key until a probe decides that the
+/// directory keeps them apart; an undecided probe decides nothing.
+#[test]
+fn a_document_key_merges_case_variants_until_a_probe_keeps_them_apart() {
+    let mut app = app_holding_loose_lib();
+    let state = |app: &Signex| {
+        let docs = &app.document_state;
+        (
+            docs.document_path_key(&held()) == docs.document_path_key(&variant()),
+            docs.identity_decision(&held()).decided,
+        )
+    };
+    assert_eq!(state(&app), (true, false), "nobody asked the volume yet");
+
+    probed(&mut app, CaseProbeOutcome::Undecided);
+    assert_eq!(state(&app), (true, false), "the volume could not say");
+
+    probed(&mut app, CaseProbeOutcome::Decided(false));
+    assert_eq!(state(&app), (false, true), "the volume keeps them apart");
+}
+
 #[test]
 fn opening_a_case_variant_focuses_the_held_tab_when_the_directory_folds() {
     let mut app = app_holding_loose_lib();

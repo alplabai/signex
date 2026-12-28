@@ -11,16 +11,15 @@ mod tests;
 use std::path::Path;
 
 use iced::Task;
-use serde_json::{Map, Value, json};
-use signex_drc::layout_plan::{
-    PlanInput, StageStatus, is_known_rule, missing_references, plan_status_keeping_edges,
-};
+use serde_json::{Value, json};
+use signex_drc::layout_plan::{StageStatus, is_known_rule, plan_status_keeping_edges};
 use signex_engine::pcb::BoardCommand;
 use signex_i18n::{ids, t};
 use signex_types::pcb_layout_plan::{LayoutPlan, LayoutSetting, LayoutStage};
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::pcb_edit::CheckedStep;
+use crate::app::state::queries;
 use crate::app::{Message, Signex};
 
 type Ran = (CommandOutcome, Task<Message>);
@@ -38,33 +37,6 @@ fn answered(result: Result<Value, String>) -> Ran {
 
 use crate::app::command::operand_str as text;
 
-/// The settings of `stage` by operand name, every one listed.
-fn settings_json(plan: &LayoutPlan, stage: LayoutStage) -> Value {
-    let mut out = Map::new();
-    for setting in stage.settings() {
-        let value = match setting {
-            LayoutSetting::Weights => {
-                let weights: Map<String, Value> = plan
-                    .placement
-                    .weights
-                    .iter()
-                    .map(|(priority, weight)| (priority.token().to_string(), json!(weight)))
-                    .collect();
-                Value::Object(weights)
-            }
-            LayoutSetting::Rooms => json!(plan.placement.rooms),
-            LayoutSetting::Keep => json!(plan.placement.keep),
-            LayoutSetting::Nets => json!(plan.routing.nets),
-            LayoutSetting::Skip => json!(plan.routing.skip),
-            LayoutSetting::Pours => json!(plan.pours.pours),
-            LayoutSetting::Rules => json!(plan.checks.rules),
-            LayoutSetting::Requirements => json!(plan.checks.requirements),
-        };
-        out.insert(setting.operand().to_string(), value);
-    }
-    Value::Object(out)
-}
-
 fn status_json(status: &StageStatus) -> Value {
     let mut out = json!({
         "stage": status.stage.token(),
@@ -78,82 +50,23 @@ fn status_json(status: &StageStatus) -> Value {
 }
 
 impl Signex {
-    /// The board's plan, its revision and what the plan names that the
-    /// board or its project does not have.
-    fn layout_plan_answer(&self, path: &Path) -> Result<Value, String> {
-        let engine = self
-            .document_state
-            .board_engine(path)
-            .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
-        let plan = &engine.board().options.layout_plan;
-        let stages: Vec<Value> = LayoutStage::ALL
-            .into_iter()
-            .map(|stage| {
-                json!({
-                    "stage": stage.token(),
-                    "set": !plan.stage_is_empty(stage),
-                    "settings": settings_json(plan, stage),
-                })
-            })
-            .collect();
-        let requirements = self.board_requirement_ids(path);
-        let input = self.plan_input(path, engine.board(), &requirements, false);
-        Ok(json!({
-            "document": path.display().to_string(),
-            "revision": engine.revision(),
-            "empty": plan.is_empty(),
-            "stages": stages,
-            "warnings": missing_references(plan, &input),
-        }))
-    }
-
-    /// The ids of the requirements of the board's project.
-    fn board_requirement_ids(&self, board: &Path) -> Vec<String> {
-        self.document_state
-            .board_project(board, None)
-            .map(|project| {
-                project
-                    .data
-                    .requirements
-                    .iter()
-                    .filter_map(|entry| entry.id().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// What the status reads besides the plan; the DRC run only when
-    /// `with_drc` and it ran on the board as it is now.
-    fn plan_input<'a>(
-        &'a self,
-        path: &Path,
-        board: &'a signex_types::pcb::PcbBoard,
-        requirements: &'a [String],
-        with_drc: bool,
-    ) -> PlanInput<'a> {
-        let drc = self
-            .drc_run_for(path)
-            .filter(|run| with_drc && !run.stale)
-            .map(|run| &run.done.report);
-        PlanInput {
-            board,
-            net_classes: self.board_net_classes(path),
-            requirements,
-            drc,
-        }
-    }
-
     /// Each stage of the board's plan: not started, done or failing, and why.
+    /// The DRC run counts only when it ran on the board as it is now.
     fn layout_plan_status_answer(&self, path: &Path) -> Result<Value, String> {
         let engine = self
             .document_state
             .board_engine(path)
             .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
         let plan = &engine.board().options.layout_plan;
-        let requirements = self.board_requirement_ids(path);
-        let input = self.plan_input(path, engine.board(), &requirements, true);
+        let docs = &self.document_state;
+        let requirements = queries::requirement_ids(docs, path);
+        let drc = self
+            .drc_run_for(path)
+            .filter(|run| !run.stale)
+            .map(|run| &run.done.report);
+        let input = queries::plan_input(docs, path, engine.board(), &requirements, drc);
         // Routing reads the pours as the canvas fills them (#4389).
-        let gaps = (self.document_state).board_pour_edge_gaps(path, engine.board());
+        let gaps = docs.board_pour_edge_gaps(path, engine.board());
         let all = plan_status_keeping_edges(plan, &input, &gaps);
         let next = all
             .iter()
@@ -255,16 +168,12 @@ fn edited_plan(plan: &LayoutPlan, args: &CommandArgs) -> Result<(LayoutStage, La
 }
 
 impl Signex {
-    /// The queries `layout_plan_get document=<board>` (the plan, every stage
-    /// and setting) and `layout_plan_status document=<board>` (each stage
-    /// judged, and the first one not done).
-    pub(crate) fn layout_plan_query(&self, id: &str, args: &CommandArgs) -> Result<Value, String> {
+    /// The query `layout_plan_status document=<board>` (each stage judged,
+    /// and the first one not done). `layout_plan_get` answers from the core
+    /// (`state/queries/layout_plan.rs`).
+    pub(crate) fn layout_plan_status(&self, args: &CommandArgs) -> Result<Value, String> {
         let path = self.named_output_board(args)?;
-        if id == "layout_plan_status" {
-            self.layout_plan_status_answer(&path)
-        } else {
-            self.layout_plan_answer(&path)
-        }
+        self.layout_plan_status_answer(&path)
     }
 }
 
@@ -280,7 +189,7 @@ pub(crate) fn layout_plan_set(app: &mut Signex, args: &CommandArgs) -> Ran {
             .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
         let (stage, edited) = edited_plan(&plan, args)?;
         let changed = app.apply_layout_plan(&path, edited)?;
-        let mut answer = app.layout_plan_answer(&path)?;
+        let mut answer = queries::plan_answer(&app.document_state, &path)?;
         answer["stage"] = json!(stage.token());
         answer["changed"] = json!(changed);
         Ok(answer)

@@ -11,8 +11,26 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_commands::admission::Subject;
+use signex_types::path_key::CaseFold;
 
 use crate::app::core::case_probe::CaseProbeOutcome;
+
+/// What is known about the identity rule of a path.
+pub(crate) enum IdentityRule {
+    /// A probe decided it.
+    Decided(CaseFold),
+    /// A probe ran and could not decide; treated as "one file".
+    Assumed,
+    /// No probe has answered yet.
+    Unknown,
+}
+
+/// An identity rule and whether a probe decided it.
+#[derive(Clone, Copy)]
+pub(crate) struct FoldAnswer {
+    pub(crate) fold: CaseFold,
+    pub(crate) decided: bool,
+}
 
 /// A save parked until its directory answers: its path and who asked.
 pub(crate) type DeferredSave = (PathBuf, Subject);

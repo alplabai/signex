@@ -36,6 +36,7 @@ define_ids! {
     NOTEBOOK_CELLS_EXPORT_NO_CONFINEMENT = "notebook-cells-export-no-confinement";
     NOTEBOOK_CELLS_EXPORT_NO_CAPABILITY = "notebook-cells-export-no-capability";
     NOTEBOOK_CELLS_EXPORT_NOT_ALLOWED = "notebook-cells-export-not-allowed";
+    NOTEBOOK_CELLS_EXPORT_NOT_SAVED = "notebook-cells-export-not-saved";
     NOTEBOOK_CELLS_PROBLEM_UNREADABLE = "notebook-cells-problem-unreadable";
     NOTEBOOK_CELLS_PROBLEM_OTHER_FORMAT = "notebook-cells-problem-other-format";
     NOTEBOOK_CELLS_PROBLEM_OTHER_PLATFORM = "notebook-cells-problem-other-platform";

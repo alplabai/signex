@@ -74,7 +74,7 @@ fn triple(sheet: &str, old: &str, new: &str) -> (String, String, String) {
 #[test]
 fn the_quiet_annotate_answers_each_change_as_one_undo_group() {
     let (mut app, dir) = project(vec![unit("R?", 1, 0.0)], vec![unit("C?", 1, 0.0)]);
-    app.ui_state.annotate_undo = AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = AnnotateUndo::Project;
     show_root_tab(&mut app, &dir);
     let child = child_path(&dir);
     let on_disk = std::fs::read(&child).expect("child");
@@ -137,6 +137,49 @@ fn the_menu_run_and_the_named_run_number_alike() {
         std::fs::remove_dir_all(&cli_dir).ok();
         assert!(!changes(&outcome).is_empty(), "{id}: {outcome:?}");
         assert_eq!(by_menu, by_name, "{id}");
+    }
+}
+
+/// #4201: the Annotate undo value decides the undo grouping of a run alike
+/// for the menu and for the named command, a second driver: one group for the
+/// project, none (one step per sheet) for the other scope.
+#[test]
+fn the_menu_run_and_the_named_run_group_their_undo_alike_for_both_scopes() {
+    let annotate_groups = |app: &Signex| {
+        (app.document_state.undo_groups.values())
+            .filter(|group| matches!(group.kind, crate::app::UndoGroupKind::Annotate))
+            .map(|group| group.parked.len())
+            .collect::<Vec<_>>()
+    };
+    for (scope, groups) in [
+        (AnnotateUndo::Project, vec![1]),
+        (AnnotateUndo::PerSheet, vec![]),
+    ] {
+        let fixture = || {
+            project(
+                vec![unit("R7", 1, 0.0), unit("R?", 1, 10.0)],
+                vec![unit("R?", 1, 0.0)],
+            )
+        };
+        let (mut gui, gui_dir) = fixture();
+        gui.document_state.settings.annotate_undo = scope;
+        show_root_tab(&mut gui, &gui_dir);
+        let task = gui.update(Message::Annotate(AnnotateMsg::Run(ResetAndRenumber)));
+        settle_task(&mut gui, task);
+        let (mut cli, cli_dir) = fixture();
+        cli.document_state.settings.annotate_undo = scope;
+        show_root_tab(&mut cli, &cli_dir);
+        run_named(
+            &mut cli,
+            "force_annotate_all_schematics",
+            &cli_dir.join("a_root.snxsch"),
+        );
+
+        let (by_menu, by_name) = (annotate_groups(&gui), annotate_groups(&cli));
+        std::fs::remove_dir_all(&gui_dir).ok();
+        std::fs::remove_dir_all(&cli_dir).ok();
+        assert_eq!(by_menu, groups, "{scope:?}: the menu run");
+        assert_eq!(by_name, groups, "{scope:?}: the named run");
     }
 }
 

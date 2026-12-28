@@ -73,11 +73,11 @@
 #   DocumentStore read and write.
 4 crates/signex-app/src/app/notebook_cells/jobs.rs
 
-# what: the cell module's re-export of the cache read and write.
-# evidence: `pub(crate) use results::{read_cells_on_disk, write_cache};`.
+# what: the cell module's re-export of the cache read.
+# evidence: `pub(crate) use results::read_cells_on_disk;`.
 # principle: temporary freeze (decided 2026-12-17, Hakan); goes with the
-#   cache behind DocumentStore read and write.
-2 crates/signex-app/src/app/notebook_cells/mod.rs
+#   cache behind DocumentStore read.
+1 crates/signex-app/src/app/notebook_cells/mod.rs
 
 # what: the generated notebook report.
 # evidence: `write_file_in` in `write_report`, the private wrapper, and its
@@ -106,13 +106,12 @@
 #   ArtifactSink.
 2 crates/signex-app/src/app/notebook_tab/timing/command.rs
 
-# what: the notebook PDF job's reads and its cell cache write.
-# evidence: `use ..::read_notebook_file;`, two `read_notebook_file` calls and
-#   `notebook_cells::write_cache`, and the second-level
-#   `notebook_cells::read_cells_on_disk`.
+# what: the notebook PDF job's reads.
+# evidence: `use ..::read_notebook_file;`, two `read_notebook_file` calls
+#   and the second-level `notebook_cells::read_cells_on_disk`.
 # principle: temporary freeze (decided 2026-12-17, Hakan); moves behind
-#   DocumentStore read and write.
-5 crates/signex-app/src/app/notebook_pdf/jobs.rs
+#   DocumentStore read.
+4 crates/signex-app/src/app/notebook_pdf/jobs.rs
 
 # what: the notebook file, chapter and attachment read.
 # evidence: `read_file_in(confine, file)` in `read_notebook_file`, the

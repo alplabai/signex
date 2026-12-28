@@ -55,7 +55,7 @@ fn parent_with_a_closed_child(origin: PageOrigin) -> (Signex, PathBuf) {
 }
 
 /// Run ERC as F8 does, and every message its tasks return through `update`.
-fn run_erc(app: &mut Signex) {
+pub(super) fn run_erc(app: &mut Signex) {
     let task = app.update(Message::Erc(ErcMsg::Run));
     for message in collect_messages(task) {
         let _not_run = app.update(message);

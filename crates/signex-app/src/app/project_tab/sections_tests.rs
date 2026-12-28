@@ -220,7 +220,7 @@ fn a_library_moves_as_one_undo_step() {
 #[test]
 fn the_project_annotate_choice_overrides_preferences_and_none_follows_them() {
     let (mut app, id) = app();
-    app.ui_state.annotate_undo = AnnotateUndo::PerSheet;
+    app.document_state.settings.annotate_undo = AnnotateUndo::PerSheet;
     let root = app.document_state.projects[0]
         .path
         .with_file_name("a.snxsch");
@@ -236,7 +236,7 @@ fn the_project_annotate_choice_overrides_preferences_and_none_follows_them() {
     assert_eq!(data.annotate_undo(), Some(AnnotateUndo::Project));
     assert_eq!(app.annotate_undo_of(Some(&root)), AnnotateUndo::Project);
     assert_eq!(
-        app.ui_state.annotate_undo,
+        app.document_state.settings.annotate_undo,
         AnnotateUndo::PerSheet,
         "Preferences are not touched"
     );

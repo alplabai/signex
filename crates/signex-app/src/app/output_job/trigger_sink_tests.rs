@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, BindOutcome, EffectScope, OriginClass,
-    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey, StoreRoots,
+    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
+    StoreRoots,
 };
 use signex_io_native::{NativeArtifactSink, NativeRoots, ScopedFs};
 use signex_types::output_job::{BeforeClose, JobOutput, JobProfile, OutputJob, OutputKind};
@@ -53,7 +54,7 @@ impl ArtifactSink for NotingSink {
     fn write_picked(
         &self,
         scope: &EffectScope,
-        write: ArtifactWrite,
+        write: PickedFileWrite,
         reply: Reply<ArtifactOutcome>,
     ) {
         self.inner.write_picked(scope, write, reply);
