@@ -24,6 +24,7 @@ use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::project_sheets::ProjectSheetPlan;
 use crate::app::state::commands::{board_rooms, room_answer as answer};
+use crate::app::state::queries;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -46,7 +47,7 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 }
 
 fn flag(args: &CommandArgs, name: &str) -> Option<bool> {
-    board_rooms::flag(args.operand_values(), name)
+    queries::flag(args.operand_values(), name)
 }
 
 fn side(args: &CommandArgs) -> Result<Option<RoomLayer>, Translatable> {

@@ -115,7 +115,7 @@ pub(super) fn text<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a st
 }
 
 /// The `bool` operand `name`, if it was given.
-pub(super) fn flag(operands: &OperandValues, name: &str) -> Option<bool> {
+pub(crate) fn flag(operands: &OperandValues, name: &str) -> Option<bool> {
     match operands.get(name) {
         Some(OperandValue::Bool(value)) => Some(*value),
         _ => None,

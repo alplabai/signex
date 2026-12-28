@@ -90,26 +90,16 @@ const OTHERS: &[&str] = &[
 
 /// Commands that run from operands and change only what a window shows.
 const SHOWN: &[&str] = &[
-    "copy_project_path",
-    "flip_gerber_view",
     "hide_layer",
     "hide_layer_group",
-    "highlight_board_net",
-    "highlight_gerber_net",
     "highlight_layer",
-    "measure_gerber",
     "notebook_view",
-    "select_gerber_object",
     "set_dock_panel",
     "set_layer_visible",
-    "set_library_document_options",
     "set_object_transparency",
     "set_object_visible",
-    "show_gerber_drills_on_top",
-    "show_gerber_open_menu",
     "show_layer_group",
     "show_layer_set",
-    "show_project_in_folder",
     "show_used_layers_only",
 ];
 

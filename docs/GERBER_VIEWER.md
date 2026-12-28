@@ -459,9 +459,8 @@ and a script can set it (`view_commands.rs`; the compare is in
 group, enabled everywhere and offered on the start screen, with no default
 key and no menu row. A palette or key call sends the toolbar's own message
 (Flip, Drills, Highlight net, Open) or clears the selection; a call with
-operands and an agent's call run the operand handler and
-answer with the `open_gerber_viewer` JSON. A CLI run with no window is refused
-all of them but `compare_gerber_with_board`. They change session state only:
+operands, a headless call and an agent's call run the operand handler and
+answer with the `open_gerber_viewer` JSON. They change session state only:
 no undo step, no dirty mark, the `read` capability on the CLI.
 
 | Command | Operands | What it sets |

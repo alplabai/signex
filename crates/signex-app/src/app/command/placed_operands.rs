@@ -7,15 +7,15 @@
 //! (Y down from the paper's top), as every operand point is; the Properties
 //! rows convert the shown unit and page origin before they call in. Rules:
 //! `docs/CLI.md`, "Editing placed objects". `set_object_text` (#2953) is in
-//! `text`.
+//! `text`, `set_part_text` (#4070) in `part_text`.
 
 #[cfg(test)]
 mod core_edit_tests;
 pub(crate) mod field_text;
-#[cfg(test)]
-mod part_text_tests;
+mod part_text;
 mod text;
 mod text_nets;
+pub(super) use part_text::set_part_text;
 pub(super) use text::set_object_text;
 
 use serde_json::{Value, json};

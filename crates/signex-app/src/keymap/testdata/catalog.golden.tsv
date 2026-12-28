@@ -473,7 +473,7 @@ delete_net_class	design	Delete a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutat
 set_net_class_rules	design	Set the color and board rules of a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,class:text,color:color?,width:text?,clearance:text?,via_diameter:text?,via_drill:text?,diff_pair_gap:text?,diff_pair_width:text?	edit
 assign_board_net_class	design	Put a board net in a net class	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net_name:text,class:text?	edit
 select_board_net	select	Select every track, via and pad of a board net	Select Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
-highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	gui_only	net:text?	read
+highlight_board_net	select	Highlight a board net	Highlight Net	PCB	-	-	RequiresDocument(Pcb)	-	net:text?	read
 query_board_nets	search	Query board nets	-	PCB	-	-	Always	-	document:document,net:text?	read
 query_unrouted_connections	search	Query the unrouted connections of a board	-	PCB	-	-	Always	-	document:document,net:text?	read
 tool_select	select	Tool select	-	Schematic	-	-	Always	gui_only	-	read
@@ -560,7 +560,7 @@ edit_symbol_pins	edit	Set a symbol's pins by number, or paste pin rows	-	General
 footprint_move_pads	modify	Move footprint pads by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,by:point/mm	edit
 footprint_align_pads	modify	Align footprint pads	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,pad_numbers:text,horizontal:text?,vertical:text?	edit
 footprint_sketch_move	modify	Move a footprint sketch point or line by an offset	-	3D	-	-	RequiresDocument(Footprint)	mutates_doc,undoable	document:document,entity:text,by:point/mm	edit
-set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	gui_only	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?	read
+set_library_document_options	view	Set the document options of a library	-	General	-	-	Always	-	library:text,sheet_color:text?,grid:bool?,grid_spacing:length/mm?,unit:text?	read
 apply_library_updates	modify	Apply the library updates waiting for a sheet	-	General	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,designators:text?,use_library:text?	edit
 copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path	save
 recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?	save
@@ -605,12 +605,12 @@ reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset L
 keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-	read
 restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-	read
 leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-	read
-select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	gui_only	at:point/mm?,layer:text?	read
-flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	gui_only	on:bool?	read
-show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	gui_only	on:bool?	read
-highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	gui_only	net:text?,on:bool?	read
-show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	gui_only	on:bool?	read
-measure_gerber	view	Measure on the Gerber board	-	General	-	-	Always	gui_only	on:bool?,mode:text?,snap:bool?,clear:text?	read
+select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?	read
+flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	-	on:bool?	read
+show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?	read
+highlight_gerber_net	view	Highlight a net in the Gerber Viewer	-	General	-	-	Always	-	net:text?,on:bool?	read
+show_gerber_open_menu	file	Show the Gerber Viewer's Open menu	-	General	-	-	Always	-	on:bool?	read
+measure_gerber	view	Measure on the Gerber board	-	General	-	-	Always	-	on:bool?,mode:text?,snap:bool?,clear:text?	read
 compare_gerber_with_board	view	Compare the Gerber files with the board	-	General	-	-	Always	-	on:bool?,board:path?	read
 new_block_diagram	file	New block diagram in the project	Block Diagram	General	-	-	Always	mutates_doc	name:text?	edit
 block_add	edit	Add a block to a block diagram	-	General	-	-	Always	mutates_doc,undoable	document:document,name:text,at:point/mm?,size:point/mm?,function:text?,note:text?,shape:text?,color:color?,group:text?,rails:text?,specs:text?	edit
@@ -650,8 +650,8 @@ bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-
 bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text	edit
 query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?	read
 search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?,document:document?	read
-show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	gui_only	path:path	read
-copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	gui_only	path:path	read
+show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path	read
+copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path	read
 remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path	save
 locate_project	file	Point a recent or pinned project at its moved file	-	General	-	-	Always	-	path:path,located:path?	save
 get_schematic_layout_rules	design	Show the project's schematic layout rules and modules	-	General	-	-	Always	-	document:document	read

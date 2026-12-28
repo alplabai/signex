@@ -151,7 +151,6 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ),
     ("set_image", DocumentState::plan_set_image),
     ("set_net_tie", DocumentState::plan_set_net_tie),
-    ("set_part_text", DocumentState::plan_set_part_text),
     (
         "set_sheet_symbol_size",
         DocumentState::plan_set_sheet_symbol_size,

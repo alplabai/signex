@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::board::{BoardAnswer, BoardRead, item_ids, labelled_edit};
 use super::board_items::{named_pads, pads_named};
 use super::{CommandCall, CommandPlan, PlanRefusal};
-use crate::app::command::operand_mm::operand_mm;
+use crate::app::core::operand_mm::operand_mm;
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 use crate::app::state::queries::{flag, text};

@@ -72,6 +72,7 @@ compare_gerber_with_board
 compare_variants
 compile_rich_note
 copy
+copy_project_path
 copy_stock_to_library
 create_module
 create_rooms_from_sheets
@@ -114,6 +115,7 @@ find_items
 find_similar_items
 fix_drc
 fix_drc_violation
+flip_gerber_view
 flip_selected_x
 flip_selected_y
 flip_selection
@@ -127,6 +129,8 @@ get_schematic_layout_rules
 gloss_selected_routes
 hide_layer
 hide_layer_group
+highlight_board_net
+highlight_gerber_net
 highlight_layer
 import_dxf
 import_dxf_outline
@@ -151,6 +155,7 @@ locate_project
 lock_board_items
 mark_notebook_attachment_valid
 measure_board
+measure_gerber
 mirror_x
 mirror_y
 move_tab_to_other_pane
@@ -332,6 +337,7 @@ save_snippet
 search_parts
 select_all
 select_board_net
+select_gerber_object
 send_drawings_backward
 send_drawings_to_back
 send_to_back
@@ -361,6 +367,7 @@ set_layer_stack
 set_layer_tab_names
 set_layer_visible
 set_length_group
+set_library_document_options
 set_module_core
 set_net_class_rules
 set_net_drawing_policy
@@ -390,9 +397,12 @@ set_text_note_size
 set_timing_diagram
 set_via_span
 show_drc_violation
+show_gerber_drills_on_top
+show_gerber_open_menu
 show_image_in_folder
 show_layer_group
 show_layer_set
+show_project_in_folder
 show_used_layers_only
 smart_paste
 split_pane_down

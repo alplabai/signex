@@ -32,16 +32,16 @@ def run(ctx):
     ctx.step("Frame the whole board", lambda: ctx.window("zoom_to_fit"), hold=1.5)
     ctx.step(
         "Highlight the top copper",
-        lambda: ctx.ask("highlight_layer", document=board, layer="TopCopper"),
+        lambda: ctx.window("highlight_layer", document=board, layer="TopCopper"),
         highlight=True,
     )
     ctx.step(
         "Then the bottom copper",
-        lambda: ctx.ask("highlight_layer", document=board, layer="BottomCopper"),
+        lambda: ctx.window("highlight_layer", document=board, layer="BottomCopper"),
     )
     ctx.step(
         "Show every layer again",
-        lambda: ctx.ask("show_layer_group", document=board, group="all"),
+        lambda: ctx.window("show_layer_group", document=board, group="all"),
     )
     ctx.step(
         lambda r: f"Add teardrops where tracks enter pads and vias: {len(r['data']['added'])} added",

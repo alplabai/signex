@@ -1,7 +1,8 @@
-//! #2326: `set_net_tie`, `set_part_text` and `set_sheet_symbol_size` once the
-//! core plans them: what refuses each first, which sheet changes, what
-//! Properties shows after, and the step a command client's request makes. The
-//! text note ids share the same plan (`plan_object_edit`).
+//! #2326: `set_net_tie` and `set_sheet_symbol_size` once the core plans them:
+//! what refuses each first, which sheet changes, what Properties shows after,
+//! and the step a command client's request makes. The text note ids share the
+//! same plan (`plan_object_edit`), and `set_part_text`, which the shell runs,
+//! refuses in the same order.
 
 use serde_json::{Value, json};
 use signex_engine::Engine;

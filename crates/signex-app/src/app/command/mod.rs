@@ -49,6 +49,8 @@ mod board_operands;
 mod board_route_operands;
 mod board_rule_operands;
 #[cfg(test)]
+mod board_undo_step_tests;
+#[cfg(test)]
 mod board_view_operand_tests;
 mod board_view_operands;
 pub(crate) mod bridge;
@@ -155,7 +157,6 @@ mod operand_error_tests;
 #[cfg(test)]
 mod operand_handler_tests;
 mod operand_handlers;
-pub(crate) mod operand_mm;
 mod operand_reasons;
 mod operands;
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! Measure by key, by id and by Esc (#3310, mockup row 193c): the keys M,
-//! P, O, S, Delete and Ctrl+C on the tab, `measure_gerber` on the GUI path
-//! and from operands, and what Esc and Delete leave.
+//! P, O, S, Delete and Ctrl+C on the tab, `measure_gerber` on the GUI and
+//! the headless path, and what Esc and Delete leave.
 
 use std::path::PathBuf;
 
@@ -195,7 +195,8 @@ fn id(name: &str) -> AppCommandId {
 
 fn run(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
     let args = CommandArgs::parse_operands(&id("measure_gerber"), operands).expect("operands");
-    app.run_operands(&id("measure_gerber"), &args).0
+    app.run_headless_command_in_test(&id("measure_gerber"), args)
+        .0
 }
 
 fn answer(app: &mut Signex, operands: &[&str]) -> Value {

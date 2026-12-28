@@ -26,10 +26,10 @@ use uuid::Uuid;
 use super::board_layers::{board_copper_layer, board_copper_names};
 use super::copper_findings::{self, CheckFailure, CheckedAnswer, CopperCheck};
 use super::operand_handlers::refused;
-use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::agent::CheckedEdit;
+use crate::app::core::operand_mm::operand_mm;
 use crate::app::core::typed_mm::storable_point;
 use crate::app::handlers::pcb_tool::{
     RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,

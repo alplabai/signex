@@ -913,6 +913,16 @@ mod tests {
         );
     }
 
+    /// #2326: a command refused without a window is taken by the channel, so
+    /// an attached client still runs it.
+    #[test]
+    fn every_command_shown_in_a_window_is_on_the_channel() {
+        use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
+        for name in SHOWN_IN_A_WINDOW.iter().copied().flatten().copied() {
+            assert_eq!(refusal(&id(name)), None, "{name}");
+        }
+    }
+
     /// #2326: a command an agent can run, headless or on the channel, answers
     /// with a type `describe` serves the schema of, or is on the shrink-only
     /// `scripts/untyped-replies.txt`.

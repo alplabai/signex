@@ -16,16 +16,10 @@ pub const GUI_ONLY: &[&[&str]] = &[
 
 /// The commands that run from operands and change only what a window shows,
 /// one list per area. A caller with no window is refused; one attached to a
-/// window runs them.
-pub const SHOWN_IN_A_WINDOW: &[&[&str]] = &[
-    SHOWN_GERBER_VIEWER,
-    SHOWN_LAYERS,
-    SHOWN_LIBRARY,
-    SHOWN_NETS,
-    SHOWN_NOTEBOOK,
-    SHOWN_START_SCREEN,
-    SHOWN_WORKSPACE,
-];
+/// window runs them, so an id the agent channel refuses does not belong here.
+/// A window keeps the layer view and the dock layout in the person's
+/// preferences; a run with no window keeps neither.
+pub const SHOWN_IN_A_WINDOW: &[&[&str]] = &[SHOWN_LAYERS, SHOWN_NOTEBOOK, SHOWN_WORKSPACE];
 
 impl CommandMetadata {
     /// Does the command belong to the window alone? A built-in one says so in
@@ -275,15 +269,6 @@ const WORKSPACE: &[&str] = &[
     "untile_documents",
 ];
 
-const SHOWN_GERBER_VIEWER: &[&str] = &[
-    "flip_gerber_view",
-    "highlight_gerber_net",
-    "measure_gerber",
-    "select_gerber_object",
-    "show_gerber_drills_on_top",
-    "show_gerber_open_menu",
-];
-
 const SHOWN_LAYERS: &[&str] = &[
     "hide_layer",
     "hide_layer_group",
@@ -296,13 +281,7 @@ const SHOWN_LAYERS: &[&str] = &[
     "show_used_layers_only",
 ];
 
-const SHOWN_LIBRARY: &[&str] = &["set_library_document_options"];
-
-const SHOWN_NETS: &[&str] = &["highlight_board_net"];
-
 const SHOWN_NOTEBOOK: &[&str] = &["notebook_view"];
-
-const SHOWN_START_SCREEN: &[&str] = &["copy_project_path", "show_project_in_folder"];
 
 const SHOWN_WORKSPACE: &[&str] = &["set_dock_panel"];
 

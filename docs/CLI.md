@@ -1474,8 +1474,8 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
 
 - `set_library_document_options` is Document Options' Apply (row 132). A
   setting left out keeps its value. The settings live in memory for the
-  session, as the dialog's do, so a run with no window is refused; it needs
-  the `read` capability. The answer is the library's settings after it. While a branch switch or a library
+  session, as the dialog's do; it needs the `read` capability. The answer
+  is the library's settings after it. While a branch switch or a library
   rename or delete runs, it is refused in that operation's words and nothing
   is applied (#3250).
 - `apply_library_updates` is Library Updates' Update Selected Components
@@ -1534,10 +1534,10 @@ remove_recent_project path=<.snxprj>
 locate_project path=<.snxprj> [located=<.snxprj>]
 ```
 
-- `show_project_in_folder` shows the file in the file manager and answers
-  `{"path", "folder", "shown"}`. A run with no window is refused.
+- `show_project_in_folder` answers `{"path", "folder", "shown"}`; in a
+  window the file manager shows the file, a headless run launches nothing.
 - `copy_project_path` puts the path on the clipboard and answers
-  `{"path", "copied"}`. A run with no window is refused.
+  `{"path", "copied"}`.
 - `remove_recent_project` takes the project off the recent list (a pin
   stays) and answers `{"path", "removed"}`. The project must be on the
   recent list. It needs `save`: the list is saved in the preferences.
@@ -4941,8 +4941,8 @@ in the middle of continues.
 - **Window layout.** The commands that act on the main window rather than a
   document (`tile_windows_horizontally`, `tile_windows_vertically`,
   `untile_documents`, `zoom_to_fit` and `set_dock_panel`) are sent by an
-  attached run though the first four only work in a window, which a
-  headless run refuses ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
+  attached run though they only work in a window, so a headless run refuses
+  them ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
   `set_dock_panel panel=<key> state=open|close|collapse|expand` names a
   panel by its layout key (`messages`, `properties`, `projects`, ...).
 - **Only this run's folders are shown.** The app answers a query across every
@@ -5265,8 +5265,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Some of them take operands and still change only what a window
-  shows, as `set_layer_visible` does: a client attached to a window runs those. Every catalog command is one or the other (#2170): window
+  that reason. Eleven of them take operands and still change only what a
+  window shows, as `set_layer_visible` does: a client attached to a window
+  runs those, and the window keeps the layer view and the dock layout in the
+  person's preferences. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.
 - **Input limits.** A line over `--max-line-bytes` (default 64 KiB), more than

@@ -235,6 +235,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_object_rotation", placed::set_object_rotation),
     ("set_symbol_parameter", placed::set_symbol_parameter),
     ("set_object_text", placed::set_object_text),
+    // #4070: a part's designator, value or parameter text on the sheet.
+    ("set_part_text", placed::set_part_text),
     ("set_sheet_variable", placed::set_sheet_variable),
     // #1114, mockup row 203: a rich text note and its in-place editor.
     ("apply_rich_note_edit", rich_note::apply_rich_note_edit),

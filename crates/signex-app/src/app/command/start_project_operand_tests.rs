@@ -35,8 +35,8 @@ fn app_with(recent: &[PathBuf], pinned: &[PathBuf]) -> Signex {
     app
 }
 
-/// Run `id` from the operands `path` (and `located`, when given); its tasks
-/// run on `driver`.
+/// Run `id` on `path` (and `located`, when given) headless; its tasks run
+/// on `driver`.
 fn run(
     app: &mut Signex,
     driver: &mut TaskDriver,
@@ -51,7 +51,7 @@ fn run(
     let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
-    let (outcome, task) = app.run_operands(&command, &args);
+    let (outcome, task) = app.run_headless_command_in_test(&command, args);
     driver.settle(app, task).expect("settles");
     outcome
 }
@@ -116,10 +116,10 @@ fn copy_project_path_puts_the_path_on_the_clipboard_as_the_menu_does() {
     assert_eq!(menu.clipboard_text(), Some(shown.as_str()));
 }
 
-/// Show in Folder answers the paths, and an app that may launch nothing says
-/// that it showed nothing.
+/// Show in Folder from a headless run answers the paths and launches
+/// nothing.
 #[test]
-fn show_project_in_folder_answers_the_paths_and_launches_nothing_where_it_may_not() {
+fn show_project_in_folder_answers_the_paths_and_a_headless_run_launches_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");
     let listed = project(dir.path(), "shown.snxprj");
     let mut app = app_with(&[], std::slice::from_ref(&listed));
@@ -140,7 +140,7 @@ fn run_at_the_window(id: &str, project: &Path) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let operand = format!("path={}", project.display());
     let args = CommandArgs::parse_operands(&command, &[&operand]).expect("operands parse");
-    app.run_operands(&command, &args).0
+    app.run_headless_command_in_test(&command, args).0
 }
 
 /// Show in Folder at the window answers that the file manager shows it.

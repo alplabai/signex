@@ -1,8 +1,8 @@
 //! #3013 — `set_library_document_options`, `copy_stock_to_library` and
 //! `new_library`: Document Options' Apply, Copy to Library's "Copy to
 //! <library>" and New Library's Create Library (mockup rows 132-134), on the
-//! GUI path (`Signex::update` with the dialog's messages) and from operands,
-//! leaving the same state.
+//! GUI path (`Signex::update` with the dialog's messages) and the headless
+//! path (operands), leaving the same state.
 
 use std::path::{Path, PathBuf};
 
@@ -31,16 +31,6 @@ fn headless(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
     let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
     let (outcome, task) = app.run_headless_command_in_test(&command, args);
-    settle(app, task);
-    outcome
-}
-
-/// Run `id`, which a headless run is refused, from `operands` in the app of a
-/// window, its tasks driven.
-fn at_the_window(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
-    let command = AppCommandId::new(id).expect("a catalog id");
-    let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
-    let (outcome, task) = app.run_operands(&command, &args);
     settle(app, task);
     outcome
 }
@@ -108,7 +98,7 @@ fn document_options_from_operands_is_the_dialogs_apply() {
     send(&mut by_dialog, LibraryMessage::DocumentOptionsApply);
 
     let grid = format!("grid={}", !was_visible);
-    let answered = answer(at_the_window(
+    let answered = answer(headless(
         &mut by_command,
         "set_library_document_options",
         &[
@@ -143,7 +133,7 @@ fn document_options_by_library_id_keep_what_is_left_out() {
     let before = display(&app, &root);
     let id = app.library.library_at(&root).expect("open").library_id;
     let library = format!("library={id}");
-    let answered = answer(at_the_window(
+    let answered = answer(headless(
         &mut app,
         "set_library_document_options",
         &[&library, "unit=um"],
@@ -169,7 +159,7 @@ fn document_options_a_running_rename_refuses_are_refused_not_answered() {
         vec![dir.path().join("old.snxlib"), dir.path().join("new.snxlib")],
         crate::app::state::scope::CaseFold::PRESERVE,
     );
-    let outcome = at_the_window(
+    let outcome = headless(
         &mut app,
         "set_library_document_options",
         &[&arg("library", &root), "unit=mil"],
@@ -199,7 +189,7 @@ fn document_options_during_a_checkout_are_refused_with_the_checkouts_reason() {
     let root = mounted_library(&mut app, dir.path(), "lib");
     let before = display(&app, &root);
     app.begin_checkout("feature".into());
-    let outcome = at_the_window(
+    let outcome = headless(
         &mut app,
         "set_library_document_options",
         &[&arg("library", &root), "unit=mil"],
@@ -235,7 +225,7 @@ fn document_options_that_cannot_apply_are_refused_with_nothing_changed() {
         ),
         (vec![library.as_str(), "unit=furlong"], "`unit` is one of"),
     ] {
-        let reason = refusal(at_the_window(
+        let reason = refusal(headless(
             &mut app,
             "set_library_document_options",
             &operands,
@@ -249,7 +239,7 @@ fn document_options_that_cannot_apply_are_refused_with_nothing_changed() {
             library_path: root.clone(),
         },
     );
-    let reason = refusal(at_the_window(
+    let reason = refusal(headless(
         &mut app,
         "set_library_document_options",
         &[&library, "unit=mil"],
@@ -485,6 +475,11 @@ fn a_new_library_that_cannot_be_created_is_refused_with_nothing_registered() {
 fn without_operands_each_says_what_it_needs() {
     let (mut app, _boot) = Signex::new();
     for (id, operand, dialog) in [
+        (
+            "set_library_document_options",
+            "library",
+            "Document Options",
+        ),
         ("copy_stock_to_library", "name", "Copy to Library"),
         ("new_library", "document", "Component Library"),
         ("recover_library", "action", "recovery dialog"),
@@ -499,16 +494,4 @@ fn without_operands_each_says_what_it_needs() {
         let why = super::operand_handlers::needs_operands_reason(&command).expect("a reason");
         assert!(why.contains(dialog), "{id}: {why}");
     }
-}
-
-/// The same for Document Options, which runs in the app of a window alone.
-#[test]
-fn document_options_without_a_library_say_what_they_need() {
-    let id = "set_library_document_options";
-    let (mut app, _boot) = Signex::new();
-    let reason = refusal(at_the_window(&mut app, id, &[]));
-    assert!(reason.contains("needs the operand `library`"), "{reason}");
-    let command = AppCommandId::new(id).expect("a catalog id");
-    let why = super::operand_handlers::needs_operands_reason(&command).expect("a reason");
-    assert!(why.contains("Document Options"), "{why}");
 }

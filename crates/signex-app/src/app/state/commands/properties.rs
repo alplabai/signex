@@ -1,8 +1,8 @@
 //! The Properties edits of one placed object that run in the core (#2326):
 //! `set_net_tie` (#1277), `set_text_note_format`, `set_text_note_frame` and
-//! `set_text_note_size` (#1114), and `set_part_text` (#4070). The Properties
-//! rows plan the same engine commands here. Rules: docs/CLI.md, "Editing
-//! placed objects", "Part texts" and "Rich text notes".
+//! `set_text_note_size` (#1114). The Properties rows plan the same engine
+//! commands here. Rules: docs/CLI.md, "Editing placed objects" and "Rich text
+//! notes".
 
 use signex_engine::{Command, Engine, SymbolFlag, TextNoteProps};
 use signex_types::schematic::{
@@ -16,10 +16,7 @@ use uuid::Uuid;
 use super::edit_sheet::plan_on_edit_sheet;
 use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, text};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
-use crate::app::engine_ids::with_app_ids;
 use crate::app::state::DocumentState;
-
-pub(crate) mod part_text;
 
 /// An edit of one placed object: the command, and the fields its answer has
 /// besides the object's own.
@@ -184,11 +181,8 @@ pub(crate) fn coordinate(operands: &OperandValues, name: &str) -> Result<Point, 
 
 /// `item` alone on a sheet, as `command` leaves it: what the answer reads. As
 /// it was when the engine refuses the command, since the run then says why.
-pub(super) fn object_after(
-    sheet: &SchematicSheet,
-    item: SelectedItem,
-    command: &Command,
-) -> SchematicSheet {
+/// No command planned here derives an id, so the engine needs no id source.
+fn object_after(sheet: &SchematicSheet, item: SelectedItem, command: &Command) -> SchematicSheet {
     let id = item.uuid;
     let alone = SchematicSheet {
         symbols: (sheet.symbols.iter().filter(|s| s.uuid == id))
@@ -202,7 +196,7 @@ pub(super) fn object_after(
             .collect(),
         ..Default::default()
     };
-    let Ok(mut engine) = Engine::new(alone.clone()).map(with_app_ids) else {
+    let Ok(mut engine) = Engine::new(alone.clone()) else {
         return alone;
     };
     match engine.execute(command.clone()) {

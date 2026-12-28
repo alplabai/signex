@@ -19,6 +19,7 @@ use super::{CommandCall, CommandPlan, PlanRefusal, room_answer};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::mm_points;
 use crate::app::state::DocumentState;
+use crate::app::state::queries::flag;
 
 impl DocumentState {
     /// `arrange_in_room document=.. room=<name or uuid>`: the room's unlocked
@@ -115,13 +116,6 @@ pub(super) fn document_of(path: &Path) -> String {
 pub(crate) fn text<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a str> {
     match operands.get(name) {
         Some(OperandValue::Text(text)) => Some(text.trim()).filter(|t| !t.is_empty()),
-        _ => None,
-    }
-}
-
-pub(crate) fn flag(operands: &OperandValues, name: &str) -> Option<bool> {
-    match operands.get(name) {
-        Some(OperandValue::Bool(on)) => Some(*on),
         _ => None,
     }
 }

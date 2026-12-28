@@ -26,6 +26,7 @@ pub(crate) mod joined_sheet;
 pub(crate) mod loaded_project;
 pub(crate) mod locked_items;
 pub(crate) mod mutation_outcome;
+pub(crate) mod operand_mm;
 pub(crate) mod operand_value;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;

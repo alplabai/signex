@@ -409,6 +409,7 @@ set_object_rotation
 set_object_text
 set_object_transparency
 set_object_visible
+set_part_text
 set_pour_corners
 set_pour_fill
 set_pour_properties

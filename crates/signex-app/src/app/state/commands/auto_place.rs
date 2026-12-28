@@ -20,12 +20,13 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use super::board_rooms::{document_of, flag, named_room, refused_why, room_step, text};
+use super::board_rooms::{document_of, named_room, refused_why, room_step, text};
 use super::footprints::footprint_by_designator;
 use super::room_answer::point;
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::DocumentState;
+use crate::app::state::queries::flag;
 
 /// `U3:hot,U5:quiet`: the roles each named part plays in this run, in the
 /// words of the `Placement` property (`quiet` is `sensitive`). A part named
