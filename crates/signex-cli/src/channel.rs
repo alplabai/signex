@@ -7,8 +7,8 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use signex_app::keymap::permission::AgentPermissionMode;
 use signex_commands::agent::{MAX_REPLY_BYTES, Reply, RequestForm, parse_reply, request_line};
+use signex_commands::permission::AgentPermissionMode;
 use signex_io::{ProjectLease, RunningApp, answer_inline};
 
 /// How long a reply may take before the client gives up. The app answers

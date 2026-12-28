@@ -810,7 +810,7 @@ fn log_unmapped(command: &AppCommandId) {
         crate::diagnostics::log_warning(format!(
             "command '{id}' is not in the command catalog — check the id in \
              your keyboard-shortcuts profile{}",
-            crate::command::catalog::did_you_mean(id)
+            signex_commands::catalog::did_you_mean(id)
         ));
     }
 }

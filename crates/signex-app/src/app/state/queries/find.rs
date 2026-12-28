@@ -1,14 +1,16 @@
 //! `resolve` and `find_items`: from a name a person knows to the uuid an agent acts
 //! on, and back.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::documents::DocumentFilter;
+use super::elements::{Located, located_elements};
 use super::sheet_view::{ELEMENT_KINDS, elements_on_net, net_name_of_wire};
-use super::{Answer, text_operand};
-use crate::app::Signex;
-use crate::app::command::{CommandArgs, OperandValue};
+use super::{CallContext, DocumentState, OperandValue, OperandValues, QueryAnswer, text};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 
@@ -22,8 +24,8 @@ struct ElementFilter {
 }
 
 impl ElementFilter {
-    fn from_args(args: &CommandArgs) -> Self {
-        let lowered = |name| text_operand(args, name).map(str::to_lowercase);
+    fn from_operands(operands: &OperandValues) -> Self {
+        let lowered = |name| text(operands, name).map(str::to_lowercase);
         Self {
             kind: lowered("kind"),
             designator: lowered("designator"),
@@ -45,6 +47,21 @@ impl ElementFilter {
                 .as_deref()
                 .is_some_and(|kind| ELEMENT_KINDS.contains(&kind) || is_board_kind(kind))
     }
+
+    /// Whether `located` passes; `on_net` holds the ids on the net asked
+    /// for, by sheet.
+    fn matches(&self, located: &Located, on_net: &HashMap<PathBuf, Vec<Uuid>>) -> bool {
+        let element = &located.element;
+        self.kind.as_deref().is_none_or(|k| element.kind == k)
+            && (self.designator.as_ref()).is_none_or(|d| equals(&element.designator, d))
+            && (self.value.as_ref()).is_none_or(|v| contains(&element.value, v))
+            && (self.text.as_ref()).is_none_or(|t| contains(&element.text, t))
+            && self.net.as_ref().is_none_or(|_| {
+                (located.document.path.as_ref())
+                    .and_then(|path| on_net.get(path))
+                    .is_some_and(|ids| ids.contains(&element.id))
+            })
+    }
 }
 
 fn is_board_kind(kind: &str) -> bool {
@@ -63,55 +80,33 @@ fn equals(field: &Option<String>, wanted: &str) -> bool {
         .is_some_and(|text| text.to_lowercase() == wanted)
 }
 
-impl Signex {
-    /// `resolve id=<uuid>`: what a uuid points to, a document or an element.
-    pub(super) fn resolve_id(&self, args: &CommandArgs) -> Answer {
-        resolve_id(self, args)
-    }
-
-    /// `find_items`: documents by `kind`, `project`, `name`, `dirty`; elements by
-    /// `kind`, `designator`, `value`, `net`, `text`, in `document` or in
-    /// `project` or in every open document.
-    pub(super) fn find(&self, args: &CommandArgs) -> Answer {
-        find(self, args)
-    }
-
-    /// For each loaded sheet in `located`, the element ids on the net `net`.
-    fn net_members(
-        &self,
-        located: &[super::elements::Located],
-        net: &str,
-    ) -> std::collections::HashMap<std::path::PathBuf, Vec<Uuid>> {
-        net_members(self, located, net)
-    }
-
-    fn find_documents(&self, args: &CommandArgs) -> Answer {
-        find_documents(self, args)
-    }
-}
-
-fn resolve_id(app: &Signex, args: &CommandArgs) -> Answer {
-    let text = text_operand(args, "id").unwrap_or_default();
-    let uuid = Uuid::parse_str(text)
+/// `resolve id=<uuid>`: what a uuid points to, a document or an element.
+pub(super) fn resolve_id(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let given = text(operands, "id").unwrap_or_default();
+    let uuid = Uuid::parse_str(given)
         .ok()
-        .filter(|_| text.len() == 36)
-        .ok_or_else(|| format!("`{text}` is not an id (a hyphenated uuid)"))?;
-    let entries = app.document_entries();
+        .filter(|_| given.len() == 36)
+        .ok_or_else(|| format!("`{given}` is not an id (a hyphenated uuid)"))?;
+    let entries = docs.document_entries(call);
     if let Some(entry) = entries
         .iter()
         .find(|e| e.id.map(|id| id.as_uuid()) == Some(uuid))
     {
         return Ok(json!({ "found": true, "what": "document", "document": entry.to_json() }));
     }
-    let (located, _) = app.located_elements(|_| true);
+    let (located, _) = located_elements(docs, call, |_| true);
     let Some(hit) = located.iter().find(|l| l.element.id == uuid) else {
         return Ok(json!({ "found": false, "what": "unknown", "id": uuid.to_string() }));
     };
-    let mut element = hit.to_json(app);
+    let mut element = hit.to_json(docs);
     // A wire has no name of its own: the net it is on does.
     if hit.element.kind == "wire"
         && let Some(DocumentKey::Schematic(path)) = &hit.document.key
-        && let Some(engine) = app.document_state.engines.get(path)
+        && let Some(engine) = docs.engines.get(path)
         && let Some(net) = net_name_of_wire(engine.document(), uuid)
         && let Value::Object(map) = &mut element
     {
@@ -120,16 +115,23 @@ fn resolve_id(app: &Signex, args: &CommandArgs) -> Answer {
     Ok(json!({ "found": true, "what": "element", "element": element }))
 }
 
-fn find(app: &Signex, args: &CommandArgs) -> Answer {
-    let elements = ElementFilter::from_args(args);
+/// `find_items`: documents by `kind`, `project`, `name`, `dirty`; elements by
+/// `kind`, `designator`, `value`, `net`, `text`, in `document` or in
+/// `project` or in every open document.
+pub(super) fn find_items(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let elements = ElementFilter::from_operands(operands);
     if !elements.is_asked() {
-        return app.find_documents(args);
+        return find_documents(docs, call, operands);
     }
-    let scope_document = match args.operand("document") {
-        Some(OperandValue::Document(target)) => Some(app.resolve_document_target(target)?),
+    let scope_document = match operands.get("document") {
+        Some(OperandValue::Document(target)) => Some(docs.resolve_document_target(call, target)?),
         _ => None,
     };
-    let project = text_operand(args, "project").map(str::to_lowercase);
+    let project = text(operands, "project").map(str::to_lowercase);
     let in_scope = |entry: &DocumentEntry| {
         scope_document.as_ref().is_none_or(|d| d.path == entry.path)
             && project.as_ref().is_none_or(|wanted| {
@@ -140,34 +142,15 @@ fn find(app: &Signex, args: &CommandArgs) -> Answer {
                 })
             })
     };
-    let (located, unloaded) = app.located_elements(in_scope);
-    let on_net: std::collections::HashMap<std::path::PathBuf, Vec<Uuid>> = match &elements.net {
-        Some(net) => app.net_members(&located, net),
-        None => Default::default(),
+    let (located, unloaded) = located_elements(docs, call, in_scope);
+    let on_net = match &elements.net {
+        Some(net) => net_members(docs, &located, net),
+        None => HashMap::new(),
     };
     let hits: Vec<Value> = located
         .iter()
-        .filter(|l| {
-            let e = &l.element;
-            elements.kind.as_deref().is_none_or(|k| e.kind == k)
-                && elements
-                    .designator
-                    .as_ref()
-                    .is_none_or(|d| equals(&e.designator, d))
-                && elements
-                    .value
-                    .as_ref()
-                    .is_none_or(|v| contains(&e.value, v))
-                && elements.text.as_ref().is_none_or(|t| contains(&e.text, t))
-                && elements.net.as_ref().is_none_or(|_| {
-                    l.document
-                        .path
-                        .as_ref()
-                        .and_then(|p| on_net.get(p))
-                        .is_some_and(|ids| ids.contains(&e.id))
-                })
-        })
-        .map(|l| l.to_json(app))
+        .filter(|l| elements.matches(l, &on_net))
+        .map(|l| l.to_json(docs))
         .collect();
     let not_loaded: Vec<String> = unloaded
         .iter()
@@ -176,17 +159,18 @@ fn find(app: &Signex, args: &CommandArgs) -> Answer {
     Ok(json!({ "count": hits.len(), "elements": hits, "not_loaded": not_loaded }))
 }
 
+/// For each loaded sheet in `located`, the element ids on the net `net`.
 fn net_members(
-    app: &Signex,
-    located: &[super::elements::Located],
+    docs: &DocumentState,
+    located: &[Located],
     net: &str,
-) -> std::collections::HashMap<std::path::PathBuf, Vec<Uuid>> {
-    let mut by_path = std::collections::HashMap::new();
+) -> HashMap<PathBuf, Vec<Uuid>> {
+    let mut by_path = HashMap::new();
     for l in located {
         let Some(DocumentKey::Schematic(path)) = &l.document.key else {
             continue;
         };
-        let Some(engine) = app.document_state.engines.get(path) else {
+        let Some(engine) = docs.engines.get(path) else {
             continue;
         };
         by_path
@@ -196,10 +180,14 @@ fn net_members(
     by_path
 }
 
-fn find_documents(app: &Signex, args: &CommandArgs) -> Answer {
-    let filter = DocumentFilter::from_args(args)?;
-    let documents: Vec<Value> = app
-        .document_entries()
+fn find_documents(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let filter = DocumentFilter::from_operands(operands)?;
+    let documents: Vec<Value> = docs
+        .document_entries(call)
         .iter()
         .filter(|entry| filter.matches(entry))
         .map(DocumentEntry::to_json)

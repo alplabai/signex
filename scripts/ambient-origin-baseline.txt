@@ -12,4 +12,4 @@
 # follow-up, to refuse an agent's footprint save through a library its
 # project does not list as project-local; SS-1 removes it when it threads
 # the subject into saves.
-68
+67
