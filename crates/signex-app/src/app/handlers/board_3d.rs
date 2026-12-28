@@ -342,7 +342,15 @@ fn board_3d_scene(app: &Signex) -> Option<BuiltScene> {
     let path = session.board_path.as_path();
     let engine = app.document_state.board_engine(path)?;
     let view = app.pcb_layer_view(path);
-    Some(session.scene(engine.board(), engine.revision(), &view, board_3d_colors()))
+    // The pours as the 2D view and the fabrication files fill them (#4382).
+    let gaps = app.board_pour_edge_gaps(path, engine.board());
+    Some(session.scene(
+        engine.board(),
+        engine.revision(),
+        &view,
+        board_3d_colors(),
+        &gaps,
+    ))
 }
 
 fn fit_board_3d(app: &mut Signex) -> bool {

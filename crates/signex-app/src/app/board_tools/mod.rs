@@ -231,7 +231,13 @@ impl Signex {
         let gap = |a: u32, b: u32| pair_gap(rules.as_ref(), a, b);
         let nets = (!picked.nets.is_empty()).then_some(&picked.nets);
         let built = match event {
-            BoardToolsMsg::StitchRequested => stitch_selection(board, &picked, gap),
+            BoardToolsMsg::StitchRequested => {
+                // The vias land on the pours as filled, edge gap kept (#4382).
+                let edge_gaps = (rules.as_ref())
+                    .map(|r| r.pour_edge_gaps(board))
+                    .unwrap_or_default();
+                stitch_selection(board, &picked, gap, &edge_gaps)
+            }
             BoardToolsMsg::TeardropsAddRequested => add_teardrops(board, nets, gap, Uuid::now_v7),
             BoardToolsMsg::TeardropsRemoveRequested => remove_teardrops(board, nets),
             // Translated above; Arrange arms its box; the pad shape tools
@@ -368,6 +374,7 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
     board: &PcbBoard,
     picked: &Picked,
     gap: F,
+    edge_gaps: &pcb_geom::EdgeGaps,
 ) -> Result<ToolEdit, ToolRefusal> {
     if picked.is_any && picked.zones.is_empty() {
         return Err(ToolRefusal::NothingSelected);
@@ -393,12 +400,13 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
     };
     let mut last_refusal = None;
     for area in areas {
-        let built = signex_engine::pcb::board_tools::stitch_vias(
+        let built = signex_engine::pcb::board_tools::stitch_vias_keeping_edges(
             &staged,
             StitchArea::Zone(area),
             None,
             pitch,
             gap,
+            edge_gaps,
             Uuid::now_v7,
         );
         match built {

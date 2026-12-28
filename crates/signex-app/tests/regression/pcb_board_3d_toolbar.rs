@@ -12,7 +12,7 @@ use iced::Rectangle;
 use iced::futures::StreamExt as _;
 use iced_runtime::Action;
 use iced_runtime::core::clipboard::Content;
-use pcb_geom::ItemRef;
+use pcb_geom::{EdgeGaps, ItemRef};
 use signex_app::app::{Board3dMsg, Board3dShot, Message, PcbMsg};
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::pcb_canvas::layer_style::board_3d_colors;
@@ -21,6 +21,9 @@ use signex_renderer::board3d::BoardScene3d;
 use signex_renderer::pcb::PcbLayerView;
 
 use crate::pcb_board_3d::{BOUNDS, Fixture, PART_TOP_MM, U1, open_board, sized};
+
+/// The fixture board has no edge rule: its pours keep no edge gap.
+const NO_EDGE_GAPS: EdgeGaps = EdgeGaps::none();
 
 fn msg(event: Board3dMsg) -> Message {
     Message::Pcb(PcbMsg::Board3d(event))
@@ -249,13 +252,13 @@ fn explode_moves_the_drawn_scene_and_a_click_selects_a_lifted_part() {
     let mut f = in_3d();
     let board = f.live();
     let view = PcbLayerView::default();
-    let assembled = session!(f).scene(&board, 0, &view, board_3d_colors());
+    let assembled = session!(f).scene(&board, 0, &view, board_3d_colors(), &NO_EDGE_GAPS);
 
     f.view_3d(Board3dMsg::ExplodePopoverToggled);
     assert!(session!(f).explode_open);
     f.view_3d(Board3dMsg::ExplodeAmountChanged(100));
     f.view_3d(Board3dMsg::ExplodePartsToggled(true));
-    let exploded = session!(f).scene(&board, 0, &view, board_3d_colors());
+    let exploded = session!(f).scene(&board, 0, &view, board_3d_colors(), &NO_EDGE_GAPS);
     assert_ne!(
         exploded.generation, assembled.generation,
         "a new scene is drawn"
@@ -274,7 +277,7 @@ fn explode_moves_the_drawn_scene_and_a_click_selects_a_lifted_part() {
     assert_eq!(f.selected(), vec![ItemRef::Footprint(U1)]);
 
     f.view_3d(Board3dMsg::ExplodeAmountChanged(0));
-    let back = session!(f).scene(&board, 0, &view, board_3d_colors());
+    let back = session!(f).scene(&board, 0, &view, board_3d_colors(), &NO_EDGE_GAPS);
     assert_eq!(
         part_top(&back.scene, U1),
         part_top(&assembled.scene, U1),

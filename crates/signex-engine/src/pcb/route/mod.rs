@@ -42,7 +42,10 @@ pub use ends::{
 pub use gloss::{
     GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_limits, gloss_skip,
 };
-pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
+pub use loops::{
+    LoopRemoval, LoopWork, loop_removal, loop_removal_counted, loop_removal_counted_keeping_edges,
+    loop_removal_keeping_edges,
+};
 pub use pair::{
     PairIndex, PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair,
 };

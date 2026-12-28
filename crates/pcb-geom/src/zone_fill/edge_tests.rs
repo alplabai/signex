@@ -300,3 +300,16 @@ fn a_refill_keeps_the_edge_gap_as_a_whole_fill_does() {
     assert_eq!(plain, zone_fills(&after));
     assert_ne!(plain, whole);
 }
+
+/// #4382: the fills of a few nets, which loop removal's island check
+/// reads, keep the edge gap as the whole board's do; without the gaps they
+/// reach the outline.
+#[test]
+fn the_fills_of_some_nets_keep_the_edge_gap() {
+    let b = board(0.2);
+    let nets = std::collections::BTreeSet::from([1]);
+    let fills = crate::zone_fills_of_nets_keeping_edges(&b, &nets, &gaps(&b, GAP));
+    keeps_exactly(&fills, &RECT, GAP);
+    let plain = crate::zone_fills_of_nets(&b, &nets);
+    assert!(in_fill(&plain, at(10.0, 0.1)), "no gap without the rule");
+}

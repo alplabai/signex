@@ -63,6 +63,9 @@ pub struct CompareRun {
     pub comparison: Arc<Comparison>,
     /// When the package was written, Unix seconds.
     pub package_written: Option<i64>,
+    /// Why the board's pours were compared with no board-edge gap: its
+    /// rules do not compile (#4382). Said in Messages when it lands.
+    pub no_edge_gaps: Option<String>,
 }
 
 /// Why nothing was compared.
@@ -156,7 +159,7 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let options = CompareOptions {
         tolerance_nm: job.tolerance_nm,
     };
-    let gaps = job.edge_rules.gaps(&board.path, &board.board);
+    let (gaps, no_edge_gaps) = job.edge_rules.gaps(&board.path, &board.board);
     let comparison = compare_with_board(&job.package, &board.board, &gaps, &options, &job.by_hand)
         .map_err(|refusal| {
             let path = board.path.clone();
@@ -179,6 +182,7 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
         board,
         comparison: Arc::new(comparison),
         package_written: stale::package_written(&job.paths),
+        no_edge_gaps,
     })
 }
 

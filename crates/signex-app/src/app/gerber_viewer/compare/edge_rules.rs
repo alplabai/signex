@@ -54,14 +54,56 @@ impl EdgeRules {
         Self { boards }
     }
 
-    /// The gaps of `board`, read from `path`. None for a board with no
-    /// setup here, or whose rules do not compile: a check refuses to run
-    /// on that board, and Fabrication Outputs says it wrote no gap.
-    pub(super) fn gaps(&self, path: &Path, board: &PcbBoard) -> EdgeGaps {
-        (self.boards.iter())
-            .find(|setup| setup.path == path)
-            .and_then(|setup| compile_rules(board, &setup.net_classes, &setup.layers).ok())
-            .map(|rules| rules.pour_edge_gaps(board))
-            .unwrap_or_default()
+    /// The gaps of `board`, read from `path`, and why there are none when
+    /// its rules do not compile (#4382): a check refuses to run on that
+    /// board, and the compare, as Fabrication Outputs does, says so in
+    /// Messages. A board with no setup here keeps no gap and says nothing.
+    pub(super) fn gaps(&self, path: &Path, board: &PcbBoard) -> (EdgeGaps, Option<String>) {
+        let Some(setup) = self.boards.iter().find(|setup| setup.path == path) else {
+            return (EdgeGaps::none(), None);
+        };
+        match compile_rules(board, &setup.net_classes, &setup.layers) {
+            Ok(rules) => (rules.pour_edge_gaps(board), None),
+            Err(why) => (EdgeGaps::none(), Some(why)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use signex_types::pcb::PcbSetup;
+
+    fn rules_for(path: &Path) -> EdgeRules {
+        EdgeRules {
+            boards: vec![BoardSetup {
+                path: path.to_path_buf(),
+                net_classes: Vec::new(),
+                layers: Layers {
+                    profile: None,
+                    project: None,
+                },
+            }],
+        }
+    }
+
+    /// #4382: rules that do not compile give no gap and say why, for the
+    /// compare's Messages line; a board with no setup says nothing.
+    #[test]
+    fn rules_that_do_not_compile_say_why() {
+        let path = Path::new("/p/board.snxpcb");
+        let mut board = super::super::fixtures_tests::written_board();
+        let mut setup: PcbSetup = serde_json::from_value(serde_json::json!({})).expect("a setup");
+        // A clearance that is no number: the board's rules do not compile.
+        setup.clearance = f64::NAN;
+        board.setup = Some(setup);
+        let (gaps, why) = rules_for(path).gaps(path, &board);
+        assert!(gaps.is_empty());
+        assert!(
+            why.is_some_and(|w| w.contains("clearance")),
+            "the reason is kept"
+        );
+        let (gaps, why) = EdgeRules::default().gaps(path, &board);
+        assert!(gaps.is_empty() && why.is_none());
     }
 }

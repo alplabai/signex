@@ -836,9 +836,13 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   fill reads the gap from its caller (`pcb_geom::EdgeGaps`), built from the
   rules a check of the board applies (`DrcRules::pour_edge_gaps`) by the
   canvas, Repour, the design rule check, the fabrication outputs, the board
-  PDF, Compare with board and `signex-batch outjob`. On a whole panel each
+  PDF, Compare with board and `signex-batch outjob`, and (#4382) by the 3D
+  view, the glTF export, Via Stitching and loop removal's island check.
+  The STEP file holds no copper. On a whole panel each
   copy's pour keeps the gap from its own copy's outline, not the panel
-  frame (`pcb_geom::panel::panel_edge_gaps`). A rule changed with no edit to the board
+  frame (`pcb_geom::panel::panel_edge_gaps`). With no edge rule the panel
+  is as before: a copy's pour drawn past the board outline fills up to the
+  panel frame (#4382). A rule changed with no edit to the board
   shows on the canvas at the next edit or Repour; the check fills again with
   the new rule at once;
 - with every part narrower than the zone's `min_thickness` removed, when it

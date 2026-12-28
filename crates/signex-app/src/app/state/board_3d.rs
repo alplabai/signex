@@ -29,6 +29,9 @@ struct SceneKey {
     revision: u64,
     view: PcbLayerView,
     models: u64,
+    /// The pours' board-edge clearance (#4382): a rule edited with the
+    /// board unchanged rebuilds the scene.
+    edge_gaps: pcb_geom::EdgeGaps,
 }
 
 /// A built scene and the generation that names its geometry.
@@ -172,15 +175,18 @@ impl Board3dSession {
 
     /// The scene of `board` at `revision` as `view` shows it, moved apart by
     /// the explode, built when anything it depends on changed since the last
-    /// call. Drawing and picking both read it.
+    /// call. Drawing and picking both read it. The pours fill keeping
+    /// `edge_gaps`, the board-edge clearance the board's rules give them
+    /// (#4382).
     pub fn scene(
         &self,
         board: &PcbBoard,
         revision: u64,
         view: &PcbLayerView,
         colors: Board3dColors,
+        edge_gaps: &pcb_geom::EdgeGaps,
     ) -> BuiltScene {
-        let assembled = self.assembled_scene(board, revision, view, colors);
+        let assembled = self.assembled_scene(board, revision, view, colors, edge_gaps);
         if self.explode.is_assembled() {
             return assembled;
         }
@@ -205,11 +211,13 @@ impl Board3dSession {
         revision: u64,
         view: &PcbLayerView,
         colors: Board3dColors,
+        edge_gaps: &pcb_geom::EdgeGaps,
     ) -> BuiltScene {
         let key = SceneKey {
             revision,
             view: view.clone(),
             models: self.models_version,
+            edge_gaps: edge_gaps.clone(),
         };
         let mut built = self.built.borrow_mut();
         if let Some((cached, scene)) = built.as_ref()
@@ -224,6 +232,7 @@ impl Board3dSession {
                 models: &self.models,
                 colors,
                 include_vias: true,
+                edge_gaps,
             })),
             generation: crate::scene_generation::next_scene_generation(),
         };
@@ -516,5 +525,33 @@ mod tests {
             (session.camera.yaw_deg, session.camera.pitch_deg),
             (bottom.yaw_deg, bottom.pitch_deg)
         );
+    }
+
+    /// #4382: the scene is built with the pours' board-edge gap and rebuilt
+    /// when the gap changes with the board unchanged (an edge rule edited),
+    /// not when it is asked again with the same gap.
+    #[test]
+    fn a_changed_edge_gap_rebuilds_the_scene() {
+        let session = Board3dSession::open(Path::new("board.snxpcb"));
+        let board = crate::app::handlers::document_files::save_async_tests::empty_board();
+        let view = PcbLayerView::default();
+        let colors = crate::pcb_canvas::layer_style::board_3d_colors();
+        let none = pcb_geom::EdgeGaps::none();
+        let first = session.scene(&board, 1, &view, colors, &none);
+        let again = session.scene(&board, 1, &view, colors, &none);
+        assert_eq!(first.generation, again.generation, "the same gap: cached");
+        let mut ruled = board.clone();
+        ruled.zones.push(
+            serde_json::from_value(serde_json::json!({
+                "uuid": uuid::Uuid::from_u128(40), "net": 1, "layer": "TopCopper",
+                "fill_type": "pour",
+                "outline": [{"x": 0.0, "y": 0.0}, {"x": 5.0, "y": 0.0},
+                            {"x": 5.0, "y": 5.0}, {"x": 0.0, "y": 5.0}],
+            }))
+            .expect("a pour"),
+        );
+        let gaps = pcb_geom::EdgeGaps::of_pours(&ruled, |_, _| 300_000);
+        let gapped = session.scene(&board, 1, &view, colors, &gaps);
+        assert_ne!(gapped.generation, first.generation, "a new gap: rebuilt");
     }
 }

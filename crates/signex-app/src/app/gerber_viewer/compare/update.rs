@@ -171,6 +171,15 @@ impl Signex {
         open.revision += 1;
         let failure = match result {
             Ok(run) => {
+                // The board side was filled with no edge gap: said, as
+                // Fabrication Outputs says it (#4382).
+                if let Some(why) = &run.no_edge_gaps {
+                    crate::diagnostics::log_warning(format!(
+                        "{}: {}",
+                        super::state::file_name(&run.board.path),
+                        signex_output::fab::no_edge_gaps(why)
+                    ));
+                }
                 compare.landed(run);
                 return Task::none();
             }

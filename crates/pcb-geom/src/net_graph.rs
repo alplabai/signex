@@ -32,7 +32,7 @@ use crate::region::Polygon;
 use crate::shape::{Shape, closest_on_segment, segment_distance_bounds, segments_intersect};
 use crate::union_find::UnionFind;
 use crate::units::PointNm;
-use crate::zone_fill::{zone_area, zone_fills_of_nets};
+use crate::zone_fill::{EdgeGaps, zone_area, zone_fills_of_nets_keeping_edges};
 
 /// What kind of copper a node is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -586,13 +586,25 @@ impl NetGraph {
     /// pour with no fill joins nothing), and only the pours of the graph's
     /// nets (and those filled before them) are filled.
     pub fn keeps_islands(&self, board: &PcbBoard, removed: &BTreeSet<usize>) -> IslandCheck {
+        self.keeps_islands_keeping_edges(board, removed, &EdgeGaps::none())
+    }
+
+    /// [`Self::keeps_islands`] with each pour filled keeping the board
+    /// outline clearance `gaps` gives it (#4382): pour copper the edge gap
+    /// takes away joins nothing, as on the board.
+    pub fn keeps_islands_keeping_edges(
+        &self,
+        board: &PcbBoard,
+        removed: &BTreeSet<usize>,
+        gaps: &EdgeGaps,
+    ) -> IslandCheck {
         if self.same_islands(&[], removed) {
             return IslandCheck {
                 kept: true,
                 pours_filled: 0,
             };
         }
-        let (areas, pours_filled) = self.zone_copper(board);
+        let (areas, pours_filled) = self.zone_copper(board, gaps);
         IslandCheck {
             kept: self.same_islands(&areas, removed),
             pours_filled,
@@ -602,8 +614,8 @@ impl NetGraph {
     /// The copper of the graph's zones on `board`: a pour's fill pieces (the
     /// pours of the graph's nets and those filled before them are filled),
     /// any other zone's outline; and how many pours were filled.
-    fn zone_copper(&self, board: &PcbBoard) -> (Vec<(u32, u32, Polygon)>, usize) {
-        let fills = zone_fills_of_nets(board, &self.nets);
+    fn zone_copper(&self, board: &PcbBoard, gaps: &EdgeGaps) -> (Vec<(u32, u32, Polygon)>, usize) {
+        let fills = zone_fills_of_nets_keeping_edges(board, &self.nets, gaps);
         let pours_filled = fills.iter().count() + fills.unfilled_pours().len();
         let mut areas: Vec<(u32, u32, Polygon)> = Vec::new();
         for zone in &self.zones {
