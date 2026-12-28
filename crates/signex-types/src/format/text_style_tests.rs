@@ -184,13 +184,21 @@ fn styling_then_clearing_saves_byte_for_byte_as_before() {
 }
 
 /// A label `text_style` cell with a word this build does not know loads as
-/// a plain label and is written back as it was read.
+/// a plain label and is written back as it was read. A cell with a space is
+/// written quoted, so the words are matched with their quotes.
 #[test]
 fn an_unknown_label_style_word_is_kept() {
-    let text = save(&styled_sheet()).replace("\tbold italic", "\tbold wavy");
+    let saved = save(&styled_sheet());
+    let (known, unknown) = ("\t\"bold italic\"", "\t\"bold wavy\"");
+    assert_eq!(
+        saved.matches(known).count(),
+        1,
+        "one styled label cell: {saved}"
+    );
+    let text = saved.replace(known, unknown);
     let back = load(&text);
     assert_eq!(back.labels[0].style, TextStyle::default());
-    assert!(save(&back).contains("\tbold wavy"), "the cell is kept");
+    assert!(save(&back).contains(unknown), "the cell is kept");
 }
 
 /// A build that reads up to 1.14 opens a 1.15 sheet read-only; this build
