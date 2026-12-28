@@ -97,11 +97,11 @@ fn delete_on_board(
 }
 
 /// The answer: the document, the items named and whether it changed.
-fn answer(path: &Path, targets: &[Uuid]) -> Value {
+pub(super) fn answer(path: &Path, targets: &[Uuid]) -> Value {
     json!({ "document": path, "ids": targets, "changed": false })
 }
 
 /// The refusal of a uuid that names nothing on the sheet.
-pub(crate) fn unknown_on_sheet(id: Uuid) -> Translatable {
+pub(super) fn unknown_on_sheet(id: Uuid) -> Translatable {
     Translatable::new(ids::SHEET_TARGET_UNKNOWN).arg("id", id.to_string())
 }
