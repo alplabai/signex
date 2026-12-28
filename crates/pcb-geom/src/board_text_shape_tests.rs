@@ -58,7 +58,7 @@ fn area_mm2(areas: &[Polygon]) -> f64 {
 /// A string with no face key is its strokes, exactly as before #4383.
 #[test]
 fn a_plain_string_is_its_strokes() {
-    let text = string("AB", "TopOverlay", BoardTextFace::default());
+    let text = string("AB", "TopSilkscreen", BoardTextFace::default());
     let at = crate::graphic::board_text_placement(&text).unwrap();
     let ink = board_text_ink(&text).unwrap();
     assert_eq!(
@@ -73,14 +73,14 @@ fn a_plain_string_is_its_strokes() {
 /// A family whose glyphs are not drawn falls back to the stroke font.
 #[test]
 fn a_family_not_drawn_is_written_in_strokes() {
-    let ink = board_text_ink(&string("AB", "TopOverlay", roboto())).unwrap();
+    let ink = board_text_ink(&string("AB", "TopSilkscreen", roboto())).unwrap();
     assert!(!ink.is_filled(), "{ink:?}");
 }
 
 /// Drawn glyphs are filled areas around the string's position.
 #[test]
 fn drawn_glyphs_are_filled_where_the_string_sits() {
-    let text = drawn(string("O", "TopOverlay", roboto()));
+    let text = drawn(string("O", "TopSilkscreen", roboto()));
     let ink = board_text_ink(&text).unwrap();
     let bounds = ink.bounds().unwrap();
     let centre = PointNm::from_mm(text.position, "t").unwrap();
@@ -94,7 +94,7 @@ fn drawn_glyphs_are_filled_where_the_string_sits() {
 /// mirrors it about the anchor.
 #[test]
 fn glyphs_turn_and_mirror_with_the_string() {
-    let flat = drawn(string("L", "TopOverlay", roboto()));
+    let flat = drawn(string("L", "TopSilkscreen", roboto()));
     let mut turned = flat.clone();
     turned.rotation = 90.0;
     let (a, b) = (
@@ -103,7 +103,7 @@ fn glyphs_turn_and_mirror_with_the_string() {
     );
     assert!((a.width() - b.height()).abs() <= 4, "{a:?} {b:?}");
     let mut bottom = flat.clone();
-    bottom.layer = "BottomOverlay".into();
+    bottom.layer = "BottomSilkscreen".into();
     let c = board_text_ink(&bottom).unwrap().bounds().unwrap();
     let anchor = PointNm::from_mm(flat.position, "t").unwrap().x;
     assert!(
@@ -121,7 +121,7 @@ fn inverted_stroke_text_is_its_box_less_the_strokes() {
         inverted_margin: Some(0.5),
         ..Default::default()
     };
-    let text = string("I", "TopOverlay", face);
+    let text = string("I", "TopSilkscreen", face);
     let filled = areas(board_text_ink(&text).unwrap());
     let box_mm2 = {
         let width = stroke_text_width_mm("I", 2.0) + text_stroke_width_mm(2.0) + 1.0;
@@ -146,7 +146,7 @@ fn inverted_glyphs_are_cut_from_the_box() {
         inverted: true,
         ..roboto()
     };
-    let filled = areas(board_text_ink(&drawn(string("O", "TopOverlay", face))).unwrap());
+    let filled = areas(board_text_ink(&drawn(string("O", "TopSilkscreen", face))).unwrap());
     assert_eq!(filled.len(), 2, "the box less the ring, and the counter");
 }
 
