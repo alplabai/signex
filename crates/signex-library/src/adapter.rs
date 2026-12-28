@@ -740,12 +740,12 @@ pub trait LibraryAdapter: Send + Sync {
     }
 
     /// The bytes of a symbol's picture `file` (`assets/images/…`, #4367)
-    /// from the library's folder ([`crate::picture_asset`]).
+    /// from the library's folder ([`crate::picture_asset`]). The default
+    /// keeps no files.
     fn read_picture(&self, file: &str) -> Result<Vec<u8>, LibraryError> {
-        let root = self.root_dir().ok_or_else(|| {
-            LibraryError::NotFound(format!("picture {file}: this library keeps no files"))
-        })?;
-        crate::picture_asset::read_picture_asset(root, file)
+        Err(LibraryError::NotFound(format!(
+            "picture {file}: this library keeps no files"
+        )))
     }
 
     /// Write `pictures` (`(file, bytes)`) into the library and commit them

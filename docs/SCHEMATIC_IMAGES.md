@@ -347,14 +347,18 @@ leaves the picture out. A style that greys the body (`Greyed`, `GreyCross`)
 lays the picture at the opacity that lets the paper show through by the
 share the grey moves an ink toward the paper, so the blend is the same. The
 other styles draw the picture as is. A picture is part of the body the
-marks are set on: the body box (`body_bounds`) takes the picture's whole
-box, border or not, so a part drawn only as a picture still gets its cross,
-its NF or its Δ badge. The marks of a part with a picture are painted after
-the picture, so an opaque picture never covers the cross. The canvas draws
-the same look: no picture for a style that leaves the body out, the same
-dimmed opacity for a greying style, and the cross drawn again over the
-picture. The picture is in its part's PDF layer: Not-fitted parts or
-Parts. The files an export reads are those of the pictures it draws
+marks are set on: their box (`marked_body_bounds`) is the body box with
+each picture's whole box, border or not, so a part drawn only as a picture
+still gets its cross, its dashed outline, its NF or its Δ badge. Only the
+marks read that box; `body_bounds`, which wire runs, the sheet-border check,
+board placement and PDF link areas read, stays the box of the drawn
+graphics. The marks of a part with a picture are painted after the
+picture, so an opaque picture never covers the cross. The canvas draws the
+same look: no picture for a style that leaves the body out, the same dimmed
+opacity for a greying style, and the cross drawn again over the picture at
+the scene's own cross width and stroke floor. The picture is in its part's
+PDF layer: Not-fitted parts or Parts. The files an export reads are those
+of the pictures it draws
 (`signex_output::svg::drawn_images`, used by the app and the batch run), so
 a part whose body is left out reads no picture and names no missing file in
 Messages.
@@ -407,24 +411,33 @@ that cannot be read is left out and said in Messages.
 **Read through the library.** The placement and Update from library read a
 picture through the library's adapter (`LibraryAdapter::read_picture`,
 ADR-0006 "One IO path"); a file-backed library reads it from its folder
-(`signex_library::picture_asset`), a library with no folder has none.
+through the library's file ports (`signex_library::picture_asset`, which
+confines the path to the library and refuses a library folder it cannot
+resolve), a library with no folder has none.
 
 **Paste into another project.** A part pasted (Paste, Smart Paste, Paste
 Array, Duplicate) onto a sheet of another project brings its picture along,
-as placement does. A copy still waiting for another project's save is owed
-to this one too. Otherwise the picture is read off the UI thread
+as placement does. The pictures are noted when the part lands, so a paste
+cancelled before its click (Esc) asks for nothing and says nothing. A copy
+still waiting for another project's save is owed to this one too. Otherwise
+the picture is read off the UI thread with the canvas's own picture read
 (`images/paste_pictures.rs`): a file the project already holds needs
 nothing; one an open sheet of another project holds waits as a copy, written
 when the sheet is saved; one that no open project gives is said in Messages,
-the sheet named as missing it.
+the sheet named as missing it. While the read is still running the sheet
+stays unsaved, so a save and a close or quit before it lands cannot lose the
+copy: the close asks about the unsaved sheet as for any other edit.
 
 **Copy into another library.** Copy into library (a symbol from a file in no
 library) and a Save As of a symbol file into another library carry the
 pictures the symbols name, as a footprint carries its STEP models. Each is
 read from the folder the source file reads its pictures from and written into
 the target library before the symbol (`LibraryAdapter::store_pictures`, one
-commit), so the library never holds the symbol without them. A path that
-holds another picture, or a picture that cannot be read, refuses the copy.
+commit), so the library never holds the symbol without them. Every picture
+path is checked before any is written: a path that holds another picture,
+or a picture that cannot be read, refuses the copy and writes none. When the
+pictures are written but the library cannot commit them, Messages says so,
+and the library's Commit records them.
 
 **A library in Git.** A library's `assets/images/` is its own folder: Re-init
 commits it and the uncommitted-changes check lists a file there that is not
@@ -468,4 +481,12 @@ Not yet covered, each a follow-up:
   sheets of this window are asked for the picture, so one they lack is said
   missing (see Paste into another project);
 - a library delete, which leaves the library's `assets/images/` folder in
-  place.
+  place;
+- three picture sites that go around an open library's adapter (ADR-0006
+  "One IO path"), through the library's file ports
+  (`picture_asset::{read_folder_picture, write_folder_pictures}`): the read
+  of the pictures beside the origin file of a symbol Save As, the read
+  beside a symbol file in no library for Copy into library, and the write of
+  a Save As into a library that is not open (`carry_symbol_pictures`), which
+  leaves the files for that library's next commit. Pending maintainer
+  sign-off (Hakan), for the library slice: `docs/DECISIONS.md`, 2026-12-28.

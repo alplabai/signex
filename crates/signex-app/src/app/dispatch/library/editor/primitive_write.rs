@@ -294,15 +294,19 @@ fn write_symbol(
 }
 
 /// Write the pictures `file`'s symbols name, read beside `origin`, into the
-/// library the save writes `context.path` into: through its adapter, or
-/// into the folder a file in no library reads its pictures from. Nothing
-/// when both files read their pictures from one folder.
+/// library the save writes `context.path` into: through its adapter, or,
+/// for a library that is not open, into the folder the file reads its
+/// pictures from (docs/SCHEMATIC_IMAGES.md, "Not yet covered"). Every
+/// picture is checked before the first is written, so a conflict writes
+/// none. Nothing when both files read their pictures from one folder.
 fn carry_symbol_pictures(
     context: &WriteContext<'_>,
     origin: &std::path::Path,
     file: &SymbolFile,
 ) -> Result<(), LibraryError> {
-    use crate::library::symbol_pictures::{carried_pictures, same_picture_folder};
+    use crate::library::symbol_pictures::{
+        carried_pictures, report_picture_commit, same_picture_folder,
+    };
     use signex_library::LibraryAdapter as _;
 
     if same_picture_folder(origin, context.path) {
@@ -315,12 +319,12 @@ fn carry_symbol_pictures(
     }
     if let SaveLibrary::Mounted(adapter) | SaveLibrary::Opened(adapter) = context.library {
         let message = format!("store the pictures of {}", context.path.display());
-        return adapter.store_pictures(&pictures, &message).map(|_| ());
+        let outcome = adapter.store_pictures(&pictures, &message)?;
+        report_picture_commit(&adapter.manifest().library.name, &outcome);
+        return Ok(());
     }
     let to = crate::app::images::symbol_library_root(context.path);
-    for (picture, bytes) in &pictures {
-        signex_library::picture_asset::write_picture_asset(to, picture, bytes)?;
-    }
+    signex_library::picture_asset::write_folder_pictures(to, &pictures)?;
     Ok(())
 }
 

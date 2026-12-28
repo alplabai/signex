@@ -302,8 +302,9 @@ fn request_picture_loads(app: &mut Signex) -> Task<Message> {
 
 /// Read the picture of `key` under `root` for `sheet` in a worker, or take
 /// `pending`, the bytes of a copy not yet in the project; flip it when the
-/// key is mirrored.
-fn read_picture(
+/// key is mirrored. The one read of a placed picture's file: a paste's read
+/// takes it too (`paste_pictures.rs`).
+pub(super) fn read_picture(
     root: PathBuf,
     sheet: PathBuf,
     key: ImageKey,

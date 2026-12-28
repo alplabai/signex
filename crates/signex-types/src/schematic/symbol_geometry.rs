@@ -104,9 +104,7 @@ pub fn pin_tips<'a>(
 }
 
 /// World box of `sym`'s body: the graphics of its unit and body style, with
-/// no pins and no text, strokes not counted. A picture counts with its whole
-/// box, with or without a border, so a part drawn only as a picture still
-/// has a body for the not-fitted marks. `None` when it draws no body.
+/// no pins and no text, strokes not counted. `None` when it draws no body.
 pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
     let t = SymbolTransform::from_symbol(sym);
     let body = lib.effective_body(sym.unit, sym.body_style);
@@ -116,9 +114,6 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
             lower_graphic(&lg.graphic, lg.fill_color(), &t, &mut lowered);
         }
     }
-    let pictures = super::symbol_images(lib, sym)
-        .into_iter()
-        .filter_map(|picture| points_bounds(&picture.corners()));
     lowered
         .iter()
         .filter_map(|p| match p {
@@ -133,6 +128,19 @@ pub fn body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
             | SymbolPrimitive::Pin { .. }
             | SymbolPrimitive::PinMark { .. } => None,
         })
+        .reduce(|a, b| a.union(&b))
+}
+
+/// [`body_bounds`] with the whole box of every picture `sym` draws, border
+/// or not (#4367): the box the not-fitted marks are set on, so a part drawn
+/// only as a picture still gets its cross, outline or badge. Only those
+/// marks read it; wire runs, the border check and placement boxes keep
+/// [`body_bounds`].
+pub fn marked_body_bounds(lib: &LibSymbol, sym: &Symbol) -> Option<Aabb> {
+    let pictures = (super::symbol_images(lib, sym).into_iter())
+        .filter_map(|picture| points_bounds(&picture.corners()));
+    body_bounds(lib, sym)
+        .into_iter()
         .chain(pictures)
         .reduce(|a, b| a.union(&b))
 }

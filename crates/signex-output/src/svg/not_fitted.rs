@@ -16,7 +16,7 @@ use signex_types::project::VariantSettings;
 use signex_types::schematic::{
     Aabb, LibSymbol, NOT_FITTED_BADGE_TEXT_MM, NOT_FITTED_CROSS_WIDTH_SCALE,
     NOT_FITTED_PAPER_SHARE, NotFittedBadge, NotFittedStyle, Point, SchematicDefaults, Symbol,
-    aabb_edges, body_bounds, greyed_ink, not_fitted_cross,
+    aabb_edges, greyed_ink, marked_body_bounds, not_fitted_cross,
 };
 
 /// The symbols of one page whose part is not fitted in the printed variant
@@ -191,7 +191,7 @@ pub(super) fn push_not_fitted_marks(
         push_not_fitted_cross(out, sym, lib, xform, palette, defaults);
     }
     let body = match lib {
-        Some(lib) => body_bounds(lib, sym),
+        Some(lib) => marked_body_bounds(lib, sym),
         None => Some(missing_library_box(sym)),
     };
     let Some(body) = body else {

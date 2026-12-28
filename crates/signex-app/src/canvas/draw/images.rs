@@ -155,7 +155,9 @@ impl SchematicCanvas<'_> {
     }
 
     /// The not-fitted cross of a part drawn again over its picture, in the
-    /// error ink and at the width the scene draws it (`push_not_fitted_cross`).
+    /// error ink, at the width the scene draws it
+    /// (`schematic_runtime::not_fitted_cross_width_mm`) under the scene's
+    /// stroke law and floor (`signex_types::schematic::stroke_px`).
     fn draw_cross_over_picture(
         &self,
         frame: &mut canvas::Frame,
@@ -166,13 +168,18 @@ impl SchematicCanvas<'_> {
         ); 2],
     ) {
         let cam = self.camera();
-        let width_mm = self.prefs.schematic_defaults.symbol_line_mm(0.0)
-            * signex_types::schematic::NOT_FITTED_CROSS_WIDTH_SCALE;
+        let width_mm =
+            crate::schematic_runtime::not_fitted_cross_width_mm(&self.prefs.schematic_defaults);
+        let width_px = signex_types::schematic::stroke_px(
+            width_mm,
+            cam.scale,
+            self.prefs.device_px_per_logical_px,
+        );
         let stroke = canvas::Stroke::default()
             .with_color(crate::render_config::to_iced(
                 &self.prefs.canvas_colors.erc_error,
             ))
-            .with_width((width_mm as f32 * cam.scale).max(1.0));
+            .with_width(width_px);
         let screen = |p: signex_types::schematic::Point| {
             cam.world_to_screen(iced::Point::new(p.x as f32, p.y as f32), bounds)
         };

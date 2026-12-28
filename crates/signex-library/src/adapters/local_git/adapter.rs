@@ -565,6 +565,10 @@ impl LibraryAdapter for LocalGitAdapter {
         Ok(())
     }
 
+    fn read_picture(&self, file: &str) -> Result<Vec<u8>, LibraryError> {
+        self.read_picture_file(file)
+    }
+
     fn store_pictures(
         &self,
         pictures: &[crate::picture_asset::PictureFile],

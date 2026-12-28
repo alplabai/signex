@@ -363,18 +363,23 @@ fn sheet_owes_image_copy(app: &Signex, path: &Path) -> bool {
     app.sheet_owes_image_copy_into(path, &app.image_root(path))
 }
 
+/// A picture the sheet names is owed to `root`: its copy waits, or the read
+/// of a pasted part's picture that may become one is still pending
+/// (`paste_pictures.rs`), so the save, close and quit gates keep the sheet.
 fn sheet_owes_image_copy_into(app: &Signex, path: &Path, root: &Path) -> bool {
     let docs = &app.document_state;
-    if docs.image_copies.is_empty() {
+    if docs.image_copies.is_empty() && docs.pasted_pictures.is_empty() {
         return false;
     }
     let Some(engine) = docs.engines.get(path) else {
         return false;
     };
     let named = named_images(engine.document());
-    docs.image_copies
-        .iter()
-        .any(|copy| copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str())))
+    let copy_owed = (docs.image_copies.iter())
+        .any(|copy| copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str())));
+    let read_pending = (docs.pasted_pictures.iter())
+        .any(|read| read.root == root && named.contains(&(read.file.as_str(), read.hash.as_str())));
+    copy_owed || read_pending
 }
 
 fn keep_unsaved_while_copy_owed_into(app: &mut Signex, path: &Path, root: &Path) {

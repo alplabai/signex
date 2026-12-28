@@ -188,6 +188,8 @@ impl Signex {
             step: None,
         };
         if run_click(self, RunShown::COMMAND, planned).is_ok_and(|landed| landed.changed) {
+            // A part from another project brings its picture (#4367).
+            self.note_pasted_pictures(payload.fragment(), &target);
             self.ui_state.paste_array = None;
             crate::diagnostics::log_info(format!(
                 "Paste Array: placed {} copies as one undo step.",

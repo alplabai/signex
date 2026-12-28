@@ -206,9 +206,13 @@ crates/signex-library-server
 #   the removal of what a failed new part's write made, #4126), and
 #   crates/signex-library/src/io_ports/working_files.rs
 #   (LocalWorkingFiles::prepare: each extra file of a commit read, hashed
-#   and stored once, through the repository index, before index.lock).
+#   and stored once, through the repository index, before index.lock), and
+#   crates/signex-library/src/io_ports/asset_files.rs
+#   (LocalAssetFiles::read_asset: the capped read of a library asset file,
+#   a footprint's STEP model or a symbol's picture, moved here from
+#   primitive/footprint/models.rs, #4381).
 # principle: an adapter is where IO lives. It is held here only until the
 #   configurators pass signex-io-fs as a port (a follow-up issue); callers
-#   reach it through the AttributesFile, SkipStamp, LibraryLocks, NewFile,
-#   PartFiles and WorkingFiles traits.
+#   reach it through the AssetFiles, AttributesFile, SkipStamp, LibraryLocks,
+#   NewFile, PartFiles and WorkingFiles traits.
 crates/signex-library/src/io_ports

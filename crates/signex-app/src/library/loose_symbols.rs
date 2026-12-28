@@ -122,9 +122,11 @@ pub fn copy_into_library(
     let pictures = crate::library::symbol_pictures::carried_pictures(root, [&copy])
         .map_err(|why| format!("Could not copy the symbol into the library: {why}"))?;
     if !pictures.is_empty() {
-        adapter
+        let outcome = adapter
             .store_pictures(&pictures, &message)
             .map_err(|e| format!("Could not copy the symbol's pictures into the library: {e}"))?;
+        let library = &adapter.manifest().library.name;
+        crate::library::symbol_pictures::report_picture_commit(library, &outcome);
     }
     adapter
         .save_symbol(copy, &message)

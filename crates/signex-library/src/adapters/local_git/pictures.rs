@@ -1,14 +1,21 @@
-//! The picture files of a local library's symbols (#4367): written beside
-//! the `.snxlib` by `picture_asset` and committed like any library file, so
-//! a clone holds every picture its symbols name.
+//! The picture files of a local library's symbols (#4367): read and written
+//! beside the `.snxlib` by `picture_asset` through the adapter's file ports,
+//! and committed like any library file, so a clone holds every picture its
+//! symbols name.
 
 use super::*;
-use crate::picture_asset::{PictureFile, read_picture_asset, write_picture_asset};
+use crate::picture_asset::{PictureFile, read_folder_picture, write_folder_pictures};
 
 impl LocalGitAdapter {
-    /// [`LibraryAdapter::store_pictures`]: refuse the whole store when a
-    /// path holds another picture, then write the rest under the write lock
-    /// and commit what is new or not yet in HEAD.
+    /// [`LibraryAdapter::read_picture`] of this library's folder.
+    pub(super) fn read_picture_file(&self, file: &str) -> Result<Vec<u8>, LibraryError> {
+        read_folder_picture(&self.root_dir, file)
+    }
+
+    /// [`LibraryAdapter::store_pictures`]: under the write lock, refuse the
+    /// whole store when a path holds another picture, then write the rest
+    /// and commit every picture's path: one already there but not yet
+    /// committed is recorded too.
     pub(super) fn store_picture_files(
         &self,
         pictures: &[PictureFile],
@@ -17,27 +24,10 @@ impl LocalGitAdapter {
         if pictures.is_empty() {
             return Ok(CommitOutcome::NothingToCommit);
         }
-        if !self.root_dir.is_dir() {
-            return Err(LibraryError::NotFound(format!(
-                "library folder {}",
-                self.root_dir.display()
-            )));
-        }
         let _write_lock = self.lock_for_write()?;
-        for (file, bytes) in pictures {
-            match read_picture_asset(&self.root_dir, file) {
-                Ok(there) if there[..] != bytes[..] => {
-                    return Err(LibraryError::Conflict(format!(
-                        "{file} holds another picture"
-                    )));
-                }
-                Ok(_) | Err(LibraryError::NotFound(_)) => {}
-                Err(error) => return Err(error),
-            }
-        }
+        write_folder_pictures(&self.root_dir, pictures)?;
         let mut paths: Vec<String> = Vec::new();
-        for (file, bytes) in pictures {
-            write_picture_asset(&self.root_dir, file, bytes)?;
+        for (file, _) in pictures {
             if !paths.contains(file) {
                 paths.push(file.clone());
             }
