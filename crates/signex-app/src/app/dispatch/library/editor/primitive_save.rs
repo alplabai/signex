@@ -708,6 +708,7 @@ fn primitive_save_generation(app: &Signex, path: &std::path::Path) -> Option<u64
 
 fn handle_primitive_saved(app: &mut Signex, done: PrimitiveSaveDone) -> Task<Message> {
     let path = done.path.clone();
+    let left = done.save_as.as_ref().map(|origin| origin.from.clone());
     let written = matches!(done.result, Ok(PrimitiveSaveOutcome::Written(_)));
     let mut tasks = Vec::new();
     app.settle_primitive_save_state(done, PostSaveRefresh::Background(&mut tasks));
@@ -717,7 +718,7 @@ fn handle_primitive_saved(app: &mut Signex, done: PrimitiveSaveDone) -> Task<Mes
         // The container is on disk: its recovery copy is stale (#1185).
         // An edit made while the write ran is copied again by the next
         // tick.
-        tasks.push(app.autosave_after_save(&path));
+        tasks.push(app.autosave_after_landed_save(&path, left.as_deref()));
     }
     Task::batch(tasks)
 }

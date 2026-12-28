@@ -29,6 +29,18 @@ impl Signex {
         autosave_check_recovery(self, path)
     }
 
+    /// A save of `path` landed; a Save As names the file its document left.
+    /// The recovery copies this run wrote go. A copy an earlier run left of
+    /// the file a Save As replaced is offered as when that file opens;
+    /// otherwise the next autosave of the document would overwrite it.
+    pub(crate) fn autosave_after_landed_save(
+        &mut self,
+        path: &Path,
+        save_as_from: Option<&Path>,
+    ) -> Task<Message> {
+        autosave_after_landed_save(self, path, save_as_from)
+    }
+
     /// Look, off the UI thread, for a recovery copy of `path` that differs
     /// from its file; the caller already holds the check. A copy
     /// byte-identical to the file is removed by the same task; a differing
@@ -253,6 +265,25 @@ impl Signex {
 fn autosave_check_recovery(app: &mut Signex, path: &Path) -> Task<Message> {
     app.document_state.autosave.begin_check(path);
     app.start_recovery_check(path)
+}
+
+fn autosave_after_landed_save(
+    app: &mut Signex,
+    path: &Path,
+    save_as_from: Option<&Path>,
+) -> Task<Message> {
+    let own = app.autosave_after_save(path);
+    let Some(from) = save_as_from else {
+        return own;
+    };
+    let removed = Task::batch([own, app.autosave_after_save(from)]);
+    // Only when the document went on at `path`; it stays at `from` when it
+    // was closed or `path` was opened during the write.
+    if !app.is_open_document(path) || app.is_open_document(from) {
+        return removed;
+    }
+    // Autosave is held from here on; the look itself waits for the removals.
+    removed.chain(app.autosave_check_recovery(path))
 }
 
 fn start_recovery_check(app: &mut Signex, path: &Path) -> Task<Message> {

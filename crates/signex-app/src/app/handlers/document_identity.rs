@@ -24,14 +24,15 @@ impl Signex {
         rekey_document(self, old_path, new_path)
     }
 
-    /// [`Self::rekey_document`] once the real file `new_path` names is
-    /// recorded already.
+    /// [`Self::rekey_document`] after a Save As: the real file `new_path`
+    /// names is recorded already, and `old_path` keeps its file and its
+    /// recovery copy.
     pub(crate) fn rekey_to_recorded(
         &mut self,
         old_path: &std::path::Path,
         new_path: &std::path::Path,
     ) {
-        rekey_document_to(self, old_path, new_path, None)
+        rekey_document_to(self, old_path, new_path, None);
     }
 
     /// Extension marks on the document at `old_path` follow it to
@@ -64,21 +65,20 @@ impl Signex {
 }
 
 fn rekey_document(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
-    rekey_document_to(
-        app,
-        old_path,
-        new_path,
-        std::fs::canonicalize(new_path).ok(),
-    );
+    let new_real = std::fs::canonicalize(new_path).ok();
+    if rekey_document_to(app, old_path, new_path, new_real) {
+        app.document_state.autosave.rekey(old_path, new_path);
+    }
 }
 
 /// `new_real` is the real file `new_path` names, unless it is recorded.
+/// `false` when a kind refused the move: nothing was re-keyed.
 fn rekey_document_to(
     app: &mut Signex,
     old_path: &std::path::Path,
     new_path: &std::path::Path,
     new_real: Option<std::path::PathBuf>,
-) {
+) -> bool {
     let refusal = document_kinds()
         .into_iter()
         .find_map(|kind| kind.rekey_refusal(&app.document_state, old_path, new_path));
@@ -88,7 +88,7 @@ fn rekey_document_to(
             old_path.display(),
             new_path.display()
         ));
-        return;
+        return false;
     }
     let new_title = new_path
         .file_stem()
@@ -134,7 +134,6 @@ fn rekey_document_to(
     app.document_state
         .document_saves
         .rekey_disk_records(old_path, new_path, new_real);
-    app.document_state.autosave.rekey(old_path, new_path);
     app.rekey_page_setup(old_path, new_path);
     // Renaming does not rewrite the parents' sheet symbols, so the
     // placement no longer reaches this file.
@@ -142,6 +141,7 @@ fn rekey_document_to(
     app.rekey_undocked_windows(old_path, new_path);
     app.rekey_message_links(old_path, new_path);
     app.rekey_canvas_marks(old_path, new_path);
+    true
 }
 
 fn rekey_canvas_marks(app: &mut Signex, old_path: &std::path::Path, new_path: &std::path::Path) {
