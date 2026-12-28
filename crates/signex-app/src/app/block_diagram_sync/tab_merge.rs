@@ -38,7 +38,7 @@ impl Signex {
         let Some(merged) = merged else {
             return Ok(());
         };
-        let depth = self.document_state.undo_depth;
+        let depth = self.document_state.settings.undo_depth;
         let Some(editor) = self.document_state.block_diagrams.editors.get(&path) else {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CLOSED));
         };

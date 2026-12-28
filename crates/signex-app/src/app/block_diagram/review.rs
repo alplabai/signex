@@ -46,7 +46,7 @@ impl Signex {
     /// what it has and the review stays open (#3174); the line is in
     /// Messages.
     fn apply_review(&mut self, path: &Path) -> Task<Message> {
-        let depth = self.document_state.undo_depth;
+        let depth = self.document_state.settings.undo_depth;
         let Some(editor) = self.document_state.block_diagrams.editors.get(path) else {
             return Task::none();
         };

@@ -123,14 +123,15 @@ fn erc_section_facts(app: &Signex, project: &LoadedProject) -> ErcFacts {
     ErcFacts {
         source,
         counts: signex_erc::project_rules::severity_counts(&overrides),
-        machine_annotate_undo: app.ui_state.annotate_undo,
+        machine_annotate_undo: app.document_state.settings.annotate_undo,
     }
 }
 
 fn annotate_undo_of(app: &Signex, root: Option<&std::path::Path>) -> AnnotateUndo {
-    root.and_then(|root| app.document_state.document_project(root))
-        .and_then(|project| project.data.annotate_undo())
-        .unwrap_or(app.ui_state.annotate_undo)
+    let own = root
+        .and_then(|root| app.document_state.document_project(root))
+        .and_then(|project| project.data.annotate_undo());
+    app.document_state.settings.effective_annotate_undo(own)
 }
 
 fn pick_project_annotate_undo(

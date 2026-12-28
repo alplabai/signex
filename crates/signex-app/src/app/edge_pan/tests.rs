@@ -151,7 +151,10 @@ fn the_edge_pan_drafts_are_editing_page_drafts() {
         app.ui_state.preferences_draft_edge_pan.speed,
         EdgePanSpeed::Fast
     );
-    assert!(app.ui_state.preferences_page_differs(PrefNav::Editing));
+    assert!(
+        app.ui_state
+            .preferences_page_differs(PrefNav::Editing, &app.document_state.settings)
+    );
     assert!(app.ui_state.edge_pan.enabled, "a draft is not saved");
 }
 

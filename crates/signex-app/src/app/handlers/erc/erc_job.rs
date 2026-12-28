@@ -245,6 +245,7 @@ fn run_job(
         lapsed_waivers: report.lapsed_waivers,
         page_frames,
         checked: report.checked,
+        covered: snapshots.keys().cloned().collect(),
     };
     (outcome, report.net_waived)
 }

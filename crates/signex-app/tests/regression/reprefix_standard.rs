@@ -183,7 +183,7 @@ fn reprefix_is_one_undo_step_across_sheets() {
     let child = vec![linked(&f, "D3", 0.0)];
     let mut w = world(f, root, child, false);
     // Per-sheet undo must not leak into a re-prefix: it always groups.
-    w.app.ui_state.annotate_undo = AnnotateUndo::PerSheet;
+    w.app.document_state.settings.annotate_undo = AnnotateUndo::PerSheet;
 
     reprefix(&mut w);
 

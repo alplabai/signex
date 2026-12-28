@@ -50,7 +50,7 @@ pub(super) fn open_at(fixture: Fixture, dir: &Path) -> Signex {
     app.ui_state.io.clock = Clock::Fixed(noon);
     app.library.clock = library_noon();
     app.ui_state.theme_id = ThemeId::DEFAULT;
-    app.ui_state.cross_out_not_fitted = true;
+    app.document_state.settings.cross_out_not_fitted = true;
 
     let files = fixture.files();
     let path = dir.join(format!("{}.snxprj", fixture.name()));

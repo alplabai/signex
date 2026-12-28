@@ -31,7 +31,10 @@ pub(crate) fn settle(app: &mut Signex, task: iced::Task<Message>, reads_numbers:
 
 /// Every intent reads the project's numbers only when the preference needs them.
 fn reads_numbers(app: &Signex) -> bool {
-    app.ui_state.paste_designators.reads_project()
+    app.document_state
+        .settings
+        .paste_designators
+        .reads_project()
 }
 
 /// Send `message` and settle the numbering read it starts, for Duplicate and

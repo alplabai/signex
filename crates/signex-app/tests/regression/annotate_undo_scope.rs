@@ -79,7 +79,7 @@ fn project_with_child(mode: AnnotateUndo, child_name: &str) -> Project {
     ]);
 
     let (mut app, _task) = Signex::new();
-    app.ui_state.annotate_undo = mode;
+    app.document_state.settings.annotate_undo = mode;
     app.document_state.engines.insert(
         root.clone(),
         signex_engine::Engine::new(root_sheet).expect("engine"),
