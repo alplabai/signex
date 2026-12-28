@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use signex_io::{
     ArtifactOutcome, ArtifactSink, ArtifactWrite, BindOutcome, EffectScope, OriginClass,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, Reply, StoreKey,
-    StoreRoots,
+    PackageWrite, PackageWritten, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite,
+    ProbeOutcome, Reply, StoreKey, StoreRoots,
 };
 use signex_io_native::{NativeArtifactSink, NativeRoots, ScopedFs};
 use signex_types::output_job::{BeforeClose, JobOutput, JobProfile, OutputJob, OutputKind};
@@ -27,7 +27,7 @@ use crate::configure::PortSet;
 /// What the ports were asked, in order.
 #[derive(Debug, Clone, PartialEq)]
 enum Asked {
-    /// An output was written, for this origin.
+    /// An output file or a whole package was written, for this origin.
     Wrote(OriginClass),
     /// A root was released.
     Released,
@@ -49,6 +49,22 @@ impl ArtifactSink for NotingSink {
     fn write(&self, scope: &EffectScope, write: ArtifactWrite, reply: Reply<ArtifactOutcome>) {
         note(&self.log, Asked::Wrote(scope.origin().clone()));
         self.inner.write(scope, write, reply);
+    }
+
+    fn write_package(
+        &self,
+        scope: &EffectScope,
+        write: PackageWrite,
+        reply: Reply<PackageWritten>,
+    ) {
+        let (origin, log) = (scope.origin().clone(), Arc::clone(&self.log));
+        let noted = reply.map(move |done: PackageWritten| {
+            if done.landed > 0 {
+                note(&log, Asked::Wrote(origin));
+            }
+            done
+        });
+        self.inner.write_package(scope, write, noted);
     }
 
     fn write_picked(
@@ -286,7 +302,7 @@ fn two_runs_before_close_both_write_before_the_folder_is_released() {
 
     assert!(app.document_state.projects.is_empty(), "closed");
     let person = Asked::Wrote(OriginClass::Person);
-    let mut every_write = vec![person; 4];
+    let mut every_write = vec![person; 2];
     every_write.push(Asked::Released);
     assert_eq!(asked(&log), every_write);
     let second = dir.path().join("out2").join("ProjectA-bom.csv");

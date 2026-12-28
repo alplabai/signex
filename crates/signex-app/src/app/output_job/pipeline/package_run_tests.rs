@@ -208,10 +208,10 @@ fn refusals_are_said_in_this_order() {
     };
     std::fs::create_dir(project.join("out.zip")).expect("a folder at the zip's name");
     let at = package_for_parity(&zipped, vec![file("PDF", "a.pdf")]).expect_err("refused");
-    let named = super::disk::is_a_folder(&project.join("out").join("a.pdf"));
+    let named = super::refusals::is_a_folder(&project.join("out").join("a.pdf"));
     assert_eq!(at, named);
     let at = package_for_parity(&zipped, vec![file("PDF", "b.pdf")]).expect_err("refused");
-    assert_eq!(at, super::disk::is_a_folder(&project.join("out.zip")));
+    assert_eq!(at, super::refusals::is_a_folder(&project.join("out.zip")));
     assert!(!project.join("out").join("b.pdf").exists(), "nothing wrote");
 }
 

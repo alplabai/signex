@@ -1,10 +1,9 @@
-//! The end of a run: Package off the UI thread, then the Summary (mockup row
-//! 114, "Run complete" and "Step failed"): the run is timed, said in
-//! Messages, kept in its job's history when it ran from the window, and
-//! answered to the CLI or agent call that waits for it.
+//! The end of a run, after its package (`package_steps.rs`): the Summary
+//! (mockup row 114, "Run complete" and "Step failed"): the run is timed,
+//! said in Messages, kept in its job's history when it ran from the window,
+//! and answered to the CLI or agent call that waits for it.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use iced::Task;
 use signex_commands::admission::Subject;
@@ -12,7 +11,6 @@ use signex_i18n::{RenderTranslatable, Translatable, ids};
 use signex_types::output_job::{AT_PACKAGE, RunRecord, RunResult, RunTrigger, stopped_text};
 
 use super::package::Packaged;
-use super::package_work::admit_package;
 use super::{JobRun, NodeState, RunMsg, RunStage, Stopped};
 use crate::app::agent::WaitingCommand;
 use crate::app::command::CommandOutcome;
@@ -69,11 +67,6 @@ fn count(n: usize) -> u32 {
 }
 
 impl Signex {
-    /// Write every made file off the UI thread.
-    pub(super) fn package_job_run(&mut self, run: u64) -> Task<Message> {
-        package_job_run(self, run)
-    }
-
     /// Package landed: the run is complete, or nothing was written.
     pub(super) fn job_run_packaged(
         &mut self,
@@ -130,40 +123,6 @@ impl Signex {
     }
 }
 
-fn package_job_run(app: &mut Signex, run: u64) -> Task<Message> {
-    let Some(job) = app.output_jobs_mut().runs.get_mut(run) else {
-        return Task::none();
-    };
-    job.stage = RunStage::Packaging;
-    job.package = NodeState::Running;
-    let files = std::mem::take(&mut job.built);
-    let layout = job.layout.clone();
-    let at_close = job.admitted_at_close.take();
-    let admitted = at_close.or_else(|| {
-        let job = app.output_jobs().runs.get(run)?;
-        Some(admit_package(app, job))
-    });
-    let work = match admitted {
-        Some(Ok(work)) => work,
-        Some(Err(why)) => return app.job_run_packaged(run, Err(why)),
-        None => return Task::none(),
-    };
-    Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || work.write(&layout, files)),
-        move |result| {
-            let result = result
-                .map_err(|why| {
-                    Translatable::new(ids::OUTPUT_JOB_PACKAGE_UNFINISHED).arg("error", why)
-                })
-                .and_then(|packaged| packaged);
-            Message::from(RunMsg::Packaged {
-                run,
-                result: Arc::new(result),
-            })
-        },
-    )
-}
-
 fn job_run_packaged(
     app: &mut Signex,
     run: u64,
@@ -194,6 +153,8 @@ fn job_run_packaged(
     if job.stage != RunStage::Packaging {
         return Task::none();
     }
+    // An ended run keeps no stamp and no grant.
+    job.package_work = None;
     match result {
         Ok(packaged) => {
             job.package = NodeState::Done;

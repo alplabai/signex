@@ -77,7 +77,7 @@ pub(crate) use gerber_commands::{
     set_job_gerber_zeros,
 };
 pub(crate) use operands::{export_sheet_png, run_output_job};
-pub use pipeline::{Built, Packaged, RunMsg, ValidateOutcome};
+pub use pipeline::{Built, PackageStep, Packaged, RunMsg, ValidateOutcome};
 #[cfg(test)]
 pub(crate) use pipeline::{Layout, package_for_parity};
 pub use run::RunAsk;

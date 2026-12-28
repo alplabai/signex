@@ -43,6 +43,7 @@ fn real_line(path: &Path) -> Option<PathBuf> {
 }
 
 /// The files earlier runs of one job wrote, by real path.
+#[derive(Clone)]
 pub(super) struct WrittenList {
     /// Where the list is kept; `None` keeps nothing.
     file: Option<PathBuf>,
@@ -81,9 +82,20 @@ impl WrittenList {
         }
     }
 
-    /// Whether an earlier run of the job wrote the file at `path`.
-    pub(super) fn holds(&self, path: &Path) -> bool {
-        real_line(path).is_some_and(|real| self.paths.contains(&real))
+    /// The listed files below `folder`, links followed, by their names below
+    /// it, `/`-separated; none when it is not there yet.
+    pub(super) fn names_below(&self, folder: &Path) -> BTreeSet<String> {
+        let Ok(real) = std::fs::canonicalize(folder) else {
+            return BTreeSet::new();
+        };
+        self.paths
+            .iter()
+            .filter_map(|path| path.strip_prefix(&real).ok())
+            .map(|below| {
+                let names: Vec<_> = below.iter().map(|name| name.to_string_lossy()).collect();
+                names.join("/")
+            })
+            .collect()
     }
 
     /// The list without its records below `cleared`, the real place of the

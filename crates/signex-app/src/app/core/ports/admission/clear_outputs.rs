@@ -22,6 +22,12 @@ pub(crate) struct ClearGrant {
 }
 
 impl ClearGrant {
+    /// A grant for the package tests, which run apart from admission.
+    #[cfg(test)]
+    pub(crate) fn for_effect_tests(scope: EffectScope, folder: StoreKey) -> Self {
+        Self { scope, folder }
+    }
+
     /// The stamp that deletes those of `files` that lie below the run's
     /// folder, each by its own key.
     pub(crate) fn for_files(self, files: &[OldFile]) -> Admitted {

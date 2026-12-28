@@ -1,8 +1,6 @@
 //! The blocking half of a PNG export: draw the pages off the UI thread,
 //! then write every file crash-safely. Nothing is written when a page cannot
-//! be drawn. Also the path resolution a job's Clear stays in its project by.
-
-use std::path::{Path, PathBuf};
+//! be drawn.
 
 // The report of a run is shared code (`signex_types::output_job`).
 pub use signex_types::output_job::{CheckCounts, JobReport, WrittenOutput};
@@ -34,21 +32,4 @@ pub(super) fn build_and_write(
     }
     target.write(files).map_err(|stopped| stopped.said())?;
     Ok((written, warnings))
-}
-
-/// `path` with links followed: its nearest part on disk resolved, the parts
-/// not made yet after it. `None` when that part does not resolve (a link to
-/// nothing) or a part after it is not a plain name.
-pub(super) fn resolved(path: &Path) -> Option<PathBuf> {
-    let nearest = path
-        .ancestors()
-        .find(|ancestor| std::fs::symlink_metadata(ancestor).is_ok())?;
-    let mut at = std::fs::canonicalize(nearest).ok()?;
-    for part in path.strip_prefix(nearest).ok()?.components() {
-        match part {
-            std::path::Component::Normal(name) => at.push(name),
-            _ => return None,
-        }
-    }
-    Some(at)
 }

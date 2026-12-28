@@ -3,18 +3,14 @@
 //! 2026-12-20). Each failure is made by taking write permission from a
 //! folder, so these run on Unix.
 
-use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use signex_i18n::{Translatable, ids};
 
 use super::super::Layout;
 use super::super::Packaged;
-use super::super::disk::LocalDisk;
-use super::super::test_package::{package_clearing_with, package_for_parity};
-use super::super::written::WrittenList;
-use super::{ClearDisk, ClearStep};
+use super::super::test_package::{package_for_parity, package_then};
 use crate::app::handlers::menu::export::job_outputs::JobFile;
 
 /// A project with a job file, its output folder `out` cleared on every run,
@@ -108,45 +104,17 @@ fn clear_stopping_part_way_reports_its_deletes_and_spares_a_reused_name() {
     assert!(!next.removed.contains(&"old.pdf".to_string()));
 }
 
-/// The direct disk, with the person's file put at `name` in the output
-/// folder right after Clear's find: the window in which the zip and the
-/// list are written. The file is written aside and moved in, so it is a
+/// A run with Clear, the person's file put at `name` in the output folder
+/// once the package found the files to clear: before the list is written
+/// and Clear deletes. The file is written aside and moved in, so it is a
 /// new file whatever was at the name.
-struct PutAfterFind<'a> {
-    out: &'a Path,
-    aside: &'a Path,
-    name: &'a str,
-}
-
-impl ClearDisk for PutAfterFind<'_> {
-    fn clear_allowed(&self, folder: &Path, layout: &Layout) -> Result<PathBuf, Translatable> {
-        LocalDisk.clear_allowed(folder, layout)
-    }
-
-    fn walk(
-        &self,
-        step: ClearStep<'_>,
-        folder: &Path,
-        written: &BTreeSet<String>,
-        list: &WrittenList,
-        found: &mut Vec<String>,
-    ) -> Result<(), Translatable> {
-        let finding = matches!(step, ClearStep::Find(_));
-        LocalDisk.walk(step, folder, written, list, found)?;
-        if finding {
-            let aside = self.aside.join(self.name);
-            std::fs::write(&aside, "mine").expect("the person's file");
-            std::fs::rename(&aside, self.out.join(self.name)).expect("put in place");
-        }
-        Ok(())
-    }
-}
-
-/// A run with Clear whose find is followed by the person's file at `name`.
 fn run_putting(layout: &Layout, aside: &Path, name: &str, files: &[&str]) -> Packaged {
-    let out = layout.folder.as_path();
-    let clear_disk = PutAfterFind { out, aside, name };
-    package_clearing_with(&clear_disk, layout, job_files(files)).expect("written")
+    let put = || {
+        let aside = aside.join(name);
+        std::fs::write(&aside, "mine").expect("the person's file");
+        std::fs::rename(&aside, layout.folder.join(name)).expect("put in place");
+    };
+    package_then(layout, job_files(files), put).expect("written")
 }
 
 fn read_mine(path: &Path) -> String {

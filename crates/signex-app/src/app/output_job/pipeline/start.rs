@@ -225,7 +225,7 @@ fn prepare_job_run(app: &mut Signex, start: &StartRun) -> Result<JobRun, String>
         checks_job,
         asked_by: start.asked_by.clone(),
         waiting: None,
-        admitted_at_close: None,
+        package_work: None,
     })
 }
 
