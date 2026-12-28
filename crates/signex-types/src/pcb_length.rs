@@ -49,14 +49,17 @@ impl LengthTopology {
 
 /// One length-matching group. Members are nets, by name, each in at most
 /// one group; a name the board does not have is kept and reported as
-/// missing, so a renamed net does not drop out silently.
+/// missing, so a renamed net does not drop out silently. A group has a
+/// target with its tolerance, a skew, or both; a skew-only group (#4365
+/// item 1) holds its target and tolerance at 0 and is checked against its
+/// skew only ([`Self::has_target`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LengthGroup {
     pub uuid: Uuid,
     pub name: String,
-    /// The length every member should reach, in mm.
+    /// The length every member should reach, in mm; 0 for none.
     pub target_mm: f64,
-    /// How far a member may be from the target, in mm.
+    /// How far a member may be from the target, in mm; 0 with no target.
     pub tolerance_mm: f64,
     #[serde(default)]
     pub topology: LengthTopology,
@@ -81,9 +84,16 @@ impl LengthGroup {
         self.members.iter().any(|m| m == net)
     }
 
-    /// Whether `length` mm is outside this group's band.
+    /// Whether the group has a target: one stored as at least 1 nm. A
+    /// group without one checks its skew only.
+    pub fn has_target(&self) -> bool {
+        is_a_target(self.target_mm)
+    }
+
+    /// Whether `length` mm is outside this group's band; never for a group
+    /// without a target.
     pub fn is_out_of_band(&self, length: f64) -> bool {
-        is_out_of_band(length, self.target_mm, self.tolerance_mm)
+        self.has_target() && is_out_of_band(length, self.target_mm, self.tolerance_mm)
     }
 
     /// Whether a spread of `spread` mm between the longest and shortest
@@ -91,6 +101,12 @@ impl LengthGroup {
     pub fn is_over_skew(&self, spread: f64) -> bool {
         self.skew_mm.is_some_and(|skew| is_over_skew(spread, skew))
     }
+}
+
+/// Whether `target_mm` is a group's target: stored as at least 1 nm. 0 is
+/// a skew-only group's (#4365 item 1).
+pub fn is_a_target(target_mm: f64) -> bool {
+    (target_mm * NM_PER_MM).round() >= 1.0
 }
 
 /// Why a skew is refused: the board file and the `set_length_group`

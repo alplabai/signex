@@ -24,12 +24,19 @@ pub enum LengthGroupRefusal {
     NoSuchGroup(String),
     #[error("the board already has a length-matching group called `{0}`")]
     NameTaken(String),
-    #[error("a new length-matching group needs a target and a tolerance")]
+    #[error("a new length-matching group needs a target and a tolerance, or a skew")]
     NewGroupNeedsBand,
+    /// The edit would leave a group with neither a target nor a skew.
+    #[error("a length-matching group needs a target and a tolerance, or a skew")]
+    NeedsTargetOrSkew,
     #[error("the target must be a length above zero that the board file can store")]
     TargetNotPositive,
     #[error("the tolerance must be a length of zero or more that the board file can store")]
     ToleranceNegative,
+    /// A tolerance given to a group with a skew and no target (#4365 item
+    /// 1): it makes no band without a target.
+    #[error("a tolerance needs a target: give the group a target too")]
+    ToleranceNeedsTarget,
     /// A skew below zero, not a number or past what the file stores; the
     /// board file's own wording.
     #[error("{}", SKEW_NEGATIVE)]
@@ -46,6 +53,9 @@ pub struct GroupEdit {
     pub rename: Option<String>,
     pub target_mm: Option<f64>,
     pub tolerance_mm: Option<f64>,
+    /// The group drops its target and tolerance and keeps only its skew
+    /// (#4365 item 1); `target_mm` and `tolerance_mm` are then ignored.
+    pub clear_band: bool,
     pub topology: Option<LengthTopology>,
     /// `None` keeps the skew, `Some(None)` clears it, `Some(Some(mm))` sets
     /// it (#4366).
@@ -71,9 +81,19 @@ pub fn set_group(
     let at = match groups.iter().position(|g| g.name == name) {
         Some(at) => at,
         None => {
-            let (Some(target_mm), Some(tolerance_mm)) = (edit.target_mm, edit.tolerance_mm) else {
-                return Err(LengthGroupRefusal::NewGroupNeedsBand);
+            // A target needs its tolerance; with neither, a skew (#4365
+            // item 1), checked with the other fields below.
+            let skew_set = matches!(edit.skew_mm, Some(Some(_)));
+            let band = match (edit.target_mm, edit.tolerance_mm) {
+                _ if edit.clear_band => None,
+                (Some(target), Some(tolerance)) => Some((target, tolerance)),
+                (None, None) => None,
+                _ => return Err(LengthGroupRefusal::NewGroupNeedsBand),
             };
+            if band.is_none() && !skew_set {
+                return Err(LengthGroupRefusal::NewGroupNeedsBand);
+            }
+            let (target_mm, tolerance_mm) = band.unwrap_or((0.0, 0.0));
             groups.push(LengthGroup {
                 uuid: new_id(),
                 name: name.to_string(),
@@ -95,7 +115,11 @@ pub fn set_group(
         }
         groups[at].name = rename.to_string();
     }
-    if let Some(target) = edit.target_mm {
+    if edit.clear_band {
+        groups[at].target_mm = 0.0;
+        groups[at].tolerance_mm = 0.0;
+    }
+    if let Some(target) = edit.target_mm.filter(|_| !edit.clear_band) {
         // Judged on the stored nm, as the file reads it back (a target under
         // half a nm would be written as 0 and refused on load).
         if !mm_as_stored_nm(target).is_some_and(|nm| nm > 0) {
@@ -103,9 +127,13 @@ pub fn set_group(
         }
         groups[at].target_mm = target;
     }
-    if let Some(tolerance) = edit.tolerance_mm {
+    if let Some(tolerance) = edit.tolerance_mm.filter(|_| !edit.clear_band) {
         if tolerance < 0.0 || !mm_as_stored_nm(tolerance).is_some_and(|nm| nm >= 0) {
             return Err(LengthGroupRefusal::ToleranceNegative);
+        }
+        // A tolerance alone gives a skew-only group no band: it needs a target.
+        if !groups[at].has_target() {
+            return Err(LengthGroupRefusal::ToleranceNeedsTarget);
         }
         groups[at].tolerance_mm = tolerance;
     }
@@ -116,6 +144,9 @@ pub fn set_group(
             return Err(LengthGroupRefusal::SkewNegative);
         }
         groups[at].skew_mm = skew;
+    }
+    if !groups[at].has_target() && groups[at].skew_mm.is_none() {
+        return Err(LengthGroupRefusal::NeedsTargetOrSkew);
     }
     if let Some(topology) = edit.topology {
         groups[at].topology = topology;

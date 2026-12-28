@@ -24,9 +24,17 @@ pub(super) enum NotDrawn {
     Unfinished,
 }
 
-/// The rich note's elements, compiled with `compiler`, or why there are
-/// none.
-pub(super) fn rich_note_elements(
+/// A compiled rich note as the page prints it.
+pub(super) struct RichPrint {
+    /// A see-through fill of its own (#4368, alpha 1 to 254): its box, at
+    /// the back under the circuit, so the circuit shows through it.
+    pub(super) back: Option<SvgElement>,
+    /// Its frame, then its shapes, above the circuit.
+    pub(super) front: Vec<SvgElement>,
+}
+
+/// The rich note compiled with `compiler` and drawn, or why it is not.
+pub(super) fn rich_note_print(
     note: &TextNote,
     compiler: &NoteCompiler,
     xform: &PageTransform,
@@ -34,7 +42,7 @@ pub(super) fn rich_note_elements(
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
     mode: ColourMode,
-) -> Result<Vec<SvgElement>, NotDrawn> {
+) -> Result<RichPrint, NotDrawn> {
     let compiled = compiler.compile(&NoteInput::of(note));
     if compiled.unfinished.is_some() {
         return Err(NotDrawn::Unfinished);
@@ -45,7 +53,8 @@ pub(super) fn rich_note_elements(
     ))
 }
 
-/// The elements of `note` drawn as `drawing`: its frame, then its shapes.
+/// `note` drawn as `drawing`: its frame, then its shapes, and the back box
+/// of a see-through fill.
 pub(super) fn drawing_elements(
     note: &TextNote,
     drawing: &NoteDrawing,
@@ -54,18 +63,25 @@ pub(super) fn drawing_elements(
     paper: (f32, f32, f32),
     defaults: &SchematicDefaults,
     mode: ColourMode,
-) -> Vec<SvgElement> {
+) -> RichPrint {
     let placed = PlacedNote::of(note, Some(drawing));
     let point = |p: [f64; 2]| SvgPoint {
         x: xform.x(p[0]),
         y: xform.px_y(p[1]),
     };
     let mut out = Vec::with_capacity(drawing.shapes.len() + 1);
+    let mut back = None;
     // The note's own colours replace the page's; a colour of its own draws
-    // what it colours whatever the frame (#4368).
+    // what it colours whatever the frame (#4368). A set fill wins over the
+    // Filled frame's paper, a fully clear one too.
     let frame_rgb = super::note_style::frame_ink(note, ink);
     let ink = super::note_style::text_ink(note, ink);
     let framed = note.rich.frame != NoteFrame::None;
+    let fill = match note.fill {
+        Some(_) => super::note_style::own_fill(note, mode, paper),
+        None => (note.rich.frame == NoteFrame::Filled).then_some(paper),
+    };
+    let see_through = super::note_style::is_see_through(note);
     if framed || note.fill.is_some() || note.border_color.is_some() {
         let border = note
             .rich
@@ -79,16 +95,30 @@ pub(super) fn drawing_elements(
                 .map(|c| SvgPathCommand::LineTo(point(*c))),
         );
         commands.push(SvgPathCommand::Close);
-        out.push(SvgElement::Path {
-            commands,
-            style: SvgStyle {
-                stroke_alpha: 1.0,
-                stroke_rgb: (framed || note.border_color.is_some()).then_some(frame_rgb),
-                fill_rgb: super::note_style::own_fill(note, mode, paper)
-                    .or_else(|| (note.rich.frame == NoteFrame::Filled).then_some(paper)),
-                stroke_width: (border * xform.mm_to_unit) as f32,
-            },
-        });
+        if see_through {
+            back = fill.map(|fill_rgb| SvgElement::Path {
+                commands: commands.clone(),
+                style: SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb: None,
+                    fill_rgb: Some(fill_rgb),
+                    stroke_width: 0.0,
+                },
+            });
+        }
+        let stroke_rgb = (framed || note.border_color.is_some()).then_some(frame_rgb);
+        let fill_rgb = fill.filter(|_| !see_through);
+        if stroke_rgb.is_some() || fill_rgb.is_some() {
+            out.push(SvgElement::Path {
+                commands,
+                style: SvgStyle {
+                    stroke_alpha: 1.0,
+                    stroke_rgb,
+                    fill_rgb,
+                    stroke_width: (border * xform.mm_to_unit) as f32,
+                },
+            });
+        }
     }
     for shape in &drawing.shapes {
         if !shape.bounds().is_some_and(|b| placed.keeps(b)) {
@@ -119,7 +149,7 @@ pub(super) fn drawing_elements(
         };
         out.push(SvgElement::Path { commands, style });
     }
-    out
+    RichPrint { back, front: out }
 }
 
 /// The commands of a lowered path, each point mapped by `at`; a quadratic
@@ -174,6 +204,21 @@ mod tests {
     use signex_types::schematic::{
         HAlign, NoteSize, Point, RichNoteLayout, TextNoteFormat, VAlign,
     };
+
+    /// The rich note's elements, compiled with `compiler`, or why there are
+    /// none: [`rich_note_print`] in page order, the back box first.
+    fn rich_note_elements(
+        note: &TextNote,
+        compiler: &NoteCompiler,
+        xform: &PageTransform,
+        ink: (f32, f32, f32),
+        paper: (f32, f32, f32),
+        defaults: &SchematicDefaults,
+        mode: ColourMode,
+    ) -> Result<Vec<SvgElement>, NotDrawn> {
+        let print = rich_note_print(note, compiler, xform, ink, paper, defaults, mode)?;
+        Ok(print.back.into_iter().chain(print.front).collect())
+    }
 
     /// The note exported with the shared compiler.
     fn export(note: &TextNote) -> Result<Vec<SvgElement>, NotDrawn> {

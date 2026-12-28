@@ -19,9 +19,10 @@ board's dirty dot, and Save and Undo act on the board.
 
 ## The groups
 
-Each group has a name, a target and a tolerance (mm), a topology (Star,
-Chain, Fly-by or T) and its members, nets by name. A net sits in at most
-one group: adding a net that is in another group moves it.
+Each group has a name, a target and a tolerance (mm), a skew (mm, see
+Skew), or both, a topology (Star, Chain, Fly-by or T) and its members,
+nets by name. A net sits in at most one group: adding a net that is in
+another group moves it.
 
 A member's length is `pcb_geom::net_matched_length_mm`: its net's routed
 length (every track and copper arc, the length the Track panel and the Net
@@ -32,9 +33,11 @@ inside its pad
 between its named ends for a blind or micro via, `pcb_geom::via_layers`),
 from copper centre to copper centre in the board's layer stack (the stored
 one, or the one the Layer Stack tab shows when none is stored); a via left
-on one layer adds nothing, and a stack whose copper or dielectric rows have
-no thickness counts no barrels. The length is not yet measured pad to pad
-along the topology's path. Each member reads:
+on one layer adds nothing. A stack whose copper or dielectric rows have no
+thickness cannot place the barrels: a member with a via then counts none,
+and the design rule check says it could not check that member (see Design
+rule check). The length is not yet measured pad to pad along the
+topology's path. Each member reads:
 
 | Status | When |
 |---|---|
@@ -57,14 +60,22 @@ reported on their own. A spread equal to the skew passes: the two are
 compared in whole nanometres, as the band test compares.
 
 When a group sets both, both are checked: each member against target ±
-tolerance, and the spread against the skew. A group that wants only the
-skew sets a tolerance wide enough that no member falls outside it. A
-group without a skew checks no spread.
+tolerance, and the spread against the skew. A group may set a skew and no
+target (#4365 item 1): it is held to its skew only, every routed member
+reads in band, and no member has a Δ. A group without a skew checks no
+spread. A group sets a target and a tolerance together, or neither; one
+with neither needs a skew.
 
 The tab shows a skew group's spread against its skew as a pill in the
 group header, "skew 0.343 / 0.25 mm", red when over and green when
 within; while fewer than two members are routed it reads "skew max
-0.25 mm". The Out of band filter keeps a group over its skew.
+0.25 mm". The Out of band filter keeps a group over its skew. A group
+over its skew never reads "all in band": its status pill reads "over
+skew", the toolbar counts it ("1 group over skew") beside the out-of-band
+members, and the dock panel's group header shows the same pill and the
+spread against the skew (#4381 review). A skew-only group draws its bars
+around the middle of its routed members, half the skew each side, so a
+member's bar reads outside exactly when the spread is over the skew.
 
 The skew is a rule value of the group header's dashed rule box, after the
 tolerance and before the topology, typed like target and tolerance (#4366):
@@ -76,7 +87,10 @@ group with one shows it in the skew pill); it is a dash while fewer than
 two members are routed. The command sets the same
 value with the `set_length_group` operand `skew` (see Commands). The
 rule box's skew and the spread readout depart from frame #107, which has
-neither (DECISIONS, 2026-12-27).
+neither (DECISIONS, 2026-12-27). A skew-only group's Target and Tolerance
+read empty; typing a target makes it a banded group again, and an empty
+Target committed on a group with a skew drops its band. An empty Tolerance
+is refused as not a number, as before.
 
 ## Design rule check
 
@@ -103,12 +117,29 @@ the check twice for the same fact. Each is set like any built-in rule
 its group and member, so a reroute keeps its key; its waiver lapses when
 the length, the target or the skew changes.
 
+A member with a via on a stack that cannot place its barrels (for example
+a copper or dielectric row with no thickness, a negative mask thickness, a
+copper row that names no copper layer, or no copper row) is measured
+without them, so it is not compared: it gets no length finding and is
+left out of the spread a skew is checked against. The run then names it,
+"DRC: DDR_DQ6 in length group DDR_DQ was not checked: the layer stack
+cannot place its vias" (`drc-note-length-not-measured`,
+`DrcReport::unmeasured_lengths`), and is not complete: `check_drc`
+answers `incomplete`, the DRC panel counts the member among the items not
+checked, so it never reads "No violations.", and the summary line names
+the members not measured (#4381 review). The Length Matching panel and
+tab show such a member as "not measured" in place of its band status.
+
 ## The tab
 
 - **Toolbar.** The All | Out of band segmented control, Show as panel, and
-  the status "N groups · M members" with "K out of band" or "all in band".
-- **New group.** Name, Target and Tolerance, then Add Group. The new group
-  is picked for editing.
+  the status "N groups · M members" with "K out of band", "J groups
+  over skew" and "L not measured", or "all in band" when none.
+- **New group.** Name, Target, Tolerance and Skew, then Add Group. Add
+  Group takes a name with a target and a tolerance, a skew, or all three;
+  an empty field is left out. The new group is picked for editing. The
+  Skew field departs from frame #107 (#4365 item 1; maintainer decision
+  2026-12-28).
 - **Groups.** Each group's header names it and its member count, holds
   its target, tolerance and topology in a dashed box tagged "rule" (typed
   in place: typing picks the group, Enter applies; the topology list shows
@@ -159,16 +190,26 @@ rebuilt, so the bars follow each committed piece of the route.
 | Command | Operands | Answer |
 |---|---|---|
 | `length_matching` | `document` | `{document, groups: [group]}` |
-| `set_length_group` | `document`, `name`, `rename?`, `target?`, `tolerance?`, `skew?` (mm; empty clears), `topology?` (`star`, `chain`, `fly_by`, `t`), `members?` (comma separated) | `{document, groups: [the group]}` |
+| `set_length_group` | `document`, `name`, `rename?`, `target?`, `tolerance?` (mm; either empty drops the band of a group that keeps a skew), `skew?` (mm; empty clears), `topology?` (`star`, `chain`, `fly_by`, `t`), `members?` (comma separated) | `{document, groups: [the group]}` |
 | `remove_length_group` | `document`, `name` | `{document, groups: [the rest], removed}` |
 
 A group in an answer is `{name, rule, target_mm, tolerance_mm, topology,
 skew_mm, spread_mm, out_of_band, unrouted, members: [{net, length_mm,
-delta_mm, status}]}`. `skew_mm` is `null` for a group with no skew;
+delta_mm, status}]}`; `status` is `in_band`, `over`, `short`, `unrouted`,
+`missing` or `not_measured` (a member with a via the layer stack cannot
+place: its `delta_mm` is `null`). `skew_mm` is `null` for a group with no skew, and
+`target_mm` and `tolerance_mm` are `null` for a skew-only group;
 `spread_mm` is the longest minus the shortest measured member, the same
 spread the skew is checked against, and `null` while fewer than two members
 are routed. `set_length_group` makes the group when the board has none of
-that name; then `target` and `tolerance` are both needed. `skew=0.25` sets
+that name; then `target` and `tolerance` are both needed, or a `skew`
+(#4365 item 1). `target=` with nothing after it, alone or with `tolerance=`
+empty, drops the band of a group that keeps a skew. An emptied band field
+beside a value for the other (`target= tolerance=0.5`, `target=10
+tolerance=`) or `tolerance=` empty alone is refused, naming the operand, so
+no value given is dropped unseen. A group left with neither a band nor a
+skew is refused ("a length-matching group needs a target and a tolerance,
+or a skew"). `skew=0.25` sets
 the skew, `skew=` clears it and an edit without `skew` keeps it; a skew
 below zero or not a number the board can store is refused with "the skew
 cannot be negative", the board file's own wording. Each edit is one undo step
@@ -183,9 +224,16 @@ The groups are board options: `[[board_options.length_groups]]` in the
 writes `snxpcb/1.12` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)); a board
 without one keeps its token, byte for byte. A group's `skew` (integer nm,
 #4365) is written only when set, and then the board writes `snxpcb/1.24`;
-a board whose groups set none keeps its token and bytes. A group whose
-name is empty, whose target is not above zero, whose tolerance or skew is
-negative or whose topology is unknown refuses the file.
+a board whose groups set none keeps its token and bytes. A skew-only group
+(#4365 item 1) leaves out `target` and `tolerance`; it has a skew, so its
+board is a 1.24 board, and a group with a target keeps both keys, byte for
+byte. A group whose name is empty, whose target is not above zero, that
+has a target without a tolerance or a tolerance without a target, that has
+neither and no skew, whose tolerance or skew is negative or whose topology
+is unknown refuses the file. A build that reads up to 1.23 opens a 1.24
+board read-only, except one with a skew-only group: that build reads a
+group without `target` as an error and refuses the file, so the group is
+never dropped.
 
 ## Not done yet
 

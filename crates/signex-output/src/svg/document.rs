@@ -126,7 +126,8 @@ impl SvgRenderContext {
             &opts.images,
         );
         // A plain note's own box is at the back, under the circuit, as on
-        // the canvas; its text and every rich note print above it.
+        // the canvas; its text and every rich note print above it, except
+        // a rich note's see-through fill, which goes at the back too.
         let notes = if opts.include_notes {
             super::note_style::plan_notes(
                 &sheet.schematic.text_notes,
@@ -350,7 +351,7 @@ impl SvgRenderContext {
         for (note, print) in sheet.schematic.text_notes.iter().zip(notes) {
             let (font_alias, text) = match print {
                 super::note_style::NotePrint::Rich(rich) => {
-                    elements.extend(rich);
+                    elements.extend(rich.front);
                     continue;
                 }
                 super::note_style::NotePrint::Plain {

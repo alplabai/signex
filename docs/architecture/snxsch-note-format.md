@@ -104,8 +104,12 @@ frame, on the canvas, in the SVG export and in the PDF export:
   None and a set border colour or fill draws the box too (the line only when
   a border colour is set); a plain note has no frame, so a set border colour
   draws an outline around its text box.
-- The exports print no alpha for a fill or a line, so the colour's alpha is
-  not printed there.
+- The exports have no alpha for a fill or a line. A fill at alpha 0 prints
+  no fill (and so no Filled frame paper either: the set fill wins). A fill
+  between alpha 1 and 254 prints as its colour laid over the paper by its
+  alpha, at the back under the circuit, so the circuit over it stays
+  visible; this holds for a rich note's box too. A solid fill (alpha 255)
+  prints as before. A line's alpha is not printed.
 - In a Black & White export a note's own fill prints as paper, never black,
   so the black text over it stays readable; its border line and text print
   black as every line and text does.
@@ -114,8 +118,9 @@ frame, on the canvas, in the SVG export and in the PDF export:
 note's own box (fill and border) is at the back, under the circuit, with
 the drawings placed Behind (on the canvas the `SceneBucket::Drawings`
 bucket); its text is above the circuit. A rich note, its frame box with
-it, draws above the circuit, as a rich note always has. The export decides
-how each note prints (rich drawing or text) before it draws the circuit, so
+it, draws above the circuit, as a rich note always has; in the exports
+only the box of a see-through fill of its own goes at the back, as above.
+The export decides how each note prints (rich drawing or text) before it draws the circuit, so
 a rich note that does not compile gets its box at the back as a plain note
 does.
 

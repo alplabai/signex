@@ -409,6 +409,84 @@ fn an_agent_sets_clears_and_is_refused_a_skew() {
     assert_eq!(board(&app, &path).options.length_groups[0].skew_mm, None);
 }
 
+/// #4365 item 1 (#4381 review): the New group row makes a group with a
+/// skew and no target, held to its skew only; an empty Target drops a
+/// group's band while it keeps a skew; `set_length_group` makes one with
+/// `skew` alone, answers `null` for its target and tolerance, and refuses
+/// to leave a group with neither a band nor a skew.
+#[test]
+fn a_skew_only_group_is_made_in_the_tab_and_by_the_command() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    type_in(&mut app, LengthField::NewName, "DDR_DQ");
+    type_in(&mut app, LengthField::NewSkew, "0.25");
+    send(&mut app, LengthMatchingMsg::GroupAdded);
+    let group = board(&app, &path).options.length_groups[0].clone();
+    assert!(!group.has_target(), "{group:?}");
+    assert_eq!(group.skew_mm, Some(0.25));
+    let facts = app.document_view.panel_ctx.length_matching.as_ref();
+    let row = &facts.expect("facts").groups[0];
+    assert!(!row.has_target(), "{row:?}");
+
+    let document = format!("document={}", path.display());
+    let made = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "skew=0.1", "members=CLK"],
+    ));
+    let clk = &made["groups"][0];
+    assert!(clk["target_mm"].is_null(), "{made}");
+    assert!(clk["tolerance_mm"].is_null(), "{made}");
+    assert_eq!(clk["out_of_band"], 0, "{made}");
+    assert!(clk["members"][0]["delta_mm"].is_null(), "{made}");
+
+    let before = board(&app, &path).options;
+    let refused = headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "skew="],
+    );
+    assert!(
+        matches!(&refused, CommandOutcome::Disabled { reason }
+            if signex_i18n::RenderTranslatable::render_en_us(reason)
+                .contains("a target and a tolerance, or a skew")),
+        "{refused:?}"
+    );
+    assert_eq!(board(&app, &path).options, before, "nothing changed");
+
+    let banded = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "target=10", "tolerance=0.5"],
+    ));
+    assert_eq!(banded["groups"][0]["target_mm"], 10.0, "{banded}");
+    let unbanded = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "target="],
+    ));
+    assert!(unbanded["groups"][0]["target_mm"].is_null(), "{unbanded}");
+
+    // In the tab: a typed target bands the DDR group, an empty one drops it.
+    let ddr = group.uuid;
+    send(&mut app, LengthMatchingMsg::GroupPicked(ddr));
+    type_in(&mut app, LengthField::Target, "28.5");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Target),
+    );
+    let stored = &board(&app, &path).options.length_groups[0];
+    assert!(stored.has_target(), "{stored:?}");
+    type_in(&mut app, LengthField::Target, "");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Target),
+    );
+    let stored = &board(&app, &path).options.length_groups[0];
+    assert!(!stored.has_target(), "{stored:?}");
+    assert_eq!(stored.skew_mm, Some(0.25));
+}
+
 // #3462: drag between groups, Show on board, the Delete group confirm.
 
 /// A second group, CLK at 10 ± 0.5 mm; the DDR group stays.
@@ -783,4 +861,162 @@ fn an_undo_of_a_group_edit_reaches_the_report() {
     assert!(board(&app, &path).options.length_groups.is_empty());
     let facts = app.document_view.panel_ctx.length_matching.as_ref();
     assert!(facts.is_some_and(|f| f.groups.is_empty()), "{facts:?}");
+}
+
+/// #4381 review: an empty Tolerance stays refused as not a number, on a
+/// group with a skew too; only an empty Target drops the band.
+#[test]
+fn an_empty_tolerance_in_the_tab_is_refused_and_keeps_the_band() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let _ = add_ddr(&mut app);
+    type_in(&mut app, LengthField::Skew, "0.25");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Skew),
+    );
+    let before = board(&app, &path).options.clone();
+    assert!(before.length_groups[0].has_target(), "{before:?}");
+    assert_eq!(before.length_groups[0].skew_mm, Some(0.25));
+    type_in(&mut app, LengthField::Tolerance, "");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Tolerance),
+    );
+    assert_eq!(board(&app, &path).options, before, "the band stays");
+    type_in(&mut app, LengthField::Target, "");
+    send(
+        &mut app,
+        LengthMatchingMsg::FieldSubmitted(LengthField::Target),
+    );
+    let stored = &board(&app, &path).options.length_groups[0];
+    assert!(!stored.has_target(), "{stored:?}");
+    assert_eq!(stored.skew_mm, Some(0.25));
+}
+
+/// #4381 review: `set_length_group` drops the band on `target=` alone or
+/// with `tolerance=` empty, and refuses an emptied band field beside a
+/// value for the other, or `tolerance=` empty alone, with the board kept.
+#[test]
+fn a_command_drops_a_band_only_with_the_target_emptied() {
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let made = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[
+            &document,
+            "name=CLK",
+            "target=10",
+            "tolerance=0.5",
+            "skew=0.1",
+            "members=CLK",
+        ],
+    ));
+    assert_eq!(made["groups"][0]["target_mm"], 10.0, "{made}");
+    let before = board(&app, &path).options;
+    for (operands, says) in [
+        (&["target=", "tolerance=0.5"][..], "takes no `tolerance`"),
+        (&["target=10", "tolerance="][..], "is not a tolerance"),
+        (&["tolerance="][..], "is not a tolerance"),
+    ] {
+        let mut all = vec![document.as_str(), "name=CLK"];
+        all.extend_from_slice(operands);
+        let refused = headless(&mut app, "set_length_group", &all);
+        assert!(
+            matches!(&refused, CommandOutcome::Disabled { reason }
+                if signex_i18n::RenderTranslatable::render_en_us(reason).contains(says)),
+            "{operands:?}: {refused:?}"
+        );
+        assert_eq!(board(&app, &path).options, before, "{operands:?}");
+    }
+    let dropped = answered(headless(
+        &mut app,
+        "set_length_group",
+        &[&document, "name=CLK", "target=", "tolerance="],
+    ));
+    assert!(dropped["groups"][0]["target_mm"].is_null(), "{dropped}");
+    assert_eq!(dropped["groups"][0]["skew_mm"], 0.1, "{dropped}");
+}
+
+/// The texts of the tab and the dock panel, bidi marks dropped.
+fn view_texts(app: &Signex) -> Vec<String> {
+    let ctx = &app.document_view.panel_ctx;
+    let window = iced::Size::new(1400.0, 2000.0);
+    let tab =
+        crate::layout_probe::lay_out_texts(crate::panels::length_matching::tab_view(ctx), window);
+    let panel =
+        crate::layout_probe::lay_out_texts(crate::panels::length_matching::panel_view(ctx), window);
+    (tab.into_iter().chain(panel))
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+/// #4381 review: a member with a via on a stack that cannot place it is
+/// "not measured" in the tab and the panel, never "all in band", and the
+/// DRC run names the same member as not checked.
+#[test]
+fn a_member_on_a_stack_that_cannot_place_its_via_reads_not_measured() {
+    use signex_engine::pcb::length_match::MemberStatus;
+    use signex_types::pcb_stack::{LayerStack, StackLayerKind};
+
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    send(
+        &mut app,
+        LengthMatchingMsg::NetAdded {
+            group,
+            net: "DDR_DQ0".into(),
+        },
+    );
+    let edited = board(&app, &path);
+    let standard = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    let healthy = LayerStack::derived(&standard.layers, standard.thickness);
+    let mut unusable = healthy.clone();
+    for row in &mut unusable.layers {
+        if row.kind == StackLayerKind::Dielectric {
+            row.thickness_mm = 0.0;
+        }
+    }
+    let mut edited = edited;
+    edited.vias.push(
+        serde_json::from_value(json!({
+            "uuid": Uuid::from_u128(21), "position": {"x": 28.40, "y": 0.0},
+            "diameter": 0.6, "drill": 0.3, "net": 1
+        }))
+        .unwrap(),
+    );
+    // The board with `stack`, open in a new app with its Length Matching
+    // tab: the member's status, what DRC names as not measured, the texts.
+    let open_on = |stack: &LayerStack| {
+        let mut on = edited.clone();
+        on.stackup = Some(stack.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
+        app.open_pcb_tab(dir.path().join("board.snxpcb"), "board".into(), on.clone());
+        send(&mut app, LengthMatchingMsg::TabOpened);
+        let facts = app.document_view.panel_ctx.length_matching.clone();
+        let row = facts.expect("facts").groups[0].members[0].clone();
+        let unmeasured = signex_drc::length_groups::unmeasured_members(&on);
+        (row.status, unmeasured, view_texts(&app))
+    };
+
+    let (status, unmeasured, texts) = open_on(&healthy);
+    assert_eq!(status, MemberStatus::InBand);
+    assert!(unmeasured.is_empty(), "control: {unmeasured:?}");
+    assert!(
+        texts.iter().any(|t| t == "all in band"),
+        "control: {texts:?}"
+    );
+
+    let (status, unmeasured, texts) = open_on(&unusable);
+    assert_eq!(status, MemberStatus::NotMeasured);
+    assert_eq!(unmeasured.len(), 1, "{unmeasured:?}");
+    assert_eq!(unmeasured[0].net, "DDR_DQ0");
+    assert!(!texts.iter().any(|t| t == "all in band"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "not measured"), "{texts:?}");
+    assert!(texts.iter().any(|t| t == "1 not measured"), "{texts:?}");
 }

@@ -306,6 +306,7 @@ fn check_parts(
         failed_fills: fills.failed_fills(),
         unbuildable_pads,
         unchecked_fills: super::filled_drawings::unchecked_fills(board, rules),
+        unmeasured_lengths: super::length_groups::unmeasured_members(board),
         stale_stock_lands: super::stale_stock_lands(board),
     }
 }

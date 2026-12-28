@@ -29,6 +29,10 @@ pub enum MemberStatus {
     Unrouted,
     /// The board has no net of that name.
     Missing,
+    /// Routed, but with a via the layer stack cannot place (#4381 review):
+    /// its length leaves out the barrels, so it is not compared, and the
+    /// run names it as not checked ([`unmeasured_members`]).
+    NotMeasured,
 }
 
 impl MemberStatus {
@@ -40,6 +44,7 @@ impl MemberStatus {
             MemberStatus::Short => "short",
             MemberStatus::Unrouted => "unrouted",
             MemberStatus::Missing => "missing",
+            MemberStatus::NotMeasured => "not_measured",
         }
     }
 
@@ -116,7 +121,8 @@ impl GroupReport {
 
     /// The spread of the measured members against the group's skew; `None`
     /// with no skew set or fewer than two measured members. Unrouted and
-    /// missing members are left out: they are reported on their own.
+    /// missing members are left out: they are reported on their own. A
+    /// member not measured is left out too, and named in the run's notes.
     pub fn skew(&self) -> Option<Skew> {
         let skew_mm = self.group.skew_mm?;
         let spread = self.extremes()?;
@@ -182,12 +188,15 @@ pub fn report(board: &PcbBoard) -> Vec<GroupReport> {
         .collect()
 }
 
+/// A member of a group without a target (#4365 item 1) has no band: it is
+/// in band whatever its length, with no delta; its skew is the group's.
 fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberReport {
     let length = member_net(board, net).map(|number| net_matched_length_mm(board, number));
     let (length_mm, status) = match length {
         None => (None, MemberStatus::Missing),
         Some(None) => (None, MemberStatus::Unrouted),
         Some(Some(mm)) if mm <= 0.0 => (Some(mm), MemberStatus::Unrouted),
+        Some(Some(mm)) if !barrels_measurable(board, net) => (Some(mm), MemberStatus::NotMeasured),
         Some(Some(mm)) if !group.is_out_of_band(mm) => (Some(mm), MemberStatus::InBand),
         Some(Some(mm)) if mm > group.target_mm => (Some(mm), MemberStatus::Over),
         Some(Some(mm)) => (Some(mm), MemberStatus::Short),
@@ -195,11 +204,49 @@ fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberRepo
     MemberReport {
         net: net.to_string(),
         delta_mm: length_mm
-            .filter(|_| status != MemberStatus::Unrouted)
+            .filter(|_| status.is_measured() && group.has_target())
             .map(|mm| mm - group.target_mm),
         length_mm,
         status,
     }
+}
+
+/// Whether the member net called `net` has its via barrels measured: it
+/// has no via, or the board's stack can place its copper layers.
+fn barrels_measurable(board: &PcbBoard, net: &str) -> bool {
+    member_net(board, net).is_none_or(|number| pcb_geom::net_via_barrels_measurable(board, number))
+}
+
+/// The members of `board`'s length groups the report marks
+/// [`MemberStatus::NotMeasured`] (#4381 review): routed, with a via the
+/// board's stack cannot place. Their lengths leave the barrels out, so the
+/// run says it could not check them; the Length Matching tab reads the
+/// same status.
+pub fn unmeasured_members(board: &PcbBoard) -> Vec<UnmeasuredMember> {
+    let mut out = Vec::new();
+    for group in report(board) {
+        for member in group.members {
+            if member.status == MemberStatus::NotMeasured {
+                out.push(UnmeasuredMember {
+                    group: group.group.name.clone(),
+                    net: member.net,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// A length-group member whose via barrels the run could not measure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnmeasuredMember {
+    pub group: String,
+    pub net: String,
+}
+
+/// The run note of `member`; shared with Run DRC's Messages.
+pub fn unmeasured_member_warning(member: &UnmeasuredMember) -> signex_i18n_ids::Translatable {
+    crate::notes::length_not_measured(&member.group, &member.net)
 }
 
 /// The number of the net a group names `name`, matched exactly; `None`
@@ -233,7 +280,11 @@ pub(crate) fn violations(board: &PcbBoard) -> Vec<Violation> {
     let mut found = Vec::new();
     for group in report(board) {
         let uuid = group.group.uuid;
-        for member in (group.members.iter()).filter(|m| m.status != MemberStatus::InBand) {
+        // A member not measured is a run note, not a finding.
+        let reported = |m: &&MemberReport| {
+            !matches!(m.status, MemberStatus::InBand | MemberStatus::NotMeasured)
+        };
+        for member in (group.members.iter()).filter(reported) {
             let net = member_net(board, &member.net).unwrap_or(0);
             let kind = if member.status.is_measured() {
                 ViolationKind::MatchedLength
