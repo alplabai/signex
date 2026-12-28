@@ -4,6 +4,7 @@ use super::*;
 use signex_vcs::change::{Change, SetUp};
 use signex_vcs::view::{Author, HistoryAnswer, HistoryQuery};
 
+use crate::app::EnableVersionControlOutcome;
 use crate::app::contracts::{CommitAuthor, TrackKind};
 use crate::app::history_port::look_at;
 use crate::app::repository_port::write_to;
@@ -42,32 +43,33 @@ impl CommitAuthor {
 /// that is asked.
 fn probe_project_author(app: &Signex, project_dir: std::path::PathBuf) -> Task<Message> {
     let look = look_at(app, &project_dir);
-    author_probe_task(project_dir, move || {
-        let answer = look.map(|look| look.ask(HistoryQuery::NewAuthor));
-        matches!(answer, Some(Ok(Some(HistoryAnswer::NewAuthor(Some(_))))))
+    author_probe_task(project_dir, async move {
+        let Some(look) = look else { return false };
+        let answer = look.ask(HistoryQuery::NewAuthor).await;
+        matches!(answer, Ok(Some(HistoryAnswer::NewAuthor(Some(_)))))
     })
 }
 
 /// [`probe_project_author`] for a library's own folder, asked of the library.
 fn probe_commit_author(project_dir: std::path::PathBuf) -> Task<Message> {
-    author_probe_task(project_dir, || {
-        signex_library::git_identity::identity_for_default_config().is_ok()
+    author_probe_task(project_dir, async {
+        let probe = crate::app::path_op_jobs::run_blocking(|| {
+            signex_library::git_identity::identity_for_default_config().is_ok()
+        });
+        probe.await.unwrap_or(false)
     })
 }
 
 fn author_probe_task(
     project_dir: std::path::PathBuf,
-    has_author: impl FnOnce() -> bool + Send + 'static,
+    has_author: impl Future<Output = bool> + Send + 'static,
 ) -> Task<Message> {
-    Task::perform(
-        crate::app::path_op_jobs::run_blocking(has_author),
-        move |joined| {
-            Message::EnableVersionControl(crate::app::EnableVersionControlMsg::AuthorProbed {
-                project_dir: project_dir.clone(),
-                has_identity: joined.unwrap_or(false),
-            })
-        },
-    )
+    Task::perform(has_author, move |has_identity| {
+        Message::EnableVersionControl(crate::app::EnableVersionControlMsg::AuthorProbed {
+            project_dir: project_dir.clone(),
+            has_identity,
+        })
+    })
 }
 
 /// Read which entries the library folder holds, off the UI thread; see
@@ -448,15 +450,18 @@ fn handle_enable_version_control_confirm(app: &mut Signex) -> Task<Message> {
     match scope {
         crate::app::VersionControlScope::Project => {
             let write = write_to(app, &project_dir);
-            run_off_thread(scope, project_dir, move || {
-                outcome_of(write.and_then(|write| write.change(Change::SetUp(set_up))))
+            run_off_thread(scope, project_dir, async move {
+                match write {
+                    Ok(write) => write.change(Change::SetUp(set_up)).await.map(outcome_of),
+                    Err(why) => Ok(outcome_of(Err(why))),
+                }
             })
         }
         crate::app::VersionControlScope::Library => {
             let dir = project_dir.clone();
-            run_off_thread(scope, project_dir, move || {
-                outcome_of(set_up_library(&dir, &set_up))
-            })
+            let job = move || outcome_of(set_up_library(&dir, &set_up));
+            let made = crate::io_ports::worker::run_job(job);
+            run_off_thread(scope, project_dir, made)
         }
     }
 }
@@ -593,31 +598,25 @@ fn handle_enable_version_control_finished(
     }
 }
 
-/// Run `job` on the blocking pool and report its outcome as `Finished` for
-/// `project_dir`.
+/// Wait for `made`, a run on a worker, and report its outcome as `Finished`
+/// for `project_dir`. Its error is a worker that stopped.
 fn run_off_thread(
     scope: crate::app::VersionControlScope,
     project_dir: std::path::PathBuf,
-    job: impl FnOnce() -> crate::app::EnableVersionControlOutcome + Send + 'static,
+    made: impl Future<Output = Result<EnableVersionControlOutcome, String>> + Send + 'static,
 ) -> Task<Message> {
-    Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(job)
-                .await
-                .unwrap_or_else(|e| {
-                    crate::app::EnableVersionControlOutcome::InitFailed(format!(
-                        "the version-control worker stopped: {e}"
-                    ))
-                })
-        },
-        move |outcome| {
-            Message::EnableVersionControl(crate::app::EnableVersionControlMsg::Finished {
-                scope,
-                project_dir: project_dir.clone(),
-                outcome,
-            })
-        },
-    )
+    Task::perform(made, move |made| {
+        let outcome = made.unwrap_or_else(|e| {
+            EnableVersionControlOutcome::InitFailed(format!(
+                "the version-control worker stopped: {e}"
+            ))
+        });
+        Message::EnableVersionControl(crate::app::EnableVersionControlMsg::Finished {
+            scope,
+            project_dir: project_dir.clone(),
+            outcome,
+        })
+    })
 }
 
 /// The managed ignore and attribute lines are part of the first commit, so

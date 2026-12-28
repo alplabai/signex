@@ -182,7 +182,7 @@ impl Signex {
                     "reference" => reference.name()
                 );
                 crate::diagnostics::log_info(line.into_string());
-                iced::clipboard::write(reference.to_markup()).discard()
+                crate::io_ports::copy_text(reference.to_markup())
             }
             CardAction::Timeline | CardAction::ShowInSource | CardAction::UpdateAllStale => {
                 let line = t!(self.ui_state.i18n, ids::NOTEBOOK_REF_NEEDS_TAB);

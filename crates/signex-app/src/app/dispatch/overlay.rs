@@ -49,7 +49,7 @@ impl Signex {
             }
             OverlayMsg::CopyAboutInfo => {
                 let text = crate::about::version_info_text(&self.ui_state.branding.product_name);
-                iced::clipboard::write(text).discard()
+                crate::io_ports::copy_text(text)
             }
             OverlayMsg::OpenLink(link) => {
                 crate::about::open_link(self.ui_state.io.opener, link, |detail| {
@@ -93,9 +93,7 @@ impl Signex {
             OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
             OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
-                Some(notice) => {
-                    iced::clipboard::write(notice.copy_text(&self.ui_state.i18n)).discard()
-                }
+                Some(notice) => crate::io_ports::copy_text(notice.copy_text(&self.ui_state.i18n)),
                 None => Task::none(),
             },
             OverlayMsg::DismissFirstRunTour => self.dismiss_first_run_tour(),

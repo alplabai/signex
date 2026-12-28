@@ -75,8 +75,22 @@ fn a_sheet_answers_with_what_agrees_with_the_seed() {
         json!([{"property": "kind", "value": "Symbol"}])
     );
 
+    // The whole answer, so no key is added or dropped unseen (#2326).
     let by_value = query(&mut app, r1.uuid, Some("kind,value"));
-    assert_eq!(by_value["ids"], ids(&[r1, r2]));
+    assert_eq!(
+        by_value,
+        json!({
+            "document": "sheet",
+            "kind": "schematic",
+            "seed": "Symbol R1",
+            "criteria": [
+                {"property": "kind", "value": "Symbol"},
+                {"property": "value", "value": "10k"},
+            ],
+            "count": 2,
+            "ids": ids(&[r1, r2]),
+        })
+    );
     let by_footprint = query(&mut app, r1.uuid, Some("footprint"));
     assert_eq!(by_footprint["ids"], ids(&[r1, r3]));
 }

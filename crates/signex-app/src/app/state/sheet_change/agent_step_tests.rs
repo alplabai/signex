@@ -8,7 +8,6 @@ use signex_i18n_ids::ids;
 use super::agent_step::{OpenStep, StepEnd, StepStart};
 use crate::app::Signex;
 use crate::app::command::queries::tests::{app_with, path};
-use crate::app::core::call_context::CallContext;
 use crate::app::core::mutation_outcome::MutationOutcome;
 
 /// `a` active, `b` and `c` open behind it.
@@ -76,9 +75,7 @@ fn a_calls_commands_are_a_step_only_on_the_socket() {
         let mut app = three_sheets();
         let target = path("b.snxsch");
         let turn = app.document_state.begin_edit_target(&target);
-        let call = CallContext {
-            target: target.clone(),
-        };
+        let call = app.call_context(target.clone());
         let paper_size = "A3".to_string();
         let commands = vec![Command::SetPaperSize { paper_size }];
 

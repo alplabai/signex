@@ -110,7 +110,9 @@ impl Signex {
             tab.cells.refused = true;
             return Task::batch([write, self.request_notebook_compile(id)]);
         }
-        Task::batch([write, self.start_cells_run(id, trigger)])
+        // Who answered runs the cells, whoever asked for the run.
+        let asker = self.command_subject();
+        Task::batch([write, self.start_cells_run(id, trigger, asker)])
     }
 
     /// Compile every open notebook tab again, for the cells' states.

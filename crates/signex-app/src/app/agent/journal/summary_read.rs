@@ -15,10 +15,8 @@ use signex_io::{JournalKind, JournalRead, StoreKey};
 use super::append::Journal;
 use super::said::{UNREACHABLE, read_failure_words, unread};
 use crate::app::core::ports::admission::{Admitted, NotAdmitted};
-use crate::app::core::ports::effect::{
-    Effect, EffectResult, InstalledPorts, IssueRefused, NotPerformed, Performer,
-};
-use crate::app::root_binding::folder_key;
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, IssueRefused};
+use crate::app::root_binding::{NoEffectAnswer, folder_key, perform_here};
 use crate::app::{ProjectId, Signex};
 use crate::ignore::IgnoreResult as _;
 
@@ -98,8 +96,8 @@ impl AdmittedRead {
         &self.admitted
     }
 
-    /// Perform the read and wait for its answer (bounded for an answer
-    /// kept, as every performed effect is).
+    /// Perform the read on this thread and wait for its answer. The close
+    /// bounds the wait with its own thread.
     pub(crate) fn run(self) -> ReadAnswer {
         let Self {
             ports,
@@ -109,21 +107,20 @@ impl AdmittedRead {
             journal,
         } = self;
         let unread = |why: &str| unread(&folder, journal, why);
-        let done = Performer::within(&ports, admitted, |performer| {
-            performer.perform(Effect::ReadJournal(read))
-        });
-        match done {
+        let issued = match Effect::ReadJournal(read).issue(&admitted) {
+            Ok(issued) => issued,
+            Err(IssueRefused::OutsideTarget(_)) => return Err(unread(UNREACHABLE)),
+            Err(refused) => return Err(unread(&format!("it was not admitted: {refused}"))),
+        };
+        match perform_here(&ports, issued) {
             Ok(EffectResult::JournalRead(Ok(bytes))) => Ok(bytes),
             Ok(EffectResult::JournalRead(Err(failure))) => {
                 Err(unread(&read_failure_words(&failure)))
             }
             Ok(_) => Err(unread("the journal reader answered something else")),
-            Err(NotPerformed::Refused(IssueRefused::OutsideTarget(_))) => Err(unread(UNREACHABLE)),
-            Err(NotPerformed::Refused(refused)) => {
-                Err(unread(&format!("it was not admitted: {refused}")))
+            Err(NoEffectAnswer::Lost | NoEffectAnswer::NeverArrived) => {
+                Err(unread("the journal reader dropped the read"))
             }
-            Err(NotPerformed::Lost) => Err(unread("the journal reader dropped the read")),
-            Err(NotPerformed::Overdue) => Err(unread("the journal reader did not answer in time")),
         }
     }
 }

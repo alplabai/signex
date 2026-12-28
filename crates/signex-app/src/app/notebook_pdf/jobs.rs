@@ -9,20 +9,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::{Translatable, ids};
 use signex_notebook::attachment::DesignValues;
-use signex_notebook::cell::{SandboxPolicy, notebook_cells};
+use signex_notebook::cell::{RunReport, SandboxPolicy, Trust, notebook_cells};
 use signex_notebook::export::{
-    DesignNames, ExportCells, NotebookInspection, OUTPUT_FOLDERS, StaleRule, TitleBlock,
-    default_file_name, export_pdf_running_cells, inspect,
+    DesignNames, ExportCells, NotebookExport, NotebookInspection, OUTPUT_FOLDERS, StaleRule,
+    TitleBlock, default_file_name, export_pdf_running_cells, inspect,
 };
 use signex_notebook::{LoadProblem, NOTEBOOK_DIR, NotebookSources};
 use signex_types::project::{BASE_VARIANT, is_base_variant};
 
-use super::{BuildRequest, BuiltPdf, NotebookPdfMsg};
+use super::{BuildRequest, BuiltPdf, CellsNote, NotebookPdfMsg};
+use crate::app::notebook_cells::{NewResults, RecordRead, RecordUse, ResultRecord};
 use crate::app::notebook_measurements::DesignInputs;
 use crate::app::notebook_project::read_notebook_file;
 use crate::app::project_sheets::open_sheets_snapshot;
 use crate::app::{LoadedProject, Message, ProjectId, Signex};
+use crate::io_ports::is_nothing_at;
+use crate::io_ports::worker::{run_job, run_reported};
 
 impl Signex {
     /// What the design of `project` is read from on the worker: its sheets,
@@ -136,7 +140,7 @@ pub(super) fn inspect_task(
 ) -> Task<Message> {
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || -> Result<NotebookInspection, String> {
+            run_job(move || -> Result<NotebookInspection, String> {
                 let sources = read_sources(&project_dir, &notebook, None)?;
                 let names = design
                     .as_ref()
@@ -156,32 +160,107 @@ pub(super) fn inspect_task(
     )
 }
 
-/// Read the notebook, make its PDF and make the folder it goes in, off the
-/// update thread; the file itself is written by the export write path.
-pub(super) fn build_task(request: BuildRequest, design: Option<DesignInputs>) -> Task<Message> {
+/// Read the notebook, make its PDF, save the results its cells gave and
+/// say where it goes, off the update thread; the file and its folder are
+/// written by the export write path. `record` is this computer's record of
+/// the project's results, admitted for whoever asked for the export.
+pub(super) fn build_task(
+    request: BuildRequest,
+    design: Option<DesignInputs>,
+    record: ResultRecord,
+) -> Task<Message> {
     let job = request.clone();
-    Task::perform(
-        async move {
-            // ast-grep-ignore: no-raw-blocking-spawn (build reads the clock and files itself; census edit rule)
-            tokio::task::spawn_blocking(move || build(&job, design.as_ref()))
-                .await
-                .unwrap_or_else(|e| Err(format!("the export did not finish: {e}")))
-        },
-        move |result| {
-            Message::from(NotebookPdfMsg::Built {
-                request: Box::new(request),
-                result: Arc::new(result),
-            })
-        },
-    )
+    let work = move |kept| make(&job, design.as_ref(), kept);
+    Task::perform(build(work, request.clone(), record), move |result| {
+        Message::from(NotebookPdfMsg::Built {
+            request: Box::new(request),
+            result: Arc::new(result),
+        })
+    })
 }
 
-/// Blocking: read, run the Python cells, export, and make the output
-/// folder. The cells run as an export runs them (mockup row 200), each in
-/// its sandboxed worker process, when the runtime is installed and the
-/// export may run them (`notebook_cells::ExportCellsPlan`); otherwise each
-/// prints its cached result greyed with the reason, or none.
-fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltPdf, String> {
+/// [`build_task`]'s work, `make` giving the PDF. One job on a worker, so an
+/// export that started saves its cells' results even when this future is
+/// dropped.
+pub(crate) async fn build(
+    make: impl FnOnce(RecordRead) -> Result<MadePdf, String> + Send + 'static,
+    request: BuildRequest,
+    record: ResultRecord,
+) -> Result<BuiltPdf, String> {
+    let job = move || {
+        let made = make(record.read())?;
+        let reach = request.cells.record_use();
+        let cells = CellsNote {
+            saved: save_results(made.results, made.fresh, reach, &record),
+            unread: made.unread,
+        };
+        place(&request, made.export, cells)
+    };
+    run_reported(job)
+        .await
+        .unwrap_or_else(|e| Err(format!("the export did not finish: {e}")))
+}
+
+/// Blocking: save the results an export's cells gave: whether they are in
+/// the project now, `None` when none is `fresh`. A failed save is logged
+/// and the PDF still goes out.
+pub(crate) fn save_results(
+    results: Option<NewResults>,
+    fresh: bool,
+    reach: RecordUse,
+    record: &ResultRecord,
+) -> Option<bool> {
+    let results = results?;
+    if reach == RecordUse::Read {
+        if !fresh {
+            return None;
+        }
+        use signex_i18n::RenderTranslatable as _;
+        let line = Translatable::new(ids::NOTEBOOK_CELLS_EXPORT_NOT_SAVED).render_en_us();
+        crate::diagnostics::log_warning(format!("[notebook] {line}"));
+        return Some(false);
+    }
+    let saved = results.save(record);
+    if let Err(why) = &saved {
+        crate::diagnostics::log_warning(format!(
+            "[notebook] the cell results were not saved: {why}"
+        ));
+    }
+    fresh.then_some(saved.is_ok())
+}
+
+/// A PDF made and not placed yet.
+pub(crate) struct MadePdf {
+    export: NotebookExport,
+    /// The project's newest results, when the export might run cells.
+    pub(crate) results: Option<NewResults>,
+    /// Whether a cell gave a new one.
+    fresh: bool,
+    /// Why the record of the results could not be read, for a notebook
+    /// with cells.
+    unread: Option<String>,
+}
+
+/// [`make_reported`]'s PDF.
+pub(crate) fn make(
+    request: &BuildRequest,
+    design: Option<&DesignInputs>,
+    kept: RecordRead,
+) -> Result<MadePdf, String> {
+    make_reported(request, design, kept).map(|(made, ..)| made)
+}
+
+/// Blocking: read, run the Python cells and export. The cells run as an
+/// export runs them (mockup row 200), each in its sandboxed worker process,
+/// when the runtime is installed and the export may run them
+/// (`notebook_cells::ExportCellsPlan`); otherwise each prints its cached
+/// result greyed with the reason, or none. Beside the PDF: what the cells
+/// ended as, and whether they were allowed to run.
+pub(crate) fn make_reported(
+    request: &BuildRequest,
+    design: Option<&DesignInputs>,
+    kept: RecordRead,
+) -> Result<(MadePdf, RunReport, Trust), String> {
     let confine = request.confined.then_some(request.project_dir.as_path());
     let sources = read_sources(&request.project_dir, &request.notebook, confine)?;
     let (names, values) = design_of(design, &request.project_dir);
@@ -201,7 +280,7 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     let values = &values;
     let ident = pdf_ident(&request.project_name, &request.notebook);
     let policy = SandboxPolicy::new(&request.project_dir.to_string_lossy());
-    let now = chrono::Local::now().format("%Y-%m-%dT%H:%M").to_string();
+    let now = request.clock.now().format("%Y-%m-%dT%H:%M").to_string();
     let notebook_file = request
         .project_dir
         .join(NOTEBOOK_DIR)
@@ -209,8 +288,11 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
     let (cells_to_run, _) = notebook_cells(&sources);
     // The project's cells on disk, read once for the cache and the run's
     // inputs (review of the 2026-11-28 rulings, m1).
+    if !cells_to_run.is_empty() {
+        kept.warn_unread();
+    }
     let on_disk =
-        crate::app::notebook_cells::read_cells_on_disk(&request.project_dir, &cells_to_run);
+        crate::app::notebook_cells::read_cells_on_disk(&request.project_dir, &cells_to_run, &kept);
     let mut cache = on_disk.cache.clone();
     let export_runner = crate::app::notebook_cells::export_runner(
         &request.cells,
@@ -225,8 +307,6 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         use signex_i18n::RenderTranslatable as _;
         crate::diagnostics::log_warning(format!("[notebook] {}", line.render_en_us()));
     }
-    let keeps_results = export_runner.keeps_results;
-    let helpers = export_runner.helpers.clone();
     let cells = ExportCells {
         design: values,
         runner: export_runner.runner.as_ref(),
@@ -237,19 +317,32 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         // The tab's timing drawings: a broken block prints greyed (Q-N7).
         timings: request.timings.as_ref(),
     };
-    let (export, _report) =
+    let (export, report) =
         export_pdf_running_cells(&sources, &request.options, &ident, |r| names.has(r), cells)
             .map_err(|e| e.to_string())?;
-    // The results the export ran are the project's newest; a failed write
-    // of the cache is logged and the PDF still goes out.
-    if keeps_results
-        && let Err(why) =
-            crate::app::notebook_cells::write_cache(&request.project_dir, &cache, &helpers)
-    {
-        crate::diagnostics::log_warning(format!(
-            "[notebook] the cell results were not saved: {why}"
-        ));
-    }
+    let fresh = cells_to_run
+        .iter()
+        .any(|cell| cache.get(&cell.label) != on_disk.cache.get(&cell.label));
+    let made = MadePdf {
+        export,
+        fresh,
+        results: export_runner.runs_cells.then_some(NewResults {
+            project_dir: request.project_dir.clone(),
+            cache,
+            helpers: export_runner.helpers,
+        }),
+        unread: kept.unread.filter(|_| !cells_to_run.is_empty()),
+    };
+    Ok((made, report, export_runner.trust))
+}
+
+/// Blocking: where the PDF `export` goes. Its write makes the folder.
+fn place(
+    request: &BuildRequest,
+    export: NotebookExport,
+    cells: CellsNote,
+) -> Result<BuiltPdf, String> {
+    let confine = request.confined.then_some(request.project_dir.as_path());
     let path = match &request.path {
         Some(path) => path.clone(),
         None => request.project_dir.join(default_path(
@@ -258,28 +351,26 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
             &export.summary.title,
         )),
     };
-    // A command's default file is checked here, once the title block named
-    // it; a path it named was checked in `update`.
-    if request.path.is_none() && request.overwrite == Some(false) && path.exists() {
-        return Err(format!(
-            "{} exists; pass overwrite=true to replace it",
-            path.display()
-        ));
-    }
     // A headless or agent run writes its default file only inside the
     // project, through no link (#3020); a named `path` is the caller's
     // allowed-path policy's to check.
     if request.path.is_none() {
         crate::app::notebook_project::confined_write(confine, &path)?;
     }
-    // A command's write makes the folder itself.
-    if request.waiting.is_none()
-        && let Some(folder) = path.parent()
-    {
-        std::fs::create_dir_all(folder)
-            .map_err(|e| format!("{e}: could not make the folder {}", folder.display()))?;
+    // A command's default file is checked here, once the title block named
+    // it; a path it named was checked in `update`. Only after the check
+    // above, since this one opens the file.
+    if request.path.is_none() && request.overwrite == Some(false) && !is_nothing_at(&path) {
+        return Err(format!(
+            "{} exists; pass overwrite=true to replace it",
+            path.display()
+        ));
     }
-    Ok(BuiltPdf { path, export })
+    Ok(BuiltPdf {
+        path,
+        export,
+        cells,
+    })
 }
 
 #[cfg(test)]

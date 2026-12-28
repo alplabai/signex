@@ -1,9 +1,9 @@
 //! The picked file and picked folder grants (maintainer decisions of
 //! 2026-12-19 and 2026-12-23): the person in the window alone gets them, and
-//! each issues the write of its own place and nothing else.
+//! each issues the write, or the read, of its own place and nothing else.
 
 use signex_commands::admission::{ConfineRule, Decision, RuleId, Subject, unrestricted};
-use signex_io::{ArtifactWrite, PickedFolderWrite, StoreKey};
+use signex_io::{ArtifactWrite, PickedFileWrite, PickedFolderWrite, StoreKey};
 
 use super::stamp::NotAdmitted;
 use super::{Admission, EffectTarget};
@@ -24,8 +24,73 @@ fn output(name: &str) -> ArtifactWrite {
     }
 }
 
+fn picked_output(name: &str) -> PickedFileWrite {
+    PickedFileWrite {
+        file: output(name),
+        makes_folder: true,
+    }
+}
+
 fn person() -> Subject {
     Subject::person(unrestricted().1)
+}
+
+#[test]
+fn a_picked_read_stamp_issues_the_read_of_that_file_and_nothing_else() {
+    let admission = Admission::desktop(unrestricted().0).0;
+    let file = key("a.snxsch");
+    let stamp = admission
+        .admit_picked_read(&person(), file.clone())
+        .expect("admitted");
+
+    assert!(Effect::ReadPickedFile(file.clone()).issue(&stamp).is_ok());
+    let beside = Effect::ReadPickedFile(key("b.snxsch")).issue(&stamp);
+    let outside = IssueRefused::OutsideTarget(key("b.snxsch"));
+    assert_eq!(beside.err(), Some(outside));
+    for other in [
+        Effect::ReadDocument(file.clone()),
+        Effect::ListFolder(file.clone()),
+        Effect::ListFolderByPath(file.clone()),
+        Effect::WritePickedFile(picked_output("a.snxsch")),
+    ] {
+        assert_eq!(
+            other.issue(&stamp).err(),
+            Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+        );
+    }
+    let writes = stamp.scope().confine().write();
+    assert!(!writes.contains(&file), "the scope writes nowhere there");
+}
+
+/// Neither an agent nor a headless run gets the read of a picked file, and
+/// no other stamp issues it: not the write of that very file, nor a
+/// command's read of it.
+#[test]
+fn only_the_person_in_the_window_reads_a_picked_file() {
+    let mut admission = Admission::desktop(unrestricted().0).0;
+    let file = key("a.snxsch");
+    let to_write = admission
+        .admit_picked_file(&person(), file.clone())
+        .expect("admitted");
+    let command = super::Admitted::for_effect_tests(
+        to_write.scope().clone(),
+        signex_commands::capability::Capability::Read,
+        EffectTarget::Exact(file.clone()),
+    );
+    for stamp in [&to_write, &command] {
+        assert_eq!(
+            Effect::ReadPickedFile(file.clone()).issue(stamp).err(),
+            Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+        );
+    }
+
+    let person_only = NotAdmitted::Decided(Decision::deny(RuleId::PersonOnly));
+    let agent = Subject::agent(unrestricted().1);
+    let by_agent = admission.admit_picked_read(&agent, file.clone());
+    assert_eq!(by_agent.err(), Some(person_only.clone()));
+    admission.narrow_confine(&ConfineRule::project_only());
+    let headless = admission.admit_picked_read(&person(), file);
+    assert_eq!(headless.err(), Some(person_only));
 }
 
 #[test]
@@ -35,9 +100,9 @@ fn a_picked_file_stamp_issues_the_write_of_that_file_and_nothing_else() {
         .admit_picked_file(&person(), key("a.pdf"))
         .expect("admitted");
 
-    let picked = Effect::WritePickedFile(output("a.pdf")).issue(&stamp);
+    let picked = Effect::WritePickedFile(picked_output("a.pdf")).issue(&stamp);
     assert!(picked.is_ok());
-    let beside = Effect::WritePickedFile(output("b.pdf")).issue(&stamp);
+    let beside = Effect::WritePickedFile(picked_output("b.pdf")).issue(&stamp);
     assert_eq!(
         beside.err(),
         Some(IssueRefused::OutsideTarget(key("b.pdf")))
@@ -81,8 +146,9 @@ fn a_picked_folder_stamp_issues_an_export_under_that_folder_and_nothing_else() {
     );
     for other in [
         Effect::WriteArtifact(output("out")),
-        Effect::WritePickedFile(output("out")),
+        Effect::WritePickedFile(picked_output("out")),
         Effect::MakeArtifactFolder(inside.clone()),
+        Effect::ListFolderByPath(key("out")),
         Effect::ReadDocument(inside),
     ] {
         assert_eq!(
@@ -130,7 +196,7 @@ fn no_command_stamp_writes_a_picked_file() {
     );
 
     assert_eq!(
-        Effect::WritePickedFile(output("a.pdf"))
+        Effect::WritePickedFile(picked_output("a.pdf"))
             .issue(&command)
             .err(),
         Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))

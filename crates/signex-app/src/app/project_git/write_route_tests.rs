@@ -211,6 +211,57 @@ fn a_switch_brings_the_branches_files_and_the_open_sheet() {
     assert!(app.document_state.branch_switch.is_none());
 }
 
+/// Commit `bytes` as the top file `name` of `side`, which stays not checked
+/// out.
+fn commit_on_side(disk: &TwoBranches, name: &str, bytes: &[u8]) {
+    let repository = disk.repository();
+    let side = repository
+        .find_branch("side", BranchType::Local)
+        .expect("side");
+    let parent = side.get().peel_to_commit().expect("its commit");
+    let blob = repository.blob(bytes).expect("the bytes");
+    let held = parent.tree().expect("its tree");
+    let mut files = repository.treebuilder(Some(&held)).expect("its files");
+    files.insert(name, blob, 0o100_644).expect("one more");
+    let tree = files.write().expect("a tree");
+    let tree = repository.find_tree(tree).expect("the tree");
+    let who = Signature::now("Test", "test@example.invalid").expect("a signature");
+    repository
+        .commit(
+            Some("refs/heads/side"),
+            &who,
+            &who,
+            "One more file",
+            &tree,
+            &[&parent],
+        )
+        .expect("a commit");
+}
+
+/// With unsaved edits the branch is read before anything is offered.
+#[test]
+fn a_pick_over_unsaved_edits_offers_a_save_when_the_project_file_differs() {
+    for differs in [true, false] {
+        let disk = TwoBranches::new("");
+        if differs {
+            commit_on_side(&disk, "ProjectA.snxprj", b"{}");
+        }
+        let (mut app, id) = disk.open();
+        app.document_state.mark_document_dirty(&disk.sheet());
+
+        pick_side(&mut app, id);
+
+        let blocked = block(&app, id);
+        assert!(
+            matches!(blocked, Some(SwitchBlock::UnsavedEdits(_))),
+            "{blocked:?}"
+        );
+        let offers = app.ui_state.project_git.offers_save_and_switch(id);
+        assert_eq!(offers, differs);
+        assert_eq!(disk.head(), "main", "nothing is switched yet");
+    }
+}
+
 /// Another git process holds HEAD: the switch fails after the working files
 /// were written.
 #[test]
