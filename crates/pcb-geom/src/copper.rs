@@ -138,7 +138,13 @@ fn no_net_pieces(item: ItemRef, layers: u32, shapes: Vec<Shape>) -> Vec<CopperIt
 fn text_may_reach(text: &BoardText, bounds: &RectNm) -> bool {
     let size = text.font_size.abs().max(PCB_DEFAULT_TEXT_SIZE_MM);
     let chars = text.text.chars().count() as f64 + 2.0;
-    let Ok(reach) = mm_to_nm(size * chars * 2.0, "text.reach") else {
+    // An inverted string's box reaches its margin further (#4383).
+    let margin = if text.face.inverted {
+        text.face.inverted_margin_mm(size)
+    } else {
+        0.0
+    };
+    let Ok(reach) = mm_to_nm(size * chars * 2.0 + margin, "text.reach") else {
         return true;
     };
     let Ok(at) = PointNm::from_mm(text.position, "text.position") else {

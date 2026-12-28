@@ -1,0 +1,218 @@
+//! A board string's TrueType glyphs (#4383): its content laid out in the
+//! face its family names, each glyph's contours flattened to rings within
+//! [`GLYPH_TOLERANCE_MM`] and filled under the non-zero rule, so a counter
+//! is a hole. Rules: `docs/PCB_TOOLS.md`, "Board text fonts".
+//!
+//! The caller reads the face's bytes and passes them in; nothing here reads
+//! a file. The glyphs are kept in the text's own frame, laid out as stroke
+//! text is: the cap height centred on the anchor, the line centred along
+//! it, so where the string sits, its turn and its side are applied when it
+//! is placed ([`crate::board_text_shape`]).
+
+use std::fmt;
+
+use signex_types::pcb::Point;
+use signex_types::pcb_text_face::{DrawnGlyphs, GlyphRegion, GlyphSource};
+use ttf_parser::{Face, GlyphId, OutlineBuilder};
+
+use crate::region::{Polygon, fill_rings};
+use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
+
+/// How far a flattened curve may lie from the true one, mm.
+pub const GLYPH_TOLERANCE_MM: f64 = 0.001;
+
+/// The most lines one curve is cut into.
+const MAX_CURVE_STEPS: f64 = 64.0;
+
+/// The cap height of a face that states none, as a share of its em.
+const CAP_HEIGHT_EM: f64 = 0.7;
+
+/// Why a face drew no glyphs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GlyphFault {
+    /// The bytes are no font the reader knows.
+    NotAFont,
+    /// The text, at its size, does not fit the board's geometry.
+    Unrepresentable(GeomError),
+}
+
+impl fmt::Display for GlyphFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GlyphFault::NotAFont => f.write_str("the file is not a font this build reads"),
+            GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl From<GeomError> for GlyphFault {
+    fn from(e: GeomError) -> Self {
+        GlyphFault::Unrepresentable(e)
+    }
+}
+
+/// The glyphs `source` asks for, drawn from the face at `face_index` of
+/// `font`'s bytes. A character the face lacks is drawn as its missing
+/// glyph; a space only moves the pen. Kerning is not applied.
+pub fn draw_glyphs(
+    font: &[u8],
+    face_index: u32,
+    source: GlyphSource,
+) -> Result<DrawnGlyphs, GlyphFault> {
+    let face = Face::parse(font, face_index).map_err(|_| GlyphFault::NotAFont)?;
+    let scale = source.size_mm / cap_height_units(&face);
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(GeomError::Unrepresentable("text.size").into());
+    }
+    let mut rings = Rings::new(GLYPH_TOLERANCE_MM / scale);
+    for glyph in source.content.chars() {
+        let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
+        face.outline_glyph(id, &mut rings);
+        rings.end_glyph(f64::from(face.glyph_hor_advance(id).unwrap_or(0)));
+    }
+    let width_mm = rings.pen * scale;
+    let (start, half) = (-width_mm / 2.0, source.size_mm / 2.0);
+    let to_frame = |(x, y): (f64, f64)| -> Result<PointNm, GeomError> {
+        // Font y is up from the baseline; the text's own y is down, with
+        // the cap height centred on the anchor, as stroke text is laid out.
+        Ok(PointNm::new(
+            mm_to_nm(start + x * scale, "glyph.x")?,
+            mm_to_nm(half - y * scale, "glyph.y")?,
+        ))
+    };
+    let placed: Vec<Vec<PointNm>> = (rings.done.into_iter())
+        .map(|ring| ring.into_iter().map(to_frame).collect())
+        .collect::<Result<_, _>>()?;
+    let regions = fill_rings(&placed).iter().map(region_mm).collect();
+    Ok(DrawnGlyphs {
+        drawn_for: source,
+        regions,
+        width_mm,
+    })
+}
+
+/// The face's cap height in font units: the one it states, else the top of
+/// its "H", else a share of its em.
+fn cap_height_units(face: &Face<'_>) -> f64 {
+    let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
+    let of_h = || {
+        let id = face.glyph_index('H')?;
+        let top = face.glyph_bounding_box(id)?.y_max;
+        (top > 0).then_some(f64::from(top))
+    };
+    stated
+        .or_else(of_h)
+        .unwrap_or(f64::from(face.units_per_em()) * CAP_HEIGHT_EM)
+}
+
+/// A filled glyph area, nm in the text's frame, as the mm the board holds.
+fn region_mm(polygon: &Polygon) -> GlyphRegion {
+    let ring = |points: &[PointNm]| -> Vec<Point> {
+        (points.iter())
+            .map(|p| Point::new(nm_to_mm(p.x), nm_to_mm(p.y)))
+            .collect()
+    };
+    GlyphRegion {
+        outline: ring(&polygon.outer),
+        holes: polygon.holes.iter().map(|hole| ring(hole)).collect(),
+    }
+}
+
+/// The rings a face's outlines draw, font units, each glyph shifted by the
+/// pen; curves cut into lines within the tolerance.
+struct Rings {
+    tolerance: f64,
+    pen: f64,
+    at: (f64, f64),
+    ring: Vec<(f64, f64)>,
+    done: Vec<Vec<(f64, f64)>>,
+}
+
+impl Rings {
+    fn new(tolerance: f64) -> Self {
+        Rings {
+            tolerance,
+            pen: 0.0,
+            at: (0.0, 0.0),
+            ring: Vec::new(),
+            done: Vec::new(),
+        }
+    }
+
+    fn end_ring(&mut self) {
+        let ring = std::mem::take(&mut self.ring);
+        if ring.len() >= 3 {
+            self.done.push(ring);
+        }
+    }
+
+    fn end_glyph(&mut self, advance: f64) {
+        self.end_ring();
+        self.pen += advance;
+    }
+
+    fn push(&mut self, x: f64, y: f64) {
+        self.at = (x, y);
+        self.ring.push((x + self.pen, y));
+    }
+
+    /// Lines enough that a curve whose control polygon bends by `bend`
+    /// strays at most the tolerance, at the error share `share` of it.
+    fn steps(&self, bend: f64, share: f64) -> usize {
+        let steps = (share * bend / self.tolerance).sqrt().ceil();
+        steps.clamp(1.0, MAX_CURVE_STEPS) as usize
+    }
+}
+
+fn bend(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
+    (a.0 - 2.0 * b.0 + c.0).hypot(a.1 - 2.0 * b.1 + c.1)
+}
+
+impl OutlineBuilder for Rings {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.end_ring();
+        self.push(f64::from(x), f64::from(y));
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.push(f64::from(x), f64::from(y));
+    }
+
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        let (p0, p1) = (self.at, (f64::from(x1), f64::from(y1)));
+        let p2 = (f64::from(x), f64::from(y));
+        let n = self.steps(bend(p0, p1, p2), 0.25);
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            let u = 1.0 - t;
+            let at = |a: f64, b: f64, c: f64| u * u * a + 2.0 * u * t * b + t * t * c;
+            self.push(at(p0.0, p1.0, p2.0), at(p0.1, p1.1, p2.1));
+        }
+    }
+
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        let p0 = self.at;
+        let (p1, p2) = (
+            (f64::from(x1), f64::from(y1)),
+            (f64::from(x2), f64::from(y2)),
+        );
+        let p3 = (f64::from(x), f64::from(y));
+        let n = self.steps(bend(p0, p1, p2).max(bend(p1, p2, p3)), 0.75);
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            let u = 1.0 - t;
+            let at = |a: f64, b: f64, c: f64, d: f64| {
+                u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+            };
+            self.push(at(p0.0, p1.0, p2.0, p3.0), at(p0.1, p1.1, p2.1, p3.1));
+        }
+    }
+
+    fn close(&mut self) {
+        self.end_ring();
+    }
+}
+
+#[cfg(test)]
+#[path = "truetype_glyphs_tests.rs"]
+mod tests;

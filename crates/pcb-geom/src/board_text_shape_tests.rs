@@ -1,0 +1,173 @@
+//! #4383: a board string's ink is its strokes, as before, unless its
+//! TrueType glyphs are drawn or it is inverted; then it is filled areas,
+//! placed, turned and mirrored as stroke text is.
+
+use std::sync::Arc;
+
+use signex_types::pcb::{BoardText, Point};
+use signex_types::pcb_text_face::{BoardTextFace, GlyphSource};
+use signex_types::schematic::HAlign;
+
+use super::*;
+use crate::region::{hole_free_pieces, twice_signed_area};
+use crate::shape::Shape;
+
+const ROBOTO: &[u8] = include_bytes!("../../signex-app/assets/fonts/Roboto-Regular.ttf");
+
+fn string(content: &str, layer: &str, face: BoardTextFace) -> BoardText {
+    BoardText {
+        uuid: uuid::Uuid::from_u128(0x4383),
+        text: content.into(),
+        position: Point::new(10.0, 20.0),
+        layer: layer.into(),
+        font_size: 2.0,
+        rotation: 0.0,
+        locked: false,
+        face,
+        drawn_glyphs: None,
+    }
+}
+
+fn roboto() -> BoardTextFace {
+    BoardTextFace {
+        font: Some("Roboto".into()),
+        ..Default::default()
+    }
+}
+
+/// `text` with its glyphs drawn from the shipped Roboto face.
+fn drawn(mut text: BoardText) -> BoardText {
+    let source = GlyphSource::of(&text).expect("a family");
+    let glyphs = crate::draw_glyphs(ROBOTO, 0, source).expect("the face draws");
+    text.drawn_glyphs = Some(Arc::new(glyphs));
+    text
+}
+
+fn areas(ink: BoardTextInk) -> Vec<Polygon> {
+    match ink {
+        BoardTextInk::Filled(areas) => areas,
+        BoardTextInk::Strokes { .. } => panic!("strokes, not areas"),
+    }
+}
+
+fn area_mm2(areas: &[Polygon]) -> f64 {
+    let twice: i128 = areas.iter().map(Polygon::twice_area).sum();
+    twice as f64 / 2.0 / 1e12
+}
+
+/// A string with no face key is its strokes, exactly as before #4383.
+#[test]
+fn a_plain_string_is_its_strokes() {
+    let text = string("AB", "TopOverlay", BoardTextFace::default());
+    let at = crate::graphic::board_text_placement(&text).unwrap();
+    let ink = board_text_ink(&text).unwrap();
+    assert_eq!(
+        ink,
+        BoardTextInk::Strokes {
+            strokes: text_strokes("AB", &at, 2.0, HAlign::Center).unwrap(),
+            pen_mm: text_stroke_width_mm(2.0),
+        }
+    );
+}
+
+/// A family whose glyphs are not drawn falls back to the stroke font.
+#[test]
+fn a_family_not_drawn_is_written_in_strokes() {
+    let ink = board_text_ink(&string("AB", "TopOverlay", roboto())).unwrap();
+    assert!(!ink.is_filled(), "{ink:?}");
+}
+
+/// Drawn glyphs are filled areas around the string's position.
+#[test]
+fn drawn_glyphs_are_filled_where_the_string_sits() {
+    let text = drawn(string("O", "TopOverlay", roboto()));
+    let ink = board_text_ink(&text).unwrap();
+    let bounds = ink.bounds().unwrap();
+    let centre = PointNm::from_mm(text.position, "t").unwrap();
+    assert!(bounds.contains_point(centre), "{bounds:?}");
+    let areas = areas(ink);
+    assert_eq!(areas.len(), 1);
+    assert_eq!(areas[0].holes.len(), 1, "the counter");
+}
+
+/// A quarter turn swaps the ink's width and height; the bottom side
+/// mirrors it about the anchor.
+#[test]
+fn glyphs_turn_and_mirror_with_the_string() {
+    let flat = drawn(string("L", "TopOverlay", roboto()));
+    let mut turned = flat.clone();
+    turned.rotation = 90.0;
+    let (a, b) = (
+        board_text_ink(&flat).unwrap().bounds().unwrap(),
+        board_text_ink(&turned).unwrap().bounds().unwrap(),
+    );
+    assert!((a.width() - b.height()).abs() <= 4, "{a:?} {b:?}");
+    let mut bottom = flat.clone();
+    bottom.layer = "BottomOverlay".into();
+    let c = board_text_ink(&bottom).unwrap().bounds().unwrap();
+    let anchor = PointNm::from_mm(flat.position, "t").unwrap().x;
+    assert!(
+        (anchor - a.min.x - (c.max.x - anchor)).abs() <= 4,
+        "{a:?} {c:?}"
+    );
+}
+
+/// Inverted stroke text is its box, grown by the margin, less the pen's
+/// strokes; its area is the box's less the ink's.
+#[test]
+fn inverted_stroke_text_is_its_box_less_the_strokes() {
+    let face = BoardTextFace {
+        inverted: true,
+        inverted_margin: Some(0.5),
+        ..Default::default()
+    };
+    let text = string("I", "TopOverlay", face);
+    let filled = areas(board_text_ink(&text).unwrap());
+    let box_mm2 = {
+        let width = stroke_text_width_mm("I", 2.0) + text_stroke_width_mm(2.0) + 1.0;
+        width * (2.0 + 1.0)
+    };
+    let area = area_mm2(&filled);
+    assert!(
+        area < box_mm2 && area > box_mm2 * 0.5,
+        "{area} of {box_mm2}"
+    );
+    assert!(
+        filled.iter().any(|a| !a.holes.is_empty()),
+        "the stroke is cut out"
+    );
+}
+
+/// Inverted TrueType text cuts its glyphs out of the box, the counter of
+/// an "O" left filled.
+#[test]
+fn inverted_glyphs_are_cut_from_the_box() {
+    let face = BoardTextFace {
+        inverted: true,
+        ..roboto()
+    };
+    let filled = areas(board_text_ink(&drawn(string("O", "TopOverlay", face))).unwrap());
+    assert_eq!(filled.len(), 2, "the box less the ring, and the counter");
+}
+
+/// Filled copper text is held as one-ring pieces with the area of the ink.
+#[test]
+fn filled_copper_is_one_ring_pieces_of_the_same_area() {
+    let text = drawn(string("OB", "TopCopper", roboto()));
+    let ink = areas(board_text_ink(&text).unwrap());
+    let shapes = crate::board_text_copper(&text).unwrap();
+    let mut pieces_mm2 = 0.0;
+    for shape in &shapes {
+        let Shape::Polygon { ring, radius } = shape else {
+            panic!("{shape:?}");
+        };
+        assert_eq!(*radius, 0);
+        pieces_mm2 += twice_signed_area(ring).abs() as f64 / 2.0 / 1e12;
+    }
+    let ink_mm2 = area_mm2(&ink);
+    assert!(
+        (pieces_mm2 - ink_mm2).abs() < ink_mm2 * 1e-6,
+        "{pieces_mm2} {ink_mm2}"
+    );
+    assert!(hole_free_pieces(&ink).iter().all(|p| p.holes.is_empty()));
+}

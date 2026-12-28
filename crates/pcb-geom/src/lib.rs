@@ -13,6 +13,7 @@
 
 mod area_touch;
 mod arrange;
+mod board_text_shape;
 mod body;
 mod closed_path;
 mod connections;
@@ -69,6 +70,7 @@ mod text_frame;
 mod tool_fixture;
 mod track_follow;
 mod transform;
+mod truetype_glyphs;
 mod turned_marquee;
 mod union_find;
 mod units;
@@ -77,6 +79,7 @@ mod workers;
 mod zone_fill;
 
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
+pub use board_text_shape::{BoardTextInk, board_text_ink};
 pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, placed_box};
 pub use closed_path::{PathRefusal, closed_path};
 pub use connections::{ConnectionCounts, NetUnrouted, PadName, connection_counts};
@@ -135,8 +138,8 @@ pub use progress::total_routed_length_mm;
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
-    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, intersection, normalised, offset,
-    twice_signed_area, union,
+    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, fill_rings, hole_free_pieces, intersection,
+    normalised, offset, twice_signed_area, union,
 };
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
@@ -169,6 +172,7 @@ pub use track_follow::{
     arcs_on_vias, stretch_rule, tracks_on_pads, tracks_on_tracks, tracks_on_vias,
 };
 pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rotation_deg};
+pub use truetype_glyphs::{GLYPH_TOLERANCE_MM, GlyphFault, draw_glyphs};
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};

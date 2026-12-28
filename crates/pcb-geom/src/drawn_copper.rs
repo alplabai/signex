@@ -4,17 +4,17 @@
 //! design rule check, the pour fill and the router read this one list, so
 //! they agree with the conductor image the Gerber writes.
 
-use signex_types::pcb::{BoardGraphic, BoardText, PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard};
+use signex_types::pcb::{BoardGraphic, BoardText, PcbBoard};
 use signex_types::schematic::HAlign;
 
 use crate::copper::{CopperItem, layer_mask};
 use crate::end_cap::board_graphic_strokes;
-use crate::graphic::{board_graphic_placement, board_text_placement, is_polygon_token};
+use crate::graphic::{board_graphic_placement, is_polygon_token};
 use crate::graphic_index::copper_graphic_strokes;
 use crate::index::ItemRef;
 use crate::pick_filter::PickKind;
 use crate::shape::Shape;
-use crate::stroke_font::{text_stroke_width_mm, text_strokes, text_strokes_within};
+use crate::stroke_font::{text_stroke_width_mm, text_strokes_within};
 use crate::text_frame::{text_frame_lines, text_frame_size_mm};
 use crate::units::{GeomError, PointNm, mm_to_nm};
 
@@ -105,17 +105,24 @@ pub fn board_graphic_copper(graphic: &BoardGraphic) -> Result<Vec<Shape>, DrawnC
     Ok(shapes)
 }
 
-/// A board string's glyph strokes, were it on a copper layer, placed as the
-/// canvas and the Gerber place it.
+/// A board string's ink, were it on a copper layer, placed as the canvas
+/// and the Gerber place it: its glyph strokes, or its filled TrueType or
+/// inverted areas (#4383) cut into one-ring pieces.
 pub fn board_text_copper(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFault> {
-    let size = if text.font_size.is_finite() && text.font_size > 0.0 {
-        text.font_size
-    } else {
-        PCB_DEFAULT_TEXT_SIZE_MM
-    };
-    let at = board_text_placement(text)?;
-    let strokes = text_strokes(&text.text, &at, size, HAlign::Center)?;
-    pen_strokes(strokes, size).map_err(DrawnCopperFault::from)
+    match crate::board_text_shape::board_text_ink(text)? {
+        crate::BoardTextInk::Strokes { strokes, .. } => {
+            let size = signex_types::pcb_text_face::board_text_size_mm(text.font_size);
+            pen_strokes(strokes, size).map_err(DrawnCopperFault::from)
+        }
+        crate::BoardTextInk::Filled(areas) => Ok(crate::region::hole_free_pieces(&areas)
+            .into_iter()
+            .filter(|piece| piece.outer.len() >= 3)
+            .map(|piece| Shape::Polygon {
+                ring: crate::shape_polygon::ccw_ring(piece.outer),
+                radius: 0,
+            })
+            .collect()),
+    }
 }
 
 /// Polylines written with the pen of text `size_mm` high, as capsules: one
