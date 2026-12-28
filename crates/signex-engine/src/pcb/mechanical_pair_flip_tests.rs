@@ -171,3 +171,14 @@ fn a_top_part_and_an_unchanged_pair_move_nothing() {
     board.options.mechanical_pairs = pairs.clone();
     assert!(super::mechanical_pairs::set_mechanical_pairs(&board, pairs).is_empty());
 }
+
+#[test]
+fn rev4369_setting_a_pair_leaves_an_imported_bottom_drawing_alone() {
+    let mut fp = footprint(0x10, "BottomCopper");
+    fp.graphics[0].layer = "Mechanical15".into();
+    let mut board = board_with(vec![fp]);
+    board.options.mechanical_pairs = MechanicalPairs::default();
+    let mut engine = BoardEngine::new(board, 1);
+    change_pairs(&mut engine, &[(13, 15)]);
+    assert_eq!(graphic_layers(&engine.board().footprints[0])[0], "Mechanical15");
+}

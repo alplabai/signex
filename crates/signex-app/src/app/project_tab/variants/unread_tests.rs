@@ -296,3 +296,23 @@ fn every_channel_commands_are_refused_while_a_sheet_is_unread() {
     );
     assert_eq!(settings(&app).parts.len(), 2);
 }
+
+#[test]
+fn rev4369_duplicate_works_again_once_the_sheet_is_repaired_on_disk() {
+    let (mut app, id, dir) = project_with(None, false);
+    open_manager(&mut app, id);
+    let ask = |app: &mut Signex| {
+        let from = Some("Lite".to_string());
+        let task = manage(app, id, VariantManagerMsg::DuplicateRequested { from });
+        settle(app, task);
+    };
+    ask(&mut app);
+    assert_eq!(data(&app).variant_definitions, ["Lite"], "refused while missing");
+    let text = signex_types::format::SnxSchematic::new(SchematicSheet::default())
+        .write_string()
+        .expect("the sheet encodes");
+    std::fs::write(dir.path().join("unread.snxsch"), text).expect("restored");
+    ask(&mut app);
+    ask(&mut app);
+    assert_eq!(data(&app).variant_definitions.len(), 2, "{:?}", lines(&app, id));
+}

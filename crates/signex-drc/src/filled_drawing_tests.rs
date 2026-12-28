@@ -110,3 +110,61 @@ fn a_filled_mask_area_makes_a_sliver_with_a_pad_opening() {
     let outline = kinds_with(&area(false), limit);
     assert!(!outline.contains(&ViolationKind::MaskSliver), "{outline:?}");
 }
+
+fn rev4369_poly(mut b: PcbBoard, pts: &[(f64, f64)]) -> PcbBoard {
+    let g = &mut b.graphics[0];
+    g.graphic_type = "poly".into();
+    g.start = None;
+    g.end = None;
+    g.points = pts.iter().map(|p| Point::new(p.0, p.1)).collect();
+    b
+}
+
+#[test]
+fn rev4369_filled_board_polygon_on_silk() {
+    let b = rev4369_poly(
+        with_rect("TopSilkscreen", (0.0, 0.0), (0.0, 0.0), 0.1, true),
+        &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)],
+    );
+    let r = report_with(&b, Limit::MinSilkToPad(200_000));
+    assert!(!r.violations.is_empty() || !run_is_complete(&r), "clean {} complete {}", r.is_clean(), run_is_complete(&r));
+}
+
+#[test]
+fn rev4369_filled_board_polygon_on_mask() {
+    let b = rev4369_poly(
+        with_rect("TopSolderMask", (0.0, 0.0), (0.0, 0.0), 0.0, true),
+        &[(0.55, -0.5), (2.0, -0.5), (2.0, 0.5), (0.55, 0.5)],
+    );
+    let r = report_with(&b, Limit::MinMaskSliver(100_000));
+    assert!(!r.violations.is_empty() || !run_is_complete(&r), "clean {} complete {}", r.is_clean(), run_is_complete(&r));
+}
+
+fn rev4369_keyhole(p: signex_types::pcb::Pad) -> PcbBoard {
+    let ring = [(-3., -3.), (3., -3.), (3., 3.), (-3., 3.), (-3., -3.), (-1., -1.), (-1., 1.), (1., 1.), (1., -1.), (-1., -1.)];
+    let points: Vec<_> = ring.iter().map(|(x, y): &(f64, f64)| serde_json::json!({"x": x, "y": y})).collect();
+    let mut logo = footprint(2, vec![]);
+    logo.graphics.push(
+        serde_json::from_value(serde_json::json!({
+            "graphic_type": "poly", "layer": "TopSilkscreen", "width": 0.0, "points": points, "fill": "solid"
+        }))
+        .expect("a footprint drawing"),
+    );
+    board(vec![footprint(1, vec![p]), logo], vec![], vec![])
+}
+
+#[test]
+fn rev4369_pad_in_the_window_is_clear() {
+    let clear = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    let r = report_with(&rev4369_keyhole(clear), Limit::MinSilkToPad(150_000));
+    assert!(r.violations.is_empty(), "{:?}", r.violations);
+}
+
+#[test]
+fn rev4369_round_pad_under_the_ink_is_found() {
+    let mut covered = pad(1, (2.0, 0.1), 1, PadType::Smd, "TopCopper");
+    covered.shape = signex_types::pcb::PadShape::Circle;
+    covered.size = Point::new(0.6, 0.6);
+    let r = report_with(&rev4369_keyhole(covered), Limit::MinSilkToPad(150_000));
+    assert!(!r.violations.is_empty(), "clean {} complete {}", r.is_clean(), run_is_complete(&r));
+}

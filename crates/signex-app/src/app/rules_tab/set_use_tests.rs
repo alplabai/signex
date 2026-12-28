@@ -120,3 +120,16 @@ fn the_card_removes_a_use() {
     );
     assert_eq!(project_bytes(&app), before);
 }
+
+#[test]
+fn rev4369_removing_a_use_whose_rule_was_renamed_removes_the_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = app_with_board(&dir);
+    with_set(&mut app);
+    let _ = answer(&mut app, "rules_set_apply", &["set=hv", PAIR]);
+    let _ = answer(&mut app, "rules_set", &["id=hv_HV_LV_clearance", "field=name", "value=mains_gap"]);
+    assert!(dsl(&app).contains("mains_gap"), "renamed");
+    let removed = answer(&mut app, "rules_set_unapply", &["set=hv", PAIR]);
+    assert_eq!(removed["set"]["uses"], serde_json::json!([]));
+    assert!(!dsl(&app).contains("mains_gap"), "still enforced: {}", dsl(&app));
+}

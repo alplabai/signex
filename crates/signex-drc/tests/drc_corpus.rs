@@ -90,3 +90,43 @@ fn ten_thousand_tracks_are_checked_within_the_debug_budget() {
     assert_eq!(over.violations.len(), 99 * 298);
     assert!(took.as_millis() < 10_000, "{took:?}");
 }
+
+fn rev4369_time(name: &str, filled: bool) -> Option<std::time::Duration> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/routing-corpus").join(name);
+    let mut board = SnxPcb::parse(&std::fs::read_to_string(path).expect("corpus")).expect("parses").board;
+    if !filled {
+        for g in board.footprints.iter_mut().flat_map(|f| &mut f.graphics) {
+            if g.layer.contains("Silk") {
+                g.fill = Default::default();
+            }
+        }
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let rule = signex_drc::UserRule {
+            name: "silk".into(),
+            severity: signex_types::violation::Severity::Warning,
+            message: None,
+            nets: signex_drc::NetScope::Board,
+            layers: None,
+            pair: None,
+            limits: vec![signex_drc::Limit::MinSilkToPad(150_000)],
+        };
+        let rules = DrcRules::new(200_000).with_user_rules(&board, &[], vec![rule]);
+        let started = Instant::now();
+        let report = run_drc(&board, &rules);
+        println!("silk to pad: {}", report.count(ViolationKind::SilkToPad));
+        let _ = tx.send(started.elapsed());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(180)).ok()
+}
+
+#[test]
+#[ignore]
+fn rev4369_logo_time() {
+    for name in ["ligra-back.snxpcb", "open64.snxpcb"] {
+        for filled in [false, true] {
+            println!("{name} filled={filled}: {:?} (None = over 180 s)", rev4369_time(name, filled));
+        }
+    }
+}
