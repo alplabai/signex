@@ -42,6 +42,7 @@ pub(crate) mod rules_history;
 pub(crate) mod schematic;
 pub(crate) mod settings;
 pub(crate) mod timing;
+pub(crate) mod typed_mm;
 pub(crate) mod unbound_save;
 pub(crate) mod undo_groups;
 pub(crate) mod unreadable_cause;
