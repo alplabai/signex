@@ -94,8 +94,9 @@ impl Signex {
     /// Duplicate: add a copy of `from` (`None` is Base) under the first free
     /// "<name> copy", carrying the fits its sheets give it, then select the
     /// copy and open its name. Refused while the parts read does not hold,
-    /// so the copy never misses a fit the sheets set.
-    fn duplicate_variant(&mut self, project_id: ProjectId, from: Option<String>) {
+    /// so the copy never misses a fit the sheets set. True when refused
+    /// for an unread sheet.
+    fn duplicate_variant(&mut self, project_id: ProjectId, from: Option<String>) -> bool {
         duplicate_variant(self, project_id, from)
     }
 }
@@ -134,8 +135,10 @@ fn dispatch_variant_manager(
             app.set_variant_override(project_id, cell, parameter, None);
         }
         VariantManagerMsg::DuplicateRequested { from } => {
-            app.duplicate_variant(project_id, from);
-            return app.read_variant_parts(project_id, false);
+            // Refused for an unread sheet: read again, so a sheet repaired
+            // on disk since is taken and the next try allowed (#4221).
+            let refused = app.duplicate_variant(project_id, from);
+            return app.read_variant_parts(project_id, refused);
         }
         VariantManagerMsg::DefaultPicked { name } => {
             let command = ProjectSectionCommand::SetDefaultVariant { name };
@@ -149,7 +152,9 @@ fn dispatch_variant_manager(
             part,
             fitted,
         } => {
-            app.pick_channel_part_fit(project_id, variant, &part, fitted);
+            if app.pick_channel_part_fit(project_id, variant, &part, fitted) {
+                return app.read_variant_parts(project_id, true);
+            }
         }
         VariantManagerMsg::SettingsOpened => app.open_variant_settings(project_id),
         VariantManagerMsg::SettingsClosed => app.close_variant_settings(project_id),
@@ -308,24 +313,24 @@ fn set_variant_override(
     }
 }
 
-fn duplicate_variant(app: &mut Signex, project_id: ProjectId, from: Option<String>) {
+fn duplicate_variant(app: &mut Signex, project_id: ProjectId, from: Option<String>) -> bool {
     // A copy of Base takes no sheet fit, so an unread sheet leaves it whole.
     let copies_sheet_fits = from.as_deref().is_some_and(|from| !is_base_variant(from));
     if copies_sheet_fits && refused_for_unread(app, project_id, UnreadEdit::Duplicate) {
-        return;
+        return true;
     }
     let Some(project) = app.document_state.project_by_id(project_id) else {
-        return;
+        return false;
     };
     let tab = app.document_view.project_tabs.get(&project_id);
     let Some(sheet_fits) = tab
         .and_then(|tab| sheet_fits_of(tab, project, app.document_state.sheet_content_epoch, &from))
     else {
-        return;
+        return false;
     };
     let source = from.clone().unwrap_or_else(|| BASE_VARIANT.to_string());
     let Some(name) = copy_name(&project.data, &source, &app.ui_state.i18n) else {
-        return;
+        return false;
     };
     let command = ProjectSectionCommand::DuplicateVariant {
         from: source,
@@ -341,6 +346,7 @@ fn duplicate_variant(app: &mut Signex, project_id: ProjectId, from: Option<Strin
             text: name,
         });
     }
+    false
 }
 
 /// The fit `from`'s sheets give each part where it differs from Base, from

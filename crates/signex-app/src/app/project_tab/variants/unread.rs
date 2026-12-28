@@ -13,7 +13,8 @@ use crate::app::state::ProjectId;
 
 /// Whether the project's last parts read left sheets unread; if so `edit`
 /// is refused and the refusal shown under the variant list. Nothing is
-/// changed either way.
+/// changed either way. The caller starts a new read on a refusal, so a
+/// sheet repaired on disk since is taken by the next try.
 pub(super) fn refused_for_unread(
     app: &mut Signex,
     project_id: ProjectId,

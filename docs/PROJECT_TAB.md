@@ -719,7 +719,9 @@ Duplicate of a variant and `scope` `channels` (the fit, an alternate or a
 value for every channel's copy) are refused, in the window and as
 commands, naming the sheets: the copy would take Base's fit for the
 unread parts, and the unread channels' copies would differ. Nothing is
-changed and no undo step is added. A copy of Base takes no sheet fit and
+changed and no undo step is added. A refusal in the window starts a new
+parts read, so once the sheet is repaired on disk the next try is allowed
+without closing the tab. A copy of Base takes no sheet fit and
 is still made; an edit of one part the read lists stays allowed. The
 Alternate part picker opened from the Variant Manager then sets only the
 copy shown and offers no every-channel scope. The canvas takes a part's
