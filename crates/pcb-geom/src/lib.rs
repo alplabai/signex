@@ -13,6 +13,7 @@
 
 mod area_touch;
 mod arrange;
+mod board_text_glyphs;
 mod board_text_shape;
 mod body;
 mod closed_path;
@@ -79,6 +80,7 @@ mod workers;
 mod zone_fill;
 
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
+pub use board_text_glyphs::{FaceBytes, FaceLookup, FaceWanted, GlyphWork, glyph_work};
 pub use board_text_shape::{BoardTextInk, board_text_ink};
 pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, placed_box};
 pub use closed_path::{PathRefusal, closed_path};
