@@ -2,13 +2,13 @@
 //! whose face is at hand (#4383). The app and the batch tool both run this
 //! on a board before it is drawn, checked or written; the faces' bytes come
 //! from the caller, nothing here reads a file. Rules: `docs/PCB_TOOLS.md`,
-//! "Board text fonts".
+//! "Fonts and inverted strings".
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use signex_types::pcb::PcbBoard;
-use signex_types::pcb_text_face::{DrawnGlyphs, GlyphSource};
+use signex_types::pcb::{BoardText, PcbBoard};
+use signex_types::pcb_text_face::{DrawnGlyphs, FaceRef, GlyphMiss, GlyphSource};
 use uuid::Uuid;
 
 use crate::truetype_glyphs::{
@@ -35,28 +35,38 @@ impl FaceWanted {
     }
 }
 
-/// One face file's bytes and the index of the face to use in it, checked
-/// once to be a font this build reads.
+/// One face of a font file and the bytes it is read from, checked once to
+/// be a font this build reads.
 #[derive(Debug, Clone)]
 pub struct FaceBytes {
-    bytes: Arc<[u8]>,
-    index: u32,
+    id: FaceRef,
+    bytes: Arc<Vec<u8>>,
     bold: bool,
     italic: bool,
 }
 
 impl FaceBytes {
-    /// The face at `index` of `bytes`, if they hold one this build reads.
-    pub fn checked(bytes: Arc<[u8]>, index: u32) -> Result<Self, GlyphFault> {
+    /// The face at `index` of `bytes`, the font file `file`, if they hold
+    /// one this build reads. The bytes are shared, not copied.
+    pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = ttf_parser::Face::parse(&bytes, index).map_err(|_| GlyphFault::NotAFont)?;
         crate::glyph_parts::Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
-        Ok(Self {
-            bytes,
+        let id = FaceRef {
+            file: file.to_string(),
             index,
+        };
+        Ok(Self {
+            id,
+            bytes,
             bold,
             italic,
         })
+    }
+
+    /// Which file and face this is.
+    pub fn id(&self) -> &FaceRef {
+        &self.id
     }
 
     /// Whether the face says it is bold.
@@ -78,7 +88,7 @@ pub enum FaceLookup<'a> {
     /// It was looked for and is not there: the string is drawn in the
     /// stroke font.
     Missing,
-    /// Not looked for yet.
+    /// Not looked for yet: the project's fonts are still being read.
     Unknown,
 }
 
@@ -95,10 +105,15 @@ pub struct GlyphWork {
     /// Faces looked for and not there: their strings draw in the stroke
     /// font.
     pub missing: BTreeSet<FaceWanted>,
+    /// The pass's point budget ran out before every string was drawn: the
+    /// rest are owed to the next pass. Not a fault, and nothing is said.
+    pub deferred: bool,
 }
 
 /// The glyph work of `board`, with `face` saying what is known of each
-/// face. A string whose glyphs are current is left alone, so running this
+/// face. Every string's face is looked up on every pass, so glyphs drawn
+/// from a face the project no longer holds are dropped; a string whose
+/// glyphs came from the face found now is left alone, so running this
 /// again on an unchanged board finds nothing to do.
 pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup<'a>) -> GlyphWork {
     let mut work = GlyphWork::default();
@@ -111,45 +126,85 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
             }
             continue;
         };
-        if text.glyphs().is_some() {
-            continue;
-        }
         let wanted = FaceWanted::of(&source);
+        let missed = |miss| Some(Arc::new(DrawnGlyphs::missed(source.clone(), miss)));
         let drawn = match face(&wanted) {
             FaceLookup::Unknown => {
                 work.wanted.insert(wanted);
-                continue;
+                missed(GlyphMiss::FontsLoading)
             }
             FaceLookup::Missing => {
                 work.missing.insert(wanted);
-                None
+                missed(GlyphMiss::NotInProject)
             }
-            // The budget spent, the strings left are not walked at all.
-            FaceLookup::Ready(_) if points_left == 0 => {
-                work.faults.push((text.uuid, GlyphFault::TooComplex));
-                None
-            }
+            FaceLookup::Ready(bytes) if is_current(text, bytes) => continue,
             FaceLookup::Ready(bytes) => {
-                match draw_glyphs_within(&bytes.bytes, bytes.index, source, points_left) {
-                    Ok((glyphs, points)) => {
-                        points_left = points_left.saturating_sub(points);
-                        Some(Arc::new(glyphs))
-                    }
-                    // A refused string may have walked up to its bound: it
-                    // is charged the whole of it.
-                    Err(fault) => {
-                        points_left = points_left.saturating_sub(MAX_GLYPH_POINTS);
-                        work.faults.push((text.uuid, fault));
+                match draw_within(bytes, source.clone(), &mut points_left) {
+                    Drawn::Glyphs(glyphs) => Some(glyphs),
+                    Drawn::Owed => {
+                        work.deferred = true;
+                        // Glyphs left from another face or an older value
+                        // go, so what is drawn meanwhile is the stroke text.
                         None
+                    }
+                    Drawn::Refused(fault) => {
+                        let miss = match fault {
+                            GlyphFault::TooComplex => GlyphMiss::TooComplex,
+                            ref other => GlyphMiss::Unreadable(other.to_string()),
+                        };
+                        work.faults.push((text.uuid, fault));
+                        missed(miss)
                     }
                 }
             }
         };
-        if drawn.is_some() || text.drawn_glyphs.is_some() {
+        if drawn.as_deref() != text.drawn_glyphs.as_deref() {
             work.updates.push((text.uuid, drawn));
         }
     }
     work
+}
+
+/// Whether `text`'s glyphs were drawn from `face` for what it holds now.
+fn is_current(text: &BoardText, face: &FaceBytes) -> bool {
+    text.glyphs()
+        .is_some_and(|glyphs| glyphs.drawn_from.as_ref() == Some(face.id()))
+}
+
+/// What drawing one string from its face gave.
+enum Drawn {
+    Glyphs(Arc<DrawnGlyphs>),
+    /// The pass's budget is spent: drawn on the next pass.
+    Owed,
+    Refused(GlyphFault),
+}
+
+/// Draw `source` from `face` within the pass's `points_left`, charging
+/// what it took.
+fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -> Drawn {
+    if *points_left == 0 {
+        return Drawn::Owed;
+    }
+    // Less left than one string may take: a string too complex for what
+    // is left may still fit a whole budget, so it is owed, not refused.
+    let short = *points_left < MAX_GLYPH_POINTS;
+    match draw_glyphs_within(&face.bytes, face.id.index, source, *points_left) {
+        Ok((mut glyphs, points)) => {
+            *points_left = points_left.saturating_sub(points);
+            glyphs.drawn_from = Some(face.id.clone());
+            Drawn::Glyphs(Arc::new(glyphs))
+        }
+        Err(GlyphFault::TooComplex) if short => {
+            *points_left = 0;
+            Drawn::Owed
+        }
+        // A refused string may have walked up to its bound: it is charged
+        // the whole of it.
+        Err(fault) => {
+            *points_left = points_left.saturating_sub(MAX_GLYPH_POINTS);
+            Drawn::Refused(fault)
+        }
+    }
 }
 
 /// The face of `faces` (one family's) a `wanted` string is drawn in: the

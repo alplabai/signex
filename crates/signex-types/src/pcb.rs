@@ -732,8 +732,21 @@ impl PartialEq for BoardText {
 impl BoardText {
     /// The glyphs its TrueType family draws, when `update` drew them for
     /// what the string holds now; None for stroke text, for a family not
-    /// found yet, and for glyphs left from before an edit.
+    /// found yet, for one that drew none, and for glyphs left from before
+    /// an edit.
     pub fn glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {
+        self.current_glyphs().filter(|glyphs| glyphs.miss.is_none())
+    }
+
+    /// Why the string, in a TrueType family, is drawn in the stroke font,
+    /// when the glyph pass said so for what it holds now.
+    pub fn glyph_miss(&self) -> Option<&crate::pcb_text_face::GlyphMiss> {
+        self.current_glyphs()?.miss.as_ref()
+    }
+
+    /// The derived glyphs, when they were worked out for what the string
+    /// holds now.
+    fn current_glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {
         let glyphs = self.drawn_glyphs.as_deref()?;
         let wanted = crate::pcb_text_face::GlyphSource::of(self)?;
         (glyphs.drawn_for == wanted).then_some(glyphs)

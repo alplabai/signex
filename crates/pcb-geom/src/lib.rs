@@ -52,6 +52,7 @@ mod piece_index;
 mod pocket_copper;
 mod pour_edit;
 mod progress;
+mod project_faces;
 mod ratsnest;
 mod rect;
 mod region;
@@ -142,6 +143,9 @@ pub use piece_index::PieceIndex;
 pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
 pub use progress::total_routed_length_mm;
+pub use project_faces::{
+    ListedFile, MAX_FACES_PER_FILE, ProjectFace, listed_family, project_face_lookup, project_faces,
+};
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{

@@ -1,0 +1,106 @@
+//! #4383 review item 3: the one rule the app and `signex-batch` read to
+//! take a project font file's faces for board strings, and to pick one.
+
+use std::sync::Arc;
+
+use signex_types::image_asset::content_hash;
+
+use super::*;
+
+const ROBOTO: &[u8] = include_bytes!("../../signex-app/assets/fonts/Roboto-Regular.ttf");
+
+fn hashed() -> String {
+    format!("assets/fonts/{}.ttf", content_hash(ROBOTO))
+}
+
+fn wanted(family: &str) -> FaceWanted {
+    FaceWanted {
+        family: family.into(),
+        bold: false,
+        italic: false,
+    }
+}
+
+#[test]
+fn a_file_named_by_its_hash_gives_its_face_with_the_names_it_registers() {
+    let faces = project_faces(&hashed(), Arc::new(ROBOTO.to_vec()));
+
+    assert_eq!(faces.len(), 1);
+    assert!(faces[0].families.contains(&"roboto".to_string()));
+    assert_eq!(faces[0].face.id().index, 0);
+}
+
+#[test]
+fn a_file_not_named_by_its_hash_gives_none() {
+    let faces = project_faces("assets/fonts/renamed.ttf", Arc::new(ROBOTO.to_vec()));
+    assert!(faces.is_empty());
+}
+
+#[test]
+fn a_face_is_picked_only_for_a_family_the_project_lists_for_its_file() {
+    let faces = project_faces(&hashed(), Arc::new(ROBOTO.to_vec()));
+    let listed = vec![listed_family(" Roboto ")];
+    let other = vec![listed_family("Other Sans")];
+
+    let found = project_face_lookup(
+        [ListedFile {
+            faces: &faces,
+            listed: &listed,
+        }],
+        &wanted("roboto"),
+    );
+    assert!(matches!(found, FaceLookup::Ready(_)));
+
+    // Listed under a name the file does not register: not drawn from.
+    let wrong = project_face_lookup(
+        [ListedFile {
+            faces: &faces,
+            listed: &other,
+        }],
+        &wanted("other sans"),
+    );
+    assert!(matches!(wrong, FaceLookup::Missing));
+
+    // A family the project does not list for the file.
+    let unlisted = project_face_lookup(
+        [ListedFile {
+            faces: &faces,
+            listed: &other,
+        }],
+        &wanted("roboto"),
+    );
+    assert!(matches!(unlisted, FaceLookup::Missing));
+}
+
+#[test]
+fn the_order_files_are_found_in_decides_nothing() {
+    let face_in = |file: &str| ProjectFace {
+        families: vec!["roboto".into()],
+        face: FaceBytes::checked(file, Arc::new(ROBOTO.to_vec()), 0).expect("a font"),
+    };
+    let (a, b) = (
+        vec![face_in("assets/fonts/a.ttf")],
+        vec![face_in("assets/fonts/b.ttf")],
+    );
+    let listed = vec![listed_family("Roboto")];
+    let both = |first: &[ProjectFace], second: &[ProjectFace]| {
+        let found = project_face_lookup(
+            [
+                ListedFile {
+                    faces: first,
+                    listed: &listed,
+                },
+                ListedFile {
+                    faces: second,
+                    listed: &listed,
+                },
+            ],
+            &wanted("roboto"),
+        );
+        match found {
+            FaceLookup::Ready(face) => face.id().clone(),
+            _ => panic!("not found"),
+        }
+    };
+    assert_eq!(both(&a, &b), both(&b, &a));
+}

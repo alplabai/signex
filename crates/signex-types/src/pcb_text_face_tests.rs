@@ -54,6 +54,8 @@ fn drawn(text: &crate::pcb::BoardText) -> std::sync::Arc<DrawnGlyphs> {
         drawn_for: GlyphSource::of(text).expect("a family"),
         regions: Vec::new(),
         width_mm: 1.0,
+        drawn_from: None,
+        miss: None,
     })
 }
 

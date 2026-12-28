@@ -128,6 +128,8 @@ fn drawn_glyphs_are_never_saved() {
             holes: Vec::new(),
         }],
         width_mm: 1.0,
+        drawn_from: None,
+        miss: None,
     }));
     assert_eq!(save(&board), before);
     assert!(load(&before).texts[0].drawn_glyphs.is_none());

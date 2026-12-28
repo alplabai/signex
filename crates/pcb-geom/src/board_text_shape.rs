@@ -3,7 +3,7 @@
 //! glyphs are drawn ([`signex_types::pcb::BoardText::glyphs`]) or it is
 //! inverted. The canvas, the fabrication files, the board print, the 3D
 //! view and the copper the check measures all read this one answer. Rules:
-//! `docs/PCB_TOOLS.md`, "Board text fonts".
+//! `docs/PCB_TOOLS.md`, "Fonts and inverted strings".
 //!
 //! A string whose family is set but whose glyphs are not drawn (the family
 //! is not found, or not read yet) is written in the stroke font, as before.
@@ -59,8 +59,16 @@ impl BoardTextInk {
 }
 
 /// `text`'s ink as the board holds it. Refuses a string the geometry
-/// cannot hold, as [`text_strokes`] does.
+/// cannot hold, as [`text_strokes`] does, and an inverted margin out of
+/// its bounds. A blank string has no ink, inverted or not: every output
+/// reads that here, not by a check of its own.
 pub fn board_text_ink(text: &BoardText) -> Result<BoardTextInk, GeomError> {
+    if text.text.trim().is_empty() {
+        return Ok(BoardTextInk::Filled(Vec::new()));
+    }
+    if text.face.inverted && !text.face.has_usable_margin() {
+        return Err(GeomError::Unrepresentable("text.inverted_margin"));
+    }
     let size = board_text_size_mm(text.font_size);
     let at = board_text_placement(text)?;
     if !text.face.inverted {

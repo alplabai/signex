@@ -1,7 +1,7 @@
 //! A board string's TrueType glyphs (#4383): its content laid out in the
 //! face its family names, each glyph's contours flattened to rings within
 //! [`GLYPH_TOLERANCE_MM`] and filled under the non-zero rule, so a counter
-//! is a hole. Rules: `docs/PCB_TOOLS.md`, "Board text fonts".
+//! is a hole. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted strings".
 //!
 //! The caller reads the face's bytes and passes them in; nothing here reads
 //! a file. The glyphs are kept in the text's own frame, laid out as stroke
@@ -139,6 +139,9 @@ pub(crate) fn draw_glyphs_within(
         drawn_for: source,
         regions,
         width_mm,
+        // The caller names the face it handed in.
+        drawn_from: None,
+        miss: None,
     };
     Ok((glyphs, points))
 }

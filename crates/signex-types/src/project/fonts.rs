@@ -180,6 +180,18 @@ pub fn project_font_asset_path(sha256_hex: &str, extension: &str) -> String {
     )
 }
 
+/// Whether the file name of `path` is the SHA-256 of `bytes`, as Add font
+/// file names it: a file renamed or edited since is not trusted. The one
+/// check the fonts tab and board strings both read (#4383).
+pub fn is_named_by_content_hash(path: &str, bytes: &[u8]) -> bool {
+    let stem = path
+        .rsplit('/')
+        .next()
+        .and_then(|name| name.rsplit_once('.'))
+        .map(|(stem, _)| stem);
+    stem.is_some_and(|stem| stem.eq_ignore_ascii_case(&crate::image_asset::content_hash(bytes)))
+}
+
 /// The extension of `file_name` when a project takes it, lower case.
 pub fn project_font_extension(file_name: &str) -> Option<&'static str> {
     let (_, extension) = file_name.rsplit_once('.')?;

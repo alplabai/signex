@@ -1,7 +1,7 @@
 //! How a board string is written (#4383): in the board's stroke font, or
 //! in a TrueType family with its weight and slant; and whether it is
 //! inverted, a filled box around the text with the glyphs cut out. Rules:
-//! `docs/PCB_TOOLS.md`, "Board text fonts".
+//! `docs/PCB_TOOLS.md`, "Fonts and inverted strings".
 //!
 //! Every key is written only when set, so a string written before #4383
 //! keeps its bytes and is read as stroke text, not inverted.
@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 /// The inverted box's margin past the text when the string sets none, as a
 /// share of the text height.
 pub const INVERTED_MARGIN_EM: f64 = 0.2;
+
+/// The largest inverted margin a string may set, mm; the panel and the
+/// command refuse more, and a larger one read from a file draws nothing.
+pub const MAX_INVERTED_MARGIN_MM: f64 = 100.0;
 
 /// The face of a board string: its TrueType family, weight and slant, and
 /// its inversion. The default is the stroke font, not inverted.
@@ -58,6 +62,13 @@ impl BoardTextFace {
         self.inverted_margin
             .filter(|margin| margin.is_finite() && *margin >= 0.0)
             .unwrap_or(size_mm * INVERTED_MARGIN_EM)
+    }
+
+    /// Whether the string's own margin, if it sets one, can be drawn:
+    /// finite, 0 or more and at most [`MAX_INVERTED_MARGIN_MM`].
+    pub fn has_usable_margin(&self) -> bool {
+        self.inverted_margin
+            .is_none_or(|margin| (0.0..=MAX_INVERTED_MARGIN_MM).contains(&margin))
     }
 }
 
@@ -108,8 +119,31 @@ pub struct GlyphRegion {
     pub holes: Vec<Vec<crate::pcb::Point>>,
 }
 
+/// The face file a string's glyphs were drawn from: the project font file
+/// (named by its content hash) and the face's index in it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FaceRef {
+    pub file: String,
+    pub index: u32,
+}
+
+/// Why a string in a TrueType family has no glyphs and is drawn in the
+/// stroke font.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlyphMiss {
+    /// The family is not in the project's fonts.
+    NotInProject,
+    /// Its font file could not be drawn from; the reason, as said.
+    Unreadable(String),
+    /// The string is past the bounds a string's glyphs may take.
+    TooComplex,
+    /// The project's fonts are still being read.
+    FontsLoading,
+}
+
 /// Derived, never saved: a string's glyphs as its TrueType face draws
-/// them, filled by `update` (#4383; [`crate::pcb::BoardText::drawn_glyphs`]).
+/// them, or why it has none, filled by `update` and by `signex-batch`
+/// (#4383; [`crate::pcb::BoardText::drawn_glyphs`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawnGlyphs {
     pub drawn_for: GlyphSource,
@@ -117,6 +151,23 @@ pub struct DrawnGlyphs {
     /// The line's advance from its first glyph's origin to past its last,
     /// mm: the span an inverted box covers along the line.
     pub width_mm: f64,
+    /// The face the glyphs came from; None when they were not drawn.
+    pub drawn_from: Option<FaceRef>,
+    /// Why no glyphs were drawn; None when they were.
+    pub miss: Option<GlyphMiss>,
+}
+
+impl DrawnGlyphs {
+    /// No glyphs for `source`, because of `miss`.
+    pub fn missed(source: GlyphSource, miss: GlyphMiss) -> Self {
+        Self {
+            drawn_for: source,
+            regions: Vec::new(),
+            width_mm: 0.0,
+            drawn_from: None,
+            miss: Some(miss),
+        }
+    }
 }
 
 #[cfg(test)]

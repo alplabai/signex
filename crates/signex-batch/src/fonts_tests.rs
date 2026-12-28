@@ -14,7 +14,14 @@ use crate::project::{Project, load_project};
 use crate::testing::{MemoryFiles, project_file, sheet_file};
 
 const ROBOTO: &[u8] = include_bytes!("../../signex-app/assets/fonts/Roboto-Regular.ttf");
-const FONT_FILE: &str = "assets/fonts/roboto.ttf";
+
+/// Roboto's file as Add font file names it: by its content hash.
+fn font_file() -> String {
+    format!(
+        "assets/fonts/{}.ttf",
+        signex_types::image_asset::content_hash(ROBOTO)
+    )
+}
 
 fn board(family: &str) -> PcbBoard {
     let mut board = SetupProfile::Standard.pcb(2).new_board();
@@ -40,12 +47,12 @@ fn project(with_file: bool) -> (MemoryFiles, Project) {
         .with("/work/p/p.snxprj", project_file(&["root.snxsch"], None))
         .with("/work/p/root.snxsch", sheet_file(&Default::default()));
     if with_file {
-        files = files.with(&format!("/work/p/{FONT_FILE}"), ROBOTO);
+        files = files.with(&format!("/work/p/{}", font_file()), ROBOTO);
     }
     let mut project = load_project(&files, Path::new("p/p.snxprj")).expect("loads");
     let list = json!([{
         "family": "Roboto",
-        "files": [{"path": FONT_FILE, "embedding": "installable"}]
+        "files": [{"path": font_file(), "embedding": "installable"}]
     }]);
     project.data.restore_project_fonts_raw(Some(list));
     (files, project)
@@ -89,4 +96,26 @@ fn a_listed_font_file_that_is_not_there_draws_in_the_stroke_font() {
 
     assert!(board.texts[0].glyphs().is_none());
     assert_eq!(notes.len(), 1, "{notes:?}");
+}
+
+/// Review #4383 item 4: strings past one pass's point budget are drawn by
+/// the next passes, with no note.
+#[test]
+fn strings_past_one_passs_budget_are_drawn_by_the_next() {
+    let (files, project) = project(true);
+    let mut board = board("Roboto");
+    let first = board.texts[0].clone();
+    board.texts.clear();
+    for i in 0..60u128 {
+        let mut text = first.clone();
+        text.uuid = Uuid::from_u128(100 + i);
+        text.text = "W".repeat(400);
+        board.texts.push(text);
+    }
+    let mut notes = Vec::new();
+
+    fill_board_glyphs(&files, &project, &mut board, &mut notes);
+
+    assert!(board.texts.iter().all(|t| t.glyphs().is_some()));
+    assert!(notes.is_empty(), "{notes:?}");
 }

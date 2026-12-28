@@ -171,3 +171,38 @@ fn filled_copper_is_one_ring_pieces_of_the_same_area() {
     );
     assert!(hole_free_pieces(&ink).iter().all(|p| p.holes.is_empty()));
 }
+
+/// Review #4383 item 5: a blank string has no ink, inverted or not, and
+/// its copper agrees.
+#[test]
+fn a_blank_string_has_no_ink_even_inverted() {
+    let inverted = BoardTextFace {
+        inverted: true,
+        ..Default::default()
+    };
+    for face in [BoardTextFace::default(), inverted, roboto()] {
+        let text = string("  ", "TopCopper", face);
+        assert_eq!(board_text_ink(&text), Ok(BoardTextInk::Filled(Vec::new())));
+        assert!(crate::board_text_copper(&text).unwrap().is_empty());
+    }
+}
+
+/// Review #4383 item 9: a margin out of its bounds is refused, never
+/// drawn as plain strokes; the default and the bound itself draw.
+#[test]
+fn an_inverted_margin_out_of_bounds_is_refused() {
+    let with_margin = |margin: Option<f64>| BoardTextFace {
+        inverted: true,
+        inverted_margin: margin,
+        ..Default::default()
+    };
+    let max = signex_types::pcb_text_face::MAX_INVERTED_MARGIN_MM;
+    for margin in [f64::NAN, -0.1, max + 0.1] {
+        let text = string("A", "TopSilkscreen", with_margin(Some(margin)));
+        assert!(board_text_ink(&text).is_err(), "{margin}");
+    }
+    for margin in [None, Some(0.0), Some(max)] {
+        let text = string("A", "TopSilkscreen", with_margin(margin));
+        assert!(board_text_ink(&text).unwrap().is_filled(), "{margin:?}");
+    }
+}
