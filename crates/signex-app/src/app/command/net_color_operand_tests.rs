@@ -164,7 +164,7 @@ fn a_net_colour_is_one_undo_step_on_the_named_sheet_alone() {
     for (name, operands) in COMMANDS {
         let mut app = coloured(FREE);
         // A clock that stands still: a new minute draws `${CurrentTime}` anew.
-        app.ui_state.io.clock = Clock::Fixed(noon);
+        app.configure_clock(Clock::Fixed(noon));
         app.refresh_panel_ctx();
         let before = document(&app);
         let at = app.document_state.engines[&path(FILE)].undo_position();
