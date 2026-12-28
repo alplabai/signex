@@ -338,6 +338,14 @@ SVG document and the preview place it from the same axes. The files are the
 project's `assets/images` copies, read like a sheet image's, so a picture
 that is missing, refused or changed is named in Messages the same way.
 
+A part not fitted in the printed variant takes its body's not-fitted look
+for its picture too. A style that leaves the body out (`Hidden`, `Outline`)
+leaves the picture out. A style that greys the body (`Greyed`, `GreyCross`)
+lays the picture at the opacity that lets the paper show through by the
+share the grey moves an ink toward the paper, so the blend is the same. The
+other styles draw the picture as is. The picture is in its part's PDF
+layer: Not-fitted parts or Parts.
+
 ## Images in library symbols
 
 A library symbol can hold a picture (#4367): a logo, a connector drawing, a

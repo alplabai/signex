@@ -2,18 +2,22 @@
 //! and the PDF, in the frame the canvas draws it in, turned and flipped with
 //! the part.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use signex_types::image_asset::content_hash;
+use signex_types::project::{StoredNotFittedStyle, VariantSettings};
 use signex_types::schematic::{
-    Graphic, LibGraphic, LibSymbol, Point, SchImage, SchematicSheet, Symbol,
+    Graphic, LibGraphic, LibSymbol, NOT_FITTED_PAPER_SHARE, NotFittedStyle, Point, SchImage,
+    SchematicSheet, Symbol,
 };
 
 use super::images::PictureAxes;
 use super::*;
 use crate::pdf::PdfOptions;
 use crate::pdf::layout::PageTransform;
+use crate::pdf::optional_content::{LayerSpans, PdfLayer};
 use crate::{ExportContext, Exporter, PdfExporter, ProjectMetadata, SheetSnapshot};
 
 const FILE: &str = "assets/images/logo.png";
@@ -255,4 +259,101 @@ fn a_pdf_embeds_the_picture_of_a_turned_part_once() {
     assert!(text.contains("/Im0 Do"), "painted on the page");
     assert_eq!(text.matches("/Subtype /Image").count(), 1, "one object");
     assert!(out.blank_images.is_empty(), "{:?}", out.blank_images);
+}
+
+/// The page of the part, not fitted (DNP) when `dnp`, printed with the
+/// not-fitted look on in the project's style `style`, and its layer runs.
+fn printed(dnp: bool, style: NotFittedStyle) -> (SvgRenderContext, LayerSpans) {
+    let mut snapshot = snapshot(0.0, false, false);
+    snapshot.schematic.symbols[0].dnp = dnp;
+    let settings = VariantSettings {
+        not_fitted_style: Some(StoredNotFittedStyle::Known(style)),
+        ..VariantSettings::default()
+    };
+    let opts = PdfOptions {
+        draw_not_fitted: true,
+        ..options()
+    };
+    let (refdes, nets) = (HashMap::new(), HashMap::new());
+    let inputs = SvgEvaluatorInputs {
+        special_strings: None,
+        global_refdes: &refdes,
+        net_name_by_symbol_pin: &nets,
+        cell: "",
+        variant_settings: Some(&settings),
+        placed_fits: None,
+        drawn_values: None,
+    };
+    let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);
+    SvgRenderContext::from_sheet_layered(&snapshot, &opts, w_mm, h_mm, 72.0 / 25.4, Some(&inputs))
+}
+
+/// Each picture on the page: its element index and opacity.
+fn pictures(ctx: &SvgRenderContext) -> Vec<(usize, f32)> {
+    (ctx.elements.iter().enumerate())
+        .filter_map(|(i, e)| match e {
+            SvgElement::Image { opacity, .. } => Some((i, *opacity)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The layer of the run that holds element `index`.
+fn layer_at(spans: &LayerSpans, index: usize) -> Option<PdfLayer> {
+    (0..=index)
+        .rev()
+        .find_map(|i| spans.starting_at(i))
+        .filter(|(_, end)| index < *end)
+        .map(|(layer, _)| layer)
+}
+
+#[test]
+fn a_not_fitted_part_whose_body_is_left_out_exports_no_picture() {
+    for style in [NotFittedStyle::Hidden, NotFittedStyle::Outline] {
+        let (ctx, _) = printed(true, style);
+
+        assert!(pictures(&ctx).is_empty(), "{style:?}");
+    }
+}
+
+#[test]
+fn a_not_fitted_part_whose_body_is_greyed_exports_its_picture_greyed() {
+    for style in [NotFittedStyle::Greyed, NotFittedStyle::GreyCross] {
+        let (ctx, spans) = printed(true, style);
+
+        let found = pictures(&ctx);
+        assert_eq!(found.len(), 1, "{style:?}");
+        let (index, opacity) = found[0];
+        assert!(
+            (opacity - (1.0 - NOT_FITTED_PAPER_SHARE)).abs() < 1e-6,
+            "{style:?}: {opacity}"
+        );
+        assert_eq!(layer_at(&spans, index), Some(PdfLayer::NotFittedParts));
+    }
+}
+
+#[test]
+fn a_not_fitted_part_whose_body_draws_as_fitted_exports_its_picture_as_is() {
+    for style in [
+        NotFittedStyle::Cross,
+        NotFittedStyle::Marked,
+        NotFittedStyle::Delta,
+    ] {
+        let (ctx, spans) = printed(true, style);
+
+        let found = pictures(&ctx);
+        assert_eq!(found.len(), 1, "{style:?}");
+        assert_eq!(found[0].1, 1.0, "{style:?}");
+        assert_eq!(layer_at(&spans, found[0].0), Some(PdfLayer::NotFittedParts));
+    }
+}
+
+#[test]
+fn a_fitted_part_exports_its_picture_in_the_parts_layer() {
+    let (ctx, spans) = printed(false, NotFittedStyle::Hidden);
+
+    let found = pictures(&ctx);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].1, 1.0);
+    assert_eq!(layer_at(&spans, found[0].0), Some(PdfLayer::Parts));
 }

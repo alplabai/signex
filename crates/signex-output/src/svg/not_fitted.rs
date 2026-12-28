@@ -14,9 +14,9 @@ use crate::pdf::palette::SchematicPalette;
 use signex_types::net_class::NetLineStyle;
 use signex_types::project::VariantSettings;
 use signex_types::schematic::{
-    Aabb, LibSymbol, NOT_FITTED_BADGE_TEXT_MM, NOT_FITTED_CROSS_WIDTH_SCALE, NotFittedBadge,
-    NotFittedStyle, Point, SchematicDefaults, Symbol, aabb_edges, body_bounds, greyed_ink,
-    not_fitted_cross,
+    Aabb, LibSymbol, NOT_FITTED_BADGE_TEXT_MM, NOT_FITTED_CROSS_WIDTH_SCALE,
+    NOT_FITTED_PAPER_SHARE, NotFittedBadge, NotFittedStyle, Point, SchematicDefaults, Symbol,
+    aabb_edges, body_bounds, greyed_ink, not_fitted_cross,
 };
 
 /// The symbols of one page whose part is not fitted in the printed variant
@@ -107,9 +107,9 @@ pub(super) fn grey_elements(elements: &mut [SvgElement], paper: (f32, f32, f32))
                 }
             }
             SvgElement::Text { fill_rgb, .. } => *fill_rgb = greyed_rgb(*fill_rgb, paper),
-            // A part never draws a picture: images are sheet drawings, not
-            // symbol graphics, so nothing here is greyed.
-            SvgElement::Image { .. } => {}
+            // A part's picture (#4373) lets the paper show through by the
+            // share `greyed_ink` moves an ink toward it: the same blend.
+            SvgElement::Image { opacity, .. } => *opacity *= 1.0 - NOT_FITTED_PAPER_SHARE,
         }
     }
 }

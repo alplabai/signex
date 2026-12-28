@@ -4,26 +4,45 @@
 //! [`push_picture`](super::images::push_picture) a sheet image uses.
 //! Rules: docs/SCHEMATIC_IMAGES.md, "Export".
 
-use signex_types::schematic::{PlacedSymbolImage, SchematicSheet};
+use signex_types::schematic::{NotFittedStyle, PlacedSymbolImage, SchematicSheet};
 
 use super::images::{ImageTurn, push_picture};
+use super::not_fitted::{NotFitted, grey_elements};
+use super::symbols::symbol_layer;
 use super::{ExportImages, SvgElement};
 use crate::pdf::layout::PageTransform;
+use crate::pdf::optional_content::LayerSpans;
 
 /// Below this the picture's top edge is level: no turn to write.
 const LEVEL_DEG: f32 = 1e-4;
 
 /// Push the picture of every placed part of `sheet` whose bytes `images`
-/// holds.
+/// holds. A part not fitted in the printed variant takes its body's look:
+/// no picture when its style draws no body, a greyed one when the body is
+/// greyed, and the body's PDF layer either way.
 pub(super) fn push_symbol_pictures(
     out: &mut Vec<SvgElement>,
     sheet: &SchematicSheet,
     xform: &PageTransform,
     images: &ExportImages,
+    not_fitted: &NotFitted,
+    paper: (f32, f32, f32),
+    layers: &mut LayerSpans,
 ) {
-    for placed in sheet.placed_symbol_images() {
-        let (rect, turn) = page_frame(&placed, xform);
-        push_picture(out, placed.image, rect, turn, images);
+    for sym in &sheet.symbols {
+        let look = not_fitted.look_of(sym);
+        if look.is_some_and(|look| !look.draws_body()) {
+            continue;
+        }
+        let start = out.len();
+        for placed in sheet.part_images(sym) {
+            let (rect, turn) = page_frame(&placed, xform);
+            push_picture(out, placed.image, rect, turn, images);
+        }
+        if look.is_some_and(NotFittedStyle::greys) {
+            grey_elements(&mut out[start..], paper);
+        }
+        layers.mark(symbol_layer(sym, &not_fitted.in_variant), start..out.len());
     }
 }
 

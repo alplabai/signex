@@ -136,12 +136,17 @@ impl SchematicSheet {
         }
         self.symbols
             .iter()
-            .filter_map(|sym| {
-                self.body_of(sym)
-                    .filter(|lib| lib.has_images())
-                    .map(|lib| (lib, sym))
-            })
-            .flat_map(|(lib, sym)| symbol_images(lib, sym))
+            .flat_map(|sym| self.part_images(sym))
             .collect()
+    }
+
+    /// The pictures `sym` draws, in drawing order. A part whose body the
+    /// sheet does not hold draws none.
+    #[must_use]
+    pub fn part_images(&self, sym: &Symbol) -> Vec<PlacedSymbolImage<'_>> {
+        self.body_of(sym)
+            .filter(|lib| lib.has_images())
+            .map(|lib| symbol_images(lib, sym))
+            .unwrap_or_default()
     }
 }

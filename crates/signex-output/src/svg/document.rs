@@ -606,6 +606,9 @@ impl SvgRenderContext {
             &sheet.schematic,
             &xform,
             &opts.images,
+            &not_fitted,
+            palette.paper,
+            &mut layers,
         );
         // Timing diagrams are always above the circuit (#3522, Q-S6).
         let timing_start = elements.len();
