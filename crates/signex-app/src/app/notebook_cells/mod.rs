@@ -18,6 +18,7 @@ mod lines;
 mod page;
 mod prefs;
 mod prefs_page;
+mod record;
 mod results;
 mod run;
 mod state;
@@ -28,17 +29,21 @@ pub(crate) mod views;
 mod tests;
 #[cfg(all(test, unix))]
 mod tests_confine;
+#[cfg(test)]
+mod tests_record;
 
 use std::sync::Arc;
 
 pub(crate) use command::run_notebook_cells;
 pub(crate) use export::{CellsRight, ExportCellsPlan, export_runner};
+pub(crate) use jobs::NewResults;
 pub use jobs::RanCells;
 pub use page::CellsOutcome;
 pub(crate) use page::{CellsInput, page_cells};
 pub(crate) use prefs::from_prefs as prefs_from_json;
 pub use prefs_page::NotebookPrefsMsg;
-pub(crate) use results::{read_cells_on_disk, write_cache};
+pub(crate) use record::{RecordRead, RecordUse, ResultRecord, result_record};
+pub(crate) use results::read_cells_on_disk;
 pub use state::{CellPrefs, CellPrefsDraft, CellsShared, CellsTab, Running, RuntimeState};
 
 use crate::app::state::ProjectId;

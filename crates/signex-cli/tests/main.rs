@@ -35,6 +35,7 @@ mod layout_plan;
 mod library_check;
 mod library_render;
 mod library_rows;
+mod notebook_results;
 mod numbering;
 mod output_job;
 mod pin_refs;

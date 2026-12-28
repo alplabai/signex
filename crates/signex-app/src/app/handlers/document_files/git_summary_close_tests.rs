@@ -95,6 +95,7 @@ fn unbound_scene(answers: Answers) -> Scene {
         .with_artifact_sink(Box::new(NativeArtifactSink::new(Arc::clone(&held))))
         .with_journal_sink(Box::new(NativeJournalSink::new(Arc::clone(&held))))
         .with_journal_reader(Box::new(reader))
+        .with_personal_store(Box::new(signex_io_memory::MemoryPersonalStore::new()))
         .with_version_history(Box::new(NativeVersionHistory::new(Arc::clone(&held))))
         .with_version_recorder(Box::new(NativeVersionRecorder::new(Arc::clone(&held))))
         .with_store_roots(Box::new(NativeRoots::new(held)));

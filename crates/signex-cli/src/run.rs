@@ -204,6 +204,7 @@ fn run_headless(
     // only a headless run builds them.
     let ports = signex_app::configure::native::headless_ports();
     let mut session = Session::start(project, policy, run_id.clone(), rules.as_ref(), ports)?;
+    session.start_with_the_persons_result_record();
     // #2977 (M4 of the 2026-11-27 security review): only a run that holds
     // `run-cells` runs notebook cells, and then only those the person
     // allowed for this project folder in Signex.

@@ -71,6 +71,9 @@ mod main_window;
 mod new;
 #[cfg(test)]
 pub(in crate::app) use new::first_run_tour_boot;
+mod seeded_record;
+#[cfg(test)]
+mod seeded_record_tests;
 pub(crate) mod standalone_journal;
 #[cfg(test)]
 mod standalone_journal_tests;

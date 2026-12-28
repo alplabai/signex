@@ -417,7 +417,9 @@ the answers they gave (Q66). `signex-cli notebook export-pdf` runs them only
 when the run holds the `run-cells` capability as well as `export`, and then
 only cells the person allowed for that project folder in Signex: the CLI
 reads the person's kept answers from their own preferences (read-only, the
-first carve-out from the throwaway config root, `docs/CLI.md`). Otherwise,
+first carve-out from the throwaway config root, `docs/CLI.md`). What they
+give goes into the PDF only: a standalone command line saves no results, and
+its answer says so (#4205). Otherwise,
 and wherever cells do not run, the export prints the results the app
 itself cached (see below) and the run's Messages say why (no `run-cells`,
 no kept answer, or no OS confinement). An agent runs them only when
@@ -453,7 +455,13 @@ started with; a results file that does not match it (edited on disk,
 brought by a pull, written by another copy of Signex) asks once more too,
 and is never printed or reused: its cells run again, and until they do the
 page shows them never run. Results written with helpers that changed since
-are dropped the same way. The run checks all of this on disk again just
+are dropped the same way. The results file is written first and the record
+last, so a record that could not be written, or that another Signex changed
+in the meantime, leaves the new results untrusted, and Messages says so. A
+record that cannot be read (damaged, a link, no permission) is never taken
+for a missing one: the results are not used, and a run or an export says why.
+A standalone command line reads the record once at its start and never writes
+it (`docs/CLI.md`). The run checks all of this on disk again just
 before it starts, so a change after the page last looked asks too. Allow
 once and Don't run last for the session; Always for this notebook and Run
 cells in this project are kept with the person's preferences, never in a
