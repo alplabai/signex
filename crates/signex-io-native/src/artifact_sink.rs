@@ -11,15 +11,15 @@ use std::path::{Component, Path};
 use std::sync::Arc;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, EffectScope, Failure, ListOutcome,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, PlaceKind, Placement, ProbeOutcome,
-    Reply, StoreKey,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, ClearOutputs, EffectScope, Failure, ListOutcome,
+    OutputsCleared, PackageWrite, PackageWritten, PickedFileWrite, PickedFolderOutcome,
+    PickedFolderWrite, PlaceKind, Placement, ProbeOutcome, Reply, StoreKey,
 };
 use signex_io_platform_fs::{ConfineError, Landing, Links, Root};
 
-use crate::ScopedFs;
 use crate::scoped_fs::{failure_of, path_of};
-use crate::{folder_by_path, picked_folder};
+use crate::{Scoped, ScopedFs};
+use crate::{folder_by_path, old_outputs, package, picked_folder};
 
 /// The native artifact sink: outputs under the roots of `fs`.
 #[derive(Debug, Clone)]
@@ -45,7 +45,16 @@ impl NativeArtifactSink {
             .map_err(artifact_failure)
     }
 
-    fn probe_now(&self, scope: &EffectScope, key: &StoreKey) -> ProbeOutcome {
+    /// The bound root `scope` may write `key` under.
+    pub(crate) fn scoped_for_write(
+        &self,
+        scope: &EffectScope,
+        key: &StoreKey,
+    ) -> Result<Scoped, Failure> {
+        self.fs.for_write_or_unbound(scope, key)
+    }
+
+    pub(crate) fn probe_now(&self, scope: &EffectScope, key: &StoreKey) -> ProbeOutcome {
         let scoped = self.fs.for_read_or_unbound(scope, key)?;
         let probed = scoped.root().probe(scoped.path()).map_err(failure_of)?;
         let below = probed
@@ -184,6 +193,24 @@ impl ArtifactSink for NativeArtifactSink {
         reply: Reply<ListOutcome>,
     ) {
         reply.send(folder_by_path::list_now(scope, &folder));
+    }
+
+    fn write_package(
+        &self,
+        scope: &EffectScope,
+        write: PackageWrite,
+        reply: Reply<PackageWritten>,
+    ) {
+        reply.send(package::write_now(self, scope, write));
+    }
+
+    fn clear_outputs(
+        &self,
+        scope: &EffectScope,
+        clear: ClearOutputs,
+        reply: Reply<OutputsCleared>,
+    ) {
+        reply.send(old_outputs::clear_now(self, scope, clear));
     }
 
     fn make_folder(&self, scope: &EffectScope, folder: StoreKey, reply: Reply<ArtifactOutcome>) {

@@ -2,8 +2,8 @@
 //! "The effect contract (N10)"). Each 5a slice adds its effect, its result
 //! and its port member. The root binds of a project open are the first
 //! effects a front end issues; a project tree's symbol open is the first
-//! document read, issued through a [`Performer`]; an Export Job package run
-//! by a person is the first output written (IO grant series S3); a
+//! document read, issued through a [`Performer`]; an Export Job package is
+//! the first output written (IO grant series S3), as one effect; a
 //! person's Ctrl+S of a project sheet is the first document write
 //! (write-ledger.md, Stage C).
 
@@ -14,12 +14,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use signex_io::{
-    ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, DocumentStore, DocumentWrite,
-    EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
-    JournalSink, ListOutcome, Made, OperationOutcome, PersonalItem, PersonalReadOutcome,
-    PersonalStore, PersonalWrite, PickedFileReader, PickedFileWrite, PickedFolderOutcome,
-    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey,
-    StoreRoots, Unsupported, WriteOutcome,
+    ArtifactOutcome, ArtifactSink, ArtifactWrite, ChangeOutcome, ClearOutputs, DocumentStore,
+    DocumentWrite, EffectScope, JournalAppend, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, ListOutcome, Made, OperationOutcome, OutputsCleared, PackageWrite,
+    PackageWritten, PersonalItem, PersonalReadOutcome, PersonalStore, PersonalWrite,
+    PickedFileReader, PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome,
+    ReadOutcome, RemoveEntry, Reply, RetargetEntry, StoreKey, StoreRoots, Unsupported,
+    WriteOutcome,
 };
 use signex_library::ports::{
     ConversionEnd, ConverterFailure, ConverterRun, CredentialChange, CredentialOutcome,
@@ -100,6 +101,10 @@ pub(crate) enum Effect {
     /// Rewrite the project file without an entry, then bin its files
     /// (write-ledger.md, E2).
     RemoveEntry(RemoveEntry),
+    /// Write an Export Job's package: its folder, files and zip.
+    WritePackage(Box<PackageWrite>),
+    /// Delete the files of earlier runs a package found in its folder.
+    ClearOutputs(ClearOutputs),
     /// Land one output file.
     WriteArtifact(ArtifactWrite),
     /// Land the one file a person picked in a save dialog.
@@ -191,6 +196,10 @@ pub(crate) enum EffectResult {
     DocumentsChanged(ChangeOutcome),
     /// What a retarget or a removal did, key by key.
     PathOperation(OperationOutcome),
+    /// What of a package was written, and why it stopped if it did.
+    PackageWritten(Box<PackageWritten>),
+    /// Which files of earlier runs were deleted, and where that stopped.
+    OutputsCleared(OutputsCleared),
     /// An output written or its folder made, or why not.
     ArtifactWritten(ArtifactOutcome),
     /// The files of an export into a picked folder, or by path into a
@@ -533,8 +542,9 @@ impl Effect {
             | Self::SwitchBranch(_)
             | Self::AppendJournal(_)
             | Self::WritePersonal(_) => Capability::Save,
-            Self::RemoveEntry(_) => Capability::Delete,
-            Self::WriteArtifact(_)
+            Self::RemoveEntry(_) | Self::ClearOutputs(_) => Capability::Delete,
+            Self::WritePackage(_)
+            | Self::WriteArtifact(_)
             | Self::WritePickedFile(_)
             | Self::WritePickedFolder(_)
             | Self::WriteFolderByPath(_)
@@ -580,6 +590,7 @@ impl Effect {
             Self::WriteFolderByPath(_) => &[Purpose::PickedFolder, Purpose::CommandFolder],
             Self::ListFolderByPath(_) => &[Purpose::FolderListing],
             Self::RemoveEntry(_) => &[Purpose::Delete],
+            Self::ClearOutputs(_) => &[Purpose::ClearOutputs],
             Self::RecordVersion(_) | Self::ReadLastRecorded(_) => &[Purpose::VersionRecord],
             Self::ViewHistory(_) => &[Purpose::HistoryView],
             Self::ChangeRepository(_) | Self::SwitchBranch(_) | Self::ReadBranch(_) => {
@@ -600,6 +611,7 @@ impl Effect {
             | Self::ReadVersion(_)
             | Self::MakeDocumentFolder(_)
             | Self::TakeBack(_)
+            | Self::WritePackage(_)
             | Self::WriteArtifact(_)
             | Self::MakeArtifactFolder(_)
             | Self::ProbeArtifact(_) => &[Purpose::Command],
@@ -623,6 +635,12 @@ impl Effect {
                     vec![&record.document]
                 }
             },
+            // What lies below the folder, the zip of a release included, is
+            // named by the store and held to the folder there.
+            Self::WritePackage(write) => std::iter::once(&write.folder)
+                .chain(write.zip.as_ref().and_then(|zip| zip.beside.as_ref()))
+                .collect(),
+            Self::ClearOutputs(clear) => clear.files.iter().map(|file| &file.key).collect(),
             Self::WriteArtifact(write) => vec![&write.key],
             Self::WritePickedFile(write) => vec![&write.file.key],
             Self::WritePickedFolder(write) | Self::WriteFolderByPath(write) => {
@@ -785,6 +803,19 @@ pub(crate) fn perform(ports: &InstalledPorts, effect: Issued, reply: Reply<Effec
             let reply = reply.map(EffectResult::PathOperation);
             ports.document_store.remove_entry(scope, removal, reply);
         }
+        Effect::WritePackage(write) => match &ports.artifact_sink {
+            Some(sink) => {
+                let reply = reply.map(|done| EffectResult::PackageWritten(Box::new(done)));
+                sink.write_package(scope, *write, reply);
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
+        Effect::ClearOutputs(clear) => match &ports.artifact_sink {
+            Some(sink) => {
+                sink.clear_outputs(scope, clear, reply.map(EffectResult::OutputsCleared));
+            }
+            None => reply.send(EffectResult::Unsupported(Unsupported)),
+        },
         Effect::WriteArtifact(write) => match &ports.artifact_sink {
             Some(sink) => sink.write(scope, write, reply.map(EffectResult::ArtifactWritten)),
             None => reply.send(EffectResult::Unsupported(Unsupported)),

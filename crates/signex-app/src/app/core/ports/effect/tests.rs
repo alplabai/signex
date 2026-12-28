@@ -255,6 +255,8 @@ enum Seen {
     /// An answer of a library slice port, as it prints (`tool_ports/tests.rs`
     /// checks them).
     Tool(String),
+    Package(signex_io::PackageWritten),
+    Cleared(signex_io::OutputsCleared),
     Lost,
 }
 
@@ -336,6 +338,8 @@ fn recording_reply(log: &SeenLog) -> Reply<EffectResult> {
             Ok(EffectResult::DistributorAnswered(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Ok(EffectResult::CredentialChanged(outcome)) => Seen::Tool(format!("{outcome:?}")),
             Ok(EffectResult::ConverterEnded(outcome)) => Seen::Tool(format!("{outcome:?}")),
+            Ok(EffectResult::PackageWritten(done)) => Seen::Package(*done),
+            Ok(EffectResult::OutputsCleared(done)) => Seen::Cleared(done),
             Err(Lost) => Seen::Lost,
         };
         sink.lock().expect("seen lock").push(seen);

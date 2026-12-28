@@ -8,6 +8,8 @@
 //! more, so it is no standing authority. It is not `Clone`: whoever holds
 //! the stamp holds the only one (round 13 of the IO grant series).
 
+use std::collections::BTreeSet;
+
 use signex_commands::capability::Capability;
 use signex_io::{EffectScope, JournalKind, JournalRead, PersonalItem, PersonalKind, StoreKey};
 
@@ -57,6 +59,11 @@ pub(crate) enum Purpose {
     /// makes, for the person in the window only, which no command row gives
     /// and which issues a removal and no other effect.
     Delete,
+    /// The files of earlier runs one Export Job clears from its folder: the
+    /// stamp `ClearGrant::for_files` alone makes, for whoever asked for that
+    /// run, which issues the deletion of exactly those files and no other
+    /// effect.
+    ClearOutputs,
     /// One commit in one project's history: the stamp
     /// `Admission::admit_version_record` alone makes, which no command row
     /// gives and which issues the commit, the read of when its document was
@@ -110,13 +117,6 @@ pub(crate) enum EffectTarget {
     Under(StoreKey),
     /// Any key under `folder`, and the one key `file` beside it, such as a
     /// run's outputs and its zip. Nothing under `file` is held.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "an Export Job's package is stamped with it when slice 5d moves it"
-        )
-    )]
     UnderAnd { folder: StoreKey, file: StoreKey },
 }
 
@@ -136,10 +136,10 @@ impl EffectTarget {
 /// at one root, a read of one journal of one project, the write or the read
 /// of one picked file, one export's files under one folder, picked or named by a
 /// command, the listing of that one folder, one delete or one commit of files
-/// below a project's root, a look at one document's history, a write to one
-/// repository, the person's own record of one kind for one project, one
-/// library, one converter's output folder, or the person's account with a
-/// distributor or the credential vault.
+/// below a project's root, the deletion of the named files one run clears, a
+/// look at one document's history, a write to one repository, the person's own
+/// record of one kind for one project, one library, one converter's output
+/// folder, or the person's account with a distributor or the credential vault.
 #[derive(Debug, PartialEq, Eq)]
 enum Grant {
     Command(EffectTarget),
@@ -152,6 +152,7 @@ enum Grant {
     CommandFolder(StoreKey),
     FolderListing(StoreKey),
     Delete { project: StoreKey },
+    ClearOutputs(BTreeSet<StoreKey>),
     VersionRecord { project: StoreKey },
     HistoryView(StoreKey),
     RepositoryWrite(StoreKey),
@@ -281,6 +282,16 @@ impl Admitted {
         }
     }
 
+    /// Admission's stamp of the deletion of `files`, which one run clears,
+    /// and nothing else.
+    pub(super) fn stamp_clear_outputs(scope: EffectScope, files: BTreeSet<StoreKey>) -> Self {
+        Self {
+            scope,
+            capability: Capability::Delete,
+            grant: Grant::ClearOutputs(files),
+        }
+    }
+
     /// Admission's stamp of one commit of files below the root of the
     /// project at `project`, and nothing else.
     pub(super) fn stamp_version_record(scope: EffectScope, project: StoreKey) -> Self {
@@ -406,6 +417,7 @@ impl Admitted {
             | Grant::CommandFolder(_)
             | Grant::FolderListing(_)
             | Grant::Delete { .. }
+            | Grant::ClearOutputs(_)
             | Grant::VersionRecord { .. }
             | Grant::HistoryView(_)
             | Grant::RepositoryWrite(_)
@@ -438,6 +450,7 @@ impl Admitted {
             Grant::CommandFolder(_) => Purpose::CommandFolder,
             Grant::FolderListing(_) => Purpose::FolderListing,
             Grant::Delete { .. } => Purpose::Delete,
+            Grant::ClearOutputs(_) => Purpose::ClearOutputs,
             Grant::VersionRecord { .. } => Purpose::VersionRecord,
             Grant::HistoryView(_) => Purpose::HistoryView,
             Grant::RepositoryWrite(_) => Purpose::RepositoryWrite,
@@ -455,9 +468,10 @@ impl Admitted {
     /// project's root, a
     /// picked file's, a folder listing's, a history look's and a repository
     /// write's only at that file or folder, a picked folder's and a command
-    /// folder's only under it, a delete's and a commit's only below its
-    /// project's root, never the root itself, a library's and a converter's
-    /// only at the library or the output folder, an account's none.
+    /// folder's only under it, a clear's only at the files it names, a
+    /// delete's and a commit's only below its project's root, never the root
+    /// itself, a library's and a converter's only at the library or the output
+    /// folder, an account's none.
     pub(crate) fn holds(&self, key: &StoreKey) -> bool {
         match &self.grant {
             Grant::PickedFile(own)
@@ -469,6 +483,7 @@ impl Admitted {
             | Grant::Converter(own) => key == own,
             Grant::Distributor | Grant::Credentials => false,
             Grant::PickedFolder(folder) | Grant::CommandFolder(folder) => key.starts_with(folder),
+            Grant::ClearOutputs(files) => files.contains(key),
             Grant::Command(target) => target.holds(key),
             Grant::RootLifecycle => self.scope.confine().read().contains(key),
             Grant::JournalAppend { project } => key == project,

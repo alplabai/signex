@@ -17,12 +17,12 @@ use signex_commands::capability::Capability;
 use signex_commands::permission::AgentPermissionMode;
 use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
-    Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
-    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
-    OriginClass, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
-    RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin,
-    VersionToken, WriteOutcome,
+    ClearOutputs, Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER,
+    JournalAppend, JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader,
+    JournalSink, Made, OldFile, OriginClass, PackageWrite, PersonalItem, PersonalKind,
+    PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileWrite, PickedFolderOutcome,
+    PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply, RetargetEntry,
+    StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken, WriteOutcome,
 };
 use signex_library::DistributorSource;
 use signex_library::ports::{
@@ -129,6 +129,13 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             folder: root(),
             files: Vec::new(),
         }),
+        Effect::WritePackage(Box::new(package_into(root()))),
+        Effect::ClearOutputs(ClearOutputs {
+            files: vec![OldFile {
+                key: root(),
+                id: None,
+            }],
+        }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
         Effect::AppendJournal(JournalAppend {
@@ -231,6 +238,19 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
     effects
 }
 
+/// An empty package into `folder` of the project at [`root`].
+pub(super) fn package_into(folder: StoreKey) -> PackageWrite {
+    PackageWrite {
+        project: root(),
+        folder,
+        release: Vec::new(),
+        files: Vec::new(),
+        zip: None,
+        clear: None,
+        is_check_only: false,
+    }
+}
+
 fn results_item() -> PersonalItem {
     PersonalItem {
         kind: PersonalKind::NOTEBOOK_RESULTS,
@@ -239,7 +259,7 @@ fn results_item() -> PersonalItem {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 34;
+const VARIANTS_LAST: usize = 36;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -281,6 +301,8 @@ fn variant(effect: &Effect) -> usize {
         Effect::AskDistributor(_) => 32,
         Effect::ChangeCredential(_) => 33,
         Effect::RunConverter(_) => 34,
+        Effect::WritePackage(_) => 35,
+        Effect::ClearOutputs(_) => 36,
     }
 }
 

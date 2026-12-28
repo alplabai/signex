@@ -6,7 +6,10 @@
 //! Export Job's package is its first caller (IO grant series S3).
 
 use crate::document_store::no_such_change;
-use crate::{EffectScope, Failure, ListOutcome, Reply, StoreKey};
+use crate::{
+    ClearOutputs, EffectScope, Failure, ListOutcome, NotCleared, OutputsCleared, PackageStep,
+    PackageStop, PackageWrite, PackageWritten, Reply, StoreKey,
+};
 
 /// One output file, landed crash-safely at `key`. The folder must be there;
 /// a link at the name is refused (`Failure::LinkAtName`), so an output never
@@ -144,6 +147,51 @@ pub trait ArtifactSink: Send + Sync {
         reply: Reply<ListOutcome>,
     ) {
         reply.send(Err(no_such_change()));
+    }
+
+    /// Write the package `write` in its folder, which must lie under the
+    /// bound root `write.project`, within `scope`'s write confine. Every
+    /// place is checked before anything is made: a link at a file's name is
+    /// `Failure::LinkAtName`, a link on the way that leads out of the folder
+    /// is refused, and no name the project keeps is written over. The files
+    /// land in their order, the zip last, each through its folder's own
+    /// handle. The earlier files `write.clear` lists are only looked for. A
+    /// sink that writes no package says so.
+    fn write_package(
+        &self,
+        _scope: &EffectScope,
+        write: PackageWrite,
+        reply: Reply<PackageWritten>,
+    ) {
+        let stop = PackageStop::Failed {
+            step: PackageStep::Reach,
+            at: write.folder.clone(),
+            failure: no_such_change(),
+        };
+        reply.send(PackageWritten {
+            stop: Some(stop),
+            ..PackageWritten::nothing(write.folder)
+        });
+    }
+
+    /// Delete the files of `clear` that are still the ones the package
+    /// found: a link, a file with another identity or nothing at the name is
+    /// passed over. The deleting stops at the first file that cannot go. A
+    /// sink that deletes nothing says so.
+    fn clear_outputs(
+        &self,
+        _scope: &EffectScope,
+        clear: ClearOutputs,
+        reply: Reply<OutputsCleared>,
+    ) {
+        let stop = clear.files.into_iter().next().map(|file| NotCleared {
+            at: file.key,
+            failure: no_such_change(),
+        });
+        reply.send(OutputsCleared {
+            removed: Vec::new(),
+            stop,
+        });
     }
 
     /// Make the folder `folder` and every missing folder above it, within

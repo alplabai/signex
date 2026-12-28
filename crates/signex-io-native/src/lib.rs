@@ -32,6 +32,8 @@ mod journal_reader;
 mod journal_sink;
 mod library_store;
 mod named_folder;
+mod old_outputs;
+mod package;
 mod path_operation;
 mod personal_store;
 mod picked_file_reader;
@@ -59,6 +61,8 @@ mod tests_journal;
 mod tests_journal_reader;
 #[cfg(test)]
 mod tests_library_slice;
+#[cfg(test)]
+mod tests_package;
 #[cfg(test)]
 mod tests_path_operation;
 #[cfg(test)]

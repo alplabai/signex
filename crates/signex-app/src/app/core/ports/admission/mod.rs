@@ -10,6 +10,7 @@
 mod admitted;
 mod bind_completion;
 mod bound_roots;
+mod clear_outputs;
 mod command_folder;
 mod consent;
 mod delete;
@@ -40,6 +41,7 @@ pub use admitted::Admitted;
 pub(crate) use admitted::{EffectTarget, Purpose};
 pub(crate) use bind_completion::{BindCompletion, BindHolder};
 pub(crate) use bound_roots::BoundRoots;
+pub(crate) use clear_outputs::ClearGrant;
 pub(crate) use consent::{ConsentProof, ConsentRequest, FootprintRevision};
 pub(crate) use root_grants::{BindRecorded, OwedRelease};
 pub(crate) use stamp::NotAdmitted;
@@ -293,6 +295,8 @@ pub(crate) fn effect_refusal(row: Capability, needs: Capability) -> Option<RuleI
     (needs != Capability::Read && needs != row).then_some(RuleId::EffectExceedsCapability)
 }
 
+#[cfg(test)]
+mod clear_outputs_tests;
 #[cfg(test)]
 mod command_folder_tests;
 #[cfg(test)]

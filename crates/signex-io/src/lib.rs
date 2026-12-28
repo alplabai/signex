@@ -10,6 +10,7 @@ mod expect;
 mod extension_id;
 mod journal_reader;
 mod journal_sink;
+mod package_write;
 mod path_operation;
 mod personal_store;
 #[cfg(feature = "test-support")]
@@ -38,6 +39,10 @@ pub use journal_reader::{JOURNAL_MAX_READ_BYTES, JournalRead, JournalReadOutcome
 pub use journal_sink::{
     AppendCutoff, Appended, JOURNAL_FOLDER, JOURNAL_LOCK_FILE, JOURNAL_MAX_LINE_BYTES,
     JOURNAL_MIN_LINE_BYTES, JournalAppend, JournalKind, JournalOutcome, JournalSink, NotAppended,
+};
+pub use package_write::{
+    ClearOutputs, ClearRefusal, NotCleared, OldFile, OutputsCleared, PackageClear, PackageFile,
+    PackageStep, PackageStop, PackageWrite, PackageWritten, PackageZip,
 };
 pub use path_operation::{
     Destination, DiskState, EndReason, MoveIntent, NotDone, Observed, OperationOutcome,
