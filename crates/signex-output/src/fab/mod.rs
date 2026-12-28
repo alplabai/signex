@@ -57,7 +57,7 @@ use uuid::Uuid;
 
 pub use build::{
     BuildProblem, BuildRequest, Built, MadeFile, build_files, fab_board, fab_files, fab_options,
-    kinds_of, lists_parts, variant_refusal,
+    kinds_of, lists_parts, no_edge_gaps, variant_refusal,
 };
 pub use frame::FabFrame;
 pub use messages::{

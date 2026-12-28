@@ -187,6 +187,12 @@ should come from (mockup row 193d).
   origin), the pad and track shapes, the zone fills and the layer functions
   are therefore decided once, by the exporter, and a package Signex wrote for
   an unchanged board compares with no difference at all.
+- **The pours keep the edge gap the export keeps (#4299).** The caller
+  passes the board-edge gap each pour keeps (`pcb_geom::EdgeGaps`, from
+  `signex_drc::DrcRules::pour_edge_gaps`), so the board side fills each pour
+  as the fabrication outputs do. The viewer reads the rules of the project
+  that holds the board (a loose board: this machine's) and compiles them on
+  the worker once the board is read; rules that do not compile give no gap.
 - **Layer matching.** Copper matches by its number L1..Ln, solder mask,
   paste and legend by side, the profile with the board shape, and a drill
   file with the holes of the same plating and span. A file whose function

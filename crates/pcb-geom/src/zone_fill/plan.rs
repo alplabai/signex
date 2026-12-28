@@ -244,7 +244,8 @@ impl FillChain<'_> {
                     grown: &grown,
                 };
                 let gap = self.plan.edge_gaps.of(zone.net, run.layers());
-                let own_area = (gap > 0).then(|| edge::pour_area(board, zone, gap));
+                let gaps = &self.plan.edge_gaps;
+                let own_area = (gap > 0).then(|| edge::pour_area(board, zone, gaps, gap));
                 let inside = match &own_area {
                     Some(area) => area.as_deref(),
                     None => inside,

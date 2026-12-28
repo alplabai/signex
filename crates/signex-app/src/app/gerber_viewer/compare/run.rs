@@ -17,6 +17,7 @@ use signex_i18n::{Translatable, ids};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::PcbBoard;
 
+use super::edge_rules::EdgeRules;
 use super::stale;
 
 /// A board read off the disk.
@@ -51,6 +52,8 @@ pub struct CompareJob {
     /// Chosen by hand: a package layer and the board layer it is compared
     /// with, `None` for a drawing.
     pub by_hand: Vec<(usize, Option<FileFunction>)>,
+    /// The rules the board's pours keep their board-edge gap by (#4299).
+    pub edge_rules: Arc<EdgeRules>,
 }
 
 /// What a compare gives.
@@ -153,7 +156,8 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let options = CompareOptions {
         tolerance_nm: job.tolerance_nm,
     };
-    let comparison = compare_with_board(&job.package, &board.board, &options, &job.by_hand)
+    let gaps = job.edge_rules.gaps(&board.path, &board.board);
+    let comparison = compare_with_board(&job.package, &board.board, &gaps, &options, &job.by_hand)
         .map_err(|refusal| {
             let path = board.path.clone();
             match refusal {

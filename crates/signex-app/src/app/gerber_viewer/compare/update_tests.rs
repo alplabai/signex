@@ -68,6 +68,7 @@ fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure>
         paths: open(app).paths.clone(),
         tolerance_nm: compare.map_or(10_000, |c| c.tolerance_nm),
         by_hand: compare.map(|c| c.by_hand.clone()).unwrap_or_default(),
+        edge_rules: Default::default(),
     })
 }
 
@@ -245,6 +246,7 @@ fn a_board_with_a_pad_that_cannot_be_built_is_refused_and_the_bar_names_it() {
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        edge_rules: Default::default(),
     });
     let Err(CompareFailure::PadsUnbuildable { pads, .. }) = &result else {
         panic!("refused for its pad: {result:?}");
@@ -375,7 +377,8 @@ fn a_layer_match_by_hand_runs_the_compare_again_with_the_override() {
     assert_eq!(compare(&app).job, job + 1, "a compare was started");
     // What that compare gives, on the board already read.
     let board = compare(&app).board.clone().expect("the board read");
-    let again = run::run(job_of(open(&app), BoardSource::Loaded(board))).expect("compared");
+    let source = BoardSource::Loaded(board);
+    let again = run::run(job_of(open(&app), source, Default::default())).expect("compared");
     assert_eq!(again.comparison.matching[notes].board, Some(top()));
     assert!(again.comparison.matching[notes].by_hand);
     let new_job = compare(&app).job;
@@ -695,6 +698,7 @@ fn the_cross_selection_names_the_net_and_the_part_of_the_pin() {
     let comparison = signex_gerber::compare_with_board(
         &package,
         &edited_board(),
+        &pcb_geom::EdgeGaps::none(),
         &signex_gerber::CompareOptions::default(),
         &[],
     )

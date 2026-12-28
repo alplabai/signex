@@ -248,7 +248,7 @@ impl Signex {
             )
             .with_vias(state.step_with_vias)
         });
-        let edge_gaps = self.board_pour_edge_gaps(&state.board, &board);
+        let edge_gaps = self.output_pour_edge_gaps(&state.board, &board);
         GenerateJob {
             board,
             whole_panel: state.whole_panel,

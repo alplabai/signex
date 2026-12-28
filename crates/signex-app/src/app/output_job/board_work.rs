@@ -94,7 +94,7 @@ fn board_job_work(
     });
     let whole_panel = board.options.panel.is_some();
     let not_fitted = app.job_not_fitted(&path, variant);
-    let edge_gaps = app.board_pour_edge_gaps(&path, &board);
+    let edge_gaps = app.output_pour_edge_gaps(&path, &board);
     let job = GenerateJob {
         board,
         whole_panel,

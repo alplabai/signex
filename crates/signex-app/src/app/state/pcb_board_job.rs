@@ -340,11 +340,12 @@ impl PcbRatsnest {
         self.jobs.in_flight.get_mut(path).map(Slot::ticket)
     }
 
-    /// What a job started now on `board` works out, run on this thread:
-    /// for tests that land a job through `update` without a runtime.
+    /// What a job started now on `board`, its pours keeping `gaps`, works
+    /// out, run on this thread: for tests that land a job through `update`
+    /// without a runtime.
     #[cfg(test)]
-    pub(crate) fn work_here(&self, board: &PcbBoard) -> BoardWorked {
-        BoardJob::new(board.clone(), self.refill_base()).run()
+    pub(crate) fn work_here(&self, board: &PcbBoard, gaps: EdgeGaps) -> BoardWorked {
+        (BoardJob::new(board.clone(), self.refill_base()).keeping_edges(gaps)).run()
     }
 
     /// Every job in flight: its board, revision and id.

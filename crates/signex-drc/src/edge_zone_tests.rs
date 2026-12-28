@@ -137,6 +137,38 @@ fn a_pour_fill_is_measured_as_it_is_filled() {
     }
 }
 
+/// A pour fill that does come too near the edge is still a finding: the
+/// fills of the pours above made without the gap, as before #4299, are
+/// measured at 0 (over the outline) and 0.1 mm, one finding per pour.
+#[test]
+fn a_pour_fill_that_breaches_the_edge_is_still_a_finding() {
+    for (rect, measured) in [
+        ((-1.0, -1.0, 21.0, 21.0), 0),
+        ((0.1, 1.0, 19.0, 19.0), 100_000),
+    ] {
+        let b = square(vec![pour(1, 1, "TopCopper", rect, 0.2)]);
+        let rules = DrcRules::new(200_000).with_user_rules(
+            &b,
+            &[],
+            vec![edge_rule(NetScope::Board, LIMIT)],
+        );
+        let gapless = pcb_geom::zone_fills(&b);
+        let pours = super::pours::PourCopper::new(&b, gapless.iter(), &OneWorker);
+        let zones = super::edge::Zones {
+            solids: &[],
+            pours: &pours,
+        };
+        let found = super::edge::violations(&b, &rules, &[], &[], &zones, &OneWorker)
+            .expect("the outline converts");
+        assert_eq!(found.len(), 1, "{rect:?}: {found:?}");
+        assert_eq!(zone_of(&found[0]), (id(4001), PickKind::Polygons));
+        assert_eq!(
+            (found[0].measured_nm, found[0].required_nm),
+            (measured, LIMIT)
+        );
+    }
+}
+
 /// Each zone is held to the rule of its own net, not to the widest one.
 #[test]
 fn a_zone_is_held_to_the_rule_of_its_net() {

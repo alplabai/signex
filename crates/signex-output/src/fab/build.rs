@@ -4,8 +4,6 @@
 //! written. The STEP model and the assembly drawings are not here; they need
 //! the app's 3D and print code.
 
-use std::collections::BTreeMap;
-
 use pcb_geom::{EdgeGaps, FailedFill};
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind};
@@ -61,7 +59,8 @@ pub struct BuildRequest<'a> {
     /// The board-edge clearance each pour of the board keeps (#4299):
     /// `signex_drc::DrcRules::pour_edge_gaps` of the rules its check
     /// applies, so the files hold the copper the check measured. A panel's
-    /// copy of a pour keeps its source pour's gap.
+    /// copy of a pour keeps its source pour's gap from its own copy's
+    /// outline.
     pub edge_gaps: &'a EdgeGaps,
 }
 
@@ -84,7 +83,6 @@ pub struct Built {
 /// goes on to make documents from [`Built::board`] has a checked board.
 pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built, BuildProblem> {
     let pours: Vec<Uuid> = board.zones.iter().map(|zone| zone.uuid).collect();
-    let pour_nets: Vec<u32> = board.zones.iter().map(|zone| zone.net).collect();
     let pads: Vec<Uuid> = (board.footprints.iter().flat_map(|f| &f.pads))
         .chain(&board.free.pads)
         .map(|pad| pad.uuid)
@@ -92,11 +90,11 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     let parts: Vec<Uuid> = board.footprints.iter().map(|f| f.uuid).collect();
     // Named on the board itself, once, not on each panel copy (#4244).
     let stale_lands = stale_stock_land_notes(&board);
+    let edge_gaps = gaps_on(&board, request.whole_panel, request.edge_gaps);
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
         .to_string();
-    let edge_gaps = gaps_on(&board, (&pours, &pour_nets), request.edge_gaps);
     let mut files = Vec::new();
     let mut notes = if request.kinds.has_fab_files() {
         let options = FabOptions {
@@ -170,29 +168,28 @@ fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[U
     }
 }
 
-/// The edge gaps of the pours of `built` from `gaps`, those of the board's
-/// own pours `(zones, nets)` (their uuids and nets, in board order): a
-/// panel's copy of a pour (#2410) keeps its source pour's gap under the net
-/// the copy renumbers it to. On the board itself each pour is its own
-/// source, so the gaps are `gaps`.
-fn gaps_on(built: &PcbBoard, (zones, nets): (&[Uuid], &[u32]), gaps: &EdgeGaps) -> EdgeGaps {
-    if gaps.is_empty() {
-        return EdgeGaps::none();
+/// The edge gaps of the pours of the board the files are made from, from
+/// `gaps`, those of `board`'s own pours: on its whole panel (#2410) each
+/// copy of a pour keeps its source pour's gap from its own copy's outline
+/// (`pcb_geom::panel::panel_edge_gaps`); on the board itself they are
+/// `gaps`. A panel that does not lay out is refused by [`fab_board`].
+fn gaps_on(board: &PcbBoard, whole_panel: bool, gaps: &EdgeGaps) -> EdgeGaps {
+    match &board.options.panel {
+        Some(panel) if whole_panel => {
+            pcb_geom::panel::panel_edge_gaps(board, panel, gaps).unwrap_or_default()
+        }
+        _ => gaps.clone(),
     }
-    let source_net = |zone: &signex_types::pcb::Zone| {
-        let source = pcb_geom::panel::panel_source_uuid(zones, zone.uuid)?;
-        let at = zones.iter().position(|id| *id == source)?;
-        Some((zone.net, nets[at]))
-    };
-    let renumbered: BTreeMap<u32, u32> = (built.zones.iter())
-        .filter(|zone| zone.is_pour())
-        .filter_map(source_net)
-        .collect();
-    EdgeGaps::of_pours(built, |net, layers| {
-        renumbered
-            .get(&net)
-            .map_or(0, |source| gaps.of(*source, layers))
-    })
+}
+
+/// What an output says when the board's design rules do not compile
+/// (`why`), so its pours are written with no board-edge gap (#4299); the
+/// app and `signex-batch` say it alike.
+pub fn no_edge_gaps(why: &str) -> String {
+    format!(
+        "the design rules do not compile ({why}), so the pours are written \
+         with no board-edge clearance"
+    )
 }
 
 /// `items` in order, each once.

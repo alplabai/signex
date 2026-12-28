@@ -11,7 +11,7 @@
 use signex_drc::EdgeGaps;
 use signex_i18n::I18n;
 use signex_output::fab::{
-    BuildRequest, FabMessage, build_files, kinds_of, note_message, variant_refusal,
+    BuildRequest, FabMessage, build_files, kinds_of, no_edge_gaps, note_message, variant_refusal,
 };
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind, PlannedOutput};
@@ -38,6 +38,9 @@ pub(super) struct BoardWork {
     /// The board-edge clearance each pour keeps (#4299): that of the rules
     /// Validate's DRC applies.
     edge_gaps: EdgeGaps,
+    /// Why the rules gave no gaps: they do not compile, so the pours are
+    /// written with none. Said with the output's warnings.
+    gaps_refused: Option<String>,
 }
 
 /// Whether the run needs the project's board: a board output, or a BOM,
@@ -103,6 +106,12 @@ pub(super) fn plan(
             output.name, project.data.name
         )
     })?;
+    // Rules that do not compile fail Validate's DRC, so no file is made
+    // when it runs; without it the files say they keep no gap.
+    let (edge_gaps, gaps_refused) = match super::validate::drc_rules(project, &loaded.board) {
+        Ok(rules) => (rules.pour_edge_gaps(&loaded.board), None),
+        Err(why) => (EdgeGaps::none(), Some(why)),
+    };
     Ok(BoardWork {
         output: output.name.clone(),
         name: output.file.clone(),
@@ -111,10 +120,8 @@ pub(super) fn plan(
         kinds: kinds_of(output.kind, output.odb_folder),
         designator_standard: project.data.designator_standard(),
         gerber: output.gerber.clone(),
-        // Rules that do not compile fail Validate's DRC, so no file is made.
-        edge_gaps: super::validate::drc_rules(project, &loaded.board)
-            .map(|rules| rules.pour_edge_gaps(&loaded.board))
-            .unwrap_or_default(),
+        edge_gaps,
+        gaps_refused,
     })
 }
 
@@ -130,6 +137,7 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
         designator_standard,
         gerber,
         edge_gaps,
+        gaps_refused,
     } = work;
     let request = BuildRequest {
         kinds: &kinds,
@@ -141,11 +149,14 @@ pub(super) fn make(work: BoardWork) -> Result<(Vec<Made>, Vec<String>), String> 
     };
     let built = build_files(board, &request)
         .map_err(|problem| format!("{output}: {}", said(&problem.message())))?;
-    let warnings = built
+    let mut warnings: Vec<String> = built
         .notes
         .iter()
         .map(|note| format!("{output}: {}", said(&note_message(note))))
         .collect();
+    if let Some(why) = gaps_refused {
+        warnings.push(format!("{output}: {}", no_edge_gaps(&why)));
+    }
     let made = built
         .files
         .into_iter()

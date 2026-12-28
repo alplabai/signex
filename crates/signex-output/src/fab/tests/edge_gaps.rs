@@ -161,15 +161,52 @@ fn the_copper_gerber_holds_the_kept_fill() {
     assert!(!region.contains("X0Y0D0"), "{region}");
 }
 
-/// A panel's copy of the pour keeps its source pour's gap under the net
-/// the copy is renumbered to.
+/// A panel's copy of the pour keeps its source pour's gap from its own
+/// copy's outline, under the net the copy is renumbered to; the panel's
+/// outline is its frame, which alone would let a copy's pour fill across
+/// its own edge into the gap between the copies.
 #[test]
 fn a_panel_copy_of_a_pour_keeps_the_edge_gap() {
     let mut board = poured(false);
-    board.options.panel = Some(BoardPanel::default());
+    let panel = BoardPanel::default();
+    board.options.panel = Some(panel);
     let gaps = edge_gaps(&board);
-    let kept = top_copper(board.clone(), &gaps, true);
-    assert_ne!(kept, top_copper(board, &EdgeGaps::none(), true));
+    let copies = pcb_geom::panel::layout(&board.outline, &panel)
+        .expect("the panel lays out")
+        .copies;
+    let kinds = FabOutputKinds {
+        gerber: true,
+        ..FabOutputKinds::default()
+    };
+    let request = BuildRequest {
+        kinds: &kinds,
+        name: "fab",
+        whole_panel: true,
+        designator_standard: None,
+        gerber: &GerberSettings::default(),
+        edge_gaps: &gaps,
+    };
+    let built = build_files(board, &request).expect("built");
+    // The copper the files hold: the fill of the panel with its gaps.
+    let extras = FabExtras::of_board_keeping_edges(&built.board, &built.edge_gaps);
+    let mut filled = vec![false; copies.len()];
+    for region in &extras.zone_fills {
+        let copy: usize = (region.net_name.strip_prefix("GND/"))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("a copy's GND, not {:?}", region.net_name));
+        let offset = copies[copy - 1].to_mm();
+        filled[copy - 1] = true;
+        let rings = std::iter::once(&region.outline).chain(&region.holes);
+        for at in rings.flatten() {
+            let (x, y) = (at.x - offset.x, at.y - offset.y);
+            let inside = x.min(y).min(20.0 - x).min(10.0 - y);
+            assert!(
+                inside >= GAP_MM - 1e-9,
+                "copy {copy}: {at:?} is {inside} mm inside its own outline"
+            );
+        }
+    }
+    assert_eq!(filled, vec![true; copies.len()], "every copy's pour fills");
 }
 
 /// Rules with no edge clearance keep no gap: the files are the bytes they

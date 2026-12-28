@@ -12,24 +12,56 @@
 
 use std::collections::BTreeMap;
 
-use signex_types::pcb::{PcbBoard, Zone};
+use signex_types::pcb::{PcbBoard, Point, Zone};
+use uuid::Uuid;
 
 use super::ring_nm;
 use crate::copper::layer_mask;
 use crate::region::{Polygon, chord_sag, difference, offset};
-use crate::units::mm_to_nm;
+use crate::units::{PointNm, mm_to_nm};
 
 /// The board outline clearance each pour keeps, nm, by its net and copper
 /// layer (a [`crate::layer_bit`] mask). A pour not listed keeps none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EdgeGaps {
     gaps: BTreeMap<(u32, u32), i64>,
+    /// The edge a pour keeps its gap from when that is not the board's
+    /// outline, by the pour's uuid: a panel's copy of a pour keeps it from
+    /// its own copy's outline, not the panel frame (#4299,
+    /// [`crate::panel::panel_edge_gaps`]).
+    edges: BTreeMap<Uuid, Vec<PointNm>>,
 }
 
 impl EdgeGaps {
     /// No gap for any pour: the fill as it was before #4299.
-    pub fn none() -> Self {
-        Self::default()
+    pub const fn none() -> Self {
+        Self {
+            gaps: BTreeMap::new(),
+            edges: BTreeMap::new(),
+        }
+    }
+
+    /// Pours of `net` on `layers` keep `gap` nm; a gap of 0 or less is
+    /// none.
+    pub(crate) fn keep(&mut self, net: u32, layers: u32, gap: i64) {
+        if gap > 0 {
+            self.gaps.insert((net, layers), gap);
+        }
+    }
+
+    /// The pour `zone` keeps its gap from `outline` rather than from the
+    /// board's outline. An outline the geometry cannot hold is left out, so
+    /// that pour keeps it from the board's outline.
+    pub(crate) fn keep_from(&mut self, zone: Uuid, outline: &[Point]) {
+        if let Some(ring) = ring_nm(outline).filter(|ring| ring.len() >= 3) {
+            self.edges.insert(zone, ring);
+        }
+    }
+
+    /// The edge the pour `zone` keeps its gap from, when not the board's
+    /// outline.
+    fn edge_of(&self, zone: Uuid) -> Option<&[PointNm]> {
+        self.edges.get(&zone).map(Vec::as_slice)
     }
 
     /// The gap `gap(net, layers)` gives for each pour of `board`, nm; a gap
@@ -43,7 +75,10 @@ impl EdgeGaps {
             })
             .filter(|(_, nm)| *nm > 0)
             .collect();
-        Self { gaps }
+        Self {
+            gaps,
+            edges: BTreeMap::new(),
+        }
     }
 
     /// The gap a pour of `net` on `layers` keeps, nm; 0 for none.
@@ -57,14 +92,23 @@ impl EdgeGaps {
     }
 }
 
-/// The area `zone` may fill, kept `gap` nm inside the board outline and
-/// clear of each through cutout by the larger of `gap` and the pour's
-/// clearance; `None` for a board with no outline. A clearance the geometry
-/// cannot hold leaves the cutouts at `gap`: such a pour is refused anyway
-/// (`Unfilled::Clearance`).
-pub(super) fn pour_area(board: &PcbBoard, zone: &Zone, gap: i64) -> Option<Vec<Polygon>> {
+/// The area `zone` may fill, kept `gap` nm inside its edge (the board
+/// outline, or the edge `gaps` gives the pour) and clear of each through
+/// cutout by the larger of `gap` and the pour's clearance; `None` for a
+/// board with no outline. A clearance the geometry cannot hold leaves the
+/// cutouts at `gap`: such a pour is refused anyway (`Unfilled::Clearance`).
+pub(super) fn pour_area(
+    board: &PcbBoard,
+    zone: &Zone,
+    gaps: &EdgeGaps,
+    gap: i64,
+) -> Option<Vec<Polygon>> {
     let clearance = mm_to_nm(zone.pour_clearance_mm(board), "zone.clearance").unwrap_or(gap);
-    kept_area(board, gap, gap.max(clearance))
+    let outline = match gaps.edge_of(zone.uuid) {
+        Some(edge) => edge.to_vec(),
+        None => ring_nm(&board.outline).filter(|r| r.len() >= 3)?,
+    };
+    kept_area_within(board, outline, gap, gap.max(clearance))
 }
 
 /// The area the board outline encloses less the through cutouts, the
@@ -74,6 +118,16 @@ pub(super) fn pour_area(board: &PcbBoard, zone: &Zone, gap: i64) -> Option<Vec<P
 /// With both 0 nothing is grown, so the area is the one before #4299.
 pub(super) fn kept_area(board: &PcbBoard, edge: i64, cutout: i64) -> Option<Vec<Polygon>> {
     let outline = ring_nm(&board.outline).filter(|r| r.len() >= 3)?;
+    kept_area_within(board, outline, edge, cutout)
+}
+
+/// [`kept_area`] with `outline` as the edge.
+fn kept_area_within(
+    board: &PcbBoard,
+    outline: Vec<PointNm>,
+    edge: i64,
+    cutout: i64,
+) -> Option<Vec<Polygon>> {
     let cutouts: Vec<Polygon> = board
         .cutouts()
         .iter()

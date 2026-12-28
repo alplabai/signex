@@ -77,6 +77,29 @@ impl Signex {
             .unwrap_or_default()
     }
 
+    /// [`Self::board_pour_edge_gaps`] for an output written from `board`
+    /// (the fabrication files, Export Job, Board Print): when the rules do
+    /// not compile, one Messages line says the pours are written with no
+    /// board-edge gap, so the copper is never written gapless unsaid.
+    pub(crate) fn output_pour_edge_gaps(
+        &self,
+        path: &std::path::Path,
+        board: &signex_types::pcb::PcbBoard,
+    ) -> pcb_geom::EdgeGaps {
+        match board_design_rules(self, path, board) {
+            Ok((rules, _)) => rules.pour_edge_gaps(board),
+            Err(why) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                crate::diagnostics::log_warning(format!(
+                    "{}: {}",
+                    name.to_string_lossy(),
+                    signex_output::fab::no_edge_gaps(&why)
+                ));
+                pcb_geom::EdgeGaps::none()
+            }
+        }
+    }
+
     /// Apply a finished run, unless a newer one superseded it. A `loose`
     /// board's run says first that it was in no open project. The report
     /// is moved out of the message, copied only if something else holds it.

@@ -15,6 +15,8 @@ use signex_types::pcb_sketch::{BoardSketch, PcbHole, PcbVScore};
 use uuid::Uuid;
 
 use super::layout::{PanelLayout, PanelSegment, layout};
+use crate::EdgeGaps;
+use crate::copper::layer_mask;
 use crate::rect::RectNm;
 use crate::units::{PointNm, nm_to_mm};
 
@@ -49,14 +51,7 @@ pub fn panel_source_uuid(sources: &[Uuid], id: Uuid) -> Option<Uuid> {
 
 /// `board` arrayed into `panel`.
 pub fn panel_board(board: &PcbBoard, panel: &BoardPanel) -> Result<PcbBoard, PanelError> {
-    let layout = layout(&board.outline, panel)?;
-    let highest = board.nets.iter().map(|n| n.number).max().unwrap_or(0);
-    let stride = u64::from(highest) + 1;
-    let copies = layout.copies.len() as u64;
-    let stride = u32::try_from(stride)
-        .ok()
-        .filter(|_| stride * copies <= u64::from(u32::MAX))
-        .ok_or(PanelError::TooLarge)?;
+    let (layout, copies) = placed_copies(board, panel)?;
     let mut out = board.clone();
     out.options.panel = None;
     out.outline = corners(layout.frame);
@@ -69,17 +64,66 @@ pub fn panel_board(board: &PcbBoard, panel: &BoardPanel) -> Result<PcbBoard, Pan
     out.texts.clear();
     out.free = Default::default();
     let mut sketch = BoardSketch::default();
-    for (index, offset) in (0u32..).zip(&layout.copies) {
-        let copy = PlacedCopy {
-            index,
-            offset: offset.to_mm(),
-            stride,
-        };
+    for copy in &copies {
         copy.add(board, &mut out, &mut sketch);
     }
     add_marks(&layout, &mut out, &mut sketch);
     out.sketch = Some(sketch);
     Ok(out)
+}
+
+/// The board-edge gaps of the pours of `board`'s panel (#4299), from
+/// `gaps`, those of the board's own pours: each copy of a pour keeps its
+/// source pour's gap under the net the copy renumbers it to, from that
+/// copy's own outline. The panel's outline is its frame, so a copy's pour
+/// kept from the frame alone would fill up to and across the copy's edge.
+pub fn panel_edge_gaps(
+    board: &PcbBoard,
+    panel: &BoardPanel,
+    gaps: &EdgeGaps,
+) -> Result<EdgeGaps, PanelError> {
+    let mut out = EdgeGaps::none();
+    if gaps.is_empty() {
+        return Ok(out);
+    }
+    let (_, copies) = placed_copies(board, panel)?;
+    for copy in &copies {
+        let outline: Vec<Point> = board.outline.iter().map(|p| copy.at(*p)).collect();
+        for zone in board.zones.iter().filter(|zone| zone.is_pour()) {
+            let layers = layer_mask(std::iter::once(zone.layer.as_str()));
+            let gap = gaps.of(zone.net, layers);
+            if gap > 0 {
+                out.keep(copy.net(zone.net), layers, gap);
+                out.keep_from(copy.uuid(zone.uuid), &outline);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The panel's layout and each copy of `board` in it, its nets numbered
+/// apart from the other copies'.
+fn placed_copies(
+    board: &PcbBoard,
+    panel: &BoardPanel,
+) -> Result<(PanelLayout, Vec<PlacedCopy>), PanelError> {
+    let layout = layout(&board.outline, panel)?;
+    let highest = board.nets.iter().map(|n| n.number).max().unwrap_or(0);
+    let stride = u64::from(highest) + 1;
+    let count = layout.copies.len() as u64;
+    let stride = u32::try_from(stride)
+        .ok()
+        .filter(|_| stride * count <= u64::from(u32::MAX))
+        .ok_or(PanelError::TooLarge)?;
+    let copies = (0u32..)
+        .zip(&layout.copies)
+        .map(|(index, offset)| PlacedCopy {
+            index,
+            offset: offset.to_mm(),
+            stride,
+        })
+        .collect();
+    Ok((layout, copies))
 }
 
 fn corners(frame: RectNm) -> Vec<Point> {
