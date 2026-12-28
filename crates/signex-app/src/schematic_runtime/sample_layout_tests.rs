@@ -125,6 +125,7 @@ fn a_library_placed_power_port_draws_no_designator() {
         justify_v: signex_types::schematic::VAlign::default(),
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     let port = power_port(Some(visible));
     assert!(!reference_drawn(&port));

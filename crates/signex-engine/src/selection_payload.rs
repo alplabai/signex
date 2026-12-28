@@ -419,6 +419,7 @@ mod tests {
                 justify_v: Default::default(),
                 hidden: false,
                 font_family: None,
+                style: Default::default(),
             }),
             unit: 1,
             ..Default::default()

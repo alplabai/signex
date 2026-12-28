@@ -173,6 +173,7 @@ mod tests {
     fn label(family: Option<&str>) -> Label {
         Label {
             font_family: family.map(str::to_string),
+            style: Default::default(),
             ..Label::new("N", Point { x: 0.0, y: 0.0 }, LabelType::Net)
         }
     }
@@ -185,6 +186,7 @@ mod tests {
             rotation: 0.0,
             font_size: 1.27,
             font_family: family.map(str::to_string),
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,

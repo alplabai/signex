@@ -420,6 +420,9 @@ pub struct TextProp {
     /// is not installed: resolution happens at render time only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// Bold and italic (#4394); plain is not written.
+    #[serde(default, skip_serializing_if = "TextStyle::is_plain")]
+    pub style: TextStyle,
     #[serde(default)]
     pub justify_h: HAlign,
     #[serde(default)]
@@ -900,6 +903,8 @@ pub use not_fitted_style::{
 };
 mod note_format;
 pub use note_format::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
+mod text_style;
+pub use text_style::TextStyle;
 mod rich_note_layout;
 pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,

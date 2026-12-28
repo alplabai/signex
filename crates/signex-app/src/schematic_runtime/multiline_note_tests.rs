@@ -10,6 +10,7 @@ fn note(text: &str, v_align: VAlign, rotation: f64) -> TextNote {
         rotation,
         font_size: signex_types::schematic::SCHEMATIC_TEXT_MM,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: v_align,
         locked: false,

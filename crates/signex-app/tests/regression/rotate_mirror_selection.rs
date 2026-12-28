@@ -114,6 +114,7 @@ fn mixed_sheet(r1_mirror: (bool, bool)) -> (SchematicSheet, Ids) {
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         font_family: None,
+        style: Default::default(),
         locked: false,
         format: Default::default(),
         rich: Default::default(),
@@ -561,6 +562,7 @@ fn off_grid_symbol_with_fields() -> (SchematicSheet, uuid::Uuid) {
         justify_v: VAlign::Bottom,
         hidden: false,
         font_family: None,
+        style: Default::default(),
     };
     r1.ref_text = Some(field(-2.0));
     r1.val_text = Some(field(2.0));

@@ -93,6 +93,7 @@ mod tests {
             rotation: 0.0,
             font_size: size,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Top,
             locked: false,

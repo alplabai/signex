@@ -237,6 +237,7 @@ mod tests {
             rotation: 90.0,
             font_size: 2.5,
             font_family: Some("Iosevka".to_owned()),
+            style: Default::default(),
             justify_h: Default::default(),
             justify_v: Default::default(),
             locked: true,

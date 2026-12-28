@@ -36,6 +36,7 @@ fn text() -> TextProp {
         rotation: 90.0,
         font_size: 2.0,
         font_family: Some("Roboto".into()),
+        style: Default::default(),
         justify_h: HAlign::Right,
         justify_v: VAlign::Top,
         hidden: true,

@@ -70,6 +70,10 @@ pub struct Label {
     /// `font_family` TSV column, present only when some label sets one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// Bold and italic (#4394); on disk the optional `text_style` column,
+    /// present only when some label sets one.
+    #[serde(default, skip_serializing_if = "TextStyle::is_plain")]
+    pub style: TextStyle,
     #[serde(default)]
     pub justify: HAlign,
     #[serde(default = "default_label_v_align")]
@@ -165,6 +169,10 @@ pub struct TextNote {
     /// is not installed: resolution happens at render time only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// Bold and italic (#4394); on disk in `note_styles` of the sheet's
+    /// extras, beside the note family.
+    #[serde(default, skip_serializing_if = "TextStyle::is_plain")]
+    pub style: TextStyle,
     #[serde(default)]
     pub justify_h: HAlign,
     #[serde(default)]

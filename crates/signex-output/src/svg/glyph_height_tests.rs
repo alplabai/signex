@@ -34,6 +34,7 @@ fn capital_height_mm(family: &str) -> f64 {
             rotation: 0.0,
             font_size: LABEL_MM,
             font_family: Some(family.to_string()),
+            style: Default::default(),
             justify_h: Default::default(),
             justify_v: Default::default(),
             locked: false,

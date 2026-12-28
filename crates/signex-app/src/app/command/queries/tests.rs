@@ -98,6 +98,7 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
             rotation: 0.0,
             font_size: 1.27,
             font_family: None,
+            style: Default::default(),
             justify_h: HAlign::Left,
             justify_v: VAlign::Bottom,
             locked: false,

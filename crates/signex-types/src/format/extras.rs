@@ -122,6 +122,13 @@ pub(in crate::format) struct SymbolExtras {
     pub(in crate::format) ref_font_family: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(in crate::format) val_font_family: Option<String>,
+    /// Bold and italic of the reference and value text (#4394,
+    /// `snxsch/1.15`), kept here beside the families for the same reason;
+    /// written only for a text that is not plain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::format) ref_style: Option<crate::schematic::TextStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(in crate::format) val_style: Option<crate::schematic::TextStyle>,
     /// Library body-style tag (`2` = alternate / De Morgan). Written only
     /// for a symbol showing the alternate body, so every file that has none
     /// stays byte-identical. A value other than 1 or 2, or one that is
@@ -202,6 +209,8 @@ impl Default for SymbolExtras {
             val_text: None,
             ref_font_family: None,
             val_font_family: None,
+            ref_style: None,
+            val_style: None,
             body_style: None,
             library_id: None,
             row_id: None,
@@ -241,6 +250,8 @@ impl SymbolExtras {
             && self.val_text.is_none()
             && self.ref_font_family.is_none()
             && self.val_font_family.is_none()
+            && self.ref_style.is_none()
+            && self.val_style.is_none()
             && self.body_style.is_none()
             && self.library_id.is_none()
             && self.row_id.is_none()
@@ -284,6 +295,8 @@ impl SymbolExtras {
             val_text: s.val_text.clone().map(without_font_family),
             ref_font_family: s.ref_text.as_ref().and_then(|t| t.font_family.clone()),
             val_font_family: s.val_text.as_ref().and_then(|t| t.font_family.clone()),
+            ref_style: s.ref_text.as_ref().and_then(styled),
+            val_style: s.val_text.as_ref().and_then(styled),
             body_style: (!s.body_style.is_normal())
                 .then(|| toml::Value::Integer(i64::from(s.body_style.tag()))),
             library_id: s.library_id,
@@ -360,6 +373,11 @@ pub(in crate::format) struct SheetExtras {
     /// so are gone after the next save.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(in crate::format) note_font_families: BTreeMap<String, String>,
+    /// Bold and italic of text notes by note uuid (#4394, `snxsch/1.15`),
+    /// kept beside the notes as their families are; only notes that are not
+    /// plain are listed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(in crate::format) note_styles: BTreeMap<String, crate::schematic::TextStyle>,
     /// Stored text widths (#2029); omitted when empty so a sheet without any
     /// re-saves byte-identical. A table, so a build that predates it keeps it
     /// as an unknown key of `[extras.sheet]`.
@@ -450,6 +468,7 @@ impl SheetExtras {
             && self.net_parameters.is_empty()
             && self.font_family.is_none()
             && self.note_font_families.is_empty()
+            && self.note_styles.is_empty()
             && self.text_extents.is_empty()
             && self.drawing_placements.is_empty()
             && self.locked_objects.is_empty()
@@ -477,6 +496,7 @@ impl SheetExtras {
                 .cloned()
                 .map(|mut note| {
                     note.font_family = None;
+                    note.style = crate::schematic::TextStyle::default();
                     note.locked = false;
                     note.format = crate::schematic::TextNoteFormat::Plain;
                     note.rich = crate::schematic::RichNoteLayout::default();
@@ -523,6 +543,12 @@ impl SheetExtras {
                 .text_notes
                 .iter()
                 .filter_map(|note| Some((note.uuid.to_string(), note.font_family.clone()?)))
+                .collect(),
+            note_styles: s
+                .text_notes
+                .iter()
+                .filter(|note| !note.style.is_plain())
+                .map(|note| (note.uuid.to_string(), note.style))
                 .collect(),
             text_extents: super::text_extents_extras::encode(&s.text_extents.retained(s)),
             drawing_placements: s
@@ -574,11 +600,18 @@ impl SheetExtras {
     }
 }
 
-/// A reference/value text property without its family, which is stored in
-/// the symbol's own table (see [`SymbolExtras::ref_font_family`]).
+/// A reference/value text property without its family and style, which are
+/// stored in the symbol's own table (see [`SymbolExtras::ref_font_family`],
+/// [`SymbolExtras::ref_style`]).
 fn without_font_family(mut prop: crate::schematic::TextProp) -> crate::schematic::TextProp {
     prop.font_family = None;
+    prop.style = crate::schematic::TextStyle::default();
     prop
+}
+
+/// The style of `prop` when it is not plain, for its extras key.
+fn styled(prop: &crate::schematic::TextProp) -> Option<crate::schematic::TextStyle> {
+    (!prop.style.is_plain()).then_some(prop.style)
 }
 
 /// Deserialize a library-link id, mapping a value that is not a UUID to

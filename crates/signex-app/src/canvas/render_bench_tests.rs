@@ -100,6 +100,7 @@ fn text_prop(x: f64, y: f64, text: bool) -> TextProp {
         justify_v: VAlign::Top,
         hidden: !text,
         font_family: None,
+        style: Default::default(),
     }
 }
 
@@ -210,6 +211,7 @@ pub(super) fn generate(cols: usize, rows: usize, v: Variant) -> Generated {
                         shape: String::new(),
                         font_size: 1.27,
                         font_family: None,
+                        style: Default::default(),
                         justify: HAlign::Left,
                         justify_v: VAlign::Bottom,
                         unknown_columns: Default::default(),
@@ -251,6 +253,7 @@ pub(super) fn generate(cols: usize, rows: usize, v: Variant) -> Generated {
                     rotation: 0.0,
                     font_size: 1.27,
                     font_family: None,
+                    style: Default::default(),
                     justify_h: HAlign::Left,
                     justify_v: VAlign::Top,
                     locked: false,

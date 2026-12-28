@@ -15,6 +15,7 @@ fn label(id: Uuid, family: Option<&str>) -> Label {
     Label {
         uuid: id,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         ..Label::new("VIN", Point { x: 1.0, y: 1.0 }, LabelType::Net)
     }
 }
@@ -27,6 +28,7 @@ fn note(id: Uuid, family: Option<&str>) -> TextNote {
         rotation: 0.0,
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,
@@ -41,6 +43,7 @@ fn prop(family: Option<&str>, hidden: bool) -> TextProp {
         rotation: 0.0,
         font_size: 1.27,
         font_family: family.map(str::to_string),
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         hidden,

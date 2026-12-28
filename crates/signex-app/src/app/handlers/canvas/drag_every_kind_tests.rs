@@ -583,6 +583,7 @@ fn a_text_note_drags() {
         rotation: 0.0,
         font_size: 2.54,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         locked: false,

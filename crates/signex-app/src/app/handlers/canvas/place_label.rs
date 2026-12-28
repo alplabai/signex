@@ -117,6 +117,7 @@ pub(crate) fn label_command(at: Point, spec: LabelSpec) -> signex_engine::Comman
         justify: spec.justify_h,
         justify_v: spec.justify_v,
         font_family: spec.font_family,
+        style: Default::default(),
         ..Label::new(spec.text, at, spec.label_type)
     };
     signex_engine::Command::PlaceLabel { label }

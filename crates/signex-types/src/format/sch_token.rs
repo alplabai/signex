@@ -112,10 +112,20 @@ pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 /// byte.
 pub const SNXSCH_FORMAT_FIELD_TEXTS: &str = "snxsch/1.14";
 
+/// Written while a designator, value, parameter text, net label or text note
+/// is bold or italic (`ref_style` / `val_style` in `[extras.symbols.<uuid>]`,
+/// `note_styles` in `[extras.sheet]`, the label `text_style` column, #4394),
+/// refs-only or embedding, whatever else the sheet holds (1.15 is 1.14 plus
+/// text styles). A build that reads up to 1.14 keeps the keys and the column
+/// as unknown but would draw the texts plain, so it opens 1.15 read-only. A
+/// sheet whose texts are all plain keeps its token, byte for byte. The final
+/// number is set when the change lands.
+pub const SNXSCH_FORMAT_TEXT_STYLE: &str = "snxsch/1.15";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_FIELD_TEXTS,
+    current: SNXSCH_FORMAT_TEXT_STYLE,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -132,6 +142,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
         SNXSCH_FORMAT_DEVICE_SHEETS,
         SNXSCH_FORMAT_FIELD_TEXTS,
+        SNXSCH_FORMAT_TEXT_STYLE,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -187,7 +198,22 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
     sheet.symbols.iter().any(|s| !s.field_texts.is_empty())
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
+/// Whether a text of `sheet` is bold or italic (#4394): a part's
+/// designator, value or parameter text, a net label or a text note.
+fn has_text_style(sheet: &SchematicSheet) -> bool {
+    let part = |s: &crate::schematic::Symbol| {
+        (s.ref_text.iter())
+            .chain(s.val_text.iter())
+            .chain(s.field_texts.iter().map(|field| &field.text))
+            .any(|text| !text.style.is_plain())
+    };
+    sheet.symbols.iter().any(part)
+        || sheet.labels.iter().any(|label| !label.style.is_plain())
+        || sheet.text_notes.iter().any(|note| !note.style.is_plain())
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_TEXT_STYLE`] while a
+/// text is bold or italic, else [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
 /// part carries a parameter text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
 /// a sheet symbol links a device schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] while it holds a timing diagram, else
@@ -198,7 +224,9 @@ fn has_field_texts(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_text_style(sheet) {
+        SNXSCH_FORMAT_TEXT_STYLE
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS
@@ -218,6 +246,7 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_TEXT_STYLE`] when a text is bold or italic, else
 /// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
 /// schematic, else
@@ -237,7 +266,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_field_texts(sheet) {
+    if has_text_style(sheet) {
+        SNXSCH_FORMAT_TEXT_STYLE
+    } else if has_field_texts(sheet) {
         SNXSCH_FORMAT_FIELD_TEXTS
     } else if has_device_sheets(sheet) {
         SNXSCH_FORMAT_DEVICE_SHEETS

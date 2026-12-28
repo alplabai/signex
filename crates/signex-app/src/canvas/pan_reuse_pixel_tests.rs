@@ -416,6 +416,7 @@ fn oversize_note(x: f32, justify_h: HAlign) -> signex_types::schematic::TextNote
         rotation: 0.0,
         font_size: f64::from(1100.0 / SCALE * signex_types::font::mm_per_em(None)),
         font_family: None,
+        style: Default::default(),
         justify_h,
         justify_v: VAlign::Bottom,
         locked: false,

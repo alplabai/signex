@@ -96,6 +96,7 @@ fn unplaced_text(symbol: &Symbol) -> TextProp {
         rotation: 0.0,
         font_size: SCHEMATIC_TEXT_MM,
         font_family: None,
+        style: Default::default(),
         justify_h: HAlign::Left,
         justify_v: VAlign::Center,
         hidden: false,

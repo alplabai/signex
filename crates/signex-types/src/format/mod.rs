@@ -202,6 +202,8 @@ mod tests;
 #[cfg(test)]
 mod text_extents_tests;
 #[cfg(test)]
+mod text_style_tests;
+#[cfg(test)]
 mod toml_coordinate_range_tests;
 #[cfg(test)]
 mod unknown_columns_tests;
@@ -253,7 +255,8 @@ pub use sch_token::{
     SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
     SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES,
     SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
-    SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_TEXT_STYLE, SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
+    snxsch_token,
 };
 pub use sheet_template::{
     CUSTOM_PAGE_TOKEN, MAX_TEMPLATE_CELLS, MAX_TEMPLATE_FIELDS, SNXSHT_FORMAT_V1, SNXSHT_VERSION,
@@ -609,6 +612,9 @@ impl SnxSchematic {
                         .get(&note.uuid.to_string())
                         .cloned()
                         .or(note.font_family);
+                    if let Some(style) = sheet_extras.note_styles.get(&note.uuid.to_string()) {
+                        note.style = *style;
+                    }
                     note.locked = locked_objects.contains(note.uuid.to_string().as_str());
                     note.format = note_formats
                         .get(&note.uuid.to_string())

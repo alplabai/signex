@@ -422,6 +422,7 @@ mod tests {
                 rotation: 0.0,
                 font_size: 2.0,
                 font_family: family.map(str::to_string),
+                style: Default::default(),
                 justify_h: Default::default(),
                 justify_v: Default::default(),
                 locked: false,
@@ -500,6 +501,7 @@ mod tests {
                 justify_v: Default::default(),
                 hidden: false,
                 font_family: None,
+                style: Default::default(),
             }),
             instances: vec![entry(1, "R1"), entry(2, "R101")],
             ..Default::default()

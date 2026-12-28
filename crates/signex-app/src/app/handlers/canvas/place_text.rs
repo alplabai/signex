@@ -37,6 +37,7 @@ fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
             justify_h: pp.justify_h,
             justify_v: pp.justify_v,
             font_family: app.document_state.placed_font_family_from_form(&pp.font),
+            style: Default::default(),
             ..note
         },
         None => note,
@@ -56,6 +57,7 @@ fn text_note_from_defaults(app: &Signex, at: Point, text: String) -> TextNote {
         justify_h: HAlign::Left,
         justify_v: VAlign::default(),
         font_family: app.document_state.placed_font_family(),
+        style: Default::default(),
         locked: false,
         format: Default::default(),
         rich: Default::default(),

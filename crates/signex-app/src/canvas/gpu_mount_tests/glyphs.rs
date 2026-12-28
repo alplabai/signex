@@ -259,6 +259,7 @@ fn rotated_text_stays_above_atlas_text_and_below_the_selection() {
         rotation: 0.0,
         font_size: 4.0,
         font_family: None,
+        style: Default::default(),
         justify_h: Default::default(),
         justify_v: signex_types::schematic::VAlign::Bottom,
         locked: false,
