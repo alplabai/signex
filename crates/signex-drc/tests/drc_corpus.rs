@@ -92,8 +92,12 @@ fn ten_thousand_tracks_are_checked_within_the_debug_budget() {
 }
 
 fn rev4369_time(name: &str, filled: bool) -> Option<std::time::Duration> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/routing-corpus").join(name);
-    let mut board = SnxPcb::parse(&std::fs::read_to_string(path).expect("corpus")).expect("parses").board;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/routing-corpus")
+        .join(name);
+    let mut board = SnxPcb::parse(&std::fs::read_to_string(path).expect("corpus"))
+        .expect("parses")
+        .board;
     if !filled {
         for g in board.footprints.iter_mut().flat_map(|f| &mut f.graphics) {
             if g.layer.contains("Silk") {
@@ -126,7 +130,10 @@ fn rev4369_time(name: &str, filled: bool) -> Option<std::time::Duration> {
 fn rev4369_logo_time() {
     for name in ["ligra-back.snxpcb", "open64.snxpcb"] {
         for filled in [false, true] {
-            println!("{name} filled={filled}: {:?} (None = over 180 s)", rev4369_time(name, filled));
+            println!(
+                "{name} filled={filled}: {:?} (None = over 180 s)",
+                rev4369_time(name, filled)
+            );
         }
     }
 }

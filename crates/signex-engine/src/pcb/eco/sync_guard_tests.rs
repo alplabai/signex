@@ -346,18 +346,43 @@ fn a_resolvable_unlabelled_net_still_syncs() {
 #[test]
 fn rev4369_a_two_pin_net_between_unresolved_parts_is_not_a_match() {
     let fp = |id, name: &str, unit, pin: &str, x| {
-        board_fp(id, name, "", &[unit], &resolved("SOIC", 0x804, "1.0.0", &[pin]), (x, 10.0))
+        board_fp(
+            id,
+            name,
+            "",
+            &[unit],
+            &resolved("SOIC", 0x804, "1.0.0", &[pin]),
+            (x, 10.0),
+        )
     };
-    let mut b = board(vec![fp(0xa1, "U1", 0x101, "4", 10.0), fp(0xa2, "U2", 0x102, "5", 30.0)]);
+    let mut b = board(vec![
+        fp(0xa1, "U1", 0x101, "4", 10.0),
+        fp(0xa2, "U2", 0x102, "5", 30.0),
+    ]);
     for (i, name) in ["NC_U1_4", "NC_U2_5"].into_iter().enumerate() {
         let number = i as u32 + 1;
-        b.nets.push(signex_types::pcb::NetDef { number, name: name.into() });
-        b.footprints[i].pads[0].net = Some(signex_types::pcb::PadNet { number, name: name.into() });
+        b.nets.push(signex_types::pcb::NetDef {
+            number,
+            name: name.into(),
+        });
+        b.footprints[i].pads[0].net = Some(signex_types::pcb::PadNet {
+            number,
+            name: name.into(),
+        });
     }
-    let lost = || Err(FootprintResolveError::NotFound { library: u(LIB), footprint: u(0x804), version: "1.0.0".into() });
+    let lost = || {
+        Err(FootprintResolveError::NotFound {
+            library: u(LIB),
+            footprint: u(0x804),
+            version: "1.0.0".into(),
+        })
+    };
     let design = Design::new(
         b,
-        vec![part("U1", &[0x101], "", lost()), part("U2", &[0x102], "", lost())],
+        vec![
+            part("U1", &[0x101], "", lost()),
+            part("U2", &[0x102], "", lost()),
+        ],
         netlist(&[("N$1", &[(0x101, "U1", "4"), (0x102, "U2", "5")])]),
     );
     let list = design.diff();

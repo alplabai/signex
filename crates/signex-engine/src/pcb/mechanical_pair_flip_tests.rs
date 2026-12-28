@@ -183,7 +183,10 @@ fn rev4369_setting_a_pair_leaves_an_imported_bottom_drawing_alone() {
     board.options.mechanical_pairs = MechanicalPairs::default();
     let mut engine = BoardEngine::new(board, 1);
     change_pairs(&mut engine, &[(13, 15)]);
-    assert_eq!(graphic_layers(&engine.board().footprints[0])[0], "Mechanical15");
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0])[0],
+        "Mechanical15"
+    );
 }
 
 /// The bottom parts left alone with a drawing on a newly paired layer are

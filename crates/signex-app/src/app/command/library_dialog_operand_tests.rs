@@ -507,15 +507,23 @@ fn rev4369_the_new_copy_line_and_answer() {
     let ops = ["name=SOIC-8", "kind=footprint", path_arg.as_str()];
     let first = answer(headless(&mut app, "copy_stock_to_library", &ops));
     let old = PathBuf::from(first["copy"].as_str().expect("the copy"));
-    let mut aged = signex_library::FootprintFile::from_bytes(&std::fs::read(&old).expect("reads")).expect("parses");
+    let mut aged = signex_library::FootprintFile::from_bytes(&std::fs::read(&old).expect("reads"))
+        .expect("parses");
     aged.footprints[0].version = "0.0.0".into();
     std::fs::write(&old, aged.to_toml_string().expect("encodes")).expect("written");
     let since = crate::diagnostics::newest_entry_id().unwrap_or(0);
     let second = answer(headless(&mut app, "copy_stock_to_library", &ops));
     assert_ne!(second["copy"], first["copy"], "a new copy was made");
-    let said: Vec<String> = crate::diagnostics::recent_entries().iter().filter(|e| e.id > since).map(|e| e.message.clone()).collect();
+    let said: Vec<String> = crate::diagnostics::recent_entries()
+        .iter()
+        .filter(|e| e.id > since)
+        .map(|e| e.message.clone())
+        .collect();
     println!("answer {second}\nsaid {said:#?}");
     let line = said.iter().any(|m| m.contains("the old copy is left"));
     let told = second.to_string().contains(old.to_str().expect("utf-8"));
-    assert!(line && told, "line whole: {line}, answer names the old copy: {told}");
+    assert!(
+        line && told,
+        "line whole: {line}, answer names the old copy: {told}"
+    );
 }

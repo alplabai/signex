@@ -127,7 +127,12 @@ fn rev4369_filled_board_polygon_on_silk() {
         &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)],
     );
     let r = report_with(&b, Limit::MinSilkToPad(200_000));
-    assert!(!r.violations.is_empty() || !run_is_complete(&r), "clean {} complete {}", r.is_clean(), run_is_complete(&r));
+    assert!(
+        !r.violations.is_empty() || !run_is_complete(&r),
+        "clean {} complete {}",
+        r.is_clean(),
+        run_is_complete(&r)
+    );
 }
 
 #[test]
@@ -137,12 +142,31 @@ fn rev4369_filled_board_polygon_on_mask() {
         &[(0.55, -0.5), (2.0, -0.5), (2.0, 0.5), (0.55, 0.5)],
     );
     let r = report_with(&b, Limit::MinMaskSliver(100_000));
-    assert!(!r.violations.is_empty() || !run_is_complete(&r), "clean {} complete {}", r.is_clean(), run_is_complete(&r));
+    assert!(
+        !r.violations.is_empty() || !run_is_complete(&r),
+        "clean {} complete {}",
+        r.is_clean(),
+        run_is_complete(&r)
+    );
 }
 
 fn rev4369_keyhole(p: signex_types::pcb::Pad) -> PcbBoard {
-    let ring = [(-3., -3.), (3., -3.), (3., 3.), (-3., 3.), (-3., -3.), (-1., -1.), (-1., 1.), (1., 1.), (1., -1.), (-1., -1.)];
-    let points: Vec<_> = ring.iter().map(|(x, y): &(f64, f64)| serde_json::json!({"x": x, "y": y})).collect();
+    let ring = [
+        (-3., -3.),
+        (3., -3.),
+        (3., 3.),
+        (-3., 3.),
+        (-3., -3.),
+        (-1., -1.),
+        (-1., 1.),
+        (1., 1.),
+        (1., -1.),
+        (-1., -1.),
+    ];
+    let points: Vec<_> = ring
+        .iter()
+        .map(|(x, y): &(f64, f64)| serde_json::json!({"x": x, "y": y}))
+        .collect();
     let mut logo = footprint(2, vec![]);
     logo.graphics.push(
         serde_json::from_value(serde_json::json!({
@@ -166,5 +190,10 @@ fn rev4369_round_pad_under_the_ink_is_found() {
     covered.shape = signex_types::pcb::PadShape::Circle;
     covered.size = Point::new(0.6, 0.6);
     let r = report_with(&rev4369_keyhole(covered), Limit::MinSilkToPad(150_000));
-    assert!(!r.violations.is_empty(), "clean {} complete {}", r.is_clean(), run_is_complete(&r));
+    assert!(
+        !r.violations.is_empty(),
+        "clean {} complete {}",
+        r.is_clean(),
+        run_is_complete(&r)
+    );
 }

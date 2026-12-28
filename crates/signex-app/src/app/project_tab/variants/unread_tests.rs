@@ -307,12 +307,21 @@ fn rev4369_duplicate_works_again_once_the_sheet_is_repaired_on_disk() {
         settle(app, task);
     };
     ask(&mut app);
-    assert_eq!(data(&app).variant_definitions, ["Lite"], "refused while missing");
+    assert_eq!(
+        data(&app).variant_definitions,
+        ["Lite"],
+        "refused while missing"
+    );
     let text = signex_types::format::SnxSchematic::new(SchematicSheet::default())
         .write_string()
         .expect("the sheet encodes");
     std::fs::write(dir.path().join("unread.snxsch"), text).expect("restored");
     ask(&mut app);
     ask(&mut app);
-    assert_eq!(data(&app).variant_definitions.len(), 2, "{:?}", lines(&app, id));
+    assert_eq!(
+        data(&app).variant_definitions.len(),
+        2,
+        "{:?}",
+        lines(&app, id)
+    );
 }

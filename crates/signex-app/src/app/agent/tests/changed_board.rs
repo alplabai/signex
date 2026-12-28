@@ -80,7 +80,11 @@ fn rev4369_every_edit_of_an_unsaved_block_diagram_lists_it() {
     };
     let doc = path.display().to_string();
     for name in ["A", "B"] {
-        let reply = super::call_settled(&mut app, "block_add", json!({"document": doc, "name": name}));
+        let reply = super::call_settled(
+            &mut app,
+            "block_add",
+            json!({"document": doc, "name": name}),
+        );
         assert_eq!(reply["status"], "answered", "{reply}");
         let revision = app.document_state.document_revision(&path);
         println!("{name}: {reply} revision {revision:?}");
