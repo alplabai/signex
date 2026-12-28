@@ -260,6 +260,63 @@ mod tests {
         );
     }
 
+    /// How many pixels of a blue wire show on the page where a rich note
+    /// filled in `fill` lies over it.
+    fn rev4381_wire_pixels_under_a_note(fill: Option<signex_types::theme::Color>) -> usize {
+        use signex_types::theme::Color;
+
+        let mut note = rich_note("Notes\n\nMore\n\nMore", NoteFrame::None);
+        note.fill = fill;
+        note.text_color = Some(Color::new(0, 0, 0, 255));
+        let mut ctx = crate::pdf::tests::sample_ctx(1);
+        let snapshot = &mut ctx.sheets[0];
+        snapshot.schematic = signex_types::schematic::SchematicSheet {
+            paper_size: "A4".to_string(),
+            text_notes: vec![note],
+            wires: vec![signex_types::schematic::Wire {
+                uuid: uuid::Uuid::from_u128(1),
+                start: Point::new(30.0, 13.0),
+                end: Point::new(45.0, 13.0),
+                color: Some(Color::new(0, 0, 255, 255)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let opts = crate::pdf::PdfOptions {
+            note_compiler: NoteCompiler::shared(),
+            ..Default::default()
+        };
+        let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);
+        let scale = 4.0;
+        let page =
+            super::super::SvgRenderContext::from_sheet(snapshot, &opts, w_mm, h_mm, scale, None);
+        let xform = PageTransform::new(snapshot, w_mm, h_mm, &opts, scale);
+        let (w, h) = (page.width.ceil() as usize, page.height.ceil() as usize);
+        let rgba = page.rasterize_rgba(w as u32, h as u32).expect("a raster");
+        let columns = xform.x(31.0) as usize..xform.x(44.0) as usize;
+        let rows = xform.px_y(12.0) as usize..xform.px_y(14.0) as usize;
+        rows.flat_map(|y| columns.clone().map(move |x| (y * w + x) * 4))
+            .filter(|&at| u16::from(rgba[at + 2]) > u16::from(rgba[at]) + 60)
+            .count()
+    }
+
+    #[test]
+    fn rev4381_a_see_through_rich_note_fill_leaves_the_wire_under_it_visible() {
+        use signex_types::theme::Color;
+
+        let yellow = |alpha| Some(Color::new(255, 255, 0, alpha));
+        let bare = rev4381_wire_pixels_under_a_note(None);
+        assert!(bare > 0, "control: the wire shows with no fill");
+        let solid = rev4381_wire_pixels_under_a_note(yellow(255));
+        assert_eq!(solid, 0, "control: a solid fill covers the wire");
+        let clear = rev4381_wire_pixels_under_a_note(yellow(0));
+        let see_through = rev4381_wire_pixels_under_a_note(yellow(64));
+        assert!(
+            clear > 0 && see_through > 0,
+            "wire pixels: no fill {bare}, alpha 0 {clear}, alpha 64 {see_through}, solid {solid}"
+        );
+    }
+
     #[test]
     fn a_note_that_does_not_compile_has_no_paths() {
         let note = rich_note("#nope(", NoteFrame::Border);

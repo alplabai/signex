@@ -22,6 +22,79 @@ fn uart(name: &str, kind: LabelType) -> SchematicSheet {
     port_sheet("UART", &["TX", "RX"], name, kind)
 }
 
+/// `sheet` with a part of each of `references` wired to the entries of its
+/// one connector, in order.
+fn rev4381_wired(mut sheet: SchematicSheet, references: &[&str]) -> SchematicSheet {
+    use signex_types::schematic::{Point, Wire};
+
+    for (index, reference) in references.iter().enumerate() {
+        let entry = sheet.harness.connectors[0].entry_point(index);
+        let pin = Point::new(entry.x - 10.0, entry.y);
+        crate::fixtures::class_conflict_pin(&mut sheet, reference, pin);
+        sheet.wires.push(Wire {
+            uuid: uuid::Uuid::now_v7(),
+            start: pin,
+            end: entry,
+            ..Default::default()
+        });
+    }
+    sheet
+}
+
+#[test]
+fn rev4381_an_entry_that_stops_at_a_carrying_peer_is_named() {
+    let main = || {
+        let sheet = port_sheet("UART", &["TX", "RX", "CTS"], "UART", LabelType::Global);
+        rev4381_wired(sheet, &["U1", "U2", "U3"])
+    };
+    let far = |kind| {
+        rev4381_wired(
+            port_sheet("UART", &["TX", "RX"], "UART", kind),
+            &["J1", "J2"],
+        )
+    };
+    let names_cts = |project: &OwnedProject| {
+        let found = hits(project, RuleKind::HarnessEntryMismatch);
+        let named = (found.iter()).any(|(key, m)| key == "main.snxsch" && m.contains("CTS"));
+        (named, found)
+    };
+
+    // Control: with the far connector on the peer itself, CTS is named.
+    let direct = flat_project(vec![
+        ("main.snxsch", main()),
+        ("conn.snxsch", far(LabelType::Global)),
+    ]);
+    let (named, found) = names_cts(&direct);
+    assert!(named, "control: a direct peer: {found:?}");
+
+    let carried = crate::project_harness_fixtures::rev4381_global_port_through_a_carry(
+        main(),
+        far(LabelType::Hierarchical),
+    );
+    // Control: the netlist joins TX and RX through the carry and leaves CTS alone.
+    let nets = signex_net::build_project_netlist(&carried.graph())
+        .netlist
+        .nets;
+    let with = |reference: &str| -> Vec<&str> {
+        let net = (nets.iter())
+            .find(|n| n.terminals.iter().any(|t| t.reference == reference))
+            .expect("a net");
+        let mut on: Vec<&str> = (net.terminals.iter())
+            .map(|t| t.reference.as_str())
+            .collect();
+        on.sort_unstable();
+        on
+    };
+    assert_eq!(with("U1"), ["J1", "U1"], "control: TX");
+    assert_eq!(with("U2"), ["J2", "U2"], "control: RX");
+    assert_eq!(with("U3"), ["U3"], "control: CTS");
+    // Control: the carry is counted as a joined peer.
+    assert_eq!(hits(&carried, RuleKind::HarnessPortJoined).len(), 2);
+
+    let (named, found) = names_cts(&carried);
+    assert!(named, "CTS stops at the carry: {found:?}");
+}
+
 /// The rule fixtures `every_rule_emits_its_default_severity` and the waiver
 /// identity tests iterate over cover both new rules.
 #[test]

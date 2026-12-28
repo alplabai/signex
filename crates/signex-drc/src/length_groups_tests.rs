@@ -74,6 +74,46 @@ fn messages(board: &PcbBoard) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn rev4381_a_group_measured_through_an_unusable_stack_is_not_a_clean_complete_run() {
+    use signex_types::pcb_stack::{LayerStack, StackLayerKind};
+
+    // B: 5 mm on top, a through via, 4.9 mm on the bottom = 9.9 mm of track.
+    let mut b = with_groups(10.0, 5.0, vec![group(&["A", "B"], 10.0, 0.25, Some(0.25))]);
+    b.vias.push(crate::tests::via(1, (5.0, 4.0), 2));
+    b.segments
+        .push(track(9, (5.0, 4.0), (9.9, 4.0), 2, "BottomCopper"));
+    let healthy = LayerStack::derived(&b.layers, b.thickness);
+    let mut unusable = healthy.clone();
+    for row in &mut unusable.layers {
+        if row.kind == StackLayerKind::Dielectric {
+            row.thickness_mm = 0.0;
+        }
+    }
+    let outcome = |b: &PcbBoard| {
+        let report = run(b, &DrcRules::new(200_000));
+        (
+            length_findings(b),
+            crate::findings::run_is_complete(&report),
+        )
+    };
+
+    b.stackup = Some(healthy);
+    let (found, complete) = outcome(&b);
+    assert!(
+        (found.iter()).any(|v| v.kind == ViolationKind::MatchedLengthSkew),
+        "control: the barrel counts: {found:?}"
+    );
+    assert!(complete, "control: the healthy run is complete");
+
+    b.stackup = Some(unusable);
+    let (found, complete) = outcome(&b);
+    assert!(
+        !found.is_empty() || !complete,
+        "no length finding, and the run says it is complete"
+    );
+}
+
 /// Two members 0.343 mm apart against a 0.25 mm skew give one finding
 /// naming the longest and shortest, the spread and the skew; both members
 /// are in the band, so no member finding.

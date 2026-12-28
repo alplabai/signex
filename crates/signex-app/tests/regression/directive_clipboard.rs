@@ -106,6 +106,76 @@ fn copied() -> (Signex, String) {
     (app, text)
 }
 
+/// What `message` says in Messages or the notice area about a copy, with a
+/// bus entry selected and also a directive when `mixed`. The log is shared by
+/// the process: run these with one test thread.
+fn rev4381_said_about_a_copy(message: EditMsg, mixed: bool) -> (Signex, Vec<String>) {
+    use signex_app::diagnostics::{init_logging, newest_entry_id, recent_entries};
+
+    // An error only says that another test installed the logger already.
+    let _ = init_logging();
+    let entry = id(50);
+    let mut sheet = sheet_with_directives();
+    sheet.bus_entries.push(signex_types::schematic::BusEntry {
+        uuid: entry,
+        position: Point::new(20.32, 20.32),
+        size: (2.54, 2.54),
+    });
+    let mut app = app_with_sheet(sheet);
+    let mut selected = vec![SelectedItem::new(entry, SelectedKind::BusEntry)];
+    if mixed {
+        selected.push(SelectedItem::new(id(1), SelectedKind::Directive));
+    }
+    app.interaction_state.active_canvas_mut().selected = selected;
+    let last = newest_entry_id();
+    if matches!(message, EditMsg::Duplicate) {
+        send_and_settle(&mut app, message, PasteIntent::Duplicate);
+    } else {
+        let _ = app.update(Message::Edit(message));
+    }
+    let notice = (app.document_view.error_notice.as_ref()).map(|n| format!("{n:?}"));
+    let said = (recent_entries().into_iter())
+        .filter(|e| Some(e.id) > last)
+        .map(|e| e.message)
+        .chain(notice)
+        .collect();
+    (app, said)
+}
+
+fn rev4381_assert_the_left_out_entry_is_said(message: EditMsg) {
+    let names_the_loss = |said: &[String]| {
+        said.iter().any(|line| {
+            let line = line.to_lowercase();
+            ["bus entr", "copied", "carried", "left out"]
+                .iter()
+                .any(|word| line.contains(word))
+        })
+    };
+    let (_, said) = rev4381_said_about_a_copy(message.clone(), false);
+    assert!(
+        names_the_loss(&said),
+        "control: a bus entry alone is reported: {said:?}"
+    );
+
+    let (app, said) = rev4381_said_about_a_copy(message, true);
+    let copied = app.interaction_state.clipboard.as_ref();
+    assert!(copied.is_some(), "control: the directive is carried");
+    assert!(
+        names_the_loss(&said),
+        "the bus entry left out is never said; all that was said: {said:?}"
+    );
+}
+
+#[test]
+fn rev4381_a_copy_that_leaves_a_bus_entry_out_says_so() {
+    rev4381_assert_the_left_out_entry_is_said(EditMsg::Copy);
+}
+
+#[test]
+fn rev4381_a_duplicate_that_leaves_a_bus_entry_out_says_so() {
+    rev4381_assert_the_left_out_entry_is_said(EditMsg::Duplicate);
+}
+
 #[test]
 fn copy_and_paste_carry_every_directive_under_fresh_ids_as_one_step() {
     let (mut app, text) = copied();

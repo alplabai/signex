@@ -6,11 +6,62 @@ use std::collections::HashMap;
 
 use signex_net::{ProjectGraph, ProjectRoot, SheetKey};
 use signex_types::schematic::{
-    ChildSheet, FillType, HarnessWire, Label, LabelType, Point, SchematicSheet,
+    ChildSheet, FillType, HarnessWire, Label, LabelType, Point, SchematicSheet, SheetPin,
 };
 use uuid::Uuid;
 
 use crate::fixtures::harness_connector;
+
+/// `main` as a flat root, and `io.snxsch`, a root whose Global port `UART`
+/// only passes the harness on to the typed entry `UART` of `conn.snxsch`.
+pub(crate) fn rev4381_global_port_through_a_carry(
+    main: SchematicSheet,
+    conn: SchematicSheet,
+) -> OwnedProject {
+    let (port, entry) = (pt(5.0, 20.0), pt(60.0, 20.0));
+    let pin = SheetPin {
+        uuid: Uuid::now_v7(),
+        name: "UART".into(),
+        direction: String::new(),
+        position: entry,
+        rotation: 0.0,
+        auto_generated: false,
+        user_moved: false,
+    };
+    let mut io = SchematicSheet::default();
+    io.harness.wires.push(HarnessWire {
+        uuid: Uuid::now_v7(),
+        start: port,
+        end: entry,
+        locked: false,
+    });
+    io.labels.push(Label::new("UART", port, LabelType::Global));
+    io.harness.entry_types.insert(pin.uuid, "UART".into());
+    io.child_sheets.push(ChildSheet {
+        uuid: Uuid::now_v7(),
+        name: "conn".into(),
+        filename: "conn.snxsch".into(),
+        position: pt(60.0, 10.0),
+        size: (20.0, 20.0),
+        stroke_width: 0.0,
+        fill: FillType::None,
+        stroke_color: None,
+        fill_color: None,
+        fields_autoplaced: false,
+        pins: vec![pin],
+        instances: Vec::new(),
+        library_sheet: None,
+    });
+    let mut project = flat_project(vec![("main.snxsch", main), ("io.snxsch", io)]);
+    let key = SheetKey::new("conn.snxsch");
+    project.sheets.insert(key.clone(), conn);
+    project.resolved.insert(key.clone(), HashMap::new());
+    project.resolved.insert(
+        SheetKey::new("io.snxsch"),
+        HashMap::from([("conn.snxsch".to_string(), key)]),
+    );
+    project
+}
 
 /// A project's inputs, owned, so a test can hold the graph that borrows them.
 pub(crate) struct OwnedProject {

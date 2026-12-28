@@ -108,6 +108,61 @@ fn the_out_of_band_filter_keeps_groups_with_a_member_outside() {
     assert!(LengthFilter::All.shows(&in_band));
 }
 
+/// One group with both members in the band and its spread over its skew,
+/// checked to be so: DRC's rule fails it and the tab's pill says so.
+fn rev4381_over_skew_context() -> PanelContext {
+    use signex_engine::pcb::length_match::Skew;
+
+    let mut rows = facts();
+    let group = &mut rows.groups[0];
+    group.members.truncate(1);
+    let dq6 = member("DDR_DQ6", 28.743, MemberStatus::InBand);
+    group.members.push(dq6);
+    group.skew_mm = Some(0.25);
+    group.spread_mm = Some(0.343);
+    group.spread = Some(Skew {
+        longest: "DDR_DQ6".into(),
+        longest_mm: 28.743,
+        shortest: "DDR_DQ0".into(),
+        shortest_mm: 28.4,
+        spread_mm: 0.343,
+        skew_mm: 0.25,
+        is_over: true,
+    });
+    assert_eq!(group.out_of_band(), 0, "control: both members in band");
+    assert!(
+        LengthFilter::OutOfBand.shows(group),
+        "control: Out of band only lists the group"
+    );
+    let ctx = context(Some(rows));
+    let tab = texts(tab_view(&ctx));
+    assert!(
+        shows(&tab, "skew 0.343 / 0.25 mm"),
+        "control: the tab's pill: {tab:?}"
+    );
+    ctx
+}
+
+#[test]
+fn rev4381_the_panel_never_calls_a_group_over_its_skew_all_in_band() {
+    let panel = texts(panel_view(&rev4381_over_skew_context()));
+    assert!(shows(&panel, "DDR_DQ"), "control: the group: {panel:?}");
+    assert!(!shows(&panel, "all in band"), "panel: {panel:?}");
+}
+
+#[test]
+fn rev4381_the_panel_names_the_spread_of_a_group_over_its_skew() {
+    let panel = texts(panel_view(&rev4381_over_skew_context()));
+    assert!(shows(&panel, "DDR_DQ"), "control: the group: {panel:?}");
+    assert!(panel.iter().any(|t| t.contains("0.343")), "{panel:?}");
+}
+
+#[test]
+fn rev4381_the_tab_toolbar_never_calls_a_board_over_its_skew_all_in_band() {
+    let tab = texts(tab_view(&rev4381_over_skew_context()));
+    assert!(!shows(&tab, "all in band"), "tab: {tab:?}");
+}
+
 /// #4365: a group with a skew shows its spread against the skew in the
 /// tab's header, and one over its skew passes the out-of-band filter even
 /// with every member in the band.

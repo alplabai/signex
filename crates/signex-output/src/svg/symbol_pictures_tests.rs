@@ -264,7 +264,15 @@ fn a_pdf_embeds_the_picture_of_a_turned_part_once() {
 /// The page of the part, not fitted (DNP) when `dnp`, printed with the
 /// not-fitted look on in the project's style `style`, and its layer runs.
 fn printed(dnp: bool, style: NotFittedStyle) -> (SvgRenderContext, LayerSpans) {
-    let mut snapshot = snapshot(0.0, false, false);
+    rev4381_printed_of(snapshot(0.0, false, false), dnp, style)
+}
+
+/// [`printed`] of the given sheet.
+fn rev4381_printed_of(
+    mut snapshot: SheetSnapshot,
+    dnp: bool,
+    style: NotFittedStyle,
+) -> (SvgRenderContext, LayerSpans) {
     snapshot.schematic.symbols[0].dnp = dnp;
     let settings = VariantSettings {
         not_fitted_style: Some(StoredNotFittedStyle::Known(style)),
@@ -296,6 +304,93 @@ fn pictures(ctx: &SvgRenderContext) -> Vec<(usize, f32)> {
             _ => None,
         })
         .collect()
+}
+
+/// The indexes of the strokes in the not-fitted cross's ink.
+fn rev4381_cross(ctx: &SvgRenderContext) -> Vec<usize> {
+    let error = options().palette.error;
+    (ctx.elements.iter().enumerate())
+        .filter_map(|(i, e)| match e {
+            SvgElement::Path { style, .. } if style.stroke_rgb == Some(error) => Some(i),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The marks each style that draws the body as fitted leaves on the page:
+/// the cross strokes and the badge texts.
+fn rev4381_marks(border: bool, dnp: bool, style: NotFittedStyle) -> (usize, Vec<String>) {
+    let mut snapshot = snapshot(0.0, false, false);
+    let body = snapshot.schematic.lib_symbols.get_mut("lib:logo").unwrap();
+    let Graphic::Image(picture) = &mut body.graphics[0].graphic else {
+        panic!("the body is the picture");
+    };
+    picture.border = border;
+    let (ctx, _) = rev4381_printed_of(snapshot, dnp, style);
+    assert_eq!(pictures(&ctx).len(), 1, "control: the picture is printed");
+    let badges = (ctx.elements.iter())
+        .filter_map(|e| match e {
+            SvgElement::Text { text, .. } if text == "NF" || text == "Δ" => Some(text.clone()),
+            _ => None,
+        })
+        .collect();
+    (rev4381_cross(&ctx).len(), badges)
+}
+
+#[test]
+fn rev4381_a_not_fitted_part_drawn_as_a_borderless_picture_still_carries_its_mark() {
+    let mut unmarked = Vec::new();
+    for style in [
+        NotFittedStyle::Cross,
+        NotFittedStyle::Marked,
+        NotFittedStyle::Delta,
+    ] {
+        let fitted = rev4381_marks(true, false, style);
+        assert_eq!(fitted, (0, Vec::new()), "control: a fitted part, {style:?}");
+        let bordered = rev4381_marks(true, true, style);
+        assert_ne!(bordered, fitted, "control: a bordered picture, {style:?}");
+        if rev4381_marks(false, true, style) == fitted {
+            unmarked.push(style);
+        }
+    }
+    assert!(unmarked.is_empty(), "no not-fitted mark in {unmarked:?}");
+}
+
+#[test]
+fn rev4381_the_cross_of_a_not_fitted_part_is_painted_over_its_picture() {
+    let mut covered = Vec::new();
+    for style in [NotFittedStyle::Cross, NotFittedStyle::GreyCross] {
+        let mut snapshot = snapshot(0.0, false, false);
+        // A body outline of the picture's own box, so the cross has a box.
+        let body = snapshot.schematic.lib_symbols.get_mut("lib:logo").unwrap();
+        body.graphics.insert(
+            0,
+            LibGraphic {
+                unit: 0,
+                body_style: 1,
+                graphic: Graphic::Rectangle {
+                    start: Point::new(1.0, 1.0),
+                    end: Point::new(5.0, 3.0),
+                    width: 0.25,
+                    fill: signex_types::schematic::FillType::None,
+                },
+                authored_fill: None,
+            },
+        );
+        let (ctx, _) = rev4381_printed_of(snapshot, true, style);
+        let cross = rev4381_cross(&ctx);
+        assert_eq!(cross.len(), 2, "control: two strokes, {style:?}");
+        let [(picture, opacity)] = pictures(&ctx)[..] else {
+            panic!("control: one picture, {style:?}");
+        };
+        if cross.iter().any(|&stroke| stroke < picture) {
+            covered.push((style, cross, picture, opacity));
+        }
+    }
+    assert!(
+        covered.is_empty(),
+        "(style, strokes, picture painted after them, its opacity): {covered:?}"
+    );
 }
 
 /// The layer of the run that holds element `index`.

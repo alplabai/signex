@@ -216,6 +216,24 @@ mod tests {
         }
     }
 
+    fn rev4381_fill_of(alpha: u8) -> Option<Rgb> {
+        let mut own = note();
+        own.fill = Some(Color::new(255, 255, 0, alpha));
+        own_fill(&own, ColourMode::Colour, PAPER)
+    }
+
+    #[test]
+    fn rev4381_a_fully_clear_fill_prints_no_box() {
+        assert_eq!(rev4381_fill_of(255), Some((1.0, 1.0, 0.0)), "control");
+        assert_eq!(rev4381_fill_of(0), None, "alpha 0");
+    }
+
+    #[test]
+    fn rev4381_a_see_through_fill_does_not_print_as_the_solid_one() {
+        assert_eq!(rev4381_fill_of(255), Some((1.0, 1.0, 0.0)), "control");
+        assert_ne!(rev4381_fill_of(64), rev4381_fill_of(255), "alpha 64");
+    }
+
     #[test]
     fn the_notes_own_colours_replace_the_pages() {
         let mut note = note();

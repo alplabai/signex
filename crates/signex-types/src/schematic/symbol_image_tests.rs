@@ -123,6 +123,46 @@ fn a_turned_and_mirrored_part_keeps_the_box_and_the_flip() {
     }
 }
 
+#[test]
+fn rev4381_a_borderless_picture_is_a_body_for_the_not_fitted_marks() {
+    use crate::schematic::{body_bounds, not_fitted_cross};
+
+    let sym = Symbol {
+        position: Point::new(100.0, 50.0),
+        unit: 1,
+        ..Default::default()
+    };
+    let body_with = |border: bool| {
+        let mut lib: LibSymbol = serde_json::from_str(r#"{"id":"lib:logo"}"#).unwrap();
+        lib.graphics.push(LibGraphic {
+            unit: 0,
+            body_style: 1,
+            graphic: Graphic::Image(SchImage {
+                border,
+                ..picture()
+            }),
+            authored_fill: None,
+        });
+        lib
+    };
+
+    let bordered = body_with(true);
+    let bounds = body_bounds(&bordered, &sym).expect("control: a bordered picture is a body");
+    assert!(close(
+        Point::new(bounds.min_x, bounds.min_y),
+        Point::new(101.0, 47.0)
+    ));
+    assert!(not_fitted_cross(&bordered, &sym).is_some(), "control");
+
+    let borderless = body_with(false);
+    assert_eq!(symbol_images(&borderless, &sym).len(), 1, "control: drawn");
+    assert!(
+        not_fitted_cross(&borderless, &sym).is_some(),
+        "a borderless picture gets no cross; bounds {:?}",
+        body_bounds(&borderless, &sym)
+    );
+}
+
 /// A placed part draws the pictures of its own unit only, at its transform.
 #[test]
 fn a_part_draws_the_pictures_of_its_unit() {

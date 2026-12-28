@@ -105,6 +105,57 @@ fn with_child(parent: &SchematicSheet, child: &SchematicSheet) -> ErcContext {
     ctx
 }
 
+/// U1 and U2, one Output pin each, both wired to an entry `TX`: joined by two
+/// Global harness ports `UART` when `harness`, else by two Global labels `TX`
+/// at the same points.
+fn rev4381_two_outputs(harness: bool) -> SchematicSheet {
+    let mut s = SchematicSheet::default();
+    for (reference, dy) in [("U1", 0.0), ("U2", 60.0)] {
+        let c = harness_connector("UART", pt(30.0, 10.0 + dy), &["TX"]);
+        let entry = c.entry_point(0);
+        let pin = pt(10.0, entry.y);
+        crate::fixtures::class_conflict_pin(&mut s, reference, pin);
+        s.wires.push(Wire {
+            uuid: Uuid::now_v7(),
+            start: pin,
+            end: entry,
+            ..Default::default()
+        });
+        if harness {
+            let port = pt(70.0, 20.0 + dy);
+            s.harness.wires.push(harness_wire(c.tip_point(), port));
+            s.labels.push(Label::new("UART", port, LabelType::Global));
+            s.harness.connectors.push(c);
+        } else {
+            s.labels.push(Label::new("TX", entry, LabelType::Global));
+        }
+    }
+    let body = s.lib_symbols.get_mut("R").expect("the body");
+    body.pins[0].pin.direction = signex_types::schematic::PinDirection::Output;
+    s
+}
+
+#[test]
+fn rev4381_two_outputs_joined_by_global_harness_ports_conflict() {
+    let conflicts = |sheet: &SchematicSheet| {
+        let nets = signex_net::build_netlist(sheet).nets;
+        let joined: Vec<_> = nets.iter().filter(|n| n.terminals.len() == 2).collect();
+        assert_eq!(joined.len(), 1, "control: one net holds both: {nets:?}");
+        let ctx = ErcContext::from_snapshot(sheet);
+        found(&ctx, RuleKind::PinTypeConflict).len()
+    };
+    assert_eq!(
+        conflicts(&rev4381_two_outputs(false)),
+        1,
+        "control: joined by Global labels"
+    );
+    assert_eq!(
+        conflicts(&rev4381_two_outputs(true)),
+        1,
+        "joined by Global harness ports"
+    );
+}
+
 #[test]
 fn an_entry_the_far_side_lacks_is_named_with_the_one_expected() {
     let ctx = with_child(&parent(&["SCK", "CS"]), &child(&["SCK", "CS_ADC"]));
