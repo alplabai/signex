@@ -190,11 +190,12 @@ fn unrouted_and_missing_members_are_reported_and_left_out_of_the_spread() {
         (found.iter()).all(|v| v.kind == ViolationKind::MatchedLengthUnrouted),
         "{found:?}"
     );
+    // The check report's order: one rule, so by message.
     assert_eq!(
         messages(&b),
         [
-            "length group DDR names GONE, which the board does not have",
             "C in length group DDR is unrouted",
+            "length group DDR names GONE, which the board does not have",
         ]
     );
     let statuses: Vec<_> = report(&b)[0].members.iter().map(|m| m.status).collect();
