@@ -30,7 +30,7 @@ fn grip_dropped(app: &mut Signex, drop: GripDrop) -> bool {
             vec![signex_engine::Command::UpdateSchDrawing { drawing }],
         ),
         // New bounds; with the top-left kept, the Size row's resize. The
-        // engine moves the entries; a refusal is reported by the gateway.
+        // engine moves the entries; a refusal is logged by the run.
         GripDrop::ChildSheet(child) => row_edit(
             app,
             RunShown::ONE_EDIT,

@@ -418,7 +418,7 @@ fn handle_parameter_manager_edit(
     }
     if app.document_state.active_path.as_deref() == Some(sheet.as_path()) {
         // Same reasoning as `handle_move_selection_apply` (#585): the
-        // gateway clears the content cache, syncs the canvas and
+        // run clears the content cache, syncs the canvas and
         // refreshes the panel context; the overlay cache and the
         // selection info are not touched.
         row_edit(app, RunShown::PLACED, vec![command]);

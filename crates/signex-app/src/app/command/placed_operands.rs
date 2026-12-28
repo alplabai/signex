@@ -27,7 +27,7 @@ use crate::app::Signex;
 
 use super::Ran;
 
-/// Why an edit did not happen. `logged` is set when the gateway already put
+/// Why an edit did not happen. `logged` is set when the run already put
 /// the reason in Messages, so a Properties row does not say it twice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PlacedRefusal {

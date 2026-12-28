@@ -517,7 +517,7 @@ fn commit_note_length(
     app.set_text_note_layout(item, layout).map(|_| ())
 }
 
-/// Put a refusal in Messages unless the gateway already did.
+/// Put a refusal in Messages unless the run already did.
 fn say_refusal(refusal: &PlacedRefusal) {
     if !refusal.logged {
         crate::diagnostics::log_warning(format!("Properties: {}", refusal.reason));

@@ -199,7 +199,7 @@ impl Signex {
             return;
         }
         // The edit target owed the repaint, so the selection refresh the
-        // gateway skips is done here.
+        // run skips is done here.
         self.refresh_selection_on(&parent_path);
         crate::diagnostics::log_info(format!(
             "{LABEL}: updated the entries of sheet symbol '{}'{}",

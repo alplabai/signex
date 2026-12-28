@@ -305,7 +305,7 @@ fn handle_symbol_choice_resolved(
             body_ref,
         },
     ];
-    // An engine error is already logged by the gateway.
+    // An engine error is already logged by the run.
     row_edit(app, RunShown::COMMAND, commands);
     Task::none()
 }

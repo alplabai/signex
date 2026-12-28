@@ -120,7 +120,7 @@ impl Signex {
     }
 
     /// Apply `edit` to drawing `id` of the open sheet at `sheet` as one undo
-    /// step (through the gateway when it is the sheet in view). `None` when
+    /// step (run by the core when it is the sheet in view). `None` when
     /// the sheet is not open or holds no such drawing; `Some(false)` when
     /// the edit does not apply or changes nothing.
     pub(crate) fn apply_annotation_edit_on(

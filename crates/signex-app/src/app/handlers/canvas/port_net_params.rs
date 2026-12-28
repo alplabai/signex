@@ -225,8 +225,8 @@ fn keep_left_name_draft(app: &mut Signex, old: &PortNetParams) -> bool {
     if !held {
         return false;
     }
-    // Not through the selection refresh: this runs inside it. The
-    // gateway logs a refusal itself.
+    // Not through the selection refresh: this runs inside it. The run
+    // logs a refusal itself.
     row_edit(
         app,
         RunShown::ONE_EDIT_PROPERTIES_KEPT,
@@ -349,7 +349,7 @@ fn port_net_params_event(app: &mut Signex, event: &PortNetParamsMsg) {
             }
         }
         PortNetParamsMsg::ParameterRemoveClicked { net, name } => {
-            // The gateway logs a refusal itself.
+            // The run logs a refusal itself.
             row_edit(
                 app,
                 RunShown::ONE_EDIT,
@@ -401,7 +401,7 @@ fn add_net_parameter(app: &mut Signex) {
         crate::diagnostics::log_info(line.into_string());
         return;
     }
-    // The gateway logs a refusal itself.
+    // The run logs a refusal itself.
     row_edit(
         app,
         RunShown::ONE_EDIT,
@@ -428,7 +428,7 @@ fn update_net_parameter(
     else {
         return;
     };
-    // The gateway logs a refusal itself.
+    // The run logs a refusal itself.
     row_edit(
         app,
         RunShown::ONE_EDIT,
@@ -455,7 +455,7 @@ fn add_net_parameters_directive(app: &mut Signex, owner: uuid::Uuid) {
         return;
     };
     // The point is on a wire of the net, so the Net Parameters tool's
-    // click places the flag there (its gateway logs a refusal itself).
+    // click places the flag there (its run logs a refusal itself).
     app.net_parameters_click(at);
 }
 

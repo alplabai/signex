@@ -224,8 +224,8 @@ fn handle_dock_property_editor_message(
             }
         }
         crate::panels::PanelMsg::SymbolBodyStylePicked(uuid, body_style) => {
-            // A refusal (a wired pin would move) is logged by the
-            // gateway, so it reaches the Messages panel.
+            // A refusal (a wired pin would move) is logged by the run,
+            // so it reaches the Messages panel.
             row_edit(
                 app,
                 RunShown::ONE_EDIT,

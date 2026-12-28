@@ -30,7 +30,7 @@ fn break_wire_click(app: &mut Signex, world_x: f64, world_y: f64) {
         );
         return;
     };
-    // A locked wire is refused with its own notice by the gateway. The
+    // A locked wire is refused with its own notice by the core. The
     // engine paints the new half like the wire it was cut from.
     row_edit(
         app,

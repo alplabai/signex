@@ -65,8 +65,7 @@ impl Signex {
 
     /// Repair Pin Junctions from the menu: [`Self::repair_pin_junctions_on_target`]
     /// on the active sheet. A refusal is already in Messages: the read-only
-    /// notice or the gateway's line; with no sheet open there is nothing to
-    /// say.
+    /// notice or the run's line; with no sheet open there is nothing to say.
     pub(crate) fn repair_pin_junctions(&mut self) {
         if let Err(reason) = self.repair_pin_junctions_on_target() {
             crate::diagnostics::log_debug(format!("Repair Pin Junctions: {reason}"));

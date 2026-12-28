@@ -85,8 +85,8 @@ impl Signex {
     }
 
     /// One pending sheet edit (a title-block field, a sheet variable) on an
-    /// open sheet that is not the active one, through the same guards as the
-    /// mutation gateway: a read-only sheet refuses it (and says so in
+    /// open sheet that is not the active one, through the same guards as an
+    /// edit of the active one: a read-only sheet refuses it (and says so in
     /// Messages), engine warnings are reported, and the sheet is marked
     /// modified with its parked view dropped.
     pub(super) fn apply_command_to_sheet(

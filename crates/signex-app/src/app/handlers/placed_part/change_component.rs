@@ -414,7 +414,7 @@ fn confirm_change_component(app: &mut Signex) -> Task<Message> {
         .into_iter()
         .map(|(command, name, preview)| (command, (name, preview)))
         .unzip();
-    // A refusal (a locked part) is logged by the gateway.
+    // A refusal (a locked part) is logged by the run.
     if !row_edit(app, RunShown::COMMAND, commands) {
         return Task::none();
     }
