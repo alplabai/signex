@@ -115,10 +115,10 @@ impl ErcRun {
     }
 
     /// Whether the newest run's result may still be kept: its project is
-    /// open and the main window did not switch to another project since the
-    /// run began. `is_open` answers for a project id; `in_view` is the
-    /// project the main window shows now. A run of no project is not judged
-    /// here.
+    /// open and the main window shows the project it showed when the run
+    /// began, or the run's own project. `is_open` answers for a project id;
+    /// `in_view` is the project the main window shows now. A run of no
+    /// project is not judged here.
     pub fn lands_in(
         &self,
         is_open: impl Fn(ProjectId) -> bool,
@@ -127,7 +127,8 @@ impl ErcRun {
         let Some(run) = self.run_project else {
             return true;
         };
-        is_open(run) && in_view.is_none_or(|id| Some(id) == self.run_view)
+        let shown = |id: ProjectId| id == run || Some(id) == self.run_view;
+        is_open(run) && in_view.is_none_or(shown)
     }
 
     /// Run `generation` ended, with or without an outcome. False when a newer
@@ -197,10 +198,11 @@ impl ErcRun {
         went
     }
 
-    /// Drop everything the newest kept run filed, as when its project
-    /// closes: the findings of every sheet it checked (open tabs of other
-    /// projects too, so none of them reads as a clean run), the page frames,
-    /// the rule set and the waiver facts. A run still out is not touched.
+    /// Drop every held finding, as when the kept run's project closes: the
+    /// findings of every sheet it checked (open tabs of other projects too,
+    /// so none of them reads as a clean run) and the live-check findings
+    /// merged into any tab since, the page frames, the rule set and the
+    /// waiver facts. A run still out is not touched.
     pub fn forget_kept_run(&mut self) {
         self.violations_by_path.clear();
         self.page_frames.clear();
@@ -271,7 +273,7 @@ mod tests {
     }
 
     /// #4363 (Hakan): a run of Q begun in an undocked window, with P in the
-    /// main window, lands while the main window still shows P.
+    /// main window, lands while the main window still shows P, or Q itself.
     #[test]
     fn a_run_begun_in_another_projects_window_lands_until_the_main_window_switches() {
         let (p, q, r) = (
@@ -283,6 +285,7 @@ mod tests {
         erc.begin(1, Some(q), Some(p));
         let open = |_: ProjectId| true;
         assert!(erc.lands_in(open, Some(p)), "the main window still shows P");
+        assert!(erc.lands_in(open, Some(q)), "the main window shows Q");
         assert!(!erc.lands_in(open, Some(r)), "the main window switched");
         assert!(!erc.lands_in(|id| id == p, Some(p)), "Q closed");
     }

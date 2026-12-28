@@ -181,16 +181,15 @@ field admission consents
 field admission person_loose_documents
 
 # what: the project histories and undo groups.
-# evidence: 16 on 26bc59578, five of them in the `impl DocumentState` blocks of
+# evidence: 17 on e72fe7d47, five of them in the `impl DocumentState` blocks of
 #   app/parked_sheets.rs and app/undo_groups.rs, which are outside app/state/.
-#   17 before `settings` moved to its own group below (#4202).
 #   16 once DocumentState::mint_undo_group counts the groups (#2704).
 #   15 once the core plans a project write and ends the typing run (#2326).
 #   14 once `revert` drops its group through
 #   DocumentState::take_undo_group_record (#2704). 12 once
 #   app/state/undo_group_step.rs records a mixed group's step and
 #   DocumentState::end_project_typing_runs ends them on a tab switch (#2326).
-#   11 with `settings` in its own group below (#4202).
+#   11 once `settings` moved to its own group below (#4202).
 # principle: histories are core state (ADR-0006 slice table, #2975).
 group histories 11
 field histories rules_history

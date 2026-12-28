@@ -2423,6 +2423,31 @@ fn closing_the_kept_runs_project_leaves_no_clean_run_for_another_project() {
     assert!(report.violations.is_none(), "the report says not run");
 }
 
+/// #4363 (review): closing the kept run's project leaves no row selected in
+/// the emptied cache.
+#[test]
+fn closing_the_kept_runs_project_leaves_no_row_selected() {
+    let mut rig = rig();
+    let own = rig.app.document_state.projects[0].id;
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    add_project(
+        &mut rig.app,
+        &elsewhere.path().to_string_lossy(),
+        &["b1.snxsch"],
+    );
+    let b1 = elsewhere.path().join("b1.snxsch");
+    (rig.app).open_schematic_tab(b1, "b1".into(), sheet_of(&[]));
+    rig.select_tab(rig.a.clone());
+    run_erc(&mut rig.app);
+    let kept = rig.kept;
+    select_row_of(&mut rig, kept);
+
+    close_project_discarding(&mut rig, own);
+
+    assert!(rig.app.document_state.erc.violations_by_path.is_empty());
+    assert_eq!(rig.app.ui_state.erc_focus_global_index, None);
+}
+
 /// #4363 (Hakan): a net waiver picked in an undocked window of Q, with P in
 /// the main window, runs ERC for Q; nobody switched projects, so it lands.
 #[test]
