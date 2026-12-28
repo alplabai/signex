@@ -57,6 +57,13 @@ pub enum GraphicShapeInput {
     Polygon {
         points: Vec<[f32; 2]>,
     },
+    /// A filled area with its holes and no pen: a board string's TrueType
+    /// glyphs or inverted box (#4383), as `pcb_geom::board_text_ink` gives
+    /// them.
+    Area {
+        outline: Vec<[f32; 2]>,
+        holes: Vec<Vec<[f32; 2]>>,
+    },
 }
 
 /// One drawing as the board draws it.
@@ -147,9 +154,15 @@ pub(super) fn board_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out:
         out.texts.extend(frame_lines(graphic, layer));
     }
     for text in board.texts.iter().filter(|_| texts) {
-        let Some((layer, _)) = shown_layer(&text.layer, view) else {
+        let Some((layer, dimmed)) = shown_layer(&text.layer, view) else {
             continue;
         };
+        // TrueType glyphs and an inverted box are areas, the ones the
+        // Gerber writes (#4383).
+        if let Some(areas) = text_areas(text, layer, dimmed) {
+            out.graphics.extend(areas);
+            continue;
+        }
         if let Some(input) = board_text(text, layer) {
             out.texts.push(input);
         }
@@ -386,6 +399,30 @@ fn frame_lines(graphic: &BoardGraphic, layer: PcbLayer) -> Vec<FootprintTextInpu
         .collect()
 }
 
+/// The filled areas of `text` when its ink is filled; `None` for stroke
+/// text, which the text layer draws.
+fn text_areas(text: &BoardText, layer: PcbLayer, dimmed: bool) -> Option<Vec<GraphicInput>> {
+    let pcb_geom::BoardTextInk::Filled(areas) = pcb_geom::board_text_ink(text).ok()? else {
+        return None;
+    };
+    if text.text.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let ring = |points: &[PointNm]| -> Vec<[f32; 2]> { points.iter().map(|&p| xy(p)).collect() };
+    let input = |area: &pcb_geom::Polygon| GraphicInput {
+        shape: GraphicShapeInput::Area {
+            outline: ring(&area.outer),
+            holes: area.holes.iter().map(|h| ring(h)).collect(),
+        },
+        layer,
+        width_mm: 0.0,
+        filled: true,
+        dimmed,
+        flat_ends: false,
+    };
+    Some(areas.iter().map(input).collect())
+}
+
 fn board_text(text: &BoardText, layer: PcbLayer) -> Option<FootprintTextInput> {
     if text.text.trim().is_empty() {
         return None;
@@ -464,6 +501,16 @@ pub(super) fn emit(graphics: &[GraphicInput], theme: &ResolvedTheme, scene: &mut
                 push_loop(scene, points, color, width);
             }
             GraphicShapeInput::Polygon { .. } => {}
+            GraphicShapeInput::Area { outline, holes } if outline.len() >= 3 => {
+                scene.overlay_polygons.push(GpuPolygon {
+                    vertices: outline.clone(),
+                    holes: holes.clone(),
+                    fill_color: color,
+                    stroke_color: None,
+                    stroke_width: 0.0,
+                });
+            }
+            GraphicShapeInput::Area { .. } => {}
         }
     }
 }
@@ -493,6 +540,10 @@ mod tests;
 #[cfg(test)]
 #[path = "dimension_render_tests.rs"]
 mod dimension_render_tests;
+
+#[cfg(test)]
+#[path = "board_text_ink_render_tests.rs"]
+mod board_text_ink_render_tests;
 
 #[cfg(test)]
 #[path = "dimension_kind_render_tests.rs"]
