@@ -19,7 +19,9 @@ use crate::app::handlers::editing_commands::net_color_driver as fixture;
 use crate::app::{Message, Signex, Tool};
 use crate::canvas::CanvasEvent;
 use crate::diagnostics::{entries_since, newest_entry_id};
+use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
+use crate::panels::{NoErcRuleEdit, PanelMsg};
 
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
@@ -375,4 +377,71 @@ fn no_erc_rules_set_to_what_they_are_are_answered() {
         "{outcome:?}"
     );
     assert_eq!(document(&app, file), before);
+}
+
+/// One rule of the No-ERC directive ticked or unticked in Properties.
+fn tick_a_rule(app: &mut Signex, silenced: bool) {
+    let edit = NoErcRuleEdit::Rule {
+        rule_id: "builtin::unused_pin".into(),
+        silenced,
+    };
+    let message = DockMessage::Panel(PanelMsg::EditNoErcRules(NO_ERC, edit));
+    let _task = app.update(Message::Dock(message));
+}
+
+#[test]
+fn a_ticked_no_erc_rule_names_the_channel_then_the_lease_then_read_only() {
+    let file = "rule-order.snxsch";
+    for (bars, expected) in [
+        (ALL, CHANNEL),
+        (LEASED_READ_ONLY, HELD_REASON),
+        (ONLY_READ_ONLY, READ_ONLY),
+    ] {
+        let (mut app, bar) = open(file);
+        bar(&mut app, bars);
+        let before = document(&app, file);
+        let mark = newest_entry_id();
+
+        tick_a_rule(&mut app, true);
+
+        let said = said_since(mark);
+        assert_eq!(said.len(), 1, "{bars:?}: {said:?}");
+        assert!(said[0].contains(expected), "{bars:?}: {said:?}");
+        assert_eq!(document(&app, file), before, "{bars:?}");
+        assert!(!app.document_state.is_document_dirty(&path(file)));
+    }
+}
+
+/// Each tick is an undo step of its own; the canvas, its overlay and
+/// Properties follow it. An unchanged list is no edit and says nothing.
+#[test]
+fn a_ticked_no_erc_rule_is_one_undo_step_and_is_shown() {
+    let file = "rule-undo.snxsch";
+    let (mut app, _) = open(file);
+    let steps = |app: &Signex| app.document_state.engines[&path(file)].undo_position();
+    let (before, at, mark) = (document(&app, file), steps(&app), newest_entry_id());
+    tick_a_rule(&mut app, false);
+    assert_eq!(steps(&app), at, "the rule was not listed");
+    assert!(!app.document_state.is_document_dirty(&path(file)));
+    assert_eq!(said_since(mark), Vec::<String>::new());
+
+    let info = &mut app.document_view.panel_ctx.selection_info;
+    info.push(("2326".into(), "kept".into()));
+    let canvas = app.interaction_state.active_canvas();
+    let (content, overlay) = (canvas.content_cache_clears, canvas.overlay_cache_clears);
+    tick_a_rule(&mut app, true);
+
+    let ticked = document(&app, file);
+    assert_ne!(ticked, before);
+    assert_eq!(steps(&app), at + 1);
+    let canvas = app.interaction_state.active_canvas();
+    assert!(canvas.content_cache_clears > content, "the canvas");
+    assert!(canvas.overlay_cache_clears > overlay, "the overlay");
+    let info = &app.document_view.panel_ctx.selection_info;
+    assert!(info.iter().all(|(name, _)| name != "2326"), "Properties");
+
+    tick_a_rule(&mut app, false);
+    assert_eq!(steps(&app), at + 2, "a tick joins no typing run");
+    assert!(app.apply_engine_undo(true));
+    assert_eq!(document(&app, file), ticked);
 }
