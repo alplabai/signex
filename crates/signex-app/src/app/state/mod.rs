@@ -72,6 +72,7 @@ pub(crate) mod ownership_index;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
+mod pasted_pictures;
 mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
@@ -781,7 +782,7 @@ pub struct DocumentState {
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,
     /// The pictures of parts pasted into another project (#4367), to read
     /// off the UI thread before a copy is owed (`images::paste_pictures`).
-    pub pasted_pictures: Vec<crate::app::images::PastedPicture>,
+    pub pasted_pictures: Vec<crate::app::core::pasted_picture::PastedPicture>,
     /// The copies a Save As landed, by its target, until its write lands:
     /// owed again there when the project no longer lists the target (#3275).
     pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,

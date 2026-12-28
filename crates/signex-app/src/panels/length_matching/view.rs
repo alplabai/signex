@@ -559,6 +559,7 @@ pub(super) fn editor<'a>(
     let remove = ui.selected.clone().map(|net| {
         let label = t!(ctx.i18n, ids::LENGTH_MATCHING_REMOVE_NET, "net" => net.clone());
         ghost(
+            ctx,
             label.into(),
             Some(msg(LengthMatchingMsg::MemberRemoved { group: uuid, net })),
         )
@@ -610,13 +611,14 @@ fn labelled<'a>(
     label: MessageId,
     value: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
+    let (ts, sp) = (ctx.text_scale.type_scale, ctx.text_scale.spacing);
     row![
         text(t!(ctx.i18n, label))
-            .size(TS.dense)
+            .size(ts.dense)
             .color(resolve(&ctx.tokens).ink3),
         value,
     ]
-    .spacing(SP.xs)
+    .spacing(sp.xs)
     .align_y(Alignment::Center)
     .boxed()
 }
@@ -627,12 +629,17 @@ fn action<'a>(
     label: MessageId,
     on_press: Option<PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    ghost(t!(ctx.i18n, label).into(), on_press)
+    ghost(ctx, t!(ctx.i18n, label).into(), on_press)
 }
 
-fn ghost<'a>(label: Label<'a>, on_press: Option<PanelMsg>) -> Element<'a, PanelMsg> {
-    button(text(label).size(TS.dense))
-        .padding([SP.xs, SP.s])
+fn ghost<'a>(
+    ctx: &PanelContext,
+    label: Label<'a>,
+    on_press: Option<PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    let (ts, sp) = (ctx.text_scale.type_scale, ctx.text_scale.spacing);
+    button(text(label).size(ts.dense))
+        .padding([sp.xs, sp.s])
         .style(form_look::ghost_button)
         .on_press_maybe(on_press)
         .boxed()
@@ -640,7 +647,7 @@ fn ghost<'a>(label: Label<'a>, on_press: Option<PanelMsg>) -> Element<'a, PanelM
 
 pub(super) fn caption<'a>(ctx: &PanelContext, label: Label<'a>) -> Element<'a, PanelMsg> {
     text(label)
-        .size(TS.dense)
+        .size(ctx.text_scale.type_scale.dense)
         .color(ti(ctx.tokens.text))
         .boxed()
 }
@@ -648,7 +655,7 @@ pub(super) fn caption<'a>(ctx: &PanelContext, label: Label<'a>) -> Element<'a, P
 /// A muted line of the page.
 fn note<'a>(ctx: &PanelContext, id: MessageId) -> Element<'a, PanelMsg> {
     text(t!(ctx.i18n, id))
-        .size(TS.dense)
+        .size(ctx.text_scale.type_scale.dense)
         .color(resolve(&ctx.tokens).ink3)
         .boxed()
 }

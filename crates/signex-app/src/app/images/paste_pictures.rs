@@ -22,31 +22,8 @@ use signex_i18n::{ids, t};
 use signex_types::image_asset::{ImageFormat, ImageReadError, PendingImageCopy};
 use signex_types::schematic::SchematicSheet;
 
-use super::{ImageKey, ImagesMsg};
+use super::{ImageKey, ImagesMsg, PastedPicture};
 use crate::app::{EditMsg, Message, Signex};
-
-/// A picture a paste brought onto `sheet`, whose file the project at `root`
-/// may lack: read off the UI thread before anything is owed.
-#[derive(Debug, Clone)]
-pub struct PastedPicture {
-    pub sheet: PathBuf,
-    pub root: PathBuf,
-    pub file: String,
-    pub hash: String,
-    /// Where the picture is still to be read from, as `(project folder,
-    /// sheet)`, in order: the target's own folder first, then the open
-    /// sheets of other projects whose bodies hold it.
-    pub sources: Vec<(PathBuf, PathBuf)>,
-    /// Its read is running.
-    pub started: bool,
-}
-
-impl PastedPicture {
-    /// Whether this is the read of `file` with `hash` owed to `root`.
-    pub(crate) fn owes(&self, root: &Path, file: &str, hash: &str) -> bool {
-        self.root == root && self.file == file && self.hash == hash
-    }
-}
 
 impl Signex {
     /// Note the pictures of the bodies in `fragment`, just pasted onto
@@ -84,7 +61,7 @@ fn note_pasted_pictures(app: &mut Signex, fragment: &SchematicSheet, target: &Pa
     for (file, hash) in pictures {
         let docs = &app.document_state;
         let copies = &docs.image_copies;
-        let reading = (docs.pasted_pictures.iter()).any(|p| p.owes(&root, &file, &hash));
+        let reading = docs.reads_pasted_picture(&root, &file, &hash);
         if reading || copies.iter().any(|copy| copy.writes(&root, &file, &hash)) {
             continue;
         }
@@ -103,7 +80,7 @@ fn note_pasted_pictures(app: &mut Signex, fragment: &SchematicSheet, target: &Pa
         // The project's own folder first: a file it holds needs nothing.
         let mut sources = vec![(root.clone(), target.to_path_buf())];
         sources.extend(others);
-        app.document_state.pasted_pictures.push(PastedPicture {
+        app.document_state.owe_pasted_picture_read(PastedPicture {
             sheet: target.to_path_buf(),
             root: root.clone(),
             file,
@@ -146,18 +123,16 @@ fn holders(
 
 fn request_pasted_picture_reads(app: &mut Signex) -> Task<Message> {
     let mut tasks = Vec::new();
-    for picture in (app.document_state.pasted_pictures.iter_mut()).filter(|p| !p.started) {
-        let Some((root, sheet)) = picture.sources.first().cloned() else {
+    for landed in app.document_state.start_pasted_picture_reads() {
+        let Some((root, sheet)) = landed.sources.first().cloned() else {
             continue;
         };
-        picture.started = true;
         let key = ImageKey {
-            file: picture.file.clone(),
-            hash: picture.hash.clone(),
+            file: landed.file.clone(),
+            hash: landed.hash.clone(),
             mirrored: false,
             library: None,
         };
-        let landed = picture.clone();
         let read = super::cache::read_picture(root, sheet, key, None);
         tasks.push(read.map(move |message| paste_answer(&landed, message)));
     }
@@ -187,13 +162,10 @@ fn pasted_picture_read(
     picture: PastedPicture,
     read: Result<(ImageFormat, Arc<[u8]>), ImageReadError>,
 ) {
-    let pending = &mut app.document_state.pasted_pictures;
-    let Some(at) =
-        (pending.iter()).position(|p| p.owes(&picture.root, &picture.file, &picture.hash))
-    else {
+    let (root, file, hash) = (&picture.root, &picture.file, &picture.hash);
+    let Some(mut waiting) = app.document_state.take_pasted_picture(root, file, hash) else {
         return;
     };
-    let mut waiting = pending.remove(at);
     // The sheet was closed without its paste: nothing is owed any more.
     if !app.document_state.engines.contains_key(&waiting.sheet) {
         return;
@@ -224,7 +196,7 @@ fn pasted_picture_read(
                 say_missing(app, &waiting, &error);
             } else {
                 waiting.started = false;
-                app.document_state.pasted_pictures.push(waiting);
+                app.document_state.owe_pasted_picture_read(waiting);
             }
         }
     }

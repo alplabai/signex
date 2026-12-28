@@ -50,12 +50,12 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::image_asset::{ImageFormat, ImageReadError, ImageRefusal, PendingImageCopy};
 use signex_types::image_asset_report::AssetReport;
 
+pub use crate::app::core::pasted_picture::PastedPicture;
 pub(crate) use assets::{ErcImages, missing_images_by_sheet};
 pub(crate) use cache::{EditorPictures, ImageCache, ImageEntry, ImageKey, symbol_library_root};
 pub use copy::CopiesFor;
 pub use dialog::PlaceDialogMsg;
 pub use panel::ImagePanelMsg;
-pub use paste_pictures::PastedPicture;
 pub use read::{CopyFailure, CopyLanded};
 pub use relink::{RelinkRead, RelinkScope};
 

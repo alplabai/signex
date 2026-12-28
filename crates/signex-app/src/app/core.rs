@@ -27,6 +27,7 @@ pub(crate) mod mutation_outcome;
 pub(crate) mod operand_value;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
+pub(crate) mod pasted_picture;
 pub(crate) mod pending_library;
 pub(crate) mod placed_run;
 pub(crate) mod ports;
