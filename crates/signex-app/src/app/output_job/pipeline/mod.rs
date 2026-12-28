@@ -10,6 +10,8 @@ mod closing;
 mod disk;
 mod finish;
 mod package;
+#[cfg(test)]
+mod package_run_tests;
 mod package_work;
 mod sink_disk;
 mod stages;
