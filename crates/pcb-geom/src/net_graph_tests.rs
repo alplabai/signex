@@ -328,3 +328,35 @@ fn the_island_check_reads_pours_with_their_edge_gap() {
     let check = graph.keeps_islands_keeping_edges(&board, &removed, &gaps);
     assert!(!check.kept, "0.8 mm from the edge takes the 0.7 mm strip");
 }
+
+/// #4382 (gloss): the same two pads and strip, the track glossed away. With
+/// no edge gap the strip still joins the pads, so the boards match; with
+/// the 0.8 mm gap the strip is no copper and the gloss cuts pad 2 off.
+#[test]
+fn islands_match_reads_pours_with_their_edge_gap() {
+    let mut before = board(
+        vec![pad_at(1, 0.0, 0.0, 1.0, 1), pad_at(2, 10.0, 0.0, 1.0, 1)],
+        vec![track_at(10, (0.0, 0.0), (10.0, 0.0), 1)],
+    );
+    before.outline = vec![
+        Point::new(-1.0, -1.0),
+        Point::new(11.0, -1.0),
+        Point::new(11.0, 5.0),
+        Point::new(-1.0, 5.0),
+    ];
+    before.zones = vec![crate::tool_fixture::zone(
+        50,
+        1,
+        signex_types::zone_pour::POUR_FILL,
+        (-1.0, -1.0, 11.0, -0.3),
+    )];
+    let mut after = before.clone();
+    after.segments.clear();
+    let one = nets(&[1]);
+    assert!(islands_match(&before, &after, &one), "the strip joins them");
+    let gaps = EdgeGaps::of_pours(&before, |_, _| 800_000);
+    assert!(
+        !islands_match_keeping_edges(&before, &after, &one, &gaps),
+        "0.8 mm from the edge takes the 0.7 mm strip"
+    );
+}

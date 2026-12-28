@@ -400,6 +400,8 @@ fn enter_board_3d(app: &mut Signex) -> Task<Message> {
         return Task::none();
     }
     app.interaction_state.board_3d = Some(Board3dSession::open(&path));
+    // The first fit frames the scene with its edge gaps (#4382).
+    app.sync_board_3d_edge_gaps();
     app.fit_board_3d();
     app.read_board_3d_models(path)
 }
