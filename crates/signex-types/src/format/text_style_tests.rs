@@ -185,11 +185,12 @@ fn styling_then_clearing_saves_byte_for_byte_as_before() {
 
 /// A label `text_style` cell with a word this build does not know loads as
 /// a plain label and is written back as it was read. A cell with a space is
-/// written quoted, so the words are matched with their quotes.
+/// written quoted, and the table's columns are aligned with spaces, so the
+/// cell is matched by its quoted words alone.
 #[test]
 fn an_unknown_label_style_word_is_kept() {
     let saved = save(&styled_sheet());
-    let (known, unknown) = ("\t\"bold italic\"", "\t\"bold wavy\"");
+    let (known, unknown) = ("\"bold italic\"", "\"bold wavy\"");
     assert_eq!(
         saved.matches(known).count(),
         1,
