@@ -152,16 +152,21 @@ pub(super) async fn load_read<T: Send + 'static>(
 }
 
 async fn read_bytes(read: OpenRead, path: &Path) -> ReadBytes {
-    let issued = match read.route {
-        OpenRoute::Port(issued) => *issued,
+    let (issued, picked) = match read.route {
+        OpenRoute::Store(issued) => (*issued, false),
+        OpenRoute::Picked(issued) => (*issued, true),
         OpenRoute::ByPath => return read_by_path(path).await,
         OpenRoute::Refused(why) => return Err(ReadFault::Unread(why)),
     };
     match run_effect(read.ports, issued).await {
         Ok(EffectResult::ReadDocument(Ok(bytes))) => Ok(bytes),
-        // A picked file on a volume that keeps no stable identity (a USB
-        // stick, a network volume) still opens, as an export still lands there.
-        Ok(EffectResult::ReadDocument(Err(Failure::NoStableIdentity))) => read_by_path(path).await,
+        // A picked file still opens on a volume that keeps no stable identity
+        // (a USB stick, a network volume), as an export still lands there, and
+        // in a folder this user may not list. The system still decides
+        // whether the file itself may be read.
+        Ok(EffectResult::ReadDocument(Err(
+            Failure::NoStableIdentity | Failure::PermissionNeeded(_),
+        ))) if picked => read_by_path(path).await,
         Ok(EffectResult::ReadDocument(Err(failure))) => Err(fault_of(&failure)),
         Ok(_) => Err(ReadFault::Unread("no port read it".into())),
         Err(why) => Err(ReadFault::Unread(why)),

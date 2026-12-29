@@ -541,6 +541,54 @@ fn a_symbol_or_a_footprint_of_a_library_linked_into_a_bound_project_opens() {
     }
 }
 
+/// A file the person picks opens from a folder this user may enter but not
+/// list, as macOS may keep Downloads from an app; a file this user may not
+/// read is refused. A bound project's own read never goes by path. Skipped
+/// as root, which lists any folder.
+#[cfg(unix)]
+#[test]
+fn a_picked_file_opens_from_a_folder_that_cannot_be_listed() {
+    use std::os::unix::fs::PermissionsExt;
+    // SAFETY: `geteuid` has no preconditions.
+    if unsafe { libc::geteuid() } == 0 {
+        return;
+    }
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("the mode");
+    };
+    let project = tempfile::tempdir().expect("tempdir");
+    let away = tempfile::tempdir().expect("tempdir");
+    let within = project.path().join("sub");
+    std::fs::create_dir(&within).expect("a folder");
+    write_schematic(&within.join("a.snxsch"));
+    for name in ["a.snxsch", "closed.snxsch"] {
+        write_schematic(&away.path().join(name));
+    }
+    write_symbol(&away.path().join("g.snxsym"));
+    set_mode(&away.path().join("closed.snxsch"), 0o000);
+    let mut app = bound_workspace(project.path());
+    for folder in [away.path(), &within] {
+        set_mode(folder, 0o300);
+    }
+
+    let opened = [
+        away.path().join("a.snxsch"),
+        away.path().join("g.snxsym"),
+        away.path().join("closed.snxsch"),
+        within.join("a.snxsch"),
+    ]
+    .map(|path| {
+        let open = open_from_dialog(&mut app, &path);
+        run_task(&mut app, open);
+        tabs_for(&app, &path)
+    });
+
+    for folder in [away.path(), &within] {
+        set_mode(folder, 0o700);
+    }
+    assert_eq!(opened, [1, 1, 0, 0]);
+}
+
 /// What File > Open says of a file it cannot read or parse is the same with
 /// the project's folder bound and without it, and the open can be repeated.
 #[test]
