@@ -247,6 +247,60 @@ fn a_silent_update_is_restored_too() {
     assert!(!out.join("symbols/added.snxsym").exists());
 }
 
+/// The converter has ended well, and a process it left behind still holds
+/// its output: a cancel in that moment undoes the run all the same.
+#[test]
+fn a_cancel_after_the_converter_ended_undoes_an_import_and_an_update() {
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+    for mode in [RunMode::Import, RunMode::Update] {
+        let dir = tempfile::tempdir().unwrap();
+        let updates = mode == RunMode::Update;
+        let out = if updates {
+            imported(dir.path())
+        } else {
+            dir.path().join("Conformance")
+        };
+        let last_act = dir.path().join("ended");
+        let mut job = job(dir.path(), mode);
+        job.limits.silence = Duration::from_secs(60);
+        job.command = sh(
+            dir.path(),
+            &format!(
+                "{}mkdir -p \"$out/symbols\"\necho x > \"$out/symbols/added.snxsym\"\n{}\n\
+                 sleep 30 &\n: > '{}'\nexit 0\n",
+                write_report_line(),
+                summary("ok", true),
+                last_act.display()
+            ),
+        );
+        let cancel = AtomicBool::new(false);
+
+        let failure = std::thread::scope(|scope| {
+            let worker = scope.spawn(|| run_job(&job, &cancel, &mut |_| {}));
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !last_act.exists() {
+                assert!(Instant::now() < deadline, "the converter never ended");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // Past its exit, well inside the 2 s its output is still read.
+            std::thread::sleep(Duration::from_millis(300));
+            cancel.store(true, Ordering::Relaxed);
+            worker.join().unwrap().unwrap_err()
+        });
+
+        assert_eq!(*failure.error, ImportError::Cancelled);
+        assert!(!out.join("symbols/added.snxsym").exists());
+        if updates {
+            assert_eq!(failure.restored, Some(Ok(())));
+            assert!(check_update(&out).is_ok(), "clean again");
+            assert_eq!(commit_count(&out), 1);
+        } else {
+            assert!(!out.exists(), "nothing kept");
+        }
+    }
+}
+
 /// #3123: quit during an update kills the converter mid-write and waits
 /// for the worker, which has put the library back by the time the wait
 /// ends.

@@ -36,7 +36,7 @@ Signex lists no converter by name: each candidate is asked `describe --json`
 (§2.1, a few seconds at most) and offered only when it answers with a
 supported contract, so a single-file importer without `describe` is not
 offered for libraries. A candidate whose `describe` ends while a process it
-started still holds its output is set aside after about 2 s, with that
+started still holds its standard output is set aside after about 2 s, with that
 reason. The same program found twice (by canonical path) is
 listed once; when two converters read the same extension, both are offered.
 A converter path set in Preferences is a follow-up; there is no such
