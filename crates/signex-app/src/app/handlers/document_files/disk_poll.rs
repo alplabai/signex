@@ -10,77 +10,19 @@
 //! of a running rename or delete (write-ledger.md, E4 10). Which files are
 //! read and which change is told is decided in `app/state/disk_watch.rs`.
 
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use iced::Task;
 
 use super::save::file_label;
 use crate::app::state::ErrorNotice;
+use crate::app::state::disk_watch::{DiskCheck, DiskRead};
 use crate::app::{FileMsg, Message, Signex};
 use crate::persist::{ContentHash, DiskDrift};
-
-/// What one read of a document's file found: its fingerprint, or why there is none.
-pub type DiskObservation = Result<ContentHash, DiskDrift>;
-
-/// Length and modification time of a file when it was last read in full.
-pub type FileStamp = (u64, SystemTime);
-
-/// One file to poll, with its stamp and hash at its last full read.
-pub type DiskCheck = (PathBuf, Option<(FileStamp, ContentHash)>);
-
-/// One polled file: what it held, and its stamp when that read can be reused.
-pub type DiskRead = (PathBuf, DiskObservation, Option<FileStamp>);
 
 /// A file modified more recently than this may still change within the
 /// timestamp's resolution, so its stamp is not trusted.
 const RACY_WINDOW: Duration = Duration::from_secs(2);
-
-/// Poll bookkeeping, owned by `DocumentState`.
-#[derive(Default)]
-pub struct DiskPoll {
-    pub(in crate::app) in_flight: bool,
-    /// Baselines as the running pass started; an observation whose baseline
-    /// moved since (a save landed meanwhile) is stale and dropped.
-    pub(in crate::app) started_with: HashMap<PathBuf, ContentHash>,
-    /// The change already reported per path; a poll that sees the same file
-    /// again stays quiet.
-    pub(in crate::app) reported: HashMap<PathBuf, DiskObservation>,
-    /// Stamp and hash at each path's last full read: a file that still looks
-    /// the same is not read again.
-    pub(in crate::app) stamps: HashMap<PathBuf, (FileStamp, ContentHash)>,
-    /// Paths whose Reload read is running; the file differs from the baseline
-    /// until it lands, which is not a new change.
-    pub(in crate::app) reloading: HashSet<PathBuf>,
-}
-
-impl DiskPoll {
-    /// Fold one observation in; true when it is a change not yet reported.
-    /// `known` is whether the document knew that state of the file.
-    pub(in crate::app) fn observe(
-        &mut self,
-        path: PathBuf,
-        seen: DiskObservation,
-        known: bool,
-    ) -> bool {
-        if known {
-            self.reported.remove(&path);
-            return false;
-        }
-        self.reported.insert(path, seen) != Some(seen)
-    }
-
-    /// A Reload read of `path` began.
-    pub(crate) fn begin_reload(&mut self, path: PathBuf) {
-        self.reloading.insert(path);
-    }
-
-    /// The Reload read of `path` finished, whatever its outcome.
-    pub(crate) fn end_reload(&mut self, path: &std::path::Path) {
-        self.reloading.remove(path);
-    }
-}
 
 /// Blocking half; run it on a worker. A file whose stamp matches the cached
 /// one keeps its cached hash; the hash, not the stamp, decides what changed.
@@ -167,20 +109,6 @@ fn handle_document_disk_polled(app: &mut Signex, seen: Vec<DiskRead>) -> Task<Me
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_change_is_reported_once_and_again_only_when_the_file_changes_again() {
-        let mut poll = DiskPoll::default();
-        let path = PathBuf::from("a.snxsch");
-        let one = Ok(ContentHash::of(b"one"));
-        let two = Ok(ContentHash::of(b"two"));
-        assert!(poll.observe(path.clone(), one, false));
-        assert!(!poll.observe(path.clone(), one, false));
-        assert!(poll.observe(path.clone(), two, false));
-        // Back to a state the document knows (reload / save): re-armed.
-        assert!(!poll.observe(path.clone(), one, true));
-        assert!(poll.observe(path, one, false));
-    }
 
     #[test]
     fn an_old_unchanged_file_is_not_read_again_but_a_new_one_is() {

@@ -29,7 +29,7 @@ mod dirty;
 #[cfg(test)]
 mod dirty_tests;
 mod disk_reload;
-mod disk_watch;
+pub(crate) mod disk_watch;
 mod document;
 mod document_close;
 pub(crate) mod document_kinds;
@@ -554,7 +554,7 @@ pub struct DocumentState {
     /// Disk facts behind the project tree's `(missing)` marks (#111).
     pub project_fs: project_fs::ProjectFsCache,
     /// Idle check of open documents against the disk (#1877).
-    pub disk_poll: crate::app::handlers::document_files::DiskPoll,
+    pub disk_poll: disk_watch::DiskPoll,
     /// Cached sheet-path -> owning-project index, rebuilt when its inputs
     /// change (#1470); see `state/ownership_index.rs`.
     pub(crate) ownership: std::cell::RefCell<Option<ownership_index::OwnershipIndex>>,

@@ -3,13 +3,65 @@
 //! the changes it found the user is told about. The app side, which reads
 //! the files and shows the card, is `handlers/document_files/disk_poll.rs`.
 
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use super::DocumentState;
 use crate::app::TabKind;
-use crate::app::handlers::document_files::{DiskCheck, DiskRead};
-use crate::persist::DiskDrift;
+use crate::persist::{ContentHash, DiskDrift};
+
+/// What one read of a document's file found: its fingerprint, or why there is none.
+pub type DiskObservation = Result<ContentHash, DiskDrift>;
+
+/// Length and modification time of a file when it was last read in full.
+pub type FileStamp = (u64, SystemTime);
+
+/// One file to poll, with its stamp and hash at its last full read.
+pub type DiskCheck = (PathBuf, Option<(FileStamp, ContentHash)>);
+
+/// One polled file: what it held, and its stamp when that read can be reused.
+pub type DiskRead = (PathBuf, DiskObservation, Option<FileStamp>);
+
+/// Poll bookkeeping, owned by `DocumentState`.
+#[derive(Default)]
+pub struct DiskPoll {
+    in_flight: bool,
+    /// Baselines as the running pass started; an observation whose baseline
+    /// moved since (a save landed meanwhile) is stale and dropped.
+    started_with: HashMap<PathBuf, ContentHash>,
+    /// The change already reported per path; a poll that sees the same file
+    /// again stays quiet.
+    reported: HashMap<PathBuf, DiskObservation>,
+    /// Stamp and hash at each path's last full read: a file that still looks
+    /// the same is not read again.
+    stamps: HashMap<PathBuf, (FileStamp, ContentHash)>,
+    /// Paths whose Reload read is running; the file differs from the baseline
+    /// until it lands, which is not a new change.
+    reloading: HashSet<PathBuf>,
+}
+
+impl DiskPoll {
+    /// Fold one observation in; true when it is a change not yet reported.
+    /// `known` is whether the document knew that state of the file.
+    fn observe(&mut self, path: PathBuf, seen: DiskObservation, known: bool) -> bool {
+        if known {
+            self.reported.remove(&path);
+            return false;
+        }
+        self.reported.insert(path, seen) != Some(seen)
+    }
+
+    /// A Reload read of `path` began.
+    pub(super) fn begin_reload(&mut self, path: PathBuf) {
+        self.reloading.insert(path);
+    }
+
+    /// The Reload read of `path` finished, whatever its outcome.
+    pub(super) fn end_reload(&mut self, path: &Path) {
+        self.reloading.remove(path);
+    }
+}
 
 impl DocumentState {
     /// Start a poll: the files to read, each with what its last full read
@@ -119,5 +171,24 @@ impl DocumentState {
             .collect();
         self.disk_poll.stamps.retain(|p, _| open.contains(p));
         self.disk_poll.reported.retain(|p, _| open.contains(p));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_is_reported_once_and_again_only_when_the_file_changes_again() {
+        let mut poll = DiskPoll::default();
+        let path = PathBuf::from("a.snxsch");
+        let one = Ok(ContentHash::of(b"one"));
+        let two = Ok(ContentHash::of(b"two"));
+        assert!(poll.observe(path.clone(), one, false));
+        assert!(!poll.observe(path.clone(), one, false));
+        assert!(poll.observe(path.clone(), two, false));
+        // Back to a state the document knows (reload / save): re-armed.
+        assert!(!poll.observe(path.clone(), one, true));
+        assert!(poll.observe(path, one, false));
     }
 }
