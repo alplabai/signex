@@ -191,7 +191,7 @@ fn pad_record(
     let opens = |face| {
         openings
             .iter()
-            .any(|(layer, _)| *layer == FabLayer::Mask(face))
+            .any(|(layer, _, _)| *layer == FabLayer::Mask(face))
     };
     let covered = (!opens(Face::Top), !opens(Face::Bottom));
     Some(Record {

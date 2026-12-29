@@ -142,6 +142,7 @@ pub(crate) fn zone(n: u128, net: u32, fill: &str, rect: (f64, f64, f64, f64)) ->
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),

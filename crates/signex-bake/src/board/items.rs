@@ -115,6 +115,7 @@ fn pours(ctx: &Context<'_>, nets: &[NetDef]) -> Result<Vec<Zone>, BoardBakeError
             min_island_area: 0.0,
             neck_width: 0.0,
             remove_dead_islands: false,
+            edge_clearance: None,
             // A sketch pour bakes live copper; shelving and unfilling are
             // board edits.
             shelved: false,

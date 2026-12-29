@@ -71,6 +71,9 @@ struct Picked {
     nets: BTreeSet<u32>,
     /// Whether anything at all is selected.
     is_any: bool,
+    /// The board-edge clearance each pour keeps under the board's rules,
+    /// for Via Stitching (#4382); none until the rules are read.
+    edge_gaps: pcb_geom::EdgeGaps,
 }
 
 impl Picked {
@@ -227,6 +230,16 @@ impl Signex {
             Err(_) => None,
         };
         let gap = |a: u32, b: u32| pair_gap(rules.as_ref(), a, b);
+        // The vias land on the pours as filled, edge gap kept (#4382).
+        let picked = match event {
+            BoardToolsMsg::StitchRequested => Picked {
+                edge_gaps: (rules.as_ref())
+                    .map(|r| r.pour_edge_gaps(board))
+                    .unwrap_or_default(),
+                ..picked
+            },
+            _ => picked,
+        };
         let nets = (!picked.nets.is_empty()).then_some(&picked.nets);
         let built = match event {
             BoardToolsMsg::StitchRequested => stitch_selection(board, &picked, gap),
@@ -391,12 +404,13 @@ fn stitch_selection<F: Fn(u32, u32) -> i64 + Copy>(
     };
     let mut last_refusal = None;
     for area in areas {
-        let built = signex_engine::pcb::board_tools::stitch_vias(
+        let built = signex_engine::pcb::board_tools::stitch_vias_keeping_edges(
             &staged,
             StitchArea::Zone(area),
             None,
             pitch,
             gap,
+            &picked.edge_gaps,
             Uuid::now_v7,
         );
         match built {

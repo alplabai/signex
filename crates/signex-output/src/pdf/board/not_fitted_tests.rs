@@ -183,7 +183,7 @@ fn the_whole_pdf_marks_its_pages_and_the_unmarked_one_does_not() {
         ..BoardPrintOptions::default()
     };
     let text = BoardPrintText::default();
-    let marked = board_pdf_marked(&board, &print, &text, &r1).expect("pdf");
+    let marked = board_pdf_marked(&board, &print, &text, &r1, &EdgeGaps::none()).expect("pdf");
     let plain = board_pdf(&board, &print, &text).expect("pdf");
     let has_cross = |bytes: &[u8]| String::from_utf8_lossy(bytes).matches(&cross_ink()).count();
     assert_eq!(has_cross(&plain.bytes), 0);

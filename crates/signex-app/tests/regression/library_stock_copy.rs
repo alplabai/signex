@@ -984,3 +984,81 @@ fn a_click_on_a_library_copies_into_it_at_once() {
     );
     assert!(w.app.library.stock_copy.is_none());
 }
+
+/// The first stock footprint file of `w`'s stock library.
+fn first_stock_footprint(w: &World) -> PathBuf {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(w.stock.parent().unwrap().join("footprints"))
+        .expect("stock footprints")
+        .map(|e| e.expect("entry").path())
+        .filter(|p| p.extension().is_some_and(|e| e == "snxfpt"))
+        .collect();
+    files.sort();
+    files.into_iter().next().expect("a stock footprint")
+}
+
+fn footprint_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join("footprints"))
+        .expect("footprints dir")
+        .map(|e| e.expect("entry").path())
+        .collect();
+    files.sort();
+    files
+}
+
+/// #4249: a copy made from an older version of a stock footprint (as a copy
+/// of a footprint fixed since) is not handed back. Copy to Library makes a
+/// new copy at the stock version and leaves the old copy byte for byte;
+/// the next Copy to Library opens the new copy.
+#[test]
+fn a_copy_older_than_the_stock_footprint_gets_a_new_copy_beside_it() {
+    let mut w = world();
+    let stock_fpt = first_stock_footprint(&w);
+    let stock_version = FootprintFile::from_bytes(&std::fs::read(&stock_fpt).unwrap())
+        .unwrap()
+        .footprints[0]
+        .version
+        .clone();
+    w.open(&stock_fpt);
+    let target = w.target.clone();
+    w.pick(&target);
+    let old_copy = footprint_files(&w.target_dir()).remove(0);
+    // The copy as a build before the stock fix made it: an older version.
+    let mut aged = FootprintFile::from_bytes(&std::fs::read(&old_copy).unwrap()).unwrap();
+    aged.footprints[0].version = "0.0.0".into();
+    std::fs::write(&old_copy, aged.to_toml_string().unwrap()).unwrap();
+    let old_bytes = std::fs::read(&old_copy).unwrap();
+
+    w.open(&stock_fpt);
+    let files = footprint_files(&w.target_dir());
+    assert_eq!(files.len(), 2, "a new copy beside the old one: {files:?}");
+    assert_eq!(
+        std::fs::read(&old_copy).unwrap(),
+        old_bytes,
+        "left as it is"
+    );
+    let new_copy = files.into_iter().find(|f| *f != old_copy).unwrap();
+    let fresh = FootprintFile::from_bytes(&std::fs::read(&new_copy).unwrap()).unwrap();
+    assert_eq!(fresh.footprints[0].version, stock_version);
+    assert!(w.editor_paths().contains(&new_copy), "the new copy opens");
+
+    // The new copy is at the stock version: the next copy reuses it.
+    w.open(&stock_fpt);
+    assert_eq!(footprint_files(&w.target_dir()).len(), 2);
+}
+
+/// #4249: a copy at the stock version, or edited past it, is reused as
+/// before.
+#[test]
+fn a_copy_at_or_past_the_stock_version_is_reused() {
+    let mut w = world();
+    let stock_fpt = first_stock_footprint(&w);
+    w.open(&stock_fpt);
+    let target = w.target.clone();
+    w.pick(&target);
+    let copy = footprint_files(&w.target_dir()).remove(0);
+    let mut edited = FootprintFile::from_bytes(&std::fs::read(&copy).unwrap()).unwrap();
+    edited.footprints[0].version = "9.0.0".into();
+    std::fs::write(&copy, edited.to_toml_string().unwrap()).unwrap();
+    w.open(&stock_fpt);
+    assert_eq!(footprint_files(&w.target_dir()), vec![copy]);
+}

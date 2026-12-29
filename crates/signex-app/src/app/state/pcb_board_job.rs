@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pcb_geom::{ConnectionCounts, RatLine, ZoneFills};
+use pcb_geom::{ConnectionCounts, EdgeGaps, RatLine, ZoneFills};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
@@ -20,18 +20,38 @@ use super::pcb_board_job_slot::{JobTicket, Slot};
 use super::pcb_ratsnest::{PcbRatsnest, RatsnestKey};
 use crate::app::agent::WaitingCommand;
 
-/// One job's input: a copy of the board and the refill base (the board
-/// and fills last installed), both plain data.
+/// The board and fills last installed, and the edge gaps those fills keep
+/// (#4299): what the next job refills from.
+pub(crate) type RefillBase = (Arc<PcbBoard>, Arc<ZoneFills>, Arc<EdgeGaps>);
+
+/// One job's input: a copy of the board, the refill base (the board and
+/// fills last installed) and the edge gaps the pours keep, all plain data.
 pub(crate) struct BoardJob {
     /// Which job this is, as [`PcbRatsnest::land_job`] is told it.
     id: u64,
     board: PcbBoard,
-    base: Option<(Arc<PcbBoard>, Arc<ZoneFills>)>,
+    base: Option<RefillBase>,
+    gaps: EdgeGaps,
 }
 
 impl BoardJob {
-    pub(crate) fn new(board: PcbBoard, base: Option<(Arc<PcbBoard>, Arc<ZoneFills>)>) -> Self {
-        Self { id: 0, board, base }
+    /// The job of `board`, its pours keeping no edge gap until
+    /// [`Self::keeping_edges`].
+    pub(crate) fn new(board: PcbBoard, base: Option<RefillBase>) -> Self {
+        Self {
+            id: 0,
+            board,
+            base,
+            gaps: EdgeGaps::none(),
+        }
+    }
+
+    /// The job with each pour kept the board-edge clearance `gaps` gives it
+    /// (#4299, `DrcRules::pour_edge_gaps`). A base whose fills keep other
+    /// gaps is dropped: every pour fills again.
+    pub(crate) fn keeping_edges(self, gaps: EdgeGaps) -> Self {
+        let base = (self.base).filter(|(_, _, kept)| **kept == gaps);
+        Self { base, gaps, ..self }
     }
 
     pub(crate) fn id(&self) -> u64 {
@@ -42,14 +62,16 @@ impl BoardJob {
     /// through those fills, then the counts (`pcb_geom::fills_and_rats_on`),
     /// on the helper threads the checks use (#4139).
     pub(crate) fn run(self) -> BoardWorked {
-        let base = (self.base.as_ref()).map(|(board, fills)| (&**board, &**fills));
+        let base = (self.base.as_ref()).map(|(board, fills, _)| (&**board, &**fills));
         let workers = crate::io_ports::cores::checks();
-        let found = pcb_geom::fills_and_rats_on(&self.board, base, workers);
+        let found =
+            pcb_geom::fills_and_rats_keeping_edges_on(&self.board, base, &self.gaps, workers);
         BoardWorked {
             fills: Arc::new(found.fills),
             lines: found.lines,
             counts: found.counts,
             board: Arc::new(self.board),
+            gaps: Arc::new(self.gaps),
         }
     }
 }
@@ -69,6 +91,8 @@ pub struct BoardWorked {
     pub(crate) lines: Vec<RatLine>,
     pub(crate) counts: ConnectionCounts,
     pub(crate) board: Arc<PcbBoard>,
+    /// The edge gaps `fills` keep (#4299).
+    pub(crate) gaps: Arc<EdgeGaps>,
 }
 
 /// Sizes only: the frame probe names every message by its `Debug`, and a
@@ -152,6 +176,14 @@ impl BoardJobs {
         }
     }
 
+    /// Forget that the job of `key` failed, so it may start again: the
+    /// edge gaps of that revision changed (#4389).
+    pub(super) fn forget_failure(&mut self, key: &RatsnestKey) {
+        if self.failed.as_ref() == Some(key) {
+            self.failed = None;
+        }
+    }
+
     /// Free the slot of the board at `path` if its job's task was dropped
     /// without landing it: that job never lands, so nothing waits for it.
     fn reclaim(&mut self, path: &Path) {
@@ -215,10 +247,7 @@ impl PcbRatsnest {
     /// The refill base for the next fill of the board at `path`: none when
     /// a Repour owes it a whole fill (that debt now paid), else the last
     /// installed fills.
-    pub(super) fn refill_base_for(
-        &mut self,
-        path: &Path,
-    ) -> Option<(Arc<PcbBoard>, Arc<ZoneFills>)> {
+    pub(super) fn refill_base_for(&mut self, path: &Path) -> Option<RefillBase> {
         if self.jobs.whole.remove(path) {
             return None;
         }
@@ -258,17 +287,22 @@ impl PcbRatsnest {
             return Landed::Installed;
         }
         // The counts of a board out of view are its status bar's.
-        self.keep_counts(key, worked.counts);
+        self.keep_counts(key, worked.gaps, worked.counts);
         Landed::Dropped
     }
 
-    /// Keep `counts` as those of `key`'s board at that revision, unless a
-    /// later revision's are kept already.
-    pub(crate) fn keep_counts(&mut self, key: RatsnestKey, counts: ConnectionCounts) {
+    /// Keep `counts` as those of `key`'s board at that revision, its fills
+    /// kept `gaps`, unless a later revision's are kept already.
+    pub(crate) fn keep_counts(
+        &mut self,
+        key: RatsnestKey,
+        gaps: Arc<EdgeGaps>,
+        counts: ConnectionCounts,
+    ) {
         let (path, revision) = key;
-        let newer = (self.counts.get(&path)).is_some_and(|(at, _)| *at > revision);
+        let newer = (self.counts.get(&path)).is_some_and(|(at, ..)| *at > revision);
         if !newer {
-            self.counts.insert(path, (revision, counts));
+            self.counts.insert(path, (revision, gaps, counts));
         }
     }
 
@@ -319,11 +353,12 @@ impl PcbRatsnest {
         self.jobs.in_flight.get_mut(path).map(Slot::ticket)
     }
 
-    /// What a job started now on `board` works out, run on this thread:
-    /// for tests that land a job through `update` without a runtime.
+    /// What a job started now on `board`, its pours keeping `gaps`, works
+    /// out, run on this thread: for tests that land a job through `update`
+    /// without a runtime.
     #[cfg(test)]
-    pub(crate) fn work_here(&self, board: &PcbBoard) -> BoardWorked {
-        BoardJob::new(board.clone(), self.refill_base()).run()
+    pub(crate) fn work_here(&self, board: &PcbBoard, gaps: EdgeGaps) -> BoardWorked {
+        (BoardJob::new(board.clone(), self.refill_base()).keeping_edges(gaps)).run()
     }
 
     /// Every job in flight: its board, revision and id.

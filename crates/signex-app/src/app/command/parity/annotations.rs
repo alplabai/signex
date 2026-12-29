@@ -190,6 +190,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "rules_set_create",
             "rules_set_edit",
             "rules_set_apply",
+            "rules_set_unapply",
             "rules_preset_apply",
         ],
         Operand,

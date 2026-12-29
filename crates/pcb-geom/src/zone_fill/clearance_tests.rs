@@ -145,3 +145,42 @@ fn a_hair_is_closed_and_a_narrow_slot_stays() {
     let kept = without_remnants(vec![area.clone(), Polygon::new(slot(0, 3), Vec::new())]);
     assert_eq!(kept, [Polygon::new(area.outer, vec![slot(50_000, 1_000)])]);
 }
+
+/// #4266: a solid zone of another net drawn as one uneven figure-eight
+/// ring. Its lobes wind opposite ways, and the offset fills by the positive
+/// rule, so grown as drawn the smaller lobe was lost and the pour flooded
+/// it. The pour keeps its clearance from both lobes.
+#[test]
+fn a_pour_keeps_its_clearance_from_both_lobes_of_a_figure_eight() {
+    let mut board = empty_board();
+    board.zones.push(Zone {
+        clearance: 0.5,
+        ..zone(1, 1, POUR_FILL, (0.0, 0.0, 40.0, 20.0))
+    });
+    // The crossing is near (19.7, 8.9): a lobe of 73.5 mm² on the left, one
+    // of 36 mm² on the right.
+    let mut eight = zone(2, 2, "solid", (0.0, 0.0, 1.0, 1.0));
+    eight.outline = [(5.0, 5.0), (30.0, 15.0), (30.0, 8.0), (5.0, 15.0)]
+        .map(|(x, y)| signex_types::pcb::Point::new(x, y))
+        .to_vec();
+    board.zones.push(eight);
+    let fills = zone_fills(&board);
+    let pieces = &fills.of(0).expect("the pour fills").pieces;
+    let mm = |x: f64, y: f64| PointNm::new((x * 1e6) as i64, (y * 1e6) as i64);
+    for (point, what) in [
+        (mm(28.0, 11.0), "inside the small lobe"),
+        (mm(30.3, 11.0), "within the clearance of the small lobe"),
+        (mm(8.0, 10.0), "inside the large lobe"),
+    ] {
+        assert!(
+            !pieces.iter().any(|piece| piece.contains_point(point)),
+            "the pour covers a point {what}"
+        );
+    }
+    assert!(
+        pieces
+            .iter()
+            .any(|piece| piece.contains_point(mm(35.0, 3.0))),
+        "the pour still fills clear of the zone"
+    );
+}

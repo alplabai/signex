@@ -3,32 +3,41 @@
 //! paste expansions outside a rule's range. The openings are the exposed
 //! pads grown by their resolved expansion (#3228), the vias not tented on
 //! that side and the tracks with a manual mask expansion not tented on
-//! their own side (#2581), each grown by its manual expansion. An item that
+//! their own side (#2581), each grown by its manual expansion, and the
+//! filled drawings on a mask layer, over their area (#4326). An item that
 //! follows the rule has no expansion of its own to check. Board-wide rules
 //! only.
 
 use std::collections::HashMap;
 
-use signex_types::pcb::{Pad, PadShape, PcbBoard};
-use signex_types::pcb_layer::{BoardSide, CopperLayer};
+use signex_types::format::parse_pcb_layer;
+use signex_types::pcb::{Footprint, Pad, PadShape, PcbBoard};
+use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::{MaskKind, MaskValue};
 use signex_types::pcb_route_attrs::ViaMaskSide;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, layer_bit, layer_mask, mm_to_nm, pad_layers, pad_world_center,
-    track_shape, via_layers, via_removed_layers, via_shape,
+    ItemRef, PointNm, Shape, board_graphic_placement, footprint_graphic_placement, layer_bit,
+    layer_mask, mm_to_nm, pad_layers, pad_world_center, solid_area, track_shape, via_layers,
+    via_removed_layers, via_shape,
 };
 
+use crate::grown::GrownOpenings;
 use crate::limits::Object;
-use crate::near::near_pairs;
-use crate::silk::{Piece, pad_mask_openings};
+use crate::near::{CutShapes, near_pairs};
+use crate::silk::{Piece, graphic_pick_kind, mask_openings_in};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
-pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
+/// The mask checks, the pads' openings read from the run's one sweep.
+pub(crate) fn violations(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    grown: &GrownOpenings,
+) -> Vec<Violation> {
     let mut found = Vec::new();
     if let Some(limit) = rules.board_limit(LimitKind::MinMaskSliver) {
-        found.extend(slivers(&openings(board), &limit));
+        found.extend(slivers(&openings(board, grown), &limit));
     }
     expansions(board, rules, &mut found);
     found
@@ -44,11 +53,12 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
     // `near_pairs` never pairs an opening with itself.
     let pairs = near_pairs(&shapes, *limit, |i, j| openings[i].side == openings[j].side);
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
+    let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {
-        if shapes[i].overlaps(&shapes[j]) {
+        if cut.overlaps(i, j) {
             continue;
         }
-        let gap = shapes[i].separation(&shapes[j]);
+        let gap = cut.separation(i, j);
         if !gap.is_under(*limit) {
             continue;
         }
@@ -86,8 +96,8 @@ fn slivers(openings: &[Piece], (limit, rule): &(i64, String)) -> Vec<Violation> 
     worst.into_values().collect()
 }
 
-pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
-    let mut out = pad_mask_openings(board);
+pub(crate) fn openings(board: &PcbBoard, grown: &GrownOpenings) -> Vec<Piece> {
+    let mut out = mask_openings_in(grown);
     for via in &board.vias {
         let Ok(Shape::Disc { center, radius }) = via_shape(via) else {
             continue;
@@ -162,7 +172,58 @@ pub(crate) fn openings(board: &PcbBoard) -> Vec<Piece> {
             shape,
         });
     }
+    out.extend(drawn_openings(board));
     out
+}
+
+/// The filled drawings on a solder mask layer, in a footprint or on the
+/// board: each opens the mask over its area (#4326), the one the Gerber
+/// fills (`pcb_geom::solid_area`). An unfilled one is not an opening here.
+fn drawn_openings(board: &PcbBoard) -> Vec<Piece> {
+    let mut out = Vec::new();
+    for footprint in &board.footprints {
+        for graphic in &footprint.graphics {
+            let Some(side) = mask_side(&graphic.layer) else {
+                continue;
+            };
+            let Ok(Some(placed)) = footprint_graphic_placement(footprint, graphic) else {
+                continue;
+            };
+            out.extend(solid_area(&placed).map(|shape| Piece {
+                owner: ItemRef::Footprint(footprint.uuid),
+                net: 0,
+                side,
+                shape,
+            }));
+        }
+    }
+    for graphic in &board.graphics {
+        let Some(side) = mask_side(&graphic.layer) else {
+            continue;
+        };
+        let Ok(Some(placed)) = board_graphic_placement(graphic) else {
+            continue;
+        };
+        out.extend(solid_area(&placed).map(|shape| Piece {
+            owner: ItemRef::Graphic {
+                graphic: graphic.uuid,
+                kind: graphic_pick_kind(graphic),
+            },
+            net: 0,
+            side,
+            shape,
+        }));
+    }
+    out
+}
+
+/// The side of the solder mask layer `layer` names; `None` for any other.
+fn mask_side(layer: &str) -> Option<BoardSide> {
+    match parse_pcb_layer(layer)? {
+        PcbLayer::Technical(TechnicalLayer::SolderMaskTop) => Some(BoardSide::Top),
+        PcbLayer::Technical(TechnicalLayer::SolderMaskBottom) => Some(BoardSide::Bottom),
+        _ => None,
+    }
 }
 
 fn manual_nm(mm: Option<f64>) -> Option<i64> {
@@ -244,9 +305,9 @@ fn expansions(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) {
 }
 
 /// The own solder mask and paste expansion of each placed pad (#3228),
-/// measured as its opening's edges move (`limit_edge_mm`, #4327), against
-/// the kinds `checks` turns on. A pad that follows the rule has none of its
-/// own.
+/// measured as its opening's edges move (`limit_edges_mm`, #4327), against
+/// the kinds `checks` turns on, one row per pad and kind. A pad that
+/// follows the rule has none of its own.
 fn pad_expansions(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -275,32 +336,47 @@ fn pad_expansions(
                 let Some(value) = pad.mask.get(kind).filter(|_| on) else {
                     continue;
                 };
-                let Some(nm) = manual_nm(Some(limit_edge_mm(pad, value))) else {
-                    continue;
-                };
+                let edges: Vec<i64> = (limit_edges_mm(footprint, pad, value).into_iter())
+                    .filter_map(|edge| manual_nm(Some(edge)))
+                    .collect();
                 for limit in kinds {
-                    object.check(rules, limit, nm, found);
+                    // One row per pad: the face that breaks the limit
+                    // worst (#4335), never one per face that reads alike.
+                    let mut broken = Vec::new();
+                    for &nm in &edges {
+                        object.check(rules, limit, nm, &mut broken);
+                    }
+                    found.extend(
+                        (broken.into_iter()).max_by_key(|v| (v.measured_nm - v.required_nm).abs()),
+                    );
                 }
             }
         }
     }
 }
 
-/// The edge movement an expansion limit measures on `pad` (#4327): a custom
-/// pad's outline moves by one offset, read as the outline reads it
-/// (`MaskValue::edge_mm`, over its size on its own face); a box pad opens
-/// per axis and keeps its smaller per-edge growth (#3228).
-fn limit_edge_mm(pad: &Pad, value: MaskValue) -> f64 {
+/// The edge movements an expansion limit measures on `pad` (#4327): a box
+/// pad opens per axis and keeps its smaller per-edge growth (#3228); a
+/// custom pad's outline moves by one offset, read as the outline reads it
+/// (`MaskValue::edge_mm`), over its size on each outer face it has copper
+/// on (`pad_layers`, so a pad with no copper token takes its footprint's
+/// side), each distinct value once.
+fn limit_edges_mm(footprint: &Footprint, pad: &Pad, value: MaskValue) -> Vec<f64> {
     if pad.shape != PadShape::Custom {
-        return value.box_edge_mm(pad.size);
+        return vec![value.box_edge_mm(pad.size)];
     }
-    let on_top = pad.drill.is_some() || pad.layers.iter().any(|l| l == "TopCopper");
-    let face = if on_top {
-        CopperLayer::Top
-    } else {
-        CopperLayer::Bottom
-    };
-    value.edge_mm(pad.size_on(face))
+    let layers = pad_layers(footprint, pad);
+    let mut edges = Vec::new();
+    for copper in [CopperLayer::Top, CopperLayer::Bottom] {
+        if layers & (1 << layer_bit(copper)) == 0 {
+            continue;
+        }
+        let edge = value.edge_mm(pad.size_on(copper));
+        if !edges.contains(&edge) {
+            edges.push(edge);
+        }
+    }
+    edges
 }
 
 fn untented_manual(side: ViaMaskSide) -> Option<i64> {

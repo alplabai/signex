@@ -8,6 +8,8 @@ use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{BoardGraphic, BoardText, Footprint, FpGraphic, Point};
 use signex_types::pcb_layer::BoardSide;
 
+use crate::shape::Shape;
+use crate::shape_polygon::ccw_ring;
 use crate::text::{TextPlacement, place_text};
 use crate::transform::{Placement, Side};
 use crate::units::{GeomError, PointNm, mm_to_nm};
@@ -50,6 +52,29 @@ pub struct PlacedGraphic {
     pub width: i64,
     /// Drawn filled: a circle as a disc, a rectangle or polygon as an area.
     pub filled: bool,
+}
+
+/// The area a solid drawing covers besides its stroke, as the Gerber fills
+/// it: a circle as a disc out to the stroke's outer edge, a rectangle or a
+/// polygon of three points or more as its outline grown by half the stroke.
+/// `None` for a drawing that is not filled. The copper (#2883), silkscreen
+/// and mask checks and the pick index read this one area (#4326).
+pub fn solid_area(placed: &PlacedGraphic) -> Option<Shape> {
+    if !placed.filled {
+        return None;
+    }
+    let half = placed.width / 2;
+    match &placed.shape {
+        GraphicShape::Circle { center, radius } => Some(Shape::Disc {
+            center: *center,
+            radius: radius + half,
+        }),
+        GraphicShape::Polygon { points } if points.len() >= 3 => Some(Shape::Polygon {
+            ring: ccw_ring(points.clone()),
+            radius: half,
+        }),
+        _ => None,
+    }
 }
 
 /// Where `graphic` of `footprint` lands. `Ok(None)` for a drawing of a kind

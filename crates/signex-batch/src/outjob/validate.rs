@@ -14,7 +14,7 @@
 
 use std::path::PathBuf;
 
-use signex_drc::{BodyModels, OneWorker};
+use signex_drc::{BodyModels, DrcRules, OneWorker};
 use signex_drc_dsl::hermetic::{
     Layers, compile_rules, drc_layers, hermetic_rule_set, run_reading_bodies,
 };
@@ -100,6 +100,20 @@ pub(super) fn unsaid_lines(lines: &[String], notes: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The rules the DRC of `board` applies: the project's stored rules, else
+/// the built-in defaults, and its net classes. The board outputs keep the
+/// pours' board-edge clearance from them too (#4299).
+pub(super) fn drc_rules(project: &Project, board: &PcbBoard) -> Result<DrcRules, String> {
+    let data = &project.data;
+    let machine = DrcRuleSet::default();
+    let (profile, project_layer) = drc_layers(data.rules.as_ref(), &machine);
+    let layers = Layers {
+        profile: profile.cloned(),
+        project: project_layer.cloned(),
+    };
+    compile_rules(board, &data.net_classes, &layers)
+}
+
 /// Run the board's DRC into `outcome`: a report is added as a check, a run
 /// that cannot start is the app's "the check could not run" error. What the
 /// run says beside its findings goes to `notes`, in Run DRC's words (#3675).
@@ -114,13 +128,7 @@ fn drc(
     let stored = data.rules.as_ref();
     let rule_set = hermetic_rule_set(stored, data.has_unreadable_rules(), &*I18n::en_us());
     notes.extend(rule_set.warnings.iter().cloned());
-    let machine = DrcRuleSet::default();
-    let (profile, project_layer) = drc_layers(stored, &machine);
-    let layers = Layers {
-        profile: profile.cloned(),
-        project: project_layer.cloned(),
-    };
-    let rules = match compile_rules(&loaded.board, &data.net_classes, &layers) {
+    let rules = match drc_rules(project, &loaded.board) {
         Ok(rules) => rules,
         Err(why) => {
             outcome.add_drc_failure(&why);

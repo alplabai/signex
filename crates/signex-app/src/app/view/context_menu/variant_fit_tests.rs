@@ -402,3 +402,66 @@ fn an_undocked_plain_sheet_lets_the_key_set_its_part() {
     assert_eq!(settings.parts[0].designator, "R5");
     assert_eq!(settings.parts[0].fitted, Some(false), "R5 leaves Lite");
 }
+
+/// #4221: while the last compile could not read a sheet, the strip may miss
+/// channels' copies: All channels is greyed, saying why; This channel only
+/// still sets the shown copy.
+#[test]
+fn all_channels_is_greyed_while_the_compile_could_not_read_a_sheet() {
+    let (mut app, id, _dir) = app();
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
+    let rows = flyout(&app, id);
+    let greyed = row(&rows, "Not fitted · All channels");
+    assert!(greyed.disabled && greyed.on_press.is_none());
+    let press = row(&rows, "Not fitted · This channel only (CH2)")
+        .on_press
+        .clone()
+        .expect("a live row");
+    let _ = app.update(press);
+    let settings = &app.document_state.projects[0].data.variant_settings;
+    assert_eq!(settings.parts.len(), 1, "{settings:?}");
+    assert!(settings.part(Some("Lite"), copy(2).placed()).is_some());
+}
+
+/// #4221: on Editor, Alternate… and Edit value set every channel's copy, so
+/// they are greyed, saying why, while the last compile could not read a
+/// sheet; on a channel tab they stay live for the shown copy.
+#[test]
+fn part_edit_rows_on_editor_are_greyed_while_the_compile_could_not_read_a_sheet() {
+    let (mut app, id, _dir) = app();
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
+    let rows = flyout(&app, id);
+    for label in ["Alternate…", "Edit value for this variant…"] {
+        let live = row(&rows, label);
+        assert!(!live.disabled && live.on_press.is_some(), "{label} on CH2");
+    }
+    let path = app.document_state.active_path.clone().expect("the sheet");
+    app.document_view.panel_ctx.compiled_design.strip = Some(strip(path, None));
+    let rows = flyout(&app, id);
+    for label in ["Alternate…", "Edit value for this variant…"] {
+        let greyed = row(&rows, label);
+        assert!(
+            greyed.disabled && greyed.on_press.is_none(),
+            "{label} on Editor"
+        );
+    }
+}
+
+/// #4221: on Editor the fit key sets every channel's copy, so it changes
+/// nothing while the last compile could not read a sheet.
+#[test]
+fn the_fit_key_on_editor_changes_nothing_while_the_compile_could_not_read_a_sheet() {
+    let (mut app, id, _dir) = app();
+    crate::app::compiled_design::unread_fixture_tests::with_an_unread_compile(&mut app, id);
+    let path = app.document_state.active_path.clone().expect("the sheet");
+    app.document_view.panel_ctx.compiled_design.strip = Some(strip(path, None));
+    let window = app.ui_state.main_window_id.expect("main window");
+    let _ = app.toggle_selected_parts_fit(Some(window));
+    assert!(
+        app.document_state.projects[0]
+            .data
+            .variant_settings
+            .is_empty()
+    );
+    assert!(!app.project_tab_history_available(id).0);
+}

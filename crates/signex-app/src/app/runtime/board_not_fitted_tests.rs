@@ -316,6 +316,7 @@ fn parts_read_with_r2_left_out_of_lite(app: &mut Signex) {
             generation,
             epoch,
             parts: std::sync::Arc::new(Ok(matrix)),
+            unread: Default::default(),
         },
     );
 }

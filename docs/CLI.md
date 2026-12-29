@@ -477,7 +477,7 @@ another sheet is refused. See [AGENT_EDITS.md](AGENT_EDITS.md), "Previews".
 | `status` | `ran`, `answered` (a query, or a wire or bus run; the answer is in `data`), `refused` (nothing ran; `reason` says why) or `failed` (it ran and did not succeed; `reason`) |
 | `code` | on a `refused` line only, the name of a refusal that has one, for a client to match on (#4132: the `revert` of chosen edits, [AGENT_EDITS.md](AGENT_EDITS.md) "Edits within a call"); absent on every other line |
 | `messages` | what the app logged to its Messages panel during the command |
-| `changed` | documents whose content or unsaved state differs after the command |
+| `changed` | documents whose content or unsaved state differs after the command: every document whose revision the command moved (a sheet, board, symbol, footprint, block diagram or project file), saved or not (#4285); the revision is the one `DocumentState::document_revision` keeps for every kind. A document with no revision yet is listed only when its unsaved state flips. A component row is never listed: it has no file of its own, and the list reads files only (`Signex::change_snapshot`) |
 | `events` | how the sheets among them changed (#2326): the document, the collections and whether it was an edit or an undo step; absent when there is none ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Events") |
 
 `open_document` and `new_document` take a `path` (a new project's `.snxprj`)
@@ -1493,7 +1493,12 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   is an open, writable library. The copy is written off the UI thread and
   opens in its editor, as from the dialog. The command is answered once the
   copy is written, the answer then also carrying `copy` (the copy's file),
-  or refused with why the copy failed. It needs `save`.
+  `reused` (`true` when the library already held a current copy, which is
+  opened and nothing written) and `older_copy` (`null`, or the `path`,
+  `version` and `stock_version` of a copy older than the stock footprint:
+  a new copy is made beside it, the old one is left as it is and library
+  rows that use it still point at it, #4249), or refused with why the copy
+  failed. It needs `save`.
 - `recover_library` answers the recovery open for the library (row 138):
   Library Missing's Locate… (`locate`, with `located`), Remove from project
   (`remove`) and Skip for now (`skip`); Git Repository Missing's Re-init
@@ -4992,6 +4997,17 @@ in the middle of continues.
   `global` one (the app reads it from its working folder) and one that does
   not resolve (no or an empty `path`, or no project folder to read a
   relative one from) are not.
+  The `sheets` of `document_info` and `project_settings` on a project list
+  the project's sheets: each is kept when its `path` is inside the run's
+  folders, headless and attached, though the call named only the project
+  file (#4186, #4187). `project_settings` gives each sheet its `file` as
+  the project stores it and its `path`, that file read from the project
+  folder, `..` kept as stored, judged where the system takes it (a link
+  before the `..`); an entry with no `path` is not shown, nor one whose
+  file is over `--max-file-bytes`, which every answer's paths are held to.
+  The `sheets` of any other
+  command (`apply_edits`, `revert`, one added later) keep only the sheets
+  the call named itself.
   Every query whose answer names a document as an object declares it, among
   them `render_view` and `query_provenance` (#3516). A test runs every query
   on one fixture and fails for an answer with an undeclared top-level

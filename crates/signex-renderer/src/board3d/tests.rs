@@ -158,6 +158,7 @@ fn build(
         models,
         colors: colors(),
         include_vias: true,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     })
 }
 
@@ -643,6 +644,7 @@ fn without_vias_the_via_drill_is_not_cut() {
         models: &HashMap::new(),
         colors: colors(),
         include_vias: false,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     });
     let through = scene
         .scene

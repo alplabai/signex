@@ -15,7 +15,7 @@ use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::PcbLayer;
 
 use super::splice::rings;
-use super::{ZoneFill, ring_nm, zone_area};
+use super::{ZoneFill, ring_nm, zone_area, zone_area_pieces};
 use crate::copper::{layer_mask, pad_pieces, pieces_on, via_pieces};
 use crate::drawn_copper::drawn_copper;
 use crate::footprint_copper::footprint_drawn_copper;
@@ -303,10 +303,12 @@ impl Obstacles<'_> {
                 continue;
             }
             if let Some(keepout) = other.as_keepout() {
+                // #4345: the area the keepout holds, its holes open, so the
+                // pour fills a keepout's hole (Caner, "a hole is a hole").
                 if self.keeps_out(&keepout.layers)
-                    && let Some(area) = ring_nm(&keepout.boundary).filter(|r| r.len() >= 3)
+                    && let Some(pieces) = zone_area_pieces(other)
                 {
-                    out.push(Polygon::new(area, Vec::new()));
+                    out.extend(pieces);
                 }
                 continue;
             }
@@ -315,7 +317,11 @@ impl Obstacles<'_> {
                 continue;
             }
             if let Some(area) = zone_area(other).filter(|a| a.outer.len() >= 3) {
-                self.grown_areas(std::slice::from_ref(&area), out);
+                // #4266: grown from all the zone encloses. The offset fills
+                // by the positive rule, so a figure-eight drawn as one ring
+                // would lose its smaller lobe (wound the other way).
+                let pieces = crate::region::drawn_or_normalised(area);
+                self.grown_areas(&pieces, out);
             }
         }
     }

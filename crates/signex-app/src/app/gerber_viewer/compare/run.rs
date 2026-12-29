@@ -17,6 +17,7 @@ use signex_i18n::{Translatable, ids};
 use signex_types::format::SnxPcb;
 use signex_types::pcb::PcbBoard;
 
+use super::edge_rules::EdgeRules;
 use super::stale;
 
 /// A board read off the disk.
@@ -51,6 +52,8 @@ pub struct CompareJob {
     /// Chosen by hand: a package layer and the board layer it is compared
     /// with, `None` for a drawing.
     pub by_hand: Vec<(usize, Option<FileFunction>)>,
+    /// The rules the board's pours keep their board-edge gap by (#4299).
+    pub edge_rules: Arc<EdgeRules>,
 }
 
 /// What a compare gives.
@@ -60,6 +63,10 @@ pub struct CompareRun {
     pub comparison: Arc<Comparison>,
     /// When the package was written, Unix seconds.
     pub package_written: Option<i64>,
+    /// The line that says the board's pours were compared with less
+    /// board-edge gap than its rule text asks: its rules do not compile
+    /// (#4382) or apply only in part (#4389). Said in Messages when it lands.
+    pub no_edge_gaps: Option<String>,
 }
 
 /// Why nothing was compared.
@@ -93,6 +100,12 @@ pub enum CompareFailure {
     OpeningsUnbuildable {
         path: PathBuf,
         openings: Vec<signex_output::fab::UnbuildableOpening>,
+    },
+    /// The board has copper on a layer name this build does not know
+    /// (#4216).
+    UnknownLayers {
+        path: PathBuf,
+        items: Vec<signex_output::fab::UnknownLayerItem>,
     },
 }
 
@@ -144,6 +157,18 @@ pub(super) fn openings_failure(
         )
 }
 
+/// The sentence for [`CompareFailure::UnknownLayers`]: the board, then each
+/// item with its layer name, as the fabrication refusal names it.
+pub(super) fn unknown_layers_failure(
+    path: &Path,
+    items: &[signex_output::fab::UnknownLayerItem],
+) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_UNKNOWN_LAYERS)
+        .arg("board", super::state::file_name(path))
+        .arg("count", items.len())
+        .arg("items", signex_output::fab::unknown_layers_list(items))
+}
+
 /// Run `job`. Blocking.
 pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let board = match job.source {
@@ -153,7 +178,8 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
     let options = CompareOptions {
         tolerance_nm: job.tolerance_nm,
     };
-    let comparison = compare_with_board(&job.package, &board.board, &options, &job.by_hand)
+    let (gaps, no_edge_gaps) = job.edge_rules.gaps(&board.path, &board.board);
+    let comparison = compare_with_board(&job.package, &board.board, &gaps, &options, &job.by_hand)
         .map_err(|refusal| {
             let path = board.path.clone();
             match refusal {
@@ -169,12 +195,16 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
                 CompareRefusal::OpeningsUnbuildable(openings) => {
                     CompareFailure::OpeningsUnbuildable { path, openings }
                 }
+                CompareRefusal::UnknownLayers(items) => {
+                    CompareFailure::UnknownLayers { path, items }
+                }
             }
         })?;
     Ok(CompareRun {
         board,
         comparison: Arc::new(comparison),
         package_written: stale::package_written(&job.paths),
+        no_edge_gaps,
     })
 }
 

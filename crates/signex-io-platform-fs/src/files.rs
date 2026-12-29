@@ -71,10 +71,11 @@ impl Root {
     }
 
     /// Open, or create owner-only, the regular file at `path` to take a
-    /// lock on it, under [`Root::append`]'s checks. The handle can write, so
-    /// an exclusive lock holds on a network file system too; nothing is
-    /// written through it here, and every reader and writer of the file
-    /// shares it.
+    /// lock on it, under [`Root::append`]'s checks. The handle can read and
+    /// write at any offset, so an exclusive lock holds on a network file
+    /// system too and its holder can keep a small record in it (#4173);
+    /// nothing is written through it here, and every reader and writer of
+    /// the file shares it.
     ///
     /// # Errors
     ///

@@ -77,12 +77,36 @@ fn a_pad_between_a_bowties_lobes_is_not_touched() {
     assert!(pour.overlaps(&disc(9, 5)), "right lobe");
 }
 
-/// A simple ring that does not cross itself is cut as before.
 #[test]
-fn a_ring_that_does_not_cross_itself_keeps_its_ear_clipping() {
+fn only_a_ring_whose_edges_meet_crosses_itself() {
     let l = [p(0, 0), p(10, 0), p(10, 4), p(4, 4), p(4, 10), p(0, 10)];
     assert!(!crosses_itself(&l));
     assert!(crosses_itself(&bowtie()));
+}
+
+/// A pentagram drawn in one stroke: every corner turns left, so it reads as
+/// convex corner by corner, but it winds round twice. It must be measured
+/// by the star it encloses, not its hull.
+#[test]
+fn a_pentagram_is_measured_by_its_star_not_its_hull() {
+    let star = [
+        p(0, 1000),
+        p(-588, -809),
+        p(951, 309),
+        p(-951, 309),
+        p(588, -809),
+    ];
+    assert!(is_convex(&star), "every corner turns left");
+    assert!(!turns_once_left(&star));
+    let square = [p(0, 0), p(10, 0), p(10, 10), p(0, 10)];
+    assert!(turns_once_left(&square));
+    let pieces = convex_pieces(&star);
+    assert!(pieces.iter().all(|t| twice_area(t) > 0), "{pieces:?}");
+    let in_any = |q: PointNm| pieces.iter().any(|t| inside_convex(t, q));
+    assert!(in_any(p(0, 0)), "the middle: {pieces:?}");
+    assert!(in_any(p(0, 900)), "a tip: {pieces:?}");
+    // Between two tips, inside the hull but outside the star.
+    assert!(!in_any(p(353, 485)), "a notch: {pieces:?}");
 }
 
 #[test]
@@ -98,4 +122,28 @@ fn a_grown_ring_covers_the_polygon_by_at_least_the_radius() {
     let bounds = crate::rect::RectNm::bounding(grown.iter().copied()).unwrap();
     assert!(bounds.min.x <= -20 && bounds.max.x >= 120, "{bounds:?}");
     assert_eq!(polygon_covering_ring(&square, 0), square.to_vec());
+}
+
+#[test]
+fn a_ring_bridged_to_its_window_is_cut_round_the_window() {
+    // A 60 x 60 square with a 20 x 20 window, one ring joined by a bridge.
+    let keyhole = [
+        p(-30, -30),
+        p(30, -30),
+        p(30, 30),
+        p(-30, 30),
+        p(-30, -30),
+        p(-10, -10),
+        p(-10, 10),
+        p(10, 10),
+        p(10, -10),
+        p(-10, -10),
+    ];
+    let pieces = convex_pieces(&ccw_ring(keyhole.to_vec()));
+    let covered: i128 = pieces.iter().map(|t| twice_area(t)).sum();
+    assert_eq!(covered, 2 * (60 * 60 - 20 * 20), "{pieces:?}");
+    assert!(pieces.iter().all(|t| twice_area(t) > 0));
+    let in_any = |q: PointNm| pieces.iter().any(|t| inside_convex(t, q));
+    assert!(!in_any(p(0, 0)), "the window stays open: {pieces:?}");
+    assert!(in_any(p(20, 0)) && in_any(p(-20, 25)));
 }

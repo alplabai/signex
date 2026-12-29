@@ -8,6 +8,7 @@ use signex_types::designator::next_reference;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, PcbBoard, Point};
 use signex_types::pcb_layer::BoardSide;
+use signex_types::pcb_mechanical_pairs::MechanicalPairs;
 use uuid::Uuid;
 
 use super::command::BoardCommand;
@@ -85,8 +86,15 @@ impl PartToPlace {
     /// The footprint as it lands with its origin at `at`, as `uuid`, named
     /// `reference`. Its pads get uuids that follow from `uuid` and carry no
     /// net; its cutouts and pockets (#3201) get uuids that follow from
-    /// `uuid` too, so two placements never share one.
-    pub fn footprint_at(&self, uuid: Uuid, at: Point, reference: &str) -> Footprint {
+    /// `uuid` too, so two placements never share one. A bottom part is
+    /// flipped with the board's mechanical layer `pairs` (#4331).
+    pub fn footprint_at(
+        &self,
+        uuid: Uuid,
+        at: Point,
+        reference: &str,
+        pairs: &MechanicalPairs,
+    ) -> Footprint {
         let mut fp = self.template.clone();
         fp.uuid = uuid;
         fp.position = at;
@@ -108,7 +116,7 @@ impl PartToPlace {
                 stable_uuid(&[b"placed-cutout", uuid.as_bytes(), &(i as u64).to_le_bytes()]);
         }
         if self.bottom {
-            pcb_geom::flip_footprint(&mut fp);
+            pcb_geom::flip_footprint(&mut fp, pairs);
         }
         fp
     }
@@ -118,9 +126,12 @@ impl PartToPlace {
     pub fn place_command(&self, board: &PcbBoard, uuid: Uuid, at: Point) -> BoardCommand {
         let reference = self.next_reference(board);
         BoardCommand::AddItems {
-            items: vec![BoardItem::Footprint(
-                self.footprint_at(uuid, at, &reference),
-            )],
+            items: vec![BoardItem::Footprint(self.footprint_at(
+                uuid,
+                at,
+                &reference,
+                &board.options.mechanical_pairs,
+            ))],
         }
     }
 
@@ -138,7 +149,12 @@ impl PartToPlace {
             layers: board.layers.clone(),
             setup: board.setup.clone(),
             nets: Vec::new(),
-            footprints: vec![self.footprint_at(Uuid::nil(), at, &reference)],
+            footprints: vec![self.footprint_at(
+                Uuid::nil(),
+                at,
+                &reference,
+                &board.options.mechanical_pairs,
+            )],
             segments: Vec::new(),
             vias: Vec::new(),
             zones: Vec::new(),

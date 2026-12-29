@@ -1,13 +1,16 @@
-//! Constraint sets in the app (#2398, #2530): create, redefine and apply, each one
+//! Constraint sets in the app (#2398, #2530): create, redefine, apply and
+//! remove a use (#4329), each one
 //! undo step that stores the set and the rules it writes together. The
 //! text edits are `signex_drc_dsl::table::sets`. Behaviour:
 //! `docs/DRC_RULES.md`, "Constraint sets".
 
 use std::collections::BTreeSet;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
+use signex_commands::reply::{RuleSetReply, RuleSetRow, RuleSetUseRow, reply_data};
 use signex_drc::WrittenRuleEdit;
 use signex_drc_dsl::table::sets;
+use signex_i18n::RenderTranslatable;
 use signex_types::project::NamedRuleSet;
 
 use super::commands::{Ran, answered, refused, text};
@@ -16,24 +19,24 @@ use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
 
+/// One set as the answers give it, typed (`rules_set_unapply`, #4329).
+fn set_row(name: &str, set: &NamedRuleSet) -> RuleSetRow {
+    RuleSetRow {
+        name: name.to_string(),
+        limits: set.limits.clone(),
+        severity: set.severity.clone().unwrap_or_else(|| "error".into()),
+        uses: (set.uses.iter())
+            .map(|u| RuleSetUseRow {
+                scope: u.scope.clone(),
+                rules: u.rules.clone(),
+            })
+            .collect(),
+    }
+}
+
 /// One set as the answers give it.
 pub(crate) fn set_json(name: &str, set: &NamedRuleSet) -> Value {
-    let limits: Map<String, Value> = set
-        .limits
-        .iter()
-        .map(|(id, value)| (id.clone(), json!(value)))
-        .collect();
-    let uses: Vec<Value> = set
-        .uses
-        .iter()
-        .map(|u| json!({ "scope": u.scope, "rules": u.rules }))
-        .collect();
-    json!({
-        "name": name,
-        "limits": limits,
-        "severity": set.severity.as_deref().unwrap_or("error"),
-        "uses": uses,
-    })
+    json!(set_row(name, set))
 }
 
 /// The rule names a set wrote, over all its uses.
@@ -90,6 +93,35 @@ impl Signex {
     ) -> Result<NamedRuleSet, String> {
         apply_rule_set(self, id, name, scope)
     }
+
+    /// Remove set `name`'s use on `scope` and the rules it wrote there; the
+    /// set and its other uses stay (#4329).
+    pub(crate) fn unapply_rule_set(
+        &mut self,
+        id: ProjectId,
+        name: &str,
+        scope: &str,
+    ) -> Result<NamedRuleSet, String> {
+        unapply_rule_set(self, id, name, scope)
+    }
+}
+
+fn apply_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    scope: &str,
+) -> Result<NamedRuleSet, String> {
+    edit_rule_set_use(app, id, name, scope, sets::apply_set)
+}
+
+fn unapply_rule_set(
+    app: &mut Signex,
+    id: ProjectId,
+    name: &str,
+    scope: &str,
+) -> Result<NamedRuleSet, String> {
+    edit_rule_set_use(app, id, name, scope, sets::unapply_set)
 }
 
 fn commit_set(
@@ -171,11 +203,22 @@ fn redefine_rule_set(
     Ok(set)
 }
 
-fn apply_rule_set(
+/// A text edit of one use of a set: `sets::apply_set` or
+/// `sets::unapply_set`.
+type UseEdit = fn(
+    &str,
+    &str,
+    &NamedRuleSet,
+    &str,
+) -> Result<(String, NamedRuleSet), signex_drc_dsl::table::EditError>;
+
+/// Set `name`'s use on `scope` edited by `edit`, as one undo step.
+fn edit_rule_set_use(
     app: &mut Signex,
     id: ProjectId,
     name: &str,
     scope: &str,
+    edit: UseEdit,
 ) -> Result<NamedRuleSet, String> {
     let drc = app
         .rules_drc_of(id)
@@ -185,9 +228,40 @@ fn apply_rule_set(
         .get(name)
         .ok_or_else(|| format!("no constraint set is called '{name}'"))?;
     let src = drc.dsl.clone().unwrap_or_default();
-    let (text, set) = sets::apply_set(&src, name, held, scope).map_err(|e| edit_refusal(&e))?;
+    let (text, set) = edit(&src, name, held, scope).map_err(|e| edit_refusal(&e))?;
     app.commit_set(id, name, Some(held), set.clone(), text)?;
     Ok(set)
+}
+
+/// The #4310 lines for set `name` applied to `scope`, in en-US: the limits
+/// a class pair use does not apply (#4329).
+pub(crate) fn pair_use_notes(name: &str, set: &NamedRuleSet, scope: &str) -> Vec<String> {
+    let layer = signex_drc_dsl::messages::RuleLayer::Project;
+    (signex_drc_dsl::pair_use_notes(layer, name, set, scope).iter())
+        .map(RenderTranslatable::render_en_us)
+        .collect()
+}
+
+/// `rules_set_unapply {document, set, scope}`.
+pub(crate) fn rules_set_unapply(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let id = match app.rules_project_named(args) {
+        Ok(id) => id,
+        Err(reason) => return refused(reason),
+    };
+    let (Some(name), Some(scope)) = (text(args, "set"), text(args, "scope")) else {
+        return refused("needs the operands `set` and `scope`");
+    };
+    let set = match app.unapply_rule_set(id, name, scope) {
+        Ok(set) => set,
+        Err(reason) => return refused(reason),
+    };
+    let reply = RuleSetReply {
+        set: set_row(name, &set),
+    };
+    match reply_data(&reply) {
+        Ok(data) => answered(data),
+        Err(reason) => refused(reason),
+    }
 }
 
 /// `rules_set_create {document, name, values, severity?}`.
@@ -240,7 +314,8 @@ pub(crate) fn rules_set_apply(app: &mut Signex, args: &CommandArgs) -> Ran {
                 .find(|u| Some(&u.scope) == written.as_ref())
                 .map(|u| u.rules.clone())
                 .unwrap_or_default();
-            answered(json!({ "set": set_json(name, &set), "rules": rules }))
+            let notes = pair_use_notes(name, &set, scope);
+            answered(json!({ "set": set_json(name, &set), "rules": rules, "notes": notes }))
         }
         Err(reason) => refused(reason),
     }

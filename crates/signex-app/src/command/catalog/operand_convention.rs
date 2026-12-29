@@ -229,6 +229,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("islands_below", OperandKind::Text),
     ("neck_width", OperandKind::Text),
     ("dead_copper", OperandKind::Bool),
+    // #4380: a pour's own board-edge clearance, mm or `rule`.
+    ("edge_clearance", OperandKind::Text),
     // #1298, #2609: the schematic PDF's watermark and its look, and the
     // link annotations switch.
     ("watermark", OperandKind::Text),
@@ -438,6 +440,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("justify_v", OperandKind::Text),
     // A text's height in mm; `size` stays the w,h of a sheet symbol or block.
     ("font_size", OperandKind::Length),
+    // #4331: the mechanical layer `set_mechanical_pair` pairs `layer` with.
+    ("partner", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

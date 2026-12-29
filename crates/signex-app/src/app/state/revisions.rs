@@ -45,6 +45,18 @@ impl DocumentState {
         (self.dirty_docs.revisions.get(path)).map(|(_, revision)| *revision)
     }
 
+    /// The revision of the document at `path` as a change list reads it now
+    /// (#4285), whatever kind it is: [`Self::document_revision`], except in
+    /// the update that made a step of a held engine or draft the tracker has
+    /// not counted yet, where that step's own revision (a value no other
+    /// state had) stands for it.
+    pub(crate) fn revision_now(&self, path: &Path) -> Option<u64> {
+        match self.held_state(path) {
+            Some(state) if self.dirty_docs.seen.get(path) != Some(&state) => Some(state.1),
+            _ => self.document_revision(path),
+        }
+    }
+
     /// Whether an engine or a library draft is held at `path`.
     pub(crate) fn holds_document(&self, path: &Path) -> bool {
         self.held_state(path).is_some()

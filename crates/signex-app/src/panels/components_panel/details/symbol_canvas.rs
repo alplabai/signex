@@ -211,6 +211,7 @@ pub(crate) fn symbol_paper_look(
         device_px_per_logical_px,
         border: true,
         fine_dots: false,
+        over_canvas: false,
     }
 }
 

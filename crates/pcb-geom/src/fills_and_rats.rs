@@ -7,7 +7,8 @@
 use signex_types::pcb::PcbBoard;
 
 use crate::{
-    ConnectionCounts, FillPlan, OneWorker, PieceIndex, RatLine, Workers, ZoneFills, collect_copper,
+    ConnectionCounts, EdgeGaps, FillPlan, OneWorker, PieceIndex, RatLine, Workers, ZoneFills,
+    collect_copper,
 };
 
 /// What one pass over a board found.
@@ -32,11 +33,25 @@ pub fn fills_and_rats_on(
     base: Option<(&PcbBoard, &ZoneFills)>,
     workers: &dyn Workers,
 ) -> FillsAndRats {
+    fills_and_rats_keeping_edges_on(board, base, &EdgeGaps::none(), workers)
+}
+
+/// [`fills_and_rats_on`] with each pour kept the edge gap `gaps` gives it
+/// (#4299); the fills of `base` must have been made with the same gaps.
+pub fn fills_and_rats_keeping_edges_on(
+    board: &PcbBoard,
+    base: Option<(&PcbBoard, &ZoneFills)>,
+    gaps: &EdgeGaps,
+    workers: &dyn Workers,
+) -> FillsAndRats {
+    let refill = |(before, fills): (&PcbBoard, &ZoneFills)| {
+        crate::zone_fills_after_keeping_edges_on(before, fills, board, gaps, workers)
+    };
     let fills = base
-        .and_then(|(before, fills)| crate::zone_fills_after_on(before, fills, board, workers))
-        .unwrap_or_else(|| FillPlan::new(board).fill_on(workers))
+        .and_then(refill)
+        .unwrap_or_else(|| (FillPlan::new(board).with_edge_gaps(gaps.clone())).fill_on(workers))
         // `workers` lost a part of the fills.
-        .unwrap_or_else(|_| crate::zone_fills(board));
+        .unwrap_or_else(|_| crate::zone_fills_keeping_edges(board, gaps));
     let copper = collect_copper(board);
     let lines =
         crate::ratsnest_with_copper(board, &fills, &copper, &PieceIndex::new(&copper), workers);

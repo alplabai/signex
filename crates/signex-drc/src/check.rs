@@ -8,9 +8,10 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, FillPlan, GeomError, ItemRef, MissingFills, OneWorker,
-    PieceIndex, PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper,
-    ratsnest_with_copper, zone_fills, zone_fills_after_on, zones_affected_by,
+    BoardIndex, CheckedCopper, CopperItem, EdgeGaps, FillPlan, GeomError, ItemRef, MissingFills,
+    OneWorker, PieceIndex, PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper,
+    ratsnest_with_copper, zone_fills_after_keeping_edges_on, zone_fills_keeping_edges,
+    zones_affected_by,
 };
 
 use super::edge::Zones;
@@ -36,12 +37,15 @@ pub struct Earlier<'a> {
 }
 
 /// The pour fills and the ratsnest of the very board to check, made already
-/// for its view: [`zone_fills`] of it and [`pcb_geom::ratsnest_with_fills`]
-/// through them.
+/// for its view: [`zone_fills_keeping_edges`] of it with `gaps` and
+/// [`pcb_geom::ratsnest_with_fills`] through them. A check takes them only
+/// when `gaps` are the ones its rules give (#4299,
+/// [`DrcRules::pour_edge_gaps`]); else it fills the pours itself.
 #[derive(Debug, Clone, Copy)]
 pub struct Drawn<'a> {
     pub fills: &'a ZoneFills,
     pub lines: &'a [RatLine],
+    pub gaps: &'a EdgeGaps,
 }
 
 /// What a check can take instead of making it (#4139).
@@ -89,7 +93,7 @@ pub fn run(board: &PcbBoard, rules: &DrcRules) -> DrcReport {
 /// Check `board` against `rules`, the parts' 3D bodies read from `models`
 /// (the library models of the footprints they came from, #2939). The
 /// pours are filled once (#3616): their fills are the pours' copper and
-/// the ratsnest's.
+/// the ratsnest's, each kept the board-edge clearance of its rule (#4299).
 pub fn run_with_bodies(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -97,7 +101,7 @@ pub fn run_with_bodies(
 ) -> DrcReport {
     let copper = checked_copper(board);
     let parts = CheckParts {
-        fills: zone_fills(board),
+        fills: zone_fills_keeping_edges(board, &rules.pour_edge_gaps(board)),
         pairs: copper_pairs::all(&copper, rules, &net_tie_footprints(board)),
     };
     check_parts(board, rules, models, copper, &parts, None, &OneWorker)
@@ -157,15 +161,28 @@ pub fn run_known(
     let ties = net_tie_footprints(board);
     let from = (known.earlier.ok_or(FullCheck::NoEarlier))
         .and_then(|earlier| comparable(earlier, board, rules, &ties));
+    // The earlier check's rules are these (`comparable`), so its fills kept
+    // the same gaps.
+    let gaps = rules.pour_edge_gaps(board);
     let refilled = |earlier: &Earlier<'_>| {
-        zone_fills_after_on(earlier.board, &earlier.parts.fills, board, workers)
+        zone_fills_after_keeping_edges_on(
+            earlier.board,
+            &earlier.parts.fills,
+            board,
+            &gaps,
+            workers,
+        )
     };
-    let fills = match (known.drawn, &from) {
+    let whole = || {
+        FillPlan::new(board)
+            .with_edge_gaps(gaps.clone())
+            .fill_on(workers)
+    };
+    let drawn = known.drawn.filter(|drawn| *drawn.gaps == gaps);
+    let fills = match (drawn, &from) {
         (Some(drawn), _) => drawn.fills.clone(),
-        (None, Ok(earlier)) => {
-            refilled(earlier).unwrap_or_else(|| FillPlan::new(board).fill_on(workers))?
-        }
-        (None, Err(_)) => FillPlan::new(board).fill_on(workers)?,
+        (None, Ok(earlier)) => refilled(earlier).unwrap_or_else(whole)?,
+        (None, Err(_)) => whole()?,
     };
     let (pairs, scope) = match from {
         Ok(earlier) => {
@@ -179,7 +196,7 @@ pub fn run_known(
         }
     };
     let parts = CheckParts { fills, pairs };
-    let lines = known.drawn.map(|drawn| drawn.lines);
+    let lines = drawn.map(|drawn| drawn.lines);
     Ok(Checked {
         report: check_parts(board, rules, models, copper, &parts, lines, workers),
         parts,
@@ -267,8 +284,11 @@ fn check_parts(
         }
         Err(error) => Some(error),
     };
+    // The pads' grown mask and paste openings, swept once for the mask
+    // checks and both opening lists below (#4335).
+    let grown = super::grown::GrownOpenings::of(board);
     violations.extend(super::silk::violations(board, rules));
-    violations.extend(super::mask::violations(board, rules));
+    violations.extend(super::mask::violations(board, rules, &grown));
     violations.extend(super::courtyard::violations(board, rules));
     violations.extend(super::pockets::violations(board));
     let (outside_rooms, unmeasured) = super::rooms::violations(board);
@@ -295,7 +315,15 @@ fn check_parts(
     // A pad whose shape cannot be built is named once, by its fault
     // (#4288), not also as an item that did not convert.
     let unbuildable_pads = super::unbuildable_pads(board);
-    skipped.retain(|rejected| !names_unbuildable_pad(rejected, &unbuildable_pads));
+    // A solder mask opening the mask and silkscreen checks could not build
+    // is named, not skipped (#4335); one the fabrication outputs refuse is
+    // named once, as that opening.
+    let unbuildable_openings = super::unbuildable_openings::unbuildable_openings_in(&grown);
+    list_once(&mut skipped, super::silk::unmeasured_mask_openings(&grown));
+    skipped.retain(|rejected| {
+        !names_unbuildable_pad(rejected, &unbuildable_pads)
+            && !names_unbuildable_opening(rejected, &unbuildable_openings)
+    });
     DrcReport {
         rules: rules.clone(),
         violations,
@@ -305,10 +333,23 @@ fn check_parts(
         edge_unchecked,
         failed_fills: fills.failed_fills(),
         unbuildable_pads,
-        unchecked_fills: super::filled_drawings::unchecked_fills(board, rules),
+        unbuildable_openings,
         unmeasured_lengths: super::length_groups::unmeasured_members(board),
         stale_stock_lands: super::stale_stock_lands(board),
+        unknown_layers: super::unknown_layer_items(board),
     }
+}
+
+/// Whether `rejected` is a pad whose solder mask opening `openings` lists
+/// as one that cannot be built.
+fn names_unbuildable_opening(rejected: &Rejected, openings: &[super::UnbuildableOpening]) -> bool {
+    let (ItemRef::Pad { pad, .. } | ItemRef::FreePad(pad)) = rejected.item else {
+        return false;
+    };
+    matches!(rejected.error, GeomError::PadShape(_))
+        && openings
+            .iter()
+            .any(|o| o.pad == pad && o.kind == signex_types::pcb_pad_mask::MaskKind::Solder)
 }
 
 /// Whether `rejected` is a pad refused for its shape that `pads` lists.

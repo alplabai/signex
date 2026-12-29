@@ -144,8 +144,18 @@ fn an_update_from_the_library_refreshes_a_parts_pockets() {
 #[test]
 fn a_placed_part_carries_its_pockets_with_uuids_of_its_own() {
     let mut part = PartToPlace::new(template(0.6), "J", "USB-C").unwrap();
-    let a = part.footprint_at(Uuid::from_u128(0x100), Point::new(5.0, 5.0), "J1");
-    let b = part.footprint_at(Uuid::from_u128(0x200), Point::new(9.0, 5.0), "J2");
+    let a = part.footprint_at(
+        Uuid::from_u128(0x100),
+        Point::new(5.0, 5.0),
+        "J1",
+        &Default::default(),
+    );
+    let b = part.footprint_at(
+        Uuid::from_u128(0x200),
+        Point::new(9.0, 5.0),
+        "J2",
+        &Default::default(),
+    );
     assert_eq!(a.cutouts.len(), 2);
     assert_eq!(a.cutouts[0].depth, Some(0.6));
     let uuids = |fp: &Footprint| fp.cutouts.iter().map(|c| c.uuid).collect::<Vec<_>>();
@@ -153,7 +163,12 @@ fn a_placed_part_carries_its_pockets_with_uuids_of_its_own() {
     assert!(!uuids(&a).contains(&Uuid::from_u128(0xe1)));
 
     part.flip();
-    let under = part.footprint_at(Uuid::from_u128(0x300), Point::new(5.0, 5.0), "J3");
+    let under = part.footprint_at(
+        Uuid::from_u128(0x300),
+        Point::new(5.0, 5.0),
+        "J3",
+        &Default::default(),
+    );
     assert_eq!(under.layer, "BottomCopper");
     assert_eq!(under.cutouts[0].side, PocketSide::Bottom);
 }

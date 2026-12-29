@@ -58,8 +58,8 @@ use windows_sys::Wdk::Storage::FileSystem::{
 
 use crate::files::WriteOpen;
 use crate::root::{
-    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, Unwritten, Written, before_hold, before_land,
-    before_reopen, permission_copy_fault, read_capped, temp_created, temp_name,
+    Entry, Landing, Parent, Root, TEMP_ATTEMPTS, TempName, Unwritten, Written, before_hold,
+    before_land, before_reopen, permission_copy_fault, read_capped, temp_created,
 };
 use crate::windows_dacl::Dacl;
 use crate::windows_handle::{
@@ -76,6 +76,9 @@ use crate::{keeps_file_ids, opens_by_file_id, query_unsupported, reparse_is_a_li
 const GENERIC_READ_FILE: u32 = 0x0012_0089;
 /// `FILE_GENERIC_WRITE` without `FILE_WRITE_DATA`: append only.
 const APPEND_ONLY: u32 = 0x0012_0114;
+/// `FILE_WRITE_DATA`: write at any offset, which a lock's record needs
+/// (#4173).
+const FILE_WRITE_DATA: u32 = 0x0002;
 /// `FILE_LIST_DIRECTORY | FILE_TRAVERSE`, to hold a folder made here.
 const FOLDER_ACCESS: u32 = 0x0001 | 0x0020;
 /// `FILE_ATTRIBUTE_READONLY`.
@@ -314,7 +317,7 @@ pub(crate) fn open_to_write(
     before_land();
     let (access, share) = match open {
         WriteOpen::Append => (APPEND_ONLY, FILE_SHARE_READ),
-        WriteOpen::Lock => (GENERIC_READ_FILE | APPEND_ONLY, SHARE_ALL),
+        WriteOpen::Lock => (GENERIC_READ_FILE | APPEND_ONLY | FILE_WRITE_DATA, SHARE_ALL),
     };
     let how = How {
         access: access | FILE_READ_ATTRIBUTES,
@@ -614,6 +617,7 @@ pub(crate) fn write(
     name: &OsStr,
     bytes: &mut dyn io::Read,
     landing: Landing,
+    temp_named: TempName<'_>,
 ) -> Result<Written, Unwritten> {
     let new = landing == Landing::New;
     let mut notes = Vec::new();
@@ -625,7 +629,7 @@ pub(crate) fn write(
             None => (None, name.to_os_string()),
         }
     };
-    let temp = write_temp(folder, name, bytes, dacl.as_ref(), &mut notes)?;
+    let temp = write_temp(folder, (name, temp_named), bytes, dacl.as_ref(), &mut notes)?;
     before_land();
     let landed = rename_in(temp.file(), &folder.held, &target, !new).map_err(ConfineError::from_io);
     // Landed, the temporary file is the target; else it goes.
@@ -676,12 +680,12 @@ fn replaced(folder: &Folder, name: &OsStr) -> Result<Option<(Dacl, OsString)>, C
 
 fn write_temp(
     folder: &Folder,
-    name: &OsStr,
+    (name, temp_named): (&OsStr, TempName<'_>),
     bytes: &mut dyn io::Read,
     dacl: Option<&Dacl>,
     notes: &mut Vec<io::Error>,
 ) -> Result<Temp, Unwritten> {
-    let temp = create_temp(folder, name)?;
+    let temp = create_temp(folder, name, temp_named)?;
     temp_created();
     let mut file = temp.file();
     // Before anything is written to it: it must lie in the held folder, and
@@ -749,7 +753,11 @@ impl Drop for Temp {
 
 /// A new, empty temporary file for `name`, created relative to the held
 /// handle under a fresh name, never replacing anything there.
-fn create_temp(folder: &Folder, name: &OsStr) -> Result<Temp, ConfineError> {
+fn create_temp(
+    folder: &Folder,
+    name: &OsStr,
+    temp_named: TempName<'_>,
+) -> Result<Temp, ConfineError> {
     // No sharing: nobody else can open the temporary file while it gets
     // its DACL and its bytes, or until it lands or is deleted through this
     // handle (`DELETE` access for both).
@@ -761,7 +769,7 @@ fn create_temp(folder: &Folder, name: &OsStr) -> Result<Temp, ConfineError> {
         as_itself: true,
     };
     for _ in 0..TEMP_ATTEMPTS {
-        match open_in(&folder.held, &temp_name(name), how) {
+        match open_in(&folder.held, &temp_named.for_target(name), how) {
             Ok(opened) => {
                 return Ok(Temp {
                     file: opened.file,

@@ -160,6 +160,33 @@ fn a_failed_hatch_pour_alone_refuses_and_is_named_with_its_reason() {
     assert_eq!(pours.map(|(_, arg)| arg), Some(Arg::from(named)));
 }
 
+/// When both refusals apply, failed copper is named first: a board with a
+/// failed pour and a track on a layer name this build does not know (#4216)
+/// is refused for the pour; without the pour the same board is refused for
+/// the unknown layer name.
+#[test]
+fn a_failed_pour_is_named_before_copper_on_an_unknown_layer_name() {
+    let mut board = fixture_board();
+    board.segments[0].layer = "Inner01Copper".into();
+    board.zones = vec![too_fine(pour(
+        94,
+        (1, "GND"),
+        "BottomCopper",
+        (0.0, 0.0, 20.0, 10.0),
+    ))];
+    assert_eq!(
+        generated(&board, &all()),
+        Err(FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)])),
+        "the failed pour is named first"
+    );
+
+    board.zones.clear();
+    assert!(
+        matches!(generated(&board, &all()), Err(FabError::UnknownLayers(_))),
+        "the unknown layer name refuses on its own"
+    );
+}
+
 /// The case that passed silently: another zone holds copper, so the set
 /// was written without the failed pour and no note said so.
 #[test]
@@ -429,6 +456,7 @@ fn a_panel_refusal_names_each_solid_zone_of_the_board_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &GerberSettings::default(),
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = zone_refusal().expect_err("a refusal");
@@ -449,6 +477,7 @@ fn a_panel_refusal_names_each_pour_of_the_board_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &gerber,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]);

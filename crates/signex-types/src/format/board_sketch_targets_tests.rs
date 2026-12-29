@@ -189,7 +189,7 @@ fn removing_the_last_target_lowers_the_token_again() {
 fn the_targets_token_is_read_and_current() {
     assert!(SNXPCB_VERSION.readable.contains(&"snxpcb/1.7"));
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_V1_13));
-    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_POUR_NECKS);
+    assert_eq!(SNXPCB_VERSION.current, super::SNXPCB_FORMAT_V1_26);
 }
 
 /// The rooms token (`snxpcb/1.6`) is this build's own: a board with rooms
@@ -255,6 +255,7 @@ fn sketch_pour_zones_and_mechanical_graphics_round_trip_as_board_rows() {
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),

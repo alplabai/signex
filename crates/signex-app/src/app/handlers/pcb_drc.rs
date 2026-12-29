@@ -63,6 +63,31 @@ impl Signex {
         board_design_rules(self, path, board)
     }
 
+    /// The board-edge clearance each pour of `board` (the board at `path`)
+    /// keeps when it fills (#4299): the gaps of the rules a check applies,
+    /// so the check finds no edge breach in the copper drawn. None when the
+    /// rules cannot be compiled; a check refuses to run then.
+    pub(crate) fn board_pour_edge_gaps(
+        &self,
+        path: &std::path::Path,
+        board: &signex_types::pcb::PcbBoard,
+    ) -> pcb_geom::EdgeGaps {
+        board_pour_edge_gaps(self, path, board)
+    }
+
+    /// [`Self::board_pour_edge_gaps`] for an output written from `board`
+    /// (the fabrication files, Export Job, Board Print): when the rules do
+    /// not compile, or some rule text or rules are not applied, one Messages
+    /// line says the pours keep less board-edge gap than the text asks, so
+    /// the copper is never written gapless unsaid (#4389).
+    pub(crate) fn output_pour_edge_gaps(
+        &self,
+        path: &std::path::Path,
+        board: &signex_types::pcb::PcbBoard,
+    ) -> pcb_geom::EdgeGaps {
+        output_pour_edge_gaps(self, path, board)
+    }
+
     /// Apply a finished run, unless a newer one superseded it. A `loose`
     /// board's run says first that it was in no open project. The report
     /// is moved out of the message, copied only if something else holds it.
@@ -208,10 +233,36 @@ fn board_design_rules(
     path: &std::path::Path,
     board: &signex_types::pcb::PcbBoard,
 ) -> Result<(DrcRules, Vec<signex_types::net_class::NetClass>), String> {
-    let project = app.document_state.board_project(path, None);
-    let setup = app.document_state.drc_setup(project);
-    let rules = compile_rules(board, &setup.net_classes, &setup.layers)?;
-    Ok((rules, setup.net_classes))
+    app.document_state.board_design_rules(path, board)
+}
+
+fn board_pour_edge_gaps(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> pcb_geom::EdgeGaps {
+    app.document_state.board_pour_edge_gaps(path, board)
+}
+
+fn output_pour_edge_gaps(
+    app: &Signex,
+    path: &std::path::Path,
+    board: &signex_types::pcb::PcbBoard,
+) -> pcb_geom::EdgeGaps {
+    let compiled = board_design_rules(app, path, board);
+    let (gaps, short) = signex_output::fab::pour_edge_gaps(
+        board,
+        compiled
+            .as_ref()
+            .map(|(rules, _)| rules)
+            .map_err(String::as_str),
+        signex_output::fab::GaplessPours::Written,
+    );
+    if let Some(line) = short {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        crate::diagnostics::log_warning(format!("{}: {line}", name.to_string_lossy()));
+    }
+    gaps
 }
 
 /// The rules a check of `board` in `project` applies (#4332): as
@@ -638,8 +689,12 @@ fn log_report(
     for pad in &report.unbuildable_pads {
         crate::diagnostics::log_warning(findings::unbuildable_pad_warning(pad).render_en_us());
     }
-    for fills in &report.unchecked_fills {
-        crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
+    for opening in &report.unbuildable_openings {
+        let line = findings::unbuildable_opening_warning(opening).render_en_us();
+        crate::diagnostics::log_warning(line);
+    }
+    for note in signex_drc::unknown_layer_notes(&report.unknown_layers) {
+        crate::diagnostics::log_warning(note.render_en_us());
     }
     for member in &report.unmeasured_lengths {
         crate::diagnostics::log_warning(

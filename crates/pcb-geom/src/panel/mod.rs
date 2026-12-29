@@ -11,5 +11,5 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 
-pub use board::{PANEL_ROUTE_LAYER, panel_board, panel_source_uuid};
+pub use board::{PANEL_ROUTE_LAYER, panel_board, panel_edge_gaps, panel_source_uuid};
 pub use layout::{PanelLayout, PanelSegment, layout};

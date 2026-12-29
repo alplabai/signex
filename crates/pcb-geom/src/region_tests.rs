@@ -258,6 +258,64 @@ fn a_hole_in_the_smaller_lobe_of_a_figure_eight_stays_open() {
     assert!(held(&pieces, tenths(80, 30)), "the right lobe: {pieces:?}");
 }
 
+/// One ring that runs twice round the square S, (0, 0)..(12, 12) mm, then
+/// out to and once the other way round T, (6, 2)..(18, 10) mm, which
+/// overlaps it, and back. S alone winds 2, the overlap 1, T alone -1: its
+/// winding-weighted area, 2 x 144 - 96 = 192 square mm, is the area of S
+/// and T together, 144 + 96 - 48, as one piece with no hole.
+fn twice_round_then_back() -> Vec<PointNm> {
+    let s = rect(0, 0, 120, 120);
+    // Back to its first corner, so the way in from (0, 0) and the way out
+    // to it cancel.
+    let t_backwards = [
+        tenths(60, 20),
+        tenths(60, 100),
+        tenths(180, 100),
+        tenths(180, 20),
+        tenths(60, 20),
+    ];
+    let back = [tenths(0, 0)];
+    (s.iter().chain(&s).chain(&back).chain(&t_backwards))
+        .copied()
+        .collect()
+}
+
+/// #4339: a crossing ring whose winding-weighted area matches the area it
+/// encloses is no plain outline: the union gains the corners where T's
+/// edges cross S's, so the pieces are read, as `normalised` reads them.
+/// Kept as drawn before, on the area match alone.
+#[test]
+fn a_crossing_ring_whose_area_matches_its_union_reads_as_its_pieces() {
+    let drawn = solid(twice_round_then_back());
+    let pieces = normalised(vec![drawn.clone()]);
+    assert_eq!(pieces.len(), 1, "{pieces:?}");
+    assert_eq!(pieces[0].holes.len(), 0);
+    assert_eq!(
+        pieces[0].twice_area(),
+        drawn.twice_area(),
+        "the areas match"
+    );
+
+    assert_eq!(changed_area(&drawn), Some(pieces.clone()));
+    assert_eq!(drawn_or_normalised(drawn), pieces);
+    assert!(held(&pieces, tenths(150, 50)), "T beside S: {pieces:?}");
+}
+
+/// A plain outline with a collinear corner is still kept as drawn: its
+/// union only loses that corner, and gains none.
+#[test]
+fn a_plain_outline_with_a_collinear_corner_is_kept_as_drawn() {
+    let drawn = solid(vec![
+        tenths(0, 0),
+        tenths(50, 0),
+        tenths(100, 0),
+        tenths(100, 60),
+        tenths(0, 60),
+    ]);
+    assert_eq!(changed_area(&drawn), None);
+    assert_eq!(drawn_or_normalised(drawn.clone()), vec![drawn]);
+}
+
 /// #4155 review: where another polygon of the net overlaps the smaller
 /// lobe, the two are copper, not a winding count of zero.
 #[test]

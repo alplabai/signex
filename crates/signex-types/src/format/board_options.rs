@@ -214,6 +214,8 @@ pub(in crate::format) fn read(
         layout_plan: super::board_layout_plan::read(raw.layout_plan)?,
         mask_expansion: super::board_mask_expansion::read(raw.mask_expansion)?,
         angle_step: angle_step(raw.angle_step, from_newer_minor)?,
+        // Stored in `[extras.board]` (`format::mechanical_pairs`).
+        mechanical_pairs: Default::default(),
     })
 }
 
@@ -249,10 +251,18 @@ fn color(cell: &str, block: &str, row: usize) -> Result<Color, FormatError> {
     })
 }
 
+/// Whether `options` write no `[board_options]`: default but for the
+/// mechanical layer pairs, which `[extras.board]` holds (#4331).
+fn section_is_default(options: &BoardOptions) -> bool {
+    let mut rest = options.clone();
+    rest.mechanical_pairs = Default::default();
+    rest.is_default()
+}
+
 /// Append `[board_options]` to `out`; nothing for default options.
 pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(), FormatError> {
     let options = &board.options;
-    if options.is_default() {
+    if section_is_default(options) {
         return Ok(());
     }
     let refuse = super::non_finite_error;

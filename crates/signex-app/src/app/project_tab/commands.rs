@@ -317,12 +317,20 @@ fn project_section_json(app: &Signex, id: ProjectId, section: Section) -> Value 
     };
     let data = &project.data;
     match section {
+        // `file` as the project stores it; `path` the project folder joined
+        // with it, as the app opens the sheet, `..` and all: a command client
+        // judges it where the OS takes it, links before `..` (#4187).
         Section::Sheets => {
+            let dir = project.dir();
             let sheets: Vec<Value> = data
                 .sheets
                 .iter()
                 .enumerate()
-                .map(|(index, s)| json!({ "page": index + 1, "name": s.name, "file": s.filename }))
+                .map(|(index, s)| {
+                    let path = dir.join(&s.filename);
+                    json!({ "page": index + 1, "name": s.name, "file": s.filename,
+                        "path": path.display().to_string() })
+                })
                 .collect();
             json!({ "sheets": sheets })
         }

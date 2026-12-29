@@ -170,9 +170,10 @@ fn the_calls_own_sheet_is_checked_for_a_list_that_does_not_touch_it() {
     let CommandOutcome::Answered(answer) = apply(&mut app, &dir, [NONE, NONE], &[]) else {
         panic!("an empty list is answered");
     };
+    // An empty list answers `edit_steps: []` (#4208).
     assert_eq!(
         answer,
-        json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": []})
+        json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []})
     );
     assert!(app.agent.drafts_landed.is_none());
 
