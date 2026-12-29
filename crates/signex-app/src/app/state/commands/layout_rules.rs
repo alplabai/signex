@@ -31,6 +31,8 @@ pub(crate) struct LayoutRulesEdit {
 
 impl DocumentState {
     /// The project `id` when its stored rules can take a write, else why not.
+    /// A caller with a second step to land asks first, so it can refuse with
+    /// nothing applied.
     pub(crate) fn rules_writable(&self, id: ProjectId) -> Result<&LoadedProject, String> {
         let project = self
             .project_by_id(id)

@@ -127,7 +127,7 @@ fn store_erc_rules_of(app: &mut Signex, project_id: ProjectId) -> Result<bool, S
                 .to_string(),
         ),
         ErcSource::Machine => {
-            let rules = app.seeded_project_rules();
+            let rules = app.document_state.seeded_project_rules();
             app.replace_rules_of(project_id, Some(rules), true)?;
             Ok(true)
         }

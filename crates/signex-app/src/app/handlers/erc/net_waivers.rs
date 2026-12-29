@@ -38,11 +38,6 @@ impl Signex {
     pub(super) fn rules_for_waiver_edit(&self) -> Option<ProjectRules> {
         rules_for_waiver_edit(self)
     }
-
-    /// [`crate::app::state::DocumentState::seeded_project_rules`].
-    pub(crate) fn seeded_project_rules(&self) -> ProjectRules {
-        self.document_state.seeded_project_rules()
-    }
 }
 
 fn erc_waiver_entries(app: &Signex) -> Vec<crate::panels::ErcWaiverEntry> {
@@ -111,7 +106,7 @@ fn rules_for_waiver_edit(app: &Signex) -> Option<ProjectRules> {
                      machine's preferences, so the waiver has a place to live.",
                 project.data.name
             ));
-            Some(app.seeded_project_rules())
+            Some(app.document_state.seeded_project_rules())
         }
     }
 }

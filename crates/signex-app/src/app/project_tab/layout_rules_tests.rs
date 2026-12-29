@@ -420,7 +420,7 @@ fn a_sheet_rule_set_through_a_read_only_sheet_stores_the_machines_rules_too() {
     newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
     let engine = signex_engine::Engine::new(newer).expect("engine");
     app.document_state.engines.insert(sheet.clone(), engine);
-    let mut expected = app.seeded_project_rules();
+    let mut expected = app.document_state.seeded_project_rules();
 
     let command = AppCommandId::new("set_sheet_rule").expect("a catalog id");
     let document = format!("document={}", sheet.display());

@@ -130,16 +130,6 @@ impl Signex {
         commit_fab_section(self, id, edit, router, min_slot)
     }
 
-    /// `id` when its stored rules can take a write, else why not. A caller
-    /// with a second step to land asks first, so it can refuse with nothing
-    /// applied.
-    pub(crate) fn rules_writable(
-        &self,
-        id: ProjectId,
-    ) -> Result<&crate::app::state::LoadedProject, String> {
-        self.document_state.rules_writable(id)
-    }
-
     /// Whether `id`'s text view holds typed text not applied yet.
     pub(crate) fn rules_text_unapplied(&self, id: ProjectId) -> bool {
         rules_text_unapplied(self, id)
@@ -291,11 +281,13 @@ fn commit_fab_section(
     router: Option<f64>,
     min_slot: Option<f64>,
 ) -> Result<(), String> {
-    let project = app.rules_writable(id)?;
+    let project = app.document_state.rules_writable(id)?;
     let before = project.data.rules.clone();
     let router_before = project.data.router_tool_diameter();
     let router_after = router.or(router_before);
-    let mut after = before.clone().unwrap_or_else(|| app.seeded_project_rules());
+    let mut after = before
+        .clone()
+        .unwrap_or_else(|| app.document_state.seeded_project_rules());
     edit(&mut after.drc);
     if min_slot.is_some() {
         after.set_min_slot(min_slot);
