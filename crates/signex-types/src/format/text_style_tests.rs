@@ -210,9 +210,13 @@ fn a_styled_sheet_is_this_builds_own_minor_and_read_only_before() {
     let file = SnxSchematic::parse(&save(&styled_sheet())).unwrap();
     assert!(!file.is_from_newer_minor());
     assert!(!file.sheet.is_read_only());
+    // A build that reads up to the token before 1.15, whatever came after.
+    let at = (SNXSCH_VERSION.readable.iter())
+        .position(|token| *token == SNXSCH_FORMAT_TEXT_STYLE)
+        .unwrap();
     let older = FormatVersion {
         current: SNXSCH_FORMAT_FIELD_TEXTS,
-        readable: &SNXSCH_VERSION.readable[..SNXSCH_VERSION.readable.len() - 1],
+        readable: &SNXSCH_VERSION.readable[..at],
         ..SNXSCH_VERSION
     };
     assert!(!older.readable.contains(&SNXSCH_FORMAT_TEXT_STYLE));
