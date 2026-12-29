@@ -289,6 +289,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };
@@ -367,6 +368,7 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     }

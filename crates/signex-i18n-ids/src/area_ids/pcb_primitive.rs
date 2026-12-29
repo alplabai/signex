@@ -346,6 +346,15 @@ define_ids! {
     PCB_PRIM_STRING_QUICK_ROTATION = "pcb-prim-string-quick-rotation";
     PCB_PRIM_STRING_ROTATION_STEP = "pcb-prim-string-rotation-step";
     PCB_PRIM_STRING_DRAWING_ORIGIN = "pcb-prim-string-drawing-origin";
+    PCB_PRIM_STRING_FONT = "pcb-prim-string-font";
+    PCB_PRIM_STRING_FONT_TIP = "pcb-prim-string-font-tip";
+    PCB_PRIM_STRING_BOLD = "pcb-prim-string-bold";
+    PCB_PRIM_STRING_BOLD_TIP = "pcb-prim-string-bold-tip";
+    PCB_PRIM_STRING_ITALIC = "pcb-prim-string-italic";
+    PCB_PRIM_STRING_ITALIC_TIP = "pcb-prim-string-italic-tip";
+    PCB_PRIM_STRING_INVERTED = "pcb-prim-string-inverted";
+    PCB_PRIM_STRING_INVERTED_TIP = "pcb-prim-string-inverted-tip";
+    PCB_PRIM_STRING_INVERTED_MARGIN = "pcb-prim-string-inverted-margin";
     PCB_PRIM_DIM_STYLE = "pcb-prim-dim-style";
     PCB_PRIM_DIM_PRECISION_STEP = "pcb-prim-dim-precision-step";
     PCB_PRIM_DIM_DRAWING_NOTE = "pcb-prim-dim-drawing-note";

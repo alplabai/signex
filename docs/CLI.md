@@ -516,8 +516,8 @@ a command an extension adds.
 
 - The output schema is derived from the Rust type the answer is written from
   (`crates/signex-commands/src/reply/`), so the two cannot part. Typed today:
-  `check_erc`, `check_drc`, `check_requirements`, `describe` and
-  `list_documents`. A command without a type is on `scripts/untyped-replies.txt`,
+  `check_erc`, `check_drc`, `check_requirements`, `describe`,
+  `list_documents` and `set_board_string`. A command without a type is on `scripts/untyped-replies.txt`,
   which may only shrink.
 - The input schema comes from the command's catalog row. It covers the text
   form and the JSON forms of a number, a boolean, a point and `ids`. The JSON

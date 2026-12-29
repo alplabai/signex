@@ -8,7 +8,9 @@
 
 use uuid::Uuid;
 
-use super::{SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_26};
+use super::{
+    SNXPCB_FORMAT_KEEPOUT_KINDS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_26, SNXPCB_FORMAT_V1_27,
+};
 use crate::format::tests::empty_board;
 use crate::format::*;
 use crate::format_version::FormatVersion;
@@ -200,15 +202,15 @@ fn keepout_kinds_new_bools_default_off_and_round_trip() {
     assert!(!th.is_empty());
 }
 
-/// A build that knows only 1.26 opens a keepout-token board read-only and
+/// A build that knows only 1.27 opens a keepout-token board read-only and
 /// refuses its save.
 #[test]
-fn a_keepout_token_board_opens_read_only_in_a_1_26_reader() {
+fn a_keepout_token_board_opens_read_only_in_a_1_27_reader() {
     let mut board = empty_board();
     board.zones.push(keepout_zone(Some(vias_only())));
     let text = save(&board);
     let older = FormatVersion {
-        current: SNXPCB_FORMAT_V1_26,
+        current: SNXPCB_FORMAT_V1_27,
         readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
         ..SNXPCB_VERSION
     };

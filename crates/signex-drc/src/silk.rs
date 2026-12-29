@@ -2,8 +2,8 @@
 //! and the silkscreen of two owners (two parts, or a part and a board
 //! drawing or string) too near each other. A part's silkscreen is measured
 //! by the strokes of its drawings, and a filled drawing's area (#4326); a
-//! board string by the box its glyphs fill. A part's own texts are not
-//! measured yet. Board-wide rules only.
+//! board string by the ink it prints ([`board_text_silk`]). A part's own
+//! texts are not measured yet. Board-wide rules only.
 
 use std::collections::HashMap;
 
@@ -14,8 +14,8 @@ use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
 
 use pcb_geom::{
     ItemRef, PickKind, Rejected, Shape, board_graphic_placement, board_graphic_strokes,
-    footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers, pad_shape, solid_area,
-    text_shape,
+    board_text_silk, footprint_graphic_placement, graphic_strokes, layer_bit, pad_layers,
+    pad_shape, solid_area,
 };
 
 use crate::grown::GrownOpenings;
@@ -166,15 +166,18 @@ pub(crate) fn silk_pieces(board: &PcbBoard) -> Vec<Piece> {
         }));
     }
     for text in &board.texts {
-        let (Some(side), Ok(shape)) = (overlay_side(&text.layer), text_shape(text)) else {
+        let Some(side) = overlay_side(&text.layer) else {
             continue;
         };
-        out.push(Piece {
+        let Ok(shapes) = board_text_silk(text) else {
+            continue;
+        };
+        out.extend(shapes.into_iter().map(|shape| Piece {
             owner: ItemRef::Text(text.uuid),
             net: 0,
             side,
             shape,
-        });
+        }));
     }
     out
 }

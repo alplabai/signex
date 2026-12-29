@@ -238,6 +238,71 @@ fn area_of(polygon: &Polygon) -> Vec<Polygon> {
     difference(&outer, &holes)
 }
 
+/// The areas `rings` enclose under the non-zero rule, each ring taken as it
+/// winds (#4383): a glyph's contours, whose counters wind against their
+/// outer ring. A ring of fewer than three points encloses nothing.
+pub fn fill_rings(rings: &[Vec<PointNm>]) -> Vec<Polygon> {
+    let mut engine = Overlay::<i64>::new(rings.len());
+    for ring in rings.iter().filter(|ring| ring.len() >= 3) {
+        let contour: IntContour<i64> = ring.iter().map(|p| IntPoint::new(p.x, p.y)).collect();
+        let shape: IntShape<i64> = vec![contour];
+        engine.add_source(&shape, ShapeType::Subject);
+    }
+    engine
+        .overlay(OverlayRule::Union, FillRule::NonZero)
+        .into_iter()
+        .map(Polygon::from_shape)
+        .collect()
+}
+
+/// `polygons` cut into pieces with no hole (#4383): each polygon with a
+/// hole is split by the vertical line through the middle of its first
+/// hole's span, which opens that hole to both halves, until none is left.
+/// What a board string's filled copper is held as, since a copper
+/// [`crate::Shape::Polygon`] is one ring.
+pub fn hole_free_pieces(polygons: &[Polygon]) -> Vec<Polygon> {
+    let mut todo: Vec<Polygon> = polygons.to_vec();
+    let mut done = Vec::new();
+    // Each split opens at least one hole; the bound only stops a degenerate
+    // engine answer from looping.
+    let mut budget = 4 * polygons.iter().map(|p| p.holes.len() + 1).sum::<usize>() + 16;
+    while let Some(polygon) = todo.pop() {
+        let Some(hole) = polygon.holes.first() else {
+            done.push(polygon);
+            continue;
+        };
+        let (Some(span), Some(bounds)) = (RectNm::bounding(hole.iter().copied()), polygon.bounds())
+        else {
+            done.push(Polygon::new(polygon.outer, Vec::new()));
+            continue;
+        };
+        if budget == 0 {
+            done.push(Polygon::new(polygon.outer, Vec::new()));
+            continue;
+        }
+        budget -= 1;
+        let cut = span.min.x + (span.max.x - span.min.x) / 2;
+        let half = |from: i64, to: i64| {
+            let (low, high) = (bounds.min.y - 1, bounds.max.y + 1);
+            Polygon::new(
+                vec![
+                    PointNm::new(from, low),
+                    PointNm::new(to, low),
+                    PointNm::new(to, high),
+                    PointNm::new(from, high),
+                ],
+                Vec::new(),
+            )
+        };
+        let left = half(bounds.min.x - 1, cut);
+        let right = half(cut, bounds.max.x + 1);
+        let whole = std::slice::from_ref(&polygon);
+        todo.extend(intersection(whole, &[left]));
+        todo.extend(intersection(whole, &[right]));
+    }
+    done
+}
+
 /// Every point in `a` and not inside `b`.
 pub fn difference(a: &[Polygon], b: &[Polygon]) -> Vec<Polygon> {
     overlay(a, b, OverlayRule::Difference)

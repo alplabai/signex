@@ -35,9 +35,10 @@ pub(crate) struct DrawnBoard {
 
 impl DrawnBoard {
     /// The fills and ratsnest for the check of `board`; `None` when they are
-    /// of another board.
+    /// of another board, one with other glyphs too (#4383).
     pub(crate) fn of(&self, board: &PcbBoard) -> Option<Drawn<'_>> {
-        (*self.board == *board).then_some(Drawn {
+        let same = *self.board == *board && self.board.has_same_drawn_glyphs(board);
+        same.then_some(Drawn {
             fills: &self.fills,
             lines: &self.lines,
             gaps: &self.gaps,
@@ -674,6 +675,30 @@ mod tests {
         assert!(state.untold_pockets().is_empty(), "told already");
         state.refresh(Some((PathBuf::from("b.snxpcb"), 1)), &b);
         assert_eq!(state.untold_pockets(), [id], "another board");
+    }
+
+    /// #4383: glyphs are not part of a board's `==`, but the fills are made
+    /// of them.
+    #[test]
+    fn the_fills_are_not_of_a_board_with_other_glyphs() {
+        use signex_types::pcb_text_face::{DrawnGlyphs, GlyphMiss, GlyphSource};
+
+        let mut bare = board(&[0.0]);
+        let text = serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::from_u128(2), "text": "AB", "font": "GlyphTestSans",
+            "position": {"x": 0.0, "y": 0.0}
+        }));
+        bare.texts.push(text.expect("a string"));
+        let mut drawn = bare.clone();
+        let source = GlyphSource::of(&drawn.texts[0]).expect("a TrueType string");
+        let glyphs = DrawnGlyphs::missed(source, GlyphMiss::NotInProject);
+        drawn.texts[0].drawn_glyphs = Some(std::sync::Arc::new(glyphs));
+
+        let mut view = PcbRatsnest::default();
+        view.refresh(None, &bare);
+        let held = view.drawn().expect("the view's fills");
+        assert!(held.of(&bare).is_some());
+        assert!(held.of(&drawn).is_none());
     }
 
     #[test]

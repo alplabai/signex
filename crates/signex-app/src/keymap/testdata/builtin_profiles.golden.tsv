@@ -431,6 +431,7 @@ signex_standard	hint	-	-	place_board_rectangle
 signex_standard	hint	-	-	place_board_text_frame
 signex_standard	hint	-	-	add_board_graphic
 signex_standard	hint	-	-	set_board_graphic
+signex_standard	hint	-	-	set_board_string
 signex_standard	hint	-	-	set_footprint_text
 signex_standard	hint	-	-	import_dxf
 signex_standard	hint	-	-	import_dxf_outline
@@ -1229,6 +1230,7 @@ classic	hint	-	-	place_board_rectangle
 classic	hint	-	-	place_board_text_frame
 classic	hint	-	-	add_board_graphic
 classic	hint	-	-	set_board_graphic
+classic	hint	-	-	set_board_string
 classic	hint	-	-	set_footprint_text
 classic	hint	-	-	import_dxf
 classic	hint	-	-	import_dxf_outline

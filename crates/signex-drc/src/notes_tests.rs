@@ -266,6 +266,7 @@ fn a_check_report_renders_its_notes_with_the_renderer_it_is_given() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };

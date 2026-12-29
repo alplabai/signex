@@ -1149,6 +1149,10 @@ set_board_room end point optional
 set_board_room locked bool optional
 set_board_room room text required
 set_board_room start point optional
+set_board_string document document required
+set_board_string field text required
+set_board_string id text required
+set_board_string value text required
 set_diff_pair_width document document required
 set_diff_pair_width net text optional
 set_diff_pair_width width text required

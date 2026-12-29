@@ -2670,6 +2670,11 @@
     "category": "design"
   },
   {
+    "id": "set_board_string",
+    "group": "Pcb",
+    "category": "edit"
+  },
+  {
     "id": "set_diff_pair_width",
     "group": "Pcb",
     "category": "modify"

@@ -546,6 +546,9 @@ impl Signex {
         }
         // The admission lines this message's decisions left (ADR-0008 D7).
         tasks.push(self.start_admission_lines());
+        // Board strings in a project font get their glyphs first, so the
+        // board job below works on the copper they draw (#4383).
+        tasks.push(self.sync_board_glyphs());
         // The board in view owes its fills and ratsnest: worked out off
         // this thread, one job per board revision (#3971).
         tasks.push(self.sync_board_work());

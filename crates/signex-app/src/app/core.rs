@@ -6,6 +6,7 @@ pub(crate) mod block_diagram_edit;
 pub(crate) mod block_diagram_editor;
 pub(crate) mod block_diagram_export_vocab;
 pub(crate) mod block_diagram_refusal;
+pub(crate) mod board_faces;
 pub(crate) mod call_context;
 pub(crate) mod call_steps;
 pub(crate) mod case_probe;
