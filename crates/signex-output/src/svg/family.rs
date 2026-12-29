@@ -71,6 +71,14 @@ pub(super) fn styled_alias(alias: &'static str, style: FaceStyle) -> &'static st
     }
 }
 
+/// The weight and slant the bundled face `alias` is cut in.
+pub(super) fn alias_style(alias: &str) -> FaceStyle {
+    FaceStyle {
+        bold: matches!(alias, "F2" | "F4" | "F6"),
+        italic: matches!(alias, "F5" | "F6"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
