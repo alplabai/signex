@@ -15,7 +15,8 @@ use signex_types::font::FaceStyle;
 static MEASURER: OnceLock<Mutex<TextMeasurer>> = OnceLock::new();
 static CAP_HEIGHTS: Mutex<Option<HashMap<String, Option<f32>>>> = Mutex::new(None);
 /// Per (family, italic): the weight a bold text there draws in.
-static HELD_WEIGHTS: Mutex<Option<HashMap<(String, bool), Option<u16>>>> = Mutex::new(None);
+type HeldWeights = HashMap<(String, bool), Option<u16>>;
+static HELD_WEIGHTS: Mutex<Option<HeldWeights>> = Mutex::new(None);
 /// Per family, then per text: a hit looks both up by `&str`, no allocation.
 type AdvanceCache = HashMap<String, HashMap<String, f32>>;
 /// One [`AdvanceCache`] per cut, by [`FaceStyle::index`].
