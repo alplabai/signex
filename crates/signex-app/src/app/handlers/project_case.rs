@@ -36,8 +36,7 @@ fn handle_case_probed(
         .document_state
         .active_document_project()
         .is_some_and(|p| p.id == project_id);
-    let erc_on_screen = !app.document_state.erc.violations_by_path.is_empty()
-        || !app.ui_state.erc_violations.is_empty();
+    let erc_on_screen = !app.document_state.erc.violations_by_path.is_empty();
     if erc_project_changed && erc_on_screen {
         crate::diagnostics::log_info(
             "ERC results predate the volume check of this project; run ERC again.",

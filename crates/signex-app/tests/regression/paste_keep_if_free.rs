@@ -26,7 +26,7 @@ fn pasted(app: &Signex) -> Vec<String> {
 #[test]
 fn the_default_keeps_a_free_designator_and_renumbers_a_taken_one() {
     assert_eq!(
-        Signex::new().0.ui_state.paste_designators,
+        Signex::new().0.document_state.settings.paste_designators,
         PasteDesignators::KeepIfFree
     );
 }
@@ -70,7 +70,7 @@ fn a_free_designator_is_kept() {
 #[test]
 fn with_keep_a_plain_paste_keeps_a_taken_designator() {
     let mut app = app_with_r2_and_u1_selected();
-    app.ui_state.paste_designators = PasteDesignators::Keep;
+    app.document_state.settings.paste_designators = PasteDesignators::Keep;
     paste(&mut app);
     click(&mut app, (80.0, 80.0));
     assert_eq!(

@@ -45,7 +45,10 @@ fn changing_fast_grid_1_in_preferences_makes_fast_grid_1_snap_to_it() {
     let mut app = app_on_grid(5.08);
     save_fast_grids(&mut app, ["0.635", "2.54"]);
     assert_eq!(app.ui_state.fast_grids_mm, [0.635, FAST_GRIDS_MM[1]]);
-    assert!(!app.ui_state.preferences_has_unsaved_changes());
+    assert!(
+        !app.ui_state
+            .preferences_has_unsaved_changes(&app.document_state.settings)
+    );
 
     // Act
     let _ = app.update(menu_row("fast_grid_1"));
@@ -160,7 +163,8 @@ fn a_fast_grid_with_many_digits_does_not_drift_on_an_unrelated_save() {
     // Act: reopen, change only an unrelated setting, Save.
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     assert!(
-        !app.ui_state.preferences_has_unsaved_changes(),
+        !app.ui_state
+            .preferences_has_unsaved_changes(&app.document_state.settings),
         "the reopened field reads back as the saved grid"
     );
     let autosave = !app.ui_state.autosave_enabled;

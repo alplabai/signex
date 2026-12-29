@@ -7,6 +7,7 @@ use signex_types::pcb_dimension_style::DimensionDefaults;
 use signex_types::theme::ThemeId;
 
 use crate::annotate_undo::AnnotateUndo;
+use crate::app::core::settings::CoreSettings;
 use crate::app::state::UiState;
 use crate::app::{Message, PreferencesMsg, Signex};
 use crate::fonts as f;
@@ -18,8 +19,21 @@ fn send(app: &mut Signex, msg: PrefMsg) {
 
 /// Preferences opened on saved values that `save` moves off the defaults.
 fn opened_with(save: impl FnOnce(&mut UiState)) -> Signex {
+    opened_with_both(save, |_| {})
+}
+
+/// The same, for the saved values `CoreSettings` holds (#4201).
+fn opened_with_core(save: impl FnOnce(&mut CoreSettings)) -> Signex {
+    opened_with_both(|_| {}, save)
+}
+
+fn opened_with_both(
+    save: impl FnOnce(&mut UiState),
+    save_core: impl FnOnce(&mut CoreSettings),
+) -> Signex {
     let (mut app, _boot) = Signex::new();
     save(&mut app.ui_state);
+    save_core(&mut app.document_state.settings);
     let _ = app.update(Message::Preferences(PreferencesMsg::Open));
     assert!(!app.ui_state.preferences_dirty, "opens clean");
     app
@@ -133,7 +147,7 @@ fn restore_defaults_resets_the_annotation_draft() {
         .iter()
         .find(|&&scope| scope != default)
         .expect("a second undo scope");
-    let mut app = opened_with(|ui| ui.annotate_undo = other);
+    let mut app = opened_with_core(|core| core.annotate_undo = other);
 
     restore(&mut app, PrefNav::Annotation);
 
@@ -169,8 +183,8 @@ fn restore_defaults_resets_the_editing_draft_and_its_fast_grids() {
 
 #[test]
 fn restore_defaults_resets_the_schematic_display_draft() {
-    let mut app = opened_with(|ui| {
-        ui.cross_out_not_fitted = !f::read_cross_out_not_fitted_pref_from(None);
+    let mut app = opened_with_core(|core| {
+        core.cross_out_not_fitted = !f::read_cross_out_not_fitted_pref_from(None);
     });
 
     restore(&mut app, PrefNav::SchematicDisplay);
@@ -189,8 +203,8 @@ fn restore_defaults_resets_the_schematic_display_draft() {
 
 #[test]
 fn restore_defaults_resets_the_pcb_defaults_draft() {
-    let mut app = opened_with(|ui| {
-        ui.pcb_dimension_defaults.precision = DimensionDefaults::default().precision + 1;
+    let mut app = opened_with_core(|core| {
+        core.pcb_dimension_defaults.precision = DimensionDefaults::default().precision + 1;
     });
 
     restore(&mut app, PrefNav::PcbDefaults);

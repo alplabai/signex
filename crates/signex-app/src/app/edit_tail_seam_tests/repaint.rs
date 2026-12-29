@@ -150,7 +150,7 @@ fn root_and_open_child(dir: &tempfile::TempDir) -> (Signex, std::path::PathBuf) 
     });
     app.document_state.active_tab = 0;
     app.document_state.active_path = Some(root);
-    app.ui_state.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
+    app.document_state.settings.annotate_undo = crate::annotate_undo::AnnotateUndo::Project;
     (app, child)
 }
 
