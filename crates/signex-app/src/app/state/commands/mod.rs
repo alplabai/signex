@@ -41,6 +41,8 @@ mod edit_sheet;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
+pub(crate) mod length_groups;
+mod mechanical_pairs;
 pub(crate) mod modules;
 pub(crate) mod net_colors;
 pub(crate) mod pin_junctions;

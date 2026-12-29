@@ -94,6 +94,15 @@ pub(super) fn is_read_only(board: &PcbBoard) -> bool {
     board.unknown.newer_minor_source.is_some()
 }
 
+/// Refuse a read-only board before what the edit asks of it is looked at.
+pub(super) fn refuse_read_only(board: &PcbBoard) -> Result<(), PlanRefusal> {
+    if is_read_only(board) {
+        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
+        return Err(PlanRefusal::Named(reason));
+    }
+    Ok(())
+}
+
 /// `ids`: the items an edit acts on.
 pub(super) fn item_ids(operands: &OperandValues) -> Result<&[Uuid], String> {
     match operands.get("ids") {
