@@ -226,6 +226,32 @@ fn a_refused_layer_lists_the_boards_copper_layers() {
     assert_eq!(zones(&app, &path), 0, "nothing added");
 }
 
+/// A board a newer Signex wrote is refused before the layer is read, under
+/// the area commands' own line.
+#[test]
+fn a_read_only_board_takes_no_pour_or_cutout() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = app_with_board(dir.path());
+    let path = dir.path().join("newer.snxpcb");
+    let mut newer: PcbBoard =
+        serde_json::from_value(serde_json::json!({ "uuid": Uuid::from_u128(9) })).unwrap();
+    newer.unknown.newer_minor_source = Some("snxpcb/9.9".into());
+    app.open_pcb_tab(path.clone(), "newer".into(), newer);
+    let document = format!("document={}", path.display());
+    for id in ["place_board_polygon_pour", "place_board_pour_cutout"] {
+        let outcome = headless(&mut app, id, &[&document, "layer=Top", SQUARE]);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{id}: not refused: {outcome:?}");
+        };
+        assert_eq!(
+            reason.render_en_us(),
+            "Area not placed: This board opened read-only (a newer format), so it cannot be edited.",
+            "{id}"
+        );
+    }
+    assert_eq!(zones(&app, &path), 0);
+}
+
 #[test]
 fn a_headless_run_without_operands_is_asked_for_the_board() {
     let dir = tempfile::tempdir().unwrap();
