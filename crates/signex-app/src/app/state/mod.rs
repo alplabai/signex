@@ -27,6 +27,7 @@ mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
+mod disk_reload;
 mod document;
 mod document_close;
 pub(crate) mod document_kinds;
@@ -155,6 +156,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
