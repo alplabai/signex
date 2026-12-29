@@ -72,7 +72,7 @@ fn unused_class_name(classes: &[NetClass]) -> String {
 }
 
 /// The board `document` names. `what` is the command as a refusal names it.
-fn named_board(
+pub(super) fn named_board(
     call: &CommandCall,
     operands: &OperandValues,
     what: &str,
@@ -95,7 +95,12 @@ fn named_board(
     }
 }
 
-fn required<'a>(operands: &'a OperandValues, name: &str, what: &str) -> Result<&'a str, String> {
+/// The text operand `name`, or the refusal that names it and `what`.
+pub(super) fn required<'a>(
+    operands: &'a OperandValues,
+    name: &str,
+    what: &str,
+) -> Result<&'a str, String> {
     text(operands, name).ok_or_else(|| format!("{what} needs the operand `{name}`"))
 }
 
