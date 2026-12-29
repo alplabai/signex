@@ -213,7 +213,7 @@ impl DocumentState {
             None => ScopeTarget::ProjectlessDocument,
         };
         let on = reach(key.clone());
-        match self.admit_document_save(&asked_by, &action, place.project, target, on) {
+        match self.admit_document_command(&asked_by, &action, place.project, target, on) {
             // A whole-store scope is made of every bound root, another
             // project's included: one of them must hold this sheet.
             Ok(admitted) if is_within_write_roots(&admitted, &key) => Ok(AdmittedSave {

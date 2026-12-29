@@ -31,6 +31,8 @@ use signex_app::app::{
 use signex_app::diagnostics;
 use signex_app::library::messages::{LibraryMessage, PrimitiveEdit};
 use signex_app::library::mount::{MountIntent, prepare_mount};
+use signex_commands::admission::Subject;
+use signex_io::ActorId;
 use signex_types::project::{
     LibraryEntry, LibraryEntryKind, ProjectData, parse_project, write_project,
 };
@@ -505,7 +507,9 @@ fn a_library_rename_waits_for_a_library_copy_in_flight() {
     let _ = diagnostics::init_logging();
     let mut f = fixture();
     let copy = f.alpha.join("symbols/r.snxsym");
-    f.app.library.stock_copies_in_flight.insert(copy);
+    let asked_by = Subject::person(ActorId::opaque("person").expect("an id"));
+    let in_flight = &mut f.app.library.stock_copies_in_flight;
+    in_flight.insert(copy, asked_by);
 
     submit_rename(&mut f.app, &f.alpha.clone(), "alpha2.snxlib");
 

@@ -3,12 +3,14 @@
 //! what a refused, failed or unanswered creation leaves; and a creation asked
 //! while the folder's bind runs. Save Project As is in `save_unbound_tests`.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_erc::Severity;
 use signex_io::{BindOutcome, BindRefusal};
 
+use super::restore_commit_tests::collect_messages;
 use super::save_port_tests::{Scene, edit, scene, unbound_scene};
 use super::save_unbound_tests::refused_scene;
 use super::store_create::{CreatePlace, Creation, CreationFailed, NotCreated, StoreFiles};
@@ -18,7 +20,7 @@ use crate::app::handlers::menu::export::settle;
 use crate::app::root_binding::folder_key;
 use crate::app::state::NoticeAction;
 use crate::app::state::rule_profile_ui::QueuedWrite;
-use crate::app::{Message, ProjectMsg, SaveProjectAsMsg, TablesMsg};
+use crate::app::{Message, ProjectMsg, SaveProjectAsMsg, Signex, TablesMsg};
 use crate::rule_profiles::RuleEdit;
 
 /// Write the scene's project file, which the fixture leaves out.
@@ -269,6 +271,38 @@ fn a_new_project_is_written_through_the_store_and_opens() {
     assert_eq!(s.writes(), 3, "the sheet, the project and .gitignore");
     let projects = &s.app.document_state.projects;
     assert!(projects.iter().any(|p| p.path == project_file), "opened");
+}
+
+/// The read of a new project's first sheet is admitted under the picked
+/// location, so its bind is not released before that read ended.
+#[test]
+fn a_new_projects_location_stays_bound_until_its_first_sheet_is_read() {
+    let mut s = scene();
+    let location = tempfile::tempdir().expect("a temp folder");
+    let sheet = location.path().join("Demo").join("Demo.snxsch");
+    let root = folder_key(location.path()).expect("a store key");
+    let holds_location =
+        |app: &Signex| (app.document_state.admission.loose_folders()).any(|held| *held == root);
+    let chosen = location.path().join("Demo.snxprj");
+    let task = s.app.start_new_project(chosen, Default::default());
+    let bind = s.app.update(Message::noop());
+
+    let mut was_reading = false;
+    let mut queue = VecDeque::from([Task::batch([task.expect("started"), bind])]);
+    while let Some(task) = queue.pop_front() {
+        for message in collect_messages(task) {
+            queue.push_back(s.app.update(message));
+            if s.app.document_state.pending_opens.contains(&sheet) {
+                was_reading = true;
+                assert!(holds_location(&s.app), "released under a running read");
+            }
+        }
+    }
+
+    assert!(was_reading);
+    assert!(s.app.document_state.tabs.iter().any(|t| t.path == sheet));
+    assert_eq!(s.app.document_view.error_notice, None);
+    assert!(!holds_location(&s.app), "released once it was read");
 }
 
 /// The first write lands and the second does not.

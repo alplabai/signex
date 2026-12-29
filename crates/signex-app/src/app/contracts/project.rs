@@ -33,9 +33,9 @@ pub enum FileMsg {
     /// Completion of the off-thread `signex-altium-import` run.
     AltiumImportFinished(Result<crate::altium_import::ImportOutcome, String>),
     /// Completion of the async schematic read+parse kicked off by
-    /// `open_schematic_file` — the `fs::read_to_string` +
-    /// `SnxSchematic::parse` run in `spawn_blocking` so `update()`
-    /// never blocks on disk IO (mirrors the `HistoryLoaded` pattern).
+    /// `open_schematic_file` — a port reads the bytes and a worker
+    /// parses them so `update()` never blocks on disk IO (mirrors the
+    /// `HistoryLoaded` pattern).
     /// Carries the original path/title so the handler can open the
     /// tab exactly as the old synchronous path did; the error is the
     /// stringified `anyhow` context chain (`Message` is `Clone`,
