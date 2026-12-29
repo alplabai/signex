@@ -59,6 +59,14 @@ impl PdfFont {
         }
     }
 
+    /// Whether this is a bold cut.
+    pub fn is_bold(&self) -> bool {
+        matches!(
+            self,
+            PdfFont::RobotoBold | PdfFont::IosevkaBold | PdfFont::IosevkaBoldItalic
+        )
+    }
+
     /// Short alias used inside content streams (`/F1 9 Tf ...`). Matches the
     /// keys emitted in the page's /Font resources dict.
     pub fn alias(&self) -> &'static str {
@@ -140,7 +148,14 @@ pub fn best_alias_for_text(preferred_alias: &str, text: &str) -> &'static str {
 
     let mut best = preferred;
     let mut best_cov = glyph_coverage(preferred, text);
-    for candidate in fallback_faces() {
+    // A face of the asked weight is tried before the others, so
+    // bold text missing a glyph in one bold cut prints in the other bold cut
+    // rather than a regular one (#4403 review). On equal coverage the
+    // earlier face wins, so the order is the preference.
+    let same_style = |f: &PdfFont| f.is_bold() == preferred.is_bold();
+    let ordered = (fallback_faces().iter().filter(|f| same_style(f)))
+        .chain(fallback_faces().iter().filter(|f| !same_style(f)));
+    for candidate in ordered {
         let candidate = *candidate;
         let cov = glyph_coverage(candidate, text);
         if cov > best_cov {
@@ -288,6 +303,28 @@ mod tests {
                     "{preferred} {text:?} fell back to {chosen}"
                 );
             }
+        }
+    }
+
+    /// #4403 review: bold text missing a glyph in its bold cut falls back to
+    /// the other bold cut, not to an upright face that also has it.
+    #[test]
+    fn a_bold_text_falls_back_to_the_other_bold_cut() {
+        let arrow = char::from_u32(0x2192).unwrap();
+        let delta = char::from_u32(0x0394).unwrap();
+        let arrow_text = format!("VIN {arrow} VOUT");
+        let delta_text = format!("{delta}V");
+        for (asked, text) in [("F2", &arrow_text), ("F4", &delta_text)] {
+            let face = font_for_alias(asked);
+            let full = |f: PdfFont| glyph_coverage(f, text) >= 1.0;
+            assert!(!full(face), "{asked} lacks a glyph of {text:?}");
+            let other = if asked == "F2" {
+                PdfFont::IosevkaBold
+            } else {
+                PdfFont::RobotoBold
+            };
+            assert!(full(other), "{other:?} draws {text:?}");
+            assert_eq!(best_alias_for_text(asked, text), other.alias(), "{text:?}");
         }
     }
 
