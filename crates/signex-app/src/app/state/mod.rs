@@ -27,6 +27,8 @@ mod default_rule_profile;
 mod dirty;
 #[cfg(test)]
 mod dirty_tests;
+mod disk_reload;
+mod disk_watch;
 mod document;
 mod document_close;
 pub(crate) mod document_kinds;
@@ -105,6 +107,7 @@ mod project_task;
 pub(crate) mod queries;
 mod quit_wait_unsaved;
 mod rail_checks;
+mod recovery_landing;
 mod reference_policy;
 mod revisions;
 mod root_binds;
@@ -155,6 +158,7 @@ pub use bom_columns::{
     stored_expression,
 };
 pub use bom_preview::{BomIssueLine, BomPreviewState, BomSidebarTab, ColumnResizeState};
+pub(crate) use disk_reload::DiskReloadEnd;
 pub(crate) use document::SheetReadOnly;
 pub(crate) use document_load::{ReloadInput, SheetInstall};
 pub use document_view::DocumentViewState;
@@ -194,6 +198,7 @@ pub use preview::{PdfQuality, PreviewState};
 pub use profile_update::{PendingProfileUpdate, layout_differs};
 pub(crate) use project_bodies::Hoisted;
 pub use quit_wait_unsaved::{QuitWaitUnsaved, RowWork};
+pub(crate) use recovery_landing::{CopyRead, RecoveryAnswer};
 pub(crate) use save_all::{SaveAllEnd, WRITE_STOPPED_REASON};
 pub use save_all::{SaveAllNext, SaveAllPlan, SaveAllSettle, SaveAllWrite};
 pub(crate) use save_landing::{ProjectWriteEnd, SaveEnd};
