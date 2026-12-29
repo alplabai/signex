@@ -56,8 +56,8 @@ pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
     {
         return pieces;
     }
-    // A crossing ring bridged_pieces cannot cut over-covers here: findings
-    // that are not real, never missed copper.
+    // A crossing ring bridged_pieces cannot cut goes to ear clipping. Where
+    // that gives up it can leave area out (docs/architecture/pcb-drc.md).
     simple_pieces(pts)
 }
 
@@ -246,7 +246,9 @@ fn is_ear(pts: &[PointNm], i: usize) -> bool {
     orientation(triangle[0], triangle[1], triangle[2]) > 0
         && (0..n)
             .filter(|&j| j != prev && j != i && j != next)
-            .all(|j| !inside_convex(&triangle, pts[j]))
+            // A second visit to one of the triangle's own corners (a corner
+            // on the ring's own edge) does not block the ear.
+            .all(|j| triangle.contains(&pts[j]) || !inside_convex(&triangle, pts[j]))
 }
 
 #[cfg(test)]

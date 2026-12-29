@@ -77,6 +77,27 @@ fn a_pad_between_a_bowties_lobes_is_not_touched() {
     assert!(pour.overlaps(&disc(9, 5)), "right lobe");
 }
 
+/// A crossing ring with a corner on its own edge: the repeated corner must
+/// not stop ear clipping and hide most of the copper (review of #4407).
+#[test]
+fn a_crossing_ring_with_a_corner_on_its_own_edge_keeps_its_copper() {
+    let mm = 1_000_000;
+    // Corner (3, 0) lies on the edge (0, 0)-(6, 0), and the ring crosses itself.
+    let ring = [(4, 4), (4, 2), (3, 0), (6, 8), (0, 0), (6, 0)]
+        .map(|(x, y)| p(x * mm, y * mm))
+        .to_vec();
+    let copper = crate::shape::Shape::Polygon {
+        ring: ccw_ring(ring),
+        radius: 0,
+    };
+    // Inside the enclosed area, clear of every edge.
+    let pad = crate::shape::Shape::Disc {
+        center: p(4_500_000, 900_000),
+        radius: 500_000,
+    };
+    assert!(copper.overlaps(&pad), "a pad inside the copper is missed");
+}
+
 #[test]
 fn only_a_ring_whose_edges_meet_crosses_itself() {
     let l = [p(0, 0), p(10, 0), p(10, 4), p(4, 4), p(4, 10), p(0, 10)];
