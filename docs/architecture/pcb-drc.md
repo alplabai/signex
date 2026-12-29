@@ -812,6 +812,12 @@ courtyard as a box). Each is its own follow-up.
 A filled drawing (#4324), a board's or a footprint's, is measured by its
 area (#4326): the silkscreen checks and the mask sliver check read the area
 the Gerber fills (`docs/DRC_RULES.md`), so it is not a gap of this list.
+A polygon of more than 32 corners is measured by its edges and its ring
+(`signex_drc` `near::CutShapes`), not cut into convex pieces: a logo of
+tens of thousands of corners took seconds to cut on every check (review
+of #4369). It meets a shape that meets an edge or lies inside the ring
+(non-zero winding), and its gap is that of the nearest edge, as its pieces
+give. Silkscreen to pad sweeps pads against silkscreen only.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and
