@@ -64,14 +64,13 @@ mod component_operand;
 mod copper_findings;
 mod core_route;
 #[cfg(test)]
+mod core_route_tests;
+#[cfg(test)]
 mod curve_operand_tests;
-mod curve_operands;
 #[cfg(test)]
 mod dimension_operand_tests;
-mod dimension_operands;
 #[cfg(test)]
 mod directive_operand_tests;
-mod directive_operands;
 #[cfg(test)]
 mod document_operand_tests;
 mod document_operands;
@@ -202,7 +201,6 @@ mod placement_run_order_tests;
 mod pour_operands;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
-mod project_names;
 pub(crate) mod queries;
 mod reorder_noop;
 #[cfg(test)]
@@ -280,6 +278,7 @@ pub use copper_findings::CopperChecked;
 pub(crate) use copper_findings::{CheckFailure, CheckResult};
 pub(crate) use copper_findings::{CheckedAnswer, answer_landed_check, answer_stale_check};
 pub(crate) use drc_coverage::{answered_row_outcome, checked_row_outcome};
+pub(crate) use edit_reads::PartKey;
 pub use edit_reads::{EditReads, ReadsLoaded};
 pub(crate) use enablement::CommandContext;
 pub(crate) use enablement::{disabled_reason, is_enabled};

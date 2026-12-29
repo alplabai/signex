@@ -73,6 +73,13 @@ impl DocumentState {
         self.document_project(path)
     }
 
+    /// The open project `tab` belongs to: the one it was opened in, or the
+    /// one that lists its document from another folder (#4387).
+    pub(crate) fn project_of_tab(&self, tab: &crate::app::TabInfo) -> Option<&LoadedProject> {
+        (tab.project_id.and_then(|id| self.project_by_id(id)))
+            .or_else(|| self.project_of(&tab.path))
+    }
+
     /// The designator standard of the project that owns `sheet` (#1416).
     pub fn designator_standard_for(
         &self,

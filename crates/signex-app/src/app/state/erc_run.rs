@@ -2,9 +2,10 @@
 //! (`DocumentState::erc`, `app/core/checks/erc.rs`; ADR-0006 slice 4b,
 //! #2448). Reads go through the field; a handler writes through these.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::DocumentState;
+use super::{DocumentState, LoadedProject};
+use crate::app::TabKind;
 use crate::app::core::checks::erc::{ErcRunOutcome, PageFrames};
 use crate::app::core::project_id::ProjectId;
 
@@ -29,6 +30,31 @@ impl DocumentState {
         let in_view = self.active_document_project().map(|p| p.id);
         self.erc
             .lands_in(|id| self.project_by_id(id).is_some(), in_view)
+    }
+
+    /// [`ErcRun::was_run_for`](crate::app::core::checks::erc::ErcRun::was_run_for)
+    /// the document in view: the one answer every front end reads (#4387).
+    pub(crate) fn erc_was_run_here(&self) -> bool {
+        let project = self.erc_project_in_view().map(|p| p.id);
+        let owner = |sheet: &Path| self.document_project(sheet).map(|p| p.id);
+        self.erc
+            .was_run_for(project, self.active_path.as_deref(), owner)
+    }
+
+    /// The project an ERC result must be of to count for the document in
+    /// view. A sheet answers with its owner, or none; a board or editor tab
+    /// with its own project, or the one last active when it has none.
+    pub(crate) fn erc_project_in_view(&self) -> Option<&LoadedProject> {
+        let tab = match self.active_path.as_deref() {
+            Some(path) => self.tabs.iter().find(|tab| tab.path == path),
+            None => self.tabs.get(self.active_tab),
+        };
+        match tab {
+            Some(tab) if !matches!(tab.kind, TabKind::Schematic) => self
+                .project_of_tab(tab)
+                .or_else(|| self.active_loaded_project()),
+            _ => self.active_document_project(),
+        }
     }
 
     /// [`ErcRun::forget_sheets`](crate::app::core::checks::erc::ErcRun::forget_sheets).

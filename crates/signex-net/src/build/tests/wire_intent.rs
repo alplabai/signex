@@ -1,7 +1,7 @@
 //! #2199 — what a headless wire run pulls into its net besides its two ends.
 
 use super::*;
-use crate::build::{EndSpec, ExtraKind, RunEnd, WireIntent, wire_intent};
+use crate::build::{EndSpec, ExtraKind, RunEnd, WireIntent, open_wire_ends, wire_intent};
 
 /// Parts with one pin on their origin, at the given points.
 fn parts(points: &[(&str, (f64, f64))]) -> SchematicSheet {
@@ -309,6 +309,8 @@ fn an_end_with_nothing_under_it_is_open() {
     let after = run(&before, &[((0.0, 0.0), (20.0, 0.0))], &[]);
     let got = intent(&before, &after, (0.0, 0.0), (20.0, 0.0));
     assert_eq!(got.open, [RunEnd::End]);
+    let asked = open_wire_ends(&before, pt(0.0, 0.0), pt(20.0, 0.0));
+    assert_eq!(asked, got.open);
     assert!(got.joined && got.extra.is_empty());
 }
 

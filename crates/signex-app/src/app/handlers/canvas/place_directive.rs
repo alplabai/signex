@@ -4,93 +4,19 @@
 //! is one `Command` the core runs, so one undo step. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`.
 
-use signex_types::schematic::{
-    BlanketBoardPour, BlanketPour, DirectiveDisplay, NetRules, PageOrigin, Point, SchDirective,
-    SchematicSheet,
-};
+use signex_types::schematic::{BlanketBoardPour, PageOrigin, Point, SchDirective};
 
 use super::super::super::*;
 use super::shape_tool::ClickKind;
 use crate::app::command::{Planned, RunShown, run_click};
 use crate::app::engine_ids::next_app_id;
+use crate::app::state::commands::directives::{
+    DIRECTIVE_AS_GIVEN, blanket_directive, compile_mask_directive, diff_pair_directive, is_on_wire,
+    net_parameters_directive, parse_value,
+};
 use crate::canvas::ShapePreviewKind;
 use crate::ignore::IgnoreResult;
 use crate::panels::{BlanketEdit, NetParametersEdit, NetRule, OutlineField};
-
-/// A Net Blanket with id `uuid` over the region `start`..`end`. Each builder
-/// here takes the new directive's id: a click or a command passes one from
-/// the app's id source, a preview the nil id (#4142).
-pub(crate) fn blanket_directive(
-    uuid: uuid::Uuid,
-    start: Point,
-    end: Point,
-    net_class: Option<String>,
-    erc_exclusions: Vec<String>,
-) -> SchDirective {
-    SchDirective::Blanket {
-        uuid,
-        start,
-        end,
-        net_class: net_class.filter(|c| !c.trim().is_empty()),
-        erc_exclusions,
-        track_width: None,
-        pour: BlanketPour::Normal,
-        include_edge_nets: false,
-        board_pour: None,
-        display: DirectiveDisplay::Box,
-    }
-}
-
-/// A Compile Mask over the region `start`..`end`.
-pub(crate) fn compile_mask_directive(uuid: uuid::Uuid, start: Point, end: Point) -> SchDirective {
-    SchDirective::CompileMask { uuid, start, end }
-}
-
-/// A Differential Pair directive at `position`.
-pub(crate) fn diff_pair_directive(uuid: uuid::Uuid, position: Point) -> SchDirective {
-    SchDirective::DiffPair {
-        uuid,
-        position,
-        class: None,
-        display: DirectiveDisplay::Box,
-        color: None,
-    }
-}
-
-/// A Net Parameters directive at `position` with nothing set yet.
-pub(crate) fn net_parameters_directive(uuid: uuid::Uuid, position: Point) -> SchDirective {
-    SchDirective::NetParameters {
-        uuid,
-        position,
-        net_class: None,
-        diff_pair_class: None,
-        rules: NetRules::default(),
-        show_on_flag: false,
-        display: DirectiveDisplay::Box,
-        color: None,
-        direction: Default::default(),
-    }
-}
-
-/// Why a Net Parameters flag was not placed: it sits on a wire.
-pub(crate) const NET_PARAMETERS_OFF_WIRE: &str =
-    "Net Parameters sit on a wire: click on a wire; nothing was placed";
-
-/// Why an edit of a directive changed nothing.
-pub(crate) const DIRECTIVE_AS_GIVEN: &str = "the directive is already as given";
-
-/// A typed length or current: blank is unset, anything else must be a
-/// finite number not below zero.
-pub(crate) fn parse_value(text: &str) -> Result<Option<f64>, ()> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(None);
-    }
-    match text.parse::<f64>() {
-        Ok(v) if v.is_finite() && v >= 0.0 => Ok(Some(v)),
-        _ => Err(()),
-    }
-}
 
 /// `directive` (a Net Blanket) with `edit` applied; `None` when the edit
 /// does not parse or does not apply. `page` maps a typed Y to the stored Y.
@@ -227,11 +153,6 @@ pub(crate) fn net_parameters_edited(
         }
     }
     Some(out)
-}
-
-/// Whether a Net Parameters flag at `at` sits on a wire of `sheet`.
-pub(crate) fn is_on_wire(sheet: &SchematicSheet, at: Point) -> bool {
-    signex_net::wire_at_point(sheet, &at).is_some()
 }
 
 impl Signex {
@@ -373,7 +294,7 @@ fn net_parameters_click(app: &mut Signex, at: Point) {
 }
 
 /// Whether a Net Parameters flag at `at` sits on a wire of the edit target.
-pub(crate) fn edit_target_has_wire_at(app: &Signex, at: Point) -> bool {
+fn edit_target_has_wire_at(app: &Signex, at: Point) -> bool {
     app.document_state
         .edit_engine()
         .is_some_and(|engine| is_on_wire(engine.document(), at))

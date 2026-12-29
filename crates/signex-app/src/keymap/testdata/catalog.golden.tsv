@@ -224,10 +224,10 @@ save_snippet	design	Save the selected circuit as a snippet	Save as Snippet	Schem
 place_snippet	place	Place a saved snippet	Snippet…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	name:text,scope:text?,at:point/mm,document:document?	edit
 list_snippets	file	List the snippets of the project and the library	-	General	-	-	Always	runs_headless	-	read
 list_templates	file	List the sheet and project templates	-	General	-	-	Always	-	kind:text?	read
-draw_wire	place	Draw wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
-place_wire	place	Place wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
-draw_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
-place_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+draw_wire	place	Draw wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner:text?,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+place_wire	place	Place wire	Wire	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner:text?,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+draw_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner:text?,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
+place_bus	place	Draw bus	Bus	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	start:point/mm,end:point/mm,corner:text?,allow_merge:bool?,allow_open:bool?,dry_run:bool?,document:document?	edit
 place_bus_entry	place	Place bus entry	Bus Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 place_wire_to_bus_entry	place	Place wire-to-bus entry	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-	edit
 break_wire	modify	Break wire	-	General	-	-	Always	gui_only,mutates_doc,undoable	-	edit

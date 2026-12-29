@@ -211,10 +211,13 @@ fn the_report_header_carries_the_profile_name_and_rule_set_hash() {
     let mut app = workspace("report");
     let _ = app.handle_store_erc_rules_in_project();
     app.run_erc_blocking();
+    let sheet = app.document_state.projects[0]
+        .path
+        .with_file_name("a_root.snxsch");
     app.document_state
         .erc
         .violations_by_path
-        .insert(std::path::PathBuf::from("a_root.snxsch"), Vec::new());
+        .insert(sheet, Vec::new());
     let stored = rules(&app).unwrap();
 
     let opts = app.erc_report_options(ErcReportFormat::Text);
@@ -451,10 +454,13 @@ fn a_drift_check_that_failed_is_logged() {
 fn a_project_without_a_profile_exports_the_plain_csv() {
     let mut app = workspace("csv-plain");
     app.run_erc_blocking();
+    let sheet = app.document_state.projects[0]
+        .path
+        .with_file_name("a_root.snxsch");
     app.document_state
         .erc
         .violations_by_path
-        .insert(std::path::PathBuf::from("a_root.snxsch"), Vec::new());
+        .insert(sheet, Vec::new());
     let opts = app.erc_report_options(ErcReportFormat::Csv);
     assert!(
         opts.rule_set.is_some(),

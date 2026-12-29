@@ -7,6 +7,7 @@ use signex_i18n_ids::{Arg, Translatable, ids};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NoticeLevel {
+    Info,
     Warning,
     Error,
 }

@@ -340,11 +340,7 @@ pub fn wire_intent(
     extra.sort_by(|x, y| (x.kind, &x.identity).cmp(&(y.kind, &y.identity)));
     extra.dedup_by(|x, y| x.kind == y.kind && x.identity == y.identity);
 
-    let open = [(RunEnd::Start, start), (RunEnd::End, end)]
-        .into_iter()
-        .filter(|(_, p)| !has_item_at(before, &before_index, &tip_keys, p))
-        .map(|(end, _)| end)
-        .collect();
+    let open = open_ends(before, &before_index, &tip_keys, start, end);
     let joined = on_new(&mut a, &end);
     WireIntent {
         extra,
@@ -356,6 +352,28 @@ pub fn wire_intent(
         net: net_of_run(after, start),
         end_nets,
     }
+}
+
+/// The ends of a wire `start`..`end` that would meet nothing on `sheet`, as
+/// [`WireIntent::open`] lists them.
+pub fn open_wire_ends(sheet: &SchematicSheet, start: Point, end: Point) -> Vec<RunEnd> {
+    let wires: Vec<(Point, Point)> = sheet.wires.iter().map(|w| (w.start, w.end)).collect();
+    let index = SegmentIndex::new(&wires);
+    open_ends(sheet, &index, &pin_tip_keys(sheet), start, end)
+}
+
+fn open_ends(
+    sheet: &SchematicSheet,
+    index: &SegmentIndex,
+    tips: &HashSet<Key>,
+    start: Point,
+    end: Point,
+) -> Vec<RunEnd> {
+    [(RunEnd::Start, start), (RunEnd::End, end)]
+        .into_iter()
+        .filter(|(_, p)| !has_item_at(sheet, index, tips, p))
+        .map(|(end, _)| end)
+        .collect()
 }
 
 /// The tip key of each pin an end named, with the end's index and the pin

@@ -11,20 +11,29 @@
 use signex_net::ProjectNetChange;
 use signex_types::schematic::{Point, SchematicSheet};
 
-use crate::app::Signex;
+use super::DocumentState;
+use super::scope::path_key_with;
 use crate::app::project_sheets::{
     ProjectSheetSet, project_graph_quiet, project_roots, resolve_netlist_root_for, sheet_key_with,
 };
-use crate::app::state::scope::path_key_with;
 
-impl Signex {
+impl DocumentState {
     /// Whether the project check judges the names of the edit that turned the
     /// edit target into `after` at `points`: the sheet is in a project and a
     /// net or bus run there reaches another sheet. Then its verdict is the
     /// only name verdict; the per-sheet one, blind to the other sheets and to
     /// names hidden behind a port, decides only otherwise (#2199).
-    pub(super) fn project_judges_names(&self, after: &SchematicSheet, points: &[Point]) -> bool {
-        project_judges_names(self, after, points)
+    pub(crate) fn project_judges_names(&self, after: &SchematicSheet, points: &[Point]) -> bool {
+        let in_project = self
+            .edit_path()
+            .is_some_and(|path| self.document_project(path).is_some());
+        // Edits only add: a net or bus run that reaches no other sheet after
+        // the edit reached none before, so no project name is in play.
+        in_project
+            && points.iter().any(|p| {
+                signex_net::net_reaches_other_sheets(after, *p)
+                    || signex_net::bus_reaches_other_sheets(after, *p)
+            })
     }
 
     /// The nets of the project that the edit, which turned the edit target into
@@ -34,18 +43,21 @@ impl Signex {
     /// with `allow_merge`). When the project cannot be read completely and a
     /// net of the edit reaches another sheet, its names are unknown: refused,
     /// unless `allow_merge`.
-    pub(super) fn project_name_changes(
+    pub(crate) fn project_name_changes(
         &self,
         after: &SchematicSheet,
         points: &[Point],
         allow_merge: bool,
     ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-        project_name_changes(self, after, points, allow_merge)
+        if !self.project_judges_names(after, points) {
+            return Ok(None);
+        }
+        self.project_name_changes_of(after, allow_merge)
     }
 
     /// [`Self::project_name_changes`] for any edit of the target, wherever on
     /// the sheet: a sheet symbol brings its file's nets in (#2199).
-    pub(super) fn project_name_changes_of(
+    pub(crate) fn project_name_changes_of(
         &self,
         after: &SchematicSheet,
         allow_merge: bool,
@@ -63,42 +75,26 @@ impl Signex {
         sheet: &std::path::Path,
         net: &str,
     ) -> Result<bool, String> {
-        project_has_net(self, sheet, net)
+        let project = self
+            .document_project(sheet)
+            .ok_or("the sheet belongs to no project")?;
+        let set = self.edit_project_set(sheet)?;
+        let stitched = crate::app::stitched_netlist::netlist_of_set_quiet(
+            &set,
+            Some(project.dir().to_path_buf()),
+            &project.data.schematic_design.channel_naming,
+        );
+        Ok(stitched
+            .netlist
+            .is_some_and(|netlist| signex_net::netlist_has_net(&netlist, net)))
     }
-}
-
-fn project_judges_names(app: &Signex, after: &SchematicSheet, points: &[Point]) -> bool {
-    let docs = &app.document_state;
-    let in_project = docs
-        .edit_path()
-        .is_some_and(|path| docs.document_project(path).is_some());
-    // Edits only add: a net or bus run that reaches no other sheet after
-    // the edit reached none before, so no project name is in play.
-    in_project
-        && points.iter().any(|p| {
-            signex_net::net_reaches_other_sheets(after, *p)
-                || signex_net::bus_reaches_other_sheets(after, *p)
-        })
-}
-
-fn project_name_changes(
-    app: &Signex,
-    after: &SchematicSheet,
-    points: &[Point],
-    allow_merge: bool,
-) -> Result<Option<Vec<ProjectNetChange>>, String> {
-    if !app.project_judges_names(after, points) {
-        return Ok(None);
-    }
-    app.project_name_changes_of(after, allow_merge)
 }
 
 fn project_name_changes_of(
-    app: &Signex,
+    docs: &DocumentState,
     after: &SchematicSheet,
     allow_merge: bool,
 ) -> Result<Option<Vec<ProjectNetChange>>, String> {
-    let docs = &app.document_state;
     let Some(path) = docs.edit_path().map(std::path::Path::to_path_buf) else {
         return Ok(None);
     };
@@ -108,7 +104,7 @@ fn project_name_changes_of(
     let fold = crate::app::state::project_case::fold_of(Some(project));
     let root = resolve_netlist_root_for(docs, &path);
     // The closed sheets were read off the UI thread before the edit ran.
-    let mut own = app.edit_project_set(&path)?;
+    let mut own = docs.edit_project_set(&path)?;
     let set = &mut own;
     // A list that edits several sheets changes the others while it runs:
     // each is current in its engine, not in the read (#2178).
@@ -195,30 +191,14 @@ fn project_name_changes_of(
     }))
 }
 
-fn project_has_net(app: &Signex, sheet: &std::path::Path, net: &str) -> Result<bool, String> {
-    let project = app
-        .document_state
-        .document_project(sheet)
-        .ok_or("the sheet belongs to no project")?;
-    let set = app.edit_project_set(sheet)?;
-    let stitched = crate::app::stitched_netlist::netlist_of_set_quiet(
-        &set,
-        Some(project.dir().to_path_buf()),
-        &project.data.schematic_design.channel_naming,
-    );
-    Ok(stitched
-        .netlist
-        .is_some_and(|netlist| signex_net::netlist_has_net(&netlist, net)))
-}
-
 /// The first change that needs `allow_merge`.
-pub(super) fn needing_merge(changes: &[ProjectNetChange]) -> Option<&ProjectNetChange> {
+pub(crate) fn needing_merge(changes: &[ProjectNetChange]) -> Option<&ProjectNetChange> {
     changes.iter().find(|change| change.needs_allow_merge)
 }
 
 /// The names the changed nets now carry only through a child's hierarchical
 /// label, sorted.
-pub(super) fn aliases_of(changes: &[ProjectNetChange]) -> Vec<String> {
+pub(crate) fn aliases_of(changes: &[ProjectNetChange]) -> Vec<String> {
     let aliases: std::collections::BTreeSet<&String> =
         changes.iter().flat_map(|change| &change.aliases).collect();
     aliases.into_iter().cloned().collect()
@@ -226,7 +206,7 @@ pub(super) fn aliases_of(changes: &[ProjectNetChange]) -> Vec<String> {
 
 /// The refusal for an edit that gives a net of the project names it did not
 /// carry together: a name from another sheet counts.
-pub(super) fn project_change_refusal(what: &str, at: Point, names: &[String]) -> String {
+pub(crate) fn project_change_refusal(what: &str, at: Point, names: &[String]) -> String {
     format!(
         "a {what} at {},{} would give a net of the project the names {{{}}}, some of which reach it from other sheets; pass allow_merge=true to merge on purpose (see docs/CLI.md, \"Why allow_merge\")",
         at.x,
@@ -236,7 +216,7 @@ pub(super) fn project_change_refusal(what: &str, at: Point, names: &[String]) ->
 }
 
 /// What kept the project from being read in full, for a refusal.
-pub(super) fn unreadable_reason(set: &ProjectSheetSet) -> String {
+pub(crate) fn unreadable_reason(set: &ProjectSheetSet) -> String {
     // File names only: an answer carries no path.
     let name = |path: &std::path::Path| {
         path.file_name()

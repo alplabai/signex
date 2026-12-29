@@ -698,9 +698,13 @@ So `place_wire` and `draw_wire` from operands apply the run to a copy of the
 sheet first and judge the result with the netlist derivation
 (`signex_net::wire_intent`; there is no second connectivity model):
 
-1. Only horizontal and vertical segments: the draw mode bends a run as it does a
-   click run, and a segment that is still diagonal (Angle45, FreeAngle) is
-   refused.
+1. Only horizontal and vertical segments: `corner` bends the run, and left out
+   the window's draw mode does, as it bends a click run. A segment that is still
+   diagonal (Angle45, FreeAngle) is refused. `corner` is `90` (the horizontal
+   leg first), `90_vertical` (the vertical leg first), `45_start`, `45_end` or
+   `any_angle` (`free` is read as `any_angle` too), the corner modes of the
+   board routes plus `90_vertical`; the last three only pass where they draw no
+   diagonal.
 2. No segment crosses the open interior of a symbol body, a power port
    included; running along a body edge or ending on one does not count.
 3. **Extra connection** (never allowed): the run pulls another pin, label,
@@ -892,7 +896,7 @@ One more refusal is for a power port by pin reference:
 ## Bus geometry
 
 `place_bus` and `draw_bus` from operands follow the geometry rules of a wire
-(orthogonal segments, no body crossing, no pin references) and refuse a
+(orthogonal segments, `corner`, no body crossing, no pin references) and refuse a
 dangling end: an end must sit on an existing bus (an end or its interior), a
 bus entry (either end), a bus-name label or a sheet entry, unless
 `allow_open=true`.

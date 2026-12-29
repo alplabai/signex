@@ -370,11 +370,11 @@ fn a_reused_sheet_answers_each_placements_designator_with_the_same_tips() {
         ..part("R1", "R", 1, (5.0, 5.0))
     }];
     let paths = [first, second];
-    let one = super::pins::pins_of(&sheet, "R101", &paths).unwrap();
-    let two = super::pins::pins_of(&sheet, "R201", &paths).unwrap();
+    let one = crate::app::state::queries::pins::pins_of(&sheet, "R101", &paths).unwrap();
+    let two = crate::app::state::queries::pins::pins_of(&sheet, "R201", &paths).unwrap();
     assert_eq!(one.len(), 2);
     assert_eq!(one, two);
-    let bare = super::pins::pins_of(&sheet, "R1", &paths).unwrap_err();
+    let bare = crate::app::state::queries::pins::pins_of(&sheet, "R1", &paths).unwrap_err();
     assert!(bare.contains("no part `R1`"), "{bare}");
 }
 
@@ -422,7 +422,8 @@ fn what_cannot_be_named_is_refused_with_the_reason() {
 }
 
 fn tip_of(sheet: &SchematicSheet, designator: &str, pin: &str) -> Result<Point, String> {
-    super::pins::pin_tip_of(sheet, designator, pin, &[InstancePath::root()]).map(|r| r.tip)
+    crate::app::state::pin_refs::pin_tip_of(sheet, designator, pin, &[InstancePath::root()])
+        .map(|r| r.tip)
 }
 
 fn assert_point(got: Point, x: f64, y: f64) {
@@ -499,11 +500,16 @@ fn a_hierarchy_being_read_refuses_pin_references_and_query_pins_keeps_its_refusa
         }
         other => panic!("was not refused: {other:?}"),
     }
-    let reason = app.pin_ref_tip("R_TOP", "1").unwrap_err();
+    let reason = app
+        .document_state
+        .pin_ref_tip(&app.call_context(()), "R_TOP", "1")
+        .unwrap_err();
     assert!(reason.contains("being re-read"), "{reason}");
     crate::app::runtime::sheet_tree_tests::settle(&mut app, true);
     // Read: the gate is open (whatever the part answers is its own reason).
-    let after = app.pin_ref_tip("R_TOP", "1");
+    let after = app
+        .document_state
+        .pin_ref_tip(&app.call_context(()), "R_TOP", "1");
     assert!(
         after
             .as_ref()

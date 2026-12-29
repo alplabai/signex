@@ -13,6 +13,8 @@ use signex_types::schematic::SchematicSheet;
 use super::Signex;
 use crate::app::command::{Planned, RunShown, run_on_target};
 use crate::app::core::event::ChangeCause;
+use crate::app::projector::log_notice;
+use crate::app::state::commands::pin_junctions::repaired_notice;
 use crate::diagnostics::MessageLink;
 use crate::panels::messages_row::PIN_JUNCTIONS_TARGET;
 
@@ -72,12 +74,12 @@ impl Signex {
         }
     }
 
-    /// The one Repair Pin Junctions (#2684), for the menu and for the
-    /// `repair_pin_junctions` command: a dot on every bare contact of the
-    /// sheet an edit acts on (an agent's target, else the active sheet), one
-    /// undo step. Refused on a read-only sheet before anything is computed.
-    /// Says in Messages how many dots it added, or that there was nothing to
-    /// repair; the count added.
+    /// Repair Pin Junctions for the menu; the `repair_pin_junctions` command
+    /// plans the same dots (#2684, `state/commands/pin_junctions.rs`): one on
+    /// every bare contact of the sheet an edit acts on, one undo step.
+    /// Refused on a read-only sheet before anything is computed. Says in
+    /// Messages how many dots it added, or that there was nothing to repair;
+    /// the count added.
     pub(crate) fn repair_pin_junctions_on_target(&mut self) -> Result<usize, String> {
         let landed = run_on_target(self, RunShown::COMMAND, |app| {
             let engine = (app.document_state.edit_engine()).ok_or("no schematic is open")?;
@@ -89,13 +91,8 @@ impl Signex {
                 step: None,
             })
         })?;
-        let count = landed.kept;
-        if count == 0 {
-            crate::diagnostics::log_info("No pin touches a wire without a junction");
-        } else {
-            crate::diagnostics::log_info(format!("Added {count} pin junction(s)"));
-        }
-        Ok(count)
+        log_notice(&self.ui_state.i18n, &repaired_notice(landed.kept));
+        Ok(landed.kept)
     }
 
     /// #4110: the open sheet at `path` changed, so its missing-junction row

@@ -16,34 +16,50 @@ use uuid::Uuid;
 use super::{DocumentState, ProjectId};
 use crate::app::core::block_diagram_edit::DiagramEdit;
 use crate::app::core::call_context::CallContext;
+use crate::app::core::event::Notice;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;
+use crate::app::project_sheets::ChildReferenceRefusal;
 
 pub(crate) mod arrange;
 mod auto_place;
+pub(crate) mod autoplace_fields;
 pub(crate) mod block_diagram;
 pub(crate) mod board;
 pub(crate) mod board_items;
 mod board_layers;
+pub(crate) mod board_origin;
 mod board_outline;
 pub(crate) mod board_panel;
 pub(crate) mod board_rooms;
 mod board_rules;
+pub(crate) mod curves;
+pub(crate) mod dimensions;
+pub(crate) mod directives;
 pub(crate) mod drawing;
 mod edit_sheet;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
 pub(crate) mod modules;
+pub(crate) mod net_colors;
+pub(crate) mod pin_junctions;
+pub(crate) mod pin_sync;
+pub(crate) mod place_room;
+pub(crate) mod placements;
 pub(crate) mod properties;
 pub(crate) mod room_answer;
 mod run_shown;
 pub(crate) mod selection;
+mod sheet_answer;
+pub(crate) mod sheet_entries;
 mod timing_lanes;
 pub(crate) mod transform;
+pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
 pub(crate) use run_shown::RunShown;
+pub(crate) use sheet_answer::{ReadSheet, SheetAnswer};
 
 /// The call a handler plans for. Its target is the document the `document`
 /// operand names, of any kind, or why it names none: each command refuses in
@@ -65,10 +81,11 @@ pub(crate) struct SheetPlan {
     pub(crate) sheet: PathBuf,
     /// None when the edit would change nothing.
     pub(crate) commands: Vec<Command>,
-    /// The run fills in `changed`.
-    pub(crate) answer: Value,
+    pub(crate) answer: SheetAnswer,
     pub(crate) shown: RunShown,
     pub(crate) asked: AskedAs,
+    /// Said once the run has landed; not when it changed nothing.
+    pub(crate) notices: Vec<Notice>,
 }
 
 /// How a sheet is asked whether it takes the edit, when several things bar it.
@@ -111,6 +128,12 @@ pub(crate) enum PlanRefusal {
     /// The block diagram named is not open. The router reads it first where
     /// it can, and the command is planned again.
     DiagramNotOpen(Translatable),
+    /// A sheet symbol's file is refused. The router says `refusal` in
+    /// Messages and answers `reason`.
+    ChildReference {
+        refusal: ChildReferenceRefusal,
+        reason: String,
+    },
 }
 
 impl From<String> for PlanRefusal {
@@ -190,6 +213,66 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ("set_teardrop_rule", DocumentState::plan_set_teardrop_rule),
     ("set_via_span", DocumentState::plan_set_via_span),
     ("unlock_board_items", DocumentState::plan_unlock_board_items),
+    ("autoplace_fields", DocumentState::plan_autoplace_fields),
+    (
+        "clear_all_net_colors",
+        DocumentState::plan_clear_all_net_colors,
+    ),
+    ("color_net", DocumentState::plan_color_net),
+    ("draw_bus", DocumentState::plan_place_bus),
+    ("draw_ellipse", DocumentState::plan_draw_ellipse),
+    (
+        "draw_elliptical_arc",
+        DocumentState::plan_draw_elliptical_arc,
+    ),
+    ("draw_graphic_line", DocumentState::plan_draw_line),
+    ("draw_line", DocumentState::plan_draw_line),
+    ("draw_rectangle", DocumentState::plan_draw_rectangle),
+    (
+        "draw_round_rectangle",
+        DocumentState::plan_draw_round_rectangle,
+    ),
+    ("draw_wire", DocumentState::plan_place_wire),
+    ("edit_blanket", DocumentState::plan_edit_blanket),
+    ("panelize_board", DocumentState::plan_panelize_board),
+    (
+        "place_aligned_dimension",
+        DocumentState::plan_place_aligned_dimension,
+    ),
+    ("place_blanket", DocumentState::plan_place_blanket),
+    ("place_board_room", DocumentState::plan_place_board_room),
+    ("place_bus", DocumentState::plan_place_bus),
+    ("place_compile_mask", DocumentState::plan_place_compile_mask),
+    ("place_diff_pair", DocumentState::plan_place_diff_pair),
+    ("place_global_label", DocumentState::plan_place_global_label),
+    (
+        "place_hierarchical_label",
+        DocumentState::plan_place_hierarchical_label,
+    ),
+    ("place_junction", DocumentState::plan_place_junction),
+    (
+        "place_linear_dimension",
+        DocumentState::plan_place_linear_dimension,
+    ),
+    ("place_local_net_label", DocumentState::plan_place_net_label),
+    ("place_net_label", DocumentState::plan_place_net_label),
+    ("place_no_connect", DocumentState::plan_place_no_connect),
+    ("place_no_erc", DocumentState::plan_place_no_erc),
+    (
+        "place_parameter_set",
+        DocumentState::plan_place_parameter_set,
+    ),
+    ("place_power_symbol", DocumentState::plan_place_power_symbol),
+    ("place_sheet_entry", DocumentState::plan_place_sheet_entry),
+    ("place_text", DocumentState::plan_place_text),
+    ("place_text_string", DocumentState::plan_place_text),
+    ("place_wire", DocumentState::plan_place_wire),
+    (
+        "repair_pin_junctions",
+        DocumentState::plan_repair_pin_junctions,
+    ),
+    ("reset_board_origin", DocumentState::plan_reset_board_origin),
+    ("sync_sheet_pins", DocumentState::plan_sync_sheet_pins),
 ];
 
 /// The document the call names, or why it names none.

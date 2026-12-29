@@ -9,7 +9,7 @@ use signex_i18n_ids::ids;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_stack::{LayerStack, StackLayer};
 
-use super::board::{BoardAnswer, BoardRead, labelled_edit};
+use super::board::{BoardAnswer, labelled_edit};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
@@ -26,7 +26,7 @@ impl DocumentState {
             .ok_or_else(|| "`set_layer_stack` needs the operand `stack`".to_string())?;
         let stack = Box::new(typed_stack(raw)?);
         let command = BoardCommand::SetLayerStack { stack };
-        let answer = BoardAnswer::Read(BoardRead::LayerStack);
+        let answer = BoardAnswer::read(|path, engine, _| stack_answer(path, engine.board()));
         labelled_edit(path, board, [command], ids::PCB_STACK_EDIT, answer)
     }
 }
@@ -44,7 +44,7 @@ fn typed_stack(raw: &str) -> Result<LayerStack, String> {
 }
 
 /// The stack the board holds, with its totals.
-pub(super) fn stack_answer(path: &Path, board: &PcbBoard) -> Value {
+fn stack_answer(path: &Path, board: &PcbBoard) -> Value {
     let stored = board.stackup.clone().unwrap_or_default();
     let copper: Vec<String> = stored.copper().map(|l| l.layer.clone()).collect();
     let thickness = stored.total_thickness_mm();

@@ -52,7 +52,7 @@ fn assign_net_to_class(
         return Err(format!("the project has no net class \"{class}\""));
     }
     // The netlist of the documents, not the GUI's style cache (#2549).
-    if !app.project_has_net(&path, net)? {
+    if !app.document_state.project_has_net(&path, net)? {
         return Err(format!("\"{net}\" is not a net of the project netlist"));
     }
     let (id, before) = (project.id, project.data.net_classes.clone());

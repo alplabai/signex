@@ -253,6 +253,16 @@ fn an_agent_panelizes_edits_reads_and_removes_the_panel_as_json() {
     assert_eq!(made["layout"]["copies"], 4);
     assert_eq!(made["layout"]["width_mm"], 102.0);
 
+    let steps = |app: &Signex| {
+        let engine = app.document_state.board_engine(&path).expect("engine");
+        engine.undo_len()
+    };
+    let steps_before = steps(&app);
+    let kept = answer(headless(&mut app, "panelize_board", &[&document]));
+    assert_eq!(kept["changed"], false, "a board with a panel keeps it");
+    assert_eq!(kept["panel"], made["panel"]);
+    assert_eq!(steps(&app), steps_before, "no undo step");
+
     let set = answer(headless(
         &mut app,
         "set_board_panel",
