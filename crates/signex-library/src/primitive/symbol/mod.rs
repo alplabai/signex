@@ -8,6 +8,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
+use signex_types::schematic::SchImage;
 use uuid::Uuid;
 
 use crate::param::ParamMap;
@@ -309,6 +310,9 @@ pub enum SymbolGraphicKind {
         to: [f64; 2],
         corner_radius: f64,
     },
+    /// A picture stored once in the library's `assets/images/` (#4367), the
+    /// sheet image's fields: see the `image` module.
+    Image(SchImage),
 }
 
 /// Normalise an `Arc`'s `start_deg`/`end_deg` into this codebase's
@@ -630,13 +634,14 @@ const SYMBOL_FILE_FORMAT_TOKEN_V5: &str = "snxsym/v5";
 /// `.snxsym` version policy. `current` is the newest token; a save writes
 /// the lowest one the content needs (see `to_toml_string`).
 const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SYMBOL_FILE_FORMAT_TOKEN_V5,
+    current: image::SYMBOL_FILE_FORMAT_TOKEN_V6,
     readable: &[
         SYMBOL_FILE_FORMAT_TOKEN,
         SYMBOL_FILE_FORMAT_TOKEN_V2,
         SYMBOL_FILE_FORMAT_TOKEN_V3,
         SYMBOL_FILE_FORMAT_TOKEN_V4,
         SYMBOL_FILE_FORMAT_TOKEN_V5,
+        image::SYMBOL_FILE_FORMAT_TOKEN_V6,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -980,7 +985,9 @@ impl SymbolFile {
             .iter()
             .flat_map(|s| &s.graphics)
             .any(|g| g.unfilled);
-        let format = if has_no_fill {
+        let format = if image::file_has_images(self) {
+            image::SYMBOL_FILE_FORMAT_TOKEN_V6.to_string()
+        } else if has_no_fill {
             SYMBOL_FILE_FORMAT_TOKEN_V5.to_string()
         } else if has_curve_kind {
             SYMBOL_FILE_FORMAT_TOKEN_V4.to_string()
@@ -1068,6 +1075,9 @@ mod curves;
 #[cfg(test)]
 mod curves_tests;
 mod error;
+mod image;
+#[cfg(test)]
+mod image_tests;
 mod load_repair;
 #[cfg(test)]
 mod load_repair_tests;
@@ -1089,6 +1099,7 @@ pub use chain::{
     chain_into_closed_contour,
 };
 pub use error::SymbolFileError;
+pub use image::symbol_picture_path;
 pub use load_repair::SymbolLoadRepair;
 pub use pin_numbers::duplicate_pin_numbers;
 pub use pin_text::UnstorablePinText;

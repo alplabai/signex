@@ -17,12 +17,17 @@ pub(crate) fn operand_mm_or_zero(text: &str) -> Option<f64> {
         .map(|(mm, _)| mm)
 }
 
+/// `text` as a number of mm, `mm` optional, with no range judged: for an
+/// edit that refuses by its own rule (a skew below zero, #4366).
+pub(crate) fn operand_mm_number(text: &str) -> Option<f64> {
+    let text = text.trim();
+    text.strip_suffix("mm").unwrap_or(text).trim().parse().ok()
+}
+
 /// The number and its stored nm; `None` when it is not a finite number the
 /// file can store.
 fn parse(text: &str) -> Option<(f64, i64)> {
-    let text = text.trim();
-    let bare = text.strip_suffix("mm").unwrap_or(text).trim();
-    let mm = bare.parse::<f64>().ok()?;
+    let mm = operand_mm_number(text)?;
     Some((mm, mm_as_stored_nm(mm)?))
 }
 

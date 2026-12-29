@@ -56,6 +56,7 @@ impl Engine {
             junctions: clip.junctions,
             no_connects: clip.no_connects,
             no_erc_directives: clip.no_erc_directives,
+            directives: clip.directives,
             text_notes: clip.text_notes,
             harness: clip.harness,
             ..Default::default()
@@ -160,6 +161,15 @@ impl PlacementPayload {
         }
         for d in &f.no_erc_directives {
             add(dot(&d.position, 1.27));
+        }
+        // A region by its outline, a point directive by its mark and the
+        // flag or glyph it draws (#4359).
+        for d in &f.directives {
+            add(d.region().unwrap_or_else(|| dot(&d.anchor(), 1.27)));
+            let marks = signex_types::schematic::directive_drawing(d, None, 1.0);
+            if let Some(drawn) = marks.bounds() {
+                add(drawn);
+            }
         }
         for tn in &f.text_notes {
             add(dot(&tn.position, 1.27));

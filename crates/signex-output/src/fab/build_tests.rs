@@ -26,6 +26,7 @@ fn build_kinds(board: PcbBoard, kinds: &FabOutputKinds) -> Result<Built, BuildPr
             whole_panel: false,
             designator_standard: None,
             gerber: &gerber,
+            edge_gaps: &pcb_geom::EdgeGaps::none(),
         },
     )
 }

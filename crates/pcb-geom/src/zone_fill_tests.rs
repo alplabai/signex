@@ -59,7 +59,9 @@ fn zone(n: u128, net: u32, fill: &str, layer: &str, rect: (f64, f64, f64, f64)) 
         clearance: 0.5,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
@@ -314,6 +316,86 @@ fn the_minimum_thickness_drops_a_neck_too_thin_to_make() {
     assert_eq!(pieces(&b).len(), 1, "joined through the neck");
     b.zones[0].min_thickness = 0.6;
     assert_eq!(pieces(&b).len(), 2, "the neck is gone");
+}
+
+/// A pour with no pads or tracks, outlined as `ring` in mm.
+fn pour_shaped(ring: &[(f64, f64)]) -> PcbBoard {
+    let mut b = board(Vec::new());
+    b.zones[0].outline = ring.iter().map(|&(x, y)| Point::new(x, y)).collect();
+    b
+}
+
+/// Two 10 mm squares, x -11..-1 and 1..11, joined by a 0.1 mm wide bridge.
+fn dumbbell() -> PcbBoard {
+    pour_shaped(&[
+        (-11.0, -5.0),
+        (-1.0, -5.0),
+        (-1.0, -0.05),
+        (1.0, -0.05),
+        (1.0, -5.0),
+        (11.0, -5.0),
+        (11.0, 5.0),
+        (1.0, 5.0),
+        (1.0, 0.05),
+        (-1.0, 0.05),
+        (-1.0, 5.0),
+        (-11.0, 5.0),
+    ])
+}
+
+#[test]
+fn a_neck_width_cuts_a_bridge_narrower_than_it() {
+    let mut b = dumbbell();
+    assert_eq!(pieces(&b).len(), 1, "joined through the bridge");
+    b.zones[0].neck_width = 0.05;
+    assert_eq!(pieces(&b).len(), 1, "the bridge is wider than 0.05 mm");
+    b.zones[0].neck_width = 0.2;
+    let cut = pieces(&b);
+    assert_eq!(cut.len(), 2, "the 0.1 mm bridge is gone");
+    let squares = 2 * 2 * (10 * MM as i128) * (10 * MM as i128);
+    let area = twice_area(&cut);
+    assert!(area <= squares && squares - area < 2 * MM as i128 * MM as i128 / 10);
+}
+
+#[test]
+fn a_neck_width_keeps_a_wide_pour_whole() {
+    let mut b = board(Vec::new());
+    b.zones[0].neck_width = 0.2;
+    let area = twice_area(&pieces(&b));
+    // Only the corners the opening rounds are lost.
+    assert!(area <= FULL && FULL - area < MM as i128 * MM as i128 / 10);
+    assert_eq!(pieces(&b).len(), 1);
+}
+
+#[test]
+fn a_piece_a_neck_cut_leaves_small_is_then_dropped_as_an_island() {
+    // A 100 sq mm square and a 4 sq mm one joined by a 0.1 mm bridge.
+    let mut b = pour_shaped(&[
+        (-11.0, -5.0),
+        (-1.0, -5.0),
+        (-1.0, -0.05),
+        (1.0, -0.05),
+        (1.0, -1.0),
+        (3.0, -1.0),
+        (3.0, 1.0),
+        (1.0, 1.0),
+        (1.0, 0.05),
+        (-1.0, 0.05),
+        (-1.0, 5.0),
+        (-11.0, 5.0),
+    ]);
+    b.zones[0].min_island_area = 10.0;
+    let joined = zone_fills(&b);
+    let fill = joined.of(0).expect("filled");
+    assert_eq!((fill.pieces.len(), fill.islands.len()), (1, 0), "one piece");
+    b.zones[0].neck_width = 0.2;
+    let cut = zone_fills(&b);
+    let fill = cut.of(0).expect("filled");
+    assert_eq!((fill.pieces.len(), fill.islands.len()), (1, 1));
+    // The small square less its rounded corners.
+    let small = fill.islands[0].twice_area();
+    let four_mm2 = 2 * 4 * MM as i128 * MM as i128;
+    assert!(small <= four_mm2 && four_mm2 - small < four_mm2 / 100);
 }
 
 #[test]

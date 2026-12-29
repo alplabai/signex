@@ -220,6 +220,8 @@ pub(in crate::panels::symbol_editor_properties) fn graphic(
             .part(radius_callout(c, r, i18n))
             .part(center_label(c))
         }
+        // A picture has no editable geometry in this slice (#4367).
+        GraphicKindSummary::Image { .. } => return None,
         GraphicKindSummary::Text { content, .. } => base
             .part(
                 Part::label(

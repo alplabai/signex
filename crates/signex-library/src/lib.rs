@@ -37,7 +37,6 @@ pub mod hash;
 pub mod identity;
 #[cfg(feature = "local-git")]
 pub mod import_snapshot;
-#[cfg(feature = "local-git")]
 pub(crate) mod io_ports;
 pub mod library_file;
 #[cfg(feature = "local-git")]
@@ -48,6 +47,7 @@ pub mod manufacturer;
 pub mod param;
 pub mod param_edit;
 pub mod part_footprint;
+pub mod picture_asset;
 pub mod pin_name_match;
 pub mod placed_value;
 pub mod ports;
@@ -176,7 +176,8 @@ pub use primitive::{
     StepFileRefusal, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair,
     SymbolPin, UnstorablePinText, chain_into_closed_contour, check_step_bytes,
     duplicate_pin_numbers, has_step_extension, normalize_arc_endpoints_deg, refuse_size,
-    step_model_hash, textconv_footprint_bytes, textconv_footprint_text, unique_copy_name,
+    step_model_hash, symbol_picture_path, textconv_footprint_bytes, textconv_footprint_text,
+    unique_copy_name,
 };
 pub use range_filter::{
     EQUALS_RELATIVE_TOLERANCE, FilterBound, RangeFilter, RangeOn, RangeOp, RangeVerdict,

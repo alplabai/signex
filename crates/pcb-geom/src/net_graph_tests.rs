@@ -293,3 +293,70 @@ fn a_sub_nm_overlap_has_a_contact_point_even_if_the_marker_rounds_away() {
     assert!(a.overlaps(&b));
     assert!(!contact_points(&a, &b).unwrap().is_empty());
 }
+
+/// #4382: two pads joined by a track and by a pour strip along the board
+/// edge. Without the edge gap the strip keeps them joined when the track
+/// goes; with a gap wider than the strip, the strip is not copper and the
+/// track's removal cuts pad 2 off.
+#[test]
+fn the_island_check_reads_pours_with_their_edge_gap() {
+    let mut board = board(
+        vec![pad_at(1, 0.0, 0.0, 1.0, 1), pad_at(2, 10.0, 0.0, 1.0, 1)],
+        vec![track_at(10, (0.0, 0.0), (10.0, 0.0), 1)],
+    );
+    board.outline = vec![
+        Point::new(-1.0, -1.0),
+        Point::new(11.0, -1.0),
+        Point::new(11.0, 5.0),
+        Point::new(-1.0, 5.0),
+    ];
+    // From the outline's edge up to y = -0.3, under both pads.
+    board.zones = vec![crate::tool_fixture::zone(
+        50,
+        1,
+        signex_types::zone_pour::POUR_FILL,
+        (-1.0, -1.0, 11.0, -0.3),
+    )];
+    let graph = net_graph(&board, &nets(&[1])).unwrap();
+    let track = graph.index_of(ItemRef::Track(Uuid::from_u128(10))).unwrap();
+    let removed: BTreeSet<usize> = [track].into_iter().collect();
+    assert!(
+        graph.keeps_islands(&board, &removed).kept,
+        "the strip joins them"
+    );
+    let gaps = EdgeGaps::of_pours(&board, |_, _| 800_000);
+    let check = graph.keeps_islands_keeping_edges(&board, &removed, &gaps);
+    assert!(!check.kept, "0.8 mm from the edge takes the 0.7 mm strip");
+}
+
+/// #4382 (gloss): the same two pads and strip, the track glossed away. With
+/// no edge gap the strip still joins the pads, so the boards match; with
+/// the 0.8 mm gap the strip is no copper and the gloss cuts pad 2 off.
+#[test]
+fn islands_match_reads_pours_with_their_edge_gap() {
+    let mut before = board(
+        vec![pad_at(1, 0.0, 0.0, 1.0, 1), pad_at(2, 10.0, 0.0, 1.0, 1)],
+        vec![track_at(10, (0.0, 0.0), (10.0, 0.0), 1)],
+    );
+    before.outline = vec![
+        Point::new(-1.0, -1.0),
+        Point::new(11.0, -1.0),
+        Point::new(11.0, 5.0),
+        Point::new(-1.0, 5.0),
+    ];
+    before.zones = vec![crate::tool_fixture::zone(
+        50,
+        1,
+        signex_types::zone_pour::POUR_FILL,
+        (-1.0, -1.0, 11.0, -0.3),
+    )];
+    let mut after = before.clone();
+    after.segments.clear();
+    let one = nets(&[1]);
+    assert!(islands_match(&before, &after, &one), "the strip joins them");
+    let gaps = EdgeGaps::of_pours(&before, |_, _| 800_000);
+    assert!(
+        !islands_match_keeping_edges(&before, &after, &one, &gaps),
+        "0.8 mm from the edge takes the 0.7 mm strip"
+    );
+}

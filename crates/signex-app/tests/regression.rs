@@ -661,6 +661,9 @@ mod library_row_documents;
 mod library_link_reopen;
 #[path = "regression/library_update_apply.rs"]
 mod library_update_apply;
+// #4367 — the open-time Personal update leaves a body with a picture pending.
+#[path = "regression/library_update_picture_skip.rs"]
+mod library_update_picture_skip;
 // #1234 — pick a row's footprint when placing and on a placed part.
 #[path = "regression/assign_footprints.rs"]
 mod assign_footprints;
@@ -693,9 +696,17 @@ mod canvas_editing_correctness;
 #[path = "regression/schematic_field_drag.rs"]
 mod schematic_field_drag;
 
+// #4359: sheet directives ride Copy, Cut, Paste and Duplicate.
+#[path = "regression/directive_clipboard.rs"]
+mod directive_clipboard;
+
 // #3397 — a directive's Display style: undo, dirty, read-only, save.
 #[path = "regression/directive_display.rs"]
 mod directive_display;
+
+// #4358: a directive flag's own colour and direction: undo, dirty, save.
+#[path = "regression/directive_look.rs"]
+mod directive_look;
 
 // #2420 — Blanket, Compile Mask and Differential Pair directives.
 #[path = "regression/schematic_directives.rs"]

@@ -72,10 +72,12 @@ pub(crate) mod ownership_index;
 mod page_saves;
 mod pane_canvases;
 mod parameter_table;
+mod pasted_pictures;
 mod pcb_board;
 mod pcb_board_job;
 mod pcb_board_job_slot;
 mod pcb_drc;
+mod pcb_edge_gaps;
 pub(crate) mod pcb_edit;
 pub(crate) mod pcb_query;
 mod pcb_ratsnest;
@@ -136,7 +138,7 @@ pub(crate) use crate::app::core::unbound_save::UnboundSave;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::{CallSteps, PlacedRun};
 pub use benches::Benches;
-pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, MatteBackdrop};
+pub use board_3d::{Board3dSession, BuiltScene, CaptureResult, GapInputs, MatteBackdrop};
 pub use board_net_classes::BoardNetClassPanelState;
 pub use board_sketch::{BoardSketchRefusalToast, BoardSketchSession, RefusedGap};
 pub use board_sketch_dxf::{
@@ -781,6 +783,9 @@ pub struct DocumentState {
     /// Picked image files waiting to be copied into their project, each when
     /// the sheet that places it is saved (#1116).
     pub image_copies: Vec<signex_types::image_asset::PendingImageCopy>,
+    /// The pictures of parts pasted into another project (#4367), to read
+    /// off the UI thread before a copy is owed (`images::paste_pictures`).
+    pub pasted_pictures: Vec<crate::app::core::pasted_picture::PastedPicture>,
     /// The copies a Save As landed, by its target, until its write lands:
     /// owed again there when the project no longer lists the target (#3275).
     pub save_as_landed_copies: Vec<(PathBuf, signex_types::image_asset::PendingImageCopy)>,

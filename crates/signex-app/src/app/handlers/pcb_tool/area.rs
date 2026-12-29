@@ -206,9 +206,11 @@ fn add_area(app: &mut Signex, tool: BoardPlaceTool, outline: Vec<Point>) {
 }
 
 fn say_new_pour(app: &mut Signex, id: Uuid, name: &str, netless: bool) {
+    let path = app.active_tab_path().unwrap_or_default();
     let unfilled = app.active_pcb().and_then(|board| {
         let index = board.zones.iter().position(|zone| zone.uuid == id)?;
-        pcb_geom::zone_fills(board).unfilled(index)
+        let gaps = app.board_pour_edge_gaps(&path, board);
+        pcb_geom::zone_fills_keeping_edges(board, &gaps).unfilled(index)
     });
     let i18n = &app.ui_state.i18n;
     let line = match unfilled {

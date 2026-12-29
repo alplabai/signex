@@ -16,6 +16,7 @@ use super::labels::{
     port_flag_element, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
+use super::symbol_pictures::marks_follow_pictures;
 use super::symbols::{
     push_symbol_body_fills, push_symbol_lib_graphics, push_symbol_pins, symbol_layer,
 };
@@ -123,6 +124,29 @@ impl SvgRenderContext {
             palette,
             &opts.schematic_defaults,
             &opts.images,
+        );
+        // A plain note's own box is at the back, under the circuit, as on
+        // the canvas; its text and every rich note print above it, except
+        // a rich note's see-through fill, which goes at the back too.
+        let notes = if opts.include_notes {
+            super::note_style::plan_notes(
+                &sheet.schematic.text_notes,
+                opts,
+                &xform,
+                palette,
+                sheet.schematic.font_family.as_deref(),
+                eval_inputs.and_then(|e| e.special_strings),
+            )
+        } else {
+            Vec::new()
+        };
+        super::note_style::push_plain_note_boxes(
+            &mut elements,
+            &sheet.schematic.text_notes,
+            &notes,
+            &xform,
+            opts,
+            palette,
         );
         // The parts not fitted in the printed variant: in the Not-fitted
         // parts layer (#2610), and greyed and crossed out (#1294).
@@ -320,50 +344,37 @@ impl SvgRenderContext {
         }
 
         // Free-floating text annotations = Altium "Notes". Hidden
-        // from the export when the user unchecks the Notes toggle.
-        if opts.include_notes {
-            for note in &sheet.schematic.text_notes {
-                // A rich note draws as vector paths (#1114); one that does
-                // not compile prints its source as a plain note does, and
-                // one whose compile did not finish is counted (#3248).
-                if note.format == signex_types::schematic::TextNoteFormat::Typst {
-                    match super::rich_note::rich_note_elements(
-                        note,
-                        &opts.note_compiler,
-                        &xform,
-                        palette.note_text,
-                        palette.paper,
-                        &opts.schematic_defaults,
-                    ) {
-                        Ok(rich) => {
-                            elements.extend(rich);
-                            continue;
-                        }
-                        Err(super::rich_note::NotDrawn::Unfinished) => unfinished_notes += 1,
-                        Err(super::rich_note::NotDrawn::DoesNotCompile) => {}
-                    }
+        // from the export when the user unchecks the Notes toggle (the plan
+        // is then empty). A rich note draws as vector paths (#1114); one
+        // that does not compile prints its source as a plain note does, and
+        // one whose compile did not finish is counted (#3248).
+        for (note, print) in sheet.schematic.text_notes.iter().zip(notes) {
+            let (font_alias, text) = match print {
+                super::note_style::NotePrint::Rich(rich) => {
+                    elements.extend(rich.front);
+                    continue;
                 }
-                let font_alias =
-                    alias_for_family(note.font_family.as_deref(), document_family, "F1");
-                let size_pt =
-                    label_size_pt(note.font_size, xform.mm_to_unit, &opts.scale, font_alias);
-                elements.push(SvgElement::Text {
-                    x: xform.x(note.position.x),
-                    y: xform.px_y(note.position.y),
+                super::note_style::NotePrint::Plain {
                     font_alias,
-                    size_pt,
-                    align: halign_to_svg(note.justify_h),
-                    v_align: valign_to_svg(note.justify_v),
-                    rotation_deg: note.rotation as f32,
-                    fill_rgb: palette.note_text,
-                    text: normalize_standard_text(
-                        &match eval_inputs.and_then(|e| e.special_strings) {
-                            Some(special) => crate::resolve_text(&note.text, special),
-                            None => note.text.clone(),
-                        },
-                    ),
-                });
-            }
+                    text,
+                    unfinished,
+                } => {
+                    unfinished_notes += usize::from(unfinished);
+                    (font_alias, text)
+                }
+            };
+            let size_pt = label_size_pt(note.font_size, xform.mm_to_unit, &opts.scale, font_alias);
+            elements.push(SvgElement::Text {
+                x: xform.x(note.position.x),
+                y: xform.px_y(note.position.y),
+                font_alias,
+                size_pt,
+                align: halign_to_svg(note.justify_h),
+                v_align: valign_to_svg(note.justify_v),
+                rotation_deg: note.rotation as f32,
+                fill_rgb: super::note_style::text_ink(note, palette.note_text),
+                text,
+            });
         }
 
         for child in &sheet.schematic.child_sheets {
@@ -503,15 +514,18 @@ impl SvgRenderContext {
                 } else if look.greys() {
                     super::not_fitted::grey_elements(&mut elements[symbol_start..], palette.paper);
                 }
-                super::not_fitted::push_not_fitted_marks(
-                    &mut elements,
-                    sym,
-                    lib.as_deref(),
-                    look,
-                    &xform,
-                    palette,
-                    &opts.schematic_defaults,
-                );
+                // A part with a picture takes its marks over the picture.
+                if !marks_follow_pictures(&sheet.schematic, sym, look) {
+                    super::not_fitted::push_not_fitted_marks(
+                        &mut elements,
+                        sym,
+                        lib.as_deref(),
+                        look,
+                        &xform,
+                        palette,
+                        &opts.schematic_defaults,
+                    );
+                }
                 if !look.draws_designator() {
                     continue;
                 }
@@ -599,6 +613,16 @@ impl SvgRenderContext {
             palette,
             &opts.schematic_defaults,
             &opts.images,
+        );
+        // The pictures of the placed parts, above the circuit (#4373).
+        super::symbol_pictures::push_symbol_pictures(
+            &mut elements,
+            &sheet.schematic,
+            &xform,
+            opts,
+            &not_fitted,
+            palette,
+            &mut layers,
         );
         // Timing diagrams are always above the circuit (#3522, Q-S6).
         let timing_start = elements.len();
@@ -697,12 +721,14 @@ impl SvgRenderContext {
                     y,
                     width,
                     height,
+                    turn,
                     opacity,
                     picture,
                 } => super::images::draw_raster(
                     &mut pixmap,
                     picture,
                     (*x, *y, *width, *height),
+                    *turn,
                     *opacity,
                 ),
             }
@@ -747,13 +773,14 @@ fn encode_svg_document(width: f32, height: f32, elements: &[SvgElement]) -> Stri
                 y,
                 width,
                 height,
+                turn,
                 opacity,
                 picture,
             } => {
                 let _ = writeln!(
                     out,
                     "  {}",
-                    super::images::image_tag(picture, (*x, *y, *width, *height), *opacity)
+                    super::images::image_tag(picture, (*x, *y, *width, *height), *turn, *opacity)
                 );
             }
             SvgElement::Text {

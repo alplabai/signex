@@ -120,8 +120,9 @@ fn coverage_gap<R: MessageRenderer + ?Sized>(note: &Translatable, i18n: &R) -> C
 /// board-edge check when it was skipped (#3764), then each pour whose fill
 /// could not be computed (#4013), then each pad whose shape cannot be built
 /// (#4288), then each layer whose filled board drawings' area was not
-/// checked (#4324), then each footprint that still has a mirrored stock
-/// land (#4244). The remarks included:
+/// checked (#4324), then each length-group member whose via barrels could
+/// not be measured (#4381 review), then each footprint that still has a
+/// mirrored stock land (#4244). The remarks included:
 /// `signex-batch`'s Validate says the same notes (#3675).
 pub fn run_notes(report: &DrcReport) -> Vec<Translatable> {
     (run_notes_by_level(report).into_iter())
@@ -166,6 +167,11 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(incomplete),
     );
     out.extend(
+        (report.unmeasured_lengths.iter())
+            .map(crate::unmeasured_member_warning)
+            .map(incomplete),
+    );
+    out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
@@ -176,7 +182,8 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
 /// Whether `report`'s run checked everything it says: no
 /// [`NoteLevel::Incomplete`] note in [`run_notes_by_level`] (a rule gap, a
 /// clearance taken from the default, a keepout, item or drawing skipped,
-/// the board edge, a fill, a pad or a filled drawing's area not checked).
+/// the board edge, a fill, a pad, a filled drawing's area or a length
+/// member's via barrels not checked).
 /// The answer `check_drc`'s `incomplete` gives (#4313 review); `fix_drc`'s
 /// `complete` reads it too.
 pub fn run_is_complete(report: &DrcReport) -> bool {
@@ -226,6 +233,15 @@ fn finding(
     {
         let names = crate::bodies::designators(pcb, v);
         map.insert("designators".into(), json!(names));
+    }
+    // A length finding names its group, and the member it is about (#4365).
+    if let (Some(subject), Value::Object(map)) = (&v.length_group, &mut evidence) {
+        let group = (pcb.options.length_groups.iter()).find(|g| g.uuid == subject.group);
+        let name = group.map(|g| g.name.as_str());
+        map.insert("length_group".into(), json!(name));
+        if let Some(member) = &subject.member {
+            map.insert("member".into(), json!(member));
+        }
     }
     Some(Finding {
         rule: rule_of(v).to_string(),
@@ -300,6 +316,21 @@ pub fn describe(v: &Violation) -> String {
         ViolationKind::PartOutsideBoard => {
             format!("part {} mm outside the board outline", mm(v.measured_nm))
         }
+        // With the board at hand, `length_groups::describe_on` names the
+        // group and the member, and says unrouted from missing.
+        ViolationKind::MatchedLengthUnrouted => {
+            "length-matched net has no routed length".to_string()
+        }
+        ViolationKind::MatchedLength => format!(
+            "matched length {} mm, target {} mm",
+            mm(v.measured_nm),
+            mm(v.required_nm)
+        ),
+        ViolationKind::MatchedLengthSkew => format!(
+            "matched length spread {} mm, needs at most {} mm",
+            mm(v.measured_nm),
+            mm(v.required_nm)
+        ),
     }
 }
 
@@ -315,8 +346,8 @@ fn gap_text(what: &str, v: &Violation) -> String {
 /// What broke and what it involves, followed by `rule`: a part outside its
 /// room names the part and the room (#2457, #3058), a height or 3D
 /// clearance finding its parts (#2939), a part outside the board the part,
-/// a courtyard finding its two parts and the overlap (#4116), any other
-/// finding its two nets.
+/// a courtyard finding its two parts and the overlap (#4116), a length
+/// finding its group and members (#4365), any other finding its two nets.
 /// Without `pcb` every finding is named by its nets.
 fn worded(
     pcb: Option<&PcbBoard>,
@@ -329,6 +360,7 @@ fn worded(
             .or_else(|| crate::bodies::describe_on(pcb, v))
             .or_else(|| crate::outside_board::describe_on(pcb, v))
             .or_else(|| crate::courtyard::describe_on(pcb, v))
+            .or_else(|| crate::length_groups::describe_on(pcb, v))
     })
     .map(|named| format!("{named}{rule}"))
     .unwrap_or_else(|| {
@@ -486,15 +518,16 @@ pub(crate) fn item_label(item: &ItemRef) -> String {
 /// The board file (the document entry's own path: the tab's path when open,
 /// the project folder joined with `pcb_file` when closed), the rule (and,
 /// for a written rule, the kind), the items and the keepout: not the nets,
-/// layers, position or gap, so moving an item keeps the key. A finding that
-/// names no object (an unconnected link with no pad at either end) is keyed
-/// by its `message` instead, as ERC keys one.
+/// layers, position or gap, so moving an item keeps the key. A length
+/// finding is keyed by its group and member (#4365). A finding that names
+/// no object (an unconnected link with no pad at either end) is keyed by
+/// its `message` instead, as ERC keys one.
 fn key(v: &Violation, board: &str, message: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(board.as_bytes());
     hasher.update(b"\n");
     hash_identity(&mut hasher, v);
-    if v.items.is_empty() && v.keepout.is_none() {
+    if v.items.is_empty() && v.keepout.is_none() && v.length_group.is_none() {
         hasher.update(b"\nmessage:");
         hasher.update(message.as_bytes());
     }

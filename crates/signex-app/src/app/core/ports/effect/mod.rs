@@ -58,10 +58,6 @@ pub(crate) enum Effect {
     /// Read the whole document at a key.
     ReadDocument(StoreKey),
     /// Read the one file a person picked, in a folder no root is bound for.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "slice 5b's open route issues it first")
-    )]
     ReadPickedFile(StoreKey),
     /// List what one folder holds.
     ListFolder(StoreKey),
@@ -130,22 +126,10 @@ pub(crate) enum Effect {
     UseLibrary(LibraryRequest),
     /// Refresh a library's prices, or use the person's account with a
     /// distributor.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 issues it first")
-    )]
     AskDistributor(DistributorRequest),
     /// Keep or forget one of the person's credentials.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 issues it first")
-    )]
     ChangeCredential(CredentialChange),
     /// Run a converter to its end.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L7 issues it first")
-    )]
     RunConverter(ConverterRun),
     /// Bind a store root for `holder` at a trusted open or a run's start.
     BindRoot { root: StoreKey, holder: BindHolder },
@@ -220,22 +204,10 @@ pub(crate) enum EffectResult {
     )]
     LibraryAnswered(LibraryOutcome),
     /// What a distributor request answered.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 reads it first")
-    )]
     DistributorAnswered(DistributorOutcome),
     /// Whether a credential was kept or forgotten.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 reads it first")
-    )]
     CredentialChanged(CredentialOutcome),
     /// How a converter run ended.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L7 reads it first")
-    )]
     ConverterEnded(Result<ConversionEnd, ConverterFailure>),
     /// A bind or rebind's answer, which only `perform` records.
     RootBound(BindCompletion),

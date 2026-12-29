@@ -37,7 +37,7 @@ mod tests_data;
 #[cfg(test)]
 mod tests_refresh;
 #[cfg(test)]
-mod tests_refresh_data;
+pub(crate) mod tests_refresh_data;
 #[cfg(test)]
 mod tests_update;
 #[cfg(test)]

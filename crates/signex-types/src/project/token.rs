@@ -71,11 +71,18 @@ pub const SNXPRJ_FORMAT_TASKS: &str = "snxprj/1.7";
 /// lower token, byte for byte.
 pub const SNXPRJ_FORMAT_BOM_PICKS: &str = "snxprj/1.8";
 
+/// Written when a body of the project's table holds a picture
+/// (`Graphic::Image`, #4367), whatever else the project holds (1.9 is 1.8
+/// plus symbol pictures). A build that reads up to 1.8 cannot read such a
+/// body and would not keep it on save; it opens 1.9 read-only instead. A
+/// project without one keeps its lower token, byte for byte.
+pub const SNXPRJ_FORMAT_SYMBOL_IMAGES: &str = "snxprj/1.9";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_BOM_PICKS,
+    current: SNXPRJ_FORMAT_SYMBOL_IMAGES,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
@@ -86,12 +93,14 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
         SNXPRJ_FORMAT_SHEET_PREFIXES,
         SNXPRJ_FORMAT_TASKS,
         SNXPRJ_FORMAT_BOM_PICKS,
+        SNXPRJ_FORMAT_SYMBOL_IMAGES,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_BOM_PICKS`] when a
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_SYMBOL_IMAGES`] when a
+/// table body holds a picture, else [`SNXPRJ_FORMAT_BOM_PICKS`] when a
 /// BOM line keeps a pick rule, a fixed cell or an overage, or the project
 /// keeps a BOM overage or Build quantity, else [`SNXPRJ_FORMAT_TASKS`]
 /// when the project holds a To-Do list, else [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
@@ -107,7 +116,9 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.holds_bom_picks() || data.holds_bom_settings() {
+    if data.lib_symbols.has_symbol_images() {
+        SNXPRJ_FORMAT_SYMBOL_IMAGES
+    } else if data.holds_bom_picks() || data.holds_bom_settings() {
         SNXPRJ_FORMAT_BOM_PICKS
     } else if data.holds_tasks() {
         SNXPRJ_FORMAT_TASKS

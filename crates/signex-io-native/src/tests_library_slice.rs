@@ -26,8 +26,8 @@ use signex_library::{
 
 use crate::tests::{key_in, scope_at};
 use crate::{
-    DistributorHost, Keychain, LibraryOpener, NativeDistributors, NativeLibraryStore, NativeVault,
-    OpenedLibrary,
+    DistributorClients, DistributorHost, Keychain, LibraryOpener, NativeDistributors,
+    NativeLibraryStore, NativeVault, OpenedLibrary,
 };
 
 /// Opens local libraries, or hands out the one server library it holds.
@@ -296,6 +296,46 @@ fn the_distributors_keep_the_contract() {
     let service = NativeDistributors::new(Box::new(Host));
 
     distributor_service_keeps_its_contract(&service, &library, "good", &stored);
+}
+
+/// A server library's file is no local copy to write prices into.
+#[test]
+fn the_real_distributors_open_no_server_library() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("S").join("S.snxlib");
+    let mode = LibraryMode::Database {
+        url: "http://127.0.0.1:9".into(),
+        auth: String::new(),
+    };
+    let header = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: manifest(LibraryMode::default()).library.library_id,
+        library: LibrarySection {
+            name: "S".into(),
+            ..Default::default()
+        },
+        mode,
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    LocalGitAdapter::init(&file, header, options).expect("its file");
+    let clients = DistributorClients::new(|_| panic!("no test opens a browser"), || None);
+
+    let refused = clients.open(&file).map(drop).expect_err("refused");
+
+    assert!(matches!(refused, LibraryError::InvalidData(_)));
+    assert!(
+        refused.to_string().ends_with(
+            "S.snxlib lives on a library server (mode = database) and cannot be used here, \
+             which needs the library's local files"
+        ),
+        "{refused}"
+    );
 }
 
 mod row_locks {

@@ -33,7 +33,6 @@ fn waiting(mode: RunMode) -> Signex {
         mode,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });

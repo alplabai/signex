@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use signex_engine::pcb::length_match::{self, GroupEdit, GroupReport};
 use signex_types::pcb_length::LengthTopology;
 
-use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::core::operand_mm::{operand_mm, operand_mm_or_zero};
+use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::core::operand_mm::{operand_mm, operand_mm_number, operand_mm_or_zero};
 use crate::app::handlers::pcb_tune::{outcome, text_operand};
 use crate::app::{Message, Signex};
 
@@ -30,7 +30,10 @@ fn report_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> 
 }
 
 /// `set_length_group document=<board> name=<group> [rename=<name>]
-/// [target=<mm>] [tolerance=<mm>] [topology=<word>] [members=<a,b,..>]`:
+/// [target=<mm>] [tolerance=<mm>] [skew=<mm>] [topology=<word>]
+/// [members=<a,b,..>]` (`skew=` empty clears the skew; `target=` empty,
+/// alone or with `tolerance=` empty, drops the band of a group that keeps
+/// a skew, and a new group with a skew needs neither, #4365 item 1):
 /// the group as it is now.
 pub(crate) fn set_length_group(
     app: &mut Signex,
@@ -54,7 +57,9 @@ fn set_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
         rename: text_operand(args, "rename").map(str::to_string),
         target_mm: mm_operand(args, "target", operand_mm, "above 0 mm")?,
         tolerance_mm: mm_operand(args, "tolerance", operand_mm_or_zero, "0 mm or more")?,
+        clear_band: band_cleared(args)?,
         topology,
+        skew_mm: skew_operand(args)?,
         members: text_operand(args, "members")
             .map(|list| list.split(',').map(|m| m.trim().to_string()).collect()),
     };
@@ -96,6 +101,54 @@ fn mm_operand(
         .ok_or_else(|| format!("`{name}` is a length {band} the board can store, not `{text}`"))
 }
 
+/// Whether operand `name` is given with no text: it clears its value.
+fn is_given_empty(args: &CommandArgs, name: &str) -> bool {
+    matches!(args.operand(name), Some(OperandValue::Text(text)) if text.trim().is_empty())
+}
+
+/// Whether the operands drop the band (#4365 item 1): `target=` empty,
+/// alone or with `tolerance=` empty. An emptied band field beside a value
+/// for the other, or `tolerance=` empty alone, is refused, so no value
+/// given is silently dropped.
+fn band_cleared(args: &CommandArgs) -> Result<bool, String> {
+    let given = |name| args.operand(name).is_some();
+    let (target, tolerance) = (
+        is_given_empty(args, "target"),
+        is_given_empty(args, "tolerance"),
+    );
+    match (target, tolerance) {
+        (false, false) => Ok(false),
+        (true, true) => Ok(true),
+        (true, false) if !given("tolerance") => Ok(true),
+        (true, false) => Err(
+            "`target=` empty drops the band, so it takes no `tolerance`: give `tolerance=` empty too, or a target"
+                .into(),
+        ),
+        (false, true) if given("target") => Err(
+            "`tolerance=` empty is not a tolerance: give one, or drop the band with `target=` empty"
+                .into(),
+        ),
+        (false, true) => Err(
+            "`tolerance=` empty is not a tolerance: drop the band with `target=` empty".into(),
+        ),
+    }
+}
+
+/// The `skew` operand (#4366): not given keeps the skew, given empty clears
+/// it, a number sets it. A value below zero or not a number is the engine's
+/// to refuse; text that is no number at all is refused here.
+fn skew_operand(args: &CommandArgs) -> Result<Option<Option<f64>>, String> {
+    let Some(OperandValue::Text(text)) = args.operand("skew") else {
+        return Ok(None);
+    };
+    if text.trim().is_empty() {
+        return Ok(Some(None));
+    }
+    operand_mm_number(text)
+        .map(|mm| Some(Some(mm)))
+        .ok_or_else(|| format!("`skew` is a length in mm, not `{}`", text.trim()))
+}
+
 /// The board's groups as JSON, or only the group called `only`.
 fn groups_answer(app: &Signex, path: &Path, only: Option<&str>) -> Value {
     let groups: Vec<Value> = app
@@ -130,9 +183,12 @@ fn group_json(report: &GroupReport) -> Value {
     json!({
         "name": group.name,
         "rule": group.rule_name(),
-        "target_mm": group.target_mm,
-        "tolerance_mm": group.tolerance_mm,
+        // `null` for a skew-only group (#4365 item 1).
+        "target_mm": group.has_target().then_some(group.target_mm),
+        "tolerance_mm": group.has_target().then_some(group.tolerance_mm),
         "topology": group.topology.token(),
+        "skew_mm": group.skew_mm,
+        "spread_mm": report.spread_mm(),
         "out_of_band": report.out_of_band(),
         "unrouted": report.unrouted(),
         "members": members,

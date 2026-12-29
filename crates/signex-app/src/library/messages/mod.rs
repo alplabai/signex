@@ -33,7 +33,7 @@ mod import;
 mod library_message;
 mod placed_part;
 mod range_filter;
-pub use crate::app::core::resolved_placement::ResolvedPlacement;
+pub use crate::app::core::resolved_placement::{LibraryPicture, ResolvedPlacement};
 pub use components_table::{ComponentsTableMsg, HeaderAction};
 pub use datasheet::{DatasheetMsg, PickedFile, PickedPdf};
 pub use favorites::FavoritesMsg;

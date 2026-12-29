@@ -94,6 +94,7 @@ fn view_library_tab<'a>(
                 path,
                 app.ui_state.device_px_per_logical_px(window_id),
                 edge_pan,
+                &app.ui_state.image_cache,
             )
             .map(Message::Library)
             .boxed(),

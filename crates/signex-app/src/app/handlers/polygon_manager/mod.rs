@@ -271,9 +271,18 @@ impl Signex {
         if let Some(&revision) = docs.pcb_revisions.get(&path)
             && let Some(board) = docs.pcb_board(&path)
         {
-            self.interaction_state
+            let key = (path.clone(), revision);
+            if self
+                .interaction_state
                 .pcb_ratsnest
-                .refresh(Some((path, revision)), board);
+                .fills_for(&key)
+                .is_some()
+            {
+                return;
+            }
+            // The pours keep their board-edge clearance (#4299).
+            let gaps = self.board_pour_edge_gaps(&path, board);
+            (self.interaction_state.pcb_ratsnest).refresh_keeping_edges(Some(key), board, || gaps);
         }
     }
 }

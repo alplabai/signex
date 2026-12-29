@@ -243,6 +243,8 @@ pub(super) fn push_text_note_sections<'a>(
         )
         .boxed(),
     );
+    // Appearance: the note's own colours and author (#4368).
+    col = super::note_style::push_section(col, ctx, item, look);
     // ── Frame, Size ──: a rich note's own sections (mockup row 203).
     if note_format == TextNoteFormat::Typst {
         return super::rich_note::push_sections(col, ctx, item, st);
@@ -485,6 +487,10 @@ mod tests {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         };
         let id = note.uuid;
         let sheet = signex_types::schematic::SchematicSheet {
@@ -571,6 +577,10 @@ mod tests {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         };
         let sheet = signex_types::schematic::SchematicSheet {
             paper_size: "A4".into(),

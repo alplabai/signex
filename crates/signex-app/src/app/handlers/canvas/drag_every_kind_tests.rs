@@ -588,6 +588,10 @@ fn a_text_note_drags() {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     drag_one(s, SelectedItem::new(id(1), SelectedKind::TextNote));
 }
@@ -706,6 +710,7 @@ fn every_directive_drags() {
                 position: at(),
                 class: None,
                 display: Default::default(),
+                color: None,
             },
             at(),
         ),
@@ -718,6 +723,8 @@ fn every_directive_drags() {
                 rules: Default::default(),
                 show_on_flag: false,
                 display: Default::default(),
+                color: None,
+                direction: Default::default(),
             },
             at(),
         ),

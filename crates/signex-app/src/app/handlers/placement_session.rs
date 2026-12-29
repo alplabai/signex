@@ -344,6 +344,7 @@ fn handle_placement_click(app: &mut Signex, x: f64, y: f64) -> Task<Message> {
         _ => None,
     };
     let target = session.target_sheet.clone();
+    let is_paste = session.kind.is_paste();
     let payload = match &reference {
         Some(reference) => session
             .payload
@@ -358,6 +359,10 @@ fn handle_placement_click(app: &mut Signex, x: f64, y: f64) -> Task<Message> {
             return Task::none();
         }
     };
+    if is_paste {
+        // A part from another project brings its picture (#4367).
+        app.note_pasted_pictures(payload.fragment(), &target);
+    }
     // Said once the part is down, on a row whose Show selects one of the
     // units placed (#2897).
     if let Some(line) = renumbered {

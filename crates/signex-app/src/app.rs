@@ -42,6 +42,7 @@ pub(crate) mod commit_waits;
 pub(crate) mod compare_board;
 pub(crate) mod compiled_design;
 pub mod contracts;
+pub(crate) mod converter_port;
 pub(crate) mod core;
 mod dir_listing;
 pub(crate) mod dispatch;
@@ -134,6 +135,7 @@ mod project_tab;
 pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
+pub(crate) mod distributor_port;
 mod history_port;
 mod repository_port;
 #[cfg(test)]
@@ -403,6 +405,9 @@ impl Signex {
         // D9).
         self.readmit_owed_solves_before(&message);
         let mut tasks = vec![self.dispatch_update(message)];
+        // The 3D view's pour edge gaps follow the board and its rules here,
+        // never in the view (#4382).
+        self.sync_board_3d_edge_gaps();
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }

@@ -285,6 +285,10 @@ fn graphic_extent_points(g: &signex_types::schematic::Graphic) -> Vec<(f64, f64)
         Graphic::Text { position, .. } | Graphic::TextBox { position, .. } => {
             vec![(position.x, position.y)]
         }
+        Graphic::Image(image) => {
+            let (lo, hi) = image.bounds();
+            vec![(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)]
+        }
     }
 }
 

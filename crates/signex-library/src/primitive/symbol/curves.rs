@@ -116,7 +116,8 @@ impl SymbolGraphicKind {
             | Self::Arc { .. }
             | Self::Text { .. }
             | Self::Polygon { .. }
-            | Self::Bezier { .. } => return None,
+            | Self::Bezier { .. }
+            | Self::Image(_) => return None,
         })
     }
 

@@ -332,6 +332,7 @@ fn a_project_sheet_with_a_directive_display_writes_1_10_with_refs_only() {
         position: Point::new(5.08, 5.08),
         class: None,
         display: DirectiveDisplay::Tag,
+        color: None,
     });
     let table = table_of(&sheet);
     let text = SnxSchematic::new(sheet.clone())

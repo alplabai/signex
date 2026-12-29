@@ -179,6 +179,48 @@ pub struct TextNote {
     /// kept when the note goes back to plain, which ignores them.
     #[serde(default, skip_serializing_if = "RichNoteLayout::is_default")]
     pub rich: RichNoteLayout,
+    /// Own box fill; `None` draws the theme's note fill (none for a plain
+    /// note). A set fill fills the box behind the text whatever the frame.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::bus_style::color"
+    )]
+    pub fill: Option<crate::theme::Color>,
+    /// Own frame line colour; `None` draws the theme's note border colour.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::bus_style::color"
+    )]
+    pub border_color: Option<crate::theme::Color>,
+    /// Own text colour; `None` draws the theme's text colour.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "super::bus_style::color"
+    )]
+    pub text_color: Option<crate::theme::Color>,
+    /// Who wrote the note: plain text, shown and edited in the inspector,
+    /// not drawn on the canvas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+}
+
+impl TextNote {
+    /// Whether the note carries a colour or a non-blank author of its own; a
+    /// blank author read from a file is kept but does not count. Format:
+    /// `docs/architecture/snxsch-note-format.md`, "Colours and author".
+    #[must_use]
+    pub fn has_own_style(&self) -> bool {
+        self.fill.is_some()
+            || self.border_color.is_some()
+            || self.text_color.is_some()
+            || self
+                .author
+                .as_deref()
+                .is_some_and(|author| !author.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

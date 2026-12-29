@@ -2,7 +2,8 @@
 //! cursor with its look. A part arms another of the same part (body, value,
 //! footprint, fields) with the next free designator; a net label or port
 //! arms the label tool with its text, shape and text style; a
-//! text note arms the text tool with its text and style. While a wire, bus,
+//! text note arms the text tool with its text, style and own colours (not
+//! its author). While a wire, bus,
 //! line or polyline is being drawn the same key adds a vertex instead.
 
 use std::path::Path;
@@ -214,10 +215,13 @@ impl Signex {
                         justify_h: note.justify_h,
                         justify_v: note.justify_v,
                     },
+                    // Its own colours ride on the ghost to the placed note
+                    // (`text_note_from_form`); its author does not (#4368).
                     ghost: CopiedGhost::Text(TextNote {
                         uuid: uuid::Uuid::now_v7(),
                         position: Point::new(0.0, 0.0),
                         locked: false,
+                        author: None,
                         ..note.clone()
                     }),
                 })

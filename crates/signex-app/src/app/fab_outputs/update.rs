@@ -248,6 +248,7 @@ impl Signex {
             )
             .with_vias(state.step_with_vias)
         });
+        let edge_gaps = self.output_pour_edge_gaps(&state.board, &board);
         GenerateJob {
             board,
             whole_panel: state.whole_panel,
@@ -262,6 +263,7 @@ impl Signex {
             designator_standard: self.document_state.designator_standard_for(&state.board),
             // The dialog writes the writer's own Gerber (#1299).
             gerber: Default::default(),
+            edge_gaps,
             // Generate sets it (`watched_job`); `fabrication_outputs` has none.
             stop: None,
         }

@@ -15,6 +15,7 @@ mod hud_tag;
 mod image_handles;
 // #1116: the pictures of placed images and their placeholder.
 mod images;
+pub(crate) use images::draw_image_placeholder;
 mod measure;
 // #4142: the object a click or a grip drag commits, drawn as placed.
 mod object_preview;

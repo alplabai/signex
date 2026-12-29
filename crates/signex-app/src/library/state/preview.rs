@@ -319,10 +319,6 @@ pub struct DistributorSettings {
     /// reconnect could let the first worker's eventual outcome
     /// overwrite the second flow's credentials.
     pub digikey_flow_generation: u64,
-    /// Deletes the stored DigiKey refresh token. A field, not a hard-wired
-    /// call, so a test can observe the request without touching the OS
-    /// credential store.
-    pub digikey_token_remover: fn() -> Result<(), String>,
     /// Whether a DigiKey client id was present at start, built in or from
     /// `SIGNEX_DIGIKEY_CLIENT_ID` (mockup row 149). Bootstrap reads
     /// it once ([`Self::set_start_environment`]), never `Default` or the
@@ -368,7 +364,6 @@ impl Default for DistributorSettings {
             digikey_worker_busy: false,
             digikey_cancel: None,
             digikey_flow_generation: 0,
-            digikey_token_remover: crate::library::settings::digikey_oauth::remove_stored_token,
             digikey_client_configured: false,
             digikey_disconnect_error: None,
             mouser_api_key_buf: String::new(),

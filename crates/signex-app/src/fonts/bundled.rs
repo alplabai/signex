@@ -70,6 +70,20 @@ pub fn start_up_fonts() -> impl Iterator<Item = &'static [u8]> {
     registered()
 }
 
+/// SVG reading options with the bundled faces as the only fonts, so an SVG
+/// reads the same on every host (`render_view`, a mirrored symbol picture).
+pub(crate) fn svg_options() -> resvg::usvg::Options<'static> {
+    let mut options = resvg::usvg::Options {
+        font_family: signex_types::font::BUNDLED_DEFAULT_FAMILY.to_string(),
+        ..Default::default()
+    };
+    let fonts = options.fontdb_mut();
+    for face in BUNDLED_FONTS {
+        fonts.load_font_data(face.to_vec());
+    }
+    options
+}
+
 #[cfg(test)]
 mod license_tests {
     /// #1179 — every bundled font file ships with its license: a `.ttf` in
