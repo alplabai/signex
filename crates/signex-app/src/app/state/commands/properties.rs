@@ -14,7 +14,9 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::edit_sheet::plan_on_edit_sheet;
-use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, text};
+use super::{
+    AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, text,
+};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::DocumentState;
 
@@ -126,9 +128,10 @@ impl DocumentState {
             Ok(SheetPlan {
                 sheet: sheet.to_path_buf(),
                 commands: vec![command],
-                answer,
+                answer: SheetAnswer::Planned(answer),
                 shown: RunShown::COMMAND,
                 asked: AskedAs::Operands,
+                notices: Vec::new(),
             })
         })
     }

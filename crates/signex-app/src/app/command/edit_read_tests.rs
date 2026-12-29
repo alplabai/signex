@@ -64,6 +64,23 @@ fn a_check_that_needs_a_closed_sheet_runs_when_its_read_lands_with_the_same_verd
     assert!(app.document_state.engines[&path].revision() > revision);
 }
 
+/// A sheet that takes no edit refuses at once: no closed sheet is read for it.
+#[test]
+fn a_barred_sheet_is_refused_without_reading_the_closed_sheets() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(&dir);
+    let path = app.document_state.edit_path().unwrap().to_path_buf();
+    let mut newer = app.document_state.engines[&path].document().clone();
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    let engine = signex_engine::Engine::new(newer).expect("engine");
+    app.document_state.engines.insert(path, engine);
+    let (id, call) = args("place_wire", &["start=5.08,0", "end=10.16,0"]);
+
+    let (outcome, _) = app.run_operands(&id, &call);
+
+    assert!(refusal(outcome).contains("read-only"));
+}
+
 #[test]
 fn an_edit_whose_sheet_changed_while_its_reads_ran_is_refused_and_applies_nothing() {
     let dir = tempfile::tempdir().unwrap();

@@ -175,7 +175,7 @@ fn render() -> String {
          `<designator>.<pin>` (`R1.2`) or `<sheet name>.<entry name>` (`Charger.SDA`):\n\
          the pin's tip, or the sheet entry's point, on the sheet the edit targets.\n\
          `place_wire`, `draw_wire`, `place_bus` and `draw_bus` check a run before it\n\
-         lands and answer with a report (optional operands `allow_merge`,\n\
+         lands and answer with a report (optional operands `corner`, `allow_merge`,\n\
          `allow_open`, `dry_run`); rules in [CLI.md](CLI.md), \"Wire intent\".\n\
          \n\
          `place_component library=.. part=.. at=x,y` places a row of an open library\n\

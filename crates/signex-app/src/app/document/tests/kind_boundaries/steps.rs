@@ -13,6 +13,8 @@ use crate::app::state::document_kinds::{
     agent_steps_at, document_kind_at, document_kind_shown, in_reverse_order, step_histories,
 };
 use crate::app::{FileMsg, Message, Signex};
+#[cfg(unix)]
+use crate::diagnostics::{DiagnosticLevel, entries_since, newest_entry_id};
 use crate::io_ports::HeadlessAnswers;
 use crate::keymap::AppCommandId;
 use crate::library::messages::{LibraryMessage, PrimitiveEdit};
@@ -405,6 +407,7 @@ fn asks_where_to_save(app: &mut Signex, path: &std::path::Path) -> bool {
 #[cfg(unix)]
 #[test]
 fn a_draft_whose_path_cannot_be_followed_fails_its_save_and_stays_unsaved() {
+    let _ = crate::diagnostics::init_logging();
     for doc in [Doc::Symbol, Doc::Footprint] {
         let mut world = World::on_disk();
         world.show(doc);
@@ -413,6 +416,17 @@ fn a_draft_whose_path_cannot_be_followed_fails_its_save_and_stays_unsaved() {
         std::os::unix::fs::symlink(&path, &path).unwrap();
         let app = &mut world.app;
         assert!(!asks_where_to_save(app, &path), "{doc:?}");
+        let mark = newest_entry_id();
+        let task = app.save_active_document().expect("it starts");
+        for message in crate::persist::run_task::outputs(task) {
+            drop(app.update(message));
+        }
+        let name = path.file_name().unwrap().to_string_lossy();
+        let said = entries_since(mark).entries;
+        assert!(
+            (said.iter()).any(|e| e.level == DiagnosticLevel::Error && e.message.contains(&*name)),
+            "{doc:?}: the person is told: {said:?}"
+        );
         assert!(app.document_state.is_document_dirty(&path), "{doc:?}");
         let there = std::fs::symlink_metadata(&path).unwrap();
         assert!(there.is_symlink(), "{doc:?}: the link is not replaced");

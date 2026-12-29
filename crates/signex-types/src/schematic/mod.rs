@@ -941,7 +941,7 @@ pub use wire_width::WireWidthPreset;
 mod hotspot;
 pub use hotspot::{
     DEFAULT_SHEET_GRID_MM, MoveHotspots, SCHEMATIC_HOTSPOT_RADIUS_MM, hotspot_capture_radius,
-    snap_move_to_hotspot, snap_to_hotspot,
+    snap_move_to_hotspot, snap_to_grid, snap_to_hotspot,
 };
 mod junction_color;
 pub use junction_color::junction_wire_colors;

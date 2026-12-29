@@ -91,6 +91,7 @@ fn attach_parked_pcb(app: &mut Signex, path: PathBuf, title: String, front: bool
     };
     if front {
         app.document_state.active_tab = tab;
+        app.follow_active_tab_project();
         app.apply_loaded_pcb_document(true, true);
     }
     true

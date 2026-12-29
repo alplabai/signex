@@ -12,7 +12,9 @@ use signex_types::schematic::{SchDrawing, SchTimingDiagram};
 use uuid::Uuid;
 
 use super::edit_sheet::plan_on_edit_sheet;
-use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, text};
+use super::{
+    AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, text,
+};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::core::schematic::lane_bindings::{LaneChange, answer, rebound, source_lanes};
 use crate::app::state::DocumentState;
@@ -59,9 +61,10 @@ impl DocumentState {
         let plan = |commands, answer| SheetPlan {
             sheet: sheet.to_path_buf(),
             commands,
-            answer,
+            answer: SheetAnswer::Planned(answer),
             shown: RunShown::COMMAND,
             asked: AskedAs::Operands,
+            notices: Vec::new(),
         };
         let engine = self.engines.get(sheet).ok_or("no schematic is open")?;
         let diagram = (engine.document().timing_diagrams())

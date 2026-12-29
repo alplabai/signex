@@ -107,6 +107,12 @@ impl Signex {
         sync_active_tab(self)
     }
 
+    /// Make the project of the tab in front the active one. A tab switch
+    /// does it, and so does a board that opens in front (#4387).
+    pub(crate) fn follow_active_tab_project(&mut self) {
+        follow_active_tab_project(self)
+    }
+
     /// Refresh `panel_ctx` selection fields from the active canvas. While an
     /// undocked window's action runs, both are that window's (see
     /// `run_in_window`), so its Properties panel follows its own selection.
@@ -335,34 +341,37 @@ fn sync_diagnostics_panel_ctx(app: &mut Signex) {
     app.document_view.panel_ctx.diagnostics = crate::diagnostics::recent_entries();
 }
 
+/// Follow the tab in front into its project: the Projects-panel accent and
+/// active_project-scoped handlers (ERC / annotate / save-all) should track
+/// the user's tab focus, not the most recently opened project. A tab of no
+/// project (a loose schematic opened without a `.snxprj`) leaves the pointer
+/// alone so the panel keeps showing whichever project was last active. (#54
+/// phase 2.4)
+fn follow_active_tab_project(app: &mut Signex) {
+    let docs = &app.document_state;
+    let project = (docs.tabs.get(docs.active_tab))
+        .and_then(|tab| docs.project_of_tab(tab))
+        .map(|p| p.id);
+    let Some(pid) = project else {
+        return;
+    };
+    if app.document_state.active_project != Some(pid) {
+        // A Re-prefix request is for one project (#1315).
+        app.invalidate_reprefix();
+        // A live ERC wait or check from before is invalidated on a
+        // project switch, as Hakan asked on #4198; the edit is owed a new
+        // one, which reads the project the edit was made in (#4363).
+        app.ui_state.live_erc.restart_owed();
+    }
+    app.document_state.active_project = Some(pid);
+    app.drop_pending_profile_update_for_other_project();
+}
+
 fn sync_active_tab(app: &mut Signex) {
     // A tab switch ends every Project tab's typing run: what is typed
     // after coming back is its own undo step.
     app.document_state.end_project_typing_runs();
-    // Follow the focused tab into its project: the Projects-panel
-    // accent and active_project-scoped handlers (ERC / annotate /
-    // save-all) should track the user's tab focus, not the most
-    // recently opened project. Tabs with no `project_id` (loose
-    // schematics opened without a `.snxprj`) leave the pointer
-    // alone so the panel keeps showing whichever project was last
-    // active. (#54 phase 2.4)
-    if let Some(pid) = app
-        .document_state
-        .tabs
-        .get(app.document_state.active_tab)
-        .and_then(|t| t.project_id)
-    {
-        if app.document_state.active_project != Some(pid) {
-            // A Re-prefix request is for one project (#1315).
-            app.invalidate_reprefix();
-            // A live ERC wait or check from before is invalidated on a
-            // project switch, as Hakan asked on #4198; the edit is owed a new
-            // one, which reads the project the edit was made in (#4363).
-            app.ui_state.live_erc.restart_owed();
-        }
-        app.document_state.active_project = Some(pid);
-        app.drop_pending_profile_update_for_other_project();
-    }
+    app.follow_active_tab_project();
 
     app.sync_visible_document_from_active_tab();
     app.settle_unit_for_active_document();

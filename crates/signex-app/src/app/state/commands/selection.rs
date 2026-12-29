@@ -12,8 +12,8 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use super::{
-    AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan,
-    named, targets,
+    AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer,
+    SheetPlan, named, targets,
 };
 use crate::app::core::operand_value::OperandValues;
 use crate::app::document::DocumentKey;
@@ -56,9 +56,10 @@ fn delete_on_sheet(
     Ok(SheetPlan {
         sheet: path.to_path_buf(),
         commands: vec![Command::DeleteSelection { items }],
-        answer: answer(path, targets),
+        answer: SheetAnswer::Planned(answer(path, targets)),
         shown: RunShown::ONE_EDIT,
         asked: AskedAs::Click,
+        notices: Vec::new(),
     })
 }
 
@@ -95,6 +96,8 @@ fn delete_on_board(
         commands,
         label: None,
         refused_as: None,
+        logs_refusal: false,
+        notices: Vec::new(),
         answer: BoardAnswer::Planned(answer(path, targets)),
     })
 }

@@ -74,8 +74,9 @@ pub use build::{
     SheetPinContacts, WireIntent, best_net_name_of, build_netlist, build_netlist_at,
     connected_net_items, connected_points, flood_net_elements, has_connection_anchor,
     is_connection_kind, is_power_flag, label_joins_by_name, logical_connectivity,
-    name_carrying_ports, name_carrying_tips, net_extent_at, net_reaches_other_sheets, pin_detach,
-    placement_contacts, placement_intent, point_on_segment, pt_key, wire_intent,
+    name_carrying_ports, name_carrying_tips, net_extent_at, net_reaches_other_sheets,
+    open_wire_ends, pin_detach, placement_contacts, placement_intent, point_on_segment, pt_key,
+    wire_intent,
 };
 pub use build::{RenameRegroup, rename_regroup};
 pub use bus::{BusAnalysis, BusGeometry, BusGroup, BusLabelName, EntryAttachment, analyse_buses};

@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use signex_erc::{LocationSpace, RuleKind, Severity, Violation};
+use signex_i18n::RenderTranslatable as _;
 use signex_types::check::Finding;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{
@@ -1031,6 +1032,209 @@ fn open_a_second_project(rig: &mut Rig, dir: &Path) -> (ProjectId, PathBuf) {
     (rig.app).open_schematic_tab(b1.clone(), "b1".into(), sheet_of(&[&loose]));
     rig.select_tab(rig.a.clone());
     (id, b1)
+}
+
+/// Every rule off for this machine, so a run finds nothing.
+fn turn_every_rule_off(app: &mut Signex) {
+    let severity = &mut app.document_state.machine_rules.severity;
+    for kind in RuleKind::ALL {
+        severity.insert(kind, Severity::Off);
+    }
+}
+
+/// Whether the ERC report is refused because ERC was not run.
+fn report_is_refused(app: &mut Signex) -> bool {
+    app.document_view.error_notice = None;
+    let _picker = app.update(Message::Menu(MenuMessage::ExportErcReport));
+    let notice = app.document_view.error_notice.take();
+    notice.is_some_and(|n| n.detail.render_en_us().contains("has not been run"))
+}
+
+/// #4387: P's clean run is no result for Q, in the panel or the report, and
+/// it is still P's when P comes back into view.
+#[test]
+fn a_clean_run_of_one_project_is_no_result_for_another() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    assert!(rig.rows().is_empty(), "the fixture: P is clean");
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
+    assert!(!report_is_refused(&mut rig.app));
+
+    rig.select_tab(b1);
+    let in_view = rig.app.document_state.active_document_project();
+    assert_eq!(in_view.map(|p| p.id), Some(other), "Q is in view");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was not run");
+    assert!(report_is_refused(&mut rig.app), "Q has no report");
+
+    rig.select_tab(rig.a.clone());
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P's run is kept");
+    assert!(!report_is_refused(&mut rig.app));
+}
+
+/// #4387: an undocked window answers for the project of its own sheet, not
+/// for the main window's.
+#[test]
+fn a_window_of_another_project_does_not_take_the_main_windows_clean_run() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (_, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let of_q = rig.undock(b1);
+    let of_p = rig.undock(rig.b.clone());
+    rig.select_tab(rig.a.clone());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
+    assert!(rig.app.panel_ctx_for(of_p).erc_ran, "a window of P");
+    assert!(!rig.app.panel_ctx_for(of_q).erc_ran, "a window of Q");
+}
+
+/// #4387: what a live check of P filed, now empty, is no result for Q.
+#[test]
+fn a_live_check_of_one_project_is_no_result_for_another() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (_, b1) = open_a_second_project(&mut rig, elsewhere.path());
+    let a = rig.a.clone();
+    rig.app.document_state.file_erc_sheet(a, Vec::new());
+    rig.select_tab(b1);
+
+    assert!(!rig.app.document_view.panel_ctx.erc_ran);
+    assert!(report_is_refused(&mut rig.app));
+}
+
+/// #4387: a board of Q opened in front of P's sheet, with no tab switch, is
+/// Q's: P's clean run is no result for it, and Run ERC runs Q.
+#[test]
+fn a_board_just_opened_does_not_take_another_projects_clean_run() {
+    open_a_board_of_q_after_a_clean_run_of_p("q.snxpcb", |app, path, board| {
+        app.open_pcb_tab(path, "q".into(), board);
+    });
+}
+
+/// #4387: the same for a board Q lists in a subfolder.
+#[test]
+fn a_board_listed_in_a_subfolder_does_not_take_another_projects_clean_run() {
+    open_a_board_of_q_after_a_clean_run_of_p("boards/q.snxpcb", |app, path, board| {
+        app.open_pcb_tab(path, "q".into(), board);
+    });
+}
+
+/// #4387: the same for a board closed with unsaved edits and opened again.
+#[test]
+fn a_parked_board_opened_again_does_not_take_another_projects_clean_run() {
+    open_a_board_of_q_after_a_clean_run_of_p("q.snxpcb", |app, path, board| {
+        let engine = app.document_state.new_board_engine(&path, board);
+        app.document_state.park_pcb_board(path.clone(), engine);
+        assert!(app.attach_parked_pcb_tab(path, "q".into()), "it was parked");
+    });
+}
+
+fn open_a_board_of_q_after_a_clean_run_of_p(
+    file: &str,
+    open: impl FnOnce(&mut Signex, PathBuf, signex_types::pcb::PcbBoard),
+) {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, _) = open_a_second_project(&mut rig, elsewhere.path());
+    rig.app.document_state.projects[1].data.pcb_file = Some(file.to_string());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "P was run");
+
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    let path = elsewhere.path().join(file);
+    open(&mut rig.app, path, board);
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "Q was not run");
+    assert!(report_is_refused(&mut rig.app), "Q has no report");
+
+    run_erc(&mut rig.app);
+    assert_eq!(rig.app.document_state.erc.kept_project, Some(other));
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "Q was run");
+}
+
+/// #4387: with P's board in front and Q the active project, the report of P's
+/// run has P's name and waivers. The menu row needs a sheet in view, so a
+/// person meets this only when the view moves while the save dialog is open.
+#[test]
+fn the_report_of_a_board_in_front_is_of_the_boards_project() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, _) = open_a_second_project(&mut rig, elsewhere.path());
+    let mut rules = signex_types::project::ProjectRules::default();
+    rules.erc_net_waivers.insert(
+        "builtin::dangling_wire".into(),
+        std::iter::once("OF_P".to_string()).collect(),
+    );
+    let docs = &mut rig.app.document_state;
+    docs.projects[0].data.pcb_file = Some("p.snxpcb".into());
+    docs.projects[0].data.rules = Some(rules);
+    let path = docs.projects[0].dir().join("p.snxpcb");
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    rig.app.open_pcb_tab(path, "p".into(), board);
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+
+    // What File > Open does for a project already loaded.
+    rig.app.document_state.active_project = Some(other);
+
+    assert!(!report_is_refused(&mut rig.app), "P was run");
+    let name = (rig.app.erc_report_save_target()).file_name("erc-report", "-erc-report", "html");
+    assert_eq!(name, "ProjectA-erc-report.html");
+    let report = (rig.app).erc_report_options(signex_output::ErcReportFormat::Text);
+    assert!(report.violations.is_some(), "P's rows");
+    assert_eq!(report.waivers.len(), 1, "P's waiver");
+}
+
+/// #4387: a window on a symbol in P's folder, which the project does not
+/// list, answers for P as its tab in the main window does.
+#[test]
+fn a_window_on_a_symbol_of_the_project_keeps_its_run() {
+    let mut rig = rig();
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    let docs = &mut rig.app.document_state;
+    let path = docs.projects[0].dir().join("part.snxsym");
+    docs.tabs.push(crate::app::TabInfo {
+        title: "part".into(),
+        path: path.clone(),
+        project_id: Some(docs.projects[0].id),
+        kind: crate::app::TabKind::SymbolEditor(path.clone()),
+    });
+
+    // What `run_in_window` sets for a window on the symbol.
+    docs.active_path = Some(path);
+
+    assert!(docs.erc_was_run_here());
+}
+
+/// #4387: a run reads the loose open sheets too, so it counts for them; a
+/// loose sheet opened after it was not read.
+#[test]
+fn a_run_counts_for_the_loose_sheets_it_read_and_no_others() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let read = elsewhere.path().join("read.snxsch");
+    let later = elsewhere.path().join("later.snxsch");
+    (rig.app).open_schematic_tab(read.clone(), "read".into(), sheet_of(&[]));
+    rig.select_tab(rig.a.clone());
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+    (rig.app).open_schematic_tab(later.clone(), "later".into(), sheet_of(&[]));
+
+    rig.select_tab(later);
+    let in_view = rig.app.document_state.active_document_project();
+    assert!(in_view.is_none(), "the fixture: a loose sheet");
+    assert!(!rig.app.document_view.panel_ctx.erc_ran, "never read");
+    rig.select_tab(read);
+    assert!(rig.app.document_view.panel_ctx.erc_ran, "the run read it");
 }
 
 #[test]

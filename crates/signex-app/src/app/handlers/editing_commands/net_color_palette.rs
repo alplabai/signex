@@ -7,8 +7,9 @@
 //! pick.
 
 use super::super::super::*;
-use crate::app::handlers::canvas::net_color_click::{net_elements_in, wires_through};
+use crate::app::handlers::canvas::net_color_click::wires_through;
 use crate::app::mutation_gateway::MutationOutcome;
+use crate::app::state::commands::net_colors::net_elements_in;
 use crate::app::state::{NetColorToast, NetColorsCleared};
 use signex_i18n::{ids, t};
 use signex_types::schematic::{Label, LabelType, Point, SchematicSheet};

@@ -16,9 +16,9 @@ use signex_types::schematic::SchematicSheet;
 
 use super::apply::Prepared;
 use super::final_state::{Anchors, ListedRun, edit_name, end_left_open_quick, run_ends};
+use super::placed_run::PlacedRun;
 use crate::app::Signex;
-use crate::app::command::wire_runs::end_text;
-use crate::app::state::PlacedRun;
+use crate::app::state::commands::wires::end_text;
 
 /// The edit that left each cut-off end open, kept while the list runs. Ends
 /// are keyed by the run's place among the list's runs and the end (0 start,

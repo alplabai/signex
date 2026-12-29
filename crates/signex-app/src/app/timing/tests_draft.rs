@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::TimingPanelMsg;
 use super::place::template_named;
+use crate::app::command::{CommandOutcome, OperandValue, translator};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, FileMsg, Message, Signex, UiMsg};
 use crate::panels::{AnnotationPanelMsg, PanelMsg};
@@ -336,5 +337,23 @@ fn an_agents_source_is_kept_and_undo_gives_the_typed_one() {
     assert_eq!(stored_on(&app, &path), uart, "no draft overwrites it");
     assert_eq!(field_text(&app).as_deref(), Some(uart), "the field follows");
     send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(stored_on(&app, &path), TYPED);
+}
+
+/// A `set_timing_diagram` the person runs lands the typed text first, also
+/// when the command is then refused.
+#[test]
+fn a_refused_set_timing_diagram_from_the_window_lands_the_typed_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    let not_an_id = OperandValue::Text("x".to_string());
+    let operands = vec![("id", not_an_id)];
+    let (outcome, task) = translator::run(&mut app, "set_timing_diagram", &path, operands);
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert!(crate::persist::run_task::outputs(task).is_empty());
     assert_eq!(stored_on(&app, &path), TYPED);
 }

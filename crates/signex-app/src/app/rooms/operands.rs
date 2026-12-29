@@ -1,28 +1,25 @@
-//! The rooms commands from their operands (#2457, #2935): what a script or
-//! the CLI runs. Each names its board with `document`, runs the edit its
-//! GUI route runs as one undo step and answers with what it made or moved
-//! (`answer`). Create Rooms from Sheets reads the project's sheets off the
-//! UI thread first and answers when they land. The commands that edit placed
-//! rooms plan in the core (`state/commands/board_rooms.rs`, `auto_place.rs`).
-//! See `docs/CLI.md`, "Rooms and placement".
+//! `create_rooms_from_sheets` from its operands (#2457, #2935): what a
+//! script or the CLI runs. It names its board with `document`, reads the
+//! project's sheets off the UI thread first, runs the edit the dialog's
+//! Create runs as one undo step and answers when that landed. The other
+//! rooms commands plan in the core (`state/commands/place_room.rs`,
+//! `board_rooms.rs`, `auto_place.rs`). See `docs/CLI.md`, "Rooms and
+//! placement".
 
 use std::path::{Path, PathBuf};
 
 use crate::app::engine_ids::app_ids;
 use iced::Task;
 use serde_json::json;
-use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::rooms::{PlanShape, RoomOptions, SheetMembers, plan_rooms_from_sheets};
 use signex_i18n::{Translatable, ids};
-use signex_types::pcb::room::{PLACED_ROOM_PREFIX, next_room_name, palette_colour};
-use signex_types::pcb::{PcbBoard, Room, RoomLayer, RoomSource};
-use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
 use super::CreateRoomsMsg;
 use crate::app::agent::WaitingCommand;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::project_sheets::ProjectSheetPlan;
+use crate::app::state::commands::place_room::side;
 use crate::app::state::commands::{board_rooms, room_answer as answer};
 use crate::app::state::queries;
 use crate::app::{Message, Signex};
@@ -50,78 +47,8 @@ fn flag(args: &CommandArgs, name: &str) -> Option<bool> {
     queries::flag(args.operand_values(), name)
 }
 
-fn side(args: &CommandArgs) -> Result<Option<RoomLayer>, Translatable> {
-    let Some(token) = text(args, "side") else {
-        return Ok(None);
-    };
-    RoomLayer::from_token(token)
-        .map(Some)
-        .ok_or_else(|| Translatable::new(ids::ROOMS_BAD_SIDE).arg("side", token.to_string()))
-}
-
-/// The room `place_board_room`'s operands describe on `board`; `prefix`
-/// names it `Room N` when no `name` is given.
-fn room_of(board: &PcbBoard, args: &CommandArgs, prefix: &str) -> Result<Room, Translatable> {
-    let outline = board_rooms::outline(board, args.operand_values())?;
-    let name = match text(args, "name") {
-        Some(name) if board.rooms.iter().any(|r| r.name == name) => {
-            return Err(Translatable::new(ids::ROOMS_NAME_TAKEN).arg("room", name.to_string()));
-        }
-        Some(name) => name.to_string(),
-        None => next_room_name(&board.rooms, prefix),
-    };
-    let colour = palette_colour(board.rooms.len());
-    let mut room = Room::drawn(Uuid::now_v7(), name, colour, outline);
-    if let Some(raw) = text(args, "sheet") {
-        let sheet = InstancePath::parse(raw)
-            .filter(|s| !s.is_root())
-            .ok_or_else(|| Translatable::new(ids::ROOMS_BAD_SHEET).arg("sheet", raw.to_string()))?;
-        room.source = Some(RoomSource {
-            sheet,
-            channel: None,
-        });
-    }
-    if let Some(layer) = side(args)? {
-        room.layer = layer;
-    }
-    Ok(room)
-}
-
 fn document_of(path: &Path) -> String {
     path.display().to_string()
-}
-
-/// `place_board_room document=.. (start=x,y end=x,y | corners=..) name=?
-/// sheet=? side=?`: the room as one undo step, answered with it.
-pub(crate) fn place_room_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match app.named_output_board(args) {
-        Ok(path) => path,
-        Err(why) => return refused_why(why),
-    };
-    // A fixed document prefix, not the UI language's (#2737).
-    let prefix = String::from(PLACED_ROOM_PREFIX);
-    let Some(board) = app.document_state.pcb_board(&path) else {
-        return refused_why("the board is not open");
-    };
-    let room = match room_of(board, args, &prefix) {
-        Ok(room) => room,
-        Err(reason) => return refused(reason),
-    };
-    let id = room.uuid;
-    let add = BoardCommand::AddRoom {
-        room: Box::new(room),
-    };
-    if let Err(why) = app.run_room_step(&path, vec![add], ids::ROOMS_UNDO_PLACE) {
-        return refused_why(why);
-    }
-    let Some(board) = app.document_state.pcb_board(&path) else {
-        return refused_why("the board is not open");
-    };
-    let Some(room) = board.rooms.iter().find(|r| r.uuid == id) else {
-        return refused_why("the room was not placed");
-    };
-    let answer = json!({"document": document_of(&path), "room": answer::room(room, board)});
-    (CommandOutcome::Answered(answer), Task::none())
 }
 
 /// What a `create_rooms_from_sheets` run with operands asks for: the
@@ -162,7 +89,7 @@ fn room_options(args: &CommandArgs) -> Result<RoomOptions, Translatable> {
             }
         };
     }
-    if let Some(layer) = side(args)? {
+    if let Some(layer) = side(args.operand_values())? {
         options.layer = layer;
     }
     options.move_parts = flag(args, "move_parts").unwrap_or(options.move_parts);
