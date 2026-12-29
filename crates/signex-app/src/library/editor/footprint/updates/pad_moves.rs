@@ -7,17 +7,10 @@
 
 use super::align_pads;
 use crate::app::FootprintDocument;
+use crate::app::pad_align::{AlignOp, pads_needed};
 use crate::library::editor::footprint::pad_to_sketch;
+use crate::library::editor::footprint::state::EditorPad;
 use crate::library::editor::footprint::state::FootprintContent;
-use crate::library::editor::footprint::state::{AlignOp, EditorPad};
-
-/// How many pads `op` needs: two to align, three to distribute.
-pub(crate) fn pads_needed(op: AlignOp) -> usize {
-    match op {
-        AlignOp::DistributeH | AlignOp::DistributeV => 3,
-        _ => 2,
-    }
-}
 
 /// `indices` sorted, each once, and only those of a pad the editor has.
 fn live_indices(editor: &FootprintDocument, indices: &[usize]) -> Vec<usize> {

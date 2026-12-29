@@ -34,9 +34,7 @@ use super::{
     GraphicFieldId, GraphicKindSummary, GraphicSummary, PanelMsg, PrePlacementData,
     SymbolEditorPanelContext, SymbolEditorSelection,
 };
-
-/// The shortest pin, smallest radius and smallest text size a symbol stores.
-const MIN_SYMBOL_LENGTH_MM: f64 = 0.1;
+use crate::app::symbol_edit::{MIN_SYMBOL_LENGTH_MM, pin_length_ok};
 
 /// Which numeric box a draft belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,8 +77,8 @@ impl NumericFieldKey {
                     field: F::StrokeWidth,
                     ..
                 } => value >= 0.0,
-                Self::PinLength(_)
-                | Self::Graphic {
+                Self::PinLength(_) => pin_length_ok(value),
+                Self::Graphic {
                     field: F::Radius | F::RadiusX | F::RadiusY | F::TextSize,
                     ..
                 } => value >= MIN_SYMBOL_LENGTH_MM,
