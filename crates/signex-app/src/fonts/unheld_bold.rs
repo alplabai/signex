@@ -17,6 +17,9 @@ const BOLD_ENOUGH: u16 = 600;
 pub struct UnheldBold {
     pub family: String,
     pub weight: u16,
+    /// The text is bold italic and the family lacks a bold italic face
+    /// (its upright bold may be there).
+    pub italic: bool,
 }
 
 /// Every (family, italic) pair a bold text of `sheet` is drawn in, the
@@ -73,7 +76,11 @@ pub fn unheld_bold(
         if weight >= BOLD_ENOUGH || out.iter().any(|seen| seen.family == family) {
             continue;
         }
-        out.push(UnheldBold { family, weight });
+        out.push(UnheldBold {
+            family,
+            weight,
+            italic,
+        });
     }
     out
 }

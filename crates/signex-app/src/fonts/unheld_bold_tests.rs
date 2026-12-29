@@ -28,7 +28,29 @@ fn a_bold_text_in_a_family_without_bold_is_named_once_with_its_weight() {
         found,
         vec![UnheldBold {
             family: "Roboto".into(),
-            weight: 500
+            weight: 500,
+            italic: false,
+        }]
+    );
+}
+
+/// #4403 review: a bold italic text in a family whose upright bold is there
+/// but whose bold italic is not is named as lacking the bold italic face.
+#[test]
+fn a_bold_italic_text_with_only_an_upright_bold_names_the_italic_face() {
+    let bold_italic = TextStyle {
+        bold: true,
+        italic: true,
+    };
+    let found = unheld_bold(&sheet(bold_italic), |_, italic| {
+        Some(if italic { 400 } else { 700 })
+    });
+    assert_eq!(
+        found,
+        vec![UnheldBold {
+            family: "Roboto".into(),
+            weight: 400,
+            italic: true,
         }]
     );
 }
