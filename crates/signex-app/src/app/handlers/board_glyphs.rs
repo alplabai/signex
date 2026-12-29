@@ -1,5 +1,6 @@
 //! The TrueType glyphs of the open boards' strings (#4383), worked out at
-//! the end of every update that changed a board or the project fonts. The
+//! the end of every update that changed a board or the project fonts; the
+//! owed project font reads start there too. The
 //! faces come from the project fonts the project's own font read kept
 //! (`state/board_faces.rs`), so nothing here reads a file. A family the
 //! project does not carry draws in the stroke font, said once per board
@@ -25,6 +26,11 @@ impl Signex {
 }
 
 fn sync_board_glyphs(app: &mut Signex) -> Task<Message> {
+    // The font reads an undo, a redo or a folder rename owes (#4383).
+    let owed_reads = app.document_state.take_owed_font_reads();
+    let mut tasks: Vec<Task<Message>> = (owed_reads.into_iter())
+        .map(|id| app.load_project_fonts_task(id))
+        .collect();
     let paths: Vec<PathBuf> = app.document_state.boards.keys().cloned().collect();
     let mut owed = false;
     for path in paths {
@@ -33,10 +39,12 @@ fn sync_board_glyphs(app: &mut Signex) -> Task<Message> {
     // The next update runs the next pass: the budget bounds one update's
     // work, not the board's.
     if owed {
-        Task::done(Message::noop())
-    } else {
-        Task::none()
+        tasks.push(Task::done(Message::noop()));
     }
+    if tasks.is_empty() {
+        return Task::none();
+    }
+    Task::batch(tasks)
 }
 
 /// One board's glyph pass; whether glyphs are still owed after it.

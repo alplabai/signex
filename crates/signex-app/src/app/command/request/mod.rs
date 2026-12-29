@@ -323,8 +323,11 @@ fn revision_refusal(app: &mut Signex, args: &CommandArgs, expected: u64) -> Opti
         Ok(entry) => entry,
         Err(why) => return refused(why),
     };
+    let docs = &app.document_state;
     match app.document_revision(&entry) {
         Some(now) if now == expected => None,
+        // A board whose strings' glyphs alone moved since (#4383).
+        Some(_) if docs.key_holds_content_of(entry.key.as_ref(), expected) => None,
         Some(now) => refused(format!(
             "{} changed since revision {expected} (it is at {now}); read it again and retry. Nothing ran",
             entry.name

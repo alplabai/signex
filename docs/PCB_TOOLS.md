@@ -1197,7 +1197,10 @@ string's text, family, weight, slant or size changes; they are derived
 and never saved. They record the face file they came from and are
 checked again on each pass, so a font that leaves the project, a
 replaced file or a pasted string in a project without the font draws in
-the stroke font. The canvas, the 3D legend, the Gerber files (dark filled
+the stroke font. A change of the project's font list, an undo or redo of
+one included, and a rename of the project folder keep the board strings
+in step with the list. Glyphs moving a board's revision is no change to
+it: an agent's `if_revision` and `expect_revisions` still hold. The canvas, the 3D legend, the Gerber files (dark filled
 regions cut into hole-free pieces: a hole is clear polarity and would
 erase ink drawn under the text), the PDF (filled paths, no embedded font), the
 assembly drawings and the design rule check all read the same outlines,
