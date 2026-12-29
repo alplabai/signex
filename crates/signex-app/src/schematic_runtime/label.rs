@@ -125,6 +125,19 @@ fn flag_local(
     signex_types::schematic::PortFlag::of_label(label, glyph_w, em_mm)
 }
 
+/// `label`'s flag as the canvas draws it on `sheet`, from the sheet's live and
+/// stored widths: the cross-reference marks sit past this flag (#4403).
+pub(crate) fn canvas_flag(
+    sheet: &SchematicSheet,
+    label: &Label,
+) -> signex_types::schematic::PortFlag {
+    flag_local(
+        Some(WidthSources::of(sheet)),
+        label,
+        sheet.font_family.as_deref(),
+    )
+}
+
 /// World-space flag outline; the single source for draw and hit-test.
 /// Vertex 0 is the wire end, on the anchor.
 pub(super) fn marker_vertices_with(
