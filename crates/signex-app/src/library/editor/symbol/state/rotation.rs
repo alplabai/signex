@@ -184,6 +184,19 @@ fn rotate_graphic_90(
                 );
             }
         }
+        // The box's centre turns and the picture stays upright, as a sheet
+        // image does (#4367).
+        SymbolGraphicKind::Image(image) => {
+            let centre = image.centre();
+            let [x, y] = rotate_graphic_point_90(
+                [centre.x, centre.y],
+                geometry_center,
+                clockwise,
+                RotationSpace::World,
+                pivot,
+            );
+            image.map_points(|_| signex_types::schematic::Point::new(x, y));
+        }
     }
 }
 
@@ -201,6 +214,10 @@ pub(super) fn graphic_geometry_center(kind: &SymbolGraphicKind) -> [f64; 2] {
         SymbolGraphicKind::Text { position, .. } => *position,
         SymbolGraphicKind::Polygon { vertices } => super::polygon_centroid(vertices),
         SymbolGraphicKind::Bezier { points } => super::polygon_centroid(points),
+        SymbolGraphicKind::Image(image) => {
+            let centre = image.centre();
+            [centre.x, centre.y]
+        }
     }
 }
 
@@ -354,6 +371,11 @@ pub(super) fn translate_graphic_to(sym: &mut Symbol, idx: usize, x: f64, y: f64)
                 v[1] += dy;
             }
         }
+        // Anchor is the box's `position`, as in `selection_anchor`.
+        SymbolGraphicKind::Image(image) => {
+            image.position.x = x;
+            image.position.y = y;
+        }
     }
 }
 
@@ -395,6 +417,10 @@ pub fn translate_graphic_by(kind: &mut SymbolGraphicKind, dx: f64, dy: f64) {
                 v[0] += dx;
                 v[1] += dy;
             }
+        }
+        SymbolGraphicKind::Image(image) => {
+            image.position.x += dx;
+            image.position.y += dy;
         }
     }
 }

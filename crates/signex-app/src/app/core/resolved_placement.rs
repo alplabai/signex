@@ -44,4 +44,18 @@ pub struct ResolvedPlacement {
     /// Where the library symbol puts the designator and value (#4157): the
     /// placed part starts with them there instead of autoplaced.
     pub field_anchors: signex_types::schematic::FieldAnchors,
+    /// The pictures of the library symbol (#4367), each read from the
+    /// library that holds the symbol: copied into the project when the sheet
+    /// is saved, or reported and drawn as a placeholder.
+    pub pictures: Vec<LibraryPicture>,
+}
+
+/// One picture of a library symbol as its library gave it (#4367).
+#[derive(Debug, Clone)]
+pub struct LibraryPicture {
+    /// The `assets/images/` path, the same in the library and the project.
+    pub file: String,
+    pub hash: String,
+    /// The checked bytes, or why the library could not give them.
+    pub read: Result<std::sync::Arc<[u8]>, signex_types::image_asset::ImageReadError>,
 }

@@ -129,6 +129,7 @@ fn a_port_and_a_typed_entry_with_no_connector_pass_the_harness_on() {
         [Carry {
             pins: vec![(0, "DEBUG".to_string())],
             ports: vec!["DEBUG".to_string()],
+            ..Default::default()
         }]
     );
     assert!(sampled.ports.is_empty());

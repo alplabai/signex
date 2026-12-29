@@ -49,19 +49,31 @@ fn pour_edits(args: &CommandArgs) -> Result<Vec<ZoneEdit>, String> {
     if let Some(area) = number(args, "islands_below")? {
         edits.push(ZoneEdit::MinIslandArea(area));
     }
+    if let Some(width) = number(args, "neck_width")? {
+        edits.push(ZoneEdit::NeckWidth(width));
+    }
     if let Some(on) = flag(args, "dead_copper") {
         edits.push(ZoneEdit::RemoveDeadIslands(on));
     }
+    // #4380: `edge_clearance=rule` clears the pour's own value.
+    if text(args, "edge_clearance").map(str::trim) == Some("rule") {
+        edits.push(ZoneEdit::EdgeClearance(None));
+    } else if let Some(mm) = number(args, "edge_clearance")
+        .map_err(|why| format!("{why}, or `rule` to follow the board's edge rule"))?
+    {
+        edits.push(ZoneEdit::EdgeClearance(Some(mm)));
+    }
     if edits.is_empty() {
         return Err("`set_pour_properties` needs at least one of `priority`, \
-                    `islands_below` and `dead_copper`"
+                    `islands_below`, `neck_width`, `dead_copper` and `edge_clearance`"
             .to_string());
     }
     Ok(edits)
 }
 
 /// `set_pour_properties document=.. ids=.. [priority=..] [islands_below=..]
-/// [dead_copper=..]`: polygon pours only, as their Properties rows.
+/// [neck_width=..] [dead_copper=..] [edge_clearance=<mm>|rule]`: polygon
+/// pours only, as their Properties rows.
 pub(super) fn set_pour_properties(app: &mut Signex, args: &CommandArgs) -> Ran {
     let path = match named_board(app, args, "`set_pour_properties`") {
         Ok(path) => path,
@@ -102,7 +114,9 @@ pub(super) fn set_pour_properties(app: &mut Signex, args: &CommandArgs) -> Ran {
                         "id": z.uuid,
                         "priority": z.priority,
                         "islands_below_mm2": z.min_island_area,
+                        "neck_width_mm": z.neck_width,
                         "dead_copper": z.remove_dead_islands,
+                        "edge_clearance_mm": z.pour_edge_clearance_mm(),
                     })
                 })
                 .collect()

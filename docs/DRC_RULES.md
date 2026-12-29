@@ -130,7 +130,7 @@ keepouts alone.
 | Silkscreen to silkscreen | `on silk require spacing >= …` | the silkscreen of two parts, or of a part and a board drawing or string; two board drawings or strings are not checked against each other |
 | Mask sliver and expansion | `on mask require sliver >= … and expansion <= …` | the mask strip between two openings on one side (openings that touch leave none); the manual mask expansion of vias and tracks |
 | Paste expansion | `on paste require expansion >= … and expansion <= …` | the manual paste expansion of tracks |
-| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. A solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill are measured too (#4257), one finding per zone; a pour is cut at the outline but not pulled back from it, so one drawn up to the outline is a finding |
+| Board outline clearance | `on edge require clearance >= …` | each pad, free pad, track, copper arc, via and part copper drawing against the board outline, at its closest point; copper of no net included (#2515), and board drawings and strings on copper with it. A solid zone (a Fill, a Solid Region or a teardrop) and a pour's fill are measured too (#4257), one finding per zone. A pour fills kept this clearance from the outline and the through cutouts (#4299), on the canvas, in the check and in the board outputs, so a pour drawn up to the outline is no finding. A pour with its own Edge Clearance (#4380) fills and is held to that value instead, smaller or larger than the rule and with no edge rule on the board too; a finding of it names no rule. Tracks, pads and other copper keep the rule |
 | Courtyard overlap | `on courtyard require spacing >= 0mm` | the courtyards of two parts on one side; checked on every board, at a gap of 0 when no rule sets one (only courtyards that share area, not ones that touch), naming both parts and how far they overlap (#4116) |
 | Keepout | always | the board sketch's keepouts, against tracks, vias, pads and part bodies; copper drawings and strings, a board's or a footprint's own (#2883, #2912), are not tested yet |
 | Unrouted net | always | the links the ratsnest still shows |
@@ -219,6 +219,27 @@ the same test. A part whose body cannot be measured is an item not checked
 here and counts as off the board there. A board without an outline is not
 checked; one whose outline has a point that does not convert lists every
 part as an item not checked by this rule (#4099).
+
+**Matched length** (`builtin::matched_length`), **Matched length skew**
+(`builtin::matched_length_skew`) and **Matched length unrouted**
+(`builtin::matched_length_unrouted`, #4365) are built-in kinds with no rule
+text: the first two error by default, unrouted a warning (like an
+unconnected link, so a part-routed board does not fail twice for the same
+fact), their severity set like any built-in's, and waivable like any
+finding. They read the board's length-matching groups through the report
+the Length Matching tab reads, so a member's length is the tab's
+(`pcb_geom::net_matched_length_mm`: routed length plus via barrels). A
+member over or short of its group's band is one matched length finding,
+naming the member and the group with the length, its Δ from the target and
+the band; a member with no routed length, or a net the board does not
+have, is one matched length unrouted finding. A group
+that sets a skew and whose longest and shortest routed member are further
+apart than it is one matched length skew finding, naming the group, the
+two members, the spread and the skew; a spread equal to the skew passes
+(whole nm). A finding is keyed by its group and member, and its waiver
+lapses when the length, the target or the skew changes. A board without
+groups gets the report it got before. The groups:
+[PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md#design-rule-check).
 
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,

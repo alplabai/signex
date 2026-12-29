@@ -171,7 +171,7 @@ fn handle_selection_duplicate_requested(app: &mut Signex) -> Task<Message> {
     }
 
     // A failed copy must not paste whatever was on the clipboard before.
-    let outcome = app.handle_selection_copy_requested();
+    let outcome = copy_selection_for(app, "Duplicate");
     let write = app.mirror_copy_on_clipboard_task(outcome);
     if outcome != CopyOutcome::Carried {
         return Task::batch([write, app.finish_update()]);
@@ -186,6 +186,11 @@ fn handle_clipboard_smart_paste_requested(app: &mut Signex) {
 }
 
 fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
+    copy_selection_for(app, "Copy")
+}
+
+/// Copy the selection for `verb`, the command its Messages line names.
+fn copy_selection_for(app: &mut Signex, verb: &str) -> CopyOutcome {
     let Some(engine) = app.document_state.active_engine() else {
         return CopyOutcome::Failed;
     };
@@ -196,6 +201,9 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
     let grid = crate::canvas::grid::pitch_mm_exact(app.ui_state.grid_size_mm);
     match engine.copy_selection(selected, grid, &mut app_ids()) {
         Ok(Some(copied)) => {
+            if let Some(line) = left_out_line(verb, &engine.left_out_of_copy(selected)) {
+                crate::diagnostics::log_info(line);
+            }
             app.interaction_state.clipboard = Some(copied);
             app.interaction_state.pcb_clipboard = None;
             CopyOutcome::Carried
@@ -214,6 +222,22 @@ fn handle_selection_copy_requested(app: &mut Signex) -> CopyOutcome {
             CopyOutcome::Failed
         }
     }
+}
+
+/// The Messages line for what `verb` (Copy, Duplicate) left out of the
+/// selection, by kind (#4359; `Engine::left_out_of_copy` decides), or
+/// `None` when it left nothing out.
+fn left_out_line(verb: &str, left_out: &[signex_engine::LeftOut]) -> Option<String> {
+    if left_out.is_empty() {
+        return None;
+    }
+    let listed: Vec<String> = (left_out.iter())
+        .map(|l| format!("{} ({})", l.name, l.count))
+        .collect();
+    Some(format!(
+        "{verb}: left out what the clipboard does not carry: {}.",
+        listed.join(", ")
+    ))
 }
 
 fn handle_clipboard_paste_requested(app: &mut Signex) {
@@ -244,7 +268,12 @@ fn paste_with_offset(app: &mut Signex, offset_x: f64, offset_y: f64) {
                 kept: (),
                 step: None,
             };
-            run_click(app, RunShown::COMMAND, planned).ignore("a refusal is already in Messages");
+            let landed = run_click(app, RunShown::COMMAND, planned);
+            if landed.as_ref().is_ok_and(|landed| landed.changed) {
+                // A part from another project brings its picture (#4367).
+                app.note_pasted_pictures(payload.fragment(), &target);
+            }
+            landed.ignore("a refusal is already in Messages");
         }
         Ok(_) => {}
         Err(error) => crate::diagnostics::log_warning(format!(

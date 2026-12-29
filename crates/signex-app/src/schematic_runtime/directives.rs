@@ -81,13 +81,11 @@ pub(super) fn push(
     let paper = to_rgba(to_iced(&colors.paper));
     let family = resolve_family(None, snapshot.font_family.as_deref());
     for directive in &snapshot.directives {
-        let color = to_rgba(focus_color(
-            to_iced(&colors.no_connect),
-            focus_set,
-            directive.uuid(),
-        ));
-        let base = renderer_id(directive.uuid());
         let marks = drawing(directive, nets, transform.scale);
+        // Its own colour, else the theme's directive colour (#4358).
+        let ink = marks.color.as_ref().unwrap_or(&colors.no_connect);
+        let color = to_rgba(focus_color(to_iced(ink), focus_set, directive.uuid()));
+        let base = renderer_id(directive.uuid());
         let mut segments: Vec<(Point, Point)> = directive
             .region()
             .map(|r| edges(&r).to_vec())

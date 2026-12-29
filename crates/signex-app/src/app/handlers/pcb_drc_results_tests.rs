@@ -61,7 +61,7 @@ fn board() -> PcbBoard {
 }
 
 /// The board open in its tab, in the project, on an 800 x 600 canvas.
-fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
+pub(super) fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     board_app_with(dir, board())
 }
 
@@ -190,7 +190,7 @@ fn on_screen(app: &Signex, x: f32, y: f32) -> (f32, f32) {
 }
 
 /// The texts the DRC results panel shows, bidi marks dropped.
-fn panel_texts(app: &Signex) -> Vec<String> {
+pub(super) fn panel_texts(app: &Signex) -> Vec<String> {
     let ctx = &app.document_view.panel_ctx;
     let view = crate::panels::view_panel(PanelKind::Drc, ctx);
     crate::layout_probe::lay_out_texts(view, iced::Size::new(1400.0, 2000.0))
@@ -290,6 +290,7 @@ fn an_unchecked_board_edge_is_said_and_never_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
@@ -338,6 +339,7 @@ fn a_failed_fill_is_an_item_not_checked_and_never_shown_clean() {
         }],
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(!report.is_clean());
@@ -386,6 +388,7 @@ fn an_old_mirrored_stock_land_is_a_notice_and_never_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: vec![signex_drc::StaleStockLand {
             footprint: Uuid::from_u128(0x4244),
             designator: "Q1".into(),
@@ -442,6 +445,7 @@ fn a_rule_note_not_checked_is_a_notice_and_never_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -494,6 +498,7 @@ fn one_skipped_rule_is_one_gap_and_one_notice() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -539,6 +544,7 @@ fn a_run_without_rule_gaps_is_still_shown_clean() {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
     };
     assert!(drc.finish(
@@ -1034,7 +1040,14 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     };
     // A part outside its room has no Rules-tab limit; it opens Placement
     // (`domain_tests::a_part_outside_its_room_opens_the_rules_at_placement`).
-    for kind in K::ALL.into_iter().filter(|k| *k != K::PartOutsideRoom) {
+    // A length finding has none either; it opens High Speed (#4365).
+    let own_domain = [
+        K::PartOutsideRoom,
+        K::MatchedLength,
+        K::MatchedLengthSkew,
+        K::MatchedLengthUnrouted,
+    ];
+    for kind in K::ALL.into_iter().filter(|k| !own_domain.contains(k)) {
         let domains = kind
             .limits()
             .iter()
@@ -1065,6 +1078,9 @@ fn rule_links_open_the_catalog_domain_of_the_limit_they_check() {
     assert_eq!(rules_domain_of(K::MaskExpansion), Domain::Mask);
     assert_eq!(rules_domain_of(K::CourtyardOverlap), Domain::Placement);
     assert_eq!(rules_domain_of(K::Unconnected), Domain::Clearance);
+    assert_eq!(rules_domain_of(K::MatchedLength), Domain::HighSpeed);
+    assert_eq!(rules_domain_of(K::MatchedLengthSkew), Domain::HighSpeed);
+    assert_eq!(rules_domain_of(K::MatchedLengthUnrouted), Domain::HighSpeed);
     assert_eq!(BaseRule::Edge.domain(), Domain::Manufacturing);
     assert_eq!(BaseRule::Courtyard.domain(), Domain::Placement);
 }

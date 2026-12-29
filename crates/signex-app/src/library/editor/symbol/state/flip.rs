@@ -138,6 +138,11 @@ fn flip_graphic(kind: &mut SymbolGraphicKind, axis: f64) {
                 mirror_point(p, axis);
             }
         }
+        // The box mirrors and the picture stays as drawn, as a sheet image
+        // does (#4367).
+        SymbolGraphicKind::Image(image) => {
+            image.position.x = mirror_x(image.position.x + image.width, axis);
+        }
     }
 }
 
@@ -166,6 +171,9 @@ fn extent_centre_x(sym: &Symbol, pins: &[usize], graphics: &[usize]) -> Option<f
             SymbolGraphicKind::Text { position, .. } => xs.push(position[0]),
             SymbolGraphicKind::Polygon { vertices } => xs.extend(vertices.iter().map(|v| v[0])),
             SymbolGraphicKind::Bezier { points } => xs.extend(points.iter().map(|p| p[0])),
+            SymbolGraphicKind::Image(image) => {
+                xs.extend([image.position.x, image.position.x + image.width]);
+            }
         }
     }
     let min = xs.iter().copied().reduce(f64::min)?;

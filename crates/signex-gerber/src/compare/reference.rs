@@ -2,7 +2,7 @@
 //! files as the Signex exporter writes them, read back through the
 //! package reader. One exporter, one frame, one reader.
 
-use pcb_geom::Shape;
+use pcb_geom::{EdgeGaps, Shape};
 use signex_output::fab::{FabError, FabExtras, FabFileKind, FabOptions, generate};
 use signex_types::pcb::PcbBoard;
 
@@ -17,8 +17,12 @@ const REFERENCE_NAME: &str = "compare";
 /// board for another reason (no outline), and the refusal when a pour's
 /// fill could not be computed (#4012), a solid zone's outline could not be
 /// converted (#4211) or a pad's shape cannot be built (#4288): images
-/// without that copper are no reference.
-pub(super) fn of_board(board: &PcbBoard) -> Result<Option<Package>, CompareRefusal> {
+/// without that copper are no reference. Each pour is filled keeping its
+/// board-edge gap of `edge_gaps`, as the export does (#4299).
+pub(super) fn of_board(
+    board: &PcbBoard,
+    edge_gaps: &EdgeGaps,
+) -> Result<Option<Package>, CompareRefusal> {
     // Every output off but the images and the drill files. Starting from
     // `all` keeps this compiling when an output kind is added.
     let mut options = FabOptions::all(REFERENCE_NAME);
@@ -26,7 +30,8 @@ pub(super) fn of_board(board: &PcbBoard) -> Result<Option<Package>, CompareRefus
     options.test_netlist = false;
     options.ipc2581 = false;
     options.odb = None;
-    let set = match generate(board, &FabExtras::of_board(board), &options) {
+    let extras = FabExtras::of_board_keeping_edges(board, edge_gaps);
+    let set = match generate(board, &extras, &options) {
         Ok(set) => set,
         Err(FabError::PourFillsFailed(failed)) => {
             return Err(CompareRefusal::PourFillsFailed(failed));

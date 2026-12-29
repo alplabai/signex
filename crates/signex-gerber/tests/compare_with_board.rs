@@ -1,7 +1,7 @@
 //! Compare with board (mockup row 193d): a package Signex wrote for a board, read
 //! back and compared with that board, then with edited copies of it.
 
-use pcb_geom::PointNm;
+use pcb_geom::{EdgeGaps, PointNm};
 use serde_json::{Value, json};
 use signex_gerber::{
     CompareOptions, Comparison, CopperSide, DifferenceKind, FileFunction, Package, assemble,
@@ -9,6 +9,9 @@ use signex_gerber::{
 };
 use signex_output::fab::{FabExtras, FabFileKind, FabFrame, FabOptions, generate};
 use signex_types::pcb::{PcbBoard, Point};
+
+/// No pour keeps a board-edge gap: the boards here have no edge rule.
+const NONE: EdgeGaps = EdgeGaps::none();
 
 fn id(n: u32) -> String {
     format!("00000000-0000-0000-0000-{n:012}")
@@ -115,23 +118,33 @@ fn edited_board() -> PcbBoard {
 
 /// The Gerber, drill and job files Signex writes for `board`.
 fn written_files(board: &PcbBoard) -> Vec<(String, String)> {
+    written_files_keeping(board, &NONE)
+}
+
+/// The files Signex writes for `board` when its pours keep `gaps` from
+/// the board edge (#4299).
+fn written_files_keeping(board: &PcbBoard, gaps: &EdgeGaps) -> Vec<(String, String)> {
     let mut options = FabOptions::all("dcdc-buck");
     options.centroid = false;
     options.test_netlist = false;
     options.ipc2581 = false;
     options.odb = None;
-    generate(board, &FabExtras::of_board(board), &options)
-        .expect("the board has an outline")
-        .files
-        .into_iter()
-        .filter(|file| {
-            matches!(
-                file.kind,
-                FabFileKind::Gerber { .. } | FabFileKind::Drill { .. } | FabFileKind::Job
-            )
-        })
-        .map(|file| (file.name, file.contents))
-        .collect()
+    generate(
+        board,
+        &FabExtras::of_board_keeping_edges(board, gaps),
+        &options,
+    )
+    .expect("the board has an outline")
+    .files
+    .into_iter()
+    .filter(|file| {
+        matches!(
+            file.kind,
+            FabFileKind::Gerber { .. } | FabFileKind::Drill { .. } | FabFileKind::Job
+        )
+    })
+    .map(|file| (file.name, file.contents))
+    .collect()
 }
 
 fn read_back(files: &[(String, String)]) -> Package {
@@ -207,8 +220,8 @@ fn a_package_compared_with_its_own_board_has_no_differences() {
     let board = board(written_board());
     let package = read_back(&written_files(&board));
     assert!(package.problems().is_empty(), "{:#?}", package.problems());
-    let comparison =
-        compare_with_board(&package, &board, &CompareOptions::default(), &[]).expect("compared");
+    let comparison = compare_with_board(&package, &board, &NONE, &CompareOptions::default(), &[])
+        .expect("compared");
     assert_eq!(comparison.differences, Vec::new());
     assert_eq!(comparison.matching.len(), package.layers.len());
     for (index, found) in comparison.matching.iter().enumerate() {
@@ -222,12 +235,41 @@ fn a_package_compared_with_its_own_board_has_no_differences() {
     }
 }
 
+/// #4299: a package whose pour keeps the board-edge gap, compared with
+/// its board and the same gaps, has no differences; the board side drawn
+/// without the gap would differ along the whole edge.
+#[test]
+fn a_package_whose_pour_keeps_the_edge_gap_matches_its_board_with_that_gap() {
+    let mut value = written_board();
+    value["zones"] = json!([{
+        "uuid": id(4299), "net": 1, "layer": "TopCopper", "fill_type": "pour",
+        "outline": [pt(-5.0, -5.0), pt(35.0, -5.0), pt(35.0, 25.0), pt(-5.0, 25.0)],
+    }]);
+    let board = board(value);
+    let gaps = EdgeGaps::of_pours(&board, |_, _| 300_000);
+    assert!(!gaps.is_empty(), "the pour keeps a gap");
+    let package = read_back(&written_files_keeping(&board, &gaps));
+    assert!(package.problems().is_empty(), "{:#?}", package.problems());
+    let kept = compare_with_board(&package, &board, &gaps, &CompareOptions::default(), &[])
+        .expect("compared");
+    assert_eq!(kept.differences, Vec::new());
+    let gapless = compare_with_board(&package, &board, &NONE, &CompareOptions::default(), &[])
+        .expect("compared");
+    assert!(
+        gapless
+            .differences
+            .iter()
+            .any(|d| d.layer == layer_of(&package, &top())),
+        "a board side filled to the edge is not the package's L1"
+    );
+}
+
 #[test]
 fn the_overlay_is_the_board_in_the_exporter_frame() {
     let board = edited_board();
     let package = read_back(&written_files(&board));
-    let comparison =
-        compare_with_board(&package, &board, &CompareOptions::default(), &[]).expect("compared");
+    let comparison = compare_with_board(&package, &board, &NONE, &CompareOptions::default(), &[])
+        .expect("compared");
     let frame = FabFrame::of(&board);
     let outline: Vec<PointNm> = board
         .outline
@@ -272,8 +314,14 @@ fn an_edited_board_lists_each_difference_once() {
     l1.1 = break_aperture(&l1.1, "C,1.6");
     files.push(("fab-notes.gbr".to_string(), FAB_NOTES.to_string()));
     let package = read_back(&files);
-    let comparison = compare_with_board(&package, &edited_board(), &CompareOptions::default(), &[])
-        .expect("compared");
+    let comparison = compare_with_board(
+        &package,
+        &edited_board(),
+        &NONE,
+        &CompareOptions::default(),
+        &[],
+    )
+    .expect("compared");
     let top_layer = layer_of(&package, &top());
     let bottom_layer = layer_of(&package, &bottom());
 
@@ -351,13 +399,13 @@ fn a_shift_within_the_tolerance_is_not_a_difference() {
     let mut shifted = written_board();
     shifted["segments"][0] = track(30, (16.0, 10.005), (24.0, 10.005), 0.25, "TopCopper", 2);
     let shifted = board(shifted);
-    let default =
-        compare_with_board(&package, &shifted, &CompareOptions::default(), &[]).expect("compared");
+    let default = compare_with_board(&package, &shifted, &NONE, &CompareOptions::default(), &[])
+        .expect("compared");
     assert_eq!(default.differences, Vec::new(), "5 µm is within 0.010 mm");
     let tight = CompareOptions {
         tolerance_nm: 1_000,
     };
-    let strict = compare_with_board(&package, &shifted, &tight, &[]).expect("compared");
+    let strict = compare_with_board(&package, &shifted, &NONE, &tight, &[]).expect("compared");
     let kinds: Vec<DifferenceKind> = strict.differences.iter().map(|d| d.kind).collect();
     assert_eq!(
         kinds,
@@ -386,6 +434,7 @@ fn a_layer_matched_by_hand_overrides_its_function() {
     let comparison = compare_with_board(
         &package,
         &board(written_board()),
+        &NONE,
         &CompareOptions::default(),
         &by_hand,
     )
@@ -412,8 +461,14 @@ fn a_board_with_no_outline_leaves_every_layer_unmatched() {
     let package = read_back(&written_files(&board(written_board())));
     let mut value = written_board();
     value["outline"] = json!([]);
-    let comparison = compare_with_board(&package, &board(value), &CompareOptions::default(), &[])
-        .expect("compared");
+    let comparison = compare_with_board(
+        &package,
+        &board(value),
+        &NONE,
+        &CompareOptions::default(),
+        &[],
+    )
+    .expect("compared");
     assert_eq!(comparison.matching.len(), package.layers.len());
     assert!(comparison.matching.iter().all(|m| m.board.is_none()));
     assert_eq!(comparison.differences.len(), package.layers.len());
@@ -455,7 +510,7 @@ fn a_board_with_an_unconvertible_solid_zone_is_refused_naming_it() {
         "outline": [pt(1.0, 1.0), pt(9.0, 1.0), pt(2_000_000.0, 9.0)],
     }]);
     let failed = board(value);
-    let refused = compare_with_board(&package, &failed, &CompareOptions::default(), &[]);
+    let refused = compare_with_board(&package, &failed, &NONE, &CompareOptions::default(), &[]);
     let zone = signex_output::fab::FailedZone {
         zone: failed.zones[0].uuid,
         copper: signex_types::pcb_layer::CopperLayer::Top,
@@ -481,7 +536,7 @@ fn a_board_with_a_failed_fill_is_refused_naming_the_pour() {
         "outline": [pt(1.0, 1.0), pt(9.0, 1.0), pt(9.0, 9.0)],
     }]);
     let failed = board(value);
-    let refused = compare_with_board(&package, &failed, &CompareOptions::default(), &[]);
+    let refused = compare_with_board(&package, &failed, &NONE, &CompareOptions::default(), &[]);
     let pour = pcb_geom::FailedFill {
         zone: failed.zones[0].uuid,
         why: pcb_geom::Unfilled::Hatch,

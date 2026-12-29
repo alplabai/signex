@@ -103,6 +103,10 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }],
         child_sheets: vec![ChildSheet {
             uuid: uid(CHILD),

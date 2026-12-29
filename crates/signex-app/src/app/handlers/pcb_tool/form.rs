@@ -52,6 +52,9 @@ pub struct BoardToolDefaults {
     pub area_net: Option<u32>,
     /// A pour's clearance; 0 follows the board's.
     pub pour_clearance_mm: Option<f64>,
+    /// A pour's own board-edge clearance (#4380); `None` follows the
+    /// board's edge rule.
+    pub pour_edge_clearance_mm: Option<f64>,
     pub pour_min_thickness_mm: Option<f64>,
     /// How the Arc tool's clicks make an arc (#2373).
     pub arc_mode: ArcMode,
@@ -82,6 +85,8 @@ pub struct BoardToolDefaults {
     /// A pour's priority and island rules (#2216).
     pub pour_priority: Option<f64>,
     pub pour_min_island_mm2: Option<f64>,
+    /// A pour's neck width (#4371).
+    pub pour_neck_width_mm: Option<f64>,
     pub pour_remove_dead_islands: Option<bool>,
     /// A pour's corners and size (#2578), fill mode and hatch (#2579).
     pub pour_corners: Option<PourCorners>,
@@ -107,9 +112,12 @@ impl BoardToolDefaults {
         let edits = [
             self.area_net.map(ZoneEdit::Net),
             self.pour_clearance_mm.map(ZoneEdit::Clearance),
+            self.pour_edge_clearance_mm
+                .map(|mm| ZoneEdit::EdgeClearance(Some(mm))),
             self.pour_min_thickness_mm.map(ZoneEdit::MinThickness),
             self.pour_priority.map(ZoneEdit::Priority),
             self.pour_min_island_mm2.map(ZoneEdit::MinIslandArea),
+            self.pour_neck_width_mm.map(ZoneEdit::NeckWidth),
             self.pour_remove_dead_islands
                 .map(ZoneEdit::RemoveDeadIslands),
             self.pour_corners.map(ZoneEdit::Corners),
@@ -512,6 +520,7 @@ fn edit_area_tool_value(app: &mut Signex, edit: &PrimitiveEdit, what: MessageId)
     match zone_edit {
         ZoneEdit::Net(net) if is_copper => defaults.area_net = Some(net),
         ZoneEdit::Clearance(v) if zone.is_pour() => defaults.pour_clearance_mm = Some(v),
+        ZoneEdit::EdgeClearance(v) if zone.is_pour() => defaults.pour_edge_clearance_mm = v,
         ZoneEdit::MinThickness(v) if zone.is_pour() => {
             defaults.pour_min_thickness_mm = Some(v);
         }
@@ -519,6 +528,7 @@ fn edit_area_tool_value(app: &mut Signex, edit: &PrimitiveEdit, what: MessageId)
         ZoneEdit::MinIslandArea(v) if zone.is_pour() => {
             defaults.pour_min_island_mm2 = Some(v);
         }
+        ZoneEdit::NeckWidth(v) if zone.is_pour() => defaults.pour_neck_width_mm = Some(v),
         ZoneEdit::RemoveDeadIslands(on) if zone.is_pour() => {
             defaults.pour_remove_dead_islands = Some(on);
         }

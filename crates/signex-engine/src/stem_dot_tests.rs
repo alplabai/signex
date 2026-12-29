@@ -26,6 +26,8 @@ fn net_parameters(at: (f64, f64)) -> SchDirective {
         rules: NetRules::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -35,6 +37,7 @@ fn diff_pair(at: (f64, f64), class: Option<&str>) -> SchDirective {
         position: Point::new(at.0, at.1),
         class: class.map(str::to_string),
         display: Default::default(),
+        color: None,
     }
 }
 

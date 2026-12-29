@@ -232,6 +232,28 @@ pub(super) fn add_project_local_labels(
     file_project_findings(by_path, graph, found, overrides);
 }
 
+/// The Global harness port pass (#4374): same-named Global ports join across
+/// sheets and placements, so what they carry and what they join is judged
+/// over the project, never on a sheet checked alone. None without a project
+/// root.
+pub(super) fn add_project_global_harness_ports(
+    by_path: &mut ViolationsByPath,
+    graph: &AssembledGraph,
+    roots: &[signex_net::ProjectRoot],
+    overrides: &HashMap<RuleKind, Severity>,
+) {
+    if roots.is_empty() {
+        return;
+    }
+    let project = signex_net::ProjectGraph {
+        sheets: &graph.sheets,
+        resolved: &graph.resolved,
+        roots,
+    };
+    let found = crate::project_global_harness_ports(&project);
+    file_project_findings(by_path, graph, found, overrides);
+}
+
 /// File each project-pass finding under the path the graph read its sheet
 /// from, and re-sort the lists it lands in.
 fn file_project_findings(

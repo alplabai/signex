@@ -56,6 +56,8 @@ impl RuleKind {
             RuleKind::RepeatEntryNeedsBus => "repeat_entry_needs_bus",
             RuleKind::HarnessEntryMismatch => "harness_entry_mismatch",
             RuleKind::HarnessTypeConflict => "harness_type_conflict",
+            RuleKind::HarnessPortUnjoined => "harness_port_unjoined",
+            RuleKind::HarnessPortJoined => "harness_port_joined",
             RuleKind::ImageFileMissing => "image_file_missing",
             RuleKind::NetClassConflict => "net_class_conflict",
             RuleKind::DiffPairPartnerMissing => "diff_pair_partner_missing",

@@ -90,7 +90,9 @@ pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
 pub use fill_index::{FillGap, FillIndex};
-pub use fills_and_rats::{FillsAndRats, fills_and_rats, fills_and_rats_on};
+pub use fills_and_rats::{
+    FillsAndRats, fills_and_rats, fills_and_rats_keeping_edges_on, fills_and_rats_on,
+};
 pub use flip::flip_footprint;
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
@@ -114,14 +116,14 @@ pub use item_box::item_box;
 pub use measure::{Span, edge_gap, outline_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
-    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph,
-    net_graph_all_rings, nodes_touch,
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match,
+    islands_match_keeping_edges, net_graph, net_graph_all_rings, nodes_touch,
 };
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
     tracks_length_mm, via_span,
 };
-pub use net_report::{NetReport, net_named, net_reports};
+pub use net_report::{NetReport, net_named, net_reports, net_reports_keeping_edges};
 pub use off_board::{
     OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
     off_board_footprints, parts_off_board,
@@ -172,11 +174,12 @@ pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rota
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
-pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
+pub use via_barrel::{net_matched_length_mm, net_via_barrels_measurable, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
-    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
-    zone_fills_for_output, zone_fills_for_output_keeping_edges, zone_fills_keeping_edges,
-    zone_fills_of_nets, zones_affected_by,
+    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_keeping_edges,
+    zone_fills_after_keeping_edges_on, zone_fills_after_on, zone_fills_for_output,
+    zone_fills_for_output_keeping_edges, zone_fills_keeping_edges, zone_fills_of_nets,
+    zone_fills_of_nets_keeping_edges, zones_affected_by,
 };

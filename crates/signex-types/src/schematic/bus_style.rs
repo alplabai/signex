@@ -1,5 +1,6 @@
-//! How a bus row stores its style keys in `.snxsch`. Format:
-//! `docs/architecture/snxsch-wire-color.md`, "Bus width and colour".
+//! How a bus row stores its style keys in `.snxsch`; a text note's colour keys
+//! share the `color` codec. Format: `docs/architecture/snxsch-wire-color.md`,
+//! "Bus width and colour".
 
 /// Whether a stored bus width is the unset 0, which the row omits.
 pub(super) fn is_unset(width_mm: &f64) -> bool {
@@ -34,7 +35,7 @@ pub(super) mod color {
         };
         Color::parse_hex(&value).map(Some).ok_or_else(|| {
             let shown: String = value.chars().take(VALUE_SHOWN_CHARS).collect();
-            D::Error::custom(format!("bus color {shown:?} is not #RRGGBB or #RRGGBBAA"))
+            D::Error::custom(format!("color {shown:?} is not #RRGGBB or #RRGGBBAA"))
         })
     }
 }

@@ -105,6 +105,9 @@ struct GlbJob {
     /// inside its own folder, and a file that leads out is not read.
     confined: bool,
     include_vias: bool,
+    /// The board-edge clearance each pour keeps (#4382), as the
+    /// fabrication files keep it.
+    edge_gaps: pcb_geom::EdgeGaps,
     /// What the warnings are worded in.
     i18n: Arc<I18n>,
 }
@@ -182,6 +185,9 @@ fn board_glb_job(app: &Signex, board: &Path, include_vias: bool) -> Option<GlbJo
         libraries,
         confined,
         include_vias,
+        // A rule set that does not compile is said in Messages, and the
+        // pours are written with no gap (#4299's output rule).
+        edge_gaps: app.output_pour_edge_gaps(board, pcb),
         i18n: app.ui_state.i18n.clone(),
     })
 }
@@ -390,6 +396,7 @@ fn make_board_glb(job: GlbJob) -> Result<BoardGlbBuilt, GlbFailure> {
         models: &models,
         colors: board_3d_colors(),
         include_vias: job.include_vias,
+        edge_gaps: &job.edge_gaps,
     });
     let mut built = BoardGlbBuilt {
         bytes: Vec::new(),
@@ -455,4 +462,126 @@ fn unread_model_parts(board: &PcbBoard, failures: &[(String, String)]) -> Vec<St
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::board_output::tests::{app_with_pcb, board};
+    use signex_types::project::ProjectRules;
+
+    /// #4382: the glTF job fills the pours keeping the board-edge gap the
+    /// project's edge rule gives them, as the fabrication files do; with no
+    /// edge rule it keeps none.
+    #[test]
+    fn the_glb_job_takes_the_pours_edge_gap_from_the_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut pcb = board();
+        pcb.zones.push(
+            serde_json::from_value(json!({
+                "uuid": uuid::Uuid::from_u128(40), "net": 2, "net_name": "GND",
+                "layer": "TopCopper", "fill_type": "pour",
+                "outline": [{"x": -5.0, "y": -5.0}, {"x": 55.0, "y": -5.0},
+                            {"x": 55.0, "y": 35.0}, {"x": -5.0, "y": 35.0}],
+            }))
+            .expect("a pour"),
+        );
+        let (mut app, path) = app_with_pcb(dir.path(), pcb);
+        let plain = board_glb_job(&app, &path, false).expect("the board is open");
+        assert!(plain.edge_gaps.is_empty(), "no edge rule: no gap");
+        let mut rules = ProjectRules::default();
+        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm then error".into());
+        app.document_state.projects[0].data.rules = Some(rules);
+        let job = board_glb_job(&app, &path, false).expect("the board is open");
+        assert!(!job.edge_gaps.is_empty(), "the pour keeps the rule's gap");
+    }
+
+    /// A net-2 pour drawn past the fixture board's 50 x 30 mm outline.
+    fn poured() -> PcbBoard {
+        let mut pcb = board();
+        pcb.zones.push(
+            serde_json::from_value(json!({
+                "uuid": uuid::Uuid::from_u128(40), "net": 2, "net_name": "GND",
+                "layer": "TopCopper", "fill_type": "pour",
+                "outline": [{"x": -5.0, "y": -5.0}, {"x": 55.0, "y": -5.0},
+                            {"x": 55.0, "y": 35.0}, {"x": -5.0, "y": 35.0}],
+            }))
+            .expect("a pour"),
+        );
+        pcb
+    }
+
+    /// The gaps an output takes under the rule text `dsl`, and the log lines
+    /// about missing edge clearance it left.
+    fn output_gaps_under(dsl: &str) -> (bool, usize) {
+        let _ = crate::diagnostics::init_logging();
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, path) = app_with_pcb(dir.path(), poured());
+        let mut rules = ProjectRules::default();
+        rules.drc.dsl = Some(dsl.into());
+        app.document_state.projects[0].data.rules = Some(rules);
+        let mark = crate::diagnostics::newest_entry_id();
+        let gaps = app.output_pour_edge_gaps(&path, &poured());
+        let said = (crate::diagnostics::entries_since(mark).entries.iter())
+            .filter(|e| e.message.contains("edge clearance"))
+            .count();
+        (gaps.is_empty(), said)
+    }
+
+    /// Review of #4389, control: a rule text that compiles gives the gap
+    /// and no line.
+    #[test]
+    fn a_good_edge_rule_gives_an_output_its_gap() {
+        let good = "rule edge_gap on edge require clearance >= 1mm then error";
+        assert_eq!(output_gaps_under(good), (false, 0));
+    }
+
+    /// Review of #4389: rule text that does not parse leaves the output
+    /// without its gap, so the output says so.
+    #[test]
+    fn an_output_without_its_edge_gap_says_so_when_the_rule_text_does_not_parse() {
+        let broken = "rule edge_gap on edge require clearance >= 1mm then error\nrule broken on";
+        let (gapless, said) = output_gaps_under(broken);
+        assert!(!gapless || said > 0, "gapless {gapless}, lines {said}");
+    }
+
+    /// Top copper in the 3D view's scene at board point (`x`, `y`).
+    fn scene_copper_at(app: &Signex, x: f32, y: f32) -> bool {
+        let built = app.board_3d_scene().expect("the 3D view is shown");
+        let scene = &built.scene;
+        let origin = [x, -y, scene.thickness_mm + 1.0];
+        (scene.layer_ranges.iter())
+            .filter(|(name, _)| name.as_str() == "Top/Copper")
+            .any(|(_, range)| {
+                (scene.scene)
+                    .ray_hit(range.clone(), origin, [0.0, 0.0, -1.0])
+                    .is_some()
+            })
+    }
+
+    /// #4382: the 3D view, opened through `update`, fills the pour with
+    /// the gap of the project's edge rule; set after the view opened, the
+    /// rule reaches the scene at the next message, worked out in `update`.
+    #[test]
+    fn the_3d_view_keeps_the_pours_edge_gap_from_the_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _path) = app_with_pcb(dir.path(), poured());
+        crate::app::board_output::tests::run(&mut app, "view_board_3d");
+        assert!(
+            scene_copper_at(&app, 49.5, 15.0),
+            "no rule: copper to the edge"
+        );
+        let mut rules = ProjectRules::default();
+        rules.drc.dsl = Some("rule edge_gap on edge require clearance >= 1mm then error".into());
+        app.document_state.projects[0].data.rules = Some(rules);
+        let _ = app.update(Message::Ui(crate::app::UiMsg::Noop));
+        assert!(
+            !scene_copper_at(&app, 49.5, 15.0),
+            "0.5 mm from the edge: bare"
+        );
+        assert!(
+            scene_copper_at(&app, 48.0, 15.0),
+            "past the 1 mm gap: copper"
+        );
+    }
 }

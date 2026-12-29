@@ -375,6 +375,7 @@ fn resolved() -> ResolvedPlacement {
         datasheet: String::new(),
         fields: r.fields,
         field_anchors: Default::default(),
+        pictures: Vec::new(),
     }
 }
 
@@ -471,6 +472,53 @@ fn change_swaps_only_the_reviewed_part_in_one_undo_step() {
         doc.symbols.iter().all(|s| s.footprint == "R_0402"),
         "one undo restores the part"
     );
+}
+
+/// #4367 review: the new part's symbol pictures wait as copies into the
+/// project once the change lands, as a placement's do.
+#[test]
+fn change_notes_the_new_symbol_s_pictures_for_the_save() {
+    let (mut app, target) = app_changing_r5();
+    let bytes: std::sync::Arc<[u8]> = b"\x89PNG-4367-change".as_slice().into();
+    let hash = signex_types::image_asset::content_hash(&bytes);
+    let file = format!("assets/images/{hash}.png");
+    let mut new_part = resolved();
+    new_part.pictures = vec![crate::library::messages::LibraryPicture {
+        file: file.clone(),
+        hash: hash.clone(),
+        read: Ok(bytes),
+    }];
+    send(
+        &mut app,
+        PlacedPartMsg::ChangePartResolved {
+            target: target.clone(),
+            row_id: NEW_ROW,
+            result: Ok(Box::new(new_part)),
+        },
+    );
+    assert!(
+        app.document_state.image_copies.is_empty(),
+        "not before Change"
+    );
+
+    send(&mut app, PlacedPartMsg::ChangeConfirmed);
+
+    assert_eq!(
+        app.document_state.engines[&PathBuf::from(SHEET)]
+            .document()
+            .symbols[0]
+            .row_id,
+        Some(NEW_ROW),
+        "R5 changed"
+    );
+    let [copy] = app.document_state.image_copies.as_slice() else {
+        panic!("one copy: {:?}", app.document_state.image_copies);
+    };
+    assert_eq!(
+        (copy.file.as_str(), copy.hash.as_str()),
+        (file.as_str(), hash.as_str())
+    );
+    assert_eq!(copy.root, PathBuf::from("/p"), "into the sheet's folder");
 }
 
 /// The one command is a batch: a part a locked union holds, whose own lock is

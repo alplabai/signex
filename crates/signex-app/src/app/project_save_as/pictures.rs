@@ -1,10 +1,11 @@
 //! The pictures a Save Project As copy takes (#3275, #3660): every picture
 //! file a sheet of the copy places, at the path the sheet names, never a
-//! free name. An open sheet gives its pictures from its engine; any other
-//! sheet is read as the copy writes it, and one that does not read is named
-//! in Messages. A picture still waiting for its copy into the project comes
-//! from memory; any other is read from the original project folder by
-//! `images::read::read_placed_image`, which refuses a path out of the
+//! free name, and every picture of a library body a sheet or the project's
+//! table holds (#4367). An open sheet gives its pictures from its engine;
+//! any other sheet is read as the copy writes it, and one that does not
+//! read is named in Messages. A picture still waiting for its copy into the
+//! project comes from memory; any other is read from the original project
+//! folder by `images::read::read_placed_image`, which refuses a path out of the
 //! project or through a link out of it, reads regular files only up to the
 //! image cap, and checks the content is what the sheet placed. A picture it
 //! cannot read is left out and said in Messages, as the original draws it
@@ -38,8 +39,14 @@ pub(super) struct PlacedPictures {
 
 impl PlacedPictures {
     /// The pictures of the sheets `listed` holds: those of the `open` ones
-    /// now, the others as their bytes are noted.
-    pub(super) fn of(listed: &[Listed], open: &[OpenSheetPictures], i18n: Arc<I18n>) -> Self {
+    /// now, the others as their bytes are noted; and those of the bodies of
+    /// the project's table (`table`, #4367).
+    pub(super) fn of(
+        listed: &[Listed],
+        open: &[OpenSheetPictures],
+        table: &[(String, String)],
+        i18n: Arc<I18n>,
+    ) -> Self {
         let is_open = |rel: &PathBuf| open.iter().any(|(sheet, _)| sheet == rel);
         let sheets = listed
             .iter()
@@ -54,10 +61,8 @@ impl PlacedPictures {
             placed: Vec::new(),
             i18n,
         };
-        for (_, placed) in open {
-            for key in placed {
-                pictures.place(key.clone());
-            }
+        for key in open.iter().flat_map(|(_, placed)| placed).chain(table) {
+            pictures.place(key.clone());
         }
         pictures
     }
@@ -85,10 +90,13 @@ impl PlacedPictures {
             crate::diagnostics::log_worded_warning(line.into_string());
             return;
         };
-        for drawing in &file.sheet.drawings {
-            if let SchDrawing::Image(image) = drawing {
-                self.place((image.file.clone(), image.hash.clone()));
-            }
+        let drawn = (file.sheet.drawings.iter()).filter_map(|drawing| match drawing {
+            SchDrawing::Image(image) => Some(image),
+            _ => None,
+        });
+        // The pictures of the library bodies the sheet embeds (#4367).
+        for image in drawn.chain(file.sheet.body_images()) {
+            self.place((image.file.clone(), image.hash.clone()));
         }
     }
 

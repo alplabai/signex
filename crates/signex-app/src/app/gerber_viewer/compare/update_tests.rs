@@ -68,6 +68,7 @@ fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure>
         paths: open(app).paths.clone(),
         tolerance_nm: compare.map_or(10_000, |c| c.tolerance_nm),
         by_hand: compare.map(|c| c.by_hand.clone()).unwrap_or_default(),
+        edge_rules: Default::default(),
     })
 }
 
@@ -245,6 +246,7 @@ fn a_board_with_a_pad_that_cannot_be_built_is_refused_and_the_bar_names_it() {
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        edge_rules: Default::default(),
     });
     let Err(CompareFailure::PadsUnbuildable { pads, .. }) = &result else {
         panic!("refused for its pad: {result:?}");
@@ -375,7 +377,8 @@ fn a_layer_match_by_hand_runs_the_compare_again_with_the_override() {
     assert_eq!(compare(&app).job, job + 1, "a compare was started");
     // What that compare gives, on the board already read.
     let board = compare(&app).board.clone().expect("the board read");
-    let again = run::run(job_of(open(&app), BoardSource::Loaded(board))).expect("compared");
+    let source = BoardSource::Loaded(board);
+    let again = run::run(job_of(open(&app), source, Default::default())).expect("compared");
     assert_eq!(again.comparison.matching[notes].board, Some(top()));
     assert!(again.comparison.matching[notes].by_hand);
     let new_job = compare(&app).job;
@@ -695,6 +698,7 @@ fn the_cross_selection_names_the_net_and_the_part_of_the_pin() {
     let comparison = signex_gerber::compare_with_board(
         &package,
         &edited_board(),
+        &pcb_geom::EdgeGaps::none(),
         &signex_gerber::CompareOptions::default(),
         &[],
     )
@@ -716,4 +720,44 @@ fn the_cross_selection_names_the_net_and_the_part_of_the_pin() {
         .find(|d| d.kind == DifferenceKind::UnmatchedLayer)
         .expect("the fab notes");
     assert!(super::show_pcb::cross_selection(&edited_board(), none).is_empty());
+}
+
+/// #4382: a compare whose board rules do not compile (a net class whose
+/// clearance is no number covers every net) compares the pours with no
+/// edge gap and, when it lands through `update`, says so in Messages in
+/// the compare's own words.
+#[test]
+fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let board = save_board(dir.path(), &edited_board());
+    let mut app = app_with_package(dir.path());
+    send(&mut app, CompareMsg::Requested);
+    let job = compare(&app).job;
+    let mut broken = signex_types::net_class::NetClass::named("Broken");
+    broken.patterns = vec!["*".into()];
+    broken.clearance = f64::NAN;
+    let edge_rules = super::edge_rules::EdgeRules::of_setup(&board, vec![broken]);
+    let opened = open(&app);
+    let result = run::run(CompareJob {
+        source: BoardSource::Search(vec![board.clone()]),
+        package: opened.package.clone(),
+        paths: opened.paths.clone(),
+        tolerance_nm: 10_000,
+        by_hand: Vec::new(),
+        edge_rules: std::sync::Arc::new(edge_rules),
+    });
+    assert!(
+        result.as_ref().is_ok_and(|run| run.no_edge_gaps.is_some()),
+        "the run keeps why"
+    );
+    let mark = crate::diagnostics::newest_entry_id();
+    send(&mut app, CompareMsg::Compared { job, result });
+    let said = crate::diagnostics::entries_since(mark).entries;
+    assert!(
+        said.iter().any(|e| e
+            .message
+            .contains("the pours are compared with no board-edge clearance")),
+        "{said:?}"
+    );
 }

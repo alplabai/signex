@@ -104,7 +104,9 @@ fn read_counts(app: &Signex, args: &CommandArgs) -> Result<(RatsnestKey, Option<
     };
     let revision = app.board_revision(&path);
     let ratsnest = &app.interaction_state.pcb_ratsnest;
-    let answer = (ratsnest.counts_for(&path, revision))
+    // Counts of other edge gaps (a rule edited since) are owed (#4389).
+    let gaps = app.pour_edge_gaps_now(&path, board);
+    let answer = (ratsnest.counts_keeping(&path, revision, &gaps))
         .map(|counts| answer_json(board, &name, wanted, counts));
     Ok(((path, revision), answer))
 }
@@ -127,8 +129,10 @@ fn query_unrouted_connections(
         // A headless run has no window to keep answering: the board
         // job's pass runs here, its counts kept as a job's are.
         if let Some(board) = app.document_state.pcb_board(&key.0) {
-            let counts = pcb_geom::fills_and_rats(board, None).counts;
-            (app.interaction_state.pcb_ratsnest).keep_counts(key.clone(), counts);
+            let gaps = app.pour_edge_gaps_now(&key.0, board);
+            let one = pcb_geom::OneWorker;
+            let counts = pcb_geom::fills_and_rats_keeping_edges_on(board, None, &gaps, &one).counts;
+            (app.interaction_state.pcb_ratsnest).keep_counts(key.clone(), gaps, counts);
         }
         return match read_counts(app, args) {
             Ok((_, Some(answer))) => (CommandOutcome::Answered(answer), Task::none()),

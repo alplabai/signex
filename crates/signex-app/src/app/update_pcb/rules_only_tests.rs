@@ -39,6 +39,8 @@ fn class_and_rule_sheet() -> SchematicSheet {
         },
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     });
     sheet
 }
@@ -137,6 +139,8 @@ fn a_class_half_the_table_refuses_leaves_the_rules_unstored() {
         rules: NetRules::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     });
     let mut app = headless_project_with_sheet(tmp.path(), board, sheet);
     open_dialog(&mut app);

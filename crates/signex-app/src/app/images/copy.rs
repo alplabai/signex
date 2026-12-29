@@ -9,8 +9,11 @@
 //! sheets that name it dirty and runs again on the next save. The copies run
 //! before the sheet's write, inside the save the quit waits for, and a sheet
 //! that still owes one is not marked clean. A file already there with other
-//! content is never replaced; the copy takes a free name and the images
-//! follow it. Rules: docs/SCHEMATIC_IMAGES.md, "Copy on save".
+//! content is never replaced; the copy takes a free name and the sheet
+//! images follow it. A picture a library body names (#4367) never takes a
+//! free name: rewriting the body would make it another version than its
+//! library's, so the copy is refused and stays owed. Rules:
+//! docs/SCHEMATIC_IMAGES.md, "Copy on save".
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -22,7 +25,7 @@ use signex_types::image_asset::PendingImageCopy;
 use signex_types::schematic::{SchDrawing, SchematicSheet};
 
 use super::ImagesMsg;
-use super::read::{CopyFailure, CopyLanded, write_image_copy};
+use super::read::{CopyFailure, CopyLanded, write_image_copy, write_image_copy_at_its_path};
 use super::reencode::Reencoded;
 use crate::app::sheet_write::SheetWrite;
 use crate::app::{Message, Signex, UndoGroupKind};
@@ -39,28 +42,54 @@ pub struct CopiesFor {
     pub target: PathBuf,
 }
 
+/// `(file, hash)` of a picture a library body names: its copy keeps its path.
+pub(crate) type BodyPictures = HashSet<(String, String)>;
+
 /// Write each copy, blocking: run it off the UI thread.
+#[cfg(test)]
 pub(crate) fn write_image_copies(
     copies: Vec<PendingImageCopy>,
+) -> Vec<(PendingImageCopy, CopyResult)> {
+    write_image_copies_keeping(copies, &BodyPictures::new())
+}
+
+/// Write each copy, blocking; a copy of a picture `bodies` names is written
+/// at its own path only (#4367): another file of other content there
+/// refuses it rather than send it to a free name.
+pub(crate) fn write_image_copies_keeping(
+    copies: Vec<PendingImageCopy>,
+    bodies: &BodyPictures,
 ) -> Vec<(PendingImageCopy, CopyResult)> {
     copies
         .into_iter()
         .map(|copy| {
-            let result = write_image_copy(&copy);
+            let result = if names(bodies, &copy) {
+                write_image_copy_at_its_path(&copy)
+            } else {
+                write_image_copy(&copy)
+            };
             (copy, result)
         })
         .collect()
 }
 
-/// `(file, hash)` of every image of `sheet`.
+/// Whether `copy` writes a picture `bodies` names.
+fn names(bodies: &BodyPictures, copy: &PendingImageCopy) -> bool {
+    bodies.contains(&(copy.file.clone(), copy.hash.clone()))
+}
+
+/// `(file, hash)` of every image of `sheet`, the pictures of its library
+/// bodies (#4367) included.
 fn named_images(sheet: &SchematicSheet) -> HashSet<(&str, &str)> {
     sheet
         .drawings
         .iter()
         .filter_map(|d| match d {
-            SchDrawing::Image(image) => Some((image.file.as_str(), image.hash.as_str())),
+            SchDrawing::Image(image) => Some(image),
             _ => None,
         })
+        .chain(sheet.body_images())
+        .map(|image| (image.file.as_str(), image.hash.as_str()))
         .collect()
 }
 
@@ -141,13 +170,19 @@ impl Signex {
     pub(crate) fn write_image_copies_blocking(&mut self, path: &Path) {
         let copies = self.image_copies_for_save(path, path);
         if !copies.is_empty() {
-            let results = write_image_copies(copies);
+            let results = write_image_copies_keeping(copies, &self.body_pictures());
             let save = CopiesFor {
                 source: path.to_path_buf(),
                 target: path.to_path_buf(),
             };
             self.image_copies_written(&save, results);
         }
+    }
+
+    /// `(file, hash)` of every picture a library body of an open sheet holds
+    /// (#4367): a copy of one keeps its path.
+    pub(crate) fn body_pictures(&self) -> BodyPictures {
+        body_pictures(self)
     }
 
     /// Whether the open sheet at `path` shows a picture whose copy into its
@@ -290,13 +325,14 @@ fn begin_image_copies(app: &Signex, source: &Path, target: &Path) -> Task<Messag
         return Task::none();
     }
     let held = copies.clone();
+    let bodies = app.body_pictures();
     let save = CopiesFor {
         source: source.to_path_buf(),
         target: target.to_path_buf(),
     };
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || write_image_copies(copies))
+            crate::io_ports::worker::run_job(move || write_image_copies_keeping(copies, &bodies))
                 .await
                 .unwrap_or_else(|error| {
                     // The writer stopped: every copy waits for the next save.
@@ -315,22 +351,35 @@ fn begin_image_copies(app: &Signex, source: &Path, target: &Path) -> Task<Messag
     )
 }
 
+fn body_pictures(app: &Signex) -> BodyPictures {
+    let engines = app.document_state.engines.values();
+    engines
+        .flat_map(|engine| engine.document().body_images())
+        .map(|image| (image.file.clone(), image.hash.clone()))
+        .collect()
+}
+
 fn sheet_owes_image_copy(app: &Signex, path: &Path) -> bool {
     app.sheet_owes_image_copy_into(path, &app.image_root(path))
 }
 
+/// A picture the sheet names is owed to `root`: its copy waits, or the read
+/// of a pasted part's picture that may become one is still pending
+/// (`paste_pictures.rs`), so the save, close and quit gates keep the sheet.
 fn sheet_owes_image_copy_into(app: &Signex, path: &Path, root: &Path) -> bool {
     let docs = &app.document_state;
-    if docs.image_copies.is_empty() {
+    if docs.image_copies.is_empty() && docs.pasted_pictures.is_empty() {
         return false;
     }
     let Some(engine) = docs.engines.get(path) else {
         return false;
     };
     let named = named_images(engine.document());
-    docs.image_copies
-        .iter()
-        .any(|copy| copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str())))
+    let copy_owed = (docs.image_copies.iter())
+        .any(|copy| copy.root == root && named.contains(&(copy.file.as_str(), copy.hash.as_str())));
+    let read_pending = (docs.pasted_pictures.iter())
+        .any(|read| read.root == root && named.contains(&(read.file.as_str(), read.hash.as_str())));
+    copy_owed || read_pending
 }
 
 fn keep_unsaved_while_copy_owed_into(app: &mut Signex, path: &Path, root: &Path) {
@@ -361,9 +410,25 @@ fn image_copies_written(
     results: Vec<(PendingImageCopy, CopyResult)>,
 ) {
     let mut written = false;
+    let bodies = app.body_pictures();
     for (copy, result) in results {
         let i18n = &app.ui_state.i18n;
         let file = copy.file.as_str();
+        if names(&bodies, &copy)
+            && matches!(
+                result,
+                Ok(CopyLanded::Renamed(_)) | Err(CopyFailure::Exists(_))
+            )
+        {
+            // A library body names this path: the copy never takes another
+            // name, so the body stays its library's version (#4367). The
+            // line is kept whole: the path carries its point past the log cut.
+            crate::diagnostics::log_worded_warning(
+                t!(i18n, ids::IMAGES_SYMBOL_PICTURE_NAME_TAKEN, "file" => file).into_string(),
+            );
+            app.keep_image_copy_owed(save, copy);
+            continue;
+        }
         match result {
             Ok(CopyLanded::Written) => {
                 written = true;

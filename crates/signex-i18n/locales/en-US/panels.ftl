@@ -1392,6 +1392,17 @@ panels-directive-display-box = Box
 panels-directive-display-box-glyph = Box (glyph)
 panels-directive-display-tag = Tag
 panels-directive-display-glyph = Glyph only
+# A Net Parameters or Differential Pair directive's own colour (#4358);
+# Theme draws it in the theme's directive colour.
+panels-directive-color = Color
+panels-directive-color-theme = Theme
+# Which way a Net Parameters directive's Box flag points from its wire.
+panels-directive-direction = Direction
+panels-directive-direction-up = Up
+panels-directive-direction-right = Right
+panels-directive-direction-left = Left
+panels-directive-direction-down = Down
+panels-directive-direction-box-only = Only a Box flag points a way.
 # The first line of the flag on the sheet and in the illustration.
 panels-np-flag-class = Net Class = { $class }
 panels-np-flag-no-class = Net Parameters
