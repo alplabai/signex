@@ -41,6 +41,55 @@ fn a_family_with_bold_or_no_face_or_no_bold_text_is_not_named() {
     assert!(unheld_bold(&sheet(TextStyle::default()), |_, _| Some(400)).is_empty());
 }
 
+/// #4403 review: a sheet symbol's name, file name and entries (#4400) are
+/// bold texts too; each alone names its family.
+#[test]
+fn a_bold_sheet_symbol_text_names_its_family() {
+    use signex_types::schematic::{ChildSheet, SheetPin, SheetTextFont};
+
+    let font = SheetTextFont {
+        family: Some("Roboto".into()),
+        size: None,
+        style: BOLD,
+    };
+    let child = || -> ChildSheet {
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::nil(), "name": "Power", "filename": "power.snxsch",
+            "position": {"x": 0.0, "y": 0.0}, "size": [20.0, 10.0]
+        }))
+        .expect("child sheet")
+    };
+    let pin = || -> SheetPin {
+        serde_json::from_value(serde_json::json!({
+            "uuid": uuid::Uuid::nil(), "name": "VIN", "position": {"x": 0.0, "y": 2.54}
+        }))
+        .expect("sheet entry")
+    };
+    let mut by_name = child();
+    by_name.name_font = font.clone();
+    let mut by_file = child();
+    by_file.filename_font = font.clone();
+    let mut by_entry = child();
+    by_entry.pins.push(SheetPin {
+        font: font.clone(),
+        ..pin()
+    });
+    for one in [by_name, by_file, by_entry] {
+        let sheet = SchematicSheet {
+            child_sheets: vec![one],
+            ..Default::default()
+        };
+        let found = unheld_bold(&sheet, |_, _| Some(500));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].family, "Roboto");
+    }
+    let plain = SchematicSheet {
+        child_sheets: vec![child()],
+        ..Default::default()
+    };
+    assert!(unheld_bold(&plain, |_, _| Some(500)).is_empty());
+}
+
 #[test]
 fn the_reporter_says_a_family_once_per_scope() {
     let mut reporter = crate::fonts::document_report::MissingFontReporter::default();

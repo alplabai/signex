@@ -46,6 +46,15 @@ fn bold_families(sheet: &SchematicSheet) -> BTreeSet<(String, bool)> {
             add(prop.font_family.as_deref(), prop.style);
         }
     }
+    // A sheet symbol's name, file name and entries (#4400).
+    for child in &sheet.child_sheets {
+        let fonts = [&child.name_font, &child.filename_font]
+            .into_iter()
+            .chain(child.pins.iter().map(|pin| &pin.font));
+        for font in fonts {
+            add(font.family.as_deref(), font.style);
+        }
+    }
     out
 }
 
