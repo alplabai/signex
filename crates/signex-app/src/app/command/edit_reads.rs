@@ -663,7 +663,7 @@ fn with_gui_reads<T>(
     app.document_state.agent_edits.reads = Some(reads);
     let placed = place(app);
     app.document_state.agent_edits.reads = None;
-    app.document_state.agent_edits.project_wanted.set(false);
+    app.document_state.take_project_wanted();
     placed
 }
 

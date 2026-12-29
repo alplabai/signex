@@ -149,7 +149,7 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
                 Err(barred) => {
                     // The sheet takes no edit whatever the project's closed
                     // sheets hold, so they are not read for it.
-                    app.document_state.agent_edits.project_wanted.set(false);
+                    app.document_state.take_project_wanted();
                     refused(barred)
                 }
             }

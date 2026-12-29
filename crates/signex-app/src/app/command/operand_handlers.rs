@@ -892,7 +892,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     if let Some(deferred) = app.defer_for_reads(command, args) {
         return deferred;
     }
-    app.document_state.agent_edits.project_wanted.set(false);
+    app.document_state.take_project_wanted();
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
@@ -902,7 +902,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     };
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.
-    if app.document_state.agent_edits.project_wanted.take()
+    if app.document_state.take_project_wanted()
         && matches!(ran.0, CommandOutcome::Disabled { .. })
         && let Some(deferred) = app.defer_for_project(command, args)
     {

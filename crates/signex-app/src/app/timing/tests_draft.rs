@@ -349,10 +349,11 @@ fn a_refused_set_timing_diagram_from_the_window_lands_the_typed_source() {
     type_source(&mut app, TYPED);
     let not_an_id = OperandValue::Text("x".to_string());
     let operands = vec![("id", not_an_id)];
-    let (outcome, _) = translator::run(&mut app, "set_timing_diagram", &path, operands);
+    let (outcome, task) = translator::run(&mut app, "set_timing_diagram", &path, operands);
     assert!(
         matches!(outcome, CommandOutcome::Disabled { .. }),
         "{outcome:?}"
     );
+    assert!(crate::persist::run_task::outputs(task).is_empty());
     assert_eq!(stored_on(&app, &path), TYPED);
 }

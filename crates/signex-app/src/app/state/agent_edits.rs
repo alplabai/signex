@@ -98,6 +98,12 @@ impl AgentEdits {
 }
 
 impl DocumentState {
+    /// Whether a check asked for the project's closed sheets since the last
+    /// call, and forget that it did.
+    pub(crate) fn take_project_wanted(&self) -> bool {
+        self.agent_edits.project_wanted.take()
+    }
+
     /// Keep `steps`, the edits of the call that landed as `group` (#4132).
     pub(crate) fn keep_call_steps(
         &mut self,

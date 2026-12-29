@@ -231,8 +231,9 @@ approved raise settings:1 https://github.com/alplabai/signex/pull/4363#pullreque
 
 # what: the agent journal, and the command refusal slot of the open and
 #   create commands (#4064; its writers are `impl DocumentState` methods).
-# evidence: 26 once a command client's step and the sheets that join it are
-#   kept in app/state/sheet_change/ (agent_step.rs, step_joined.rs, #2704);
+# evidence: 23 once the ask for the project's closed sheets is taken through
+#   DocumentState::take_project_wanted (#2326). 26 once a command client's
+#   step and the sheets that join it are kept in app/state/sheet_change/ (agent_step.rs, step_joined.rs, #2704);
 #   mostly app/command/agent_edits/. 30 once the edit target of
 #   `on_edit_target` is set and put back in app/state/sheet_change/target.rs
 #   (#2704). 33 on 30d8fe0e024 (35 on 0210bd8e81e; the agent-step records go
@@ -241,7 +242,7 @@ approved raise settings:1 https://github.com/alplabai/signex/pull/4363#pullreque
 #   through with_gui_reads, which already sets and clears
 #   `agent_edits.reads`, so its two copies of the write went, #3741).
 # principle: the agent journal is core state (ADR-0006 slice table, #2178).
-group agent_journal 26
+group agent_journal 23
 field agent_journal agent_edits
 field agent_journal command_refusal
 
