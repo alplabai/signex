@@ -6,6 +6,8 @@ mod admission;
 mod admission_journal;
 mod admission_journal_sites;
 mod at_work;
+mod changed_board;
+mod changed_project_bodies;
 mod channel_forms;
 mod channel_view;
 mod channel_writers;
@@ -128,6 +130,19 @@ pub(in crate::app) fn start_the_wire(app: &mut Signex, start: Point) {
     let canvas = state.active_canvas_mut();
     canvas.wire_preview = vec![start];
     canvas.drawing_mode = true;
+}
+
+/// [`app_in`] with the project's board `board.snxpcb` open in the app, and
+/// the board's path.
+pub(super) fn app_with_board(dir: &std::path::Path) -> (Signex, String) {
+    let mut app = app_in(dir);
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    let path = dir.join("board.snxpcb");
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    app.open_pcb_tab(path.clone(), "board.snxpcb".into(), board);
+    (app, path.display().to_string())
 }
 
 /// [`app_at_work`] with the project's folder `dir`: a test that writes files

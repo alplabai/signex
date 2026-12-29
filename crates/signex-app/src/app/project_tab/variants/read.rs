@@ -102,17 +102,19 @@ impl Signex {
         generation: u64,
         epoch: u64,
         parts: Arc<Result<VariantMatrix, PartsReadError>>,
+        unread: Arc<Vec<WholeReadError>>,
     ) {
-        install_variant_parts(self, project_id, generation, epoch, parts)
+        install_variant_parts(self, project_id, (generation, epoch), parts, unread)
     }
 
-    /// The project's parts as the Variant Manager reads them, read now: the
-    /// headless variant edits (#3038) name a part as the matrix lists it.
-    /// Blocking, as the other catalog queries over the project's sheets.
+    /// The project's parts as the Variant Manager reads them, read now, and
+    /// the sheets the read could not take (#4221): the headless variant
+    /// edits (#3038) name a part as the matrix lists it. Blocking, as the
+    /// other catalog queries over the project's sheets.
     pub(in crate::app::project_tab) fn read_variant_parts_now(
         &self,
         project: &crate::app::state::LoadedProject,
-    ) -> Result<VariantMatrix, PartsReadError> {
+    ) -> Result<(VariantMatrix, Vec<WholeReadError>), PartsReadError> {
         read_parts(self.parts_read_of(project))
     }
 
@@ -159,12 +161,17 @@ fn read_variant_parts(app: &mut Signex, project_id: ProjectId, force: bool) -> T
                 .map_err(|error| PartsReadError::Interrupted(error.to_string()))
                 .and_then(|parts| parts)
         },
-        move |parts| {
+        move |read: Result<(VariantMatrix, Vec<WholeReadError>), PartsReadError>| {
+            let (parts, unread) = match read {
+                Ok((matrix, unread)) => (Ok(matrix), unread),
+                Err(why) => (Err(why), Vec::new()),
+            };
             tab_message(ProjectTabMsg::VariantPartsRead {
                 project_id,
                 generation,
                 epoch,
                 parts: Arc::new(parts),
+                unread: Arc::new(unread),
             })
         },
     )
@@ -173,9 +180,9 @@ fn read_variant_parts(app: &mut Signex, project_id: ProjectId, force: bool) -> T
 fn install_variant_parts(
     app: &mut Signex,
     project_id: ProjectId,
-    generation: u64,
-    epoch: u64,
+    (generation, epoch): (u64, u64),
     parts: Arc<Result<VariantMatrix, PartsReadError>>,
+    unread: Arc<Vec<WholeReadError>>,
 ) {
     let Some(tab) = app.document_view.project_tabs.get_mut(&project_id) else {
         return;
@@ -184,6 +191,11 @@ fn install_variant_parts(
         return;
     }
     tab.variant_parts = Some(parts);
+    // Every sheet read: a whole-list refusal said before no longer holds.
+    if unread.is_empty() {
+        tab.variant_unread_refused = None;
+    }
+    tab.variant_parts_unread = unread;
     tab.variant_parts_epoch = epoch;
     tab.variant_parts_reading = false;
     app.refresh_board_not_fitted();
@@ -206,14 +218,17 @@ fn parts_read_of(app: &Signex, project: &crate::app::state::LoadedProject) -> Pa
     }
 }
 
-/// The matrix of the project's parts. Blocking: reads closed sheets.
-/// Refused when the project has no root sheet or it could not be read.
-fn read_parts(read: PartsRead) -> Result<VariantMatrix, PartsReadError> {
+/// The matrix of the project's parts, and every sheet the walk reached and
+/// could not take (#4221): their parts are not in it. Blocking: reads closed
+/// sheets. Refused when the project has no root sheet or it could not be
+/// read.
+fn read_parts(read: PartsRead) -> Result<(VariantMatrix, Vec<WholeReadError>), PartsReadError> {
     let Some(root) = read.root.clone() else {
         return Err(PartsReadError::NoRootSheet);
     };
     let set = assemble_project_sheets_quiet_from(&read.open, &read.pages, &root, read.fold);
-    parts_of_set(read, &root, set)
+    let unread = unread_of(&set);
+    parts_of_set(read, &root, set).map(|matrix| (matrix, unread))
 }
 
 /// The matrix of the project's parts, every sheet the walk reaches taken:
@@ -246,22 +261,26 @@ pub(crate) fn read_whole_parts(
 /// could not read, then the first missing one, then the first refused
 /// reference.
 fn whole_set(set: &ProjectSheetSet) -> Result<(), WholeReadError> {
-    if let Some((path, why)) = set.unreadable.first() {
-        return Err(WholeReadError::SheetUnreadable {
-            path: path.clone(),
-            why: why.clone(),
-        });
-    }
-    if let Some(path) = set.absent.first() {
-        return Err(WholeReadError::SheetMissing(path.clone()));
-    }
-    match set.refused.first() {
-        Some(refused) => Err(WholeReadError::ReferenceRefused {
-            parent: refused.parent.clone(),
-            reference: refused.reference.clone(),
-        }),
+    match unread_of(set).into_iter().next() {
+        Some(first) => Err(first),
         None => Ok(()),
     }
+}
+
+/// Every sheet the walk reached and could not take: the ones it could not
+/// read, then the missing ones, then the refused references, each in the
+/// walk's order.
+fn unread_of(set: &ProjectSheetSet) -> Vec<WholeReadError> {
+    let unreadable = (set.unreadable.iter()).map(|(path, why)| WholeReadError::SheetUnreadable {
+        path: path.clone(),
+        why: why.clone(),
+    });
+    let missing = (set.absent.iter()).map(|path| WholeReadError::SheetMissing(path.clone()));
+    let refused = (set.refused.iter()).map(|refused| WholeReadError::ReferenceRefused {
+        parent: refused.parent.clone(),
+        reference: refused.reference.clone(),
+    });
+    unreadable.chain(missing).chain(refused).collect()
 }
 
 /// The matrix of the parts on `set`, the sheets rooted at `root`.

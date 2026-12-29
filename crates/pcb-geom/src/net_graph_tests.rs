@@ -294,6 +294,49 @@ fn a_sub_nm_overlap_has_a_contact_point_even_if_the_marker_rounds_away() {
     assert!(!contact_points(&a, &b).unwrap().is_empty());
 }
 
+// ---- one reading of a zone's copper (#4266) --------------------------------
+
+/// A pad of net 1 at the origin under a solid zone of net 1 drawn with
+/// `outline` (mm).
+fn pad_under(outline: Vec<Point>) -> (PcbBoard, BTreeSet<u32>) {
+    let mut board = board(vec![pad_at(1, 0.0, 0.0, 1.0, 1)], Vec::new());
+    let mut zone = crate::tool_fixture::zone(900, 1, "solid", (0.0, 0.0, 1.0, 1.0));
+    zone.outline = outline;
+    board.zones.push(zone);
+    (board, nets(&[1]))
+}
+
+/// A star of radius 40 round the pad: the pad sits in its centre, enclosed
+/// twice and clear of every edge. The copper the Gerbers write covers it,
+/// so loop removal and ring removal see the pad on the zone.
+#[test]
+fn a_pad_in_a_self_crossing_zones_centre_is_on_the_zone() {
+    let star = (0..5)
+        .map(|k| {
+            let angle = (90.0 + 144.0 * f64::from(k)).to_radians();
+            Point::new(40.0 * angle.cos(), 40.0 * angle.sin())
+        })
+        .collect();
+    let (board, nets) = pad_under(star);
+    let graph = net_graph(&board, &nets).expect("a graph");
+    assert_eq!(graph.nodes.len(), 1, "the pad");
+    assert!(graph.on_zone[0]);
+}
+
+/// A zone whose corners all lie on one line holds no copper: the pad its
+/// edges run through is not on a zone.
+#[test]
+fn a_zone_with_no_area_holds_no_pad() {
+    let line = vec![
+        Point::new(-5.0, 0.0),
+        Point::new(0.0, 0.0),
+        Point::new(5.0, 0.0),
+    ];
+    let (board, nets) = pad_under(line);
+    let graph = net_graph(&board, &nets).expect("a graph");
+    assert!(!graph.on_zone[0]);
+}
+
 /// #4382: two pads joined by a track and by a pour strip along the board
 /// edge. Without the edge gap the strip keeps them joined when the track
 /// goes; with a gap wider than the strip, the strip is not copper and the

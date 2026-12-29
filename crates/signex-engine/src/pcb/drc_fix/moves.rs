@@ -252,11 +252,13 @@ fn silk_shapes(board: &PcbBoard, id: BoardItemId) -> Option<Vec<Shape>> {
         BoardItemId::Graphic(uuid) => {
             let graphic = board.graphics.iter().find(|g| g.uuid == uuid)?;
             let placed = board_graphic_placement(graphic).ok()??;
-            Some(board_graphic_strokes(
-                graphic,
-                &placed,
-                graphic_strokes(&placed),
-            ))
+            let mut shapes = board_graphic_strokes(graphic, &placed, graphic_strokes(&placed));
+            // A filled drawing's area too, as the check measures it (#4326).
+            // It stays after the strokes: the move direction falls back to
+            // the first shape's centre, which for an area over the pad is
+            // the pad itself.
+            shapes.extend(pcb_geom::solid_area(&placed));
+            Some(shapes)
         }
         _ => None,
     }

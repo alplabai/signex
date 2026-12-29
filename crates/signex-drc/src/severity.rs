@@ -265,10 +265,8 @@ pub enum WrittenRuleEdit<'a> {
     SeveritySet(&'a str),
     /// Switched on: an `off` entry would keep it off.
     SwitchedOn(&'a str),
-    Renamed {
-        from: &'a str,
-        to: &'a str,
-    },
+    /// Renamed: its entry, and a rule set's record of it, take the new name.
+    Renamed { from: &'a str, to: &'a str },
     /// Removed, or newly added: no entry speaks for it.
     Dropped(&'a str),
 }
@@ -294,8 +292,20 @@ pub fn follow_written_rule_edit(layer: &mut DrcRuleSet, edit: WrittenRuleEdit<'_
             if let Some(word) = map.remove(&written_id(from)) {
                 map.insert(written_id(to), word);
             }
+            rename_in_set_uses(layer, from, to);
         }
         WrittenRuleEdit::Renamed { .. } => {}
+    }
+}
+
+/// A renamed rule a rule set wrote stays that set's (#4329): each use that
+/// records `from` records `to`, so removing the use removes the rule.
+fn rename_in_set_uses(layer: &mut DrcRuleSet, from: &str, to: &str) {
+    let uses = layer.sets.values_mut().flat_map(|set| set.uses.iter_mut());
+    for rule in uses.flat_map(|u| u.rules.iter_mut()) {
+        if *rule == from {
+            *rule = to.to_string();
+        }
     }
 }
 

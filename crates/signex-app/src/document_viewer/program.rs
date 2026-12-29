@@ -487,6 +487,9 @@ pub(super) fn paint_sheet_backdrop<R: GeometryRenderer>(
         device_px_per_logical_px: 1.0,
         border: paper != backdrop,
         fine_dots: true,
+        // A plain sheet shows no paper, so its grid covers the canvas
+        // (#4188).
+        over_canvas: !style.shows_frame(),
     };
     paint_paper_and_grid(frame, &editor_camera, bounds, (w as f32, h as f32), &look);
     if !style.shows_frame() {

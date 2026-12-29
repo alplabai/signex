@@ -496,6 +496,29 @@ fn an_item_is_found_by_its_uuid() {
     assert_eq!(item_by_uuid(&b, id(9)), None);
 }
 
+/// #4266: a click at the centre of a solid zone drawn as a five-pointed
+/// star (enclosed twice by its one ring, clear of every edge) picks the
+/// zone: inside is the copper the zone holds, not a crossing count.
+#[test]
+fn a_click_at_a_self_crossing_zones_centre_picks_it() {
+    let mut b = board(Vec::new(), Vec::new(), Vec::new());
+    let corners: Vec<(f64, f64)> = (0..5)
+        .map(|k| {
+            let angle = (90.0 + 144.0 * f64::from(k)).to_radians();
+            (20.0 + 10.0 * angle.cos(), 20.0 + 10.0 * angle.sin())
+        })
+        .collect();
+    let star = area(id(9), "solid", &corners);
+    let kind = PickKind::of_zone(&star).expect("a pickable zone");
+    b.zones = vec![star];
+    let index = BoardIndex::build_selectable(&b);
+    let centre = PointNm::new(20 * MM, 20 * MM);
+    assert_eq!(
+        index.hit_point(centre, 0),
+        vec![ItemRef::Zone { zone: id(9), kind }]
+    );
+}
+
 /// #899: a click or box inside a zone's hole does not pick the zone, while
 /// the copper around the hole and the hole's edge do. A hole the fill cannot
 /// use (one crossing the outline) is copper and does not cut the pick.
@@ -693,4 +716,50 @@ fn an_area_over_a_pour_is_picked_before_the_pour() {
         Some(pour),
         "the pour alone"
     );
+}
+
+/// #4326: inside a filled board rectangle a part body on it is picked, as
+/// a drawn area is under everything on it (#2383); the rectangle is picked
+/// inside where nothing else is, and on its stroke over the body (#2424).
+#[test]
+fn a_part_inside_a_filled_rectangle_is_picked_before_it() {
+    let pads = vec![
+        pad(id(31), -2.0, 0.0, 1.0, 1.0),
+        pad(id(32), 2.0, 0.0, 1.0, 1.0),
+    ];
+    let mut b = board(
+        vec![footprint(id(30), 5.0, 5.0, 0.0, "TopCopper", pads)],
+        Vec::new(),
+        Vec::new(),
+    );
+    b.graphics.push(signex_types::pcb::BoardGraphic {
+        uuid: id(40),
+        graphic_type: "rect".into(),
+        layer: "TopSilkscreen".into(),
+        width: 0.2,
+        start: Some(Point::new(0.0, 0.0)),
+        end: Some(Point::new(10.0, 10.0)),
+        center: None,
+        radius: 0.0,
+        points: Vec::new(),
+        text: String::new(),
+        font_size: 0.0,
+        locked: false,
+        end_cap: Default::default(),
+        filled: true,
+    });
+    let index = BoardIndex::build_selectable(&b);
+    let at = |x: f64, y: f64| PointNm::new((x * MM as f64) as i64, (y * MM as f64) as i64);
+    let pick = |p| crate::selection::pick(&index, p, 0).map(|i| i.item);
+    let rect = ItemRef::Graphic {
+        graphic: id(40),
+        kind: PickKind::Other,
+    };
+    assert_eq!(
+        pick(at(5.0, 5.0)),
+        Some(ItemRef::Footprint(id(30))),
+        "the body"
+    );
+    assert_eq!(pick(at(5.0, 8.0)), Some(rect), "inside, nothing else there");
+    assert_eq!(pick(at(0.0, 5.0)), Some(rect), "on its stroke");
 }

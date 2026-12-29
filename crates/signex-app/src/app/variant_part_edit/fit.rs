@@ -213,6 +213,11 @@ impl Signex {
             .strip
             .as_ref()
             .filter(|strip| strip.sheet == target.path);
+        // On Editor the key sets every channel's copy, which a compile that
+        // could not read a sheet may not list (#4221).
+        if strip.is_some_and(|strip| strip.active.is_none()) && self.compile_left_sheets_unread() {
+            return Err(self.said(menu_ids::CTX_IN_VARIANT_SHEETS_UNREAD));
+        }
         // The strip describes only the main window's sheet: a repeated sheet
         // in another window or pane has no copies to set (#3137).
         let is_repeated = strip.is_some() || !self.sheet_channels(&target.path).is_empty();

@@ -232,6 +232,46 @@ fn a_keepout_on_the_layer_and_the_pours_own_holes_are_left_empty() {
     );
 }
 
+/// #4345, "a hole is a hole" (Caner, 2026-12-27): a keepout's hole keeps
+/// nothing out, so the pour fills it. The keepout (2..8 mm square) with a
+/// hole (4..6) leaves a 2 mm island of copper in its middle; before, the
+/// hole was dropped and the whole square stayed empty.
+#[test]
+fn a_pour_fills_a_keepouts_hole() {
+    let mut b = board(Vec::new());
+    let mut keepout = zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0));
+    keepout.holes = vec![vec![
+        Point::new(4.0, 4.0),
+        Point::new(6.0, 4.0),
+        Point::new(6.0, 6.0),
+        Point::new(4.0, 6.0),
+    ]];
+    b.zones.push(keepout);
+    let fill = pieces(&b);
+    assert_eq!(
+        fill.len(),
+        2,
+        "the pour and the island in the hole: {fill:?}"
+    );
+    let square = |side: i64| 2 * (side * MM) as i128 * (side * MM) as i128;
+    assert_eq!(twice_area(&fill), FULL - square(6) + square(2));
+}
+
+/// A keepout with no hole keeps all of its square clear, as before.
+#[test]
+fn a_keepout_without_a_hole_keeps_its_area_clear() {
+    let mut b = board(Vec::new());
+    b.zones
+        .push(zone(2, 0, KEEPOUT_FILL, "TopCopper", (2.0, 2.0, 8.0, 8.0)));
+    let fill = pieces(&b);
+    assert_eq!(fill.len(), 1);
+    assert_eq!(fill[0].holes.len(), 1);
+    assert_eq!(
+        twice_area(&fill),
+        FULL - 2 * (6 * MM as i128) * (6 * MM as i128)
+    );
+}
+
 /// #2871: a pour cutout on the pour's layer is left empty as drawn, with no
 /// clearance round it, and the pour's outline is not touched; one on another
 /// layer is not; moved off the pour or removed, the copper comes back.

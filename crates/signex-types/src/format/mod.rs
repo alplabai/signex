@@ -38,6 +38,7 @@ mod header_id;
 mod image_rows;
 mod length_groups;
 mod load_repair;
+mod mechanical_pairs;
 mod net_parameter_repair;
 mod note_format_extras;
 mod note_layout_extras;
@@ -133,6 +134,8 @@ mod integrity_tests;
 mod length_groups_tests;
 #[cfg(test)]
 mod library_link_tests;
+#[cfg(test)]
+mod mechanical_pairs_tests;
 #[cfg(test)]
 mod net_colors_tests;
 #[cfg(test)]
@@ -939,6 +942,7 @@ impl SnxPcb {
         let board_extras = if extras.outline.is_empty()
             && extras.graphics.is_empty()
             && extras.texts.is_empty()
+            && extras.mechanical_pairs.is_empty()
             && self.board.unknown.extras.is_empty()
         {
             None
@@ -947,6 +951,7 @@ impl SnxPcb {
                 outline: extras.outline,
                 graphics: extras.graphics,
                 texts: extras.texts,
+                mechanical_pairs: extras.mechanical_pairs,
                 unknown: self.board.unknown.extras.clone(),
             })
         };
@@ -1036,6 +1041,9 @@ impl SnxPcb {
         };
 
         let (sketch, board_sketch_unknown) = board_sketch::read(raw.board_sketch)?;
+        let newer = snxpcb_opens_read_only(&format);
+        let mut options = board_options::read(raw.board_options, newer)?;
+        mechanical_pairs::read_into(&mut options, board_extras.mechanical_pairs, newer)?;
 
         let mut board = PcbBoard {
             uuid: raw.pcb_id,
@@ -1056,7 +1064,7 @@ impl SnxPcb {
             sketch,
             stackup: stack,
             rooms: pcb_rooms::read(raw.rooms, snxpcb_opens_read_only(&format))?,
-            options: board_options::read(raw.board_options, snxpcb_opens_read_only(&format))?,
+            options,
             unknown: BoardUnknown {
                 manifest: raw.unknown,
                 stackup: stackup_unknown,

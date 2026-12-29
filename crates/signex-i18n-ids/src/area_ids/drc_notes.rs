@@ -16,11 +16,11 @@ define_ids! {
     DRC_NOTE_DRAWING_NOT_CHECKED = "drc-note-drawing-not-checked";
     DRC_NOTE_POUR_NOT_FILLED = "drc-note-pour-not-filled";
     DRC_NOTE_PAD_UNBUILDABLE = "drc-note-pad-unbuildable";
+    DRC_NOTE_OPENING_UNBUILDABLE = "drc-note-opening-unbuildable";
     DRC_NOTE_PAD_UNBUILDABLE_ITEM = "drc-note-pad-unbuildable-item";
     DRC_NOTE_PAD_UNBUILDABLE_ITEM_THEN = "drc-note-pad-unbuildable-item-then";
     DRC_NOTE_FREE_PAD_UNBUILDABLE_ITEM = "drc-note-free-pad-unbuildable-item";
     DRC_NOTE_FREE_PAD_UNBUILDABLE_ITEM_THEN = "drc-note-free-pad-unbuildable-item-then";
-    DRC_NOTE_FILLED_DRAWING_NOT_CHECKED = "drc-note-filled-drawing-not-checked";
     DRC_NOTE_LENGTH_NOT_MEASURED = "drc-note-length-not-measured";
     DRC_NOTE_SUMMARY_LENGTHS_NOT_MEASURED = "drc-note-summary-lengths-not-measured";
     DRC_NOTE_STALE_STOCK_LAND = "drc-note-stale-stock-land";
@@ -34,4 +34,7 @@ define_ids! {
     DRC_NOTE_LOWERS_CLASS = "drc-note-lowers-class";
     DRC_NOTE_LOWERS_SETUP = "drc-note-lowers-setup";
     DRC_NOTE_BELOW_FAB_FLOOR = "drc-note-below-fab-floor";
+    DRC_NOTE_UNKNOWN_LAYER = "drc-note-unknown-layer";
+    DRC_NOTE_UNKNOWN_LAYER_KIND = "drc-note-unknown-layer-kind";
+    DRC_NOTE_UNKNOWN_LAYER_KIND_THEN = "drc-note-unknown-layer-kind-then";
 }

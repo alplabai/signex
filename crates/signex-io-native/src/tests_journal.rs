@@ -15,21 +15,21 @@ use crate::tests::{root_key, scope_at};
 use crate::{NativeJournalSink, ScopedFs};
 
 /// A sink over `dir`, bound once, and a scope tied to that bind.
-fn bound(dir: &Path) -> (Arc<ScopedFs>, NativeJournalSink, EffectScope, BindEpoch) {
+pub(crate) fn bound(dir: &Path) -> (Arc<ScopedFs>, NativeJournalSink, EffectScope, BindEpoch) {
     let fs = Arc::new(ScopedFs::default());
     let epoch = fs.bind(root_key(dir)).expect("bound");
     let scope = scope_at(dir, epoch).held_by(root_key(dir), epoch);
     (Arc::clone(&fs), NativeJournalSink::new(fs), scope, epoch)
 }
 
-fn line(text: &str) -> String {
+pub(crate) fn line(text: &str) -> String {
     format!(
         "{{\"v\":1,\"text\":\"{text}\",\"pad\":\"{}\"}}",
         "x".repeat(64)
     )
 }
 
-fn append(
+pub(crate) fn append(
     sink: &NativeJournalSink,
     scope: &EffectScope,
     dir: &Path,
@@ -249,7 +249,7 @@ fn a_journal_with_a_second_name_outside_is_read_and_written_by_nothing() {
     let scoped = fs.for_write_or_unbound(&scope, &key).expect("in scope");
 
     let cut = crate::journal_sink::ends_mid_line(scoped.root(), scoped.path());
-    let rotated = crate::journal_sink::rotate_if_over(scoped.root(), scoped.path(), 10);
+    let rotated = crate::journal_sink::rotate_landing(scoped.root(), scoped.path(), 10, None);
     let appended = append(&sink, &scope, dir.path(), JournalKind::Edits, "a", 10);
 
     assert_eq!(cut, Err(Failure::LinkAtName));
@@ -325,6 +325,7 @@ fn a_rotation_that_fails_after_the_append_leaves_the_line_written() {
     std::fs::set_permissions(&folder, mode(0o755)).expect("writable again");
     let Ok(Appended {
         rotation: Some(failure),
+        ..
     }) = answered
     else {
         panic!("the line is written and the rotation failed: {answered:?}");
@@ -403,7 +404,13 @@ fn a_reader_holding_the_journal_open_does_not_stop_its_rotation() {
     let answered = append(&sink, &scope, dir.path(), JournalKind::Edits, "new", 10);
 
     drop(reader);
-    assert_eq!(answered, Ok(Appended { rotation: None }));
+    assert_eq!(
+        answered,
+        Ok(Appended {
+            rotation: None,
+            cleanup: None
+        })
+    );
     let text = std::fs::read_to_string(&journal).expect("read");
     assert!(text.lines().count() <= 10, "{text}");
     assert!(text.ends_with(&format!("{}\n", line("new"))), "{text}");
@@ -480,7 +487,13 @@ fn a_lock_held_briefly_lets_the_line_be_written_once_it_is_free() {
     let answered = append_on_thread(&sink, &scope, dir.path(), "after", cutoff);
 
     released.join().expect("released");
-    assert_eq!(answered, Some(Ok(Appended { rotation: None })));
+    assert_eq!(
+        answered,
+        Some(Ok(Appended {
+            rotation: None,
+            cleanup: None
+        }))
+    );
     let text = std::fs::read_to_string(dir.path().join(".signex/agent-edits.jsonl")).unwrap();
     assert!(text.ends_with(&format!("{}\n", line("after"))), "{text}");
 }

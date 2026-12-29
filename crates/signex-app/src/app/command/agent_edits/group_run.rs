@@ -205,7 +205,7 @@ fn stale_sheet(
 /// the request's: its undo group is looked for after them (#3615).
 fn land_person_drafts(app: &mut Signex) {
     app.commit_timing_drafts_where(&|_| true);
-    app.agent.drafts_landed = Some(signex_engine::step_mark());
+    app.mark_person_drafts_landed();
 }
 
 fn run_listed(
@@ -234,9 +234,11 @@ fn run_listed(
             return refused(reason);
         }
     }
+    // A call that changed nothing answers `edit_steps: []`, an empty list
+    // included (#4208, docs/AGENT_EDITS.md).
     if edits.is_empty() {
         let revision = revision_now(app, call_path);
-        let answer = json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": []});
+        let answer = json!({"changed": false, "revision": revision, "group": null, "edits": 0, "results": [], "edit_steps": []});
         return (CommandOutcome::Answered(answer), Task::none());
     }
     land_person_drafts(app);

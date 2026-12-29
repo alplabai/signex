@@ -363,6 +363,19 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         operands: super::operands::REMOVE_LENGTH_GROUP,
         ..CommandMetadata::DEFAULT
     },
+    // #4331: pair two mechanical layers of a board, or clear a layer's
+    // pair; one board undo step.
+    CommandMetadata {
+        id: "set_mechanical_pair",
+        category: "pcb",
+        label: command_ids::CMD_SET_MECHANICAL_PAIR,
+        menu_label: None,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::MECHANICAL_PAIR,
+        ..CommandMetadata::DEFAULT
+    },
     // #2407: the span of vias; the Via panel's From and To rows are its
     // surface. One undo step.
     CommandMetadata {

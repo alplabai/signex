@@ -345,9 +345,10 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     let empty = board(vec![], vec![], vec![]);
     let checked = check_report(

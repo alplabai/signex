@@ -57,18 +57,7 @@ impl Root {
     ) -> Result<Option<Vec<u8>>, (OwnName, ConfineError)> {
         one_name(folder).map_err(|error| (OwnName::Folder, error))?;
         one_name(name).map_err(|error| (OwnName::File, error))?;
-        let mut last = ConfineError::NotFound;
-        for attempt in 0..OWN_READ_ATTEMPTS {
-            if attempt > 0 {
-                std::thread::sleep(OWN_READ_PAUSE);
-            }
-            match self.look_up(folder, name, max_bytes)? {
-                Lookup::Missing => return Ok(None),
-                Lookup::Read(bytes) => return Ok(Some(bytes)),
-                Lookup::Again(error) => last = error,
-            }
-        }
-        Err((OwnName::File, last))
+        retry_lookups(|| self.look_up(folder, name, max_bytes))
     }
 
     fn look_up(
@@ -89,7 +78,11 @@ impl Root {
             Err(error) => return Err(in_folder(error)),
         };
         after_own_hold();
-        match imp::entry(&held, name).map_err(in_file)? {
+        let entry = match imp::entry(&held, name) {
+            Ok(entry) => entry,
+            Err(error) => return entry_again_or_refused(error),
+        };
+        match entry {
             Entry::File { .. } => {}
             Entry::Nothing => return self.missing_if_still(folder, &held),
             Entry::Link => return Err(in_file(ConfineError::Link)),
@@ -97,8 +90,7 @@ impl Root {
         }
         let file = match imp::open_file(&held, name) {
             Ok(file) => file,
-            Err(error) if raced(&error) => return Ok(Lookup::Again(error)),
-            Err(error) => return Err(in_file(error)),
+            Err(error) => return again_or_refused(error),
         };
         before_own_checks();
         if !file
@@ -144,12 +136,73 @@ impl Root {
     }
 }
 
+/// Make a lookup up to [`OWN_READ_ATTEMPTS`] times, [`OWN_READ_PAUSE`]
+/// apart, while a rename races it; then its last error. Any other answer,
+/// a refusal included, comes back at once.
+fn retry_lookups(
+    mut look_up: impl FnMut() -> Result<Lookup, (OwnName, ConfineError)>,
+) -> Result<Option<Vec<u8>>, (OwnName, ConfineError)> {
+    let mut last = ConfineError::NotFound;
+    for attempt in 0..OWN_READ_ATTEMPTS {
+        if attempt > 0 {
+            std::thread::sleep(OWN_READ_PAUSE);
+        }
+        match look_up()? {
+            Lookup::Missing => return Ok(None),
+            Lookup::Read(bytes) => return Ok(Some(bytes)),
+            Lookup::Again(error) => last = error,
+        }
+    }
+    Err((OwnName::File, last))
+}
+
+/// A failed look at what is at the file's name (`imp::entry`): made again
+/// only for a refusal a rotation's replace can cause for a moment (see
+/// [`may_be_rotation_race`]), else the refusal, about the file.
+fn entry_again_or_refused(error: ConfineError) -> Result<Lookup, (OwnName, ConfineError)> {
+    if may_be_rotation_race(&error) {
+        Ok(Lookup::Again(error))
+    } else {
+        Err((OwnName::File, error))
+    }
+}
+
+/// A failed open of the file a lookup found: made again when a rename may
+/// have raced it, else the refusal, about the file.
+fn again_or_refused(error: ConfineError) -> Result<Lookup, (OwnName, ConfineError)> {
+    if raced(&error) {
+        Ok(Lookup::Again(error))
+    } else {
+        Err((OwnName::File, error))
+    }
+}
+
 /// Whether an open of a file a lookup found failed because a rename raced it.
 fn raced(error: &ConfineError) -> bool {
     matches!(
         error,
         ConfineError::Link | ConfineError::NotFound | ConfineError::Busy(_)
-    )
+    ) || may_be_rotation_race(error)
+}
+
+/// Windows: a refusal a rotation's replace can cause for a moment (#4264),
+/// so a lookup is made again within the same bounded attempts: the file at
+/// the name being deleted (`ERROR_DELETE_PENDING`, kept apart by
+/// `windows_nt::nt_error`), and "access is denied", which a replace can
+/// briefly answer to an open. A refusal that lasts comes back after the
+/// attempts with its own code and text. Never on Unix.
+fn may_be_rotation_race(error: &ConfineError) -> bool {
+    #[cfg(windows)]
+    {
+        use crate::error_class::win::{ERROR_ACCESS_DENIED, ERROR_DELETE_PENDING};
+        matches!(error, ConfineError::PermissionNeeded(cause)
+            if matches!(cause.raw_os_error(), Some(ERROR_DELETE_PENDING | ERROR_ACCESS_DENIED)))
+    }
+    #[cfg(not(windows))]
+    {
+        let _no_such_state_here = error;
+        false
+    }
 }
 
 /// Refuse `name` unless it is exactly one plain name: no separator, no
@@ -196,4 +249,128 @@ fn before_own_checks() {
             hook();
         }
     });
+}
+
+#[cfg(test)]
+mod retry_tests {
+    //! #4264: on Windows, "access is denied" and a file being deleted (both
+    //! a rotation's replace can cause for a moment) count as a raced lookup;
+    //! elsewhere neither does. The retries stay bounded, and a refusal that
+    //! lasts is reported with its own code; any other refusal at once.
+
+    use super::*;
+
+    /// A missing permission with the platform `code`.
+    fn refusal(code: i32) -> ConfineError {
+        ConfineError::PermissionNeeded(std::io::Error::from_raw_os_error(code))
+    }
+
+    /// "access is denied" (5), "being deleted" (303), and a code neither.
+    const DENIED: i32 = 5;
+    const BEING_DELETED: i32 = 303;
+    const OTHER: i32 = 1;
+
+    /// The code of a missing permission an answer reports.
+    fn code_of(answer: &Answer) -> Option<i32> {
+        match answer {
+            Err((OwnName::File, ConfineError::PermissionNeeded(cause))) => cause.raw_os_error(),
+            _ => None,
+        }
+    }
+
+    type Answer = Result<Option<Vec<u8>>, (OwnName, ConfineError)>;
+
+    /// A lookup that keeps failing with `error` through `mapping` (one of
+    /// [`Root::look_up`]'s: the entry's or the open's); how many were made.
+    fn lasting_with(
+        mapping: fn(ConfineError) -> Result<Lookup, (OwnName, ConfineError)>,
+        error: impl Fn() -> ConfineError,
+    ) -> (usize, Answer) {
+        let mut calls = 0;
+        let answer = retry_lookups(|| {
+            calls += 1;
+            mapping(error())
+        });
+        (calls, answer)
+    }
+
+    /// A lookup whose open of the file keeps failing with `code`.
+    fn lasting(code: i32) -> (usize, Answer) {
+        lasting_with(again_or_refused, || refusal(code))
+    }
+
+    /// On Windows the entry's lookup is made again on "access is denied"
+    /// and "being deleted" as the open's is, a bounded number of times;
+    /// elsewhere at once. Any other entry refusal, a link or a busy file
+    /// among them (which the open makes again), comes back at once.
+    #[test]
+    fn the_entry_lookup_is_made_again_only_on_a_rotation_refusal() {
+        for code in [DENIED, BEING_DELETED] {
+            let (calls, answer) = lasting_with(entry_again_or_refused, || refusal(code));
+            let want = if cfg!(windows) { OWN_READ_ATTEMPTS } else { 1 };
+            assert_eq!(calls, want, "{code}");
+            assert_eq!(code_of(&answer), Some(code), "{code}: {answer:?}");
+        }
+        let (calls, answer) = lasting_with(entry_again_or_refused, || refusal(OTHER));
+        assert_eq!((calls, code_of(&answer)), (1, Some(OTHER)), "{answer:?}");
+        let (calls, answer) = lasting_with(entry_again_or_refused, || ConfineError::Link);
+        assert_eq!(calls, 1, "{answer:?}");
+        assert!(matches!(answer, Err((OwnName::File, ConfineError::Link))));
+        let busy = || ConfineError::Busy(std::io::Error::from_raw_os_error(32));
+        let (calls, _) = lasting_with(entry_again_or_refused, busy);
+        assert_eq!(calls, 1, "the entry is not made again on a busy file");
+        let (calls, _) = lasting_with(again_or_refused, busy);
+        assert_eq!(calls, OWN_READ_ATTEMPTS, "the open is");
+    }
+
+    #[test]
+    fn access_denied_and_being_deleted_are_races_on_windows_only() {
+        for code in [DENIED, BEING_DELETED] {
+            assert_eq!(raced(&refusal(code)), cfg!(windows), "{code}");
+            assert_eq!(
+                may_be_rotation_race(&refusal(code)),
+                cfg!(windows),
+                "{code}"
+            );
+        }
+        assert!(!raced(&refusal(OTHER)));
+        assert!(raced(&ConfineError::NotFound), "as before");
+    }
+
+    /// On Windows a lasting "access is denied" or "being deleted" is made
+    /// exactly [`OWN_READ_ATTEMPTS`] times, then reported with its own
+    /// code; elsewhere it comes back from the first lookup.
+    #[test]
+    fn a_lasting_refusal_is_made_again_a_bounded_number_of_times_on_windows() {
+        for code in [DENIED, BEING_DELETED] {
+            let (calls, answer) = lasting(code);
+            let want = if cfg!(windows) { OWN_READ_ATTEMPTS } else { 1 };
+            assert_eq!(calls, want, "{code}");
+            assert_eq!(code_of(&answer), Some(code), "{code}: {answer:?}");
+        }
+    }
+
+    /// Any other refusal comes back from the first lookup, on every
+    /// platform.
+    #[test]
+    fn another_refusal_is_reported_at_once() {
+        let (calls, answer) = lasting(OTHER);
+        assert_eq!(calls, 1);
+        assert_eq!(code_of(&answer), Some(OTHER), "{answer:?}");
+    }
+
+    /// A race that clears reads the file.
+    #[test]
+    fn a_race_that_clears_reads_the_file() {
+        let mut calls = 0;
+        let answer = retry_lookups(|| {
+            calls += 1;
+            Ok(if calls < 3 {
+                Lookup::Again(refusal(BEING_DELETED))
+            } else {
+                Lookup::Read(b"line\n".to_vec())
+            })
+        });
+        assert_eq!(answer.ok().flatten().as_deref(), Some(&b"line\n"[..]));
+    }
 }

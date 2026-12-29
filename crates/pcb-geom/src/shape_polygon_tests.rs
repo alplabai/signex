@@ -53,3 +53,27 @@ fn a_grown_ring_covers_the_polygon_by_at_least_the_radius() {
     assert!(bounds.min.x <= -20 && bounds.max.x >= 120, "{bounds:?}");
     assert_eq!(polygon_covering_ring(&square, 0), square.to_vec());
 }
+
+#[test]
+fn a_ring_bridged_to_its_window_is_cut_round_the_window() {
+    // A 60 x 60 square with a 20 x 20 window, one ring joined by a bridge.
+    let keyhole = [
+        p(-30, -30),
+        p(30, -30),
+        p(30, 30),
+        p(-30, 30),
+        p(-30, -30),
+        p(-10, -10),
+        p(-10, 10),
+        p(10, 10),
+        p(10, -10),
+        p(-10, -10),
+    ];
+    let pieces = convex_pieces(&ccw_ring(keyhole.to_vec()));
+    let covered: i128 = pieces.iter().map(|t| twice_area(t)).sum();
+    assert_eq!(covered, 2 * (60 * 60 - 20 * 20), "{pieces:?}");
+    assert!(pieces.iter().all(|t| twice_area(t) > 0));
+    let in_any = |q: PointNm| pieces.iter().any(|t| inside_convex(t, q));
+    assert!(!in_any(p(0, 0)), "the window stays open: {pieces:?}");
+    assert!(in_any(p(20, 0)) && in_any(p(-20, 25)));
+}

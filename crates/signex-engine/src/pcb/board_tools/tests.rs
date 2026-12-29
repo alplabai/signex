@@ -138,6 +138,21 @@ fn stitching_refuses_an_area_with_no_net_and_a_grid_under_the_via() {
     assert!(!named.report.added.is_empty());
 }
 
+/// #4266: a solid zone whose corners all lie on one line holds no copper,
+/// so there is nothing to stitch.
+#[test]
+fn stitching_refuses_a_zone_with_no_area() {
+    let mut board = board();
+    let zone = board.zones.iter_mut().find(|z| z.uuid == id(10)).unwrap();
+    zone.outline = vec![
+        Point::new(-5.0, 0.0),
+        Point::new(0.0, 0.0),
+        Point::new(5.0, 0.0),
+    ];
+    let stitched = stitch_vias(&board, StitchArea::Zone(id(10)), None, 2.0, gap, ids(500));
+    assert_eq!(stitched, Err(ToolRefusal::NoArea));
+}
+
 #[test]
 fn teardrops_are_added_once_and_removed_in_one_step() {
     let edit = add_teardrops(&board(), None, gap, ids(500)).expect("added");
@@ -283,6 +298,28 @@ fn a_selected_area_or_closed_lines_become_a_keepout() {
             .iter()
             .all(|l| !engine.board().segments.iter().any(|s| s.uuid == *l))
     );
+}
+
+/// #4349: a zone with a hole turned into a keepout keeps its hole, so the
+/// keepout keeps nothing out of it ("a hole is a hole"). Before, the hole
+/// was dropped.
+#[test]
+fn a_zone_turned_into_a_keepout_keeps_its_holes() {
+    let mut board = board();
+    let hole = vec![
+        Point::new(-1.0, -1.0),
+        Point::new(1.0, -1.0),
+        Point::new(1.0, 1.0),
+        Point::new(-1.0, 1.0),
+    ];
+    let zone = board.zones.iter_mut().find(|z| z.uuid == id(10)).unwrap();
+    zone.holes = vec![hole.clone()];
+    let zones: BTreeSet<Uuid> = [id(10)].into();
+    let edit = keepout_from_selection(&board, &zones, &BTreeSet::new(), id(900)).unwrap();
+    let after = one_step(edit);
+    let keepout = after.zones.iter().find(|z| z.uuid == id(10)).unwrap();
+    assert_eq!(keepout.fill_type, KEEPOUT_FILL);
+    assert_eq!(keepout.holes, vec![hole]);
 }
 
 #[test]

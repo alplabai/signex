@@ -356,6 +356,62 @@ fn a_terminal_with_no_footprint_is_reported() {
     assert_eq!(pad_net(&pcb, "R1", "2"), Some(&net_of(&netlist, "R1", "2")));
 }
 
+/// #4260: an unlabelled net no pad gets has no board net, so it cannot
+/// churn; a labelled net with no pad still gets one, and so does an
+/// unlabelled net with a pad. The padless terminal is still reported.
+#[test]
+fn an_unlabelled_net_with_no_pad_gets_no_board_net() {
+    let netlist = Netlist {
+        nets: vec![
+            net(1, "N$1", vec![terminal("R9", "1")]),
+            net(2, "SPARE", vec![terminal("R9", "2")]),
+            net(3, "N$3", vec![terminal("R1", "1")]),
+        ],
+    };
+    let mut pcb = board(vec![footprint("R1", &["1"])]);
+    link_footprints(&mut pcb, &netlist);
+    let assignment = assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb));
+    let names: Vec<&str> = (assignment.edit.nets.iter())
+        .map(|n| n.name.as_str())
+        .collect();
+    assert_eq!(names, ["SPARE", "N$3"]);
+    assert!(
+        assignment
+            .issues
+            .iter()
+            .any(|issue| matches!(issue, PadNetIssue::TerminalWithoutPad { net: NetId(1), .. }))
+    );
+}
+
+/// Review of #4369: pins are counted per part, not per designator. Pin 1
+/// of two `R?` parts is two pins, so their unlabelled net keeps its row;
+/// pin 7 shared by two units of the annotated U9 is one pin, so that net
+/// is still left out.
+#[test]
+fn rev4369_pin_one_of_two_unannotated_parts_joins_two_pins() {
+    let unannotated = |unit: u32| Terminal {
+        symbol: symbol_of("R?", unit),
+        ..terminal("R?", "1")
+    };
+    let netlist = Netlist {
+        nets: vec![
+            net(1, "N$1", vec![unannotated(1), unannotated(2)]),
+            net(
+                2,
+                "N$2",
+                vec![terminal_unit("U9", "7", 1), terminal_unit("U9", "7", 2)],
+            ),
+        ],
+    };
+    let mut pcb = board(Vec::new());
+    link_footprints(&mut pcb, &netlist);
+    let assignment = assign_pad_nets(&netlist, &pcb, &SymbolPadKey::for_board(&pcb));
+    let names: Vec<&str> = (assignment.edit.nets.iter())
+        .map(|n| n.name.as_str())
+        .collect();
+    assert_eq!(names, ["N$1"]);
+}
+
 #[test]
 fn a_missing_pad_number_is_reported() {
     let netlist = build_netlist(&divider_sheet());

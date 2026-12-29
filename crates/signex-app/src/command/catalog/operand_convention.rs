@@ -440,6 +440,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("justify_v", OperandKind::Text),
     // A text's height in mm; `size` stays the w,h of a sheet symbol or block.
     ("font_size", OperandKind::Length),
+    // #4331: the mechanical layer `set_mechanical_pair` pairs `layer` with.
+    ("partner", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

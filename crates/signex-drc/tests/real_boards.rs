@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use pcb_geom::{ItemRef, PickKind, layer_mask};
+use pcb_geom::ItemRef;
 use signex_drc::{DrcReport, DrcRules, ViolationKind, run as run_drc};
 use signex_types::format::SnxPcb;
 use signex_types::net_class::NetClass;
@@ -40,23 +40,25 @@ fn drc(name: &str) -> DrcReport {
 }
 
 /// `(name, short, clearance, unconnected, keepout)`; the width and via kinds
-/// are zero on every board (no board has rule text). Four boards draw GND as
-/// a solid zone over other nets' copper; the check finds those shorts since
-/// #4155, and the boards are kept as they are (decided 2026-12-23):
-/// - linear-regulator: the bottom GND zone covers the power header pins
-///   J1.1 (+5V) and J2.1 (+3V3).
-/// - usb-c-power-input: the bottom GND zone covers other nets' pads, the
-///   CC1/CC2 tracks and vias.
-/// - mcu-breakout-tqfp32: the bottom GND zone covers other nets' tracks,
-///   pads and vias.
-/// - mixed-tht-smd: the bottom GND zone covers other nets' through-hole
-///   pads, tracks and vias.
+/// are zero on every board (no board has rule text). Until #4258 four boards
+/// drew GND as a solid zone over other nets' copper (2, 13, 56 and 12
+/// shorts); their GND is now a pour, whose fill keeps clear of other nets,
+/// so they have no short. The sensor board's planes stay solid zones with
+/// an antipad round every other net's via and pad.
 const EXPECTED: [(&str, usize, usize, usize, usize); 5] = [
-    ("linear-regulator", 2, 0, 0, 0),
-    ("usb-c-power-input", 13, 0, 0, 0),
-    ("mcu-breakout-tqfp32", 56, 0, 0, 0),
+    ("linear-regulator", 0, 0, 0, 0),
+    ("usb-c-power-input", 0, 0, 0, 0),
+    ("mcu-breakout-tqfp32", 0, 0, 0, 0),
     ("sensor-4layer", 0, 0, 0, 0),
-    ("mixed-tht-smd", 12, 0, 0, 0),
+    ("mixed-tht-smd", 0, 0, 0, 0),
+];
+
+/// The four boards whose GND became a pour (#4258).
+const GND_POURS: [&str; 4] = [
+    "linear-regulator",
+    "usb-c-power-input",
+    "mcu-breakout-tqfp32",
+    "mixed-tht-smd",
 ];
 
 /// Every board is checked before the test fails, and the failure lists each
@@ -74,9 +76,15 @@ fn every_real_board_matches_its_pinned_drc_counts() {
         ]
         .map(|kind| report.count(kind));
         let other = report.violations.len() - counts.iter().sum::<usize>();
-        let found = (counts, other, report.skipped.len());
+        // A pour whose fill failed is named, not left to show as unconnected.
+        let found = (
+            counts,
+            other,
+            report.skipped.len(),
+            report.failed_fills.len(),
+        );
         let skipped_keepouts = report.skipped_keepouts.len();
-        let expected = ([short, clearance, unconnected, keepout], 0, 0);
+        let expected = ([short, clearance, unconnected, keepout], 0, 0, 0);
         if found == expected && skipped_keepouts == 0 {
             continue;
         }
@@ -118,11 +126,12 @@ fn a_track_moved_to_another_net_shorts_on_every_real_board() {
     }
 }
 
-/// #4155: the GND solid zone on the bottom copper of linear-regulator
-/// (0.5..35.5 x 0.5..19.5 mm) covers the through-hole pads J1.1 (+5V) and
-/// J2.1 (+3V3), the Gerbers write them inside it: two shorts, nothing else.
+/// #4258 (was #4155's two shorts): the GND zone on the bottom copper of
+/// linear-regulator (0.5..35.5 x 0.5..19.5 mm) is a pour now. Its fill keeps
+/// its clearance from the through-hole pads J1.1 (+5V) and J2.1 (+3V3), so
+/// no finding names either pin with GND, and GND stays connected.
 #[test]
-fn the_linear_regulators_solid_gnd_zone_shorts_both_power_header_pins() {
+fn the_linear_regulators_gnd_pour_keeps_clear_of_both_power_header_pins() {
     let (board, classes) = load("linear-regulator");
     let rules = DrcRules::for_board(&board, &classes).expect("rules");
     let report = run_drc(&board, &rules);
@@ -130,33 +139,53 @@ fn the_linear_regulators_solid_gnd_zone_shorts_both_power_header_pins() {
     let gnd_zone = uuid("5ca1ab1e-0001-4000-8000-00000000002d");
     let j1_1 = uuid("5ca1ab1e-0001-4000-8000-000000000003");
     let j2_1 = uuid("5ca1ab1e-0001-4000-8000-000000000017");
+    let zone = board.zones.iter().find(|z| z.uuid == gnd_zone);
+    assert!(zone.is_some_and(|z| z.is_pour()), "GND is a pour");
     let net = |name: &str| board.nets.iter().find(|n| n.name == name).unwrap().number;
     let names_pad = |v: &signex_drc::Violation, id: Uuid| {
         v.items
             .iter()
             .any(|i| matches!(i, ItemRef::Pad { pad, .. } if *pad == id))
     };
-    let shorts: Vec<_> = report
-        .violations
-        .iter()
-        .filter(|v| v.kind == ViolationKind::Short)
-        .collect();
-    assert_eq!(shorts.len(), 2, "{:?}", report.violations);
     for (pad, power) in [(j1_1, "+5V"), (j2_1, "+3V3")] {
-        let short = shorts
-            .iter()
-            .find(|v| names_pad(v, pad))
-            .unwrap_or_else(|| panic!("no short on the {power} pin: {shorts:?}"));
-        let zone = ItemRef::Zone {
-            zone: gnd_zone,
-            kind: PickKind::Fills,
-        };
-        assert!(short.items.contains(&zone), "{short:?}");
-        let nets = [short.nets.0, short.nets.1];
-        assert!(nets.contains(&net("GND")) && nets.contains(&net(power)));
-        assert_eq!(short.layers, layer_mask(std::iter::once("BottomCopper")));
+        let against_gnd = (report.violations.iter())
+            .find(|v| names_pad(v, pad) && [v.nets.0, v.nets.1].contains(&net("GND")));
+        assert!(
+            against_gnd.is_none(),
+            "the {power} pin meets GND: {against_gnd:?}"
+        );
     }
+    assert_eq!(
+        report.count(ViolationKind::Short),
+        0,
+        "{:?}",
+        report.violations
+    );
     assert_eq!(report.count(ViolationKind::Clearance), 0);
+    assert_gnd_connected("linear-regulator", &board, &report);
+}
+
+/// Every GND pad of a board whose GND became a pour is still connected: no
+/// `Unconnected` link of GND is left (#4258).
+#[test]
+fn every_gnd_pad_stays_connected_on_the_pour_boards() {
+    for name in GND_POURS {
+        let (board, classes) = load(name);
+        let rules = DrcRules::for_board(&board, &classes).expect("rules");
+        let report = run_drc(&board, &rules);
+        assert_gnd_connected(name, &board, &report);
+    }
+}
+
+fn assert_gnd_connected(name: &str, board: &PcbBoard, report: &DrcReport) {
+    let gnd = (board.nets.iter())
+        .find(|n| n.name == "GND")
+        .unwrap_or_else(|| panic!("{name}: no GND"))
+        .number;
+    let left: Vec<_> = (report.violations.iter())
+        .filter(|v| v.kind == ViolationKind::Unconnected && [v.nets.0, v.nets.1].contains(&gnd))
+        .collect();
+    assert!(left.is_empty(), "{name}: GND left unconnected: {left:?}");
 }
 
 #[test]
