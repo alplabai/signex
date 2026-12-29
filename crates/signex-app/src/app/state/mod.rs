@@ -28,6 +28,7 @@ mod dirty;
 #[cfg(test)]
 mod dirty_tests;
 mod disk_reload;
+mod disk_watch;
 mod document;
 mod document_close;
 pub(crate) mod document_kinds;
