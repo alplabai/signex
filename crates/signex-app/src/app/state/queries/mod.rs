@@ -147,6 +147,55 @@ pub(crate) const CORE_QUERIES: &[(&str, CoreQuery)] = &[
         "layout_plan_get",
         CoreQuery::reading_heads(layout_plan::layout_plan_get),
     ),
+    (
+        "layout_plan_status",
+        CoreQuery::reading_heads(layout_plan::layout_plan_status),
+    ),
+    (
+        "query_timing_diagrams",
+        CoreQuery::reading_heads(timing::query_timing_diagrams),
+    ),
+    ("rules_list", CoreQuery::new(rules::rules_list)),
+    ("rules_get", CoreQuery::new(rules::rules_get)),
+    ("rules_effective", CoreQuery::new(rules::rules_effective)),
+    ("rules_explain", CoreQuery::new(rules::rules_explain)),
+    ("rules_conflicts", CoreQuery::new(rules::rules_conflicts)),
+    ("rules_matrix_get", CoreQuery::new(rules::rules_matrix_get)),
+    (
+        "get_schematic_layout_rules",
+        CoreQuery::new(project_reads::get_schematic_layout_rules),
+    ),
+    ("list_modules", CoreQuery::new(project_reads::list_modules)),
+    (
+        "project_checklist_link_choices",
+        CoreQuery::new(project_reads::project_checklist_link_choices),
+    ),
+    (
+        "query_block_diagram",
+        CoreQuery::new(block_diagram::query_block_diagram),
+    ),
+    // The next five answer as commands, not as query commands
+    // (`command/queries`).
+    (
+        "board_report_bom",
+        CoreQuery::new(board_reports::board_report_bom),
+    ),
+    (
+        "board_report_netlist",
+        CoreQuery::new(board_reports::board_report_netlist),
+    ),
+    (
+        "board_report_net_length",
+        CoreQuery::new(board_reports::board_report_net_length),
+    ),
+    (
+        "board_report_components",
+        CoreQuery::new(board_reports::board_report_components),
+    ),
+    (
+        "length_matching",
+        CoreQuery::new(length_groups::length_matching),
+    ),
 ];
 
 /// The query `id`; `None` when the core has no such query.

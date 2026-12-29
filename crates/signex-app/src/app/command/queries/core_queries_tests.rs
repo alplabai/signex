@@ -35,8 +35,17 @@ fn sheet_a() -> Value {
     })
 }
 
+/// The queries of the core that run as commands.
+const RUN_AS_COMMANDS: [&str; 5] = [
+    "board_report_bom",
+    "board_report_netlist",
+    "board_report_net_length",
+    "board_report_components",
+    "length_matching",
+];
+
 /// One id has one path: a query of the core is in the catalog once and has no
-/// arm of its own in `run_query`.
+/// arm of its own in `run_query`. Each is a query command but the five above.
 #[test]
 fn a_query_of_the_core_has_no_arm_in_the_router() {
     let source = include_str!("mod.rs");
@@ -52,7 +61,11 @@ fn a_query_of_the_core_has_no_arm_in_the_router() {
     for (id, _) in CORE_QUERIES {
         assert!(!seen.contains(id), "`{id}` is in the table twice");
         seen.push(*id);
-        assert!(query_command_ids().any(|query| query == *id), "`{id}`");
+        assert_eq!(
+            query_command_ids().any(|query| query == *id),
+            !RUN_AS_COMMANDS.contains(id),
+            "`{id}`"
+        );
         assert!(!router.contains(&format!("\"{id}\"")), "`{id}` has an arm");
     }
 }
@@ -224,13 +237,7 @@ fn the_router_puts_a_querys_catalog_texts_into_words() {
 /// another way.
 #[test]
 fn a_boards_reports_are_no_query_commands() {
-    for id in [
-        "board_report_bom",
-        "board_report_netlist",
-        "board_report_net_length",
-        "board_report_components",
-        "length_matching",
-    ] {
+    for id in RUN_AS_COMMANDS {
         assert!(query_command_ids().all(|query| query != id), "{id}");
     }
 }

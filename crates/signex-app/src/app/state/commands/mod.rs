@@ -546,6 +546,44 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ),
     ("set_sheet_rule", DocumentState::plan_set_sheet_rule),
     ("stitch_vias", DocumentState::plan_stitch_vias),
+    ("edit_symbol_pins", DocumentState::plan_edit_symbol_pins),
+    (
+        "footprint_align_pads",
+        DocumentState::plan_footprint_align_pads,
+    ),
+    (
+        "footprint_move_pads",
+        DocumentState::plan_footprint_move_pads,
+    ),
+    ("project_move_sheet", DocumentState::plan_project_move_sheet),
+    (
+        "project_set_font_license",
+        DocumentState::plan_project_set_font_license,
+    ),
+    (
+        "project_set_version_control",
+        DocumentState::plan_project_set_version_control,
+    ),
+    ("reannotate_board", DocumentState::plan_reannotate_board),
+    ("set_board_string", DocumentState::plan_set_board_string),
+    ("symbol_draw_bezier", DocumentState::plan_symbol_draw_bezier),
+    (
+        "symbol_draw_elliptical_arc",
+        DocumentState::plan_symbol_draw_elliptical_arc,
+    ),
+    ("symbol_draw_pie", DocumentState::plan_symbol_draw_pie),
+    (
+        "symbol_draw_round_rectangle",
+        DocumentState::plan_symbol_draw_round_rectangle,
+    ),
+    (
+        "unwaive_drc_violation",
+        DocumentState::plan_unwaive_drc_violation,
+    ),
+    (
+        "waive_drc_violation",
+        DocumentState::plan_waive_drc_violation,
+    ),
 ];
 
 /// The document the call names, or why it names none.

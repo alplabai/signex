@@ -264,8 +264,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // bodies are read from the `libraries` operand's files, else from the
     // open libraries (core library state, `drc_library_roots`, #3032).
     (&["fix_drc", "fix_drc_violation"], Operand, &[Settings]),
-    // A waiver is refused on a stale last run (`set_drc_waiver`): the core
-    // session state above, so nothing implicit.
+    // A waiver is refused on a stale last run
+    // (`DocumentState::drc_waiver_edit`): the core session state above, so
+    // nothing implicit.
     (
         &["waive_drc_violation", "unwaive_drc_violation"],
         Operand,

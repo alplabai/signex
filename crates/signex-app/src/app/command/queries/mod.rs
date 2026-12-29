@@ -259,14 +259,6 @@ fn run_query(
         "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
         // A sheet or a board drawn off the UI thread (#3075).
         "render_view" => return Some(app.render_view(command, args)),
-        // The project's layout rules and modules (#3666).
-        "get_schematic_layout_rules" | "list_modules" => {
-            let outcome = match app.schematic_layout_query(id, args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::Disabled { reason },
-            };
-            return Some((outcome, Task::none()));
-        }
         // The project's differential pairs (#2952), answered once its sheets
         // that are not open are read (#4112).
         "list_diff_pairs" => return Some(app.list_diff_pairs(command, args)),
@@ -283,14 +275,9 @@ fn run_query(
             };
             return Some((outcome, Task::none()));
         }
-        // The Design Checklist tab (#1291) and its link picker.
-        "project_checklist" | "project_checklist_link_choices" => {
-            let answer = if id == "project_checklist" {
-                app.project_checklist(args)
-            } else {
-                app.project_checklist_link_choices(args)
-            };
-            let outcome = match answer {
+        // The Design Checklist tab (#1291).
+        "project_checklist" => {
+            let outcome = match app.project_checklist(args) {
                 Ok(value) => CommandOutcome::Answered(value),
                 Err(reason) => CommandOutcome::Disabled { reason },
             };
@@ -305,14 +292,6 @@ fn run_query(
                 Err(reason) => refused(reason),
             });
         }
-        // #2796: a block diagram, answered by its slice; one not open is
-        // read first.
-        "query_block_diagram" => {
-            if let Some(waiting) = app.open_diagram_first(id, args) {
-                return Some(waiting);
-            }
-            return Some((app.query_block_diagram_outcome(args), Task::none()));
-        }
         "list_snippets" => return Some(app.list_snippets(command, args)),
         "list_templates" => return Some(app.list_templates(command, args)),
         // #2938: answered once the BOM, built off the UI thread, lands.
@@ -324,15 +303,10 @@ fn run_query(
         "bom_lines" => app.bom_lines(args),
         "measure_board" => app.measure_board(args),
         "query_footprint_assignments" => app.query_footprint_assignments(args),
-        "layout_plan_status" => app.layout_plan_status(args),
         "search_parts" => app.search_parts_query(args),
         "query_library" => app.query_library(args),
         "query_provenance" => app.query_provenance(args),
         "query_document_holders" => app.query_document_holders(args),
-        "query_timing_diagrams" => {
-            super::document_operands::named_sheet(app, args, "`query_timing_diagrams`")
-                .and_then(|sheet| app.query_timing_diagrams(&sheet))
-        }
         _ => app.read_document(args),
     };
     Some(answered(app, answer))

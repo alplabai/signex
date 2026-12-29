@@ -1,6 +1,7 @@
 //! The commands that run their operands (#1934, #2155): a command acts on the
 //! operands a caller parsed ([`CommandArgs::parse_operands`]) only if it has
-//! a handler here, or in the core (`state/commands/`). One that declares operands and has none is refused
+//! a handler here, or a handler or a query in the core (`state/commands/`,
+//! `state/queries/`). One that declares operands and has none is refused
 //! ([`Signex::run_operands`]), so no caller is ever told `Ran` for operands
 //! nobody read. There is no flag to switch: a handler is code that reads them.
 //!
@@ -16,13 +17,11 @@ use super::agent_edits as agent;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
-use super::board_string_operands as string;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
 use super::document_operands as doc;
 use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
-use super::footprint_pad_operands as fp_pads;
 use super::footprint_place_operands as fp_place;
 use super::footprint_sketch_operands as fp_sketch;
 use super::hierarchy_operands as hierarchy;
@@ -44,14 +43,11 @@ use super::sheet_swap_operands as sheet_swap;
 use super::sheet_sync_operands as sheet_sync;
 use super::smart_paste_operands as smart_paste;
 use super::start_project_operands as start_rows;
-use super::symbol_pin_operands as symbol_pins;
-use super::symbol_shape_operands as symbol_shape;
 use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
 use crate::app::gerber_viewer as gerber;
-use crate::app::handlers::length_matching as length;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
 use crate::app::handlers::pcb_component::part_swap_operands as swap;
 use crate::app::handlers::pcb_tune as tune;
@@ -62,6 +58,7 @@ use crate::app::state::command_registry::{
     CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
+use crate::app::state::queries::{CORE_QUERIES, CoreQuery};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 
@@ -130,10 +127,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "force_annotate_all_schematics",
         crate::app::handlers::erc::force_annotate_by_operands,
-    ),
-    (
-        "reannotate_board",
-        crate::app::board_reannotate::reannotate_board,
     ),
     (
         "back_annotate_schematics",
@@ -228,10 +221,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "set_object_transparency",
         board_view::set_object_transparency,
     ),
-    ("board_report_bom", output::board_report_bom),
-    ("board_report_netlist", output::board_report_netlist),
-    ("board_report_net_length", output::board_report_net_length),
-    ("board_report_components", output::board_report_components),
     ("export_board_report", output::export_board_report),
     ("export_board_pdf", output::export_board_pdf),
     ("export_schematic_pdf", sheet_pdf::export_schematic_pdf),
@@ -295,15 +284,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::fab_outputs::fabrication_outputs,
     ),
     ("add_board_graphic", graphic::add_board_graphic),
-    // #4383: a string's face on the board `document` names.
-    ("set_board_string", string::set_board_string),
-    // #2838: the symbol editor's curve shapes on the symbol named.
-    ("symbol_draw_elliptical_arc", symbol_shape::elliptical_arc),
-    ("symbol_draw_bezier", symbol_shape::bezier),
-    ("symbol_draw_round_rectangle", symbol_shape::round_rectangle),
-    ("symbol_draw_pie", symbol_shape::pie),
-    // #2817: the Pin table's bulk edit and Paste rows on a symbol file.
-    ("edit_symbol_pins", symbol_pins::edit_symbol_pins),
     // #2936, #2937: board footprints by id, and footprint assignment.
     ("set_footprint_position", fp_place::set_footprint_position),
     ("assign_footprint", fp_assign::assign_footprint),
@@ -313,9 +293,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "set_dock_panel",
         crate::app::handlers::dock::panel_command::set_dock_panel,
     ),
-    // #3013: Move Selection By and Align Selection on named footprint pads.
-    ("footprint_move_pads", fp_pads::footprint_move_pads),
-    ("footprint_align_pads", fp_pads::footprint_align_pads),
     // #3720: the sketch drag on a named Point or Line.
     ("footprint_sketch_move", fp_sketch::footprint_sketch_move),
     // #3013: the library dialogs' actions (mockup rows 132-138).
@@ -346,8 +323,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("show_drc_violation", board::show_drc_violation),
     // #2939: each part's height and where it came from.
     ("query_part_heights", part_heights::query_part_heights),
-    ("waive_drc_violation", board::waive_drc_violation),
-    ("unwaive_drc_violation", board::unwaive_drc_violation),
     ("fix_drc_violation", board::fix_drc_violation),
     ("fix_drc", board::fix_drc),
     // #4123: Run DRC on the named board.
@@ -411,8 +386,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "set_diff_pair_width",
         crate::app::handlers::pcb_primitive::set_diff_pair_width,
     ),
-    // #2797: a named board's length-matching groups.
-    ("length_matching", length::length_matching),
     ("swap_pins", swap::swap_pins),
     ("swap_gates", swap::swap_gates),
     // #1261: the same swaps started on the named sheet.
@@ -420,11 +393,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("swap_schematic_gates", sheet_swap::swap_schematic_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     ("place_board_reuse_block", reuse::place_board_reuse_block),
-    // #1689-#1693: the Project tab's section edits.
-    (
-        "project_move_sheet",
-        crate::app::project_tab::project_move_sheet,
-    ),
     // #3038: the Variant Manager's part edits and Duplicate.
     (
         "project_set_variant_fit",
@@ -442,13 +410,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "project_duplicate_variant",
         crate::app::project_tab::project_duplicate_variant,
     ),
+    // #1689-#1693: the Project tab's section edits.
     (
         "project_move_library",
         crate::app::project_tab::project_move_library,
-    ),
-    (
-        "project_set_version_control",
-        crate::app::project_tab::project_set_version_control,
     ),
     // #3666: the project's layout rules and modules.
     ("set_net_drawing_policy", project::set_net_drawing_policy),
@@ -539,10 +504,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "project_remove_font",
         crate::app::project_tab::project_remove_font,
-    ),
-    (
-        "project_set_font_license",
-        crate::app::project_tab::project_set_font_license,
     ),
     // #2938: a BOM line's alternates, one General step each.
     (
@@ -640,23 +601,34 @@ fn board_net_request(
     (CommandOutcome::Ran, task)
 }
 
-/// How `command` runs its operands, if it does.
+/// How `command` runs its operands, if it does. A query command does not: it
+/// is asked through `run_query`.
 pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<OperandHandler>> {
     let id = command.as_str();
-    let core = CORE_COMMANDS.iter().find(|(core, _)| *core == id);
-    match core {
-        Some((_, handler)) => Some(CommandRoute::Core(*handler)),
-        None => (HANDLERS.iter().find(|(old, _)| *old == id))
-            .map(|(_, handler)| CommandRoute::Handler(*handler)),
+    if let Some((_, handler)) = CORE_COMMANDS.iter().find(|(core, _)| *core == id) {
+        return Some(CommandRoute::Core(*handler));
     }
+    if let Some((_, query)) = queries_run_as_commands().find(|(query, _)| *query == id) {
+        return Some(CommandRoute::Query(query));
+    }
+    (HANDLERS.iter().find(|(old, _)| *old == id))
+        .map(|(_, handler)| CommandRoute::Handler(*handler))
+}
+
+/// The queries of the core whose ids are no query commands: a board's reports
+/// and its length-matching groups, which run from their operands.
+fn queries_run_as_commands() -> impl Iterator<Item = (&'static str, CoreQuery)> {
+    let is_query_command = |id: &str| super::queries::query_command_ids().any(|query| query == id);
+    (CORE_QUERIES.iter().copied()).filter(move |(id, _)| !is_query_command(id))
 }
 
 /// The built-in commands as the app registers them: the window's own, the
-/// core's, then every handler of the table above.
+/// core's commands and queries, then every handler of the table above.
 pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
     CommandRegistryBuilder::new()
         .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .core(CORE_COMMANDS.iter().copied())
+        .queries(CORE_QUERIES.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
 }
@@ -700,7 +672,10 @@ pub(crate) fn runs_headless_without_operands(command: &AppCommandId) -> bool {
 #[cfg(test)]
 pub(super) fn handled_ids() -> impl Iterator<Item = &'static str> {
     let core = CORE_COMMANDS.iter().map(|(id, _)| *id);
-    HANDLERS.iter().map(|(id, _)| *id).chain(core)
+    let queries = queries_run_as_commands().map(|(id, _)| id);
+    (HANDLERS.iter().map(|(id, _)| *id))
+        .chain(core)
+        .chain(queries)
 }
 
 /// Does `command` always name its document (a required `document` operand)?
