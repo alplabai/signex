@@ -165,6 +165,15 @@ define_ids! {
     NOTICE_LOAD_NOT_INSTALLED = "notice-load-not-installed";
     NOTICE_LOAD_RESTORE_ENGINE_FAILED = "notice-load-restore-engine-failed";
     NOTICE_LOAD_EDITED_DURING_READ = "notice-load-edited-during-read";
+    NOTICE_SYNC_PINS_NO_SLOT = "notice-sync-pins-no-slot";
+    NOTICE_SYNC_PINS_BLANK_LABELS = "notice-sync-pins-blank-labels";
+    NOTICE_SYNC_PINS_NO_PORTS = "notice-sync-pins-no-ports";
+    NOTICE_SYNC_PINS_NO_PORTS_REMOVED = "notice-sync-pins-no-ports-removed";
+    NOTICE_SYNC_PINS_ADDED_REMOVED = "notice-sync-pins-added-removed";
+    NOTICE_SYNC_PINS_ADDED = "notice-sync-pins-added";
+    NOTICE_SYNC_PINS_REMOVED = "notice-sync-pins-removed";
+    NOTICE_SYNC_PINS_UPDATED = "notice-sync-pins-updated";
+    NOTICE_SYNC_PINS_MATCH = "notice-sync-pins-match";
     // chrome-copy-help
     NOTICE_SAVE_FAILED_EDITS_KEPT = "notice-save-failed-edits-kept";
     NOTICE_SAVE_FAILED_FILE = "notice-save-failed-file";

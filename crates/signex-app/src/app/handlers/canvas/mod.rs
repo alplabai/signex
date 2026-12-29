@@ -112,7 +112,6 @@ mod redraw_tests;
 mod status_activity;
 mod status_readout;
 mod sync_sheet_pins;
-pub(crate) use sync_sheet_pins::PendingFileSync;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

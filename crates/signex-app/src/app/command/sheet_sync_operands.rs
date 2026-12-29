@@ -13,13 +13,13 @@ use serde_json::{Value, json};
 use signex_engine::{Command, SheetSyncDirection, SheetSyncPreview};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 
-use super::hierarchy_operands::refuse_pin_ref;
 use super::placement_extras_operands::path_operand;
 use super::placement_operands::{RunShown, run_edit, text};
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::handlers::dock::row_edit::row_edit_reporting;
 use crate::app::project_sheets::resolve_child_reference_quiet;
 use crate::app::sheet_write::{SheetWrite, SheetWriteRefusal};
+use crate::app::state::commands::sheet_entries::{refuse_pin_ref, sheet_symbol_named};
 use crate::app::{Signex, UndoGroupKind};
 
 use super::Ran;
@@ -188,13 +188,13 @@ impl Signex {
 }
 
 fn sheet_symbol_by_key<'app>(app: &'app Signex, key: &str) -> Result<&'app ChildSheet, String> {
-    let Ok(id) = uuid::Uuid::parse_str(key.trim()) else {
-        return app.sheet_symbol_named(key);
-    };
     let engine = app
         .document_state
         .edit_engine()
         .ok_or("no schematic is open")?;
+    let Ok(id) = uuid::Uuid::parse_str(key.trim()) else {
+        return sheet_symbol_named(engine.document(), key);
+    };
     engine
         .document()
         .child_sheets
@@ -211,7 +211,7 @@ fn symbol_from_sheet_from_operands(
     let file = sheet_file_operand(args)?;
     let at = match args.operand("at") {
         Some(_) => {
-            refuse_pin_ref(args, "at")?;
+            refuse_pin_ref(&args.operands.values, "at")?;
             Some(app.grid_point(args, "at")?)
         }
         None => None,

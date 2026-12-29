@@ -359,6 +359,70 @@ fn sync_sheet_pins_adds_removes_and_keeps_entries_by_the_child_file() {
     assert_eq!(names, ["SCL", "SDA"]);
 }
 
+/// The second sync finds nothing to do: it answers and says so, and adds no
+/// undo step.
+#[test]
+fn sync_sheet_pins_of_matching_entries_says_so_and_is_no_undo_step() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_child(dir.path(), "matching_b7.snxsch", &["SDA"]);
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "matching_b7.snxsch"));
+    answered(sync(&mut app));
+    let again = answered(sync(&mut app));
+    assert_eq!(again["added"], json!([]));
+    assert_eq!(again["kept"], json!(["SDA"]));
+    let line = "Sync Sheet Pins: pins for 'matching_b7.snxsch' already match its labels";
+    assert!(
+        crate::diagnostics::recent_entries()
+            .iter()
+            .any(|entry| entry.message == line)
+    );
+    let undo = AppCommandId::new("undo").expect("id");
+    let _ = app.dispatch_command_reporting(&undo, CommandArgs::none(), None);
+    assert!(doc(&app).child_sheets[0].pins.is_empty(), "the first sync");
+}
+
+/// `document` names a sheet behind the one in view: the grid, the sheet
+/// symbol, the contacts and the child file are that sheet's.
+#[test]
+fn an_entry_and_a_sync_on_a_named_sheet_are_judged_on_that_sheet() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_child(dir.path(), "charger.snxsch", &["SDA", "SCL"]);
+    let mut app = app_in(dir.path(), SchematicSheet::default());
+    answered(sheet_symbol(&mut app, "Charger", "charger.snxsch"));
+    let main = dir.path().join("main.snxsch");
+    // The sheet in view has a coarser grid and a wire end where the entry goes.
+    let front = SchematicSheet {
+        grid_mm: 2.54,
+        wires: vec![Wire {
+            uuid: Uuid::now_v7(),
+            start: grid(10.0, 25.0),
+            end: left(5.0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    add_sheet_with(&mut app, &dir.path().join("front.snxsch"), front);
+
+    let document = format!("document={}", main.display());
+    let operands = [
+        "sheet=Charger".to_string(),
+        format!("at={}", pt(left(5.0))),
+        "name=SDA".to_string(),
+        document.clone(),
+    ];
+    answered(run(&mut app, "place_sheet_entry", &operands));
+    let operands = ["sheet=Charger".to_string(), document];
+    let synced = answered(run(&mut app, "sync_sheet_pins", &operands));
+
+    assert_eq!(synced["added"], json!(["SCL"]));
+    assert_eq!(synced["kept"], json!(["SDA"]));
+    let named = app.document_state.engines[&main].document();
+    assert_eq!(named.child_sheets[0].pins.len(), 2);
+    assert!(doc(&app).child_sheets.is_empty(), "the sheet in view");
+}
+
 #[test]
 fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");
