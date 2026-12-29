@@ -13,6 +13,7 @@ use iced::Task;
 use pcb_geom::{FaceLookup, GlyphFault, glyph_work};
 use signex_i18n::{ids, t};
 
+use crate::app::state::board_faces::board_font_dir;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -48,13 +49,8 @@ fn sync_board(app: &mut Signex, path: &Path) -> bool {
     if !docs.board_faces.is_due(path, revision) {
         return false;
     }
-    // A board in no project, or in one that lists no fonts, has none to
-    // wait for: its families are missing at once.
     let project = docs.board_project(path, None);
-    let lists_fonts = |p: &&crate::app::state::LoadedProject| {
-        !p.data.project_fonts().unwrap_or_default().is_empty()
-    };
-    let project_dir = project.filter(lists_fonts).map(|p| p.dir().to_path_buf());
+    let project_dir = project.and_then(board_font_dir);
     let faces = &docs.board_faces;
     let work = glyph_work(engine.board(), |wanted| -> FaceLookup<'_> {
         faces.lookup(project_dir.as_deref(), wanted)

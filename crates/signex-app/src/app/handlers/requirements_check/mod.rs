@@ -21,6 +21,7 @@ use signex_types::pcb::PcbBoard;
 
 use super::pcb_drc_check::read_board;
 use crate::app::Signex;
+use crate::app::core::board_faces::DiskBoardFaces;
 use crate::app::project_sheets::project_root_sheet_path;
 use crate::app::state::LoadedProject;
 use crate::library::state::LibraryState;
@@ -123,13 +124,14 @@ impl Signex {
             bom_warnings: Vec::new(),
             only,
         };
+        let faces = self.document_state.disk_board_faces(Some(project));
         move || {
             let mut facts = base;
             facts.erc = erc.map(|run| run());
             facts.drc = drc.map(|run| run());
             let board = board_path
                 .filter(|_| wants_board)
-                .map(|path| read_project_board(path, open_board, confine.as_deref()));
+                .map(|path| read_project_board(path, open_board, confine.as_deref(), &faces));
             if let Some(inputs) = boms {
                 let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
                 match bom::project_boms(inputs, read, confine.as_deref()) {
@@ -187,10 +189,11 @@ fn read_project_board(
     path: PathBuf,
     open: Option<PcbBoard>,
     confine: Option<&Path>,
+    faces: &DiskBoardFaces,
 ) -> (String, Result<PcbBoard, String>) {
     let board = match open {
         Some(board) => Ok(board),
-        None => read_board(&path, confine),
+        None => read_board(&path, confine, faces),
     };
     (path.display().to_string(), board)
 }

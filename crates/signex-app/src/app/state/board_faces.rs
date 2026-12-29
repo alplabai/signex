@@ -4,11 +4,21 @@
 //! inverted strings".
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use pcb_geom::ProjectFace;
 use signex_types::pcb_text_face::DrawnGlyphs;
+
+use super::LoadedProject;
+use crate::app::core::board_faces::DiskBoardFaces;
+
+/// The folder whose fonts the boards of `project` draw from. A project that
+/// lists none has none to wait for: its families are missing at once.
+pub(crate) fn board_font_dir(project: &LoadedProject) -> Option<PathBuf> {
+    let listed = project.data.project_fonts().unwrap_or_default();
+    (!listed.is_empty()).then(|| project.dir().to_path_buf())
+}
 
 impl super::DocumentState {
     /// The project at `project_dir` read its fonts: keep the faces the read
@@ -26,6 +36,12 @@ impl super::DocumentState {
     /// its board strings: its next font read does not read them again.
     pub(crate) fn board_verified_files(&self, project_dir: &Path) -> BTreeSet<String> {
         self.board_faces.verified_files(project_dir)
+    }
+
+    /// The faces a board of `project` read from disk is drawn from.
+    pub(crate) fn disk_board_faces(&self, project: Option<&LoadedProject>) -> DiskBoardFaces {
+        self.board_faces
+            .capture(project.and_then(board_font_dir).as_deref())
     }
 
     /// The project at `project_dir` closed: its boards draw from no face.

@@ -30,9 +30,10 @@ impl Signex {
             .as_deref()
             .and_then(|path| self.document_state.pcb_board(path).cloned());
         let inputs = self.requirements_bom_inputs(project).for_variant(variant);
+        let faces = self.document_state.disk_board_faces(Some(project));
         move || {
-            let board =
-                board_path.map(|path| read_project_board(path, open_board, confine.as_deref()));
+            let board = board_path
+                .map(|path| read_project_board(path, open_board, confine.as_deref(), &faces));
             let read = board.as_ref().and_then(|(_, board)| board.as_ref().ok());
             let boms = bom::project_boms(inputs, read, confine.as_deref())?;
             let mut warnings = boms.warnings;

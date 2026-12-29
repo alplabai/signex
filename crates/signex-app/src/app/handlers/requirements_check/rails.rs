@@ -29,11 +29,12 @@ impl Signex {
             .and_then(|path| self.document_state.pcb_board(path).cloned());
         let inputs = self.requirements_bom_inputs(project);
         let project_file = project.path.display().to_string();
+        let faces = self.document_state.disk_board_faces(Some(project));
         move || {
             let rails =
                 rails.map_err(|why| format!("the project's rails cannot be read: {why}"))?;
-            let board =
-                board_path.map(|path| read_project_board(path, open_board, confine.as_deref()));
+            let board = board_path
+                .map(|path| read_project_board(path, open_board, confine.as_deref(), &faces));
             let mut warnings = Vec::new();
             if let Some((path, Err(why))) = &board {
                 warnings.push(format!(

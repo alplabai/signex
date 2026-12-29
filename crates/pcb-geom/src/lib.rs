@@ -86,7 +86,8 @@ mod zone_fill;
 
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
 pub use board_text_glyphs::{
-    FaceBytes, FaceLookup, FaceWanted, GlyphWork, glyph_work, pick_face, put_glyphs,
+    FaceBytes, FaceLookup, FaceWanted, GlyphWork, MAX_GLYPH_PASSES, fill_glyphs, glyph_work,
+    pick_face, put_glyphs,
 };
 pub use board_text_shape::{BoardTextInk, board_text_ink, board_text_refusal};
 pub use body::{checked_body, courtyard_outline, footprint_body, is_courtyard, placed_box};

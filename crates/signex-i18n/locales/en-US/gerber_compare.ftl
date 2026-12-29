@@ -29,6 +29,7 @@ gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be re
 gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board { -brand-name } can read ({ $why }); nothing was compared.
 # #4012: the board's copper cannot be drawn; $pours is the list of
 # fab-outputs-pour-not-filled items.
+gerber-compare-failed-fonts = Gerber Viewer: { $board } has strings in a TrueType font and the project's fonts are not read yet, so nothing was compared. Compare again.
 gerber-compare-failed-pours = Gerber Viewer: the copper of { $count } pour(s) of { $board } could not be computed, so nothing was compared: { $pours }. Fix each pour, then compare again.
 # #4211: the same for solid zones; $zones is the list of
 # fab-outputs-zone-not-held items.

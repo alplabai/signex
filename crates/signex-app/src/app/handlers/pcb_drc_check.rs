@@ -25,6 +25,7 @@ use super::pcb_drc::{land_drc, run_check_with};
 use super::pcb_drc_bodies::DrcLibraries;
 use crate::app::Signex;
 use crate::app::command::queries::CheckFinished;
+use crate::app::core::board_faces::DiskBoardFaces;
 use crate::app::state::{DrcSetup, LoadedProject};
 
 /// The DRC run behind a check: its report and the board's net names, what
@@ -144,10 +145,11 @@ fn drc_check_run_job_with(
     let mut rule_set = app.drc_rule_set(project, stored);
     let warnings = drc_leading_warnings(app, project, &mut rule_set);
     let path = board.to_path_buf();
+    let faces = app.document_state.disk_board_faces(project);
     move || {
         let board = match open {
             Some(board) => board,
-            None => read_board(&path, confine.as_deref())?,
+            None => read_board(&path, confine.as_deref(), &faces)?,
         };
         // A confined run reads each library's files only inside its
         // own folder, as `check_drc` does (`drc_library_roots`).
@@ -210,14 +212,21 @@ fn drc_rule_set(
 
 /// The board file at `path`, read and parsed; refused when it lies outside
 /// the folder `confine` (its project's, or its own for a loose board) or is
-/// no file a headless run reads.
-pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
+/// no file a headless run reads. Its TrueType strings get their glyphs from
+/// `faces`, as an open board's do (#4383).
+pub(super) fn read_board(
+    path: &Path,
+    confine: Option<&Path>,
+    faces: &DiskBoardFaces,
+) -> Result<PcbBoard, String> {
     if let Some(dir) = confine {
         crate::app::document_ids::confined_read(dir, path)?;
     }
     let text = std::fs::read_to_string(path)
         .map_err(|e| format!("{} could not be read: {e}", path.display()))?;
-    signex_types::format::SnxPcb::parse(&text)
-        .map(|parsed| parsed.board)
-        .map_err(|e| format!("{} could not be read: {e}", path.display()))
+    let mut board = signex_types::format::SnxPcb::parse(&text)
+        .map_err(|e| format!("{} could not be read: {e}", path.display()))?
+        .board;
+    faces.fill(&mut board);
+    Ok(board)
 }

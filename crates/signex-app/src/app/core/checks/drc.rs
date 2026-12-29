@@ -177,6 +177,7 @@ mod tests {
             failed_fills: Vec::new(),
             unbuildable_pads: Vec::new(),
             unchecked_fills: Vec::new(),
+            pending_strings: 0,
             stale_stock_lands: Vec::new(),
         }
     }

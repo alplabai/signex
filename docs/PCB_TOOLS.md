@@ -1200,6 +1200,15 @@ erase ink drawn under the text), the PDF (filled paths, no embedded font), the
 assembly drawings and the design rule check all read the same outlines,
 and `signex-batch` works them out the same way before it builds.
 
+A board that is not open (a closed board's `check_drc`, the requirements
+check, the output job's validation, the notebook, Compare with board)
+gets its glyphs right after it is read from disk, from the fonts the
+app already holds for its project; no font file is read again. A DRC
+run over a copper, silkscreen or solder mask string whose glyphs are not
+worked out (the project's fonts are not read yet, or the outlines are
+not drawn yet) says so and is not complete. Compare with board compares
+nothing while a string of the board is in that state.
+
 A string whose family is not in the project's fonts is drawn and written
 in the stroke font, as before. Messages says so once per family ("Board
 strings in <family> are drawn in the stroke font ... Add it to the
