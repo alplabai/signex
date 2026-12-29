@@ -719,12 +719,10 @@ go_to_net_partner	headless_refusal	headless_refusal	gui	none	routing
 hide_layer	operand_handler	run_operands: named document	gui	origin	handler
 hide_layer	refusal_needs	Pcb	gui	active document	routing
 hide_layer	refusal_needs_operands	needs_operands_reason	gui	none	routing
-hide_layer	headless_refusal	headless_refusal	gui	none	routing
 hide_layer	headless_missing_operand	needs `layer`	gui	none	routing
 hide_layer_group	operand_handler	run_operands: named document	gui	origin	handler
 hide_layer_group	refusal_needs	Pcb	gui	active document	routing
 hide_layer_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
-hide_layer_group	headless_refusal	headless_refusal	gui	none	routing
 hide_layer_group	headless_missing_operand	needs `group`	gui	none	routing
 highlight_board_net	bridge	Pcb(Net(HighlightRequested(None)))	gui	active document,selection,cursor	handler
 highlight_board_net	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,selection,cursor	handler
@@ -1992,7 +1990,6 @@ set_layer_tab_names	headless_missing_operand	needs `style`	gui	none	routing
 set_layer_visible	operand_handler	run_operands: named document	gui	origin	handler
 set_layer_visible	refusal_needs	Pcb	gui	active document	routing
 set_layer_visible	refusal_needs_operands	needs_operands_reason	gui	none	routing
-set_layer_visible	headless_refusal	headless_refusal	gui	none	routing
 set_layer_visible	headless_missing_operand	needs `layer`	gui	none	routing
 set_length_group	operand_handler	run_operands: named document	core	origin	handler
 set_length_group	refusal_needs	Pcb	core	active document,window	routing
@@ -2030,7 +2027,6 @@ set_object_transparency	headless_missing_operand	needs `kind`	gui	none	routing
 set_object_visible	operand_handler	run_operands: named document	gui	origin	handler
 set_object_visible	refusal_needs	Pcb	gui	active document	routing
 set_object_visible	refusal_needs_operands	needs_operands_reason	gui	none	routing
-set_object_visible	headless_refusal	headless_refusal	gui	none	routing
 set_object_visible	headless_missing_operand	needs `kind`	gui	none	routing
 set_pad_shape	operand_handler	run_operands: named document	core	origin	handler
 set_pad_shape	refusal_needs	Pcb	core	active document,window	routing
@@ -2135,12 +2131,10 @@ show_image_in_folder	headless_missing_operand	needs `id`	gui	none	routing
 show_layer_group	operand_handler	run_operands: named document	gui	origin	handler
 show_layer_group	refusal_needs	Pcb	gui	active document	routing
 show_layer_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
-show_layer_group	headless_refusal	headless_refusal	gui	none	routing
 show_layer_group	headless_missing_operand	needs `group`	gui	none	routing
 show_layer_set	operand_handler	run_operands: named document	gui	origin,settings	handler
 show_layer_set	refusal_needs	Pcb	gui	active document	routing
 show_layer_set	refusal_needs_operands	needs_operands_reason	gui	none	routing
-show_layer_set	headless_refusal	headless_refusal	gui	none	routing
 show_layer_set	headless_missing_operand	needs `name`	gui	none	routing
 show_project_in_folder	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 show_project_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	routing

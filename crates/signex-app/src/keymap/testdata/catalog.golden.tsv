@@ -424,13 +424,13 @@ toggle_layer_visibility	view	Show or hide the active layer	Toggle Layer Visibili
 show_all_layers	view	Show every layer	Show All Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 toggle_layers_panel	view	Show or hide the Layers panel	Layers	PCB	-	-	Always	gui_only	-	read
 toggle_ratsnest	view	Show or hide the ratsnest	Toggle Ratsnest	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
-show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	gui_only	name:text,document:document	read
+show_layer_set	view	Show a layer set on the board view	Show Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	read
 save_layer_set	view	Save the shown layers as a layer set	Save Layer Set	PCB	-	-	RequiresDocument(Pcb)	-	name:text,document:document	save
 delete_layer_set	view	Delete a saved layer set	Delete Layer Set	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	name:text	read
-hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,document:document	read
+hide_layer	view	Hide one layer of the board view	Hide Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 highlight_layer	view	Highlight one layer and dim the others	Highlight Layer	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,document:document	read
-hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	group:text,document:document	read
-show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	gui_only	group:text,document:document	read
+hide_layer_group	view	Hide every layer of one kind	Hide Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
+show_layer_group	view	Show every layer of one kind	Show Layers	PCB	-	-	RequiresDocument(Pcb)	-	group:text,document:document	read
 set_layer_tab_names	view	Name the layer tabs short, medium or long	Layer Tab Names	PCB	-	-	RequiresDocument(Pcb)	writes_user_config	style:text	read
 toggle_layer_numbers	view	Show or hide the numbers on the layer tabs	Show Layer Numbers	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 board_layer_stack	design	Open the layer stack manager of the board	Layer Stack Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
@@ -441,13 +441,13 @@ set_pour_corners	modify	Set how polygon pours shape the corners of their outline
 set_pour_fill	modify	Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,fill:text,width:text?,gap:text?	edit
 set_pour_thermal_relief	modify	Set the thermal relief of polygon pours: on or off, spoke width and air gap	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,on:bool?,spoke_width:text?,air_gap:text?	edit
 set_pad_thermal_relief	modify	Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,air_gap:text?,spoke_width:text?,spokes:text?	edit
-set_layer_visible	view	Show or hide one layer of the board view	Set Layer Visible	PCB	-	-	RequiresDocument(Pcb)	gui_only	layer:text,on:bool,document:document	read
+set_layer_visible	view	Show or hide one layer of the board view	Set Layer Visible	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,on:bool,document:document	read
 set_active_layer	view	Make one layer the active layer	Set Active Layer	PCB	-	-	RequiresDocument(Pcb)	-	layer:text,document:document	read
 set_layer_color	view	Give one layer its own color, saved with the board, or the palette color again	Set Layer Color	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	layer:text,color:color?,document:document	edit
 edit_layer_color	view	Open the color picker of one layer in the Layers panel	Layer Color…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 reset_layer_colors	view	Give every layer the board palette color again	Reset All Layer Colors	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
 show_used_layers_only	view	List only the layers the board uses in the Layers panel	Show Used Layers Only	PCB	-	-	RequiresDocument(Pcb)	gui_only	on:bool,document:document	read
-set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	gui_only	kind:text,on:bool,document:document	read
+set_object_visible	view	Show or hide one kind of object in the board view	Set Object Visible	PCB	-	-	RequiresDocument(Pcb)	-	kind:text,on:bool,document:document	read
 set_object_transparency	view	Set how transparent one kind of object is drawn	Set Object Transparency	PCB	-	-	RequiresDocument(Pcb)	gui_only	kind:text,value:text,document:document	read
 highlight_net_under_cursor	select	Highlight net under cursor	Highlight Net	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read
 highlight_related_net_objects	select	Highlight/select related net objects across sheets	-	Schematic	-	-	RequiresDocument(Schematic)	gui_only	-	read

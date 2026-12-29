@@ -90,16 +90,10 @@ const OTHERS: &[&str] = &[
 
 /// Commands that run from operands and change only what a window shows.
 const SHOWN: &[&str] = &[
-    "hide_layer",
-    "hide_layer_group",
     "highlight_layer",
     "notebook_view",
     "set_dock_panel",
-    "set_layer_visible",
     "set_object_transparency",
-    "set_object_visible",
-    "show_layer_group",
-    "show_layer_set",
     "show_used_layers_only",
 ];
 

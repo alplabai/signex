@@ -269,15 +269,11 @@ const WORKSPACE: &[&str] = &[
     "untile_documents",
 ];
 
+/// The commands that show or hide a layer or a kind of object are not here:
+/// Select All leaves out what the view hides, with a window or without.
 const SHOWN_LAYERS: &[&str] = &[
-    "hide_layer",
-    "hide_layer_group",
     "highlight_layer",
-    "set_layer_visible",
     "set_object_transparency",
-    "set_object_visible",
-    "show_layer_group",
-    "show_layer_set",
     "show_used_layers_only",
 ];
 

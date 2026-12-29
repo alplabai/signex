@@ -69,7 +69,7 @@ another build, for example a debug one). Run it after changing a story or a
 command a story uses. A headless run does not apply the agent allowlist and
 has no window, so the check proves each step runs, not that an attached run
 accepts it, and it skips the steps that only work in a window (`ctx.window`:
-the window layout and the board's layer view). It also
+the window layout and the board's layer highlight). It also
 checks the window size rule: the geometry a recording would write for
 `DEMO_SIZE` and `DEMO_UI_SCALE` must fit the screen.
 

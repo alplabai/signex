@@ -41,7 +41,7 @@ def run(ctx):
     )
     ctx.step(
         "Show every layer again",
-        lambda: ctx.window("show_layer_group", document=board, group="all"),
+        lambda: ctx.ask("show_layer_group", document=board, group="all"),
     )
     ctx.step(
         lambda r: f"Add teardrops where tracks enter pads and vias: {len(r['data']['added'])} added",

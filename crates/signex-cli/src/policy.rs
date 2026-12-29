@@ -618,10 +618,10 @@ mod tests {
         let fx = fixture();
         let read = policy(&[Capability::Read]);
         let roots = std::slice::from_ref(&fx.root);
-        let hide = request("hide_layer", &["layer=TopCopper", "document=b.snxpcb"]);
-        let refused = authorize(&read, &fx, &hide).unwrap_err();
-        assert_eq!(refused, "`hide_layer` only works in a window");
-        let attached = read.authorize_attached(&hide, &fx.root, roots);
+        let highlight = request("highlight_layer", &["layer=TopCopper", "document=b.snxpcb"]);
+        let refused = authorize(&read, &fx, &highlight).unwrap_err();
+        assert_eq!(refused, "`highlight_layer` only works in a window");
+        let attached = read.authorize_attached(&highlight, &fx.root, roots);
         assert!(attached.is_ok(), "{attached:?}");
     }
 
