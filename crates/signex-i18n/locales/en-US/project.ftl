@@ -851,17 +851,19 @@ project-fonts-missing-notice = Font “{ $family }” is missing: it is not inst
 ## nearest bold, $weight (100 to 900), so it keeps its typeface (#4403).
 ## $italic is "yes" when the text is bold italic and the family lacks the bold
 ## italic face (its upright bold may be there), else "no". $project is "yes"
-## when the sheet is in a project, else "no".
+## when the sheet is in a project, else "no". The face name is written out in
+## each $italic variant, not selected mid-sentence: a selected word would be
+## wrapped in direction-isolation marks and split the phrase.
 project-fonts-no-bold-face =
-    Font “{ $family }” has no { $italic ->
-        [yes] bold italic
-       *[no] bold
-    } face: its { $italic ->
-        [yes] bold italic
-       *[no] bold
-    } text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
-        [yes] Add that face of { $family } to the project's fonts to draw it bold.
-       *[no] Install that face of { $family } to draw it bold.
+    { $italic ->
+        [yes] Font “{ $family }” has no bold italic face: its bold italic text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
+            [yes] Add that face of { $family } to the project's fonts to draw it bold.
+           *[no] Install that face of { $family } to draw it bold.
+        }
+       *[no] Font “{ $family }” has no bold face: its bold text is drawn in the family's weight { $weight }, so it looks lighter than bold. { $project ->
+            [yes] Add that face of { $family } to the project's fonts to draw it bold.
+           *[no] Install that face of { $family } to draw it bold.
+        }
     }
 
 ## A Replace that changed nothing, and why. $why is one of the lines below;

@@ -151,7 +151,10 @@ fn a_bold_ports_name_box_is_measured_in_the_bold_cut() {
 
 /// #4403 review: a filled note's box is measured in the face the page prints
 /// its text in, so a bold note's fill is as wide as its bold text and wider
-/// than the same note plain.
+/// than the same note plain. The note is in Roboto: the default Iosevka is
+/// monospaced and its bold cut keeps the regular advance, so there bold and
+/// plain boxes are the same width. Roboto Bold draws "frill rill lily" about
+/// 7% wider than Roboto Regular.
 #[test]
 fn a_bold_notes_fill_box_is_as_wide_as_its_bold_text() {
     // The box as the page prints it: planned by `plan_notes`, drawn by
@@ -159,7 +162,8 @@ fn a_bold_notes_fill_box_is_as_wide_as_its_bold_text() {
     let width = |style: TextStyle| {
         let mut sheet = sheet(style);
         let note = &mut sheet.text_notes[0];
-        note.text = "WIDE BOLD NOTE".into();
+        note.text = "frill rill lily".into();
+        note.font_family = Some("Roboto".into());
         note.fill = Some(signex_types::theme::Color::new(255, 255, 150, 255));
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let filled = |fill: &Option<(f32, f32, f32)>| {
