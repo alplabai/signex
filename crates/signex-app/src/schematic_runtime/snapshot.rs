@@ -457,11 +457,11 @@ pub fn build_renderer_snapshot(
                 min_x + screen_px_to_world_mm(6.0, transform.scale) as f32,
                 min_y + screen_px_to_world_mm(6.0, transform.scale) as f32,
             ],
-            size_mm: 1.05,
+            size_mm: sheet.name_font.size.map_or(1.05, |mm| mm as f32),
             color: to_rgba(if is_repeated { accent } else { color }),
-            bold: false,
-            italic: false,
-            family: resolve_family(None, document_family),
+            bold: sheet.name_font.style.bold,
+            italic: sheet.name_font.style.italic,
+            family: resolve_family(sheet.name_font.family.as_deref(), document_family),
             rotation_rad: 0.0,
             h_align: HAlign::Left,
             v_align: VAlign::Top,
@@ -487,11 +487,15 @@ pub fn build_renderer_snapshot(
                 parameter_texts.push(TextInput {
                     content: pin.name.clone(),
                     position: [shape.name_at.x as f32, shape.name_at.y as f32],
-                    size_mm: signex_types::schematic::SCHEMATIC_TEXT_MM as f32,
+                    size_mm: pin
+                        .font
+                        .size
+                        .unwrap_or(signex_types::schematic::SCHEMATIC_TEXT_MM)
+                        as f32,
                     color: ink,
-                    bold: false,
-                    italic: false,
-                    family: resolve_family(None, document_family),
+                    bold: pin.font.style.bold,
+                    italic: pin.font.style.italic,
+                    family: resolve_family(pin.font.family.as_deref(), document_family),
                     rotation_rad: shape.name_rotation_deg.to_radians() as f32,
                     h_align: shape.name_h_align,
                     v_align: VAlign::Center,

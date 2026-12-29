@@ -37,6 +37,7 @@ mod repeat_stack;
 mod rich_note;
 mod sch_table;
 mod sheet_entries;
+mod sheet_text;
 mod symbols;
 mod text;
 mod timing;

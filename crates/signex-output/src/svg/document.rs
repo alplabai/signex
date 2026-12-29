@@ -16,6 +16,7 @@ use super::labels::{
     port_flag_element, valign_to_svg,
 };
 use super::markers::{push_no_connect_x, push_no_erc_diamond};
+use super::sheet_text::{sheet_text_alias, sheet_text_size};
 use super::symbols::{
     push_symbol_body_fills, push_symbol_lib_graphics, push_symbol_pins, symbol_layer,
 };
@@ -399,12 +400,14 @@ impl SvgRenderContext {
                     stroke_width: outline,
                 },
             ));
+            let name_alias = sheet_text_alias(&child.name_font, document_family, "F1");
+            let name_size = sheet_text_size(&child.name_font, 8.5, name_alias, &xform, opts);
             if !child.name.is_empty() {
                 elements.push(SvgElement::Text {
                     x: x + 4.0,
                     y: y + 12.0,
-                    font_alias: "F1",
-                    size_pt: 8.5,
+                    font_alias: name_alias,
+                    size_pt: name_size,
                     align: SvgTextAlign::Left,
                     v_align: SvgTextVAlign::Top,
                     rotation_deg: 0.0,
@@ -413,11 +416,15 @@ impl SvgRenderContext {
                 });
             }
             if !child.filename.is_empty() {
+                let file_alias = sheet_text_alias(&child.filename_font, document_family, "F1");
+                let file_size =
+                    sheet_text_size(&child.filename_font, 7.5, file_alias, &xform, opts);
                 elements.push(SvgElement::Text {
                     x: x + 4.0,
-                    y: y + 22.0,
-                    font_alias: "F1",
-                    size_pt: 7.5,
+                    // A larger name pushes the file name down below it.
+                    y: y + 22.0 + (name_size - 8.5).max(0.0),
+                    font_alias: file_alias,
+                    size_pt: file_size,
                     align: SvgTextAlign::Left,
                     v_align: SvgTextVAlign::Top,
                     rotation_deg: 0.0,

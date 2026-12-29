@@ -50,6 +50,45 @@ fn sheet() -> SchematicSheet {
     sheet
 }
 
+/// The size, bold and italic a text is drawn with.
+fn drawn(sheet: &SchematicSheet, content: &str) -> (f32, bool, bool) {
+    let transform = ScreenTransform {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        scale: 1.0,
+        device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+    };
+    let colors = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
+    let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(800.0, 600.0));
+    let snap =
+        build_renderer_snapshot(sheet, &transform, &colors, bounds, None, Default::default());
+    let text = snap
+        .parameter_texts
+        .iter()
+        .find(|t| t.content == content)
+        .expect("drawn");
+    (text.size_mm, text.bold, text.italic)
+}
+
+/// #4400: the name and an entry are drawn in their own size and cut; unset
+/// ones as before.
+#[test]
+fn a_sheet_name_and_entry_are_drawn_in_their_font() {
+    let plain = sheet();
+    let entry_mm = signex_types::schematic::SCHEMATIC_TEXT_MM as f32;
+    assert_eq!(drawn(&plain, "Child"), (1.05, false, false));
+    assert_eq!(drawn(&plain, "RESET"), (entry_mm, false, false));
+
+    let mut styled = sheet();
+    let child = &mut styled.child_sheets[0];
+    child.name_font.size = Some(2.0);
+    child.name_font.style.bold = true;
+    child.pins[0].font.size = Some(3.0);
+    child.pins[0].font.style.italic = true;
+    assert_eq!(drawn(&styled, "Child"), (2.0, true, false));
+    assert_eq!(drawn(&styled, "RESET"), (3.0, false, true));
+}
+
 #[test]
 fn a_plain_sheet_entry_is_drawn_as_its_tab_and_name() {
     let sheet = sheet();
