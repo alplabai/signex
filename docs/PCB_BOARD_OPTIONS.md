@@ -174,9 +174,11 @@ Setting or changing the pairs leaves the parts already on the board alone
 apply to parts that change side afterwards. A bottom part may hold its
 drawings on the right layer already, as an imported design does, so none is
 moved. The answer names, in `bottom_parts_left`, each bottom part with a
-drawing (a graphic or a property text) on a layer the change gives a new
-partner, for the person to check and flip by hand. One undo puts the pairs
-back.
+drawing (a graphic or a property text) on a layer whose partner the change
+alters: a layer paired anew or with another layer, or one left without its
+partner. The same parts are named in one Messages line. To repair a named
+part, move that drawing to its partner layer; flipping the part does not
+repair it, since two flips bring it back. One undo puts the pairs back.
 
 An older build that edits the file keeps the pairs but flips without them:
 a part it flips keeps its paired drawings on the same layer, so after such
@@ -188,7 +190,7 @@ layers, by number (`13`) or name (`Mechanical13`); without `partner` it
 clears the pair `layer` is in. Each change is one `SetBoardOptions` undo
 step; a layer already in another pair, or a pair of one layer, is refused
 with nothing changed. It answers the board's pairs and the bottom parts
-left on a newly paired layer (`MechanicalPairsReply`: `pairs`,
+left on a layer whose partner changed (`MechanicalPairsReply`: `pairs`,
 `bottom_parts_left` with each part's `id` and `reference`). No panel edits the pairs yet.
 
 In the file the pairs are `[[extras.board.mechanical_pairs]]`, one table per

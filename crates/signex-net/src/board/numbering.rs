@@ -7,9 +7,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use signex_types::net::{NetId, Netlist};
+use signex_types::net::{NetId, Netlist, Terminal};
 use signex_types::pcb::{NetDef, PcbBoard};
-use signex_types::schematic::same_net_name;
+use signex_types::schematic::{InstancePath, same_net_name};
 use uuid::Uuid;
 
 pub(super) type PadRef = (Uuid, Uuid);
@@ -144,10 +144,21 @@ fn unusable_on_board(net: &signex_types::net::Net, with_pads: &HashSet<NetId>) -
 
 /// Whether `net` holds two pins or more, each pin counted once.
 fn joins_two_pins(net: &signex_types::net::Net) -> bool {
-    let pins: HashSet<(&str, &str)> = (net.terminals.iter())
-        .map(|t| (t.reference.as_str(), t.pin.as_str()))
-        .collect();
+    let pins: HashSet<PinIdentity<'_>> = net.terminals.iter().map(pin_identity).collect();
     pins.len() >= 2
+}
+
+/// Which part a pin is on, and its number. An annotated part is its
+/// designator, so the units of one part share their pins; a part still to
+/// annotate (`R?`) is its own unit on its own occurrence, since its
+/// designator names no one part.
+type PinIdentity<'a> = (&'a str, Option<(Uuid, &'a InstancePath)>, &'a str);
+
+fn pin_identity(terminal: &Terminal) -> PinIdentity<'_> {
+    let reference = terminal.reference.trim();
+    let unit = crate::parts::needs_annotation(reference)
+        .then_some((terminal.symbol, &terminal.occurrence));
+    (reference, unit, terminal.pin.as_str())
 }
 
 /// The unlabelled-net name the netlist generates from its id.

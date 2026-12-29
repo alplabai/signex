@@ -123,7 +123,7 @@ fn change_pairs(engine: &mut BoardEngine, pairs: &[(u8, u8)]) {
 const BOTTOM_UNPAIRED: [&str; 3] = ["Mechanical13", "Mechanical2", "BottomSilkscreen"];
 
 #[test]
-fn setting_a_pair_moves_a_bottom_part_s_drawing_and_one_undo_restores_it() {
+fn setting_a_pair_leaves_a_bottom_part_s_drawing_until_it_flips_and_undo_restores_it() {
     let mut engine = engine_with_bottom_part(&[]);
     assert_eq!(
         graphic_layers(&engine.board().footprints[0]),
@@ -150,7 +150,7 @@ fn setting_a_pair_moves_a_bottom_part_s_drawing_and_one_undo_restores_it() {
 }
 
 #[test]
-fn clearing_a_pair_moves_a_bottom_part_s_drawing_back_and_one_undo_restores_it() {
+fn clearing_a_pair_leaves_a_bottom_part_s_drawing_and_one_undo_restores_the_pair() {
     let mut engine = engine_with_bottom_part(&[(13, 15)]);
     assert_eq!(graphic_layers(&engine.board().footprints[0]), BOTTOM);
     change_pairs(&mut engine, &[]);
@@ -209,4 +209,50 @@ fn a_pair_change_names_the_bottom_parts_on_its_layers() {
     assert_eq!(names, ["U1"]);
     board.options.mechanical_pairs = pairs.clone();
     assert!(super::mechanical_pairs::bottom_parts_on_new_pairs(&board, &pairs).is_empty());
+}
+
+fn named_by(engine: &BoardEngine, pairs: &[(u8, u8)]) -> Vec<String> {
+    let pairs = MechanicalPairs::from_numbers(pairs.iter().copied()).unwrap();
+    super::mechanical_pairs::bottom_parts_on_new_pairs(engine.board(), &pairs)
+        .iter()
+        .map(|fp| fp.reference.clone())
+        .collect()
+}
+
+/// Review of #4369: U1 flipped under the pair 13/14 holds its drawing on
+/// 14. Clearing that pair, or changing it to 13/15, leaves 14 without its
+/// partner, so U1 is named; pairing 13/15 after the clear names nothing,
+/// as no layer U1 draws on changes partner then.
+#[test]
+fn rev4369_a_layer_that_loses_its_partner_names_the_bottom_part_on_it() {
+    let mut engine = engine_with_bottom_part(&[(13, 14)]);
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0])[0],
+        "Mechanical14"
+    );
+    assert_eq!(named_by(&engine, &[]), ["U1"]);
+    assert_eq!(named_by(&engine, &[(13, 15)]), ["U1"]);
+    change_pairs(&mut engine, &[]);
+    assert!(named_by(&engine, &[(13, 15)]).is_empty());
+}
+
+/// A part named for a pair change is repaired by moving its drawing to the
+/// partner layer, not by flipping it: two flips bring it back.
+#[test]
+fn rev4369_two_flips_bring_a_named_part_back_and_a_moved_drawing_repairs_it() {
+    let mut engine = engine_with_bottom_part(&[]);
+    change_pairs(&mut engine, &[(13, 15)]);
+    let id = Uuid::from_u128(0x10);
+    let flip = || vec![BoardCommand::Flip { footprint: id }];
+    engine.execute_batch(flip()).unwrap();
+    engine.execute_batch(flip()).unwrap();
+    assert_eq!(
+        graphic_layers(&engine.board().footprints[0]),
+        BOTTOM_UNPAIRED
+    );
+    let mut board = engine.board().clone();
+    board.footprints[0].graphics[0].layer = "Mechanical15".into();
+    let mut engine = BoardEngine::new(board, 1);
+    engine.execute_batch(flip()).unwrap();
+    assert_eq!(graphic_layers(&engine.board().footprints[0]), TOP);
 }

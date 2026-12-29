@@ -3,8 +3,8 @@
 //! top with one for the bottom. Document data, saved in the `.snxpcb`
 //! `[[extras.board.mechanical_pairs]]` with no new format token
 //! (`format::mechanical_pairs`), and changed only through
-//! `signex_engine::pcb::mechanical_pairs`, which moves the bottom parts with
-//! it. See `docs/PCB_BOARD_OPTIONS.md`, "Mechanical layer pairs".
+//! `signex_engine::pcb::mechanical_pairs`, which leaves the parts already on
+//! the board alone. See `docs/PCB_BOARD_OPTIONS.md`, "Mechanical layer pairs".
 
 use std::fmt;
 

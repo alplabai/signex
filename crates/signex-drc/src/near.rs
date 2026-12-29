@@ -32,6 +32,46 @@ pub(crate) fn near_pairs(
     out
 }
 
+/// [`near_pairs`] of two lists in one: `shapes[..split]` against
+/// `shapes[split..]`, never two shapes of one list. Each item scans only the
+/// other list, so a long list of one kind (silkscreen) is not swept against
+/// itself. The pairs and their order are those of [`near_pairs`] with a
+/// `wanted` that refuses same-list pairs.
+pub(crate) fn near_pairs_across(
+    shapes: &[Shape],
+    split: usize,
+    reach: i64,
+    mut wanted: impl FnMut(usize, usize) -> bool,
+) -> Vec<(usize, usize)> {
+    let bounds: Vec<_> = shapes.iter().map(|s| s.aabb().inflate(reach)).collect();
+    let mut order: Vec<usize> = (0..shapes.len()).collect();
+    order.sort_unstable_by_key(|&i| bounds[i].min.x);
+    let mut rank = vec![0; shapes.len()];
+    for (k, &i) in order.iter().enumerate() {
+        rank[i] = k;
+    }
+    let (first, second): (Vec<usize>, Vec<usize>) = order.iter().partition(|&&i| i < split);
+    let mut found = Vec::new();
+    for (own, other) in [(&first, &second), (&second, &first)] {
+        for &i in own {
+            // The other list's shapes after `i` in the sweep order, while
+            // they start within `i`'s reach along x.
+            let start = other.partition_point(|&j| rank[j] < rank[i]);
+            for &j in &other[start..] {
+                if bounds[j].min.x > bounds[i].max.x {
+                    break;
+                }
+                let meet = bounds[i].min.y <= bounds[j].max.y && bounds[j].min.y <= bounds[i].max.y;
+                if meet && wanted(i.min(j), i.max(j)) {
+                    found.push((rank[i], rank[j], (i.min(j), i.max(j))));
+                }
+            }
+        }
+    }
+    found.sort_unstable_by_key(|&(a, b, _)| (a, b));
+    found.into_iter().map(|(_, _, pair)| pair).collect()
+}
+
 /// How close `a` and `b` come: `None` when they are at least `limit` nm
 /// apart; `Some(0)` when they touch or overlap; else the gap, under
 /// `limit`, with the point between them.
@@ -121,5 +161,54 @@ mod tests {
         let a = RectNm::new(p(0, 0), p(10, 10));
         let b = RectNm::new(p(4, 6), p(20, 20));
         assert_eq!(overlap_centre(&a, &b), p(7, 8));
+    }
+
+    /// Discs and long capsules scattered by a fixed sequence, with equal
+    /// left edges among them so the sweep order has ties.
+    fn scattered(count: u64) -> Vec<Shape> {
+        let mut seed = 0x2545_f491_u64;
+        let mut next = move |modulo: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            i64::try_from((seed >> 33) % modulo).unwrap()
+        };
+        (0..count)
+            .map(|k| {
+                let at = PointNm::new(next(40) * 250, next(200) * 100);
+                if k % 3 == 0 {
+                    let to = PointNm::new(at.x + next(4_000), at.y + next(50));
+                    Shape::Capsule {
+                        a: at,
+                        b: to,
+                        radius: 50,
+                    }
+                } else {
+                    Shape::Disc {
+                        center: at,
+                        radius: 30 + next(200),
+                    }
+                }
+            })
+            .collect()
+    }
+
+    /// Review of #4369: the silk-to-pad sweep asked about every silk/silk
+    /// pair before dropping it. Across two lists, no same-list pair is
+    /// asked about, and the pairs found, in their order, are those of the
+    /// one-list sweep that refuses same-list pairs.
+    #[test]
+    fn rev4369_a_sweep_across_two_lists_never_asks_about_one_list_s_own_pairs() {
+        let shapes = scattered(300);
+        let split = 200;
+        let mut own = 0;
+        let across = near_pairs_across(&shapes, split, 120, |i, j| {
+            own += usize::from((i < split) == (j < split));
+            (i + j) % 5 != 0
+        });
+        assert_eq!(own, 0, "a same-list pair was asked about");
+        let swept = near_pairs(&shapes, 120, |i, j| {
+            i < split && j >= split && (i + j) % 5 != 0
+        });
+        assert!(swept.len() > 50, "the fixture finds pairs: {}", swept.len());
+        assert_eq!(across, swept);
     }
 }

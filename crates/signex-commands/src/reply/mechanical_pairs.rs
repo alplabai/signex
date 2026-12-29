@@ -12,9 +12,12 @@ pub struct MechanicalPairsReply {
     pub document: String,
     /// Every pair, in layer order.
     pub pairs: Vec<MechanicalPairRow>,
-    /// The parts on the bottom with a drawing on a layer this edit paired
-    /// anew, in board order. They are left as they are (the pairs apply to
-    /// parts flipped afterwards), for the person to check and flip by hand.
+    /// The parts on the bottom with a drawing on a layer whose partner this
+    /// edit changed (paired anew, paired with another layer, or left
+    /// without its partner), in board order. They are left as they are (the
+    /// pairs apply to parts flipped afterwards); to repair one, move that
+    /// drawing to its partner layer. Flipping it does not: two flips bring
+    /// it back.
     pub bottom_parts_left: Vec<MechanicalPairPart>,
 }
 

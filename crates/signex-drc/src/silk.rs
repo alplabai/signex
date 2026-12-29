@@ -19,7 +19,7 @@ use pcb_geom::{
 };
 
 use crate::grown::GrownOpenings;
-use crate::near::{CutShapes, near_pairs};
+use crate::near::{CutShapes, near_pairs, near_pairs_across};
 use crate::user_rules::LimitKind;
 use crate::{DrcRules, Violation};
 
@@ -64,15 +64,21 @@ fn between(
     }
     let n = a.len();
     let piece = |i: usize| if same || i < n { &a[i] } else { &b[i - n] };
-    let pairs = near_pairs(&shapes, *limit, |i, j| {
+    let wanted = |i: usize, j: usize| {
         let (p, q) = (piece(i), piece(j));
-        let sides = same || (i < n && j >= n);
         // Board drawings and strings are not checked against each other:
         // a frame drawn line by line touches itself at every corner.
         let part = |o: ItemRef| matches!(o, ItemRef::Footprint(_));
         let owners = !same || part(p.owner) || part(q.owner);
-        sides && owners && p.side == q.side && p.owner != q.owner
-    });
+        owners && p.side == q.side && p.owner != q.owner
+    };
+    // Two lists are swept one against the other only: silk against silk
+    // is never asked for when the check is silk to pad.
+    let pairs = if same {
+        near_pairs(&shapes, *limit, wanted)
+    } else {
+        near_pairs_across(&shapes, n, *limit, wanted)
+    };
     let mut worst: HashMap<Vec<ItemRef>, Violation> = HashMap::new();
     let cut = CutShapes::new(&shapes);
     for (i, j) in pairs {

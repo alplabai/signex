@@ -45,8 +45,24 @@ fn set_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
         .pcb_board(&path)
         .map(|board| board.options.mechanical_pairs.clone())
         .unwrap_or_default();
+    log_parts_left(app, &left);
     let reply = MechanicalPairsReply::new(path.display().to_string(), &pairs);
     reply_data(&reply.with_bottom_parts_left(left))
+}
+
+/// One Messages line naming the bottom parts a pair change left alone, so
+/// the person sees them as the answer names them; none when there are none.
+fn log_parts_left(app: &Signex, left: &[MechanicalPairPart]) {
+    if left.is_empty() {
+        return;
+    }
+    let parts: Vec<&str> = left.iter().map(|part| part.reference.as_str()).collect();
+    let line = t!(
+        app.ui_state.i18n,
+        ids::PCB_BOARD_MECHANICAL_PAIRS_LEFT,
+        "parts" => parts.join(", ")
+    );
+    crate::diagnostics::log_worded_warning(line.into_string());
 }
 
 /// The mechanical layer the operand `name` gives, as a number (`13`) or a
@@ -70,7 +86,7 @@ impl Signex {
     /// The pairs `edit` makes from those of the board at `path`, landed as
     /// one undo step (`signex_engine::pcb::mechanical_pairs`); nothing when
     /// they are the same. Parts already on the bottom are left alone; the
-    /// answer names those with a drawing on a newly paired layer.
+    /// answer names those with a drawing on a layer whose partner changed.
     pub(crate) fn edit_mechanical_pairs(
         &mut self,
         path: &Path,
@@ -109,8 +125,8 @@ fn edit_mechanical_pairs(
         .map_err(|error| error.to_string())
 }
 
-/// The bottom parts of `board` that setting `pairs` leaves on a newly
-/// paired layer, as the answer names them.
+/// The bottom parts of `board` that setting `pairs` leaves on a layer
+/// whose partner changed, as the answer names them.
 fn parts_left(board: &PcbBoard, pairs: &MechanicalPairs) -> Vec<MechanicalPairPart> {
     (mechanical_pairs::bottom_parts_on_new_pairs(board, pairs).into_iter())
         .map(|footprint| MechanicalPairPart {

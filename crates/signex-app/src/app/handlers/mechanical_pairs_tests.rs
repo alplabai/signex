@@ -113,7 +113,7 @@ fn a_pair_set_by_command_carries_a_bottom_part_s_drawing_to_the_partner() {
 /// A pair set while U1 is on the bottom leaves its drawing where it is
 /// (maintainer, 2026-12-28), and one undo puts the pairs back.
 #[test]
-fn a_pair_set_while_a_part_is_on_the_bottom_moves_its_drawing_in_the_same_step() {
+fn a_pair_set_while_a_part_is_on_the_bottom_leaves_its_drawing_and_undo_restores_the_pair() {
     let (mut app, path, _dir) = app();
     let document = format!("document={}", path.display());
     let id = format!("id={}", Uuid::from_u128(0x10));
@@ -190,8 +190,8 @@ fn a_layer_already_paired_or_a_pair_of_one_layer_is_refused_with_nothing_changed
 }
 
 /// The answer names a bottom part left with a drawing on the new pair, so
-/// it can be flipped by hand; a pair on layers it has no drawing on names
-/// nothing.
+/// its drawing can be moved to the partner layer; a pair on layers it has
+/// no drawing on names nothing.
 #[test]
 fn the_answer_names_a_bottom_part_left_on_the_new_pair() {
     let (mut app, path, _dir) = app();
@@ -216,6 +216,37 @@ fn the_answer_names_a_bottom_part_left_on_the_new_pair() {
         &[&document, "layer=1", "partner=2"],
     ));
     assert_eq!(other["bottom_parts_left"], json!([]), "{other}");
+}
+
+/// Review of #4369: the bottom parts left alone are named in one Messages
+/// line too, with the repair, not only in the command's answer.
+#[test]
+fn rev4369_the_bottom_parts_left_are_named_in_one_messages_line() {
+    let _ = crate::diagnostics::init_logging();
+    let (mut app, path, _dir) = app();
+    let document = format!("document={}", path.display());
+    let side = format!("id={}", Uuid::from_u128(0x10));
+    let _ = headless(
+        &mut app,
+        "set_footprint_side",
+        &[&document, &side, "side=bottom"],
+    );
+    let _ = headless(
+        &mut app,
+        "set_mechanical_pair",
+        &[&document, "layer=13", "partner=14"],
+    );
+    let lines: Vec<String> = crate::diagnostics::recent_entries()
+        .iter()
+        .map(|entry| entry.message.clone())
+        .filter(|line| line.contains("Mechanical layer pairs changed"))
+        .collect();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("U1") && line.contains("move that drawing")),
+        "{lines:?}"
+    );
 }
 
 fn mech(n: u8) -> signex_types::pcb_layer::MechanicalLayer {
