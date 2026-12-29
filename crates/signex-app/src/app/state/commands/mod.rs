@@ -43,6 +43,7 @@ pub(crate) mod selection;
 mod sheet_answer;
 mod timing_lanes;
 pub(crate) mod transform;
+pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
 pub(crate) use run_shown::RunShown;

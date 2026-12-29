@@ -89,7 +89,6 @@ mod place_wire;
 pub(crate) mod point_preview;
 #[cfg(test)]
 mod point_preview_tests;
-pub(crate) use place_wire::{DEFAULT_WIRE_STYLE, bus_commands, wire_commands};
 mod shape_tool;
 pub(crate) use shape_tool::previewed_polyline;
 #[cfg(test)]
