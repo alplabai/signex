@@ -176,8 +176,9 @@ drawings on the right layer already, as an imported design does, so none is
 moved. The answer names, in `bottom_parts_left`, each bottom part with a
 drawing (a graphic or a property text) on a layer whose partner the change
 alters: a layer paired anew or with another layer, or one left without its
-partner. The same parts are named in one Messages line. To repair a named
-part, move that drawing to its partner layer; flipping the part does not
+partner. The same parts are named in one Messages line. A named part may
+be right already (an imported one); if its drawing is on the wrong layer
+of the pair, move it to the partner layer. Flipping the part does not
 repair it, since two flips bring it back. One undo puts the pairs back.
 
 An older build that edits the file keeps the pairs but flips without them:

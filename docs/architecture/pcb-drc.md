@@ -812,12 +812,21 @@ courtyard as a box). Each is its own follow-up.
 A filled drawing (#4324), a board's or a footprint's, is measured by its
 area (#4326): the silkscreen checks and the mask sliver check read the area
 the Gerber fills (`docs/DRC_RULES.md`), so it is not a gap of this list.
-A polygon of more than 32 corners is measured by its edges and its ring
-(`signex_drc` `near::CutShapes`), not cut into convex pieces: a logo of
-tens of thousands of corners took seconds to cut on every check (review
-of #4369). It meets a shape that meets an edge or lies inside the ring
-(non-zero winding), and its gap is that of the nearest edge, as its pieces
-give. Silkscreen to pad sweeps pads against silkscreen only.
+A polygon of more than 32 corners is not cut into convex pieces (a logo
+of tens of thousands of corners took seconds to cut on every check,
+review of #4369). It is measured by the area its ring encloses,
+`pcb_geom::normalised` (outlines with holes), which is the area the pieces
+cover: it meets a shape that meets an edge of that area or lies inside it,
+and its gap is that of the nearest edge (`signex_drc` `near::CutShapes`). A
+bridge, spike or doubled-back edge encloses nothing and is measured by
+neither. The two differ only where the cut gives up: a ring whose hole is
+too thin to cut through is ear clipped as far as it goes, so its pieces
+leave part of the area out, while the large path measures the whole area.
+Of equally near places along an edge parallel to the other shape, the
+reported place can differ from the pieces' (two of 1,419 findings on
+open64 moved along such an edge, with the same gap). An outline that
+encloses nothing is cut as before. Silkscreen to pad sweeps pads against
+silkscreen only.
 
 From the board sketch (#2234): `no_pours` keepouts (zones are not tested
 against keepouts), board mounting holes in a `no_drilling` keepout, and

@@ -231,20 +231,19 @@ fn rev4369_the_bottom_parts_left_are_named_in_one_messages_line() {
         "set_footprint_side",
         &[&document, &side, "side=bottom"],
     );
+    let since = crate::diagnostics::newest_entry_id();
     let _ = headless(
         &mut app,
         "set_mechanical_pair",
         &[&document, "layer=13", "partner=14"],
     );
-    let lines: Vec<String> = crate::diagnostics::recent_entries()
-        .iter()
+    let lines: Vec<String> = (crate::diagnostics::entries_since(since).entries.iter())
         .map(|entry| entry.message.clone())
         .filter(|line| line.contains("Mechanical layer pairs changed"))
         .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
-        lines
-            .iter()
-            .any(|line| line.contains("U1") && line.contains("move that drawing")),
+        lines[0].contains("U1") && lines[0].contains("wrong layer of the pair"),
         "{lines:?}"
     );
 }

@@ -4,9 +4,8 @@
 //! follows what is near each shape, not the square of the count.
 
 use std::cell::OnceCell;
-use std::sync::Arc;
 
-use pcb_geom::{CutShape, PointNm, RectNm, Separation, Shape};
+use pcb_geom::{CutShape, PointNm, Polygon, RectNm, Separation, Shape, normalised};
 
 /// Every pair `(i, j)`, `i < j`, whose bounds come within `reach` nm, for
 /// which `wanted(i, j)` holds. Each pair once.
@@ -104,20 +103,23 @@ pub(crate) struct CutShapes<'a> {
     cut: Vec<OnceCell<Measured>>,
 }
 
-/// A shape ready to measure. A polygon is kept as its edges, each a
-/// capsule of the polygon's radius, and its ring: cutting a drawing of
-/// tens of thousands of corners into convex pieces took seconds (review
-/// of #4369), and the edges and the ring answer the same.
+/// A shape ready to measure. A polygon of many corners is kept as the area
+/// its ring encloses (`pcb_geom::normalised`, the area its convex pieces
+/// cover) and that area's edges, each a capsule of the polygon's radius:
+/// cutting a drawing of tens of thousands of corners into convex pieces
+/// took seconds (review of #4369). A bridge, spike or edge that doubles
+/// back encloses nothing, so it is measured as the pieces measure it: not
+/// at all. See `docs/architecture/pcb-drc.md` for where the two can differ.
 enum Measured {
     Cut(CutShape),
     Outline {
         edges: Vec<CutShape>,
-        ring: Arc<[PointNm]>,
+        areas: Vec<Polygon>,
     },
 }
 
-/// Corners above which a polygon is measured by its edges: a pad's few
-/// corners are cut as before, in microseconds.
+/// Corners above which a polygon is measured by its area's edges: a pad's
+/// few corners are cut as before, in microseconds.
 const OUTLINE_CORNERS: usize = 32;
 
 impl Measured {
@@ -129,20 +131,25 @@ impl Measured {
         let Some((ring, radius)) = ring_radius else {
             return Self::Cut(CutShape::new(shape));
         };
-        let n = ring.len();
-        let edges = (0..n)
-            .map(|k| {
-                CutShape::new(&Shape::Capsule {
-                    a: ring[k],
-                    b: ring[(k + 1) % n],
-                    radius: *radius,
+        let areas = normalised(vec![Polygon::new(ring.to_vec(), Vec::new())]);
+        // An outline that encloses nothing is cut as before.
+        if areas.iter().all(|area| area.outer.len() < 3) {
+            return Self::Cut(CutShape::new(shape));
+        }
+        let rings = (areas.iter()).flat_map(|area| std::iter::once(&area.outer).chain(&area.holes));
+        let edges = rings
+            .flat_map(|ring| {
+                let n = ring.len();
+                (0..n).map(move |k| {
+                    CutShape::new(&Shape::Capsule {
+                        a: ring[k],
+                        b: ring[(k + 1) % n],
+                        radius: *radius,
+                    })
                 })
             })
             .collect();
-        Self::Outline {
-            edges,
-            ring: Arc::clone(ring),
-        }
+        Self::Outline { edges, areas }
     }
 
     fn parts(&self) -> &[CutShape] {
@@ -152,23 +159,31 @@ impl Measured {
         }
     }
 
-    /// Whether `point` lies inside this shape's ring (non-zero winding, the
-    /// rule a polygon's convex pieces follow); never for a shape with no
-    /// ring.
-    fn rings_round(&self, point: PointNm) -> bool {
+    /// Whether `point` lies in the area this shape's ring encloses; never
+    /// for a shape kept cut.
+    fn holds(&self, point: PointNm) -> bool {
         match self {
             Self::Cut(_) => false,
-            Self::Outline { ring, .. } => winds_round(ring, point),
+            Self::Outline { areas, .. } => areas.iter().any(|area| area.contains_point(point)),
         }
+    }
+
+    /// A point of `shape` as measured: a corner of its area for an outline.
+    fn inner_point(&self, shape: &Shape) -> PointNm {
+        let corner = match self {
+            Self::Outline { areas, .. } => areas.iter().find_map(|a| a.outer.first().copied()),
+            Self::Cut(_) => None,
+        };
+        corner.unwrap_or_else(|| inner_point(shape))
     }
 }
 
 /// Two shapes meet when a piece or edge of one meets one of the other, or
-/// when one lies wholly inside the other's ring, which no edge then
-/// touches: a point of it inside the ring tells.
+/// when one lies wholly inside the other's area, which no edge then
+/// touches: a point of it inside the area tells.
 fn measured_overlap(a: &Measured, shape_a: &Shape, b: &Measured, shape_b: &Shape) -> bool {
     let meet = (a.parts().iter()).any(|p| b.parts().iter().any(|q| p.overlaps(q)));
-    meet || a.rings_round(inner_point(shape_b)) || b.rings_round(inner_point(shape_a))
+    meet || a.holds(b.inner_point(shape_b)) || b.holds(a.inner_point(shape_a))
 }
 
 /// The nearest of the pieces and edges of two shapes that do not meet
@@ -198,26 +213,6 @@ fn inner_point(shape: &Shape) -> PointNm {
         Shape::Capsule { a, .. } => *a,
         Shape::Polygon { ring, .. } => ring.first().copied().unwrap_or(PointNm::ORIGIN),
     }
-}
-
-/// Whether `ring` winds round `point` (non-zero winding number). A point
-/// on the ring may read either way; the edges meet anything there.
-fn winds_round(ring: &[PointNm], point: PointNm) -> bool {
-    let n = ring.len();
-    let mut winding = 0i32;
-    for k in 0..n {
-        let (a, b) = (ring[k], ring[(k + 1) % n]);
-        let side = i128::from(b.x - a.x) * i128::from(point.y - a.y)
-            - i128::from(point.x - a.x) * i128::from(b.y - a.y);
-        if a.y <= point.y {
-            if b.y > point.y && side > 0 {
-                winding += 1;
-            }
-        } else if b.y <= point.y && side < 0 {
-            winding -= 1;
-        }
-    }
-    winding != 0
 }
 
 impl<'a> CutShapes<'a> {
@@ -353,6 +348,81 @@ mod tests {
         }
     }
 
+    /// A ring through `corners` (mm), each edge to the next corner split
+    /// into as many straight parts as the corner's count, so the ring has
+    /// more corners than [`OUTLINE_CORNERS`] with the same outline.
+    fn walked(corners: &[(i64, i64, i64)], radius: i64) -> Shape {
+        let mm = |x: i64, y: i64| PointNm::new(x * 1_000_000, y * 1_000_000);
+        let mut ring = Vec::new();
+        for (k, &(x, y, parts)) in corners.iter().enumerate() {
+            let (nx, ny, _) = corners[(k + 1) % corners.len()];
+            let (from, to) = (mm(x, y), mm(nx, ny));
+            for step in 0..parts {
+                ring.push(PointNm::new(
+                    from.x + (to.x - from.x) * step / parts,
+                    from.y + (to.y - from.y) * step / parts,
+                ));
+            }
+        }
+        assert!(ring.len() > OUTLINE_CORNERS);
+        Shape::Polygon {
+            ring: pcb_geom::ccw_ring(ring),
+            radius,
+        }
+    }
+
+    /// A square with a square hole, the hole joined to the outside by a
+    /// bridge walked both ways (a keyhole).
+    fn keyhole(radius: i64) -> Shape {
+        walked(
+            &[
+                (8, 0, 4),
+                (8, 8, 8),
+                (-8, 8, 8),
+                (-8, -8, 8),
+                (8, -8, 4),
+                (8, 0, 1),
+                (3, 0, 1),
+                (3, -3, 2),
+                (-3, -3, 2),
+                (-3, 3, 2),
+                (3, 3, 1),
+                (3, 0, 1),
+            ],
+            radius,
+        )
+    }
+
+    /// Two squares joined by a bridge across the empty space between them,
+    /// walked both ways: the bridge encloses nothing.
+    fn islands(radius: i64) -> Shape {
+        walked(
+            &[
+                (-2, 0, 2),
+                (-2, 4, 4),
+                (-10, 4, 4),
+                (-10, -4, 4),
+                (-2, -4, 2),
+                (-2, 0, 1),
+                (2, 0, 2),
+                (2, -4, 4),
+                (10, -4, 4),
+                (10, 4, 4),
+                (2, 4, 2),
+                (2, 0, 1),
+            ],
+            radius,
+        )
+    }
+
+    /// A ring that crosses itself at the origin (a bowtie).
+    fn bowtie(radius: i64) -> Shape {
+        walked(
+            &[(-8, -6, 10), (8, 6, 10), (8, -6, 10), (-8, 6, 10)],
+            radius,
+        )
+    }
+
     /// Pads all over and round the star: inside its core, in its notches,
     /// across its edges and outside, round, square, turned and long.
     fn pads_round_the_star() -> Vec<Shape> {
@@ -384,41 +454,55 @@ mod tests {
 
     /// Review of #4369: cutting a drawing of tens of thousands of corners
     /// into convex pieces took seconds, so a large polygon is measured by
-    /// its edges and its ring. Each gap, overlap and nearest pair it gives
-    /// is the one its convex pieces give.
+    /// the edges of the area it encloses. Each gap, overlap and nearest pair
+    /// it gives is the one its convex pieces give: for a plain ring, a ring
+    /// with a hole opened by a bridge, two islands joined by a bridge that
+    /// encloses nothing, and a ring that crosses itself, at radius 0 and
+    /// grown.
     #[test]
     fn rev4369_a_large_polygon_measured_by_its_edges_matches_its_convex_pieces() {
-        for radius in [0, 75_000] {
-            let mut shapes = vec![star(40, radius)];
-            shapes.extend(pads_round_the_star());
-            let measured = CutShapes::new(&shapes);
-            assert!(matches!(measured.cut(0), Measured::Outline { .. }));
-            let (mut inside, mut near) = (0, 0);
-            for j in 1..shapes.len() {
-                let limit = 500_000;
-                let by_edges = measured.gap_under(0, j, limit);
-                assert_eq!(
-                    by_edges,
-                    gap_under(&shapes[0], &shapes[j], limit),
-                    "pad {j}"
+        let polygons: [(&str, fn(i64) -> Shape); 4] = [
+            ("star", |radius| star(40, radius)),
+            ("keyhole", keyhole),
+            ("islands", islands),
+            ("bowtie", bowtie),
+        ];
+        for (name, polygon) in polygons {
+            for radius in [0, 75_000] {
+                let (meets, near) = matches_its_pieces(polygon(radius));
+                assert!(
+                    meets > 5 && near > 5,
+                    "{name} r={radius}: the fixture covers both: {meets} {near}"
                 );
-                let overlaps = shapes[0].overlaps(&shapes[j]);
-                assert_eq!(measured.overlaps(0, j), overlaps, "pad {j}");
-                if !overlaps {
-                    let pieces = shapes[0].separation(&shapes[j]);
-                    let edges = measured.separation(0, j);
-                    assert_eq!(edges.distance_nm(), pieces.distance_nm(), "pad {j}");
-                    assert_eq!(edges.midpoint(), pieces.midpoint(), "pad {j}");
-                }
-                let whole = shapes[j].aabb().max.x.abs() < 3_000_000
-                    && shapes[j].aabb().max.y.abs() < 3_000_000;
-                inside += usize::from(whole && overlaps);
-                near += usize::from(by_edges.is_some_and(|(gap, _)| gap > 0));
             }
-            assert!(
-                inside > 5 && near > 5,
-                "the fixture covers both: {inside} {near}"
-            );
         }
+    }
+
+    /// Measures `polygon` against every pad by its edges and by its convex
+    /// pieces, which must agree; how many pads it meets and how many it
+    /// comes near.
+    fn matches_its_pieces(polygon: Shape) -> (usize, usize) {
+        let mut shapes = vec![polygon];
+        shapes.extend(pads_round_the_star());
+        let measured = CutShapes::new(&shapes);
+        assert!(matches!(measured.cut(0), Measured::Outline { .. }));
+        let (mut meets, mut near) = (0, 0);
+        for j in 1..shapes.len() {
+            let (polygon, pad) = (&shapes[0], &shapes[j]);
+            let limit = 500_000;
+            let by_edges = measured.gap_under(0, j, limit);
+            assert_eq!(by_edges, gap_under(polygon, pad, limit), "{pad:?}");
+            let overlaps = polygon.overlaps(pad);
+            assert_eq!(measured.overlaps(0, j), overlaps, "{pad:?}");
+            if !overlaps {
+                let pieces = polygon.separation(pad);
+                let edges = measured.separation(0, j);
+                assert_eq!(edges.distance_nm(), pieces.distance_nm(), "{pad:?}");
+                assert_eq!(edges.midpoint(), pieces.midpoint(), "{pad:?}");
+            }
+            meets += usize::from(overlaps);
+            near += usize::from(by_edges.is_some_and(|(gap, _)| gap > 0));
+        }
+        (meets, near)
     }
 }

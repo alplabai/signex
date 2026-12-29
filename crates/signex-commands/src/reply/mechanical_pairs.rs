@@ -15,9 +15,10 @@ pub struct MechanicalPairsReply {
     /// The parts on the bottom with a drawing on a layer whose partner this
     /// edit changed (paired anew, paired with another layer, or left
     /// without its partner), in board order. They are left as they are (the
-    /// pairs apply to parts flipped afterwards); to repair one, move that
-    /// drawing to its partner layer. Flipping it does not: two flips bring
-    /// it back.
+    /// pairs apply to parts flipped afterwards). One may be right already;
+    /// if its drawing is on the wrong layer of the pair, move it to the
+    /// partner layer. Flipping it does not repair it: two flips bring it
+    /// back.
     pub bottom_parts_left: Vec<MechanicalPairPart>,
 }
 

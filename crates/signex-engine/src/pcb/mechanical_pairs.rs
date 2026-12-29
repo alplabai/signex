@@ -3,9 +3,10 @@
 //! side afterwards; parts already on the bottom keep their drawing layers
 //! (maintainer, 2026-12-28): one may come from an import with its drawings
 //! on the right layer already. Those with a drawing on a layer whose
-//! partner changes are named instead, so the person can move that drawing
-//! to its partner layer: a flip by hand does not repair one, since two
-//! flips bring it back.
+//! partner changes are named instead, so the person can check each and,
+//! if its drawing is on the wrong layer of the pair, move it to the
+//! partner layer: a flip by hand does not repair one, since two flips
+//! bring it back.
 
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, PcbBoard};
