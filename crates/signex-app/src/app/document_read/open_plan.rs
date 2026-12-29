@@ -9,6 +9,7 @@ use signex_io::StoreKey;
 
 use crate::app::core::ports::admission::{Action, EffectTarget, NotAdmitted};
 use crate::app::core::ports::effect::{Effect, Issued};
+use crate::app::file_extension::has_extension;
 use crate::app::root_binding::folder_key;
 use crate::app::state::DocumentState;
 
@@ -17,15 +18,21 @@ const OPEN_DOCUMENT: &str = "open_document";
 
 /// How the file of a document being opened is read.
 pub(crate) enum OpenRoute {
-    /// Through its port: the document store under a bound root, else the
-    /// reader of picked files, for the person in the window only.
+    /// Through its port: the document store for a sheet or a board under a
+    /// bound root, else the reader of picked files, for the person in the
+    /// window only.
     Port(Box<Issued>),
-    /// By its path, as before slice 5b: no bound root holds it and its asker
+    /// By its path, as before slice 5b: the store does not read it and its asker
     /// may not pick a file (a command client, a headless run), or its path
     /// is no store key (a relative one).
     ByPath,
     /// Not read: why it was not admitted.
     Refused(String),
+}
+
+/// Whether `path` names a symbol or a footprint.
+fn is_library_file(path: &Path) -> bool {
+    has_extension(path, "snxsym") || has_extension(path, "snxfpt")
 }
 
 impl DocumentState {
@@ -34,10 +41,14 @@ impl DocumentState {
         let Some(key) = folder_key(path) else {
             return OpenRoute::ByPath;
         };
-        match self.store_read(path, &key, asked_by) {
-            Ok(Some(read)) => return OpenRoute::Port(Box::new(read)),
-            Ok(None) => {}
-            Err(refused) => return OpenRoute::Refused(refused.to_string()),
+        // A symbol or footprint belongs to its library, whose folder may be
+        // a link out of the project; the document store would refuse it.
+        if !is_library_file(path) {
+            match self.store_read(path, &key, asked_by) {
+                Ok(Some(read)) => return OpenRoute::Port(Box::new(read)),
+                Ok(None) => {}
+                Err(refused) => return OpenRoute::Refused(refused.to_string()),
+            }
         }
         self.admission
             .admit_picked_read(asked_by, key.clone())
