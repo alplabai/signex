@@ -36,11 +36,13 @@ pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
 pub(crate) mod modules;
+pub(crate) mod pin_sync;
 pub(crate) mod properties;
 pub(crate) mod room_answer;
 mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
+pub(crate) mod sheet_entries;
 mod timing_lanes;
 pub(crate) mod transform;
 
