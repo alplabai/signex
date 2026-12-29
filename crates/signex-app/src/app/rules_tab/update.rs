@@ -10,6 +10,7 @@ use super::source::TEXT_UNAPPLIED;
 use super::{CellEdit, RulesTabMsg, RulesTabState, RulesText};
 use crate::app::state::ProjectId;
 use crate::app::state::commands::drc_rules::{field_follow, rule_name};
+use crate::app::state::queries::rules::severity_str;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -266,7 +267,7 @@ fn open_rule_cell(app: &mut Signex, id: ProjectId, rule: String, field: RuleFiel
                 .rules_drc_layer(id)
                 .and_then(|layer| signex_drc::written_rule_override(layer, &row.name))
                 .flatten();
-            super::json::severity_str(set.unwrap_or(row.severity)).to_string()
+            severity_str(set.unwrap_or(row.severity)).to_string()
         }
         RuleField::Message => row.message.clone().unwrap_or_default(),
         RuleField::Limit(limit) => row

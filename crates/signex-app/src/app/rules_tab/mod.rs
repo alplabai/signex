@@ -10,7 +10,6 @@ mod analysis;
 mod commands;
 mod drawing;
 mod grid;
-mod json;
 mod matrix;
 mod open;
 mod palette;
@@ -38,6 +37,8 @@ mod matrix_tests;
 mod palette_tests;
 #[cfg(test)]
 mod pour_clearance_tests;
+#[cfg(test)]
+mod read_tests;
 #[cfg(test)]
 mod set_use_tests;
 #[cfg(test)]
