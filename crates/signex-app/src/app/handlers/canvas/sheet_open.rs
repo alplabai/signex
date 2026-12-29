@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_types::schematic::{InstancePath, SelectedItem};
 use uuid::Uuid;
 
@@ -113,6 +114,9 @@ pub struct PendingSheetOpen {
     /// The tab that showed this file under another path (a link): where the
     /// request's jump runs.
     aliased_to: Option<PathBuf>,
+    /// Who asked: a read started again when an untracked one ends is still
+    /// theirs, not the window's person's.
+    asked_by: Subject,
 }
 
 impl PendingSheetOpen {
@@ -147,7 +151,8 @@ impl Signex {
         path: PathBuf,
         open: SheetOpen,
     ) -> (Task<Message>, bool) {
-        open_sheet_outcome(self, path, open)
+        let asked_by = self.command_subject();
+        open_sheet_outcome(self, path, open, asked_by)
     }
 
     /// [`Self::open_sheet`] recording `placement`: `None` clears a stale one.
@@ -224,7 +229,12 @@ fn open_sheet(app: &mut Signex, path: PathBuf, open: SheetOpen) -> Task<Message>
     app.open_sheet_outcome(path, open).0
 }
 
-fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task<Message>, bool) {
+fn open_sheet_outcome(
+    app: &mut Signex,
+    path: PathBuf,
+    open: SheetOpen,
+    asked_by: Subject,
+) -> (Task<Message>, bool) {
     // Record under the spelling the tab is held at (#1149), not the
     // spelling the hierarchy resolved.
     let path = app.resolve_held_spelling_now(path);
@@ -256,7 +266,7 @@ fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task
     let task = app.begin_document_read(
         path.clone(),
         crate::app::document_read::ReadJob::ChildSchematic { title },
-        &app.command_subject(),
+        &asked_by,
     );
     // The read this open rides on: the one just started, or the one
     // already in flight for the file.
@@ -277,6 +287,7 @@ fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task
             generation,
             seq,
             aliased_to: None,
+            asked_by,
         },
     ) {
         crate::diagnostics::log_warning(format!(
@@ -397,7 +408,8 @@ fn settle_untracked_open(app: &mut Signex, path: &Path) -> Task<Message> {
         return app.arrive_at_sheet(path, descent.open);
     }
     let parent = descent.parent;
-    let (task, refused) = app.open_sheet_outcome(path.to_path_buf(), descent.open);
+    let (task, refused) =
+        open_sheet_outcome(app, path.to_path_buf(), descent.open, descent.asked_by);
     if !refused && let Some(pending) = app.ui_state.pending_sheet_opens.get_mut(path) {
         // The Create offer is still tied to the sheet it was entered from.
         pending.parent = parent;

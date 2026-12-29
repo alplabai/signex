@@ -291,7 +291,8 @@ fn a_stock_copy_from_operands_is_the_dialogs_copy_to() {
     let (mut by_dialog, _boot) = Signex::new();
     let source = with_stock(&mut by_dialog);
     let dialog_target = mounted_library(&mut by_dialog, dir.path(), "a");
-    let opened = by_dialog.request_stock_copy(source, StockPrimitiveKind::Footprint);
+    let person = by_dialog.command_subject();
+    let opened = by_dialog.request_stock_copy(source, StockPrimitiveKind::Footprint, &person);
     settle(&mut by_dialog, opened);
     send(
         &mut by_dialog,

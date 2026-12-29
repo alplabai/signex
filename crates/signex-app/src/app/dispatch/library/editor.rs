@@ -299,7 +299,7 @@ fn open_primitive(
         {
             return Ok(Task::none());
         }
-        return Ok(app.request_stock_copy(path, kind));
+        return Ok(app.request_stock_copy(path, kind, asked_by));
     }
     // Already open? Just activate the existing tab.
     if let Some(idx) = app.document_state.tabs.iter().position(|t| t.path == path) {

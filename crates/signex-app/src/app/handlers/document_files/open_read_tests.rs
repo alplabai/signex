@@ -9,7 +9,7 @@ use super::save_async_tests::empty_board;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{Message, ProjectTreeAction, Signex, TabKind};
 
-fn write_schematic(path: &Path) {
+pub(super) fn write_schematic(path: &Path) {
     let text = signex_types::format::SnxSchematic::new(signex_types::schematic::SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
         ..Default::default()
@@ -515,6 +515,58 @@ fn a_sheet_that_links_within_its_bound_project_opens() {
     let open = open_from_dialog(&mut app, &path);
     run_task(&mut app, open);
     assert_eq!(tabs_for(&app, &path), 1);
+}
+
+/// While the project's folder is still being bound, that sheet is read as a
+/// picked file and refused; once the folder is bound it opens.
+#[cfg(unix)]
+#[test]
+fn a_link_within_the_project_waits_for_the_folder_to_be_bound() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_schematic(&dir.path().join("real.snxsch"));
+    std::fs::create_dir(dir.path().join("sub")).expect("a folder");
+    let path = dir.path().join("sub/a.snxsch");
+    std::os::unix::fs::symlink("../real.snxsch", &path).expect("a link");
+    let mut app = workspace(dir.path());
+    app.configure_ports(crate::configure::native::native_ports())
+        .expect("the native set has every required port");
+    let project = app.document_state.projects[0].id;
+    let bind = app.bind_project_root(project, dir.path());
+
+    let early = open_from_dialog(&mut app, &path);
+    run_task(&mut app, early);
+    assert_eq!(
+        tabs_for(&app, &path),
+        0,
+        "refused while the folder is bound"
+    );
+    assert!(app.document_view.error_notice.is_some(), "with a card");
+
+    run_task(&mut app, bind);
+    let later = open_from_dialog(&mut app, &path);
+    run_task(&mut app, later);
+    assert_eq!(tabs_for(&app, &path), 1);
+}
+
+/// The project's folder replaced at its path after it was bound: a sheet of
+/// the new folder is not opened as the project's.
+#[cfg(unix)]
+#[test]
+fn a_sheet_of_a_replaced_project_folder_is_not_opened() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("a.snxsch");
+    write_schematic(&path);
+    let mut app = bound_workspace(dir.path());
+    std::fs::rename(dir.path(), elsewhere.path().join("away")).expect("moved away");
+    std::fs::create_dir(dir.path()).expect("a new folder at the path");
+    write_schematic(&path);
+
+    let open = open_from_dialog(&mut app, &path);
+    run_task(&mut app, open);
+
+    assert_eq!(tabs_for(&app, &path), 0);
+    assert!(app.document_view.error_notice.is_some(), "with a card");
 }
 
 /// A symbol or a footprint of a shared library that is linked into a bound

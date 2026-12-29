@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_commands::admission::Subject;
+
 use super::*;
 use crate::app::state::ErrorNotice;
 use crate::library::mount::{MountIntent, MountRequest, spawn_pending_mounts};
@@ -22,8 +24,9 @@ impl Signex {
         &mut self,
         path: PathBuf,
         kind: StockPrimitiveKind,
+        asked_by: &Subject,
     ) -> Task<Message> {
-        request_stock_copy(self, path, kind)
+        request_stock_copy(self, path, kind, asked_by)
     }
 
     pub(super) fn handle_stock_copy(&mut self, msg: StockCopyMsg) -> Task<Message> {
@@ -52,8 +55,9 @@ impl Signex {
         kind: StockPrimitiveKind,
         target: CopyTarget,
         copy_again: bool,
+        asked_by: Subject,
     ) -> Task<Message> {
-        start_stock_copy(self, key, source, kind, target, copy_again)
+        start_stock_copy(self, key, source, kind, target, copy_again, asked_by)
     }
 
     fn finish_stock_copy(&mut self, outcome: StockCopyOutcome) -> Task<Message> {
@@ -61,7 +65,12 @@ impl Signex {
     }
 }
 
-fn request_stock_copy(app: &mut Signex, path: PathBuf, kind: StockPrimitiveKind) -> Task<Message> {
+fn request_stock_copy(
+    app: &mut Signex,
+    path: PathBuf,
+    kind: StockPrimitiveKind,
+    asked_by: &Subject,
+) -> Task<Message> {
     if app.library.stock_copies_in_flight.contains(&path) {
         return Task::none();
     }
@@ -86,6 +95,7 @@ fn request_stock_copy(app: &mut Signex, path: PathBuf, kind: StockPrimitiveKind)
             kind,
             CopyTarget::Existing(target),
             false,
+            asked_by.clone(),
         );
     }
     let label = app
@@ -163,6 +173,7 @@ fn start_dialog_copy(app: &mut Signex, target: CopyTarget) -> Task<Message> {
         state.kind,
         target,
         false,
+        app.command_subject(),
     )
 }
 
@@ -207,6 +218,7 @@ fn copy_again(app: &mut Signex, copy_path: PathBuf) -> Task<Message> {
         kind,
         CopyTarget::Existing(library),
         true,
+        app.command_subject(),
     )
 }
 
@@ -217,12 +229,13 @@ fn start_stock_copy(
     kind: StockPrimitiveKind,
     target: CopyTarget,
     copy_again: bool,
+    asked_by: Subject,
 ) -> Task<Message> {
     let source_library_dir = source_library_dir(app, &source);
     let library = match &target {
         CopyTarget::Existing(path) | CopyTarget::New(path) => path.clone(),
     };
-    let permit = match app.admit_library_write(&library, app.command_subject()) {
+    let permit = match app.admit_library_write(&library, asked_by.clone()) {
         Ok(permit) => permit,
         Err(error) => {
             show_copy_failure(app, &key, &library, &error);
@@ -232,6 +245,7 @@ fn start_stock_copy(
     let claim = permit.claim;
     let job = StockCopyJob {
         key: key.clone(),
+        asked_by: asked_by.clone(),
         source,
         kind,
         source_library_dir,
@@ -245,6 +259,7 @@ fn start_stock_copy(
     app.library.stock_copies_in_flight.insert(key.clone());
     let failed = StockCopyOutcome {
         source: key,
+        asked_by,
         library,
         created_library: false,
         reused: false,
@@ -325,7 +340,7 @@ fn finish_stock_copy(app: &mut Signex, outcome: StockCopyOutcome) -> Task<Messag
             RefreshFollowUp::Nothing,
         ));
     }
-    tasks.push(app.handle_open_primitive(copy_path));
+    tasks.push(app.handle_open_primitive_from(copy_path, false, &outcome.asked_by));
     Task::batch(tasks)
 }
 
