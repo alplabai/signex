@@ -4,9 +4,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+#[cfg(unix)]
+use signex_io::Failure;
 use signex_io::{
-    ArtifactSink, ArtifactWrite, BindEpoch, Failure, FileByPathOutcome, FileByPathWrite,
-    FileNotWritten, StoreKey,
+    ArtifactSink, ArtifactWrite, BindEpoch, FileByPathOutcome, FileByPathWrite, FileNotWritten,
+    StoreKey,
 };
 
 use crate::tests::{key_in, scope_at};
