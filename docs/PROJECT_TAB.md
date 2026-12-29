@@ -370,6 +370,10 @@ file is on disk at once. Undo and Remove only change the list; the file
 stays in the folder. Messages says what was added, its embedding permission
 and the license the font names, if any.
 
+Every change of the list reads the listed files again: an add, a removal
+(the last one too) and an undo or redo of either. A rename of the project
+folder carries what the reads found to the new folder and reads again.
+
 The copy goes through the document store, for the subject that asked. In a
 project folder that is not bound it is refused with Save Project As as the
 way out, and an add asked while the folder is being bound waits for it
@@ -463,10 +467,13 @@ installed ones under On this computer; a text whose family is neither shows
 A family row also offers Use for board text, which makes it the board text
 font (`board_text_font`, #3379) as one Fonts step of the General history;
 that row then wears a Board default badge with Clear board default beside
-it, and a line under the table names the family. Board strings do not
-store a font yet, so the setting changes no board drawing: they stay in the
-built-in stroke font until the board text pipeline places and draws
-project fonts (the line says so).
+it, and a line under the table names the family. A board string stores its
+own font (#4383) and is drawn from the project's fonts; the setting is the
+project's choice only, and new strings still start in the built-in stroke
+font (the line says so). Used by counts the sheet texts and the board
+strings drawn in a family; while the project's board is closed its strings
+are not counted, so a family no counted text uses then shows no line
+instead of Not used.
 
 A missing font (#3401) is reported in Messages once per family across the
 project, with its count ("14 texts on 3 sheets"), counted on the project's

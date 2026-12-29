@@ -716,6 +716,7 @@ impl Signex {
                 pcb_revisions: std::collections::HashMap::new(),
                 boards: std::collections::HashMap::new(),
                 parked_pcb_boards: std::collections::HashMap::new(),
+                board_faces: Default::default(),
                 undo_groups: std::collections::HashMap::new(),
                 rail_rename: Default::default(),
                 agent_edits: Default::default(),

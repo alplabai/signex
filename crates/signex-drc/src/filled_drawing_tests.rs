@@ -3,8 +3,11 @@
 //! and a filled solder mask area is a mask opening the sliver check sees.
 //! The same drawings unfilled are measured by their stroke, as before.
 
+use std::sync::Arc;
+
 use signex_types::pcb::{BoardGraphic, PadType, PcbBoard, Point};
 use signex_types::pcb_pad_mask::MaskValue;
+use signex_types::pcb_text_face::{DrawnGlyphs, GlyphRegion, GlyphSource};
 use signex_types::violation::Severity;
 
 use super::findings::run_is_complete;
@@ -58,6 +61,73 @@ fn report_with(b: &PcbBoard, limit: Limit) -> DrcReport {
         b,
         &DrcRules::new(200_000).with_user_rules(b, &[], vec![rule]),
     )
+}
+
+/// The printed box is 7.8 mm wide, so its end covers 0.4 mm of the pad.
+#[test]
+fn probe_an_inverted_strings_box_over_a_pad_is_a_silk_finding() {
+    let land = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    let mut b = board(vec![footprint(1, vec![land])], vec![], vec![]);
+    let mut text = super::drawn_copper_tests::string("TopSilkscreen", 0.0);
+    text.text = "SIGNEX1234".into();
+    text.position = Point::new(-4.0, 0.0);
+    text.face.inverted = true;
+    b.texts.push(text);
+    let near = |x: f64| {
+        let mut moved = b.clone();
+        moved.texts[0].position.x = x;
+        report_with(&moved, Limit::MinSilkToPad(150_000))
+            .violations
+            .len()
+    };
+    assert!(near(-3.0) > 0, "control: the check runs");
+    let report = report_with(&b, Limit::MinSilkToPad(150_000));
+    assert!(
+        !report.violations.is_empty() || !run_is_complete(&report),
+        "no finding, and the run is complete"
+    );
+}
+
+/// TrueType silkscreen is measured by its filled outlines: ink below the
+/// line's box is found, and box no outline fills is not (#4383).
+#[test]
+fn a_truetype_string_is_measured_by_its_outlines() {
+    let land = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    let mut b = board(vec![footprint(1, vec![land])], vec![], vec![]);
+    let mut text = super::drawn_copper_tests::string("TopSilkscreen", -1.5);
+    text.position.x = 0.0;
+    text.face.font = Some("Sans".into());
+    let bar = |top: f64, bottom: f64| {
+        let mut drawn = text.clone();
+        drawn.drawn_glyphs = Some(Arc::new(DrawnGlyphs {
+            drawn_for: GlyphSource::of(&text).expect("a family"),
+            regions: vec![GlyphRegion {
+                outline: vec![
+                    Point::new(-0.2, top),
+                    Point::new(0.2, top),
+                    Point::new(0.2, bottom),
+                    Point::new(-0.2, bottom),
+                ],
+                holes: Vec::new(),
+            }],
+            width_mm: 1.0,
+            drawn_from: None,
+            miss: None,
+        }));
+        drawn
+    };
+    let found = |b: &PcbBoard| {
+        report_with(b, Limit::MinSilkToPad(150_000))
+            .violations
+            .len()
+    };
+    // Down to y = -0.3, over the pad's top edge at -0.5.
+    b.texts.push(bar(-0.5, 1.2));
+    assert_eq!(found(&b), 1);
+    // The string now sits on the pad, its only ink 2 mm above it.
+    b.texts[0] = bar(-2.5, -2.0);
+    b.texts[0].position.y = 0.0;
+    assert_eq!(found(&b), 0);
 }
 
 /// A filled drawing on a checked layer is measured, not a gap: clear of

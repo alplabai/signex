@@ -1,0 +1,280 @@
+//! #4383: the glyph work a board owes. The face is one the app already
+//! ships; no font is added for the tests.
+
+use std::sync::Arc;
+
+use signex_types::pcb::{BoardText, PcbBoard, Point};
+use signex_types::pcb_text_face::{GlyphMiss, GlyphSource};
+use uuid::Uuid;
+
+use super::*;
+
+const ROBOTO: &[u8] = include_bytes!("../../signex-app/assets/fonts/Roboto-Regular.ttf");
+
+fn face() -> FaceBytes {
+    face_in("assets/fonts/a.ttf")
+}
+
+/// The same face as the font file `file`.
+fn face_in(file: &str) -> FaceBytes {
+    FaceBytes::checked(file, Arc::new(ROBOTO.to_vec()), 0).expect("a font")
+}
+
+/// Why `work` left the string `id` with no glyphs, if it did.
+fn miss_of(work: &GlyphWork, id: u128) -> Option<GlyphMiss> {
+    let (_, drawn) = work
+        .updates
+        .iter()
+        .find(|(t, _)| *t == Uuid::from_u128(id))?;
+    drawn.as_deref()?.miss.clone()
+}
+
+fn text(id: u128, family: Option<&str>) -> BoardText {
+    let mut text = BoardText {
+        uuid: Uuid::from_u128(id),
+        text: "AB".into(),
+        position: Point::new(0.0, 0.0),
+        layer: "TopSilkscreen".into(),
+        font_size: 1.0,
+        rotation: 0.0,
+        locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
+    };
+    text.face.font = family.map(str::to_string);
+    text
+}
+
+fn board(texts: Vec<BoardText>) -> PcbBoard {
+    PcbBoard {
+        stackup: None,
+        rooms: Vec::new(),
+        free: Default::default(),
+        sketch: None,
+        options: Default::default(),
+        uuid: Uuid::from_u128(1),
+        version: 1,
+        generator: String::new(),
+        thickness: 1.6,
+        outline: Vec::new(),
+        layers: Vec::new(),
+        setup: None,
+        nets: Vec::new(),
+        footprints: Vec::new(),
+        segments: Vec::new(),
+        vias: Vec::new(),
+        zones: Vec::new(),
+        graphics: Vec::new(),
+        texts,
+        unknown: Default::default(),
+    }
+}
+
+fn apply(board: &mut PcbBoard, work: &GlyphWork) {
+    for (id, drawn) in &work.updates {
+        let text = board.texts.iter_mut().find(|t| t.uuid == *id).unwrap();
+        text.drawn_glyphs = drawn.clone();
+    }
+}
+
+#[test]
+fn a_face_not_looked_for_yet_is_wanted_once_and_nothing_is_drawn() {
+    let board = board(vec![text(2, Some(" Roboto ")), text(3, Some("roboto"))]);
+
+    let work = glyph_work(&board, |_| FaceLookup::Unknown);
+
+    // No glyphs: each string says its fonts are still loading.
+    assert_eq!(miss_of(&work, 2), Some(GlyphMiss::FontsLoading));
+    assert_eq!(miss_of(&work, 3), Some(GlyphMiss::FontsLoading));
+    let wanted: Vec<_> = work.wanted.iter().map(|w| w.family.as_str()).collect();
+    assert_eq!(wanted, ["roboto"], "one face for both spellings");
+}
+
+#[test]
+fn a_face_at_hand_draws_the_strings_and_a_second_run_finds_nothing() {
+    let face = face();
+    let mut board = board(vec![text(2, Some("Roboto")), text(3, None)]);
+
+    let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    assert_eq!(work.updates.len(), 1, "the stroke string owes nothing");
+    assert!(work.updates[0].1.is_some());
+    apply(&mut board, &work);
+    assert!(board.texts[0].glyphs().is_some());
+
+    let again = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    assert!(again.updates.is_empty() && again.wanted.is_empty());
+}
+
+#[test]
+fn an_edited_string_is_drawn_again() {
+    let face = face();
+    let mut board = board(vec![text(2, Some("Roboto"))]);
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &first);
+
+    board.texts[0].text = "ABC".into();
+    let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+
+    assert_eq!(work.updates.len(), 1);
+    let drawn = work.updates[0].1.as_deref().expect("drawn");
+    assert_eq!(drawn.drawn_for, GlyphSource::of(&board.texts[0]).unwrap());
+}
+
+#[test]
+fn a_missing_face_drops_old_glyphs_so_the_stroke_font_draws() {
+    let face = face();
+    let mut board = board(vec![text(2, Some("Roboto"))]);
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &first);
+    board.texts[0].face.font = Some("Other".into());
+
+    let work = glyph_work(&board, |_| FaceLookup::Missing);
+
+    assert_eq!(miss_of(&work, 2), Some(GlyphMiss::NotInProject));
+    apply(&mut board, &work);
+    assert!(board.texts[0].glyphs().is_none(), "the stroke font draws");
+    assert!(work.wanted.is_empty());
+    let missing: Vec<_> = work.missing.iter().map(|w| w.family.as_str()).collect();
+    assert_eq!(missing, ["other"]);
+}
+
+#[test]
+fn a_string_back_in_the_stroke_font_drops_its_glyphs() {
+    let face = face();
+    let mut board = board(vec![text(2, Some("Roboto"))]);
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &first);
+    board.texts[0].face.font = None;
+
+    let work = glyph_work(&board, |_| FaceLookup::Unknown);
+
+    assert_eq!(work.updates, vec![(Uuid::from_u128(2), None)]);
+}
+
+#[test]
+fn bytes_that_are_no_font_are_refused_once() {
+    let refused = FaceBytes::checked("assets/fonts/x.ttf", Arc::new(b"not a font".to_vec()), 0);
+    assert!(matches!(refused, Err(GlyphFault::NotAFont)));
+}
+
+/// Review #4383 item 2: the glyphs record the face file they came from,
+/// so a font that leaves the project, or a file replaced by another, is
+/// seen on the next pass, whatever the session did before.
+#[test]
+fn glyphs_from_a_face_the_project_no_longer_holds_are_dropped() {
+    let face = face();
+    let mut board = board(vec![text(2, Some("Roboto"))]);
+    let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    apply(&mut board, &work);
+    let drawn = board.texts[0].glyphs().expect("drawn");
+    assert_eq!(drawn.drawn_from.as_ref(), Some(face.id()));
+
+    // The font left the project while the board is open.
+    let gone = glyph_work(&board, |_| FaceLookup::Missing);
+    assert_eq!(miss_of(&gone, 2), Some(GlyphMiss::NotInProject));
+
+    // The family's file was replaced by another (a new hash name).
+    let other = face_in("assets/fonts/b.ttf");
+    let replaced = glyph_work(&board, |_| FaceLookup::Ready(&other));
+    let (_, redrawn) = &replaced.updates[0];
+    let redrawn = redrawn.as_deref().expect("drawn again");
+    assert_eq!(redrawn.drawn_from.as_ref(), Some(other.id()));
+}
+
+/// Review #4383 item 2: a string pasted with glyphs drawn in another
+/// project keeps them only while this project draws the same face.
+#[test]
+fn pasted_glyphs_are_dropped_in_a_project_without_the_font() {
+    let face = face();
+    let mut source = board(vec![text(2, Some("Roboto"))]);
+    let work = glyph_work(&source, |_| FaceLookup::Ready(&face));
+    apply(&mut source, &work);
+    // A paste clones the string with its derived glyphs.
+    let mut pasted = board(vec![source.texts[0].clone()]);
+    assert!(pasted.texts[0].glyphs().is_some());
+
+    let work = glyph_work(&pasted, |_| FaceLookup::Missing);
+    apply(&mut pasted, &work);
+
+    assert!(pasted.texts[0].glyphs().is_none());
+    assert_eq!(pasted.texts[0].glyph_miss(), Some(&GlyphMiss::NotInProject));
+}
+
+/// Review #4383 item 4: a board past one pass's point budget is not a
+/// fault; the strings left are owed to the next pass, and passes repeated
+/// until none is owed draw them all.
+#[test]
+fn a_spent_budget_defers_the_rest_without_a_fault() {
+    let face = face();
+    let long = "W".repeat(500);
+    let texts = (0..120)
+        .map(|i| {
+            let mut t = text(100 + i, Some("Roboto"));
+            t.text = long.clone();
+            t
+        })
+        .collect();
+    let mut board = board(texts);
+
+    let first = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    assert!(first.deferred, "one pass cannot draw them all");
+    assert!(first.faults.is_empty(), "a spent budget is no fault");
+    assert!(
+        first
+            .updates
+            .iter()
+            .all(|(_, d)| d.as_ref().is_none_or(|d| d.miss.is_none()))
+    );
+    apply(&mut board, &first);
+    for _ in 0..10 {
+        let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+        apply(&mut board, &work);
+        if !work.deferred {
+            break;
+        }
+    }
+    assert!(board.texts.iter().all(|t| t.glyphs().is_some()));
+}
+
+/// A refusal names its face, so a string past the bounds is refused once
+/// and charged once: the passes after it reach the strings behind it and
+/// end, rather than refusing the same strings forever.
+#[test]
+fn refused_strings_are_refused_once_and_the_rest_still_draw() {
+    let face = face();
+    let mut texts: Vec<BoardText> = (0..8)
+        .map(|i| {
+            let mut t = text(200 + i, Some("Roboto"));
+            t.text = "A".repeat(600);
+            t
+        })
+        .collect();
+    texts.push(text(300, Some("Roboto")));
+    let mut board = board(texts);
+
+    let mut passes = 0;
+    loop {
+        let work = glyph_work(&board, |_| FaceLookup::Ready(&face));
+        apply(&mut board, &work);
+        passes += 1;
+        if !work.deferred {
+            break;
+        }
+        assert!(passes < 10, "every pass makes progress");
+    }
+
+    assert!(
+        board.texts[8].glyphs().is_some(),
+        "the string behind them draws"
+    );
+    let again = glyph_work(&board, |_| FaceLookup::Ready(&face));
+    assert!(again.updates.is_empty() && again.faults.is_empty());
+    assert!(!again.deferred);
+}
+
+#[test]
+fn a_regular_face_says_it_is_neither_bold_nor_italic() {
+    let face = face();
+    assert!(!face.is_bold());
+    assert!(!face.is_italic());
+}

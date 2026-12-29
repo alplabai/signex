@@ -67,6 +67,8 @@ fn with_drawings(layer: &str) -> PcbBoard {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     });
     board
 }
@@ -125,6 +127,8 @@ fn with_good_and_bad(bad: bool) -> PcbBoard {
             font_size: 1.0,
             rotation: f64::NAN,
             locked: false,
+            face: Default::default(),
+            drawn_glyphs: None,
         });
     }
     board

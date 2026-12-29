@@ -110,6 +110,8 @@ fn a_track_routed_over_a_string_on_copper_shorts_it() {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     });
     let after = with_track(&before, track(1, (0.0, 0.0), (10.0, 0.0), 1, TOP));
     let report = after_edit(&before, &after);

@@ -122,6 +122,41 @@ fn a_board_closed_before_its_check_lands_is_answered_once_with_null() {
     assert_settled(&app, in_flight);
 }
 
+/// #4383: the check copied the board before these glyphs were on it, so its
+/// findings say nothing of the outlines the board has now.
+#[test]
+fn a_board_with_new_glyphs_before_its_check_lands_is_answered_with_null() {
+    use signex_types::pcb_text_face::{DrawnGlyphs, GlyphMiss, GlyphSource};
+
+    let dir = tempfile::tempdir().unwrap();
+    let text = Uuid::from_u128(0x40);
+    let mut board = route_board();
+    board["texts"] = json!([{
+        "uuid": text, "text": "AB", "font": "GlyphTestSans",
+        "layer": "TopSilkscreen", "position": {"x": 0.0, "y": 20.0}
+    }]);
+    let (mut app, path) = app_with(dir.path(), board);
+    let _task = app.update(crate::app::Message::noop());
+    let in_flight = app.document_state.agent_edits.in_flight;
+    let pending = call_pending(&mut app, "place_board_quick_route", route(&path));
+
+    let held = app.document_state.pcb_board(&path).expect("the board");
+    let source = GlyphSource::of(&held.texts[0]).expect("a TrueType string");
+    let glyphs = DrawnGlyphs::missed(source, GlyphMiss::Unreadable("new".into()));
+    let updates = vec![(text, Some(std::sync::Arc::new(glyphs)))];
+    assert!(app.document_state.set_board_glyphs(&path, updates));
+
+    let reply = settle_pending(&mut app, pending);
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let data = &reply["data"];
+    assert_eq!(data.get("drc"), Some(&Value::Null), "{reply}");
+    assert_eq!(
+        data["drc_reason"], "the board changed before the check finished",
+        "{reply}"
+    );
+    assert_settled(&app, in_flight);
+}
+
 #[test]
 fn a_switch_to_another_document_leaves_the_answer_as_it_is() {
     let dir = tempfile::tempdir().unwrap();

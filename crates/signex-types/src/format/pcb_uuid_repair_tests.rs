@@ -88,6 +88,8 @@ fn text(n: u128, body: &str) -> BoardText {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     }
 }
 
