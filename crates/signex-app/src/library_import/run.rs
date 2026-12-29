@@ -320,7 +320,7 @@ fn stream_run(
         if cancel.load(Ordering::Relaxed) {
             return Some(ImportError::Cancelled);
         }
-        quiet.left().is_zero().then(|| ImportError::Silent {
+        quiet.left().is_zero().then_some(ImportError::Silent {
             seconds: limits.silence.as_secs(),
         })
     });
