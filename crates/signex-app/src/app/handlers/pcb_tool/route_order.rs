@@ -27,15 +27,17 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
-use super::route_end::with_end_via;
-use super::route_gloss::{
-    GlossInputs, checked_route_gloss, first_and_last, glosses, moved_by_gloss,
-};
-use super::route_loops::{removes_loops, route_commands};
-use super::router::{RouterState, refusal_line, route_on, rule_via, rule_width};
-use super::side_by_side::net_name;
+use super::route_gloss::glosses;
+use super::route_loops::removes_loops;
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
+use crate::app::state::commands::board_route::bus::net_name;
+use crate::app::state::commands::board_route::gloss::{
+    GlossInputs, checked_route_gloss, first_and_last, moved_by_gloss,
+};
+use crate::app::state::commands::board_route::{
+    refusal_line, route_commands, route_on, rule_via, rule_width, with_end_via,
+};
 use crate::app::state::pcb_edit::CheckedStep;
 
 /// A route of one net, a pair or several nets, named in full.
@@ -413,17 +415,7 @@ fn plan_single(
         start_via = start_via.map(|via| rule_via(via, rules));
     }
     style.layer = layer;
-    let mut router = RouterState {
-        draft: RouteDraft::default(),
-        rules: rules.clone(),
-        revision: 0,
-        refused: false,
-        preview: None,
-        bus: None,
-        joined: Vec::new(),
-        joined_lines: Vec::new(),
-        gloss: Default::default(),
-    };
+    let mut draft = RouteDraft::default();
     let mut joined = Vec::new();
     let mut anchor = start;
     for &to in rest {
@@ -440,18 +432,19 @@ fn plan_single(
                 ..RoutedLeg::default()
             }],
             _ => {
-                let (legs, pad) = router_leg(board, &router, (anchor, to), &mut style, via, order)?;
+                let so_far = (&draft, rules);
+                let (legs, pad) = router_leg(board, so_far, (anchor, to), &mut style, via, order)?;
                 joined.extend(pad.map(|pad| (pad, style.net)));
                 legs
             }
         };
         for leg in legs {
-            router.draft.add(leg);
+            draft.add(leg);
         }
         anchor = to;
     }
     Ok(RouteMade {
-        draft: router.draft,
+        draft,
         joined,
         layer,
         width_mm: style.width_mm,
@@ -495,11 +488,12 @@ fn track_leg(
     Ok(vec![run, end])
 }
 
-/// One Interactive Routing leg, routed against the route so far, and the
-/// pad of no net it joins (`router::router_clicked`, `route_end::leg_end`).
+/// One Interactive Routing leg, routed against the route so far, `draft`,
+/// and the pad of no net it joins (`router::router_clicked`,
+/// `route_end::leg_end`).
 fn router_leg(
     board: &PcbBoard,
-    router: &RouterState,
+    (draft, rules): (&RouteDraft, &DrcRules),
     (anchor, to): (Point, Point),
     style: &mut TrackStyle,
     start: Option<Via>,
@@ -507,7 +501,7 @@ fn router_leg(
 ) -> Result<(Vec<RoutedLeg>, Option<PadAt>), Translatable> {
     let tool = order.tool;
     let new_via = |at| draw::new_via(board, Uuid::now_v7(), at);
-    let end = end_via(board, to, style, new_via).map(|via| rule_via(via, &router.rules));
+    let end = end_via(board, to, style, new_via).map(|via| rule_via(via, rules));
     if let Some(refusal) = start_conflict(board, start.as_ref(), style.net, tool) {
         return Err(refusal);
     }
@@ -523,8 +517,8 @@ fn router_leg(
         via: start,
     };
     let modes = (order.corner, order.mode, SEARCH_BUDGET);
-    let legs = route_on(board, router, leg, modes, Uuid::now_v7)
-        .and_then(|leg| with_end_via(board, router, leg, end, order.corner))
+    let legs = route_on(board, draft, rules, leg, modes, Uuid::now_v7)
+        .and_then(|leg| with_end_via(board, draft, rules, leg, end, order.corner))
         .map_err(|refusal| Translatable::new(refusal_line(refusal)))?;
     Ok((legs, joins))
 }
