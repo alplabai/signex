@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use pcb_geom::ItemRef;
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_renderer::pcb::{BoardObject, PcbRenderer, PcbSnapshot};
 use signex_renderer::schematic::ViewRenderer;
@@ -348,6 +349,40 @@ fn the_rooms_eye_hides_the_rooms() {
         CommandOutcome::Ran
     );
     assert_eq!(drawn(&app), 1);
+}
+
+/// #2326: what the view hides stays out of Select All, so a script hides a
+/// layer or a kind before it deletes the rest. The visibility commands run
+/// with no window for that reason.
+#[test]
+fn a_run_with_no_window_leaves_what_it_hid_out_of_select_all() {
+    let selected_after = |name: &str, operands: &[&str]| {
+        let (mut app, path) = open();
+        let mut headless = |name: &str, operands: &[&str]| {
+            let command = AppCommandId::new(name).expect("a command id");
+            let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
+            let (outcome, _task) = app.run_headless_command_in_test(&command, args);
+            assert_eq!(outcome, CommandOutcome::Ran, "{name}");
+        };
+        let document = format!("document={}", path.display());
+        headless(name, &[operands, &[document.as_str()]].concat());
+        headless("select_all", &[]);
+        let selection = app.interaction_state.pcb_selection.selection();
+        [1, 2].map(|n| selection.contains(ItemRef::Track(Uuid::from_u128(n))))
+    };
+    let top_only = [true, false];
+    assert_eq!(
+        selected_after("hide_layer", &["layer=BottomCopper"]),
+        top_only
+    );
+    assert_eq!(
+        selected_after("set_layer_visible", &["layer=BottomCopper", "on=false"]),
+        top_only
+    );
+    assert_eq!(
+        selected_after("set_object_visible", &["kind=tracks", "on=false"]),
+        [false, false]
+    );
 }
 
 #[test]

@@ -23,6 +23,7 @@ pub enum LeftOut {
     UndoStep,
     /// A GUI command with no operands of its own: it acted on what the
     /// window showed (its selection, its tool), which a script cannot name.
+    /// Or a command that only works in a window, which the CLI refuses.
     Window,
     /// An extension's command, which the CLI does not run.
     Extension,
@@ -95,11 +96,18 @@ fn left_out(row: &LogRow) -> Option<LeftOut> {
         Some(LeftOut::UndoStep)
     } else if matches!(row.source, LogSource::Extension { .. }) {
         Some(LeftOut::Extension)
-    } else if matches!(row.source, LogSource::Gui { .. }) && !row.has_given_operands() {
+    } else if needs_a_window(&row.command)
+        || (matches!(row.source, LogSource::Gui { .. }) && !row.has_given_operands())
+    {
         Some(LeftOut::Window)
     } else {
         None
     }
+}
+
+fn needs_a_window(id: &str) -> bool {
+    crate::command::catalog::metadata_for_str(id)
+        .is_some_and(|meta| meta.window_only_refusal().is_some())
 }
 
 /// The lines that repeat `row`. A path in the project folder is written from
@@ -404,6 +412,21 @@ mod tests {
             ]
         );
         assert_eq!(commands(&script)[0]["args"], json!({"at": [3, 4]}));
+    }
+
+    /// A headless run refuses a command that only works in a window and stops
+    /// there, so an agent's row of one stays out and the edit after it goes in.
+    #[test]
+    fn a_command_that_only_works_in_a_window_is_left_out() {
+        let dock = json!({"panel": "messages", "state": "open"});
+        let shown = row(1, "set_dock_panel", agent(), dock);
+        let edit = row(2, "place_junction", agent(), json!({"at": [1, 2]}));
+        let script = script_of(&[&shown, &edit]);
+        assert_eq!(script.left_out, [(1, LeftOut::Window)]);
+        assert_eq!(
+            commands(&script),
+            [json!({"id": "place_junction", "args": {"at": [1, 2]}})]
+        );
     }
 
     /// An edit picked with the undo that took it back: both are left out, so

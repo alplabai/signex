@@ -106,8 +106,11 @@ group accessors 7
 #   DocumentState::discard_sheet_group_top (#2704). 91 once
 #   app/state/document_close.rs lets go of a closing tab's sheet and
 #   app/state/undo_group_step.rs steps the sheets of a mixed group (#2326).
+#   83 once app/state/sheet_group.rs runs, puts back and ends a step over
+#   several sheets (sheet write, Assign Footprints, linked board swaps,
+#   project Replace) (#2326).
 # principle: ADR-0006 slice 4a moves the documents; writes go through the core.
-group documents 91
+group documents 83
 field documents document_ids
 field documents engines
 field documents boards

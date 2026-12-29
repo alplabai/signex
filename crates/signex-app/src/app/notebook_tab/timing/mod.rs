@@ -18,7 +18,7 @@ use signex_i18n::Translatable;
 use signex_notebook::PagePoint;
 use signex_notebook::timing::TimingCache;
 
-pub(crate) use command::timing_svg_answer;
+pub(crate) use command::{timing_svg_answer, timing_svg_refused};
 pub use completion::Completion;
 pub(crate) use completion::completion_at;
 pub use notes::{TimingNote, TimingOutcome};

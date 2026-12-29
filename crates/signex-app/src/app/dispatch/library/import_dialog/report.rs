@@ -112,12 +112,7 @@ fn save_import_report(
     let target = target.into_path();
     Task::perform(
         async move {
-            let saved = crate::io_ports::worker::run_job(move || {
-                readable_report(&dir).and_then(|report| file.write(&report))
-            })
-            .await
-            .unwrap_or_else(|e| Err(e.to_string()));
-            match saved {
+            match file.write_made(move || readable_report(&dir)).await {
                 Ok(()) => Ok(target),
                 Err(why) => Err((target, why)),
             }

@@ -59,6 +59,7 @@ bash "$SCRIPT_DIR/../copy-font-licenses.sh" "$DOC_DIR/fonts"
 bash "$SCRIPT_DIR/../copy-notices.sh" "$DOC_DIR"
 copy_product_licenses "$DOC_DIR"
 chmod 755 "$PREFIX/bin/$PRODUCT_BIN"
+copy_textconv "$PREFIX/bin"
 if [[ "$PRODUCT_BIN" != signex ]]; then
   ln -s "/opt/$PRODUCT_BIN/bin/$PRODUCT_BIN" "$PKG_DIR/usr/bin/$PRODUCT_BIN"
 fi

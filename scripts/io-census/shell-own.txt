@@ -176,6 +176,12 @@ crates/signex-cli/src/channel.rs
 #   signex-batch is the argument model and holds no IO.
 crates/signex-batch/src/main.rs
 
+# what: the footprint diff filter's entry point.
+# evidence: main.rs reads standard input and its argument count and writes
+#   standard output and errors; it opens no file.
+# principle: launch arguments and standard streams are shell-own.
+crates/signex-textconv/src/main.rs
+
 # what: the library server.
 # evidence: its own Postgres database, TCP listener, environment configuration,
 #   API token file, and the clock, threads and ids of that service.

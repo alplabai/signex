@@ -27,7 +27,7 @@ struct Claimed {
     key: String,
     /// What admission stamped for the write, kept until it is over; `None`
     /// where nothing is admitted (no ports, or a file of no open project).
-    _stamp: Option<Admitted>,
+    stamp: Option<Admitted>,
 }
 
 impl SaveClaim {
@@ -42,9 +42,8 @@ impl SaveClaim {
     }
 
     /// The stamp the write was admitted with.
-    #[cfg(test)]
     pub(crate) fn stamp(&self) -> Option<&Admitted> {
-        self.0._stamp.as_ref()
+        self.0.stamp.as_ref()
     }
 }
 
@@ -84,7 +83,7 @@ impl DocumentSaves {
         SaveClaim(Arc::new(Claimed {
             ledger: Arc::clone(&self.ledger),
             key,
-            _stamp: stamp,
+            stamp,
         }))
     }
 }

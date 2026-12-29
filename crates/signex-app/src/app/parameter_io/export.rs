@@ -19,18 +19,15 @@ fn write_parameters(
 ) -> Task<Message> {
     let file = app.admit_picked_file(&path);
     let path = path.into_path();
-    Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || file.write(&bytes)),
-        move |written| {
-            ParameterIoMsg::Exported {
-                sheet,
-                all_sheets,
-                path,
-                result: written.and_then(std::convert::identity),
-            }
-            .into()
-        },
-    )
+    Task::perform(file.write(bytes), move |result| {
+        ParameterIoMsg::Exported {
+            sheet,
+            all_sheets,
+            path,
+            result,
+        }
+        .into()
+    })
 }
 
 impl Signex {

@@ -1,14 +1,20 @@
-//! The refresh job, run on the worker port: for each library of the plan,
-//! the one pricing fetcher (`signex_library::refresh_selected_pricing`) over
-//! the plan's rows. Prices are written back by the library as one atomic
-//! save, so a failed fetch leaves the old cache and its time as they were.
+//! The refresh job, run on the worker port: each library of the plan is one
+//! request to the distributor service, over the plan's rows. Prices are
+//! written back by the library as one atomic save, so a failed fetch leaves
+//! the old cache and its time as they were.
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 
-use signex_library::{ClientResult, PricingRefreshReport, refresh_selected_pricing};
+use signex_library::PricingRefreshReport;
 
-use super::plan::{LibraryTarget, RefreshPlan};
+use crate::app::distributor_port::ReadyRequest;
+
+/// One library's refresh, admitted and ready to run.
+pub(crate) struct ReadyLibrary {
+    pub name: String,
+    pub path: PathBuf,
+    pub refresh: ReadyRequest,
+}
 
 /// What one library's refresh came to.
 #[derive(Debug, Clone)]
@@ -36,39 +42,14 @@ impl RefreshOutcome {
     }
 }
 
-/// Refresh every library of `plan`. `resolve` maps a listing's distributor to
-/// its client; the app passes the real one, a test a fake.
-pub fn run_plan(
-    plan: &RefreshPlan,
-    resolve: &mut dyn FnMut(&str) -> ClientResult,
-    cancel: &AtomicBool,
-) -> RefreshOutcome {
+/// Refresh `libraries` one after the other.
+pub(crate) fn run_plan(libraries: Vec<ReadyLibrary>) -> RefreshOutcome {
+    let refreshed = libraries.into_iter().map(|library| LibraryRefresh {
+        result: library.refresh.refreshed(&library.name),
+        name: library.name,
+        path: library.path,
+    });
     RefreshOutcome {
-        libraries: plan
-            .libraries
-            .iter()
-            .map(|target| LibraryRefresh {
-                name: target.name.clone(),
-                path: target.path.clone(),
-                result: refresh_library(target, resolve, cancel),
-            })
-            .collect(),
+        libraries: refreshed.collect(),
     }
-}
-
-fn refresh_library(
-    target: &LibraryTarget,
-    resolve: &mut dyn FnMut(&str) -> ClientResult,
-    cancel: &AtomicBool,
-) -> Result<PricingRefreshReport, String> {
-    let adapter = crate::library::read_open::open_local(&target.path).map_err(|e| e.to_string())?;
-    let report = refresh_selected_pricing(
-        &adapter,
-        &|_, row| target.rows.contains(&row.row_id),
-        resolve,
-        cancel,
-    )
-    .map_err(|e| e.to_string());
-    crate::library::held_back::report_held_back(&target.name, &adapter);
-    report
 }

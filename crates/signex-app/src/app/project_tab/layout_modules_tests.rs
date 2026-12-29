@@ -8,9 +8,12 @@
 //! with a note, and no sheet file is read.
 
 use serde_json::json;
+use signex_i18n::RenderTranslatable;
 
 use super::layout_rules_tests::{answer, layout_app, project_path, refusal, without_dry_run};
 use crate::app::Signex;
+use crate::app::command::{CommandArgs, CommandOutcome};
+use crate::keymap::AppCommandId;
 
 fn modules(app: &Signex) -> Vec<signex_types::project::Module> {
     let data = &app.document_state.projects[0].data;
@@ -169,6 +172,39 @@ fn removing_members_and_deleting_answer_the_module_as_it_was() {
         app.document_state.projects[0].data.layout, None,
         "no module left: the project saves without a layout key"
     );
+}
+
+/// The project is named by one of its sheets as well: the edit is the
+/// project's, and a sheet that takes no edit does not bar it.
+#[test]
+fn a_module_is_deleted_through_a_read_only_sheet_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = layout_app(&dir);
+    let _ = answer(&mut app, "create_module", &["title=IO", "members=U1"]);
+    let sheet = app.document_state.active_path.clone().expect("a sheet");
+    let mut newer = app.document_state.engines[&sheet].document().clone();
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    let engine = signex_engine::Engine::new(newer).expect("engine");
+    app.document_state.engines.insert(sheet.clone(), engine);
+    let mut delete = |module: &str| {
+        let command = AppCommandId::new("delete_module").expect("a catalog id");
+        let document = format!("document={}", sheet.display());
+        let args = CommandArgs::parse_operands(&command, &[document.as_str(), module])
+            .expect("operands parse");
+        app.run_operands(&command, &args).0
+    };
+
+    let CommandOutcome::Disabled { reason } = delete("id=psu") else {
+        panic!("an unknown module is refused");
+    };
+    let why = reason.render_en_us();
+    assert!(why.contains("has no module psu"), "{why}");
+    let deleted = delete("id=io");
+    assert!(
+        matches!(deleted, CommandOutcome::Answered(_)),
+        "{deleted:?}"
+    );
+    assert!(modules(&app).is_empty());
 }
 
 /// A part not in the open sheets is taken with a note, in the dry run too,

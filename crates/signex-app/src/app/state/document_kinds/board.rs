@@ -226,6 +226,10 @@ impl AgentSteps for BoardKind {
 }
 
 impl RecoveryCopies for BoardKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxpcb", "standard_pcb"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.open_pcb_paths()
     }

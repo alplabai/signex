@@ -27,6 +27,7 @@
       - any-glob-to-any-file:
           - "crates/signex-library/**"
           - "crates/signex-library-server/**"
+          - "crates/signex-textconv/**"
           - "crates/signex-app/src/library/*.rs"
           - "crates/signex-app/tests/**/distributor_*.rs"
 

@@ -543,9 +543,7 @@ fn handle_document_saved(
         }
     }
     app.note_written_baseline(&path, &saved);
-    // The real file is now at least as new as any recovery copy of
-    // the document it was saved from (or over).
-    let recovery_keys = [Some(path.clone()), save_as_from.clone()];
+    let left = save_as_from.clone();
     // Where the sheet's pictures belong, judged before a Save As moves
     // its project's entry (#3275).
     let source = save_as_from.as_deref().unwrap_or(path.as_path());
@@ -584,11 +582,7 @@ fn handle_document_saved(
     app.keep_unsaved_while_copy_owed_into(&path, &picture_root);
     app.warn_unwritten_spellings(&path);
     app.refresh_panel_ctx();
-    let mut tasks: Vec<Task<Message>> = recovery_keys
-        .iter()
-        .flatten()
-        .map(|key| app.autosave_after_save(key))
-        .collect();
+    let mut tasks = vec![app.autosave_after_landed_save(&path, left.as_deref())];
     tasks.push(project_write);
     tasks.push(app.refresh_project_thumbnail(&path));
     // Export Job profiles that run on save (mockup row 114).

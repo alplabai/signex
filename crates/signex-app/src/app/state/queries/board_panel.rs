@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use signex_engine::pcb::BoardEngine;
 use signex_types::pcb_panel::{BoardPanel, PanelField, PanelFieldKind};
 
 use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
@@ -37,6 +38,11 @@ pub(crate) fn panel_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
     let engine = docs
         .board_engine(path)
         .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
+    Ok(panel_state(path, engine))
+}
+
+/// [`panel_answer`] for the board of `engine`, held at `path`.
+pub(crate) fn panel_state(path: &Path, engine: &BoardEngine) -> Value {
     let board = engine.board();
     let mut answer = json!({
         "document": path.display().to_string(),
@@ -44,7 +50,7 @@ pub(crate) fn panel_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
         "panel": Value::Null,
     });
     let Some(panel) = board.options.panel.as_ref() else {
-        return Ok(answer);
+        return answer;
     };
     answer["panel"] = settings(panel);
     answer["layout"] = match pcb_geom::panel::layout(&board.outline, panel) {
@@ -61,5 +67,5 @@ pub(crate) fn panel_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
         }),
         Err(error) => json!({ "error": error.to_string() }),
     };
-    Ok(answer)
+    answer
 }

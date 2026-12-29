@@ -189,6 +189,18 @@ fn a_copy_equal_to_the_stored_row_is_dropped_not_offered() {
     assert!(!sidecar_of(&f).exists());
 }
 
+#[test]
+fn decide_later_then_an_edit_and_a_tick_never_overwrites_the_rows_earlier_copy() {
+    let (f, mut next) = next_run();
+    let earlier = std::fs::read(sidecar_of(&f)).unwrap();
+    answer(&mut next, RecoveryChoice::Later);
+    let state = next.row_editor_mut(&f.address).unwrap();
+    state.draft.row.description = "THIS-RUN".into();
+    state.draft.dirty = true;
+    tick(&mut next);
+    assert!(std::fs::read(sidecar_of(&f)).unwrap() == earlier);
+}
+
 /// A copy taken before a later save is flagged as older, and restoring it
 /// cannot write over that save: the next save is refused as stale.
 #[test]

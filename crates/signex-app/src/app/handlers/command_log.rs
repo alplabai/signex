@@ -881,12 +881,10 @@ fn write_command_log(
     let path = path.into_path();
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || match file.write(text.as_bytes()) {
+            match file.write(text.into_bytes()).await {
                 Ok(()) => Ok(path),
                 Err(why) => Err(format!("{}: {why}", path.display())),
-            })
-            .await
-            .unwrap_or_else(|error| Err(error.to_string()))
+            }
         },
         |result| panel_message(CommandLogMsg::Saved(result)),
     )

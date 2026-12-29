@@ -1,20 +1,22 @@
 //! An output written to the one file the person picked in a save dialog,
 //! inside a project or not. The update thread admits the pick, which grants
-//! that file alone and once; the job then lands the bytes through the
-//! `ArtifactSink` port (write-ledger.md, "A picked file").
+//! that file alone and once; the export's task then lands the bytes through
+//! the `ArtifactSink` port (write-ledger.md, "A picked file").
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use signex_io::{ArtifactWrite, Failure, PickedFileWrite, StoreKey};
+use signex_io::{
+    ArtifactWrite, Failure, FileByPathWrite, FileNotWritten, PickedFileWrite, StoreKey,
+};
 
+use super::export_stamp::{ExportStamp, answered_else};
 use super::root_binding::folder_key;
-use super::store_failure::{failure_text, unanswered};
+use super::store_failure::failure_text;
 use crate::app::Signex;
-use crate::app::core::ports::admission::Admitted;
-use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts, Performer};
-use crate::app::state::untrusted_file::UntrustedRead;
-use crate::io_ports::{LocalRegularFiles, RegularFileRead, SavePick};
+use crate::app::core::ports::effect::{Effect, EffectResult, InstalledPorts};
+use crate::io_ports::SavePick;
+use crate::io_ports::worker::run_job;
 
 /// A picked file and the grant to write it once: [`Self::write`] consumes
 /// it. A refused grant is kept and said by that write, so every export
@@ -27,8 +29,7 @@ pub(crate) struct PickedFile {
 }
 
 struct PickedGrant {
-    ports: Arc<InstalledPorts>,
-    admitted: Admitted,
+    stamp: ExportStamp,
     key: StoreKey,
 }
 
@@ -56,11 +57,8 @@ fn grant_picked_file(app: &Signex, path: &Path) -> Result<Box<PickedGrant>, Stri
         .admission
         .admit_picked_file(&app.window_subject(), key.clone())
         .map_err(|refused| refused.to_string())?;
-    Ok(Box::new(PickedGrant {
-        ports,
-        admitted,
-        key,
-    }))
+    let stamp = ExportStamp::new(app, ports, admitted);
+    Ok(Box::new(PickedGrant { stamp, key }))
 }
 
 pub(super) fn ports_of(app: &Signex) -> Option<Arc<InstalledPorts>> {
@@ -80,52 +78,77 @@ impl PickedFile {
         &self.path
     }
 
-    /// Land `bytes` at the picked file, replacing a file that is there.
-    /// Blocks, so a job calls it.
+    /// Land `bytes` at the picked file, replacing a file that is there but
+    /// never a link, except on a volume without stable identity.
     ///
     /// # Errors
     ///
     /// Why nothing was written, without the path.
-    pub(crate) fn write(self, bytes: &[u8]) -> Result<(), String> {
-        let PickedGrant {
-            ports,
-            admitted,
-            key,
-        } = *self.grant?;
+    pub(crate) async fn write(self, bytes: Vec<u8>) -> Result<(), String> {
+        let grant = self.grant?;
+        let file = ArtifactWrite {
+            key: grant.key.clone(),
+            bytes,
+            replace: true,
+        };
         let write = PickedFileWrite {
-            file: ArtifactWrite {
-                key,
-                bytes: bytes.to_vec(),
-                replace: true,
-            },
+            file: file.clone(),
             makes_folder: self.makes_folder,
         };
-        let answer = Performer::within(&ports, admitted, |performer| {
-            performer.perform(Effect::WritePickedFile(write))
-        });
-        match answer {
-            Ok(EffectResult::ArtifactWritten(Ok(()))) => Ok(()),
-            Ok(EffectResult::ArtifactWritten(Err(Failure::NoStableIdentity))) => {
-                write_on_volume_without_identity(&self.path, bytes)
+        match grant.stamp.ask(Effect::WritePickedFile(write)).await? {
+            EffectResult::ArtifactWritten(Ok(())) => Ok(()),
+            EffectResult::ArtifactWritten(Err(Failure::NoStableIdentity)) => {
+                grant.write_by_path(file).await
             }
-            Ok(EffectResult::ArtifactWritten(Err(failure))) => Err(failure_text(
-                &failure,
-                "the file that was picked",
-                "the store could not write it",
-            )),
-            other => Err(unanswered(other)),
+            EffectResult::ArtifactWritten(Err(failure)) => Err(said(&failure)),
+            other => Err(answered_else(&other)),
         }
+    }
+
+    /// [`Self::write`] of the bytes `make` makes on a worker; nothing is
+    /// written when it makes none.
+    ///
+    /// # Errors
+    ///
+    /// Why there are no bytes, or as [`Self::write`].
+    pub(crate) async fn write_made(
+        self,
+        make: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+    ) -> Result<(), String> {
+        let bytes = run_job(make).await??;
+        self.write(bytes).await
     }
 }
 
-/// The one branch for a picked file on a volume whose folders keep no
-/// stable identity (FAT, exFAT and some network shares on Windows): the
-/// direct write such an export has always had, kept by maintainer decision
-/// of 2026-12-23 (write-ledger.md, "A picked file").
-fn write_on_volume_without_identity(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    let disk: &dyn RegularFileRead = &LocalRegularFiles;
-    if let Err(UntrustedRead::NotARegularFile) = disk.read_head(path, 0) {
-        return Err("it is not a regular file".into());
+impl PickedGrant {
+    /// The one branch for a picked file on a volume whose folders keep no
+    /// stable identity (FAT, exFAT and some network shares on Windows): the
+    /// write by path such an export has always had, a link at the name
+    /// replaced and the file behind it kept, by maintainer decision of
+    /// 2026-12-23 (write-ledger.md, "A picked file").
+    async fn write_by_path(&self, file: ArtifactWrite) -> Result<(), String> {
+        let write = FileByPathWrite {
+            file,
+            replaces_link: true,
+        };
+        let written = match self.stamp.ask(Effect::WriteFileByPath(write)).await? {
+            EffectResult::FileByPathWritten(written) => written,
+            other => return Err(answered_else(&other)),
+        };
+        written.map_err(|refused| match refused {
+            FileNotWritten::NotAFile => "it is not a regular file".into(),
+            FileNotWritten::AlreadyThere => "a file is there already".into(),
+            FileNotWritten::FolderNotMade(failure) | FileNotWritten::Failed(failure) => {
+                said(&failure)
+            }
+        })
     }
-    signex_types::atomic_io::atomic_write(path, bytes).map_err(|error| error.to_string())
+}
+
+fn said(failure: &Failure) -> String {
+    failure_text(
+        failure,
+        "the file that was picked",
+        "the store could not write it",
+    )
 }

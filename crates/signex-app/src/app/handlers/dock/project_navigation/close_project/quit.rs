@@ -1,6 +1,7 @@
 //! App quit: the quit request, its confirmation and the gates that hold it.
 
 use super::*;
+use crate::app::running_exports::QuitStep;
 use crate::app::state::document_kinds::settle_open_documents;
 
 impl Signex {
@@ -98,6 +99,11 @@ fn handle_app_quit_requested(app: &mut Signex) -> Task<Message> {
     if !app.agent.commit_waits.begin_quit_request() {
         return Task::none();
     }
+    // The same while it waits for an export.
+    if app.ui_state.running_exports.is_quit_waiting() {
+        app.show_export_wait();
+        return Task::none();
+    }
     if !app.prepare_quit() {
         return Signex::decline_quit();
     }
@@ -174,6 +180,14 @@ fn close_main_window_now(app: &mut Signex) -> Task<Message> {
     // A keymap write that may not save is waited for before any quit
     // teardown, so a quit that then asks loses nothing (#3325).
     if let Some(wait) = app.wait_for_keymap_write_before_quit() {
+        return wait;
+    }
+    // So is an export under way. With no window left the exit itself waits.
+    let step = match app.ui_state.main_window_opened {
+        true => QuitStep::CloseWindow,
+        false => QuitStep::Exit,
+    };
+    if let Some(wait) = app.wait_for_exports_before_quit(step) {
         return wait;
     }
     // So are the project commits still queued or running (#4291).

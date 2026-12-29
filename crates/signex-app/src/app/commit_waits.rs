@@ -148,6 +148,7 @@ fn handle_commit_wait(app: &mut Signex, wait: CommitWaitMsg) -> Task<Message> {
         CommitWaitMsg::CloseTimedOut(project) => close_bind_answered(app, project),
         CommitWaitMsg::QuitCommitsEnded => app.resume_quit_after_wait(),
         CommitWaitMsg::QuitCommitsTimedOut => give_up_on_commits(app),
+        CommitWaitMsg::QuitLooksAtExports => app.look_at_exports_again(),
         CommitWaitMsg::QuitOver => end_quit_wait(app),
     }
 }

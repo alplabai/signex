@@ -190,6 +190,10 @@ impl StepHistory for ProjectKind {
 }
 
 impl RecoveryCopies for ProjectKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxprj"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.projects.iter())
             .map(|project| project.path.clone())

@@ -4,7 +4,8 @@
 //! panel is board data (`BoardOptions::panel`) changed only through
 //! `BoardCommand::SetBoardPanel`, one undo step per edit; the geometry is
 //! `pcb_geom::panel`. A panel that does not lay out on the board's outline
-//! is refused before the command runs. Rules: `docs/PANELISATION.md`.
+//! is refused before the command runs: `state/commands/board_panel.rs` plans
+//! every edit. Rules: `docs/PANELISATION.md`.
 
 mod commands;
 
@@ -15,12 +16,14 @@ use std::path::Path;
 
 use iced::Task;
 use signex_engine::pcb::BoardCommand;
-use signex_i18n::{ids, t};
+use signex_i18n::{RenderTranslatable, ids, t};
 use signex_types::measure::parse_length_field_mm;
+use signex_types::pcb::PcbBoard;
 use signex_types::pcb_panel::{BoardPanel, PanelError, PanelField, PanelFieldKind};
 
-pub(crate) use commands::{panelize_board, remove_board_panel, set_board_panel};
+pub(crate) use commands::panelize_board;
 
+use crate::app::state::commands::board_panel as plans;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex};
 use crate::panels::pcb_board_properties;
@@ -82,55 +85,41 @@ impl Signex {
     /// The default panel on the board at `path`. A board that already has
     /// one keeps it, said in Messages.
     pub(crate) fn panelize(&mut self, path: &Path) -> PanelEdit {
-        if self.board_panel_of(path)?.is_some() {
+        let board = self.board_to_panel(path)?;
+        if board.options.panel.is_some() {
             let line = t!(self.ui_state.i18n, ids::BOARD_PANEL_ALREADY);
             crate::diagnostics::log_info(line.into_string());
             return Ok(false);
         }
-        self.apply_board_panel(path, Some(BoardPanel::default()))
+        let command = plans::set_panel(board, BoardPanel::default())?;
+        self.run_panel_step(path, command)
     }
 
     /// The board at `path` on its own again.
-    pub(crate) fn remove_panel(&mut self, path: &Path) -> PanelEdit {
-        if self.board_panel_of(path)?.is_none() {
-            return Err(t!(self.ui_state.i18n, ids::BOARD_PANEL_NOTHING_TO_REMOVE).into_string());
-        }
-        self.apply_board_panel(path, None)
+    fn remove_panel(&mut self, path: &Path) -> PanelEdit {
+        let command = plans::remove_panel(self.board_to_panel(path)?)
+            .map_err(|refusal| refusal.localized(&self.ui_state.i18n).into_string())?;
+        self.run_panel_step(path, Some(command))
     }
 
-    /// The panel of the open board at `path`.
-    fn board_panel_of(&self, path: &Path) -> Result<Option<BoardPanel>, String> {
+    /// The open board at `path`.
+    fn board_to_panel(&self, path: &Path) -> Result<&PcbBoard, String> {
         self.document_state
             .pcb_board(path)
-            .map(|board| board.options.panel)
             .ok_or_else(|| format!("no PCB is open at {}", path.display()))
     }
 
-    /// Set `panel` on the board at `path` as one undo step; whether it
-    /// changed. A panel that does not lay out on the board's outline is
-    /// refused with the reason, and so is a refused command.
-    pub(crate) fn apply_board_panel(
-        &mut self,
-        path: &Path,
-        panel: Option<BoardPanel>,
-    ) -> PanelEdit {
-        let Some(engine) = self.document_state.board_engine(path) else {
-            return Err(format!("no PCB is open at {}", path.display()));
-        };
-        let board = engine.board();
-        if board.options.panel == panel {
+    /// Run a planned panel edit on the board at `path` as one undo step;
+    /// whether it changed.
+    fn run_panel_step(&mut self, path: &Path, command: Option<BoardCommand>) -> PanelEdit {
+        let (Some(command), Some(engine)) = (command, self.document_state.board_engine(path))
+        else {
             return Ok(false);
-        }
-        if let Some(panel) = &panel {
-            pcb_geom::panel::layout(&board.outline, panel).map_err(|e| e.to_string())?;
-        }
+        };
         let label = t!(self.ui_state.i18n, ids::BOARD_PANEL_UNDO).into_string();
         let step = CheckedStep {
             label: &label,
             expected_revision: engine.revision(),
-        };
-        let command = BoardCommand::SetBoardPanel {
-            panel: panel.map(Box::new),
         };
         self.execute_board_commands(path, vec![command], Some(step))
             .map(|_| true)
@@ -139,19 +128,13 @@ impl Signex {
 
     /// Run `edit` on a copy of the board's panel and set it when it says it
     /// changed. Refused for a board without a panel.
-    pub(crate) fn edit_board_panel(
+    fn edit_board_panel(
         &mut self,
         path: &Path,
         edit: impl FnOnce(&mut BoardPanel) -> Result<bool, PanelError>,
     ) -> PanelEdit {
-        let Some(mut panel) = self.board_panel_of(path)? else {
-            return Err("the board has no panel: run panelize_board first".to_string());
-        };
-        if !edit(&mut panel).map_err(|e| e.to_string())? {
-            return Ok(false);
-        }
-        panel.check().map_err(|e| e.to_string())?;
-        self.apply_board_panel(path, Some(panel))
+        let command = plans::edit_panel(self.board_to_panel(path)?, edit)?;
+        self.run_panel_step(path, command)
     }
 
     /// [`Self::edit_board_panel`] on the board in view; a refusal is said

@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use signex_commands::admission::{ScopeRefusal, ScopeTarget, Subject};
-use signex_io::OriginClass;
+use signex_io::{OriginClass, StoreKey};
 
 use crate::app::Signex;
 use crate::app::core::ports::admission::{Action, Admitted, EffectTarget, NotAdmitted};
@@ -121,7 +121,7 @@ fn admit_into_project_folder(
             path.display()
         );
     }
-    let key = folder_key(&spelled_below(project.dir(), path))
+    let key = key_in_project(project.dir(), path)
         .ok_or_else(|| anyhow::anyhow!("{} cannot be named as a store key", path.display()))?;
     let admission = &app.document_state.admission;
     let admitted = admission.admit(
@@ -152,6 +152,11 @@ fn admit_into_project_folder(
             path.display()
         )),
     }
+}
+
+/// The key a file at `path` in the open project of `dir` is admitted under.
+pub(crate) fn key_in_project(dir: &Path, path: &Path) -> Option<StoreKey> {
+    folder_key(&spelled_below(dir, path))
 }
 
 /// `path`, which lies under `dir`, with `dir` spelled as given: a library

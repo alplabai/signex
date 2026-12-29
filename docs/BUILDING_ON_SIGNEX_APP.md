@@ -125,6 +125,9 @@ ISCC.exe /DVersion=1.2.3 /DArch=x64 /DBinary=C:\build\my-board.exe ^
   choose.
 - Signex's licence and notices ship with every package. Add your own with
   `PRODUCT_LICENSE_DIR`, or `ProductLicenses` on Windows.
+- `TEXTCONV_PATH`, or `Textconv` on Windows, ships a compiled
+  `signex-textconv` beside your binary, so git shows short footprint diffs
+  ([CLI.md](CLI.md), "library textconv"). Without it git shows the full text.
 
 ## Using signex-cli's confinement and attached runner
 

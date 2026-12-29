@@ -243,6 +243,10 @@ impl AgentSteps for SheetKind {
 }
 
 impl RecoveryCopies for SheetKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsch"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.engines.keys().cloned().collect()
     }

@@ -47,8 +47,7 @@ identifier read as syntax by ast-grep that names:
   `read_notebook_files`), in any file of signex-app (they are crate-visible,
   so no other crate can call them);
 - a wrapper private to its file (`cache_bytes`, `write_report`,
-  `write_or_hand`, `read_board_notes`, `write_export_task`,
-  `read_notebook_texts`), in that file only, where alone it can be called.
+  `write_or_hand`, `read_board_notes`, `read_notebook_texts`), in that file only, where alone it can be called.
 
 The wrapper lists were taken with ast-grep from the functions that hold a
 frozen call (review of PR 3, finding 5: a new caller of
