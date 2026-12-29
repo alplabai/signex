@@ -322,9 +322,9 @@ fn commit_board(
     let patches = app
         .execute_board_commands(board, commands, step)
         .map_err(|error| error.to_string())?;
-    // A step of the layout plan alone leaves the DRC run current, as its undo
-    // does.
-    app.carry_drc_over_waiver_step(board, before);
+    // A step of the waivers or the layout plan alone leaves the DRC run
+    // current, as its undo does; so does a waiver stored again as it was.
+    app.keep_drc_over_run(board, before, &patches);
     if app.active_tab_path().as_deref() == Some(board) {
         app.refresh_pcb_highlight();
     }
