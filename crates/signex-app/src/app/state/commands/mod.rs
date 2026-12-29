@@ -53,6 +53,7 @@ mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
+mod timing_diagrams;
 mod timing_lanes;
 pub(crate) mod transform;
 pub(crate) mod wires;
