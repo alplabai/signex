@@ -18,6 +18,8 @@ pub(super) fn string(layer: &str, y: f64) -> BoardText {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     }
 }
 
@@ -101,4 +103,28 @@ fn a_copper_rectangle_across_a_track_is_a_short() {
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].kind, ViolationKind::Short);
     assert_eq!(found[0].nets, (1, 0));
+}
+
+/// #4383: an inverted string on copper is its whole box less the text, so
+/// the box's margin is copper the check measures, where the strokes alone
+/// keep clear.
+#[test]
+fn an_inverted_strings_box_on_copper_is_checked() {
+    let rules = DrcRules::new(MM);
+    let mut b = board(
+        vec![],
+        vec![track(1, (0.0, 0.0), (10.0, 0.0), 1, "TopCopper")],
+        vec![],
+    );
+    b.texts.push(string("TopCopper", 4.0));
+    assert!(
+        text_findings(&run(&b, &rules)).is_empty(),
+        "the strokes alone keep clear"
+    );
+    b.texts[0].face.inverted = true;
+    b.texts[0].face.inverted_margin = Some(3.0);
+    let report = run(&b, &rules);
+    let found = text_findings(&report);
+    assert_eq!(found.len(), 1, "the box reaches the track: {found:?}");
+    assert_eq!(found[0].nets, (1, 0), "the box has no net");
 }

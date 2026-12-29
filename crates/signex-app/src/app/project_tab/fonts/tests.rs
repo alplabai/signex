@@ -1142,3 +1142,81 @@ fn the_font_lists_add_family_entry_runs_through_update_for_the_active_sheets_pro
         "no project reached"
     );
 }
+
+/// The project's board `b.snxpcb`, open, with one string in `family`.
+fn open_board_string(app: &mut Signex, family: &str) -> PathBuf {
+    let mut board: signex_types::pcb::PcbBoard =
+        serde_json::from_value(serde_json::json!({"uuid": uuid::Uuid::from_u128(1)}))
+            .expect("a board");
+    let mut text = signex_types::pcb::BoardText {
+        uuid: uuid::Uuid::from_u128(2),
+        text: "AB".into(),
+        position: signex_types::pcb::Point::new(0.0, 0.0),
+        layer: "TopSilkscreen".into(),
+        font_size: 1.0,
+        rotation: 0.0,
+        locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
+    };
+    text.face.font = Some(family.into());
+    board.texts.push(text);
+    let path = project_dir(app).join("b.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("b.snxpcb".into());
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    path
+}
+
+fn string_is_outlined(app: &Signex, board: &Path) -> bool {
+    let board = app.document_state.pcb_board(board).expect("the board");
+    board.texts[0].glyphs().is_some()
+}
+
+/// #4383: an undo of a font removal reads the fonts again, so the board
+/// string is drawn in the family again.
+#[test]
+fn an_undone_removal_draws_the_board_string_in_its_font_again() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let board = open_board_string(&mut app, "Robotz");
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(
+        &mut app,
+        id,
+        &source(outside.path(), "House.ttf", &spare_font('z')),
+    );
+    assert!(string_is_outlined(&app, &board), "control: drawn");
+    let removed = ProjectFontsMsg::Removed {
+        family: "Robotz".into(),
+    };
+    send(&mut app, id, removed);
+    assert!(!string_is_outlined(&app, &board), "removed: stroke font");
+
+    assert!(app.step_project_tab_history(id, true));
+    let task = app.update(Message::noop());
+    settle(&mut app, task);
+
+    assert!(string_is_outlined(&app, &board), "drawn after the undo");
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// #4383: removing the last font clears the board outlines even when the
+/// Fonts tab refused the file for schematic text, so nothing is registered.
+#[test]
+fn removing_a_refused_last_font_clears_the_board_outlines() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let board = open_board_string(&mut app, "Roboto");
+    let outside = tempfile::tempdir().expect("a folder");
+    pick(&mut app, id, &source(outside.path(), "House.ttf", ROBOTO));
+    assert!(crate::fonts::project_fonts::of_project(&dir).is_empty());
+    assert!(string_is_outlined(&app, &board), "control: drawn");
+
+    let removed = ProjectFontsMsg::Removed {
+        family: "Roboto".into(),
+    };
+    send(&mut app, id, removed);
+
+    assert!(!string_is_outlined(&app, &board), "the outlines are gone");
+    crate::fonts::project_fonts::forget(&dir);
+}

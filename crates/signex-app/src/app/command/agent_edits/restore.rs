@@ -112,7 +112,9 @@ fn expected_revisions(
 fn moved_since(app: &Signex, key: &DocumentKey, seen: u64) -> Option<u64> {
     match key {
         DocumentKey::Schematic(_) | DocumentKey::Pcb(_) => {
-            (app.held_document_revision(key)).filter(|now| *now != seen)
+            // A board whose strings' glyphs alone moved since did not (#4383).
+            let held = app.document_state.key_holds_content_of(Some(key), seen);
+            (app.held_document_revision(key)).filter(|now| *now != seen && !held)
         }
         DocumentKey::Project(_) => None,
         DocumentKey::Symbol(_)

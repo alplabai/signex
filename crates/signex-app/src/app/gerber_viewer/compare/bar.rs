@@ -156,6 +156,9 @@ fn failure_words(look: Look<'_>, failure: &CompareFailure) -> String {
         CompareFailure::NotABoard { path, why } => (ids::GERBER_COMPARE_FAILED_PARSE, path, why),
         CompareFailure::Worker(why) => return why.clone(),
         CompareFailure::NotFound(_) => return String::new(),
+        CompareFailure::FontsNotRead { path } => {
+            return super::run::fonts_failure(path).render(look.i18n);
+        }
         CompareFailure::PourFillsFailed { path, failed } => {
             return super::run::pours_failure(path, failed).render(look.i18n);
         }

@@ -167,6 +167,10 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
         "it edits a board, which no sheet's undo step covers; run it as its own command",
     ),
     (
+        "set_board_string",
+        "it edits a board, which no sheet's undo step covers; run it as its own command",
+    ),
+    (
         "set_footprint_text",
         "it edits a board, which no sheet's undo step covers; run it as its own command",
     ),

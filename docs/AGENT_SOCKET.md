@@ -181,7 +181,8 @@ client's own permission mode; it can only make the person's stricter
 
 One optional field is a precondition (#2495): `"if_revision"`, a whole number.
 The request runs only while the document its `document` argument names is
-still at that revision, the one `read_document` reports. Otherwise it is
+still at that revision, the one `read_document` reports (a board whose
+strings' glyphs alone moved its revision since still is). Otherwise it is
 refused (`refused`, with the revision it is at) and nothing runs. A request
 with `if_revision` and no `document` is refused too. The request goes through
 the same path as every other surface's (`docs/EXTENSION_API.md`, "One request

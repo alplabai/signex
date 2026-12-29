@@ -610,6 +610,8 @@ mod tests {
                 "set_board_panel",
                 // A room moved, reshaped or locked on the named board.
                 "set_board_room",
+                // #4383: a string's face on the named board.
+                "set_board_string",
                 // #2585: a differential pair's track width.
                 "set_diff_pair_width",
                 // #2470: a dock panel opened, closed, collapsed or expanded.

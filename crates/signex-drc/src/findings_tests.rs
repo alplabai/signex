@@ -347,6 +347,7 @@ fn findings_that_name_no_item_are_keyed_by_their_message() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };

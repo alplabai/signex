@@ -144,11 +144,16 @@ fn drc_check_run_job_with(
     let mut rule_set = app.drc_rule_set(project, stored);
     let warnings = drc_leading_warnings(app, project, &mut rule_set);
     let path = board.to_path_buf();
+    let faces = app.document_state.disk_board_faces(project);
     move || {
-        let board = match open {
+        let read = open.is_none();
+        let mut board = match open {
             Some(board) => board,
             None => read_board(&path, confine.as_deref())?,
         };
+        if read {
+            faces.fill(&mut board);
+        }
         // A confined run reads each library's files only inside its
         // own folder, as `check_drc` does (`drc_library_roots`).
         let libraries = if confined {
@@ -210,7 +215,8 @@ fn drc_rule_set(
 
 /// The board file at `path`, read and parsed; refused when it lies outside
 /// the folder `confine` (its project's, or its own for a loose board) or is
-/// no file a headless run reads.
+/// no file a headless run reads. A caller draws its TrueType strings from
+/// the project's faces after the read (`DiskBoardFaces::fill`, #4383).
 pub(super) fn read_board(path: &Path, confine: Option<&Path>) -> Result<PcbBoard, String> {
     if let Some(dir) = confine {
         crate::app::document_ids::confined_read(dir, path)?;

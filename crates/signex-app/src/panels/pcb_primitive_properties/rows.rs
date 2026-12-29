@@ -337,8 +337,21 @@ pub(super) fn input<'a>(
     value: Option<String>,
     look: Look<'a>,
 ) -> iced::widget::TextInput<'a, PanelMsg> {
+    input_hinted(common, field, value, None, look)
+}
+
+/// [`input`] whose empty box reads `hint` in place of the "Mixed" guess:
+/// the caller knows whether the selection differs (a value that follows a
+/// default shows the default, #4383).
+pub(super) fn input_hinted<'a>(
+    common: &PrimitiveCommon,
+    field: PrimitiveField,
+    value: Option<String>,
+    hint: Option<Label<'a>>,
+    look: Look<'a>,
+) -> iced::widget::TextInput<'a, PanelMsg> {
     let may_mix = common.target.items.len() > 1;
-    input_mixing(common, field, value, may_mix, look)
+    input_with(common, field, value, hint, may_mix, look)
 }
 
 /// [`input`] that reads "Mixed" when blank only if `may_mix`: for a value
@@ -350,17 +363,30 @@ fn input_mixing<'a>(
     may_mix: bool,
     look: Look<'a>,
 ) -> iced::widget::TextInput<'a, PanelMsg> {
+    input_with(common, field, value, None, may_mix, look)
+}
+
+/// The value input both [`input_hinted`] and [`input_mixing`] build: blank,
+/// it reads `hint`, else "Mixed" when `may_mix`.
+fn input_with<'a>(
+    common: &PrimitiveCommon,
+    field: PrimitiveField,
+    value: Option<String>,
+    hint: Option<Label<'a>>,
+    may_mix: bool,
+    look: Look<'a>,
+) -> iced::widget::TextInput<'a, PanelMsg> {
     let shown = common
         .drafts
         .get(&field)
         .cloned()
         .or(value)
         .unwrap_or_default();
-    let is_mixed = shown.is_empty() && may_mix;
-    let placeholder = if is_mixed {
-        Label::from(look.t(signex_i18n::ids::PCB_PRIM_MIXED))
-    } else {
-        Label::from(UserText::new(String::new()))
+    let is_mixed = hint.is_none() && shown.is_empty() && may_mix;
+    let placeholder = match hint {
+        Some(hint) => hint,
+        None if is_mixed => Label::from(look.t(signex_i18n::ids::PCB_PRIM_MIXED)),
+        None => Label::from(UserText::new(String::new())),
     };
     let mut input = text_input(placeholder, shown)
         .size(TS.body)

@@ -96,6 +96,12 @@ pub fn opening_not_built(opening: Translatable) -> Translatable {
     Translatable::new(ids::DRC_NOTE_OPENING_UNBUILDABLE).arg("opening", opening)
 }
 
+/// `count` TrueType board strings whose glyphs were not worked out
+/// (#4383). The count is text, no digit grouping.
+pub fn strings_not_checked(count: usize) -> Translatable {
+    Translatable::new(ids::DRC_NOTE_STRINGS_NOT_CHECKED).arg("count", count.to_string())
+}
+
 /// The footprint `designator` still has the stock land `land` as it was
 /// drawn, mirrored, before 0.0.2 (#4244).
 pub fn stale_stock_land(designator: &str, land: &str) -> Translatable {

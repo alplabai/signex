@@ -68,7 +68,7 @@ pub use facts::{
     ArcFacts, AreaLayerChoice, DimensionFacts, DimensionStyleFacts, Editability, GraphicFacts,
     LayerChoice, LayerSizeRow, MaskSideFacts, NetChoice, NetInfo, PadFacts, PadMaskFacts,
     PcbPrimitiveFacts, PrimitiveCommon, PrimitiveField, PrimitiveFlag, PrimitiveTarget,
-    ShapeChoice, TextFacts, TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
+    ShapeChoice, TextFaceFacts, TextFacts, TrackFacts, ViaFacts, ZoneFacts, ZoneKind, shared,
 };
 pub use frame_text::FrameTextBox;
 pub use linked::{EndChoice, end_choices};

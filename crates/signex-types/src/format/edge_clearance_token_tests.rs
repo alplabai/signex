@@ -111,14 +111,16 @@ fn an_older_build_opens_a_1_26_board_read_only() {
     let text = save(&with(pour(Some(1.0))));
     let older = FormatVersion {
         current: SNXPCB_FORMAT_POUR_NECKS,
-        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
+        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 2],
         ..SNXPCB_VERSION
     };
     let token = token_of(&text);
     assert!(older.read(Some(token)).is_ok());
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_V1_26).is_err());
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_26);
+    // 1.27 (#4383) came after it: this build reads 1.26 as its own.
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_27);
+    assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_V1_26));
 }
 
 /// The value a pour keeps in place of the rule: set and 0 or more on a

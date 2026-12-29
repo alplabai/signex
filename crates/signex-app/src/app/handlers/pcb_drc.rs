@@ -701,6 +701,9 @@ fn log_report(
             signex_drc::unmeasured_member_warning(member).render_en_us(),
         );
     }
+    if let Some(note) = findings::pending_strings_warning(report) {
+        crate::diagnostics::log_warning(note.render_en_us());
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }
