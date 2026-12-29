@@ -153,9 +153,8 @@ impl DrcRules {
 fn beyond_netted_copper(board: &PcbBoard, pours: bool) -> Vec<(ItemRef, u32, u32)> {
     let no_net = no_net_copper(board).into_iter();
     let solids = solids(board).0.into_iter();
-    let pours = (board.zones.iter()).filter(|zone| {
-        pours && zone.is_filling_pour() && zone.pour_edge_clearance_mm().is_none()
-    });
+    let pours = (board.zones.iter())
+        .filter(|zone| pours && zone.is_filling_pour() && zone.pour_edge_clearance_mm().is_none());
     no_net
         .map(|c| (c.item, c.net, c.layers))
         .chain(solids.map(|s| (s.item, s.net, s.layers)))

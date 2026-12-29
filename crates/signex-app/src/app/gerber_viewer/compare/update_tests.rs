@@ -287,6 +287,7 @@ fn a_board_with_an_opening_that_cannot_be_built_is_refused_and_the_bar_names_it(
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        edge_rules: Default::default(),
     });
     let Err(CompareFailure::OpeningsUnbuildable { openings, .. }) = &result else {
         panic!("refused for its opening: {result:?}");
