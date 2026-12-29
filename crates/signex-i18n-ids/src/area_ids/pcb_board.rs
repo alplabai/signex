@@ -188,4 +188,7 @@ define_ids! {
     PCB_BOARD_GUIDE_GLYPH_PLUS45 = "pcb-board-guide-glyph-plus45";
     PCB_BOARD_GUIDE_GLYPH_MINUS45 = "pcb-board-guide-glyph-minus45";
     PCB_BOARD_LAYOUT_PLAN_REFUSED = "pcb-board-layout-plan-refused";
+    PCB_BOARD_TEXT_FONT_MISSING = "pcb-board-text-font-missing";
+    PCB_BOARD_TEXT_FONT_FAILED = "pcb-board-text-font-failed";
+    PCB_BOARD_TEXT_INK_REFUSED = "pcb-board-text-ink-refused";
 }

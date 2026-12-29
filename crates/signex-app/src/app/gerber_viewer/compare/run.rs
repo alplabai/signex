@@ -19,6 +19,7 @@ use signex_types::pcb::PcbBoard;
 
 use super::edge_rules::EdgeRules;
 use super::stale;
+use crate::app::core::board_faces::DiskBoardFaces;
 
 /// A board read off the disk.
 #[derive(Debug)]
@@ -52,6 +53,9 @@ pub struct CompareJob {
     /// Chosen by hand: a package layer and the board layer it is compared
     /// with, `None` for a drawing.
     pub by_hand: Vec<(usize, Option<FileFunction>)>,
+    /// Per board file the search may read, the project fonts its TrueType
+    /// strings are drawn from; a file not named here draws from none.
+    pub(crate) faces: Vec<(PathBuf, DiskBoardFaces)>,
     /// The rules the board's pours keep their board-edge gap by (#4299).
     pub edge_rules: Arc<EdgeRules>,
 }
@@ -80,6 +84,9 @@ pub enum CompareFailure {
     NotABoard { path: PathBuf, why: String },
     /// The worker failed.
     Worker(String),
+    /// The board has TrueType strings and its project's fonts are not read
+    /// yet (#4383): what those strings print as is not known.
+    FontsNotRead { path: PathBuf },
     /// The board has pours whose fill could not be computed (#4012): its
     /// copper cannot be drawn, so nothing is compared.
     PourFillsFailed {
@@ -107,6 +114,11 @@ pub enum CompareFailure {
         path: PathBuf,
         items: Vec<signex_output::fab::UnknownLayerItem>,
     },
+}
+
+/// The sentence for [`CompareFailure::FontsNotRead`].
+pub(super) fn fonts_failure(path: &Path) -> Translatable {
+    Translatable::new(ids::GERBER_COMPARE_FAILED_FONTS).arg("board", super::state::file_name(path))
 }
 
 /// The sentence for [`CompareFailure::PourFillsFailed`]: the board, then
@@ -171,10 +183,19 @@ pub(super) fn unknown_layers_failure(
 
 /// Run `job`. Blocking.
 pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
-    let board = match job.source {
+    let read = matches!(job.source, BoardSource::Search(_));
+    let mut board = match job.source {
         BoardSource::Search(candidates) => Arc::new(read_first(&candidates)?),
         BoardSource::Loaded(board) => board,
     };
+    if read {
+        fill_read_board(&mut board, &job.faces);
+    }
+    if board.board.texts.iter().any(|text| text.glyphs_pending()) {
+        return Err(CompareFailure::FontsNotRead {
+            path: board.path.clone(),
+        });
+    }
     let options = CompareOptions {
         tolerance_nm: job.tolerance_nm,
     };
@@ -211,6 +232,20 @@ pub fn run(job: CompareJob) -> Result<CompareRun, CompareFailure> {
 /// The first of `candidates` that is a file, read and parsed. A file that is
 /// there and cannot be read ends the search: a later candidate must not
 /// stand in for a board that exists.
+/// Draw the TrueType strings of a board the search just read from the
+/// faces its project holds (#4383); a file `faces` does not name draws
+/// from none. The board is not shared yet, so it is filled in place.
+fn fill_read_board(board: &mut Arc<LoadedBoard>, faces: &[(PathBuf, DiskBoardFaces)]) {
+    let Some(loaded) = Arc::get_mut(board) else {
+        return;
+    };
+    let faces = (faces.iter())
+        .find(|(path, _)| *path == loaded.path)
+        .map(|(_, faces)| faces.clone())
+        .unwrap_or_default();
+    faces.fill(&mut loaded.board);
+}
+
 fn read_first(candidates: &[PathBuf]) -> Result<LoadedBoard, CompareFailure> {
     for path in candidates {
         match std::fs::read_to_string(path) {

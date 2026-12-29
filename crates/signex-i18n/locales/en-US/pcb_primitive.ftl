@@ -486,6 +486,16 @@ pcb-prim-string-quick-rotation = Quick rotation
 # A quick rotation step; $degrees is a whole number.
 pcb-prim-string-rotation-step = { $degrees }°
 pcb-prim-string-drawing-origin = Position X/Y
+# A string's face (#4383).
+pcb-prim-string-font = Font
+pcb-prim-string-font-tip = A font family in the project's fonts. Leave it empty for the stroke font.
+pcb-prim-string-bold = Bold
+pcb-prim-string-bold-tip = Draw the string in the family's bold face
+pcb-prim-string-italic = Italic
+pcb-prim-string-italic-tip = Draw the string in the family's italic face
+pcb-prim-string-inverted = Inverted
+pcb-prim-string-inverted-tip = Draw a filled box with the text cut out of it
+pcb-prim-string-inverted-margin = Margin
 pcb-prim-dim-style = Style
 # A decimals step of the Precision control.
 pcb-prim-dim-precision-step = { $decimals }

@@ -68,6 +68,7 @@ pub mod pcb_sketch;
 pub mod pcb_stack;
 pub mod pcb_stack_via_types;
 pub mod pcb_teardrop_rule;
+pub mod pcb_text_face;
 pub mod pcb_via_protection;
 pub mod project;
 pub mod project_vcs_files;

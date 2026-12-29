@@ -1,0 +1,326 @@
+//! A board string's TrueType glyphs (#4383): its content laid out in the
+//! face its family names, each glyph's contours flattened to rings within
+//! [`GLYPH_TOLERANCE_MM`] and filled under the non-zero rule, so a counter
+//! is a hole. Rules: `docs/PCB_TOOLS.md`, "Fonts and inverted strings".
+//!
+//! The caller reads the face's bytes and passes them in; nothing here reads
+//! a file. The glyphs are kept in the text's own frame, laid out as stroke
+//! text is: the cap height centred on the anchor, the line centred along
+//! it, so where the string sits, its turn and its side are applied when it
+//! is placed ([`crate::board_text_shape`]).
+
+use std::fmt;
+
+use signex_types::pcb::Point;
+use signex_types::pcb_text_face::{
+    DrawnGlyphs, GlyphMiss, GlyphRegion, GlyphSource, MAX_NAMED_MISSING_CHARS, named_characters,
+};
+use ttf_parser::{Face, GlyphId, OutlineBuilder};
+
+use crate::glyph_parts::Glyphs;
+use crate::region::{Polygon, fill_rings};
+use crate::units::{GeomError, PointNm, mm_to_nm, nm_to_mm};
+
+/// How far a flattened curve may lie from the true one, mm.
+pub const GLYPH_TOLERANCE_MM: f64 = 0.001;
+
+/// The most lines one curve is cut into.
+const MAX_CURVE_STEPS: f64 = 64.0;
+
+/// The cap height of a face that states none, as a share of its em.
+const CAP_HEIGHT_EM: f64 = 0.7;
+
+/// The most characters one string is drawn from in a face. A project font
+/// is untrusted and the glyphs are drawn on the update thread, so the work
+/// is bounded, not only the file's size.
+const MAX_GLYPH_CHARS: usize = 512;
+
+/// The most outline points one string's glyphs may give; the fill's work
+/// grows with them.
+pub(crate) const MAX_GLYPH_POINTS: usize = 50_000;
+
+/// The most outline points all of one board's strings may give in one
+/// pass: past it, the strings left draw in the stroke font.
+pub(crate) const MAX_BOARD_GLYPH_POINTS: usize = 400_000;
+
+/// Why a face drew no glyphs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GlyphFault {
+    /// The bytes are no font the reader knows.
+    NotAFont,
+    /// The font's outlines are not TrueType ones, which is all board
+    /// strings are drawn from.
+    NotTrueType,
+    /// The text, at its size, does not fit the board's geometry.
+    Unrepresentable(GeomError),
+    /// The string is longer, or its glyphs have more outline points, than
+    /// a board string is drawn from.
+    TooComplex,
+    /// The face has no glyph for these characters of the string, listed
+    /// as [`GlyphMiss::MissingCharacters`] keeps them.
+    ///
+    /// [`GlyphMiss::MissingCharacters`]: signex_types::pcb_text_face::GlyphMiss::MissingCharacters
+    MissingCharacters(Vec<char>),
+}
+
+impl fmt::Display for GlyphFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GlyphFault::NotAFont => f.write_str("the file is not a font this build reads"),
+            GlyphFault::NotTrueType => f.write_str("the font has no TrueType outlines"),
+            GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
+            GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
+            GlyphFault::MissingCharacters(chars) => {
+                write!(f, "the font lacks {}", named_characters(chars))
+            }
+        }
+    }
+}
+
+impl From<GeomError> for GlyphFault {
+    fn from(e: GeomError) -> Self {
+        GlyphFault::Unrepresentable(e)
+    }
+}
+
+/// The glyphs `source` asks for, drawn from the face at `face_index` of
+/// `font`'s bytes. A face that lacks a character of the string draws none
+/// of it and says so ([`GlyphMiss::MissingCharacters`]): the whole string
+/// is then stroke text, never a missing-glyph box or a gap. A space only
+/// moves the pen. Kerning is not applied.
+pub fn draw_glyphs(
+    font: &[u8],
+    face_index: u32,
+    source: GlyphSource,
+) -> Result<DrawnGlyphs, GlyphFault> {
+    match draw_glyphs_within(font, face_index, source.clone(), MAX_GLYPH_POINTS) {
+        Ok((glyphs, _)) => Ok(glyphs),
+        Err(GlyphFault::MissingCharacters(chars)) => Ok(DrawnGlyphs::missed(
+            source,
+            GlyphMiss::MissingCharacters(chars),
+        )),
+        Err(fault) => Err(fault),
+    }
+}
+
+/// [`draw_glyphs`] giving at most `max_points` outline points (and never
+/// more than [`MAX_GLYPH_POINTS`]), with the points it gave: a board's
+/// strings share one budget per pass.
+pub(crate) fn draw_glyphs_within(
+    font: &[u8],
+    face_index: u32,
+    source: GlyphSource,
+    max_points: usize,
+) -> Result<(DrawnGlyphs, usize), GlyphFault> {
+    let max_points = max_points.min(MAX_GLYPH_POINTS);
+    let face = crate::font_face::parse_face(font, face_index).ok_or(GlyphFault::NotAFont)?;
+    // Every glyph walked is checked first, the cap height's "H" too.
+    let glyphs = Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
+    let scale = source.size_mm / cap_height_units(&face, &glyphs);
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(GeomError::Unrepresentable("text.size").into());
+    }
+    if source.content.chars().count() > MAX_GLYPH_CHARS {
+        return Err(GlyphFault::TooComplex);
+    }
+    let lacking = missing_characters(&face, &source.content);
+    if !lacking.is_empty() {
+        return Err(GlyphFault::MissingCharacters(lacking));
+    }
+    let mut rings = Rings::new(GLYPH_TOLERANCE_MM / scale, max_points);
+    // Each glyph is charged its parts and declared points before it is
+    // walked; the flattened points are bounded as they are made.
+    let mut charged = 0usize;
+    for glyph in source.content.chars() {
+        let id = face.glyph_index(glyph).unwrap_or(GlyphId(0));
+        let cost = glyphs
+            .cost(id, max_points - charged)
+            .ok_or(GlyphFault::TooComplex)?;
+        charged += cost;
+        glyphs.outline(id, &mut rings);
+        rings.end_glyph(f64::from(face.glyph_hor_advance(id).unwrap_or(0)));
+        if rings.points > max_points {
+            return Err(GlyphFault::TooComplex);
+        }
+    }
+    let points = charged.max(rings.points);
+    let width_mm = rings.pen * scale;
+    let (start, half) = (-width_mm / 2.0, source.size_mm / 2.0);
+    let to_frame = |(x, y): (f64, f64)| -> Result<PointNm, GeomError> {
+        // Font y is up from the baseline; the text's own y is down, with
+        // the cap height centred on the anchor, as stroke text is laid out.
+        Ok(PointNm::new(
+            mm_to_nm(start + x * scale, "glyph.x")?,
+            mm_to_nm(half - y * scale, "glyph.y")?,
+        ))
+    };
+    let placed: Vec<Vec<PointNm>> = (rings.done.into_iter())
+        .map(|ring| ring.into_iter().map(to_frame).collect())
+        .collect::<Result<_, _>>()?;
+    let regions = fill_rings(&placed).iter().map(region_mm).collect();
+    let glyphs = DrawnGlyphs {
+        drawn_for: source,
+        regions,
+        width_mm,
+        // The caller names the face it handed in.
+        drawn_from: None,
+        miss: None,
+    };
+    Ok((glyphs, points))
+}
+
+/// The distinct characters of `content` the face has no glyph for, in
+/// order: at most one more than a message names.
+fn missing_characters(face: &Face<'_>, content: &str) -> Vec<char> {
+    let mut lacking = Vec::new();
+    for c in content.chars() {
+        if face.glyph_index(c).is_none_or(|id| id.0 == 0) && !lacking.contains(&c) {
+            lacking.push(c);
+            if lacking.len() > MAX_NAMED_MISSING_CHARS {
+                break;
+            }
+        }
+    }
+    lacking
+}
+
+/// The face's cap height in font units: the one it states, else the top of
+/// its "H" (when it may be walked), else a share of its em.
+fn cap_height_units(face: &Face<'_>, glyphs: &Glyphs<'_>) -> f64 {
+    let stated = face.capital_height().filter(|h| *h > 0).map(f64::from);
+    let of_h = || {
+        let id = face.glyph_index('H').filter(|id| glyphs.walkable(*id))?;
+        let top = glyphs.stated_top(id)?;
+        (top > 0).then_some(f64::from(top))
+    };
+    stated
+        .or_else(of_h)
+        .unwrap_or(f64::from(face.units_per_em()) * CAP_HEIGHT_EM)
+}
+
+/// A filled glyph area, nm in the text's frame, as the mm the board holds.
+fn region_mm(polygon: &Polygon) -> GlyphRegion {
+    let ring = |points: &[PointNm]| -> Vec<Point> {
+        (points.iter())
+            .map(|p| Point::new(nm_to_mm(p.x), nm_to_mm(p.y)))
+            .collect()
+    };
+    GlyphRegion {
+        outline: ring(&polygon.outer),
+        holes: polygon.holes.iter().map(|hole| ring(hole)).collect(),
+    }
+}
+
+/// The rings a face's outlines draw, font units, each glyph shifted by the
+/// pen; curves cut into lines within the tolerance.
+struct Rings {
+    tolerance: f64,
+    pen: f64,
+    at: (f64, f64),
+    ring: Vec<(f64, f64)>,
+    done: Vec<Vec<(f64, f64)>>,
+    /// Points given so far; past `limit` no more are kept.
+    points: usize,
+    limit: usize,
+}
+
+impl Rings {
+    fn new(tolerance: f64, limit: usize) -> Self {
+        Rings {
+            tolerance,
+            pen: 0.0,
+            at: (0.0, 0.0),
+            ring: Vec::new(),
+            done: Vec::new(),
+            points: 0,
+            limit,
+        }
+    }
+
+    fn end_ring(&mut self) {
+        let ring = std::mem::take(&mut self.ring);
+        if ring.len() >= 3 {
+            self.done.push(ring);
+        }
+    }
+
+    fn end_glyph(&mut self, advance: f64) {
+        self.end_ring();
+        self.pen += advance;
+    }
+
+    fn push(&mut self, x: f64, y: f64) {
+        self.at = (x, y);
+        self.points += 1;
+        if self.points <= self.limit {
+            self.ring.push((x + self.pen, y));
+        }
+    }
+
+    /// Lines enough that a curve whose control polygon bends by `bend`
+    /// strays at most the tolerance, at the error share `share` of it.
+    fn steps(&self, bend: f64, share: f64) -> usize {
+        let steps = (share * bend / self.tolerance).sqrt().ceil();
+        steps.clamp(1.0, MAX_CURVE_STEPS) as usize
+    }
+}
+
+fn bend(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
+    (a.0 - 2.0 * b.0 + c.0).hypot(a.1 - 2.0 * b.1 + c.1)
+}
+
+impl OutlineBuilder for Rings {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.end_ring();
+        self.push(f64::from(x), f64::from(y));
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.push(f64::from(x), f64::from(y));
+    }
+
+    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+        // Past the bound nothing more is flattened; the string is refused.
+        if self.points > self.limit {
+            return;
+        }
+        let (p0, p1) = (self.at, (f64::from(x1), f64::from(y1)));
+        let p2 = (f64::from(x), f64::from(y));
+        let n = self.steps(bend(p0, p1, p2), 0.25);
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            let u = 1.0 - t;
+            let at = |a: f64, b: f64, c: f64| u * u * a + 2.0 * u * t * b + t * t * c;
+            self.push(at(p0.0, p1.0, p2.0), at(p0.1, p1.1, p2.1));
+        }
+    }
+
+    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+        if self.points > self.limit {
+            return;
+        }
+        let p0 = self.at;
+        let (p1, p2) = (
+            (f64::from(x1), f64::from(y1)),
+            (f64::from(x2), f64::from(y2)),
+        );
+        let p3 = (f64::from(x), f64::from(y));
+        let n = self.steps(bend(p0, p1, p2).max(bend(p1, p2, p3)), 0.75);
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            let u = 1.0 - t;
+            let at = |a: f64, b: f64, c: f64, d: f64| {
+                u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+            };
+            self.push(at(p0.0, p1.0, p2.0, p3.0), at(p0.1, p1.1, p2.1, p3.1));
+        }
+    }
+
+    fn close(&mut self) {
+        self.end_ring();
+    }
+}
+
+#[cfg(test)]
+#[path = "truetype_glyphs_tests.rs"]
+mod tests;

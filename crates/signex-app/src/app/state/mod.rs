@@ -5,6 +5,7 @@ use super::TabInfo;
 mod agent_edits;
 mod benches;
 mod board_3d;
+pub(crate) mod board_faces;
 mod board_net_classes;
 mod board_project;
 mod board_sketch;
@@ -679,6 +680,8 @@ pub struct DocumentState {
     pub(crate) boards: std::collections::HashMap<PathBuf, signex_engine::pcb::BoardEngine>,
     /// The engines of PCB tabs closed while dirty; see `state/pcb_board.rs`.
     pub(crate) parked_pcb_boards: crate::app::core::parked_boards::ParkedBoards,
+    /// The faces board strings are drawn in (#4383); see `state/board_faces.rs`.
+    pub(crate) board_faces: crate::app::core::board_faces::BoardFaces,
     /// The sheets each undo group touched. Undo/redo of a
     /// grouped entry consults this to find the sheets that must move with it.
     pub undo_groups: std::collections::HashMap<

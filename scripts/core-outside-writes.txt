@@ -125,6 +125,7 @@ field documents documents_epoch
 field documents symbol_editors_opened
 field documents next_pcb_revision
 field documents pcb_revisions
+field documents board_faces
 field documents block_diagrams
 field documents notebooks
 field documents generated_reports

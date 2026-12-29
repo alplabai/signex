@@ -51,6 +51,9 @@ mod board_route_operands;
 #[cfg(test)]
 mod board_rule_operand_tests;
 #[cfg(test)]
+mod board_string_operand_tests;
+mod board_string_operands;
+#[cfg(test)]
 mod board_undo_step_tests;
 #[cfg(test)]
 mod board_view_operand_tests;
