@@ -166,6 +166,9 @@ pub fn mode_switcher_bar<'a>(
     let mut bar = row![segments, toggle]
         .spacing(sp.m)
         .align_y(Alignment::Center);
+    if editor.draft.file.copied_from.is_some() {
+        bar = bar.push(copy_again(editor, (tokens, i18n), scale));
+    }
     if let Some(trailing) = trailing {
         bar = bar.push(trailing);
     }
@@ -175,6 +178,44 @@ pub fn mode_switcher_bar<'a>(
         .padding([sp.xs, sp.s])
         .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
+}
+
+/// Copy Again on the bar of a copy of a stock footprint (#4248), as the
+/// symbol editor has it: a fresh copy of the stock footprint this one came
+/// from, beside it in the same library (`StockCopyMsg::CopyAgainRequested`).
+fn copy_again<'a>(
+    editor: &FootprintDocument,
+    (tokens, i18n): (&ThemeTokens, &signex_i18n::I18n),
+    scale: TextScale,
+) -> iced::Element<'a, LibraryMessage> {
+    use signex_i18n::{ids, t};
+    let (ts, sp) = (scale.type_scale, scale.spacing);
+    let r = crate::styles::tokens::resolve(tokens);
+    let ink = theme_ext::text_primary(tokens);
+    let hover = crate::styles::tokens::hover_overlay(tokens);
+    let msg = LibraryMessage::StockCopy(
+        crate::library::stock_copy::StockCopyMsg::CopyAgainRequested(editor.path.clone()),
+    );
+    let label = text(t!(i18n, ids::EDITORS_FOOTPRINT_COPY_AGAIN))
+        .size(ts.body)
+        .color(ink);
+    let pressed = button(container(label).center_y(Length::Fixed(EDITOR_BAR_CONTROL_HEIGHT)))
+        .padding(inset::horizontal(sp.m))
+        .on_press(msg)
+        .style(crate::kit::editor_faces::outline_ghost(
+            hover,
+            ink,
+            r.line_strong,
+            crate::styles::Radii::GRAPHITE.small,
+        ))
+        .boxed();
+    let tip = text(t!(i18n, ids::EDITORS_FOOTPRINT_COPY_AGAIN_TOOLTIP))
+        .size(ts.caption)
+        .color(ink);
+    let tip = container(tip).padding([sp.xs, sp.s]).style(
+        signex_widgets::active_bar_dropdown::tooltip_style(r.raised, r.line_strong),
+    );
+    signex_widgets::tooltip(pressed, tip, signex_widgets::tooltip::Position::Bottom).boxed()
 }
 
 /// One Pads-mode tool button, selected while `tool` is the armed tool.
@@ -320,3 +361,7 @@ fn chip_style(tokens: &ThemeTokens, active: bool) -> ChipStyle {
         Box::new(crate::styles::outline_button(tokens))
     }
 }
+
+#[cfg(test)]
+#[path = "pads_active_bar_tests.rs"]
+mod tests;

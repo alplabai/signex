@@ -81,7 +81,9 @@ copy reported.
   appears while the copy is written) is never replaced: the copy is written
   to a temporary file and linked to its name only when that name is free. It
   then takes a free name beside it, as a pick does, and the open sheets'
-  images that named the old path point at the new one as one undo step. The
+  images that named the old path point at the new one as one undo step (a
+  picture a library body names is refused instead: "Images in library
+  symbols", A copy under another name). The
   sheet the save writes already names the new path: its bytes are encoded
   before the copies run, so when one is renamed the sheet is encoded again
   with its images following before the write (#3275), and a crash before the
@@ -276,7 +278,9 @@ Show in folder opens the file manager on the image's file, off the UI thread.
 
 The project's assets are scanned off the UI thread: every file of
 `assets/images/` and every file an image of the project's sheets names (closed
-sheets read from disk), each checked and hashed. A use is missing when its
+sheets read from disk), each checked and hashed. The pictures of placed parts
+(#4367) count too: each part that draws a picture is one use of its file
+(`image_asset_report::image_uses`). A use is missing when its
 file is gone, refused or holds other content than its hash names; a pick
 waiting for its save is not missing. The scan runs when the images of the
 open sheets, the picks waiting or the files on disk (a copy landed, a relink)
@@ -295,7 +299,8 @@ change; a project with no image is scanned when Place ▸ Graphic… opens or
   against the folder the canvas uses for it (its project's folder, or its own
   for a loose sheet); a closed sheet of the run's project against the project
   folder. A pick waiting for its copy is not missing in the folder it is copied
-  into, and only there.
+  into, and only there. A part's picture whose file is missing is one finding
+  per part, at the picture's centre, selecting the part.
 - `list_image_assets document=<sheet>` answers `{"root", "folder", "assets":
   [{"file", "format", "bytes", "width_px", "height_px", "uses", "missing",
   "pending", "sheets"}], "missing"}` once the scan lands.
@@ -326,3 +331,162 @@ embedded picture in colour.
 The Export PDF window's print preview reads the same files on its layout
 job's thread and draws the pictures the PDF embeds (#3249). A file it could
 not read is named in Messages once per layout.
+
+The pictures of placed parts (#4367) go through the same drawing (#4373):
+above the circuit, in the frame the canvas draws them in
+(`SchematicSheet::placed_symbol_images`), flipped left to right in their box
+when the part is mirrored and the box turned with the part. A page element
+carries the box and its turn (`SvgElement::Image::turn`), and the PDF, the
+SVG document and the preview place it from the same axes. The files are the
+project's `assets/images` copies, read like a sheet image's, so a picture
+that is missing, refused or changed is named in Messages the same way.
+
+A part not fitted in the printed variant takes its body's not-fitted look
+for its picture too. A style that leaves the body out (`Hidden`, `Outline`)
+leaves the picture out. A style that greys the body (`Greyed`, `GreyCross`)
+lays the picture at the opacity that lets the paper show through by the
+share the grey moves an ink toward the paper, so the blend is the same. The
+other styles draw the picture as is. A picture is part of the body the
+marks are set on: their box (`marked_body_bounds`) is the body box with
+each picture's whole box, border or not, so a part drawn only as a picture
+still gets its cross, its dashed outline, its NF or its Δ badge. Only the
+marks read that box; `body_bounds`, which wire runs, the sheet-border check,
+board placement and PDF link areas read, stays the box of the drawn
+graphics. The marks of a part with a picture are painted after the
+picture, so an opaque picture never covers the cross. The canvas draws the
+same look: no picture for a style that leaves the body out, the same dimmed
+opacity for a greying style, and the cross drawn again over the picture at
+the scene's own cross width and stroke floor. The picture is in its part's
+PDF layer: Not-fitted parts or Parts. The files an export reads are those
+of the pictures it draws
+(`signex_output::svg::drawn_images`, used by the app and the batch run), so
+a part whose body is left out reads no picture and names no missing file in
+Messages.
+
+## Images in library symbols
+
+A library symbol can hold a picture (#4367): a logo, a connector drawing, a
+module outline. It is the same `SchImage` as a sheet image, kept as a symbol
+graphic (`SymbolGraphicKind::Image` in the library, `Graphic::Image` in a
+placed body), so it has the same fields, checks and look. Format rules:
+`docs/LIBRARY_FORMAT.md`, section 3.4, and `docs/FORMAT_VERSIONS.md`.
+
+**Where the picture lives.** The picture is stored once in the library, at
+`assets/images/<sha256>.<ext>` under the library root (the folder of the
+`.snxlib`), and the symbol names it by that path and its content hash. A
+symbol file with a picture is `snxsym/v6`; one without keeps its token and
+its bytes. A build that reads up to `snxsym/v5` refuses a `v6` file by
+name.
+
+**Placing the part.** When a part whose symbol holds a picture is placed,
+from the Components panel or with `place_component`, the library's picture
+is read off the UI thread with the same checks as a placed image file and
+waits as a copy into the sheet's project, at the same `assets/images/`
+path. The copy is written when a sheet that holds the part is saved, as for
+a picked file (Copy on save above), and a file already there with the same
+content counts as written. The placed body names the project path, so the
+sheet and project stay readable without the library. A sheet with such a
+body is `snxsch/1.16`, and a project that keeps it in its body table is
+`snxprj/1.9`; content without one keeps its token and bytes. Change
+Component (the dialog and `change_component`) and an applied Update from
+library note the new body's pictures the same way; the Update reads them on
+its worker, and notes them only once the body has landed. The Personal-mode
+update applied when a sheet opens reads its symbols on the UI thread (#893)
+and reads no picture, so it does not apply a fresh body that holds one: the
+part keeps its body and version, the update stays pending, and Messages says
+per part to use Update from library, which copies the picture.
+
+**A copy under another name.** A symbol picture's copy is never sent to a
+free name. When another file with other content holds its path in the
+project, nothing is written: Messages says the name is taken, the copy stays
+owed and the sheets that show it stay unsaved. Pointing the body at a free
+name would make it another version than its library's, which the project's
+body table refuses.
+
+**Save Project As.** The copy takes the pictures of the library bodies its
+sheets hold and of the bodies of the project's table, as it takes sheet
+images: a waiting one from memory, any other read from the project, and one
+that cannot be read is left out and said in Messages.
+
+**Read through the library.** The placement and Update from library read a
+picture through the library's adapter (`LibraryAdapter::read_picture`,
+ADR-0006 "One IO path"); a file-backed library reads it from its folder
+through the library's file ports (`signex_library::picture_asset`, which
+confines the path to the library and refuses a library folder it cannot
+resolve), a library with no folder has none.
+
+**Paste into another project.** A part pasted (Paste, Smart Paste, Paste
+Array, Duplicate) onto a sheet of another project brings its picture along,
+as placement does. The pictures are noted when the part lands, so a paste
+cancelled before its click (Esc) asks for nothing and says nothing. A copy
+still waiting for another project's save is owed to this one too. Otherwise
+the picture is read off the UI thread with the canvas's own picture read
+(`images/paste_pictures.rs`): a file the project already holds needs
+nothing; one an open sheet of another project holds waits as a copy, written
+when the sheet is saved; one that no open project gives is said in Messages,
+the sheet named as missing it. While the read is still running the sheet
+stays unsaved, so a save and a close or quit before it lands cannot lose the
+copy: the close asks about the unsaved sheet as for any other edit.
+
+**Copy into another library.** Copy into library (a symbol from a file in no
+library) and a Save As of a symbol file into another library carry the
+pictures the symbols name, as a footprint carries its STEP models. Each is
+read from the folder the source file reads its pictures from and written into
+the target library before the symbol (`LibraryAdapter::store_pictures`, one
+commit), so the library never holds the symbol without them. Every picture
+path is checked before any is written: a path that holds another picture,
+or a picture that cannot be read, refuses the copy and writes none. When the
+pictures are written but the library cannot commit them, Messages says so,
+and the library's Commit records them.
+
+**A library in Git.** A library's `assets/images/` is its own folder: Re-init
+commits it and the uncommitted-changes check lists a file there that is not
+committed, so a clone holds every picture its symbols name.
+
+**A missing library picture.** When the library cannot give the picture
+(the file is gone, refused, or no longer matches its hash), the part is still
+placed and Messages says which picture of which part could not be read. The
+canvas draws the missing-file placeholder in the picture's box until the
+file is put into the project's `assets/images/`.
+
+**Drawing.** A placed part draws its pictures above the circuit, over the
+parts and wires, as an image placed Above the circuit is. Unlike a sheet
+image, a symbol picture turns and mirrors with the part: its box follows
+the part's rotation and mirror (`symbol_image::picture_frame`), and a
+mirrored part draws the picture flipped left to right (the app keeps a
+flipped copy of the picture, `images/mirror.rs`; a picture that does not
+decode is drawn as the placeholder and said as "could not be decoded", not
+as missing). Only the picture's border line, when it has one, is drawn as
+part of the symbol body.
+
+**In the Symbol Editor.** The editor draws a picture upright in its box,
+with an outline, read from the library's `assets/images/` (its cache entry
+is keyed by the library folder, apart from a project's). A move, turn or
+flip of the selection moves the box and keeps the picture upright, as on a
+sheet. Creating or replacing a picture from the editor, resizing it with
+handles and editing its fields in Properties are a follow-up: today a
+picture comes from a library file written by a converter or by hand, and
+Properties shows only its file.
+
+Not yet covered, each a follow-up:
+
+- a picture of a part in a database library, whose library folder holds no
+  `assets/images/`, so it is reported missing;
+- the alternate-drawing switch of a placed part, which does not copy the
+  new drawing's pictures;
+- the Personal-mode update applied when a sheet opens, which leaves a body
+  with a picture pending for Update from library rather than copy the
+  picture itself (see Placing the part);
+- a paste from another Signex window or a closed project: only the open
+  sheets of this window are asked for the picture, so one they lack is said
+  missing (see Paste into another project);
+- a library delete, which leaves the library's `assets/images/` folder in
+  place;
+- three picture sites that go around an open library's adapter (ADR-0006
+  "One IO path"), through the library's file ports
+  (`picture_asset::{read_folder_picture, write_folder_pictures}`): the read
+  of the pictures beside the origin file of a symbol Save As, the read
+  beside a symbol file in no library for Copy into library, and the write of
+  a Save As into a library that is not open (`carry_symbol_pictures`), which
+  leaves the files for that library's next commit. Pending maintainer
+  sign-off (Hakan), for the library slice: `docs/DECISIONS.md`, 2026-12-28.

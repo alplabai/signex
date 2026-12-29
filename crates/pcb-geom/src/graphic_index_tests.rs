@@ -135,3 +135,30 @@ fn two_drawings_with_one_id_are_refused() {
     assert_eq!(index.rejected().len(), 1);
     assert_eq!(index.rejected()[0].error, GeomError::DuplicateItem);
 }
+
+/// #4326: a filled rectangle or circle (the board drawings that close an
+/// area) is picked by a click inside it, as it is drawn; the same rectangle
+/// unfilled is picked on its stroke only.
+#[test]
+fn a_filled_drawing_is_picked_inside() {
+    let mut filled = drawing(6, "rect", (0.0, 0.0), (10.0, 10.0));
+    filled.filled = true;
+    let mut disc = drawing(7, "circle", (30.0, 5.0), (35.0, 5.0));
+    disc.radius = 5.0;
+    disc.filled = true;
+    let unfilled = drawing(9, "rect", (0.0, 20.0), (10.0, 30.0));
+    let index = BoardIndex::build_selectable(&board(vec![filled, disc, unfilled]));
+    assert_eq!(
+        index.hit_point(PointNm::new(5 * MM, 5 * MM), 0),
+        vec![line_ref(6)]
+    );
+    assert_eq!(
+        index.hit_point(PointNm::new(30 * MM, 5 * MM), 0),
+        vec![line_ref(7)]
+    );
+    assert!(index.hit_point(PointNm::new(5 * MM, 25 * MM), 0).is_empty());
+    assert_eq!(
+        index.hit_point(PointNm::new(0, 25 * MM), 0),
+        vec![line_ref(9)]
+    );
+}

@@ -88,7 +88,9 @@ rfd = { workspace = true }
 sha2 = { workspace = true }
 fontdb = "0.23"
 log = "0.4"
-image = { version = "0.25", default-features = false, features = ["png"] }
+# JPEG and GIF decode too: a mirrored symbol picture is decoded to flip it
+# (#4367, `app/images/mirror.rs`).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 # `render_view` (#3075) answers with its PNG as base64 text.
 base64 = "0.22"
 # `render_view` (#3147) rasterises the window's scene, replayed as SVG; same
@@ -234,6 +236,9 @@ windows-sys = { version = "0.61", features = [
     # The agent journals (#2253): the link count of a journal file and the
     # final path of an opened handle, to refuse a hard link or a swapped folder.
     "Win32_Storage_FileSystem",
+    # The person's text pointer and pointer size, read once at start
+    # (#4194, `src/chrome/text_pointer/source.rs`).
+    "Win32_System_Registry",
 ] }
 
 # NOT `[lints] workspace = true` — cargo rejects mixing inheritance with

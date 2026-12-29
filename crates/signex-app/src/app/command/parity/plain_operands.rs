@@ -35,6 +35,7 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "length_matching",
     "set_length_group",
     "remove_length_group",
+    "set_mechanical_pair",
     "set_teardrop_rule",
     "set_pad_teardrop",
     "set_pour_properties",

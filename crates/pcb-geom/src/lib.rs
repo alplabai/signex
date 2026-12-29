@@ -39,6 +39,7 @@ mod graphic;
 mod graphic_index;
 mod index;
 mod item_box;
+mod keepout_area;
 mod measure;
 mod mst;
 mod net_graph;
@@ -62,6 +63,7 @@ pub mod route;
 mod route_rats;
 mod selection;
 mod shape;
+mod shape_cut;
 mod shape_gap;
 mod shape_overlap;
 mod shape_polygon;
@@ -84,6 +86,7 @@ mod via_barrel;
 mod workers;
 mod zone_fill;
 
+pub use area_touch::shape_meets_area;
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
 pub use board_text_glyphs::{
     FaceBytes, FaceLookup, FaceWanted, GlyphWork, MAX_GLYPH_PASSES, fill_glyphs, glyph_work,
@@ -105,8 +108,10 @@ pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};
 pub use fill_index::{FillGap, FillIndex};
-pub use fills_and_rats::{FillsAndRats, fills_and_rats, fills_and_rats_on};
-pub use flip::flip_footprint;
+pub use fills_and_rats::{
+    FillsAndRats, fills_and_rats, fills_and_rats_keeping_edges_on, fills_and_rats_on,
+};
+pub use flip::{flip_footprint, rebind_bottom_footprint};
 pub use font_face::collection_offsets_fit;
 pub use footprint_copper::{
     FootprintCopperDrawing, footprint_copper_drawing, footprint_copper_drawings,
@@ -119,7 +124,7 @@ pub use free::{
 pub use gloss::{GlossDirections, GlossRules, Glossed, StrictGloss, gloss, gloss_with};
 pub use graphic::{
     GraphicShape, PlacedGraphic, board_graphic_placement, board_text_placement, circle_radius,
-    footprint_graphic_placement, is_polygon_token,
+    footprint_graphic_placement, is_polygon_token, solid_area,
 };
 pub use graphic_index::graphic_strokes;
 pub use index::{
@@ -127,17 +132,18 @@ pub use index::{
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
 pub use item_box::item_box;
+pub use keepout_area::board_keepouts;
 pub use measure::{Span, edge_gap, outline_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
-    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph,
-    net_graph_all_rings, nodes_touch,
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match,
+    islands_match_keeping_edges, net_graph, net_graph_all_rings, nodes_touch,
 };
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
     tracks_length_mm, via_span,
 };
-pub use net_report::{NetReport, net_named, net_reports};
+pub use net_report::{NetReport, net_named, net_reports, net_reports_keeping_edges};
 pub use off_board::{
     OffBoard, OffBoardPart, board_outline_polygon, body_overhang, distance_to_ring,
     off_board_footprints, parts_off_board,
@@ -154,8 +160,8 @@ pub use project_faces::{
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_copper, ratsnest_with_fills};
 pub use rect::RectNm;
 pub use region::{
-    OFFSET_ARC_POINTS, Polygon, chord_sag, difference, fill_rings, hole_free_pieces, intersection,
-    normalised, offset, twice_signed_area, union,
+    OFFSET_ARC_POINTS, Polygon, changed_area, chord_sag, difference, drawn_or_normalised,
+    fill_rings, hole_free_pieces, intersection, normalised, offset, twice_signed_area, union,
 };
 pub use route_rats::{RouteRats, route_rats};
 pub use selection::{
@@ -163,6 +169,7 @@ pub use selection::{
     pick_filtered, pick_stack, pick_under_texts,
 };
 pub use shape::Shape;
+pub use shape_cut::CutShape;
 pub use shape_gap::Separation;
 pub use shape_polygon::ccw_ring;
 pub use staging::{Staging, footprint_extent, stage, stage_up};
@@ -192,11 +199,12 @@ pub use truetype_glyphs::{GLYPH_TOLERANCE_MM, GlyphFault, draw_glyphs};
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
-pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
+pub use via_barrel::{net_matched_length_mm, net_via_barrels_measurable, net_via_barrels_mm};
 pub use workers::{OneWorker, Workers, both_on, results_on};
 pub use zone_fill::{
     EdgeGaps, FailedFill, FillPlan, MissingFills, Unfilled, ZoneFill, ZoneFills, pour_fill_order,
-    shaped_outline_mm, zone_area, zone_fills, zone_fills_after, zone_fills_after_on,
+    shaped_outline_mm, zone_area, zone_area_pieces, zone_fills, zone_fills_after,
+    zone_fills_after_keeping_edges, zone_fills_after_keeping_edges_on, zone_fills_after_on,
     zone_fills_for_output, zone_fills_for_output_keeping_edges, zone_fills_keeping_edges,
-    zone_fills_of_nets, zones_affected_by,
+    zone_fills_of_nets, zone_fills_of_nets_keeping_edges, zones_affected_by,
 };

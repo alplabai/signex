@@ -253,8 +253,9 @@ tune_net_length	pcb	Lengthen the selected tracks' nets with meanders to a target
 tune_diff_pair	pcb	Lengthen the shorter net of a differential pair with meanders to match the longer one	Differential Pair Length Tuning	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
 set_diff_pair_width	modify	Set the width of a differential pair's tracks, both nets at once	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?,width:text	edit
 length_matching	pcb	Open the Length Matching tab of the board: each length-matching group with its members' routed lengths against the target band	Length Matching…	PCB	-	-	RequiresDocument(Pcb)	-	document:document	read
-set_length_group	pcb	Make or change a length-matching group of a board: its target, tolerance, topology and member nets	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,rename:text?,target:text?,tolerance:text?,topology:text?,members:text?	edit
+set_length_group	pcb	Make or change a length-matching group of a board: its target, tolerance, topology and member nets	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text,rename:text?,target:text?,tolerance:text?,skew:text?,topology:text?,members:text?	edit
 remove_length_group	pcb	Remove a length-matching group of a board; its nets stay	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,name:text	edit
+set_mechanical_pair	pcb	Pair two mechanical layers of a board, or clear a layer's pair: a footprint's graphics on one layer of a pair move to the other when it changes side	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,layer:text,partner:text?	edit
 set_via_span	modify	Set the copper layers vias span	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,layers:text	edit
 stitch_vias	pcb	Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets	Via Stitching	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,start:point/mm?,end:point/mm?,net:text?,pitch:length/mm?	edit
 add_teardrops	pcb	Add teardrops where tracks of the selected nets, or of every net, enter a pad or via	Add Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?	edit
@@ -377,6 +378,7 @@ rules_matrix_set	design	Set a cell of the class-to-class clearance matrix	-	PCB	
 rules_set_create	design	Create a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,name:text,values:text,severity:text?	edit
 rules_set_edit	design	Change the limits of a constraint set	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,values:text,severity:text?	edit
 rules_set_apply	design	Apply a constraint set to a class or net	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,scope:text	edit
+rules_set_unapply	design	Remove a constraint set from a class or net	-	PCB	-	-	Always	mutates_doc,undoable	document:document,set:text,scope:text	edit
 rules_preset_diff	validation	Show what a rules preset would change	-	PCB	-	-	Always	-	document:document,preset:text	read
 rules_preset_apply	design	Apply a rules preset	-	PCB	-	-	Always	mutates_doc,undoable	document:document,preset:text	edit
 update_pcb_from_schematic	pcb_sync	Update PCB from schematic	-	Schematic	-	-	Always	mutates_doc,undoable	document:document?,apply:bool?,dry_run:bool?	edit
@@ -399,7 +401,7 @@ place_board_pour_cutout	place	Place a cutout region the polygon pours on the act
 place_board_slice_pour	place	Slice the polygon pours on the active copper layer along a line	Slice Pour	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
 repour_selected	pcb	Fill the selected polygon pours again and report their copper	Repour Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 repour_all	pcb	Fill every polygon pour of the board again and report their copper	Repour All	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document	edit
-set_pour_properties	modify	Set the fill priority and island removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,dead_copper:bool?	edit
+set_pour_properties	modify	Set the fill priority, island and neck removal of polygon pours	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,priority:text?,islands_below:text?,neck_width:text?,dead_copper:bool?,edge_clearance:text?	edit
 unfill_selected	pcb	Clear the copper of the selected polygon pours until the next repour	Unfill Selected	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-	edit
 polygon_manager	pcb	Open the Polygon Manager of the board	Polygon Manager…	PCB	-	-	RequiresDocument(Pcb)	gui_only	-	read
 board_shape_from_selection	design	Make the selected closed lines the board outline	Board Shape from Selection	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets	edit

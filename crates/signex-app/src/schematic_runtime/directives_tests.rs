@@ -26,6 +26,7 @@ fn diff_pair() -> SchDirective {
         position: Point::new(70.0, 70.0),
         class: None,
         display: Default::default(),
+        color: None,
     }
 }
 
@@ -199,6 +200,8 @@ fn net_parameters(show: bool) -> SchDirective {
         },
         show_on_flag: show,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -269,6 +272,31 @@ fn a_net_parameters_directive_is_picked_on_its_flag() {
     assert!(hit(&snap, None, id, inside));
     assert!(hit(&snap, None, id, Point::new(100.2, 100.2)));
     assert!(!hit(&snap, None, id, Point::new(130.0, 130.0)));
+}
+
+/// #4358: a turned flag is picked where it is drawn, not where an up flag
+/// would be, and a flag with its own colour is drawn in it.
+#[test]
+fn a_turned_coloured_flag_is_picked_where_it_turns_and_drawn_in_its_colour() {
+    let teal = signex_types::theme::Color::new(0x16, 0xA0, 0x85, 0xFF);
+    let mut d = net_parameters(false);
+    d.set_flag_direction(signex_types::schematic::FlagDirection::Down);
+    d.set_color(Some(teal));
+    let snap = SchematicSheet {
+        directives: vec![d.clone()],
+        ..Default::default()
+    };
+    let middle = |r: &Aabb| Point::new(r.min_x + 0.5, (r.min_y + r.max_y) / 2.0);
+    let down = super::directives::flag(&d).unwrap();
+    assert!(down.rect.min_y > 100.0, "below the wire: {:?}", down.rect);
+    assert!(hit(&snap, None, d.uuid(), middle(&down.rect)));
+    let up = super::directives::flag(&net_parameters(false)).unwrap();
+    assert!(!hit(&snap, None, d.uuid(), middle(&up.rect)));
+    let (wires, _, _, texts) = pushed(&snap, None);
+    let want = to_rgba(to_iced(&teal));
+    assert!(!wires.is_empty());
+    assert!(wires.iter().all(|w| w.explicit_color == Some(want)));
+    assert!(!texts.is_empty() && texts.iter().all(|t| t.color == want));
 }
 
 /// A pair drawn as a Tag on `net`, on a wire from (60, 70) to (90, 70).

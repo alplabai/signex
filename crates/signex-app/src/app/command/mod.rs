@@ -161,6 +161,8 @@ mod operand_error_tests;
 mod operand_handler_tests;
 mod operand_handlers;
 mod operand_reasons;
+#[cfg(test)]
+mod operand_reasons_tests;
 mod operands;
 #[cfg(test)]
 mod parity;
@@ -248,6 +250,8 @@ mod symbol_shape_operand_tests;
 mod symbol_shape_operands;
 #[cfg(test)]
 mod text_note_format_tests;
+#[cfg(test)]
+mod text_note_style_tests;
 #[cfg(test)]
 mod thermal_operand_tests;
 // #3522 W5: placing and setting a sheet timing diagram.

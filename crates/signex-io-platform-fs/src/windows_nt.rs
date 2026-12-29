@@ -18,7 +18,7 @@ use windows_sys::Wdk::Storage::FileSystem::{
     FileRenameInformationEx, NtCreateFile, NtSetInformationFile,
 };
 use windows_sys::Win32::Foundation::{
-    HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
+    HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, STATUS_DELETE_PENDING, UNICODE_STRING,
 };
 use windows_sys::Win32::System::IO::IO_STATUS_BLOCK;
 
@@ -60,11 +60,38 @@ fn plain_name(name: &OsStr) -> io::Result<Vec<u16>> {
     Ok(wide)
 }
 
-/// The Win32 error of a failed NT call.
+/// The Win32 error of a failed NT call. A file being deleted
+/// (`STATUS_DELETE_PENDING`, which the system's conversion turns into
+/// "access is denied") keeps its own code, `ERROR_DELETE_PENDING`, so a read
+/// can tell a rotation's replaced file from a real refusal (#4264); both are
+/// a missing permission to the callers.
 fn nt_error(status: i32) -> io::Error {
+    if status == STATUS_DELETE_PENDING {
+        return io::Error::from_raw_os_error(crate::error_class::win::ERROR_DELETE_PENDING);
+    }
     // SAFETY: a plain conversion of a status code.
     let code = unsafe { RtlNtStatusToDosError(status) };
     io::Error::from_raw_os_error(i32::try_from(code).unwrap_or(i32::MAX))
+}
+
+#[cfg(all(test, windows))]
+mod nt_error_tests {
+    use super::*;
+    use crate::ConfineError;
+
+    /// #4264: a file being deleted keeps `ERROR_DELETE_PENDING` and is still
+    /// a missing permission; access denied stays 5.
+    #[test]
+    fn a_file_being_deleted_keeps_its_own_code_and_is_a_missing_permission() {
+        let pending = nt_error(STATUS_DELETE_PENDING);
+        assert_eq!(pending.raw_os_error(), Some(303));
+        assert!(matches!(
+            ConfineError::from_io(pending),
+            ConfineError::PermissionNeeded(_)
+        ));
+        let denied = nt_error(windows_sys::Win32::Foundation::STATUS_ACCESS_DENIED);
+        assert_eq!(denied.raw_os_error(), Some(5));
+    }
 }
 
 /// Open (or create, as `how` says) `name` in the folder `dir` holds,

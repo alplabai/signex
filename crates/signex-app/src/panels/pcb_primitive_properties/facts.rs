@@ -72,6 +72,9 @@ pub enum PrimitiveField {
     TuneLength,
     /// A polygon pour's clearance from other nets.
     Clearance,
+    /// A polygon pour's own board-edge clearance (#4380); empty follows the
+    /// board's edge rule.
+    EdgeClearance,
     /// A polygon pour's minimum copper width.
     MinThickness,
     /// A via's diameter or a pad's x size on one copper layer (#2401).
@@ -109,6 +112,9 @@ pub enum PrimitiveField {
     HatchGap,
     /// The smallest island a polygon pour keeps, in mm² (#2216).
     MinIslandArea,
+    /// The width under which a polygon pour cuts its copper away, in mm
+    /// (#4371).
+    NeckWidth,
     /// A polygon pour's thermal relief spoke width and air gap, mm (#2580).
     ThermalSpokeWidth,
     ThermalAirGap,
@@ -523,8 +529,15 @@ pub struct ZoneFacts {
     pub priority: Option<u32>,
     /// The smallest island a pour keeps, in mm²; 0 keeps every island.
     pub min_island_area: Option<f64>,
+    /// The width, in mm, under which a pour cuts its copper away before
+    /// islands go; 0 cuts nothing (#4371).
+    pub neck_width: Option<f64>,
     /// Whether the pours drop islands touching no copper of their net.
     pub remove_dead_islands: Option<bool>,
+    /// The pours' own board-edge clearance in mm (#4380): `Some(None)` when
+    /// every pour leaves it unset and follows the board's edge rule; `None`
+    /// only when they differ.
+    pub edge_clearance: Option<Option<f64>>,
     /// The copper the selected pours' fills hold: area in mm² and pieces;
     /// `None` while the fills of the board are not computed.
     pub copper: Option<(f64, usize)>,

@@ -4,7 +4,7 @@
 //! written. The STEP model and the assembly drawings are not here; they need
 //! the app's 3D and print code.
 
-use pcb_geom::FailedFill;
+use pcb_geom::{EdgeGaps, FailedFill};
 use signex_types::designator::DesignatorStandard;
 use signex_types::output_job::{GerberSettings, OutputKind};
 use signex_types::pcb::PcbBoard;
@@ -14,7 +14,8 @@ use uuid::Uuid;
 use super::messages::{FabMessage, panel_refused_message, refused_message};
 use super::notes::{stale_stock_land_notes, stroke_font_text_notes};
 use super::{
-    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, check_job, generate,
+    FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, UnknownLayerItem,
+    check_job, generate,
 };
 
 /// One made file: its name in the output folder (`/`-separated for the
@@ -56,6 +57,12 @@ pub struct BuildRequest<'a> {
     pub designator_standard: Option<DesignatorStandard>,
     /// How the Gerber images are written (#1299).
     pub gerber: &'a GerberSettings,
+    /// The board-edge clearance each pour of the board keeps (#4299):
+    /// `signex_drc::DrcRules::pour_edge_gaps` of the rules its check
+    /// applies, so the files hold the copper the check measured. A panel's
+    /// copy of a pour keeps its source pour's gap from its own copy's
+    /// outline.
+    pub edge_gaps: &'a EdgeGaps,
 }
 
 /// The files of a [`BuildRequest`].
@@ -63,6 +70,9 @@ pub struct Built {
     /// The board the files were made from: its panel when asked for and it
     /// has one. The documents the app makes beside the files read it.
     pub board: PcbBoard,
+    /// The edge gaps `board`'s pours keep (#4299): a document drawn from
+    /// it draws the copper the files hold.
+    pub edge_gaps: EdgeGaps,
     /// The checked, trimmed file-name stem.
     pub name: String,
     pub files: Vec<MadeFile>,
@@ -79,11 +89,13 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
         .map(|pad| pad.uuid)
         .collect();
     let parts: Vec<Uuid> = board.footprints.iter().map(|f| f.uuid).collect();
+    let items = item_ids(&board);
     // Named on the board itself, once, not on each panel copy (#4244).
     let mut board_notes = stale_stock_land_notes(&board);
     // Strings whose font was not found are written in the stroke font, and
     // said once per string (#4383).
     board_notes.extend(stroke_font_text_notes(&board));
+    let edge_gaps = gaps_on(&board, request.whole_panel, request.edge_gaps);
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
         .map_err(BuildProblem::Refused)?
@@ -95,9 +107,10 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
             gerber_settings: request.gerber.clone(),
             ..fab_options(request.kinds, &name)
         };
-        fab_files(&board, &options, &mut files).map_err(|error| {
-            BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts)))
-        })?
+        let notes = fab_files(&board, &edge_gaps, &options, &mut files).map_err(|error| {
+            BuildProblem::Refused(on_source_board(error, (&pours, &pads, &parts), &items))
+        })?;
+        notes_on_source_board(notes, &items)
     } else {
         Vec::new()
     };
@@ -106,6 +119,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     notes.extend(board_notes);
     Ok(Built {
         board,
+        edge_gaps,
         name,
         files,
         notes,
@@ -115,8 +129,13 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
 /// `error` naming the zones, pads and parts of the board itself, `zones`,
 /// `pads` and `parts`: a panel's copy of a pour or a solid zone (#2410) is
 /// named by the zone it copies, once (#4012, #4211), and so is a copy of a
-/// pad whose shape cannot be built, with its part (#4288).
-fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[Uuid])) -> FabError {
+/// pad whose shape cannot be built, with its part (#4288), and an item on a
+/// layer name this build does not know (#4216), by `items`.
+fn on_source_board(
+    error: FabError,
+    (zones, pads, parts): (&[Uuid], &[Uuid], &[Uuid]),
+    items: &[Uuid],
+) -> FabError {
     let source = |id| pcb_geom::panel::panel_source_uuid(zones, id).unwrap_or(id);
     let source_pad = |id| pcb_geom::panel::panel_source_uuid(pads, id).unwrap_or(id);
     // A part with no designator is named by its id, and a copy flips it.
@@ -156,7 +175,161 @@ fn on_source_board(error: FabError, (zones, pads, parts): (&[Uuid], &[Uuid], &[U
                 }
             })))
         }
+        FabError::UnknownLayers(unknown) => FabError::UnknownLayers(each_once(
+            (unknown.into_iter()).map(|item| unknown_on_source(item, items)),
+        )),
         other => other,
+    }
+}
+
+/// The uuids of the board's own items an [`UnknownLayerItem`] can name:
+/// tracks, arcs, vias, pads, zones, drawings, strings and parts (a
+/// footprint drawing is named by its part).
+fn item_ids(board: &PcbBoard) -> Vec<Uuid> {
+    let pads = (board.footprints.iter().flat_map(|f| &f.pads)).chain(&board.free.pads);
+    (board.segments.iter().map(|segment| segment.uuid))
+        .chain(board.free.arcs.iter().map(|arc| arc.uuid))
+        .chain(board.vias.iter().map(|via| via.uuid))
+        .chain(pads.map(|pad| pad.uuid))
+        .chain(board.zones.iter().map(|zone| zone.uuid))
+        .chain(board.graphics.iter().map(|graphic| graphic.uuid))
+        .chain(board.texts.iter().map(|text| text.uuid))
+        .chain(board.footprints.iter().map(|footprint| footprint.uuid))
+        .collect()
+}
+
+/// `item` named by the board's own item among `items`, not a panel copy's;
+/// a footprint drawing (`<part>/graphic/<n>`) by its part.
+fn unknown_on_source(item: UnknownLayerItem, items: &[Uuid]) -> UnknownLayerItem {
+    let source = |named: &str| match Uuid::parse_str(named) {
+        Ok(id) => pcb_geom::panel::panel_source_uuid(items, id)
+            .unwrap_or(id)
+            .to_string(),
+        Err(_) => named.to_string(),
+    };
+    let id = match item.id.split_once('/') {
+        Some((part, rest)) => format!("{}/{rest}", source(part)),
+        None => source(&item.id),
+    };
+    UnknownLayerItem { id, ..item }
+}
+
+/// `notes` with each item on an unknown layer name named by the board's own
+/// item, once for a whole panel's copies.
+fn notes_on_source_board(notes: Vec<FabNote>, items: &[Uuid]) -> Vec<FabNote> {
+    notes.into_iter().fold(Vec::new(), |mut kept, note| {
+        let note = match note {
+            FabNote::UnknownLayer { item } => FabNote::UnknownLayer {
+                item: unknown_on_source(item, items),
+            },
+            other => other,
+        };
+        let repeated = matches!(note, FabNote::UnknownLayer { .. }) && kept.contains(&note);
+        if !repeated {
+            kept.push(note);
+        }
+        kept
+    })
+}
+
+/// The edge gaps of the pours of the board the files are made from, from
+/// `gaps`, those of `board`'s own pours: on its whole panel (#2410) each
+/// copy of a pour keeps its source pour's gap from its own copy's outline
+/// (`pcb_geom::panel::panel_edge_gaps`); on the board itself they are
+/// `gaps`. A panel that does not lay out is refused by [`fab_board`].
+fn gaps_on(board: &PcbBoard, whole_panel: bool, gaps: &EdgeGaps) -> EdgeGaps {
+    match &board.options.panel {
+        Some(panel) if whole_panel => {
+            pcb_geom::panel::panel_edge_gaps(board, panel, gaps).unwrap_or_default()
+        }
+        _ => gaps.clone(),
+    }
+}
+
+/// What was done with a board's pours when its design rules do not compile,
+/// or apply only in part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GaplessPours {
+    /// An output wrote them (#4299).
+    Written,
+    /// Compare with board compared them (#4382).
+    Compared,
+}
+
+impl GaplessPours {
+    /// The word a Messages line says it with.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Written => "written",
+            Self::Compared => "compared",
+        }
+    }
+}
+
+/// What is said when the board's design rules do not compile (`why`), so
+/// its pours are `done` with no board-edge gap (#4299, #4382); the app and
+/// `signex-batch` say it alike. What was done leads: a Messages row is cut
+/// at 160 bytes, and `why` can be long.
+pub fn no_edge_gaps(why: &str, done: GaplessPours) -> String {
+    let done = done.word();
+    format!(
+        "the pours are {done} with no board-edge clearance: the design rules \
+         do not compile ({why})"
+    )
+}
+
+/// The board-edge gaps of `board`'s pours under its `compiled` design
+/// rules (`Err`: why they do not compile), and the line to say when its
+/// pours are `done` keeping less than the rule text asks (#4389): no gap
+/// when the rules do not compile, or only the gaps of the rules that apply
+/// when some rule text does not parse or some rules are not applied. The
+/// app, the compare and `signex-batch` read the gaps through this alike.
+pub fn pour_edge_gaps(
+    board: &PcbBoard,
+    compiled: Result<&signex_drc::DrcRules, &str>,
+    done: GaplessPours,
+) -> (EdgeGaps, Option<String>) {
+    match compiled {
+        Ok(rules) => (
+            rules.pour_edge_gaps(board),
+            edge_rules_left_out(board, rules, done),
+        ),
+        Err(why) => (EdgeGaps::none(), Some(no_edge_gaps(why, done))),
+    }
+}
+
+/// What is said when some of `rules`' text or rules are not applied, so an
+/// edge rule among them may not be kept; `None` when all apply or `board`
+/// has no pour, whose copper no edge gap shapes.
+fn edge_rules_left_out(
+    board: &PcbBoard,
+    rules: &signex_drc::DrcRules,
+    done: GaplessPours,
+) -> Option<String> {
+    let (texts, written) = (rules.texts_not_applied, rules.rules_not_applied);
+    let left_out = match (counted(texts, "rule text"), counted(written, "rule")) {
+        (None, None) => return None,
+        (Some(one), None) | (None, Some(one)) => one,
+        (Some(texts), Some(written)) => format!("{texts} and {written}"),
+    };
+    if !board.zones.iter().any(|zone| zone.is_filling_pour()) {
+        return None;
+    }
+    let verb = if texts + written == 1 { "is" } else { "are" };
+    let done = done.word();
+    Some(format!(
+        "the pours are {done} with only the board-edge clearance of the rules \
+         that apply: {left_out} {verb} not applied"
+    ))
+}
+
+/// `count` `what`s, singular or plural ("1 rule", "2 rules"); `None` for
+/// none.
+fn counted(count: usize, what: &str) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some(format!("1 {what}")),
+        n => Some(format!("{n} {what}s")),
     }
 }
 
@@ -170,13 +343,15 @@ fn each_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
     })
 }
 
-/// The fabrication files of `board` into `made`; their notes.
+/// The fabrication files of `board` into `made`, each pour kept the edge
+/// `gaps` (#4299); their notes.
 pub fn fab_files(
     board: &PcbBoard,
+    gaps: &EdgeGaps,
     options: &FabOptions,
     made: &mut Vec<MadeFile>,
 ) -> Result<Vec<FabNote>, FabError> {
-    let extras = FabExtras::of_board(board);
+    let extras = FabExtras::of_board_keeping_edges(board, gaps);
     let set = generate(board, &extras, options)?;
     made.extend(set.files.into_iter().map(|file| MadeFile {
         kind: kind_id(&file.kind),

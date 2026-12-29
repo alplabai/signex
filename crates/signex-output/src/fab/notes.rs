@@ -71,6 +71,10 @@ pub enum FabNote {
         /// The stock land's name.
         land: &'static str,
     },
+    /// A board drawing, string or footprint drawing on a layer name this
+    /// build does not know (#4216): no image takes it, so the files leave
+    /// it out.
+    UnknownLayer { item: super::UnknownLayerItem },
     /// A board string in a TrueType family that drew no glyphs (#4383): it
     /// is written in the board's stroke font, as the canvas shows it.
     /// `miss` says why, so the note gives the fix.
@@ -247,6 +251,7 @@ impl FabNote {
             | FabNote::PocketSkipped { .. }
             | FabNote::PocketImageNotListed { .. }
             | FabNote::StaleStockLand { .. }
+            | FabNote::UnknownLayer { .. }
             | FabNote::TextInStrokeFont { .. } => 1,
         }
     }

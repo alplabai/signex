@@ -161,7 +161,7 @@ pub(crate) fn print_options(
     let mut options = default_options(ctx, project, issues, frames);
     options.variant = Some(variant);
     apply_printed_variant(&mut ctx.metadata, &mut options.variant);
-    let (images, image_notes) = read_placed_images(files, &project.dir, &ctx.sheets);
+    let (images, image_notes) = read_placed_images(files, &project.dir, ctx, &options);
     options.images = images;
     (options, image_notes)
 }
@@ -190,10 +190,12 @@ pub(crate) fn job_print_options(
         .as_ref()
         .map(|numbering| numbering.cross_refs().clone())
         .unwrap_or_default();
-    let (images, left_out) = read_job_images(files, &project.dir, &ctx.sheets);
-    inputs.images = images;
-    let (printed, options) = job_pdf_options(ctx, inputs, &variant)?;
+    let (printed, mut options) = job_pdf_options(ctx, inputs, &variant)?;
     *ctx = printed;
+    // Read once the printed variant is known: a part it leaves out draws no
+    // picture to read (#4373).
+    let (images, left_out) = read_job_images(files, &project.dir, ctx, &options);
+    options.images = images;
     Ok((options, left_out))
 }
 

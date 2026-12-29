@@ -64,6 +64,38 @@ fn area(board: &PcbBoard) -> Vec<Polygon> {
     vec![zone_area(&board.zones[0]).expect("an area")]
 }
 
+/// #4349: the obstacle list (stitching, teardrops, glossing) reads a
+/// keepout zone as the check does: a via may stand in its hole, never on
+/// the keepout. A keepout over (-4,-4)..(4,4) mm with a hole over
+/// (-2,-2)..(2,2) leaves the grid point at the origin. Before, the hole was
+/// dropped and no via stood there.
+#[test]
+fn a_via_may_stand_in_a_keepout_zones_hole() {
+    use signex_types::pcb::Point;
+
+    let mut board = empty_board();
+    board
+        .zones
+        .push(zone(10, 1, SOLID_FILL, (-5.0, -5.0, 5.0, 5.0)));
+    let mut keepout = zone(11, 0, KEEPOUT_FILL, (-4.0, -4.0, 4.0, 4.0));
+    keepout.holes = vec![vec![
+        Point::new(-2.0, -2.0),
+        Point::new(2.0, -2.0),
+        Point::new(2.0, 2.0),
+        Point::new(-2.0, 2.0),
+    ]];
+    board.zones.push(keepout);
+
+    let points = stitch_points(&board, &area(&board), spec(), clearance);
+
+    assert!(points.contains(&PointNm::new(0, 0)), "{points:?}");
+    let in_hole = |p: &PointNm| p.x.abs() < 2 * MM && p.y.abs() < 2 * MM;
+    let off_keepout = |p: &PointNm| p.x.abs() > 4 * MM || p.y.abs() > 4 * MM;
+    for p in &points {
+        assert!(in_hole(p) || off_keepout(p), "{p:?} on the keepout");
+    }
+}
+
 #[test]
 fn vias_fill_the_area_on_the_grid_clear_of_other_nets() {
     let board = board();

@@ -57,11 +57,12 @@ pub(super) fn replace(
     items::check_pads_finite(&template.pads)?;
     find(board, id)?;
     items::check_pad_uuids(board, template.pads.iter(), Some(id), &[])?;
+    let pairs = board.options.mechanical_pairs.clone();
     let old = find(board, id)?;
     let mut new = template;
     carry_pad_nets(old, &mut new)?;
     if pcb_geom::Side::of_layer(&old.layer) == pcb_geom::Side::Bottom {
-        pcb_geom::flip_footprint(&mut new);
+        pcb_geom::flip_footprint(&mut new, &pairs);
     }
     new.uuid = old.uuid;
     new.position = old.position;

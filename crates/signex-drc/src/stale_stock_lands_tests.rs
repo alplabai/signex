@@ -147,7 +147,7 @@ fn an_old_land_flipped_to_the_bottom_side_is_still_found() {
         rotation: 30.0,
         ..old_footprint("SOT-23")
     };
-    pcb_geom::flip_footprint(&mut bottom);
+    pcb_geom::flip_footprint(&mut bottom, &Default::default());
     assert_eq!(bottom.layer, "BottomCopper");
     let report = report_of(vec![bottom]);
     assert_eq!(report.stale_stock_lands.len(), 1, "{report:?}");

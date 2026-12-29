@@ -565,6 +565,18 @@ impl LibraryAdapter for LocalGitAdapter {
         Ok(())
     }
 
+    fn read_picture(&self, file: &str) -> Result<Vec<u8>, LibraryError> {
+        self.read_picture_file(file)
+    }
+
+    fn store_pictures(
+        &self,
+        pictures: &[crate::picture_asset::PictureFile],
+        message: &str,
+    ) -> Result<CommitOutcome, LibraryError> {
+        self.store_picture_files(pictures, message)
+    }
+
     fn save_footprint(&self, fp: Footprint, message: &str) -> Result<(), LibraryError> {
         let uuid = fp.uuid;
         let new_version = fp.version.clone();

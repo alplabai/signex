@@ -13,12 +13,16 @@ mod board_string;
 mod describe;
 mod documents;
 mod input_schema;
+mod mechanical_pairs;
+mod rule_sets;
 #[cfg(test)]
 mod tests;
 
 pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
+pub use mechanical_pairs::{MechanicalPairPart, MechanicalPairRow, MechanicalPairsReply};
+pub use rule_sets::{RuleSetReply, RuleSetRow, RuleSetUseRow};
 
 /// The answer of the commands [`Self::COMMANDS`] names.
 pub trait CommandReply: Serialize + JsonSchema {
@@ -41,6 +45,14 @@ impl CommandReply for DocumentList {
     const COMMANDS: &'static [&'static str] = &["list_documents"];
 }
 
+impl CommandReply for RuleSetReply {
+    const COMMANDS: &'static [&'static str] = &["rules_set_unapply"];
+}
+
+impl CommandReply for MechanicalPairsReply {
+    const COMMANDS: &'static [&'static str] = &["set_mechanical_pair"];
+}
+
 /// A reply type: the commands it answers, and its schema.
 type TypedReply = (&'static [&'static str], fn() -> Value);
 
@@ -53,6 +65,8 @@ const TYPED: &[TypedReply] = &[
     typed::<CheckReport>(),
     typed::<DescribeReply>(),
     typed::<DocumentList>(),
+    typed::<RuleSetReply>(),
+    typed::<MechanicalPairsReply>(),
 ];
 
 /// The schema of what `T` serialises to.

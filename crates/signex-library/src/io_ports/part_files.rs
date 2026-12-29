@@ -16,6 +16,11 @@ pub(crate) trait PartFiles {
     fn make_missing_folder(&self, dir: &Path) -> io::Result<bool>;
     /// Refuse a `path` that resolves outside the library folder `root`.
     fn confine(&self, root: &Path, path: &Path) -> Result<(), LibraryError>;
+    /// [`Self::confine`] for a write that makes the folders it lacks: the
+    /// nearest part of `path` that is there (a link included) must resolve
+    /// inside `root`, so a link anywhere up the chain cannot lead the
+    /// folders it makes out of the library.
+    fn confine_chain(&self, root: &Path, path: &Path) -> Result<(), LibraryError>;
     /// Remove the folder or file at `path`; a folder only when it is empty.
     fn take_back(&self, path: &Path) -> io::Result<()>;
 }
@@ -38,6 +43,13 @@ impl PartFiles for LocalPartFiles {
 
     fn confine(&self, root: &Path, path: &Path) -> Result<(), LibraryError> {
         crate::adapter::ensure_inside_library(root, path)
+    }
+
+    fn confine_chain(&self, root: &Path, path: &Path) -> Result<(), LibraryError> {
+        let nearest = (path.ancestors())
+            .find(|part| fs::symlink_metadata(part).is_ok())
+            .unwrap_or(root);
+        crate::adapter::ensure_inside_library(root, nearest)
     }
 
     fn take_back(&self, path: &Path) -> io::Result<()> {

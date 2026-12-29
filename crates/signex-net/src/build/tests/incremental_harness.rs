@@ -243,3 +243,147 @@ fn a_bare_stub_on_a_harness_entry_gives_its_net_the_full_derives_id() {
     let base = NetBase::new(&sheet);
     assert_eq!(base.derive_at(&sheet, &[(end, false)]).1, full_at);
 }
+
+/// `flat_sheet` with a Global label `T` at each end of its harness wire: a
+/// Global harness port on each connector (#4374). Both ports sit on one
+/// bundle, so they add no join to the sheet's own derive; joining them with
+/// ports of other sheets is the project stitch's (`harness_global_tests`).
+/// The derive from a base must agree with the full one all the same.
+fn global_port_sheet() -> SchematicSheet {
+    let mut s = flat_sheet();
+    for at in [
+        s.harness.connectors[0].tip_point(),
+        s.harness.connectors[1].tip_point(),
+    ] {
+        s.labels.push(Label {
+            uuid: id(),
+            ..Label::new("T", at, LabelType::Global)
+        });
+    }
+    s
+}
+
+fn global_port_edits() -> Vec<Edit> {
+    let edits: [Edit; 4] = [
+        ("a Global port is renamed", |s| {
+            s.labels[1].text = "OTHER".into();
+        }),
+        ("a Global port becomes Hierarchical", |s| {
+            s.labels[1].label_type = LabelType::Hierarchical;
+        }),
+        ("a Global port is deleted", |s| {
+            s.labels.remove(2);
+        }),
+        ("the harness wire is deleted under the ports", |s| {
+            s.harness.wires.clear();
+        }),
+    ];
+    edits.to_vec()
+}
+
+#[test]
+fn a_global_harness_port_edit_derives_the_same_nets_as_the_full_derive() {
+    let sheet = global_port_sheet();
+    for (what, edit) in global_port_edits() {
+        let mut cand = sheet.clone();
+        edit(&mut cand);
+        assert_same(&sheet, &cand, what);
+    }
+    let mut cand = sheet.clone();
+    for (what, edit) in global_port_edits().into_iter().rev() {
+        edit(&mut cand);
+        assert_same(&sheet, &cand, what);
+    }
+}
+
+#[test]
+fn global_harness_ports_placed_and_removed_derive_from_the_base() {
+    let with = global_port_sheet();
+    let mut without = with.clone();
+    without.labels.truncate(1);
+    assert_same(&without, &with, "ports placed");
+    assert_same(&with, &without, "ports removed");
+}
+
+/// Two bundles on one sheet: R1 and R2 each wired to a connector `T`
+/// (entries `A`, `B`) whose harness wire ends at a Global port `P` (#4374).
+/// The ports join the bundles' leaves, in the sheet's own derive.
+fn two_bundle_sheet() -> SchematicSheet {
+    let mut s = SchematicSheet::default();
+    for (reference, dy) in [("R1", 0.0), ("R2", 60.0)] {
+        let pins = place_part(&mut s, reference, 2, pt(0.0, dy));
+        let c = connector("T", pt(20.0, dy), &["A", "B"]);
+        wire_entries(&mut s, &c, &pins);
+        let end = pt(60.0, dy + 10.0);
+        s.harness.wires.push(harness_wire(c.tip_point(), end));
+        s.labels.push(Label {
+            uuid: id(),
+            ..Label::new("P", end, LabelType::Global)
+        });
+        s.harness.connectors.push(c);
+    }
+    s
+}
+
+fn two_bundle_edits() -> Vec<Edit> {
+    let edits: [Edit; 6] = [
+        ("a port is renamed", |s| {
+            s.labels[1].text = "Q".into();
+        }),
+        ("a port becomes Hierarchical", |s| {
+            s.labels[1].label_type = LabelType::Hierarchical;
+        }),
+        ("a port is deleted", |s| {
+            s.labels.remove(1);
+        }),
+        ("a harness wire is deleted", |s| {
+            s.harness.wires.remove(1);
+        }),
+        ("an entry is renamed", |s| {
+            s.harness.connectors[1].entries[0].name = "X".into();
+        }),
+        ("a second port of the name is added", |s| {
+            let at = s.harness.connectors[0].tip_point();
+            s.labels.push(Label {
+                uuid: id(),
+                ..Label::new("P", at, LabelType::Global)
+            });
+        }),
+    ];
+    edits.to_vec()
+}
+
+#[test]
+fn global_ports_on_one_sheet_join_their_bundles_in_the_full_derive() {
+    let sheet = two_bundle_sheet();
+    assert!(joined(&sheet, "R1", "R2"));
+    let mut local = sheet.clone();
+    for label in &mut local.labels {
+        label.label_type = LabelType::Hierarchical;
+    }
+    assert!(!joined(&local, "R1", "R2"));
+}
+
+#[test]
+fn an_edit_of_global_ports_on_one_sheet_derives_the_same_nets_as_the_full_derive() {
+    let sheet = two_bundle_sheet();
+    for (what, edit) in two_bundle_edits() {
+        let mut cand = sheet.clone();
+        edit(&mut cand);
+        assert_same(&sheet, &cand, what);
+    }
+    let mut cand = sheet.clone();
+    for (what, edit) in two_bundle_edits().into_iter().rev() {
+        edit(&mut cand);
+        assert_same(&sheet, &cand, what);
+    }
+}
+
+#[test]
+fn global_ports_on_one_sheet_placed_and_removed_derive_from_the_base() {
+    let with = two_bundle_sheet();
+    let mut without = with.clone();
+    without.labels.clear();
+    assert_same(&without, &with, "ports placed");
+    assert_same(&with, &without, "ports removed");
+}

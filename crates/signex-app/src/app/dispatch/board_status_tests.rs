@@ -286,9 +286,11 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     let drc = &mut app.document_state.pcb_drc;
@@ -363,9 +365,11 @@ fn empty_drc_report() -> signex_drc::DrcReport {
         edge_unchecked: None,
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
-        unchecked_fills: Vec::new(),
+        unbuildable_openings: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         pending_strings: 0,
         stale_stock_lands: Vec::new(),
+        unknown_layers: Vec::new(),
     }
 }
 

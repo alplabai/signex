@@ -13,8 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pcb_geom::{
-    GlossDirections, GlossRules, Glossed, PointNm, StrictGloss, gloss_with, islands_match,
-    layer_mask, net_routed_length_mm, track_length_mm,
+    EdgeGaps, GlossDirections, GlossRules, Glossed, PointNm, StrictGloss, gloss_with,
+    islands_match_keeping_edges, layer_mask, net_routed_length_mm, track_length_mm,
 };
 use signex_types::corner::CornerMode;
 use signex_types::net_class::NetClass;
@@ -190,7 +190,7 @@ fn gloss_draft(board: &PcbBoard, draft: &RouteDraft, ask: &GlossAsk) -> Option<R
 /// - the glossed draft fits under the router's rules ([`draft_fits`]);
 /// - every item of the route's nets, the pushed nets and the nets of the
 ///   pours near the moved tracks keeps its island, both ways, each board's
-///   pours filled again (`pcb_geom::islands_match`);
+///   pours filled again (`pcb_geom::islands_match_keeping_edges`);
 /// - no pushed net, nor any pushed chain of it, ends shorter than before
 ///   the route (a tuned net keeps its length).
 pub fn checked_gloss(
@@ -199,6 +199,19 @@ pub fn checked_gloss(
     ask: &GlossAsk,
     clearance: &ClearanceRule,
     reach: i64,
+) -> Option<RouteDraft> {
+    checked_gloss_keeping_edges(board, draft, ask, clearance, reach, &EdgeGaps::none())
+}
+
+/// [`checked_gloss`] whose island check fills each pour keeping the board
+/// outline clearance `gaps` gives it (#4382), as the board shows it.
+pub fn checked_gloss_keeping_edges(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    ask: &GlossAsk,
+    clearance: &ClearanceRule,
+    reach: i64,
+    gaps: &EdgeGaps,
 ) -> Option<RouteDraft> {
     let glossed = gloss_draft(board, draft, ask)?;
     let kept = |id: &Uuid| {
@@ -216,7 +229,7 @@ pub fn checked_gloss(
     let before = draft.applied_to(board);
     let after = glossed.applied_to(board);
     let nets = touched_nets(board, draft, &glossed);
-    if !islands_match(&before, &after, &nets) {
+    if !islands_match_keeping_edges(&before, &after, &nets, gaps) {
         return None;
     }
     keeps_pushed_lengths(board, draft, &glossed, &after).then_some(glossed)

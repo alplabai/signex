@@ -178,13 +178,7 @@ pub fn build() -> Builder {
             ],
         );
     }
-    b.zone(
-        "GND",
-        BOTTOM,
-        rounded_rect(0.5, 0.5, 29.5, 21.5, 1.0, 4),
-        Vec::new(),
-        0,
-    );
+    b.pour("GND", BOTTOM, rounded_rect(0.5, 0.5, 29.5, 21.5, 1.0, 4), 0);
 
     b.board_text("USB-C 5V IN", p(15.0, 3.0), "TopSilkscreen", 1.2, 0.0);
     b.board_text("5V", p(27.0, 7.5), "TopSilkscreen", 1.0, 0.0);

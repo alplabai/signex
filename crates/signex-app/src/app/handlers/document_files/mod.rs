@@ -48,6 +48,8 @@ pub(crate) mod new_project;
 #[cfg(test)]
 mod new_project_selection_tests;
 mod open;
+#[cfg(test)]
+mod open_asker_tests;
 mod open_behind;
 mod open_read;
 #[cfg(test)]

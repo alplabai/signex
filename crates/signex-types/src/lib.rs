@@ -55,6 +55,7 @@ pub mod pcb_graphic;
 pub mod pcb_layer;
 pub mod pcb_layout_plan;
 pub mod pcb_length;
+pub mod pcb_mechanical_pairs;
 pub mod pcb_options;
 pub mod pcb_origin;
 pub mod pcb_pad_mask;

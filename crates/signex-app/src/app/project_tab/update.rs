@@ -515,7 +515,8 @@ fn apply_project_tab_message(app: &mut Signex, msg: ProjectTabMsg) {
             generation,
             epoch,
             parts,
-        } => app.install_variant_parts(project_id, generation, epoch, parts),
+            unread,
+        } => app.install_variant_parts(project_id, generation, epoch, parts, unread),
         ProjectTabMsg::LibraryMoved {
             project_id,
             path,

@@ -296,6 +296,7 @@ mod tests {
             position: Point::new(0.0, 0.0),
             class: Some("USB".into()),
             display: Default::default(),
+            color: None,
         };
         let pair = |negative: Option<&str>| DiffPair {
             directive: Uuid::from_u128(7),

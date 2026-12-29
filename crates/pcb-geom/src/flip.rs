@@ -2,18 +2,28 @@
 
 use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::Footprint;
+use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_mechanical_pairs::MechanicalPairs;
 use signex_types::sketch::attr::PocketSide;
 
 /// Flip `footprint` to the other face about its own y axis.
 ///
 /// The footprint, its pads, graphics and property texts swap their sided layers
-/// (top <-> bottom); a layer this build does not know is left alone. Its
+/// (top <-> bottom), and a layer in one of the board's mechanical `pairs`
+/// moves to its partner (#4331); an unpaired mechanical layer, and a layer
+/// this build does not know, is left alone. Every path that changes a
+/// footprint's side calls this with its board's pairs. Its
 /// pockets swap the face they are cut from (#3201); a through cutout has no
 /// face. Local coordinates are untouched: the world transform mirrors them.
 /// Rotation becomes `-rotation` (mod 360), which keeps every pad where a
 /// physical turn about the vertical axis puts it, since `R(-t) M = M R(t)`
 /// for the x mirror `M`.
-pub fn flip_footprint(footprint: &mut Footprint) {
+pub fn flip_footprint(footprint: &mut Footprint, pairs: &MechanicalPairs) {
+    let flip_layer = |layer: &mut String| {
+        if let Some(parsed) = parse_pcb_layer(layer) {
+            *layer = pcb_layer_token(pairs.flip(parsed));
+        }
+    };
     flip_layer(&mut footprint.layer);
     for pad in &mut footprint.pads {
         pad.layers.iter_mut().for_each(flip_layer);
@@ -38,10 +48,40 @@ pub fn flip_footprint(footprint: &mut Footprint) {
     footprint.rotation = (-footprint.rotation).rem_euclid(360.0);
 }
 
-fn flip_layer(layer: &mut String) {
-    if let Some(parsed) = parse_pcb_layer(layer) {
-        *layer = pcb_layer_token(parsed.flipped());
+/// Move a bottom-side `footprint` from the `old` mechanical pairs to `new`
+/// (#4331), as if it had been flipped under `new`: each mechanical layer
+/// goes back to its top-side layer under `old`, then to where `new` flips
+/// that. A top-side footprint, and every other layer, is left alone.
+/// Whether any layer changed.
+pub fn rebind_bottom_footprint(
+    footprint: &mut Footprint,
+    old: &MechanicalPairs,
+    new: &MechanicalPairs,
+) -> bool {
+    if crate::transform::Side::of_layer(&footprint.layer) != crate::transform::Side::Bottom {
+        return false;
     }
+    let mut changed = false;
+    let mut rebind = |layer: &mut String| {
+        let Some(parsed @ PcbLayer::Mechanical(_)) = parse_pcb_layer(layer) else {
+            return;
+        };
+        let moved = new.flip(old.flip(parsed));
+        if moved != parsed {
+            *layer = pcb_layer_token(moved);
+            changed = true;
+        }
+    };
+    for pad in &mut footprint.pads {
+        pad.layers.iter_mut().for_each(&mut rebind);
+    }
+    for graphic in &mut footprint.graphics {
+        rebind(&mut graphic.layer);
+    }
+    for layer in (footprint.properties.iter_mut()).filter_map(|p| p.layer.as_mut()) {
+        rebind(layer);
+    }
+    changed
 }
 
 #[cfg(test)]
@@ -99,12 +139,12 @@ mod tests {
     #[test]
     fn flip_swaps_layers_and_mirrors_the_rotation() {
         let mut fp = footprint(30.0, "TopCopper");
-        flip_footprint(&mut fp);
+        flip_footprint(&mut fp, &Default::default());
         assert_eq!(fp.layer, "BottomCopper");
         assert_eq!(fp.pads[0].layers, ["BottomCopper", "Unknown.Layer"]);
         assert_eq!(fp.rotation, 330.0);
         assert_eq!(fp.pads[0].position, Point::new(1.5, 0.75));
-        flip_footprint(&mut fp);
+        flip_footprint(&mut fp, &Default::default());
         assert_eq!(fp.layer, "TopCopper");
         assert_eq!(fp.rotation, 30.0);
     }
@@ -128,12 +168,12 @@ mod tests {
             property(Some("Unknown.Layer")),
             property(None),
         ];
-        flip_footprint(&mut fp);
+        flip_footprint(&mut fp, &Default::default());
         assert_eq!(fp.properties[0].layer.as_deref(), Some("BottomSilkscreen"));
         assert_eq!(fp.properties[1].layer.as_deref(), Some("Unknown.Layer"));
         assert_eq!(fp.properties[2].layer, None);
         assert_eq!(fp.properties[0].position, Some(Point::new(0.5, -1.0)));
-        flip_footprint(&mut fp);
+        flip_footprint(&mut fp, &Default::default());
         assert_eq!(fp.properties[0].layer.as_deref(), Some("TopSilkscreen"));
     }
 
@@ -143,7 +183,7 @@ mod tests {
         for rotation in [0.0, 90.0, 30.0, 270.0] {
             let mut fp = footprint(rotation, "TopCopper");
             let before = pad_world_center(&fp, &fp.pads[0]).unwrap();
-            flip_footprint(&mut fp);
+            flip_footprint(&mut fp, &Default::default());
             let after = pad_world_center(&fp, &fp.pads[0]).unwrap();
             let ox = PointNm::from_mm(fp.position, "t").unwrap().x;
             assert!((after.x - (2 * ox - before.x)).abs() <= 1, "{rotation}");
@@ -173,7 +213,7 @@ mod tests {
             let mut fp = footprint(rotation, "TopCopper");
             fp.cutouts = vec![cutout(false), cutout(true)];
             let before: Vec<PcbCutout> = fp.placed_cutouts().collect();
-            flip_footprint(&mut fp);
+            flip_footprint(&mut fp, &Default::default());
             assert_eq!(fp.cutouts[0].side, PocketSide::Bottom);
             assert_eq!(fp.cutouts[1].side, PocketSide::Top);
             let after: Vec<PcbCutout> = fp.placed_cutouts().collect();
@@ -183,8 +223,63 @@ mod tests {
                 assert!((a.x - (2.0 * ox - b.x)).abs() < 1e-6, "{rotation}");
                 assert!((a.y - b.y).abs() < 1e-6, "{rotation}");
             }
-            flip_footprint(&mut fp);
+            flip_footprint(&mut fp, &Default::default());
             assert_eq!(fp.cutouts[0].side, PocketSide::Top, "a flip back");
         }
+    }
+
+    /// #4331: a graphic or property on a paired mechanical layer moves to
+    /// the partner and back on a second flip; an unpaired one stays, and the
+    /// copper flips as before.
+    #[test]
+    fn flip_moves_paired_mechanical_layers_to_their_partner() {
+        use signex_types::pcb::FpGraphic;
+        let pairs = MechanicalPairs::from_numbers([(13, 15)]).unwrap();
+        let mut fp = footprint(0.0, "TopCopper");
+        for layer in ["Mechanical13", "Mechanical2", "TopSilkscreen"] {
+            fp.graphics.push(FpGraphic {
+                graphic_type: "line".into(),
+                layer: layer.into(),
+                width: 0.1,
+                start: Some(Point::new(0.0, 0.0)),
+                end: Some(Point::new(1.0, 0.0)),
+                center: None,
+                mid: None,
+                radius: 0.0,
+                points: Vec::new(),
+                text: String::new(),
+                font_size: 0.0,
+                position: None,
+                rotation: 0.0,
+                fill: String::new(),
+            });
+        }
+        fp.properties.push(signex_types::property::PcbProperty {
+            key: "Value".into(),
+            value: "10k".into(),
+            position: None,
+            rotation: 0.0,
+            layer: Some("Mechanical15".into()),
+            font_size: None,
+            hidden: false,
+            justify: Default::default(),
+        });
+        let layers = |fp: &Footprint| -> Vec<String> {
+            fp.graphics.iter().map(|g| g.layer.clone()).collect()
+        };
+        flip_footprint(&mut fp, &pairs);
+        assert_eq!(
+            layers(&fp),
+            ["Mechanical15", "Mechanical2", "BottomSilkscreen"]
+        );
+        assert_eq!(fp.properties[0].layer.as_deref(), Some("Mechanical13"));
+        assert_eq!(fp.pads[0].layers, ["BottomCopper", "Unknown.Layer"]);
+        flip_footprint(&mut fp, &pairs);
+        assert_eq!(
+            layers(&fp),
+            ["Mechanical13", "Mechanical2", "TopSilkscreen"]
+        );
+        assert_eq!(fp.properties[0].layer.as_deref(), Some("Mechanical15"));
+        assert_eq!(fp.pads[0].layers, ["TopCopper", "Unknown.Layer"]);
     }
 }

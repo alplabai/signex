@@ -5,7 +5,7 @@
 //! so the fabrication outputs refuse the board and a run is not clean.
 
 use signex_i18n_ids::{Translatable, ids};
-use signex_types::pcb::{Pad, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PcbBoard};
 use signex_types::pcb_pad_shape::{PadShapeFault, pad_shape_fault};
 use uuid::Uuid;
 
@@ -25,10 +25,7 @@ pub struct UnbuildablePad {
 /// board order, then the free pads.
 pub fn unbuildable_pads(board: &PcbBoard) -> Vec<UnbuildablePad> {
     let footprint_pads = (board.footprints.iter()).flat_map(|footprint| {
-        let designator = match footprint.reference.trim() {
-            "" => footprint.uuid.to_string(),
-            named => named.to_string(),
-        };
+        let designator = designator_of(footprint);
         (footprint.pads.iter()).map(move |pad| (Some(designator.clone()), pad))
     });
     let free_pads = board.free.pads.iter().map(|pad| (None, pad));
@@ -42,6 +39,15 @@ pub fn unbuildable_pads(board: &PcbBoard) -> Vec<UnbuildablePad> {
             })
         })
         .collect()
+}
+
+/// How a footprint is named in a run's notes and the fabrication refusals:
+/// its designator, or its id when it has none (#4288, #4328).
+pub fn designator_of(footprint: &Footprint) -> String {
+    match footprint.reference.trim() {
+        "" => footprint.uuid.to_string(),
+        named => named.to_string(),
+    }
 }
 
 /// What is wrong with a pad's shape, in the catalog's words: the same

@@ -124,7 +124,11 @@ fn a_held_project_file_keeps_a_saved_sheets_bodies_out_of_its_table() {
     let again = app
         .document_state
         .hoist_sheet_bodies(id, &sheet, "a.snxsch");
-    assert!(matches!(again, Some(Ok(false))), "{again:?}");
+    let nothing_new = crate::app::state::Hoisted {
+        added: 0,
+        on_disk: false,
+    };
+    assert_eq!(again, Some(Ok(nothing_new)));
     assert_eq!(table_refs(&app), 1, "the released save hoisted the body");
     assert!(dirty(&app), "and marks the project unsaved");
 }

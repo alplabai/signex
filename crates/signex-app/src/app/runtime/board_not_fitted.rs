@@ -14,14 +14,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_output::VariantMatrix;
+use signex_output::{FitSources, VariantMatrix};
 use signex_types::pcb::{Footprint, PcbBoard};
 use signex_types::project::VariantSettings;
 use signex_types::schematic::NotFittedStyle;
 use uuid::Uuid;
 
 use super::super::*;
-use super::footprint_fit::FitSources;
 use crate::app::project_tab::parts_read_holds;
 use crate::app::state::ProjectId;
 use crate::canvas::FitSheetKey;

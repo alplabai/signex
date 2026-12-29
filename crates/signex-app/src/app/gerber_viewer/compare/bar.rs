@@ -171,6 +171,9 @@ fn failure_words(look: Look<'_>, failure: &CompareFailure) -> String {
         CompareFailure::OpeningsUnbuildable { path, openings } => {
             return super::run::openings_failure(path, openings).render(look.i18n);
         }
+        CompareFailure::UnknownLayers { path, items } => {
+            return super::run::unknown_layers_failure(path, items).render(look.i18n);
+        }
     };
     t!(look.i18n, id, "board" => file_name(path), "why" => why.as_str()).into_string()
 }

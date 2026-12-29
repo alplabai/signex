@@ -102,6 +102,26 @@ fab-outputs-zones-failed = Nothing was written: the copper of { $count } solid z
 # next zones, $rest.
 fab-outputs-zone-not-held = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point
 fab-outputs-zone-not-held-then = zone { $zone } on { $layer }: its outline has a corner more than 1 km from the board file's zero point; { $rest }
+# Copper items on a layer name this build does not know (#4216); $items is
+# the list of fab-outputs-unknown-layer-item items. The name could be
+# copper, so a set that writes copper is refused.
+fab-outputs-unknown-layers = Nothing was written: { $count } copper item(s) are on a layer name this build does not know, and the files would leave them out: { $items }. Move each to a layer { -brand-name } knows, or correct the layer name in the board file.
+# One item of that list: its kind, its id and the layer name as the board
+# file has it; the -then form is followed by the next items, $rest.
+fab-outputs-unknown-layer-item = { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } on "{ $layer }"
+fab-outputs-unknown-layer-item-then = { $kind ->
+    [track] track
+    [arc] arc
+    [via] via
+    [pad] pad
+   *[zone] zone
+} { $id } on "{ $layer }"; { $rest }
 # Pads whose copper shape cannot be built (#4288); $pads is the list of
 # drc-note-pad-unbuildable-item items. Only a board made in memory holds
 # one: the board reader refuses such a pad. An opening that cannot be built
@@ -226,6 +246,19 @@ fab-outputs-note-text-stroke-font = Board string { $id } is written in the strok
     [lacks] its font { $family } lacks the characters { $why }. Use a font that has them, or change the text. A character the stroke font lacks too is written as a box.
    *[missing] its font { $family } is not in the project's fonts. Add it to the project's fonts.
 }
+# An item naming a layer this build does not know (#4216) whose copper is
+# written anyway, or which has none: nothing is written on that name (a
+# drawing or string is then in no file).
+fab-outputs-note-unknown-layer = { $kind ->
+    [track] Track
+    [arc] Arc
+    [via] Via
+    [pad] Pad
+    [zone] Zone
+    [string] String
+    [footprint-drawing] Footprint drawing
+   *[drawing] Drawing
+} { $id } names the layer "{ $layer }", which this build does not know, so nothing is written on it.
 # What the STEP model leaves out (#2489): holes that meet a hole cut
 # before them, and cutouts that cross the board outline (#3320).
 fab-outputs-note-holes = { $count ->

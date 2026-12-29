@@ -12,6 +12,7 @@
 mod bar;
 mod colours;
 mod command;
+mod edge_rules;
 mod filter;
 mod hatch;
 mod legend;

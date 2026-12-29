@@ -339,13 +339,32 @@ pub(super) fn draw_zones(
             }
             stroke(s, &outline, true, edge, rgb);
         } else {
-            let mut rings: Vec<Vec<Pt>> = vec![outline];
-            for hole in zone.usable_holes() {
-                if let Some(hole) = zone.holes.get(hole) {
-                    rings.push(hole.iter().map(|p| frame.to_pt(p.x, p.y)).collect());
-                }
-            }
+            solid_zone(s, zone, frame, rgb);
+        }
+    }
+}
+
+/// A solid zone filled as the copper the Gerbers write (#4266): its outline
+/// and usable holes as drawn, or, when the outline crosses itself or holds
+/// no area, the area pcb-geom reads (`crate::fill_area`).
+fn solid_zone(s: &mut PdfSurface<'_>, zone: &signex_types::pcb::Zone, frame: &PageFrame, rgb: Rgb) {
+    let holes = (zone.usable_holes().into_iter()).filter_map(|hole| zone.holes.get(hole));
+    let rings_mm: Vec<Vec<(f64, f64)>> = std::iter::once(&zone.outline)
+        .chain(holes)
+        .map(|ring| ring.iter().map(|p| (p.x, p.y)).collect())
+        .collect();
+    let to_page =
+        |ring: &[(f64, f64)]| -> Vec<Pt> { ring.iter().map(|&(x, y)| frame.to_pt(x, y)).collect() };
+    match crate::fill_area::area_rings(&rings_mm, 1e6) {
+        None => {
+            let rings: Vec<Vec<Pt>> = rings_mm.iter().map(|ring| to_page(ring)).collect();
             fill(s, &rings, rgb);
+        }
+        Some(pieces) => {
+            for piece in pieces {
+                let rings: Vec<Vec<Pt>> = piece.iter().map(|ring| to_page(ring)).collect();
+                fill(s, &rings, rgb);
+            }
         }
     }
 }

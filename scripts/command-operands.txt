@@ -1087,6 +1087,9 @@ rules_set_edit document document required
 rules_set_edit set text required
 rules_set_edit severity text optional
 rules_set_edit values text required
+rules_set_unapply document document required
+rules_set_unapply scope text required
+rules_set_unapply set text required
 run_drc document document optional
 run_notebook_cells cell text optional
 run_notebook_cells document document required
@@ -1245,6 +1248,7 @@ set_length_group document document required
 set_length_group members text optional
 set_length_group name text required
 set_length_group rename text optional
+set_length_group skew text optional
 set_length_group target text optional
 set_length_group tolerance text optional
 set_length_group topology text optional
@@ -1253,6 +1257,9 @@ set_library_document_options grid_spacing length optional
 set_library_document_options library text required
 set_library_document_options sheet_color text optional
 set_library_document_options unit text optional
+set_mechanical_pair document document required
+set_mechanical_pair layer text required
+set_mechanical_pair partner text optional
 set_module_core core text required
 set_module_core document document required
 set_module_core dry_run bool optional
@@ -1328,8 +1335,10 @@ set_pour_fill ids targets required
 set_pour_fill width text optional
 set_pour_properties dead_copper bool optional
 set_pour_properties document document required
+set_pour_properties edge_clearance text optional
 set_pour_properties ids targets required
 set_pour_properties islands_below text optional
+set_pour_properties neck_width text optional
 set_pour_properties priority text optional
 set_pour_thermal_relief air_gap text optional
 set_pour_thermal_relief document document required

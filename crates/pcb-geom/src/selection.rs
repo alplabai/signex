@@ -195,9 +195,27 @@ pub fn pick_stack<'a>(
     let mut stack: Vec<&IndexedItem> = (index.items_at(p, tolerance).into_iter())
         .filter(|i| keep(i.item))
         .collect();
-    stack.sort_by_key(|i| (rank(i.item), layers.place(i.item), i.item));
+    stack.sort_by_key(|i| (rank_at(i, p, tolerance), layers.place(i.item), i.item));
     stack
 }
+
+/// [`rank`] of `entry` hit at `p`: a click inside a filled board drawing,
+/// off its stroke, ranks as a drawn area, under the part bodies on it
+/// (#4326, as #2383 has areas); a click on its stroke keeps the drawing's
+/// own rank (#2424). A text frame's box keeps a text's rank inside too.
+fn rank_at(entry: &IndexedItem, p: PointNm, tolerance: i64) -> u8 {
+    match entry.item {
+        ItemRef::Graphic { kind, .. }
+            if kind != PickKind::Texts && !entry.shape.contains(p, tolerance) =>
+        {
+            AREA_RANK
+        }
+        item => rank(item),
+    }
+}
+
+/// The rank of a drawn area ([`rank`] of a zone that is not a pour).
+const AREA_RANK: u8 = 5;
 
 fn pick_where<'a>(
     index: &'a BoardIndex,
@@ -234,7 +252,7 @@ fn rank(item: ItemRef) -> u8 {
             kind: PickKind::Polygons,
             ..
         } => 6,
-        ItemRef::Zone { .. } => 5,
+        ItemRef::Zone { .. } => AREA_RANK,
         // A room is under everything, drawn areas included (#2457).
         ItemRef::Room(_) => 7,
     }

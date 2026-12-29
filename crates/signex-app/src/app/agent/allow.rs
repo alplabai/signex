@@ -589,6 +589,7 @@ mod tests {
                 "rules_set_apply",
                 "rules_set_create",
                 "rules_set_edit",
+                "rules_set_unapply",
                 // #4123: Run DRC on the named board, kept as its last run.
                 "run_drc",
                 // #2977 (DECISIONS 2026-11-27, Q66): on the named project,
@@ -625,6 +626,8 @@ mod tests {
                 "set_layer_stack",
                 "set_layer_visible",
                 "set_length_group",
+                // #4331: a board's mechanical layer pairs.
+                "set_mechanical_pair",
                 "set_module_core",
                 "set_net_class_rules",
                 "set_net_drawing_policy",

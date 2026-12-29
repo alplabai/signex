@@ -58,8 +58,8 @@ pub fn boards(corpus: Corpus) -> Vec<Fixture> {
     out
 }
 
-/// The fixed boards that have copper zones, with pours: as stored, none of
-/// them has one (#4138). Each zone becomes a pour, and over the middle of it
+/// The fixed boards that have copper zones, with pours: each zone is made a
+/// pour (four already are, #4258; #4138). Over the middle of each
 /// lies one of another net, filled first, so the two must keep clear.
 pub fn poured_boards() -> Vec<Fixture> {
     let with_pours = |mut fixture: Fixture| {

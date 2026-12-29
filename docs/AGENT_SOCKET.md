@@ -79,7 +79,10 @@ are the lines the command wrote to the Messages panel, its own only: those its
 work and its owed solve logged. Lines the person, another request or a
 background worker logged meanwhile that the request did not cause are not
 included (#3687). `changed` the documents
-whose content or unsaved state differ. `id` is `null` until the token has
+whose content or unsaved state differ; a document is listed on every edit
+that moves its revision, and one with no revision yet only when its
+unsaved state flips; a component row, which has no file of its own, is
+never listed ([CLI.md](CLI.md), the `changed` row, #4285). `id` is `null` until the token has
 proved the request is from a client that holds it. The statuses and the reading
 of a command's outcome are `signex_commands::agent::Status` and
 `signex_app::headless::outcome_verdict`, shared with `signex-cli`: one mapping,
@@ -414,7 +417,8 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   `show_used_layers_only`, `set_object_visible` and `set_object_transparency`
   (#2363; view state of the named board, no undo step), the Rules manager edits `rules_add`, `rules_set`,
   `rules_remove`, `rules_enable`, `rules_matrix_set`, `rules_set_create`,
-  `rules_set_edit`, `rules_set_apply` and `rules_preset_apply` (#2398;
+  `rules_set_edit`, `rules_set_apply`, `rules_set_unapply` (#4329) and
+  `rules_preset_apply` (#2398;
   `document` is the project or any document of it), the board's DRC
   results and net classes
   (#2399, #2400): `show_drc_violation`, `filter_drc_results`,
@@ -470,7 +474,9 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   its nets, the tracks changed and the gap), the length-matching commands
   `length_matching` (the groups as JSON), `set_length_group` and
   `remove_length_group` (#2797; one undo step each,
-  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), and
+  [PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)), the mechanical layer
+  pairs `set_mechanical_pair` (#4331; one undo step, answered with the
+  board's pairs, [PCB_BOARD_OPTIONS.md](PCB_BOARD_OPTIONS.md)), and
   `update_pcb_from_schematic` (#2470; for the project of the named sheet or
   board, `dry_run=true` or `apply=true`, answered with the change list once
   it is read; an apply is one undo step on the board, [CLI.md](CLI.md),
@@ -989,8 +995,12 @@ that have ended stay in the quit path's list, which keeps the last 32.
   for identification only.
 - `Connection::ask` sends one request line and reads one reply line, in the
   wire format above. A reply that is not the documented shape is an error.
-  Replies are read by a thread of their own and awaited for at most 120 s on
-  every platform; a connect is bounded to 5 s (a full backlog blocks it).
+  Replies are read by a thread of their own, which reads a reply only once its
+  request is written: Windows runs the calls on one pipe one at a time, copies
+  of its handle included, so a read that waited first would hold the request
+  back. Dropping the connection ends that thread and closes the pipe once no
+  read is pending. Replies are awaited for at most 120 s on every platform; a
+  connect is bounded to 5 s (a full backlog blocks it).
   Replies are matched to requests by order: after any failure, a timeout above
   all, the connection is broken for good (a late reply must never be taken for
   the next answer) and every later `ask` fails; a reply that names another
@@ -1067,8 +1077,8 @@ reason that names a file outside its folders with the generic refusal.
 - The lock is a file lock (`flock`, `LockFileEx`): on a runtime folder on a
   network file system whose locks are not honoured, a hold is not seen.
 - A sheet opened loose, without its project, is not listed and not refused.
-- On Windows the client has not been run against a real app here (it is
-  compiled and linted for `x86_64-pc-windows-msvc`).
+- On Windows the client is tested over a real pipe against a stand-in server,
+  not against the app.
 - The Windows code (`transport/windows.rs`) is compiled and linted for
   `x86_64-pc-windows-msvc` on its own, and has transport-level tests that run
   on the Windows CI job (a round trip, a hundred clients that connect and close

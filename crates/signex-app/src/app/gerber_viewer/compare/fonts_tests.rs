@@ -77,7 +77,7 @@ fn compare(app: &Signex, written: &PcbBoard, path: &Path) -> Result<CompareRun, 
     let open = OpenPackage::new(package_of(written), Vec::new());
     let candidates = vec![path.to_path_buf()];
     let faces = candidate_faces(&app.document_state, &candidates);
-    let mut job = job_of(&open, BoardSource::Search(candidates));
+    let mut job = job_of(&open, BoardSource::Search(candidates), Default::default());
     job.faces = faces;
     run::run(job)
 }

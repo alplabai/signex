@@ -114,7 +114,7 @@ pub(super) fn command(app: &mut Signex, id: &str) {
     let _ = app.dispatch_command(&id, CommandArgs::none(), None);
 }
 
-fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
+pub(super) fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
     let document = format!("document={}", project_path(app).display());
     let mut all = vec![document.as_str()];
     all.extend_from_slice(operands);

@@ -272,3 +272,90 @@ fn a_hatched_pour_keeps_its_strokes_inside_the_gap() {
     let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
     assert!(gap_to(&fills, &RECT) >= GAP as f64);
 }
+
+/// A refill from the fills of the board before an edit keeps the gaps as a
+/// whole fill does (the canvas's and the check's path after an edit), and
+/// so does the board job's pass.
+#[test]
+fn a_refill_keeps_the_edge_gap_as_a_whole_fill_does() {
+    let mut before = with_cutout(board(0.2));
+    before.footprints = vec![pad_part(10, (4.0, 5.0), 1.0, 2)];
+    let mut after = before.clone();
+    after.footprints[0].position = p(16.0, 5.0);
+    let edged = gaps(&before, GAP);
+    let whole = zone_fills_keeping_edges(&after, &edged);
+    let base = zone_fills_keeping_edges(&before, &edged);
+    let refilled = crate::zone_fills_after_keeping_edges(&before, &base, &after, &edged);
+    assert_eq!(refilled, whole);
+    keeps_exactly(&refilled, &RECT, GAP);
+    let pass = crate::fills_and_rats_keeping_edges_on(
+        &after,
+        Some((&before, &base)),
+        &edged,
+        &crate::OneWorker,
+    );
+    assert_eq!(pass.fills, whole);
+    // Without the gaps the refill is the one before #4299.
+    let plain = crate::zone_fills_after(&before, &zone_fills(&before), &after);
+    assert_eq!(plain, zone_fills(&after));
+    assert_ne!(plain, whole);
+}
+
+/// #4382: the fills of a few nets, which loop removal's island check
+/// reads, keep the edge gap as the whole board's do; without the gaps they
+/// reach the outline.
+#[test]
+fn the_fills_of_some_nets_keep_the_edge_gap() {
+    let b = board(0.2);
+    let nets = std::collections::BTreeSet::from([1]);
+    let fills = crate::zone_fills_of_nets_keeping_edges(&b, &nets, &gaps(&b, GAP));
+    keeps_exactly(&fills, &RECT, GAP);
+    let plain = crate::zone_fills_of_nets(&b, &nets);
+    assert!(in_fill(&plain, at(10.0, 0.1)), "no gap without the rule");
+}
+
+/// The fixture board with its pour's own edge clearance `mm` (#4380).
+fn with_own_edge(mm: Option<f64>) -> PcbBoard {
+    let mut b = board(0.2);
+    b.zones[0].edge_clearance = mm;
+    b
+}
+
+/// #4380: a pour's own edge clearance is the gap it keeps where the board
+/// has no edge rule.
+#[test]
+fn a_pours_own_edge_clearance_keeps_its_gap_with_no_rule() {
+    let b = with_own_edge(Some(0.5));
+    let fills = zone_fills_keeping_edges(&b, &EdgeGaps::none());
+    keeps_exactly(&fills, &RECT, 500_000);
+    let plain = zone_fills_keeping_edges(&with_own_edge(None), &EdgeGaps::none());
+    assert!(in_fill(&plain, at(10.0, 0.1)), "unset: no gap");
+}
+
+/// #4380: the pour's own value takes the rule's place, larger or smaller,
+/// and 0 keeps no gap though the rule sets one.
+#[test]
+fn a_pours_own_edge_clearance_takes_the_rules_place() {
+    for (own, kept) in [(0.5, 500_000), (0.1, 100_000)] {
+        let b = with_own_edge(Some(own));
+        let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
+        keeps_exactly(&fills, &RECT, kept);
+    }
+    let b = with_own_edge(Some(0.0));
+    let fills = zone_fills_keeping_edges(&b, &gaps(&b, GAP));
+    assert!(in_fill(&fills, at(10.0, 0.1)), "0: up to the outline");
+    let ruled = with_own_edge(None);
+    let fills = zone_fills_keeping_edges(&ruled, &gaps(&ruled, GAP));
+    keeps_exactly(&fills, &RECT, GAP);
+}
+
+/// #4380: `EdgeGaps::of_zone` reads the pour's own value first.
+#[test]
+fn the_gap_of_a_zone_is_its_own_value_else_the_rules() {
+    let b = with_own_edge(Some(0.5));
+    let rule = gaps(&b, GAP);
+    let layers = crate::copper::layer_mask(std::iter::once("TopCopper"));
+    assert_eq!(rule.of_zone(&b.zones[0], layers), 500_000);
+    assert_eq!(rule.of_zone(&with_own_edge(None).zones[0], layers), GAP);
+    assert_eq!(EdgeGaps::none().of_zone(&b.zones[0], layers), 500_000);
+}

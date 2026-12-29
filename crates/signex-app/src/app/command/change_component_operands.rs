@@ -216,6 +216,10 @@ fn change_component_from_operands(
         step: None,
     };
     let landed = run_click(app, RunShown::COMMAND, planned)?;
+    if landed.changed {
+        // The new symbol's pictures wait to be copied into the project (#4367).
+        app.note_library_pictures(&sheet, &resolved.internal_pn, &resolved.pictures);
+    }
     answer["changed"] = json!(landed.changed);
     Ok(CommandOutcome::Answered(answer))
 }

@@ -287,7 +287,8 @@ fn a_deferred_reopen_behind_of_a_board_with_a_tab_leaves_the_persons_tab() {
     assert!(app.document_state.pending_opens.insert(board.clone()));
     app.document_state.pending_opens.mark_behind(&board, false);
     let active = app.document_state.active_tab;
-    let _task = app.reopen_deferred(board.clone());
+    let person = app.window_subject();
+    let _task = app.reopen_deferred(board.clone(), person);
     assert_eq!(
         app.document_state.active_tab, active,
         "the person's tab stays"

@@ -46,7 +46,12 @@ fn managed_part(app: &Signex, project_id: ProjectId, cell: &VariantCell) -> Opti
         .iter()
         .find(|row| row.designator == cell.designator)?;
     let this_part = PartRef::new(row.designator.clone(), row.link.clone());
-    let Some(channel) = row.channel.as_ref() else {
+    // While a sheet is unread its channels' copies may be missing (#4221):
+    // the picker sets only the copy shown, and offers no every-channel scope.
+    let every_channel_known = (app.document_view.project_tabs.get(&project_id))
+        .is_some_and(|tab| tab.variant_parts_unread.is_empty());
+    let channel = row.channel.as_ref().filter(|_| every_channel_known);
+    let Some(channel) = channel else {
         return Some(ManagedPart {
             project: project_id,
             variant,

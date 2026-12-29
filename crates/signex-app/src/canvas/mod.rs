@@ -70,7 +70,7 @@ use iced::widget::canvas;
 use iced::{Color, Rectangle, Renderer, Theme, event::Event, mouse};
 
 pub use camera::{Camera, ScrollIntent};
-pub(crate) use draw::{AnnotationDraft, AnnotationDraftKind, HintInk};
+pub(crate) use draw::{AnnotationDraft, AnnotationDraftKind, HintInk, draw_image_placeholder};
 pub use edge_pan::{EdgePanLink, EdgePointer};
 pub use erc_marker::{ErcMarker, ErcMarkerSeverity};
 pub use fitted_view::{FittedView, ResizeFollow, resize_follow};

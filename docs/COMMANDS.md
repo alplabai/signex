@@ -717,6 +717,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `rules_set_apply` | Apply a constraint set to a class or net | design | — | — |
 | `rules_set_create` | Create a constraint set | design | — | — |
 | `rules_set_edit` | Change the limits of a constraint set | design | — | — |
+| `rules_set_unapply` | Remove a constraint set from a class or net | design | — | — |
 | `run_drc` | Run the design rule check on the board | pcb | `T D` | `F7` |
 | `save_board_reuse_block` | Save the selected placed and routed parts as a reuse block of the project | design | — | — |
 | `save_layer_set` | Save the shown layers as a layer set | view | — | — |
@@ -739,6 +740,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_layer_tab_names` | Name the layer tabs short, medium or long | view | — | — |
 | `set_layer_visible` | Show or hide one layer of the board view | view | — | — |
 | `set_length_group` | Make or change a length-matching group of a board: its target, tolerance, topology and member nets | pcb | — | — |
+| `set_mechanical_pair` | Pair two mechanical layers of a board, or clear a layer's pair: a footprint's graphics on one layer of a pair move to the other when it changes side | pcb | — | — |
 | `set_net_class_rules` | Set the color and board rules of a net class | design | — | — |
 | `set_object_transparency` | Set how transparent one kind of object is drawn | view | — | — |
 | `set_object_visible` | Show or hide one kind of object in the board view | view | — | — |
@@ -747,7 +749,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_pad_thermal_relief` | Set a pad's own thermal relief air gap, spoke width and spokes, or follow the pour | modify | — | — |
 | `set_pour_corners` | Set how polygon pours shape the corners of their outline: sharp, rounded or chamfered, with a size | modify | — | — |
 | `set_pour_fill` | Set whether polygon pours fill with solid copper or a hatch, with the hatch width and gap | modify | — | — |
-| `set_pour_properties` | Set the fill priority and island removal of polygon pours | modify | — | — |
+| `set_pour_properties` | Set the fill priority, island and neck removal of polygon pours | modify | — | — |
 | `set_pour_thermal_relief` | Set the thermal relief of polygon pours: on or off, spoke width and air gap | modify | — | — |
 | `set_teardrop_rule` | Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are | pcb | — | — |
 | `set_via_span` | Set the copper layers vias span | modify | — | — |

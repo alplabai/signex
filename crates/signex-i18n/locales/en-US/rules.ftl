@@ -97,6 +97,8 @@ rules-sets-severity = Severity: error, warning or info
 rules-sets-scope = Scope to apply to, such as class == "HV"
 rules-sets-create = Create set
 rules-sets-apply = Apply to scope
+# #4329: the button beside a scope a set is applied to; $scope is that scope.
+rules-sets-remove-use = Remove this set from { $scope }
 rules-sets-redefine = Use these limits
 rules-sets-empty = No constraint sets yet.
 rules-sets-unused = Not applied yet.

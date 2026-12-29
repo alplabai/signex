@@ -564,6 +564,13 @@ pub struct Zone {
     pub thermal_width: f64,
     #[serde(default)]
     pub clearance: f64,
+    /// The board-edge clearance a pour keeps from the outline and the
+    /// through cutouts, mm (#4380): when set, it takes the place of the
+    /// board's edge rule for this pour, smaller or larger; unset, the pour
+    /// follows the rule ([`Zone::pour_edge_clearance_mm`]). Not written when
+    /// unset (`snxpcb/1.26`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_clearance: Option<f64>,
     #[serde(default)]
     pub min_thickness: f64,
     /// A pour's islands whose area inside the outline (holes not
@@ -571,6 +578,11 @@ pub struct Zone {
     /// (#4322); 0 keeps every island. Not written when 0.
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_unset_area")]
     pub min_island_area: f64,
+    /// Copper of the pour's fill narrower than this, in mm, is cut away
+    /// before islands are removed (#4371); 0 cuts nothing. Not written
+    /// unless above 0 (a negative or non-finite width cuts nothing).
+    #[serde(default, skip_serializing_if = "crate::zone_pour::is_no_neck_width")]
+    pub neck_width: f64,
     /// A pour drops the islands of its fill that touch no copper of its
     /// net. Not written when off.
     #[serde(default, skip_serializing_if = "crate::zone_pour::is_off")]

@@ -159,6 +159,7 @@ fn a_directive_on_a_lone_negative_net_is_reported() {
         position: Point::new(5.0, 0.0),
         class: None,
         display: Default::default(),
+        color: None,
     });
     let hits = found(&s);
     assert_eq!(hits.len(), 1, "{hits:?}");
