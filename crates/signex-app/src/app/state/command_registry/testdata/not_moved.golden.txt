@@ -41,7 +41,6 @@ block_link
 block_link_set
 block_port_add
 block_port_remove
-block_remove
 block_set
 block_ungroup
 block_unlink
@@ -112,9 +111,7 @@ cycle_unit
 cycle_wire_bus_graphic_mode
 cycle_wiring_mode
 delete_layer_set
-delete_module
 delete_net_class
-delete_selection
 describe
 distribute_horizontally
 distribute_vertically

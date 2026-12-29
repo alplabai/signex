@@ -61,10 +61,12 @@ pub(crate) mod diff_pair_classes;
 pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
+mod export_stamp;
 pub(crate) mod file_extension;
 pub(crate) mod folder_export;
 #[cfg(test)]
 mod folder_export_tests;
+pub(crate) mod folder_listing;
 // #3401: a missing font's notice and Replace across the project.
 pub(crate) mod font_notices;
 pub use font_notices::{FontReplaces, MissingFontMsg};
@@ -153,6 +155,7 @@ pub use timing::TimingMsg;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
+pub(crate) mod running_exports;
 pub(crate) mod sch_tables;
 // #3666: the Layout page of the ERC dialog, the Modules panel, keepouts.
 pub mod schematic_layout;

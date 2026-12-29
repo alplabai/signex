@@ -10,6 +10,8 @@ mod edits;
 mod facts;
 mod identity;
 mod linked_parts;
+#[cfg(test)]
+mod linked_parts_tests;
 mod part_swap;
 pub(crate) mod part_swap_operands;
 #[cfg(test)]

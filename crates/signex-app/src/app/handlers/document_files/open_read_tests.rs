@@ -372,6 +372,219 @@ fn file_open_then_close_all_then_file_open_again_makes_one_tab() {
     assert_eq!(tabs_for(&app, &path), 1);
 }
 
+/// File > Open `path`: the task it returns, unrun.
+fn open_from_dialog(app: &mut Signex, path: &Path) -> iced::Task<Message> {
+    app.update(Message::File(crate::app::FileMsg::Opened(Some(
+        path.to_path_buf(),
+    ))))
+}
+
+fn tab_index(app: &Signex, path: &Path) -> usize {
+    app.document_state
+        .tabs
+        .iter()
+        .position(|tab| tab.path == path)
+        .expect("a tab for the file")
+}
+
+fn path_in_front(app: &Signex) -> &Path {
+    &app.document_state.tabs[app.document_state.active_tab].path
+}
+
+/// Click the tab of `path` on the main window's strip.
+fn click_tab(app: &mut Signex, path: &Path) {
+    let window_id = app.ui_state.main_window_id.expect("the main window");
+    let msg = crate::tab_bar::TabMessage::Select(tab_index(app, path));
+    let switched = app.update(Message::Tab { window_id, msg });
+    run_task(app, switched);
+}
+
+/// Draw a wire on the sheet in view and return its id.
+fn draw_wire(app: &mut Signex) -> uuid::Uuid {
+    use signex_types::schematic::{Point, Wire};
+    let wire = Wire {
+        uuid: uuid::Uuid::now_v7(),
+        start: Point::new(10.16, 10.16),
+        end: Point::new(30.48, 10.16),
+        ..Default::default()
+    };
+    let id = wire.uuid;
+    let command = signex_engine::Command::PlaceWireSegment { wire };
+    assert!(app.apply_engine_command(command, true, true), "the edit");
+    id
+}
+
+fn wire_ids(app: &Signex, path: &Path) -> Vec<uuid::Uuid> {
+    let engine = &app.document_state.engines[path];
+    engine.document().wires.iter().map(|w| w.uuid).collect()
+}
+
+/// A sheet and a board asked for while the project's folder is still being
+/// bound are open once everything has answered, one tab each.
+#[test]
+fn a_sheet_and_a_board_asked_for_before_the_folder_is_bound_both_open() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let sheet = dir.path().join("a.snxsch");
+    let board = dir.path().join("b.snxpcb");
+    write_schematic(&sheet);
+    write_pcb(&board);
+    for from_tree in [true, false] {
+        let mut app = workspace(dir.path());
+        app.configure_ports(crate::configure::native::native_ports())
+            .expect("the native set has every required port");
+        let project = app.document_state.projects[0].id;
+        let bind = app.bind_project_root(project, dir.path());
+
+        let opens = if from_tree {
+            [
+                open_from_tree(&mut app, "a.snxsch"),
+                open_from_tree(&mut app, "b.snxpcb"),
+            ]
+        } else {
+            [
+                open_from_dialog(&mut app, &sheet),
+                open_from_dialog(&mut app, &board),
+            ]
+        };
+        for open in opens {
+            run_task(&mut app, open);
+        }
+        run_task(&mut app, bind);
+
+        assert_eq!(tabs_for(&app, &sheet), 1, "from the tree: {from_tree}");
+        assert_eq!(tabs_for(&app, &board), 1, "from the tree: {from_tree}");
+    }
+}
+
+/// A board or a symbol asked for from the project tree is dropped, as a sheet
+/// is, when its project closes while the file is read.
+#[test]
+fn closing_the_project_drops_a_board_and_a_symbol_being_read() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_pcb(&dir.path().join("b.snxpcb"));
+    write_symbol(&dir.path().join("g.snxsym"));
+    for name in ["b.snxpcb", "g.snxsym"] {
+        let mut app = bound_workspace(dir.path());
+        let messages = collect_messages(open_from_tree(&mut app, name));
+        assert!(!messages.is_empty(), "{name}: a read ran");
+        let id = app.document_state.projects[0].id.to_string();
+        let close = app.handle_project_tree_action(ProjectTreeAction::CloseProject(vec![id]));
+        run_task(&mut app, close);
+        apply(&mut app, messages);
+        assert!(app.document_state.projects.is_empty(), "project closed");
+        assert!(app.document_state.tabs.is_empty(), "{name} stayed closed");
+    }
+}
+
+/// File > Open names a file, not a project's document: closing the project
+/// while that file is read does not take the open back.
+#[test]
+fn a_file_open_being_read_still_lands_after_its_project_closed() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("a.snxsch");
+    write_schematic(&path);
+    let mut app = workspace(dir.path());
+    let messages = collect_messages(open_from_dialog(&mut app, &path));
+    let id = app.document_state.projects[0].id.to_string();
+    let close = app.handle_project_tree_action(ProjectTreeAction::CloseProject(vec![id]));
+    run_task(&mut app, close);
+    apply(&mut app, messages);
+    assert!(app.document_state.projects.is_empty(), "project closed");
+    assert_eq!(tabs_for(&app, &path), 1);
+}
+
+/// The project tree and File > Open asked for one file while it was read:
+/// whichever came first, the file lands once.
+#[test]
+fn a_file_asked_for_by_the_tree_and_by_file_open_lands_once() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_schematic(&dir.path().join("a.snxsch"));
+    write_pcb(&dir.path().join("b.snxpcb"));
+    for name in ["a.snxsch", "b.snxpcb"] {
+        let path = dir.path().join(name);
+        for tree_first in [true, false] {
+            let mut app = workspace(dir.path());
+            let (first, second) = if tree_first {
+                let tree = open_from_tree(&mut app, name);
+                (tree, open_from_dialog(&mut app, &path))
+            } else {
+                let dialog = open_from_dialog(&mut app, &path);
+                (dialog, open_from_tree(&mut app, name))
+            };
+            run_task(&mut app, first);
+            run_task(&mut app, second);
+            assert_eq!(
+                app.document_state.tabs.len(),
+                1,
+                "{name}, tree first: {tree_first}"
+            );
+            assert_eq!(path_in_front(&app), path);
+        }
+    }
+}
+
+/// A tab switch while a sheet is read does not take the open back: the sheet
+/// lands in front, and the edits of the sheet left behind stay.
+#[test]
+fn a_sheet_being_read_lands_after_a_tab_switch_and_keeps_the_other_edits() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let [a, b, c] = ["a.snxsch", "b.snxsch", "c.snxsch"].map(|name| dir.path().join(name));
+    for path in [&a, &b, &c] {
+        write_schematic(path);
+    }
+    let mut app = workspace(dir.path());
+    for name in ["a.snxsch", "b.snxsch"] {
+        let open = open_from_tree(&mut app, name);
+        run_task(&mut app, open);
+    }
+    let wire = draw_wire(&mut app);
+    let read = collect_messages(open_from_tree(&mut app, "c.snxsch"));
+
+    click_tab(&mut app, &a);
+    assert_eq!(path_in_front(&app), a, "the switch itself");
+    apply(&mut app, read);
+
+    assert_eq!(app.document_state.tabs.len(), 3);
+    assert_eq!(path_in_front(&app), c);
+    assert_eq!(app.document_state.active_path.as_deref(), Some(c.as_path()));
+    assert_eq!(wire_ids(&app, &b), vec![wire], "the edit stays");
+    assert!(app.document_state.is_document_dirty(&b));
+    assert!(wire_ids(&app, &a).is_empty() && wire_ids(&app, &c).is_empty());
+}
+
+/// Leaving an edited sheet for another tab and then closing the edited
+/// sheet's tab parks its edits; opening it again brings them back.
+#[test]
+fn an_edited_sheet_left_for_another_tab_keeps_its_edits_when_its_tab_closes() {
+    use crate::app::{ContextMenuMsg, TabContextAction};
+    let dir = tempfile::tempdir().expect("tempdir");
+    let edited = dir.path().join("a.snxsch");
+    let other = dir.path().join("b.snxsch");
+    write_schematic(&edited);
+    write_schematic(&other);
+    let mut app = workspace(dir.path());
+    for name in ["b.snxsch", "a.snxsch"] {
+        let open = open_from_tree(&mut app, name);
+        run_task(&mut app, open);
+    }
+    let wire = draw_wire(&mut app);
+
+    click_tab(&mut app, &other);
+    let close = TabContextAction::Close(tab_index(&app, &edited));
+    let closed = app.update(Message::ContextMenu(ContextMenuMsg::TabAction(close)));
+    run_task(&mut app, closed);
+    assert_eq!(tabs_for(&app, &edited), 0, "its tab is closed");
+    assert_eq!(path_in_front(&app), other);
+    assert!(app.document_state.is_document_dirty(&edited), "parked");
+    assert!(wire_ids(&app, &other).is_empty());
+
+    let reopen = open_from_tree(&mut app, "a.snxsch");
+    run_task(&mut app, reopen);
+    assert_eq!(tabs_for(&app, &edited), 1);
+    assert_eq!(wire_ids(&app, &edited), vec![wire], "the edit is back");
+    assert!(app.document_state.is_document_dirty(&edited), "unsaved");
+}
+
 #[test]
 fn a_duplicate_file_open_completion_never_makes_a_second_tab() {
     use crate::app::FileMsg;

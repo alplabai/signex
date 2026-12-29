@@ -117,7 +117,7 @@ endings and every file is committed as written, and `*.snxfpt diff=snxfpt`,
 the footprint diff driver (`docs/CLI.md`, "library textconv"). When Git LFS
 is asked for, `.gitattributes` also gets rules for `*.step`, `*.stp`, `*.wrl`
 and `*.iges`. The repository's own config gets `core.autocrlf = false` and,
-when a `signex-cli` is installed, `diff.snxfpt.textconv`. Lines and settings
+when `signex-textconv` or `signex-cli` is installed, `diff.snxfpt.textconv`. Lines and settings
 that are already there are kept (`docs/architecture/library-writes.md`, "Line
 endings and footprint diffs"). A converter should not create `.git/` itself unless
 asked to; if it does, the library is still valid. Signex keeps a write-lock

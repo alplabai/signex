@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY};
+use super::{CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY};
 use crate::app::command::built_in_commands;
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::command::catalog::{all_command_ids, metadata_for_str};
@@ -74,7 +74,7 @@ fn every_built_in_command_is_in_one_place() {
 /// The GUI-only table names catalog rows a headless caller is refused.
 #[test]
 fn a_gui_only_entry_is_a_gui_only_row_of_the_catalog() {
-    for id in NETS_GUI_ONLY {
+    for id in GUI_ONLY.iter().copied().flatten().copied() {
         let row = metadata_for_str(id).unwrap_or_else(|| panic!("{id} is not in the catalog"));
         assert!(row.flags.gui_only, "{id}");
         assert!(row.operands.is_empty(), "{id} declares operands");

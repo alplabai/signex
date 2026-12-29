@@ -24,7 +24,6 @@
 use crate::app::engine_ids::{app_ids, next_app_id};
 use iced::Task;
 use signex_engine::{Command, EngineNotice, StepOrigin};
-use signex_i18n_ids::{MessageId, ids};
 use signex_net::NameChange;
 use signex_types::schematic::{
     DEFAULT_SHEET_GRID_MM, LabelType, NoErcDirective, Point, hotspot_capture_radius,
@@ -40,6 +39,7 @@ use crate::app::handlers::canvas::{
 };
 use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::projector::{RefreshScope, log_notice};
+pub(crate) use crate::app::state::commands::RunShown;
 use crate::app::state::sheet_change::{CommandsRun, LandedStep, OneCommand, StepEnd};
 use crate::extension::EditKind;
 
@@ -171,65 +171,6 @@ pub(crate) struct CallStep {
     pub call: CallContext,
     pub transport: StepOrigin,
     pub label: String,
-}
-
-/// How the run of a handler's commands shows in Messages and in Properties.
-#[derive(Clone, Copy)]
-pub(crate) struct RunShown {
-    /// The line of one command the engine refuses; several commands always
-    /// have the batch's own.
-    failure: MessageId,
-    /// Whether the canvas draws the selection overlay anew.
-    clear_overlay: bool,
-    /// Whether Properties takes the selection anew. A placement leaves it.
-    update_selection_info: bool,
-}
-
-impl RunShown {
-    /// An edit from operands.
-    pub(crate) const COMMAND: Self = Self {
-        failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
-        clear_overlay: true,
-        update_selection_info: true,
-    };
-    /// [`Self::COMMAND`] that keeps the drawn overlay.
-    pub(crate) const COMMAND_OVERLAY_KEPT: Self = Self {
-        clear_overlay: false,
-        ..Self::COMMAND
-    };
-    /// [`Self::COMMAND`] that leaves Properties as it is.
-    pub(crate) const COMMAND_PROPERTIES_KEPT: Self = Self {
-        update_selection_info: false,
-        ..Self::COMMAND
-    };
-    /// One command, as a click or a Properties row sends it.
-    pub(crate) const ONE_EDIT: Self = Self {
-        failure: ids::NOTICE_EDIT_COMMAND_FAILED,
-        clear_overlay: true,
-        update_selection_info: true,
-    };
-    /// [`Self::ONE_EDIT`] that keeps the drawn overlay.
-    pub(crate) const ONE_EDIT_OVERLAY_KEPT: Self = Self {
-        clear_overlay: false,
-        ..Self::ONE_EDIT
-    };
-    /// [`Self::ONE_EDIT`] that leaves Properties as it is.
-    pub(crate) const ONE_EDIT_PROPERTIES_KEPT: Self = Self {
-        update_selection_info: false,
-        ..Self::ONE_EDIT
-    };
-    /// An object of one command placed.
-    pub(crate) const PLACED: Self = Self {
-        failure: ids::NOTICE_EDIT_COMMAND_FAILED,
-        clear_overlay: false,
-        update_selection_info: false,
-    };
-    /// A part, a power port or the content of a file placed.
-    pub(crate) const PLACED_BATCH: Self = Self {
-        failure: ids::NOTICE_EDIT_COMMAND_EXECUTION_FAILED,
-        clear_overlay: false,
-        update_selection_info: false,
-    };
 }
 
 /// What a run left: what the handler kept, what the engine said, and whether

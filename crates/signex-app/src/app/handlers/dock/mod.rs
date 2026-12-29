@@ -17,6 +17,7 @@ mod doc_grid_tests;
 mod drawing_field_edit;
 #[cfg(test)]
 mod drawing_field_edit_tests;
+mod export_quit_wait;
 mod floating_layout;
 mod harness_panel;
 #[cfg(test)]

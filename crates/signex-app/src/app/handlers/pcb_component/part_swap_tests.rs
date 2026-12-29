@@ -26,7 +26,7 @@ use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::pcb_canvas::PcbCanvasMsg;
 
-const FP: Uuid = Uuid::from_u128(0xf0);
+pub(super) const FP: Uuid = Uuid::from_u128(0xf0);
 pub(crate) const UNIT_A: Uuid = Uuid::from_u128(0xa);
 pub(crate) const UNIT_B: Uuid = Uuid::from_u128(0xb);
 pub(crate) const SHEET: &str = "top.snxsch";
@@ -115,7 +115,7 @@ pub(crate) fn sheet() -> SchematicSheet {
 
 /// U1 at (10, 10): pads 1 to 4 on nets A to D, both swapping switches on,
 /// linked to the two units on the sheet.
-fn board() -> PcbBoard {
+pub(super) fn board() -> PcbBoard {
     let pad = |n: u128, number: &str, x: f64, net: u32, name: &str| {
         serde_json::json!({
             "uuid": Uuid::from_u128(n), "number": number, "pad_type": "smd", "shape": "rect",
@@ -151,7 +151,7 @@ pub(crate) fn app_with_part(dir: &Path) -> (Signex, PathBuf, PathBuf) {
     app_with(dir, board())
 }
 
-fn app_with(dir: &Path, board: PcbBoard) -> (Signex, PathBuf, PathBuf) {
+pub(super) fn app_with(dir: &Path, board: PcbBoard) -> (Signex, PathBuf, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[SHEET]);
     app.ui_state.first_run_tour_open = false;
     let sheet_path = dir.join(SHEET);

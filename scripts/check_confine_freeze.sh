@@ -89,7 +89,6 @@ FILE_WRAPPERS=(
   'write_report crates/signex-app/src/app/notebook_generate/job.rs'
   'write_or_hand crates/signex-app/src/app/notebook_measurements/job.rs'
   'read_board_notes crates/signex-app/src/app/handlers/annotations/placed.rs'
-  'write_export_task crates/signex-app/src/app/handlers/menu/export/write.rs'
   'read_notebook_texts crates/signex-app/src/app/handlers/annotations/read.rs'
 )
 

@@ -70,7 +70,7 @@ use crate::app::notebook_references::commands as notebook;
 use crate::app::project_tab as project;
 use crate::app::rooms;
 use crate::app::state::command_registry::{
-    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY,
+    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::{Message, Signex};
@@ -549,7 +549,7 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("swap_schematic_gates", sheet_swap::swap_schematic_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     ("place_board_reuse_block", reuse::place_board_reuse_block),
-    // #2326: the drawing order and Delete on the `document` named.
+    // #2326: the drawing order on the `document` named.
     ("bring_drawings_forward", selection::bring_drawings_forward),
     (
         "bring_drawings_to_front",
@@ -557,7 +557,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("send_drawings_backward", selection::send_drawings_backward),
     ("send_drawings_to_back", selection::send_drawings_to_back),
-    ("delete_selection", selection::delete_selection),
     // #1689-#1693: the Project tab's section edits.
     (
         "project_move_sheet",
@@ -649,7 +648,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_module_core", project::set_module_core),
     ("add_module_members", project::add_module_members),
     ("remove_module_members", project::remove_module_members),
-    ("delete_module", project::delete_module),
     (
         "project_run_requirements",
         crate::app::project_tab::project_run_requirements,
@@ -707,7 +705,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("new_block_diagram", diagram::new_block_diagram),
     ("block_add", diagram::block_add),
     ("block_set", diagram::block_set),
-    ("block_remove", diagram::block_remove),
     ("block_port_add", diagram::block_port_add),
     ("block_port_remove", diagram::block_port_remove),
     ("block_link", diagram::block_link),
@@ -861,7 +858,7 @@ pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<Ope
 /// core's, then every handler of the table above.
 pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
     CommandRegistryBuilder::new()
-        .gui_only(NETS_GUI_ONLY)
+        .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .core(CORE_COMMANDS.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
@@ -976,7 +973,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
         agent::run_as_one_step(app, command, args, route, StepOrigin::Socket)
     } else {
-        run_route(app, route, args)
+        run_route(app, command, route, args)
     };
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.

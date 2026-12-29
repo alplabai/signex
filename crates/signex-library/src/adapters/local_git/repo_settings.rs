@@ -168,7 +168,7 @@ fn turn_off_autocrlf_if_unset(local: &mut git2::Config) -> Result<(), LibraryErr
         .map_err(|e| backend("git config core.autocrlf", e))
 }
 
-/// Name the textconv driver when a `signex-cli` is installed and the
+/// Name the textconv driver when its program is installed and the
 /// repository has no driver of its own. Without one git shows plain text.
 fn set_textconv_if_missing(
     local: &mut git2::Config,
@@ -177,7 +177,7 @@ fn set_textconv_if_missing(
     let Some(exe) = cli else {
         tracing::debug!(
             target: "signex::library",
-            "signex-cli not found: footprint diffs in this library stay plain text"
+            "signex-textconv not found: footprint diffs in this library stay plain text"
         );
         return Ok(());
     };

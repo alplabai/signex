@@ -174,6 +174,10 @@ impl StepHistory for RowKind {
 
 /// A row's copy is keyed by the made-up path of its tab.
 impl RecoveryCopies for RowKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.row_drafts.keys())
             .map(EditorAddress::synthetic_tab_path)

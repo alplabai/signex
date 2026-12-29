@@ -497,10 +497,11 @@ fn write_compare_report(
     let text = report.report_text();
     let file = app.admit_picked_file(&path);
     Task::perform(
-        crate::app::path_op_jobs::run_blocking(move || {
-            file.write(text.as_bytes()).map(|()| path.into_path())
-        }),
-        |result| Message::from(CompareBoardMsg::Exported(result.unwrap_or_else(Err))),
+        async move {
+            let written = file.write(text.into_bytes()).await;
+            written.map(|()| path.into_path())
+        },
+        |result| Message::from(CompareBoardMsg::Exported(result)),
     )
 }
 

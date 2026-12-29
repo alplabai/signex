@@ -537,6 +537,7 @@ impl Signex {
                 preferences_keymap_recorder: None,
                 preferences_keymap_writing: None,
                 quit_wait_unsaved: None,
+                running_exports: Default::default(),
                 quit_prompt_unsaved: None,
                 preferences_dirty: false,
                 rename_dialog: None,

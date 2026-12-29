@@ -42,27 +42,34 @@ fn report_row(entry: &ErcDiagnosticEntry, project_dir: Option<&std::path::Path>)
 /// HTML report takes long enough to stall `update`. The outcome comes back as
 /// `ExportMsg::FileWritten`, like every other export write.
 fn export_erc_report_task(opts: ErcReportOptions, file: PickedFile) -> Task<Message> {
-    let target = file.path().to_path_buf();
+    let path = file.path().to_path_buf();
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || build_and_write_erc_report(&opts, file))
+            let built = crate::io_ports::worker::run_job(move || build_erc_report(&opts))
                 .await
-                .unwrap_or_else(|e| ExportWriteOutcome {
-                    path: target,
-                    result: Err(format!("ERC report export failed: {e}")),
-                    success_log: String::new(),
-                    advisory: None,
-                    warnings: Vec::new(),
-                    preview_source: None,
-                })
+                .and_then(|built| built)
+                .map_err(|e| format!("ERC report export failed: {e}"));
+            let result = match built {
+                Ok(bytes) => file.write(bytes).await.map_err(|why| {
+                    format!("{why}: could not write ERC report to {}", path.display())
+                }),
+                Err(why) => Err(why),
+            };
+            ExportWriteOutcome {
+                success_log: format!("Wrote ERC report {}", path.display()),
+                path,
+                result,
+                advisory: None,
+                warnings: Vec::new(),
+                preview_source: None,
+            }
         },
         |outcome| Message::Export(ExportMsg::FileWritten(Box::new(outcome))),
     )
 }
 
-/// Format `opts` and write the bytes to the picked `file`.
-fn build_and_write_erc_report(opts: &ErcReportOptions, file: PickedFile) -> ExportWriteOutcome {
-    let path = file.path().to_path_buf();
+/// The bytes of the report `opts` asks for.
+fn build_erc_report(opts: &ErcReportOptions) -> Result<Vec<u8>, String> {
     // The exporter formats pre-derived rows and ignores the context.
     let ctx = ExportContext {
         sheets: Vec::new(),
@@ -72,21 +79,10 @@ fn build_and_write_erc_report(opts: &ErcReportOptions, file: PickedFile) -> Expo
         current_sheet: None,
         netlist_placements: Vec::new(),
     };
-    let result = ErcReportExporter
+    ErcReportExporter
         .export(&ctx, opts)
-        .map_err(|e| format!("ERC report export failed: {e}"))
-        .and_then(|output| {
-            file.write(&output.bytes)
-                .map_err(|why| format!("{why}: could not write ERC report to {}", path.display()))
-        });
-    ExportWriteOutcome {
-        success_log: format!("Wrote ERC report {}", path.display()),
-        path,
-        result,
-        advisory: None,
-        warnings: Vec::new(),
-        preview_source: None,
-    }
+        .map(|output| output.bytes)
+        .map_err(|e| e.to_string())
 }
 
 impl Signex {

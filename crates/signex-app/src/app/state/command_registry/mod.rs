@@ -16,10 +16,12 @@ use super::commands::CoreHandler;
 #[cfg(test)]
 mod tests;
 
-/// The commands of the `nets` area that only open a panel or dialog or move
-/// a highlight and change no document
+/// The commands of the window alone, one list per area: they only open a
+/// panel or dialog or move a highlight, and change no document
 /// (docs/architecture/adr-0006-command-inventory.md, question 2).
-pub(crate) const NETS_GUI_ONLY: [&str; 13] = [
+pub(crate) const GUI_ONLY: &[&[&str]] = &[NETS];
+
+const NETS: &[&str] = &[
     "clear_net_highlighting",
     "go_to_net_partner",
     "highlight_net_under_cursor",

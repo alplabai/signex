@@ -390,6 +390,7 @@ Each crate maps to an `area:` label (auto-applied to PRs by path — see
 | `signex-sketch` | 2D geometry, constraints, and the sketch solver. | `sketch` |
 | `signex-bake` | Pad baking, arrays, pad/via numbering. | `bake` |
 | `signex-library` / `signex-library-server` | Component library model + the library server. | `library` |
+| `signex-textconv` | The footprint diff filter git runs: standard input to standard output, no core. | `library` |
 | `signex-erc` / `signex-erc-dsl` | ERC rule engine + DSL compiler. | `erc` |
 | `signex-drc` / `signex-drc-dsl` | PCB design rule check (clearance, shorts, unconnected, keepouts, track width, via size), measured with `pcb-geom`, + the DRC rule language. | `pcb` |
 | `signex-bom` | Bill-of-materials generation. | `bom` |

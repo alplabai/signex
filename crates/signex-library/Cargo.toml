@@ -40,6 +40,9 @@ signex-drc = { workspace = true }
 # each render it (#3663).
 signex-i18n-ids = { workspace = true }
 
+# Reply, EffectScope and StoreKey in the library slice's ports (ADR-0006).
+signex-io = { workspace = true }
+
 # Optional 2D parametric sketch field on Footprint (v0.13+).
 signex-sketch = { workspace = true }
 

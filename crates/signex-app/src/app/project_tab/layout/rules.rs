@@ -13,12 +13,13 @@ use signex_types::project::{
 
 use super::names::KnownNames;
 use super::{
-    Ran, declined, dry_run, edit_answer, named_project, policies_json, problem, refused_why,
+    Ran, declined, dry_run, edit_answer, named_project, policies_json, refused_why,
     sheet_rules_json, text,
 };
 use crate::app::Signex;
 use crate::app::command::{CommandArgs, OperandError};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::modules::problem;
 
 /// `applies` read as a sheet rule scope, or the refusal.
 fn applies(args: &CommandArgs) -> Result<SheetRuleScope, Ran> {
@@ -62,7 +63,7 @@ pub(super) fn commit_layout_rules(
         .clone();
     let stored = before.as_ref().and_then(|rules| rules.layout.clone());
     let mut layout = stored.clone().unwrap_or_default();
-    edit(&mut layout).map_err(problem)?;
+    edit(&mut layout).map_err(|why| declined(problem(why)))?;
     layout.check().map_err(|why| refused_why(why.to_string()))?;
     let after = (!layout.is_empty()).then(|| layout.clone());
     let changed = after != stored.filter(|rules| !rules.is_empty());
