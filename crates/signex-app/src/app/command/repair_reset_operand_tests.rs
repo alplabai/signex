@@ -70,6 +70,7 @@ fn repair_adds_the_dots_on_the_named_sheet() {
 /// before the step's line.
 #[test]
 fn a_requests_result_is_said_before_its_undo_group() {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["bare.snxsch"]);
     let bare = dir.path().join("bare.snxsch");
@@ -148,6 +149,7 @@ fn the_board_resets_run_on_the_named_board() {
 /// instead of answering that it ran.
 #[test]
 fn a_refused_origin_reset_answers_a_refusal() {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let (host, book) = holder_host();
     let (app, path) = open(dir.path(), board());

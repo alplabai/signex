@@ -439,6 +439,7 @@ fn sync_sheet_pins_of_a_missing_child_file_is_refused() {
 /// Messages names the file. A read-only sheet says only that it is read-only.
 #[test]
 fn a_sync_of_a_file_outside_the_folder_is_said_only_on_a_sheet_that_takes_edits() {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_in(dir.path(), SchematicSheet::default());
     answered(sheet_symbol(&mut app, "Charger", "charger.snxsch"));

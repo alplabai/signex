@@ -407,6 +407,7 @@ fn asks_where_to_save(app: &mut Signex, path: &std::path::Path) -> bool {
 #[cfg(unix)]
 #[test]
 fn a_draft_whose_path_cannot_be_followed_fails_its_save_and_stays_unsaved() {
+    let _ = crate::diagnostics::init_logging();
     for doc in [Doc::Symbol, Doc::Footprint] {
         let mut world = World::on_disk();
         world.show(doc);
