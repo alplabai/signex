@@ -15,8 +15,8 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 use uuid::Uuid;
 
-use crate::app::state::queries::timing::not_checked;
 use crate::app::timing::TimingLaneMsg;
+use crate::app::timing::not_checked;
 use crate::kit::dropdown::{DropdownItem, DropdownMenu, dropdown_menu};
 use crate::kit::section::{Section, section_in};
 use crate::kit::{button, callout, field_row, list_box, tooltip};

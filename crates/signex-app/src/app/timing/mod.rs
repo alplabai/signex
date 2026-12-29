@@ -71,6 +71,7 @@ mod tests_place;
 #[cfg(test)]
 mod tests_window;
 
+pub(crate) use crate::app::state::queries::timing::not_checked;
 pub use bind::TimingLaneMsg;
 pub use held::{HeldDraftsWait, HeldTimingDraft};
 pub use panel::TimingPanelMsg;
