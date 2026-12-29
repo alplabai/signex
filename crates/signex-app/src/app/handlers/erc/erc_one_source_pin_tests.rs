@@ -1158,6 +1158,41 @@ fn open_a_board_of_q_after_a_clean_run_of_p(
     assert!(rig.app.document_view.panel_ctx.erc_ran, "Q was run");
 }
 
+/// #4387: with P's board in front, opening project Q makes Q the active one
+/// and opens no tab. The report of P's run is still P's: its name, its folder
+/// and its waivers.
+#[test]
+fn the_report_of_a_board_in_front_is_of_the_boards_project() {
+    let mut rig = rig();
+    let elsewhere = tempfile::tempdir().expect("tempdir");
+    let (other, _) = open_a_second_project(&mut rig, elsewhere.path());
+    let mut rules = signex_types::project::ProjectRules::default();
+    rules.erc_net_waivers.insert(
+        "builtin::dangling_wire".into(),
+        std::iter::once("OF_P".to_string()).collect(),
+    );
+    let docs = &mut rig.app.document_state;
+    docs.projects[0].data.pcb_file = Some("p.snxpcb".into());
+    docs.projects[0].data.rules = Some(rules);
+    let path = docs.projects[0].dir().join("p.snxpcb");
+    let board = signex_types::project::SetupProfile::Standard
+        .pcb(2)
+        .new_board();
+    rig.app.open_pcb_tab(path, "p".into(), board);
+    turn_every_rule_off(&mut rig.app);
+    run_erc(&mut rig.app);
+
+    // What File > Open does for a project already loaded.
+    rig.app.document_state.active_project = Some(other);
+
+    assert!(!report_is_refused(&mut rig.app), "P was run");
+    let name = (rig.app.erc_report_save_target()).file_name("erc-report", "-erc-report", "html");
+    assert_eq!(name, "ProjectA-erc-report.html");
+    let report = (rig.app).erc_report_options(signex_output::ErcReportFormat::Text);
+    assert!(report.violations.is_some(), "P's rows");
+    assert_eq!(report.waivers.len(), 1, "P's waiver");
+}
+
 /// #4387: a window on a symbol in P's folder, which the project does not
 /// list, answers for P as its tab in the main window does.
 #[test]

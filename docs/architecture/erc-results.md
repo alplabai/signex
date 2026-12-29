@@ -46,6 +46,13 @@ does that only on a tab switch. The Run button of an undocked window's ERC panel
 runs the main window's project (`PanelMsg::runs_in_window`), so a window of
 another project still says not run after it.
 
+The ERC report takes its name, folder, waivers and sheet paths from the project
+this answer is about (`DocumentState::erc_project_in_view`), not from the active
+project. The two differ when a project is opened with a board in front: opening
+it makes it the active project and opens no tab. Run ERC follows the active
+project, so until the next tab switch it runs the project just opened, and the
+board still says not run after it.
+
 A run of project P also reads the open tabs of project Q, but not the rest of
 Q, so it does not count as a run of Q. Its findings on those tabs stay listed
 in the panel, and P's result stands again when P comes back into view. With no

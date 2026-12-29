@@ -44,7 +44,7 @@ impl DocumentState {
     /// The project an ERC result must be of to count for the document in
     /// view. A sheet answers with its owner, or none; a board or editor tab
     /// with its own project, or the one last active when it has none.
-    fn erc_project_in_view(&self) -> Option<&LoadedProject> {
+    pub(crate) fn erc_project_in_view(&self) -> Option<&LoadedProject> {
         let tab = match self.active_path.as_deref() {
             Some(path) => self.tabs.iter().find(|tab| tab.path == path),
             None => self.tabs.get(self.active_tab),

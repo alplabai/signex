@@ -15,6 +15,7 @@ use signex_output::{
 };
 
 use super::super::super::super::*;
+use super::super::save_target::SaveTarget;
 use crate::app::contracts::ExportWriteOutcome;
 use crate::app::picked_file::PickedFile;
 use crate::panels::ErcDiagnosticEntry;
@@ -104,6 +105,13 @@ impl Signex {
         erc_report_options(self, format)
     }
 
+    /// Where the report's save panel starts and the name it proposes.
+    pub(crate) fn erc_report_save_target(&self) -> SaveTarget {
+        let docs = &self.document_state;
+        let project = docs.erc_project_in_view().map(|p| p.path.as_path());
+        SaveTarget::new(project, docs.active_path.as_deref())
+    }
+
     fn refuse_erc_report_before_run(&mut self) {
         refuse_erc_report_before_run(self)
     }
@@ -130,7 +138,7 @@ fn erc_has_been_run(app: &Signex) -> bool {
 fn erc_report_rows(app: &Signex) -> Option<Vec<ErcReportRow>> {
     let project_dir = app
         .document_state
-        .active_document_project()
+        .erc_project_in_view()
         .map(|p| p.dir().to_path_buf());
     app.erc_has_been_run().then(|| {
         app.build_erc_diagnostic_entries()
@@ -148,7 +156,7 @@ fn erc_report_options(app: &Signex, format: ErcReportFormat) -> ErcReportOptions
         results_stale: app.erc_results_stale(),
         waivers: run_facts::waivers(
             app.document_state
-                .active_document_project()
+                .erc_project_in_view()
                 .and_then(|p| p.data.rules.as_ref()),
             &app.document_state.erc.waived_findings,
             &app.document_state.erc.lapsed_waivers,
@@ -173,7 +181,7 @@ fn handle_erc_report_requested(app: &mut Signex) -> Task<Message> {
         app.refuse_erc_report_before_run();
         return Task::none();
     }
-    let target = app.save_target(None);
+    let target = app.erc_report_save_target();
     let picker = app.ui_state.io.picker.clone();
     let i18n = app.ui_state.i18n.clone();
     let file_name = target.file_name("erc-report", "-erc-report", "html");
