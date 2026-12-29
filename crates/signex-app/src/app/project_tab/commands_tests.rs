@@ -9,7 +9,7 @@ use signex_i18n::RenderTranslatable;
 use serde_json::Value;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, ProjectMsg, ProjectTabMsg, Signex};
 use crate::keymap::AppCommandId;
@@ -268,6 +268,73 @@ fn project_set_version_control_refuses_without_a_repository() {
     let value = answer(&mut app, "project_set_version_control", &["on=true"]);
     assert_eq!(value["version_control"]["commit_on_save"], true);
     assert_eq!(value["version_control"]["repository"], "present");
+}
+
+/// A sheet of the project names it as well, and one that takes no edit does
+/// not bar the project's.
+#[test]
+fn a_read_only_sheet_of_the_project_names_it() {
+    let (mut app, id) = app();
+    let sheet = app.document_state.projects[0].dir().join("a.snxsch");
+    let mut newer = signex_types::schematic::SchematicSheet::default();
+    newer.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    open_with(&mut app.document_state, &sheet, newer);
+    let document = format!("document={}", sheet.display());
+    for (name, operands) in [
+        ("project_add_variant", ["name=Lite", ""]),
+        ("project_set_rail", ["net=+3V3", "voltage=3.3"]),
+        ("project_add_requirement", ["kind=bom_cost", "id=cost"]),
+    ] {
+        let command = AppCommandId::new(name).expect("a catalog id");
+        let all: Vec<&str> = (std::iter::once(document.as_str()).chain(operands))
+            .filter(|operand| !operand.is_empty())
+            .collect();
+        let args = CommandArgs::parse_operands(&command, &all).expect("operands parse");
+
+        let (outcome, _task) = app.run_operands(&command, &args);
+
+        assert!(
+            matches!(&outcome, CommandOutcome::Answered(answer) if answer["changed"] == true),
+            "{name}: {outcome:?}"
+        );
+        assert!(app.step_project_tab_history(id, true), "{name}: one step");
+        assert!(!app.step_project_tab_history(id, true), "{name}: no other");
+    }
+}
+
+/// What is wrong with an Annotate value is said before a project that is not
+/// open; a requirement is looked up before the field it sets.
+#[test]
+fn a_command_with_two_mistakes_names_the_first() {
+    let (mut app, _) = app();
+    let nowhere = app.document_state.projects[0]
+        .path
+        .with_file_name("none.snxprj");
+    let document = format!("document={}", nowhere.display());
+    for (name, value, said) in [
+        ("project_set_annotate_undo", "value=each", "per_sheet"),
+        (
+            "project_set_annotate_numbering",
+            "value=sheet",
+            "page_thousands",
+        ),
+    ] {
+        let command = AppCommandId::new(name).expect("a catalog id");
+        let operands = [document.as_str(), value];
+        let args = CommandArgs::parse_operands(&command, &operands).expect("operands parse");
+        let (outcome, _task) = app.run_operands(&command, &args);
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{name} was not refused: {outcome:?}");
+        };
+        let why = reason.render_en_us();
+        assert!(why.contains(said), "{why}");
+    }
+    let why = refusal(
+        &mut app,
+        "project_set_requirement",
+        &["requirement=ghost", "field=nothing", "value=1"],
+    );
+    assert!(why.contains("no requirement `ghost`"), "{why}");
 }
 
 /// From the palette or a key, with no operands, an edit points at the tab.
