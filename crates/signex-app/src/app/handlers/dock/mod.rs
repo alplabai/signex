@@ -62,6 +62,8 @@ mod search_prefs_persist;
 mod sheet_draft_save_all_tests;
 mod sheet_variables;
 #[cfg(test)]
+mod text_style_row_tests;
+#[cfg(test)]
 mod title_block_persist_tests;
 mod title_menu;
 #[cfg(test)]

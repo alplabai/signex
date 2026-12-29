@@ -365,6 +365,49 @@ pub(in crate::panels) fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Ele
     )
 }
 
+/// The Style row of a text that stores its bold and italic (#4394): a Bold
+/// and an Italic box, in the row style of a board string's (#4383). A box
+/// sends `on_pick` with the stored `style` and its own flag turned.
+pub(in crate::panels) fn text_style_row<'a>(
+    i18n: &signex_i18n::I18n,
+    style: signex_types::schematic::TextStyle,
+    on_pick: impl Fn(signex_types::schematic::TextStyle) -> PanelMsg,
+) -> Element<'a, PanelMsg> {
+    use signex_i18n::{ids, t};
+    let bold = signex_types::schematic::TextStyle {
+        bold: !style.bold,
+        ..style
+    };
+    let italic = signex_types::schematic::TextStyle {
+        italic: !style.italic,
+        ..style
+    };
+    super::rows::labelled_row(
+        t!(i18n, ids::PROPERTIES_STYLE),
+        super::rows::pair_controls(
+            super::rows::check_item(
+                t!(i18n, ids::PROPERTIES_STYLE_BOLD),
+                style.bold,
+                on_pick(bold),
+            ),
+            super::rows::check_item(
+                t!(i18n, ids::PROPERTIES_STYLE_ITALIC),
+                style.italic,
+                on_pick(italic),
+            ),
+        ),
+    )
+}
+
+/// The stored bold and italic a text's selection rows name; plain when they
+/// name none.
+pub(in crate::panels) fn info_text_style(
+    info: &[(String, String)],
+) -> signex_types::schematic::TextStyle {
+    let cell = super::rows::info_row(info, signex_engine::info_keys::TEXT_STYLE);
+    signex_types::schematic::TextStyle::from_cell(&cell).unwrap_or_default()
+}
+
 /// The "Font Size  [10 pt ▾] [B I U T]" row: the size list and the text
 /// style buttons on one row. `on_pick` builds the message for a size.
 pub(in crate::panels) fn font_size_row<'a>(

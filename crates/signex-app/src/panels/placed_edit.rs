@@ -97,6 +97,17 @@ pub enum PlacedEditMsg {
         text_id: uuid::Uuid,
         family: Option<String>,
     },
+    /// A box of the Style row of a label, a text note, a designator or a
+    /// value (#4394): the text's bold and italic, one flag turned.
+    TextStylePicked {
+        target: signex_engine::TextTarget,
+        style: signex_types::schematic::TextStyle,
+    },
+    /// A box of the Style row of a parameter text selected on its own.
+    ParameterStylePicked {
+        text_id: uuid::Uuid,
+        style: signex_types::schematic::TextStyle,
+    },
 }
 
 /// What a text note's Rotation, Format and Justify rows set.

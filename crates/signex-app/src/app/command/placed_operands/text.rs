@@ -200,18 +200,29 @@ fn style_change(
     Ok(Some(style))
 }
 
-/// Only the style of the text `target`: one engine edit, one undo step.
+/// Set only the style of the text `target`: one engine edit, one undo step,
+/// refused for a text that is not stored (#4394). The `bold` / `italic`
+/// operands and the Properties Style row both set it here.
+pub(crate) fn set_text_style(
+    app: &mut Signex,
+    target: TextTarget,
+    style: TextStyle,
+) -> Result<(), PlacedRefusal> {
+    app.end_parameter_typing_run();
+    let applied =
+        app.apply_placed_edits(vec![signex_engine::Command::SetTextStyle { target, style }]);
+    app.end_parameter_typing_run();
+    applied
+}
+
+/// Only the style of the text `target`, answered.
 fn set_text_style_only(
     app: &mut Signex,
     item: SelectedItem,
     target: TextTarget,
     style: TextStyle,
 ) -> Result<CommandOutcome, String> {
-    app.end_parameter_typing_run();
-    let applied =
-        app.apply_placed_edits(vec![signex_engine::Command::SetTextStyle { target, style }]);
-    app.end_parameter_typing_run();
-    applied.map_err(|refusal| refusal.reason)?;
+    set_text_style(app, target, style).map_err(|refusal| refusal.reason)?;
     let mut answer = app.placed_answer(item).map_err(|refusal| refusal.reason)?;
     answer["text"] = json!({
         "field": field_word(target),

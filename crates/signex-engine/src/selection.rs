@@ -35,6 +35,20 @@ pub mod info_keys {
     /// Prefix of a parameter whose text is shown on the sheet,
     /// `Param Shown: <name>` (#4070); absent while it is not.
     pub const PARAM_SHOWN_PREFIX: &str = "Param Shown: ";
+    /// A text's stored bold and italic (#4394), as its TSV cell writes them
+    /// (`bold`, `italic`, `bold italic`); absent on a plain text.
+    pub const TEXT_STYLE: &str = "Text Style";
+}
+
+/// The [`info_keys::TEXT_STYLE`] row of a text in `style`, pushed only when
+/// it is not plain.
+pub(crate) fn push_text_style(
+    info: &mut Vec<(String, String)>,
+    style: signex_types::schematic::TextStyle,
+) {
+    if !style.is_plain() {
+        info.push((info_keys::TEXT_STYLE.into(), style.cell().into()));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +309,7 @@ impl Engine {
                 if let Some(family) = &label.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, label.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(label.justify).into(),
@@ -372,6 +387,7 @@ impl Engine {
                 if let Some(family) = &text_note.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, text_note.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(text_note.justify_h).into(),
@@ -614,6 +630,7 @@ impl Engine {
                 if let Some(family) = &ref_text.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, ref_text.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(ref_text.justify_h).into(),
@@ -662,6 +679,7 @@ impl Engine {
                 if let Some(family) = &value_text.font_family {
                     info.push(("Font Family".into(), family.clone()));
                 }
+                push_text_style(&mut info, value_text.style);
                 info.push((
                     info_keys::JUSTIFY_H.into(),
                     h_align_label(value_text.justify_h).into(),
@@ -1003,6 +1021,37 @@ mod tests {
         };
         assert_eq!(get(info_keys::JUSTIFY_H), Some("Left"));
         assert_eq!(get(info_keys::JUSTIFY_V), Some("Top"));
+    }
+
+    /// #4394 - a styled text names its style under the shared key, as its
+    /// TSV cell writes it; a plain one has no such row.
+    #[test]
+    fn a_styled_text_names_its_style_and_a_plain_one_none() {
+        use signex_types::schematic::{Label, LabelType, Point, SchematicSheet, TextStyle};
+        let (plain, styled) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+        let mut bold = Label::with_id(styled, "B", Point::new(10.0, 0.0), LabelType::Net);
+        bold.style = TextStyle {
+            bold: true,
+            italic: true,
+        };
+        let engine = Engine::new(SchematicSheet {
+            labels: vec![
+                Label::with_id(plain, "A", Point::new(0.0, 0.0), LabelType::Net),
+                bold,
+            ],
+            ..Default::default()
+        })
+        .expect("engine");
+        let style_row = |id| {
+            let details = engine
+                .describe_single_selection(&[SelectedItem::new(id, SelectedKind::Label)])
+                .expect("details");
+            (details.info.into_iter())
+                .find(|(k, _)| k == info_keys::TEXT_STYLE)
+                .map(|(_, v)| v)
+        };
+        assert_eq!(style_row(styled).as_deref(), Some("bold italic"));
+        assert_eq!(style_row(plain), None);
     }
 
     fn power_port_rows(

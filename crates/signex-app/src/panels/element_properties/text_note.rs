@@ -5,10 +5,11 @@
 //! Locked follows from the shared router. The Text box keeps a draft in the
 //! model and applies it as one edit when it loses focus (Escape, a press
 //! outside it), on Ctrl+Enter, or when the note is no longer selected
-//! (`PlacedPanel::sync_note`); the pointer leaving it commits nothing.
+//! (`PlacedPanel::sync_note`); the pointer leaving it commits nothing. A
+//! plain note's Text Properties end with its Style row (#4394).
 
 use super::super::*;
-use super::font_row::font_family_row;
+use super::font_row::{font_family_row, info_text_style, text_style_row};
 use super::illustrations::NoteValues;
 use super::placed_rows::{RowLook, push_lock_note, push_position_rows};
 use super::rows::{
@@ -100,6 +101,7 @@ pub(super) fn push_text_note_sections<'a>(
     let rotation = super::rows::rotation_degrees(&get("Rotation"));
     let (justify_h, justify_v) = justification(&ctx.selection_info);
     let note_font_family = Some(get("Font Family")).filter(|family| !family.is_empty());
+    let note_style = info_text_style(&ctx.selection_info);
     let note_format = format_of(&ctx.selection_info);
     let Some(id) = uuid else {
         return col;
@@ -227,7 +229,7 @@ pub(super) fn push_text_note_sections<'a>(
                 if let Some(size_mm) = ctx.placed.note_size_mm {
                     c = c.push(text_size_row(ctx, item, size_mm));
                 }
-                c.push(font_family_row(
+                c = c.push(font_family_row(
                     t!(i18n, ids::PROPERTIES_FONT),
                     note_font_family.as_deref(),
                     muted,
@@ -238,7 +240,17 @@ pub(super) fn push_text_note_sections<'a>(
                         )
                     },
                     i18n,
-                ))
+                ));
+                // A rich note carries its own bold and italic in its text.
+                if note_format == TextNoteFormat::Typst {
+                    return c;
+                }
+                c.push(text_style_row(i18n, note_style, move |style| {
+                    PanelMsg::PlacedEdit(PlacedEditMsg::TextStylePicked {
+                        target: signex_engine::TextTarget::TextNote(id),
+                        style,
+                    })
+                }))
             },
         )
         .boxed(),
