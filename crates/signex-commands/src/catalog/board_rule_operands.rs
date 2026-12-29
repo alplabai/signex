@@ -35,4 +35,6 @@ pub const SET_POUR_PROPERTIES: &[Operand] = &[
     optional("islands_below", OperandKind::Text),
     optional("neck_width", OperandKind::Text),
     optional("dead_copper", OperandKind::Bool),
+    // #4380: mm, or `rule` to follow the board's edge rule again.
+    optional("edge_clearance", OperandKind::Text),
 ];

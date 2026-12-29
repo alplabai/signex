@@ -382,6 +382,16 @@ fn a_re_bake_keeps_a_shelved_pour_shelved() {
     assert_eq!(snapshot(engine.board()), before);
 }
 
+/// Review of #4389: a pour's own edge clearance survives a re-bake.
+#[test]
+fn a_re_bake_keeps_a_pours_own_edge_clearance() {
+    let mut engine = baked_then(|z| z.edge_clearance = Some(0.5));
+    assert_eq!(pour(&engine).edge_clearance, Some(0.5), "control: set");
+    engine.execute(bake(sketch(), items(7.0))).unwrap();
+    assert_eq!(pour(&engine).outline[0].x, 7.0, "control: the bake ran");
+    assert_eq!(pour(&engine).edge_clearance, Some(0.5));
+}
+
 /// #2706, decision 8 (Caner, 2026-11-27): the shelved pour keeps its
 /// `unfilled` flag too.
 #[test]

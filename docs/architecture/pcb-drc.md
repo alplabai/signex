@@ -712,9 +712,12 @@ the checks above read, are measured against the sides of the saved outline
 through the `pcb_geom::FillIndex` the pour check built for the fills and one
 of the solid zones alone (`crates/signex-drc/src/edge.rs`): one
 finding per zone, at its closest point, at the limit of the zone's net and
-layer. Copper across the outline is at 0 mm. A fill is cut at the outline
-and not pulled back from it, so a pour drawn up to the outline or past it is
-a finding.
+layer. Copper across the outline is at 0 mm. The check fills each pour kept
+the edge clearance of its net and layer (#4299,
+`DrcRules::pour_edge_gaps`), the gap the canvas and the board outputs fill
+with too, so a pour drawn up to the outline or past it is no finding; a
+solid zone is drawn as it is and is. A view's fills (`Drawn`) are taken only
+when they were made with the same gaps.
 
 The islands a pour keeps that join nothing are not reported.
 

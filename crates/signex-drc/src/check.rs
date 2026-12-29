@@ -8,9 +8,10 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CheckedCopper, CopperItem, FillPlan, GeomError, ItemRef, MissingFills, OneWorker,
-    PieceIndex, PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper,
-    ratsnest_with_copper, zone_fills, zone_fills_after_on, zones_affected_by,
+    BoardIndex, CheckedCopper, CopperItem, EdgeGaps, FillPlan, GeomError, ItemRef, MissingFills,
+    OneWorker, PieceIndex, PointNm, RatLine, Rejected, Workers, ZoneFills, both_on, checked_copper,
+    ratsnest_with_copper, zone_fills_after_keeping_edges_on, zone_fills_keeping_edges,
+    zones_affected_by,
 };
 
 use super::edge::Zones;
@@ -36,12 +37,15 @@ pub struct Earlier<'a> {
 }
 
 /// The pour fills and the ratsnest of the very board to check, made already
-/// for its view: [`zone_fills`] of it and [`pcb_geom::ratsnest_with_fills`]
-/// through them.
+/// for its view: [`zone_fills_keeping_edges`] of it with `gaps` and
+/// [`pcb_geom::ratsnest_with_fills`] through them. A check takes them only
+/// when `gaps` are the ones its rules give (#4299,
+/// [`DrcRules::pour_edge_gaps`]); else it fills the pours itself.
 #[derive(Debug, Clone, Copy)]
 pub struct Drawn<'a> {
     pub fills: &'a ZoneFills,
     pub lines: &'a [RatLine],
+    pub gaps: &'a EdgeGaps,
 }
 
 /// What a check can take instead of making it (#4139).
@@ -89,7 +93,7 @@ pub fn run(board: &PcbBoard, rules: &DrcRules) -> DrcReport {
 /// Check `board` against `rules`, the parts' 3D bodies read from `models`
 /// (the library models of the footprints they came from, #2939). The
 /// pours are filled once (#3616): their fills are the pours' copper and
-/// the ratsnest's.
+/// the ratsnest's, each kept the board-edge clearance of its rule (#4299).
 pub fn run_with_bodies(
     board: &PcbBoard,
     rules: &DrcRules,
@@ -97,7 +101,7 @@ pub fn run_with_bodies(
 ) -> DrcReport {
     let copper = checked_copper(board);
     let parts = CheckParts {
-        fills: zone_fills(board),
+        fills: zone_fills_keeping_edges(board, &rules.pour_edge_gaps(board)),
         pairs: copper_pairs::all(&copper, rules, &net_tie_footprints(board)),
     };
     check_parts(board, rules, models, copper, &parts, None, &OneWorker)
@@ -157,15 +161,28 @@ pub fn run_known(
     let ties = net_tie_footprints(board);
     let from = (known.earlier.ok_or(FullCheck::NoEarlier))
         .and_then(|earlier| comparable(earlier, board, rules, &ties));
+    // The earlier check's rules are these (`comparable`), so its fills kept
+    // the same gaps.
+    let gaps = rules.pour_edge_gaps(board);
     let refilled = |earlier: &Earlier<'_>| {
-        zone_fills_after_on(earlier.board, &earlier.parts.fills, board, workers)
+        zone_fills_after_keeping_edges_on(
+            earlier.board,
+            &earlier.parts.fills,
+            board,
+            &gaps,
+            workers,
+        )
     };
-    let fills = match (known.drawn, &from) {
+    let whole = || {
+        FillPlan::new(board)
+            .with_edge_gaps(gaps.clone())
+            .fill_on(workers)
+    };
+    let drawn = known.drawn.filter(|drawn| *drawn.gaps == gaps);
+    let fills = match (drawn, &from) {
         (Some(drawn), _) => drawn.fills.clone(),
-        (None, Ok(earlier)) => {
-            refilled(earlier).unwrap_or_else(|| FillPlan::new(board).fill_on(workers))?
-        }
-        (None, Err(_)) => FillPlan::new(board).fill_on(workers)?,
+        (None, Ok(earlier)) => refilled(earlier).unwrap_or_else(whole)?,
+        (None, Err(_)) => whole()?,
     };
     let (pairs, scope) = match from {
         Ok(earlier) => {
@@ -179,7 +196,7 @@ pub fn run_known(
         }
     };
     let parts = CheckParts { fills, pairs };
-    let lines = known.drawn.map(|drawn| drawn.lines);
+    let lines = drawn.map(|drawn| drawn.lines);
     Ok(Checked {
         report: check_parts(board, rules, models, copper, &parts, lines, workers),
         parts,

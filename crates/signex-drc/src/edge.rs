@@ -2,9 +2,10 @@
 //! written rule's minimum, one finding per item at its closest point. The
 //! copper of no net counts too (#2515): pads, tracks, arcs and vias of net
 //! 0, and drawings and strings on copper; so does the copper of zones
-//! (#4257): solid zones as the Gerbers write them and the pours' fills. The
-//! outline is the board's saved outline; cutouts inside the board are not
-//! edges here yet.
+//! (#4257): solid zones as the Gerbers write them and the pours' fills. A
+//! pour with its own edge clearance (#4380) is held to that value instead,
+//! with or without a rule. The outline is the board's saved outline;
+//! cutouts inside the board are not edges here yet.
 
 use std::collections::HashMap;
 
@@ -30,6 +31,9 @@ struct Party {
     item: ItemRef,
     net: u32,
     layers: u32,
+    /// A pour's own board-edge clearance, nm (#4380): its limit in place
+    /// of the rule's, wider or narrower; 0 checks nothing.
+    own: Option<i64>,
 }
 
 /// The edge findings of the board's netted copper `items`, its copper of
@@ -44,14 +48,22 @@ pub(crate) fn violations(
     zones: &Zones<'_>,
     workers: &dyn Workers,
 ) -> Result<Vec<Violation>, GeomError> {
-    if !rules.sets(LimitKind::MinEdgeClearance) {
+    // A pour's own edge clearance is checked with no edge rule too (#4380).
+    let ruled = rules.sets(LimitKind::MinEdgeClearance);
+    let PourCopper { pours, index } = zones.pours;
+    let widest_own = (pours.iter()).filter_map(|p| p.edge_clearance).max();
+    if !ruled && widest_own.is_none_or(|nm| nm <= 0) {
         return Ok(Vec::new());
     }
     let edges = outline_edges(board)?;
     if edges.is_empty() {
         return Ok(Vec::new());
     }
-    let copper: Vec<&CopperItem> = items.iter().chain(no_net).collect();
+    let copper: Vec<&CopperItem> = if ruled {
+        items.iter().chain(no_net).collect()
+    } else {
+        Vec::new()
+    };
     let mut shapes: Vec<Shape> = edges.clone();
     shapes.extend(copper.iter().map(|c| c.shape.clone()));
     let limits: Vec<_> = copper
@@ -59,6 +71,7 @@ pub(crate) fn violations(
         .map(|c| rules.object_limit(LimitKind::MinEdgeClearance, c.net, c.layers))
         .collect();
     let reach = rules.widest_limit(LimitKind::MinEdgeClearance);
+    let zone_reach = reach.max(widest_own.unwrap_or(0));
     let n = edges.len();
     let pairs = near_pairs(&shapes, reach, |i, j| i < n && j >= n);
     // The closest edge of each item (an arc's chords are one item).
@@ -93,21 +106,42 @@ pub(crate) fn violations(
     }
     let mut found: Vec<Violation> = worst.into_values().collect();
     let solids = zones.solids.iter();
-    let parties = solids.clone().map(|s| Party {
-        item: s.item,
-        net: s.net,
-        layers: s.layers,
-    });
-    let index = FillIndex::new(solids.map(|s| (s.layers, s.pieces.as_slice())), workers);
-    found.extend(zone_violations(rules, &edges, parties, &index, reach));
-    let PourCopper { pours, index } = zones.pours;
+    if ruled {
+        let parties = solids.clone().map(|s| Party {
+            item: s.item,
+            net: s.net,
+            layers: s.layers,
+            own: None,
+        });
+        let solid_index = FillIndex::new(solids.map(|s| (s.layers, s.pieces.as_slice())), workers);
+        found.extend(zone_violations(rules, &edges, parties, &solid_index, reach));
+    }
     let parties = pours.iter().map(|p| Party {
         item: p.item,
         net: p.fill.net,
         layers: p.fill.layers,
+        own: p.edge_clearance,
     });
-    found.extend(zone_violations(rules, &edges, parties, index, reach));
+    found.extend(zone_violations(rules, &edges, parties, index, zone_reach));
     Ok(found)
+}
+
+/// A limit in nm and the written rule that set it; none for a pour's own
+/// edge clearance.
+type HeldTo = (i64, Option<String>);
+
+/// The limit `zone` is held to and the written rule that set it: its own
+/// edge clearance when it has one (none for 0), else the rule's.
+fn zone_limit(rules: &DrcRules, zone: &Party) -> Option<HeldTo> {
+    match zone.own {
+        Some(nm) => (nm > 0).then_some((nm, None)),
+        None if rules.sets(LimitKind::MinEdgeClearance) => {
+            let (nm, rule) =
+                rules.object_limit(LimitKind::MinEdgeClearance, zone.net, zone.layers)?;
+            Some((nm, Some(rule)))
+        }
+        None => None,
+    }
 }
 
 /// One finding per zone of `zones`, listed as in `index`, that is closer to
@@ -120,9 +154,9 @@ fn zone_violations(
     index: &FillIndex,
     reach: i64,
 ) -> Vec<Violation> {
-    let zones: Vec<(Party, Option<(i64, String)>)> = zones
+    let zones: Vec<(Party, Option<HeldTo>)> = zones
         .map(|zone| {
-            let limit = rules.object_limit(LimitKind::MinEdgeClearance, zone.net, zone.layers);
+            let limit = zone_limit(rules, &zone);
             (zone, limit)
         })
         .collect();
@@ -148,7 +182,7 @@ fn zone_violations(
                 measured_nm,
                 required_nm: limit,
                 keepout: None,
-                rule: Some(rule),
+                rule,
                 length_group: None,
             })
         })

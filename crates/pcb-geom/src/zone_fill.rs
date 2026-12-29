@@ -34,7 +34,10 @@ mod splice;
 pub use affected::zones_affected_by;
 pub use edge::EdgeGaps;
 pub use plan::{FillPlan, MissingFills};
-pub use refill::{zone_fills_after, zone_fills_after_on};
+pub use refill::{
+    zone_fills_after, zone_fills_after_keeping_edges, zone_fills_after_keeping_edges_on,
+    zone_fills_after_on,
+};
 pub use shape::shaped_outline_mm;
 
 use std::cmp::Reverse;
@@ -222,12 +225,25 @@ pub fn zone_fills_for_output_keeping_edges(board: &PcbBoard, gaps: &EdgeGaps) ->
 /// filled, since a pour is cut by the pours filled before it. Pockets are
 /// not resolved.
 pub fn zone_fills_of_nets(board: &PcbBoard, nets: &BTreeSet<u32>) -> ZoneFills {
+    zone_fills_of_nets_keeping_edges(board, nets, &EdgeGaps::none())
+}
+
+/// [`zone_fills_of_nets`] with each pour kept the board outline clearance
+/// `gaps` gives it (#4382): the island check of loop removal reads the
+/// copper the board shows.
+pub fn zone_fills_of_nets_keeping_edges(
+    board: &PcbBoard,
+    nets: &BTreeSet<u32>,
+    gaps: &EdgeGaps,
+) -> ZoneFills {
     let mut order = pour_fill_order(board);
     let last = order
         .iter()
         .rposition(|&index| nets.contains(&board.zones[index].net));
     order.truncate(last.map_or(0, |at| at + 1));
-    FillPlan::of(board, order, false).fill_here()
+    FillPlan::of(board, order, false)
+        .with_edge_gaps(gaps.clone())
+        .fill_here()
 }
 
 /// The pours of `board` in the order they fill, as indices of

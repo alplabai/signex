@@ -101,13 +101,14 @@ fn an_older_build_opens_a_pour_necks_board_read_only() {
     let text = save(&with(pour(0.25)));
     let older = FormatVersion {
         current: SNXPCB_FORMAT_V1_24,
-        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
+        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 2],
         ..SNXPCB_VERSION
     };
     let token = token_of(&text);
     assert!(older.is_newer_minor(token));
     assert!(older.refuse_save(SNXPCB_FORMAT_POUR_NECKS).is_err());
     assert!(SNXPCB_VERSION.readable.contains(&SNXPCB_FORMAT_POUR_NECKS));
-    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_POUR_NECKS);
+    // 1.26 (#4380) came after it: this build reads 1.25 as its own.
+    assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_V1_26);
     assert!(!SNXPCB_VERSION.is_newer_minor(SNXPCB_FORMAT_POUR_NECKS));
 }

@@ -116,6 +116,10 @@ pub struct Board3dInput<'a> {
     /// Whether the via drills are cut into the laminate, as in the STEP
     /// file; the via copper is drawn either way. The 3D view cuts them.
     pub include_vias: bool,
+    /// The board-edge clearance each pour keeps when it fills (#4382), as
+    /// the board's rules give it: the pours' copper is the one the 2D view
+    /// and the fabrication files show.
+    pub edge_gaps: &'a pcb_geom::EdgeGaps,
 }
 
 /// Which face a component sits on.
@@ -288,7 +292,7 @@ pub fn build_board_scene(input: &Board3dInput<'_>) -> BoardScene3d {
     // does not reach 3D: see `docs/RENDERING_RULES.md`, "board-3d".
     let every = PcbSnapshot::from_board(board);
     let view = all_layers_of(input.view);
-    let fills = pcb_geom::zone_fills(board);
+    let fills = pcb_geom::zone_fills_keeping_edges(board, input.edge_gaps);
     let shown = PcbSnapshot::from_board_with_view(board, &view).with_zone_fills(&fills);
     let heights = StackHeights::of(board, thickness);
     let mut out = BoardScene3d {

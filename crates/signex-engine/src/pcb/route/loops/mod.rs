@@ -13,7 +13,7 @@ mod chain;
 
 use std::collections::BTreeSet;
 
-use pcb_geom::{ItemRef, end_contacts, net_graph};
+use pcb_geom::{EdgeGaps, ItemRef, end_contacts, net_graph};
 use signex_types::pcb::PcbBoard;
 
 use super::RouteDraft;
@@ -60,6 +60,31 @@ pub fn loop_removal_counted(
     route_nets: &[u32],
     options: LoopRemoval,
 ) -> (Vec<BoardItemId>, LoopWork) {
+    loop_removal_counted_keeping_edges(board, draft, route_nets, options, &EdgeGaps::none())
+}
+
+/// [`loop_removal`] whose island check fills each pour keeping the board
+/// outline clearance `gaps` gives it (#4382), as the board shows it: copper
+/// the edge gap takes away does not keep an island joined.
+pub fn loop_removal_keeping_edges(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    route_nets: &[u32],
+    options: LoopRemoval,
+    gaps: &EdgeGaps,
+) -> Vec<BoardItemId> {
+    loop_removal_counted_keeping_edges(board, draft, route_nets, options, gaps).0
+}
+
+/// [`loop_removal_counted`] with the edge gaps of
+/// [`loop_removal_keeping_edges`].
+pub fn loop_removal_counted_keeping_edges(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    route_nets: &[u32],
+    options: LoopRemoval,
+    gaps: &EdgeGaps,
+) -> (Vec<BoardItemId>, LoopWork) {
     let mut work = LoopWork::default();
     if !options.remove || draft.tracks.is_empty() {
         return (Vec::new(), work);
@@ -99,7 +124,7 @@ pub fn loop_removal_counted(
     if removed.is_empty() || graph.touches_foreign(&after, &removed) {
         return (Vec::new(), work);
     }
-    let check = graph.keeps_islands(&after, &removed);
+    let check = graph.keeps_islands_keeping_edges(&after, &removed, gaps);
     work.pours_filled = check.pours_filled;
     if !check.kept {
         return (Vec::new(), work);

@@ -628,6 +628,7 @@ fn the_scene_and_the_copper_gerber_agree_on_a_self_crossing_solid_zone() {
         models: &HashMap::new(),
         colors: crate::pcb_canvas::layer_style::board_3d_colors(),
         include_vias: false,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     });
     let in_scene = |x: f64, y: f64| {
         let origin = [x as f32, -y as f32, scene.thickness_mm + 1.0];

@@ -145,6 +145,7 @@ define_ids! {
     PCB_PRIM_AREA_COUNT = "pcb-prim-area-count";
     PCB_PRIM_POUR_SETTINGS = "pcb-prim-pour-settings";
     PCB_PRIM_CLEARANCE = "pcb-prim-clearance";
+    PCB_PRIM_EDGE_CLEARANCE = "pcb-prim-edge-clearance";
     PCB_PRIM_MIN_THICKNESS = "pcb-prim-min-thickness";
     PCB_PRIM_KEEPOUT_KINDS = "pcb-prim-keepout-kinds";
     PCB_PRIM_KEEPOUT_ALL_COPPER = "pcb-prim-keepout-all-copper";

@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use iced::Task;
 use signex_engine::pcb::board_tools::{
     StitchArea, ToolEdit, ToolRefusal, add_teardrops, arrange_in_box, default_stitch_pitch_mm,
-    gloss_tracks, keepout_from_selection, outline_from_tracks, remove_teardrops, stitch_vias,
+    gloss_tracks, keepout_from_selection, outline_from_tracks, remove_teardrops,
+    stitch_vias_keeping_edges,
 };
 use signex_i18n::{Translatable, ids};
 use signex_types::pcb::{PcbBoard, Point};
@@ -138,6 +139,22 @@ pub(super) fn run(
     copper: bool,
     build: impl FnOnce(&PcbBoard, &dyn Fn(u32, u32) -> i64) -> Result<ToolEdit, String>,
 ) -> Ran {
+    run_keeping_edges(app, args, copper, |board, gap, _| build(board, gap))
+}
+
+/// [`run`] for a tool that reads pour copper: `build` also gets the
+/// board-edge clearance each pour keeps under the board's rules (#4382),
+/// none when the rules cannot be read.
+fn run_keeping_edges(
+    app: &mut Signex,
+    args: &CommandArgs,
+    copper: bool,
+    build: impl FnOnce(
+        &PcbBoard,
+        &dyn Fn(u32, u32) -> i64,
+        &pcb_geom::EdgeGaps,
+    ) -> Result<ToolEdit, String>,
+) -> Ran {
     let path = match named_board(app, args) {
         Ok(path) => path,
         Err(reason) => return refused(reason),
@@ -151,7 +168,10 @@ pub(super) fn run(
         Err(_) => None,
     };
     let gap = |a: u32, b: u32| pair_gap(rules.as_ref(), a, b);
-    let built = match build(board, &gap) {
+    let edge_gaps = (rules.as_ref())
+        .map(|r| r.pour_edge_gaps(board))
+        .unwrap_or_default();
+    let built = match build(board, &gap, &edge_gaps) {
         Ok(edit) => Ok(edit),
         Err(reason) => return refused(reason),
     };
@@ -166,7 +186,7 @@ pub(super) fn run(
 
 /// `stitch_vias document=.. (id=<zone> | start=x,y end=x,y) net=? pitch=?`.
 pub(crate) fn stitch_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    run(app, args, true, |board, gap| {
+    run_keeping_edges(app, args, true, |board, gap, edge_gaps| {
         let zone = zone_id(args)?;
         let corners = (point(args, "start")?, point(args, "end")?);
         let area = match (zone, corners) {
@@ -179,8 +199,32 @@ pub(crate) fn stitch_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
             _ => default_stitch_pitch_mm(board),
         };
         let net = net(board, args).map_err(|r| r.to_string())?;
+        let gap = KeptGaps {
+            pair: gap,
+            edges: edge_gaps,
+        };
         stitch_vias(board, area, net, pitch, gap, Uuid::now_v7).map_err(|r| r.to_string())
     })
+}
+
+/// The clearance between two nets and the board-edge clearance each pour
+/// keeps (#4382), as Via Stitching reads them.
+struct KeptGaps<'a, F> {
+    pair: F,
+    edges: &'a pcb_geom::EdgeGaps,
+}
+
+/// The engine's Via Stitching over the pours as filled, their edge gaps
+/// kept: no via lands in a gap a pour keeps from the board edge.
+fn stitch_vias<F: Fn(u32, u32) -> i64>(
+    board: &PcbBoard,
+    area: StitchArea,
+    net: Option<u32>,
+    pitch_mm: f64,
+    gap: KeptGaps<'_, F>,
+    ids: impl FnMut() -> Uuid,
+) -> Result<ToolEdit, ToolRefusal> {
+    stitch_vias_keeping_edges(board, area, net, pitch_mm, gap.pair, gap.edges, ids)
 }
 
 /// The nets `net` names, or every net.

@@ -93,13 +93,18 @@ fn board_status_now(
 /// for the job instead.
 fn connection_counts_of(app: &Signex, path: &Path, board: &PcbBoard) -> pcb_geom::ConnectionCounts {
     let revision = app.board_revision(path);
+    // Counts of other edge gaps (a rule edited since) are worked out again.
+    let gaps = app.pour_edge_gaps_now(path, board);
     match app
         .interaction_state
         .pcb_ratsnest
-        .counts_for(path, revision)
+        .counts_keeping(path, revision, &gaps)
     {
         Some(counts) => counts.clone(),
-        None => pcb_geom::fills_and_rats(board, None).counts,
+        None => {
+            let one = pcb_geom::OneWorker;
+            pcb_geom::fills_and_rats_keeping_edges_on(board, None, &gaps, &one).counts
+        }
     }
 }
 

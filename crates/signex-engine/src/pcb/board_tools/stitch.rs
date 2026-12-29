@@ -2,7 +2,9 @@
 //! area or a rectangle, each placed only where `pcb_geom::stitch_points`
 //! finds it clear. The vias take the board's via size. One undo step.
 
-use pcb_geom::{PointNm, Polygon, stitch_points, stitch_spec_mm, zone_area, zone_fills};
+use pcb_geom::{
+    EdgeGaps, PointNm, Polygon, stitch_points, stitch_spec_mm, zone_area, zone_fills_keeping_edges,
+};
 use signex_types::pcb::{PcbBoard, Point, Via};
 use uuid::Uuid;
 
@@ -41,9 +43,32 @@ pub fn stitch_vias<F: Fn(u32, u32) -> i64>(
     net: Option<u32>,
     pitch_mm: f64,
     clearance: F,
+    ids: impl FnMut() -> Uuid,
+) -> Result<ToolEdit, ToolRefusal> {
+    stitch_vias_keeping_edges(
+        board,
+        area,
+        net,
+        pitch_mm,
+        clearance,
+        &EdgeGaps::none(),
+        ids,
+    )
+}
+
+/// [`stitch_vias`] over a pour filled keeping the board outline clearance
+/// `edge_gaps` gives it (#4382): the vias land on the copper the board
+/// shows, never in the gap a pour keeps from the edge.
+pub fn stitch_vias_keeping_edges<F: Fn(u32, u32) -> i64>(
+    board: &PcbBoard,
+    area: StitchArea,
+    net: Option<u32>,
+    pitch_mm: f64,
+    clearance: F,
+    edge_gaps: &EdgeGaps,
     mut ids: impl FnMut() -> Uuid,
 ) -> Result<ToolEdit, ToolRefusal> {
-    let (pieces, area_net) = area_pieces(board, area)?;
+    let (pieces, area_net) = area_pieces(board, area, edge_gaps)?;
     let net = net
         .or(area_net)
         .filter(|n| *n != 0)
@@ -85,6 +110,7 @@ pub fn stitch_vias<F: Fn(u32, u32) -> i64>(
 fn area_pieces(
     board: &PcbBoard,
     area: StitchArea,
+    edge_gaps: &EdgeGaps,
 ) -> Result<(Vec<Polygon>, Option<u32>), ToolRefusal> {
     match area {
         StitchArea::Zone(id) => {
@@ -95,7 +121,7 @@ fn area_pieces(
                 .find(|(_, z)| z.uuid == id)
                 .ok_or(ToolRefusal::NothingSelected)?;
             let pieces = if zone.is_pour() {
-                zone_fills(board)
+                zone_fills_keeping_edges(board, edge_gaps)
                     .of(index)
                     .map(|fill| fill.pieces.clone())
                     .unwrap_or_default()

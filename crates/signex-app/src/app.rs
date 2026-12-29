@@ -405,6 +405,9 @@ impl Signex {
         // D9).
         self.readmit_owed_solves_before(&message);
         let mut tasks = vec![self.dispatch_update(message)];
+        // The 3D view's pour edge gaps follow the board and its rules here,
+        // never in the view (#4382).
+        self.sync_board_3d_edge_gaps();
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }

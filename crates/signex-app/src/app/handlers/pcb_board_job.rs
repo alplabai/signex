@@ -10,7 +10,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use iced::Task;
+use pcb_geom::EdgeGaps;
 use signex_i18n::{ids, t};
+use signex_types::pcb::PcbBoard;
 
 use crate::app::state::{BoardWorked, Landed, RatsnestKey};
 use crate::app::{Message, PcbMsg, Signex, TabKind};
@@ -51,6 +53,22 @@ impl Signex {
     /// flight; nothing where the work runs inline.
     pub(crate) fn sync_board_work(&mut self) -> Task<Message> {
         sync_board_work(self, None)
+    }
+
+    /// The edge gaps the board of `key` keeps now (#4299), worked out again
+    /// only when its revision or rules moved; what is held of that revision
+    /// with other gaps is dropped, so a rule edit refills it (#4389). `None`
+    /// for a board that is not open.
+    pub(crate) fn follow_edge_gaps(&mut self, key: &RatsnestKey) -> Option<Arc<EdgeGaps>> {
+        follow_edge_gaps(self, key)
+    }
+
+    /// The edge gaps `board`, the open board at `path`, keeps now: those
+    /// held for it when they were worked out from its current revision and
+    /// rules, else worked out here without keeping them. A query reads
+    /// this, so it compiles the rules only when nothing current is held.
+    pub(crate) fn pour_edge_gaps_now(&self, path: &Path, board: &PcbBoard) -> Arc<EdgeGaps> {
+        pour_edge_gaps_now(self, path, board)
     }
 
     /// Start the job of `key` (a board and its revision, in view or not),
@@ -126,24 +144,56 @@ fn start_board_work_for(app: &mut Signex, key: RatsnestKey) -> Task<Message> {
     sync_board_work(app, Some(key))
 }
 
+fn pour_edge_gaps_now(app: &Signex, path: &Path, board: &PcbBoard) -> Arc<EdgeGaps> {
+    let docs = &app.document_state;
+    let revision = app.board_revision(path);
+    let ratsnest = &app.interaction_state.pcb_ratsnest;
+    ratsnest
+        .gaps_now(path, |inputs| docs.gap_inputs_are(path, revision, inputs))
+        .unwrap_or_else(|| Arc::new(docs.board_pour_edge_gaps(path, board)))
+}
+
+fn follow_edge_gaps(app: &mut Signex, key: &RatsnestKey) -> Option<Arc<EdgeGaps>> {
+    let docs = &app.document_state;
+    let ratsnest = &mut app.interaction_state.pcb_ratsnest;
+    let held = ratsnest.gaps_now(&key.0, |inputs| docs.gap_inputs_are(&key.0, key.1, inputs));
+    let gaps = match held {
+        Some(gaps) => gaps,
+        None => {
+            let board = docs.pcb_board(&key.0)?;
+            let gaps = Arc::new(docs.board_pour_edge_gaps(&key.0, board));
+            let inputs = docs.gap_inputs(&key.0, key.1);
+            ratsnest.keep_gaps_now(key.0.clone(), inputs, Arc::clone(&gaps));
+            gaps
+        }
+    };
+    ratsnest.follow_gaps(key, &gaps);
+    Some(gaps)
+}
+
 fn sync_board_work(app: &mut Signex, wanted: Option<RatsnestKey>) -> Task<Message> {
     let Some(key) = wanted.or_else(|| app.active_board_work_key()) else {
         return Task::none();
     };
-    let ratsnest = &mut app.interaction_state.pcb_ratsnest;
-    if ratsnest.runs_inline() {
+    if app.interaction_state.pcb_ratsnest.runs_inline() {
         return Task::none();
     }
+    // The rules are compiled again only when the board or its rules moved.
+    let Some(gaps) = app.follow_edge_gaps(&key) else {
+        return Task::none();
+    };
+    let ratsnest = &mut app.interaction_state.pcb_ratsnest;
     let Some(board) = app.document_state.pcb_board(&key.0) else {
         return Task::none();
     };
     let Some(job) = ratsnest.start_job(&key, board) else {
         return Task::none();
     };
+    let job = job.keeping_edges((*gaps).clone());
     let id = job.id();
     // Held by the task, then its message: a task dropped unlanded (a
     // driver past its time budget) frees the board's slot.
-    let Some(ticket) = ratsnest.job_ticket(&key.0) else {
+    let Some(ticket) = (app.interaction_state.pcb_ratsnest).job_ticket(&key.0) else {
         return Task::none();
     };
     Task::perform(

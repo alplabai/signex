@@ -217,6 +217,7 @@ pub(super) fn zone_facts(
         min_island_area: shared(zones.iter().map(|z| z.min_island_area)),
         neck_width: shared(zones.iter().map(|z| z.neck_width)),
         remove_dead_islands: shared(zones.iter().map(|z| z.remove_dead_islands)),
+        edge_clearance: shared(zones.iter().map(|z| z.edge_clearance)),
         copper: pour_copper(board, zones, fills),
         shelved: zones
             .iter()
@@ -270,6 +271,7 @@ pub(crate) fn zone_edit(edit: &PrimitiveEdit) -> Option<ZoneEdit> {
         PrimitiveEdit::Layer(layer) => ZoneEdit::Layer(PcbLayer::Copper(layer)),
         PrimitiveEdit::Net(net) => ZoneEdit::Net(net),
         PrimitiveEdit::Number(F::Clearance, v) => ZoneEdit::Clearance(v),
+        PrimitiveEdit::EdgeClearance(v) => ZoneEdit::EdgeClearance(v),
         PrimitiveEdit::Number(F::MinThickness, v) => ZoneEdit::MinThickness(v),
         PrimitiveEdit::Number(F::Priority, v) => ZoneEdit::Priority(v),
         PrimitiveEdit::Number(F::MinIslandArea, v) => ZoneEdit::MinIslandArea(v),

@@ -6,6 +6,7 @@
 mod copper_drawings;
 mod custom_pad_openings;
 mod drill_slots;
+mod edge_gaps;
 mod end_caps;
 mod failed_fills;
 pub(crate) mod fixture;
@@ -260,6 +261,7 @@ fn zone(layer: &str) -> Zone {
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),

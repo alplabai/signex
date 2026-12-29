@@ -273,7 +273,8 @@ fn rekey_only_unrouted(app: &mut Signex, old_path: &Path, new_path: &Path) {
 }
 
 fn undocked_pcb_snapshot(app: &Signex, path: &Path, board: &PcbBoard) -> PcbSnapshot {
-    let fills = pcb_geom::zone_fills(board);
+    let gaps = app.board_pour_edge_gaps(path, board);
+    let fills = pcb_geom::zone_fills_keeping_edges(board, &gaps);
     let snapshot = app.pcb_snapshot_for(path, board).with_zone_fills(&fills);
     if !app.pcb_layer_view(path).ratsnest_drawn() {
         return snapshot;

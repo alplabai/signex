@@ -139,6 +139,7 @@ fn area(n: u128, fill: &str, net: u32) -> signex_types::pcb::Zone {
         min_island_area: 0.0,
         neck_width: 0.0,
         remove_dead_islands: false,
+        edge_clearance: None,
         shelved: false,
         unfilled: false,
         corners: Default::default(),
