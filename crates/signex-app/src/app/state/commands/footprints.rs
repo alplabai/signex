@@ -108,6 +108,7 @@ impl DocumentState {
             board: path,
             label: None,
             refused_as: None,
+            notices: Vec::new(),
             answer: BoardAnswer::Read(BoardRead::FootprintText {
                 footprint,
                 which,
@@ -149,6 +150,7 @@ fn plan_footprints(
         commands,
         label: Some(label),
         refused_as: Some(ids::PCB_FOOTPRINT_COMMAND_REFUSED),
+        notices: Vec::new(),
         answer: BoardAnswer::Read(read),
     }))
 }

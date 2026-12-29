@@ -6,20 +6,18 @@
 
 use serde_json::{Value, json};
 use signex_net::{
-    BusExtra, BusExtraKind, EndSpec, ExtraItem, ExtraKind, JoinedPort, RunEnd, WireIntent,
-    bus_intent, dangling_bus_ends, wire_intent,
+    BusExtra, BusExtraKind, EndSpec, JoinedPort, RunEnd, WireIntent, bus_intent, dangling_bus_ends,
+    wire_intent,
 };
 use signex_types::schematic::{Point, SchematicSheet, symbol_crossed_by};
 
-use super::project_names::{aliases_of, needing_merge, project_change_refusal};
 use super::{CommandArgs, CommandOutcome, OperandValue, RunShown};
 use crate::app::Signex;
 use crate::app::handlers::canvas::{DEFAULT_WIRE_STYLE, bus_commands, wire_commands};
 use crate::app::handlers::dock::row_edit::row_edit;
 use crate::app::state::PlacedRun;
-
-/// How many touched items a refusal names before it says "and N more".
-const NAMED_EXTRAS: usize = 3;
+use crate::app::state::placement_checks::{NAMED_EXTRAS, extra_refusal, sheet_after};
+use crate::app::state::project_names::{aliases_of, needing_merge, project_change_refusal};
 
 type Segments = Vec<(Point, Point)>;
 
@@ -33,34 +31,6 @@ fn flag(args: &CommandArgs, name: &str) -> bool {
 
 fn at(p: Point) -> String {
     format!("{},{}", p.x, p.y)
-}
-
-pub(super) fn describe(item: &ExtraItem) -> String {
-    let what = match item.kind {
-        ExtraKind::Pin => format!("pin {}", item.identity),
-        ExtraKind::Label => format!("label `{}`", item.identity),
-        ExtraKind::Junction => "a junction".to_string(),
-        ExtraKind::Wire => "another wire".to_string(),
-        ExtraKind::SheetPin => format!("sheet pin {}", item.identity),
-        ExtraKind::NoConnect => "a no-connect marker".to_string(),
-        ExtraKind::Bus => "a bus".to_string(),
-    };
-    format!("{what} at {}", at(item.position))
-}
-
-/// The refusal for items `what` (a wire, or a label on a pin) would pull in.
-pub(super) fn extra_refusal(what: &str, extra: &[ExtraItem]) -> String {
-    let named: Vec<String> = extra.iter().take(NAMED_EXTRAS).map(describe).collect();
-    let more = extra.len().saturating_sub(NAMED_EXTRAS);
-    let tail = if more > 0 {
-        format!(" and {more} more")
-    } else {
-        String::new()
-    };
-    format!(
-        "the {what} also touches {}{tail}, which would join them to the net; route around them",
-        named.join(", ")
-    )
 }
 
 fn bus_extra_refusal(extra: &[BusExtra]) -> String {
@@ -141,14 +111,6 @@ impl Signex {
         checked_segments(self, sheet, start, end, what)
     }
 
-    /// The edit target with `commands` applied, on a copy: nothing real moves.
-    pub(super) fn sheet_after(
-        sheet: &SchematicSheet,
-        commands: &[signex_engine::Command],
-    ) -> Result<SchematicSheet, String> {
-        sheet_after(sheet, commands)
-    }
-
     /// What the operand `name` named at `at`: the pin, for a pin reference.
     fn end_spec(&self, args: &CommandArgs, name: &str, at: Point) -> EndSpec {
         end_spec(self, args, name, at)
@@ -221,23 +183,11 @@ fn checked_segments(
     Ok(segments)
 }
 
-fn sheet_after(
-    sheet: &SchematicSheet,
-    commands: &[signex_engine::Command],
-) -> Result<SchematicSheet, String> {
-    let mut scratch = signex_engine::Engine::new(sheet.clone())
-        .map(crate::app::engine_ids::with_app_ids)
-        .map_err(|e| e.to_string())?;
-    scratch
-        .execute_batch(commands.to_vec())
-        .map_err(|e| e.to_string())?;
-    Ok(scratch.document().clone())
-}
-
 fn end_spec(app: &Signex, args: &CommandArgs, name: &str, at: Point) -> EndSpec {
     match args.operand(name) {
         Some(OperandValue::PinRef { designator, pin }) => app
-            .pin_ref(designator, pin)
+            .document_state
+            .pin_ref(&app.call_context(()), designator, pin)
             .map_or_else(|_| EndSpec::at(at), |resolved| resolved.end_spec(at)),
         _ => EndSpec::at(at),
     }
@@ -257,7 +207,7 @@ fn plan_wire(
     let segments = app.checked_segments(before, start, end, "wire")?;
     // The person's Tab form is theirs; a run takes the default (#2326).
     let commands = wire_commands(&segments, DEFAULT_WIRE_STYLE);
-    let after = Signex::sheet_after(before, &commands)?;
+    let after = sheet_after(before, &commands)?;
     let intent = wire_intent(
         before,
         &after,
@@ -267,7 +217,10 @@ fn plan_wire(
     // On a project sheet whose net reaches other sheets the project check
     // alone judges names; the per-sheet verdict only for the rest.
     let sheet_short = intent.short();
-    let short = sheet_short && !app.project_judges_names(&after, &[start, end]);
+    let short = sheet_short
+        && !app
+            .document_state
+            .project_judges_names(&after, &[start, end]);
     let names = intent.merged_names();
     let end_names = intent.end_names.clone();
     let WireIntent {
@@ -303,7 +256,11 @@ fn plan_wire(
         ));
     }
     // Names on other sheets: a name that reaches the net from there counts.
-    let judged = app.project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?;
+    let judged = app.document_state.project_name_changes(
+        &after,
+        &[start, end],
+        flag(args, "allow_merge"),
+    )?;
     let project_judged = judged.is_some();
     let project = judged.unwrap_or_default();
     let rename = needing_merge(&project);
@@ -391,7 +348,7 @@ fn plan_bus(
         .document();
     let segments = app.checked_segments(sheet, start, end, "bus")?;
     let commands = bus_commands(&segments);
-    let after = Signex::sheet_after(sheet, &commands)?;
+    let after = sheet_after(sheet, &commands)?;
     let intent = bus_intent(sheet, &after, start, end);
     if !intent.extra.is_empty() {
         return Err(bus_extra_refusal(&intent.extra));
@@ -406,6 +363,7 @@ fn plan_bus(
     }
     // Member nets joined across sheets by the run, with names that differ.
     let project = app
+        .document_state
         .project_name_changes(&after, &[start, end], flag(args, "allow_merge"))?
         .unwrap_or_default();
     if let Some(change) = needing_merge(&project)

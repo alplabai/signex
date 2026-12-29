@@ -13,6 +13,7 @@
 //! at the start; if one changed, or a project sheet was opened or closed, by
 //! completion, the edit is refused, nothing applied. An edit that needs no
 //! disk (a loose sheet, a project whose sheets are all open) runs at once.
+//! The checks take the reads from the state (`state/edit_reads.rs`).
 //! Rules: `docs/AGENT_EDITS.md`, "Edits that read the disk".
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -32,8 +33,8 @@ use super::placement_operands::text;
 use super::{CommandArgs, CommandOutcome};
 use crate::app::agent::{AgentMsg, Origin};
 use crate::app::project_sheets::{
-    OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet, assemble_project_sheets_quiet_from,
-    open_sheets_snapshot, project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
+    OpenSheets, ProjectSheetSet, assemble_project_sheets_quiet_from, open_sheets_snapshot,
+    project_pages, resolve_child_reference_quiet, resolve_netlist_root_for,
 };
 use crate::app::state::scope::{CaseFold, path_key_with};
 use crate::app::{Message, Signex};
@@ -259,84 +260,7 @@ pub struct ReadsLoaded {
     pub(crate) reads: Arc<EditReads>,
 }
 
-/// Whether every sheet the project walk from `root` and `pages` reaches is
-/// open, so assembling the project reads no file.
-fn project_in_memory(app: &Signex, pages: &[PathBuf], root: &Path, fold: CaseFold) -> bool {
-    let engines = &app.document_state.engines;
-    let mut queue: Vec<PathBuf> = pages.to_vec();
-    queue.push(root.to_path_buf());
-    let mut visited: HashSet<String> = HashSet::new();
-    while let Some(path) = queue.pop() {
-        if !visited.insert(path_key_with(&path, fold)) {
-            continue;
-        }
-        let Some(engine) = engines.get(&path) else {
-            return false;
-        };
-        let dir = path.parent().unwrap_or_else(|| Path::new(""));
-        queue.extend(
-            engine
-                .document()
-                .child_sheets
-                .iter()
-                .filter_map(|c| resolve_child_reference_quiet(dir, &c.filename).ok()),
-        );
-    }
-    true
-}
-
 impl Signex {
-    /// The project of `sheet` for an edit's check: the prefetched read with
-    /// the open sheets in their live state, else, when every sheet is open,
-    /// assembled from memory. Never read here.
-    pub(super) fn edit_project_set(&self, sheet: &Path) -> Result<ProjectSheetSet, String> {
-        edit_project_set(self, sheet)
-    }
-
-    /// For a loose target, what its sheet symbols' files place, as read.
-    pub(super) fn prefetched_subtree(&self) -> Option<&ProjectSheetSet> {
-        prefetched_subtree(self)
-    }
-
-    /// The prefetched read of `key`.
-    pub(super) fn prefetched_part(&self, key: &PartKey) -> Result<ResolvedPlacement, String> {
-        prefetched_part(self, key)
-    }
-
-    /// The sheet at `path` for an edit: open, else the prefetched file.
-    pub(super) fn prefetched_sheet(&self, path: &Path) -> Result<Option<SchematicSheet>, String> {
-        prefetched_sheet(self, path)
-    }
-
-    /// The file the snippet at `entry` (its entry path) is placed from
-    /// (#3756): as the edit's reads found it, else as the reuse listing in
-    /// the Model holds it.
-    pub(super) fn prefetched_snippet_file(&self, entry: &Path) -> PathBuf {
-        prefetched_snippet_file(self, entry)
-    }
-
-    /// The library footprint at `address` an edit swaps in or assigns, as
-    /// read (#2937).
-    pub(super) fn prefetched_footprint(&self, address: &PrimitiveRef) -> Result<Footprint, String> {
-        prefetched_footprint(self, address)
-    }
-
-    /// The text file at `path` an edit imports, as read.
-    pub(super) fn prefetched_text(&self, path: &Path) -> Result<String, String> {
-        prefetched_text(self, path)
-    }
-
-    /// The image file at `path` an edit places, as read and checked; a
-    /// refusal is said in the person's language.
-    pub(super) fn prefetched_image(&self, path: &Path) -> Result<Arc<PickedImage>, String> {
-        prefetched_image(self, path)
-    }
-
-    /// Whether `path` leaves its project folder through a link, as read.
-    pub(super) fn prefetched_escape(&self, path: &Path) -> Result<bool, String> {
-        prefetched_escape(self, path)
-    }
-
     /// Start the reads `command` needs whatever its checks find (a library
     /// row, a child file, a link check) and run it when they land; `None` when
     /// it needs none (or is already running on its reads) and runs now. A
@@ -493,101 +417,6 @@ impl Signex {
     }
 }
 
-fn edit_project_set(app: &Signex, sheet: &Path) -> Result<ProjectSheetSet, String> {
-    let docs = &app.document_state;
-    let project = docs
-        .document_project(sheet)
-        .ok_or("the sheet is in no project")?;
-    if let Some(read) = docs
-        .agent_edits
-        .reads
-        .as_ref()
-        .and_then(|r| r.project.as_ref())
-    {
-        return Ok(
-            read.with_live_sheets(|path| docs.engines.get(path).map(|engine| engine.document()))
-        );
-    }
-    let fold = crate::app::state::project_case::fold_of(Some(project));
-    let (pages, root) = (
-        project_pages(Some(project)),
-        resolve_netlist_root_for(docs, sheet),
-    );
-    if project_in_memory(app, &pages, &root, fold) {
-        return Ok(assemble_project_sheets_quiet(docs, &pages, &root, fold));
-    }
-    // `run_operands` reads the project and runs the command again.
-    docs.agent_edits.project_wanted.set(true);
-    Err(NOT_READ.to_string())
-}
-
-fn prefetched_subtree(app: &Signex) -> Option<&ProjectSheetSet> {
-    let reads = app.document_state.agent_edits.reads.as_ref()?;
-    reads.subtree.as_ref()
-}
-
-fn prefetched_part(app: &Signex, key: &PartKey) -> Result<ResolvedPlacement, String> {
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    match reads.and_then(|r| r.parts.get(key)) {
-        Some(read) => read.clone(),
-        None => Err(NOT_READ.to_string()),
-    }
-}
-
-fn prefetched_sheet(app: &Signex, path: &Path) -> Result<Option<SchematicSheet>, String> {
-    if let Some(engine) = app.document_state.engines.get(path) {
-        return Ok(Some(engine.document().clone()));
-    }
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    match reads.and_then(|r| r.children.get(path)) {
-        Some(read) => read.clone(),
-        None => Err(NOT_READ.to_string()),
-    }
-}
-
-fn prefetched_snippet_file(app: &Signex, entry: &Path) -> PathBuf {
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    match reads.and_then(|r| r.snippet_files.get(entry)) {
-        Some(real) => real.clone(),
-        None => app.reuse_file(ReuseKind::Snippet, entry),
-    }
-}
-
-fn prefetched_footprint(app: &Signex, address: &PrimitiveRef) -> Result<Footprint, String> {
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    match reads.and_then(|r| r.footprints.get(address)) {
-        Some(read) => read.clone(),
-        None => Err(NOT_READ.to_string()),
-    }
-}
-
-fn prefetched_text(app: &Signex, path: &Path) -> Result<String, String> {
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    match reads.and_then(|r| r.texts.get(path)) {
-        Some(read) => read.clone(),
-        None => Err(NOT_READ.to_string()),
-    }
-}
-
-fn prefetched_image(app: &Signex, path: &Path) -> Result<Arc<PickedImage>, String> {
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    match reads.and_then(|r| r.images.get(path)) {
-        Some(Ok(picked)) => Ok(Arc::clone(picked)),
-        Some(Err(error)) => Err(crate::app::images::read_error_text(
-            &app.ui_state.i18n,
-            error,
-        )),
-        None => Err(NOT_READ.to_string()),
-    }
-}
-
-fn prefetched_escape(app: &Signex, path: &Path) -> Result<bool, String> {
-    let reads = app.document_state.agent_edits.reads.as_ref();
-    reads
-        .and_then(|r| r.escapes.get(path).copied())
-        .ok_or_else(|| NOT_READ.to_string())
-}
-
 fn defer_for_reads(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) -> Option<Ran> {
     let (target, plan) = app.read_plan(command, args, false)?;
     Some(app.start_reads(command, args, &target, plan))
@@ -657,7 +486,7 @@ fn plan_project_read(app: &Signex, target: &Path, plan: &mut ReadPlan) {
         .retain(|seed| !page_keys.contains(&path_key_with(seed, fold)));
     // A child-to-be is assembled only by the read: memory walks the
     // project's pages and root, not the files a list is about to place.
-    if !plan.seeds.is_empty() || !project_in_memory(app, &pages, &root, fold) {
+    if !plan.seeds.is_empty() || !docs.project_in_memory(&pages, &root, fold) {
         let open = open_sheets_snapshot(docs);
         plan.project = Some(ProjectRead {
             open,
@@ -974,6 +803,3 @@ impl Signex {
         }
     }
 }
-
-/// The refusal of a check whose read was not planned: never read in `update`.
-const NOT_READ: &str = "a file this edit's check needs was not read first; retry";

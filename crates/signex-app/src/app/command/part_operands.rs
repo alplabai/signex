@@ -20,7 +20,6 @@ use uuid::Uuid;
 
 use super::placement_operands::{Planned, RunShown, run_on_document, run_placement, text};
 use super::queries::pin_id;
-use super::wire_runs::describe;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::handlers::library_place::part_payload;
@@ -32,9 +31,6 @@ use crate::library::messages::ResolvedPlacement;
 use crate::library::state::OpenLibrary;
 
 use super::Ran;
-
-/// How many touched items a connection refusal names.
-const NAMED_CONTACTS: usize = 3;
 
 /// `place_component library=.. part=.. at=x,y [unit=..] [designator=..]
 /// [value=..] [rotation=..] [mirror=x|y] [document=..]`.
@@ -202,16 +198,6 @@ impl Signex {
         parts_carrying(self, sheet, project, designator)
     }
 
-    /// Why the edit `commands` (a part, sheet symbol or entry) is refused
-    /// by the connection rule: a new pin tip or entry lands on something.
-    pub(super) fn refuse_contacts(
-        &self,
-        commands: &[signex_engine::Command],
-        what: &str,
-    ) -> Result<(), String> {
-        refuse_contacts(self, commands, what)
-    }
-
     fn place_component_from_operands(
         &mut self,
         args: &CommandArgs,
@@ -232,7 +218,7 @@ fn part_designator(
     // the cached scan a person's drop may wait on is left alone.
     let docs = &app.document_state;
     let project = match docs.document_project(sheet).map(|p| p.id) {
-        Some(id) => Some((id, app.edit_project_set(sheet)?)),
+        Some(id) => Some((id, app.document_state.edit_project_set(sheet)?)),
         None => None,
     };
     let scan = project.as_ref().map(|(id, set)| {
@@ -282,33 +268,6 @@ fn parts_carrying<'a>(
         .collect()
 }
 
-fn refuse_contacts(
-    app: &Signex,
-    commands: &[signex_engine::Command],
-    what: &str,
-) -> Result<(), String> {
-    let Some(engine) = app.document_state.edit_engine() else {
-        return Ok(());
-    };
-    let before = engine.document();
-    let after = Signex::sheet_after(before, commands)?;
-    let contacts = signex_net::placement_contacts(before, &after);
-    if contacts.is_empty() {
-        return Ok(());
-    }
-    let named: Vec<String> = contacts.iter().take(NAMED_CONTACTS).map(describe).collect();
-    let more = contacts.len().saturating_sub(NAMED_CONTACTS);
-    let tail = if more > 0 {
-        format!(" and {more} more")
-    } else {
-        String::new()
-    };
-    Err(format!(
-        "the {what} would land on {}{tail}; an edit from operands connects nothing it does not name, so place it clear and wire it afterwards",
-        named.join(", ")
-    ))
-}
-
 fn place_component_from_operands(
     app: &mut Signex,
     args: &CommandArgs,
@@ -344,7 +303,9 @@ fn part_pictures(
 ) -> Result<(String, Vec<crate::library::messages::LibraryPicture>), String> {
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
-    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    let resolved = app
+        .document_state
+        .prefetched_part(&(library.root.clone(), table, row_id))?;
     Ok((resolved.internal_pn, resolved.pictures))
 }
 
@@ -362,7 +323,9 @@ fn component_commands(app: &Signex, args: &CommandArgs) -> Result<Vec<Command>, 
         .ok_or("no schematic is open")?;
     let library = app.open_library_scoped(&text(args, "library")?, args)?;
     let (table, row_id) = library_row(library, &text(args, "part")?)?;
-    let resolved = app.prefetched_part(&(library.root.clone(), table, row_id))?;
+    let resolved = app
+        .document_state
+        .prefetched_part(&(library.root.clone(), table, row_id))?;
     let unit = unit_of(args, &resolved)?;
     let reference = app.part_designator(&sheet, args, &resolved, unit)?;
     let value = text(args, "value").ok();
@@ -381,6 +344,6 @@ fn component_commands(app: &Signex, args: &CommandArgs) -> Result<Vec<Command>, 
     let commands = payload
         .place_commands(at, &mut app_ids())
         .map_err(|e| e.to_string())?;
-    app.refuse_contacts(&commands, "part")?;
+    app.document_state.refuse_contacts(&commands, "part")?;
     Ok(commands)
 }

@@ -15,6 +15,7 @@ use super::{
     CommandCall, CommandPlan, PlanRefusal, board_items, board_layers, board_outline, board_rules,
     footprints, named,
 };
+use crate::app::core::event::Notice;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document::DocumentKey;
 use crate::app::state::DocumentState;
@@ -31,6 +32,8 @@ pub(crate) struct BoardPlan {
     /// The refusal that gives a failed run's reason as its `$why`; without
     /// one the reason is said as it is.
     pub(crate) refused_as: Option<MessageId>,
+    /// Said once the run has landed; not when it changed nothing.
+    pub(crate) notices: Vec<Notice>,
     pub(crate) answer: BoardAnswer,
 }
 
@@ -125,6 +128,7 @@ pub(super) fn labelled_edit(
         commands,
         label: Some(label),
         refused_as: None,
+        notices: Vec::new(),
         answer,
     }))
 }

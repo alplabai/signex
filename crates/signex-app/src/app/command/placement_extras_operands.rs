@@ -56,6 +56,7 @@ pub(super) fn place_design_block(app: &mut Signex, args: &CommandArgs) -> Ran {
             let path = path_operand(args)?;
             let at = app.grid_point(args, "at")?;
             let sheet = app
+                .document_state
                 .prefetched_sheet(&path)?
                 .ok_or_else(|| format!("there is no file at {}", path.display()))?;
             let block = app.design_block_from(&path, Ok(Arc::new(sheet)))?;
@@ -76,7 +77,7 @@ pub(super) fn import_graphics(app: &mut Signex, args: &CommandArgs) -> Ran {
         let (_, answer) = place_from_payload(app, |app| {
             let path = path_operand(args)?;
             let at = app.grid_point(args, "at")?;
-            let dxf = app.prefetched_text(&path)?;
+            let dxf = app.document_state.prefetched_text(&path)?;
             let graphics = signex_engine::drawings_from_dxf(
                 &dxf,
                 app.imported_graphics_width_mm(),

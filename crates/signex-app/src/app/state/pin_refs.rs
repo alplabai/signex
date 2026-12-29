@@ -4,12 +4,11 @@
 
 use signex_types::schematic::{InstancePath, Point, SchematicSheet, Symbol, pin_tips};
 
-use crate::app::Signex;
+use super::DocumentState;
+use super::queries::pins::{part_units, pin_id, pin_instance_paths};
+use crate::app::core::call_context::CallContext;
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
-#[cfg(test)]
-pub(super) use crate::app::state::queries::pins::pins_of;
-use crate::app::state::queries::pins::{part_units, pin_id, pin_instance_paths};
 
 /// One pin of a placed unit, as a reference to it reads it.
 struct PlacedPin {
@@ -24,7 +23,7 @@ struct PlacedPin {
 /// pin id (number, else name) matched exactly, else a pin name that only one
 /// pin of the placed units has. Refused, with the reason, for what is not one
 /// tip on this sheet: see "Pin references" in `docs/CLI.md`.
-pub(in crate::app::command) fn pin_tip_of(
+pub(crate) fn pin_tip_of(
     sheet: &SchematicSheet,
     designator: &str,
     pin: &str,
@@ -81,7 +80,7 @@ pub(in crate::app::command) fn pin_tip_of(
 /// What a pin reference resolved to: the tip, and the pin as the netlist names
 /// a terminal (the placed symbol and the pin id). For a sheet entry
 /// (`sheet_pin`), `symbol` is the sheet pin's uuid and `pin` its name.
-pub(in crate::app::command) struct PinRefTip {
+pub(crate) struct PinRefTip {
     pub tip: Point,
     pub symbol: uuid::Uuid,
     pub pin: String,
@@ -90,7 +89,7 @@ pub(in crate::app::command) struct PinRefTip {
 
 impl PinRefTip {
     /// The end the caller named, for the intent checks.
-    pub(in crate::app::command) fn end_spec(&self, at: Point) -> signex_net::EndSpec {
+    pub(crate) fn end_spec(&self, at: Point) -> signex_net::EndSpec {
         if self.sheet_pin {
             signex_net::EndSpec {
                 sheet_pin: Some(self.symbol),
@@ -109,7 +108,7 @@ impl PinRefTip {
 /// on `sheet` (and no part), that sheet's entry. A name that is both, or two
 /// sheet symbols with one name, is refused. See "Pin references" in
 /// `docs/CLI.md`.
-pub(in crate::app::command) fn ref_tip_of(
+fn ref_tip_of(
     sheet: &SchematicSheet,
     name: &str,
     entry: &str,
@@ -203,60 +202,48 @@ fn not_placed_or_missing(
 /// only known per instance path, and the paths are about to change.
 const HIERARCHY_BEING_READ: &str = "the project's sheet hierarchy is being re-read; ask again";
 
-impl Signex {
+impl DocumentState {
     /// Whether `entry`'s project has a hierarchy walk wanted that has not
     /// landed (or is out of date).
     fn hierarchy_being_read(&self, entry: &DocumentEntry) -> bool {
-        hierarchy_being_read(self, entry)
+        entry
+            .project
+            .as_ref()
+            .and_then(|named| self.projects.iter().find(|p| p.path == named.path))
+            .is_some_and(|p| self.project_fs.hierarchy_current(p.id) == Some(false))
     }
 
     /// The tip of `designator.pin` on the sheet an edit acts on (the agent's
     /// target, else the active sheet), never on whichever tab is showing.
-    pub(in crate::app::command) fn pin_ref_tip(
+    pub(crate) fn pin_ref_tip<T>(
         &self,
+        call: &CallContext<T>,
         designator: &str,
         pin: &str,
     ) -> Result<Point, String> {
-        pin_ref_tip(self, designator, pin)
+        (self.pin_ref(call, designator, pin)).map(|resolved| resolved.tip)
     }
 
     /// [`Self::pin_ref_tip`] with the pin as the netlist names it.
-    pub(in crate::app::command) fn pin_ref(
+    pub(crate) fn pin_ref<T>(
         &self,
+        call: &CallContext<T>,
         designator: &str,
         pin: &str,
     ) -> Result<PinRefTip, String> {
-        pin_ref(self, designator, pin)
+        let (Some(path), Some(engine)) = (self.edit_path(), self.edit_engine()) else {
+            return Err("no schematic is open".to_string());
+        };
+        let entry = self
+            .document_entries(call)
+            .into_iter()
+            .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
+            .ok_or("the sheet is not one this session lists")?;
+        // Only a reference that is about to edit waits for a hierarchy re-read.
+        if self.hierarchy_being_read(&entry) {
+            return Err(HIERARCHY_BEING_READ.to_string());
+        }
+        let paths = pin_instance_paths(self, &entry)?;
+        ref_tip_of(engine.document(), designator, pin, &paths)
     }
-}
-
-fn hierarchy_being_read(app: &Signex, entry: &DocumentEntry) -> bool {
-    let docs = &app.document_state;
-    entry
-        .project
-        .as_ref()
-        .and_then(|named| docs.projects.iter().find(|p| p.path == named.path))
-        .is_some_and(|p| docs.project_fs.hierarchy_current(p.id) == Some(false))
-}
-
-fn pin_ref_tip(app: &Signex, designator: &str, pin: &str) -> Result<Point, String> {
-    app.pin_ref(designator, pin).map(|resolved| resolved.tip)
-}
-
-fn pin_ref(app: &Signex, designator: &str, pin: &str) -> Result<PinRefTip, String> {
-    let docs = &app.document_state;
-    let (Some(path), Some(engine)) = (docs.edit_path(), docs.edit_engine()) else {
-        return Err("no schematic is open".to_string());
-    };
-    let entry = app
-        .document_entries()
-        .into_iter()
-        .find(|e| matches!(&e.key, Some(DocumentKey::Schematic(p)) if p == path))
-        .ok_or("the sheet is not one this session lists")?;
-    // Only a reference that is about to edit waits for a hierarchy re-read.
-    if app.hierarchy_being_read(&entry) {
-        return Err(HIERARCHY_BEING_READ.to_string());
-    }
-    let paths = pin_instance_paths(docs, &entry)?;
-    ref_tip_of(engine.document(), designator, pin, &paths)
 }

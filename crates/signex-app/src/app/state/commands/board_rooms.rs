@@ -93,6 +93,7 @@ pub(super) fn room_step(
         commands,
         label: Some(label),
         refused_as: Some(ids::ROOMS_REFUSED),
+        notices: Vec::new(),
         answer: BoardAnswer::Planned(answer),
     })
 }

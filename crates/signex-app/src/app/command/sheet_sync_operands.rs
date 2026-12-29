@@ -229,6 +229,7 @@ fn place_symbol_from_sheet_file(
     let reference = app.child_file_reference(file, allow_merge)?;
     let (_, path, _) = app.child_file_target(file)?;
     let child = app
+        .document_state
         .prefetched_sheet(&path)?
         .ok_or_else(|| format!("there is no file at {}", path.display()))?;
     let sheet = app
@@ -269,7 +270,8 @@ fn place_symbol_from_sheet_file(
     let command = Command::PlaceChildSheet {
         child_sheet: symbol,
     };
-    app.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
         app.refuse_child_names(&command, &path, at)?;
     }
@@ -306,6 +308,7 @@ fn sync_sheet_entries_from_operands(
     })?;
     // The child file was read before the edit ran.
     let child = app
+        .document_state
         .prefetched_sheet(&child_path)?
         .ok_or_else(|| format!("child schematic not found: {}", child_path.display()))?;
     let preview = match direction {
@@ -355,7 +358,8 @@ fn sync_entries_to_symbol(
         .document();
     let ports = signex_engine::ports_for_pin_sync(child, parent, &symbol.filename);
     let command = signex_engine::sync_from_sheet_command(symbol, ports, preview);
-    app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
     row_edit_reporting(app, RunShown::COMMAND, vec![command]).map(|_| ())
 }
 

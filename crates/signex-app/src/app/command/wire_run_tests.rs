@@ -164,8 +164,14 @@ fn a_wire_between_two_pin_references_equals_two_clicks_on_the_tips() {
         let mut clicked = app_with(two_parts());
         clicked.ui_state.snap_hotspots = true;
         let (a, b) = (
-            clicked.pin_ref_tip("R1", "2").unwrap(),
-            clicked.pin_ref_tip("C1", "1").unwrap(),
+            clicked
+                .document_state
+                .pin_ref_tip(&clicked.call_context(()), "R1", "2")
+                .unwrap(),
+            clicked
+                .document_state
+                .pin_ref_tip(&clicked.call_context(()), "C1", "1")
+                .unwrap(),
         );
         let _ = clicked.dispatch_command_reporting(
             &AppCommandId::new(id).unwrap(),

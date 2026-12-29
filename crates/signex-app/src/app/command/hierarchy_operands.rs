@@ -240,7 +240,7 @@ fn sheets_above_edited(
     if app.document_state.document_project(sheet).is_none() {
         return Ok(above);
     }
-    let set = app.edit_project_set(sheet)?;
+    let set = app.document_state.edit_project_set(sheet)?;
     let docs = &app.document_state;
     let root = crate::app::project_sheets::resolve_netlist_root_for(docs, sheet);
     let hierarchy = crate::app::sheet_hierarchy::build_sheet_hierarchy(
@@ -309,7 +309,8 @@ fn planned_sheet_symbol(app: &Signex, args: &CommandArgs) -> Result<(Command, Va
     let (id, at, size) = (child_sheet.uuid, child_sheet.position, child_sheet.size);
     let (name, filename) = (child_sheet.name.clone(), child_sheet.filename.clone());
     let command = Command::PlaceChildSheet { child_sheet };
-    app.refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "sheet symbol")?;
     if !allow_merge {
         let (_, path, _) = app.child_file_target(&text(args, "file")?)?;
         app.refuse_child_names(&command, &path, at)?;
@@ -343,7 +344,8 @@ fn planned_sheet_entry(app: &Signex, args: &CommandArgs) -> Result<(Command, Val
         sheet_id: symbol.uuid,
         pin,
     };
-    app.refuse_contacts(std::slice::from_ref(&command), "sheet entry")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "sheet entry")?;
     Ok((command, entry))
 }
 
@@ -356,10 +358,11 @@ fn planned_pin_sync(
     let sheet_name = text(args, "sheet")?;
     let filename = app.sheet_symbol_named(&sheet_name)?.filename.clone();
     // The child file was read before the edit ran.
-    let load = |path: &Path| app.prefetched_sheet(path);
+    let load = |path: &Path| app.document_state.prefetched_sheet(path);
     let sync = app.prepare_child_file_sync(&filename, &load)?;
     let command = sync.command();
-    app.refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
+    app.document_state
+        .refuse_contacts(std::slice::from_ref(&command), "synced entries")?;
     Ok(Planned {
         commands: vec![command],
         kept: (sheet_name, sync),

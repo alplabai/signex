@@ -47,6 +47,7 @@ impl DocumentState {
             commands: edit.commands,
             label: None,
             refused_as: None,
+            notices: Vec::new(),
             answer: BoardAnswer::Read(BoardRead::Outline { replaced }),
         }))
     }

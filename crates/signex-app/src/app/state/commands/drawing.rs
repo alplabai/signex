@@ -13,7 +13,9 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::edit_sheet::plan_on_edit_sheet;
-use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, text};
+use super::{
+    AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, text,
+};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::state::DocumentState;
 
@@ -56,13 +58,14 @@ pub(crate) fn plan_no_erc_rules(
     SheetPlan {
         sheet: sheet.to_path_buf(),
         commands: vec![Command::SetNoErcRules { id, rules }],
-        answer: json!({
+        answer: SheetAnswer::Planned(json!({
             "id": id.to_string(),
             "kind": "no_erc",
             "directive": serde_json::to_value(stored).unwrap_or(Value::Null),
-        }),
+        })),
         shown: RunShown::ONE_EDIT,
         asked: AskedAs::Operands,
+        notices: Vec::new(),
     }
 }
 

@@ -54,6 +54,7 @@ fn plan(board: PathBuf, command: Option<BoardCommand>) -> CommandPlan {
         commands: command.into_iter().collect(),
         label: Some(ids::BOARD_PANEL_UNDO),
         refused_as: None,
+        notices: Vec::new(),
         answer: BoardAnswer::Read(BoardRead::Panel),
     })
 }

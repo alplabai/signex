@@ -16,6 +16,7 @@ use uuid::Uuid;
 use super::{DocumentState, ProjectId};
 use crate::app::core::block_diagram_edit::DiagramEdit;
 use crate::app::core::call_context::CallContext;
+use crate::app::core::event::Notice;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;
 
@@ -39,11 +40,13 @@ pub(crate) mod properties;
 pub(crate) mod room_answer;
 mod run_shown;
 pub(crate) mod selection;
+mod sheet_answer;
 mod timing_lanes;
 pub(crate) mod transform;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
 pub(crate) use run_shown::RunShown;
+pub(crate) use sheet_answer::{ReadSheet, SheetAnswer};
 
 /// The call a handler plans for. Its target is the document the `document`
 /// operand names, of any kind, or why it names none: each command refuses in
@@ -65,10 +68,11 @@ pub(crate) struct SheetPlan {
     pub(crate) sheet: PathBuf,
     /// None when the edit would change nothing.
     pub(crate) commands: Vec<Command>,
-    /// The run fills in `changed`.
-    pub(crate) answer: Value,
+    pub(crate) answer: SheetAnswer,
     pub(crate) shown: RunShown,
     pub(crate) asked: AskedAs,
+    /// Said once the run has landed; not when it changed nothing.
+    pub(crate) notices: Vec<Notice>,
 }
 
 /// How a sheet is asked whether it takes the edit, when several things bar it.

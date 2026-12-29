@@ -316,6 +316,43 @@ fn a_blanket_command_that_changes_nothing_still_ends_the_typing_run() {
     }
 }
 
+/// A command of the core the person runs, refused, ends the typing run on
+/// its sheet: the next keystroke is an undo step of its own.
+#[test]
+fn a_refused_core_command_from_the_window_ends_the_typing_run() {
+    use crate::panels::{BlanketEdit, PanelMsg};
+    let mut app = tool_app();
+    bar(&mut app, ActiveBarAction::PlaceBlanket);
+    for at in [grid(8.0, 16.0), grid(24.0, 24.0)] {
+        click(&mut app, (at.x, at.y));
+    }
+    let id = doc(&app).directives[0].uuid();
+    let typed = |app: &mut Signex, class: &str| {
+        let edit = BlanketEdit::NetClass(class.to_string());
+        let msg = PanelMsg::EditBlanket(id, edit);
+        let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+    };
+    typed(&mut app, "H");
+    let sheet = app.document_state.active_path.clone().expect("a sheet");
+    let missing = OperandValue::Targets(vec![uuid::Uuid::from_u128(9)]);
+    let (outcome, _) = translator::run(
+        &mut app,
+        "send_drawings_to_back",
+        &sheet,
+        vec![("ids", missing)],
+    );
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    typed(&mut app, "Hi");
+
+    for class in [Some("Hi"), Some("H"), None] {
+        assert_eq!(doc(&app).directives[0].net_class(), class);
+        undo(&mut app);
+    }
+}
+
 #[test]
 fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
     use super::queries::tests::{app_with_grid, path};

@@ -11,7 +11,10 @@ use signex_types::corner::DragWiringMode;
 use signex_types::schematic::SelectedItem;
 
 use super::selection::{answer, unknown_on_sheet};
-use super::{AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetPlan, named, targets};
+use super::{
+    AskedAs, CommandCall, CommandPlan, PlanRefusal, RunShown, SheetAnswer, SheetPlan, named,
+    targets,
+};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
 
@@ -74,9 +77,10 @@ impl DocumentState {
                 ids: targets.to_vec(),
                 arrange,
             }],
-            answer: answer(sheet, targets),
+            answer: SheetAnswer::Planned(answer(sheet, targets)),
             shown: RunShown::ONE_EDIT_OVERLAY_KEPT,
             asked: AskedAs::Click,
+            notices: Vec::new(),
         }))
     }
 }
