@@ -279,7 +279,8 @@ anchored at its top-left corner; one click places it as one
 (`panels/element_properties/timing.rs`) sets Name, Position, Rotation,
 Scale, Template, Source and Locked; every row but Source is one
 `UpdateSchDrawing` through `Signex::edit_timing_diagram`
-(`app/timing/edit.rs`), the edit `set_timing_diagram` runs.
+(`app/timing/edit.rs`), planned as `set_timing_diagram` is
+(`DocumentState::plan_timing_edit`, `app/state/commands/timing_diagrams.rs`).
 
 Every edit stores `size_mm` from the source it ends with in the same
 command (`timing_frame_mm`): `signex_output::timing::timing_size_mm` lays

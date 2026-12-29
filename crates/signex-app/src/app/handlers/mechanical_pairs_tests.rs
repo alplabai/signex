@@ -157,6 +157,14 @@ fn setting_and_clearing_a_pair_are_one_undo_step_each() {
         "set_mechanical_pair",
         &[&document, "layer=1", "partner=2"],
     );
+    // A pair the board has already is answered and makes no step.
+    let again = answered(headless(
+        &mut app,
+        "set_mechanical_pair",
+        &[&document, "layer=2", "partner=1"],
+    ));
+    let held = json!([{"first": 1, "second": 2}]);
+    assert_eq!(again["pairs"], held, "{again}");
     let cleared = answered(headless(
         &mut app,
         "set_mechanical_pair",

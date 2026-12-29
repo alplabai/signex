@@ -11,7 +11,7 @@ use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use super::pcb_board_job_tests::{app, land_jobs, open};
-use super::pcb_pour::pour_report;
+use crate::app::state::pour_report::pour_report;
 use crate::app::state::poured_board;
 use crate::app::{Message, Signex, UiMsg};
 use crate::diagnostics::logged_count;

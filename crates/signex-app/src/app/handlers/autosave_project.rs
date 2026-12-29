@@ -15,11 +15,6 @@ use signex_types::project::{ProjectData, encode_project};
 use crate::app::Signex;
 
 impl Signex {
-    /// Is a project loaded from the `.snxprj` at `path`?
-    pub(super) fn is_loaded_project(&self, path: &Path) -> bool {
-        is_loaded_project(self, path)
-    }
-
     /// Does the project at `path` hold edits that are not on disk? A save
     /// clears the mark when it lands, so a write in flight still counts.
     pub(in crate::app) fn is_dirty_project(&self, path: &Path) -> bool {
@@ -68,12 +63,8 @@ impl Signex {
     }
 }
 
-fn is_loaded_project(app: &Signex, path: &Path) -> bool {
-    app.document_state.projects.iter().any(|p| p.path == path)
-}
-
 fn is_dirty_project(app: &Signex, path: &Path) -> bool {
     let document = &app.document_state;
-    app.is_loaded_project(path)
+    document.is_project_loaded(path)
         && (document.is_document_dirty(path) || document.document_saves.is_saving(path))
 }

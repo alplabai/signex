@@ -26,11 +26,14 @@ mod auto_place;
 pub(crate) mod autoplace_fields;
 pub(crate) mod block_diagram;
 pub(crate) mod board;
+pub(crate) mod board_areas;
+pub(crate) mod board_graphics;
 pub(crate) mod board_items;
-mod board_layers;
+pub(crate) mod board_layers;
 pub(crate) mod board_origin;
 mod board_outline;
 pub(crate) mod board_panel;
+mod board_pours;
 pub(crate) mod board_rooms;
 mod board_rules;
 pub(crate) mod curves;
@@ -41,6 +44,8 @@ mod edit_sheet;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
+pub(crate) mod length_groups;
+mod mechanical_pairs;
 pub(crate) mod modules;
 pub(crate) mod net_colors;
 pub(crate) mod pin_junctions;
@@ -53,6 +58,7 @@ mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
+mod timing_diagrams;
 mod timing_lanes;
 pub(crate) mod transform;
 pub(crate) mod wires;
@@ -273,6 +279,35 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
     ),
     ("reset_board_origin", DocumentState::plan_reset_board_origin),
     ("sync_sheet_pins", DocumentState::plan_sync_sheet_pins),
+    (
+        "place_board_polygon_pour",
+        DocumentState::plan_place_board_polygon_pour,
+    ),
+    (
+        "place_board_pour_cutout",
+        DocumentState::plan_place_board_pour_cutout,
+    ),
+    (
+        "place_timing_diagram",
+        DocumentState::plan_place_timing_diagram,
+    ),
+    (
+        "remove_length_group",
+        DocumentState::plan_remove_length_group,
+    ),
+    ("set_board_graphic", DocumentState::plan_set_board_graphic),
+    ("set_length_group", DocumentState::plan_set_length_group),
+    (
+        "set_mechanical_pair",
+        DocumentState::plan_set_mechanical_pair,
+    ),
+    ("set_pour_corners", DocumentState::plan_set_pour_corners),
+    ("set_pour_fill", DocumentState::plan_set_pour_fill),
+    (
+        "set_pour_properties",
+        DocumentState::plan_set_pour_properties,
+    ),
+    ("set_timing_diagram", DocumentState::plan_set_timing_diagram),
 ];
 
 /// The document the call names, or why it names none.

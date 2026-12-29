@@ -14,7 +14,7 @@ use signex_i18n_ids::{MessageId, Translatable};
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
-use super::timing_operands::lands_timing_drafts_first;
+use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
 use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
@@ -65,7 +65,7 @@ pub(super) fn run_core(
     let sheet = command_sheet(app, args, &target);
     if let Some(sheet) = &sheet {
         app.document_state.end_typing_run_on(sheet);
-        if lands_timing_drafts_first(command) {
+        if lands_timing_drafts_first(command) && !leaves_timing_drafts(app, command, sheet) {
             app.commit_timing_drafts_where(&|drafted: &Path| drafted == sheet);
         }
     }
