@@ -428,21 +428,9 @@ pub(in crate::panels) fn sheet_font_rows<'a>(
     };
     let mut choices = vec![default.clone()];
     choices.extend(FONT_SIZES_PT.into_iter().map(sized));
-    let sp = crate::styles::Spacing::DEFAULT;
-    let size = iced::widget::pick_list(
-        Some(size_pt.map_or(default, sized)),
-        choices,
-        |c: &crate::choice::Choice<Option<u32>>| c.label.clone(),
-    )
-    .graphite()
-    .on_select(move |c: crate::choice::Choice<Option<u32>>| {
-        PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::SheetTextSizePicked {
-            target,
-            size_pt: c.value,
-        })
-    })
-    .padding([sp.xs, sp.s + sp.xs])
-    .width(Length::Fill);
+    let size = size_list(size_pt.map_or(default, sized), choices, move |size_pt| {
+        PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::SheetTextSizePicked { target, size_pt })
+    });
     iced::widget::column![
         font_family_row(
             t!(i18n, ids::PROPERTIES_FONT),
@@ -451,7 +439,7 @@ pub(in crate::panels) fn sheet_font_rows<'a>(
             move |family| PanelMsg::EditTextFontFamily(target, family),
             i18n,
         ),
-        super::rows::labelled_row(t!(i18n, ids::PROPERTIES_FONT_SIZE), size.boxed()),
+        super::rows::labelled_row(t!(i18n, ids::PROPERTIES_FONT_SIZE), size),
         text_style_row(i18n, style, move |style| {
             PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::TextStylePicked { target, style })
         }),
@@ -484,17 +472,25 @@ pub(in crate::panels) fn font_size_controls<'a>(
         .into_iter()
         .map(|size| size_choice(i18n, size))
         .collect();
+    let size = size_list(size_choice(i18n, size_pt), choices, on_pick);
+    super::rows::pair_controls(size, text_style_buttons(i18n))
+}
+
+/// The drop-down of a Font Size row.
+fn size_list<'a, T: Copy + PartialEq + 'a>(
+    selected: crate::choice::Choice<T>,
+    choices: Vec<crate::choice::Choice<T>>,
+    on_pick: impl Fn(T) -> PanelMsg + 'a,
+) -> Element<'a, PanelMsg> {
     let sp = crate::styles::Spacing::DEFAULT;
-    let size = iced::widget::pick_list(
-        Some(size_choice(i18n, size_pt)),
-        choices,
-        |c: &crate::choice::Choice<u32>| c.label.clone(),
-    )
+    iced::widget::pick_list(Some(selected), choices, |c: &crate::choice::Choice<T>| {
+        c.label.clone()
+    })
     .graphite()
-    .on_select(move |c: crate::choice::Choice<u32>| on_pick(c.value))
+    .on_select(move |c: crate::choice::Choice<T>| on_pick(c.value))
     .padding([sp.xs, sp.s + sp.xs])
-    .width(Length::Fill);
-    super::rows::pair_controls(size.boxed(), text_style_buttons(i18n))
+    .width(Length::Fill)
+    .boxed()
 }
 
 #[cfg(test)]
