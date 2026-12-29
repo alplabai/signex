@@ -65,6 +65,14 @@ fn stock_footprint(app: &mut Signex) -> PathBuf {
         .expect("a stock footprint file")
 }
 
+/// Make a library under `dir` the one that receives stock copies.
+fn remember_copy_target(app: &mut Signex, dir: &Path) {
+    let target = dir.join("mine/mine.snxlib");
+    crate::library::commands::create_library_file(&target, &Default::default()).expect("library");
+    app.library.open_library(target.clone()).expect("mounts");
+    app.library.stock_copy_target = Some(target);
+}
+
 /// A file the person picks on a volume whose folders keep no stable
 /// identity opens by its path.
 #[test]
@@ -87,11 +95,7 @@ fn a_stock_copy_opens_for_who_asked_for_it() {
         let dir = tempfile::tempdir().expect("tempdir");
         let (mut app, reads) = app_and_picked_reads();
         let source = stock_footprint(&mut app);
-        let target = dir.path().join("mine/mine.snxlib");
-        crate::library::commands::create_library_file(&target, &Default::default())
-            .expect("library");
-        app.library.open_library(target.clone()).expect("mounts");
-        app.library.stock_copy_target = Some(target);
+        remember_copy_target(&mut app, dir.path());
 
         let copy = ask_as(&mut app, by_agent, |app| app.handle_open_primitive(source));
         run_task(&mut app, copy);
@@ -100,6 +104,23 @@ fn a_stock_copy_opens_for_who_asked_for_it() {
         let picked = usize::from(!by_agent);
         assert_eq!(reads.load(Ordering::SeqCst), picked, "agent: {by_agent}");
     }
+}
+
+/// An agent's open that waited starts its copy while nobody's command runs:
+/// the copy is still the agent's.
+#[test]
+fn a_stock_copy_an_open_starts_later_is_still_the_askers() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, reads) = app_and_picked_reads();
+    let source = stock_footprint(&mut app);
+    remember_copy_target(&mut app, dir.path());
+    let agent = app.with_origin(Origin::agent(Some(7)), |app| app.command_subject());
+
+    let copy = app.handle_open_primitive_from(source, false, &agent);
+    run_task(&mut app, copy);
+
+    assert_eq!(app.document_state.footprint_editors.len(), 1);
+    assert_eq!(reads.load(Ordering::SeqCst), 0, "no pick of the person's");
 }
 
 /// A sheet asked for while File > Open reads it, and read again when that
