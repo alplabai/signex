@@ -153,7 +153,7 @@ pub(super) async fn load_read<T: Send + 'static>(
 
 async fn read_bytes(read: OpenRead, path: &Path) -> ReadBytes {
     let issued = match read.route {
-        OpenRoute::Port(issued) => issued,
+        OpenRoute::Port(issued) => *issued,
         OpenRoute::ByPath => return read_by_path(path).await,
         OpenRoute::Refused(why) => return Err(ReadFault::Unread(why)),
     };

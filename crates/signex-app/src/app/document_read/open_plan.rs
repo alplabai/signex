@@ -19,7 +19,7 @@ const OPEN_DOCUMENT: &str = "open_document";
 pub(crate) enum OpenRoute {
     /// Through its port: the document store under a bound root, else the
     /// reader of picked files, for the person in the window only.
-    Port(Issued),
+    Port(Box<Issued>),
     /// By its path, as before slice 5b: no bound root holds it and its asker
     /// may not pick a file (a command client, a headless run), or its path
     /// is no store key (a relative one).
@@ -35,7 +35,7 @@ impl DocumentState {
             return OpenRoute::ByPath;
         };
         match self.store_read(path, &key, asked_by) {
-            Ok(Some(read)) => return OpenRoute::Port(read),
+            Ok(Some(read)) => return OpenRoute::Port(Box::new(read)),
             Ok(None) => {}
             Err(refused) => return OpenRoute::Refused(refused.to_string()),
         }
@@ -46,7 +46,7 @@ impl DocumentState {
                     .issue(&admitted)
                     .map_err(NotAdmitted::Issue)
             })
-            .map_or(OpenRoute::ByPath, OpenRoute::Port)
+            .map_or(OpenRoute::ByPath, |read| OpenRoute::Port(Box::new(read)))
     }
 
     /// The read of `path` through the document store; `None` when no root
