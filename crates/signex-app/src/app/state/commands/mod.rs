@@ -69,7 +69,9 @@ pub(crate) mod pin_sync;
 pub(crate) mod place_room;
 pub(crate) mod placements;
 pub(crate) mod project_data;
+pub(crate) mod project_lists;
 pub(crate) mod project_requirements;
+pub(crate) mod project_version_control;
 pub(crate) mod properties;
 pub(crate) mod room_answer;
 pub(crate) mod rule_sets;
@@ -233,6 +235,12 @@ pub(crate) enum PlanRefusal {
     /// it is said.
     OnEditor {
         path: PathBuf,
+        reason: Box<PlanRefusal>,
+    },
+    /// Said only when the file of `project` is not held; else who holds it is
+    /// said.
+    OnProject {
+        project: ProjectId,
         reason: Box<PlanRefusal>,
     },
     /// The block diagram named is not open. The router reads it first where

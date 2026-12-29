@@ -81,11 +81,13 @@ pub(crate) use checklist::{
     project_reset_checklist, project_run_checklist, project_save_checklist_template,
     project_set_checklist_item, project_set_checklist_state, project_start_checklist,
 };
-pub(crate) use commands::{project_move_library, project_move_sheet, project_set_version_control};
+pub(crate) use commands::project_move_library;
 pub use fonts::{FontsTabState, ProjectFontsMsg};
 #[cfg(test)]
 pub(super) use fonts::{font_collection, spare_font};
-pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
+pub(crate) use fonts::{
+    problem_words as font_problem_words, project_add_font, project_remove_font,
+};
 pub use general::ProjectGeneralFacts;
 pub(crate) use layout::{add_module_members, create_module, set_net_drawing_policy};
 pub use parameters::ParameterGroup;
