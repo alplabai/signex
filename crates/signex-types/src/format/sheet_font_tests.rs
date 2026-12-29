@@ -220,9 +220,13 @@ fn a_sheet_font_sheet_is_this_builds_own_minor_and_read_only_before() {
     let file = SnxSchematic::parse(&save(&sheet)).unwrap();
     assert!(!file.is_from_newer_minor());
     assert!(!file.sheet.is_read_only());
+    // A build that reads up to 1.15, whatever came after 1.16.
+    let at = (SNXSCH_VERSION.readable.iter())
+        .position(|token| *token == SNXSCH_FORMAT_SHEET_FONTS)
+        .unwrap();
     let older = FormatVersion {
         current: SNXSCH_FORMAT_TEXT_STYLE,
-        readable: &SNXSCH_VERSION.readable[..SNXSCH_VERSION.readable.len() - 1],
+        readable: &SNXSCH_VERSION.readable[..at],
         ..SNXSCH_VERSION
     };
     assert!(!older.readable.contains(&SNXSCH_FORMAT_SHEET_FONTS));
