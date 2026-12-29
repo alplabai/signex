@@ -281,3 +281,101 @@ fn a_rich_note_has_no_style_row() {
     let shown = crate::layout_probe::lay_out_texts(view, WINDOW);
     assert!(!shown.iter().any(|t| t.text == "Bold"), "{shown:?}");
 }
+
+const PORT: Uuid = Uuid::from_u128(0x4394_0006);
+const BARE_PORT: Uuid = Uuid::from_u128(0x4394_0007);
+
+/// A power port VCC whose name has a stored text, and one GND whose has
+/// none.
+fn ports() -> SchematicSheet {
+    let port = |uuid, value: &str, at: Point, val_text| Symbol {
+        uuid,
+        lib_id: "power:VCC".into(),
+        reference: "#PWR01".into(),
+        value: value.into(),
+        is_power: true,
+        position: at,
+        val_text,
+        ..Default::default()
+    };
+    let at = Point::new(50.8, 50.8);
+    let other = Point::new(101.6, 50.8);
+    SchematicSheet {
+        uuid: Uuid::from_u128(0x4395),
+        paper_size: "A4".into(),
+        symbols: vec![
+            port(PORT, "VCC", at, Some(text_prop(Point::new(50.8, 47.0)))),
+            port(BARE_PORT, "GND", other, None),
+        ],
+        ..Default::default()
+    }
+}
+
+/// Caner, 2026-12-29: a power port's Properties have the Bold and Italic
+/// row too. It sets the name's style as a value's row does, one undo step
+/// each, and reads the stored style back.
+#[test]
+fn a_power_ports_style_row_sets_its_names_bold_then_italic() {
+    let (mut app, _dir) = app_of(ports());
+    let item = SelectedItem::new(PORT, SelectedKind::Symbol);
+    let target = TextTarget::SymbolValue(PORT);
+    let name_style = |app: &Signex| {
+        let port = doc(app)
+            .symbols
+            .iter()
+            .find(|s| s.uuid == PORT)
+            .expect("port");
+        port.val_text.as_ref().expect("text").style
+    };
+    select(&mut app, item);
+    let before = value(doc(&app));
+
+    let sent = click(&app, "Bold");
+    let bold = PlacedEditMsg::TextStylePicked {
+        target,
+        style: BOLD,
+    };
+    assert_eq!(sent, vec![bold]);
+    send(&mut app, sent[0].clone());
+    assert_eq!(name_style(&app), BOLD);
+
+    select(&mut app, item);
+    let sent = click(&app, "Italic");
+    let both = PlacedEditMsg::TextStylePicked {
+        target,
+        style: BOLD_ITALIC,
+    };
+    assert_eq!(sent, vec![both], "reads bold back");
+    send(&mut app, sent[0].clone());
+    assert_eq!(name_style(&app), BOLD_ITALIC);
+
+    let engine = app.document_state.active_engine_mut().expect("engine");
+    assert!(engine.undo().expect("undoes").is_some());
+    assert!(engine.undo().expect("undoes").is_some());
+    assert_eq!(value(engine.document()), before, "two steps");
+}
+
+/// A power port whose name has no stored text is refused as a part's
+/// value is: nothing changes and Messages says why.
+#[test]
+fn a_power_port_with_no_stored_name_text_is_refused_in_messages() {
+    let (mut app, _dir) = app_of(ports());
+    let before = value(doc(&app));
+    let mark = crate::diagnostics::newest_entry_id();
+
+    let target = TextTarget::SymbolValue(BARE_PORT);
+    send(
+        &mut app,
+        PlacedEditMsg::TextStylePicked {
+            target,
+            style: BOLD,
+        },
+    );
+
+    assert_eq!(value(doc(&app)), before);
+    let said = crate::diagnostics::entries_since(mark).entries;
+    assert!(
+        said.iter().any(|e| e.message.contains("bold or italic")),
+        "{said:?}"
+    );
+}

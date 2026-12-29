@@ -768,6 +768,10 @@ fn push_power_port_text_rows(symbol: &Symbol, info: &mut Vec<(String, String)>) 
     if let Some(family) = value_text.and_then(|t| t.font_family.as_ref()) {
         info.push(("Font Family".into(), family.clone()));
     }
+    // The name's bold and italic, for the port's Style row (#4394).
+    if let Some(text) = value_text {
+        push_text_style(info, text.style);
+    }
 }
 
 // ---------------------------------------------------------------------------
