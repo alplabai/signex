@@ -23,6 +23,17 @@ fn drawn(content: &str, size_mm: f64) -> DrawnGlyphs {
     draw_glyphs(ROBOTO, 0, source(content, size_mm)).expect("the face draws")
 }
 
+#[test]
+fn probe_a_character_the_font_lacks_is_reported() {
+    let glyphs = drawn("A\u{4E2D}", 1.0);
+    assert!(
+        glyphs.miss.is_some(),
+        "regions {} (\"A\" alone has {}), nothing says a character is missing",
+        glyphs.regions.len(),
+        drawn("A", 1.0).regions.len()
+    );
+}
+
 fn bounds(glyphs: &DrawnGlyphs) -> (f64, f64, f64, f64) {
     let points = glyphs.regions.iter().flat_map(|r| r.outline.iter());
     points.fold(

@@ -59,6 +59,30 @@ fn project(with_file: bool) -> (MemoryFiles, Project) {
 }
 
 #[test]
+fn probe_a_listed_otf_says_it_has_no_truetype_outlines() {
+    let otf: &[u8] = include_bytes!("../../signex-notebook/fonts/LibertinusSerif-Regular.otf");
+    let file = format!(
+        "assets/fonts/{}.otf",
+        signex_types::image_asset::content_hash(otf)
+    );
+    let (files, mut project) = project(true);
+    let files = files.with(&format!("/work/p/{file}"), otf);
+    project.data.restore_project_fonts_raw(Some(json!([{
+        "family": "Libertinus Serif",
+        "files": [{"path": file, "embedding": "installable"}]
+    }])));
+    let mut board = board("Libertinus Serif");
+    let mut notes = Vec::new();
+
+    fill_board_glyphs(&files, &project, &mut board, &mut notes);
+
+    assert!(
+        notes.iter().any(|n| n.contains("TrueType outlines")),
+        "{notes:?}"
+    );
+}
+
+#[test]
 fn a_string_in_a_project_font_is_drawn() {
     let (files, project) = project(true);
     let mut board = board("roboto");

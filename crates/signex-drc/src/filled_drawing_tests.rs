@@ -55,6 +55,31 @@ fn report_with(b: &PcbBoard, limit: Limit) -> DrcReport {
     )
 }
 
+/// The printed box is 7.8 mm wide, so its end covers 0.4 mm of the pad.
+#[test]
+fn probe_an_inverted_strings_box_over_a_pad_is_a_silk_finding() {
+    let land = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    let mut b = board(vec![footprint(1, vec![land])], vec![], vec![]);
+    let mut text = super::drawn_copper_tests::string("TopSilkscreen", 0.0);
+    text.text = "SIGNEX1234".into();
+    text.position = Point::new(-4.0, 0.0);
+    text.face.inverted = true;
+    b.texts.push(text);
+    let near = |x: f64| {
+        let mut moved = b.clone();
+        moved.texts[0].position.x = x;
+        report_with(&moved, Limit::MinSilkToPad(150_000))
+            .violations
+            .len()
+    };
+    assert!(near(-3.0) > 0, "control: the check runs");
+    let report = report_with(&b, Limit::MinSilkToPad(150_000));
+    assert!(
+        !report.violations.is_empty() || !run_is_complete(&report),
+        "no finding, and the run is complete"
+    );
+}
+
 /// The run's incomplete notes, in en-US.
 fn incomplete(report: &DrcReport) -> Vec<String> {
     (run_notes_by_level(report).into_iter())

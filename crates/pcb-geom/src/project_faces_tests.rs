@@ -22,6 +22,24 @@ fn wanted(family: &str) -> FaceWanted {
 }
 
 #[test]
+fn probe_a_plain_string_is_drawn_in_the_regular_weight() {
+    let regular: &[u8] = include_bytes!("../../signex-app/assets/fonts/JetBrainsMono-Regular.ttf");
+    let medium: &[u8] = include_bytes!("../../signex-app/assets/fonts/JetBrainsMono-Medium.ttf");
+    let name = |b: &[u8]| format!("assets/fonts/{}.ttf", content_hash(b));
+    let regular_faces = project_faces(&name(regular), Arc::new(regular.to_vec()));
+    let medium_faces = project_faces(&name(medium), Arc::new(medium.to_vec()));
+    let listed = vec![listed_family("JetBrains Mono")];
+    let files = [&regular_faces, &medium_faces].map(|faces| ListedFile {
+        faces,
+        listed: &listed,
+    });
+    let FaceLookup::Ready(face) = project_face_lookup(files, &wanted("jetbrains mono")) else {
+        panic!("a face");
+    };
+    assert_eq!(face.id(), regular_faces[0].face.id(), "Regular is drawn");
+}
+
+#[test]
 fn a_file_named_by_its_hash_gives_its_face_with_the_names_it_registers() {
     let faces = project_faces(&hashed(), Arc::new(ROBOTO.to_vec()));
 

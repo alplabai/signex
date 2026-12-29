@@ -106,6 +106,63 @@ fn mark() -> Option<u64> {
 }
 
 #[test]
+fn probe_the_answered_revision_still_holds_for_the_next_request() {
+    use crate::app::command::{
+        AgentGatePassed, CommandArgs, CommandRequest, RequestOutcome, RequestSurface,
+    };
+    let (mut app, path) = app_with_text("Roboto", "probe-revision");
+    carry_font(&mut app, "Roboto");
+    let _task = app.update(Message::noop());
+    let mut send = |field: &str, value: &str, at: Option<u64>| {
+        let id = crate::keymap::AppCommandId::new("set_board_string").expect("an id");
+        let operands = [
+            format!("document={}", path.display()),
+            format!("id={}", Uuid::from_u128(TEXT)),
+            format!("field={field}"),
+            format!("value={value}"),
+        ];
+        let operands: Vec<&str> = operands.iter().map(String::as_str).collect();
+        let args = CommandArgs::parse_operands(&id, &operands).expect("operands parse");
+        let request = CommandRequest::new(id, args).with_if_revision(at);
+        let surface = RequestSurface::Agent(AgentGatePassed::after_gate());
+        let subject = app.agent_subject();
+        app.run_command_request(surface, subject, request).0
+    };
+    let RequestOutcome::Answered { data, .. } = send("bold", "true", None) else {
+        panic!("the first edit answers");
+    };
+    let at = data["revision"].as_u64().expect("a revision");
+    let second = send("italic", "true", Some(at));
+    assert!(
+        matches!(second, RequestOutcome::Answered { .. }),
+        "answered {at}, then: {second:?}"
+    );
+}
+
+#[test]
+fn probe_a_renamed_project_folder_keeps_its_board_glyphs() {
+    let (mut app, path) = app_with_text("Roboto", "probe-rename");
+    carry_font(&mut app, "Roboto");
+    let _task = app.update(Message::noop());
+    assert!(glyphs_drawn(&app, &path), "control: drawn before");
+    let project = &app.document_state.projects[0];
+    let old_dir = project.dir().to_path_buf();
+    let new_dir = old_dir.with_file_name("probe-renamed");
+    let job = crate::app::ProjectRenameJob {
+        project_id: project.id,
+        old_dir: old_dir.clone(),
+        new_dir: new_dir.clone(),
+        old_stem: "old".into(),
+        new_stem: "new".into(),
+        recent_key: old_dir.join("old.snxprj"),
+    };
+    app.rekey_project_folder(0, &job);
+    let _task = app.update(Message::noop());
+    let moved = new_dir.join(path.file_name().expect("a name"));
+    assert!(glyphs_drawn(&app, &moved), "{:?}", miss(&app, &moved));
+}
+
+#[test]
 fn a_string_in_a_project_font_is_drawn_at_the_end_of_update_without_dirt() {
     let (mut app, path) = app_with_text("Roboto", "fill");
     carry_font(&mut app, "Roboto");

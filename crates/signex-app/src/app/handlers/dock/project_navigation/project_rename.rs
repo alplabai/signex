@@ -229,7 +229,7 @@ impl Signex {
     /// one: open documents (tabs, engines, editors, dirty markers, page
     /// setup, undocked windows) and the project's own directory, which is
     /// the git root.
-    fn rekey_project_folder(&mut self, idx: usize, job: &ProjectRenameJob) {
+    pub(in crate::app) fn rekey_project_folder(&mut self, idx: usize, job: &ProjectRenameJob) {
         let fold = self
             .document_state
             .projects
