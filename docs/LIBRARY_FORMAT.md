@@ -1,6 +1,6 @@
 # Signex library format
 
-Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v5` and
+Status: normative for `snxlib/2` and `2.1`, `snxsym/v1` to `v6` and
 `snxfpt/1.1` to `1.5` and `1.7` (#3105, #2688, #2598, #3133). Section 8
 describes the embedded 3D models of `snxfpt/1.4` (#3107, #3108).
 
@@ -479,7 +479,7 @@ reported and the lifecycle the newest record's.
 
 Each sidecar section is preceded by one blank line.
 
-## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v5`)
+## 3. `.snxsym` symbol envelope (`snxsym/v1` to `v6`)
 
 A TOML document. Coordinates are millimetres in the symbol's frame, +y up;
 angles are degrees counter-clockwise from +x.
@@ -611,7 +611,7 @@ kind = "rectangle"
 | `rectangle` | `from`, `to` |
 | `circle` | `center`, `radius` |
 | `arc` | `center`, `radius`, `start_deg`, `end_deg` |
-| `text` | `position`, `content`, `size` |
+| `text` | `position`, `content`, `size`, optional `font_family` |
 | `polygon` | `vertices` (closed implicitly; do not repeat the first vertex) |
 | `bezier` | `points` (four points: start, two controls, end) |
 | `pie` | `center`, `radius`, `start_deg`, `end_deg` |
@@ -635,14 +635,16 @@ The writer chooses the lowest token the whole file needs:
 
 | Token | When |
 |---|---|
-| `snxsym/v5` | any graphic has `unfilled = true` |
+| `snxsym/v6` | any `text` graphic has a `font_family` |
+| `snxsym/v5` | else, any graphic has `unfilled = true` |
 | `snxsym/v4` | else, any graphic is `bezier`, `pie`, `elliptical_arc` or `round_rectangle` |
 | `snxsym/v3` | else, any pin or graphic has `body_style` 0 or 2 |
 | `snxsym/v2` | else, any graphic is a `polygon` |
 | `snxsym/v1` | otherwise |
 
-A reader accepts all five; the token in the file is ignored on save and
-recomputed. A build that reads only up to `v4` refuses a `v5` file by name.
+A reader accepts all six; the token in the file is ignored on save and
+recomputed. A build that reads only up to `v4` refuses a `v5` file by name,
+and one that reads up to `v5` refuses a `v6` file.
 
 ## 4. `.snxfpt` footprint envelope (`snxfpt/1`, `1.1` to `1.5`, `1.7`)
 
