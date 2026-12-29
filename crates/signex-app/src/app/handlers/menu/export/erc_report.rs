@@ -107,9 +107,7 @@ impl Signex {
 
     /// Where the report's save panel starts and the name it proposes.
     pub(crate) fn erc_report_save_target(&self) -> SaveTarget {
-        let docs = &self.document_state;
-        let project = docs.erc_project_in_view().map(|p| p.path.as_path());
-        SaveTarget::new(project, docs.active_path.as_deref())
+        erc_report_save_target(self)
     }
 
     fn refuse_erc_report_before_run(&mut self) {
@@ -164,6 +162,12 @@ fn erc_report_options(app: &Signex, format: ErcReportFormat) -> ErcReportOptions
         ),
         ..ErcReportOptions::default()
     }
+}
+
+fn erc_report_save_target(app: &Signex) -> SaveTarget {
+    let docs = &app.document_state;
+    let project = docs.erc_project_in_view().map(|p| p.path.as_path());
+    SaveTarget::new(project, docs.active_path.as_deref())
 }
 
 fn refuse_erc_report_before_run(app: &mut Signex) {
