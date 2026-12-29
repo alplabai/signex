@@ -37,11 +37,6 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
 }
 
 impl Signex {
-    /// The path of the open diagram the `document` operand names.
-    pub(crate) fn named_block_diagram(&self, args: &CommandArgs) -> Result<PathBuf, Refusal> {
-        named_block_diagram(self, args)
-    }
-
     fn diagram_at(&self, path: &Path) -> Option<&BlockDiagram> {
         diagram_at(self, path)
     }
@@ -74,14 +69,6 @@ impl Signex {
     fn free_diagram_path(&self, project: &crate::app::state::LoadedProject, stem: &str) -> PathBuf {
         free_diagram_path(self, project, stem)
     }
-}
-
-fn named_block_diagram(app: &Signex, args: &CommandArgs) -> Result<PathBuf, Refusal> {
-    let Some(OperandValue::Document(target)) = args.operand("document") else {
-        return Err(Refusal::NoDocument);
-    };
-    let entry = app.resolve_document_target(target).ok();
-    (app.document_state).diagram_named(target, entry.as_ref())
 }
 
 fn diagram_at<'app>(app: &'app Signex, path: &Path) -> Option<&'app BlockDiagram> {

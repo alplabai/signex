@@ -8,10 +8,11 @@ use signex_i18n::{Translatable, ids};
 use signex_types::project::{LayoutEditProblem, LayoutRules, NetPolicy, PolicyTarget};
 
 use super::names::KnownNames;
-use super::{Ran, declined, dry_run, edit_answer, named_project, policies_json, refused_why, text};
+use super::{Ran, declined, dry_run, edit_answer, named_project, refused_why, text};
 use crate::app::Signex;
 use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
+use crate::app::state::queries::project_reads::policies_json;
 
 /// Apply `edit` to the project's layout rules: one step of its rule
 /// history unless `dry_run` or nothing changed. Answers whether it changed
