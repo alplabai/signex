@@ -76,7 +76,7 @@ pub(crate) use place_drawing::{
 #[cfg(test)]
 mod object_preview_tests;
 mod port_net_params;
-pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
+pub(crate) use place_dimension::AnnotationTool;
 mod place_label;
 mod place_table;
 pub(crate) use place_label::{GLOBAL_PORT_SHAPE, label_command};

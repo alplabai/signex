@@ -30,6 +30,8 @@ mod board_outline;
 pub(crate) mod board_panel;
 pub(crate) mod board_rooms;
 mod board_rules;
+pub(crate) mod curves;
+pub(crate) mod dimensions;
 pub(crate) mod drawing;
 mod edit_sheet;
 pub(crate) mod footprints;
