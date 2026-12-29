@@ -264,6 +264,7 @@ fn open_rule_cell(app: &mut Signex, id: ProjectId, rule: String, field: RuleFiel
         // The severity the cell shows: a layer entry outranks the word.
         RuleField::Severity => {
             let set = app
+                .document_state
                 .rules_drc_layer(id)
                 .and_then(|layer| signex_drc::written_rule_override(layer, &row.name))
                 .flatten();
@@ -393,6 +394,7 @@ fn run_rules_drc(app: &mut Signex, id: ProjectId) -> Task<Message> {
 
 fn show_rule_scope(app: &mut Signex, id: ProjectId, rule: &str) {
     let Some(items) = app
+        .document_state
         .rules_resolved(id)
         .ok()
         .zip(app.rules_board(id))
@@ -400,7 +402,7 @@ fn show_rule_scope(app: &mut Signex, id: ProjectId, rule: &str) {
     else {
         return;
     };
-    let Some(path) = app.rules_board_path(id) else {
+    let Some(path) = app.document_state.rules_board_path(id) else {
         return;
     };
     let Some(idx) = app

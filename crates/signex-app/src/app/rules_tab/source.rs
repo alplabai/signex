@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use iced::Task;
-use signex_drc::{DrcRules, WrittenRuleEdit};
+use signex_drc::WrittenRuleEdit;
 use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 
@@ -41,27 +41,9 @@ impl Signex {
         rules_text_of(self, id)
     }
 
-    /// The path of `id`'s board: its `pcb_file`, else an open board tab of
-    /// the project.
-    pub(crate) fn rules_board_path(&self, id: ProjectId) -> Option<PathBuf> {
-        self.document_state.rules_board_path(id)
-    }
-
     /// `id`'s board when it is open (or parked with edits).
     pub(crate) fn rules_board(&self, id: ProjectId) -> Option<(PathBuf, &PcbBoard)> {
         self.document_state.rules_board(id)
-    }
-
-    /// The DRC rule layer `id`'s rules are read from: the project's, else
-    /// this machine's. Its `severity` entries outrank a rule's own word.
-    pub(crate) fn rules_drc_layer(&self, id: ProjectId) -> Option<&DrcRuleSet> {
-        self.document_state.rules_drc_layer(id)
-    }
-
-    /// The rules Run DRC would check `id`'s board against, resolved
-    /// against the board's nets, or why there are none.
-    pub(crate) fn rules_resolved(&self, id: ProjectId) -> Result<DrcRules, String> {
-        self.document_state.rules_resolved(id)
     }
 
     /// Store `text` as `id`'s DRC rule text: one undo step on the project's

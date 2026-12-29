@@ -204,6 +204,7 @@ fn rules_analysis_key(app: &Signex, id: ProjectId) -> Option<AnalysisKeyRef<'_>>
 fn rules_shown_key(app: &Signex, id: ProjectId) -> ShownKey {
     let drc = &app.document_state.pcb_drc;
     let running = app
+        .document_state
         .rules_board_path(id)
         .is_some_and(|path| drc.is_running_for(&path));
     ShownKey {
@@ -231,7 +232,7 @@ fn analyse_rules(app: &Signex, id: ProjectId, key: AnalysisKey) -> RulesAnalysis
         defaults: class_defaults(&key_classes),
     };
     let (Ok(rules), Some((_, board)), Some(project)) = (
-        app.rules_resolved(id),
+        app.document_state.rules_resolved(id),
         app.rules_board(id),
         app.document_state.project_by_id(id),
     ) else {
