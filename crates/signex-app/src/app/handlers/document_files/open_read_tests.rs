@@ -517,6 +517,30 @@ fn a_sheet_that_links_within_its_bound_project_opens() {
     assert_eq!(tabs_for(&app, &path), 1);
 }
 
+/// A symbol or a footprint of a shared library that is linked into a bound
+/// project opens, as it can be saved there (DECISIONS 2026-12-25).
+#[cfg(unix)]
+#[test]
+fn a_symbol_or_a_footprint_of_a_library_linked_into_a_bound_project_opens() {
+    use signex_library::{Footprint, FootprintFile};
+    let team = tempfile::tempdir().expect("tempdir");
+    write_symbol(&team.path().join("g.snxsym"));
+    let footprint = FootprintFile::from_footprint(Footprint::empty("f"))
+        .to_toml_string()
+        .expect("encode");
+    std::fs::write(team.path().join("f.snxfpt"), footprint).expect("write footprint");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let library = dir.path().join("shared.snxlib");
+    std::os::unix::fs::symlink(team.path(), &library).expect("a link");
+    let mut app = bound_workspace(dir.path());
+    for name in ["g.snxsym", "f.snxfpt"] {
+        let path = library.join(name);
+        let open = open_from_dialog(&mut app, &path);
+        run_task(&mut app, open);
+        assert_eq!(tabs_for(&app, &path), 1, "{name}");
+    }
+}
+
 /// What File > Open says of a file it cannot read or parse is the same with
 /// the project's folder bound and without it, and the open can be repeated.
 #[test]
