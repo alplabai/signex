@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use crate::region::{Polygon as Area, chord_sag, offset};
-use crate::shape::orientation;
+use crate::region::{Polygon as Area, chord_sag, normalised, offset};
+use crate::shape::{orientation, segments_intersect};
 use crate::shape_overlap::inside_convex;
 use crate::units::PointNm;
 
@@ -35,9 +35,11 @@ pub(crate) fn polygon_covering_ring(ring: &[PointNm], radius: i64) -> Vec<PointN
         .unwrap_or_else(|| ring.to_vec())
 }
 
-/// The convex pieces of a simple counter-clockwise ring: the ring itself
-/// when it is convex, else the triangles of an ear clipping. Integer nm,
-/// so the pieces cover the ring exactly. Empty for a ring with no area.
+/// The convex pieces of a counter-clockwise ring: the ring itself when it
+/// is convex, else the triangles of an ear clipping. Integer nm, so the
+/// pieces cover the ring exactly. Empty for a ring with no area. A ring
+/// that crosses itself is first reduced to the area it encloses
+/// ([`crossing_pieces`]), whatever its size.
 pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
     let mut pts: Vec<PointNm> = ring.to_vec();
     pts.dedup();
@@ -48,6 +50,53 @@ pub(crate) fn convex_pieces(ring: &[PointNm]) -> Vec<Vec<PointNm>> {
     if pts.len() < 3 {
         return Vec::new();
     }
+    if crosses_itself(&pts)
+        && let Some(pieces) = crossing_pieces(&pts)
+    {
+        return pieces;
+    }
+    simple_pieces(pts)
+}
+
+/// Whether two edges of the ring that do not share a corner meet: the ring
+/// crosses or touches itself, so its ear clipping would cover area it does
+/// not enclose (a bowtie's clipped triangles fill the gap between its
+/// lobes, #4404).
+fn crosses_itself(pts: &[PointNm]) -> bool {
+    let n = pts.len();
+    let edge = |k: usize| (pts[k], pts[(k + 1) % n]);
+    (0..n).any(|i| {
+        ((i + 2)..n).filter(|&j| !(i == 0 && j == n - 1)).any(|j| {
+            let ((a, b), (c, d)) = (edge(i), edge(j));
+            segments_intersect(a, b, c, d)
+        })
+    })
+}
+
+/// The convex pieces of a ring that crosses itself: the area it encloses
+/// (`normalised`, the area the large outlines are measured by), each
+/// outline cut as a simple ring. `None` when that area has a hole, which
+/// the simple cut cannot keep; the ring is then cut as before.
+fn crossing_pieces(pts: &[PointNm]) -> Option<Vec<Vec<PointNm>>> {
+    let areas = normalised(vec![Area::new(pts.to_vec(), Vec::new())]);
+    if areas.iter().any(|area| !area.holes.is_empty()) {
+        return None;
+    }
+    let mut pieces = Vec::new();
+    for area in areas {
+        let mut outer = ccw_ring(area.outer).to_vec();
+        outer.dedup();
+        drop_straight_corners(&mut outer);
+        if outer.len() >= 3 {
+            pieces.extend(simple_pieces(outer));
+        }
+    }
+    Some(pieces)
+}
+
+/// The convex pieces of a simple counter-clockwise ring with no straight
+/// corners: the ring itself when convex, else its ear clipping.
+fn simple_pieces(mut pts: Vec<PointNm>) -> Vec<Vec<PointNm>> {
     if is_convex(&pts) {
         return vec![pts];
     }

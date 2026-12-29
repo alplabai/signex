@@ -39,6 +39,52 @@ fn a_concave_ring_is_triangles_that_cover_its_area_exactly() {
     assert!(pieces.iter().all(|t| twice_area(t) > 0));
 }
 
+/// A 4-corner bowtie: its diagonals cross at (5, 5), and it encloses only
+/// the two lobes at its left and right sides (#4404).
+fn bowtie() -> [PointNm; 4] {
+    [p(0, 0), p(10, 10), p(10, 0), p(0, 10)]
+}
+
+#[test]
+fn a_bowtie_is_cut_into_its_two_lobes_only() {
+    let pieces = convex_pieces(&bowtie());
+    let covered: i128 = pieces.iter().map(|t| twice_area(t)).sum();
+    // Each lobe is a triangle of base 10 and height 5: twice its area is 50.
+    assert_eq!(covered, 100, "{pieces:?}");
+    assert!(pieces.iter().all(|t| twice_area(t) > 0), "{pieces:?}");
+}
+
+#[test]
+fn a_pad_between_a_bowties_lobes_is_not_touched() {
+    use crate::shape::Shape;
+    let mm = 1_000_000;
+    let ring: Vec<PointNm> = (bowtie().iter())
+        .map(|c| PointNm::new(c.x * mm, c.y * mm))
+        .collect();
+    let pour = Shape::Polygon {
+        ring: ring.into(),
+        radius: 0,
+    };
+    let disc = |x: i64, y: i64| Shape::Disc {
+        center: PointNm::new(x * mm, y * mm),
+        radius: mm / 2,
+    };
+    // Above and below the crossing, between both diagonals: no copper.
+    assert!(!pour.overlaps(&disc(5, 9)), "above the crossing");
+    assert!(!pour.overlaps(&disc(5, 1)), "below the crossing");
+    // In each lobe: copper.
+    assert!(pour.overlaps(&disc(1, 5)), "left lobe");
+    assert!(pour.overlaps(&disc(9, 5)), "right lobe");
+}
+
+/// A simple ring that does not cross itself is cut as before.
+#[test]
+fn a_ring_that_does_not_cross_itself_keeps_its_ear_clipping() {
+    let l = [p(0, 0), p(10, 0), p(10, 4), p(4, 4), p(4, 10), p(0, 10)];
+    assert!(!crosses_itself(&l));
+    assert!(crosses_itself(&bowtie()));
+}
+
 #[test]
 fn a_ring_with_no_area_has_no_pieces() {
     assert!(convex_pieces(&[p(0, 0), p(5, 0), p(10, 0)]).is_empty());
