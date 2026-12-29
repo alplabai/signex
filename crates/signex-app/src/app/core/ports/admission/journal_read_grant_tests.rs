@@ -6,8 +6,9 @@
 //! The checks that build a document write take the time from
 //! `app/effect_clock_tests.rs`, since the core reads no clock.
 
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use signex_commands::admission::{
     Ceiling, Decision, Membership, RuleId, ScopeRefusal, Subject, unrestricted,
@@ -16,12 +17,16 @@ use signex_commands::capability::Capability;
 use signex_commands::permission::AgentPermissionMode;
 use signex_io::{
     ActorId, AppendCutoff, ArtifactOutcome, ArtifactSink, ArtifactWrite, BindEpoch, BindOutcome,
-    Confine, DocumentStore, DocumentWrite, EffectScope, Expect, JOURNAL_FOLDER, JournalAppend,
-    JournalKind, JournalOutcome, JournalRead, JournalReadOutcome, JournalReader, JournalSink, Made,
-    OriginClass, PersonalItem, PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite,
-    PickedFileWrite, PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome,
-    RemoveEntry, Reply, RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin,
-    VersionToken, WriteOutcome,
+    ClearOutputs, Confine, DocumentStore, DocumentWrite, EffectScope, Expect, FileByPathWrite,
+    JOURNAL_FOLDER, JournalAppend, JournalKind, JournalOutcome, JournalRead, JournalReadOutcome,
+    JournalReader, JournalSink, Made, OldFile, OriginClass, PackageWrite, PersonalItem,
+    PersonalKind, PersonalReadOutcome, PersonalStore, PersonalWrite, PickedFileWrite,
+    PickedFolderOutcome, PickedFolderWrite, ProbeOutcome, ReadOutcome, RemoveEntry, Reply,
+    RetargetEntry, StoreCapabilities, StoreKey, StoreRoots, ToBin, VersionToken, WriteOutcome,
+};
+use signex_library::DistributorSource;
+use signex_library::ports::{
+    ConverterRun, CredentialChange, CredentialName, DistributorRequest, LibraryRequest,
 };
 use signex_vcs::change::{
     BranchQuery, BranchRead, BranchSwitch, BranchTarget, Change, RepositoryChange,
@@ -124,6 +129,21 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             folder: root(),
             files: Vec::new(),
         }),
+        Effect::WriteFileByPath(FileByPathWrite {
+            file: ArtifactWrite {
+                key: root(),
+                bytes: b"x".to_vec(),
+                replace: true,
+            },
+            replaces_link: false,
+        }),
+        Effect::WritePackage(Box::new(package_into(root()))),
+        Effect::ClearOutputs(ClearOutputs {
+            files: vec![OldFile {
+                key: root(),
+                id: None,
+            }],
+        }),
         Effect::MakeArtifactFolder(root()),
         Effect::ProbeArtifact(root()),
         Effect::AppendJournal(JournalAppend {
@@ -197,6 +217,25 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             bytes: b"x".to_vec(),
             expect: Expect::Absent,
         }),
+        Effect::UseLibrary(LibraryRequest::Read {
+            library: root(),
+            questions: Vec::new(),
+        }),
+        Effect::AskDistributor(DistributorRequest::SignIn {
+            source: DistributorSource::DigiKey,
+            cancel: Arc::default(),
+        }),
+        Effect::ChangeCredential(CredentialChange::Forget(CredentialName::MouserKey)),
+        Effect::RunConverter(ConverterRun {
+            output: root(),
+            program: "converter".into(),
+            args: Vec::new(),
+            folder: "/".into(),
+            silence: Duration::from_secs(1),
+            stdout_cap: 1 << 10,
+            cancel: Arc::default(),
+            lines: channel().0,
+        }),
     ];
     let mut seen: Vec<usize> = effects.iter().map(variant).collect();
     seen.sort_unstable();
@@ -208,6 +247,19 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
     effects
 }
 
+/// An empty package into `folder` of the project at [`root`].
+pub(super) fn package_into(folder: StoreKey) -> PackageWrite {
+    PackageWrite {
+        project: root(),
+        folder,
+        release: Vec::new(),
+        files: Vec::new(),
+        zip: None,
+        clear: None,
+        is_check_only: false,
+    }
+}
+
 fn results_item() -> PersonalItem {
     PersonalItem {
         kind: PersonalKind::NOTEBOOK_RESULTS,
@@ -216,7 +268,7 @@ fn results_item() -> PersonalItem {
 }
 
 /// The highest index [`variant`] gives.
-const VARIANTS_LAST: usize = 30;
+const VARIANTS_LAST: usize = 37;
 
 /// Each kind of effect, numbered. No wildcard: a new `Effect` does not
 /// compile until it is numbered here, and [`one_of_each`] then fails until
@@ -254,6 +306,13 @@ fn variant(effect: &Effect) -> usize {
         Effect::ListFolderByPath(_) => 28,
         Effect::ReadPersonal(_) => 29,
         Effect::WritePersonal(_) => 30,
+        Effect::UseLibrary(_) => 31,
+        Effect::AskDistributor(_) => 32,
+        Effect::ChangeCredential(_) => 33,
+        Effect::RunConverter(_) => 34,
+        Effect::WritePackage(_) => 35,
+        Effect::ClearOutputs(_) => 36,
+        Effect::WriteFileByPath(_) => 37,
     }
 }
 

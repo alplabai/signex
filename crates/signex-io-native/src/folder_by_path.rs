@@ -84,7 +84,7 @@ fn listed(entry: io::Result<std::fs::DirEntry>) -> io::Result<Listed> {
 }
 
 /// The system's own words: these writes always failed with them.
-fn io_failure(error: &io::Error) -> Failure {
+pub(crate) fn io_failure(error: &io::Error) -> Failure {
     Failure::Io(error.to_string())
 }
 
@@ -101,7 +101,7 @@ fn reaches(roots: &BTreeSet<StoreKey>, folder: &StoreKey, path: &Path) -> bool {
 /// Whether `target` lies in `root` with links followed. Its deepest part
 /// that is there must resolve inside, what is still to be made may not climb
 /// (`..`), and a link at `target` itself is refused.
-fn lies_within(root: &Path, target: &Path) -> bool {
+pub(crate) fn lies_within(root: &Path, target: &Path) -> bool {
     let Ok(root) = std::fs::canonicalize(root) else {
         return false;
     };

@@ -35,7 +35,7 @@ pub(super) const ERC: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_ERC_DIALOG),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

@@ -60,9 +60,8 @@ signex-wavedrom = { workspace = true }
 # The notebook's Python cells (#2977): each runs in a worker process of the
 # installed runtime; the runtime installs from its pinned, signed download.
 signex-cell-runtime = { workspace = true }
-# Install Python runtime… downloads the runtime; `blocking` is the distributor
-# HTTP port's adapter (`library::http_transport`, #3329). Already in the lock.
-reqwest = { workspace = true, features = ["blocking"] }
+# Install Python runtime… downloads the runtime. Already in the lock.
+reqwest = { workspace = true }
 signex-net = { workspace = true }
 signex-output = { workspace = true }
 # The Gerber Viewer's reader and compare (#2539), UI-free.
@@ -99,7 +98,7 @@ base64 = "0.22"
 resvg = { version = "0.48", default-features = false, features = ["text"] }
 # UI-WS7 — Distributor APIs flows
 # `webbrowser` opens the DigiKey OAuth2 authorization URL in the user's
-# default browser (the localhost callback is a plain `TcpListener`);
+# default browser (the sign-in itself is `signex-io-native`'s);
 # `dirs` finds the OS config
 # directory for `distributors.toml` persistence; `toml` (de)serialises
 # the order-of-preference list. `tokio` is already a transitive dep
@@ -237,11 +236,6 @@ windows-sys = { version = "0.61", features = [
     # The agent journals (#2253): the link count of a journal file and the
     # final path of an opened handle, to refuse a hard link or a swapped folder.
     "Win32_Storage_FileSystem",
-    # The Job object a library converter runs in, so a stop or an exit kills
-    # what it started (#3134, `src/library_import/job.rs`).
-    "Win32_System_JobObjects",
-    # Resuming the converter started suspended once it is in its job.
-    "Win32_System_Diagnostics_ToolHelp",
 ] }
 
 # NOT `[lints] workspace = true` — cargo rejects mixing inheritance with

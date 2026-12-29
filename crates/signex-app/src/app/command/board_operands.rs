@@ -21,9 +21,9 @@ use signex_types::theme::Color;
 use signex_types::violation::Severity;
 
 use super::board_layers::board_copper_layer;
-use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
+use crate::app::core::operand_mm::operand_mm;
 use crate::app::document::DocumentKey;
 use crate::app::handlers::board_net_classes::{typed_mm, with_rule};
 use crate::app::handlers::pcb_drc_fix::FixTarget;

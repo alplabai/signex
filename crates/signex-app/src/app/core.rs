@@ -2,8 +2,10 @@
 //! on. Nothing here names iced, an async runtime, blocking IO or a module of
 //! `signex-app` outside `app::core`; `scripts/check_core_guard.sh` enforces it.
 
+pub(crate) mod block_diagram_edit;
 pub(crate) mod block_diagram_editor;
 pub(crate) mod block_diagram_export_vocab;
+pub(crate) mod block_diagram_refusal;
 pub(crate) mod call_context;
 pub(crate) mod call_steps;
 pub(crate) mod case_probe;
@@ -24,6 +26,7 @@ pub(crate) mod joined_sheet;
 pub(crate) mod loaded_project;
 pub(crate) mod locked_items;
 pub(crate) mod mutation_outcome;
+pub(crate) mod operand_mm;
 pub(crate) mod operand_value;
 pub(crate) mod origin;
 pub(crate) mod parked_boards;
@@ -41,6 +44,8 @@ pub(crate) mod rules_history;
 pub(crate) mod schematic;
 pub(crate) mod settings;
 pub(crate) mod timing;
+pub(crate) mod typed_mm;
+pub(crate) mod unbound_save;
 pub(crate) mod undo_groups;
 pub(crate) mod unreadable_cause;
 pub(crate) mod version_queue;

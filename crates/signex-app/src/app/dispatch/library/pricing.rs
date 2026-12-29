@@ -7,10 +7,11 @@ use std::sync::atomic::AtomicBool;
 
 use iced::Task;
 
+use signex_library::ports::RowsToRefresh;
+
 use super::*;
-use crate::library::pricing::{
-    LineLevel, PricingRefreshRun, QUIT_WAIT, SetOnDrop, report_lines, run_job,
-};
+use crate::app::distributor_port::price_refresh;
+use crate::library::pricing::{LineLevel, PricingRefreshRun, QUIT_WAIT, SetOnDrop, report_lines};
 use crate::library::refresh::RefreshFollowUp;
 
 impl Signex {
@@ -44,8 +45,8 @@ impl Signex {
 }
 
 fn start_pricing_refresh(app: &mut Signex, row: crate::app::LibraryRowRef) -> Task<Message> {
-    // The job opens its own adapter on the path, bypassing the mount's
-    // read-only wrapper, so the guard has to sit here.
+    // The port opens the library itself, bypassing the mount's read-only
+    // wrapper, so the guard has to sit here.
     if app.refuse_read_only_write(&row.root) {
         return Task::none();
     }
@@ -74,28 +75,27 @@ fn start_pricing_refresh(app: &mut Signex, row: crate::app::LibraryRowRef) -> Ta
     };
     let cancel = Arc::new(AtomicBool::new(false));
     let finished = Arc::new(AtomicBool::new(false));
+    let refresh = price_refresh(app, &row.root, &permit, RowsToRefresh::All, &cancel);
     app.library.pricing_refresh = Some(PricingRefreshRun {
         library_path: row.root.clone(),
-        cancel: Arc::clone(&cancel),
+        cancel,
         finished: Arc::clone(&finished),
         claim: permit.claim,
     });
     crate::diagnostics::log_info(format!("Refresh All Pricing started for {name}."));
-    let enabled = app.library.settings.preferred_order.clone();
     let path = row.root;
-    let reply_path = path.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _done = SetOnDrop(finished);
-                run_job(&path, &enabled, &cancel)
+                refresh.refreshed(&name)
             })
             .await
             .unwrap_or_else(|e| Err(format!("pricing worker panicked: {e}")))
         },
         move |outcome| {
             Message::Library(LibraryMessage::PricingRefreshFinished {
-                library_path: reply_path.clone(),
+                library_path: path.clone(),
                 outcome: Arc::new(outcome),
             })
         },

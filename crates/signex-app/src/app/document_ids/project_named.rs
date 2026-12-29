@@ -3,10 +3,12 @@
 //! Back Annotate, the board against the schematic, the priced BOM, the
 //! Rules and Project tab commands).
 
+use std::path::Path;
+
 use super::DocumentTarget;
-use super::entries::DocumentKind;
+use super::entries::{DocumentEntry, DocumentKind};
 use crate::app::Signex;
-use crate::app::state::LoadedProject;
+use crate::app::state::{DocumentState, LoadedProject};
 
 /// Why a `document` operand names no open project.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,10 +30,7 @@ impl NoProjectNamed {
 }
 
 impl Signex {
-    /// The open project `target` names: the project file itself; else the
-    /// project that owns the document, its tab's project first
-    /// (`owning_project`), then the project that lists it (a board by its
-    /// `pcb_file`, the first loaded when two list it).
+    /// [`DocumentState::project_of_entry`] of the document `target` names.
     pub(crate) fn project_named(
         &self,
         target: &DocumentTarget,
@@ -39,21 +38,45 @@ impl Signex {
         let entry = self
             .resolve_document_target(target)
             .map_err(NoProjectNamed::Unresolved)?;
-        let docs = &self.document_state;
+        self.document_state.project_of_entry(&entry)
+    }
+}
+
+impl DocumentState {
+    /// The open project `entry` names: the project file itself; else the
+    /// project that owns the document, its tab's project first
+    /// (`owning_project`), then the project that lists it (a board by its
+    /// `pcb_file`, the first loaded when two list it).
+    pub(crate) fn project_of_entry(
+        &self,
+        entry: &DocumentEntry,
+    ) -> Result<&LoadedProject, NoProjectNamed> {
         let found = match (entry.kind, entry.path.as_deref()) {
-            (DocumentKind::Project, Some(path)) => docs.projects.iter().find(|p| p.path == path),
+            (DocumentKind::Project, Some(path)) => self.projects.iter().find(|p| p.path == path),
             (kind, Some(path)) => self.owning_project(path).or_else(|| {
                 (kind == DocumentKind::Pcb)
-                    .then(|| docs.board_project(path, None))
+                    .then(|| self.board_project(path, None))
                     .flatten()
             }),
             (_, None) => None,
         };
         let found = found.or_else(|| {
             let listed = entry.project.as_ref()?;
-            docs.projects.iter().find(|p| p.path == listed.path)
+            self.projects.iter().find(|p| p.path == listed.path)
         });
-        found.ok_or(NoProjectNamed::NotInProject(entry.name))
+        found.ok_or_else(|| NoProjectNamed::NotInProject(entry.name.clone()))
+    }
+
+    /// The project that owns the document at `path`: its tab's, else the
+    /// one whose folder or sheet list holds it.
+    pub(crate) fn owning_project(&self, path: &Path) -> Option<&LoadedProject> {
+        self.tabs
+            .iter()
+            .find(|tab| tab.path == path)
+            .and_then(|tab| tab.project_id)
+            .and_then(|id| self.project_by_id(id))
+            .or_else(|| self.document_project(path))
+            .or_else(|| self.project_for_path(path))
     }
 }
 

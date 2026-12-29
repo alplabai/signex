@@ -13,11 +13,15 @@ mod plan;
 mod view;
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use iced::Task;
 use signex_i18n::{ids, t};
+use signex_library::ports::RowsToRefresh;
 
-pub use job::{RefreshOutcome, run_plan};
+use job::ReadyLibrary;
+pub use job::RefreshOutcome;
+pub(super) use job::run_plan;
 pub use lines::message_lines;
 #[cfg(test)]
 pub use plan::LibraryTarget;
@@ -28,10 +32,11 @@ pub(super) use view::button;
 
 use super::msg::BomStudioMsg;
 use super::state::BomStudioTab;
+use crate::app::distributor_port::price_refresh;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 use crate::library::bom_refresh_run::BomRefreshRun;
-use crate::library::pricing::{LineLevel, SetOnDrop, resolve_client};
+use crate::library::pricing::{LineLevel, SetOnDrop};
 use crate::library::refresh::RefreshFollowUp;
 use crate::persist::SaveClaim;
 
@@ -127,7 +132,7 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
         .unwrap_or_default();
     let lines = tab.model().map(|model| model.lines.as_slice());
     let mut plan = RefreshPlan::of(lines.unwrap_or_default(), &alternates, &app.library);
-    // The job opens its own adapter, bypassing the mount's read-only
+    // The port opens the library itself, bypassing the mount's read-only
     // wrapper, so a library that refuses writes is left out (said in
     // Messages by the refusal).
     plan.libraries
@@ -137,29 +142,28 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
         app.log_bom_refresh(LineLevel::Info, line);
         return Task::none();
     }
-    let claims = claim_libraries(app, &mut plan);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let (libraries, claims) = admit_libraries(app, plan, &cancel);
     // Every library was refused, and each refusal was said.
-    if plan.is_empty() {
+    if libraries.is_empty() {
         return Task::none();
     }
     if let Some(tab) = app.document_view.bom_studio_tabs.get_mut(&id) {
         tab.refreshing = true;
     }
     // Registered for quit and library close, as Refresh All Pricing is.
-    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
     app.library.bom_refresh = Some(BomRefreshRun {
-        libraries: plan.libraries.iter().map(|t| t.path.clone()).collect(),
-        cancel: Arc::clone(&cancel),
+        libraries: libraries.iter().map(|l| l.path.clone()).collect(),
+        cancel,
         finished: Arc::clone(&finished),
         claims,
     });
-    let enabled = app.library.settings.preferred_order.clone();
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
                 let _done = SetOnDrop(finished);
-                run_plan(&plan, &mut |name| resolve_client(name, &enabled), &cancel)
+                run_plan(libraries)
             })
             .await
         },
@@ -172,16 +176,27 @@ fn bom_refresh_pressed(app: &mut Signex, id: ProjectId) -> Task<Message> {
     )
 }
 
-/// Admit each library of `plan` for the window and return the claims of
-/// those inside an open project. A refused one leaves the plan and is named
-/// in Messages.
-fn claim_libraries(app: &mut Signex, plan: &mut RefreshPlan) -> Vec<SaveClaim> {
+/// Admit each library of `plan` for the window: its refresh, stopped by
+/// `cancel`, and the claims of those inside an open project. A refused one
+/// is left out and named in Messages.
+pub(super) fn admit_libraries(
+    app: &mut Signex,
+    plan: RefreshPlan,
+    cancel: &Arc<AtomicBool>,
+) -> (Vec<ReadyLibrary>, Vec<SaveClaim>) {
+    let mut ready = Vec::new();
     let mut claims = Vec::new();
-    plan.libraries.retain(|target| {
+    for target in plan.libraries {
         let why = match app.permit_library_write(&target.path) {
             Ok(permit) => {
+                let rows = RowsToRefresh::Only(target.rows.into_iter().collect());
+                ready.push(ReadyLibrary {
+                    refresh: price_refresh(app, &target.path, &permit, rows, cancel),
+                    name: target.name,
+                    path: target.path,
+                });
                 claims.extend(permit.claim);
-                return true;
+                continue;
             }
             Err(why) => why,
         };
@@ -193,9 +208,8 @@ fn claim_libraries(app: &mut Signex, plan: &mut RefreshPlan) -> Vec<SaveClaim> {
         )
         .into_string();
         app.log_bom_refresh(LineLevel::Warning, line);
-        false
-    });
-    claims
+    }
+    (ready, claims)
 }
 
 fn bom_refresh_finished(

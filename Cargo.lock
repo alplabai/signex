@@ -6957,6 +6957,7 @@ dependencies = [
  "getrandom 0.4.2",
  "git2",
  "libc",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7003,6 +7004,7 @@ dependencies = [
  "signex-bom",
  "signex-drc",
  "signex-i18n-ids",
+ "signex-io",
  "signex-library",
  "signex-sketch",
  "signex-types",
@@ -7156,6 +7158,15 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "signex-textconv"
+version = "26.12.2"
+dependencies = [
+ "git2",
+ "signex-library",
+ "tempfile",
 ]
 
 [[package]]

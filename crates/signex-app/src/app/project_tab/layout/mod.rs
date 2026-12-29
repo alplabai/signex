@@ -17,15 +17,15 @@ mod ui_edits;
 use iced::Task;
 use serde_json::{Value, json};
 use signex_i18n::{Translatable, ids};
-use signex_types::project::{LayoutEditProblem, LayoutRules, Module, ProjectData, SheetRule};
+use signex_types::project::{LayoutRules, ProjectData, SheetRule};
 
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::modules as plan;
 use crate::app::{Message, Signex};
 
 pub(crate) use modules::{
-    add_module_members, create_module, delete_module, remove_module_members, rename_module,
-    set_module_core,
+    add_module_members, create_module, remove_module_members, rename_module, set_module_core,
 };
 pub(crate) use rules::{
     add_sheet_keepout, remove_sheet_keepout, resize_sheet_keepout, set_net_drawing_policy,
@@ -41,37 +41,7 @@ fn declined(reason: Translatable) -> Ran {
 /// A refusal whose reason comes in words from the path it stands in front of
 /// (naming the project, a held file, a rule set from a newer build).
 fn refused_why(why: impl Into<String>) -> Ran {
-    declined(Translatable::new(ids::LAYOUT_EDIT_REFUSED).arg("why", why.into()))
-}
-
-/// The catalog refusal of an edit the layout block refused.
-fn problem(problem: LayoutEditProblem) -> Ran {
-    use LayoutEditProblem as P;
-    let reason = match problem {
-        P::NotFinite { operand, value } => Translatable::new(ids::LAYOUT_EDIT_NOT_FINITE)
-            .arg("operand", operand)
-            .arg("value", value.to_string()),
-        P::NotPositive { operand, value } => Translatable::new(ids::LAYOUT_EDIT_NOT_POSITIVE)
-            .arg("operand", operand)
-            .arg("value", value.to_string()),
-        P::KeepoutWithoutName => Translatable::new(ids::LAYOUT_EDIT_KEEPOUT_NO_NAME),
-        P::DuplicateKeepout { scope, name } => Translatable::new(ids::LAYOUT_EDIT_KEEPOUT_TAKEN)
-            .arg("applies", scope)
-            .arg("name", name),
-        P::MissingKeepout { scope, name } => Translatable::new(ids::LAYOUT_EDIT_KEEPOUT_MISSING)
-            .arg("applies", scope)
-            .arg("name", name),
-        P::UnknownModule { id } => Translatable::new(ids::LAYOUT_EDIT_UNKNOWN_MODULE).arg("id", id),
-        P::CoreNotMember { id, core } => Translatable::new(ids::LAYOUT_EDIT_CORE_NOT_MEMBER)
-            .arg("core", core)
-            .arg("id", id),
-        P::NotMember { id, part } => Translatable::new(ids::LAYOUT_EDIT_NOT_MEMBER)
-            .arg("part", part)
-            .arg("id", id),
-        P::NoTitle => Translatable::new(ids::LAYOUT_EDIT_NO_TITLE),
-        P::NoMembers => Translatable::new(ids::LAYOUT_EDIT_NO_MEMBERS),
-    };
-    declined(reason)
+    declined(plan::refused_why(why))
 }
 
 fn text<'a>(args: &'a CommandArgs, name: &str) -> &'a str {
@@ -93,10 +63,7 @@ fn named_project(app: &mut Signex, args: &CommandArgs) -> Result<ProjectId, Ran>
 /// What an edit answers: whether it changed the project (or would, on a dry
 /// run) and `fields`, the block as the edit leaves it.
 fn edit_answer(changed: bool, dry_run: bool, fields: Value) -> Ran {
-    let mut answer = json!({ "changed": changed, "dry_run": dry_run });
-    if let (Value::Object(map), Value::Object(fields)) = (&mut answer, fields) {
-        map.extend(fields);
-    }
+    let answer = plan::edit_answer(changed, dry_run, fields);
     (CommandOutcome::Answered(answer), Task::none())
 }
 
@@ -126,19 +93,6 @@ fn sheet_rules_json(rules: &LayoutRules) -> Value {
     Value::Array(rules.sheet.iter().map(sheet_rule_json).collect())
 }
 
-fn module_json(module: &Module) -> Value {
-    json!({
-        "id": module.id,
-        "title": module.title,
-        "core": module.core,
-        "members": module.members,
-    })
-}
-
-fn modules_json(modules: &[Module]) -> Value {
-    Value::Array(modules.iter().map(module_json).collect())
-}
-
 /// The project's layout rules and modules as stored, and which of the two
 /// could not be read (kept as written, not applied).
 fn layout_answer(data: &ProjectData) -> Value {
@@ -151,7 +105,7 @@ fn layout_answer(data: &ProjectData) -> Value {
     json!({
         "net_policies": policies_json(&rules),
         "sheet": sheet_rules_json(&rules),
-        "modules": modules_json(modules.unwrap_or_default()),
+        "modules": plan::modules_json(modules.unwrap_or_default()),
         "unreadable": {
             "rules": data.has_unreadable_rules(),
             "modules": data.has_unreadable_layout(),
@@ -188,7 +142,7 @@ fn schematic_layout_query(
     }
     let modules = data.layout.as_ref().map(|l| l.modules.as_slice());
     Ok(json!({
-        "modules": modules_json(modules.unwrap_or_default()),
+        "modules": plan::modules_json(modules.unwrap_or_default()),
         "unreadable": data.has_unreadable_layout(),
     }))
 }

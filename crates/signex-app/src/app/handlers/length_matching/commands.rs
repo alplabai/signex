@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 use signex_engine::pcb::length_match::{self, GroupEdit, GroupReport};
 use signex_types::pcb_length::LengthTopology;
 
-use crate::app::command::operand_mm::{operand_mm, operand_mm_number, operand_mm_or_zero};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
+use crate::app::core::operand_mm::{operand_mm, operand_mm_number, operand_mm_or_zero};
 use crate::app::handlers::pcb_tune::{outcome, text_operand};
 use crate::app::{Message, Signex};
 

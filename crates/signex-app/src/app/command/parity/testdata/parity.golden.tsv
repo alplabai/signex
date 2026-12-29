@@ -735,6 +735,7 @@ highlight_gerber_net	headless_without_operands	run_operands	gui	selection,tool s
 highlight_layer	operand_handler	run_operands: named document	gui	origin	handler
 highlight_layer	refusal_needs	Pcb	gui	active document	routing
 highlight_layer	refusal_needs_operands	needs_operands_reason	gui	none	routing
+highlight_layer	headless_refusal	headless_refusal	gui	none	routing
 highlight_layer	headless_missing_operand	needs `layer`	gui	none	routing
 highlight_net_under_cursor	bridge	Ui(NetNav(NetHighlightRequested))	gui	cursor	handler
 highlight_net_under_cursor	bridge_context_menu	Ui(NetNav(NetHighlightAtRequested { at: (1.0, 2.0) }))	gui	active document	handler
@@ -975,6 +976,7 @@ notebook_timing_svg	refusal_needs_operands	needs_operands_reason	gui	none	routin
 notebook_timing_svg	headless_missing_operand	needs `document`	core	none	routing
 notebook_view	operand_handler	run_operands: named document	gui	origin	handler
 notebook_view	refusal_needs_operands	needs_operands_reason	gui	none	routing
+notebook_view	headless_refusal	headless_refusal	gui	none	routing
 notebook_view	headless_missing_operand	needs `document`	gui	none	routing
 number_schematic_sheets	bridge	Project(SheetNumbering(Requested))	gui	active document	gate
 number_schematic_sheets	in_window_rewrite	document_window	gui	window	routing
@@ -1923,6 +1925,7 @@ set_diff_pair_width	refusal_needs_operands	needs_operands_reason	gui	none	routin
 set_diff_pair_width	headless_missing_operand	needs `document`	core	none	routing
 set_dock_panel	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,window	handler
 set_dock_panel	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_dock_panel	headless_refusal	headless_refusal	gui	none	routing
 set_dock_panel	headless_missing_operand	needs `panel`	gui	none	routing
 set_dock_panel	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
 set_footprint_position	operand_handler	run_operands: named document	core	origin	handler
@@ -2019,6 +2022,7 @@ set_object_text	headless_missing_operand	needs `id`	core	none	routing
 set_object_transparency	operand_handler	run_operands: named document	gui	origin	handler
 set_object_transparency	refusal_needs	Pcb	gui	active document	routing
 set_object_transparency	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_object_transparency	headless_refusal	headless_refusal	gui	none	routing
 set_object_transparency	headless_missing_operand	needs `kind`	gui	none	routing
 set_object_visible	operand_handler	run_operands: named document	gui	origin	handler
 set_object_visible	refusal_needs	Pcb	gui	active document	routing
@@ -2137,6 +2141,7 @@ show_project_in_folder	refusal_needs_operands	needs_operands_reason	gui	none	rou
 show_used_layers_only	operand_handler	run_operands: named document	gui	origin	handler
 show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing
+show_used_layers_only	headless_refusal	headless_refusal	gui	none	routing
 show_used_layers_only	headless_missing_operand	needs `on`	gui	none	routing
 smart_paste	bridge	Edit(SmartPaste)	split	active document,window,selection,tool state,render cache,clipboard	handler
 smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,window,selection,tool state,clipboard,origin	handler

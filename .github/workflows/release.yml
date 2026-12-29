@@ -261,13 +261,13 @@ jobs:
 
       - name: Build release binary (Windows)
         if: runner.os == 'Windows'
-        run: cargo build --release --target ${{ matrix.target }} -p signex-app
+        run: cargo build --release --target ${{ matrix.target }} -p signex-app -p signex-textconv
       # `time` says the biggest process, also of a build that fails.
       - name: Build release binary (Linux)
         if: runner.os == 'Linux'
         run: |
           /usr/bin/time -f 'biggest process: %M KB' \
-            cargo build --release --target ${{ matrix.target }} -p signex-app
+            cargo build --release --target ${{ matrix.target }} -p signex-app -p signex-textconv
 
       - name: Memory used (Linux)
         if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -279,11 +279,14 @@ jobs:
         shell: pwsh
         run: ./scripts/release_memory.ps1 -Show
 
-      # Every Linux artifact ships this one binary; fail before packaging
-      # if it imports a glibc symbol newer than the supported floor (#1688).
+      # The Linux artifacts ship these binaries; fail before packaging if one
+      # imports a glibc symbol newer than the supported floor (#1688).
       - name: Check Linux glibc ceiling
         if: runner.os == 'Linux'
-        run: bash scripts/check_glibc_ceiling.sh "target/${{ matrix.target }}/release/signex"
+        run: |
+          bash scripts/check_glibc_ceiling.sh \
+            "target/${{ matrix.target }}/release/signex" \
+            "target/${{ matrix.target }}/release/signex-textconv"
 
       # ─── macOS: one slice per leg; `universal-macos` joins them ───
       - name: Build macOS slice
@@ -295,20 +298,24 @@ jobs:
           # so the cc-built C/C++ deps (wgpu/iced) and the x86_64 slice
           # target the same minimum macOS.
           export MACOSX_DEPLOYMENT_TARGET=11.0
-          cargo build --release --target "$TARGET" -p signex-app
+          cargo build --release --target "$TARGET" -p signex-app -p signex-textconv
 
-      # ─── Windows / macOS: hand the unsigned binary to package-* ───
-      - name: Upload unsigned binary
+      # ─── Windows / macOS: hand the unsigned binaries to package-* ───
+      - name: Upload unsigned binaries
         if: runner.os != 'Linux'
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: unsigned-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/signex${{ runner.os == 'Windows' && '.exe' || '' }}
+          path: |
+            target/${{ matrix.target }}/release/signex${{ runner.os == 'Windows' && '.exe' || '' }}
+            target/${{ matrix.target }}/release/signex-textconv${{ runner.os == 'Windows' && '.exe' || '' }}
           if-no-files-found: error
 
       # ─── Linux: .deb package ──────────────────────────────────────
       - name: Build Linux .deb package
         if: runner.os == 'Linux'
+        env:
+          TEXTCONV_PATH: target/${{ matrix.target }}/release/signex-textconv
         run: |
           chmod +x installer/linux/build-deb.sh
           ./installer/linux/build-deb.sh \
@@ -337,7 +344,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir staging
-          cp "target/${{ matrix.target }}/release/signex" staging/
+          cp "target/${{ matrix.target }}/release/signex" \
+            "target/${{ matrix.target }}/release/signex-textconv" staging/
           bash installer/copy-font-licenses.sh staging/licenses/fonts
           bash installer/copy-notices.sh staging/licenses
           cd staging
@@ -374,6 +382,11 @@ jobs:
             || { echo "::error::the .deb carries no third-party notices"; exit 1; }
           grep -q 'licenses/THIRD_PARTY_NOTICES.md' tar-contents.txt \
             || { echo "::error::the tarball carries no third-party notices"; exit 1; }
+          # The footprint diff program git runs, beside the app.
+          grep -q 'signex-textconv$' tar-contents.txt \
+            || { echo "::error::the tarball carries no signex-textconv"; exit 1; }
+          [[ "$(printf 'a = 1' | /usr/bin/signex-textconv)" == 'a = 1' ]] \
+            || { echo "::error::the installed signex-textconv does not work"; exit 1; }
           rm -f deb-contents.txt tar-contents.txt
           bash scripts/smoke_release_artifact.sh "$V" /usr/bin/signex
           # --appimage-extract-and-run: no FUSE needed on the runner.
@@ -455,12 +468,12 @@ jobs:
           if (-not $tool) { throw 'signtool.exe not found in the Windows SDK' }
           "SIGNTOOL_PATH=$($tool.FullName)" >> $env:GITHUB_ENV
 
-      - name: Sign signex.exe
+      - name: Sign signex.exe and signex-textconv.exe
         if: env.HAS_WIN_CERT == 'true'
         shell: pwsh
         env:
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
-        run: ./installer/windows/sign.ps1 bin/signex.exe
+        run: ./installer/windows/sign.ps1 bin/signex.exe bin/signex-textconv.exe
 
       - name: Install InnoSetup
         shell: pwsh
@@ -474,7 +487,7 @@ jobs:
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $binary = "$PWD\bin\signex.exe"
-          $iscc = @("/DVersion=$env:VERSION", "/DArch=${{ matrix.arch }}", "/DBinary=$binary", "/Q")
+          $iscc = @("/DVersion=$env:VERSION", "/DArch=${{ matrix.arch }}", "/DBinary=$binary", "/DTextconv=$PWD\bin\signex-textconv.exe", "/Q")
           if ($env:HAS_WIN_CERT -eq 'true') {
             $iscc += "/DSign=1"
             $iscc += ('/Ssignex=pwsh -NoProfile -File ' + "$PWD\installer\windows\sign.ps1" + ' $f')
@@ -490,12 +503,12 @@ jobs:
           & $env:SIGNTOOL_PATH verify /pa /v "signex-setup-${{ matrix.arch_suffix }}-$env:VERSION.exe"
           if ($LASTEXITCODE -ne 0) { throw 'installer signature did not verify' }
 
-      # The ZIP copies the exe signed above, so it ships signed.
+      # The ZIP copies the files signed above, so they ship signed.
       - name: Package Windows portable ZIP (alongside installer)
         shell: pwsh
         run: |
           mkdir staging | Out-Null
-          Copy-Item bin/signex.exe staging/
+          Copy-Item bin/signex.exe, bin/signex-textconv.exe staging/
           New-Item -ItemType Directory -Force staging/licenses/fonts | Out-Null
           Copy-Item crates/signex-app/assets/fonts/OFL-*.md staging/licenses/fonts/
           # The typst-assets fonts the Design Notebook embeds (#3023, #3081).
@@ -524,6 +537,10 @@ jobs:
           # The app's and the Design Notebook's font licences install too (#3081).
           foreach ($f in 'OFL-Roboto.md', 'OFL-LibertinusSerif.md') {
             if (-not (Test-Path (Join-Path $dir "licenses/fonts/$f"))) { throw "the installer carries no $f" }
+          }
+          # The footprint diff program git runs, beside the app.
+          if ((('a = 1' | & (Join-Path $dir 'signex-textconv.exe')) -join '') -ne 'a = 1') {
+            throw 'the installed signex-textconv does not work'
           }
           # signex.exe is a console-subsystem binary, so stdout is capturable.
           $exe = ($dir -replace '\\', '/') + "/signex.exe"
@@ -568,20 +585,24 @@ jobs:
         shell: bash
         run: |
           mkdir -p universal
-          lipo -create -output universal/signex \
-            slices/aarch64/signex slices/x86_64/signex
-          chmod +x universal/signex
-          archs="$(lipo -archs universal/signex)"
-          echo "universal binary archs: $archs"
-          for a in x86_64 arm64; do
-            [[ " $archs " == *" $a "* ]] || { echo "::error::missing $a slice in universal binary"; exit 1; }
+          for bin in signex signex-textconv; do
+            lipo -create -output "universal/$bin" \
+              "slices/aarch64/$bin" "slices/x86_64/$bin"
+            chmod +x "universal/$bin"
+            archs="$(lipo -archs "universal/$bin")"
+            echo "universal $bin archs: $archs"
+            for a in x86_64 arm64; do
+              [[ " $archs " == *" $a "* ]] || { echo "::error::missing $a slice in universal $bin"; exit 1; }
+            done
           done
 
       - name: Upload the universal binary
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: unsigned-universal-apple-darwin
-          path: universal/signex
+          path: |
+            universal/signex
+            universal/signex-textconv
           if-no-files-found: error
 
   package-macos:
@@ -665,6 +686,8 @@ jobs:
 
       - name: Build macOS DMG installer
         shell: bash
+        env:
+          TEXTCONV_PATH: bin/signex-textconv
         run: |
           chmod +x installer/macos/build-dmg.sh
           ./installer/macos/build-dmg.sh bin/signex "$VERSION" "$ARCH_SUFFIX"
@@ -729,6 +752,9 @@ jobs:
             "signex-macos-${ARCH_SUFFIX}-${VERSION}.dmg"
           rc=0
           bash scripts/smoke_release_artifact.sh "$VERSION" "$MNT/Signex.app/Contents/MacOS/signex" || rc=$?
+          # The footprint diff program git runs, beside the app.
+          [[ "$(printf 'a = 1' | "$MNT/Signex.app/Contents/MacOS/signex-textconv")" == 'a = 1' ]] \
+            || { echo "::error::signex-textconv in the DMG does not work"; rc=1; }
           hdiutil detach "$MNT" -force || true
           exit $rc
 

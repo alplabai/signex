@@ -574,11 +574,8 @@ fn write_update_pcb_report(
     let file = app.admit_picked_file(&path);
     Task::perform(
         async move {
-            crate::io_ports::worker::run_job(move || {
-                file.write(text.as_bytes()).map(|()| path.into_path())
-            })
-            .await
-            .unwrap_or_else(|e| Err(format!("the worker stopped: {e}")))
+            let written = file.write(text.into_bytes()).await;
+            written.map(|()| path.into_path())
         },
         |result| Message::from(UpdatePcbMsg::ReportWritten(result)),
     )

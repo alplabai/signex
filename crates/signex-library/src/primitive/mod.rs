@@ -30,7 +30,8 @@ pub use footprint::{
     FootprintFileError, FpGraphic, FpGraphicKind, FpGrid, FpGridDisplay, FpLayerGraphic, LayerId,
     LoadRepair, MAX_MODEL_BYTES, MODEL_DEFLATE_LEVEL, MODEL_ENCODING, ModelError, ModelFault,
     MountStyle, Pad, PadKind, PadShape, Polygon, StepAttachment, StepFileRefusal, check_step_bytes,
-    has_step_extension, refuse_size, step_model_hash, textconv_footprint_text,
+    has_step_extension, refuse_size, step_model_hash, textconv_footprint_bytes,
+    textconv_footprint_text,
 };
 pub use ref_::PrimitiveRef;
 pub use sim::{SimFile, SimFileError, SimKind, SimModel};

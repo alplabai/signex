@@ -79,13 +79,6 @@ impl Admission {
     /// # Errors
     ///
     /// As [`Self::admit_picked_folder`], for the same subjects.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the fabrication outputs ask for it when slice 5d moves them"
-        )
-    )]
     pub(crate) fn admit_picked_folder_listing(
         &self,
         subject: &Subject,
