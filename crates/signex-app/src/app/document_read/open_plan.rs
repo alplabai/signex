@@ -24,7 +24,7 @@ pub(crate) enum OpenRoute {
     Port(Box<Issued>),
     /// By its path, as before slice 5b: the store does not read it and its asker
     /// may not pick a file (a command client, a headless run), or its path
-    /// is no store key (a relative one).
+    /// is no store key (a relative one, or one with `..`).
     ByPath,
     /// Not read: why it was not admitted.
     Refused(String),
@@ -132,6 +132,9 @@ mod tests {
             .expect("the bind settles");
 
         assert!(goes_through_a_port(&app, &sheet, true));
+        let symbol = dir.path().join("g.snxsym");
+        assert!(goes_through_a_port(&app, &symbol, false));
+        assert!(!goes_through_a_port(&app, &symbol, true), "a library's");
         let elsewhere = tempfile::tempdir().expect("tempdir");
         let loose = elsewhere.path().join("b.snxsch");
         assert!(goes_through_a_port(&app, &loose, false));
