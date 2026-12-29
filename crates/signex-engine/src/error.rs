@@ -81,6 +81,12 @@ pub enum EngineError {
     NoTextToStyle(&'static str),
     #[error("this symbol has no stored {0} text, so it cannot be set bold or italic")]
     NoTextForBoldItalic(&'static str),
+    #[error("a sheet symbol's texts take their words from the sheet symbol, not from a text edit")]
+    SheetTextNotEdited,
+    #[error("only a sheet symbol's name, file name or entry takes a text size here")]
+    NotASheetText,
+    #[error("a text size is a positive number of mm")]
+    InvalidSheetTextSize,
     #[error(
         "rotate / mirror refused, the selection holds {what}, which cannot be rotated or mirrored yet; deselect it and try again"
     )]

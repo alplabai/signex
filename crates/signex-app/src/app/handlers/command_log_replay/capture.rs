@@ -106,6 +106,7 @@ fn is_property_edit(command: &Command) -> bool {
             | Command::UpdateChildSheetStyle { .. }
             | Command::SetTextFontFamily { .. }
             | Command::SetTextStyle { .. }
+            | Command::SetSheetTextSize { .. }
             | Command::SetDrawingPlacement { .. }
             | Command::UpdateDirective { .. }
             | Command::SetNoErcRules { .. }

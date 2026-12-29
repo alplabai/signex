@@ -120,7 +120,22 @@ pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
     }
     for child in &sheet.child_sheets {
         let item = SelectedItem::new(child.uuid, SelectedKind::ChildSheet);
-        uses.extend(text_use(item, None, document, None));
+        // The name counts whether or not it names a family; the file name
+        // and the entries only when they do (#4400).
+        let name = FamilySource::Own(TextTarget::SheetName(child.uuid));
+        let own = child.name_font.family.as_deref();
+        uses.extend(text_use(item, own, document, Some(name)));
+        if let Some(own) = child.filename_font.family.as_deref() {
+            let target = FamilySource::Own(TextTarget::SheetFileName(child.uuid));
+            uses.extend(text_use(item, Some(own), document, Some(target)));
+        }
+        for pin in &child.pins {
+            if let Some(own) = pin.font.family.as_deref() {
+                let item = SelectedItem::new(pin.uuid, SelectedKind::SheetPin);
+                let target = FamilySource::Own(TextTarget::SheetEntry(pin.uuid));
+                uses.extend(text_use(item, Some(own), document, Some(target)));
+            }
+        }
     }
     uses
 }

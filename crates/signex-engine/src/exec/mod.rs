@@ -26,6 +26,7 @@ mod ownership;
 pub(crate) mod pin_changes;
 mod place;
 mod replace_lib_symbol;
+pub(crate) mod sheet_text;
 mod structure;
 mod symbol_body;
 mod text_note_props;

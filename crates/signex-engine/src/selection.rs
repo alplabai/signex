@@ -444,6 +444,14 @@ impl Engine {
                         self.document.page_y(sheet_pin.position.y)
                     ),
                 ));
+                // The entry's font (#4400), each row only when it is set.
+                if let Some(size) = sheet_pin.font.size {
+                    info.push(("Text Size".into(), text_size_pt(size)));
+                }
+                if let Some(family) = &sheet_pin.font.family {
+                    info.push(("Font Family".into(), family.clone()));
+                }
+                push_text_style(&mut info, sheet_pin.font.style);
             }
             SelectedKind::Bus => {
                 let bus = self.document.buses.iter().find(|b| b.uuid == item.uuid)?;

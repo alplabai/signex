@@ -186,7 +186,10 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
             TextTarget::SymbolReference(id)
             | TextTarget::SymbolValue(id)
             | TextTarget::Label(id)
-            | TextTarget::TextNote(id) => (vec![*id], "edited"),
+            | TextTarget::TextNote(id)
+            | TextTarget::SheetName(id)
+            | TextTarget::SheetFileName(id)
+            | TextTarget::SheetEntry(id) => (vec![*id], "edited"),
         },
         Command::UpdateLabelProps { label_id, .. } => (vec![*label_id], "edited"),
         Command::BreakWire { wire, .. } => (vec![*wire], "broken"),
@@ -230,6 +233,7 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::SetSymbolFlag { .. }
         | Command::SetTextFontFamily { .. }
         | Command::SetTextStyle { .. }
+        | Command::SetSheetTextSize { .. }
         | Command::ReplaceLibSymbol { .. }
         | Command::AnnotateAll { .. }
         | Command::ReplaceDocument { .. }

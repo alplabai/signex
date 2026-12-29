@@ -1,6 +1,7 @@
 //! `Command::SetTextStyle`: one text item's bold and italic (#4394), the
 //! way `exec/font_family.rs` sets its family.
 
+use super::sheet_text::{sheet_font_mut, stored_sheet_font};
 use crate::*;
 use signex_types::schematic::{SchematicSheet, TextStyle};
 
@@ -15,6 +16,9 @@ impl Engine {
             TextTarget::Label(_) => DocumentPatch::LABELS,
             TextTarget::TextNote(_) => DocumentPatch::TEXT_NOTES,
             TextTarget::SymbolReference(_) | TextTarget::SymbolValue(_) => DocumentPatch::SYMBOLS,
+            TextTarget::SheetName(_) | TextTarget::SheetFileName(_) | TextTarget::SheetEntry(_) => {
+                DocumentPatch::CHILD_SHEETS
+            }
         };
         let Some(slot) = style_slot(&mut self.document, target)? else {
             return Ok(CommandResult::unchanged());
@@ -65,6 +69,9 @@ fn style_slot(
             ),
             None => None,
         },
+        TextTarget::SheetName(_) | TextTarget::SheetFileName(_) | TextTarget::SheetEntry(_) => {
+            sheet_font_mut(sheet, target).map(|font| &mut font.style)
+        }
     })
 }
 
@@ -86,5 +93,8 @@ pub fn stored_text_style(sheet: &SchematicSheet, target: TextTarget) -> Option<T
             .find(|s| s.uuid == uuid)
             .and_then(|s| s.val_text.as_ref())
             .map(|prop| prop.style),
+        TextTarget::SheetName(_) | TextTarget::SheetFileName(_) | TextTarget::SheetEntry(_) => {
+            stored_sheet_font(sheet, target).map(|font| font.style)
+        }
     }
 }

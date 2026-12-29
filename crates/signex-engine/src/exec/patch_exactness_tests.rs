@@ -472,7 +472,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 87] = [
+const ALL_KINDS: [CommandKind; 88] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -538,6 +538,7 @@ const ALL_KINDS: [CommandKind; 87] = [
     CommandKind::SetSheetVariable,
     CommandKind::SetTextFontFamily,
     CommandKind::SetTextStyle,
+    CommandKind::SetSheetTextSize,
     CommandKind::SetSymbolDesignatorIn,
     CommandKind::SetDocumentFontFamily,
     CommandKind::SetNetColors,
@@ -632,6 +633,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::SetSheetVariable
         | CommandKind::SetTextFontFamily
         | CommandKind::SetTextStyle
+        | CommandKind::SetSheetTextSize
         | CommandKind::SetSymbolDesignatorIn
         | CommandKind::SetDocumentFontFamily
         | CommandKind::SetNetColors
@@ -1340,6 +1342,13 @@ fn samples() -> Vec<(String, Command)> {
         Command::SetTextFontFamily {
             target: crate::TextTarget::Label(uid(LABEL, 1)),
             font_family: Some("Fira Mono".into()),
+        },
+    );
+    add(
+        "SetSheetTextSize",
+        Command::SetSheetTextSize {
+            target: crate::TextTarget::SheetName(uid(CHILD, 1)),
+            size: Some(2.0),
         },
     );
     add(
