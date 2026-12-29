@@ -4,21 +4,18 @@
 //!
 //! A command from a menu, the board's right-click menu, the palette or a
 //! key acts on the board in view and its selection; the same command with
-//! operands (`operands.rs`) acts on the board an agent names. Both build the
-//! edit in `signex_engine::pcb::board_tools` and run it here as one undo
-//! step through the board's mutation gateway. Gloss, Board Shape, Keepout
-//! and Arrange in Box go one step further: the GUI fills in the board and
-//! the items the person picked and runs the operand handler itself
-//! (`command::translator`, ADR-0006 slice 6); Gloss's is in the core
-//! (`state/commands/board_route/selected_gloss.rs`). Copper keeps the
-//! clearance the board, its project's net classes and the written DRC rules
-//! ask for.
-//! Behaviour:
+//! operands acts on the board an agent names and is planned in the core
+//! (`state/commands/board_tools.rs`, `pad_shapes.rs`; Gloss in
+//! `board_route/selected_gloss.rs`). Both build the edit in
+//! `signex_engine::pcb::board_tools` and run it as one undo step through the
+//! board's mutation gateway. Gloss, Board Shape, Keepout and Arrange in Box
+//! go one step further: the GUI fills in the board and the items the person
+//! picked and runs the command from those operands (`command::translator`,
+//! ADR-0006 slice 6). Copper keeps the clearance the board, its project's
+//! net classes and the written DRC rules ask for. Behaviour:
 //! `docs/PCB_TOOLS.md`, "Board Tools".
 
 mod arrange_box;
-mod operands;
-mod pad_shape_operands;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -36,13 +33,6 @@ use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
 pub(crate) use arrange_box::ArrangeBox;
-pub(crate) use operands::{
-    add_teardrops_by_operands, arrange_in_box_by_operands, board_shape_by_operands,
-    keepout_by_operands, remove_teardrops_by_operands, stitch_by_operands,
-};
-pub(crate) use pad_shape_operands::{
-    remove_unused_pad_shapes_by_operands, restore_pad_shapes_by_operands,
-};
 
 use crate::app::board_pad_shapes::PadShapesMode;
 use crate::app::command::{CommandOutcome, OperandValue, translator};
@@ -442,6 +432,8 @@ mod copper_tests;
 mod outline_operand_tests;
 #[cfg(test)]
 mod placement_tests;
+#[cfg(test)]
+mod plan_tests;
 #[cfg(test)]
 mod targets_tests;
 #[cfg(test)]
