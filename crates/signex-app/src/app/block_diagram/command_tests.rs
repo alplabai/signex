@@ -281,7 +281,7 @@ fn the_first_operand_read_is_the_one_refused() {
         ),
         (
             "block_set",
-            vec![&id, "clear=name", "shape=circle"],
+            vec![id.as_str(), "clear=name", "shape=circle"],
             Refusal::BadShape {
                 text: "circle".into(),
             },
@@ -296,14 +296,14 @@ fn the_first_operand_read_is_the_one_refused() {
         ),
         (
             "block_port_add",
-            vec![&block, "name=P", "side=middle", "offset=1,27"],
+            vec![block.as_str(), "name=P", "side=middle", "offset=1,27"],
             Refusal::BadSide {
                 text: "middle".into(),
             },
         ),
         (
             "block_port_add",
-            vec![&block, "name=P", "offset=1,27"],
+            vec![block.as_str(), "name=P", "offset=1,27"],
             Refusal::CommaDecimal,
         ),
         (
