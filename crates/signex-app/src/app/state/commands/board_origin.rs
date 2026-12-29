@@ -35,6 +35,7 @@ impl DocumentState {
             commands: command.into_iter().collect(),
             label: Some(ids::PCB_BOARD_OPTIONS_UNDO),
             refused_as: Some(ids::PCB_BOARD_OPTIONS_REFUSED),
+            logs_refusal: true,
             notices: Vec::new(),
             answer: BoardAnswer::Planned(answer),
         }))

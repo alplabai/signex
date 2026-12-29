@@ -74,6 +74,7 @@ fn plan(board: PathBuf, command: Option<BoardCommand>, notices: Vec<Notice>) -> 
         commands: command.into_iter().collect(),
         label: Some(ids::BOARD_PANEL_UNDO),
         refused_as: None,
+        logs_refusal: false,
         notices,
         answer: BoardAnswer::read(|path, engine, changed| {
             let mut answer = panel_state(path, engine);

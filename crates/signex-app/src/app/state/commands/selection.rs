@@ -96,6 +96,7 @@ fn delete_on_board(
         commands,
         label: None,
         refused_as: None,
+        logs_refusal: false,
         notices: Vec::new(),
         answer: BoardAnswer::Planned(answer(path, targets)),
     })

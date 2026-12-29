@@ -28,6 +28,8 @@ pub(crate) struct BoardPlan {
     /// The refusal that gives a failed run's reason as its `$why`; without
     /// one the reason is said as it is.
     pub(crate) refused_as: Option<MessageId>,
+    /// Whether that refusal is a line in Messages too.
+    pub(crate) logs_refusal: bool,
     /// Said once the run has landed; not when it changed nothing.
     pub(crate) notices: Vec<Notice>,
     pub(crate) answer: BoardAnswer,
@@ -81,6 +83,7 @@ pub(super) fn labelled_edit(
         commands,
         label: Some(label),
         refused_as: None,
+        logs_refusal: false,
         notices: Vec::new(),
         answer,
     }))

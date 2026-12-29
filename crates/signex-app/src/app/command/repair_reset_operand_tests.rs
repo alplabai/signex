@@ -155,8 +155,15 @@ fn a_refused_origin_reset_answers_a_refusal() {
     hold(&book, &path);
     let document = format!("document={}", path.display());
 
+    let mark = newest_entry_id();
+
     let outcome = run(&mut app, "reset_board_origin", &[&document]);
 
+    let said = entries_since(mark).entries;
+    assert!(
+        (said.iter()).any(|line| line.message.starts_with("Board option not changed:")),
+        "{said:?}"
+    );
     let CommandOutcome::Disabled { reason } = outcome else {
         panic!("not refused: {outcome:?}");
     };

@@ -47,6 +47,7 @@ impl DocumentState {
             commands: edit.commands,
             label: None,
             refused_as: None,
+            logs_refusal: false,
             notices: Vec::new(),
             answer: BoardAnswer::read(move |path, engine, _| {
                 outline_answer(path, engine, replaced)

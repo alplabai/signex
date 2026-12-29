@@ -378,7 +378,7 @@ fn checked_segments(
         let tol = 1e-6;
         if (a.x - b.x).abs() > tol && (a.y - b.y).abs() > tol {
             return Err(format!(
-                "only horizontal and vertical segments; the draw mode would run a diagonal {what} from {} to {}: give points on one row or column, or use the Ortho90 draw mode",
+                "only horizontal and vertical segments; the draw mode or `corner` would run a diagonal {what} from {} to {}: give points on one row or column, or `corner=90`",
                 at(*a),
                 at(*b)
             ));

@@ -36,6 +36,7 @@ impl DocumentState {
             commands: vec![add],
             label: Some(ids::ROOMS_UNDO_PLACE),
             refused_as: Some(ids::ROOMS_REFUSED),
+            logs_refusal: false,
             notices: Vec::new(),
             answer: BoardAnswer::read(move |path, engine, _| {
                 let board = engine.board();

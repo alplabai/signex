@@ -108,6 +108,7 @@ impl DocumentState {
             board: path,
             label: None,
             refused_as: None,
+            logs_refusal: false,
             notices: Vec::new(),
             answer: BoardAnswer::read(move |path, engine, changed| {
                 let text = text_answer(engine.board(), footprint, which, &designator);
@@ -145,6 +146,7 @@ fn plan_footprints(
         commands,
         label: Some(label),
         refused_as: Some(ids::PCB_FOOTPRINT_COMMAND_REFUSED),
+        logs_refusal: false,
         notices: Vec::new(),
         answer: BoardAnswer::read(move |path, engine, changed| {
             let board = engine.board();

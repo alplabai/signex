@@ -18,9 +18,10 @@ use super::timing_operands::lands_timing_drafts_first;
 use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
+use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
-use crate::app::projector::log_notices;
+use crate::app::projector::{log_notice, log_notices};
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
@@ -140,7 +141,12 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
             });
             match admitted {
                 Ok(_) => refuse(app, *reason),
-                Err(barred) => refused(barred),
+                Err(barred) => {
+                    // The sheet takes no edit whatever the project's closed
+                    // sheets hold, so they are not read for it.
+                    app.document_state.agent_edits.project_wanted.set(false);
+                    refused(barred)
+                }
             }
         }
     }
@@ -214,6 +220,7 @@ fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
         commands,
         label,
         refused_as,
+        logs_refusal,
         answer,
         notices,
     } = plan;
@@ -222,7 +229,14 @@ fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
     } else {
         let ran = commit_board(app, &board, commands, label);
         Some(ran.map_err(|why| match refused_as {
-            Some(id) => PlanRefusal::Named(Translatable::new(id).arg("why", why)),
+            Some(id) => {
+                let reason = Translatable::new(id).arg("why", why);
+                if logs_refusal {
+                    let line = Notice::new(NoticeLevel::Warning, reason.clone());
+                    log_notice(&app.ui_state.i18n, &line);
+                }
+                PlanRefusal::Named(reason)
+            }
             None => PlanRefusal::Text(why),
         })?)
     };
