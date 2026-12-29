@@ -67,42 +67,60 @@ fn render(style: TextStyle) -> SvgRenderContext {
     SvgRenderContext::from_sheet(&sheet, &opts, w_mm, h_mm, 4.0, None)
 }
 
-fn line_of(svg: &str, text: &str) -> String {
-    let needle = format!(">{text}</text>");
-    svg.lines()
-        .find(|l| l.contains(&needle))
+const TEXTS: [&str; 3] = ["SDA", "VOLTAGE REFERENCE", "NOTE"];
+
+/// The bundled face the element drawing `text` names.
+fn face_of(style: TextStyle, text: &str) -> &'static str {
+    render(style)
+        .elements
+        .iter()
+        .find_map(|e| match e {
+            SvgElement::Text {
+                text: drawn,
+                font_alias,
+                ..
+            } if drawn == text => Some(*font_alias),
+            _ => None,
+        })
         .unwrap_or_else(|| panic!("no text {text}"))
-        .to_string()
 }
 
-#[test]
-fn bold_texts_name_a_bold_face() {
-    let svg = render(BOLD).svg_document();
-    for text in ["SDA", "VOLTAGE REFERENCE", "NOTE"] {
-        let line = line_of(&svg, text);
-        assert!(line.contains("font-weight=\"bold\""), "{text}: {line}");
-        assert!(!line.contains("font-style"), "{text}: {line}");
-    }
-}
-
-#[test]
-fn italic_texts_name_an_italic_face() {
-    let svg = render(ITALIC).svg_document();
-    for text in ["SDA", "VOLTAGE REFERENCE", "NOTE"] {
-        let line = line_of(&svg, text);
-        assert!(line.contains("font-style=\"italic\""), "{text}: {line}");
-    }
-}
-
+/// A plain text names a regular cut: Roboto (F1) for the port that names
+/// it, a regular bundled cut (F1 or F3) for the others.
 #[test]
 fn plain_texts_keep_their_regular_face() {
-    let svg = render(TextStyle::default()).svg_document();
-    for text in ["SDA", "VOLTAGE REFERENCE", "NOTE"] {
-        let line = line_of(&svg, text);
-        assert!(
-            !line.contains("font-weight") && !line.contains("font-style"),
-            "{text}: {line}"
-        );
+    assert_eq!(face_of(TextStyle::default(), "VOLTAGE REFERENCE"), "F1");
+    for text in TEXTS {
+        let face = face_of(TextStyle::default(), text);
+        assert!(matches!(face, "F1" | "F3"), "{text}: {face}");
+    }
+}
+
+/// A bold text names the bold cut of its regular face: F2 for Roboto, F4
+/// for Iosevka.
+#[test]
+fn bold_texts_name_a_bold_face() {
+    assert_eq!(face_of(BOLD, "VOLTAGE REFERENCE"), "F2");
+    for text in TEXTS {
+        let want = match face_of(TextStyle::default(), text) {
+            "F1" => "F2",
+            _ => "F4",
+        };
+        assert_eq!(face_of(BOLD, text), want, "{text}");
+    }
+}
+
+/// An italic text names the italic cut (F5), bold italic F6: the bundled
+/// italic is Iosevka's for every family.
+#[test]
+fn italic_texts_name_an_italic_face() {
+    let both = TextStyle {
+        bold: true,
+        italic: true,
+    };
+    for text in TEXTS {
+        assert_eq!(face_of(ITALIC, text), "F5", "{text}");
+        assert_eq!(face_of(both, text), "F6", "{text}");
     }
 }
 

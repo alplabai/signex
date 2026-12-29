@@ -1218,8 +1218,7 @@ set_part_text id=<uuid> text=designator|value|<parameter> [shown=true|false] [sh
   relative to the part, `font_size` its height in mm, `font` a family name (empty:
   the sheet's font). `show_name` draws `Name: value` and is for a
   parameter only. `bold` and `italic` set the text's style, each on its
-  own (#4394); the canvas and the exports draw it from the change that
-  draws styles.
+  own (#4394); the canvas and the exports draw it.
 - A parameter shown for the first time is placed one line under the part's
   lowest text, as the eye places it, with the operands given applied; hiding
   it keeps its place, so showing it again brings it back there.
