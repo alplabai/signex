@@ -533,6 +533,7 @@ set_board_origin	EditablePcb	22ecd9f10a206528
 set_board_outline	Pcb	0cb63c9a2aad9cbf
 set_board_panel	Pcb	0cb63c9a2aad9cbf
 set_board_room	Pcb	0cb63c9a2aad9cbf
+set_board_string	Pcb	0cb63c9a2aad9cbf
 set_diff_pair_width	Pcb	0cb63c9a2aad9cbf
 set_dock_panel	-	f2929686b07ef725
 set_footprint_position	Pcb	0cb63c9a2aad9cbf

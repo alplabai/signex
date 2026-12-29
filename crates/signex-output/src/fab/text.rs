@@ -100,6 +100,27 @@ pub(crate) fn texts(
             tally.skip_drawn_copper(item, (copper, stack.order()), fault);
             continue;
         }
+        // TrueType glyphs and an inverted box are regions (#4383); stroke
+        // text is written as before. The regions go out dark and with no
+        // holes: texts are written last, and a hole is clear polarity,
+        // which would erase whatever ink was drawn under it.
+        match pcb_geom::board_text_ink(text) {
+            Ok(pcb_geom::BoardTextInk::Filled(areas)) => {
+                let pieces = pcb_geom::hole_free_pieces(&areas);
+                let marks = pieces.into_iter().map(|piece| Mark::Region {
+                    outline: piece.outer.into_iter().map(|p| frame.point(p)).collect(),
+                    holes: Vec::new(),
+                    attributes: Attributes::default(),
+                });
+                images.entry(layer).or_default().extend(marks);
+                continue;
+            }
+            Ok(pcb_geom::BoardTextInk::Strokes { .. }) => {}
+            Err(_) => {
+                tally.skipped += 1;
+                continue;
+            }
+        }
         match pcb_geom::board_text_placement(text) {
             Ok(at) => {
                 let line = Line {

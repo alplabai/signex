@@ -214,6 +214,8 @@ impl Builder {
             font_size: size,
             rotation,
             locked: false,
+            face: Default::default(),
+            drawn_glyphs: None,
         });
     }
 

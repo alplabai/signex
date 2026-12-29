@@ -68,6 +68,7 @@ fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure>
         paths: open(app).paths.clone(),
         tolerance_nm: compare.map_or(10_000, |c| c.tolerance_nm),
         by_hand: compare.map(|c| c.by_hand.clone()).unwrap_or_default(),
+        faces: Vec::new(),
         edge_rules: Default::default(),
     })
 }
@@ -246,6 +247,7 @@ fn a_board_with_a_pad_that_cannot_be_built_is_refused_and_the_bar_names_it() {
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        faces: Vec::new(),
         edge_rules: Default::default(),
     });
     let Err(CompareFailure::PadsUnbuildable { pads, .. }) = &result else {
@@ -287,6 +289,7 @@ fn a_board_with_an_opening_that_cannot_be_built_is_refused_and_the_bar_names_it(
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        faces: Vec::new(),
         edge_rules: Default::default(),
     });
     let Err(CompareFailure::OpeningsUnbuildable { openings, .. }) = &result else {
@@ -789,6 +792,7 @@ fn a_compare_whose_rules_do_not_compile_says_so_in_messages() {
         paths: opened.paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        faces: Vec::new(),
         edge_rules: std::sync::Arc::new(edge_rules),
     });
     assert!(

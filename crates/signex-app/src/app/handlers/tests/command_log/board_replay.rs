@@ -567,6 +567,7 @@ fn the_commands_with_no_proof_are_off_the_list() {
         "board_shape_from_selection",
         "arrange_in_box",
         "set_board_graphic",
+        "set_board_string",
         "set_footprint_text",
         "delete_net_class",
         "set_net_class_rules",

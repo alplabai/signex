@@ -163,6 +163,14 @@ pub enum TextEdit {
     Height(f64),
     Rotation(f64),
     Layer(PcbLayer),
+    /// The TrueType family (#4383); blank is the stroke font.
+    Font(String),
+    Bold(bool),
+    Italic(bool),
+    Inverted(bool),
+    /// The inverted box's margin around the glyphs, mm; None returns to
+    /// the default share of the height and removes the key.
+    InvertedMargin(Option<f64>),
 }
 
 /// The command setting `edit` on every string in `texts`. Refused when a
@@ -187,8 +195,38 @@ pub fn apply_text(text: &mut BoardText, edit: &TextEdit) -> Result<(), Primitive
         TextEdit::Rotation(r) => text.rotation = finite(*r)?.rem_euclid(360.0),
         TextEdit::Layer(layer) if layer.takes_text() => text.layer = pcb_layer_token(*layer),
         TextEdit::Layer(_) => return Err(PrimitiveEditRefusal::LayerNotAllowed),
+        TextEdit::Font(family) => {
+            let family = family.trim();
+            text.face.font = (!family.is_empty()).then(|| family.to_string());
+            // The stroke font has one weight and slant.
+            if text.face.font.is_none() {
+                text.face.bold = false;
+                text.face.italic = false;
+            }
+        }
+        TextEdit::Bold(true) | TextEdit::Italic(true) if text.face.family().is_none() => {
+            return Err(PrimitiveEditRefusal::NoFamily);
+        }
+        TextEdit::Bold(on) => text.face.bold = *on,
+        TextEdit::Italic(on) => text.face.italic = *on,
+        TextEdit::Inverted(on) => text.face.inverted = *on,
+        TextEdit::InvertedMargin(mm) => text.face.inverted_margin = margin(*mm)?,
     }
     Ok(())
+}
+
+/// A margin the string may set: finite, 0 or more, at most
+/// [`MAX_INVERTED_MARGIN_MM`] mm; None is the default.
+fn margin(mm: Option<f64>) -> Result<Option<f64>, PrimitiveEditRefusal> {
+    use signex_types::pcb_text_face::MAX_INVERTED_MARGIN_MM;
+    let Some(mm) = mm else {
+        return Ok(None);
+    };
+    match finite(mm)? {
+        mm if mm < 0.0 => Err(PrimitiveEditRefusal::Negative),
+        mm if mm > MAX_INVERTED_MARGIN_MM => Err(PrimitiveEditRefusal::MarginTooLarge),
+        mm => Ok(Some(mm)),
+    }
 }
 
 /// One field of the selected dimensions, set to an absolute value.

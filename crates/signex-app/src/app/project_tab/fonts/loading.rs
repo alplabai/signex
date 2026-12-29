@@ -61,9 +61,13 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
     let dir = project.dir().to_path_buf();
     // An unreadable list is kept as it is and loads nothing.
     let fonts = project.data.project_fonts().unwrap_or_default();
-    // A project with no fonts and none registered has nothing to load or
-    // forget: no task (opening a plain project starts only its own work).
-    if fonts.is_empty() && crate::fonts::project_fonts::of_project(&dir).is_empty() {
+    // A project with no fonts, none registered and none its boards draw
+    // from has nothing to load or forget: no task (opening a plain project
+    // starts only its own work).
+    if fonts.is_empty()
+        && crate::fonts::project_fonts::of_project(&dir).is_empty()
+        && !app.document_state.has_board_faces(&dir)
+    {
         return Task::none();
     }
     // Read-only: opening a project makes no tab state of its own.
@@ -73,6 +77,7 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
         .get(&project_id)
         .map(|tab| tab.fonts.rejected_files.clone())
         .unwrap_or_default();
+    let verified = app.document_state.board_verified_files(&dir);
     Task::perform(
         async move {
             crate::io_ports::worker::run_job(move || {
@@ -85,8 +90,10 @@ fn load_project_fonts_task(app: &Signex, project_id: ProjectId) -> Task<Message>
                 let held = |family: &str, content: Option<&str>| {
                     project_fonts::registered_by_other(&dir, family, content)
                 };
+                let verified_here = |path: &str| verified.contains(path);
                 let plan = load::ReadPlan {
                     held_elsewhere: &held,
+                    board_verified: &verified_here,
                     ..load::ReadPlan::new(&fonts, &rejected, &project_fonts::loaded_content)
                 };
                 // Reserved: bundled or installed.
@@ -126,6 +133,10 @@ fn finish_project_fonts_read(
     let read = Arc::try_unwrap(read).unwrap_or_else(|shared| (*shared).clone());
     crate::fonts::project_fonts::register_sourced(&dir, load::present_sources(&fonts, &read));
     app.warn_refused_project_fonts(&read);
+    // Board strings in these families are drawn at the end of this update,
+    // from every listed file on disk, refused by the fonts tab or not.
+    let present = load::board_listing(&fonts, &read);
+    (app.document_state).keep_board_faces(&dir, &read.board_faces, present);
     let tab = app.fonts_tab(project_id);
     tab.missing_files = read.missing.clone();
     tab.rejected_files = read.refused.iter().cloned().collect();

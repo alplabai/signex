@@ -775,8 +775,9 @@ set from the Fonts section, added without a new token:
   through `ProjectData::board_text_font` and `set_board_text_font`, so an
   older build keeps it. A value that is not a text reads as none, is kept
   byte for byte, and refuses the edit (`project::fonts_tests`).
-- Board strings do not store a family yet: the value is the project
-  setting the board text pipeline will place and draw with.
+- A board string stores its own family (`font` on the string, #4383), drawn
+  from the project's `fonts`. The value is the project setting only: new
+  strings still start in the built-in stroke font.
 
 ## To-Do tasks (`tasks`, #3505)
 

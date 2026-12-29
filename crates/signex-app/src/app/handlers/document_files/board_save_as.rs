@@ -28,7 +28,9 @@ pub(super) fn apply_board_saved_as(
         );
         return;
     }
-    let is_current = docs.pcb_revisions.get(from).copied().unwrap_or(0) == revision;
+    // Glyphs worked out since (#4383) are derived data: the copy still
+    // holds what the board holds.
+    let is_current = docs.board_holds_content_of(from, revision);
     // The records of the old file go first, so that they do not replace
     // those the write just made for the new one.
     app.document_state.board_leaves_file(from);
