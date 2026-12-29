@@ -14,8 +14,8 @@ use signex_types::schematic::{
 use uuid::Uuid;
 
 use super::TimingPanelMsg;
-use super::place::template_named;
 use crate::app::command::{CommandOutcome, OperandValue, translator};
+use crate::app::core::schematic::timing_diagrams::template_named;
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, FileMsg, Message, Signex, UiMsg};
 use crate::panels::{AnnotationPanelMsg, PanelMsg};
@@ -355,5 +355,24 @@ fn a_refused_set_timing_diagram_from_the_window_lands_the_typed_source() {
         "{outcome:?}"
     );
     assert!(crate::persist::run_task::outputs(task).is_empty());
+    assert_eq!(stored_on(&app, &path), TYPED);
+}
+
+/// So does a `place_timing_diagram` that is then refused.
+#[test]
+fn a_refused_place_timing_diagram_lands_the_typed_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    let outcome = super::tests_place::run_id(
+        &mut app,
+        "place_timing_diagram",
+        &["at=50.8,50.8", "template=nope"],
+    );
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(diagram_count(&app, &path), 1, "nothing was placed");
     assert_eq!(stored_on(&app, &path), TYPED);
 }
