@@ -24,14 +24,18 @@ use crate::app::document_ids::DocumentEntry;
 use crate::app::project_sheets::log_refusal;
 use crate::app::projector::{log_notice, log_notices};
 use crate::app::rules_tab::{rule_refusal, run_rules_plan};
+use crate::app::state::ProjectId;
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
+use crate::app::state::commands::project_data::rail_refused;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
-    LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
+    LayoutRulesPlan, NetClassPlan, PlanRefusal, ProjectAnswer, ProjectEdit, ProjectPlan, ReadSheet,
+    SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
+use crate::extension::EditKind;
 use crate::keymap::AppCommandId;
 
 /// Run `command` from its operands by `route`.
@@ -306,11 +310,27 @@ fn commit_board(
 }
 
 fn run_project(app: &mut Signex, plan: ProjectPlan) -> Result<Value, PlanRefusal> {
-    if let Some(modules) = plan.modules {
-        app.apply_project_modules(plan.project, &modules)
-            .map_err(|why| PlanRefusal::Named(refused_why(why)))?;
+    let ProjectPlan {
+        project,
+        edit,
+        answer,
+    } = plan;
+    let changed = match edit {
+        Some(edit) => run_project_edit(app, project, edit)?,
+        None => false,
+    };
+    let read = match answer {
+        ProjectAnswer::Planned(answer) => return Ok(answer),
+        ProjectAnswer::Read(read) => read,
+    };
+    let docs = &app.document_state;
+    let project =
+        (docs.project_by_id(project)).ok_or_else(|| "the project is no longer open".to_string())?;
+    let mut answer = read(docs, project);
+    if let Value::Object(fields) = &mut answer {
+        fields.insert("changed".into(), changed.into());
     }
-    Ok(plan.answer)
+    Ok(answer)
 }
 
 fn run_layout_rules(app: &mut Signex, plan: LayoutRulesPlan) -> Result<Value, PlanRefusal> {
@@ -319,6 +339,32 @@ fn run_layout_rules(app: &mut Signex, plan: LayoutRulesPlan) -> Result<Value, Pl
             .map_err(|why| PlanRefusal::Named(refused_why(why)))?;
     }
     Ok(plan.answer)
+}
+
+/// Run `edit` as one step of the project's history. Whether it changed the
+/// project.
+fn run_project_edit(
+    app: &mut Signex,
+    project: ProjectId,
+    edit: ProjectEdit,
+) -> Result<bool, PlanRefusal> {
+    match edit {
+        ProjectEdit::Modules(command) => (app.apply_project_modules(project, &command))
+            .map_err(|why| PlanRefusal::Named(refused_why(why))),
+        ProjectEdit::Section(command) => {
+            // A held project is a refusal, not an edit that changed nothing
+            // (#3743).
+            if let Some(held) = app.refuse_if_project_leased(project, EditKind::Edit) {
+                return Err(held.into());
+            }
+            (app.apply_project_section(project, &command))
+                .map_err(|problem| problem.to_string().into())
+        }
+        ProjectEdit::Requirement(command) => (app.apply_project_requirement(project, &command))
+            .map_err(|problem| problem.to_string().into()),
+        ProjectEdit::Rail(command) => (app.apply_project_rail(project, &command))
+            .map_err(|problem| rail_refused(problem.to_string())),
+    }
 }
 
 fn run_diagram(app: &mut Signex, plan: DiagramPlan) -> Result<Value, PlanRefusal> {
