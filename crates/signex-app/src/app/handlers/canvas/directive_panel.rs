@@ -151,6 +151,7 @@ fn refresh_directive_panel(app: &mut Signex) {
     if let Some(old) = previous.filter(|old| old.directive.uuid() == id) {
         panel.hover = old.hover;
         panel.hovered_net = old.hovered_net;
+        panel.color_picker = old.color_picker;
         panel.draft = old
             .draft
             .filter(|draft| draft_still_true(&panel.directive, panel.page, draft));
@@ -194,6 +195,28 @@ fn directive_panel_event(app: &mut Signex, event: &DirectivePanelMsg) {
             app.edit_directive_display(*id, *display);
             app.refresh_directive_panel();
         }
+        DirectivePanelMsg::ColorPicked(id, rgba) => {
+            set_color_picker(app, |_| None);
+            let color = rgba.map(|[r, g, b, a]| signex_types::theme::Color::new(r, g, b, a));
+            app.edit_directive_color(*id, color);
+            app.refresh_directive_panel();
+        }
+        DirectivePanelMsg::ColorPaletteToggled => {
+            set_color_picker(app, |open| open.is_none().then_some(false));
+        }
+        DirectivePanelMsg::ColorAdvancedOpened => set_color_picker(app, |_| Some(true)),
+        DirectivePanelMsg::ColorPickerCancelled => set_color_picker(app, |_| None),
+        DirectivePanelMsg::DirectionPicked(id, way) => {
+            app.edit_directive_direction(*id, *way);
+            app.refresh_directive_panel();
+        }
+    }
+}
+
+/// Open, switch or close the directive panel's colour picker.
+fn set_color_picker(app: &mut Signex, to: impl FnOnce(Option<bool>) -> Option<bool>) {
+    if let Some(panel) = app.document_view.panel_ctx.directive_panel.as_mut() {
+        panel.color_picker = to(panel.color_picker);
     }
 }
 

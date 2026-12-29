@@ -448,6 +448,10 @@ pcb-prim-pour-corners-tip = Shapes the convex corners of the pour's outline: a R
 # The label of the island rule; the field says "below" and the unit is mm².
 pcb-prim-pour-remove-islands = Remove Islands
 pcb-prim-pour-below = below
+# Neck removal (#4371): copper of the fill narrower than the width is cut
+# away before islands are removed.
+pcb-prim-pour-remove-necks = Remove Necks
+pcb-prim-neck-width = Remove Necks Below (mm)
 pcb-prim-pour-shelved-value = shelved · no copper
 pcb-prim-pour-repour = Repour
 pcb-prim-pour-repour-shelved-tip = Unshelve the pour before repouring it
@@ -655,6 +659,23 @@ length-matching-summary = { $groups ->
 }
 length-matching-out-count = { $count } out of band
 length-matching-all-in-band = all in band
+# #4365: a group with a skew; $spread is how far apart its longest and
+# shortest routed members are, $skew how far they may be, both in mm. The
+# second while fewer than two members are routed.
+length-matching-skew = skew { $spread } / { $skew } mm
+length-matching-skew-unmeasured = skew max { $skew } mm
+# #4381 review: groups whose spread is over their skew, every member in its
+# band or not; never "all in band" beside them.
+length-matching-over-skew-count = { $count ->
+    [one] 1 group over skew
+   *[other] { $count } groups over skew
+}
+length-matching-over-skew = over skew
+# The rule box's skew field label (empty field = no skew), and a group's
+# current spread readout (a dash while fewer than two members are routed).
+length-matching-skew-field = Skew
+length-matching-spread = spread { $spread } mm
+length-matching-spread-none = spread -
 length-matching-members = { $count ->
     [one] 1 member
    *[other] { $count } members
@@ -682,6 +703,10 @@ length-matching-status-over = over
 length-matching-status-short = short
 length-matching-status-unrouted = unrouted
 length-matching-status-missing = no such net
+# #4381 review: a routed member with a via the layer stack cannot place, so
+# its length is not compared; the toolbar counts them.
+length-matching-status-not-measured = not measured
+length-matching-not-measured-count = { $count } not measured
 # A member that is one net of a differential pair.
 length-matching-pair = pair { $pair }
 length-matching-measured = A member's length is its net's routed length through its vias: every track and copper arc of the net, plus the barrel of each via it changes layer through, from the layer stack.

@@ -355,6 +355,8 @@ fn arm_resolved(
     }
     let prefix = app.placement_prefix_for(target_sheet, &resolved);
     let reference = app.next_designator_in_sheet(target_sheet, &prefix);
+    // The symbol's pictures wait to be copied into the project (#4367).
+    app.note_library_pictures(target_sheet, &resolved.internal_pn, &resolved.pictures);
     app.arm_placement_session(
         part_payload(resolved, reference),
         target_sheet,
@@ -489,6 +491,7 @@ mod net_tie_tests {
             datasheet: String::new(),
             fields: Vec::new(),
             field_anchors: Default::default(),
+            pictures: Vec::new(),
         }
     }
 

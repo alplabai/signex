@@ -418,6 +418,8 @@ fn confirm_change_component(app: &mut Signex) -> Task<Message> {
     if !row_batch(app, RunShown::COMMAND, commands) {
         return Task::none();
     }
+    // The new symbol's pictures wait to be copied into the project (#4367).
+    app.note_library_pictures(&target.sheet, &resolved.internal_pn, &resolved.pictures);
     crate::diagnostics::log_info(format!(
         "{reference} now uses {}.",
         resolved.internal_pn.as_str()

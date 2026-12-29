@@ -205,14 +205,44 @@ fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar
         "groups" => facts.groups.len(),
         "members" => facts.member_count()
     );
-    // Out-of-band members are the mockup's red pill; all in band a caption.
-    let out = facts.out_of_band();
-    let band = if out > 0 {
-        let label = t!(ctx.i18n, ids::LENGTH_MATCHING_OUT_COUNT, "count" => out);
-        crate::kit::list_box::tone_pill(&ctx.tokens, crate::styles::PillTone::Err, label)
-    } else {
-        caption(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_ALL_IN_BAND).into())
-    };
+    // Out-of-band members and groups over their skew are the mockup's red
+    // pill, members not measured a warning one; only with none of them,
+    // all in band a caption.
+    let (out, over_skew) = (facts.out_of_band(), facts.over_skew());
+    let not_measured = facts.not_measured();
+    let tone_pill = |tone, label| crate::kit::list_box::tone_pill(&ctx.tokens, tone, label);
+    let err_pill = |label| tone_pill(crate::styles::PillTone::Err, label);
+    let mut band = row![].spacing(SP.xs).align_y(Alignment::Center);
+    if out > 0 {
+        band = band.push(err_pill(t!(
+            ctx.i18n,
+            ids::LENGTH_MATCHING_OUT_COUNT,
+            "count" => out
+        )));
+    }
+    if over_skew > 0 {
+        band = band.push(err_pill(t!(
+            ctx.i18n,
+            ids::LENGTH_MATCHING_OVER_SKEW_COUNT,
+            "count" => over_skew
+        )));
+    }
+    if not_measured > 0 {
+        band = band.push(tone_pill(
+            crate::styles::PillTone::Warn,
+            t!(
+                ctx.i18n,
+                ids::LENGTH_MATCHING_NOT_MEASURED_COUNT,
+                "count" => not_measured
+            ),
+        ));
+    }
+    if out == 0 && over_skew == 0 && not_measured == 0 {
+        band = band.push(caption(
+            ctx,
+            t!(ctx.i18n, ids::LENGTH_MATCHING_ALL_IN_BAND).into(),
+        ));
+    }
     let options = LengthFilter::ALL.into_iter().filter_map(|value| {
         let id = value.message()?;
         Some((value, Label::from(t!(ctx.i18n, id))))
@@ -336,20 +366,39 @@ fn panel_groups<'a>(
     list.boxed()
 }
 
-/// A panel group's header: name, member count, band, topology and rule,
-/// and the out-of-band pill.
+/// A panel group's header: name, member count, band (none for a skew-only
+/// group), spread, topology and rule, and the out-of-band or over-skew
+/// pill.
 fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
     let format = LengthFormat::new(i18n, Unit::Mm);
-    let band = t!(
-        i18n,
-        ids::LENGTH_MATCHING_BAND,
-        "target" => format.number_rounded(group.target_mm, 2),
-        "tolerance" => format.number_rounded(group.tolerance_mm, 2)
-    );
+    let band = group.has_target().then(|| {
+        t!(
+            i18n,
+            ids::LENGTH_MATCHING_BAND,
+            "target" => format.number_rounded(group.target_mm, 2),
+            "tolerance" => format.number_rounded(group.tolerance_mm, 2)
+        )
+    });
     let out = group.out_of_band();
     let status = if out > 0 {
         StatusPill {
             label: t!(i18n, ids::LENGTH_MATCHING_OUT_COUNT, "count" => out).into(),
+            tone: StatusTone::Err,
+        }
+    } else if group.is_over_skew() {
+        StatusPill {
+            label: t!(i18n, ids::LENGTH_MATCHING_OVER_SKEW).into(),
+            tone: StatusTone::Err,
+        }
+    } else if group.not_measured() > 0 {
+        // The pill has no warning tone; a member not checked is not in band.
+        StatusPill {
+            label: t!(
+                i18n,
+                ids::LENGTH_MATCHING_NOT_MEASURED_COUNT,
+                "count" => group.not_measured()
+            )
+            .into(),
             tone: StatusTone::Err,
         }
     } else {
@@ -358,15 +407,38 @@ fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
             tone: StatusTone::Ok,
         }
     };
+    let mut captions: Vec<Label<'a>> =
+        vec![t!(i18n, ids::LENGTH_MATCHING_MEMBERS, "count" => group.members.len()).into()];
+    captions.extend(band.map(Label::from));
+    captions.push(spread_caption(i18n, group).into());
+    captions.push(t!(i18n, topology_message(group.topology)).into());
+    captions.push(t!(i18n, ids::LENGTH_MATCHING_RULE, "rule" => group.rule.clone()).into());
     GroupHeader {
         name: UserText::new(group.name.clone()).into(),
-        captions: vec![
-            t!(i18n, ids::LENGTH_MATCHING_MEMBERS, "count" => group.members.len()).into(),
-            band.into(),
-            t!(i18n, topology_message(group.topology)).into(),
-            t!(i18n, ids::LENGTH_MATCHING_RULE, "rule" => group.rule.clone()).into(),
-        ],
+        captions,
         status: Some(status),
+    }
+}
+
+/// A panel group's spread (#4381 review): against its skew when it has
+/// one, as the tab's pill reads it, else its current spread.
+fn spread_caption(i18n: &I18n, group: &LengthGroupRow) -> signex_i18n::Localized {
+    let format = LengthFormat::new(i18n, Unit::Mm);
+    match (&group.spread, group.skew_mm, group.spread_mm) {
+        (Some(spread), _, _) => t!(
+            i18n, ids::LENGTH_MATCHING_SKEW,
+            "spread" => format.number_rounded(spread.spread_mm, 3),
+            "skew" => format.number_rounded(spread.skew_mm, 3)
+        ),
+        (None, Some(skew), _) => t!(
+            i18n, ids::LENGTH_MATCHING_SKEW_UNMEASURED,
+            "skew" => format.number_rounded(skew, 3)
+        ),
+        (None, None, Some(mm)) => t!(
+            i18n, ids::LENGTH_MATCHING_SPREAD,
+            "spread" => format.number_rounded(mm, 3)
+        ),
+        (None, None, None) => t!(i18n, ids::LENGTH_MATCHING_SPREAD_NONE),
     }
 }
 
@@ -385,6 +457,7 @@ fn member<'a>(
         MemberStatus::Missing => Some(ids::LENGTH_MATCHING_STATUS_MISSING),
         MemberStatus::Over => Some(ids::LENGTH_MATCHING_STATUS_OVER),
         MemberStatus::Short => Some(ids::LENGTH_MATCHING_STATUS_SHORT),
+        MemberStatus::NotMeasured => Some(ids::LENGTH_MATCHING_STATUS_NOT_MEASURED),
         MemberStatus::InBand => None,
     };
     let caption: Option<Label<'a>> = match (status, &row.pair) {
@@ -397,28 +470,27 @@ fn member<'a>(
     let tag = facts
         .is_routing(&row.net)
         .then(|| t!(i18n, ids::LENGTH_MATCHING_ROUTING).into());
+    let (target, tolerance) = group.bar_axis_mm();
     Member {
         key: row.net.clone(),
         name: UserText::new(row.net.clone()).into(),
         caption,
         tag,
         length: row.length_mm.unwrap_or(0.0),
-        target: group.target_mm,
-        tolerance: group.tolerance_mm,
+        target,
+        tolerance,
         is_selected: selected == Some(row.net.as_str()),
     }
 }
 
-/// The New group row: name, target, tolerance and Add Group.
+/// The New group row: name, target, tolerance, skew and Add Group. Add
+/// Group takes a name with a target and a tolerance, or with a skew.
 fn new_group_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let ui = &ctx.length_matching_ui;
-    let filled = [
-        LengthField::NewName,
-        LengthField::NewTarget,
-        LengthField::NewTolerance,
-    ]
-    .iter()
-    .all(|field| ui.drafts.get(field).is_some_and(|t| !t.trim().is_empty()));
+    let typed = |field: LengthField| ui.drafts.get(&field).is_some_and(|t| !t.trim().is_empty());
+    let filled = typed(LengthField::NewName)
+        && ((typed(LengthField::NewTarget) && typed(LengthField::NewTolerance))
+            || typed(LengthField::NewSkew));
     row![
         caption(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_NEW_GROUP).into()),
         field(
@@ -437,6 +509,12 @@ fn new_group_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             ctx,
             ids::LENGTH_MATCHING_TOLERANCE,
             LengthField::NewTolerance,
+            String::new()
+        ),
+        field(
+            ctx,
+            ids::LENGTH_MATCHING_SKEW_FIELD,
+            LengthField::NewSkew,
             String::new()
         ),
         crate::kit::button::small_labelled(
@@ -481,6 +559,7 @@ pub(super) fn editor<'a>(
     let remove = ui.selected.clone().map(|net| {
         let label = t!(ctx.i18n, ids::LENGTH_MATCHING_REMOVE_NET, "net" => net.clone());
         ghost(
+            ctx,
             label.into(),
             Some(msg(LengthMatchingMsg::MemberRemoved { group: uuid, net })),
         )
@@ -532,13 +611,14 @@ fn labelled<'a>(
     label: MessageId,
     value: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
+    let (ts, sp) = (ctx.text_scale.type_scale, ctx.text_scale.spacing);
     row![
         text(t!(ctx.i18n, label))
-            .size(TS.dense)
+            .size(ts.dense)
             .color(resolve(&ctx.tokens).ink3),
         value,
     ]
-    .spacing(SP.xs)
+    .spacing(sp.xs)
     .align_y(Alignment::Center)
     .boxed()
 }
@@ -549,12 +629,17 @@ fn action<'a>(
     label: MessageId,
     on_press: Option<PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    ghost(t!(ctx.i18n, label).into(), on_press)
+    ghost(ctx, t!(ctx.i18n, label).into(), on_press)
 }
 
-fn ghost<'a>(label: Label<'a>, on_press: Option<PanelMsg>) -> Element<'a, PanelMsg> {
-    button(text(label).size(TS.dense))
-        .padding([SP.xs, SP.s])
+fn ghost<'a>(
+    ctx: &PanelContext,
+    label: Label<'a>,
+    on_press: Option<PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    let (ts, sp) = (ctx.text_scale.type_scale, ctx.text_scale.spacing);
+    button(text(label).size(ts.dense))
+        .padding([sp.xs, sp.s])
         .style(form_look::ghost_button)
         .on_press_maybe(on_press)
         .boxed()
@@ -562,7 +647,7 @@ fn ghost<'a>(label: Label<'a>, on_press: Option<PanelMsg>) -> Element<'a, PanelM
 
 pub(super) fn caption<'a>(ctx: &PanelContext, label: Label<'a>) -> Element<'a, PanelMsg> {
     text(label)
-        .size(TS.dense)
+        .size(ctx.text_scale.type_scale.dense)
         .color(ti(ctx.tokens.text))
         .boxed()
 }
@@ -570,7 +655,7 @@ pub(super) fn caption<'a>(ctx: &PanelContext, label: Label<'a>) -> Element<'a, P
 /// A muted line of the page.
 fn note<'a>(ctx: &PanelContext, id: MessageId) -> Element<'a, PanelMsg> {
     text(t!(ctx.i18n, id))
-        .size(TS.dense)
+        .size(ctx.text_scale.type_scale.dense)
         .color(resolve(&ctx.tokens).ink3)
         .boxed()
 }

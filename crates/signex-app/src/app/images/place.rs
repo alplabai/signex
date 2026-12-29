@@ -235,16 +235,24 @@ fn note_image_copy(app: &mut Signex, picked: &PickedImage) {
     if !picked.needs_copy {
         return;
     }
-    let copies = &mut app.document_state.image_copies;
-    let known = copies
-        .iter()
-        .any(|copy| copy.writes(&picked.root, &picked.file, &picked.facts.hash));
-    if !known {
-        copies.push(PendingImageCopy {
+    queue_image_copy(
+        app,
+        PendingImageCopy {
             root: picked.root.clone(),
             file: picked.file.clone(),
             hash: picked.facts.hash.clone(),
             bytes: Arc::clone(&picked.bytes),
-        });
+        },
+    );
+}
+
+/// Wait `copy` for the next save, unless the same file is already waiting.
+pub(super) fn queue_image_copy(app: &mut Signex, copy: PendingImageCopy) {
+    let copies = &mut app.document_state.image_copies;
+    if !copies
+        .iter()
+        .any(|known| known.writes(&copy.root, &copy.file, &copy.hash))
+    {
+        copies.push(copy);
     }
 }

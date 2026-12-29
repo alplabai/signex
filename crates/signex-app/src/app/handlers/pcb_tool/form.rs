@@ -85,6 +85,8 @@ pub struct BoardToolDefaults {
     /// A pour's priority and island rules (#2216).
     pub pour_priority: Option<f64>,
     pub pour_min_island_mm2: Option<f64>,
+    /// A pour's neck width (#4371).
+    pub pour_neck_width_mm: Option<f64>,
     pub pour_remove_dead_islands: Option<bool>,
     /// A pour's corners and size (#2578), fill mode and hatch (#2579).
     pub pour_corners: Option<PourCorners>,
@@ -115,6 +117,7 @@ impl BoardToolDefaults {
             self.pour_min_thickness_mm.map(ZoneEdit::MinThickness),
             self.pour_priority.map(ZoneEdit::Priority),
             self.pour_min_island_mm2.map(ZoneEdit::MinIslandArea),
+            self.pour_neck_width_mm.map(ZoneEdit::NeckWidth),
             self.pour_remove_dead_islands
                 .map(ZoneEdit::RemoveDeadIslands),
             self.pour_corners.map(ZoneEdit::Corners),
@@ -525,6 +528,7 @@ fn edit_area_tool_value(app: &mut Signex, edit: &PrimitiveEdit, what: MessageId)
         ZoneEdit::MinIslandArea(v) if zone.is_pour() => {
             defaults.pour_min_island_mm2 = Some(v);
         }
+        ZoneEdit::NeckWidth(v) if zone.is_pour() => defaults.pour_neck_width_mm = Some(v),
         ZoneEdit::RemoveDeadIslands(on) if zone.is_pour() => {
             defaults.pour_remove_dead_islands = Some(on);
         }

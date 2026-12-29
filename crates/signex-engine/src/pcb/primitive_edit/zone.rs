@@ -40,6 +40,10 @@ pub enum ZoneEdit {
     /// The smallest island, in mm², a pour keeps; 0 keeps every island.
     /// Other areas are left as they are.
     MinIslandArea(f64),
+    /// The width, in mm, under which a pour cuts away the copper of its
+    /// fill before islands go (#4371); 0 cuts nothing. Other areas are
+    /// left as they are.
+    NeckWidth(f64),
     /// Whether a pour drops islands touching no copper of its net. Other
     /// areas are left as they are.
     RemoveDeadIslands(bool),
@@ -139,6 +143,7 @@ pub fn apply_zone_edit(
     if let ZoneEdit::Clearance(v)
     | ZoneEdit::MinThickness(v)
     | ZoneEdit::MinIslandArea(v)
+    | ZoneEdit::NeckWidth(v)
     | ZoneEdit::Priority(v)
     | ZoneEdit::CornerSize(v)
     | ZoneEdit::HatchWidth(v)
@@ -188,6 +193,7 @@ pub fn apply_zone_edit(
         | ZoneEdit::MinThickness(_)
         | ZoneEdit::Priority(_)
         | ZoneEdit::MinIslandArea(_)
+        | ZoneEdit::NeckWidth(_)
         | ZoneEdit::RemoveDeadIslands(_)
         | ZoneEdit::Shelved(_)
         | ZoneEdit::Unfilled(_)
@@ -206,6 +212,7 @@ pub fn apply_zone_edit(
         // Checked above: a whole number from 0 within `u32`.
         ZoneEdit::Priority(v) => zone.priority = v as u32,
         ZoneEdit::MinIslandArea(v) => zone.min_island_area = v,
+        ZoneEdit::NeckWidth(v) => zone.neck_width = v,
         ZoneEdit::RemoveDeadIslands(on) => zone.remove_dead_islands = on,
         ZoneEdit::Shelved(on) => zone.shelved = on,
         // A shelved pour holds no copper already; Unshelve brings it back

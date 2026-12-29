@@ -100,6 +100,7 @@ pub(crate) fn violations(
                 required_nm: *limit,
                 keepout: None,
                 rule: Some(rule.clone()),
+                length_group: None,
             },
         );
     }
@@ -182,6 +183,7 @@ fn zone_violations(
                 required_nm: limit,
                 keepout: None,
                 rule,
+                length_group: None,
             })
         })
         .collect()

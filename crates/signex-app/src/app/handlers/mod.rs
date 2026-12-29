@@ -102,6 +102,8 @@ mod pcb_drc_check;
 mod pcb_drc_edge_gap_tests;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
+mod pcb_drc_length_tests;
+#[cfg(test)]
 mod pcb_drc_note_parity_tests;
 mod pcb_drc_results;
 #[cfg(test)]

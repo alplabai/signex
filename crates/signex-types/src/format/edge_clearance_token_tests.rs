@@ -32,6 +32,7 @@ fn pour(edge_clearance: Option<f64>) -> Zone {
         clearance: 0.3,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
         edge_clearance,
         shelved: false,
@@ -109,7 +110,7 @@ fn clearing_the_edge_clearance_restores_the_file_bytes() {
 fn an_older_build_opens_a_1_26_board_read_only() {
     let text = save(&with(pour(Some(1.0))));
     let older = FormatVersion {
-        current: SNXPCB_FORMAT_V1_23,
+        current: SNXPCB_FORMAT_POUR_NECKS,
         readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
         ..SNXPCB_VERSION
     };

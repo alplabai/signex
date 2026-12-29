@@ -235,6 +235,11 @@ fn write_symbol(
     owed: &[Uuid],
     write_repair: bool,
 ) -> Result<PrimitiveSaveOutcome, LibraryError> {
+    // #4367: a Save As into another library carries the pictures its
+    // symbols name, written before the symbols.
+    if let Some(origin) = context.origin {
+        carry_symbol_pictures(context, origin, &file)?;
+    }
     let save = context.claim.hold(|| {
         container_save::save_symbol_container(
             context.library,
@@ -286,6 +291,41 @@ fn write_symbol(
         cascade_owed: outcome.owed,
         cascaded_elsewhere: outcome.bumped_elsewhere,
     })))
+}
+
+/// Write the pictures `file`'s symbols name, read beside `origin`, into the
+/// library the save writes `context.path` into: through its adapter, or,
+/// for a library that is not open, into the folder the file reads its
+/// pictures from (docs/SCHEMATIC_IMAGES.md, "Not yet covered"). Every
+/// picture is checked before the first is written, so a conflict writes
+/// none. Nothing when both files read their pictures from one folder.
+fn carry_symbol_pictures(
+    context: &WriteContext<'_>,
+    origin: &std::path::Path,
+    file: &SymbolFile,
+) -> Result<(), LibraryError> {
+    use crate::library::symbol_pictures::{
+        carried_pictures, report_picture_commit, same_picture_folder,
+    };
+    use signex_library::LibraryAdapter as _;
+
+    if same_picture_folder(origin, context.path) {
+        return Ok(());
+    }
+    let from = crate::app::images::symbol_library_root(origin);
+    let pictures = carried_pictures(from, &file.symbols).map_err(LibraryError::Backend)?;
+    if pictures.is_empty() {
+        return Ok(());
+    }
+    if let SaveLibrary::Mounted(adapter) | SaveLibrary::Opened(adapter) = context.library {
+        let message = format!("store the pictures of {}", context.path.display());
+        let outcome = adapter.store_pictures(&pictures, &message)?;
+        report_picture_commit(&adapter.manifest().library.name, &outcome);
+        return Ok(());
+    }
+    let to = crate::app::images::symbol_library_root(context.path);
+    signex_library::picture_asset::write_folder_pictures(to, &pictures)?;
+    Ok(())
 }
 
 fn write_footprint(

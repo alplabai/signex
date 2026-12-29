@@ -57,6 +57,10 @@ fn markup_ctx(note: &str, label: &str) -> ExportContext {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     ctx.sheets[0].schematic.labels.push(Label {
         uuid: uuid::Uuid::nil(),
@@ -752,6 +756,10 @@ fn note_ctx(notes: &[(&str, f64, signex_types::schematic::HAlign)]) -> ExportCon
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         });
     }
     ctx

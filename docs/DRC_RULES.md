@@ -220,6 +220,27 @@ here and counts as off the board there. A board without an outline is not
 checked; one whose outline has a point that does not convert lists every
 part as an item not checked by this rule (#4099).
 
+**Matched length** (`builtin::matched_length`), **Matched length skew**
+(`builtin::matched_length_skew`) and **Matched length unrouted**
+(`builtin::matched_length_unrouted`, #4365) are built-in kinds with no rule
+text: the first two error by default, unrouted a warning (like an
+unconnected link, so a part-routed board does not fail twice for the same
+fact), their severity set like any built-in's, and waivable like any
+finding. They read the board's length-matching groups through the report
+the Length Matching tab reads, so a member's length is the tab's
+(`pcb_geom::net_matched_length_mm`: routed length plus via barrels). A
+member over or short of its group's band is one matched length finding,
+naming the member and the group with the length, its Δ from the target and
+the band; a member with no routed length, or a net the board does not
+have, is one matched length unrouted finding. A group
+that sets a skew and whose longest and shortest routed member are further
+apart than it is one matched length skew finding, naming the group, the
+two members, the spread and the skew; a spread equal to the skew passes
+(whole nm). A finding is keyed by its group and member, and its waiver
+lapses when the length, the target or the skew changes. A board without
+groups gets the report it got before. The groups:
+[PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md#design-rule-check).
+
 **Pour clearance** (#3616) is always checked and needs no rule text: a
 pour's fill against every other net's copper on its layer (tracks, arcs,
 pads, vias and their bare barrels, drawings and strings on copper) and

@@ -218,6 +218,7 @@ impl LocalGitAdapter {
             FOOTPRINTS_DIR,
             SIMS_DIR,
             crate::datasheet_asset::DATASHEET_ASSET_DIR,
+            crate::picture_asset::PICTURE_ASSET_DIR,
         ] {
             opts.pathspec(dir);
         }

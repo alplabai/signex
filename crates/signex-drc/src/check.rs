@@ -294,6 +294,7 @@ fn check_parts(
     violations.extend(outside_board);
     let bodies = super::bodies::violations(board, rules, models);
     violations.extend(bodies.violations);
+    violations.extend(super::length_groups::violations(board));
     violations.sort_unstable();
     let mut skipped = BoardIndex::build(board).rejected().to_vec();
     skipped.extend(keepouts.bodies);
@@ -322,6 +323,7 @@ fn check_parts(
         failed_fills: fills.failed_fills(),
         unbuildable_pads,
         unchecked_fills: super::filled_drawings::unchecked_fills(board, rules),
+        unmeasured_lengths: super::length_groups::unmeasured_members(board),
         stale_stock_lands: super::stale_stock_lands(board),
     }
 }
@@ -421,6 +423,7 @@ pub(crate) fn check_pair(a: &CopperItem, b: &CopperItem, rules: &DrcRules) -> Op
             required_nm: required,
             keepout: None,
             rule: None,
+            length_group: None,
         });
     }
     let gap = a.shape.separation(&b.shape);
@@ -435,6 +438,7 @@ pub(crate) fn check_pair(a: &CopperItem, b: &CopperItem, rules: &DrcRules) -> Op
         required_nm: required,
         keepout: None,
         rule,
+        length_group: None,
     })
 }
 
@@ -481,6 +485,7 @@ fn unconnected(items: &[CopperItem], lines: &[RatLine]) -> Vec<Violation> {
                 required_nm: 0,
                 keepout: None,
                 rule: None,
+                length_group: None,
             }
         })
         .collect()

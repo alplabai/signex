@@ -19,6 +19,9 @@ distances, copper layers, ratsnest); `pcb-geom` does not depend on it.
 | `TrackWidth` | A track narrower than a written rule's minimum or wider than its maximum (#2307 step 2b). `measured_nm` is its width, `required_nm` the limit broken. |
 | `ViaDiameter` | A via whose diameter is under a written rule's minimum. |
 | `ViaDrill` | A via whose drill is under a written rule's minimum. |
+| `MatchedLength` | A member of a length-matching group over or short of its band (#4365, `signex_drc::length_groups`, the report the Length Matching tab reads). No items; `nets` the member twice, `measured_nm` its length, `required_nm` the target, `length_group` the group and member. |
+| `MatchedLengthSkew` | A length-matching group whose longest and shortest routed member are further apart than its skew (#4365). `nets` are those two, `measured_nm` the spread, `required_nm` the skew, `length_group` the group. |
+| `MatchedLengthUnrouted` | A member of a length-matching group with no routed length, or a net the board does not have (#4365). A warning by default, like `Unconnected`. No items; `nets` the member twice (0 when missing), `measured_nm` 0, `required_nm` the target, `length_group` the group and member. |
 
 Each violation also names the written rule that set its limit (`rule`,
 `user::<name>`), or none when the board setup or a net class did. New kinds
@@ -490,7 +493,8 @@ what a headless run reports. A logged violation is worded by
 `check_drc` finding, with lengths divided into mm so a round value reads
 round (`0.2`, #2334). A part outside its room is named by the part and the
 room, a part outside the board (`builtin::part_outside_board`) by the part,
-and a height or 3D body finding by its parts, in both (#3058). A
+and a height or 3D body finding by its parts, in both (#3058); a length
+finding by its group and members (#4365). A
 report is marked stale when the board's revision moved after it.
 
 The DRC panel's four count tiles are clearance, short, unconnected and
@@ -512,9 +516,12 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
   DRC, the DRC panel, `get_drc_results` and `check_drc` read it.
 - **Identity: `waiver_key`.** A hash of the rule id (and, for a written
   rule, the kind of limit broken), the items and the keepout; not the board
-  path, the nets, the layers or the place. A finding with no item and no
-  keepout is named by where it is. It is the key the panel rows, the waive
-  commands and `check_drc`'s `evidence.waiver_key` use.
+  path, the nets, the layers or the place. A length finding (#4365) adds its
+  group's uuid and its member's name, and is not named by its place; a
+  finding of any other kind hashes what it hashed before. A finding with no
+  item, no keepout and no length group is named by where it is. It is the
+  key the panel rows, the waive commands and `check_drc`'s
+  `evidence.waiver_key` use.
 - **Fingerprint: `fingerprint(v, board)`.** A hash of the geometry of every
   item the finding names and of its keepout, taken when the finding is
   waived and compared on every run. Every length, angle and ratio is
@@ -537,7 +544,10 @@ Decision: https://github.com/alplabai/signex/pull/2455#issuecomment-6955039336
   - zone, string, arc, dimension, drawing: the stored object;
   - footprint copper drawing (#2912): its footprint's placement, the
     drawing in the footprint's frame and the net it takes;
-  - keepout: its boundary, layers and what it forbids.
+  - keepout: its boundary, layers and what it forbids;
+  - a length finding (#4365), which names no item: its measured and
+    required nm, so its waiver lapses when the length, the target or the
+    skew changes.
 
   Nets are hashed by name, so renumbering the board's nets keeps a waiver.
   An item or keepout the board no longer has hashes as a fixed

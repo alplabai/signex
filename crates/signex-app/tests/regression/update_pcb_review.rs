@@ -60,6 +60,8 @@ fn fixture_with_a_schematic_rule() -> Fixture {
                     },
                     show_on_flag: false,
                     display: Default::default(),
+                    color: None,
+                    direction: Default::default(),
                 });
         },
         Some((board_of(Vec::new()), false)),

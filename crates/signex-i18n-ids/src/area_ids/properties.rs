@@ -595,6 +595,11 @@ define_ids! {
     PROPERTIES_NOTE_SIZE_BOX = "properties-note-size-box";
     PROPERTIES_NOTE_WIDTH = "properties-note-width";
     PROPERTIES_NOTE_HEIGHT = "properties-note-height";
+    // A text note's own colours and author (#4368).
+    PROPERTIES_NOTE_FILL = "properties-note-fill";
+    PROPERTIES_NOTE_BORDER_COLOR = "properties-note-border-color";
+    PROPERTIES_NOTE_TEXT_COLOR = "properties-note-text-color";
+    PROPERTIES_NOTE_AUTHOR = "properties-note-author";
     // Ellipse, elliptical arc and round rectangle drawings (#1267).
     CANVAS_HINT_ELLIPSE_CENTER = "properties-curve-hint-ellipse-center";
     CANVAS_HINT_ELLIPSE_CORNER = "properties-curve-hint-ellipse-corner";

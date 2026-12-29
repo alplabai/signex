@@ -114,6 +114,25 @@ fn a_pour_takes_a_clearance_and_minimum_width_never_below_zero() {
     );
 }
 
+/// #4371: a pour takes a neck width in one replace, never below zero; other
+/// areas have none and are left as they are.
+#[test]
+fn a_pour_takes_a_neck_width_in_one_replace() {
+    let mut b = with_fill(POUR_FILL);
+    assert_eq!(edit(&mut b, ZoneEdit::NeckWidth(0.2)), Ok(true));
+    assert_eq!(b.zones[0].neck_width, 0.2);
+    assert_eq!(
+        edit(&mut b, ZoneEdit::NeckWidth(-0.1)),
+        Err(PrimitiveEditRefusal::Negative)
+    );
+    assert_eq!(
+        edit(&mut b, ZoneEdit::NeckWidth(f64::NAN)),
+        Err(PrimitiveEditRefusal::NonFinite)
+    );
+    let mut solid = with_fill("solid");
+    assert_eq!(edit(&mut solid, ZoneEdit::NeckWidth(0.2)), Ok(false));
+}
+
 /// #2216: a pour takes a whole-number priority and its island rules; other
 /// areas have none and are left as they are.
 #[test]
