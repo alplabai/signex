@@ -40,6 +40,10 @@ fn capital_height_mm(family: &str) -> f64 {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         });
     let opts = PdfOptions {
         scale: crate::pdf::PdfScale::OneToOne,

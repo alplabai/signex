@@ -48,6 +48,7 @@ fn finding(items: Vec<ItemRef>, keepout: Option<uuid::Uuid>) -> Violation {
         required_nm: 0,
         keepout,
         rule: None,
+        length_group: None,
     }
 }
 
@@ -189,6 +190,7 @@ fn findings_that_name_no_item_are_named_by_where_they_are() {
         required_nm: 0,
         keepout: None,
         rule: None,
+        length_group: None,
     };
     assert_ne!(waiver_key(&link(0)), waiver_key(&link(5)));
     assert_eq!(waiver_key(&link(0)), waiver_key(&link(0)));

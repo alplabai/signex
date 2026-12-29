@@ -2,7 +2,7 @@
 //! shared by the canvas and the exports so both draw the same flag. Design
 //! note: `docs/SCHEMATIC_DIRECTIVES.md`, "Drawing".
 
-use super::{Aabb, Point, SchDirective};
+use super::{Aabb, FlagDirection, Point, SchDirective};
 
 /// Flag text height, line pitch, inner margin and stem, in mm.
 pub const DIRECTIVE_FLAG_TEXT_MM: f64 = 1.27;
@@ -82,13 +82,10 @@ pub fn directive_flag(directive: &SchDirective) -> Option<DirectiveFlag> {
     let h = lines.len() as f64 * DIRECTIVE_FLAG_LINE_MM + 2.0 * DIRECTIVE_FLAG_PAD_MM;
     let at = directive.anchor();
     let (rect, stem) = match directive {
-        // Above the wire, on a stem.
+        // On a stem the way it points, above the wire unless turned.
         SchDirective::NetParameters { .. } => {
-            let bottom = at.y - FLAG_STEM_MM;
-            (
-                Aabb::new(at.x, bottom - h, at.x + w, bottom),
-                Some((at, Point::new(at.x, bottom))),
-            )
+            let (rect, end) = pointed_flag(at, w, h, directive.flag_direction());
+            (rect, Some((at, end)))
         }
         // Below the pair, on a stem.
         SchDirective::DiffPair { .. } => {
@@ -107,6 +104,21 @@ pub fn directive_flag(directive: &SchDirective) -> Option<DirectiveFlag> {
         SchDirective::CompileMask { .. } => return None,
     };
     Some(DirectiveFlag { rect, stem, lines })
+}
+
+/// A `w` x `h` flag box at the end of a stem from `at` pointing `direction`,
+/// and the stem's end. The text stays horizontal: up or down, the box hangs
+/// to the right of the stem; right or left, it is centred on it.
+fn pointed_flag(at: Point, w: f64, h: f64, direction: FlagDirection) -> (Aabb, Point) {
+    let (dx, dy) = direction.vector();
+    let end = Point::new(at.x + dx * FLAG_STEM_MM, at.y + dy * FLAG_STEM_MM);
+    let rect = match direction {
+        FlagDirection::Up => Aabb::new(end.x, end.y - h, end.x + w, end.y),
+        FlagDirection::Down => Aabb::new(end.x, end.y, end.x + w, end.y + h),
+        FlagDirection::Right => Aabb::new(end.x, end.y - h * 0.5, end.x + w, end.y + h * 0.5),
+        FlagDirection::Left => Aabb::new(end.x - w, end.y - h * 0.5, end.x, end.y + h * 0.5),
+    };
+    (rect, end)
 }
 
 /// The top-left corner of line `i` of `flag`'s text.

@@ -131,6 +131,7 @@ fn island_case() -> (PcbBoard, PcbBoard) {
     let mut board = empty_board();
     board.zones.push(Zone {
         min_island_area: 3.0,
+        neck_width: 0.0,
         ..pour(1, 1, 1, (0.0, 0.0, 20.0, 1.0))
     });
     board.zones.push(pour(2, 2, 0, (-5.0, 0.0, 0.5, 1.0)));

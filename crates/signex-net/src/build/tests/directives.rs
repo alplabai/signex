@@ -71,6 +71,7 @@ fn diff_pair(n: u128, at: Point, class: Option<&str>) -> SchDirective {
         position: at,
         class: class.map(str::to_string),
         display: Default::default(),
+        color: None,
     }
 }
 
@@ -83,6 +84,8 @@ pub(super) fn net_parameters(at: Point, class: Option<&str>, rules: NetRules) ->
         rules,
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 

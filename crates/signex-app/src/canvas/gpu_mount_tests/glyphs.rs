@@ -265,6 +265,10 @@ fn rotated_text_stays_above_atlas_text_and_below_the_selection() {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     };
     let only_label = SchematicSheet {
         labels: vec![large("HALT", 8.0, 2.0, 90.0)],

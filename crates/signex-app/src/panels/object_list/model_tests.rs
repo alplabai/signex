@@ -93,6 +93,10 @@ pub(super) fn power_sheet() -> SchematicSheet {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     s.junctions.push(Junction {
         uuid: id(10),
@@ -104,6 +108,7 @@ pub(super) fn power_sheet() -> SchematicSheet {
         position: Point::new(3.0, 3.0),
         class: None,
         display: Default::default(),
+        color: None,
     });
     s
 }
@@ -348,6 +353,10 @@ fn drawn_sheet(placement: &InstancePath) -> SchematicSheet {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     s
 }

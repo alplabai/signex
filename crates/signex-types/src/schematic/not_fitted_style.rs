@@ -4,7 +4,7 @@
 //! and the PDF read what to draw from here, so they draw one look. Rules:
 //! `docs/RENDERING_RULES.md`, "sch-not-fitted".
 
-use super::{Aabb, LibSymbol, Point, SCHEMATIC_TEXT_MM, Symbol, body_bounds};
+use super::{Aabb, LibSymbol, Point, SCHEMATIC_TEXT_MM, Symbol, marked_body_bounds};
 use serde::{Deserialize, Serialize};
 
 /// How a part that is not fitted in the active variant draws, in the
@@ -106,12 +106,12 @@ impl NotFittedStyle {
     }
 }
 
-/// The four edges of the body box of `sym` (`body_bounds`: no pins, no
-/// text), in world mm, for the Outline style's dashed box. `None` when the
-/// symbol draws no body.
+/// The four edges of the body box of `sym` (`marked_body_bounds`: no pins,
+/// no text, its pictures' boxes counted), in world mm, for the Outline
+/// style's dashed box. `None` when the symbol draws no body.
 #[must_use]
 pub fn not_fitted_outline(lib: &LibSymbol, sym: &Symbol) -> Option<[(Point, Point); 4]> {
-    body_bounds(lib, sym).map(|b| aabb_edges(&b))
+    marked_body_bounds(lib, sym).map(|b| aabb_edges(&b))
 }
 
 /// The four edges of `b`, clockwise from its top left corner.
@@ -131,7 +131,7 @@ pub fn aabb_edges(b: &Aabb) -> [(Point, Point); 4] {
 /// above and right of the body. `None` when the symbol draws no body.
 #[must_use]
 pub fn not_fitted_badge_anchor(lib: &LibSymbol, sym: &Symbol) -> Option<Point> {
-    body_bounds(lib, sym).map(|b| Point::new(b.max_x, b.min_y))
+    marked_body_bounds(lib, sym).map(|b| Point::new(b.max_x, b.min_y))
 }
 
 #[cfg(test)]

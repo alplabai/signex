@@ -28,6 +28,8 @@ fn net_parameters() -> SchDirective {
         rules: NetRules::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -47,6 +49,7 @@ fn a_point_directive_has_no_region() {
         position: Point::new(1.0, 1.0),
         class: None,
         display: Default::default(),
+        color: None,
     };
     assert!(d.region().is_none());
     assert!(!d.region_contains(Point::new(1.0, 1.0)));
@@ -197,6 +200,7 @@ fn only_the_fields_added_with_net_parameters_need_format_1_3() {
         position: Point::new(0.0, 0.0),
         class: class.map(str::to_string),
         display: Default::default(),
+        color: None,
     };
     assert!(!pair(None).needs_format_1_3());
     assert!(pair(Some("USB")).needs_format_1_3());

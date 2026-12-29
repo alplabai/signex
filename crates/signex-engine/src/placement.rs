@@ -12,7 +12,9 @@
 //! so a click is one undo step.
 
 use signex_types::object_id::IdSource;
-use signex_types::schematic::{Point, SchDrawing, SchematicSheet, SelectedItem, SelectedKind};
+use signex_types::schematic::{
+    Point, SchDirective, SchDrawing, SchematicSheet, SelectedItem, SelectedKind,
+};
 use uuid::Uuid;
 
 use crate::{Command, Engine, EngineError, MirrorAxis, SelectionTransform};
@@ -154,6 +156,9 @@ impl PlacementPayload {
         f.no_erc_directives
             .iter_mut()
             .for_each(|d| shift(&mut d.position));
+        for d in &mut f.directives {
+            d.map_points(|p| Point::new(p.x + dx, p.y + dy));
+        }
         f.labels.iter_mut().for_each(|l| shift(&mut l.position));
         f.text_notes.iter_mut().for_each(|t| shift(&mut t.position));
         for d in &mut f.drawings {
@@ -280,6 +285,10 @@ impl PlacementPayload {
                 f.no_erc_directives.iter().map(|s| s.uuid).collect(),
             ),
             uuids(
+                SelectedKind::Directive,
+                f.directives.iter().map(SchDirective::uuid).collect(),
+            ),
+            uuids(
                 SelectedKind::Label,
                 f.labels.iter().map(|s| s.uuid).collect(),
             ),
@@ -384,6 +393,10 @@ impl PlacementPayload {
             directive.uuid = ids.fresh(directive.uuid);
             Command::PlaceNoErcDirective { directive }
         }));
+        commands.extend(f.directives.iter().cloned().map(|mut directive| {
+            directive.set_uuid(ids.fresh(directive.uuid()));
+            Command::PlaceDirective { directive }
+        }));
         commands.extend(f.labels.iter().cloned().map(|mut label| {
             label.uuid = ids.fresh(label.uuid);
             Command::PlaceLabel { label }
@@ -428,6 +441,15 @@ pub(crate) fn sheet_coordinates(f: &SchematicSheet) -> Vec<f64> {
     f.junctions.iter().for_each(|j| add(&j.position));
     f.no_connects.iter().for_each(|n| add(&n.position));
     f.no_erc_directives.iter().for_each(|d| add(&d.position));
+    for d in &f.directives {
+        // Every stored point as it is, a NaN included.
+        let points = std::cell::RefCell::new(Vec::new());
+        d.clone().map_points(|p| {
+            points.borrow_mut().push(p);
+            p
+        });
+        points.into_inner().iter().for_each(&mut add);
+    }
     f.labels.iter().for_each(|l| add(&l.position));
     f.text_notes.iter().for_each(|t| add(&t.position));
     f.drawings
@@ -713,6 +735,10 @@ mod tests {
             locked: true,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         });
         PlacementPayload::new(sheet)
     }

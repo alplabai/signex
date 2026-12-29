@@ -85,12 +85,18 @@ impl RichNoteRenders {
     }
 }
 
-/// The inks a rich note is drawn in.
+/// The inks a note is drawn in: the theme's, or the note's own colour where
+/// it set one (`note_style::note_inks`).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct NoteInks {
+    /// The text.
     pub ink: [f32; 4],
+    /// The frame line.
+    pub frame: [f32; 4],
     pub paper: [f32; 4],
     pub mark: [f32; 4],
+    /// The note's own box fill, when it set one.
+    pub fill: Option<[f32; 4]>,
 }
 
 /// The note's box on the sheet, when it is a rich note with a drawing: what
@@ -117,20 +123,24 @@ pub(super) fn push_rich_note(
         return false;
     };
     let placed = PlacedNote::of(note, Some(drawing));
-    if note.rich.frame != NoteFrame::None {
+    // A colour of the note's own draws what it colours whatever the frame;
+    // docs/architecture/snxsch-note-format.md, "Colours and author".
+    let framed = note.rich.frame != NoteFrame::None;
+    if framed || inks.fill.is_some() || note.border_color.is_some() {
         let border = note
             .rich
             .border_mm
             .unwrap_or_else(|| defaults.shape_stroke_mm(0.0));
+        let paper = if note.rich.frame == NoteFrame::Filled {
+            inks.paper
+        } else {
+            [0.0; 4]
+        };
         out.push(OrderedItem::Polygon(GpuPolygon {
             vertices: placed.corners().map(to_f32).to_vec(),
             holes: Vec::new(),
-            fill_color: if note.rich.frame == NoteFrame::Filled {
-                inks.paper
-            } else {
-                [0.0; 4]
-            },
-            stroke_color: Some(inks.ink),
+            fill_color: inks.fill.unwrap_or(paper),
+            stroke_color: (framed || note.border_color.is_some()).then_some(inks.frame),
             stroke_width: border as f32,
         }));
     }
@@ -234,13 +244,19 @@ mod tests {
                 frame,
                 ..RichNoteLayout::default()
             },
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }
     }
 
     const INKS: NoteInks = NoteInks {
         ink: [1.0, 1.0, 1.0, 1.0],
+        frame: [1.0, 1.0, 1.0, 1.0],
         paper: [0.0, 0.0, 0.0, 1.0],
         mark: [1.0, 0.0, 0.0, 1.0],
+        fill: None,
     };
 
     fn shown(note: &TextNote, failed: bool) -> ShownNote {
@@ -276,6 +292,51 @@ mod tests {
         assert!(glyphs > 10, "every glyph is a polygon: {glyphs}");
         let aabb = rich_note_aabb(&note, None);
         assert!(aabb.is_none(), "no renders, no rich box");
+    }
+
+    /// #4368: a set fill fills the box whatever the frame, a set border
+    /// colour draws the line even with no frame, a set text colour is the
+    /// glyph colour.
+    #[test]
+    fn a_note_with_own_colours_lowers_in_them() {
+        let mut note = note(NoteFrame::None);
+        note.fill = Some(signex_types::theme::Color::new(1, 2, 3, 255));
+        let inks = NoteInks {
+            ink: [0.0, 1.0, 0.0, 1.0],
+            frame: [0.0, 0.0, 1.0, 1.0],
+            fill: Some([1.0, 1.0, 0.0, 1.0]),
+            ..INKS
+        };
+        let shown = shown(&note, false);
+        let lower = |note: &TextNote| {
+            let mut out = Vec::new();
+            assert!(push_rich_note(
+                note,
+                Some(&shown),
+                inks,
+                &SchematicDefaults::BUILT_IN,
+                &mut out
+            ));
+            out
+        };
+        let out = lower(&note);
+        let OrderedItem::Polygon(frame) = &out[0] else {
+            panic!("the box is first");
+        };
+        assert_eq!(Some(frame.fill_color), inks.fill);
+        assert_eq!(frame.stroke_color, None, "no frame, no border colour");
+        let glyphs = out[1..]
+            .iter()
+            .filter(|item| matches!(item, OrderedItem::Polygon(p) if p.fill_color == inks.ink))
+            .count();
+        assert!(glyphs > 10, "the glyphs take the text colour: {glyphs}");
+
+        note.border_color = Some(signex_types::theme::Color::new(4, 5, 6, 255));
+        let out = lower(&note);
+        let OrderedItem::Polygon(frame) = &out[0] else {
+            panic!("the box is first");
+        };
+        assert_eq!(frame.stroke_color, Some(inks.frame));
     }
 
     #[test]

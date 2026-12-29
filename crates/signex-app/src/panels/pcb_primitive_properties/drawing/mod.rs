@@ -256,6 +256,7 @@ pub(super) mod fixture {
             min_thickness: Some(0.0),
             priority: Some(0),
             min_island_area: Some(0.0),
+            neck_width: Some(0.0),
             remove_dead_islands: Some(false),
             copper: None,
             shelved: Some(false),

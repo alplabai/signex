@@ -739,6 +739,28 @@ pub trait LibraryAdapter: Send + Sync {
         ))
     }
 
+    /// The bytes of a symbol's picture `file` (`assets/images/…`, #4367)
+    /// from the library's folder ([`crate::picture_asset`]). The default
+    /// keeps no files.
+    fn read_picture(&self, file: &str) -> Result<Vec<u8>, LibraryError> {
+        Err(LibraryError::NotFound(format!(
+            "picture {file}: this library keeps no files"
+        )))
+    }
+
+    /// Write `pictures` (`(file, bytes)`) into the library and commit them
+    /// with `message`; a file holding the same bytes is kept, one holding
+    /// other bytes refuses the whole store before any write.
+    fn store_pictures(
+        &self,
+        _pictures: &[crate::picture_asset::PictureFile],
+        _message: &str,
+    ) -> Result<CommitOutcome, LibraryError> {
+        Err(LibraryError::Backend(
+            "store_pictures not supported for this adapter".into(),
+        ))
+    }
+
     fn save_footprint(&self, _fp: Footprint, _message: &str) -> Result<(), LibraryError> {
         Err(LibraryError::Backend(
             "save_footprint not implemented for this adapter".into(),

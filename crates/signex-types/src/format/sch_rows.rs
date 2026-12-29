@@ -508,7 +508,7 @@ pub(in crate::format) fn row_to_junction(row: SchJunctionRow, extra: JunctionExt
 /// A build that predates the field keeps the column as foreign cells.
 const LABEL_FONT_FAMILY_COLUMN: &str = "font_family";
 
-/// Header of the optional label style column (#4394, `snxsch/1.15`): the
+/// Header of the optional label style column (#4394, `snxsch/1.18`): the
 /// same foreign-column path as [`LABEL_FONT_FAMILY_COLUMN`], with cells
 /// `bold`, `italic` or `bold italic`; empty for a plain label.
 const LABEL_TEXT_STYLE_COLUMN: &str = "text_style";

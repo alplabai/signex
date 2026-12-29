@@ -259,6 +259,10 @@ pub(super) fn generate(cols: usize, rows: usize, v: Variant) -> Generated {
                     locked: false,
                     format: Default::default(),
                     rich: Default::default(),
+                    fill: None,
+                    border_color: None,
+                    text_color: None,
+                    author: None,
                 });
                 cell.push(SelectedItem::new(uuid, SelectedKind::TextNote));
             }

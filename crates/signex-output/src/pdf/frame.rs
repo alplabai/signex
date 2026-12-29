@@ -441,6 +441,10 @@ mod special_string_tests {
                 locked: false,
                 format: Default::default(),
                 rich: Default::default(),
+                fill: None,
+                border_color: None,
+                text_color: None,
+                author: None,
             });
         let sheet = SheetSnapshot {
             path: std::path::PathBuf::from("/p/power.snxsch"),

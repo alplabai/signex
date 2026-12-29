@@ -186,7 +186,22 @@ fn handle_dock_placed_edit_message(app: &mut Signex, panel_msg: &crate::panels::
                 app.apply_note_draft(draft);
             }
         }
+        PlacedEditMsg::NoteColorPickerToggled { slot } => {
+            let placed = &mut app.document_view.panel_ctx.placed;
+            placed.note_color_picker = match placed.note_color_picker {
+                Some((open, crate::panels::WireColorPicker::Palette)) if open == *slot => None,
+                _ => Some((*slot, crate::panels::WireColorPicker::Palette)),
+            };
+        }
+        PlacedEditMsg::NoteColorAdvancedOpened { slot } => {
+            app.document_view.panel_ctx.placed.note_color_picker =
+                Some((*slot, crate::panels::WireColorPicker::Advanced));
+        }
+        PlacedEditMsg::NoteColorPickerCancelled => {
+            app.document_view.panel_ctx.placed.note_color_picker = None;
+        }
         PlacedEditMsg::NoteLayoutPicked { item, layout } => {
+            app.document_view.panel_ctx.placed.note_color_picker = None;
             if let Err(refusal) = app.set_text_note_props(*item, layout.props()) {
                 say_refusal(&refusal);
             }
@@ -452,6 +467,14 @@ fn commit_placed_field(
     if let PlacedField::NoteLength(length) = field {
         return app.commit_note_length(item, *length, text);
     }
+    if matches!(field, PlacedField::NoteAuthor) {
+        // A blank text clears the author (#4368).
+        let props = signex_engine::TextNoteProps {
+            author: Some(Some(text.to_string())),
+            ..Default::default()
+        };
+        return app.set_text_note_props(item, props).map(|_| ());
+    }
     let unit = app.ui_state.unit;
     let typed = signex_types::measure::parse_length_field_mm(text, unit)
         .ok_or_else(|| PlacedRefusal::new(format!("`{}` is not a number", text.trim())))?;
@@ -504,7 +527,9 @@ fn commit_placed_field(
         }
         PlacedField::Width => app.set_sheet_symbol_size(item, (typed, size.1)),
         PlacedField::Height => app.set_sheet_symbol_size(item, (size.0, typed)),
-        PlacedField::Parameter(_) | PlacedField::NoteLength(_) => return Ok(()),
+        PlacedField::Parameter(_) | PlacedField::NoteLength(_) | PlacedField::NoteAuthor => {
+            return Ok(());
+        }
     };
     placed.map(|_| ())
 }

@@ -40,7 +40,7 @@ pub use symbol::{
     ChainError, ChainSegment, ComponentType, PinDirection, PinOrientation, PinSymbolKind, Symbol,
     SymbolFile, SymbolFileError, SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair, SymbolPin,
     UnstorablePinText, chain_into_closed_contour, duplicate_pin_numbers,
-    normalize_arc_endpoints_deg,
+    normalize_arc_endpoints_deg, symbol_picture_path,
 };
 
 /// Primitive wire-schema level. Bump it whenever a `Symbol`, `Footprint` or

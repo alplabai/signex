@@ -145,6 +145,7 @@ pub(super) fn selection_anchor(
                     | SymbolGraphicKind::Pie { center, .. } => (center[0], center[1]),
                     SymbolGraphicKind::Bezier { points } => (points[0][0], points[0][1]),
                     SymbolGraphicKind::Text { position, .. } => (position[0], position[1]),
+                    SymbolGraphicKind::Image(image) => (image.position.x, image.position.y),
                     SymbolGraphicKind::Polygon { vertices } => {
                         let c = state::polygon_centroid(vertices);
                         (c[0], c[1])

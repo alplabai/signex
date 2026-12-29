@@ -41,6 +41,10 @@ pub(super) fn rich_note(text: &str) -> TextNote {
         locked: false,
         format: TextNoteFormat::Typst,
         rich: RichNoteLayout::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 

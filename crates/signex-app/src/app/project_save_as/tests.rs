@@ -21,7 +21,7 @@ use crate::app::{
 use crate::persist::run_task::outputs;
 
 /// A minor this build does not know: the project opens read-only.
-pub(super) const NEWER: &str = "snxprj/1.9";
+pub(super) const NEWER: &str = "snxprj/1.99";
 
 /// The documents the fixture project lists, below its folder.
 const LISTED: [&str; 7] = [

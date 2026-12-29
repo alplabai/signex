@@ -46,6 +46,7 @@ pub mod label;
 pub mod lock_indicator;
 pub mod net_tie_mark;
 mod not_fitted_marks;
+mod note_style;
 pub mod notebook_badges;
 pub mod overlay;
 mod parameter_bounds;
@@ -59,7 +60,7 @@ pub(crate) use sheet_scene::{build_schematic_scene_with, render_schematic_with};
 mod snapshot;
 mod symbol;
 pub(crate) mod text_width;
-pub(crate) use symbol::{symbol_bounds, symbols_without_geometry};
+pub(crate) use symbol::{not_fitted_cross_width_mm, symbol_bounds, symbols_without_geometry};
 use text_width::{WidthSlot, WidthSources};
 pub mod text;
 pub mod unions;
@@ -736,9 +737,15 @@ fn collect_item_bounds_with(
     for note in &snapshot.text_notes {
         out.push(ItemBound {
             item: SelectedItem::new(note.uuid, SelectedKind::TextNote),
-            // A compiled rich note is boxed as it draws (#1114).
+            // A compiled rich note is boxed as it draws (#1114); a plain one on
+            // the text it draws, as the scene boxes it.
             bbox: rich_note::rich_note_aabb(note, widths.rich_notes).unwrap_or_else(|| {
-                note_aabb_with(Some(WidthSources::of(snapshot)), note, document_family)
+                note_aabb_with(
+                    Some(WidthSources::of(snapshot)),
+                    note,
+                    &note_style::drawn_note_text(widths.special_strings, &note.text),
+                    document_family,
+                )
             }),
             anchor: note.position,
         });
@@ -888,12 +895,15 @@ fn drawn_text_aabb(
 
 #[cfg(test)]
 fn note_aabb(note: &TextNote, document_family: Option<&str>) -> Aabb {
-    note_aabb_with(None, note, document_family)
+    note_aabb_with(None, note, &note.text, document_family)
 }
 
+/// The box of `note` drawn as `text` (its own text, or with `${...}`
+/// resolved as the canvas draws it).
 fn note_aabb_with(
     widths: Option<WidthSources<'_>>,
     note: &TextNote,
+    text: &str,
     document_family: Option<&str>,
 ) -> Aabb {
     drawn_text_aabb(
@@ -904,7 +914,7 @@ fn note_aabb_with(
             note.font_family.as_deref(),
             document_family,
         ),
-        &note.text,
+        text,
         (
             resolve_family(note.font_family.as_deref(), document_family).as_deref(),
             note.style.face(),

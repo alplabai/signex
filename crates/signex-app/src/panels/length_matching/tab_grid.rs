@@ -151,6 +151,23 @@ fn header<'a>(
             t!(ctx.i18n, ids::LENGTH_MATCHING_OUT_COUNT, "count" => out),
             PillTone::Err,
         )
+    } else if group.is_over_skew() {
+        // The skew pill beside it says by how much (#4381 review).
+        status_pill(
+            ctx,
+            t!(ctx.i18n, ids::LENGTH_MATCHING_OVER_SKEW),
+            PillTone::Err,
+        )
+    } else if group.not_measured() > 0 {
+        status_pill(
+            ctx,
+            t!(
+                ctx.i18n,
+                ids::LENGTH_MATCHING_NOT_MEASURED_COUNT,
+                "count" => group.not_measured()
+            ),
+            PillTone::Warn,
+        )
     } else {
         status_pill(
             ctx,
@@ -165,6 +182,8 @@ fn header<'a>(
         muted(ctx, rule),
         link,
         Space::new().width(Length::Fill),
+        spread_readout(ctx, group),
+        skew_pill(ctx, group),
         status,
     ]
     .spacing(SP.m)
@@ -194,8 +213,9 @@ fn header<'a>(
         .boxed()
 }
 
-/// Target, tolerance and topology in a dashed box tagged "rule". Typing
-/// picks the group; Enter applies the value.
+/// Target, tolerance, skew (empty = none) and topology in a dashed box
+/// tagged "rule"; a skew-only group's target and tolerance are empty too.
+/// Typing picks the group; Enter applies the value.
 fn rule_box<'a>(
     ctx: &'a PanelContext,
     facts: &LengthMatchingFacts,
@@ -205,11 +225,19 @@ fn rule_box<'a>(
     let r = resolve(&ctx.tokens);
     let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
     let editable = !facts.read_only;
+    // A skew-only group's target and tolerance read empty, as no skew does.
+    let band_value = |mm: f64| {
+        if group.has_target() {
+            format.number(mm)
+        } else {
+            String::new()
+        }
+    };
     let target = rule_value(
         ctx,
         group.uuid,
         LengthField::Target,
-        format.number(group.target_mm),
+        band_value(group.target_mm),
         is_current,
         editable,
     );
@@ -217,7 +245,18 @@ fn rule_box<'a>(
         ctx,
         group.uuid,
         LengthField::Tolerance,
-        format.number(group.tolerance_mm),
+        band_value(group.tolerance_mm),
+        is_current,
+        editable,
+    );
+    let skew = rule_value(
+        ctx,
+        group.uuid,
+        LengthField::Skew,
+        group
+            .skew_mm
+            .map(|mm| format.number(mm))
+            .unwrap_or_default(),
         is_current,
         editable,
     );
@@ -228,6 +267,9 @@ fn rule_box<'a>(
         target,
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM_PLUS_MINUS)),
         tolerance,
+        muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM)),
+        muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_FIELD)),
+        skew,
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM)),
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_TOPOLOGY)),
         topology,
@@ -283,7 +325,9 @@ fn rule_value<'a>(
 /// Member / Length (mm) / Δ target over the axis ends of the bars.
 fn axis_row<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let span = AXIS_TOLERANCES * group.tolerance_mm.max(0.0);
+    // A skew-only group's axis is centred on its members (`bar_axis_mm`).
+    let (centre, half) = group.bar_axis_mm();
+    let span = AXIS_TOLERANCES * half;
     let end = |mm: f64| {
         text(UserText::new(fixed(mm)))
             .size(TS.caption)
@@ -291,9 +335,9 @@ fn axis_row<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, Panel
             .color(r.ink4)
     };
     let axis = row![
-        end(group.target_mm - span),
+        end(centre - span),
         Space::new().width(Length::Fill),
-        text(UserText::new(fixed(group.target_mm)))
+        text(UserText::new(fixed(centre)))
             .size(TS.caption)
             .font(Font {
                 weight: font::Weight::Bold,
@@ -301,7 +345,7 @@ fn axis_row<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, Panel
             })
             .color(ti(ctx.tokens.text)),
         Space::new().width(Length::Fill),
-        end(group.target_mm + span),
+        end(centre + span),
     ]
     .width(Length::FillPortion(BAR_PORTION));
     let head = |id: MessageId, width: Length| {
@@ -397,10 +441,11 @@ fn member_row<'a>(
             .boxed(),
         None => Space::new().width(number_width()).boxed(),
     };
+    let (centre, half) = group.bar_axis_mm();
     let bar = container(target_band(
         member.length_mm.unwrap_or(0.0),
-        group.target_mm,
-        group.tolerance_mm,
+        centre,
+        half,
         BandSize::Full,
         TargetBandStyle::from_tokens(&ctx.tokens, TS.body),
     ))
@@ -468,6 +513,7 @@ fn member_pill<'a>(ctx: &PanelContext, status: MemberStatus) -> Element<'a, Pane
         MemberStatus::Short => (ids::LENGTH_MATCHING_STATUS_SHORT, PillTone::Err),
         MemberStatus::Unrouted => (ids::LENGTH_MATCHING_STATUS_UNROUTED, PillTone::Neutral),
         MemberStatus::Missing => (ids::LENGTH_MATCHING_STATUS_MISSING, PillTone::Neutral),
+        MemberStatus::NotMeasured => (ids::LENGTH_MATCHING_STATUS_NOT_MEASURED, PillTone::Warn),
     };
     status_pill(ctx, t!(ctx.i18n, id), tone)
 }
@@ -535,6 +581,53 @@ fn fixed(mm: f64) -> String {
         "0.00".to_owned()
     } else {
         shown
+    }
+}
+
+/// The group's current spread, longest minus shortest measured member,
+/// beside its other readouts (#4366); a dash while fewer than two members
+/// are routed. Nothing for a group with a skew: its pill shows the spread.
+fn spread_readout<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    if group.skew_mm.is_some() {
+        return Space::new().boxed();
+    }
+    let label = match group.spread_mm {
+        Some(mm) => {
+            let spread = LengthFormat::new(&ctx.i18n, Unit::Mm).number_rounded(mm, 3);
+            t!(ctx.i18n, ids::LENGTH_MATCHING_SPREAD, "spread" => spread)
+        }
+        None => t!(ctx.i18n, ids::LENGTH_MATCHING_SPREAD_NONE),
+    };
+    muted(ctx, label)
+}
+
+/// A skew group's spread against its skew (#4365): red when over, green
+/// when within, a neutral tag with only the skew while fewer than two
+/// members are routed. Nothing for a group without a skew.
+fn skew_pill<'a>(ctx: &PanelContext, group: &LengthGroupRow) -> Element<'a, PanelMsg> {
+    let Some(skew_mm) = group.skew_mm else {
+        return Space::new().boxed();
+    };
+    let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
+    let skew = format.number_rounded(skew_mm, 3);
+    match &group.spread {
+        Some(spread) => {
+            let label = t!(
+                ctx.i18n, ids::LENGTH_MATCHING_SKEW,
+                "spread" => format.number_rounded(spread.spread_mm, 3),
+                "skew" => skew
+            );
+            let tone = if spread.is_over {
+                PillTone::Err
+            } else {
+                PillTone::Ok
+            };
+            status_pill(ctx, label, tone)
+        }
+        None => {
+            let label = t!(ctx.i18n, ids::LENGTH_MATCHING_SKEW_UNMEASURED, "skew" => skew);
+            status_pill(ctx, label, TAG_TONE)
+        }
     }
 }
 

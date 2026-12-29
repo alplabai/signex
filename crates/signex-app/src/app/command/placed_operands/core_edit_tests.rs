@@ -88,6 +88,10 @@ fn barred(bars: Bars) -> Signex {
         locked: bars.locked,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }];
     if bars.read_only {
         barred.unknown.newer_minor_source = Some("snxsch/9.9".into());

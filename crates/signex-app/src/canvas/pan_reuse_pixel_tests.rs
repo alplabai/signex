@@ -422,6 +422,10 @@ fn oversize_note(x: f32, justify_h: HAlign) -> signex_types::schematic::TextNote
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 

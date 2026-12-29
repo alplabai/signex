@@ -96,6 +96,7 @@ fn pour(n: u128, shelved: bool, unfilled: bool) -> Zone {
         clearance: 0.3,
         min_thickness: 0.0,
         min_island_area: 0.0,
+        neck_width: 0.0,
         remove_dead_islands: false,
         shelved,
         unfilled,
@@ -184,6 +185,7 @@ fn report(violations: Vec<Violation>) -> DrcReport {
         failed_fills: Vec::new(),
         unbuildable_pads: Vec::new(),
         unchecked_fills: Vec::new(),
+        unmeasured_lengths: Vec::new(),
         stale_stock_lands: Vec::new(),
     }
 }
@@ -199,6 +201,7 @@ fn clearance() -> Violation {
         required_nm: 200_000,
         keepout: None,
         rule: None,
+        length_group: None,
     }
 }
 

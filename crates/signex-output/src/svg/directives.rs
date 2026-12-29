@@ -1,5 +1,6 @@
 //! Schematic directives on paper (#2656, #3397), drawn as on the canvas in
-//! the directive colour (`no_connect`): a Net Blanket as a dashed outline, a
+//! their own colour or else the directive colour (`no_connect`, #4358): a
+//! Net Blanket as a dashed outline, a
 //! Compile Mask as a dotted one, and a Net Parameters directive, a
 //! Differential Pair and a Net Blanket's class label in their own Display
 //! style (Box, Tag or Glyph only), each kind behind its own export option.
@@ -18,7 +19,7 @@ use signex_types::font::FaceStyle;
 
 use super::family::{alias_for_family, styled_alias};
 use super::labels::label_size_pt;
-use super::wire_style::line_marks;
+use super::wire_style::{line_marks, rgb};
 use super::{SvgElement, SvgPathCommand, SvgStyle, SvgTextAlign, SvgTextVAlign, pt};
 use crate::pdf::PdfOptions;
 use crate::pdf::layout::PageTransform;
@@ -75,6 +76,19 @@ pub(super) fn push_directives(
         let net = nets.get(&directive.uuid()).map(String::as_str);
         // Paper is drawn at its own size: the pair glyph never grows.
         let marks = directive_drawing(directive, net, 1.0);
+        // Its own colour, else the theme's directive colour (#4358).
+        let ink = marks.color.map_or(palette.no_connect, rgb);
+        let alpha = marks.color.map_or(1.0, |c| f32::from(c.a) / 255.0);
+        let style = SvgStyle {
+            stroke_rgb: Some(ink),
+            stroke_alpha: alpha,
+            ..style
+        };
+        let plate_style = SvgStyle {
+            stroke_rgb: Some(ink),
+            stroke_alpha: alpha,
+            ..plate_style
+        };
         let mut commands = Vec::new();
         if let Some(r) = directive.region() {
             let line = match directive {
@@ -132,7 +146,7 @@ pub(super) fn push_directives(
                 align: SvgTextAlign::Left,
                 v_align: SvgTextVAlign::Top,
                 rotation_deg: 0.0,
-                fill_rgb: palette.no_connect,
+                fill_rgb: ink,
                 text: line.text.clone(),
             });
         }

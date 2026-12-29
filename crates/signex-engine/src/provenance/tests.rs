@@ -28,6 +28,10 @@ fn note(id: Uuid) -> TextNote {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 
