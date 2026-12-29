@@ -261,14 +261,9 @@ impl Signex {
         // the OS config dir, else fall back to the bundled Signex Standard /
         // Classic built-ins (which must always parse). The active
         // profile is compiled once here into a fast lookup table.
-        //
-        // An `Err` here never means "no shortcuts file" — `load_profile_set`
-        // returns `Ok` when the path does not exist. It always means a file
-        // IS there and could not be honoured, so the fallback set is missing
-        // custom profiles the user still has on disk. Booting with working
-        // keys is right, but the reason has to survive: it raises the
-        // Preferences banner and arms the backup-before-save guard that stops
-        // the next Apply from writing the fallback over their file (#595).
+        // An `Err` means a shortcuts file is there and could not be honoured
+        // (a missing file is `Ok`): boot on the built-ins, but keep the reason
+        // for the Preferences banner and the backup-before-save guard (#595).
         let (keymap_profiles, keymap_load_error) = match crate::keymap::load_profile_set() {
             Ok(set) => (set, None),
             Err(error) => (
