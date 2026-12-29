@@ -14,6 +14,7 @@ use signex_i18n_ids::{MessageId, Translatable};
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
+use super::queries::run_core_query;
 use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
 use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
@@ -49,6 +50,7 @@ pub(super) fn run_route(
         CommandRoute::GuiOnly => refused(NOT_RUN),
         CommandRoute::Handler(handler) => handler(app, args),
         CommandRoute::Core(handler) => run_core(app, command, handler, args, None),
+        CommandRoute::Query(query) => run_core_query(app, command, query, args),
     }
 }
 
