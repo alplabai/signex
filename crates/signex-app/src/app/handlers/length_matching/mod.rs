@@ -25,13 +25,13 @@ use signex_types::net_class::NetClass;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_options::BoardOptions;
 
+use crate::app::core::typed_mm::{parse_number, parse_typed_number};
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex, TabKind};
 use crate::panels::PanelKind;
 use crate::panels::length_matching::{
     LengthField, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg, LengthMemberRow,
 };
-use crate::panels::pcb_primitive_properties::{parse_number, parse_typed_number};
 
 /// The rows of `board`'s groups, each member with the pair it is half of;
 /// `rules` is the project's rule table, for which group rules it writes.
