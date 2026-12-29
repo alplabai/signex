@@ -460,10 +460,12 @@ mod tests {
     /// Review of #4369: cutting a drawing of tens of thousands of corners
     /// into convex pieces took seconds, so a large polygon is measured by
     /// the edges of the area it encloses. Each gap, overlap and nearest pair
-    /// it gives is the one its convex pieces give: for a plain ring, a ring
-    /// with a hole opened by a bridge, two islands joined by a bridge that
-    /// encloses nothing, and a ring that crosses itself, at radius 0 and
-    /// grown.
+    /// it gives is the one the convex pieces of the printed area give: for
+    /// a plain ring, a ring with a hole opened by a bridge and two islands
+    /// joined by a bridge that encloses nothing (the ring's own pieces),
+    /// and a ring that crosses itself (the pieces of the two areas it
+    /// encloses; ear clipping the crossing ring itself covers another
+    /// area), at radius 0 and grown.
     #[test]
     fn rev4369_a_large_polygon_measured_by_its_edges_matches_its_convex_pieces() {
         let polygons: [(&str, PolygonOfRadius); 4] = [
@@ -474,7 +476,13 @@ mod tests {
         ];
         for (name, polygon) in polygons {
             for radius in [0, 75_000] {
-                let (meets, near) = matches_its_pieces(polygon(radius));
+                let polygon = polygon(radius);
+                let printed = if name == "bowtie" {
+                    enclosed_areas(&polygon, radius)
+                } else {
+                    vec![polygon.clone()]
+                };
+                let (meets, near) = matches_its_pieces(polygon, &printed);
                 assert!(
                     meets > 5 && near > 5,
                     "{name} r={radius}: the fixture covers both: {meets} {near}"
@@ -483,10 +491,26 @@ mod tests {
         }
     }
 
-    /// Measures `polygon` against every pad by its edges and by its convex
-    /// pieces, which must agree; how many pads it meets and how many it
-    /// comes near.
-    fn matches_its_pieces(polygon: Shape) -> (usize, usize) {
+    /// The two areas a bowtie's ring encloses, each as a polygon of
+    /// `radius`.
+    fn enclosed_areas(polygon: &Shape, radius: i64) -> Vec<Shape> {
+        let Shape::Polygon { ring, .. } = polygon else {
+            return Vec::new();
+        };
+        let areas = normalised(vec![Polygon::new(ring.to_vec(), Vec::new())]);
+        assert_eq!(areas.len(), 2, "a bowtie encloses two triangles");
+        (areas.into_iter())
+            .map(|area| Shape::Polygon {
+                ring: pcb_geom::ccw_ring(area.outer),
+                radius,
+            })
+            .collect()
+    }
+
+    /// Measures `polygon` against every pad by its edges and by the convex
+    /// pieces of `printed`, which must agree; how many pads it meets and
+    /// how many it comes near.
+    fn matches_its_pieces(polygon: Shape, printed: &[Shape]) -> (usize, usize) {
         let mut shapes = vec![polygon];
         shapes.extend(pads_round_the_star());
         let measured = CutShapes::new(&shapes);
@@ -495,15 +519,22 @@ mod tests {
         for j in 1..shapes.len() {
             let (polygon, pad) = (&shapes[0], &shapes[j]);
             let limit = 500_000;
-            let by_edges = measured.gap_under(0, j, limit);
-            assert_eq!(by_edges, gap_under(polygon, pad, limit), "{pad:?}");
-            let overlaps = polygon.overlaps(pad);
+            let overlaps = printed.iter().any(|area| area.overlaps(pad));
             assert_eq!(measured.overlaps(0, j), overlaps, "{pad:?}");
-            if !overlaps {
-                let pieces = polygon.separation(pad);
+            let by_edges = measured.gap_under(0, j, limit);
+            if overlaps {
+                assert_eq!(by_edges, Some((0, overlap_point(polygon, pad))), "{pad:?}");
+            } else {
+                let pieces = (printed.iter().map(|area| area.separation(pad)))
+                    .reduce(|n, gap| if gap.is_nearer_than(&n) { gap } else { n })
+                    .expect("a printed area");
                 let edges = measured.separation(0, j);
                 assert_eq!(edges.distance_nm(), pieces.distance_nm(), "{pad:?}");
                 assert_eq!(edges.midpoint(), pieces.midpoint(), "{pad:?}");
+                assert_eq!(by_edges.is_some(), pieces.is_under(limit), "{pad:?}");
+                if let Some((_, at)) = by_edges {
+                    assert_eq!(at, pieces.midpoint(), "{pad:?}");
+                }
             }
             meets += usize::from(overlaps);
             near += usize::from(by_edges.is_some_and(|(gap, _)| gap > 0));

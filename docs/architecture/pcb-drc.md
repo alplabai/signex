@@ -821,7 +821,10 @@ and its gap is that of the nearest edge (`signex_drc` `near::CutShapes`). A
 bridge, spike or doubled-back edge encloses nothing and is measured by
 neither. The two differ only where the cut gives up: a ring whose hole is
 too thin to cut through is ear clipped as far as it goes, so its pieces
-leave part of the area out, while the large path measures the whole area.
+leave part of the area out, while the large path measures the whole area;
+and a ring that crosses itself (a bowtie) can be ear clipped whole into
+pieces that cover area the ring does not enclose, while the large path
+measures the two areas it encloses, as the Gerber region prints them.
 Of equally near places along an edge parallel to the other shape, the
 reported place can differ from the pieces' (one of 1,419 findings on
 open64 moved along such an edge, with the same gap). An outline that
