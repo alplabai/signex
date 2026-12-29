@@ -3,10 +3,11 @@
 //! `sheet_file_fonts` and `sheet_entry_fonts` tables of `[extras.sheet]`; a
 //! sheet with none saves as it did before, byte for byte.
 
-use super::tests::empty_sheet;
+use super::tests::{empty_sheet, sample_symbol};
 use super::*;
+use crate::project::ProjectLibSymbols;
 use crate::schematic::{
-    ChildSheet, FillType, Point, SchematicSheet, SheetPin, SheetTextFont, TextStyle,
+    ChildSheet, FillType, LibSymbol, Point, SchematicSheet, SheetPin, SheetTextFont, TextStyle,
 };
 
 fn child() -> ChildSheet {
@@ -133,4 +134,98 @@ fn a_font_of_a_gone_uuid_is_ignored() {
     let read = load(&ghost);
     assert!(read.child_sheets[0].name_font.is_default());
     assert!(!save(&read).contains(&gone.to_string()));
+}
+
+/// A size a file supplies that no sheet uses is repaired on load: above the
+/// text limit it is capped, a size that is not a positive number is dropped
+/// so the text keeps its default size; one repair each, real sizes kept.
+#[test]
+fn an_absurd_sheet_text_size_is_repaired_on_load() {
+    // A file a save of this build could not write: the sizes are put into
+    // the text by hand, as a hostile or corrupt file would carry them.
+    let mut sheet = plain_sheet();
+    let child = &mut sheet.child_sheets[0];
+    child.name_font.size = Some(7.75);
+    child.filename_font.size = Some(7.75);
+    child.pins[0].font.size = Some(7.75);
+    let text = save(&sheet);
+    assert_eq!(text.matches("7.75").count(), 3, "{text}");
+    let cases = [
+        ("2.5", Some(2.5), 0),
+        ("1e5", Some(MAX_TEXT_SIZE_MM), 3),
+        ("inf", None, 3),
+        ("nan", None, 3),
+        ("-1.0", None, 3),
+        ("0.0", None, 3),
+    ];
+    for (cell, want, repairs) in cases {
+        let mut read = load(&text.replace("7.75", cell));
+        let child = &read.child_sheets[0];
+        let sizes = [
+            child.name_font.size,
+            child.filename_font.size,
+            child.pins[0].font.size,
+        ];
+        assert_eq!(sizes, [want; 3], "{cell}");
+        assert_eq!(read.take_load_repairs().len(), repairs, "{cell}");
+    }
+}
+
+/// A project sheet with a sheet symbol font writes 1.16 with refs only,
+/// names its body holder and reads back waiting for its bodies, as a 1.15
+/// sheet does.
+#[test]
+fn a_project_sheet_with_a_sheet_font_writes_1_16_with_refs_only() {
+    let body: LibSymbol = serde_json::from_value(serde_json::json!({
+        "id": "L:A",
+        "description": "1",
+        "pin_name_offset": 0.5,
+    }))
+    .unwrap();
+    let mut sheet = plain_sheet();
+    let key = sheet.embed_body(body).unwrap();
+    let mut symbol = sample_symbol();
+    symbol.lib_id = "L:A".into();
+    symbol.body_ref = key;
+    sheet.symbols.push(symbol);
+    sheet.child_sheets[0].name_font = font("Roboto");
+    let mut table = ProjectLibSymbols::default();
+    table.hoist_sheets([("A.snxsch", &sheet)]).unwrap();
+    let storage = BodyStorage::Project {
+        table: &table,
+        project_file: "Proj.snxprj",
+    };
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(storage)
+        .unwrap();
+    assert!(
+        text.starts_with(&format!("format = \"{SNXSCH_FORMAT_SHEET_FONTS}\"")),
+        "{text}"
+    );
+    assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.is_from_newer_minor(), "1.16 is this build's own");
+    assert!(read.sheet.unknown.bodies_pending);
+    assert_eq!(read.sheet.child_sheets, sheet.child_sheets);
+    assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
+}
+
+/// A sheet with a sheet symbol font is this build's own minor, and a build
+/// that reads up to 1.15 opens it read-only.
+#[test]
+fn a_sheet_font_sheet_is_this_builds_own_minor_and_read_only_before() {
+    assert!(SNXSCH_VERSION.readable.contains(&SNXSCH_FORMAT_SHEET_FONTS));
+    let mut sheet = plain_sheet();
+    sheet.child_sheets[0].pins[0].font = font("Roboto");
+    let file = SnxSchematic::parse(&save(&sheet)).unwrap();
+    assert!(!file.is_from_newer_minor());
+    assert!(!file.sheet.is_read_only());
+    let older = FormatVersion {
+        current: SNXSCH_FORMAT_TEXT_STYLE,
+        readable: &SNXSCH_VERSION.readable[..SNXSCH_VERSION.readable.len() - 1],
+        ..SNXSCH_VERSION
+    };
+    assert!(!older.readable.contains(&SNXSCH_FORMAT_SHEET_FONTS));
+    assert!(older.is_newer_minor(SNXSCH_FORMAT_SHEET_FONTS));
+    assert!(older.refuse_save(SNXSCH_FORMAT_SHEET_FONTS).is_err());
 }

@@ -63,7 +63,9 @@ impl Engine {
         if !target.is_sheet_text() {
             return Err(EngineError::NotASheetText);
         }
-        if size.is_some_and(|mm| !(mm.is_finite() && mm > 0.0)) {
+        let usable =
+            |mm: f64| mm.is_finite() && mm > 0.0 && mm <= signex_types::format::MAX_TEXT_SIZE_MM;
+        if size.is_some_and(|mm| !usable(mm)) {
             return Err(EngineError::InvalidSheetTextSize);
         }
         let Some(font) = sheet_font_mut(&mut self.document, target) else {

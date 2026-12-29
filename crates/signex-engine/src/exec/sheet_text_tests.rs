@@ -144,3 +144,31 @@ fn a_text_change_and_a_size_of_another_text_are_refused() {
     assert!(refused.is_err());
     assert!(!engine.can_undo());
 }
+
+/// A size past the largest text a sheet keeps, or not a number, is refused
+/// and changes nothing.
+#[test]
+fn a_size_past_the_text_limit_is_refused() {
+    let mut engine = engine();
+    let limit = signex_types::format::MAX_TEXT_SIZE_MM;
+    for size in [limit + 0.5, 1.0e300, f64::INFINITY, f64::NAN, -1.0] {
+        for target in targets() {
+            let refused = engine.execute(Command::SetSheetTextSize {
+                target,
+                size: Some(size),
+            });
+            assert!(
+                matches!(refused, Err(EngineError::InvalidSheetTextSize)),
+                "{size} on {target:?}"
+            );
+            assert_eq!(font(&engine, target).size, None, "{size} on {target:?}");
+        }
+    }
+    assert!(!engine.can_undo());
+    engine
+        .execute(Command::SetSheetTextSize {
+            target: TextTarget::SheetName(CHILD),
+            size: Some(limit),
+        })
+        .expect("the limit itself is a size");
+}
