@@ -83,9 +83,12 @@ fn a_sheet_without_fonts_writes_no_table_and_keeps_its_token() {
     assert_eq!(save(&load(&text)), text, "a second save is byte-identical");
 }
 
+/// Sets one of a sheet symbol's fonts.
+type FontSetter = fn(&mut ChildSheet, SheetTextFont);
+
 #[test]
 fn each_font_round_trips_and_only_a_set_one_raises_the_token() {
-    let setters: [(&str, fn(&mut ChildSheet, SheetTextFont)); 3] = [
+    let setters: [(&str, FontSetter); 3] = [
         ("sheet_name_fonts", |c, f| c.name_font = f),
         ("sheet_file_fonts", |c, f| c.filename_font = f),
         ("sheet_entry_fonts", |c, f| c.pins[0].font = f),
