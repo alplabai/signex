@@ -148,7 +148,7 @@ pub fn capability_of(command: &CommandMetadata) -> Option<Capability> {
 /// command that also edits or writes needs `network-read` on top of that
 /// group (`policy::Policy::authorize`).
 pub fn reaches_network(command: &CommandMetadata) -> bool {
-    command.needs_network && !command.flags.gui_only
+    command.needs_network && !command.is_gui_only()
 }
 
 /// The group a run outside the agent channel (headless, attached, a script)

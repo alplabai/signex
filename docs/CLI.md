@@ -4941,8 +4941,8 @@ in the middle of continues.
 - **Window layout.** The commands that act on the main window rather than a
   document (`tile_windows_horizontally`, `tile_windows_vertically`,
   `untile_documents`, `zoom_to_fit` and `set_dock_panel`) are sent by an
-  attached run though the first four only work in a window, which a
-  headless run refuses ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
+  attached run though they only work in a window, so a headless run refuses
+  them ([AGENT_SOCKET.md](AGENT_SOCKET.md), "Allowlist").
   `set_dock_panel panel=<key> state=open|close|collapse|expand` names a
   panel by its layout key (`messages`, `properties`, `projects`, ...).
 - **Only this run's folders are shown.** The app answers a query across every
@@ -5265,7 +5265,10 @@ is enforced before the app sees a command.
 - **`gui_only` commands** (their whole effect is window UI, or they need a
   pointer and have no operand form) are `refused` with "`<id>` only works in
   a window"; `commands --json` lists them as `"headless": "gui_only"` with
-  that reason. Every catalog command is one or the other (#2170): window
+  that reason. Five of them take operands and still change only what a
+  window shows, as `highlight_layer` does: a client attached to a window
+  runs those. The commands that show or hide a layer or a kind of object run
+  without a window, because `select_all` leaves out what they hide. Every catalog command is one or the other (#2170): window
   only, or it runs (a document change, operands, or the `runs_headless`
   flag); `every_command_is_classified_for_headless_use` fails otherwise.
 - **Input limits.** A line over `--max-line-bytes` (default 64 KiB), more than

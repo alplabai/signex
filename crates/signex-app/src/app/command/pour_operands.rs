@@ -16,8 +16,8 @@ use uuid::Uuid;
 
 use super::CommandArgs;
 use super::board_edit_operands::{Ran, answered, board, named_board, refused, text, uuids};
-use super::operand_mm::operand_mm_or_zero;
 use crate::app::Signex;
+use crate::app::core::operand_mm::operand_mm_or_zero;
 use crate::app::handlers::pcb_pour::pour_report;
 
 /// `set_pour_corners document=.. ids=.. corners=sharp|rounded|chamfer

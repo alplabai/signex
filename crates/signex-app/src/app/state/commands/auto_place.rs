@@ -1,4 +1,4 @@
-//! Auto Place in Rooms from its operands (#2941): each room's unlocked
+//! Auto Place in Rooms (#2941): each room's unlocked
 //! parts placed inside it by the weighted priorities
 //! (`signex_engine::pcb::rooms::auto_place`), as one undo step, or only
 //! reported with `dry_run=true`. Placement only: nothing is routed. See
@@ -9,26 +9,33 @@
 //! does means answering the palette run when the plan lands; see
 //! `docs/DECISIONS.md`, 2026-11-26, "Auto Place in Rooms runs in update".
 
-use iced::Task;
+use std::path::Path;
+
 use serde_json::{Value, json};
 use signex_engine::pcb::rooms::auto_place::{
     self as placer, AutoPlaceOptions, AutoPlacePlan, NotPlacedReason, PartRoles, Priority, Scores,
     Weights,
 };
-use signex_i18n::{Translatable, ids};
+use signex_i18n_ids::{Translatable, ids};
 use signex_types::pcb::PcbBoard;
-use std::path::Path;
 use uuid::Uuid;
 
-use super::answer::point;
-use super::operands::{Ran, named_room, refused, refused_why, text};
-use crate::app::Signex;
-use crate::app::command::{CommandArgs, CommandOutcome, OperandValue, footprint_by_designator};
+use super::board_rooms::{document_of, named_room, refused_why, room_step, text};
+use super::footprints::footprint_by_designator;
+use super::room_answer::point;
+use super::{CommandCall, CommandPlan, PlanRefusal};
+use crate::app::core::operand_value::{OperandValue, OperandValues};
+use crate::app::state::DocumentState;
+use crate::app::state::queries::flag;
 
 /// `U3:hot,U5:quiet`: the roles each named part plays in this run, in the
 /// words of the `Placement` property (`quiet` is `sensitive`). A part named
 /// twice plays both. The board's properties are not read or written.
-fn marks_of(app: &Signex, path: &Path, list: &str) -> Result<Vec<(Uuid, PartRoles)>, Translatable> {
+fn marks_of(
+    docs: &DocumentState,
+    path: &Path,
+    list: &str,
+) -> Result<Vec<(Uuid, PartRoles)>, Translatable> {
     let bad = |why: String| Translatable::new(ids::ROOMS_BAD_MARKS).arg("why", why);
     let mut marks: Vec<(Uuid, PartRoles)> = Vec::new();
     for part in list.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -41,7 +48,7 @@ fn marks_of(app: &Signex, path: &Path, list: &str) -> Result<Vec<(Uuid, PartRole
         } else {
             word.as_str()
         };
-        let id = footprint_by_designator(app, path, name.trim()).map_err(bad)?;
+        let id = footprint_by_designator(docs, path, name.trim()).map_err(bad)?;
         let at = marks.iter().position(|(marked, _)| *marked == id);
         let at = at.unwrap_or_else(|| {
             marks.push((id, PartRoles::default()));
@@ -73,16 +80,16 @@ fn role_words(roles: &PartRoles) -> Vec<&'static str> {
 
 /// The options the operands give, over the defaults.
 fn options_of(
-    app: &Signex,
+    docs: &DocumentState,
     path: &Path,
     board: &PcbBoard,
-    args: &CommandArgs,
+    operands: &OperandValues,
 ) -> Result<AutoPlaceOptions, Translatable> {
     let mut options = AutoPlaceOptions::default();
     if board.rooms.is_empty() {
         return Err(Translatable::new(ids::ROOMS_NO_ROOMS));
     }
-    if let Some(list) = text(args, "rooms") {
+    if let Some(list) = text(operands, "rooms") {
         options.rooms = list
             .split(',')
             .map(str::trim)
@@ -90,18 +97,18 @@ fn options_of(
             .map(|name| named_room(board, name).map(|r| r.uuid))
             .collect::<Result<Vec<Uuid>, _>>()?;
     }
-    if let Some(weights) = text(args, "weights") {
+    if let Some(weights) = text(operands, "weights") {
         options.weights = Weights::parse(weights)
             .map_err(|why| Translatable::new(ids::ROOMS_BAD_WEIGHTS).arg("why", why))?;
     }
-    if let Some(OperandValue::Length(mm)) = args.operand("thermal_gap") {
+    if let Some(OperandValue::Length(mm)) = operands.get("thermal_gap") {
         options.gaps.thermal_mm = *mm;
     }
-    if let Some(OperandValue::Length(mm)) = args.operand("separation_gap") {
+    if let Some(OperandValue::Length(mm)) = operands.get("separation_gap") {
         options.gaps.separation_mm = *mm;
     }
-    if let Some(list) = text(args, "marks") {
-        options.marks = marks_of(app, path, list)?;
+    if let Some(list) = text(operands, "marks") {
+        options.marks = marks_of(docs, path, list)?;
     }
     Ok(options)
 }
@@ -183,32 +190,34 @@ fn answer_of(
     })
 }
 
-/// `auto_place document=.. rooms=? weights=? thermal_gap=? separation_gap=?
-/// marks=? dry_run=?`: the placement as one undo step, answered with each
-/// part moved, the parts that stayed and the score per priority before and
-/// after. With `dry_run=true` nothing changes. `marks` name parts' roles for
-/// this run only; no part's properties are written.
-pub(crate) fn auto_place_by_operands(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let path = match app.named_output_board(args) {
-        Ok(path) => path,
-        Err(why) => return refused_why(why),
-    };
-    let Some(board) = app.document_state.pcb_board(&path) else {
-        return refused_why("the board is not open");
-    };
-    let options = match options_of(app, &path, board, args) {
-        Ok(options) => options,
-        Err(reason) => return refused(reason),
-    };
-    let dry_run = matches!(args.operand("dry_run"), Some(OperandValue::Bool(true)));
-    let plan = placer::auto_place(board, &options);
-    let mut answer = answer_of(board, &plan, &options, dry_run);
-    answer["document"] = json!(path.display().to_string());
-    if !dry_run
-        && !plan.moves.is_empty()
-        && let Err(why) = app.run_room_step(&path, plan.commands(), ids::ROOMS_UNDO_AUTO_PLACE)
-    {
-        return refused_why(why);
+impl DocumentState {
+    /// `auto_place document=.. rooms=? weights=? thermal_gap=?
+    /// separation_gap=? marks=? dry_run=?`: the placement as one undo step,
+    /// answered with each part moved, the parts that stayed and the score per
+    /// priority before and after. With `dry_run=true` nothing changes.
+    /// `marks` name parts' roles for this run only; no part's properties are
+    /// written.
+    pub(super) fn plan_auto_place(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let (path, board) = self.output_board(call, operands).map_err(refused_why)?;
+        let options = options_of(self, &path, board, operands).map_err(PlanRefusal::Named)?;
+        let dry_run = flag(operands, "dry_run").unwrap_or(false);
+        let plan = placer::auto_place(board, &options);
+        let mut answer = answer_of(board, &plan, &options, dry_run);
+        answer["document"] = json!(document_of(&path));
+        let commands = if dry_run || plan.moves.is_empty() {
+            Vec::new()
+        } else {
+            plan.commands()
+        };
+        Ok(room_step(
+            path,
+            commands,
+            ids::ROOMS_UNDO_AUTO_PLACE,
+            answer,
+        ))
     }
-    (CommandOutcome::Answered(answer), Task::none())
 }

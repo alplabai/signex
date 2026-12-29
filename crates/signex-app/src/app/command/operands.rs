@@ -11,6 +11,7 @@ use signex_types::format::mm_as_stored_nm;
 use signex_types::typed_point::{PointRefused, is_bracketed_point, split_typed_point};
 use uuid::Uuid;
 
+use crate::app::core::operand_value::OperandValues;
 use crate::app::document_ids::DocumentTarget;
 use crate::command::catalog::{
     Operand, OperandKind, ids_take_designators, ids_take_item_refs, metadata_for,
@@ -275,6 +276,11 @@ impl CommandArgs {
     /// (#2182), by name.
     pub(crate) fn operand_texts(&self) -> &BTreeMap<String, String> {
         &self.operands.texts
+    }
+
+    /// The operands as parsed, for a planning function of the core.
+    pub(crate) fn operand_values(&self) -> &OperandValues {
+        &self.operands.values
     }
 
     /// The operand `name` as parsed, `None` when it was not given.
@@ -861,7 +867,7 @@ mod tests {
             let meta: &CommandMetadata = metadata_for_str(id).unwrap();
             filled += usize::from(!meta.operands.is_empty());
             assert!(
-                !(meta.flags.gui_only && !meta.operands.is_empty() && id != "view_rotate"),
+                !(meta.is_gui_only() && !meta.operands.is_empty() && id != "view_rotate"),
                 "{id} is gui_only but has an operand form"
             );
             let mut seen = Vec::new();

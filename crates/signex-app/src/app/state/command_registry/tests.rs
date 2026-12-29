@@ -8,6 +8,7 @@ use super::{CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY};
 use crate::app::command::built_in_commands;
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::command::catalog::{all_command_ids, metadata_for_str};
+use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
 
 const NOT_MOVED: &str = include_str!("testdata/not_moved.golden.txt");
 
@@ -71,12 +72,32 @@ fn every_built_in_command_is_in_one_place() {
     assert_eq!(golden, live, "sorted, each id once\n{MISMATCH_NOTE}");
 }
 
-/// The GUI-only table names catalog rows a headless caller is refused.
+/// The GUI-only table names catalog rows a headless caller is refused, by the
+/// table alone: the flag is gone.
 #[test]
-fn a_gui_only_entry_is_a_gui_only_row_of_the_catalog() {
+fn a_gui_only_entry_is_refused_headless_without_the_flag() {
     for id in GUI_ONLY.iter().copied().flatten().copied() {
         let row = metadata_for_str(id).unwrap_or_else(|| panic!("{id} is not in the catalog"));
-        assert!(row.flags.gui_only, "{id}");
+        assert_eq!(
+            row.window_only_refusal(),
+            Some(format!("`{id}` only works in a window"))
+        );
+        assert!(!row.flags.gui_only, "{id}");
         assert!(row.operands.is_empty(), "{id} declares operands");
+    }
+}
+
+/// A command that only changes what a window shows keeps its handler, which
+/// an attached client runs.
+#[test]
+fn a_command_shown_in_a_window_keeps_its_handler() {
+    let commands = built_in_commands().expect("no built-in id is registered twice");
+    for id in SHOWN_IN_A_WINDOW.iter().copied().flatten().copied() {
+        let route = commands.route(id);
+        let runs = matches!(
+            route,
+            Some(CommandRoute::Handler(_) | CommandRoute::Core(_))
+        );
+        assert!(runs, "{id}");
     }
 }

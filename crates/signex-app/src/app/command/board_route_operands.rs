@@ -17,7 +17,7 @@ use signex_engine::pcb::route::{
 };
 use signex_i18n::{Translatable, ids};
 use signex_types::corner::{CornerMode, CornerRule};
-use signex_types::format::{mm_as_stored_nm, parse_pcb_layer, pcb_layer_token};
+use signex_types::format::{parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::board_copper_layers;
@@ -26,10 +26,11 @@ use uuid::Uuid;
 use super::board_layers::{board_copper_layer, board_copper_names};
 use super::copper_findings::{self, CheckFailure, CheckedAnswer, CopperCheck};
 use super::operand_handlers::refused;
-use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::Signex;
 use crate::app::agent::CheckedEdit;
+use crate::app::core::operand_mm::operand_mm;
+use crate::app::core::typed_mm::storable_point;
 use crate::app::handlers::pcb_tool::{
     RouteCheck, RouteLanded, RouteMade, RouteOrder, ViaLanded, ViaOrder, tool_refusal,
 };
@@ -387,14 +388,6 @@ fn board_point(board: &PcbBoard, args: &CommandArgs, name: &str) -> Result<Point
         Some(OperandValue::PinRef { designator, pin }) => pad_point(board, designator, pin),
         _ => Err(Translatable::new(ids::PCB_ROUTE_ORDER_POINTS)),
     }
-}
-
-/// `p` (a board point) when the board file can store it (#2985); the
-/// outline's corners are checked the same way (#4092).
-pub(crate) fn storable_point(p: Point) -> Result<Point, Translatable> {
-    let fits = mm_as_stored_nm(p.x).is_some() && mm_as_stored_nm(p.y).is_some();
-    fits.then_some(p)
-        .ok_or_else(|| Translatable::new(ids::PCB_ROUTE_ORDER_RANGE))
 }
 
 /// The centre of the one pad `pin` of the part `designator`.

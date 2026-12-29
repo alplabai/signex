@@ -61,8 +61,11 @@ fn keybind(bind: &KeyBind) -> String {
 
 fn flags(meta: &CommandMetadata) -> String {
     let f = meta.flags;
+    // Refused without a window, by the lists of `catalog::window_only` or by
+    // the flag: the word the CLI's `headless` field prints.
+    let gui_only = meta.window_only_refusal().is_some();
     let names: Vec<&str> = [
-        (f.gui_only, "gui_only"),
+        (gui_only, "gui_only"),
         (f.runs_headless, "runs_headless"),
         (f.mutates_doc, "mutates_doc"),
         (f.undoable, "undoable"),

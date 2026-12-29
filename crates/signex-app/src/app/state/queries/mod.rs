@@ -26,7 +26,7 @@ pub(crate) mod sheet_view;
 mod similar_items;
 
 pub(crate) use board_nets::{item_by_uuid, item_id, named_board};
-pub(crate) use board_panel::panel_answer;
+pub(crate) use board_panel::{panel_answer, panel_state};
 pub(crate) use elements::placements_of;
 pub(crate) use layout_plan::{plan_answer, plan_input, requirement_ids};
 
@@ -86,7 +86,11 @@ impl DocumentState {
         let Some(OperandValue::Document(named)) = document else {
             return Err("needs the operand `document`".to_string());
         };
-        let entry = self.resolve_document_target(call, named)?;
+        self.output_board_of(&self.resolve_document_target(call, named)?)
+    }
+
+    /// The open board `entry` is, or why it is none.
+    pub(super) fn output_board_of(&self, entry: &DocumentEntry) -> Result<PathBuf, String> {
         if entry.kind != DocumentKind::Pcb {
             return Err(format!(
                 "{} is a {}, not a board",
@@ -94,9 +98,7 @@ impl DocumentState {
                 entry.kind.as_str()
             ));
         }
-        let path = entry
-            .path
-            .ok_or_else(|| format!("{} has no file", entry.name))?;
+        let path = (entry.path.clone()).ok_or_else(|| format!("{} has no file", entry.name))?;
         if self.pcb_board(&path).is_none() {
             return Err(format!("{} is not open: open the board first", entry.name));
         }
@@ -105,7 +107,7 @@ impl DocumentState {
 }
 
 /// The text of operand `name`, if it was given.
-fn text<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a str> {
     match operands.get(name) {
         Some(OperandValue::Text(text)) => Some(text),
         _ => None,
@@ -113,7 +115,7 @@ fn text<'a>(operands: &'a OperandValues, name: &str) -> Option<&'a str> {
 }
 
 /// The `bool` operand `name`, if it was given.
-fn flag(operands: &OperandValues, name: &str) -> Option<bool> {
+pub(crate) fn flag(operands: &OperandValues, name: &str) -> Option<bool> {
     match operands.get(name) {
         Some(OperandValue::Bool(value)) => Some(*value),
         _ => None,
