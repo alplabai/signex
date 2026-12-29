@@ -37,7 +37,7 @@ use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::placed_operands as placed;
 use super::placement_extras_operands as extras;
-use super::placement_operands as place;
+
 use super::pour_operands as pour;
 use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
