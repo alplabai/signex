@@ -823,7 +823,7 @@ neither. The two differ only where the cut gives up: a ring whose hole is
 too thin to cut through is ear clipped as far as it goes, so its pieces
 leave part of the area out, while the large path measures the whole area.
 Of equally near places along an edge parallel to the other shape, the
-reported place can differ from the pieces' (two of 1,419 findings on
+reported place can differ from the pieces' (one of 1,419 findings on
 open64 moved along such an edge, with the same gap). An outline that
 encloses nothing is cut as before. Silkscreen to pad sweeps pads against
 silkscreen only.
