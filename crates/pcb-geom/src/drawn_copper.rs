@@ -9,10 +9,12 @@ use signex_types::schematic::HAlign;
 
 use crate::copper::{CopperItem, layer_mask};
 use crate::end_cap::board_graphic_strokes;
+use crate::free::text_shape;
 use crate::graphic::{board_graphic_placement, is_polygon_token};
 use crate::graphic_index::copper_graphic_strokes;
 use crate::index::ItemRef;
 use crate::pick_filter::PickKind;
+use crate::region::Polygon;
 use crate::shape::Shape;
 use crate::stroke_font::{text_stroke_width_mm, text_strokes_within};
 use crate::text_frame::{text_frame_lines, text_frame_size_mm};
@@ -114,15 +116,32 @@ pub fn board_text_copper(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFaul
             let size = signex_types::pcb_text_face::board_text_size_mm(text.font_size);
             pen_strokes(strokes, size).map_err(DrawnCopperFault::from)
         }
-        crate::BoardTextInk::Filled(areas) => Ok(crate::region::hole_free_pieces(&areas)
-            .into_iter()
-            .filter(|piece| piece.outer.len() >= 3)
-            .map(|piece| Shape::Polygon {
-                ring: crate::shape_polygon::ccw_ring(piece.outer),
-                radius: 0,
-            })
-            .collect()),
+        crate::BoardTextInk::Filled(areas) => Ok(filled_pieces(&areas)),
     }
+}
+
+/// A board string's printed ink as the silkscreen check and its fix measure
+/// it (#4383): filled ink (TrueType glyphs, an inverted box) is the pieces
+/// [`board_text_copper`] gives; a plain stroke string stays the box its
+/// glyphs fill ([`text_shape`]). A string that draws nothing, blank or
+/// refused, is no silkscreen.
+pub fn board_text_silk(text: &BoardText) -> Result<Vec<Shape>, DrawnCopperFault> {
+    match crate::board_text_shape::board_text_ink(text)? {
+        crate::BoardTextInk::Strokes { .. } => Ok(vec![text_shape(text)?]),
+        crate::BoardTextInk::Filled(areas) => Ok(filled_pieces(&areas)),
+    }
+}
+
+/// Filled ink cut into one-ring shapes.
+fn filled_pieces(areas: &[Polygon]) -> Vec<Shape> {
+    crate::region::hole_free_pieces(areas)
+        .into_iter()
+        .filter(|piece| piece.outer.len() >= 3)
+        .map(|piece| Shape::Polygon {
+            ring: crate::shape_polygon::ccw_ring(piece.outer),
+            radius: 0,
+        })
+        .collect()
 }
 
 /// Polylines written with the pen of text `size_mm` high, as capsules: one
