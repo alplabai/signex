@@ -122,6 +122,9 @@ fn plan_and_run(
         CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::ClassPick(plan) => (app.run_class_pick(plan))
+            .map(|()| CommandOutcome::Ran)
+            .map_err(PlanRefusal::Text),
     });
     match ran {
         Ok(outcome) => (outcome, Task::none()),
