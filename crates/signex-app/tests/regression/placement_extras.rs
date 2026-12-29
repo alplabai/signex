@@ -157,6 +157,33 @@ fn copy_attributes_on_a_label_arms_the_label_tool_with_its_text() {
     assert_eq!(texts[1], "D0");
 }
 
+/// #4403 review: Copy Attributes on a bold label shows a bold ghost and
+/// places a bold label (decision of 2026-11-16: the tool is armed "with its
+/// text, shape and text style").
+#[test]
+fn copy_attributes_on_a_bold_label_places_a_bold_label() {
+    use signex_types::schematic::TextStyle;
+    let bold = TextStyle {
+        bold: true,
+        italic: false,
+    };
+    let mut sheet = populated_sheet();
+    sheet.labels[0].style = bold;
+    let mut app = app_with_sheet(sheet);
+    select(&mut app, &[], true);
+
+    let _ = extras(
+        &mut app,
+        PlacementExtrasMsg::CopyAttributesRequested { at: None },
+    );
+
+    let ghost = app.interaction_state.active_canvas().ghost_label.as_ref();
+    assert_eq!(ghost.map(|label| label.style), Some(bold), "the ghost");
+    click(&mut app, (60.96, 60.96));
+    assert_eq!(doc(&app).labels.len(), 2);
+    assert_eq!(doc(&app).labels[1].style, bold, "the placed label");
+}
+
 #[test]
 fn copy_attributes_on_a_part_places_another_with_the_next_designator() {
     let mut app = app_with_sheet(populated_sheet());

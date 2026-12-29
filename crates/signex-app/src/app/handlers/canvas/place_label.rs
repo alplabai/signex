@@ -1,7 +1,7 @@
 //! The Label tool's commit as a plain-value method (#1930), so a command can
 //! place a label without a canvas click.
 
-use signex_types::schematic::{HAlign, Label, LabelType, Point, VAlign};
+use signex_types::schematic::{HAlign, Label, LabelType, Point, TextStyle, VAlign};
 
 use super::super::super::*;
 use crate::app::command::RunShown;
@@ -22,6 +22,9 @@ pub(crate) struct LabelSpec {
     pub justify_h: HAlign,
     pub justify_v: VAlign,
     pub font_family: Option<String>,
+    /// Bold and italic: the copied label's on a Copy Attributes ghost,
+    /// else plain.
+    pub style: TextStyle,
 }
 
 impl Signex {
@@ -76,9 +79,13 @@ fn label_spec_from_form(app: &Signex) -> LabelSpec {
             justify_h: pp.justify_h,
             justify_v: pp.justify_v,
             font_family: app.document_state.placed_font_family_from_form(&pp.font),
+            style: ghost_style(app),
             ..spec
         },
-        None => spec,
+        None => LabelSpec {
+            style: ghost_style(app),
+            ..spec
+        },
     }
 }
 
@@ -100,7 +107,16 @@ fn label_spec_from_defaults(
         justify_h: HAlign::Left,
         justify_v: VAlign::Bottom,
         font_family: app.document_state.placed_font_family(),
+        style: TextStyle::default(),
     }
+}
+
+/// Copy Attributes leaves the copied label's bold and italic on the cursor
+/// ghost, as its look; the Label tool's own ghost is plain (decision of
+/// 2026-11-16, #1667: armed "with its text, shape and text style").
+fn ghost_style(app: &Signex) -> TextStyle {
+    let ghost = app.interaction_state.active_canvas().ghost_label.as_ref();
+    ghost.map(|label| label.style).unwrap_or_default()
 }
 
 fn place_label_at(app: &mut Signex, at: Point, spec: LabelSpec) -> bool {
@@ -117,7 +133,7 @@ pub(crate) fn label_command(at: Point, spec: LabelSpec) -> signex_engine::Comman
         justify: spec.justify_h,
         justify_v: spec.justify_v,
         font_family: spec.font_family,
-        style: Default::default(),
+        style: spec.style,
         ..Label::new(spec.text, at, spec.label_type)
     };
     signex_engine::Command::PlaceLabel { label }

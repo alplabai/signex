@@ -38,20 +38,21 @@ fn text_note_from_form(app: &Signex, at: Point, text: String) -> TextNote {
             justify_h: pp.justify_h,
             justify_v: pp.justify_v,
             font_family: app.document_state.placed_font_family_from_form(&pp.font),
-            style: Default::default(),
             ..note
         },
         None => note,
     }
 }
 
-/// Copy Attributes leaves the copied note's own colours on the cursor ghost
-/// (#4368); the Text tool's own ghost has none.
+/// Copy Attributes leaves the copied note's own colours (#4368) and its
+/// bold and italic (#4394 review) on the cursor ghost; the Text tool's own
+/// ghost has none.
 fn with_ghost_colours(app: &Signex, mut note: TextNote) -> TextNote {
     if let Some(ghost) = app.interaction_state.active_canvas().ghost_text.as_ref() {
         note.fill = ghost.fill;
         note.border_color = ghost.border_color;
         note.text_color = ghost.text_color;
+        note.style = ghost.style;
     }
     note
 }
