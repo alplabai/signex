@@ -361,7 +361,7 @@ fn a_run_with_no_window_leaves_what_it_hid_out_of_select_all() {
         let mut headless = |name: &str, operands: &[&str]| {
             let command = AppCommandId::new(name).expect("a command id");
             let args = CommandArgs::parse_operands(&command, operands).expect("operands parse");
-            let (outcome, _task) = app.dispatch_command_headless(&command, args);
+            let (outcome, _task) = app.run_headless_command_in_test(&command, args);
             assert_eq!(outcome, CommandOutcome::Ran, "{name}");
         };
         let document = format!("document={}", path.display());
@@ -378,6 +378,10 @@ fn a_run_with_no_window_leaves_what_it_hid_out_of_select_all() {
     assert_eq!(
         selected_after("set_layer_visible", &["layer=BottomCopper", "on=false"]),
         top_only
+    );
+    assert_eq!(
+        selected_after("set_object_visible", &["kind=tracks", "on=false"]),
+        [false, false]
     );
 }
 
