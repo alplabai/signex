@@ -1,121 +1,23 @@
 //! The class-to-class clearance matrix in the app (#2398): what a cell
 //! holds or falls back to, and the one edit path the tab's cells and
 //! `rules_matrix_set` share. The cells are rules of the text
-//! (`signex_drc_dsl::table::matrix`); the fallbacks are resolved by
-//! `signex-drc`. Behaviour: `docs/DRC_RULES.md`, "Class matrix".
+//! (`signex_drc_dsl::table::matrix`); the fallbacks are the core's
+//! (`state/queries/rules/matrix.rs`). Behaviour: `docs/DRC_RULES.md`,
+//! "Class matrix".
 
-use std::collections::BTreeMap;
-
-use serde_json::{Value, json};
-use signex_drc::{CopperObject, DrcRules, LimitKind};
-use signex_drc_dsl::table::matrix::{self, CellChange, CellKey, OBJECT_PAIRS};
+use signex_drc::LimitKind;
+use signex_drc_dsl::table::matrix::{self, CellChange, CellKey};
 use signex_drc_dsl::table::{RuleRow, RuleTable};
-use signex_types::net_class::{NetClass, first_matching_class};
-use signex_types::pcb::PcbBoard;
+use signex_types::net_class::NetClass;
 use signex_widgets::constraint_grid::{ClassPair, PairClearance, PairValues};
 
-use super::commands::project_text;
 use super::drawing::PreviewTarget;
-use super::json::mm;
 use super::source::store_drc_rules;
 use super::{RulesTabState, rule_refusal};
 use crate::app::Signex;
-use crate::app::command::CommandArgs;
 use crate::app::state::ProjectId;
-use crate::app::state::commands::drc_rules::cell_json;
-
-/// Where a fallback is kept: the two classes in name order, and the index
-/// of the object pair in [`OBJECT_PAIRS`] (`None` for the whole cell).
-pub(crate) type DefaultKey = (String, String, Option<usize>);
-
-/// What each cell falls back to without its rule, in nm.
-pub(crate) type MatrixDefaults = BTreeMap<DefaultKey, i64>;
-
-/// `key`'s place among the fallbacks.
-pub(crate) fn default_key(key: &CellKey) -> DefaultKey {
-    let (a, b) = if key.a <= key.b {
-        (key.a.clone(), key.b.clone())
-    } else {
-        (key.b.clone(), key.a.clone())
-    };
-    let pair = key.pair.as_ref().and_then(|[x, y]| {
-        OBJECT_PAIRS.iter().position(|[p, q]| {
-            (x.as_str() == *p && y.as_str() == *q) || (x.as_str() == *q && y.as_str() == *p)
-        })
-    });
-    (a, b, pair)
-}
-
-fn copper(word: &str) -> Option<CopperObject> {
-    match word {
-        "track" => Some(CopperObject::Track),
-        "pad" => Some(CopperObject::Pad),
-        "via" => Some(CopperObject::Via),
-        _ => None,
-    }
-}
-
-/// Each cell's fallback on the open board: what a net of one class and a
-/// net of the other need with no class-pair rule, for the whole cell and
-/// each object pair. A class with no net on the board has none.
-pub(crate) fn board_defaults(
-    rules: &DrcRules,
-    board: &PcbBoard,
-    classes: &[NetClass],
-) -> MatrixDefaults {
-    let sample = |class: &NetClass| {
-        board
-            .nets
-            .iter()
-            .find(|n| first_matching_class(classes, &n.name).is_some_and(|c| c.name == class.name))
-            .map(|n| n.number)
-    };
-    let nets: Vec<(&str, Option<u32>)> = classes
-        .iter()
-        .map(|c| (c.name.as_str(), sample(c)))
-        .collect();
-    let mut out = MatrixDefaults::new();
-    for (i, &(a, net_a)) in nets.iter().enumerate() {
-        for &(b, net_b) in &nets[i..] {
-            let (Some(net_a), Some(net_b)) = (net_a, net_b) else {
-                continue;
-            };
-            let (x, y) = if a <= b { (a, b) } else { (b, a) };
-            let whole = rules.pair_default(net_a, net_b, [None, None]);
-            out.insert((x.to_string(), y.to_string(), None), whole);
-            for (at, [p, q]) in OBJECT_PAIRS.iter().enumerate() {
-                let objects = [copper(p), copper(q)];
-                let value = rules.pair_default(net_a, net_b, objects);
-                out.insert((x.to_string(), y.to_string(), Some(at)), value);
-            }
-        }
-    }
-    out
-}
-
-/// Each cell's fallback with no board open: the larger of the two
-/// classes' clearances, where either sets one.
-pub(crate) fn class_defaults(classes: &[NetClass]) -> MatrixDefaults {
-    let mut out = MatrixDefaults::new();
-    for (i, a) in classes.iter().enumerate() {
-        for b in &classes[i..] {
-            let most = a.clearance.max(b.clearance);
-            let Ok(nm) = pcb_geom::mm_to_nm(most, "class clearance") else {
-                continue;
-            };
-            if nm <= 0 {
-                continue;
-            }
-            let (x, y) = if a.name <= b.name {
-                (&a.name, &b.name)
-            } else {
-                (&b.name, &a.name)
-            };
-            out.insert((x.clone(), y.clone(), None), nm);
-        }
-    }
-    out
-}
+use crate::app::state::queries::rules::mm;
+pub(crate) use crate::app::state::queries::rules::{MatrixDefaults, default_key};
 
 /// The clearance a written cell holds, in mm.
 fn written_mm(row: &RuleRow) -> Option<f64> {
@@ -246,7 +148,7 @@ impl Signex {
     /// The fallback of every cell: resolved on the open board, else from
     /// the classes alone.
     pub(crate) fn rules_matrix_defaults(&self, id: ProjectId) -> MatrixDefaults {
-        rules_matrix_defaults(self, id)
+        self.document_state.rules_matrix_defaults(id)
     }
 
     /// Set the cell at `key` of `id`'s matrix to `value` (empty clears it)
@@ -259,30 +161,17 @@ impl Signex {
     ) -> Result<CellChange, String> {
         set_matrix_cell(self, id, key, value)
     }
-
-    /// `rules_matrix_get`: the classes, the written cells and every cell's
-    /// fallback.
-    pub(crate) fn rules_matrix_get(&mut self, args: &CommandArgs) -> Result<Value, String> {
-        rules_matrix_get(self, args)
-    }
 }
 
 fn rules_classes(app: &Signex, id: ProjectId) -> Vec<NetClass> {
     #[cfg(test)]
     super::source::count_rules_copy();
-    app.document_state
-        .project_by_id(id)
-        .map(|p| p.data.net_classes.clone())
-        .unwrap_or_default()
+    app.document_state.rules_net_classes(id).to_vec()
 }
 
 fn sync_rules_matrix(app: &mut Signex, id: ProjectId) {
     // Borrowed: the names are copied only when they changed.
-    let project_classes: &[NetClass] = app
-        .document_state
-        .project_by_id(id)
-        .map(|p| p.data.net_classes.as_slice())
-        .unwrap_or_default();
+    let project_classes = app.document_state.rules_net_classes(id);
     let tab = &mut app.document_view.project_tabs.entry(id).or_default().rules;
     let same = tab
         .matrix
@@ -301,14 +190,6 @@ fn sync_rules_matrix(app: &mut Signex, id: ProjectId) {
     }
 }
 
-fn rules_matrix_defaults(app: &Signex, id: ProjectId) -> MatrixDefaults {
-    let classes = app.rules_classes(id);
-    match (app.rules_resolved(id), app.rules_board(id)) {
-        (Ok(rules), Some((_, board))) => board_defaults(&rules, board, &classes),
-        _ => class_defaults(&classes),
-    }
-}
-
 fn set_matrix_cell(
     app: &mut Signex,
     id: ProjectId,
@@ -321,29 +202,4 @@ fn set_matrix_cell(
         store_drc_rules(app, id, drc)?;
     }
     Ok(change)
-}
-
-fn rules_matrix_get(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
-    let (id, src) = project_text(app, args)?;
-    let rows = signex_drc_dsl::table::table(&src);
-    let cells: Vec<Value> = matrix::cells(&rows).iter().map(cell_json).collect();
-    let defaults: Vec<Value> = app
-        .rules_matrix_defaults(id)
-        .iter()
-        .map(|((a, b, pair), nm)| {
-            json!({
-                "class_a": a,
-                "class_b": b,
-                "object_pair": pair.map(|at| OBJECT_PAIRS[at].join("-")),
-                "value_mm": mm(*nm),
-            })
-        })
-        .collect();
-    let classes: Vec<String> = app.rules_classes(id).into_iter().map(|c| c.name).collect();
-    Ok(json!({
-        "classes": classes,
-        "cells": cells,
-        "defaults": defaults,
-        "defaults_from_board": app.rules_board(id).is_some(),
-    }))
 }

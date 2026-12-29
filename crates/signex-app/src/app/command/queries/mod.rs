@@ -259,21 +259,6 @@ fn run_query(
         "query_rail_budget" => return Some(app.query_rail_budget(command, args)),
         // A sheet or a board drawn off the UI thread (#3075).
         "render_view" => return Some(app.render_view(command, args)),
-        // The Rules manager's reads (#2398).
-        "rules_list" | "rules_get" | "rules_effective" | "rules_explain" | "rules_conflicts" => {
-            let outcome = match app.rules_query(id, args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::disabled(reason),
-            };
-            return Some((outcome, Task::none()));
-        }
-        "rules_matrix_get" => {
-            let outcome = match app.rules_matrix_get(args) {
-                Ok(value) => CommandOutcome::Answered(value),
-                Err(reason) => CommandOutcome::disabled(reason),
-            };
-            return Some((outcome, Task::none()));
-        }
         // The project's layout rules and modules (#3666).
         "get_schematic_layout_rules" | "list_modules" => {
             let outcome = match app.schematic_layout_query(id, args) {
@@ -385,7 +370,7 @@ pub(crate) fn run_core_query(
 
 /// The data of `answer` with its catalog texts written in, in English as
 /// every answer is.
-fn in_words(answer: QueryData) -> Value {
+pub(crate) fn in_words(answer: QueryData) -> Value {
     let QueryData { mut data, texts } = answer;
     for (at, text) in texts {
         let slot = data.pointer_mut(&at);

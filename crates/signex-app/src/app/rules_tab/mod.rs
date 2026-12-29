@@ -10,7 +10,6 @@ mod analysis;
 mod commands;
 mod drawing;
 mod grid;
-mod json;
 mod matrix;
 mod open;
 mod palette;

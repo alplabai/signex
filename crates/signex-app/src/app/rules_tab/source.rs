@@ -1,7 +1,6 @@
-//! Where the Rules tab and the `rules_*` commands read and write rules:
-//! the project's stored rule text (or this machine's, which Run DRC reads
-//! while the project stores none), its board, and the one write path, an
-//! undo step on the project's rule history.
+//! Where the Rules tab reads its rules, through the core
+//! (`state/queries/rules/sources.rs`), and the one write path of the tab
+//! and the `rules_*` commands, an undo step on the project's rule history.
 
 use std::path::PathBuf;
 
@@ -15,8 +14,9 @@ use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document::{DocumentKey, UndoTarget};
 use crate::app::state::ProjectId;
 use crate::app::state::commands::drc_rules::set_rule_text;
+pub(crate) use crate::app::state::queries::rules::RulesOrigin;
 use crate::app::state::rules_history::RuleState;
-use crate::app::{Message, Signex, TabKind};
+use crate::app::{Message, Signex};
 
 /// Why an undo, redo or a switch to the table waits: the text view holds
 /// typed text not applied, which it would drop.
@@ -35,27 +35,8 @@ pub(crate) fn count_rules_copy() {
     RULES_COPIES.with(|copies| copies.set(copies.get() + 1));
 }
 
-/// Where the rule text shown comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RulesOrigin {
-    /// The project stores its rules (`rules.drc.dsl` in the `.snxprj`).
-    Project,
-    /// The project stores none: Run DRC reads this machine's profile, and
-    /// the first edit stores the rules in the project.
-    Machine,
-}
-
-impl RulesOrigin {
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            RulesOrigin::Project => "project",
-            RulesOrigin::Machine => "machine",
-        }
-    }
-}
-
 impl Signex {
-    /// The DRC rule text of `id` as Run DRC reads it, and where it is from.
+    /// A copy of [`DocumentState::rules_text`](crate::app::state::DocumentState::rules_text).
     pub(crate) fn rules_text_of(&self, id: ProjectId) -> Option<(String, RulesOrigin)> {
         rules_text_of(self, id)
     }
@@ -63,24 +44,24 @@ impl Signex {
     /// The path of `id`'s board: its `pcb_file`, else an open board tab of
     /// the project.
     pub(crate) fn rules_board_path(&self, id: ProjectId) -> Option<PathBuf> {
-        rules_board_path(self, id)
+        self.document_state.rules_board_path(id)
     }
 
     /// `id`'s board when it is open (or parked with edits).
     pub(crate) fn rules_board(&self, id: ProjectId) -> Option<(PathBuf, &PcbBoard)> {
-        rules_board(self, id)
+        self.document_state.rules_board(id)
     }
 
     /// The DRC rule layer `id`'s rules are read from: the project's, else
     /// this machine's. Its `severity` entries outrank a rule's own word.
     pub(crate) fn rules_drc_layer(&self, id: ProjectId) -> Option<&DrcRuleSet> {
-        rules_drc_layer(self, id)
+        self.document_state.rules_drc_layer(id)
     }
 
     /// The rules Run DRC would check `id`'s board against, resolved
     /// against the board's nets, or why there are none.
     pub(crate) fn rules_resolved(&self, id: ProjectId) -> Result<DrcRules, String> {
-        rules_resolved(self, id)
+        self.document_state.rules_resolved(id)
     }
 
     /// Store `text` as `id`'s DRC rule text: one undo step on the project's
@@ -175,80 +156,8 @@ impl Signex {
 fn rules_text_of(app: &Signex, id: ProjectId) -> Option<(String, RulesOrigin)> {
     #[cfg(test)]
     count_rules_copy();
-    let project = app.document_state.project_by_id(id)?;
-    Some(match &project.data.rules {
-        Some(rules) => (
-            rules.drc.dsl.clone().unwrap_or_default(),
-            RulesOrigin::Project,
-        ),
-        None => (
-            app.document_state
-                .machine_rules
-                .drc
-                .dsl
-                .clone()
-                .unwrap_or_default(),
-            RulesOrigin::Machine,
-        ),
-    })
-}
-
-fn rules_board_path(app: &Signex, id: ProjectId) -> Option<PathBuf> {
-    let docs = &app.document_state;
-    let project = docs.project_by_id(id)?;
-    let named = project
-        .data
-        .pcb_file
-        .as_ref()
-        .map(|file| project.dir().join(file));
-    if let Some(path) = named.filter(|path| docs.pcb_board(path).is_some()) {
-        return Some(path);
-    }
-    docs.tabs
-        .iter()
-        .find(|tab| matches!(tab.kind, TabKind::Pcb) && tab.project_id == Some(id))
-        .map(|tab| tab.path.clone())
-        .or_else(|| {
-            project
-                .data
-                .pcb_file
-                .as_ref()
-                .map(|file| project.dir().join(file))
-        })
-}
-
-fn rules_board(app: &Signex, id: ProjectId) -> Option<(PathBuf, &PcbBoard)> {
-    let path = app.rules_board_path(id)?;
-    let board = app.document_state.pcb_board(&path)?;
-    Some((path, board))
-}
-
-fn rules_drc_layer(app: &Signex, id: ProjectId) -> Option<&DrcRuleSet> {
-    let project = app.document_state.project_by_id(id)?;
-    let (profile, layer) = crate::app::handlers::pcb_drc::drc_layers(
-        project.data.rules.as_ref(),
-        &app.document_state.machine_rules.drc,
-    );
-    layer.or(profile)
-}
-
-fn rules_resolved(app: &Signex, id: ProjectId) -> Result<DrcRules, String> {
-    let (_, board) = app
-        .rules_board(id)
-        .ok_or("the project's board is not open")?;
-    let project = app
-        .document_state
-        .project_by_id(id)
-        .ok_or("the project is no longer open")?;
-    let classes = &project.data.net_classes;
-    let (profile, layer) = crate::app::handlers::pcb_drc::drc_layers(
-        project.data.rules.as_ref(),
-        &app.document_state.machine_rules.drc,
-    );
-    let written = signex_drc_dsl::compile_layers(profile, layer);
-    let rules = DrcRules::for_board(board, classes)
-        .map_err(|e| format!("the board's clearance rules are not usable: {e}"))?;
-    Ok(rules.with_user_rules(board, classes, written.rules))
+    let (text, origin) = app.document_state.rules_text(id)?;
+    Some((text.to_string(), origin))
 }
 
 fn commit_rules_text(

@@ -326,7 +326,7 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
         Some(whole) => shown(&frame.table, defaults, whole).map(Shown::mm),
         None => defaults
             .get(&default_key(&key))
-            .map(|nm| crate::app::rules_tab::json::mm(*nm)),
+            .map(|nm| crate::app::state::queries::rules::mm(*nm)),
     };
     let placeholder: Label<'static> = match placeholder_mm {
         Some(mm) => cell_text(PairClearance::Fallback(mm), format, &matrix_words(i18n)),

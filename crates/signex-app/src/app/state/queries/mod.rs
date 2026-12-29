@@ -24,6 +24,7 @@ mod layout_plan;
 mod length_groups;
 mod net_ties;
 pub(crate) mod pins;
+pub(crate) mod rules;
 pub(crate) mod sheet_view;
 mod similar_items;
 
