@@ -91,22 +91,26 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         Operand,
         &[ActiveDocument, Selection, Settings],
     ),
-    // The board tools' clearances: `run` -> `clearance_rules` ->
-    // `board_design_rules` -> `drc_setup` (board_tools, handlers/pcb_drc.rs).
+    // The board tools' clearances: `clearance_rules` in
+    // state/commands/board_tools.rs -> `board_design_rules`, which falls back
+    // on the machine rules.
+    (
+        &["stitch_vias", "add_teardrops", "gloss_selected_routes"],
+        Operand,
+        &[Settings],
+    ),
+    // The other board tools read the named board and their operands only.
     (
         &[
-            "stitch_vias",
-            "add_teardrops",
             "remove_teardrops",
             "remove_unused_pad_shapes",
             "restore_pad_shapes",
-            "gloss_selected_routes",
             "board_shape_from_selection",
             "keepout_from_selection",
             "arrange_in_box",
         ],
         Operand,
-        &[Settings],
+        &[],
     ),
     // The PDF's printed text is in the UI locale (`print_text`); the sheet
     // PDF draws in the theme's palette (`sheet_pdf_options`).
@@ -178,8 +182,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["toggle_live_erc"], Operand, &[Settings]),
     (&["toggle_live_erc"], HeadlessWithoutOperands, &[Settings]),
     // A project without rules of its own edits from the machine rules
-    // (`rules_text_of` falls back on `document_state.machine_rules.drc`); a preset
-    // comes from the machine's profile library.
+    // (`DocumentState::drc_rules_of` falls back on `machine_rules.drc`); a
+    // preset comes from the machine's profile library.
     (
         &[
             "rules_add",

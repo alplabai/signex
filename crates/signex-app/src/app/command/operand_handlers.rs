@@ -13,7 +13,6 @@ use iced::Task;
 use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
-use super::board_area_operands as area;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
@@ -51,7 +50,6 @@ use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
 use crate::app::board_reuse as reuse;
-use crate::app::board_tools as tools;
 use crate::app::gerber_viewer as gerber;
 use crate::app::handlers::length_matching as length;
 use crate::app::handlers::menu::export::pdf_operands as sheet_pdf;
@@ -120,7 +118,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "new_schematic_sheet",
         crate::app::document_setup::new_schematic_sheet,
     ),
-    ("assign_net_class", doc::assign_net_class),
     (
         "update_pcb_from_schematic",
         crate::app::update_pcb::update_pcb_from_schematic,
@@ -300,10 +297,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("add_board_graphic", graphic::add_board_graphic),
     // #4383: a string's face on the board `document` names.
     ("set_board_string", string::set_board_string),
-    // #2470: the area tools on the board `document` names.
-    ("place_board_fill", area::place_fill),
-    ("place_board_region", area::place_region),
-    ("place_board_keepout", area::place_keepout),
     // #2838: the symbol editor's curve shapes on the symbol named.
     ("symbol_draw_elliptical_arc", symbol_shape::elliptical_arc),
     ("symbol_draw_bezier", symbol_shape::bezier),
@@ -350,10 +343,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "apply_selection_filter_preset",
         filter::apply_selection_filter_preset,
     ),
-    ("rules_add", crate::app::rules_tab::rules_add),
-    ("rules_set", crate::app::rules_tab::rules_set),
-    ("rules_remove", crate::app::rules_tab::rules_remove),
-    ("rules_enable", crate::app::rules_tab::rules_enable),
     ("show_drc_violation", board::show_drc_violation),
     // #2939: each part's height and where it came from.
     ("query_part_heights", part_heights::query_part_heights),
@@ -364,29 +353,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #4123: Run DRC on the named board.
     ("run_drc", board::run_drc),
     ("filter_drc_results", board::filter_drc_results),
-    ("add_net_class", board::add_net_class),
-    ("rename_net_class", board::rename_net_class),
-    ("delete_net_class", board::delete_net_class),
-    ("set_net_class_rules", board::set_net_class_rules),
-    ("assign_board_net_class", board::assign_board_net_class),
     // #2719: the Interactive Routing options, read and set.
     ("route_options", board::route_options),
     ("select_board_net", select_board_net),
     ("highlight_board_net", highlight_board_net),
-    // #2408, #2409: the board Tools edits on the board `document` names.
-    ("stitch_vias", tools::stitch_by_operands),
-    ("add_teardrops", tools::add_teardrops_by_operands),
-    ("remove_teardrops", tools::remove_teardrops_by_operands),
-    // #3499: via and through-hole pad rings on the named board.
-    (
-        "remove_unused_pad_shapes",
-        tools::remove_unused_pad_shapes_by_operands,
-    ),
-    ("restore_pad_shapes", tools::restore_pad_shapes_by_operands),
-    ("gloss_selected_routes", tools::gloss_by_operands),
-    ("board_shape_from_selection", tools::board_shape_by_operands),
-    ("keepout_from_selection", tools::keepout_by_operands),
-    ("arrange_in_box", tools::arrange_in_box_by_operands),
     // #2470: the routing tools and the via, net by net on a named board.
     ("place_board_via", route::place_board_via),
     ("place_board_track", route::place_board_track),
@@ -428,14 +398,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "generate_design_notebook",
         crate::app::notebook_generate::generate_design_notebook,
     ),
-    ("rules_matrix_set", crate::app::rules_tab::rules_matrix_set),
-    ("rules_set_create", crate::app::rules_tab::rules_set_create),
-    ("rules_set_edit", crate::app::rules_tab::rules_set_edit),
-    ("rules_set_apply", crate::app::rules_tab::rules_set_apply),
-    (
-        "rules_set_unapply",
-        crate::app::rules_tab::rules_set_unapply,
-    ),
     (
         "rules_preset_apply",
         crate::app::rules_tab::rules_preset_apply,
@@ -451,8 +413,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     // #2797: a named board's length-matching groups.
     ("length_matching", length::length_matching),
-    // #2942: one stage of the named board's layout plan.
-    ("layout_plan_set", crate::app::layout_plan::layout_plan_set),
     ("swap_pins", swap::swap_pins),
     ("swap_gates", swap::swap_gates),
     // #1261: the same swaps started on the named sheet.
@@ -464,26 +424,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     (
         "project_move_sheet",
         crate::app::project_tab::project_move_sheet,
-    ),
-    (
-        "project_add_variant",
-        crate::app::project_tab::project_add_variant,
-    ),
-    (
-        "project_rename_variant",
-        crate::app::project_tab::project_rename_variant,
-    ),
-    (
-        "project_remove_variant",
-        crate::app::project_tab::project_remove_variant,
-    ),
-    (
-        "project_set_active_variant",
-        crate::app::project_tab::project_set_active_variant,
-    ),
-    (
-        "project_set_default_variant",
-        crate::app::project_tab::project_set_default_variant,
     ),
     // #3038: the Variant Manager's part edits and Duplicate.
     (
@@ -507,50 +447,14 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::project_tab::project_move_library,
     ),
     (
-        "project_set_annotate_undo",
-        crate::app::project_tab::project_set_annotate_undo,
-    ),
-    (
-        "project_set_annotate_numbering",
-        crate::app::project_tab::project_set_annotate_numbering,
-    ),
-    (
         "project_set_version_control",
         crate::app::project_tab::project_set_version_control,
     ),
-    // #2339: the Project tab's Requirements section.
-    (
-        "project_add_requirement",
-        crate::app::project_tab::project_add_requirement,
-    ),
-    (
-        "project_set_requirement",
-        crate::app::project_tab::project_set_requirement,
-    ),
-    (
-        "project_remove_requirement",
-        crate::app::project_tab::project_remove_requirement,
-    ),
-    (
-        "project_enable_requirement",
-        crate::app::project_tab::project_enable_requirement,
-    ),
-    // #2943: the project's power rails.
-    (
-        "project_set_rail",
-        crate::app::project_tab::project_set_rail,
-    ),
     // #3666: the project's layout rules and modules.
     ("set_net_drawing_policy", project::set_net_drawing_policy),
-    ("set_sheet_rule", project::set_sheet_rule),
-    ("add_sheet_keepout", project::add_sheet_keepout),
-    ("remove_sheet_keepout", project::remove_sheet_keepout),
-    ("resize_sheet_keepout", project::resize_sheet_keepout),
     ("create_module", project::create_module),
-    ("rename_module", project::rename_module),
-    ("set_module_core", project::set_module_core),
     ("add_module_members", project::add_module_members),
-    ("remove_module_members", project::remove_module_members),
+    // #2339: the Project tab's Requirements section.
     (
         "project_run_requirements",
         crate::app::project_tab::project_run_requirements,
@@ -606,16 +510,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     // #2796: the block diagram document (mockup row 171).
     ("new_block_diagram", diagram::new_block_diagram),
-    ("block_add", diagram::block_add),
-    ("block_set", diagram::block_set),
-    ("block_port_add", diagram::block_port_add),
-    ("block_port_remove", diagram::block_port_remove),
-    ("block_link", diagram::block_link),
-    ("block_link_set", diagram::block_link_set),
-    ("block_unlink", diagram::block_unlink),
-    ("block_group", diagram::block_group),
-    ("block_group_set", diagram::block_group_set),
-    ("block_ungroup", diagram::block_ungroup),
     // #2795: the Design Notebook tab, on the project `document` names.
     (
         "notebook_compile",

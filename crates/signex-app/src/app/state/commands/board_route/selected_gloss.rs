@@ -3,15 +3,16 @@
 
 use std::collections::BTreeSet;
 
-use signex_engine::pcb::board_tools::{ToolRefusal, gloss_tracks};
-use signex_i18n_ids::{Translatable, ids};
+use signex_engine::pcb::board_tools::gloss_tracks;
 use uuid::Uuid;
 
 use crate::app::core::operand_value::OperandValues;
-use crate::app::document::DocumentKey;
 use crate::app::state::DocumentState;
-use crate::app::state::commands::board::{BoardAnswer, BoardPlan};
-use crate::app::state::commands::{CommandCall, CommandPlan, PlanRefusal, named, targets};
+use crate::app::state::commands::board_outline::tools_board;
+use crate::app::state::commands::board_tools::{
+    clearance_rules, is_track, plan_tool, refuse_unknown,
+};
+use crate::app::state::commands::{CommandCall, CommandPlan, PlanRefusal, targets};
 
 impl DocumentState {
     /// `gloss_selected_routes document=.. ids=<tracks>`. Refused whole when
@@ -22,47 +23,12 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let entry = named(call)?;
-        let path = match &entry.key {
-            Some(DocumentKey::Pcb(path)) => path,
-            Some(_) => {
-                let kind = entry.kind.as_str();
-                let reason = format!("this acts on a board, and {} is a {kind}", entry.name);
-                return Err(reason.into());
-            }
-            None => {
-                let name = &entry.name;
-                let reason =
-                    format!("{name} is referenced by a project but not loaded; open it first");
-                return Err(reason.into());
-            }
-        };
-        let board = self
-            .pcb_board(path)
-            .ok_or_else(|| format!("no board is open at {}", path.display()))?;
+        let (path, board) = tools_board(self, call)?;
         let tracks = targets(operands);
-        let is_track = |id: Uuid| board.segments.iter().any(|s| s.uuid == id);
-        if let Some(id) = tracks.iter().find(|id| !is_track(**id)) {
-            let reason = Translatable::new(ids::BOARD_TARGET_UNKNOWN).arg("id", id.to_string());
-            return Err(PlanRefusal::Named(reason));
-        }
-        let (rules, _) = self
-            .board_design_rules(path, board)
-            .map_err(|why| ToolRefusal::Rules(why).to_string())?;
+        refuse_unknown(tracks, |id| is_track(board, id))?;
+        let rules = clearance_rules(self, path, board)?;
         let tracks: BTreeSet<Uuid> = tracks.iter().copied().collect();
-        let edit = gloss_tracks(board, &tracks, |a, b| rules.net_pair_clearance(a, b))
-            .map_err(|refusal| refusal.to_string())?;
-        let report = serde_json::to_value(&edit.report).map_err(|error| error.to_string())?;
-        Ok(CommandPlan::Board(BoardPlan {
-            board: path.clone(),
-            commands: edit.commands,
-            label: None,
-            refused_as: None,
-            logs_refusal: false,
-            notices: Vec::new(),
-            // Not `Planned`: the run would write over the report's own
-            // `changed`, the ids of the tracks cut.
-            answer: BoardAnswer::read(move |_, _, _| report),
-        }))
+        let built = gloss_tracks(board, &tracks, |a, b| rules.net_pair_clearance(a, b));
+        plan_tool(path, built)
     }
 }

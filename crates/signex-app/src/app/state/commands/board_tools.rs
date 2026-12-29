@@ -168,7 +168,7 @@ pub(super) fn plan_tool(
 
 /// The rules a design rule check of `board` applies. A clearance that cannot
 /// be read is refused, never replaced by a default.
-fn clearance_rules(
+pub(super) fn clearance_rules(
     docs: &DocumentState,
     path: &Path,
     board: &PcbBoard,
@@ -205,7 +205,10 @@ fn net(board: &PcbBoard, operands: &OperandValues) -> Result<Option<u32>, String
 
 /// Refused whole when an id of `named` names nothing the tool acts on
 /// (#2326): a command never runs on the rest and skips one.
-fn refuse_unknown(named: &[Uuid], acts_on: impl Fn(Uuid) -> bool) -> Result<(), PlanRefusal> {
+pub(super) fn refuse_unknown(
+    named: &[Uuid],
+    acts_on: impl Fn(Uuid) -> bool,
+) -> Result<(), PlanRefusal> {
     match named.iter().find(|id| !acts_on(**id)) {
         Some(id) => Err(PlanRefusal::Named(
             Translatable::new(ids::BOARD_TARGET_UNKNOWN).arg("id", id.to_string()),
@@ -214,7 +217,7 @@ fn refuse_unknown(named: &[Uuid], acts_on: impl Fn(Uuid) -> bool) -> Result<(), 
     }
 }
 
-fn is_track(board: &PcbBoard, id: Uuid) -> bool {
+pub(super) fn is_track(board: &PcbBoard, id: Uuid) -> bool {
     board.segments.iter().any(|s| s.uuid == id)
 }
 

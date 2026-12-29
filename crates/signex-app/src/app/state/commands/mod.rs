@@ -348,6 +348,126 @@ pub(crate) const CORE_COMMANDS: &[(&str, CoreHandler)] = &[
         DocumentState::plan_set_pour_properties,
     ),
     ("set_timing_diagram", DocumentState::plan_set_timing_diagram),
+    ("add_net_class", DocumentState::plan_add_net_class),
+    ("add_sheet_keepout", DocumentState::plan_add_sheet_keepout),
+    ("add_teardrops", DocumentState::plan_add_teardrops),
+    ("arrange_in_box", DocumentState::plan_arrange_in_box),
+    (
+        "assign_board_net_class",
+        DocumentState::plan_assign_board_net_class,
+    ),
+    ("assign_net_class", DocumentState::plan_assign_net_class),
+    ("block_add", DocumentState::plan_block_add),
+    ("block_group", DocumentState::plan_block_group),
+    ("block_group_set", DocumentState::plan_block_group_set),
+    ("block_link", DocumentState::plan_block_link),
+    ("block_link_set", DocumentState::plan_block_link_set),
+    ("block_port_add", DocumentState::plan_block_port_add),
+    ("block_port_remove", DocumentState::plan_block_port_remove),
+    ("block_set", DocumentState::plan_block_set),
+    ("block_ungroup", DocumentState::plan_block_ungroup),
+    ("block_unlink", DocumentState::plan_block_unlink),
+    (
+        "board_shape_from_selection",
+        DocumentState::plan_board_shape_from_selection,
+    ),
+    ("delete_net_class", DocumentState::plan_delete_net_class),
+    (
+        "gloss_selected_routes",
+        DocumentState::plan_gloss_selected_routes,
+    ),
+    (
+        "keepout_from_selection",
+        DocumentState::plan_keepout_from_selection,
+    ),
+    ("layout_plan_set", DocumentState::plan_layout_plan_set),
+    ("place_board_fill", DocumentState::plan_place_board_fill),
+    (
+        "place_board_keepout",
+        DocumentState::plan_place_board_keepout,
+    ),
+    ("place_board_region", DocumentState::plan_place_board_region),
+    (
+        "project_add_requirement",
+        DocumentState::plan_project_add_requirement,
+    ),
+    (
+        "project_add_variant",
+        DocumentState::plan_project_add_variant,
+    ),
+    (
+        "project_enable_requirement",
+        DocumentState::plan_project_enable_requirement,
+    ),
+    (
+        "project_remove_requirement",
+        DocumentState::plan_project_remove_requirement,
+    ),
+    (
+        "project_remove_variant",
+        DocumentState::plan_project_remove_variant,
+    ),
+    (
+        "project_rename_variant",
+        DocumentState::plan_project_rename_variant,
+    ),
+    (
+        "project_set_active_variant",
+        DocumentState::plan_project_set_active_variant,
+    ),
+    (
+        "project_set_annotate_numbering",
+        DocumentState::plan_project_set_annotate_numbering,
+    ),
+    (
+        "project_set_annotate_undo",
+        DocumentState::plan_project_set_annotate_undo,
+    ),
+    (
+        "project_set_default_variant",
+        DocumentState::plan_project_set_default_variant,
+    ),
+    ("project_set_rail", DocumentState::plan_project_set_rail),
+    (
+        "project_set_requirement",
+        DocumentState::plan_project_set_requirement,
+    ),
+    (
+        "remove_module_members",
+        DocumentState::plan_remove_module_members,
+    ),
+    (
+        "remove_sheet_keepout",
+        DocumentState::plan_remove_sheet_keepout,
+    ),
+    ("remove_teardrops", DocumentState::plan_remove_teardrops),
+    (
+        "remove_unused_pad_shapes",
+        DocumentState::plan_remove_unused_pad_shapes,
+    ),
+    ("rename_module", DocumentState::plan_rename_module),
+    ("rename_net_class", DocumentState::plan_rename_net_class),
+    (
+        "resize_sheet_keepout",
+        DocumentState::plan_resize_sheet_keepout,
+    ),
+    ("restore_pad_shapes", DocumentState::plan_restore_pad_shapes),
+    ("rules_add", DocumentState::plan_rules_add),
+    ("rules_enable", DocumentState::plan_rules_enable),
+    ("rules_matrix_set", DocumentState::plan_rules_matrix_set),
+    ("rules_remove", DocumentState::plan_rules_remove),
+    ("rules_set", DocumentState::plan_rules_set),
+    ("rules_set_apply", DocumentState::plan_rules_set_apply),
+    ("rules_set_create", DocumentState::plan_rules_set_create),
+    ("rules_set_edit", DocumentState::plan_rules_set_edit),
+    ("rules_set_unapply", DocumentState::plan_rules_set_unapply),
+    ("set_module_core", DocumentState::plan_set_module_core),
+    (
+        "set_net_class_rules",
+        DocumentState::plan_set_net_class_rules,
+    ),
+    ("set_sheet_rule", DocumentState::plan_set_sheet_rule),
+    ("stitch_vias", DocumentState::plan_stitch_vias),
 ];
 
 /// The document the call names, or why it names none.

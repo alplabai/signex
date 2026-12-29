@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 use signex_types::output_job::{
-    GerberApertures, GerberFormat, GerberUnits, GerberZeros, JobOutput, OutputKind,
+    GerberApertures, GerberFormat, GerberUnits, GerberZeros, JobOutput, OutputJob, OutputKind,
     gerber_layers_text, parse_gerber_layers,
 };
 
