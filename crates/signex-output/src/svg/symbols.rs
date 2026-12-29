@@ -4,7 +4,7 @@
 //! `lower_placed_symbol` lowering, the same list the canvas draws. Pin numbers and names come from
 //! the shared `lower_pin_labels`, with the expression text evaluated here.
 
-use super::family::styled_alias;
+use super::family::{alias_for_family, styled_alias};
 use super::geometry::{arc_path_commands, circle_path};
 use super::labels::{halign_to_svg, valign_to_svg};
 use super::not_fitted::NotFitted;
@@ -201,8 +201,12 @@ pub(super) fn push_symbol_lib_graphics(
                 h_align,
                 v_align,
                 style: face,
+                family,
             } => {
-                let font_alias = styled_alias("F1", face);
+                let font_alias = match family.as_deref() {
+                    Some(own) => alias_for_family(Some(own), None, "F1", face),
+                    None => styled_alias("F1", face),
+                };
                 out.push(SvgElement::Text {
                     x: xform.x(position.x),
                     y: xform.px_y(position.y),

@@ -664,6 +664,7 @@ impl<'a> SymbolCanvas<'a> {
                     position,
                     content,
                     size,
+                    font_family,
                 } => {
                     labels.push(signex_renderer::schematic::TextInput {
                         content: content.clone(),
@@ -679,7 +680,9 @@ impl<'a> SymbolCanvas<'a> {
                         rotation_rad: 0.0,
                         h_align: HAlign::Left,
                         v_align: VAlign::Top,
-                        family: None,
+                        family: (font_family.as_deref()).and_then(|family| {
+                            crate::fonts::resolve::resolve_installed(Some(family), None)
+                        }),
                     });
                 }
                 SymbolGraphicKind::Polygon { vertices } => {

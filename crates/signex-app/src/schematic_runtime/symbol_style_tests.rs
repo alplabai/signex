@@ -20,6 +20,7 @@ fn text_symbol(bold: bool, italic: bool) -> (LibSymbol, Symbol) {
             font_size: 1.27,
             bold,
             italic,
+            font_family: None,
             justify_h: HAlign::Left,
             justify_v: VAlign::Center,
         },
@@ -72,6 +73,22 @@ fn a_plain_body_text_stays_plain() {
     let texts = drawn_texts(&lib, &symbol);
     assert_eq!(texts.len(), 1);
     assert!(!texts[0].bold && !texts[0].italic);
+}
+
+/// #4401: a body text with its own family draws in it; one without follows
+/// the sheet's.
+#[test]
+fn a_body_text_family_is_drawn_and_none_follows_the_sheet() {
+    crate::fonts::measure::install_hermetic();
+    let (mut lib, symbol) = text_symbol(false, false);
+    assert_eq!(drawn_texts(&lib, &symbol)[0].family, None);
+    if let Graphic::Text { font_family, .. } = &mut lib.graphics[0].graphic {
+        *font_family = Some("Roboto".into());
+    }
+    assert_eq!(
+        drawn_texts(&lib, &symbol)[0].family.as_deref(),
+        Some("Roboto")
+    );
 }
 
 /// Bold Roboto is wider than regular: the hit box covers the bold glyphs.

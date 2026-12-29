@@ -22,6 +22,7 @@ pub(crate) fn sheet_with_body_text(bold: bool, italic: bool) -> SchematicSheet {
             font_size: 1.27,
             bold,
             italic,
+            font_family: None,
             justify_h: HAlign::Left,
             justify_v: VAlign::Center,
         },
@@ -58,6 +59,21 @@ fn bold_body_text_embeds_and_uses_the_bold_face() {
         !plain.contains("+Roboto-Bold"),
         "plain text took the bold face"
     );
+}
+
+/// #4401: the text's own family picks the face. A bold text with none takes
+/// the bold Roboto of `bold_body_text_embeds_and_uses_the_bold_face`.
+#[test]
+fn a_body_text_family_embeds_its_face() {
+    let mut sheet = sheet_with_body_text(true, false);
+    let mut lib = sheet.lib_symbols["L:Text"].clone();
+    if let Graphic::Text { font_family, .. } = &mut lib.graphics[0].graphic {
+        *font_family = Some("Iosevka".into());
+    }
+    sheet.lib_symbols.insert(lib.id.clone(), lib);
+    let pdf = export(sheet);
+    assert!(pdf.contains("+Iosevka-Bold"), "own family not used");
+    assert!(!pdf.contains("+Roboto-Bold"), "default family used");
 }
 
 #[test]
