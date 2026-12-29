@@ -78,7 +78,7 @@ apply_selection_filter_preset	operand_handler	run_operands: active-tab gate unle
 apply_selection_filter_preset	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_selection_filter_preset	headless_missing_operand	needs `name`	gui	none	routing
 arrange_in_box	bridge	Pcb(Tools(ArrangeRequested))	gui	active document,window,selection	gate
-arrange_in_box	operand_handler	run_operands: named document	core	origin,settings	handler
+arrange_in_box	operand_handler	run_operands: named document	core	origin	handler
 arrange_in_box	in_window_rewrite	document_window	gui	window	routing
 arrange_in_box	refusal_needs	SwapFootprints	gui	active document,window,selection	routing
 arrange_in_box	headless_missing_operand	needs `document`	core	none	routing
@@ -190,7 +190,7 @@ board_report_netlist	in_window_rewrite	document_window	gui	window	routing
 board_report_netlist	refusal_needs	Pcb	gui	active document	routing
 board_report_netlist	headless_missing_operand	needs `document`	core	none	routing
 board_shape_from_selection	translator	Pcb(Tools(BoardShapeRequested))	gui	active document,window,selection	handler
-board_shape_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
+board_shape_from_selection	operand_handler	run_operands: named document	core	origin	handler
 board_shape_from_selection	in_window_rewrite	document_window	gui	window	routing
 board_shape_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 board_shape_from_selection	headless_missing_operand	needs `document`	core	none	routing
@@ -776,7 +776,7 @@ keep_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotSaveRequested))	gui	
 keep_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
 keep_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 keepout_from_selection	translator	Pcb(Tools(KeepoutRequested))	gui	active document,window,selection	handler
-keepout_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
+keepout_from_selection	operand_handler	run_operands: named document	core	origin	handler
 keepout_from_selection	in_window_rewrite	document_window	gui	window	routing
 keepout_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 keepout_from_selection	headless_missing_operand	needs `document`	core	none	routing
@@ -1667,12 +1667,12 @@ remove_sheet_keepout	operand_handler	run_operands: named document	core	origin,se
 remove_sheet_keepout	refusal_needs_operands	needs_operands_reason	gui	none	routing
 remove_sheet_keepout	headless_missing_operand	needs `document`	core	none	routing
 remove_teardrops	bridge	Pcb(Tools(TeardropsRemoveRequested))	core	active document,window,selection	handler
-remove_teardrops	operand_handler	run_operands: named document	core	origin,settings	handler
+remove_teardrops	operand_handler	run_operands: named document	core	origin	handler
 remove_teardrops	in_window_rewrite	document_window	gui	window	routing
 remove_teardrops	refusal_needs	Pcb	core	active document,window	routing
 remove_teardrops	headless_missing_operand	needs `document`	core	none	routing
 remove_unused_pad_shapes	bridge	Pcb(Tools(PadShapesRemoveRequested))	gui	active document,window,selection	handler
-remove_unused_pad_shapes	operand_handler	run_operands: named document	core	origin,settings	handler
+remove_unused_pad_shapes	operand_handler	run_operands: named document	core	origin	handler
 remove_unused_pad_shapes	in_window_rewrite	document_window	gui	window	routing
 remove_unused_pad_shapes	refusal_needs	Pcb	gui	active document,window	routing
 remove_unused_pad_shapes	headless_missing_operand	needs `document`	core	none	routing
@@ -1728,7 +1728,7 @@ resize_sheet_keepout	headless_missing_operand	needs `document`	core	none	routing
 resolve	query	run_query	core	origin	handler
 resolve	headless_missing_operand	needs `id`	core	none	routing
 restore_pad_shapes	bridge	Pcb(Tools(PadShapesRestoreRequested))	gui	active document,window,selection	handler
-restore_pad_shapes	operand_handler	run_operands: named document	core	origin,settings	handler
+restore_pad_shapes	operand_handler	run_operands: named document	core	origin	handler
 restore_pad_shapes	in_window_rewrite	document_window	gui	window	routing
 restore_pad_shapes	refusal_needs	Pcb	gui	active document,window	routing
 restore_pad_shapes	headless_missing_operand	needs `document`	core	none	routing
