@@ -16,8 +16,10 @@ use crate::app::document_ids::{DocumentEntry, DocumentKind};
 
 mod board_nets;
 mod board_panel;
+mod board_reports;
 mod describe;
 mod documents;
+mod drc_run;
 mod elements;
 mod find;
 mod layout_plan;
@@ -29,9 +31,10 @@ mod similar_items;
 
 pub(crate) use board_nets::{item_by_uuid, item_id, named_board};
 pub(crate) use board_panel::panel_state;
+pub(crate) use drc_run::DrcRun;
 pub(crate) use elements::placements_of;
-pub(crate) use layout_plan::{plan_answer_of, plan_input, plan_net_classes, requirement_ids};
-pub(crate) use length_groups::{groups_answer, length_matching};
+pub(crate) use layout_plan::{plan_answer_of, plan_net_classes, requirement_ids};
+pub(crate) use length_groups::groups_answer;
 
 /// What a query answers: its data, or why it has none.
 pub(crate) type QueryAnswer = Result<QueryData, QueryRefusal>;

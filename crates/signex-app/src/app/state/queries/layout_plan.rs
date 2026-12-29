@@ -1,14 +1,15 @@
 //! `layout_plan_get document=<board>` (#2942): the board's layout plan,
-//! every stage and setting. See `docs/CLI.md`, "Layout plan".
+//! every stage and setting; `layout_plan_status document=<board>`: how far
+//! each stage is. See `docs/CLI.md`, "Layout plan".
 
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
-use signex_drc::DrcReport;
-use signex_drc::layout_plan::{PlanInput, missing_references};
+use signex_drc::layout_plan::{
+    PlanInput, StageState, StageStatus, missing_references, plan_status_keeping_edges,
+};
 use signex_engine::pcb::BoardEngine;
 use signex_types::net_class::NetClass;
-use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layout_plan::{LayoutPlan, LayoutSetting, LayoutStage};
 
 use super::{CallContext, DocumentState, OperandValues, QueryAnswer};
@@ -113,19 +114,61 @@ pub(crate) fn requirement_ids(docs: &DocumentState, path: &Path) -> Vec<String> 
         .unwrap_or_default()
 }
 
-/// What the plan is read against besides itself: `board`, the net classes
-/// and `requirements` of its project, and its DRC run, if that is current.
-pub(crate) fn plan_input<'a>(
-    docs: &'a DocumentState,
-    path: &Path,
-    board: &'a PcbBoard,
-    requirements: &'a [String],
-    drc: Option<&'a DrcReport>,
-) -> PlanInput<'a> {
-    PlanInput {
-        board,
+/// `layout_plan_status document=<board>`: each stage judged, and the first
+/// one not done.
+pub(super) fn layout_plan_status(
+    docs: &DocumentState,
+    call: &CallContext<()>,
+    operands: &OperandValues,
+) -> QueryAnswer {
+    let path = docs.named_output_board(call, operands.get("document"))?;
+    status_answer(docs, &path)
+}
+
+/// Each stage of the board's plan: not started, done or failing, and why.
+/// The DRC run counts only when it ran on the board as it is now.
+fn status_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
+    let engine = docs
+        .board_engine(path)
+        .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;
+    let plan = &engine.board().options.layout_plan;
+    let requirements = requirement_ids(docs, path);
+    let input = PlanInput {
+        board: engine.board(),
         net_classes: plan_net_classes(docs, path),
-        requirements,
-        drc,
+        requirements: &requirements,
+        drc: docs
+            .drc_run_for(path)
+            .filter(|run| !run.stale)
+            .map(|run| &run.done.report),
+    };
+    // Routing reads the pours as the canvas fills them (#4389).
+    let gaps = docs.board_pour_edge_gaps(path, engine.board());
+    let all = plan_status_keeping_edges(plan, &input, &gaps);
+    let next = all
+        .iter()
+        .find(|status| status.state != StageState::Done)
+        .map(|status| status.stage.token());
+    let stages: Vec<Value> = all.iter().map(|status| status_json(plan, status)).collect();
+    Ok(json!({
+        "document": path.display().to_string(),
+        "revision": engine.revision(),
+        "drc_current": input.drc.is_some(),
+        "stages": stages,
+        "next": next,
+    })
+    .into())
+}
+
+fn status_json(plan: &LayoutPlan, status: &StageStatus) -> Value {
+    let mut out = json!({
+        "stage": status.stage.token(),
+        "state": status.state.token(),
+        "reasons": status.reasons,
+    });
+    for (name, count) in &status.counts {
+        out[*name] = json!(count);
     }
+    out["set"] = json!(!plan.stage_is_empty(status.stage));
+    out
 }

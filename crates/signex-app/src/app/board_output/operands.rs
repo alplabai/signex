@@ -1,8 +1,9 @@
 //! The board output commands from their operands (#2404, #2402, #2488): an
-//! agent or the CLI names the board (`document`) and gets the table as JSON,
-//! or the CLI writes the CSV, PDF or STEP model to `path`. The same builders
-//! and export write path as the dialogs. The CSV and the PDF are answered
-//! once written (#2470), so an agent on the socket may run them.
+//! agent or the CLI names the board (`document`) and the CSV, PDF or STEP
+//! model is written to `path`. The same builders and export write path as the
+//! dialogs. The CSV and the PDF are answered once written (#2470), so an
+//! agent on the socket may run them. The tables as JSON are the core's
+//! (`state/queries/board_reports.rs`).
 
 use std::path::{Path, PathBuf};
 
@@ -72,36 +73,6 @@ pub(crate) fn output_board(app: &Signex, args: &CommandArgs) -> Result<PathBuf, 
         .map_err(|reason| refused(reason).0)
 }
 
-/// `board_report_<kind> document=<board>`: the table as JSON.
-fn report_answer(app: &mut Signex, args: &CommandArgs, kind: BoardReportKind) -> Ran {
-    let board = match app.named_output_board(args) {
-        Ok(board) => board,
-        Err(reason) => return refused(reason),
-    };
-    let Some(report) = app.board_report_of(&board, kind) else {
-        return refused("the board is not open");
-    };
-    let mut answer = serde_json::to_value(&report).unwrap_or(Value::Null);
-    answer["document"] = json!(board.display().to_string());
-    (CommandOutcome::Answered(answer), Task::none())
-}
-
-pub(crate) fn board_report_bom(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::Bom)
-}
-
-pub(crate) fn board_report_netlist(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::Netlist)
-}
-
-pub(crate) fn board_report_net_length(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::NetLength)
-}
-
-pub(crate) fn board_report_components(app: &mut Signex, args: &CommandArgs) -> Ran {
-    report_answer(app, args, BoardReportKind::Components)
-}
-
 /// `export_board_report document=<board> kind=<kind> path=<file>
 /// [overwrite=true]`: the CSV, written off the UI thread; the command is
 /// answered once it is written, with what is written where.
@@ -121,7 +92,7 @@ pub(crate) fn export_board_report(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(found) => found,
         Err(ran) => return ran,
     };
-    let Some(report) = app.board_report_of(&board, kind) else {
+    let Some(report) = app.document_state.board_report_of(&board, kind) else {
         return refused("the board is not open");
     };
     let answer = json!({
