@@ -151,8 +151,7 @@ impl Signex {
         path: PathBuf,
         open: SheetOpen,
     ) -> (Task<Message>, bool) {
-        let asked_by = self.command_subject();
-        open_sheet_outcome(self, path, open, asked_by)
+        open_sheet_outcome(self, path, open)
     }
 
     /// [`Self::open_sheet`] recording `placement`: `None` clears a stale one.
@@ -229,7 +228,13 @@ fn open_sheet(app: &mut Signex, path: PathBuf, open: SheetOpen) -> Task<Message>
     app.open_sheet_outcome(path, open).0
 }
 
-fn open_sheet_outcome(
+fn open_sheet_outcome(app: &mut Signex, path: PathBuf, open: SheetOpen) -> (Task<Message>, bool) {
+    let asked_by = app.command_subject();
+    open_sheet_for(app, path, open, asked_by)
+}
+
+/// [`Signex::open_sheet_outcome`] for `asked_by`, whoever runs now.
+fn open_sheet_for(
     app: &mut Signex,
     path: PathBuf,
     open: SheetOpen,
@@ -408,8 +413,7 @@ fn settle_untracked_open(app: &mut Signex, path: &Path) -> Task<Message> {
         return app.arrive_at_sheet(path, descent.open);
     }
     let parent = descent.parent;
-    let (task, refused) =
-        open_sheet_outcome(app, path.to_path_buf(), descent.open, descent.asked_by);
+    let (task, refused) = open_sheet_for(app, path.to_path_buf(), descent.open, descent.asked_by);
     if !refused && let Some(pending) = app.ui_state.pending_sheet_opens.get_mut(path) {
         // The Create offer is still tied to the sheet it was entered from.
         pending.parent = parent;
