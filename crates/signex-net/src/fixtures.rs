@@ -244,6 +244,7 @@ pub(crate) mod multi_channel {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }
     }
 
@@ -267,6 +268,8 @@ pub(crate) mod multi_channel {
             pins,
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }
     }
 

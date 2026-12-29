@@ -63,6 +63,7 @@ fn parent(names: &[&str]) -> SchematicSheet {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     };
     s.harness.entry_types.insert(pin.uuid, "SPI_BUS".into());
     s.child_sheets.push(ChildSheet {
@@ -79,6 +80,8 @@ fn parent(names: &[&str]) -> SchematicSheet {
         pins: vec![pin],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     s.harness.connectors.push(c);
     s

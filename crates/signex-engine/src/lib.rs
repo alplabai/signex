@@ -1291,6 +1291,7 @@ mod tests {
                     rotation: 0.0,
                     auto_generated: true,
                     user_moved: false,
+                    font: Default::default(),
                 },
                 SheetPin {
                     uuid: uuid::Uuid::now_v7(),
@@ -1300,10 +1301,13 @@ mod tests {
                     rotation: 0.0,
                     auto_generated: false,
                     user_moved: false,
+                    font: Default::default(),
                 },
             ],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1364,9 +1368,12 @@ mod tests {
                 rotation: 90.0,
                 auto_generated: true,
                 user_moved: true,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1416,9 +1423,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: true,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1454,6 +1464,7 @@ mod tests {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         }
     }
 
@@ -1472,6 +1483,8 @@ mod tests {
             pins,
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }
     }
 
@@ -2194,6 +2207,8 @@ mod tests {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2243,9 +2258,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2295,9 +2313,12 @@ mod tests {
                 rotation: 0.0,
                 auto_generated: false,
                 user_moved: false,
+                font: Default::default(),
             }],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }
     }
 

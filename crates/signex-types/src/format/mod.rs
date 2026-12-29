@@ -58,6 +58,7 @@ mod pour_cutouts;
 mod refinement_extras;
 mod sch_rows;
 mod sch_token;
+mod sheet_font_extras;
 mod sheet_grid;
 mod sheet_template;
 mod sheet_template_rows;
@@ -188,6 +189,8 @@ mod refinement_tests;
 #[cfg(test)]
 mod removed_rings_tests;
 #[cfg(test)]
+mod sheet_font_tests;
+#[cfg(test)]
 mod sheet_frame_tests;
 #[cfg(test)]
 mod sheet_grid_tests;
@@ -255,8 +258,8 @@ pub use sch_token::{
     SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
     SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES,
     SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
-    SNXSCH_FORMAT_TEXT_STYLE, SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
-    snxsch_token,
+    SNXSCH_FORMAT_SHEET_FONTS, SNXSCH_FORMAT_TEXT_STYLE, SNXSCH_FORMAT_TIMING_DIAGRAMS,
+    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use sheet_template::{
     CUSTOM_PAGE_TOKEN, MAX_TEMPLATE_CELLS, MAX_TEMPLATE_FIELDS, SNXSHT_FORMAT_V1, SNXSHT_VERSION,
@@ -599,7 +602,12 @@ impl SnxSchematic {
             wires,
             junctions,
             labels,
-            child_sheets: sheet_extras.child_sheets,
+            child_sheets: sheet_font_extras::apply(
+                sheet_extras.child_sheets,
+                &sheet_extras.sheet_name_fonts,
+                &sheet_extras.sheet_file_fonts,
+                &sheet_extras.sheet_entry_fonts,
+            ),
             no_connects: sheet_extras.no_connects,
             text_notes: sheet_extras
                 .text_notes

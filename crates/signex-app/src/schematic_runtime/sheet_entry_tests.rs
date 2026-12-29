@@ -17,6 +17,7 @@ fn pin(n: u128, name: &str, y: f64) -> SheetPin {
         rotation: 0.0,
         auto_generated: false,
         user_moved: false,
+        font: Default::default(),
     }
 }
 
@@ -39,6 +40,8 @@ fn sheet() -> SchematicSheet {
         pins: vec![pin(PLAIN, "RESET", 30.0), pin(TYPED, "BUS", 40.0)],
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     });
     sheet
         .harness

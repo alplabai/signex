@@ -85,6 +85,8 @@ fn sheet() -> SchematicSheet {
             pins: Vec::new(),
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         }],
         no_erc_directives: vec![NoErcDirective::new(NO_ERC, Point::new(76.2, 25.4))],
         ..Default::default()

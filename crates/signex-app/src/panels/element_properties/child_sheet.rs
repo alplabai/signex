@@ -680,6 +680,7 @@ pub(super) mod tests {
             rotation: 0.0,
             auto_generated: false,
             user_moved: false,
+            font: Default::default(),
         };
         let symbol = ChildSheet {
             uuid: uuid::Uuid::now_v7(),
@@ -695,6 +696,8 @@ pub(super) mod tests {
             pins: vec![pin("VIN", "input", 20.0), pin("PG", "output", 60.0)],
             instances: Vec::new(),
             library_sheet: None,
+            name_font: Default::default(),
+            filename_font: Default::default(),
         };
         let id = symbol.uuid;
         let sheet = signex_types::schematic::SchematicSheet {

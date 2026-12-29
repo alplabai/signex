@@ -240,6 +240,10 @@ pub struct SheetPin {
     pub auto_generated: bool,
     #[serde(default)]
     pub user_moved: bool,
+    /// Font of the entry's name (#4400); on disk in `sheet_entry_fonts` of
+    /// the sheet's extras.
+    #[serde(default, skip_serializing_if = "SheetTextFont::is_default")]
+    pub font: SheetTextFont,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -271,6 +275,13 @@ pub struct ChildSheet {
     /// schematic (#3511, `snxsch/1.13`). `None` for a project sheet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library_sheet: Option<LibrarySheetLink>,
+    /// Font of the sheet symbol's name (#4400); on disk in
+    /// `sheet_name_fonts` of the sheet's extras.
+    #[serde(default, skip_serializing_if = "SheetTextFont::is_default")]
+    pub name_font: SheetTextFont,
+    /// Font of the file name, as [`Self::name_font`] (`sheet_file_fonts`).
+    #[serde(default, skip_serializing_if = "SheetTextFont::is_default")]
+    pub filename_font: SheetTextFont,
 }
 
 // ---------------------------------------------------------------------------

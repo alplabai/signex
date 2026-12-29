@@ -255,6 +255,8 @@ fn only_a_repeat_designator_has_a_stack() {
         pins: Vec::new(),
         instances: Vec::new(),
         library_sheet: None,
+        name_font: Default::default(),
+        filename_font: Default::default(),
     };
     assert_eq!(RepeatStack::of(&sheet), None);
     sheet.name = "Repeat(CH, 2, 3)".into();

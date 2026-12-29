@@ -905,6 +905,8 @@ mod note_format;
 pub use note_format::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
 mod text_style;
 pub use text_style::TextStyle;
+mod sheet_text_font;
+pub use sheet_text_font::SheetTextFont;
 mod rich_note_layout;
 pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,

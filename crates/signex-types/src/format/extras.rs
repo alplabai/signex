@@ -378,6 +378,17 @@ pub(in crate::format) struct SheetExtras {
     /// plain are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(in crate::format) note_styles: BTreeMap<String, crate::schematic::TextStyle>,
+    /// Fonts of sheet symbol names by symbol uuid (#4400, `snxsch/1.16`),
+    /// kept beside `child_sheets` as [`Self::note_styles`] is beside the
+    /// notes; only fonts with something set are listed.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(in crate::format) sheet_name_fonts: BTreeMap<String, crate::schematic::SheetTextFont>,
+    /// Fonts of sheet symbol file names, by symbol uuid.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(in crate::format) sheet_file_fonts: BTreeMap<String, crate::schematic::SheetTextFont>,
+    /// Fonts of sheet entry names, by entry uuid.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(in crate::format) sheet_entry_fonts: BTreeMap<String, crate::schematic::SheetTextFont>,
     /// Stored text widths (#2029); omitted when empty so a sheet without any
     /// re-saves byte-identical. A table, so a build that predates it keeps it
     /// as an unknown key of `[extras.sheet]`.
@@ -469,6 +480,9 @@ impl SheetExtras {
             && self.font_family.is_none()
             && self.note_font_families.is_empty()
             && self.note_styles.is_empty()
+            && self.sheet_name_fonts.is_empty()
+            && self.sheet_file_fonts.is_empty()
+            && self.sheet_entry_fonts.is_empty()
             && self.text_extents.is_empty()
             && self.drawing_placements.is_empty()
             && self.locked_objects.is_empty()
@@ -488,7 +502,10 @@ impl SheetExtras {
 
     pub(in crate::format) fn from_sheet(s: &SchematicSheet) -> Self {
         SheetExtras {
-            child_sheets: s.child_sheets.clone(),
+            child_sheets: super::sheet_font_extras::without_fonts(&s.child_sheets),
+            sheet_name_fonts: super::sheet_font_extras::name_fonts(&s.child_sheets),
+            sheet_file_fonts: super::sheet_font_extras::file_fonts(&s.child_sheets),
+            sheet_entry_fonts: super::sheet_font_extras::entry_fonts(&s.child_sheets),
             no_connects: s.no_connects.clone(),
             text_notes: s
                 .text_notes
