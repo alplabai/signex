@@ -181,7 +181,7 @@ fn sync_rules_analysis(app: &mut Signex) {
 }
 
 fn rules_analysis_key(app: &Signex, id: ProjectId) -> Option<AnalysisKeyRef<'_>> {
-    let drc = super::source::drc_rules_in(&app.document_state, id)?;
+    let drc = app.document_state.drc_rules_of(id)?;
     let text = drc.dsl.as_deref().unwrap_or_default();
     let project = app.document_state.project_by_id(id)?;
     let board = app.rules_board(id).map(|(path, _)| {

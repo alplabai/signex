@@ -1,20 +1,22 @@
 //! The `rules_*` catalog commands (#2398): the agent and CLI surface of the
-//! Rules tab. Each edit runs the same commit path as the tab's cells (one
-//! undo step on the project's rule history); each read answers with JSON.
+//! Rules tab. Each edit is planned in the core and stored here by the same
+//! commit path as the tab's cells (one undo step on the project's rule
+//! history); each read answers with JSON.
 //! Shapes: `docs/DRC_RULES.md`, "Rules manager".
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_drc::{LimitKind, WrittenRuleEdit};
-use signex_drc_dsl::table::{self, RuleDraft, RuleField, RuleKind};
+use signex_drc::LimitKind;
+use signex_drc_dsl::table::{self, RuleKind};
 use signex_i18n::RenderTranslatable;
 
-use super::edit_refusal;
 use super::json::{effective_json, flag_json, row_json};
-use super::source::{field_follow, rule_name};
+use super::source::store_drc_rules;
 use crate::app::command::board_layers::board_copper_layer;
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
 use crate::app::state::ProjectId;
+use crate::app::state::commands::rule_sets::set_json;
+use crate::app::state::commands::{RulesAnswer, RulesPlan};
 use crate::app::{Message, Signex};
 
 pub(super) type Ran = (CommandOutcome, Task<Message>);
@@ -53,129 +55,35 @@ pub(super) fn project_text(
     Ok((id, text))
 }
 
-/// Store `edited` as the project's rule text, the severity entries
-/// following `follows`, and answer `value`.
-fn commit(
-    app: &mut Signex,
-    id: ProjectId,
-    edited: String,
-    follows: &[WrittenRuleEdit<'_>],
-    value: Value,
-) -> Ran {
-    match app.commit_rules_text(id, edited, follows) {
-        Ok(()) => answered(value),
-        Err(reason) => refused(reason),
+/// Store the rules a `rules_*` command planned (`state/commands/drc_rules.rs`,
+/// `rule_sets.rs`) and answer it, or why they are not stored.
+pub(crate) fn run_rules_plan(app: &mut Signex, plan: RulesPlan) -> Result<Value, String> {
+    let RulesPlan {
+        project,
+        drc,
+        answer,
+    } = plan;
+    if let Some(drc) = drc {
+        store_drc_rules(app, project, drc)?;
     }
-}
-
-/// `rules_add {document, kind, values, scope?, layer?, pair?, severity?, name?}`.
-pub(crate) fn rules_add(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (id, src) = match project_text(app, args) {
-        Ok(found) => found,
-        Err(reason) => return refused(reason),
-    };
-    let Some(kind) = text(args, "kind").and_then(RuleKind::from_keyword) else {
-        let kinds: Vec<&str> = RuleKind::ALL.iter().map(|k| k.keyword()).collect();
-        return refused(format!("`kind` is one of {}", kinds.join(", ")));
-    };
-    let mut draft = RuleDraft::new(kind, text(args, "name").unwrap_or_default());
-    let fields = [
-        (RuleField::Scope, "scope"),
-        (RuleField::Layer, "layer"),
-        (RuleField::Pair, "pair"),
-        (RuleField::Severity, "severity"),
-    ];
-    for (field, name) in fields {
-        if let Some(value) = text(args, name)
-            && let Err(error) = draft.set(field, value)
-        {
-            return refused(edit_refusal(&error));
+    Ok(match answer {
+        RulesAnswer::Planned(answer) => answer,
+        RulesAnswer::Row(name) => {
+            let src = (app.rules_text_of(project))
+                .map(|(text, _)| text)
+                .unwrap_or_default();
+            let layer = app.rules_drc_layer(project);
+            let rows = table::table(&src);
+            json!({ "rule": rows.row(&name).map(|row| row_json(row, &src, layer)) })
         }
-    }
-    if let Err(error) = draft.set_values(text(args, "values").unwrap_or_default()) {
-        return refused(edit_refusal(&error));
-    }
-    match table::add_rule(&src, &draft) {
-        Ok((edited, name)) => {
-            let value = json!({ "id": format!("{}{name}", table::RULE_ID_PREFIX), "name": name });
-            // A stale entry for the name must not speak for the new rule.
-            commit(app, id, edited, &[WrittenRuleEdit::Dropped(&name)], value)
-        }
-        Err(error) => refused(edit_refusal(&error)),
-    }
-}
-
-/// `rules_set {document, id, field, value?}`; no `value` clears the field.
-pub(crate) fn rules_set(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (id, src) = match project_text(app, args) {
-        Ok(found) => found,
-        Err(reason) => return refused(reason),
-    };
-    let Some(rule) = text(args, "id") else {
-        return refused("needs the operand `id`");
-    };
-    let Some(field) = text(args, "field").and_then(RuleField::from_id) else {
-        let known: Vec<&str> = RuleField::ALL.iter().map(|f| f.id()).collect();
-        return refused(format!("`field` is one of {}", known.join(", ")));
-    };
-    let value = text(args, "value").unwrap_or_default();
-    let edited = match table::set_field(&src, rule, field, value) {
-        Ok(edited) => edited,
-        Err(error) => return refused(edit_refusal(&error)),
-    };
-    let follows: Vec<_> = field_follow(rule, field, value).into_iter().collect();
-    if let Err(reason) = app.commit_rules_text(id, edited.clone(), &follows) {
-        return refused(reason);
-    }
-    let name = match field {
-        RuleField::Name => value.trim(),
-        _ => rule_name(rule),
-    };
-    let rows = table::table(&edited);
-    let layer = app.rules_drc_layer(id);
-    let row = rows.row(name).map(|row| row_json(row, &edited, layer));
-    answered(json!({ "rule": row }))
-}
-
-/// `rules_remove {document, id}`.
-pub(crate) fn rules_remove(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (id, src) = match project_text(app, args) {
-        Ok(found) => found,
-        Err(reason) => return refused(reason),
-    };
-    let Some(rule) = text(args, "id") else {
-        return refused("needs the operand `id`");
-    };
-    match table::remove_rule(&src, rule) {
-        Ok(edited) => {
-            let follows = [WrittenRuleEdit::Dropped(rule_name(rule))];
-            commit(app, id, edited, &follows, json!({ "removed": rule }))
-        }
-        Err(error) => refused(edit_refusal(&error)),
-    }
-}
-
-/// `rules_enable {document, id, on}`.
-pub(crate) fn rules_enable(app: &mut Signex, args: &CommandArgs) -> Ran {
-    let (id, src) = match project_text(app, args) {
-        Ok(found) => found,
-        Err(reason) => return refused(reason),
-    };
-    let (Some(rule), Some(on)) = (text(args, "id"), flag(args, "on")) else {
-        return refused("needs the operands `id` and `on`");
-    };
-    match table::enable_rule(&src, rule, on) {
-        Ok(edited) => {
-            // Switched on, an `off` severity entry would keep it off.
-            let follows: Vec<_> = on
-                .then(|| WrittenRuleEdit::SwitchedOn(rule_name(rule)))
-                .into_iter()
+        RulesAnswer::Noted { mut answer, notes } => {
+            let notes: Vec<String> = (notes.iter())
+                .map(RenderTranslatable::render_en_us)
                 .collect();
-            let value = json!({ "id": rule, "enabled": on });
-            commit(app, id, edited, &follows, value)
+            answer["notes"] = json!(notes);
+            answer
         }
-        Err(error) => refused(edit_refusal(&error)),
-    }
+    })
 }
 
 impl Signex {
@@ -250,7 +158,7 @@ fn rules_list(app: &Signex, project: ProjectId, src: &str, args: &CommandArgs) -
         .map(|drc| drc.sets)
         .unwrap_or_default()
         .iter()
-        .map(|(name, set)| super::sets::set_json(name, set))
+        .map(|(name, set)| set_json(name, set))
         .collect();
     json!({
         "stored_in": origin,

@@ -23,12 +23,13 @@ use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 use crate::app::project_sheets::log_refusal;
 use crate::app::projector::{log_notice, log_notices};
+use crate::app::rules_tab::{rule_refusal, run_rules_plan};
 use crate::app::state::command_registry::CommandRoute;
 use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
-    PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
+    NetClassPlan, PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::keymap::AppCommandId;
@@ -122,6 +123,10 @@ fn plan_and_run(
         CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
         CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::NetClasses(NetClassPlan { board, command }) => Ok(CommandOutcome::Answered(
+            app.edit_board_net_classes(&board, *command)?,
+        )),
+        CommandPlan::Rules(plan) => Ok(CommandOutcome::Answered(run_rules_plan(app, plan)?)),
     });
     match ran {
         Ok(outcome) => (outcome, Task::none()),
@@ -133,6 +138,7 @@ fn plan_and_run(
 fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
     match refusal {
         PlanRefusal::Text(reason) => refused(reason),
+        PlanRefusal::Rules(refusal) => refused(rule_refusal(refusal)),
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())
         }

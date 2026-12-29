@@ -7,47 +7,21 @@ use std::path::PathBuf;
 
 use iced::Task;
 use signex_drc::{DrcRules, WrittenRuleEdit};
-use signex_drc_dsl::table::{self, RuleField};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::DrcRuleSet;
 
 use super::RulesText;
 use crate::app::command::{CommandArgs, OperandValue};
 use crate::app::document::{DocumentKey, UndoTarget};
+use crate::app::state::ProjectId;
+use crate::app::state::commands::drc_rules::set_rule_text;
 use crate::app::state::rules_history::RuleState;
-use crate::app::state::{DocumentState, ProjectId};
 use crate::app::{Message, Signex, TabKind};
 
 /// Why an undo, redo or a switch to the table waits: the text view holds
 /// typed text not applied, which it would drop.
 pub(crate) const TEXT_UNAPPLIED: &str =
     "the text view holds typed text that is not applied: Apply or Discard it first";
-
-/// The severity entry edit that follows setting `field` of rule `rule` (a
-/// name or `user::<name>`) to `value`, for the tab's cells and `rules_set`.
-pub(crate) fn field_follow<'a>(
-    rule: &'a str,
-    field: RuleField,
-    value: &'a str,
-) -> Option<WrittenRuleEdit<'a>> {
-    let name = rule_name(rule);
-    match field {
-        RuleField::Severity => Some(WrittenRuleEdit::SeveritySet(name)),
-        RuleField::Name => Some(WrittenRuleEdit::Renamed {
-            from: name,
-            to: value.trim(),
-        }),
-        RuleField::Enabled => table::parse_bool(value.trim())
-            .filter(|on| *on)
-            .map(|_| WrittenRuleEdit::SwitchedOn(name)),
-        _ => None,
-    }
-}
-
-/// The name in a rule id: `user::<name>` or the name itself.
-pub(crate) fn rule_name(rule: &str) -> &str {
-    rule.strip_prefix(table::RULE_ID_PREFIX).unwrap_or(rule)
-}
 
 #[cfg(test)]
 thread_local! {
@@ -59,16 +33,6 @@ thread_local! {
 #[cfg(test)]
 pub(crate) fn count_rules_copy() {
     RULES_COPIES.with(|copies| copies.set(copies.get() + 1));
-}
-
-/// `id`'s DRC rules, borrowed: the project's, else this machine's (what
-/// Run DRC reads while the project stores none).
-pub(crate) fn drc_rules_in(docs: &DocumentState, id: ProjectId) -> Option<&DrcRuleSet> {
-    let project = docs.project_by_id(id)?;
-    Some(match &project.data.rules {
-        Some(rules) => &rules.drc,
-        None => &docs.machine_rules.drc,
-    })
 }
 
 /// Where the rule text shown comes from.
@@ -293,18 +257,23 @@ fn commit_rules_text(
     text: String,
     follows: &[WrittenRuleEdit<'_>],
 ) -> Result<(), String> {
-    app.commit_drc_section(id, |drc| {
-        drc.dsl = (!text.trim().is_empty()).then_some(text);
-        for edit in follows {
-            signex_drc::follow_written_rule_edit(drc, *edit);
-        }
-    })
+    app.commit_drc_section(id, |drc| set_rule_text(drc, text, follows))
+}
+
+/// Store `after`, the DRC rules an edit planned in the core leaves, as one
+/// undo step ([`Signex::commit_drc_section`]).
+pub(super) fn store_drc_rules(
+    app: &mut Signex,
+    id: ProjectId,
+    after: DrcRuleSet,
+) -> Result<(), String> {
+    app.commit_drc_section(id, |drc| *drc = after)
 }
 
 fn rules_drc_of(app: &Signex, id: ProjectId) -> Option<DrcRuleSet> {
     #[cfg(test)]
     count_rules_copy();
-    drc_rules_in(&app.document_state, id).cloned()
+    app.document_state.drc_rules_of(id).cloned()
 }
 
 fn commit_drc_section(
