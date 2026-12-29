@@ -1171,6 +1171,38 @@ fn only_horizontal_and_vertical_segments_are_placed() {
     assert_eq!(report["segments"].as_array().map(Vec::len), Some(2));
 }
 
+/// `corner` bends the run whatever the window's draw mode is; left out, the
+/// draw mode does, its flip included.
+#[test]
+fn a_run_bends_by_its_corner_or_else_by_the_draw_mode() {
+    let ends = ["start=25.4,25.4", "end=38.1,38.1", "allow_open=true"];
+    // The grid points `ends` snap to.
+    let (a, b) = (grid(20.0, 20.0), grid(30.0, 30.0));
+    let vertical = json!([[a.x, a.y, a.x, b.y], [a.x, b.y, b.x, b.y]]);
+    let horizontal = json!([[a.x, a.y, b.x, a.y], [b.x, a.y, b.x, b.y]]);
+    for id in ["place_wire", "draw_wire", "place_bus", "draw_bus"] {
+        for (corner, segments) in [
+            (None, &vertical),
+            (Some("corner=90"), &horizontal),
+            (Some("corner=90_vertical"), &vertical),
+        ] {
+            let mut app = app_with(two_parts());
+            app.interaction_state.corner_rule.is_flipped = true;
+            let operands: Vec<&str> = ends.into_iter().chain(corner).collect();
+            let report = answered(run(&mut app, id, &operands));
+            assert_eq!(&report["segments"], segments, "{id} {corner:?}");
+        }
+        let mut app = app_with(two_parts());
+        for (corner, reason) in [
+            ("corner=any_angle", "only horizontal and vertical"),
+            ("corner=sideways", "`corner` is one of 90, 45_start"),
+        ] {
+            let operands: Vec<&str> = ends.into_iter().chain([corner]).collect();
+            refused_with(&mut app, id, &operands, reason);
+        }
+    }
+}
+
 #[test]
 fn a_run_through_a_symbol_body_is_refused_even_along_its_own_pins() {
     let mut app = app_with(two_parts());

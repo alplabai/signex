@@ -85,7 +85,7 @@ A point operand also takes a pin reference
 `<designator>.<pin>` (`R1.2`) or `<sheet name>.<entry name>` (`Charger.SDA`):
 the pin's tip, or the sheet entry's point, on the sheet the edit targets.
 `place_wire`, `draw_wire`, `place_bus` and `draw_bus` check a run before it
-lands and answer with a report (optional operands `allow_merge`,
+lands and answer with a report (optional operands `corner`, `allow_merge`,
 `allow_open`, `dry_run`); rules in [CLI.md](CLI.md), "Wire intent".
 
 `place_component library=.. part=.. at=x,y` places a row of an open library

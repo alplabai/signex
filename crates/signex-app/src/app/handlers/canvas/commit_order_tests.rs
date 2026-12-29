@@ -25,7 +25,6 @@ use crate::panels::{NoErcRuleEdit, PanelMsg};
 
 const CHANNEL: &str = "is a compiled view";
 const READ_ONLY: &str = "is read-only";
-const NOTHING: &str = "nothing was placed";
 const WIRE: Uuid = Uuid::from_u128(0x2704_0101);
 const SYMBOL: Uuid = Uuid::from_u128(0x2704_0102);
 const NO_ERC: Uuid = Uuid::from_u128(0x2704_0103);
@@ -293,8 +292,8 @@ fn commands() -> Vec<(&'static str, Vec<String>, &'static str)> {
     let given = |operands: &[&str]| operands.iter().map(|o| (*o).to_string()).collect();
     let run = ["start=25.4,50.8", "end=50.8,50.8", "allow_open=true"];
     vec![
-        ("place_wire", given(&run), NOTHING),
-        ("place_bus", given(&run), NOTHING),
+        ("place_wire", given(&run), CHANNEL),
+        ("place_bus", given(&run), CHANNEL),
         (
             "place_sheet_symbol",
             given(&[
