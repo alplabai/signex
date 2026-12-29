@@ -70,7 +70,8 @@ fn a_body_text_family_writes_1_20_and_round_trips_byte_for_byte() {
     assert!(text.contains("format = \"snxsch/1.20\""), "{text}");
     assert!(text.contains("font_family"), "{text}");
     let back = SnxSchematic::parse(&text).unwrap().sheet;
-    assert_eq!(back.lib_symbols, sheet(Some("Roboto")).lib_symbols);
+    // The tables' entries: the table type shares its storage and has no `==`.
+    assert_eq!(*back.lib_symbols, *sheet(Some("Roboto")).lib_symbols);
     assert_eq!(save(&back), text);
 }
 
