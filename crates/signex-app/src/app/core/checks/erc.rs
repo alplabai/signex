@@ -401,6 +401,42 @@ mod tests {
         );
     }
 
+    /// #4387: whose results the held ones are, for a kept run of P that also
+    /// read a loose sheet, and for a live check of P's sheet and a loose one.
+    #[test]
+    fn held_results_count_only_for_their_project_and_their_loose_sheets() {
+        let (p, q) = (ProjectId::test_id(1), ProjectId::test_id(2));
+        let [of_p, loose, unread] =
+            ["p.snxsch", "loose.snxsch", "unread.snxsch"].map(PathBuf::from);
+        let owner = |sheet: &Path| (sheet == of_p).then_some(p);
+
+        let mut kept = ErcRun::default();
+        assert!(!kept.was_run_for(Some(p), None, owner), "nothing held");
+        assert!(!kept.was_run_for(None, None, owner), "nothing held");
+        let run = kept.begin(1, Some(p), Some(p));
+        assert!(kept.end(run));
+        kept.keep(&outcome_on(&[&of_p, &loose]));
+        let mut live = ErcRun::default();
+        live.file_sheet(of_p.clone(), Vec::new());
+        live.file_sheet(loose.clone(), Vec::new());
+
+        for (held, erc) in [("a kept run", &kept), ("a live check", &live)] {
+            let counts = |project, sheet| erc.was_run_for(project, sheet, owner);
+            assert!(counts(Some(p), Some(of_p.as_path())), "{held}: P");
+            assert!(!counts(Some(q), None), "{held}: Q");
+            assert!(counts(None, Some(loose.as_path())), "{held}: read");
+            assert!(!counts(None, Some(unread.as_path())), "{held}: not read");
+            assert!(counts(None, None), "{held}: no project, no sheet in view");
+        }
+
+        kept.file_sheet(unread.clone(), Vec::new());
+        let of_q = |sheet: &Path| (sheet == unread).then_some(q);
+        assert!(
+            !kept.was_run_for(Some(q), None, of_q),
+            "a live check of Q beside P's kept run"
+        );
+    }
+
     #[test]
     fn a_sheet_forgotten_while_a_run_is_out_is_not_filed_by_it() {
         let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b1.snxsch"));
