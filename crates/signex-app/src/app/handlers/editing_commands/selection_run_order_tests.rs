@@ -403,6 +403,41 @@ fn autoplace_and_repair_name_read_only_then_the_lease_then_the_channel() {
     }
 }
 
+/// Autoplace Fields from operands asks in the same order; an unknown part is
+/// named after the lease and before the channel view.
+#[test]
+fn autoplace_from_operands_names_an_unknown_part_between_the_lease_and_the_channel() {
+    let document_operand = format!("document={}", path(FILE).display());
+    let command = AppCommandId::new("autoplace_fields").expect("a catalog id");
+    let (no_part, unknown) = ("no part", Uuid::from_u128(0x2326_00ff));
+    for (id, bars, expected, lines) in [
+        (PART, bars(true, true, true), READ_ONLY, 1),
+        (PART, bars(true, true, false), HELD_REASON, 1),
+        (PART, bars(true, false, false), CHANNEL, 1),
+        (LOCKED, bars(false, false, false), LOCKED_REF, 1),
+        (unknown, bars(true, true, false), HELD_REASON, 1),
+        (unknown, bars(true, false, false), no_part, 0),
+    ] {
+        let id = format!("id={id}");
+        let args = CommandArgs::parse_operands(&command, &[&document_operand, &id])
+            .expect("the operands parse");
+        let mut app = app_barred(bars);
+        let before = document(&app);
+        let mark = newest_entry_id();
+
+        let (outcome, _) = app.run_operands(&command, &args);
+
+        let CommandOutcome::Disabled { reason } = outcome else {
+            panic!("{id} {bars:?} is not refused: {outcome:?}");
+        };
+        let reason = reason.render_en_us();
+        assert!(reason.contains(expected), "{id} {bars:?}: {reason}");
+        let said = said_since(mark);
+        assert_eq!(said.len(), lines, "{id} {bars:?}: {said:?}");
+        assert_eq!(document(&app), before, "{id} {bars:?}");
+    }
+}
+
 /// With nothing to repair a channel view has nothing to refuse.
 #[test]
 fn a_repair_with_nothing_to_do_is_not_refused_on_a_channel_view() {
