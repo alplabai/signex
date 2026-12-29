@@ -55,9 +55,13 @@ fn sheet(style: TextStyle) -> SchematicSheet {
 }
 
 fn render(style: TextStyle) -> SvgRenderContext {
+    render_sheet(sheet(style))
+}
+
+fn render_sheet(schematic: SchematicSheet) -> SvgRenderContext {
     let sheet = SheetSnapshot {
         path: PathBuf::from("t.snxsch"),
-        schematic: sheet(style),
+        schematic,
         sheet_name: "S".to_string(),
         sheet_number: 1,
         sheet_count: 1,
@@ -150,17 +154,36 @@ fn a_bold_ports_name_box_is_measured_in_the_bold_cut() {
 /// than the same note plain.
 #[test]
 fn a_bold_notes_fill_box_is_as_wide_as_its_bold_text() {
+    // The box as the page prints it: planned by `plan_notes`, drawn by
+    // `push_plain_note_boxes`, read back from the rendered fill path.
     let width = |style: TextStyle| {
-        let mut note = sheet(style).text_notes[0].clone();
+        let mut sheet = sheet(style);
+        let note = &mut sheet.text_notes[0];
         note.text = "WIDE BOLD NOTE".into();
         note.fill = Some(signex_types::theme::Color::new(255, 255, 150, 255));
-        let alias = crate::svg::family::alias_for_family(None, None, "F1", note.style.face());
-        let b = crate::svg::layout_text::note_box(&note.text, alias, &note);
-        b.max_x - b.min_x
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        let filled = |fill: &Option<(f32, f32, f32)>| {
+            fill.is_some_and(|(r, g, b)| near(r, 1.0) && near(g, 1.0) && near(b, 150.0 / 255.0))
+        };
+        let boxes: Vec<f32> = (render_sheet(sheet).elements.iter())
+            .filter_map(|e| match e {
+                SvgElement::Path { commands, style } if filled(&style.fill_rgb) => {
+                    match commands.as_slice() {
+                        [SvgPathCommand::MoveTo(a), SvgPathCommand::LineTo(b), ..] => {
+                            Some(b.x - a.x)
+                        }
+                        _ => None,
+                    }
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(boxes.len(), 1, "{boxes:?}");
+        f64::from(boxes[0])
     };
     let (regular, bold) = (width(TextStyle::default()), width(BOLD));
     assert!(
-        bold > regular + 0.05,
-        "regular {regular} mm, bold {bold} mm"
+        bold > regular * 1.02,
+        "regular {regular}, bold {bold} (page units)"
     );
 }
