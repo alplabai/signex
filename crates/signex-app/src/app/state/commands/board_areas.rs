@@ -1,11 +1,12 @@
-//! `place_board_polygon_pour` and `place_board_pour_cutout` (#2470) on the
-//! board `document` names, on the `layer` named, over the outline `corners`
-//! gives (mm from the board origin, Y up), and for a pour on the board net
-//! `net`. Each adds the zone the tool's click adds for that outline
-//! (`signex_engine::pcb::area`), without the person's form, as one undo step,
-//! and answers with it; a pour's answer carries its fill. `place_board_fill`,
-//! `place_board_region` and `place_board_keepout` read their zone and answer
-//! here too (`command/board_area_operands.rs`).
+//! The area tools from their operands (#2470): `place_board_fill`,
+//! `place_board_region`, `place_board_polygon_pour`, `place_board_keepout`
+//! and `place_board_pour_cutout` on the board `document` names, on the
+//! `layer` named, over the outline named (`start` and `end` for a Fill,
+//! `corners` for the others, in mm from the board origin with Y up), and for
+//! a copper area on the board net `net`. Each adds the zone the tool's click
+//! adds for that outline (`signex_engine::pcb::area`), without the person's
+//! form, as one undo step, and answers with it; a pour's answer carries its
+//! fill.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -29,6 +30,39 @@ use crate::app::state::queries::text;
 use crate::app::state::{DocumentState, DrcSetup};
 
 impl DocumentState {
+    /// `place_board_fill document=<board> layer=<copper> start=x,y end=x,y
+    /// [net=..]`.
+    pub(super) fn plan_place_board_fill(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let label = ids::PCB_TOOL_FILL;
+        plan_area(self, call, operands, AreaKind::Fill, label).map_err(not_placed)
+    }
+
+    /// `place_board_region document=<board> layer=<copper> corners=..
+    /// [net=..]`.
+    pub(super) fn plan_place_board_region(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let label = ids::PCB_TOOL_REGION;
+        plan_area(self, call, operands, AreaKind::SolidRegion, label).map_err(not_placed)
+    }
+
+    /// `place_board_keepout document=<board> layer=<copper or keep-out>
+    /// corners=..`.
+    pub(super) fn plan_place_board_keepout(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let label = ids::PCB_TOOL_KEEPOUT;
+        plan_area(self, call, operands, AreaKind::Keepout, label).map_err(not_placed)
+    }
+
     /// `place_board_polygon_pour document=<board> layer=<copper> corners=..
     /// [net=..]`.
     pub(super) fn plan_place_board_polygon_pour(
@@ -128,7 +162,7 @@ fn named_net(board: &PcbBoard, operands: &OperandValues) -> Result<Option<u32>, 
 }
 
 /// The zone `id` the operands of `kind` make on `board`.
-pub(crate) fn new_zone(
+fn new_zone(
     board: &PcbBoard,
     kind: AreaKind,
     operands: &OperandValues,
@@ -154,7 +188,7 @@ pub(crate) fn new_zone(
 
 /// The area `id` as an answer carries it, with a pour's fill kept the edge
 /// gaps of `setup` (#4299).
-pub(crate) fn area_answer(
+fn area_answer(
     path: &Path,
     engine: &BoardEngine,
     setup: &DrcSetup,
