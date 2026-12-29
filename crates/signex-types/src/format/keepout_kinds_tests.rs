@@ -219,3 +219,26 @@ fn a_keepout_token_board_opens_read_only_in_a_1_26_reader() {
     assert_eq!(SNXPCB_VERSION.current, SNXPCB_FORMAT_KEEPOUT_KINDS);
     assert_eq!(token_of(&save(&empty_board())), SNXPCB_FORMAT_V1);
 }
+
+/// The keepout token outranks a pour's own edge clearance (1.26): a board
+/// with both writes the keepout token, and dropping only the keepout's set
+/// gives back 1.26.
+#[test]
+fn the_keepout_token_outranks_a_pours_edge_clearance() {
+    let mut pour = keepout_zone(None);
+    pour.uuid = Uuid::from_u128(0x4380);
+    pour.fill_type = crate::zone_pour::POUR_FILL.into();
+    pour.edge_clearance = Some(1.0);
+    let mut board = empty_board();
+    board.zones.push(keepout_zone(Some(vias_only())));
+    board.zones.push(pour);
+    let text = save(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_KEEPOUT_KINDS, "{text}");
+    let mut read = load(&text);
+    let id = |n: u128| Uuid::from_u128(n);
+    let of = |read: &PcbBoard, n| read.zones.iter().position(|z| z.uuid == id(n)).unwrap();
+    let (keepout, pour) = (of(&read, 0x4355), of(&read, 0x4380));
+    assert_eq!(read.zones[pour].edge_clearance, Some(1.0));
+    read.zones[keepout].keepout_forbids = None;
+    assert_eq!(token_of(&save(&read)), SNXPCB_FORMAT_V1_26);
+}
