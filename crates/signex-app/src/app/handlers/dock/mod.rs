@@ -61,6 +61,8 @@ mod sch_library;
 mod search_prefs_persist;
 #[cfg(test)]
 mod sheet_draft_save_all_tests;
+#[cfg(test)]
+mod sheet_font_row_tests;
 mod sheet_variables;
 #[cfg(test)]
 mod text_style_row_tests;

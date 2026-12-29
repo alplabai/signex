@@ -1293,7 +1293,7 @@ compile_rich_note id=<uuid>
   "height_mm", "shapes", "links", "problems", "compile_ms"}`; each problem
   is `{"severity", "line", "column", "message"}`, lines counted in the note.
 
-`set_object_text id=<uuid> field=designator|value|text [value=..] [document=..] [allow_merge=true]`
+`set_object_text id=<uuid> field=designator|value|text|name|file_name [value=..] [document=..] [allow_merge=true]`
 sets a part's designator or value, a power port's name (its `value`), a
 label's name or a text note's text (`text`), with the engine edit the
 Properties row of that field sends, in one undo step (#2953). A double click
@@ -1313,6 +1313,14 @@ kept; the answer's `"text"` is then `{"field", "style"}`, and with a `value`
 it gains `"style"`: `{"bold", "italic"}` as stored. A part whose designator
 or value has no stored text of its own is refused. As the font family, the
 style stays open on a locked label or text note.
+
+A sheet symbol's `field=name` or `field=file_name`, and a sheet entry's
+`field=text`, take their font only (#4400): `[font=..]` (empty: the sheet's
+font), `[font_size=..]` in mm, `bold` and `italic`, at least one of them, in
+one undo step. A `value` is refused, as those words are written in
+Properties, and `font` and `font_size` are refused on any other text. The
+answer's `"text"` is `{"field", "font", "font_size", "bold", "italic"}` as
+stored; `font` and `font_size` are `null` while unset.
 
 Renaming a label (`text`) or a power port (`value`) renames that one object
 only. When the new name joins two nets of the sheet (another net already has

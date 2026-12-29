@@ -11,15 +11,17 @@ use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind, TextSt
 
 use super::super::placement_operands::{run_edit, text};
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
+use super::sheet_text::set_sheet_text;
 use super::text_nets::{regroup_json, regroup_refusal};
 use super::{Placed, PlacedRefusal, Ran, run_placed_edits};
 use crate::app::Signex;
 
 /// The `field` operand's words, in the order the docs list them.
-pub(crate) const TEXT_FIELDS: [&str; 3] = ["designator", "value", "text"];
+pub(crate) const TEXT_FIELDS: [&str; 5] = ["designator", "value", "text", "name", "file_name"];
 
 /// The text `field` of `item` names on `sheet`: `designator` or `value` of a
-/// part (a power port's value is its name), `text` of a label or a note.
+/// part (a power port's value is its name), `text` of a label, a note or a
+/// sheet entry, `name` or `file_name` of a sheet symbol (#4400).
 pub(crate) fn text_target(
     sheet: &SchematicSheet,
     item: SelectedItem,
@@ -39,6 +41,9 @@ pub(crate) fn text_target(
         (SelectedKind::Symbol, "value") => Ok(TextTarget::SymbolValue(item.uuid)),
         (SelectedKind::Label, "text") => Ok(TextTarget::Label(item.uuid)),
         (SelectedKind::TextNote, "text") => Ok(TextTarget::TextNote(item.uuid)),
+        (SelectedKind::SheetPin, "text") => Ok(TextTarget::SheetEntry(item.uuid)),
+        (SelectedKind::ChildSheet, "name") => Ok(TextTarget::SheetName(item.uuid)),
+        (SelectedKind::ChildSheet, "file_name") => Ok(TextTarget::SheetFileName(item.uuid)),
         (_, word) if !TEXT_FIELDS.contains(&word) => Err(format!(
             "`field` is one of {}, got `{word}`",
             TEXT_FIELDS.join(", ")
@@ -48,18 +53,20 @@ pub(crate) fn text_target(
 }
 
 /// The field word of `target`, as the answer names it.
-fn field_word(target: TextTarget) -> &'static str {
+pub(super) fn field_word(target: TextTarget) -> &'static str {
     match target {
         TextTarget::SymbolReference(_) => "designator",
         TextTarget::SymbolValue(_) => "value",
-        TextTarget::Label(_) | TextTarget::TextNote(_) => "text",
+        TextTarget::Label(_) | TextTarget::TextNote(_) | TextTarget::SheetEntry(_) => "text",
+        TextTarget::SheetName(_) => "name",
+        TextTarget::SheetFileName(_) => "file_name",
     }
 }
 
-/// `set_object_text id=.. field=designator|value|text [value=..] [bold=..]
-/// [italic=..] [document=..]`. With `bold` or `italic` and no `value`, only
+/// `set_object_text id=.. field=.. [value=..] [bold=..] [italic=..] [font=..]
+/// [font_size=..] [document=..]`. With `bold` or `italic` and no `value`, only
 /// the style is set (#4394); without any of them `value` is the empty text,
-/// as before.
+/// as before. A sheet text takes its font alone (#4400).
 pub(in crate::app::command) fn set_object_text(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let item = app.placed_item_operand(args)?;
@@ -72,6 +79,12 @@ pub(in crate::app::command) fn set_object_text(app: &mut Signex, args: &CommandA
             let target = text_target(engine.document(), item, &field)?;
             (target, style_change(args, engine.document(), target)?)
         };
+        if target.is_sheet_text() {
+            return set_sheet_text(app, args, item, target, style);
+        }
+        if args.operand("font").is_some() || args.operand("font_size").is_some() {
+            return Err("`font` and `font_size` are for a sheet symbol's texts".into());
+        }
         if args.operand("value").is_none()
             && let Some(style) = style
         {
@@ -251,7 +264,7 @@ fn stored_object_text(app: &Signex, target: TextTarget) -> Option<String> {
     signex_engine::stored_text(engine.document(), target, placement.as_ref())
 }
 
-fn apply_placed_edits(
+pub(super) fn apply_placed_edits(
     app: &mut Signex,
     commands: Vec<signex_engine::Command>,
 ) -> Result<(), PlacedRefusal> {

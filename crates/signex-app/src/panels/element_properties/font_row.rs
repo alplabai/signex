@@ -408,6 +408,58 @@ pub(in crate::panels) fn info_text_style(
     signex_types::schematic::TextStyle::from_cell(&cell).unwrap_or_default()
 }
 
+/// The Font, Font Size and Style rows of a sheet symbol's name or file name
+/// or of a sheet entry (#4400). "Default" is the unset family or size.
+pub(in crate::panels) fn sheet_font_rows<'a>(
+    i18n: &signex_i18n::I18n,
+    muted: Color,
+    target: signex_engine::TextTarget,
+    (family, size_pt): (Option<&str>, Option<u32>),
+    style: signex_types::schematic::TextStyle,
+) -> Element<'a, PanelMsg> {
+    use signex_i18n::{ids, t};
+    let default = crate::choice::Choice {
+        value: None,
+        label: i18n.message_plain(ids::PROPERTIES_FONT_DEFAULT, &[]),
+    };
+    let sized = |pt: u32| crate::choice::Choice {
+        value: Some(pt),
+        label: size_choice(i18n, pt).label,
+    };
+    let mut choices = vec![default.clone()];
+    choices.extend(FONT_SIZES_PT.into_iter().map(sized));
+    let sp = crate::styles::Spacing::DEFAULT;
+    let size = iced::widget::pick_list(
+        Some(size_pt.map_or(default, sized)),
+        choices,
+        |c: &crate::choice::Choice<Option<u32>>| c.label.clone(),
+    )
+    .graphite()
+    .on_select(move |c: crate::choice::Choice<Option<u32>>| {
+        PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::SheetTextSizePicked {
+            target,
+            size_pt: c.value,
+        })
+    })
+    .padding([sp.xs, sp.s + sp.xs])
+    .width(Length::Fill);
+    iced::widget::column![
+        font_family_row(
+            t!(i18n, ids::PROPERTIES_FONT),
+            family,
+            muted,
+            move |family| PanelMsg::EditTextFontFamily(target, family),
+            i18n,
+        ),
+        super::rows::labelled_row(t!(i18n, ids::PROPERTIES_FONT_SIZE), size.boxed()),
+        text_style_row(i18n, style, move |style| {
+            PanelMsg::PlacedEdit(crate::panels::PlacedEditMsg::TextStylePicked { target, style })
+        }),
+    ]
+    .width(Length::Fill)
+    .boxed()
+}
+
 /// The "Font Size  [10 pt ▾] [B I U T]" row: the size list and the text
 /// style buttons on one row. `on_pick` builds the message for a size.
 pub(in crate::panels) fn font_size_row<'a>(

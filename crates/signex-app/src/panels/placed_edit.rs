@@ -50,6 +50,12 @@ pub enum NoteLength {
 /// What a placed object's Properties rows send.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlacedEditMsg {
+    /// A pick in the Font Size row of a sheet symbol text or a sheet entry
+    /// (#4400), in points; `None` is Default.
+    SheetTextSizePicked {
+        target: signex_engine::TextTarget,
+        size_pt: Option<u32>,
+    },
     /// A keystroke in a box: kept as the draft until Enter.
     Typed {
         item: SelectedItem,

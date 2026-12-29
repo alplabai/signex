@@ -205,7 +205,9 @@ pub const SYMBOL_PARAMETER: &[Operand] = &[
 /// part, or `text` of a label or a text note; a left-out `value` is empty.
 /// `allow_merge` lets a rename join or split the sheet's nets (#4068).
 /// `bold` and `italic` set that text's style (#4394); with either and no
-/// `value`, only the style is set.
+/// `value`, only the style is set. `font` and `font_size` are for a sheet
+/// symbol's `name` and `file_name` and a sheet entry's `text`, which take no
+/// `value` (#4400).
 pub const OBJECT_TEXT: &[Operand] = &[
     required("id", OperandKind::Text),
     required("field", OperandKind::Text),
@@ -214,6 +216,8 @@ pub const OBJECT_TEXT: &[Operand] = &[
     optional("allow_merge", OperandKind::Bool),
     optional("bold", OperandKind::Bool),
     optional("italic", OperandKind::Bool),
+    optional("font", OperandKind::Text),
+    optional("font_size", OperandKind::Length),
 ];
 /// One sheet variable: its `name` and `value` (left out or empty: the
 /// variable stays, with no value), or `remove=true` to delete it.
