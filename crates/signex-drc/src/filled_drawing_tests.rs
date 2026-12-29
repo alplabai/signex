@@ -3,11 +3,13 @@
 //! area there; the Gerber writes it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::Map;
 use signex_i18n::{I18n, RenderTranslatable};
 use signex_types::pcb::{BoardGraphic, PadType, PcbBoard, Point};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb_text_face::{DrawnGlyphs, GlyphRegion, GlyphSource};
 use signex_types::violation::Severity;
 
 use super::findings::{NoteLevel, check_report, run_is_complete, run_notes_by_level};
@@ -78,6 +80,48 @@ fn probe_an_inverted_strings_box_over_a_pad_is_a_silk_finding() {
         !report.violations.is_empty() || !run_is_complete(&report),
         "no finding, and the run is complete"
     );
+}
+
+/// TrueType silkscreen is measured by its filled outlines: ink below the
+/// line's box is found, and box no outline fills is not (#4383).
+#[test]
+fn a_truetype_string_is_measured_by_its_outlines() {
+    let land = pad(1, (0.0, 0.0), 1, PadType::Smd, "TopCopper");
+    let mut b = board(vec![footprint(1, vec![land])], vec![], vec![]);
+    let mut text = super::drawn_copper_tests::string("TopSilkscreen", -1.5);
+    text.position.x = 0.0;
+    text.face.font = Some("Sans".into());
+    let bar = |top: f64, bottom: f64| {
+        let mut drawn = text.clone();
+        drawn.drawn_glyphs = Some(Arc::new(DrawnGlyphs {
+            drawn_for: GlyphSource::of(&text).expect("a family"),
+            regions: vec![GlyphRegion {
+                outline: vec![
+                    Point::new(-0.2, top),
+                    Point::new(0.2, top),
+                    Point::new(0.2, bottom),
+                    Point::new(-0.2, bottom),
+                ],
+                holes: Vec::new(),
+            }],
+            width_mm: 1.0,
+            drawn_from: None,
+            miss: None,
+        }));
+        drawn
+    };
+    let found = |b: &PcbBoard| {
+        report_with(b, Limit::MinSilkToPad(150_000))
+            .violations
+            .len()
+    };
+    // Down to y = -0.3, over the pad's top edge at -0.5.
+    b.texts.push(bar(-0.5, 1.2));
+    assert_eq!(found(&b), 1);
+    // The string now sits on the pad, its only ink 2 mm above it.
+    b.texts[0] = bar(-2.5, -2.0);
+    b.texts[0].position.y = 0.0;
+    assert_eq!(found(&b), 0);
 }
 
 /// The run's incomplete notes, in en-US.

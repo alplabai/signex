@@ -6,8 +6,8 @@
 use std::collections::BTreeSet;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, board_graphic_placement, board_graphic_strokes, graphic_strokes,
-    mm_to_nm, text_shape, tracks_on_tracks,
+    ItemRef, PointNm, Shape, board_graphic_placement, board_graphic_strokes, board_text_silk,
+    graphic_strokes, mm_to_nm, tracks_on_tracks,
 };
 use signex_drc::Violation;
 use signex_types::corner::{CornerMode, CornerRule};
@@ -157,7 +157,13 @@ pub(super) fn silk_to_pad(board: &PcbBoard, v: &Violation) -> Result<Vec<Plan>, 
         ));
     };
     let theirs = [pad_copper];
-    let clearing = away(&mine, &theirs)
+    // A string's filled ink is many pieces: head away from all of it, not
+    // from its first piece.
+    let heading = match id {
+        BoardItemId::Text(_) if mine.len() > 1 => bounds_of(&mine),
+        _ => mine.clone(),
+    };
+    let clearing = away(&heading, &theirs)
         .and_then(|dir| Some((dir, clearing_move(&mine, &theirs, dir, v.required_nm)?)));
     let Some((dir, mm)) = clearing else {
         return Err(LeftReason::CannotChange(
@@ -241,13 +247,26 @@ fn hole_disc(board: &PcbBoard, item: ItemRef) -> Option<Vec<Shape>> {
     }])
 }
 
+/// The upright box around `shapes`, as one shape; empty for none.
+fn bounds_of(shapes: &[Shape]) -> Vec<Shape> {
+    let all = shapes.iter().map(Shape::aabb).reduce(|a, b| a.union(&b));
+    all.map(|b| Shape::Rect {
+        center: PointNm::new((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2),
+        half_w: (b.max.x - b.min.x) / 2,
+        half_h: (b.max.y - b.min.y) / 2,
+        rotation_deg: 0.0,
+    })
+    .into_iter()
+    .collect()
+}
+
 /// The silkscreen of the board string or drawing `id`, as the check
 /// measures it.
 fn silk_shapes(board: &PcbBoard, id: BoardItemId) -> Option<Vec<Shape>> {
     match id {
         BoardItemId::Text(uuid) => {
             let text = board.texts.iter().find(|t| t.uuid == uuid)?;
-            Some(vec![text_shape(text).ok()?])
+            board_text_silk(text).ok()
         }
         BoardItemId::Graphic(uuid) => {
             let graphic = board.graphics.iter().find(|g| g.uuid == uuid)?;

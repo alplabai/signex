@@ -168,6 +168,34 @@ fn rules_with(board: &signex_types::pcb::PcbBoard, silk_to_pad: i64) -> signex_d
     rules(board, vec![Limit::MinSilkToPad(silk_to_pad)])
 }
 
+/// An inverted string's printed box is wider than its glyph box: only the
+/// box's end is too near the pad, and the string moves along its line (#4383).
+#[test]
+fn an_inverted_strings_box_near_a_pad_moves_clear_of_it() {
+    let label = json!({
+        "uuid": Uuid::from_u128(41), "text": "SIGNEX1234",
+        "position": {"x": -4.0, "y": 0.0},
+        "layer": "TopSilkscreen", "font_size": 1.0, "rotation": 0.0
+    });
+    let mut before = board(json!({
+        "footprints": [part(31, (0.0, 0.0), smd_pad(32))],
+        "texts": [label],
+    }));
+    before.texts[0].face.inverted = true;
+    let rules = rules(&before, vec![Limit::MinSilkToPad(200_000)]);
+    assert_eq!(
+        signex_drc::run(&before, &rules).count(ViolationKind::SilkToPad),
+        1
+    );
+    let run = fix_every(&before, &rules, FixRule::SilkToPad);
+    assert_clean_fix(&before, &rules, &run);
+    let moved = run.board.texts[0].position;
+    assert!(
+        moved.x < -4.4 && moved.y.abs() < 0.05,
+        "leftward: {moved:?}"
+    );
+}
+
 /// A part's own silkscreen over its pad is the footprint's to change: the
 /// finding is left.
 #[test]

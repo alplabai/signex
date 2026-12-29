@@ -97,7 +97,9 @@ pub use copper::{
     layer_mask, net_at, no_net_copper, pad_layers, pad_pieces, pad_pieces_full, pad_removed_layers,
     pieces_on, via_layers, via_pieces, via_pieces_full, via_removed_layers,
 };
-pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
+pub use drawn_copper::{
+    DrawnCopperFault, board_graphic_copper, board_text_copper, board_text_silk, drawn_copper,
+};
 pub use drill_slot::{pad_drill_slot, pad_hole_shape};
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
 pub use extent::{items_extent, items_named};

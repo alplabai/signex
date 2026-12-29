@@ -137,8 +137,10 @@ keepouts alone.
 | Short circuit | always | copper of two nets that touches; copper of no net counts as another net |
 
 What each measurement leaves out for now: a part's silkscreen is the strokes
-of its drawings, and a part's own texts are not measured; a board string is
-the box its glyphs fill. A mask opening is a pad's copper grown by its
+of its drawings, and a part's own texts are not measured; a board string in
+the stroke font is the box its glyphs fill, while a TrueType or inverted
+string is its printed ink, the filled outlines or the box with the text cut
+out (#4383). A mask opening is a pad's copper grown by its
 resolved expansion (#3228), a via not tented on that side grown by its manual
 expansion, or a track with a manual mask expansion. A pad is measured on each
 side at its size on that side's copper (#4308), as the mask image and the 3D

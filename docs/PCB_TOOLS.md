@@ -1235,7 +1235,10 @@ An inverted string is a filled box around the text with the text cut
 out of it, the stroke text's own strokes or the glyph outlines. The box
 covers the line and the ink, grown by the margin. On a copper layer the
 whole box is copper of no net, so the design rule check measures the
-box, not only the text (Behaviour changes, #4383).
+box, not only the text (Behaviour changes, #4383). On a silkscreen layer
+the silkscreen checks and their fix measure the same printed ink of a
+TrueType or inverted string; a plain stroke string is still measured by
+the box its glyphs fill, and a string that draws nothing is not measured.
 
 ## Arc
 
