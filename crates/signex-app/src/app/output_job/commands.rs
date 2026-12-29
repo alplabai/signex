@@ -69,7 +69,7 @@ pub(super) fn edit_job_by_command(
     args: &CommandArgs,
     plan: fn(&OperandValues) -> Result<JobEdit, String>,
 ) -> Ran {
-    let edit = match plan(&args.operands.values) {
+    let edit = match plan(args.operand_values()) {
         Ok(edit) => edit,
         Err(why) => return refused(Path::new(""), why),
     };
