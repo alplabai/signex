@@ -13,7 +13,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -23,7 +23,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_EDIT_SELECTED_OBJECT_PROPERTIES),
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -33,7 +33,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -43,7 +43,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -53,7 +53,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -63,7 +63,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -84,7 +84,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_DATASHEET),
         group: CommandGroup::General,
         enable: Enablement::RequiresSelection,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         // It opens the datasheet's address in the system browser.
         needs_network: true,
         capability: Some(crate::capability::Capability::Read),
@@ -111,7 +111,7 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_PARAMETER_MANAGER),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

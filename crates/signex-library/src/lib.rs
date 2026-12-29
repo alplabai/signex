@@ -50,6 +50,7 @@ pub mod param_edit;
 pub mod part_footprint;
 pub mod pin_name_match;
 pub mod placed_value;
+pub mod ports;
 pub mod pricing;
 pub mod pricing_refresh;
 pub mod pricing_refresh_rows;
@@ -175,7 +176,7 @@ pub use primitive::{
     StepFileRefusal, Symbol, SymbolFile, SymbolGraphic, SymbolGraphicKind, SymbolLoadRepair,
     SymbolPin, UnstorablePinText, chain_into_closed_contour, check_step_bytes,
     duplicate_pin_numbers, has_step_extension, normalize_arc_endpoints_deg, refuse_size,
-    step_model_hash, textconv_footprint_text, unique_copy_name,
+    step_model_hash, textconv_footprint_bytes, textconv_footprint_text, unique_copy_name,
 };
 pub use range_filter::{
     EQUALS_RELATIVE_TOLERANCE, FilterBound, RangeFilter, RangeOn, RangeOp, RangeVerdict,

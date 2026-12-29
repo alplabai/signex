@@ -35,7 +35,9 @@ Each converter is installed separately. Signex finds it by:
 Signex lists no converter by name: each candidate is asked `describe --json`
 (§2.1, a few seconds at most) and offered only when it answers with a
 supported contract, so a single-file importer without `describe` is not
-offered for libraries. The same program found twice (by canonical path) is
+offered for libraries. A candidate whose `describe` ends while a process it
+started still holds its standard output is set aside after about 2 s, with that
+reason. The same program found twice (by canonical path) is
 listed once; when two converters read the same extension, both are offered.
 A converter path set in Preferences is a follow-up; there is no such
 preference yet.
@@ -276,7 +278,8 @@ converter is started suspended, put in the job, then resumed, so nothing
 it starts can be outside it. Where the system refuses a job,
 only the converter process itself is killed. After the converter exits,
 its pipes are read for at most 2 s more, so a process it left behind
-cannot hold the import. On Unix the exited converter is reaped only after
+cannot hold the import, and whatever is left of its process group is then
+killed on Unix too. On Unix the exited converter is reaped only after
 the group kills that follow its exit (#3784): until then its process id
 holds the group id, so a kill never reaches a group the system has given
 to another program.

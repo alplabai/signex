@@ -157,7 +157,6 @@ fn updating() -> Signex {
         mode: RunMode::Update,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });
@@ -227,7 +226,6 @@ fn importing_into(output: String) -> Signex {
         mode: RunMode::Import,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });

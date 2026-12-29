@@ -378,14 +378,14 @@ fn run_footprint_swap(
             .map_err(|error| SwapRefusal::NotRun(error.to_string()))?;
     } else {
         let group = app.mint_undo_group();
-        let changed = app.run_linked_footprints(plan.sheets, group, what);
+        let run = app.run_linked_footprints(plan.sheets, group, what);
         match app.execute_board_commands_grouped(board, swap.commands, step, group) {
             Ok(_) => {
                 let kind = crate::app::UndoGroupKind::FootprintSwap;
-                app.commit_linked_footprints(changed, group, board.to_path_buf(), kind);
+                app.land_linked_footprints(run, board.to_path_buf(), kind);
             }
             Err(error) => {
-                app.roll_back_linked_footprints(&changed, group, what);
+                app.put_group_back(run, what);
                 return Err(SwapRefusal::NotRun(error.to_string()));
             }
         }

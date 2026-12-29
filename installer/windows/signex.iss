@@ -7,6 +7,8 @@
 ; /DArch     — "x64" or "arm64" — picks the right binary source path
 ; /DBinary   — absolute path to the compiled signex.exe; overrides the
 ;              target-default when testing locally.
+; /DTextconv — absolute path to the compiled signex-textconv.exe, the footprint
+;              diff program git runs; without it none is installed.
 ;
 ; Another product on signex-app sets these to install beside Signex
 ; (docs/BUILDING_ON_SIGNEX_APP.md, "Packages"); without them this is Signex:
@@ -124,6 +126,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#Binary}"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef Textconv
+Source: "{#Textconv}"; DestDir: "{app}"; DestName: "signex-textconv.exe"; Flags: ignoreversion
+#endif
 ; Licenses of the fonts compiled into the binary (#1179).
 Source: "..\..\crates\signex-app\assets\fonts\OFL-*.md"; DestDir: "{app}\licenses\fonts"; Flags: ignoreversion
 ; The typst-assets fonts the Design Notebook embeds: OFL, GUST, Bitstream Vera (#3023).

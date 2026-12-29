@@ -3,7 +3,7 @@
 //! each issues the write, or the read, of its own place and nothing else.
 
 use signex_commands::admission::{ConfineRule, Decision, RuleId, Subject, unrestricted};
-use signex_io::{ArtifactWrite, PickedFileWrite, PickedFolderWrite, StoreKey};
+use signex_io::{ArtifactWrite, FileByPathWrite, PickedFileWrite, PickedFolderWrite, StoreKey};
 
 use super::stamp::NotAdmitted;
 use super::{Admission, EffectTarget};
@@ -28,6 +28,13 @@ fn picked_output(name: &str) -> PickedFileWrite {
     PickedFileWrite {
         file: output(name),
         makes_folder: true,
+    }
+}
+
+fn by_path_output(name: &str) -> FileByPathWrite {
+    FileByPathWrite {
+        file: output(name),
+        replaces_link: true,
     }
 }
 
@@ -105,6 +112,16 @@ fn a_picked_file_stamp_issues_the_write_of_that_file_and_nothing_else() {
     let beside = Effect::WritePickedFile(picked_output("b.pdf")).issue(&stamp);
     assert_eq!(
         beside.err(),
+        Some(IssueRefused::OutsideTarget(key("b.pdf")))
+    );
+    let by_path = |name| {
+        Effect::WriteFileByPath(by_path_output(name))
+            .issue(&stamp)
+            .err()
+    };
+    assert_eq!(by_path("a.pdf"), None);
+    assert_eq!(
+        by_path("b.pdf"),
         Some(IssueRefused::OutsideTarget(key("b.pdf")))
     );
     for other in [
@@ -195,10 +212,13 @@ fn no_command_stamp_writes_a_picked_file() {
         EffectTarget::Exact(key("a.pdf")),
     );
 
-    assert_eq!(
-        Effect::WritePickedFile(picked_output("a.pdf"))
-            .issue(&command)
-            .err(),
-        Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
-    );
+    for write in [
+        Effect::WritePickedFile(picked_output("a.pdf")),
+        Effect::WriteFileByPath(by_path_output("a.pdf")),
+    ] {
+        assert_eq!(
+            write.issue(&command).err(),
+            Some(IssueRefused::Rule(RuleId::EffectExceedsCapability))
+        );
+    }
 }

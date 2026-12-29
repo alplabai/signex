@@ -125,7 +125,7 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
         watch.before(app, &edit.path);
-        let done = run_route(app, edit.handler, &edit.args);
+        let done = run_route(app, &edit.id, edit.handler, &edit.args);
         recorder.after_edit(app, sheets, index, edit.id.as_str());
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         (ran.touched).extend(watch.after(app, index, &edit.path, taken));

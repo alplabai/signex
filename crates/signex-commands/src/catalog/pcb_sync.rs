@@ -36,7 +36,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_COMPARE_BOARD_WITH_SCHEMATIC),
         group: CommandGroup::Schematic,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -90,7 +90,7 @@ pub(super) const PCB_SYNC: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_ASSIGN_FOOTPRINTS),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

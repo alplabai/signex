@@ -2,7 +2,8 @@
 //! window. `check <library>` checks a library folder (#3111, see
 //! `library_check`); `textconv <file>` prints a footprint file with each embedded
 //! model's `data` block as one summary line (#3109), for git's `textconv`
-//! diff driver; see `docs/CLI.md`, "Library tools".
+//! diff driver (repositories set up before `signex-textconv` name this verb);
+//! see `docs/CLI.md`, "Library tools".
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -63,12 +64,7 @@ pub fn run(command: &LibraryCommand, out: &mut impl Write) -> Result<bool, Strin
         LibraryCommand::Textconv(file) => {
             let bytes = std::fs::read(file)
                 .map_err(|error| format!("reading {}: {error}", file.display()))?;
-            // A file that is not text is printed as it is: git still diffs it.
-            let shown = match std::str::from_utf8(&bytes) {
-                Ok(text) => signex_library::textconv_footprint_text(text).into_bytes(),
-                Err(_) => bytes,
-            };
-            out.write_all(&shown)
+            out.write_all(&signex_library::textconv_footprint_bytes(bytes))
                 .map(|()| true)
                 .map_err(|error| format!("writing to standard output: {error}"))
         }

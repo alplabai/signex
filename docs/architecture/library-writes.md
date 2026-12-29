@@ -222,7 +222,8 @@ missing, so a user's own value stays.
   `.gitattributes` gains `* -text` and `*.snxfpt diff=snxfpt`, and the first
   commit records it. The repository's own config gains
   `core.autocrlf = false`, which wins over a user's global setting, and,
-  when a `signex-cli` is found, `diff.snxfpt.textconv`. A linked
+  when `signex-textconv` (else `signex-cli`) is found,
+  `diff.snxfpt.textconv`. A linked
   `.gitattributes` is neither read nor committed.
 - **At Enable Version Control, library scope** (`vcs_init_files`): the same
   two lines go into the planned `.gitattributes` (after the LFS block when
@@ -250,7 +251,7 @@ missing, so a user's own value stays.
   holds a model's `data` block, both sides go through
   `textconv_footprint_text` in-process and are compared with
   `git2::Patch::from_buffers`, so Show differences… lists the summary line
-  `signex-cli library textconv` prints; its line numbers count the summarised
+  `signex-textconv` prints; its line numbers count the summarised
   text. The summary is computed from the data itself and only for values
   the TOML parser reads as a `[[models]]` entry's `data` (`docs/CLI.md`,
   "library textconv"). A side that is not UTF-8 or does not parse, or a

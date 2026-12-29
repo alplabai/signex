@@ -89,6 +89,7 @@ define_ids! {
     NOTICE_DELETE_STILL_RESTORING = "notice-delete-still-restoring";
     NOTICE_QUIT_HELD_REWRITE = "notice-quit-held-rewrite";
     NOTICE_QUIT_HELD_PATH_OP = "notice-quit-held-path-op";
+    NOTICE_QUIT_HELD_EXPORT = "notice-quit-held-export";
     NOTICE_RENAME_FAILED_WHY = "notice-rename-failed-why";
     NOTICE_RENAME_READ_ONLY_PARENTS = "notice-rename-read-only-parents";
     NOTICE_RENAME_REFS_FAILED = "notice-rename-refs-failed";
@@ -133,6 +134,7 @@ define_ids! {
     NOTICE_NETLIST_EXPORT_FAILED = "notice-netlist-export-failed";
     NOTICE_OUTPUT_JOB_FAILED = "notice-output-job-failed";
     NOTICE_OUTPUT_JOB_STOPPED_PART_WAY = "notice-output-job-stopped-part-way";
+    NOTICE_OUTPUT_JOB_UNFINISHED = "notice-output-job-unfinished";
     NOTICE_OUTPUT_JOB_OUT_OF_DATE = "notice-output-job-out-of-date";
     NOTICE_SHEET_PNG_FAILED = "notice-sheet-png-failed";
     NOTICE_PREVIEW_NO_PAGES = "notice-preview-no-pages";

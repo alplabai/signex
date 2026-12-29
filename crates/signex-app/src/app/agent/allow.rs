@@ -146,7 +146,11 @@ pub(super) fn refusal(command: &AppCommandId) -> Option<String> {
             "`{id}` opens a dialog; on the agent channel send `{form}` with its `document`"
         ));
     }
-    if let Some(reason) = meta.headless_refusal() {
+    // The channel is a window's: a command that needs one to show what it
+    // does passes on to the checks below.
+    if !meta.is_shown_in_a_window()
+        && let Some(reason) = meta.headless_refusal()
+    {
         return Some(reason);
     }
     if opens_in_project(id) {
@@ -910,6 +914,16 @@ mod tests {
                 .unwrap()
                 .contains("unknown command")
         );
+    }
+
+    /// #2326: a command refused without a window is taken by the channel, so
+    /// an attached client still runs it.
+    #[test]
+    fn every_command_shown_in_a_window_is_on_the_channel() {
+        use signex_commands::catalog::window_only::SHOWN_IN_A_WINDOW;
+        for name in SHOWN_IN_A_WINDOW.iter().copied().flatten().copied() {
+            assert_eq!(refusal(&id(name)), None, "{name}");
+        }
     }
 
     /// #2326: a command an agent can run, headless or on the channel, answers

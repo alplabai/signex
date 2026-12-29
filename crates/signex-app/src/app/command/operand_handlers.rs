@@ -14,7 +14,6 @@ use signex_engine::StepOrigin;
 
 use super::agent_edits as agent;
 use super::board_area_operands as area;
-use super::board_edit_operands as board_edit;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
@@ -30,7 +29,6 @@ use super::footprint_assign_operands as fp_assign;
 use super::footprint_pad_operands as fp_pads;
 use super::footprint_place_operands as fp_place;
 use super::footprint_sketch_operands as fp_sketch;
-use super::footprint_text_operands as fp_text;
 use super::hierarchy_operands as hierarchy;
 use super::layer_strip_operands as strip;
 use super::library_dialog_operands as lib_dialog;
@@ -48,14 +46,12 @@ use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
 use super::selection_filter_operands as filter;
-use super::selection_operands as selection;
 use super::sheet_swap_operands as sheet_swap;
 use super::sheet_sync_operands as sheet_sync;
 use super::smart_paste_operands as smart_paste;
 use super::start_project_operands as start_rows;
 use super::symbol_pin_operands as symbol_pins;
 use super::symbol_shape_operands as symbol_shape;
-use super::thermal_operands as thermal;
 use super::{CommandArgs, CommandOutcome, enablement};
 use crate::app::block_diagram as diagram;
 use crate::app::board_output as output;
@@ -70,7 +66,7 @@ use crate::app::notebook_references::commands as notebook;
 use crate::app::project_tab as project;
 use crate::app::rooms;
 use crate::app::state::command_registry::{
-    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, NETS_GUI_ONLY,
+    CommandRegistry, CommandRegistryBuilder, CommandRoute, DuplicateCommand, GUI_ONLY,
 };
 use crate::app::state::commands::CORE_COMMANDS;
 use crate::app::{Message, Signex};
@@ -189,7 +185,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_aligned_dimension", dimension::aligned),
     ("place_blanket", directive::blanket),
     ("edit_blanket", directive::edit_blanket),
-    ("edit_no_erc_rules", directive::edit_no_erc_rules),
     ("place_compile_mask", directive::compile_mask),
     ("place_diff_pair", directive::diff_pair),
     ("place_parameter_set", directive::net_parameters),
@@ -201,7 +196,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("import_graphics", extras::import_graphics),
     // #1116: an image as a project asset, its fields, Relink and its folder.
     ("place_graphic", super::image_operands::place_graphic),
-    ("set_image", super::image_operands::set_image),
     ("relink_image", super::image_operands::relink_image),
     (
         "show_image_in_folder",
@@ -239,16 +233,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("set_object_position", placed::set_object_position),
     ("set_object_rotation", placed::set_object_rotation),
-    ("set_sheet_symbol_size", placed::set_sheet_symbol_size),
     ("set_symbol_parameter", placed::set_symbol_parameter),
     ("set_object_text", placed::set_object_text),
     // #4070: a part's designator, value or parameter text on the sheet.
     ("set_part_text", placed::set_part_text),
     ("set_sheet_variable", placed::set_sheet_variable),
-    ("set_text_note_format", placed::set_text_note_format),
     // #1114, mockup row 203: a rich text note and its in-place editor.
-    ("set_text_note_frame", rich_note::set_text_note_frame),
-    ("set_text_note_size", rich_note::set_text_note_size),
     ("apply_rich_note_edit", rich_note::apply_rich_note_edit),
     ("edit_rich_note", crate::app::rich_note::edit_rich_note),
     (
@@ -267,7 +257,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "compile_rich_note",
         crate::app::rich_note::compile_rich_note,
     ),
-    ("set_net_tie", placed::set_net_tie),
     ("repair_pin_junctions", repair_reset::repair_pin_junctions),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
@@ -366,7 +355,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_board_polygon_pour", area::place_polygon_pour),
     ("place_board_keepout", area::place_keepout),
     ("place_board_pour_cutout", area::place_pour_cutout),
-    ("set_footprint_text", fp_text::set_footprint_text),
     // #2838: the symbol editor's curve shapes on the symbol named.
     ("symbol_draw_elliptical_arc", symbol_shape::elliptical_arc),
     ("symbol_draw_bezier", symbol_shape::bezier),
@@ -376,8 +364,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("edit_symbol_pins", symbol_pins::edit_symbol_pins),
     // #2936, #2937: board footprints by id, and footprint assignment.
     ("set_footprint_position", fp_place::set_footprint_position),
-    ("set_footprint_rotation", fp_place::set_footprint_rotation),
-    ("set_footprint_side", fp_place::set_footprint_side),
     ("assign_footprint", fp_assign::assign_footprint),
     ("change_footprint", fp_assign::change_footprint),
     // #2470: a dock panel by its layout key.
@@ -436,17 +422,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("assign_board_net_class", board::assign_board_net_class),
     // #2719: the Interactive Routing options, read and set.
     ("route_options", board::route_options),
-    ("set_layer_stack", board_edit::set_layer_stack),
-    ("lock_board_items", board_edit::lock_board_items),
-    ("unlock_board_items", board_edit::unlock_board_items),
-    ("set_via_span", board_edit::set_via_span),
-    ("set_layer_sizes", board_edit::set_layer_sizes),
-    ("set_pad_shape", board_edit::set_pad_shape),
     ("set_pour_corners", pour::set_pour_corners),
     ("set_pour_fill", pour::set_pour_fill),
-    // #2580, #2593: a pour's thermal relief and a pad's own values.
-    ("set_pour_thermal_relief", thermal::set_pour_thermal_relief),
-    ("set_pad_thermal_relief", thermal::set_pad_thermal_relief),
     ("select_board_net", select_board_net),
     ("highlight_board_net", highlight_board_net),
     // #2408, #2409: the board Tools edits on the board `document` names.
@@ -459,13 +436,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         tools::remove_unused_pad_shapes_by_operands,
     ),
     ("restore_pad_shapes", tools::restore_pad_shapes_by_operands),
-    // The board's teardrop rule, a pad's own setting, a pour's fill rules.
-    ("set_teardrop_rule", board_rule::set_teardrop_rule),
-    ("set_pad_teardrop", board_rule::set_pad_teardrop),
+    // A pour's fill rules.
     ("set_pour_properties", board_rule::set_pour_properties),
     ("gloss_selected_routes", tools::gloss_by_operands),
     ("board_shape_from_selection", tools::board_shape_by_operands),
-    ("set_board_outline", tools::set_board_outline_by_operands),
     ("keepout_from_selection", tools::keepout_by_operands),
     ("arrange_in_box", tools::arrange_in_box_by_operands),
     // #2470: the routing tools and the via, net by net on a named board.
@@ -478,9 +452,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     // #2457, #2941, #2935: rooms on the board `document` names.
     ("place_board_room", rooms::place_room_by_operands),
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
-    ("arrange_in_room", rooms::arrange_in_room_by_operands),
-    ("auto_place", rooms::auto_place_by_operands),
-    ("set_board_room", rooms::set_board_room_by_operands),
     (
         "import_dxf",
         crate::app::handlers::pcb_dxf_import::import_dxf,
@@ -544,11 +515,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::handlers::mechanical_pairs::set_mechanical_pair,
     ),
     ("panelize_board", crate::app::board_panel::panelize_board),
-    (
-        "remove_board_panel",
-        crate::app::board_panel::remove_board_panel,
-    ),
-    ("set_board_panel", crate::app::board_panel::set_board_panel),
     // #2942: one stage of the named board's layout plan.
     ("layout_plan_set", crate::app::layout_plan::layout_plan_set),
     ("swap_pins", swap::swap_pins),
@@ -558,15 +524,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("swap_schematic_gates", sheet_swap::swap_schematic_gates),
     ("save_board_reuse_block", reuse::save_board_reuse_block),
     ("place_board_reuse_block", reuse::place_board_reuse_block),
-    // #2326: the drawing order and Delete on the `document` named.
-    ("bring_drawings_forward", selection::bring_drawings_forward),
-    (
-        "bring_drawings_to_front",
-        selection::bring_drawings_to_front,
-    ),
-    ("send_drawings_backward", selection::send_drawings_backward),
-    ("send_drawings_to_back", selection::send_drawings_to_back),
-    ("delete_selection", selection::delete_selection),
     // #1689-#1693: the Project tab's section edits.
     (
         "project_move_sheet",
@@ -658,7 +615,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("set_module_core", project::set_module_core),
     ("add_module_members", project::add_module_members),
     ("remove_module_members", project::remove_module_members),
-    ("delete_module", project::delete_module),
     (
         "project_run_requirements",
         crate::app::project_tab::project_run_requirements,
@@ -716,7 +672,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("new_block_diagram", diagram::new_block_diagram),
     ("block_add", diagram::block_add),
     ("block_set", diagram::block_set),
-    ("block_remove", diagram::block_remove),
     ("block_port_add", diagram::block_port_add),
     ("block_port_remove", diagram::block_port_remove),
     ("block_link", diagram::block_link),
@@ -870,7 +825,7 @@ pub(crate) fn operand_handler(command: &AppCommandId) -> Option<CommandRoute<Ope
 /// core's, then every handler of the table above.
 pub(crate) fn built_in_commands() -> Result<CommandRegistry<OperandHandler>, DuplicateCommand> {
     CommandRegistryBuilder::new()
-        .gui_only(NETS_GUI_ONLY)
+        .gui_only(GUI_ONLY.iter().copied().flatten().copied())
         .core(CORE_COMMANDS.iter().copied())
         .handlers(HANDLERS.iter().copied())
         .build()
@@ -985,7 +940,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
         agent::run_as_one_step(app, command, args, route, StepOrigin::Socket)
     } else {
-        run_route(app, route, args)
+        run_route(app, command, route, args)
     };
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.

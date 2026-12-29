@@ -7,11 +7,12 @@
 use signex_types::project::{LayoutEditProblem, LayoutRules, MovedPart, ProjectLayout};
 
 use super::Ran;
-use super::modules::{Edited, edit_modules};
+use super::modules::edit_modules;
 use super::rules::commit_layout_rules;
 use crate::app::Signex;
 use crate::app::command::CommandOutcome;
 use crate::app::state::ProjectId;
+use crate::app::state::commands::modules::Edited;
 
 /// What a module edit from a GUI surface did.
 #[derive(Debug, Clone, Default, PartialEq)]

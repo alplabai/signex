@@ -1,0 +1,24 @@
+[package]
+name = "signex-textconv"
+description = "The footprint diff filter git runs (textconv): each embedded 3D model as one summary line (#2326)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# It hosts no core (ADR-0006, "Scope"): no signex-app, no adapter, no git.
+[dependencies]
+signex-library.workspace = true
+
+[dev-dependencies]
+# Writes the driver's command into a repository's config as the app does.
+git2.workspace = true
+# `local-git` for the driver's command (`import_snapshot`).
+signex-library = { workspace = true, features = ["local-git"] }
+tempfile = "3"
+
+[lints]
+workspace = true
+
+[package.metadata.signex]
+role = "app"
