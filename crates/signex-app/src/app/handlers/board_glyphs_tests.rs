@@ -264,6 +264,39 @@ fn a_family_the_project_does_not_carry_draws_in_the_stroke_font_said_once() {
     assert_eq!(lines_naming(mark, "GlyphAbsentSans"), 1);
 }
 
+/// A character the font lacks: the string is stroke text, and Messages
+/// and the fab outputs' note both name the character.
+#[test]
+fn a_character_the_font_lacks_is_named_in_messages_and_the_fab_note() {
+    use signex_i18n::RenderTranslatable;
+
+    let mark = mark();
+    let mut app = app_at_work();
+    let dir = app.document_state.projects[0].dir().to_path_buf();
+    let path = dir.join("lacks.snxpcb");
+    app.document_state.projects[0].data.pcb_file = Some("lacks.snxpcb".into());
+    let mut board = board("Roboto");
+    board.texts[0].text = "A\u{4E2D}".into();
+    app.open_pcb_tab(path.clone(), "board".into(), board);
+    carry_font(&mut app, "Roboto");
+
+    let _task = app.update(Message::noop());
+    let _task = app.update(Message::noop());
+
+    assert!(!glyphs_drawn(&app, &path));
+    let lines = (crate::diagnostics::entries_since(mark).entries.iter())
+        .filter(|entry| entry.message.contains("U+4E2D") && entry.message.contains("lacks"))
+        .count();
+    assert_eq!(lines, 1);
+    let board = app.document_state.pcb_board(&path).expect("the board");
+    let notes = signex_output::fab::stroke_font_text_notes(board);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    let note = signex_output::fab::note_message(&notes[0])
+        .to_translatable()
+        .render_en_us();
+    assert!(note.contains("U+4E2D") && note.contains("lacks"), "{note}");
+}
+
 #[test]
 fn a_project_font_read_not_landed_yet_is_waited_for_quietly() {
     let mark = mark();

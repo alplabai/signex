@@ -3,7 +3,9 @@
 //! centred along it. The face is one the app already ships; no font is
 //! added for the tests.
 
-use signex_types::pcb_text_face::{DrawnGlyphs, GlyphSource};
+use signex_types::pcb_text_face::{
+    DrawnGlyphs, GlyphMiss, GlyphSource, MAX_NAMED_MISSING_CHARS, named_characters,
+};
 
 use super::*;
 
@@ -92,6 +94,29 @@ fn a_space_draws_nothing_but_has_width() {
 fn bytes_that_are_no_font_are_refused() {
     let refused = draw_glyphs(b"not a font", 0, source("A", 1.0));
     assert_eq!(refused, Err(GlyphFault::NotAFont));
+}
+
+/// A face without a glyph for a character draws none of the string and
+/// names what it lacks: each once, one more than a message names.
+#[test]
+fn the_characters_a_face_lacks_are_listed_once_and_bounded() {
+    let glyphs = drawn("A\u{4E2D}B\u{4E2D}", 1.0);
+    assert!(glyphs.regions.is_empty(), "no box, no gap");
+    assert_eq!(
+        glyphs.miss,
+        Some(GlyphMiss::MissingCharacters(vec!['\u{4E2D}']))
+    );
+    let many: String = ('\u{4E00}'..'\u{4E20}').collect();
+    let Some(GlyphMiss::MissingCharacters(chars)) = drawn(&many, 1.0).miss else {
+        panic!("refused for what it lacks");
+    };
+    assert_eq!(chars.len(), MAX_NAMED_MISSING_CHARS + 1);
+    let named = named_characters(&chars);
+    assert!(
+        named.contains("U+4E07") && !named.contains("U+4E08"),
+        "{named}"
+    );
+    assert!(named.ends_with("..."), "{named}");
 }
 
 /// Curves are cut fine enough: an "O" drawn twice as large has more

@@ -12,7 +12,9 @@
 use std::fmt;
 
 use signex_types::pcb::Point;
-use signex_types::pcb_text_face::{DrawnGlyphs, GlyphRegion, GlyphSource};
+use signex_types::pcb_text_face::{
+    DrawnGlyphs, GlyphMiss, GlyphRegion, GlyphSource, MAX_NAMED_MISSING_CHARS, named_characters,
+};
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 use crate::glyph_parts::Glyphs;
@@ -54,6 +56,11 @@ pub enum GlyphFault {
     /// The string is longer, or its glyphs have more outline points, than
     /// a board string is drawn from.
     TooComplex,
+    /// The face has no glyph for these characters of the string, listed
+    /// as [`GlyphMiss::MissingCharacters`] keeps them.
+    ///
+    /// [`GlyphMiss::MissingCharacters`]: signex_types::pcb_text_face::GlyphMiss::MissingCharacters
+    MissingCharacters(Vec<char>),
 }
 
 impl fmt::Display for GlyphFault {
@@ -63,6 +70,9 @@ impl fmt::Display for GlyphFault {
             GlyphFault::NotTrueType => f.write_str("the font has no TrueType outlines"),
             GlyphFault::Unrepresentable(e) => write!(f, "{e}"),
             GlyphFault::TooComplex => f.write_str("the string or its glyphs are too large to draw"),
+            GlyphFault::MissingCharacters(chars) => {
+                write!(f, "the font lacks {}", named_characters(chars))
+            }
         }
     }
 }
@@ -74,14 +84,23 @@ impl From<GeomError> for GlyphFault {
 }
 
 /// The glyphs `source` asks for, drawn from the face at `face_index` of
-/// `font`'s bytes. A character the face lacks is drawn as its missing
-/// glyph; a space only moves the pen. Kerning is not applied.
+/// `font`'s bytes. A face that lacks a character of the string draws none
+/// of it and says so ([`GlyphMiss::MissingCharacters`]): the whole string
+/// is then stroke text, never a missing-glyph box or a gap. A space only
+/// moves the pen. Kerning is not applied.
 pub fn draw_glyphs(
     font: &[u8],
     face_index: u32,
     source: GlyphSource,
 ) -> Result<DrawnGlyphs, GlyphFault> {
-    draw_glyphs_within(font, face_index, source, MAX_GLYPH_POINTS).map(|(glyphs, _)| glyphs)
+    match draw_glyphs_within(font, face_index, source.clone(), MAX_GLYPH_POINTS) {
+        Ok((glyphs, _)) => Ok(glyphs),
+        Err(GlyphFault::MissingCharacters(chars)) => Ok(DrawnGlyphs::missed(
+            source,
+            GlyphMiss::MissingCharacters(chars),
+        )),
+        Err(fault) => Err(fault),
+    }
 }
 
 /// [`draw_glyphs`] giving at most `max_points` outline points (and never
@@ -103,6 +122,10 @@ pub(crate) fn draw_glyphs_within(
     }
     if source.content.chars().count() > MAX_GLYPH_CHARS {
         return Err(GlyphFault::TooComplex);
+    }
+    let lacking = missing_characters(&face, &source.content);
+    if !lacking.is_empty() {
+        return Err(GlyphFault::MissingCharacters(lacking));
     }
     let mut rings = Rings::new(GLYPH_TOLERANCE_MM / scale, max_points);
     // Each glyph is charged its parts and declared points before it is
@@ -144,6 +167,21 @@ pub(crate) fn draw_glyphs_within(
         miss: None,
     };
     Ok((glyphs, points))
+}
+
+/// The distinct characters of `content` the face has no glyph for, in
+/// order: at most one more than a message names.
+fn missing_characters(face: &Face<'_>, content: &str) -> Vec<char> {
+    let mut lacking = Vec::new();
+    for c in content.chars() {
+        if face.glyph_index(c).is_none_or(|id| id.0 == 0) && !lacking.contains(&c) {
+            lacking.push(c);
+            if lacking.len() > MAX_NAMED_MISSING_CHARS {
+                break;
+            }
+        }
+    }
+    lacking
 }
 
 /// The face's cap height in font units: the one it states, else the top of

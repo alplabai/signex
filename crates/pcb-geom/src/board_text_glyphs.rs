@@ -43,15 +43,31 @@ pub struct FaceBytes {
     bytes: Arc<Vec<u8>>,
     bold: bool,
     italic: bool,
+    /// The OS/2 weight class (400 regular, 700 bold).
+    weight: u16,
+    /// Whether it has TrueType outlines, the only ones drawn from.
+    truetype: bool,
 }
 
 impl FaceBytes {
     /// The face at `index` of `bytes`, the font file `file`, if they hold
-    /// one this build reads. The bytes are shared, not copied.
+    /// one this build draws from. The bytes are shared, not copied.
     pub fn checked(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
+        let face = Self::read(file, bytes, index)?;
+        if !face.truetype {
+            return Err(GlyphFault::NotTrueType);
+        }
+        Ok(face)
+    }
+
+    /// The face at `index` of `bytes`, with TrueType outlines or not: a
+    /// project's list keeps one without, so that a string asking for it is
+    /// told why ([`GlyphFault::NotTrueType`]) and not that it is missing.
+    pub(crate) fn read(file: &str, bytes: Arc<Vec<u8>>, index: u32) -> Result<Self, GlyphFault> {
         let face = crate::font_face::parse_face(&bytes, index).ok_or(GlyphFault::NotAFont)?;
-        crate::glyph_parts::Glyphs::of(&face).ok_or(GlyphFault::NotTrueType)?;
+        let truetype = crate::glyph_parts::Glyphs::of(&face).is_some();
         let (bold, italic) = (face.is_bold(), face.is_italic() || face.is_oblique());
+        let weight = face.weight().to_number();
         let id = FaceRef {
             file: file.to_string(),
             index,
@@ -61,6 +77,8 @@ impl FaceBytes {
             bytes,
             bold,
             italic,
+            weight,
+            truetype,
         })
     }
 
@@ -150,6 +168,9 @@ pub fn glyph_work<'a>(board: &PcbBoard, face: impl Fn(&FaceWanted) -> FaceLookup
                     Drawn::Refused(fault) => {
                         let miss = match fault {
                             GlyphFault::TooComplex => GlyphMiss::TooComplex,
+                            GlyphFault::MissingCharacters(ref chars) => {
+                                GlyphMiss::MissingCharacters(chars.clone())
+                            }
                             ref other => GlyphMiss::Unreadable(other.to_string()),
                         };
                         work.faults.push((text.uuid, fault));
@@ -207,6 +228,10 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
             *points_left = 0;
             Drawn::Owed
         }
+        // Refused before any glyph was walked: nothing to charge.
+        Err(fault @ (GlyphFault::MissingCharacters(_) | GlyphFault::NotTrueType)) => {
+            Drawn::Refused(fault)
+        }
         // A refused string may have walked up to its bound: it is charged
         // the whole of it.
         Err(fault) => {
@@ -216,16 +241,26 @@ fn draw_within(face: &FaceBytes, source: GlyphSource, points_left: &mut usize) -
     }
 }
 
-/// The face of `faces` (one family's) a `wanted` string is drawn in: the
-/// one of its weight and slant, else the regular one, else the first.
+/// The face of `faces` (one family's) a `wanted` string is drawn in. One
+/// with TrueType outlines comes first; then one of its slant, else an
+/// upright one; then the weight nearest 400, or 700 for bold. Between two
+/// as near, the lighter for plain and the heavier for bold; between faces
+/// of one weight, the first of `faces`.
 pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a FaceBytes> {
-    let styled = |bold: bool, italic: bool| {
-        (faces.iter()).find(|face| face.is_bold() == bold && face.is_italic() == italic)
-    };
-    styled(wanted.bold, wanted.italic)
-        .or_else(|| styled(false, false))
-        .or(faces.first())
-        .copied()
+    let target: u16 = if wanted.bold { 700 } else { 400 };
+    (faces.iter().copied()).min_by_key(|face| {
+        let slant = match (face.italic == wanted.italic, face.italic) {
+            (true, _) => 0u8,
+            (false, false) => 1,
+            (false, true) => 2,
+        };
+        let side = if wanted.bold {
+            u16::MAX - face.weight
+        } else {
+            face.weight
+        };
+        (!face.truetype, slant, face.weight.abs_diff(target), side)
+    })
 }
 
 /// Put `updates` (from [`glyph_work`]) on `board`'s strings; an update for
