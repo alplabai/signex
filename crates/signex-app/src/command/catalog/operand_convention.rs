@@ -442,6 +442,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("font_size", OperandKind::Length),
     // #4331: the mechanical layer `set_mechanical_pair` pairs `layer` with.
     ("partner", OperandKind::Text),
+    // #4355: what a board keepout keeps out, kind names separated by commas.
+    ("forbids", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design
