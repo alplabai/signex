@@ -397,6 +397,11 @@ fn a_power_port_with_no_stored_name_text_is_refused_in_messages() {
 /// once, as a family pick does, and only once: Italic after it adds nothing.
 #[test]
 fn ticking_bold_in_a_family_with_no_bold_face_is_said_once_at_once() {
+    // The missing-font check waits for the installed-font catalog; a test
+    // run starts no font scan, so install a hermetic one first.
+    crate::fonts::catalog::install(
+        crate::fonts::catalog::FontCatalog::from_families::<_, &str>([]),
+    );
     crate::fonts::measure::install_hermetic();
     let mut sheet = sheet();
     sheet.labels[0].font_family = Some("JetBrains Mono".into());
