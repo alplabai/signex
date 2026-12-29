@@ -4,14 +4,17 @@
 
 use std::path::{Path, PathBuf};
 
+use signex_i18n::RenderTranslatable;
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::project::SetupProfile;
 
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::pin_junction_repair::tests::sheet_with_bare_tap;
+use crate::diagnostics::logged_count;
 use crate::keymap::AppCommandId;
 
 fn run(app: &mut Signex, id: &str, operands: &[&str]) -> CommandOutcome {
@@ -46,11 +49,18 @@ fn repair_adds_the_dots_on_the_named_sheet() {
     };
     assert_eq!(junctions(&app), 0);
     let document = format!("document={}", bare.display());
+    let (added, none) = (
+        "Added 1 pin junction(s)",
+        "No pin touches a wire without a junction",
+    );
+    let (added_before, none_before) = (logged_count(added), logged_count(none));
     let answer = answered(run(&mut app, "repair_pin_junctions", &[&document]));
     assert_eq!(answer["added"], 1);
     assert_eq!(junctions(&app), 1);
+    assert_eq!(logged_count(added), added_before + 1);
     let again = answered(run(&mut app, "repair_pin_junctions", &[&document]));
     assert_eq!(again["added"], 0);
+    assert_eq!(logged_count(none), none_before + 1);
     let engine = app.document_state.engines.get_mut(&bare).expect("open");
     engine.undo().expect("undo");
     assert_eq!(junctions(&app), 0, "one undo step");
@@ -105,6 +115,29 @@ fn the_board_resets_run_on_the_named_board() {
     );
     let board = app.document_state.pcb_board(&path).expect("board");
     assert!(board.options.layer_colors.is_empty(), "every colour reset");
+}
+
+/// A board another program holds keeps its origin, and the command says why
+/// instead of answering that it ran.
+#[test]
+fn a_refused_origin_reset_answers_a_refusal() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (host, book) = holder_host();
+    let (app, path) = open(dir.path(), board());
+    let mut app = app.with_extensions(host);
+    hold(&book, &path);
+    let document = format!("document={}", path.display());
+
+    let outcome = run(&mut app, "reset_board_origin", &[&document]);
+
+    let CommandOutcome::Disabled { reason } = outcome else {
+        panic!("not refused: {outcome:?}");
+    };
+    let reason = reason.render_en_us();
+    assert!(reason.starts_with("Board option not changed:"), "{reason}");
+    assert!(reason.contains(HELD_REASON), "{reason}");
+    let board = app.document_state.pcb_board(&path).expect("board");
+    assert_eq!(board.options.origin.at, Point::ZERO);
 }
 
 #[test]
