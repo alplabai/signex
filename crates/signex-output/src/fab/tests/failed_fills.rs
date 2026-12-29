@@ -456,6 +456,7 @@ fn a_panel_refusal_names_each_solid_zone_of_the_board_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &GerberSettings::default(),
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = zone_refusal().expect_err("a refusal");
@@ -476,6 +477,7 @@ fn a_panel_refusal_names_each_pour_of_the_board_once() {
         whole_panel: true,
         designator_standard: None,
         gerber: &gerber,
+        edge_gaps: &pcb_geom::EdgeGaps::none(),
     };
     let refused = build_files(board, &request).err();
     let want = FabError::PourFillsFailed(vec![failed(94, Unfilled::Hatch)]);

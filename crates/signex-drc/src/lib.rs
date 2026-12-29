@@ -4,7 +4,8 @@
 //! holes, board edge, via-in-pad, silkscreen, mask, paste, courtyards and
 //! the parts' 3D bodies (#2939), and pockets that overlap or cut through
 //! copper (#3201), and parts outside the board outline. Pour fills are
-//! copper of their net (#3616), and so are solid zones (#4155).
+//! copper of their net (#3616), and so are solid zones (#4155). The
+//! board's length-matching groups are checked too (#4365).
 //! Pure: the board goes in, a report comes out, and nothing here edits it.
 //! Rules and what is not checked yet: `docs/architecture/pcb-drc.md`.
 
@@ -24,6 +25,7 @@ mod grown;
 mod holes;
 mod keepout;
 pub mod layout_plan;
+pub mod length_groups;
 mod limit_kind;
 mod limits;
 mod mask;
@@ -55,7 +57,7 @@ use uuid::Uuid;
 use pcb_geom::{FailedFill, GeomError, ItemRef, PointNm, Rejected};
 use signex_types::violation::Severity;
 
-pub use pcb_geom::{OneWorker, Workers};
+pub use pcb_geom::{EdgeGaps, OneWorker, Workers};
 
 pub use bodies::{BodyModel, BodyModels, HeightSource, PartBody, part_bodies, part_body};
 pub use check::{
@@ -67,6 +69,7 @@ pub use drawings::{SkippedDrawing, skipped_drawing_warning};
 pub use explain::{Candidate, Effective, Explanation, Source, Verdict};
 pub use fab_floor::{FAB_RULE_PREFIX, is_fab_rule};
 pub use flags::{FlaggedRule, RuleFlag};
+pub use length_groups::{LengthSubject, UnmeasuredMember, unmeasured_member_warning};
 pub use profile::{DrcRuleChange, DrcRuleSection, adopt_profile_drc, diff_drc_against_profile};
 pub use rules::{DEFAULT_CLEARANCE_MM, DrcRules};
 pub use severity::{
@@ -154,6 +157,18 @@ pub enum ViolationKind {
     /// outside the board outline: `measured_nm` is how far, 0 when only an
     /// edge crosses a notch.
     PartOutsideBoard,
+    /// A member of a length-matching group over or short of the group's
+    /// band (#4365): `measured_nm` is its length, `required_nm` the target.
+    MatchedLength,
+    /// A length-matching group whose longest and shortest routed members
+    /// are further apart than its skew (#4365): `nets` are those two,
+    /// `measured_nm` the spread, `required_nm` the skew.
+    MatchedLengthSkew,
+    /// A member of a length-matching group with no routed length, or a net
+    /// the board does not have (`nets` 0) (#4365). A warning by default,
+    /// like an unconnected link, so a part-routed board does not fail twice
+    /// for the same fact.
+    MatchedLengthUnrouted,
 }
 
 /// One finding, sorted by `(kind, items, ..)` in a report.
@@ -185,6 +200,9 @@ pub struct Violation {
     /// The written rule (`user::<name>`) that set `required_nm`; `None`
     /// when the board setup or a net class did.
     pub rule: Option<String>,
+    /// The length-matching group (and member) of a length finding; `None`
+    /// for every other kind.
+    pub length_group: Option<LengthSubject>,
 }
 
 /// The result of one run.
@@ -214,6 +232,9 @@ pub struct DrcReport {
     /// copper can: the fabrication outputs refuse them, so the run is not
     /// clean either.
     pub unbuildable_openings: Vec<UnbuildableOpening>,
+    /// Length-group members whose via barrels could not be measured (#4381
+    /// review), in group then member order: their length was not checked.
+    pub unmeasured_lengths: Vec<UnmeasuredMember>,
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
@@ -245,13 +266,15 @@ impl DrcReport {
             && self.unbuildable_pads.is_empty()
             && self.unbuildable_openings.is_empty()
             && self.unknown_layers.is_empty()
+            && self.unmeasured_lengths.is_empty()
     }
 
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
     /// out (#2912), pours whose fill could not be computed (#4013), pads
     /// whose shape (#4288) or mask or paste opening (#4335) cannot be built,
-    /// and items on an unknown layer name (#4341).
+    /// items on an unknown layer name (#4341) and length-group members whose
+    /// length was not measured (#4381 review).
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
@@ -259,6 +282,7 @@ impl DrcReport {
             + self.unbuildable_pads.len()
             + self.unbuildable_openings.len()
             + self.unknown_layers.len()
+            + self.unmeasured_lengths.len()
     }
 
     /// The resolved severity of `violation`'s rule; `None` when switched off.

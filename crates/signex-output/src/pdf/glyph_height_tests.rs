@@ -26,6 +26,10 @@ fn exported_em(family: &str) -> (String, f32) {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     let mut ctx = sample_ctx(1);
     ctx.sheets[0].schematic = sheet;

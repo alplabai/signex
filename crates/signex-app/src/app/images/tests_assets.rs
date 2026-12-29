@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use signex_output::PdfOptions;
 use signex_types::image_asset::content_hash;
 use signex_types::schematic::{Point, SchDrawing, SchImage, SchematicSheet};
 use uuid::Uuid;
@@ -257,7 +258,7 @@ fn a_pdf_export_reads_the_placed_files_and_takes_a_waiting_pick_from_memory() {
         netlist_placements: Vec::new(),
     };
 
-    let reads = app.export_image_reads(&ctx);
+    let reads = app.export_image_reads(&ctx, &PdfOptions::default());
     assert_eq!(
         reads.counts(),
         (1, 1),
@@ -299,7 +300,7 @@ fn a_pdf_export_says_which_image_file_it_left_out() {
         netlist_placements: Vec::new(),
     };
 
-    let read = app.export_image_reads(&ctx).read();
+    let read = app.export_image_reads(&ctx, &PdfOptions::default()).read();
 
     assert_eq!(read.images.len(), 1);
     assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
@@ -340,7 +341,7 @@ fn a_pdf_export_says_an_absent_image_file_is_not_there() {
         netlist_placements: Vec::new(),
     };
 
-    let read = app.export_image_reads(&ctx).read();
+    let read = app.export_image_reads(&ctx, &PdfOptions::default()).read();
 
     assert_eq!(read.warnings.len(), 1, "{:?}", read.warnings);
     let line = &read.warnings[0];

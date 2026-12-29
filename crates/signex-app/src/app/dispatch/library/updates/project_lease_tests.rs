@@ -94,6 +94,7 @@ fn whole_update(app: &Signex, sheet: &Path) -> Message {
             skipped: Vec::new(),
             part_syncs: Vec::new(),
             held_back: false,
+            pictures: Vec::new(),
         })
         .collect();
     let read = SymbolsRead {

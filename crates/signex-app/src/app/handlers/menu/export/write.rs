@@ -411,7 +411,7 @@ fn export_command_pdf(
     rule: WriteRule,
 ) -> Task<Message> {
     app.begin_project_write(&path);
-    let images = app.export_image_reads(&job.ctx);
+    let images = app.export_image_reads(&job.ctx, &job.options);
     let target = CommandTarget::of(app, waiting, path, rule);
     export_pdf_task(job, PdfTarget::Command(target), images)
 }
@@ -445,7 +445,7 @@ fn export_pdf(app: &mut Signex, job: PdfJob, path: crate::io_ports::SavePick) ->
     }
     // Held like any export write, so a folder rename waits for it.
     app.begin_project_write(&path);
-    let images = app.export_image_reads(&job.ctx);
+    let images = app.export_image_reads(&job.ctx, &job.options);
     let file = app.admit_picked_file(&path);
     export_pdf_task(job, PdfTarget::Picked(file), images)
 }

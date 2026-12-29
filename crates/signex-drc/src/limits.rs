@@ -138,6 +138,7 @@ impl Object {
             required_nm: limit,
             keepout: None,
             rule: Some(rule),
+            length_group: None,
         });
     }
 }

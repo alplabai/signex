@@ -1728,8 +1728,10 @@ project, at the new file (Relink…), or the one image `id` (Replace…), one
 undo step; it answers `{"relinked", "sheets", "file", "hash", …}`.
 `show_image_in_folder` answers the file's `path` and `folder`; a headless
 run launches nothing. `list_image_assets` is a query: it scans the project's
-`assets/images/` and every file its images name off the UI thread and
-answers each file's facts, use count and whether it is missing. Without
+`assets/images/` and every file its images and its placed parts' pictures
+name off the UI thread and answers each file's facts, use count and whether
+it is missing. A picture of a placed part (#4367) counts one use per part
+that draws it, and its sheet is in `sheets`. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 
@@ -2259,14 +2261,18 @@ The answer is a check report (above), `"check": "drc"`:
   Run DRC's panel shows them), `waiver_key` (`signex_drc::waiver_key`, the
   id `waive_drc_violation` and the DRC panel name the finding by), `keepout`
   (the keepout's uuid) and `rule_source` (`written`, `net_class`,
-  `board_setup` or `default`; for a clearance or a written limit).
+  `board_setup` or `default`; for a clearance or a written limit). A length
+  finding (`builtin::matched_length`, `builtin::matched_length_skew`,
+  `builtin::matched_length_unrouted`, #4365) adds `length_group` (the
+  group's name) and, for one member's finding, `member` (the net name).
 - `key`: a hash of the board path, the rule id (and, for a written rule,
   the kind of limit broken), the items and the keepout, so moving an item
-  keeps it. The board path is the document entry's own: the tab's path when
-  the board is open, the project folder joined with `pcb_file` when it is
-  closed; another spelling of `document=` resolves to the same entry. A
-  finding that names no item (an unconnected link with no pad at either end)
-  is keyed by its message, as ERC keys one. An unconnected link with one pad
+  keeps it; a length finding's key adds its group and member. The board
+  path is the document entry's own: the tab's path when the board is open,
+  the project folder joined with `pcb_file` when it is closed; another
+  spelling of `document=` resolves to the same entry. A finding that names
+  no item (an unconnected link with no pad at either end) is keyed by its
+  message, as ERC keys one. An unconnected link with one pad
   that joins two islands can give two findings on the same items; those are
   told apart by report order (`#2`).
 - `warnings`: a board in no open project (checked with its own setup rules
@@ -3095,6 +3101,29 @@ lists the sheets that could not be read, so their pairs are not listed
 folder, not a regular file, or too large), `too_large`, `not_a_file`,
 `read_failed`, `newer_format` (written by a newer Signex) or `not_a_sheet`.
 It is `[]` when every sheet was read.
+
+## Length matching groups
+
+`length_matching document=<board>` answers the board's groups, and
+`set_length_group document=<board> name=<group>` makes or changes one as
+one undo step ([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md), "Commands").
+Its operands are `rename`, `target`, `tolerance`, `topology`, `members` and
+`skew` (#4366), the most the longest and shortest member may differ, in mm.
+A `skew` that is a number sets it, `skew=` with nothing after it clears it,
+and leaving `skew` out keeps it. A skew below zero, or not a number the
+board can store, is refused with the board file's own wording, "the skew
+cannot be negative". Each group in the answer carries `skew_mm` (`null`
+with none) and `spread_mm`, the longest minus the shortest measured member
+(`null` while fewer than two members are routed), the spread Run DRC checks
+against the skew.
+
+A new group needs `target` and `tolerance`, or a `skew` (#4365 item 1): a
+skew-only group is checked against its skew only, and its `target_mm` and
+`tolerance_mm` answer `null`. `target=` with nothing after it, alone or
+with `tolerance=` empty, drops the band of a group that keeps a skew; an
+emptied band field beside a value for the other, or `tolerance=` empty
+alone, is refused, and so is an edit that would leave a group with
+neither.
 
 ## Design Notebook
 

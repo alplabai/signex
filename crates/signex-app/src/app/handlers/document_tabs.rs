@@ -474,6 +474,7 @@ fn close_tab(app: &mut Signex, idx: usize, park_dirty: bool, keep_session: bool)
     // page tabs closed above without reaching here, so this is the
     // board's own tab, and its pages go with it.
     (app.interaction_state.pcb_ratsnest).drop_owed_report(&closing_path);
+    (app.interaction_state.pcb_ratsnest).forget_gaps_now(&closing_path);
     // So is a `query_unrouted_connections` waiting for its counts: it is
     // refused now, never answered later.
     let unrouted_refused = app.refuse_unrouted_queries_of(&closing_path);

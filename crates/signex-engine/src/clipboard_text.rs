@@ -242,6 +242,10 @@ mod tests {
             locked: true,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         });
         sheet.labels.push(
             serde_json::from_str(&format!(

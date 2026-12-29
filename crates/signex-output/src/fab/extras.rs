@@ -2,7 +2,9 @@
 //! computed fill (#2216) and any other copper zone filled solid, the same
 //! copper the canvas and the board PDF show.
 
-use pcb_geom::{PointNm, Polygon, ZoneFills, zone_area, zone_fills_for_output};
+use pcb_geom::{
+    EdgeGaps, PointNm, Polygon, ZoneFills, zone_area, zone_fills_for_output_keeping_edges,
+};
 use signex_types::pcb::{PcbBoard, Point, Zone};
 use signex_types::pcb_layer::PcbLayer;
 
@@ -17,7 +19,14 @@ impl FabExtras {
     /// (#4012) and a solid zone the geometry cannot hold in `failed_zones`
     /// (#4211); either refuses the copper outputs.
     pub fn of_board(board: &PcbBoard) -> Self {
-        let fills = zone_fills_for_output(board);
+        Self::of_board_keeping_edges(board, &EdgeGaps::none())
+    }
+
+    /// [`Self::of_board`] with each pour kept the board-edge clearance
+    /// `gaps` gives it (#4299, `signex_drc::DrcRules::pour_edge_gaps`): the
+    /// copper the design rule check measures.
+    pub fn of_board_keeping_edges(board: &PcbBoard, gaps: &EdgeGaps) -> Self {
+        let fills = zone_fills_for_output_keeping_edges(board, gaps);
         let mut extras = FabExtras {
             zone_fills: zone_regions(board, &fills),
             strokes: Vec::new(),

@@ -316,6 +316,7 @@ impl<'a> Area<'a> {
             required_nm: 0,
             keepout: Some(self.keepout.uuid),
             rule: None,
+            length_group: None,
         });
     }
 }

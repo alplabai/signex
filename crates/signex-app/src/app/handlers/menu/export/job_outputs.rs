@@ -316,7 +316,7 @@ fn job_pages(
     };
     let (ctx, mut options) = job_pdf_options(ctx, inputs, variant)?;
     options.timing_last_good = app.ui_state.timing.renders.last_good();
-    let images = app.export_image_reads(&ctx);
+    let images = app.export_image_reads(&ctx, &options);
     Ok((ctx, options, images))
 }
 

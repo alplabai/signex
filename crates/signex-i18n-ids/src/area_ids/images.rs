@@ -28,6 +28,11 @@ define_ids! {
     IMAGES_PDF_BLANK = "images-pdf-blank";
     IMAGES_PDF_LEFT_OUT = "images-pdf-left-out";
     IMAGES_MISSING = "images-missing";
+    IMAGES_SYMBOL_PICTURE_MISSING = "images-symbol-picture-missing";
+    IMAGES_PASTED_PICTURE_MISSING = "images-pasted-picture-missing";
+    IMAGES_SYMBOL_PICTURE_NAME_TAKEN = "images-symbol-picture-name-taken";
+    IMAGES_UNDECODABLE = "images-undecodable";
+    IMAGES_SYMBOL_PICTURE_NOT_AUTO_UPDATED = "images-symbol-picture-not-auto-updated";
     IMAGES_DIALOG_ON_SHEET = "images-dialog-on-sheet";
     IMAGES_DIALOG_PROJECT_IMAGES = "images-dialog-project-images";
     IMAGES_DIALOG_FILTER = "images-dialog-filter";

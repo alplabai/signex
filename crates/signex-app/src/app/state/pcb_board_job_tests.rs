@@ -95,6 +95,38 @@ fn a_result_for_the_board_in_view_is_installed() {
     assert!(ratsnest.holds(&a1.0));
 }
 
+/// #4299: a job keeps the pours' board-edge gaps, refills only from fills
+/// made with the same gaps, and what it installs is held with its gaps for
+/// the check of the same board.
+#[test]
+fn a_job_keeps_the_edge_gaps_and_refills_only_from_fills_with_the_same() {
+    let mut board = poured_board();
+    let corners = [(0.0, 0.0), (50.0, 0.0), (50.0, 20.0), (0.0, 20.0)];
+    board.outline = corners.map(|(x, y)| Point::new(x, y)).to_vec();
+    let gaps = pcb_geom::EdgeGaps::of_pours(&board, |_, _| 500_000);
+    let mut ratsnest = jobs();
+    let (a1, a2) = (key("a.snxpcb", 1), key("a.snxpcb", 2));
+    let plain = worked(&mut ratsnest, &a1, &board);
+    land(&mut ratsnest, Some(&a1), &a1, plain);
+    assert_eq!(ratsnest.edge_gaps_of(&a1.0), pcb_geom::EdgeGaps::none());
+
+    let job = (ratsnest.start_job(&a2, &board))
+        .expect("a job starts")
+        .keeping_edges(gaps.clone());
+    let id = job.id();
+    let kept = job.run();
+    assert_eq!(
+        *kept.fills,
+        pcb_geom::zone_fills_keeping_edges(&board, &gaps),
+        "the base without gaps is not refilled from"
+    );
+    assert_ne!(*kept.fills, pcb_geom::zone_fills(&board));
+    land(&mut ratsnest, Some(&a2), &a2, (id, Ok(Arc::new(kept))));
+    assert_eq!(ratsnest.edge_gaps_of(&a2.0), gaps);
+    let drawn = ratsnest.drawn().expect("the board is drawn");
+    assert_eq!(drawn.of(&board).expect("this board").gaps, &gaps);
+}
+
 #[test]
 fn a_result_for_an_older_revision_is_dropped_but_its_counts_kept() {
     let board = poured_board();

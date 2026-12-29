@@ -207,12 +207,13 @@ pub(in crate::pcb) fn owned_item_ids(
 }
 
 /// The board edits of a pour a re-bake keeps (#2706, decision 8), and its
-/// lock (#2582).
+/// lock (#2582), and its own board-edge clearance (#4380).
 #[derive(Clone, Copy)]
 struct PourEdits {
     shelved: bool,
     unfilled: bool,
     locked: bool,
+    edge_clearance: Option<f64>,
 }
 
 impl PourEdits {
@@ -221,18 +222,20 @@ impl PourEdits {
             shelved: zone.shelved,
             unfilled: zone.unfilled,
             locked: zone.locked,
+            edge_clearance: zone.edge_clearance,
         }
     }
 }
 
 /// A pour the sketch re-bakes under the same uuid keeps whether it was
-/// shelved, unfilled and locked on the board; a new pour keeps what the
-/// bake wrote.
+/// shelved, unfilled and locked on the board, and its own edge clearance
+/// (the bake never writes one); a new pour keeps what the bake wrote.
 fn keep_edits(mut zone: Zone, edits: &HashMap<Uuid, PourEdits>) -> Zone {
     if let Some(kept) = edits.get(&zone.uuid) {
         zone.shelved |= kept.shelved;
         zone.unfilled |= kept.unfilled;
         zone.locked |= kept.locked;
+        zone.edge_clearance = zone.edge_clearance.or(kept.edge_clearance);
     }
     zone
 }

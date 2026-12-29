@@ -11,7 +11,7 @@ mod objects;
 mod overlay;
 mod reference;
 
-use pcb_geom::{FailedFill, PointNm, Shape};
+use pcb_geom::{EdgeGaps, FailedFill, PointNm, Shape};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_layer::CopperLayer;
 
@@ -158,7 +158,9 @@ pub struct Comparison {
 /// [`compare_with_board`] refuses to compare). The viewer's picker for a
 /// file with no match offers these.
 pub fn board_layers(board: &PcbBoard) -> Vec<FileFunction> {
-    let mut layers: Vec<FileFunction> = (reference::of_board(board).ok().flatten())
+    // The layers do not depend on how far a pour keeps from the edge.
+    let none = EdgeGaps::none();
+    let mut layers: Vec<FileFunction> = (reference::of_board(board, &none).ok().flatten())
         .map(|reference| {
             reference
                 .layers
@@ -178,9 +180,13 @@ pub fn board_layers(board: &PcbBoard) -> Vec<FileFunction> {
 /// outline gives every layer unmatched and no other difference. A board
 /// with a pour whose fill could not be computed is refused (#4012): its
 /// images would miss that copper, so every difference there would be false.
+/// `edge_gaps` is the board-edge gap each pour keeps, from the board's
+/// design rules (`signex_drc::DrcRules::pour_edge_gaps`), so the board
+/// side is the copper the export writes (#4299).
 pub fn compare_with_board(
     package: &Package,
     board: &PcbBoard,
+    edge_gaps: &EdgeGaps,
     options: &CompareOptions,
     by_hand: &[(usize, Option<FileFunction>)],
 ) -> Result<Comparison, CompareRefusal> {
@@ -197,7 +203,7 @@ pub fn compare_with_board(
             .collect(),
         copper: Vec::new(),
     };
-    let Some(reference) = reference::of_board(board)? else {
+    let Some(reference) = reference::of_board(board, edge_gaps)? else {
         let matching: Vec<LayerMatch> = (0..package.layers.len())
             .map(|layer| LayerMatch {
                 layer,

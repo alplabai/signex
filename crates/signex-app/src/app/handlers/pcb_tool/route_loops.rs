@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use signex_engine::pcb::route::{LoopRemoval, RouteDraft, loop_removal};
+use signex_engine::pcb::route::{LoopRemoval, RouteDraft, loop_removal_keeping_edges};
 use signex_engine::pcb::{BoardCommand, BoardItemId};
 use signex_i18n::{ids, t};
 use signex_types::pcb::PcbBoard;
@@ -30,14 +30,16 @@ pub(super) fn removes_loops(tool: BoardPlaceTool) -> bool {
 /// The commands that land `draft` (the glossed draft when it was glossed,
 /// #3498) on `board` for the nets `nets`, with the old runs `loops` takes
 /// off, judged on that draft; and those runs' items. The tracks gloss
-/// merged away and the old runs go in ONE removal.
+/// merged away and the old runs go in ONE removal. The island check fills
+/// the pours keeping `gaps`, the board-edge clearance they keep (#4382).
 pub(super) fn route_commands(
     board: &PcbBoard,
     draft: &RouteDraft,
     nets: &[u32],
     loops: LoopRemoval,
+    gaps: &pcb_geom::EdgeGaps,
 ) -> (Vec<BoardCommand>, Vec<BoardItemId>) {
-    let removed = loop_removal(board, draft, nets, loops);
+    let removed = loop_removal_keeping_edges(board, draft, nets, loops, gaps);
     (draft.commands_removing(&removed), removed)
 }
 

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use pcb_geom::{GeomError, PointNm, Polygon, body_overhang, net_reports};
+use pcb_geom::{EdgeGaps, GeomError, PointNm, Polygon, body_overhang, net_reports_keeping_edges};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{Footprint, PcbBoard, Room, Zone};
 use signex_types::pcb_layout_plan::{LayoutPlan, LayoutStage, RouteTarget};
@@ -132,14 +132,27 @@ fn missing_in(stage: LayoutStage, plan: &LayoutPlan, input: &PlanInput) -> Vec<S
     missing
 }
 
-/// Each stage of `plan` on `input`, in stage order.
+/// Each stage of `plan` on `input`, in stage order, the pours filled with
+/// no board-edge gap: for a board with no edge rule.
 pub fn plan_status(plan: &LayoutPlan, input: &PlanInput) -> Vec<StageStatus> {
+    plan_status_keeping_edges(plan, input, &EdgeGaps::none())
+}
+
+/// [`plan_status`] with the Routing stage reading the nets through pours
+/// that keep the board-edge clearance `gaps` gives them
+/// ([`crate::DrcRules::pour_edge_gaps`]), as the canvas and the check fill
+/// them (#4389).
+pub fn plan_status_keeping_edges(
+    plan: &LayoutPlan,
+    input: &PlanInput,
+    gaps: &EdgeGaps,
+) -> Vec<StageStatus> {
     LayoutStage::ALL
         .into_iter()
         .map(|stage| {
             let mut status = match stage {
                 LayoutStage::Placement => placement(plan, input),
-                LayoutStage::Routing => routing(plan, input),
+                LayoutStage::Routing => routing(plan, input, gaps),
                 LayoutStage::Pours => pours(plan, input),
                 LayoutStage::Checks => checks(plan, input),
             };
@@ -276,7 +289,7 @@ fn name(fp: &Footprint) -> String {
 
 /// Routing: every net in scope joined by copper; the nets the plan skips
 /// are out of scope.
-fn routing(plan: &LayoutPlan, input: &PlanInput) -> StageStatus {
+fn routing(plan: &LayoutPlan, input: &PlanInput, gaps: &EdgeGaps) -> StageStatus {
     let board = input.board;
     let stage = &plan.routing;
     let skipped = |net: &str| stage.skip.iter().any(|s| s.eq_ignore_ascii_case(net));
@@ -289,7 +302,7 @@ fn routing(plan: &LayoutPlan, input: &PlanInput) -> StageStatus {
                 .any(|c| &c.name == class && c.contains_net(net)),
         })
     };
-    let reports: Vec<_> = net_reports(board)
+    let reports: Vec<_> = net_reports_keeping_edges(board, gaps)
         .into_iter()
         .filter(|r| !skipped(&r.name))
         .filter(|r| {

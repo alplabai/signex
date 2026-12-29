@@ -98,6 +98,8 @@ impl Signex {
             step: None,
         };
         run_click(self, RunShown::COMMAND, planned).map_err(not_placed)?;
+        // A part from another project brings its picture (#4367).
+        self.note_pasted_pictures(numbered.fragment(), &target);
         Ok(PlacedPaste {
             at: anchor,
             copies: input.copies,
