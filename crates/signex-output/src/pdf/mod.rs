@@ -63,7 +63,8 @@ use crate::svg::{
     SvgElement, SvgEvaluatorInputs, SvgPathCommand, SvgRenderContext, SvgTextAlign, SvgTextVAlign,
 };
 use colour::ColourMap;
-use embed::{FontUsage, REFS_PER_FONT, RESERVED_FACES, write_fonts};
+use embed::{FontUsage, REFS_PER_FONT, write_fonts};
+use font::RESERVED_FACES;
 use font::{PdfFont, best_alias_for_text, normalize_pdf_text, text_advance_pt};
 use surface::{PdfSurface, write_alpha_states};
 

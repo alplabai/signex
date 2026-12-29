@@ -1,5 +1,5 @@
 //! #4394 - a symbol's library text exports in the bold and italic cuts it
-//! stores, and the SVG names them.
+//! stores, the faces the SVG elements name.
 
 use super::*;
 use crate::SheetSnapshot;
@@ -24,37 +24,35 @@ fn render(bold: bool, italic: bool) -> SvgRenderContext {
     SvgRenderContext::from_sheet(&sheet, &opts, w_mm, h_mm, 4.0, None)
 }
 
-fn body_text_line(bold: bool, italic: bool) -> String {
+/// The bundled face the body text element is drawn in.
+fn body_text_face(bold: bool, italic: bool) -> &'static str {
     render(bold, italic)
-        .svg_document()
-        .lines()
-        .find(|l| l.contains(">VREF</text>"))
+        .elements
+        .iter()
+        .find_map(|e| match e {
+            SvgElement::Text {
+                text, font_alias, ..
+            } if text == "VREF" => Some(*font_alias),
+            _ => None,
+        })
         .expect("the body text")
-        .to_string()
 }
 
 #[test]
 fn bold_body_text_names_a_bold_face() {
-    let line = body_text_line(true, false);
-    assert!(line.contains("font-weight=\"bold\""), "{line}");
-    assert!(!line.contains("font-style"), "{line}");
+    // Roboto Bold, the bold cut of the body text's Roboto.
+    assert_eq!(body_text_face(true, false), "F2");
 }
 
 #[test]
 fn italic_body_text_names_an_italic_face() {
-    let line = body_text_line(false, true);
-    assert!(line.contains("font-style=\"italic\""), "{line}");
-    let both = body_text_line(true, true);
-    assert!(both.contains("font-weight=\"bold\"") && both.contains("font-style=\"italic\""));
+    assert_eq!(body_text_face(false, true), "F5");
+    assert_eq!(body_text_face(true, true), "F6");
 }
 
 #[test]
 fn plain_body_text_keeps_its_regular_face() {
-    let line = body_text_line(false, false);
-    assert!(
-        !line.contains("font-weight") && !line.contains("font-style"),
-        "{line}"
-    );
+    assert_eq!(body_text_face(false, false), "F1");
 }
 
 #[test]

@@ -18,6 +18,12 @@ const IOSEVKA_ITALIC: &[u8] = include_bytes!("../../../signex-app/assets/fonts/I
 const IOSEVKA_BOLD_ITALIC: &[u8] =
     include_bytes!("../../../signex-app/assets/fonts/Iosevka-BoldItalic.ttf");
 
+/// Faces of [`PdfFont::ALL`] whose refs are always reserved after the
+/// content streams. The faces after them (the italic cuts, #4394) get refs
+/// only when used, numbered after every other object but the images, so a
+/// document without them keeps its object numbers.
+pub(super) const RESERVED_FACES: usize = 4;
+
 /// Embedded font variants, backed by TTF bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PdfFont {
@@ -134,7 +140,8 @@ pub fn best_alias_for_text(preferred_alias: &str, text: &str) -> &'static str {
 
     let mut best = preferred;
     let mut best_cov = glyph_coverage(preferred, text);
-    for candidate in PdfFont::ALL {
+    for candidate in fallback_faces() {
+        let candidate = *candidate;
         let cov = glyph_coverage(candidate, text);
         if cov > best_cov {
             best_cov = cov;
@@ -143,6 +150,13 @@ pub fn best_alias_for_text(preferred_alias: &str, text: &str) -> &'static str {
     }
 
     best.alias()
+}
+
+/// The faces [`best_alias_for_text`] may fall back to: the reserved ones
+/// only. An italic cut is used only when a text asks for it, so text with no
+/// italic never takes one (#4394).
+fn fallback_faces() -> &'static [PdfFont] {
+    &PdfFont::ALL[..RESERVED_FACES]
 }
 
 /// Replace control whitespace (newline, CR, tab) with a space. Everything else
@@ -236,6 +250,45 @@ mod tests {
         assert_eq!(PdfFont::RobotoBold.base_name(), "Roboto-Bold");
         assert_eq!(PdfFont::IosevkaRegular.base_name(), "Iosevka");
         assert_eq!(PdfFont::IosevkaBold.base_name(), "Iosevka-Bold");
+        assert_eq!(PdfFont::IosevkaItalic.base_name(), "Iosevka-Italic");
+        assert_eq!(PdfFont::IosevkaBoldItalic.base_name(), "Iosevka-BoldItalic");
+    }
+
+    /// #4394 — the glyph fallback never picks an italic cut, so a document
+    /// with no italic text keeps its faces and bytes.
+    #[test]
+    fn the_glyph_fallback_never_selects_an_italic_face() {
+        let italic = [PdfFont::IosevkaItalic, PdfFont::IosevkaBoldItalic];
+        // The bundled italic cuts cover the same characters as the upright
+        // ones, so no text tells the two loops apart: pin the candidates.
+        assert_eq!(
+            fallback_faces(),
+            [
+                PdfFont::RobotoRegular,
+                PdfFont::RobotoBold,
+                PdfFont::IosevkaRegular,
+                PdfFont::IosevkaBold,
+            ]
+        );
+        // Every character an italic cut draws, plus some no face has.
+        let chars = (0..=0x2_FFFF_u32)
+            .filter_map(char::from_u32)
+            .filter(|&c| {
+                italic
+                    .iter()
+                    .any(|f| f.face().is_some_and(|face| face.glyph_index(c).is_some()))
+            })
+            .chain(['漢', '\u{1F600}']);
+        for c in chars {
+            let text = format!("A{c}");
+            for preferred in ["F1", "F2", "F3", "F4"] {
+                let chosen = best_alias_for_text(preferred, &text);
+                assert!(
+                    !matches!(chosen, "F5" | "F6"),
+                    "{preferred} {text:?} fell back to {chosen}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -258,6 +311,8 @@ mod tests {
         assert!(!ROBOTO_BOLD.is_empty());
         assert!(!IOSEVKA_REGULAR.is_empty());
         assert!(!IOSEVKA_BOLD.is_empty());
+        assert!(!IOSEVKA_ITALIC.is_empty());
+        assert!(!IOSEVKA_BOLD_ITALIC.is_empty());
     }
 
     #[test]
@@ -266,6 +321,8 @@ mod tests {
         assert!(PdfFont::RobotoBold.face().is_some());
         assert!(PdfFont::IosevkaRegular.face().is_some());
         assert!(PdfFont::IosevkaBold.face().is_some());
+        assert!(PdfFont::IosevkaItalic.face().is_some());
+        assert!(PdfFont::IosevkaBoldItalic.face().is_some());
     }
 
     #[test]
