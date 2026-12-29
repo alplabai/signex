@@ -35,6 +35,8 @@ fn board() -> PcbBoard {
         font_size: 1.0,
         rotation: 0.0,
         locked: false,
+        face: Default::default(),
+        drawn_glyphs: None,
     });
     board.free.dimensions.push(BoardDimension::new(
         Uuid::from_u128(4),
@@ -168,6 +170,62 @@ fn a_string_takes_its_text_height_and_text_layers_only() {
         zero.unwrap().apply(&mut b).is_err(),
         "the engine refuses a zero height"
     );
+}
+
+/// #4383: a string's face: a family trimmed (blank is the stroke font),
+/// bold, italic, inverted and a margin that is finite and not below zero.
+#[test]
+fn a_string_takes_its_face() {
+    let mut b = board();
+    let ids = [Uuid::from_u128(3)];
+    for edit in [
+        TextEdit::Font("  Roboto ".into()),
+        TextEdit::Bold(true),
+        TextEdit::Italic(true),
+        TextEdit::Inverted(true),
+        TextEdit::InvertedMargin(Some(0.4)),
+    ] {
+        run!(&mut b, text_edit_command(&b, &ids, &edit).unwrap());
+    }
+    let face = &b.texts[0].face;
+    assert_eq!(face.font.as_deref(), Some("Roboto"));
+    assert!(face.bold && face.italic && face.inverted);
+    assert_eq!(face.inverted_margin, Some(0.4));
+
+    run!(
+        &mut b,
+        text_edit_command(&b, &ids, &TextEdit::InvertedMargin(None)).unwrap(),
+    );
+    assert_eq!(b.texts[0].face.inverted_margin, None, "back to the default");
+    run!(
+        &mut b,
+        text_edit_command(&b, &ids, &TextEdit::Font("  ".into())).unwrap(),
+    );
+    let face = &b.texts[0].face;
+    assert_eq!(face.font, None, "blank is the stroke font");
+    assert!(!face.bold && !face.italic, "the stroke font has one face");
+    for (margin, refusal) in [
+        (-0.1, PrimitiveEditRefusal::Negative),
+        (f64::NAN, PrimitiveEditRefusal::NonFinite),
+        (100.5, PrimitiveEditRefusal::MarginTooLarge),
+    ] {
+        let edit = TextEdit::InvertedMargin(Some(margin));
+        assert_eq!(text_edit_command(&b, &ids, &edit), Err(refusal));
+    }
+}
+
+/// Review #4383 item 8: bold and italic need a family.
+#[test]
+fn bold_or_italic_without_a_family_is_refused() {
+    let b = board();
+    let ids = [Uuid::from_u128(3)];
+    for edit in [TextEdit::Bold(true), TextEdit::Italic(true)] {
+        assert_eq!(
+            text_edit_command(&b, &ids, &edit),
+            Err(PrimitiveEditRefusal::NoFamily)
+        );
+    }
+    assert!(text_edit_command(&b, &ids, &TextEdit::Bold(false)).is_ok());
 }
 
 #[test]

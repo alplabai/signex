@@ -210,6 +210,7 @@ fn the_summary_says_an_unchecked_board_edge_from_the_catalog() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };
@@ -248,6 +249,7 @@ fn a_landed_report_is_kept_without_a_copy() {
         unbuildable_pads: Vec::new(),
         unbuildable_openings: Vec::new(),
         unmeasured_lengths: Vec::new(),
+        pending_strings: 0,
         stale_stock_lands: Vec::new(),
         unknown_layers: Vec::new(),
     };

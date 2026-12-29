@@ -61,6 +61,14 @@ pub(super) fn graphic_polygons(graphic: &GraphicInput) -> Vec<Polygon> {
             }
             out
         }
+        // A string's TrueType glyphs or inverted box (#4383): no pen.
+        GraphicShapeInput::Area { outline, holes } => {
+            let ring = |points: &[[f32; 2]]| -> Vec<[f32; 2]> {
+                points.iter().copied().map(board_xy).collect()
+            };
+            let holes: Vec<Vec<[f32; 2]>> = holes.iter().map(|h| ring(h)).collect();
+            polygon(&ring(outline), &holes).into_iter().collect()
+        }
     }
 }
 

@@ -18,6 +18,7 @@ use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
 use super::board_rule_operands as board_rule;
+use super::board_string_operands as string;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
 use super::curve_operands as curve;
@@ -349,6 +350,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     ("add_board_graphic", graphic::add_board_graphic),
     ("set_board_graphic", graphic::set_board_graphic),
+    // #4383: a string's face on the board `document` names.
+    ("set_board_string", string::set_board_string),
     // #2470: the area tools on the board `document` names.
     ("place_board_fill", area::place_fill),
     ("place_board_region", area::place_region),

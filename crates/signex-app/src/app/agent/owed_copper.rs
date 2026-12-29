@@ -232,5 +232,7 @@ fn stale_reason(app: &Signex, path: &Path, revision: Option<u64>) -> Option<Stal
     if !docs.has_pcb_tab(path) {
         return Some(BOARD_CLOSED);
     }
+    // Any revision move counts, one for new glyphs only too: the check read
+    // the old outlines (#4383).
     (docs.pcb_revisions.get(path).copied() != revision).then_some(BOARD_CHANGED)
 }

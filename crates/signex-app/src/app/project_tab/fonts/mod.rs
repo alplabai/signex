@@ -7,6 +7,7 @@
 //! (`store`). Catalog commands: `commands`. Rules: `docs/PROJECT_TAB.md`,
 //! "Fonts".
 
+mod board_uses;
 mod collection;
 mod commands;
 mod installed;
@@ -44,6 +45,7 @@ use signex_types::project::{
     FontEmbedding, MAX_FONT_LICENSE_CHARS, ProjectData, ProjectFontProblem,
 };
 
+pub(super) use board_uses::board_strings;
 pub(crate) use commands::{project_add_font, project_remove_font, project_set_font_license};
 pub use load::ProjectFontRead;
 pub use store::StoredFont;

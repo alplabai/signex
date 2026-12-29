@@ -1197,6 +1197,104 @@ on the board, and a read-only "Mirrored (bottom side)" row under Layer says
 so (Caner, 2026-11-24, mockup row 100; `TextFacts::is_mirrored`, the
 same side rule the board renderer mirrors by).
 
+### Fonts and inverted strings
+
+A placed string can be drawn in a TrueType font family and can be
+inverted (#4383; `BoardText::face`, saved from `snxpcb/1.27`, see
+`docs/FORMAT_VERSIONS.md`). The String panel of a placed string has a
+Font field (a family name; empty is the stroke font), Bold and Italic
+(greyed while no family is set, and refused without one; clearing the
+family clears both), Inverted and, while inverted, Margin in mm (an
+empty field returns to the default, 0.2 of the text height, which the
+empty field shows greyed; a negative, non-numeric or over 100 mm value is
+refused). Each edit is one undo step; a selection whose strings differ
+reads as mixed. The placement form keeps its own fields: a string is
+placed in the stroke font and its face is set once it is placed.
+`set_board_string document=<board> id=<uuid> field=<field> value=<v>`
+sets the same fields from an agent or the CLI: `font` (a family, or
+`stroke` for the stroke font), `bold`, `italic`, `inverted` (`true` or
+`false`) and `inverted_margin` (mm, at most 100, or `default`).
+
+Fonts come only from the project's fonts (`assets/fonts`, as the
+schematic's do), read through the project's own font read: a family that
+is only installed on the machine is not used (maintainer decision of
+2026-12-28, project fonts now, port later). A board string draws from
+the project's own file even when the same family is installed, bundled
+or held by another open project, where the fonts tab refuses the file
+for schematic text. A file is used when it is named by its content hash,
+as Add font file names it; each face of a collection is read at its
+own index, and a face is picked only for a family the project lists for
+that file and the face itself registers. The app and `signex-batch`
+apply this one rule. Each project's own copy of a file is checked once
+in a run, even when another open project already loaded a file under
+that name; a project whose copy fails the check, or whose copy it never
+read, draws its strings in the stroke font. Of the family's faces, one of
+the string's slant is picked (else an upright one), with the OS/2 weight
+nearest 400, or 700 for bold; between two as near, the lighter for plain
+and the heavier for bold; between faces of one weight, the first by file
+and index. A face with TrueType outlines comes before any without. The
+glyphs are filled outlines worked out in `pcb_geom` from the
+font bytes when the board opens, a font file is read again, or the
+string's text, family, weight, slant or size changes; they are derived
+and never saved. They record the face file they came from and are
+checked again on each pass, so a font that leaves the project, a
+replaced file or a pasted string in a project without the font draws in
+the stroke font. A change of the project's font list, an undo or redo of
+one included, and a rename of the project folder keep the board strings
+in step with the list. Glyphs moving a board's revision is no change to
+it: an agent's `if_revision` and `expect_revisions` still hold. The
+canvas, the 3D legend, the Gerber files (dark filled regions cut into
+hole-free pieces: a hole is clear polarity and would erase ink drawn under
+the text), the PDF (filled paths, no embedded font), the assembly
+drawings and the design rule check all read the same outlines, and
+`signex-batch` works them out the same way before it builds.
+
+A board that is not open (a closed board's `check_drc`, the requirements
+check, the output job's validation, the notebook, Compare with board)
+gets its glyphs right after it is read from disk, from the fonts the
+app already holds for its project; no font file is read again. A DRC
+run over a copper, silkscreen or solder mask string whose glyphs are not
+worked out (the project's fonts are not read yet, or the outlines are
+not drawn yet) says so and is not complete. Compare with board compares
+nothing while a string of the board is in that state.
+
+A string whose family is not in the project's fonts is drawn and written
+in the stroke font, as before. Messages says so once per family ("Board
+strings in <family> are drawn in the stroke font ... Add it to the
+project's fonts"), and the fab outputs note each such string with its
+cause: not in the project's fonts, could not be read (with the reason),
+too complex to draw, the characters the font lacks, or the fonts still
+being read. A font whose glyphs cannot be drawn (not a font, no TrueType
+outlines, or past the bounds below) is said in Messages for the string,
+which is drawn in the stroke font. A string with a character its face
+has no glyph for is drawn whole in the stroke font, never with the font's
+missing-glyph box or a gap; Messages and the note name up to 8 such
+characters (a character the stroke font lacks too is its box). Strings
+past one pass's point budget are drawn by the next pass (the app asks for
+another update; `signex-batch` runs passes until none is owed), with no
+note. The work is bounded: a string draws at most 512
+characters and 50 000 outline points, a glyph at most 64 parts, and a
+board at most 400 000 points per pass; each glyph is charged its parts
+and declared points before it is drawn.
+
+A blank string draws nothing, inverted or not, in every output and on
+copper. A string whose shape cannot be worked out (an inverted margin out
+of bounds, read from a file, or a line that reaches past the coordinate
+range, 1 km from the origin) draws nothing either, and Messages says why
+once per string. The check is cheap and runs before any outline is
+built; it counts the whole line width, twice the text height and the
+margin around the anchor, so a string that close to the edge is refused
+even where its ink would just fit.
+
+An inverted string is a filled box around the text with the text cut
+out of it, the stroke text's own strokes or the glyph outlines. The box
+covers the line and the ink, grown by the margin. On a copper layer the
+whole box is copper of no net, so the design rule check measures the
+box, not only the text (Behaviour changes, #4383). On a silkscreen layer
+the silkscreen checks and their fix measure the same printed ink of a
+TrueType or inverted string; a plain stroke string is still measured by
+the box its glyphs fill, and a string that draws nothing is not measured.
+
 ## Arc
 
 `place_board_arc` (no default key) draws an arc on the active layer, as one

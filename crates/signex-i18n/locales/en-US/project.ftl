@@ -664,7 +664,7 @@ project-fonts-used-texts = { $count ->
     [one] 1 text
    *[other] { $count } texts
 }
-# A family no default names and no sheet text is drawn in.
+# A family no default names and no sheet text or board string is drawn in.
 project-fonts-unused = Not used
 # The file count under a family's name.
 project-fonts-files = { $count ->
@@ -804,9 +804,9 @@ project-cross-refs-index-failed = the project's net index could not be built: { 
 project-fonts-board-default = Board default
 project-fonts-use-for-board-text = Use for board text
 project-fonts-clear-board-default = Clear board default
-# $family is the board text font. Board strings are still drawn with the
-# built-in stroke font; only the project setting is stored.
-project-fonts-board-default-note = New board text font: { $family }. Board strings are drawn with the built-in stroke font until project fonts reach the board.
+# $family is the board text font. A board string is drawn in its own font;
+# new strings still start in the built-in stroke font.
+project-fonts-board-default-note = Board text font: { $family }. New board strings still start in the built-in stroke font; set a string's font in its properties.
 project-fonts-board-text-font-unreadable = The project's board text font could not be read. It is kept as it is and cannot be changed.
 
 ## A font file copied into the project for an add the project then refused

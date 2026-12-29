@@ -12,7 +12,7 @@ use signex_types::project::{FabOutputKinds, is_base_variant};
 use uuid::Uuid;
 
 use super::messages::{FabMessage, panel_refused_message, refused_message};
-use super::notes::stale_stock_land_notes;
+use super::notes::{stale_stock_land_notes, stroke_font_text_notes};
 use super::{
     FabError, FabExtras, FabFileKind, FabNote, FabOptions, FailedZone, OdbForm, UnknownLayerItem,
     check_job, generate,
@@ -91,7 +91,10 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     let parts: Vec<Uuid> = board.footprints.iter().map(|f| f.uuid).collect();
     let items = item_ids(&board);
     // Named on the board itself, once, not on each panel copy (#4244).
-    let stale_lands = stale_stock_land_notes(&board);
+    let mut board_notes = stale_stock_land_notes(&board);
+    // Strings whose font was not found are written in the stroke font, and
+    // said once per string (#4383).
+    board_notes.extend(stroke_font_text_notes(&board));
     let edge_gaps = gaps_on(&board, request.whole_panel, request.edge_gaps);
     let board = fab_board(board, request.whole_panel)?;
     let name = check_job(&board, request.name)
@@ -113,7 +116,7 @@ pub fn build_files(board: PcbBoard, request: &BuildRequest<'_>) -> Result<Built,
     };
     // Also when only the assembly drawings or the STEP model are asked for:
     // they show the parts on the same mirrored pads (#4244).
-    notes.extend(stale_lands);
+    notes.extend(board_notes);
     Ok(Built {
         board,
         edge_gaps,

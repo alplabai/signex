@@ -335,6 +335,7 @@ fn check_parts(
         unbuildable_pads,
         unbuildable_openings,
         unmeasured_lengths: super::length_groups::unmeasured_members(board),
+        pending_strings: super::pending_strings::count(board),
         stale_stock_lands: super::stale_stock_lands(board),
         unknown_layers: super::unknown_layer_items(board),
     }

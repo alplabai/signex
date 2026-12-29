@@ -107,7 +107,7 @@ pub(super) fn header_fits(bytes: &[u8]) -> bool {
     let Some(count) = be32(bytes, 8) else {
         return false;
     };
-    count <= bytes.len().saturating_sub(12) / 4 && count <= MAX_COLLECTION_ENTRIES
+    pcb_geom::collection_offsets_fit(bytes) && count <= MAX_COLLECTION_ENTRIES
 }
 
 fn be16(bytes: &[u8], at: usize) -> Option<usize> {

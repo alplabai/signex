@@ -31,6 +31,8 @@ mod zoom;
 #[cfg(test)]
 mod fixtures_tests;
 #[cfg(test)]
+mod fonts_tests;
+#[cfg(test)]
 mod rules_tests;
 #[cfg(test)]
 mod update_tests;

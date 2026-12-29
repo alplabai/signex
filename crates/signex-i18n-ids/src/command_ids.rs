@@ -755,6 +755,7 @@ define_ids! {
         CMD_MENU_PLACE_BOARD_TEXT_FRAME = "cmd-menu-place-board-text-frame";
         CMD_ADD_BOARD_GRAPHIC = "cmd-add-board-graphic";
         CMD_SET_BOARD_GRAPHIC = "cmd-set-board-graphic";
+        CMD_SET_BOARD_STRING = "cmd-set-board-string";
         CMD_SET_FOOTPRINT_TEXT = "cmd-set-footprint-text";
         CMD_SET_FOOTPRINT_POSITION = "cmd-set-footprint-position";
         CMD_SET_FOOTPRINT_ROTATION = "cmd-set-footprint-rotation";

@@ -104,6 +104,16 @@ pub const BOARD_GRAPHIC_SET: &[Operand] = &[
     required("field", OperandKind::Text),
     required("value", OperandKind::Text),
 ];
+/// `set_board_string` (#4383): one face `field` (`font`, `bold`, `italic`,
+/// `inverted`, `inverted_margin`) of the string `id` set to `value`; a
+/// family name (`stroke` for the stroke font), `true` or `false`, or a
+/// margin in mm.
+pub const BOARD_STRING_SET: &[Operand] = &[
+    required("document", OperandKind::Document),
+    required("id", OperandKind::Text),
+    required("field", OperandKind::Text),
+    required("value", OperandKind::Text),
+];
 /// `set_footprint_text` (#2368): one `field` (`x`, `y`, `rotation`,
 /// `height`, `justify`) of the `text` (`designator` or `comment`) of the
 /// component `designator` set to `value`; X and Y in mm from the board origin
