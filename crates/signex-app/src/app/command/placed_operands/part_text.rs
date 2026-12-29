@@ -284,7 +284,7 @@ fn set_part_text_body(
         .iter()
         .find(|s| s.uuid == item.uuid)
         .ok_or_else(|| PlacedRefusal::new("the part is no longer on this sheet"))?;
-    let id = crate::app::engine_ids::app_ids().next_id();
+    let id = (&app.call_context(()).ids).next_id();
     let command = part_text_command(symbol, which, change, id).map_err(PlacedRefusal::new)?;
     app.apply_placed_edit(command)?;
     if change.changes_face() {

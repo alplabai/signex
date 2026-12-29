@@ -59,7 +59,6 @@ mod images;
 mod library;
 pub(crate) use library::{library_json, row_json, rows_answer};
 mod off_thread;
-mod pins;
 mod provenance;
 mod provenance_sub_steps;
 pub(in crate::app::command) use crate::app::state::queries::pins::pin_id;

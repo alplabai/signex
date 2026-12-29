@@ -5,9 +5,9 @@
 use signex_types::schematic::{DimensionDirection, Point, SchDimension, SchDrawing};
 
 use super::super::super::*;
-use super::place_dimension::DimensionToolStyle;
 use crate::app::dispatch::input::ESCAPE_KEY;
 use crate::app::sch_tables::{AnnotationEdit, apply_annotation_edit};
+use crate::app::state::commands::dimensions::SheetDimensionStyle;
 use crate::panels::{AnnotationField, AnnotationPanelMsg, DimensionToolForm};
 
 /// The span the form's drawing shows until two points are clicked (mm).
@@ -30,7 +30,7 @@ pub(crate) fn ends_held_resume_esc(event: &iced::Event) -> bool {
 /// From clicked, To shows `cursor` (the snapped pointer) until it is clicked.
 fn dimension_form(
     tool: Tool,
-    style: &DimensionToolStyle,
+    style: &SheetDimensionStyle,
     points: &[Point],
     cursor: Option<Point>,
     is_paused: bool,
@@ -75,7 +75,7 @@ fn dimension_form(
 /// is read-only here.
 fn form_without_points(
     tool: Tool,
-    style: &DimensionToolStyle,
+    style: &SheetDimensionStyle,
     is_paused: bool,
 ) -> Box<DimensionToolForm> {
     let mut settings = style.clone();

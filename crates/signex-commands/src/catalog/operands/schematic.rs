@@ -67,10 +67,12 @@ pub const NET_PARAMETERS: &[Operand] = &[
 ];
 /// A wire run, checked against the sheet before it lands (#2199): `allow_merge`
 /// lets it join two differently named nets, `allow_open` leaves an end
-/// unconnected, `dry_run` reports without changing anything.
+/// unconnected, `dry_run` reports without changing anything. `corner` bends
+/// the run; left out, the window's draw mode does.
 pub const WIRE: &[Operand] = &[
     required("start", OperandKind::Point),
     required("end", OperandKind::Point),
+    optional("corner", OperandKind::Text),
     optional("allow_merge", OperandKind::Bool),
     optional("allow_open", OperandKind::Bool),
     optional("dry_run", OperandKind::Bool),
@@ -87,6 +89,7 @@ pub const JUNCTION: &[Operand] = &[
 pub const BUS: &[Operand] = &[
     required("start", OperandKind::Point),
     required("end", OperandKind::Point),
+    optional("corner", OperandKind::Text),
     optional("allow_merge", OperandKind::Bool),
     optional("allow_open", OperandKind::Bool),
     optional("dry_run", OperandKind::Bool),

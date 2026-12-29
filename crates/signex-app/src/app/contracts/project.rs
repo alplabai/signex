@@ -95,7 +95,7 @@ pub enum FileMsg {
         result: Result<Box<crate::app::handlers::document_files::ReloadedFile>, String>,
     },
     /// An idle poll re-read the files of open documents (#1877).
-    DocumentDiskPolled(Vec<crate::app::handlers::document_files::DiskRead>),
+    DocumentDiskPolled(Vec<crate::app::state::disk_watch::DiskRead>),
     /// A save through the document store: overdue, ended, or its file read
     /// after a lost write (`handlers/document_files/save_port.rs`).
     PortSave(crate::app::handlers::document_files::PortSaveMsg),

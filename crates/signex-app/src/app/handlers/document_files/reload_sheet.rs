@@ -80,7 +80,7 @@ impl Signex {
     /// edit since it started.
     pub(crate) fn disk_read_of(&self, path: &Path) -> FinishedRead {
         FinishedRead {
-            read_from: self.edit_stamp(path),
+            read_from: self.document_state.edit_stamp(path),
             source: ReadSource::Disk(ContentHash::of(b"")),
         }
     }

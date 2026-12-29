@@ -7,7 +7,7 @@
 //! it.
 
 use std::collections::{BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use pcb_geom::{BoardTextField, FootprintText};
 use serde_json::{Value, json};
@@ -15,13 +15,13 @@ use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::component::{self, LocationField, RotationSnap};
 use signex_engine::pcb::footprint_text_edit::{FootprintTextEdit, footprint_text_command};
 use signex_engine::pcb::placement;
-use signex_i18n_ids::{Arg, MessageId, Translatable, ids};
+use signex_i18n_ids::{MessageId, ids};
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_layer::BoardSide;
 use signex_types::schematic::HAlign;
 use uuid::Uuid;
 
-use super::board::{BoardAnswer, BoardPlan, BoardRead, is_read_only};
+use super::board::{BoardAnswer, BoardPlan, refused_under};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::parse_number;
@@ -84,7 +84,7 @@ impl DocumentState {
         call: &CommandCall,
         operands: &OperandValues,
     ) -> Result<CommandPlan, PlanRefusal> {
-        let (path, board) = editable_board(self, call, operands)?;
+        let (path, board) = self.editable_output_board(call, operands)?;
         let which = text(operands, "text")
             .and_then(|t| BoardTextField::of_id(t.trim()))
             .ok_or_else(|| "`text` is `designator` or `comment`".to_string())?;
@@ -108,10 +108,11 @@ impl DocumentState {
             board: path,
             label: None,
             refused_as: None,
-            answer: BoardAnswer::Read(BoardRead::FootprintText {
-                footprint,
-                which,
-                designator,
+            logs_refusal: false,
+            notices: Vec::new(),
+            answer: BoardAnswer::read(move |path, engine, changed| {
+                let text = text_answer(engine.board(), footprint, which, &designator);
+                edited(path, text, changed)
             }),
         }))
     }
@@ -119,12 +120,7 @@ impl DocumentState {
 
 /// `refusal` under the footprint commands' "not changed" line.
 fn not_changed(refusal: PlanRefusal) -> PlanRefusal {
-    let why: Arg = match refusal {
-        PlanRefusal::Text(reason) => reason.into(),
-        PlanRefusal::Named(reason) => reason.into(),
-        other => return other,
-    };
-    PlanRefusal::Named(Translatable::new(ids::PCB_FOOTPRINT_COMMAND_REFUSED).arg("why", why))
+    refused_under(ids::PCB_FOOTPRINT_COMMAND_REFUSED, refusal)
 }
 
 /// Plan the edit `build` makes of the named footprints, in an undo step
@@ -136,36 +132,27 @@ fn plan_footprints(
     label: MessageId,
     build: impl FnOnce(&PcbBoard, &BTreeSet<Uuid>) -> Result<Vec<BoardCommand>, String>,
 ) -> Result<CommandPlan, PlanRefusal> {
-    let (path, board) = editable_board(docs, call, operands)?;
+    let (path, board) = docs.editable_output_board(call, operands)?;
     let footprints = named_footprints(docs, &path, operands)?;
     let commands = build(board, &footprints.iter().copied().collect())?;
-    let read = if operands.contains_key("ids") {
-        BoardRead::Footprints(footprints)
-    } else {
-        BoardRead::Footprint(footprints[0])
-    };
+    let is_list = operands.contains_key("ids");
     Ok(CommandPlan::Board(BoardPlan {
         board: path,
         commands,
         label: Some(label),
         refused_as: Some(ids::PCB_FOOTPRINT_COMMAND_REFUSED),
-        answer: BoardAnswer::Read(read),
+        logs_refusal: false,
+        notices: Vec::new(),
+        answer: BoardAnswer::read(move |path, engine, changed| {
+            let board = engine.board();
+            let held = if is_list {
+                listed(board, &footprints)
+            } else {
+                footprint_answer(board, footprints[0])
+            };
+            edited(path, held, changed)
+        }),
     }))
-}
-
-/// The open board the call names, when it can be edited: a read-only one is
-/// refused before any other operand is read.
-fn editable_board<'a>(
-    docs: &'a DocumentState,
-    call: &CommandCall,
-    operands: &OperandValues,
-) -> Result<(PathBuf, &'a PcbBoard), PlanRefusal> {
-    let (path, board) = docs.output_board(call, operands)?;
-    if is_read_only(board) {
-        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
-        return Err(PlanRefusal::Named(reason));
-    }
-    Ok((path, board))
 }
 
 /// The footprints the edit names: `ids` (uuids or designators), `id` (a
@@ -255,15 +242,15 @@ fn side_of_id(text: &str) -> Option<BoardSide> {
         .find(|side| side_id(*side) == text.trim())
 }
 
-/// `answer` with the board's path and the `changed` the run fills in.
-pub(super) fn edited(path: &Path, mut answer: Value) -> Value {
+/// `answer` with the board's path and whether the run changed it.
+fn edited(path: &Path, mut answer: Value, changed: bool) -> Value {
     answer["document"] = json!(path.display().to_string());
-    answer["changed"] = json!(false);
+    answer["changed"] = json!(changed);
     answer
 }
 
 /// The footprints `ids` names, as an answer lists them.
-pub(super) fn listed(board: &PcbBoard, ids: &[Uuid]) -> Value {
+fn listed(board: &PcbBoard, ids: &[Uuid]) -> Value {
     let footprints: Vec<Value> = ids.iter().map(|id| footprint_answer(board, *id)).collect();
     json!({ "footprints": footprints })
 }
@@ -325,7 +312,7 @@ fn text_edit(
 }
 
 /// The text as an answer carries it, with the footprint's `designator`.
-pub(super) fn text_answer(
+fn text_answer(
     board: &PcbBoard,
     footprint: Uuid,
     which: BoardTextField,

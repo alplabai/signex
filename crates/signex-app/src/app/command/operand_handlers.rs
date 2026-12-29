@@ -17,13 +17,9 @@ use super::board_area_operands as area;
 use super::board_graphic_operands as graphic;
 use super::board_operands as board;
 use super::board_route_operands as route;
-use super::board_rule_operands as board_rule;
 use super::board_string_operands as string;
 use super::board_view_operands as board_view;
 use super::core_route::{NOT_RUN, run_route};
-use super::curve_operands as curve;
-use super::dimension_operands as dimension;
-use super::directive_operands as directive;
 use super::document_operands as doc;
 use super::file_operands as file;
 use super::footprint_assign_operands as fp_assign;
@@ -41,8 +37,6 @@ use super::part_height_operands as part_heights;
 use super::part_operands as part;
 use super::placed_operands as placed;
 use super::placement_extras_operands as extras;
-use super::placement_operands as place;
-use super::pour_operands as pour;
 use super::repair_reset_operands as repair_reset;
 use super::reuse_operands as snippet;
 use super::rich_note_operands as rich_note;
@@ -90,8 +84,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "new_project_with_profile",
         crate::app::new_project::new_project_with_profile,
     ),
-    ("color_net", doc::color_net),
-    ("clear_all_net_colors", doc::clear_all_net_colors),
     ("undo", doc::undo),
     ("redo", doc::redo),
     ("save_document", doc::save),
@@ -160,36 +152,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("clear_preview", agent::clear_preview),
     ("revert", agent::revert),
     ("restore_revisions", agent::restore_revisions),
-    ("place_net_label", place::net_label),
-    ("place_local_net_label", place::net_label),
-    ("place_global_label", place::global_label),
-    ("place_hierarchical_label", place::hierarchical_label),
-    ("place_power_symbol", place::power),
-    ("place_no_connect", place::no_connect),
-    ("place_junction", place::junction),
-    ("place_no_erc", place::no_erc),
-    ("place_wire", place::wire),
-    ("draw_wire", place::wire),
-    ("place_bus", place::bus),
-    ("draw_bus", place::bus),
-    ("place_text", place::text_note),
-    ("place_text_string", place::text_note),
-    ("draw_line", place::line),
-    ("draw_graphic_line", place::line),
-    ("draw_rectangle", place::rectangle),
-    // #1267: the curve drawings.
-    ("draw_ellipse", curve::ellipse),
-    ("draw_elliptical_arc", curve::elliptical_arc),
-    ("draw_round_rectangle", curve::round_rectangle),
-    // #2836: the dimension tools' three clicks and form.
-    ("place_linear_dimension", dimension::linear),
-    ("place_aligned_dimension", dimension::aligned),
-    ("place_blanket", directive::blanket),
-    ("edit_blanket", directive::edit_blanket),
-    ("place_compile_mask", directive::compile_mask),
-    ("place_diff_pair", directive::diff_pair),
-    ("place_parameter_set", directive::net_parameters),
-    ("autoplace_fields", extras::autoplace_fields),
     ("place_design_block", extras::place_design_block),
     // #1283: snippets, kept per project and in the user's library.
     ("save_snippet", snippet::save_snippet),
@@ -202,21 +164,10 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "show_image_in_folder",
         super::image_operands::show_image_in_folder,
     ),
-    // #3522 W5: a timing diagram on a sheet, and its Properties.
-    (
-        "place_timing_diagram",
-        super::timing_operands::place_timing_diagram,
-    ),
-    (
-        "set_timing_diagram",
-        super::timing_operands::set_timing_diagram,
-    ),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),
     ("place_sheet_symbol", hierarchy::place_sheet_symbol),
-    ("place_sheet_entry", hierarchy::place_sheet_entry),
-    ("sync_sheet_pins", hierarchy::sync_sheet_pins),
     // #1276: bottom-up hierarchy.
     (
         "create_sheet_symbol_from_sheet",
@@ -258,10 +209,8 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "compile_rich_note",
         crate::app::rich_note::compile_rich_note,
     ),
-    ("repair_pin_junctions", repair_reset::repair_pin_junctions),
     // #1288: the live ERC preference.
     ("toggle_live_erc", live_erc::toggle_live_erc),
-    ("reset_board_origin", repair_reset::reset_board_origin),
     ("reset_layer_colors", repair_reset::reset_layer_colors),
     ("view_rotate", view_rotate),
     ("show_layer_set", strip::show_layer_set),
@@ -349,15 +298,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         crate::app::fab_outputs::fabrication_outputs,
     ),
     ("add_board_graphic", graphic::add_board_graphic),
-    ("set_board_graphic", graphic::set_board_graphic),
     // #4383: a string's face on the board `document` names.
     ("set_board_string", string::set_board_string),
     // #2470: the area tools on the board `document` names.
     ("place_board_fill", area::place_fill),
     ("place_board_region", area::place_region),
-    ("place_board_polygon_pour", area::place_polygon_pour),
     ("place_board_keepout", area::place_keepout),
-    ("place_board_pour_cutout", area::place_pour_cutout),
     // #2838: the symbol editor's curve shapes on the symbol named.
     ("symbol_draw_elliptical_arc", symbol_shape::elliptical_arc),
     ("symbol_draw_bezier", symbol_shape::bezier),
@@ -425,8 +371,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("assign_board_net_class", board::assign_board_net_class),
     // #2719: the Interactive Routing options, read and set.
     ("route_options", board::route_options),
-    ("set_pour_corners", pour::set_pour_corners),
-    ("set_pour_fill", pour::set_pour_fill),
     ("select_board_net", select_board_net),
     ("highlight_board_net", highlight_board_net),
     // #2408, #2409: the board Tools edits on the board `document` names.
@@ -439,8 +383,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         tools::remove_unused_pad_shapes_by_operands,
     ),
     ("restore_pad_shapes", tools::restore_pad_shapes_by_operands),
-    // A pour's fill rules.
-    ("set_pour_properties", board_rule::set_pour_properties),
     ("gloss_selected_routes", tools::gloss_by_operands),
     ("board_shape_from_selection", tools::board_shape_by_operands),
     ("keepout_from_selection", tools::keepout_by_operands),
@@ -453,7 +395,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("place_board_quick_route", route::place_board_quick_route),
     ("place_board_multi_route", route::place_board_multi_route),
     // #2457, #2941, #2935: rooms on the board `document` names.
-    ("place_board_room", rooms::place_room_by_operands),
     ("create_rooms_from_sheets", rooms::create_rooms_by_operands),
     (
         "import_dxf",
@@ -510,14 +451,6 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ),
     // #2797: a named board's length-matching groups.
     ("length_matching", length::length_matching),
-    ("set_length_group", length::set_length_group),
-    ("remove_length_group", length::remove_length_group),
-    // #4331: a board's mechanical layer pairs.
-    (
-        "set_mechanical_pair",
-        crate::app::handlers::mechanical_pairs::set_mechanical_pair,
-    ),
-    ("panelize_board", crate::app::board_panel::panelize_board),
     // #2942: one stage of the named board's layout plan.
     ("layout_plan_set", crate::app::layout_plan::layout_plan_set),
     ("swap_pins", swap::swap_pins),
@@ -937,7 +870,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     if let Some(deferred) = app.defer_for_reads(command, args) {
         return deferred;
     }
-    app.document_state.agent_edits.project_wanted.set(false);
+    app.document_state.take_project_wanted();
     // The socket only: a headless run has no person, and its own `undo`
     // refuses a grouped agent step (docs/AGENT_EDITS.md, "Origin").
     let ran = if app.agent.serving && agent::runs_as_one_step(command) {
@@ -947,7 +880,7 @@ fn run_operands(app: &mut Signex, command: &AppCommandId, args: &CommandArgs) ->
     };
     // A check found that it needs the project's closed sheets: it refused
     // with nothing applied; read them and run the command again.
-    if app.document_state.agent_edits.project_wanted.take()
+    if app.document_state.take_project_wanted()
         && matches!(ran.0, CommandOutcome::Disabled { .. })
         && let Some(deferred) = app.defer_for_project(command, args)
     {

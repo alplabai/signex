@@ -13,11 +13,13 @@ use signex_engine::{DocumentPatch, Engine, SubStep};
 
 use super::apply::{Prepared, Ran, file_name, refused};
 use super::end_cuts::Cuts;
-use super::final_state::{ListedRun, open_end_refusal};
+use super::final_state::{ListedRun, open_end_refusal, sheet_of};
 use super::item_nets::{ItemWatch, ListNets, Touched, settle_list_nets};
 use super::land::{record_served_step, revision_now};
+use super::placed_run::AskedRun;
 use super::sub_steps::{Recorder, edit_steps_json, keep_sub_steps};
 use crate::app::command::core_route::run_route;
+use crate::app::command::wire_runs::with_corner;
 use crate::app::projector::{RefreshScope, log_notice};
 use crate::app::state::sheet_change::{LandedStep, StepLanding, StepRefused};
 use crate::app::{Message, Signex};
@@ -125,17 +127,22 @@ fn run_edits(app: &mut Signex, sheets: &[PathBuf], edits: &[Prepared]) -> Execut
         state.target = Some(edit.path.clone());
         state.owed = DocumentPatch::NONE;
         watch.before(app, &edit.path);
-        let done = run_route(app, &edit.id, edit.handler, &edit.args);
+        let args = with_corner(app, &edit.id, &edit.args);
+        let asked = AskedRun::of(app, &edit.id, &args);
+        let done = run_route(app, &edit.id, edit.handler, &args);
         recorder.after_edit(app, sheets, index, edit.id.as_str());
         let taken = std::mem::take(&mut app.document_state.agent_edits.owed);
         (ran.touched).extend(watch.after(app, index, &edit.path, taken));
         *ran.owed.entry(edit.path.clone()).or_default() |= taken;
-        let placed = app.document_state.take_placed_runs();
-        ran.runs.extend(placed.into_iter().map(|run| ListedRun {
-            index,
-            path: edit.path.clone(),
-            run,
-        }));
+        if matches!(done.0, CommandOutcome::Answered(_))
+            && let (Some(asked), Some(sheet)) = (asked, sheet_of(app, &edit.path))
+        {
+            ran.runs.push(ListedRun {
+                index,
+                path: edit.path.clone(),
+                run: asked.landed_on(sheet),
+            });
+        }
         ran.cuts.note(app, &ran.runs, index);
         match done {
             (CommandOutcome::Ran, task) => {

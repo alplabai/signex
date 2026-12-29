@@ -2,23 +2,20 @@
 //! call names, in the words each command uses, and the answer read from the
 //! board the run left.
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 
-use pcb_geom::BoardTextField;
 use serde_json::Value;
 use signex_engine::pcb::{BoardCommand, BoardEngine};
-use signex_i18n_ids::{MessageId, Translatable, ids};
+use signex_i18n_ids::{Arg, MessageId, Translatable, ids};
 use signex_types::pcb::PcbBoard;
 use uuid::Uuid;
 
-use super::{
-    CommandCall, CommandPlan, PlanRefusal, board_items, board_layers, board_outline, board_rules,
-    footprints, named,
-};
+use super::{CommandCall, CommandPlan, PlanRefusal, named};
+use crate::app::core::event::Notice;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document::DocumentKey;
 use crate::app::state::DocumentState;
-use crate::app::state::queries::panel_state;
 
 /// Board commands, run as one undo step.
 #[derive(Debug)]
@@ -31,78 +28,39 @@ pub(crate) struct BoardPlan {
     /// The refusal that gives a failed run's reason as its `$why`; without
     /// one the reason is said as it is.
     pub(crate) refused_as: Option<MessageId>,
+    /// Whether that refusal is a line in Messages too.
+    pub(crate) logs_refusal: bool,
+    /// Said once the run has landed; not when it changed nothing.
+    pub(crate) notices: Vec<Notice>,
     pub(crate) answer: BoardAnswer,
 }
 
-/// What a board command answers. A run fills in `changed` where the answer
-/// has it; with nothing to run the answer stands as it is.
+/// What a board command answers.
 #[derive(Debug)]
 pub(crate) enum BoardAnswer {
-    /// Known before the run.
+    /// Known before the run, which fills in `changed` where the answer has
+    /// it; with nothing to run the answer stands as it is.
     Planned(Value),
     /// Read from the board as the run left it.
-    Read(BoardRead),
+    Read(ReadBoard),
 }
 
-/// What an answer reads from the board.
-#[derive(Debug)]
-pub(crate) enum BoardRead {
-    LayerStack,
-    /// The board outline, and whether it took the place of another.
-    Outline {
-        replaced: bool,
-    },
-    Panel,
-    ViaSpans(Vec<Uuid>),
-    /// The per-layer copper sizes of vias or pads.
-    LayerSizes(Vec<Uuid>),
-    PadShapes(Vec<Uuid>),
-    PadThermals(Vec<Uuid>),
-    PourThermals(Vec<Uuid>),
-    TeardropRule,
-    PadTeardrops(Vec<Uuid>),
-    Footprint(Uuid),
-    Footprints(Vec<Uuid>),
-    FootprintText {
-        footprint: Uuid,
-        which: BoardTextField,
-        /// As the board stores it.
-        designator: String,
-    },
+impl BoardAnswer {
+    /// The answer `read` gives after the run.
+    pub(super) fn read(read: impl FnOnce(&Path, &BoardEngine, bool) -> Value + 'static) -> Self {
+        Self::Read(ReadBoard(Box::new(read)))
+    }
 }
 
-impl BoardRead {
-    /// The answer from the board of `engine`, held at `path`.
-    pub(crate) fn answer(&self, path: &Path, engine: &BoardEngine) -> Value {
-        let board = engine.board();
-        match self {
-            Self::LayerStack => board_layers::stack_answer(path, board),
-            Self::Outline { replaced } => board_outline::outline_answer(path, engine, *replaced),
-            Self::Panel => {
-                let mut answer = panel_state(path, engine);
-                answer["changed"] = false.into();
-                answer
-            }
-            Self::ViaSpans(vias) => board_items::via_spans(path, board, vias),
-            Self::LayerSizes(items) => board_items::layer_sizes(path, board, items),
-            Self::PadShapes(pads) => board_items::pad_shapes(path, board, pads),
-            Self::PadThermals(pads) => board_rules::pad_thermals(path, board, pads),
-            Self::PourThermals(pours) => board_rules::pour_thermals(path, board, pours),
-            Self::TeardropRule => board_rules::teardrop_rule(path, board),
-            Self::PadTeardrops(pads) => board_rules::pad_teardrops(path, board, pads),
-            Self::Footprint(id) => {
-                footprints::edited(path, footprints::footprint_answer(board, *id))
-            }
-            Self::Footprints(ids) => footprints::edited(path, footprints::listed(board, ids)),
-            Self::FootprintText {
-                footprint,
-                which,
-                designator,
-            } => footprints::edited(
-                path,
-                footprints::text_answer(board, *footprint, *which, designator),
-            ),
-        }
+/// Reads an answer from the board after the run: where the board is held, its
+/// engine, and whether the board changed.
+pub(crate) struct ReadBoard(pub(crate) Box<ReadAnswer>);
+
+type ReadAnswer = dyn FnOnce(&Path, &BoardEngine, bool) -> Value;
+
+impl fmt::Debug for ReadBoard {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ReadBoard")
     }
 }
 
@@ -116,15 +74,16 @@ pub(super) fn labelled_edit(
     answer: BoardAnswer,
 ) -> Result<CommandPlan, PlanRefusal> {
     let commands: Vec<BoardCommand> = commands.into_iter().collect();
-    if !commands.is_empty() && is_read_only(board) {
-        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
-        return Err(PlanRefusal::Named(reason));
+    if !commands.is_empty() {
+        refuse_read_only(board)?;
     }
     Ok(CommandPlan::Board(BoardPlan {
         board: path.to_path_buf(),
         commands,
         label: Some(label),
         refused_as: None,
+        logs_refusal: false,
+        notices: Vec::new(),
         answer,
     }))
 }
@@ -132,6 +91,25 @@ pub(super) fn labelled_edit(
 /// Whether the board was written by a newer Signex and takes no edit.
 pub(super) fn is_read_only(board: &PcbBoard) -> bool {
     board.unknown.newer_minor_source.is_some()
+}
+
+/// Refuse a read-only board before what the edit asks of it is looked at.
+pub(super) fn refuse_read_only(board: &PcbBoard) -> Result<(), PlanRefusal> {
+    if is_read_only(board) {
+        let reason = Translatable::new(ids::PCB_PRIM_READ_ONLY);
+        return Err(PlanRefusal::Named(reason));
+    }
+    Ok(())
+}
+
+/// `refusal` as the `$why` of the message `id`.
+pub(super) fn refused_under(id: MessageId, refusal: PlanRefusal) -> PlanRefusal {
+    let why: Arg = match refusal {
+        PlanRefusal::Text(reason) => reason.into(),
+        PlanRefusal::Named(reason) => reason.into(),
+        other => return other,
+    };
+    PlanRefusal::Named(Translatable::new(id).arg("why", why))
 }
 
 /// `ids`: the items an edit acts on.
@@ -184,6 +162,18 @@ impl DocumentState {
         }
         let path = self.output_board_of(named(call)?)?;
         let board = self.pcb_board(&path).ok_or("the board is not open")?;
+        Ok((path, board))
+    }
+
+    /// [`Self::output_board`], when it can be edited: a read-only one is
+    /// refused before any other operand is read.
+    pub(super) fn editable_output_board<'a>(
+        &'a self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<(PathBuf, &'a PcbBoard), PlanRefusal> {
+        let (path, board) = self.output_board(call, operands)?;
+        refuse_read_only(board)?;
         Ok((path, board))
     }
 }

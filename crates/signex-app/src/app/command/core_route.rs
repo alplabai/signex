@@ -2,7 +2,7 @@
 //! (`state/commands/`): the handler plans over the core's state, and each
 //! kind of plan runs through the one commit that kind of document has.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use serde_json::Value;
@@ -14,13 +14,21 @@ use signex_i18n_ids::{MessageId, Translatable};
 use super::document_operands::named;
 use super::operand_handlers::refused;
 use super::placement_operands::{CallStep, OwnStep, Planned, RunShown, run_click, run_on_target};
+use super::timing_operands::{lands_timing_drafts_first, leaves_timing_drafts};
+use super::wire_runs::with_corner;
 use super::{CommandArgs, CommandOutcome, OperandHandler, Ran};
 use crate::app::Signex;
+use crate::app::core::event::{Notice, NoticeLevel};
+use crate::app::document::DocumentKey;
+use crate::app::document_ids::DocumentEntry;
+use crate::app::project_sheets::log_refusal;
+use crate::app::projector::{log_notice, log_notices};
 use crate::app::state::command_registry::CommandRoute;
+use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
 use crate::app::state::commands::{
-    AskedAs, BoardAnswer, BoardPlan, CommandPlan, CoreHandler, DiagramPlan, PlanRefusal,
-    ProjectPlan, SheetPlan,
+    AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
+    PlanRefusal, ProjectPlan, ReadSheet, SheetAnswer, SheetPlan,
 };
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::keymap::AppCommandId;
@@ -43,7 +51,8 @@ pub(super) fn run_route(
 pub(super) const NOT_RUN: &str = "operands are declared but not run yet (#1934)";
 
 /// Run a command of the core. `own_step` is the transport of a request that is
-/// an undo step of its own on a sheet, and that step's label.
+/// an undo step of its own on a sheet, and that step's label. The typing run
+/// on the command's sheet ends before and after it, also when it is refused.
 pub(super) fn run_core(
     app: &mut Signex,
     command: &AppCommandId,
@@ -51,8 +60,56 @@ pub(super) fn run_core(
     args: &CommandArgs,
     own_step: Option<(StepOrigin, String)>,
 ) -> Ran {
-    let call = app.call_context(named(app, args));
-    let planned = handler(&app.document_state, &call, &args.operands.values);
+    let args = &*with_corner(app, command, args);
+    let target = named(app, args);
+    let sheet = command_sheet(app, args, &target);
+    if let Some(sheet) = &sheet {
+        app.document_state.end_typing_run_on(sheet);
+        if lands_timing_drafts_first(command) && !leaves_timing_drafts(app, command, sheet) {
+            app.commit_timing_drafts_where(&|drafted: &Path| drafted == sheet);
+        }
+    }
+    let call = app.call_context(target);
+    let ran = plan_and_run(app, command, handler, &call, args, own_step);
+    if let Some(sheet) = &sheet {
+        app.document_state.end_typing_run_on(sheet);
+    }
+    ran
+}
+
+/// The sheet a command acts on: the one its `document` names, or without one
+/// the sheet edits go to.
+fn command_sheet(
+    app: &Signex,
+    args: &CommandArgs,
+    target: &Result<DocumentEntry, String>,
+) -> Option<PathBuf> {
+    if args.operand("document").is_none() {
+        return app.document_state.edit_path().map(Path::to_path_buf);
+    }
+    let entry = target.as_ref().ok()?;
+    match &entry.key {
+        Some(DocumentKey::Schematic(path)) => Some(path.clone()),
+        _ => None,
+    }
+}
+
+fn plan_and_run(
+    app: &mut Signex,
+    command: &AppCommandId,
+    handler: CoreHandler,
+    call: &CommandCall,
+    args: &CommandArgs,
+    own_step: Option<(StepOrigin, String)>,
+) -> Ran {
+    let values = &args.operands.values;
+    // The shared checks read the sheet edits go to.
+    let named_sheet =
+        (args.operand("document")).and_then(|_| command_sheet(app, args, &call.target));
+    let planned = match &named_sheet {
+        Some(sheet) => app.on_edit_target(sheet, |app| handler(&app.document_state, call, values)),
+        None => handler(&app.document_state, call, values),
+    };
     if matches!(planned, Err(PlanRefusal::DiagramNotOpen(_)))
         && let Some(waiting) = app.open_diagram_first(command.as_str(), args)
     {
@@ -62,12 +119,12 @@ pub(super) fn run_core(
         CommandPlan::Sheet(plan) => {
             run_sheet(app, plan, own_step, args.operand("document").is_some())
         }
-        CommandPlan::Board(plan) => run_board(app, plan),
-        CommandPlan::Project(plan) => run_project(app, plan),
-        CommandPlan::Diagram(plan) => run_diagram(app, plan),
+        CommandPlan::Board(plan) => run_board(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::Project(plan) => run_project(app, plan).map(CommandOutcome::Answered),
+        CommandPlan::Diagram(plan) => run_diagram(app, plan).map(CommandOutcome::Answered),
     });
     match ran {
-        Ok(answer) => (CommandOutcome::Answered(answer), Task::none()),
+        Ok(outcome) => (outcome, Task::none()),
         Err(refusal) => refuse(app, refusal),
     }
 }
@@ -79,13 +136,22 @@ fn refuse(app: &mut Signex, refusal: PlanRefusal) -> Ran {
         PlanRefusal::Named(reason) | PlanRefusal::DiagramNotOpen(reason) => {
             (CommandOutcome::Disabled { reason }, Task::none())
         }
+        PlanRefusal::ChildReference { refusal, reason } => {
+            log_refusal(&refusal);
+            refused(reason)
+        }
         PlanRefusal::OnSheet { sheet, reason } => {
             let admitted = app.on_edit_target(&sheet, |app| {
                 run_on_target(app, RunShown::COMMAND, |_| Ok(work(Vec::new(), None)))
             });
             match admitted {
                 Ok(_) => refuse(app, *reason),
-                Err(barred) => refused(barred),
+                Err(barred) => {
+                    // The sheet takes no edit whatever the project's closed
+                    // sheets hold, so they are not read for it.
+                    app.document_state.take_project_wanted();
+                    refused(barred)
+                }
             }
         }
     }
@@ -104,19 +170,22 @@ fn run_sheet(
     plan: SheetPlan,
     own_step: Option<(StepOrigin, String)>,
     names_document: bool,
-) -> Result<Value, PlanRefusal> {
+) -> Result<CommandOutcome, PlanRefusal> {
     let SheetPlan {
         sheet,
         commands,
         answer,
         shown,
         asked,
+        mut notices,
     } = plan;
+    let has_commands = !commands.is_empty();
     let step = own_step.map(|(transport, label)| {
         OwnStep::Request(CallStep {
             call: app.call_context(sheet.clone()),
             transport,
             label,
+            notices: std::mem::take(&mut notices),
         })
     });
     let work = work(commands, step);
@@ -134,7 +203,20 @@ fn run_sheet(
         }
         AskedAs::Click => app.on_edit_target(&sheet, |app| run_click(app, shown, work)),
     }?;
-    Ok(with_changed(answer, landed.changed))
+    if landed.changed || !has_commands {
+        log_notices(&app.ui_state.i18n, &notices);
+    }
+    Ok(match answer {
+        SheetAnswer::Ran => CommandOutcome::Ran,
+        SheetAnswer::Planned(answer) => {
+            CommandOutcome::Answered(with_changed(answer, landed.changed))
+        }
+        SheetAnswer::Read(ReadSheet(read)) => {
+            let engine = (app.document_state.engines.get(&sheet))
+                .ok_or_else(|| "the sheet is not open".to_string())?;
+            CommandOutcome::Answered(read(engine.document(), &landed.notices, landed.changed))
+        }
+    })
 }
 
 fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
@@ -143,29 +225,40 @@ fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
         commands,
         label,
         refused_as,
+        logs_refusal,
         answer,
+        notices,
     } = plan;
     let changed = if commands.is_empty() {
         None
     } else {
         let ran = commit_board(app, &board, commands, label);
         Some(ran.map_err(|why| match refused_as {
-            Some(id) => PlanRefusal::Named(Translatable::new(id).arg("why", why)),
+            Some(id) => {
+                let reason = Translatable::new(id).arg("why", why);
+                if logs_refusal {
+                    let line = Notice::new(NoticeLevel::Warning, reason.clone());
+                    log_notice(&app.ui_state.i18n, &line);
+                }
+                PlanRefusal::Named(reason)
+            }
             None => PlanRefusal::Text(why),
         })?)
     };
-    let answer = match answer {
-        BoardAnswer::Planned(answer) => answer,
-        BoardAnswer::Read(read) => {
+    if changed != Some(false) {
+        log_notices(&app.ui_state.i18n, &notices);
+    }
+    Ok(match answer {
+        // With nothing run the answer stands: a dry run keeps its own `changed`.
+        BoardAnswer::Planned(answer) => match changed {
+            Some(changed) => with_changed(answer, changed),
+            None => answer,
+        },
+        BoardAnswer::Read(ReadBoard(read)) => {
             let engine = (app.document_state.board_engine(&board))
                 .ok_or_else(|| "the board is not open".to_string())?;
-            read.answer(&board, engine)
+            read(&board, engine, changed.unwrap_or(false))
         }
-    };
-    // With nothing run the answer stands: a dry run keeps its own `changed`.
-    Ok(match changed {
-        Some(changed) => with_changed(answer, changed),
-        None => answer,
     })
 }
 

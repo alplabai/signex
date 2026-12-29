@@ -1,15 +1,18 @@
 //! `set_layer_stack document=.. stack=<json>` (#2401): the whole layer stack
-//! of a named board, as the Layer Stack manager stores it, in one undo step.
+//! of a named board, as the Layer Stack manager stores it, in one undo step;
+//! and a board's copper layers as the refusals of the board commands list them.
 
 use std::path::Path;
 
 use serde_json::{Value, json};
 use signex_engine::pcb::BoardCommand;
 use signex_i18n_ids::ids;
+use signex_types::format::pcb_layer_token;
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_stack::{LayerStack, StackLayer};
+use signex_types::pcb_layer::PcbLayer;
+use signex_types::pcb_stack::{LayerStack, StackLayer, board_copper_layers};
 
-use super::board::{BoardAnswer, BoardRead, labelled_edit};
+use super::board::{BoardAnswer, labelled_edit};
 use super::{CommandCall, CommandPlan, PlanRefusal};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
@@ -26,9 +29,18 @@ impl DocumentState {
             .ok_or_else(|| "`set_layer_stack` needs the operand `stack`".to_string())?;
         let stack = Box::new(typed_stack(raw)?);
         let command = BoardCommand::SetLayerStack { stack };
-        let answer = BoardAnswer::Read(BoardRead::LayerStack);
+        let answer = BoardAnswer::read(|path, engine, _| stack_answer(path, engine.board()));
         labelled_edit(path, board, [command], ids::PCB_STACK_EDIT, answer)
     }
+}
+
+/// The board's copper layer names as a command takes them, in stack order,
+/// comma separated: `TopCopper, BottomCopper`.
+pub(crate) fn board_copper_names(board: &PcbBoard) -> String {
+    (board_copper_layers(&board.layers).into_iter())
+        .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The stack `raw` holds as JSON: a whole one, or its layers alone.
@@ -44,7 +56,7 @@ fn typed_stack(raw: &str) -> Result<LayerStack, String> {
 }
 
 /// The stack the board holds, with its totals.
-pub(super) fn stack_answer(path: &Path, board: &PcbBoard) -> Value {
+fn stack_answer(path: &Path, board: &PcbBoard) -> Value {
     let stored = board.stackup.clone().unwrap_or_default();
     let copper: Vec<String> = stored.copper().map(|l| l.layer.clone()).collect();
     let thickness = stored.total_thickness_mm();

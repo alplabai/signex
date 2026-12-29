@@ -244,6 +244,7 @@ describe command text required
 document_info document document required
 draw_bus allow_merge bool optional
 draw_bus allow_open bool optional
+draw_bus corner text optional
 draw_bus document document optional
 draw_bus dry_run bool optional
 draw_bus end point required
@@ -273,6 +274,7 @@ draw_round_rectangle end point required
 draw_round_rectangle start point required
 draw_wire allow_merge bool optional
 draw_wire allow_open bool optional
+draw_wire corner text optional
 draw_wire document document optional
 draw_wire dry_run bool optional
 draw_wire end point required
@@ -700,6 +702,7 @@ place_board_via via_diameter text optional
 place_board_via via_drill text optional
 place_bus allow_merge bool optional
 place_bus allow_open bool optional
+place_bus corner text optional
 place_bus document document optional
 place_bus dry_run bool optional
 place_bus end point required
@@ -805,6 +808,7 @@ place_timing_diagram source text optional
 place_timing_diagram template text optional
 place_wire allow_merge bool optional
 place_wire allow_open bool optional
+place_wire corner text optional
 place_wire document document optional
 place_wire dry_run bool optional
 place_wire end point required

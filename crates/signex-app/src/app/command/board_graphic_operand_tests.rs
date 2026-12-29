@@ -365,6 +365,25 @@ fn setting_what_a_drawing_already_has_answers_unchanged_with_no_step() {
     );
 }
 
+/// A board a newer Signex wrote is refused before the drawing is looked up.
+#[test]
+fn a_read_only_board_refuses_a_drawings_field_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _) = app_with_board(dir.path());
+    let path = dir.path().join("newer.snxpcb");
+    let mut newer: PcbBoard =
+        serde_json::from_value(serde_json::json!({ "uuid": Uuid::from_u128(9) })).unwrap();
+    newer.unknown.newer_minor_source = Some("snxpcb/9.9".into());
+    app.open_pcb_tab(path.clone(), "newer".into(), newer);
+    let document = format!("document={}", path.display());
+
+    let refused = set_field(&mut app, &document, "id=none", "width", "0.3");
+    assert!(
+        refused_with(&refused, "This board opened read-only"),
+        "{refused:?}"
+    );
+}
+
 /// The board outline is drawn as an outline only: a rectangle there takes
 /// no Filled, as on copper.
 #[test]

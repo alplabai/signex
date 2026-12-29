@@ -20,15 +20,17 @@ mod documents;
 mod elements;
 mod find;
 mod layout_plan;
+mod length_groups;
 mod net_ties;
 pub(crate) mod pins;
 pub(crate) mod sheet_view;
 mod similar_items;
 
 pub(crate) use board_nets::{item_by_uuid, item_id, named_board};
-pub(crate) use board_panel::{panel_answer, panel_state};
+pub(crate) use board_panel::panel_state;
 pub(crate) use elements::placements_of;
 pub(crate) use layout_plan::{plan_answer, plan_input, requirement_ids};
+pub(crate) use length_groups::{groups_answer, length_matching};
 
 /// What a query answers: its data, or why it has none. The reason is English
 /// without a catalog id yet (#2644).

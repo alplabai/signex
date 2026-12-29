@@ -34,7 +34,7 @@ fn settings(panel: &BoardPanel) -> Value {
 
 /// The board at `path`, its revision, its panel's settings (`null`
 /// without one) and what the panel comes to, or why it does not lay out.
-pub(crate) fn panel_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
+fn panel_answer(docs: &DocumentState, path: &Path) -> QueryAnswer {
     let engine = docs
         .board_engine(path)
         .ok_or_else(|| format!("no PCB is open at {}", path.display()))?;

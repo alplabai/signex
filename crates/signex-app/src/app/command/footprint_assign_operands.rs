@@ -278,7 +278,7 @@ pub(super) fn assign_footprint(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(address) => address,
         Err(reason) => return refused(reason),
     };
-    let template = match app.prefetched_footprint(&address) {
+    let template = match app.document_state.prefetched_footprint(&address) {
         Ok(template) => template,
         Err(reason) => return refused(reason),
     };
@@ -360,7 +360,7 @@ pub(super) fn change_footprint(app: &mut Signex, args: &CommandArgs) -> Ran {
         Ok(address) => address,
         Err(reason) => return refused(reason),
     };
-    let template = match app.prefetched_footprint(&address) {
+    let template = match app.document_state.prefetched_footprint(&address) {
         Ok(template) => template,
         Err(reason) => return refused(reason),
     };

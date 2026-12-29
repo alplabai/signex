@@ -510,6 +510,25 @@ fn a_recovery_restore_keeps_the_live_document_id() {
     assert!(app.document_state.is_document_dirty(&path));
 }
 
+/// A sheet renamed after its recovery copy was read takes the copy under its
+/// new path, and the copy is not offered again.
+#[test]
+fn a_recovery_copy_read_before_a_rename_lands_in_the_renamed_sheet() {
+    let (mut app, path) = opened("t12old.snxsch", sheet("A4"));
+    let renamed = sheet_path("t12new.snxsch");
+    app.document_state.autosave.begin_restore(&path);
+    app.rekey_document(&path, &renamed);
+
+    restore_recovery_copy(&mut app, &path, sheet("A3"));
+
+    let document = app.document_state.engines[&renamed].document();
+    assert_eq!(document.paper_size, "A3", "the copy was restored");
+    assert!(app.document_state.is_document_dirty(&renamed));
+    assert!(!app.document_state.engines.contains_key(&path));
+    assert!(app.document_state.autosave.current_offer().is_none());
+    assert!(app.document_view.error_notice.is_none());
+}
+
 /// #2667: a recovery restore drops the selection and the inline text edit
 /// of the replaced engine, as a History restore does, so neither names an
 /// object the restored sheet lacks (the #102 class).

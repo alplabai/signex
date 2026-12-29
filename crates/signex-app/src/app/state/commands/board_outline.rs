@@ -12,7 +12,7 @@ use signex_engine::pcb::board_tools::{
 };
 use signex_types::pcb::Point;
 
-use super::board::{BoardAnswer, BoardPlan, BoardRead};
+use super::board::{BoardAnswer, BoardPlan};
 use super::{CommandCall, CommandPlan, PlanRefusal, named};
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::core::typed_mm::{mm_points, parse_typed_number, storable_point};
@@ -47,7 +47,11 @@ impl DocumentState {
             commands: edit.commands,
             label: None,
             refused_as: None,
-            answer: BoardAnswer::Read(BoardRead::Outline { replaced }),
+            logs_refusal: false,
+            notices: Vec::new(),
+            answer: BoardAnswer::read(move |path, engine, _| {
+                outline_answer(path, engine, replaced)
+            }),
         }))
     }
 }
@@ -125,7 +129,7 @@ fn corner_list(raw: &str) -> Result<Vec<Point>, String> {
 }
 
 /// The outline of the board of `engine`, in the user's frame.
-pub(super) fn outline_answer(path: &Path, engine: &BoardEngine, replaced: bool) -> Value {
+fn outline_answer(path: &Path, engine: &BoardEngine, replaced: bool) -> Value {
     let board = engine.board();
     let outline: Vec<Point> = (board.outline.iter())
         .map(|p| board.options.origin.to_user(*p))

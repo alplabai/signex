@@ -69,7 +69,6 @@ pub mod library_drift;
 pub mod library_footprint_choice;
 pub mod library_place;
 pub mod library_symbol_choice;
-pub(crate) mod mechanical_pairs;
 #[cfg(test)]
 mod mechanical_pairs_tests;
 pub mod menu;
