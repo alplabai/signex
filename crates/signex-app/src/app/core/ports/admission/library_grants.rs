@@ -48,10 +48,6 @@ impl Admission {
     /// # Errors
     ///
     /// `Decided` with the rule when `subject` may not save.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L5 writes libraries with it")
-    )]
     pub(crate) fn admit_library_save(
         &self,
         subject: &Subject,
@@ -67,10 +63,6 @@ impl Admission {
     /// # Errors
     ///
     /// As [`Self::admit_credentials`].
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 asks the distributors with it")
-    )]
     pub(crate) fn admit_distributor(&self, subject: &Subject) -> Result<Admitted, NotAdmitted> {
         self.account_scope(subject).map(Admitted::stamp_distributor)
     }
@@ -82,10 +74,6 @@ impl Admission {
     ///
     /// `Decided` with the rule: the subject may not save, or it is no person
     /// (`PersonOnly`).
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L6 keeps keys and tokens with it")
-    )]
     pub(crate) fn admit_credentials(&self, subject: &Subject) -> Result<Admitted, NotAdmitted> {
         self.account_scope(subject).map(Admitted::stamp_credentials)
     }
@@ -96,10 +84,6 @@ impl Admission {
     /// # Errors
     ///
     /// As [`Self::admit_credentials`].
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "library unit L7 runs converters with it")
-    )]
     pub(crate) fn admit_converter(
         &self,
         subject: &Subject,

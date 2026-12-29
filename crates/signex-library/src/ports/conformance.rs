@@ -14,8 +14,8 @@ use signex_io::{ActorId, BindEpoch, Confine, EffectScope, OriginClass, StoreKey,
 use uuid::Uuid;
 
 use super::{
-    ConverterFailure, ConverterRun, CredentialChange, CredentialName, CredentialVault,
-    DistributorAnswer, DistributorOutcome, DistributorRequest, DistributorService,
+    ConverterFailure, ConverterLine, ConverterRun, CredentialChange, CredentialName,
+    CredentialVault, DistributorAnswer, DistributorOutcome, DistributorRequest, DistributorService,
     ForeignConverter, LibraryAnswer, LibraryChange, LibraryOutcome, LibraryQuestion, LibraryReply,
     LibraryRequest, LibraryStore, LibraryWritten, MountAccess, MountedLibrary, RowAt,
     RowsToRefresh, Secret,
@@ -561,7 +561,7 @@ pub fn distributor_service_keeps_its_contract(
 pub fn foreign_converter_keeps_its_contract(
     converter: &dyn ForeignConverter,
     output: &StoreKey,
-    run: &dyn Fn(Arc<AtomicBool>, Sender<String>) -> ConverterRun,
+    run: &dyn Fn(Arc<AtomicBool>, Sender<ConverterLine>) -> ConverterRun,
 ) {
     let convert = |scope: &EffectScope, cancelled: bool| {
         let (lines, heard) = channel();
@@ -626,7 +626,9 @@ mod tests {
             lines: vec!["{}".into()],
             end: ConversionEnd {
                 code: Some(0),
+                status: "exit status: 0".into(),
                 stderr_tail: String::new(),
+                output_held: false,
             },
         };
 
@@ -637,6 +639,7 @@ mod tests {
                 args: Vec::new(),
                 folder: "/".into(),
                 silence: Duration::from_secs(1),
+                stdout_cap: 1 << 10,
                 cancel,
                 lines,
             }

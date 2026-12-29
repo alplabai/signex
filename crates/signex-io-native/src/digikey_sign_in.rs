@@ -1,8 +1,8 @@
-//! DigiKey OAuth2 PKCE handshake — UI side.
+//! DigiKey OAuth2 PKCE handshake, the sign-in of the `DistributorService`.
 //!
 //! Flow:
 //! - "Connect via OAuth" → `DigiKeyAuth::start_authorization` → open
-//!   the URL in the user's default browser via `webbrowser`.
+//!   the URL in the user's default browser through the host's opener.
 //! - Spin up a one-shot HTTP server on `127.0.0.1:<random_port>` that
 //!   accepts the `?code=&state=` callback.
 //! - Pass the returned `code` + the matching CSRF state back to
@@ -10,28 +10,18 @@
 //!   refresh token via `KeyringStore`).
 //!
 //! Why blocking, not async: the token requests `signex-library` makes
-//! through the HTTP port ([`ReqwestTransport`]) are blocking, and the iced runtime
-//! happily spawns blocking work via `Task::perform` over `tokio`'s
-//! `spawn_blocking`. Keeping the whole flow blocking inside one
-//! function makes the borrow shape obvious and avoids needing a
+//! through the HTTP port ([`ReqwestTransport`]) are blocking, and the shell
+//! performs the effect on its blocking pool. Keeping the whole flow blocking
+//! inside one function makes the borrow shape obvious and avoids needing a
 //! parallel async branch in `signex-library`.
 //!
-//! Configuration:
-//! - A release build carries a built-in client_id only, baked at compile
-//!   time from `SIGNEX_BUILTIN_DIGIKEY_CLIENT_ID` (empty in a dev build). No
-//!   client_secret is ever in the binary: it comes only from the
-//!   environment's `SIGNEX_DIGIKEY_CLIENT_SECRET`, and without one the
-//!   exchange goes as a public PKCE client. The environment's
-//!   `SIGNEX_DIGIKEY_CLIENT_ID` (the user's own app registration) overrides
-//!   the built-in id ([`client_credentials`], mockup row 149). Unit tests use
-//!   a wiremock server, so no credential is committed to source.
+//! Which client id and secret it connects with is `digikey_client`'s.
 //!
 //! Cancellation:
-//! - Setting the shared flag (`CancelHandle::cancel`, or the dispatcher's
-//!   `DigiKeyCancel`) is observed between `accept` polls, before the
-//!   exchange, and at the persist veto; the flow then returns
-//!   [`Outcome::Cancelled`]. A token stored before the cancel landed is
-//!   removed by the stale-result handler.
+//! - Setting the shared flag (the dispatcher's `DigiKeyCancel`) is observed
+//!   between `accept` polls, before the exchange, and at the persist veto;
+//!   the flow then returns [`Outcome::Cancelled`]. A token stored before the
+//!   cancel landed is removed by the stale-result handler.
 
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -40,25 +30,12 @@ use std::time::Duration;
 
 use signex_library::distributors::digikey::{DigiKeyAuth, DigiKeyAuthError};
 
-use crate::ignore::IgnoreResult;
-use crate::library::http_transport::ReqwestTransport;
+use crate::digikey_client::{ENV_CLIENT_ID, ENV_CLIENT_SECRET, client_id_configured};
+use crate::http_transport::ReqwestTransport;
 
-/// Environment variable that holds the DigiKey OAuth client_id.
-pub const ENV_CLIENT_ID: &str = "SIGNEX_DIGIKEY_CLIENT_ID";
-/// Environment variable that holds the DigiKey OAuth client_secret.
-pub const ENV_CLIENT_SECRET: &str = "SIGNEX_DIGIKEY_CLIENT_SECRET";
-
-/// The built-in client_id of a release build: the build variable
-/// `SIGNEX_BUILTIN_DIGIKEY_CLIENT_ID` at compile time, empty when unset.
-const BUILTIN_CLIENT_ID: &str = match option_env!("SIGNEX_BUILTIN_DIGIKEY_CLIENT_ID") {
-    Some(id) => id,
-    None => "",
-};
-
-/// Outcome of the OAuth handshake. Returned via the iced `Task` that
-/// drives the flow.
+/// Outcome of the OAuth handshake.
 #[derive(Debug, Clone)]
-pub enum Outcome {
+pub(crate) enum Outcome {
     /// Auth succeeded — the access token is held by `DigiKeyAuth` for
     /// the duration of the process; the refresh token is persisted in
     /// the OS keyring under `signex-distributor-digikey/refresh`. The
@@ -73,44 +50,30 @@ pub enum Outcome {
     Cancelled,
 }
 
-/// Hands the caller a way to cancel the in-flight handshake. Cloning
-/// is cheap and lets the iced `Cancel` button dispatch a cancel from
-/// any thread.
+/// The flag that cancels the in-flight handshake, shared with the caller:
+/// the UI sets it from the Cancel button.
 #[derive(Debug, Clone)]
-pub struct CancelHandle {
+pub(crate) struct CancelHandle {
     flag: Arc<AtomicBool>,
 }
 
 impl CancelHandle {
-    pub fn new() -> Self {
-        Self {
-            flag: Arc::new(AtomicBool::new(false)),
-        }
+    #[cfg(test)]
+    pub(crate) fn new() -> Self {
+        Self::from_flag(Arc::default())
     }
 
-    /// Wrap an existing flag — used by the dispatcher so the UI can
-    /// hold the same `AtomicBool` it later mutates from the Cancel
-    /// button.
-    pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
+    pub(crate) fn from_flag(flag: Arc<AtomicBool>) -> Self {
         Self { flag }
     }
 
-    /// Mark the flow as cancelled. The owning thread mutates the
-    /// shared flag directly via `Arc<AtomicBool>` in production; this
-    /// helper is kept as a convenient handle for tests + future
-    /// in-process cancel paths.
-    pub fn cancel(&self) {
+    #[cfg(test)]
+    pub(crate) fn cancel(&self) {
         self.flag.store(true, Ordering::SeqCst);
     }
 
     fn is_cancelled(&self) -> bool {
         self.flag.load(Ordering::SeqCst)
-    }
-}
-
-impl Default for CancelHandle {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -128,32 +91,32 @@ fn bind_callback_listener() -> Result<(TcpListener, String), std::io::Error> {
     Ok((listener, url))
 }
 
-/// Body of the synchronous handshake. Runs on a worker thread (caller
-/// wraps this in `Task::perform` over `tokio::task::spawn_blocking`).
+/// Opens a web address in the person's browser, or says why it did not.
+pub(crate) type Browse = dyn Fn(&str) -> Result<(), String> + Send + Sync;
+
+/// Body of the synchronous handshake. Runs on a worker thread.
 ///
-/// `auth_url_endpoint` / `token_url_endpoint` let tests redirect at a
-/// wiremock instance; production callers pass the DigiKey constants
-/// from `signex-library`.
-///
-/// The function is split so the `cargo test` path can drive it end-
-/// to-end against wiremock without needing a real browser: `browser` is
-/// `None` there, and the app passes its opener, which a headless run makes
-/// refuse (the flow then fails at once instead of waiting for a callback).
-pub fn run_blocking(
+/// `auth_url_endpoint` / `token_url_endpoint` let tests redirect at another
+/// server; production callers pass the DigiKey constants from
+/// `signex-library`. `keychain_closed` is why this run may not keep a token,
+/// if it may not. A headless run's `browse` refuses, and the flow then fails
+/// at once instead of waiting for a callback.
+pub(crate) fn run_blocking(
     client_id: String,
     client_secret: String,
     auth_url_endpoint: String,
     token_url_endpoint: String,
+    keychain_closed: Option<&'static str>,
     cancel: CancelHandle,
-    browser: Option<crate::io_ports::Opener>,
+    browse: &Browse,
 ) -> Outcome {
     if !client_id_configured(&client_id) {
         return fail_and_log(format!(
             "DigiKey OAuth client_id missing — set ${ENV_CLIENT_ID} before connecting."
         ));
     }
-    if crate::config_root::is_override_active() {
-        return fail_and_log(crate::config_root::KEYRING_UNUSED_UNDER_OVERRIDE.to_string());
+    if let Some(why) = keychain_closed {
+        return fail_and_log(why.to_string());
     }
 
     let secret_sent = !client_secret.is_empty();
@@ -183,9 +146,7 @@ pub fn run_blocking(
     // Consumed by the one real exchange; an idle connection never takes it.
     let mut verifier = Some(verifier);
 
-    if let Some(opener) = browser
-        && let Err(e) = opener.browse(auth_url.as_str())
-    {
+    if let Err(e) = browse(auth_url.as_str()) {
         return fail_and_log(format!("could not open browser: {e}"));
     }
 
@@ -210,9 +171,7 @@ pub fn run_blocking(
                 // MD-14: only loopback should be hitting this listener.
                 // Reject any non-loopback peer (DNS-rebinding hardening).
                 if !addr.ip().is_loopback() {
-                    stream
-                        .shutdown(std::net::Shutdown::Both)
-                        .ignore("rejected peer; the connection is abandoned either way");
+                    stream.shutdown(std::net::Shutdown::Both).ok();
                     continue;
                 }
                 // An idle speculative connection (a browser preconnect) yields
@@ -281,40 +240,6 @@ fn cancelled_outcome() -> Outcome {
     Outcome::Cancelled
 }
 
-/// Delete the DigiKey refresh token from the OS credential store. Blocking:
-/// call it from `spawn_blocking`, never from `update`.
-pub fn remove_stored_token() -> Result<(), String> {
-    if crate::config_root::is_override_active() {
-        return Err(crate::config_root::KEYRING_UNUSED_UNDER_OVERRIDE.to_string());
-    }
-    signex_library::distributors::digikey::DigiKeyAuth::remove_stored_refresh_token()
-        .map_err(|e| e.to_string())
-}
-
-/// Report the outcome of removing a token a cancelled flow stored anyway.
-///
-/// Cancel can land after the persist veto granted and the refresh token was
-/// written; the flow's `Connected` result is then dropped as stale, and
-/// nothing else would ever show the user that a valid token sits in the
-/// keyring. Best effort: a failed delete is reported with the manual remedy.
-/// Neither the token nor the authorization code is ever logged.
-pub fn log_stale_token_removal(result: Result<(), String>) {
-    match result {
-        Ok(()) => tracing::info!(
-            target: "signex::distributor",
-            distributor = "digikey",
-            "a DigiKey token stored by a cancelled OAuth flow was removed"
-        ),
-        Err(error) => tracing::warn!(
-            target: "signex::distributor",
-            distributor = "digikey",
-            error = %error,
-            "a cancelled DigiKey OAuth flow stored a token and it could not be removed; \
-             remove the `signex-distributor-digikey` / `refresh` entry from the OS credential store"
-        ),
-    }
-}
-
 /// Build an [`Outcome::Failed`] and put the reason in the Messages panel.
 fn fail_and_log(reason: String) -> Outcome {
     tracing::error!(
@@ -335,7 +260,9 @@ fn fail_and_log(reason: String) -> Outcome {
 ///
 /// Returns `None` when the connection sent nothing — it timed out after
 /// `io_timeout` or the peer closed it, as a browser preconnect does — so the caller
-/// keeps accepting instead of ending the flow.
+/// keeps accepting instead of ending the flow. A reply or a shutdown that
+/// fails (`.ok()`) is dropped: the peer is gone, or its connection is given up
+/// either way, and no outcome depends on it.
 fn handle_callback<E>(
     mut stream: std::net::TcpStream,
     cancel: &CancelHandle,
@@ -351,17 +278,13 @@ where
         )));
     }
     if cancel.is_cancelled() {
-        stream
-            .shutdown(std::net::Shutdown::Both)
-            .ignore("cancelled; the connection is abandoned either way");
+        stream.shutdown(std::net::Shutdown::Both).ok();
         return Some(cancelled_outcome());
     }
 
     let req_line = read_first_line(&mut stream);
     if is_idle_read(&req_line) {
-        stream
-            .shutdown(std::net::Shutdown::Both)
-            .ignore("idle or closed speculative connection; abandoned either way");
+        stream.shutdown(std::net::Shutdown::Both).ok();
         tracing::debug!(
             target: "signex::distributor",
             distributor = "digikey",
@@ -376,10 +299,8 @@ where
             &mut stream,
             b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         )
-        .ignore("courtesy 404; the stray peer may already be gone");
-        stream
-            .shutdown(std::net::Shutdown::Both)
-            .ignore("stray connection; abandoned either way");
+        .ok();
+        stream.shutdown(std::net::Shutdown::Both).ok();
         return None;
     }
     Some(finish_callback(stream, cancel, req_line, exchange))
@@ -435,11 +356,8 @@ where
             "<html><body><p>Signex: DigiKey was not connected. Return to Signex for details.</p></body></html>"
         }
     };
-    std::io::Write::write_all(&mut stream, ok_response(response_body).as_bytes())
-        .ignore("confirmation page only; the outcome is already decided");
-    stream
-        .shutdown(std::net::Shutdown::Both)
-        .ignore("connection is finished with; a failed shutdown means the peer closed first");
+    std::io::Write::write_all(&mut stream, ok_response(response_body).as_bytes()).ok();
+    stream.shutdown(std::net::Shutdown::Both).ok();
     outcome
 }
 
@@ -644,37 +562,6 @@ fn hex_digit(b: u8) -> Option<u8> {
     }
 }
 
-/// The DigiKey client_id and client_secret to connect with: the
-/// environment's client id when set, else the built-in id of a release build
-/// (mockup row 149); the secret is the environment's, or empty. Both empty
-/// in a dev build started without the variables; the caller treats an empty
-/// client_id as "not configured" and surfaces a clear failure.
-pub fn client_credentials() -> (String, String) {
-    resolve_credentials(
-        std::env::var(ENV_CLIENT_ID).ok(),
-        std::env::var(ENV_CLIENT_SECRET).ok(),
-        BUILTIN_CLIENT_ID,
-    )
-}
-
-/// The resolution order behind [`client_credentials`]: a set environment
-/// client id overrides the built-in id; the secret is only ever the
-/// environment's, since none is built in. A built-in id with no secret is
-/// configured and connects as a public PKCE client.
-fn resolve_credentials(
-    env_id: Option<String>,
-    env_secret: Option<String>,
-    built_in_id: &str,
-) -> (String, String) {
-    let id = env_id
-        .filter(|id| client_id_configured(id))
-        .unwrap_or_else(|| built_in_id.to_owned());
-    if !client_id_configured(&id) {
-        return (String::new(), String::new());
-    }
-    (id, env_secret.unwrap_or_default())
-}
-
 /// A failed exchange made without a secret names the variable that supplies
 /// one, so a token endpoint that wants it is not a dead end.
 fn hint_missing_secret(e: DigiKeyAuthError, secret_sent: bool) -> DigiKeyAuthError {
@@ -684,19 +571,6 @@ fn hint_missing_secret(e: DigiKeyAuthError, secret_sent: bool) -> DigiKeyAuthErr
         )),
         other => other,
     }
-}
-
-/// Whether a client id is usable: the one test the flow and the settings
-/// card share.
-pub fn client_id_configured(client_id: &str) -> bool {
-    !client_id.is_empty()
-}
-
-/// Whether a DigiKey client id is present, from the environment or built
-/// in. Blocking-free but an environment read: call it when the settings are
-/// made, never in a view.
-pub fn client_configured() -> bool {
-    client_id_configured(&client_credentials().0)
 }
 
 /// Courtesy HTML page shown in the browser after the redirect.
@@ -871,14 +745,15 @@ mod tests {
 
     #[test]
     fn missing_client_id_fails_clearly() {
-        let cancel = CancelHandle::new();
+        // Said before a closed keychain, so the person learns it first.
         let outcome = run_blocking(
             String::new(),
             "secret".into(),
             "http://127.0.0.1/auth".into(),
             "http://127.0.0.1/token".into(),
-            cancel,
-            None,
+            Some("the keyring is not used"),
+            CancelHandle::new(),
+            &|_| Ok(()),
         );
         match outcome {
             Outcome::Failed { reason } => assert!(reason.contains("client_id")),
@@ -886,61 +761,36 @@ mod tests {
         }
     }
 
-    fn pair(id: &str, secret: &str) -> (String, String) {
-        (id.to_owned(), secret.to_owned())
+    /// Endpoints nothing answers at.
+    fn connect(keychain_closed: Option<&'static str>, browse: &Browse) -> Outcome {
+        run_blocking(
+            "client-id".into(),
+            "client-secret".into(),
+            "http://127.0.0.1:9/authorize".into(),
+            "http://127.0.0.1:9/token".into(),
+            keychain_closed,
+            CancelHandle::new(),
+            browse,
+        )
     }
 
-    /// Mockup row 149, Caner 2026-11-25: with no environment client id the
-    /// built-in id is used, with the environment's secret or none at all.
     #[test]
-    fn the_built_in_id_is_used_without_an_environment_client_id() {
-        let built_in = "built-in-id";
-        assert_eq!(
-            resolve_credentials(None, None, built_in),
-            pair("built-in-id", "")
-        );
-        assert_eq!(
-            resolve_credentials(None, Some("env-secret".into()), built_in),
-            pair("built-in-id", "env-secret")
-        );
-        assert_eq!(
-            resolve_credentials(Some(String::new()), Some("env-secret".into()), built_in),
-            pair("built-in-id", "env-secret"),
-            "an empty environment id is no override; the secret is the environment's"
-        );
+    fn a_closed_keychain_ends_the_flow_before_the_browser_opens() {
+        let outcome = connect(Some("the keyring is not used"), &|_| {
+            panic!("no browser opens for a token that cannot be kept")
+        });
+
+        assert_eq!(failed_reason(outcome), "the keyring is not used");
     }
 
-    /// Mockup row 149: the environment's client id overrides the built-in
-    /// id and brings its own secret.
     #[test]
-    fn an_environment_client_id_overrides_the_built_in_id() {
-        let built_in = "built-in-id";
-        assert_eq!(
-            resolve_credentials(Some("env-id".into()), Some("env-secret".into()), built_in),
-            pair("env-id", "env-secret")
-        );
-        assert_eq!(
-            resolve_credentials(Some("env-id".into()), None, built_in),
-            pair("env-id", ""),
-        );
-    }
+    fn the_flow_fails_at_once_when_the_browser_is_refused() {
+        let outcome = connect(None, &|_| Err("a headless run".into()));
 
-    /// Mockup row 149: with neither an environment id nor a built-in one
-    /// (a dev build), the id is empty: the card's error state.
-    #[test]
-    fn neither_an_environment_nor_a_built_in_id_is_not_configured() {
-        let (id, secret) = resolve_credentials(None, Some("env-secret".into()), "");
-        assert!(!client_id_configured(&id));
-        assert_eq!(secret, "");
-    }
-
-    /// Caner 2026-11-25: no secret is built in, so a built-in id alone is
-    /// configured and Connect goes as a public PKCE client.
-    #[test]
-    fn a_built_in_id_without_a_secret_is_configured_as_a_public_client() {
-        let (id, secret) = resolve_credentials(None, None, "built-in-id");
-        assert!(client_id_configured(&id), "{id}");
-        assert_eq!(secret, "");
+        assert_eq!(
+            failed_reason(outcome),
+            "could not open browser: a headless run"
+        );
     }
 
     /// A refused secretless exchange names the variable that supplies a

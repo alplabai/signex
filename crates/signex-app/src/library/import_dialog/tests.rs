@@ -255,7 +255,6 @@ fn importing() -> (Signex, Arc<AtomicBool>) {
         mode: RunMode::Import,
         target: MountTarget::Global,
         cancel: cancel.clone(),
-        group: Default::default(),
         stage: Default::default(),
         progress: Some(ProgressEvent::Progress {
             done: 1,
@@ -344,7 +343,6 @@ fn a_dry_run_result_or_failure_lands_in_step_two_and_back_returns_to_step_one() 
         mode: RunMode::Preview,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });
@@ -386,7 +384,6 @@ fn back_during_a_dry_run_cancels_it_and_its_result_is_ignored() {
         mode: RunMode::Preview,
         target: MountTarget::Global,
         cancel: cancel.clone(),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });
@@ -560,7 +557,6 @@ fn next_waits_while_a_left_dry_run_is_still_stopping() {
         mode: RunMode::Preview,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(true)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });
@@ -583,7 +579,6 @@ fn next_waits_for_a_run_the_dialog_did_not_start_and_says_so_neutrally() {
         mode: RunMode::Import,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });
@@ -614,7 +609,6 @@ fn a_dry_run_nobody_waits_for_leaves_no_temp_folder() {
         mode: RunMode::Preview,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(true)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });

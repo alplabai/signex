@@ -2,29 +2,29 @@
 //! fake converter is a PowerShell script that starts a long `ping`, writes
 //! its process id, and sleeps; the Unix twins are in `run_tests.rs`.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
+use signex_io::answer_inline;
+use signex_library::ports::conformance::{foreign_converter_keeps_its_contract, scope_of};
+use signex_library::ports::{ConverterFailure, ConverterRun, ForeignConverter};
 use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
     OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
 
-use super::error::ImportError;
-use super::process::ProcessGroup;
-use super::run::{
-    ConverterCommand, LibraryRunRequest, ModelsMode, RunFailure, RunLimits, RunMode, RunOutcome,
-    run_library_in,
-};
+use super::NativeConverter;
+use crate::tests::key_in;
 
-/// PowerShell is slow to start on a loaded runner.
 /// How long a cold PowerShell may take to start the converter's child on a
 /// loaded test runner (Windows trunk run 46510836129 timed out at 30 s).
 const STARTED_WITHIN: Duration = Duration::from_secs(90);
 
-/// A converter whose child `ping` runs for 30 s; its id goes to `pid_file`.
-fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterCommand {
+/// A run whose child `ping` runs for 30 s; its id goes to `pid_file`.
+fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterRun {
     let script = dir.join("fake-converter.ps1");
     let body = format!(
         "$child = Start-Process -FilePath ping.exe -ArgumentList '-n','30','127.0.0.1' \
@@ -34,9 +34,10 @@ fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterCommand {
         pid_file.display()
     );
     std::fs::write(&script, body).unwrap();
-    ConverterCommand {
-        program: PathBuf::from("powershell.exe"),
-        leading_args: [
+    ConverterRun {
+        output: key_in(dir, &["out"]),
+        program: "powershell.exe".into(),
+        args: [
             "-NoProfile",
             "-NonInteractive",
             "-ExecutionPolicy",
@@ -47,18 +48,11 @@ fn converter_with_child(dir: &Path, pid_file: &Path) -> ConverterCommand {
         .map(Into::into)
         .chain([script.into_os_string()])
         .collect(),
-    }
-}
-
-fn request(dir: &Path) -> LibraryRunRequest {
-    LibraryRunRequest {
-        inputs: vec![dir.join("Passives.lib1")],
-        output: dir.join("P"),
-        name: Some("Passives".into()),
-        db: None,
-        search_paths: vec![],
-        models: ModelsMode::Include,
-        mode: RunMode::Import,
+        folder: dir.into(),
+        silence: Duration::from_secs(120),
+        stdout_cap: 1 << 16,
+        cancel: Arc::default(),
+        lines: channel().0,
     }
 }
 
@@ -98,64 +92,46 @@ fn ended_within(pid: u32, bound: Duration) -> bool {
     waited == WAIT_OBJECT_0
 }
 
-/// Run the converter on a thread, call `stop` once its child runs, and
-/// return the result and the child's id.
-fn stop_once_started(
-    stop: impl FnOnce(&AtomicBool, &ProcessGroup),
-) -> (Result<RunOutcome, RunFailure>, u32) {
+#[test]
+fn the_native_converter_keeps_the_contract() {
     let dir = tempfile::tempdir().unwrap();
-    let pid_file = dir.path().join("child.pid");
-    let command = converter_with_child(dir.path(), &pid_file);
-    let request = request(dir.path());
-    let cancel = AtomicBool::new(false);
-    let group = ProcessGroup::default();
-    let limits = RunLimits {
-        silence: Duration::from_secs(120),
-        poll: Duration::from_millis(10),
-    };
-    std::thread::scope(|scope| {
-        let handle = scope.spawn(|| {
-            let stage = super::run_state::JobStage::default();
-            run_library_in(
-                &command,
-                &request,
-                limits,
-                &cancel,
-                &group,
-                &stage,
-                &mut |_| {},
-            )
-        });
-        let Some(pid) = child_pid(&pid_file, || handle.is_finished()) else {
-            let result = handle.join().unwrap();
-            panic!("the run ended before the converter started its child: {result:?}");
-        };
-        stop(&cancel, &group);
-        (handle.join().unwrap(), pid)
-    })
+    let output = key_in(dir.path(), &["out"]);
+
+    foreign_converter_keeps_its_contract(&NativeConverter, &output, &|cancel, lines| {
+        ConverterRun {
+            output: output.clone(),
+            program: "cmd.exe".into(),
+            args: vec!["/C".into(), "echo {}".into()],
+            folder: dir.path().into(),
+            silence: STARTED_WITHIN,
+            stdout_cap: 1 << 16,
+            cancel,
+            lines,
+        }
+    });
 }
 
 #[test]
 fn cancel_kills_what_the_converter_started() {
-    let (result, pid) = stop_once_started(|cancel, _| cancel.store(true, Ordering::Relaxed));
-    assert_eq!(*result.unwrap_err().error, ImportError::Cancelled);
-    assert!(
-        ended_within(pid, Duration::from_secs(5)),
-        "the converter's child was killed"
-    );
-}
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("child.pid");
+    let run = converter_with_child(dir.path(), &pid_file);
+    let cancel = Arc::clone(&run.cancel);
 
-/// Quitting reaches the job through the published group, without the
-/// run's own stop.
-#[test]
-fn the_published_group_kills_the_converter_and_its_child() {
-    let started = Instant::now();
-    let (result, pid) = stop_once_started(|_, group| {
-        assert!(group.current().is_some(), "published while it runs");
-        group.kill();
+    let (ended, pid) = std::thread::scope(|scope| {
+        let handle = scope.spawn(|| {
+            let scope = scope_of(&run.output);
+            answer_inline(|reply| NativeConverter.convert(&scope, run, reply))
+        });
+        let Some(pid) = child_pid(&pid_file, || handle.is_finished()) else {
+            let ended = handle.join().unwrap();
+            panic!("the run ended before the converter started its child: {ended:?}");
+        };
+        cancel.store(true, Ordering::Relaxed);
+        (handle.join().unwrap(), pid)
     });
-    assert!(result.is_err(), "killed, so no library");
-    assert!(started.elapsed() < STARTED_WITHIN + Duration::from_secs(10));
+
+    assert_eq!(ended, Ok(Err(ConverterFailure::Cancelled)));
     assert!(
         ended_within(pid, Duration::from_secs(5)),
         "the converter's child was killed"

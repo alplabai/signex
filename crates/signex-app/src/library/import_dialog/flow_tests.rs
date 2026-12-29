@@ -8,9 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{ImportDialogMsg, PreviewState, Step};
+use crate::app::converter_port::tests::person_access;
 use crate::app::{Message, Signex};
 use crate::library_import::ConverterCommand;
 use crate::library_import::discovery::{DiscoveryEnv, discover_cached};
+use crate::library_import::run::DESCRIBE_FOLDER;
 use crate::library_import::run_tests::{PREAMBLE, summary, write_report_line};
 use crate::task_driver::TaskDriver;
 
@@ -53,7 +55,8 @@ fn install_fake(bin: &Path) -> crate::library_import::DiscoveryCache {
         list: None,
         singles: Vec::new(),
     };
-    discover_cached(None, &env, Duration::from_secs(10), |path| {
+    let access = person_access(DESCRIBE_FOLDER.as_ref());
+    discover_cached(&access, None, &env, Duration::from_secs(10), |path| {
         ConverterCommand {
             program: PathBuf::from("/bin/sh"),
             leading_args: vec![path.into()],
@@ -283,7 +286,6 @@ fn cancel_gives_the_window_back_whatever_the_converter_does() {
                 silence: Duration::from_secs(60),
                 poll: Duration::from_millis(10),
             },
-            group: Default::default(),
             stage: Default::default(),
             adopt: None,
         };
@@ -359,7 +361,6 @@ fn a_crash_and_a_fatal_exit_show_the_end_of_the_error_output() {
                 silence: Duration::from_secs(30),
                 poll: Duration::from_millis(10),
             },
-            group: Default::default(),
             stage: Default::default(),
             adopt: None,
         };

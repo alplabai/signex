@@ -3,18 +3,25 @@
 
 use iced::Task;
 use signex_i18n::RenderTranslatable;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use signex_library::{FailureKind, PricingRefreshReport, RowFailure, StoreOutcome};
+use signex_library::{
+    ComponentRow, FailureKind, LibraryAdapter, PricingRefreshReport, RowFailure, StoreOutcome,
+};
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
 use uuid::Uuid;
 
+use crate::app::agent::journal::tests_support::another_bound_project;
+use crate::app::bom_tab::tests_refresh_data::{
+    FakeDistributor, install_client, library_on_disk, row as part,
+};
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::app::{ContextMenuMsg, LibraryRowRef, Message, ProjectTreeAction, Signex};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
+use crate::persist::run_task::outputs;
 
 fn lines_containing(needle: &str) -> Vec<String> {
     crate::diagnostics::recent_entries()
@@ -82,6 +89,60 @@ fn the_menu_action_starts_a_background_walk_without_blocking_update() {
     assert_eq!(run.library_path, row.root);
     assert!(!run.cancel.load(Ordering::Relaxed));
     assert!(!lines_containing("Refresh All Pricing started for PxStart").is_empty());
+}
+
+/// Run the walk of a library on disk that holds a part the distributor
+/// prices, one it is down for and one no distributor lists.
+fn walk_three_parts(name: &str, set_up: impl FnOnce(&mut Signex, &Path)) {
+    let dir = tempfile::tempdir().expect("a folder");
+    let id = Uuid::now_v7();
+    let good = part("GOOD", id, "M-1");
+    let good_id = good.row_id;
+    let unlisted = ComponentRow {
+        supply: Vec::new(),
+        ..part("NONE", id, "")
+    };
+    let rows = vec![good, part("BAD", id, "M-2"), unlisted];
+    let (file, adapter) = library_on_disk(dir.path(), id, rows);
+    let (mut app, row) = app_with_library_at(name, file);
+    let distributor = FakeDistributor {
+        down: vec!["BAD"],
+        ..FakeDistributor::up(0.25, 7)
+    };
+    install_client(&mut app, distributor.client());
+    set_up(&mut app, dir.path());
+
+    let walk = app.update(Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
+        ProjectTreeAction::RefreshLibraryPricing(row),
+    )));
+    let finished = (outputs(walk).into_iter()).find_map(|message| match message {
+        Message::Library(LibraryMessage::PricingRefreshFinished { outcome, .. }) => Some(outcome),
+        _ => None,
+    });
+
+    let outcome = finished.expect("the walk says how it ended");
+    let report = outcome.as_ref().as_ref().expect("a report");
+    assert_eq!((report.store.stored, report.failures.len()), (1, 2));
+    let stored = adapter.table_pricing("R").expect("the prices read");
+    let cached = &stored[&good_id]["Mouser"]["M-1"];
+    assert_eq!((cached.currency.as_str(), cached.stock), ("EUR", Some(7)));
+    let price = cached.headline_break().expect("a price").unit_price;
+    assert_eq!(price, 0.25);
+    let run = app.library.pricing_refresh.as_ref().expect("the run");
+    assert!(run.finished.load(Ordering::SeqCst), "a quit waits no more");
+}
+
+#[test]
+fn the_walk_stores_prices_through_the_library_and_reports_failures() {
+    walk_three_parts("PxOutside", |_, _| ());
+}
+
+/// Such a library is written under its project's own stamp.
+#[test]
+fn the_walk_stores_prices_of_a_library_inside_an_open_project() {
+    walk_three_parts("PxInside", |app, dir| {
+        another_bound_project(app, &dir.join("Bound.snxprj"));
+    });
 }
 
 #[test]
