@@ -158,6 +158,9 @@ define_ids! {
     NOTICE_EDIT_GROUP_REDO_BLOCKED = "notice-edit-group-redo-blocked";
     NOTICE_EDIT_GROUP_UNDO_OUT_OF_REACH = "notice-edit-group-undo-out-of-reach";
     NOTICE_EDIT_GROUP_REDO_OUT_OF_REACH = "notice-edit-group-redo-out-of-reach";
+    NOTICE_NET_COLORS_CLEARED = "notice-net-colors-cleared";
+    NOTICE_PIN_JUNCTIONS_ADDED = "notice-pin-junctions-added";
+    NOTICE_PIN_JUNCTIONS_NONE = "notice-pin-junctions-none";
     NOTICE_LOAD_NOT_INSTALLED = "notice-load-not-installed";
     NOTICE_LOAD_RESTORE_ENGINE_FAILED = "notice-load-restore-engine-failed";
     NOTICE_LOAD_EDITED_DURING_READ = "notice-load-edited-during-read";

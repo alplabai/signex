@@ -387,6 +387,11 @@ notice-edit-group-undo-blocked = Cannot undo the { $run }: { $files } has a late
 notice-edit-group-redo-blocked = Cannot redo the { $run }: { $files } was edited after the undo, so the { $noun } can't be redone across sheets.
 notice-edit-group-undo-out-of-reach = Cannot undo the { $run }: { $files } was saved and closed, or no longer holds this step, so no sheet was changed.
 notice-edit-group-redo-out-of-reach = Cannot redo the { $run }: { $files } was saved and closed, or no longer holds this step, so no sheet was changed.
+# Clear All Net Colors ran on one sheet. $name is its file name.
+notice-net-colors-cleared = Cleared net-color overrides on { $name }
+# Repair Pin Junctions ran. $count is how many junctions it added.
+notice-pin-junctions-added = Added { $count } pin junction(s)
+notice-pin-junctions-none = No pin touches a wire without a junction
 # A sheet read from disk whose engine could not start. $file is its path.
 notice-load-not-installed = { $file } could not be loaded into the editor ({ $error }); the sheet already open was kept
 # The same for a sheet a git restore wrote behind a tab not in view.

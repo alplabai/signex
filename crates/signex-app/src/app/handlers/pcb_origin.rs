@@ -9,11 +9,12 @@ use signex_i18n::{ids, t};
 use signex_types::pcb::Point;
 use std::path::Path;
 
-use signex_types::pcb_options::{BoardOptions, BoardOrigin, GridUse};
+use signex_types::pcb_options::GridUse;
 use signex_types::pcb_origin::nearest_area_corner;
 
 use crate::app::Signex;
 use crate::app::contracts::BoardOriginMsg;
+use crate::app::state::commands::board_origin::{move_origin, reset_origin_of};
 
 impl Signex {
     pub(crate) fn handle_board_origin(&mut self, event: BoardOriginMsg) {
@@ -42,10 +43,10 @@ impl Signex {
         snap_pcb_origin_to_corner(self)
     }
 
-    /// Reset on the board at `path`, the menu row's and the
-    /// `reset_board_origin` command's one path: the origin to the bottom-left
-    /// of the outline (of the board area without one), one undo step.
-    /// Whether it moved; why not when the board is not open or read-only.
+    /// Reset on the board at `path`, the menu row's: the origin where the
+    /// `reset_board_origin` command puts it (`state/commands/board_origin.rs`),
+    /// one undo step. Whether it moved; why not when the board is not open or
+    /// read-only.
     pub(crate) fn reset_pcb_origin_at(&mut self, path: &Path) -> Result<bool, String> {
         reset_pcb_origin_at(self, path)
     }
@@ -129,23 +130,12 @@ fn reset_pcb_origin_at(app: &mut Signex, path: &Path) -> Result<bool, String> {
         .document_state
         .pcb_board(path)
         .ok_or("the board is not open")?;
-    if board.unknown.newer_minor_source.is_some() {
-        return Err("the board opens read-only".to_string());
-    }
-    let at = BoardOrigin::of_new_board(&board.outline).at;
+    let at = reset_origin_of(board)?;
     Ok(app.edit_pcb_board_options_at(path, |options| move_origin(options, at)))
 }
 
 fn set_pcb_origin(app: &mut Signex, at: Point) {
     app.edit_pcb_board_options(|options| move_origin(options, at));
-}
-
-/// Put the origin of `options` at `at`; whether it moved.
-fn move_origin(options: &mut BoardOptions, at: Point) -> bool {
-    let origin = BoardOrigin::new(at);
-    let moved = options.origin != origin;
-    options.origin = origin;
-    moved
 }
 
 #[cfg(test)]
