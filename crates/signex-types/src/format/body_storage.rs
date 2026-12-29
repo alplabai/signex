@@ -6,10 +6,10 @@
 //! Format: `docs/architecture/snxprj-format.md`, "Library symbol bodies".
 
 use super::sch_token::{
-    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
-    SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_PROJECT_BODIES,
-    SNXSCH_FORMAT_SHEET_FONTS, SNXSCH_FORMAT_TEXT_STYLE, SNXSCH_FORMAT_TIMING_DIAGRAMS,
-    SNXSCH_VERSION, snxsch_token_for,
+    SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BODY_TEXT_FAMILY, SNXSCH_FORMAT_DEVICE_SHEETS,
+    SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS,
+    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_SHEET_FONTS, SNXSCH_FORMAT_TEXT_STYLE,
+    SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_VERSION, snxsch_token_for,
 };
 use super::{FormatError, SheetExtras, SymbolExtras, UnknownFields};
 use crate::project::ProjectLibSymbols;
@@ -156,8 +156,8 @@ impl BodyWrite<'_> {
 /// `snxsch/1.11` one (a net parameter, #3559), a `snxsch/1.12` one (a timing
 /// diagram, #3522), a `snxsch/1.13` one (a device sheet link, #3511), a
 /// `snxsch/1.14` one (a parameter text, #4070), a `snxsch/1.15` one (a
-/// bold or italic text, #4394) and a `snxsch/1.16` one (a sheet symbol text
-/// font, #4400).
+/// bold or italic text, #4394), a `snxsch/1.16` one (a sheet symbol text
+/// font, #4400) and a `snxsch/1.17` one (a body text family, #4401).
 pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Option<String>) {
     let names_its_holder = [
         SNXSCH_FORMAT_BLANKET_POURS,
@@ -168,6 +168,7 @@ pub(super) fn on_read(sheet: &mut SchematicSheet, format: &str, body_table: Opti
         SNXSCH_FORMAT_FIELD_TEXTS,
         SNXSCH_FORMAT_TEXT_STYLE,
         SNXSCH_FORMAT_SHEET_FONTS,
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY,
     ]
     .contains(&format);
     let own_refs =

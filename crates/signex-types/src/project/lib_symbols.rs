@@ -129,6 +129,12 @@ impl ProjectLibSymbols {
         self.bodies.values().any(LibSymbol::has_pin_inside_marks)
     }
 
+    /// A held body has a text with its own font family (#4401), which a
+    /// build that reads up to `snxprj/1.8` would drop on save.
+    pub fn has_text_family(&self) -> bool {
+        self.bodies.values().any(LibSymbol::has_text_family)
+    }
+
     /// The body held under `body_ref`.
     pub fn get(&self, body_ref: &str) -> Option<&LibSymbol> {
         self.bodies.get(body_ref)

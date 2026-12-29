@@ -131,10 +131,19 @@ pub const SNXSCH_FORMAT_TEXT_STYLE: &str = "snxsch/1.15";
 /// final number is set at merge.
 pub const SNXSCH_FORMAT_SHEET_FONTS: &str = "snxsch/1.16";
 
+/// Written while a symbol body the sheet draws with has a text with its own
+/// font family (`font_family` of a `lib_symbols` text graphic, #4401),
+/// refs-only or embedding, whatever else the sheet holds (1.17 is 1.16 plus
+/// that family). A build that reads up to 1.16 keeps no unknown key in a
+/// body and would drop the family on save, so it opens 1.17 read-only. A
+/// sheet with none keeps its token, byte for byte. The final number is set
+/// at merge.
+pub const SNXSCH_FORMAT_BODY_TEXT_FAMILY: &str = "snxsch/1.17";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_SHEET_FONTS,
+    current: SNXSCH_FORMAT_BODY_TEXT_FAMILY,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -153,6 +162,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_FIELD_TEXTS,
         SNXSCH_FORMAT_TEXT_STYLE,
         SNXSCH_FORMAT_SHEET_FONTS,
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -231,7 +241,17 @@ fn has_sheet_fonts(sheet: &SchematicSheet) -> bool {
     })
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_SHEET_FONTS`] while a
+/// Whether a symbol body of `sheet` has a text with its own font family
+/// (#4401).
+fn has_body_text_family(sheet: &SchematicSheet) -> bool {
+    sheet
+        .lib_symbols
+        .values()
+        .any(crate::schematic::LibSymbol::has_text_family)
+}
+
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_BODY_TEXT_FAMILY`]
+/// while a symbol body text has a family, else [`SNXSCH_FORMAT_SHEET_FONTS`] while a
 /// sheet symbol text has a font, else [`SNXSCH_FORMAT_TEXT_STYLE`] while a
 /// text is bold or italic, else [`SNXSCH_FORMAT_FIELD_TEXTS`] while a
 /// part carries a parameter text, else [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
@@ -244,7 +264,9 @@ fn has_sheet_fonts(sheet: &SchematicSheet) -> bool {
 /// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
 /// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_sheet_fonts(sheet) {
+    if has_body_text_family(sheet) {
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY
+    } else if has_sheet_fonts(sheet) {
         SNXSCH_FORMAT_SHEET_FONTS
     } else if has_text_style(sheet) {
         SNXSCH_FORMAT_TEXT_STYLE
@@ -268,7 +290,8 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
-/// [`SNXSCH_FORMAT_SHEET_FONTS`] when a sheet symbol text has a font, else
+/// [`SNXSCH_FORMAT_BODY_TEXT_FAMILY`] when a symbol body text has a family,
+/// else [`SNXSCH_FORMAT_SHEET_FONTS`] when a sheet symbol text has a font, else
 /// [`SNXSCH_FORMAT_TEXT_STYLE`] when a text is bold or italic, else
 /// [`SNXSCH_FORMAT_FIELD_TEXTS`] when a part carries a parameter text, else
 /// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
@@ -289,7 +312,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_sheet_fonts(sheet) {
+    if has_body_text_family(sheet) {
+        SNXSCH_FORMAT_BODY_TEXT_FAMILY
+    } else if has_sheet_fonts(sheet) {
         SNXSCH_FORMAT_SHEET_FONTS
     } else if has_text_style(sheet) {
         SNXSCH_FORMAT_TEXT_STYLE

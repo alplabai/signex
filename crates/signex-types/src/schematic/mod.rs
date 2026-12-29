@@ -593,6 +593,10 @@ pub enum Graphic {
         bold: bool,
         #[serde(default)]
         italic: bool,
+        /// The text's own font family (#4401); `None` is the default face.
+        /// Makes the sheet `snxsch/1.17` (`format::sch_token`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        font_family: Option<String>,
         #[serde(default)]
         justify_h: HAlign,
         #[serde(default)]
@@ -828,6 +832,7 @@ pub use authored_fill::AuthoredFill;
 mod body_fill;
 pub use body_fill::{BodyFillShape, default_body_fill_shapes};
 mod body_style;
+mod body_text_family;
 pub use body_style::{BODY_ALTERNATE, BODY_COMMON, BODY_NORMAL, BodyStyle, item_shown, shown_on};
 mod bus_entry;
 pub use bus_entry::*;

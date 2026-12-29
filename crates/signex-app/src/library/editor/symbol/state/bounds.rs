@@ -72,6 +72,7 @@ pub fn symbol_bbox(sym: &Symbol) -> (f64, f64, f64, f64) {
                 position,
                 content,
                 size,
+                ..
             } => {
                 let (x0, x1, y0, y1) = text_bounds(position, content, *size, 0.0);
                 include_rect(&mut bounds, x0, y0, x1, y1);
@@ -133,6 +134,7 @@ mod tests {
                 position: [10.0, 10.0],
                 content: "A long label".to_owned(),
                 size: 1.27,
+                font_family: None,
             },
             stroke_width: 0.15,
             part_number: 1,

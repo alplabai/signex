@@ -317,6 +317,7 @@ fn graphic_fully_inside_box(
             position,
             content,
             size,
+            ..
         } => {
             let (gx0, gx1, gy0, gy1) = super::hit_test::text_bounds(position, content, *size, 0.0);
             gx0 >= xmin && gx1 <= xmax && gy0 >= ymin && gy1 <= ymax
@@ -361,6 +362,7 @@ fn graphic_intersects_box(
             position,
             content,
             size,
+            ..
         } => {
             let (gx0, gx1, gy0, gy1) = super::hit_test::text_bounds(position, content, *size, 0.0);
             gx0 <= xmax && gx1 >= xmin && gy0 <= ymax && gy1 >= ymin
