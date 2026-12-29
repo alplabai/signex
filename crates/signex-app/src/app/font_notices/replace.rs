@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_engine::font_uses::{replace_family_commands, texts_asking_for};
+use signex_engine::font_uses::{has_replaceable_text, replace_family_commands};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::schematic::SchematicSheet;
 
@@ -137,7 +137,7 @@ fn read_font_sheets(
         // The engine's spelling: the walk has the sheet symbol's.
         if let Some(held_path) = held.get(&fold_key(&path, fold)) {
             read.open.push((*held_path).clone());
-        } else if !texts_asking_for(&sheet, family).is_empty() {
+        } else if has_replaceable_text(&sheet, family) {
             let stamp = read_stamps.remove(&path).flatten();
             read.stamps.insert(path.clone(), stamp);
             read.loaded.insert(path, sheet);
@@ -331,9 +331,8 @@ impl Signex {
     ) {
         let engines = &self.document_state.engines;
         let asks = |path: &PathBuf| {
-            (engines.get(path)).is_some_and(|engine| {
-                !texts_asking_for(engine.document(), &replace.family).is_empty()
-            })
+            (engines.get(path))
+                .is_some_and(|engine| has_replaceable_text(engine.document(), &replace.family))
         };
         let open = (read.open.iter())
             .chain(std::iter::once(&replace.sheet))

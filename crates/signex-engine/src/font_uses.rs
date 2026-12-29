@@ -1,7 +1,8 @@
 //! The texts of a sheet and the font family each asks for (#3401): what the
 //! missing-font report counts, what the canvas marks as drawn in a stand-in,
 //! what Show texts selects and what Replace with another font... rewrites.
-//! One walk, so the four always agree on which texts use a family.
+//! One walk, so the four always agree on which texts use a family. Replace
+//! leaves symbol body texts alone ([`FamilySource::SymbolBody`]).
 
 use signex_types::font::requested_family;
 use signex_types::schematic::{SchematicSheet, SelectedItem, SelectedKind};
@@ -20,6 +21,10 @@ pub enum FamilySource {
     /// The text inherits the sheet default: changing it is a change to the
     /// sheet's default font.
     SheetDefault,
+    /// A text in a placed symbol's body names it (#4401). No command edits a
+    /// body embedded in a sheet, so Replace leaves it as it is; it is still
+    /// reported, marked and shown.
+    SymbolBody,
 }
 
 /// One text of a sheet and the family it asks for.
@@ -54,6 +59,7 @@ fn text_use<'a>(
 /// labels, text notes, the shown reference and value of each symbol (a
 /// symbol with no stored text property still draws a non-empty field in the
 /// sheet default), its shown parameter texts (selecting one selects the part),
+/// the body texts it draws that name a family (selecting one selects the part),
 /// each sheet symbol's name (its own family, else the sheet default) and the
 /// file names and sheet entries that name a family of their own (#4400).
 /// A text that asks for nothing draws in the bundled default and is left out.
@@ -118,6 +124,12 @@ pub fn text_uses(sheet: &SchematicSheet) -> Vec<TextUse<'_>> {
             let own = text.text.font_family.as_deref();
             uses.extend(text_use(item, own, document, Some(target)));
         }
+        let item = SelectedItem::new(symbol.uuid, SelectedKind::Symbol);
+        uses.extend(sheet.body_text_families(symbol).map(|family| TextUse {
+            item,
+            family,
+            source: FamilySource::SymbolBody,
+        }));
     }
     for child in &sheet.child_sheets {
         let item = SelectedItem::new(child.uuid, SelectedKind::ChildSheet);
@@ -150,11 +162,18 @@ pub fn texts_asking_for<'a>(sheet: &'a SchematicSheet, family: &str) -> Vec<Text
         .collect()
 }
 
+/// Whether a text of `sheet` asking for `family` is one Replace can change.
+pub fn has_replaceable_text(sheet: &SchematicSheet, family: &str) -> bool {
+    texts_asking_for(sheet, family)
+        .iter()
+        .any(|text| text.source != FamilySource::SymbolBody)
+}
+
 /// The edits that make every text of `sheet` asking for `from` ask for `to`
 /// instead, for one undo step: each text that names `from` itself, and the
 /// sheet default when it names `from` (the texts that inherit it follow).
-/// Texts that ask for another family are left alone. Empty when nothing on
-/// the sheet asks for `from`, or when `to` is blank.
+/// Texts that ask for another family, and symbol body texts, are left alone.
+/// Empty when nothing Replace can change asks for `from`, or `to` is blank.
 pub fn replace_family_commands(sheet: &SchematicSheet, from: &str, to: &str) -> Vec<Command> {
     let to = to.trim();
     if to.is_empty() {
@@ -170,7 +189,7 @@ pub fn replace_family_commands(sheet: &SchematicSheet, from: &str, to: &str) -> 
             FamilySource::OwnFieldText { symbol, text } => {
                 field_text_family_commands(sheet, symbol, text, to)
             }
-            FamilySource::SheetDefault => Vec::new(),
+            FamilySource::SheetDefault | FamilySource::SymbolBody => Vec::new(),
         })
         .collect();
     let default_is_from = requested_family(sheet.font_family.as_deref(), None)

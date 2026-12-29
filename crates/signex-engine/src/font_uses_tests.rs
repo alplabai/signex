@@ -2,8 +2,8 @@
 //! with another font... as one undo step.
 
 use signex_types::schematic::{
-    HAlign, Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind, Symbol,
-    SymbolFieldText, TextNote, TextProp, VAlign,
+    Graphic, HAlign, Label, LabelType, LibGraphic, LibSymbol, Point, SchematicSheet, SelectedItem,
+    SelectedKind, Symbol, SymbolFieldText, TextNote, TextProp, VAlign,
 };
 use uuid::Uuid;
 
@@ -228,5 +228,60 @@ fn replace_with_a_blank_family_or_of_an_unused_one_changes_nothing() {
     let ids = ids();
     let sheet = sheet(&ids);
     assert!(replace_family_commands(&sheet, "Carrier Sans", "  ").is_empty());
+    assert!(replace_family_commands(&sheet, "Ghost", "Inter").is_empty());
+}
+
+/// A library body with one text per entry of `texts`: its family and unit.
+fn body(texts: &[(Option<&str>, u32)]) -> LibSymbol {
+    let mut lib: LibSymbol =
+        serde_json::from_value(serde_json::json!({ "id": "lib:note" })).expect("lib symbol");
+    lib.graphics = texts
+        .iter()
+        .map(|&(family, unit)| LibGraphic {
+            unit,
+            body_style: 1,
+            graphic: Graphic::Text {
+                text: "VREF".into(),
+                position: Point { x: 0.0, y: 0.0 },
+                rotation: 0.0,
+                font_size: 1.27,
+                bold: false,
+                italic: false,
+                font_family: family.map(str::to_string),
+                justify_h: HAlign::Left,
+                justify_v: VAlign::Bottom,
+            },
+            authored_fill: None,
+        })
+        .collect();
+    lib
+}
+
+/// A placed part is walked for the body texts it draws that name a family.
+/// Replace leaves them; a body no part places is not walked.
+#[test]
+fn a_body_text_naming_a_family_is_walked_and_not_replaced() {
+    let part = Uuid::now_v7();
+    let mut sheet = test_sheet();
+    // Unit 2's text is not drawn by the unit 1 part.
+    let texts = [(Some("Ghost"), 0), (None, 0), (Some("Other"), 2)];
+    sheet.lib_symbols.insert("lib:note".into(), body(&texts));
+    assert!(text_uses(&sheet).is_empty(), "no part places the body");
+
+    sheet.symbols = vec![Symbol {
+        uuid: part,
+        lib_id: "lib:note".into(),
+        unit: 1,
+        ..Default::default()
+    }];
+    assert_eq!(
+        text_uses(&sheet),
+        vec![TextUse {
+            item: SelectedItem::new(part, SelectedKind::Symbol),
+            family: "Ghost",
+            source: FamilySource::SymbolBody,
+        }]
+    );
+    assert!(!has_replaceable_text(&sheet, "Ghost"));
     assert!(replace_family_commands(&sheet, "Ghost", "Inter").is_empty());
 }

@@ -17,8 +17,8 @@ pub struct FontUses {
 
 impl FontUses {
     /// Add the texts of `sheet`: symbol designators, values and shown
-    /// parameter texts, net labels, text notes and the sheet symbol texts
-    /// that name a family (#4400).
+    /// parameter texts, net labels, text notes, and the sheet symbol texts
+    /// (#4400) and placed symbols' body texts (#4401) that name a family.
     pub fn add_sheet(&mut self, sheet: &SchematicSheet) {
         let default = sheet.font_family.as_deref();
         let symbol_fields = sheet
@@ -41,6 +41,11 @@ impl FontUses {
             .map(|note| note.font_family.as_deref());
         for own in symbol_fields.chain(labels).chain(notes) {
             if let Some(family) = own.or(default) {
+                self.add(family);
+            }
+        }
+        for symbol in &sheet.symbols {
+            for family in sheet.body_text_families(symbol) {
                 self.add(family);
             }
         }

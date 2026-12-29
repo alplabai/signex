@@ -209,10 +209,14 @@ fn show_font_texts(app: &mut Signex, document: &Path, family: &str) {
         .document_state
         .active_engine()
         .map(|engine| {
-            texts_asking_for(engine.document(), family)
-                .into_iter()
-                .map(|text| text.item)
-                .collect()
+            // A part with several body texts is selected once.
+            let mut items = Vec::new();
+            for text in texts_asking_for(engine.document(), family) {
+                if !items.contains(&text.item) {
+                    items.push(text.item);
+                }
+            }
+            items
         })
         .unwrap_or_default();
     if items.is_empty() {
@@ -237,6 +241,7 @@ fn substituted_family_of(app: &Signex, item: SelectedItem) -> Option<String> {
         item.kind,
         SelectedKind::Label
             | SelectedKind::TextNote
+            | SelectedKind::Symbol
             | SelectedKind::SymbolRefField
             | SelectedKind::SymbolValField
             | SelectedKind::SymbolParamField
