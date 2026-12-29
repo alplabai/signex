@@ -2,6 +2,8 @@ use iced::Task;
 use signex_engine::pcb::designators::{ReannotateOptions, plan_reannotate};
 
 use super::{BoardReannotateMsg, BoardReannotateState, ReannotateProblem};
+use crate::app::projector::log_notice;
+use crate::app::state::commands::reannotate::rename_step;
 use crate::app::state::pcb_edit::CheckedStep;
 use crate::app::{Message, Signex};
 use signex_i18n::{ids, t};
@@ -127,9 +129,8 @@ impl Signex {
         }
     }
 
-    /// Run `plan`'s renames on `board` as one labelled step at `revision`:
-    /// the dialog's Execute and the operand form (#2470) share it.
-    pub(super) fn run_reannotate_step(
+    /// Run `plan`'s renames on `board` as one labelled step at `revision`.
+    fn run_reannotate_step(
         &mut self,
         board: &std::path::Path,
         board_name: &str,
@@ -140,9 +141,8 @@ impl Signex {
             .document_state
             .board_engine(board)
             .ok_or_else(|| t!(self.ui_state.i18n, ids::PCB_REANNOTATE_BOARD_GONE).into_string())?;
-        let commands = plan
-            .commands(engine.board())
-            .map_err(|error| error.to_string())?;
+        let (commands, done) =
+            rename_step(engine.board(), board_name, plan).map_err(|error| error.to_string())?;
         let label = t!(self.ui_state.i18n, ids::PCB_REANNOTATE_TITLE).into_string();
         let step = CheckedStep {
             label: &label,
@@ -150,13 +150,7 @@ impl Signex {
         };
         self.execute_board_commands(board, commands, Some(step))
             .map_err(|error| error.to_string())?;
-        let line = t!(
-            self.ui_state.i18n,
-            ids::PCB_REANNOTATE_DONE,
-            "count" => plan.renames.len(),
-            "board" => board_name
-        );
-        crate::diagnostics::log_info(line.into_string());
+        log_notice(&self.ui_state.i18n, &done);
         self.refresh_pcb_highlight();
         Ok(())
     }

@@ -116,12 +116,13 @@ mod pcb_drc_room_tests;
 pub(crate) mod pcb_drc_run;
 #[cfg(test)]
 mod pcb_drc_run_tests;
+#[cfg(test)]
+mod pcb_drc_waiver_command_tests;
 pub(crate) mod pcb_dxf_import;
 pub(crate) mod pcb_dxf_sketch;
 pub(crate) use pcb_drc_check::DRC_CHECK;
 pub(crate) use pcb_drc_check::DrcRunOutput;
 pub(crate) use pcb_drc_check::LOOSE_BOARD_WARNING;
-pub(crate) use pcb_drc_results::DrcWaiverText;
 #[cfg(test)]
 mod held_rotate_window_tests;
 mod home_view;
