@@ -51,6 +51,10 @@ mod tests {
             locked: false,
             format,
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }];
         sheet.typst_release = release.map(str::to_string);
         sheet

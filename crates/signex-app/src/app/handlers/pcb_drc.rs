@@ -523,6 +523,11 @@ pub(super) fn summary_line(report: &signex_drc::DrcReport) -> String {
     if report.edge_unchecked.is_some() {
         tail.push_str(&notes::summary_edge_not_checked().render_en_us());
     }
+    // Counted among the items above too; this names which kind they are.
+    if !report.unmeasured_lengths.is_empty() {
+        let note = notes::summary_lengths_not_measured(report.unmeasured_lengths.len());
+        tail.push_str(&note.render_en_us());
+    }
     format!(
         "DRC: {} clearance, {} short, {} unconnected, {} keepout ({clearance}){tail}",
         count(ViolationKind::Clearance),
@@ -635,6 +640,11 @@ fn log_report(
     }
     for fills in &report.unchecked_fills {
         crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
+    }
+    for member in &report.unmeasured_lengths {
+        crate::diagnostics::log_warning(
+            signex_drc::unmeasured_member_warning(member).render_en_us(),
+        );
     }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));

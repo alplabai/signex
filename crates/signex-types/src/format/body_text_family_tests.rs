@@ -1,11 +1,12 @@
 //! Body text font family (#4401): a symbol body text with a family writes
-//! `snxsch/1.17` on a sheet and `snxprj/1.9` in a project table; without one
-//! both keep their token and bytes.
+//! `snxsch/1.20` on a sheet that embeds the body and `snxprj/1.10` in a
+//! project table; a refs-only sheet carries no body and so no 1.20, as with
+//! body pictures; without a family both keep their token and bytes.
 
 use super::tests::{empty_sheet, sample_symbol};
 use super::*;
 use crate::project::{
-    ProjectData, ProjectLibSymbols, SNXPRJ_FORMAT_BODY_TEXT_FAMILY, SNXPRJ_FORMAT_BOM_PICKS,
+    ProjectData, ProjectLibSymbols, SNXPRJ_FORMAT_BODY_TEXT_FAMILY, SNXPRJ_FORMAT_SYMBOL_IMAGES,
     SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
 };
 use crate::schematic::{Graphic, LibGraphic, LibSymbol, Point, SchematicSheet};
@@ -47,11 +48,15 @@ fn body(font_family: Option<&str>) -> LibSymbol {
     }
 }
 
+/// A sheet with one part drawn by `body`, embedded under the ref
+/// `embed_body` gives it.
 fn sheet(font_family: Option<&str>) -> SchematicSheet {
     let mut sheet = empty_sheet();
-    sheet
-        .lib_symbols
-        .insert("lib:note".into(), body(font_family));
+    let body_ref = sheet.embed_body(body(font_family)).unwrap();
+    let mut symbol = sample_symbol();
+    symbol.lib_id = "lib:note".into();
+    symbol.body_ref = body_ref;
+    sheet.symbols.push(symbol);
     sheet
 }
 
@@ -60,28 +65,29 @@ fn save(sheet: &SchematicSheet) -> String {
 }
 
 #[test]
-fn a_body_text_family_writes_1_17_and_round_trips_byte_for_byte() {
+fn a_body_text_family_writes_1_20_and_round_trips_byte_for_byte() {
     let text = save(&sheet(Some("Roboto")));
-    assert!(text.contains("format = \"snxsch/1.17\""), "{text}");
+    assert!(text.contains("format = \"snxsch/1.20\""), "{text}");
     assert!(text.contains("font_family"), "{text}");
     let back = SnxSchematic::parse(&text).unwrap().sheet;
-    assert_eq!(back.lib_symbols["lib:note"], body(Some("Roboto")));
+    assert_eq!(back.lib_symbols, sheet(Some("Roboto")).lib_symbols);
     assert_eq!(save(&back), text);
 }
 
 #[test]
 fn a_sheet_without_a_family_keeps_its_token_and_writes_no_key() {
     let text = save(&sheet(None));
-    assert!(!text.contains("snxsch/1.17"), "{text}");
+    assert!(!text.contains("snxsch/1.20"), "{text}");
     assert!(!text.contains("font_family"), "{text}");
     assert_eq!(snxsch_token(&sheet(None)), snxsch_token(&empty_sheet()));
 }
 
-/// A project sheet whose body text has a family writes 1.17 with refs only,
-/// names its body holder and reads back waiting for its bodies, as a 1.16
-/// sheet does.
+/// A refs-only save puts the body, and its family, in the project's table
+/// (which writes `snxprj/1.10`), so the sheet itself stays a 1.6 sheet: it
+/// names its body holder, reads back waiting for its bodies, and an
+/// unhydrated re-save writes it again byte for byte, as with body pictures.
 #[test]
-fn a_project_sheet_with_a_body_text_family_writes_1_17_with_refs_only() {
+fn a_project_sheet_with_a_body_text_family_stays_1_6_with_refs_only() {
     let mut sheet = empty_sheet();
     let key = sheet.embed_body(body(Some("Roboto"))).unwrap();
     let mut symbol = sample_symbol();
@@ -98,18 +104,27 @@ fn a_project_sheet_with_a_body_text_family_writes_1_17_with_refs_only() {
         .write_string_as(storage)
         .unwrap();
     assert!(
-        text.starts_with(&format!("format = \"{SNXSCH_FORMAT_BODY_TEXT_FAMILY}\"")),
+        text.starts_with(&format!("format = \"{SNXSCH_FORMAT_PROJECT_BODIES}\"")),
         "{text}"
     );
+    assert!(
+        !text.contains("font_family"),
+        "the family is the table's: {text}"
+    );
     assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    assert_eq!(
+        super::sch_token::snxsch_token_for(&sheet, true),
+        SNXSCH_FORMAT_PROJECT_BODIES
+    );
     let read = SnxSchematic::parse(&text).unwrap();
-    assert!(!read.is_from_newer_minor(), "1.17 is this build's own");
+    assert!(!read.is_from_newer_minor());
     assert!(read.sheet.unknown.bodies_pending);
     assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
+    assert!(table.has_text_family(), "the table keeps the family");
 }
 
 /// A sheet with a body text family is this build's own minor, and a build
-/// that reads up to 1.16 opens it read-only.
+/// that reads up to 1.19 opens it read-only.
 #[test]
 fn a_body_text_family_sheet_is_this_builds_own_minor_and_read_only_before() {
     assert!(
@@ -120,7 +135,7 @@ fn a_body_text_family_sheet_is_this_builds_own_minor_and_read_only_before() {
     let file = SnxSchematic::parse(&save(&sheet(Some("Roboto")))).unwrap();
     assert!(!file.is_from_newer_minor());
     assert!(!file.sheet.is_read_only());
-    // A build that reads up to 1.16, whatever came after 1.17.
+    // A build that reads up to 1.19, whatever came after 1.20.
     let at = (SNXSCH_VERSION.readable.iter())
         .position(|token| *token == SNXSCH_FORMAT_BODY_TEXT_FAMILY)
         .unwrap();
@@ -135,7 +150,7 @@ fn a_body_text_family_sheet_is_this_builds_own_minor_and_read_only_before() {
 }
 
 /// A project file with a body text family in its table is this build's own
-/// minor, and a build that reads up to 1.8 opens it read-only.
+/// minor, and a build that reads up to 1.9 opens it read-only.
 #[test]
 fn a_body_text_family_project_is_this_builds_own_minor_and_read_only_before() {
     assert!(
@@ -149,12 +164,12 @@ fn a_body_text_family_project_is_this_builds_own_minor_and_read_only_before() {
             .refuse_save(SNXPRJ_FORMAT_BODY_TEXT_FAMILY)
             .is_ok()
     );
-    // A build that reads up to 1.8, whatever came after 1.9.
+    // A build that reads up to 1.9, whatever came after 1.10.
     let at = (SNXPRJ_VERSION.readable.iter())
         .position(|token| *token == SNXPRJ_FORMAT_BODY_TEXT_FAMILY)
         .unwrap();
     let older = FormatVersion {
-        current: SNXPRJ_FORMAT_BOM_PICKS,
+        current: SNXPRJ_FORMAT_SYMBOL_IMAGES,
         readable: &SNXPRJ_VERSION.readable[..at],
         ..SNXPRJ_VERSION
     };

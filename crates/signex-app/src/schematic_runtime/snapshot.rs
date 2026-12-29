@@ -572,21 +572,25 @@ pub fn build_renderer_snapshot(
 
     for note in &snapshot.text_notes {
         let pos = transform.world_to_screen((note.position.x, note.position.y));
+        let content = note_style::drawn_note_text(overrides.special_strings, &note.text);
+        // A plain note is boxed on the text it draws, as the export boxes it.
         let aabb = rich_note::rich_note_aabb(note, overrides.rich_notes).unwrap_or_else(|| {
-            note_aabb_with(Some(WidthSources::of(snapshot)), note, document_family)
+            note_aabb_with(
+                Some(WidthSources::of(snapshot)),
+                note,
+                &content,
+                document_family,
+            )
         });
         if !text_anchor_visible(pos, bounds, 28.0, &aabb, transform.scale) {
             continue;
         }
 
-        let color = focus_color(to_iced(&colors.value), focus_set, note.uuid);
+        // The note's own colours, else the theme's (#4368).
+        let inks = note_style::note_inks(note, colors, focus_set);
+        let color = note_style::text_color(note, colors, focus_set);
         // A compiled rich note draws as vector paths above the circuit
         // (#1114); one with no drawing yet shows its source as text.
-        let inks = rich_note::NoteInks {
-            ink: to_rgba(color),
-            paper: to_rgba(to_iced(&colors.paper)),
-            mark: to_rgba(to_iced(&colors.erc_error)),
-        };
         if note.format == signex_types::schematic::TextNoteFormat::Typst
             && rich_note::push_rich_note(
                 note,
@@ -598,11 +602,18 @@ pub fn build_renderer_snapshot(
         {
             continue;
         }
-        let content = match overrides.special_strings {
-            Some(special) => special.resolve_text(&note.text),
-            None => note.text.clone(),
-        };
-        parameter_texts.push(text::note_text_input(note, content, color, document_family));
+        drawings.extend(note_style::plain_note_box(
+            note,
+            &aabb,
+            &inks,
+            &overrides.defaults,
+        ));
+        parameter_texts.push(text::note_text_input(
+            note,
+            content.into_owned(),
+            color,
+            document_family,
+        ));
     }
 
     RendererSnapshot {

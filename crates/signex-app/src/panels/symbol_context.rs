@@ -154,6 +154,15 @@ impl SymbolEditorPanelContext {
                         is_closed: matches!(kind, K::Pie { .. } | K::RoundRectangle { .. }),
                         filled,
                     },
+                    // A picture shows as its box (#4367).
+                    K::Image(image) => {
+                        let (lo, hi) = image.bounds();
+                        PartShape::Rectangle {
+                            from: [lo.x, lo.y],
+                            to: [hi.x, hi.y],
+                            filled: false,
+                        }
+                    }
                     K::Text { .. } => return None,
                 })
             })
@@ -382,6 +391,10 @@ pub enum GraphicKindSummary {
         from: [f64; 2],
         to: [f64; 2],
         corner_radius: f64,
+    },
+    /// A picture (#4367); shown, not edited, in this slice.
+    Image {
+        file: String,
     },
 }
 

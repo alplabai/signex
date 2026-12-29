@@ -8,6 +8,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use signex_types::format_version::{FormatVersion, MissingToken, NewerMinor};
+use signex_types::schematic::SchImage;
 use uuid::Uuid;
 
 use crate::param::ParamMap;
@@ -272,7 +273,7 @@ pub enum SymbolGraphicKind {
         content: String,
         size: f64,
         /// The text's own font family (#4401); `None` is the default face.
-        /// Written only when set, as `snxsym/v6`.
+        /// Written only when set, as `snxsym/v7`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         font_family: Option<String>,
     },
@@ -313,6 +314,9 @@ pub enum SymbolGraphicKind {
         to: [f64; 2],
         corner_radius: f64,
     },
+    /// A picture stored once in the library's `assets/images/` (#4367), the
+    /// sheet image's fields: see the `image` module.
+    Image(SchImage),
 }
 
 /// Normalise an `Arc`'s `start_deg`/`end_deg` into this codebase's
@@ -631,10 +635,11 @@ const SYMBOL_FILE_FORMAT_TOKEN_V4: &str = "snxsym/v4";
 /// it the default body fill, and drop the key on its next save.
 const SYMBOL_FILE_FORMAT_TOKEN_V5: &str = "snxsym/v5";
 
-/// Written when any body text has its own font family (#4401): a build
-/// without the key would draw it in the default face and drop the key on its
-/// next save. The number is set at merge.
-const SYMBOL_FILE_FORMAT_TOKEN_V6: &str = "snxsym/v6";
+/// Written when any body text has its own font family (#4401), whatever
+/// else the file holds (v7 is v6 plus that family): a build without the key
+/// would draw it in the default face and drop the key on its next save.
+/// The number is set at merge.
+const SYMBOL_FILE_FORMAT_TOKEN_V7: &str = "snxsym/v7";
 
 impl SymbolGraphicKind {
     /// The font family a `Text` names; `None` for any other kind.
@@ -649,14 +654,15 @@ impl SymbolGraphicKind {
 /// `.snxsym` version policy. `current` is the newest token; a save writes
 /// the lowest one the content needs (see `to_toml_string`).
 const SYMBOL_FILE_VERSION: FormatVersion = FormatVersion {
-    current: SYMBOL_FILE_FORMAT_TOKEN_V6,
+    current: SYMBOL_FILE_FORMAT_TOKEN_V7,
     readable: &[
         SYMBOL_FILE_FORMAT_TOKEN,
         SYMBOL_FILE_FORMAT_TOKEN_V2,
         SYMBOL_FILE_FORMAT_TOKEN_V3,
         SYMBOL_FILE_FORMAT_TOKEN_V4,
         SYMBOL_FILE_FORMAT_TOKEN_V5,
-        SYMBOL_FILE_FORMAT_TOKEN_V6,
+        image::SYMBOL_FILE_FORMAT_TOKEN_V6,
+        SYMBOL_FILE_FORMAT_TOKEN_V7,
     ],
     newer_minor: NewerMinor::Refused,
     missing: MissingToken::Refused,
@@ -1004,7 +1010,9 @@ impl SymbolFile {
             .flat_map(|s| &s.graphics)
             .any(|g| g.kind.text_font_family().is_some());
         let format = if has_text_family {
-            SYMBOL_FILE_FORMAT_TOKEN_V6.to_string()
+            SYMBOL_FILE_FORMAT_TOKEN_V7.to_string()
+        } else if image::file_has_images(self) {
+            image::SYMBOL_FILE_FORMAT_TOKEN_V6.to_string()
         } else if has_no_fill {
             SYMBOL_FILE_FORMAT_TOKEN_V5.to_string()
         } else if has_curve_kind {
@@ -1093,6 +1101,9 @@ mod curves;
 #[cfg(test)]
 mod curves_tests;
 mod error;
+mod image;
+#[cfg(test)]
+mod image_tests;
 mod load_repair;
 #[cfg(test)]
 mod load_repair_tests;
@@ -1116,6 +1127,7 @@ pub use chain::{
     chain_into_closed_contour,
 };
 pub use error::SymbolFileError;
+pub use image::symbol_picture_path;
 pub use load_repair::SymbolLoadRepair;
 pub use pin_numbers::duplicate_pin_numbers;
 pub use pin_text::UnstorablePinText;

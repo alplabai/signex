@@ -21,6 +21,8 @@ define_ids! {
     DRC_NOTE_FREE_PAD_UNBUILDABLE_ITEM = "drc-note-free-pad-unbuildable-item";
     DRC_NOTE_FREE_PAD_UNBUILDABLE_ITEM_THEN = "drc-note-free-pad-unbuildable-item-then";
     DRC_NOTE_FILLED_DRAWING_NOT_CHECKED = "drc-note-filled-drawing-not-checked";
+    DRC_NOTE_LENGTH_NOT_MEASURED = "drc-note-length-not-measured";
+    DRC_NOTE_SUMMARY_LENGTHS_NOT_MEASURED = "drc-note-summary-lengths-not-measured";
     DRC_NOTE_STALE_STOCK_LAND = "drc-note-stale-stock-land";
     DRC_NOTE_STALE_STOCK_LAND_DETAIL = "drc-note-stale-stock-land-detail";
     DRC_NOTE_LIBRARY_SKIPPED = "drc-note-library-skipped";

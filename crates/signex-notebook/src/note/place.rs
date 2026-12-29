@@ -161,6 +161,10 @@ mod tests {
                 padding_mm: 1.0,
                 ..RichNoteLayout::default()
             },
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }
     }
 

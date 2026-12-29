@@ -71,6 +71,8 @@ fn net_parameters(at: Point, class: Option<&str>, rules: NetRules) -> SchDirecti
         rules,
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 

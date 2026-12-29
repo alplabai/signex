@@ -292,6 +292,10 @@ pub(crate) mod flows {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         });
         let (mut app, _boot) = Signex::new();
         app.ui_state.main_window_id = Some(iced::window::Id::unique());

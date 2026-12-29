@@ -65,6 +65,10 @@ fn sheet() -> SchematicSheet {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }],
         ..Default::default()
     }

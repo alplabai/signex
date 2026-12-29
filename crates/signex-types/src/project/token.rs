@@ -71,12 +71,20 @@ pub const SNXPRJ_FORMAT_TASKS: &str = "snxprj/1.7";
 /// lower token, byte for byte.
 pub const SNXPRJ_FORMAT_BOM_PICKS: &str = "snxprj/1.8";
 
+/// Written when a body of the project's table holds a picture
+/// (`Graphic::Image`, #4367), whatever else the project holds (1.9 is 1.8
+/// plus symbol pictures). A build that reads up to 1.8 cannot read such a
+/// body and would not keep it on save; it opens 1.9 read-only instead. A
+/// project without one keeps its lower token, byte for byte.
+pub const SNXPRJ_FORMAT_SYMBOL_IMAGES: &str = "snxprj/1.9";
+
 /// Written when a body of the project's table has a text with its own font
-/// family (#4401). A library graphic keeps no unknown keys, so a build that
-/// reads up to 1.8 would drop the family on save; it opens 1.9 read-only
+/// family (#4401), whatever else the project holds (1.10 is 1.9 plus that
+/// family). A library graphic keeps no unknown keys, so a build that reads
+/// up to 1.9 would drop the family on save; it opens 1.10 read-only
 /// instead. A table without one keeps its token, byte for byte. The number
 /// is set at merge.
-pub const SNXPRJ_FORMAT_BODY_TEXT_FAMILY: &str = "snxprj/1.9";
+pub const SNXPRJ_FORMAT_BODY_TEXT_FAMILY: &str = "snxprj/1.10";
 
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
@@ -93,6 +101,7 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
         SNXPRJ_FORMAT_SHEET_PREFIXES,
         SNXPRJ_FORMAT_TASKS,
         SNXPRJ_FORMAT_BOM_PICKS,
+        SNXPRJ_FORMAT_SYMBOL_IMAGES,
         SNXPRJ_FORMAT_BODY_TEXT_FAMILY,
     ],
     newer_minor: NewerMinor::ReadOnly,
@@ -101,6 +110,7 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 
 /// The token a save of `data` writes: [`SNXPRJ_FORMAT_BODY_TEXT_FAMILY`]
 /// when a table body has a text with a family, else
+/// [`SNXPRJ_FORMAT_SYMBOL_IMAGES`] when a table body holds a picture, else
 /// [`SNXPRJ_FORMAT_BOM_PICKS`] when a
 /// BOM line keeps a pick rule, a fixed cell or an overage, or the project
 /// keeps a BOM overage or Build quantity, else [`SNXPRJ_FORMAT_TASKS`]
@@ -119,6 +129,8 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
     if data.lib_symbols.has_text_family() {
         SNXPRJ_FORMAT_BODY_TEXT_FAMILY
+    } else if data.lib_symbols.has_symbol_images() {
+        SNXPRJ_FORMAT_SYMBOL_IMAGES
     } else if data.holds_bom_picks() || data.holds_bom_settings() {
         SNXPRJ_FORMAT_BOM_PICKS
     } else if data.holds_tasks() {

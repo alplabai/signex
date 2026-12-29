@@ -33,7 +33,12 @@ images-copied = Copied { $file } into the project.
 images-copy-failed = { $file } could not be copied into the project ({ $error }); the sheets that show it stay unsaved and it is copied again on the next save.
 images-copy-exists = Another file took { $file } while the image was being copied; it was not replaced, the sheets that show it stay unsaved and it is copied again on the next save.
 # { $file } was taken by other content, so the picture went to { $to }.
-images-copy-renamed = { $file } is already in the project with other content, so the picture was copied to { $to } and the images now show that file. Save the changed sheets to keep it.
+# Only images placed on a sheet follow a renamed copy; a symbol picture's
+# copy is never renamed (images-symbol-picture-name-taken).
+images-copy-renamed = { $file } is already in the project with other content, so the picture was copied to { $to } and the sheet images now show that file. Save the changed sheets to keep it.
+# A picture of a library symbol (#4367) keeps the path its body names: when
+# other content holds that path, nothing is written.
+images-symbol-picture-name-taken = The symbol picture { $file } could not be copied into the project: the name is taken by a file with other content. The sheets that show it stay unsaved; move that file away and save again.
 # Why a sheet's write was refused (#3275): a picture it shows was copied
 # under a free name, and the sheet could not be encoded again to name it, so
 # writing it would name another file's picture. $sheet is the sheet's file
@@ -46,8 +51,21 @@ images-pdf-blank = PDF export: { $count ->
     }: { $files }
 # { $reason } is one of the refusals above.
 images-pdf-left-out = PDF export: { $file } was not embedded ({ $reason }); its image prints as an empty box.
+# A Personal-mode library update applied when a sheet opens does not copy
+# symbol pictures yet (#4367), so a body that holds one waits for Update from
+# library; { $part } is the placed part's designator.
+images-symbol-picture-not-auto-updated = { $part } was not updated automatically: its symbol holds a picture; use Update from library to copy it.
+# The file was read but its picture could not be decoded (to flip it for
+# a mirrored part); { $sheet } is the sheet's file name.
+images-undecodable = Image file on { $sheet } could not be decoded: { $file } ({ $error }). A placeholder is drawn.
 # Said once per sheet; { $sheet } is the sheet's file name.
 images-missing = Image file missing on { $sheet }: { $file }. The sheet keeps the image's place and size and draws a placeholder.
+# A part placed from a library whose symbol holds a picture the library
+# could not give (#4367); { $reason } is one of the refusals above.
+images-symbol-picture-missing = The picture { $file } of { $part } could not be read from its library ({ $reason }). The part is placed and draws a placeholder.
+# A part pasted onto { $sheet } (its file name) whose symbol holds a picture
+# its project lacks and no other open project could give (#4367).
+images-pasted-picture-missing = The picture { $file } of a part pasted on { $sheet } is missing from its project ({ $reason }). Put the file into the project's assets/images/.
 
 ## The Place Image dialog (mockup row 204)
 # { $sheet } is the sheet's file name.

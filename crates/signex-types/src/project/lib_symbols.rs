@@ -130,9 +130,21 @@ impl ProjectLibSymbols {
     }
 
     /// A held body has a text with its own font family (#4401), which a
-    /// build that reads up to `snxprj/1.8` would drop on save.
+    /// build that reads up to `snxprj/1.9` would drop on save.
     pub fn has_text_family(&self) -> bool {
         self.bodies.values().any(LibSymbol::has_text_family)
+    }
+
+    /// A held body holds a picture (#4367), which a build that reads up to
+    /// `snxprj/1.8` cannot read.
+    pub fn has_symbol_images(&self) -> bool {
+        self.bodies.values().any(LibSymbol::has_images)
+    }
+
+    /// The pictures of every held body (#4367): files the project's
+    /// `assets/images/` holds for them.
+    pub fn images(&self) -> impl Iterator<Item = &crate::schematic::SchImage> {
+        self.bodies.values().flat_map(LibSymbol::images)
     }
 
     /// The body held under `body_ref`.
@@ -414,6 +426,9 @@ impl super::ProjectData {
     }
 }
 
+#[cfg(test)]
+#[path = "symbol_image_tests.rs"]
+mod symbol_image_tests;
 #[cfg(test)]
 #[path = "lib_symbols_tests.rs"]
 mod tests;

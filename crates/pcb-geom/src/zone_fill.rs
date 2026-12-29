@@ -365,9 +365,17 @@ impl Cut {
     }
 }
 
-/// The width under which `zone`'s copper is left out, nm; 0 for none.
+/// The width under which `zone`'s copper is left out, nm; 0 for none: the
+/// wider of the minimum thickness and the neck width (#4371). Both are an
+/// opening of the pieces ([`without_thin_parts`]) before islands are
+/// dropped, so one opening by the wider of them does both.
 fn thinnest(zone: &Zone) -> i64 {
-    mm_to_nm(zone.min_thickness, "zone.min_thickness").map_or(0, |min| min.max(0))
+    let thickness = mm_to_nm(zone.min_thickness, "zone.min_thickness").map_or(0, |min| min.max(0));
+    let neck = zone
+        .pour_neck_width_mm()
+        .and_then(|mm| mm_to_nm(mm, "zone.neck_width").ok())
+        .unwrap_or(0);
+    thickness.max(neck)
 }
 
 /// The fill of the pour of `run`. From `was`, the pour on an earlier version

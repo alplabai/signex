@@ -54,6 +54,7 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
             required_nm: limit,
             keepout: None,
             rule: rule.clone(),
+            length_group: None,
         });
     }
     found

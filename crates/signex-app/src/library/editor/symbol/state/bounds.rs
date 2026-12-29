@@ -82,6 +82,10 @@ pub fn symbol_bbox(sym: &Symbol) -> (f64, f64, f64, f64) {
                     include_rect(&mut bounds, v[0], v[1], v[0], v[1]);
                 }
             }
+            SymbolGraphicKind::Image(image) => {
+                let (lo, hi) = image.bounds();
+                include_rect(&mut bounds, lo.x, lo.y, hi.x, hi.y);
+            }
             kind @ (SymbolGraphicKind::Bezier { .. }
             | SymbolGraphicKind::Pie { .. }
             | SymbolGraphicKind::EllipticalArc { .. }

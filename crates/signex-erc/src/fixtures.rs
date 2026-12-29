@@ -333,7 +333,9 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
             position: pt(0.0, 0.0),
             pins: vec![sheet_pin("Repeat(VOUT)")],
         }),
-        RuleKind::HarnessEntryMismatch | RuleKind::HarnessTypeConflict => {
+        RuleKind::HarnessEntryMismatch
+        | RuleKind::HarnessTypeConflict
+        | RuleKind::HarnessPortUnjoined => {
             return harness_context(kind);
         }
         RuleKind::NetClassConflict => return ErcContext::from_snapshot(&class_conflict_sheet()),
@@ -356,6 +358,7 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
         // their seeded failures are in `policy_fixtures`, and the project
         // pass of `LocalLabelMissesGlobalNet` reads the #4046 fixture.
         RuleKind::LocalLabelMissesGlobalNet
+        | RuleKind::HarnessPortJoined
         | RuleKind::NetPolicyDirect
         | RuleKind::NetPolicyLabel
         | RuleKind::NetPolicyPower
@@ -386,6 +389,8 @@ pub(crate) fn net_parameters(
         rules: Default::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -565,6 +570,15 @@ fn harness_context(kind: RuleKind) -> ErcContext {
     use signex_types::schematic::{Label, SchematicSheet};
     let mut sheet = SchematicSheet::default();
     let a = harness_connector("SPI_BUS", pt(10.0, 10.0), &["SCK", "CS"]);
+    if kind == RuleKind::HarnessPortUnjoined {
+        // A Global port at the end of a bare harness wire (#4374).
+        let at = pt(40.0, 10.0);
+        sheet.harness.wires.push(harness_wire(pt(20.0, 10.0), at));
+        sheet
+            .labels
+            .push(Label::new("SPI_BUS", at, LabelType::Global));
+        return ErcContext::from_snapshot(&sheet);
+    }
     if kind == RuleKind::HarnessTypeConflict {
         let b = harness_connector("UART", pt(40.0, 40.0), &["TX"]);
         sheet
@@ -681,6 +695,14 @@ pub(crate) fn violations_for(kind: RuleKind) -> Vec<Violation> {
         return crate::project_local_labels::project_local_labels_off_global_nets(&project.graph())
             .into_iter()
             .map(|(_, v)| v)
+            .collect();
+    }
+    if kind == RuleKind::HarnessPortJoined {
+        let project = crate::project_harness_fixtures::two_flat_sheets();
+        return crate::project_global_harness_ports::project_global_harness_ports(&project.graph())
+            .into_iter()
+            .map(|(_, v)| v)
+            .filter(|v| v.rule == kind)
             .collect();
     }
     engine::run_all(&context_for(kind))

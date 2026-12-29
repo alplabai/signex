@@ -10,7 +10,24 @@ fn group() -> LengthGroup {
         tolerance_mm: 0.25,
         topology: LengthTopology::Chain,
         members: vec!["DDR_DQ0".into(), "DDR_DQ6".into()],
+        skew_mm: None,
     }
+}
+
+/// #4365: a spread equal to the skew passes, compared in whole nm; a group
+/// with no skew is never over it.
+#[test]
+fn a_spread_on_the_skew_passes() {
+    let mut g = group();
+    assert!(!g.is_over_skew(10.0), "no skew set");
+    g.skew_mm = Some(0.25);
+    assert!(!g.is_over_skew(0.25));
+    assert!(!g.is_over_skew(10.25 - 10.0));
+    assert!(g.is_over_skew(0.250_001));
+    assert!(g.is_over_skew(0.343));
+    assert!(g.is_over_skew(f64::NAN));
+    assert!(!is_over_skew(0.0, -1.0), "a negative skew counts as zero");
+    assert!(is_over_skew(0.000_001, -1.0));
 }
 
 #[test]

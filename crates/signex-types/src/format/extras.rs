@@ -123,7 +123,7 @@ pub(in crate::format) struct SymbolExtras {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(in crate::format) val_font_family: Option<String>,
     /// Bold and italic of the reference and value text (#4394,
-    /// `snxsch/1.15`), kept here beside the families for the same reason;
+    /// `snxsch/1.18`), kept here beside the families for the same reason;
     /// written only for a text that is not plain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(in crate::format) ref_style: Option<crate::schematic::TextStyle>,
@@ -373,12 +373,12 @@ pub(in crate::format) struct SheetExtras {
     /// so are gone after the next save.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(in crate::format) note_font_families: BTreeMap<String, String>,
-    /// Bold and italic of text notes by note uuid (#4394, `snxsch/1.15`),
+    /// Bold and italic of text notes by note uuid (#4394, `snxsch/1.18`),
     /// kept beside the notes as their families are; only notes that are not
     /// plain are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(in crate::format) note_styles: BTreeMap<String, crate::schematic::TextStyle>,
-    /// Fonts of sheet symbol names by symbol uuid (#4400, `snxsch/1.16`),
+    /// Fonts of sheet symbol names by symbol uuid (#4400, `snxsch/1.19`),
     /// kept beside `child_sheets` as [`Self::note_styles`] is beside the
     /// notes; only fonts with something set are listed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -956,6 +956,12 @@ properties-note-size-width = Fixed width
 properties-note-size-box = Fixed box
 properties-note-width = Width
 properties-note-height = Height
+# A text note's own colours and author (#4368): each colour field reads
+# Default while the note draws in the theme's.
+properties-note-fill = Fill
+properties-note-border-color = Border color
+properties-note-text-color = Text color
+properties-note-author = Author
 
 # Ellipse, elliptical arc and round rectangle tools (#1267): the hint bar at
 # the canvas's bottom-left, after the tool's name.

@@ -361,12 +361,10 @@ fn scan_active_assets(app: &mut Signex, force: bool) -> Task<Message> {
 fn root_has_images(app: &Signex, root: &Path, roots: &HashMap<PathBuf, PathBuf>) -> bool {
     !app.document_state.image_copies.is_empty()
         || app.document_state.engines.iter().any(|(path, engine)| {
-            engine
-                .document()
-                .drawings
-                .iter()
-                .any(|d| matches!(d, SchDrawing::Image(_)))
-                && roots.get(path).map(PathBuf::as_path) == Some(root)
+            let document = engine.document();
+            let has_images = (document.drawings.iter()).any(|d| matches!(d, SchDrawing::Image(_)))
+                || !document.placed_symbol_images().is_empty();
+            has_images && roots.get(path).map(PathBuf::as_path) == Some(root)
         })
 }
 

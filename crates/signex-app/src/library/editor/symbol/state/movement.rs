@@ -179,6 +179,10 @@ fn snap_graphic_to_grid(kind: &mut SymbolGraphicKind, step: f64) {
                 v[1] = snap_value_to_grid(v[1], step);
             }
         }
+        SymbolGraphicKind::Image(image) => {
+            image.position.x = snap_value_to_grid(image.position.x, step);
+            image.position.y = snap_value_to_grid(image.position.y, step);
+        }
     }
     // Snapping both corners can shrink a round rectangle's short side.
     kind.clamp_corner_radius();
@@ -326,6 +330,10 @@ fn graphic_fully_inside_box(
             Some((gx0, gy0, gx1, gy1)) => gx0 >= xmin && gx1 <= xmax && gy0 >= ymin && gy1 <= ymax,
             None => false,
         },
+        SymbolGraphicKind::Image(image) => {
+            let (lo, hi) = image.bounds();
+            lo.x >= xmin && hi.x <= xmax && lo.y >= ymin && hi.y <= ymax
+        }
         SymbolGraphicKind::Bezier { .. }
         | SymbolGraphicKind::Pie { .. }
         | SymbolGraphicKind::EllipticalArc { .. }
@@ -371,6 +379,10 @@ fn graphic_intersects_box(
             Some((gx0, gy0, gx1, gy1)) => gx0 <= xmax && gx1 >= xmin && gy0 <= ymax && gy1 >= ymin,
             None => false,
         },
+        SymbolGraphicKind::Image(image) => {
+            let (lo, hi) = image.bounds();
+            lo.x <= xmax && hi.x >= xmin && lo.y <= ymax && hi.y >= ymin
+        }
         SymbolGraphicKind::Bezier { .. }
         | SymbolGraphicKind::Pie { .. }
         | SymbolGraphicKind::EllipticalArc { .. }

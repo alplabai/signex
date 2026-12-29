@@ -233,6 +233,16 @@ pub(super) fn not_fitted_ink(color: Color, paper: Color) -> Color {
     Color { r, g, b, ..color }
 }
 
+/// The world width of a not-fitted part's cross: the symbol's own unset
+/// line width under `defaults`, scaled as the export scales it. The scene
+/// and the cross the canvas draws again over a picture both read it.
+pub(crate) fn not_fitted_cross_width_mm(
+    defaults: &signex_types::schematic::SchematicDefaults,
+) -> f32 {
+    defaults.symbol_line_mm(0.0) as f32
+        * signex_types::schematic::NOT_FITTED_CROSS_WIDTH_SCALE as f32
+}
+
 /// The cross over a not-fitted part's body (#1294), in `color`, at the
 /// export's width. Nothing for a symbol that draws no body.
 pub(super) fn push_not_fitted_cross(
@@ -246,8 +256,7 @@ pub(super) fn push_not_fitted_cross(
     else {
         return;
     };
-    let width_mm =
-        style.stroke_mm(0.0) * signex_types::schematic::NOT_FITTED_CROSS_WIDTH_SCALE as f32;
+    let width_mm = not_fitted_cross_width_mm(&style.defaults);
     for (i, (p0, p1)) in strokes.into_iter().enumerate() {
         sink.wires.push(WireInput {
             id: style.id.wrapping_add(i as u64),

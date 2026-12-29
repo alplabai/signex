@@ -446,6 +446,13 @@ impl Engine {
             .filter(|d| has(SelectedKind::Directive, d.uuid()))
         {
             d.map_points(|p| transform.point(centre, p));
+            // A Net Parameters Box flag turns and mirrors with the rest
+            // (#4358); a Tag or Glyph only draws no flag, so its direction
+            // stays as it is and the sheet keeps its token.
+            if d.display().is_box() {
+                let step = transform.vector(d.flag_direction().vector());
+                d.set_flag_direction(signex_types::schematic::FlagDirection::from_vector(step));
+            }
         }
         for c in doc
             .harness

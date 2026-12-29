@@ -31,6 +31,10 @@ fn note(n: u128, rich: RichNoteLayout) -> TextNote {
         locked: false,
         format: TextNoteFormat::Typst,
         rich,
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 

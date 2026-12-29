@@ -133,6 +133,10 @@ fn annotated(locked: bool) -> SchematicSheet {
             locked,
             format: TextNoteFormat::Typst,
             rich: RichNoteLayout::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }],
         ..sheet(100)
     }

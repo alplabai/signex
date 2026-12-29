@@ -100,6 +100,8 @@ pub(crate) mod pcb_drc_bodies;
 mod pcb_drc_check;
 pub(crate) mod pcb_drc_fix;
 #[cfg(test)]
+mod pcb_drc_length_tests;
+#[cfg(test)]
 mod pcb_drc_note_parity_tests;
 mod pcb_drc_results;
 #[cfg(test)]

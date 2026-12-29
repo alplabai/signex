@@ -269,5 +269,8 @@ fn graphic_kind_to_summary(
             start_deg: *start_deg,
             end_deg: *end_deg,
         },
+        SymbolGraphicKind::Image(image) => GraphicKindSummary::Image {
+            file: image.file.clone(),
+        },
     }
 }

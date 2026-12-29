@@ -197,6 +197,10 @@ fn note(font_family: Option<&str>) -> TextNote {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 
@@ -325,6 +329,10 @@ fn text_box_perf() {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         });
         let mut l = label(LabelType::Net, None);
         l.text = format!("NET_{i}_SIG");

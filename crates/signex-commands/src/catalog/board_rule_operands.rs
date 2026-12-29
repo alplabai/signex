@@ -25,12 +25,14 @@ pub const SET_PAD_TEARDROP: &[Operand] = &[
 
 /// `set_pour_properties`: pours by uuid and any of `priority` (a whole
 /// number from 0; a higher one fills first), `islands_below` (mm², 0 keeps
-/// every island) and `dead_copper` (remove islands touching no copper of
-/// the pour's net). At least one is needed.
+/// every island), `neck_width` (mm, 0 cuts nothing; #4371) and
+/// `dead_copper` (remove islands touching no copper of the pour's net). At
+/// least one is needed.
 pub const SET_POUR_PROPERTIES: &[Operand] = &[
     required("document", OperandKind::Document),
     required("ids", OperandKind::Targets),
     optional("priority", OperandKind::Text),
     optional("islands_below", OperandKind::Text),
+    optional("neck_width", OperandKind::Text),
     optional("dead_copper", OperandKind::Bool),
 ];

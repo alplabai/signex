@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::{Footprint, FootprintFile, FootprintFileError, StepAttachment};
+use crate::io_ports::{AssetFiles, LocalAssetFiles};
 use crate::primitive::literal_splice;
 
 /// The one `encoding` value: raw deflate (RFC 1951), then base64.
@@ -457,12 +458,13 @@ impl FootprintFile {
             .map(|a| (a.content_hash.clone(), a.filename.clone()))
             .collect();
         let mut embedded = 0;
+        let disk: &dyn AssetFiles = &LocalAssetFiles;
         for (hash, filename) in wanted {
             if self.models.get(&hash).is_some() {
                 continue;
             }
             let path = step_dir.join(format!("{hash}.step"));
-            let bytes = match read_step_file(&path) {
+            let bytes = match disk.read_asset(&path, MAX_MODEL_BYTES) {
                 Ok(Some(bytes)) => bytes,
                 Ok(None) => continue,
                 Err(error) => {
@@ -488,23 +490,4 @@ impl FootprintFile {
         }
         embedded
     }
-}
-
-/// The bytes at `path`, `None` when there is no file, refused over the cap.
-fn read_step_file(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    let file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > MAX_MODEL_BYTES {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "not a regular file within the model size limit",
-        ));
-    }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    file.take(MAX_MODEL_BYTES + 1).read_to_end(&mut bytes)?;
-    Ok(Some(bytes))
 }

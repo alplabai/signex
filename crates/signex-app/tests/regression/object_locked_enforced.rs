@@ -49,6 +49,10 @@ fn app_with_locked_objects(y: f64) -> (Signex, Vec<SelectedItem>) {
             locked: true,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         }],
         drawings: vec![SchDrawing::Line {
             uuid: drawing,

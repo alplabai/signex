@@ -318,6 +318,8 @@ define_ids! {
     PCB_PRIM_POUR_CORNERS_TIP = "pcb-prim-pour-corners-tip";
     PCB_PRIM_POUR_REMOVE_ISLANDS = "pcb-prim-pour-remove-islands";
     PCB_PRIM_POUR_BELOW = "pcb-prim-pour-below";
+    PCB_PRIM_POUR_REMOVE_NECKS = "pcb-prim-pour-remove-necks";
+    PCB_PRIM_NECK_WIDTH = "pcb-prim-neck-width";
     PCB_PRIM_POUR_SHELVED_VALUE = "pcb-prim-pour-shelved-value";
     PCB_PRIM_POUR_REPOUR = "pcb-prim-pour-repour";
     PCB_PRIM_POUR_REPOUR_SHELVED_TIP = "pcb-prim-pour-repour-shelved-tip";
@@ -465,6 +467,15 @@ define_ids! {
     LENGTH_MATCHING_SUMMARY = "length-matching-summary";
     LENGTH_MATCHING_OUT_COUNT = "length-matching-out-count";
     LENGTH_MATCHING_ALL_IN_BAND = "length-matching-all-in-band";
+    // #4365: a skew group's spread against its skew.
+    LENGTH_MATCHING_SKEW = "length-matching-skew";
+    LENGTH_MATCHING_SKEW_UNMEASURED = "length-matching-skew-unmeasured";
+    LENGTH_MATCHING_OVER_SKEW_COUNT = "length-matching-over-skew-count";
+    LENGTH_MATCHING_OVER_SKEW = "length-matching-over-skew";
+    // #4366: the skew field of the rule box and the spread readout.
+    LENGTH_MATCHING_SKEW_FIELD = "length-matching-skew-field";
+    LENGTH_MATCHING_SPREAD = "length-matching-spread";
+    LENGTH_MATCHING_SPREAD_NONE = "length-matching-spread-none";
     LENGTH_MATCHING_MEMBERS = "length-matching-members";
     LENGTH_MATCHING_BAND = "length-matching-band";
     LENGTH_MATCHING_RULE = "length-matching-rule";
@@ -486,6 +497,8 @@ define_ids! {
     LENGTH_MATCHING_STATUS_SHORT = "length-matching-status-short";
     LENGTH_MATCHING_STATUS_UNROUTED = "length-matching-status-unrouted";
     LENGTH_MATCHING_STATUS_MISSING = "length-matching-status-missing";
+    LENGTH_MATCHING_STATUS_NOT_MEASURED = "length-matching-status-not-measured";
+    LENGTH_MATCHING_NOT_MEASURED_COUNT = "length-matching-not-measured-count";
     LENGTH_MATCHING_PAIR = "length-matching-pair";
     LENGTH_MATCHING_MEASURED = "length-matching-measured";
     LENGTH_MATCHING_FOOTER = "length-matching-footer";

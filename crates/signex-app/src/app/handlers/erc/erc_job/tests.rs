@@ -348,6 +348,8 @@ fn parameters(n: u128, class: &str) -> signex_types::schematic::SchDirective {
         rules: Default::default(),
         show_on_flag: false,
         display: Default::default(),
+        color: None,
+        direction: Default::default(),
     }
 }
 

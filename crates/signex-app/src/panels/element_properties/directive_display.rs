@@ -2,14 +2,16 @@
 //! directive (#3397, mockup row 153): Box (the default), Tag or Glyph only,
 //! chosen per directive. A pick is one undo step. A Differential Pair gets
 //! its own Display section; the other two carry the row in a section they
-//! already have. Design note: `docs/SCHEMATIC_DIRECTIVES.md`, "Drawing".
+//! already have. A Net Parameters directive and a Differential Pair also
+//! carry their flag look there (#4358). Design note:
+//! `docs/SCHEMATIC_DIRECTIVES.md`, "Drawing" and "Flag look".
 
 use super::super::*;
 use super::directive::{DirectivePanel, DirectivePanelMsg, control_row, msg};
 use super::rows::PanelStyle;
 use iced::Widget;
 use signex_i18n::{ids, t};
-use signex_types::schematic::{DirectiveDisplay, SchDirective};
+use signex_types::schematic::{DirectiveDisplay, FlagDirection, SchDirective};
 
 /// The label a style shows in the pick: a pair's Box is its glyph.
 fn label(i18n: &signex_i18n::I18n, style: DirectiveDisplay, pair: bool) -> String {
@@ -65,8 +67,95 @@ pub(super) fn push_pair_display<'a>(
             "sel_pair_display",
             ids::PANELS_NP_DISPLAY,
             &ctx.collapsed_sections,
-            move || Column::new().push(display_row(ctx, panel, muted)),
+            move || {
+                Column::new()
+                    .push(display_row(ctx, panel, muted))
+                    .push(look_rows(ctx, panel, st))
+            },
         )
         .boxed(),
     )
+}
+
+/// The flag look rows of a Net Parameters directive or a Differential Pair
+/// (#4358): its Color on the shared colour field (Theme draws it in the
+/// theme's directive colour) and, for a Net Parameters directive, which way
+/// its Box flag points. Each pick is one undo step.
+pub(super) fn look_rows<'a>(
+    ctx: &'a PanelContext,
+    panel: &'a DirectivePanel,
+    st: PanelStyle,
+) -> Element<'a, PanelMsg> {
+    let i18n = &ctx.i18n;
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().push(color_row(ctx, panel, st));
+    if matches!(panel.directive, SchDirective::NetParameters { .. }) {
+        col = col.push(direction_row(ctx, panel, st.muted));
+        if !panel.directive.display().is_box() {
+            col = col.push(super::directive::caption_row(
+                t!(i18n, ids::PANELS_DIRECTIVE_DIRECTION_BOX_ONLY),
+                ctx,
+            ));
+        }
+    }
+    col.boxed()
+}
+
+fn color_row<'a>(
+    ctx: &'a PanelContext,
+    panel: &'a DirectivePanel,
+    st: PanelStyle,
+) -> Element<'a, PanelMsg> {
+    let i18n = &ctx.i18n;
+    let id = panel.directive.uuid();
+    let current = (panel.directive.color()).map(|c| [c.r, c.g, c.b, c.a]);
+    let on_pick: std::rc::Rc<dyn Fn([u8; 4]) -> PanelMsg + 'static> =
+        std::rc::Rc::new(move |rgba| msg(DirectivePanelMsg::ColorPicked(id, Some(rgba))));
+    color_field(
+        ColorFieldProps {
+            label: t!(i18n, ids::PANELS_DIRECTIVE_COLOR).into(),
+            current,
+            none_label: t!(i18n, ids::PANELS_DIRECTIVE_COLOR_THEME).into(),
+            show_palette: panel.color_picker.is_some(),
+            show_advanced: panel.color_picker == Some(true),
+            muted: st.muted,
+            border_c: st.border_c,
+            on_toggle: msg(DirectivePanelMsg::ColorPaletteToggled),
+            on_advanced: msg(DirectivePanelMsg::ColorAdvancedOpened),
+            on_cancel: msg(DirectivePanelMsg::ColorPickerCancelled),
+            on_pick,
+            on_clear: current
+                .is_some()
+                .then(|| msg(DirectivePanelMsg::ColorPicked(id, None))),
+        },
+        i18n,
+    )
+}
+
+fn direction_row<'a>(
+    ctx: &'a PanelContext,
+    panel: &'a DirectivePanel,
+    muted: Color,
+) -> Element<'a, PanelMsg> {
+    use crate::kit::segmented::{Segment, segmented};
+    let i18n = &ctx.i18n;
+    let id = panel.directive.uuid();
+    let boxed = panel.directive.display().is_box();
+    let segments = (FlagDirection::ALL.iter())
+        .map(|&way| {
+            let label = match way {
+                FlagDirection::Up => ids::PANELS_DIRECTIVE_DIRECTION_UP,
+                FlagDirection::Right => ids::PANELS_DIRECTIVE_DIRECTION_RIGHT,
+                FlagDirection::Left => ids::PANELS_DIRECTIVE_DIRECTION_LEFT,
+                FlagDirection::Down => ids::PANELS_DIRECTIVE_DIRECTION_DOWN,
+            };
+            Segment::new(way, t!(i18n, label)).enabled(boxed)
+        })
+        .collect();
+    let control = segmented(
+        &ctx.tokens,
+        segments,
+        panel.directive.flag_direction(),
+        move |way| msg(DirectivePanelMsg::DirectionPicked(id, way)),
+    );
+    control_row(t!(i18n, ids::PANELS_DIRECTIVE_DIRECTION), control, muted)
 }

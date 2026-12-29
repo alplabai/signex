@@ -44,6 +44,10 @@ fn a_notes_style_is_drawn() {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     };
     let drawn = text::note_text_input(&note, note.text.clone(), Color::BLACK, None);
     assert_eq!(drawn_style(&drawn), (false, true));
@@ -152,6 +156,10 @@ fn a_bold_notes_box_is_measured_in_the_bold_cut() {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
+            fill: None,
+            border_color: None,
+            text_color: None,
+            author: None,
         };
         width(note_aabb(&note, None))
     };
