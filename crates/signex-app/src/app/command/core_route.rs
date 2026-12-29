@@ -21,6 +21,7 @@ use crate::app::document::DocumentKey;
 use crate::app::document_ids::DocumentEntry;
 use crate::app::projector::log_notices;
 use crate::app::state::command_registry::CommandRoute;
+use crate::app::state::commands::board::ReadBoard;
 use crate::app::state::commands::modules::refused_why;
 use crate::app::state::commands::{
     AskedAs, BoardAnswer, BoardPlan, CommandCall, CommandPlan, CoreHandler, DiagramPlan,
@@ -218,18 +219,17 @@ fn run_board(app: &mut Signex, plan: BoardPlan) -> Result<Value, PlanRefusal> {
     if changed != Some(false) {
         log_notices(&app.ui_state.i18n, &notices);
     }
-    let answer = match answer {
-        BoardAnswer::Planned(answer) => answer,
-        BoardAnswer::Read(read) => {
+    Ok(match answer {
+        // With nothing run the answer stands: a dry run keeps its own `changed`.
+        BoardAnswer::Planned(answer) => match changed {
+            Some(changed) => with_changed(answer, changed),
+            None => answer,
+        },
+        BoardAnswer::Read(ReadBoard(read)) => {
             let engine = (app.document_state.board_engine(&board))
                 .ok_or_else(|| "the board is not open".to_string())?;
-            read.answer(&board, engine)
+            read(&board, engine, changed.unwrap_or(false))
         }
-    };
-    // With nothing run the answer stands: a dry run keeps its own `changed`.
-    Ok(match changed {
-        Some(changed) => with_changed(answer, changed),
-        None => answer,
     })
 }
 

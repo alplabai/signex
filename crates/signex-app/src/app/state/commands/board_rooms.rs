@@ -159,7 +159,7 @@ fn corners(text: &str) -> Option<Vec<Point>> {
 /// (its origin, Y up, #2985), as the model stores it. An outline the board
 /// file cannot store, a corner or a rectangle's width or height, is
 /// refused (#3044).
-pub(crate) fn outline(
+pub(super) fn outline(
     board: &PcbBoard,
     operands: &OperandValues,
 ) -> Result<RoomOutline, Translatable> {

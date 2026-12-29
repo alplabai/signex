@@ -1,7 +1,8 @@
-//! Panelisation of a named board (#2410): `remove_board_panel` and
-//! `set_board_panel`. The Tools rows and the Panel section of Properties
-//! plan with the same functions. A panel that does not lay out on the
-//! board's outline is refused before it runs. Rules: `docs/PANELISATION.md`.
+//! Panelisation of a named board (#2410): `panelize_board`,
+//! `remove_board_panel` and `set_board_panel`. The Tools rows and the Panel
+//! section of Properties plan with the same functions. A panel that does not
+//! lay out on the board's outline is refused before it runs. Rules:
+//! `docs/PANELISATION.md`.
 
 use std::path::PathBuf;
 
@@ -10,13 +11,32 @@ use signex_i18n_ids::{Translatable, ids};
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_panel::{BoardPanel, PanelError, PanelField};
 
-use super::board::{BoardAnswer, BoardPlan, BoardRead};
+use super::board::{BoardAnswer, BoardPlan};
 use super::{CommandCall, CommandPlan, PlanRefusal};
+use crate::app::core::event::{Notice, NoticeLevel};
 use crate::app::core::operand_value::OperandValues;
 use crate::app::state::DocumentState;
-use crate::app::state::queries::text;
+use crate::app::state::queries::{panel_state, text};
 
 impl DocumentState {
+    /// `panelize_board document=<board>`: the default panel; a board that has
+    /// one keeps it (`changed: false`), said in Messages.
+    pub(super) fn plan_panelize_board(
+        &self,
+        call: &CommandCall,
+        operands: &OperandValues,
+    ) -> Result<CommandPlan, PlanRefusal> {
+        let (path, board) = self.output_board(call, operands)?;
+        let command = panelize(board)?;
+        let notices = if command.is_none() {
+            let line = Translatable::new(ids::BOARD_PANEL_ALREADY);
+            vec![Notice::new(NoticeLevel::Info, line)]
+        } else {
+            Vec::new()
+        };
+        Ok(plan(path, command, notices))
+    }
+
     /// `remove_board_panel document=<board>`: the board on its own again;
     /// refused for a board without a panel.
     pub(super) fn plan_remove_board_panel(
@@ -26,7 +46,7 @@ impl DocumentState {
     ) -> Result<CommandPlan, PlanRefusal> {
         let (path, board) = self.output_board(call, operands)?;
         let command = remove_panel(board).map_err(PlanRefusal::Named)?;
-        Ok(plan(path, Some(command)))
+        Ok(plan(path, Some(command), Vec::new()))
     }
 
     /// `set_board_panel document=<board> field=<setting> value=<text>`: one
@@ -44,19 +64,32 @@ impl DocumentState {
         let value =
             text(operands, "value").ok_or_else(|| "needs the operand `value`".to_string())?;
         let command = edit_panel(board, |panel| field.set_text(panel, value))?;
-        Ok(plan(path, command))
+        Ok(plan(path, command, Vec::new()))
     }
 }
 
-fn plan(board: PathBuf, command: Option<BoardCommand>) -> CommandPlan {
+fn plan(board: PathBuf, command: Option<BoardCommand>, notices: Vec<Notice>) -> CommandPlan {
     CommandPlan::Board(BoardPlan {
         board,
         commands: command.into_iter().collect(),
         label: Some(ids::BOARD_PANEL_UNDO),
         refused_as: None,
-        notices: Vec::new(),
-        answer: BoardAnswer::Read(BoardRead::Panel),
+        notices,
+        answer: BoardAnswer::read(|path, engine, changed| {
+            let mut answer = panel_state(path, engine);
+            answer["changed"] = changed.into();
+            answer
+        }),
     })
+}
+
+/// The command that gives `board` the default panel; `None` when it has a
+/// panel, which it keeps.
+pub(crate) fn panelize(board: &PcbBoard) -> Result<Option<BoardCommand>, String> {
+    if board.options.panel.is_some() {
+        return Ok(None);
+    }
+    set_panel(board, BoardPanel::default())
 }
 
 /// The command that takes the panel of `board` away.
@@ -85,10 +118,7 @@ pub(crate) fn edit_panel(
 
 /// The command that gives `board` the panel `panel`; `None` when it has it.
 /// Refused when it does not lay out on the board's outline.
-pub(crate) fn set_panel(
-    board: &PcbBoard,
-    panel: BoardPanel,
-) -> Result<Option<BoardCommand>, String> {
+fn set_panel(board: &PcbBoard, panel: BoardPanel) -> Result<Option<BoardCommand>, String> {
     if board.options.panel == Some(panel) {
         return Ok(None);
     }
