@@ -1,10 +1,12 @@
-//! What the Refresh prices tests share: a fake distributor (no network), a
+//! What the price refresh tests share: a fake distributor (no network), a
 //! library on disk with a few rows, and rows to put in an open library.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
+use signex_io_native::{DistributorHost, NativeDistributors};
 use signex_library::adapters::local_git::LibraryInitOptions;
 use signex_library::component::{ComponentRow, DatasheetRef, PlmReserved};
 use signex_library::distributor::{
@@ -16,13 +18,48 @@ use signex_library::lifecycle::LifecycleState;
 use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
 use signex_library::manufacturer::{DistributorListing, ManufacturerPart};
 use signex_library::param::ParamMap;
+use signex_library::ports::Secret;
 use signex_library::primitive::PrimitiveRef;
-use signex_library::{ClientResult, DistributorSource, LocalGitAdapter};
+use signex_library::{ClientResult, DistributorSource, LibraryError, LocalGitAdapter};
 use uuid::Uuid;
+
+use crate::app::Signex;
+use crate::configure::native::native_ports;
+
+/// The native distributor service with `client` in place of the real clients:
+/// it opens and writes real libraries and asks nobody.
+pub(crate) fn install_client(
+    app: &mut Signex,
+    client: impl Fn(&str) -> ClientResult + Send + Sync + 'static,
+) {
+    let service = NativeDistributors::new(Box::new(FakeHost(client)));
+    app.configure_ports(native_ports().with_distributors(Box::new(service)))
+        .expect("the native set has every required port");
+}
+
+struct FakeHost<F>(F);
+
+impl<F: Fn(&str) -> ClientResult + Send + Sync> DistributorHost for FakeHost<F> {
+    fn open(&self, path: &Path) -> Result<LocalGitAdapter, LibraryError> {
+        LocalGitAdapter::open(path)
+    }
+
+    fn client(&self, listing: &str, _: &[DistributorSource]) -> ClientResult {
+        (self.0)(listing)
+    }
+
+    fn test_key(&self, _: DistributorSource, _: &Secret) -> Result<(), String> {
+        Err("no key is tested here".into())
+    }
+
+    fn sign_in(&self, _: DistributorSource, _: Arc<AtomicBool>) -> Result<Option<String>, String> {
+        Err("nobody signs in here".into())
+    }
+}
 
 /// A distributor that answers from a table: a part named in `down` fails
 /// with a network error, any other is priced at `price` with `stock`.
-pub(super) struct FakeDistributor {
+pub(crate) struct FakeDistributor {
     pub price: f64,
     pub stock: u32,
     pub down: Vec<&'static str>,
@@ -38,7 +75,7 @@ impl FakeDistributor {
     }
 
     /// The lookup a refresh makes: this one client for any distributor name.
-    pub fn client(self) -> impl FnMut(&str) -> ClientResult {
+    pub fn client(self) -> impl Fn(&str) -> ClientResult + Send + Sync + 'static {
         let shared: Arc<dyn DistributorAdapter> = Arc::new(self);
         move |_| Ok(Arc::clone(&shared))
     }
@@ -82,7 +119,7 @@ impl DistributorAdapter for FakeDistributor {
 }
 
 /// A row of `mpn`, listed at Mouser under `sku`.
-pub(super) fn row(mpn: &str, library: Uuid, sku: &str) -> ComponentRow {
+pub(crate) fn row(mpn: &str, library: Uuid, sku: &str) -> ComponentRow {
     let now = chrono::Utc::now();
     ComponentRow {
         alternate_symbols: Vec::new(),
@@ -118,8 +155,8 @@ pub(super) fn row(mpn: &str, library: Uuid, sku: &str) -> ComponentRow {
 
 /// A library on disk named `Parts` holding `rows` in table `R`; its file and
 /// the adapter that wrote it. `dir` must outlive the use of both.
-pub(super) fn library_on_disk(
-    dir: &std::path::Path,
+pub(crate) fn library_on_disk(
+    dir: &Path,
     id: Uuid,
     rows: Vec<ComponentRow>,
 ) -> (PathBuf, LocalGitAdapter) {

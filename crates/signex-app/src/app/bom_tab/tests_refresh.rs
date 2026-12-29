@@ -4,7 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use chrono::Utc;
 use signex_library::{ClientUnavailable, LibraryAdapter};
@@ -15,10 +16,11 @@ use signex_output::bom::{PriceBook, PriceQuote, mpn_key};
 use uuid::Uuid;
 
 use super::refresh::{
-    LibraryTarget, RefreshMsg, RefreshOutcome, RefreshPlan, can_start, message_lines, run_plan,
+    LibraryTarget, RefreshMsg, RefreshOutcome, RefreshPlan, admit_libraries, can_start,
+    message_lines, run_plan,
 };
 use super::tests_data::{built, shown, tab};
-use super::tests_refresh_data::{FakeDistributor, library_on_disk, row};
+use super::tests_refresh_data::{FakeDistributor, install_client, library_on_disk, row};
 use crate::app::Message;
 use crate::app::agent::journal::tests_support::{another_bound_project, with_native_ports};
 use crate::app::state::NoticeAction;
@@ -26,12 +28,16 @@ use crate::library::bom_refresh_run::BomRefreshRun;
 use crate::library::pricing::{LineLevel, PricingRefreshRun};
 use crate::library::state::{LibraryDisplaySettings, LibraryState, OpenLibrary};
 
-/// Run `plan` with `resolve`.
+/// Admit and run `plan` with `resolve` for the distributors' clients.
 fn run(
     plan: &RefreshPlan,
-    mut resolve: impl FnMut(&str) -> signex_library::ClientResult,
+    resolve: impl Fn(&str) -> signex_library::ClientResult + Send + Sync + 'static,
 ) -> RefreshOutcome {
-    run_plan(plan, &mut resolve, &AtomicBool::new(false))
+    let (mut app, _) = shown();
+    install_client(&mut app, resolve);
+    let (libraries, _claims) = admit_libraries(&mut app, plan.clone(), &Arc::default());
+    assert_eq!(libraries.len(), plan.libraries.len(), "none was refused");
+    run_plan(libraries)
 }
 
 fn plan_of(path: &std::path::Path, rows: &[Uuid]) -> RefreshPlan {

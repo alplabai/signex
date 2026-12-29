@@ -1,10 +1,6 @@
 //! `ForeignConverter`: one run of a converter process
 //! (docs/LIBRARY_CONVERTER_CONTRACT.md). What its lines mean, the staging
 //! folder and the move into place are not the port's.
-//!
-//! The process code is still the app's. The native adapter over it, and the
-//! contract suite run on that adapter, come with library unit L7; until then
-//! a host installs none and a run answers `Unsupported`.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -37,10 +33,20 @@ pub struct ConverterRun {
     pub folder: PathBuf,
     /// Stop it after this long without a line on its standard output.
     pub silence: Duration,
+    /// Its standard output is read no further than this many bytes.
+    pub stdout_cap: usize,
     /// Set by the caller to stop it.
     pub cancel: Arc<AtomicBool>,
     /// Gets each line of its standard output, before the answer.
-    pub lines: Sender<String>,
+    pub lines: Sender<ConverterLine>,
+}
+
+/// One line of a converter's standard output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConverterLine {
+    Text(String),
+    /// A line too long to keep; how many bytes it had.
+    Oversized(usize),
 }
 
 /// The converter ended by itself.
@@ -48,8 +54,13 @@ pub struct ConverterRun {
 pub struct ConversionEnd {
     /// `None` when a signal ended it.
     pub code: Option<i32>,
+    /// How it ended, in the system's words.
+    pub status: String,
     /// The end of what it wrote to its standard error.
     pub stderr_tail: String,
+    /// A process it left behind still held its standard output, and was
+    /// stopped.
+    pub output_held: bool,
 }
 
 #[non_exhaustive]

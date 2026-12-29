@@ -26,8 +26,10 @@ use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUS
 /// before it is in its job.
 pub use windows_sys::Win32::System::Threading::CREATE_SUSPENDED;
 
-/// A job handle. `OwnedHandle` is `Send + Sync` and closes the handle once,
-/// on drop, so a job shared through an `Arc` closes with its last owner.
+/// The name these lines are logged under: the one Messages has always shown.
+const LOG: &str = "signex_app::library_import::job";
+
+/// A job handle, closed once, on drop.
 #[derive(Debug)]
 pub struct Job(OwnedHandle);
 
@@ -42,10 +44,8 @@ impl Job {
         // SAFETY: both are live handles: the job owned here, the process
         // owned by `child`, which outlives the call.
         if unsafe { AssignProcessToJobObject(job.raw(), process) } == 0 {
-            log::warn!(
-                "library import: AssignProcessToJobObject: {}",
-                std::io::Error::last_os_error()
-            );
+            let error = std::io::Error::last_os_error();
+            tracing::warn!(target: LOG, "library import: AssignProcessToJobObject: {error}");
             return None;
         }
         Some(job)
@@ -56,10 +56,8 @@ impl Job {
         // (a converter holding it would keep the job open), and no name.
         let raw = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
         if raw.is_null() {
-            log::warn!(
-                "library import: CreateJobObjectW: {}",
-                std::io::Error::last_os_error()
-            );
+            let error = std::io::Error::last_os_error();
+            tracing::warn!(target: LOG, "library import: CreateJobObjectW: {error}");
             return None;
         }
         // SAFETY: `raw` is the job just created; nothing else owns it.
@@ -78,10 +76,8 @@ impl Job {
             )
         };
         if set == 0 {
-            log::warn!(
-                "library import: SetInformationJobObject: {}",
-                std::io::Error::last_os_error()
-            );
+            let error = std::io::Error::last_os_error();
+            tracing::warn!(target: LOG, "library import: SetInformationJobObject: {error}");
             return None;
         }
         Some(job)
@@ -96,10 +92,8 @@ impl Job {
     pub fn terminate(&self) {
         // SAFETY: the job handle is live while `self` is.
         if unsafe { TerminateJobObject(self.raw(), 1) } == 0 {
-            log::debug!(
-                "library import: TerminateJobObject: {}",
-                std::io::Error::last_os_error()
-            );
+            let error = std::io::Error::last_os_error();
+            tracing::debug!(target: LOG, "library import: TerminateJobObject: {error}");
         }
     }
 

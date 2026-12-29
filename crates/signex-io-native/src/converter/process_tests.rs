@@ -3,9 +3,10 @@
 //! group kill that follows a run can never reach a group id the system has
 //! handed out again.
 
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use super::process::{ProcessGroup, Running};
+use super::process::Running;
 use super::run_tests::sh;
 
 /// Whether `pid` is our child that has exited and is not yet reaped.
@@ -22,12 +23,9 @@ fn unreaped(pid: u32) -> bool {
 /// Start `body` as a fake converter and wait until `try_wait` reports its
 /// exit; hands back the run and the converter's pid.
 fn exited(dir: &std::path::Path, body: &str) -> (Running, u32, std::process::ExitStatus) {
-    let command = sh(dir, body);
-    let mut running =
-        Running::spawn(&command, &command.leading_args, dir, 1 << 16).expect("converter starts");
-    let group = ProcessGroup::default();
-    running.publish(&group);
-    let pid = group.current().expect("published while it runs");
+    let run = sh(dir, body, channel().0);
+    let mut running = Running::spawn(&run).expect("converter starts");
+    let pid = running.child.id();
     let started = Instant::now();
     let status = loop {
         if let Some(status) = running.try_wait().expect("try_wait") {
@@ -39,10 +37,6 @@ fn exited(dir: &std::path::Path, body: &str) -> (Running, u32, std::process::Exi
         );
         std::thread::sleep(Duration::from_millis(5));
     };
-    assert!(
-        group.current().is_none(),
-        "unpublished once its exit is seen"
-    );
     (running, pid, status)
 }
 
@@ -57,7 +51,7 @@ fn an_exited_converter_is_not_reaped_before_its_group_is_killed() {
         unreaped(pid),
         "the exited converter is still unreaped, holding its group id"
     );
-    running.kill_group();
+    running.kill_left_behind();
     drop(running);
 }
 
@@ -68,7 +62,7 @@ fn a_finished_run_leaves_no_unreaped_converter() {
     let dir = tempfile::tempdir().unwrap();
     let (mut running, pid, _) = exited(dir.path(), "exit 0\n");
     running.drain_after_exit(&mut |_| {});
-    running.kill_group();
+    running.kill_left_behind();
     drop(running);
     assert!(!unreaped(pid), "reaped by the time the run lets go of it");
 }

@@ -232,6 +232,7 @@ pub(super) fn one_of_each(now: Instant) -> Vec<Effect> {
             args: Vec::new(),
             folder: "/".into(),
             silence: Duration::from_secs(1),
+            stdout_cap: 1 << 10,
             cancel: Arc::default(),
             lines: channel().0,
         }),

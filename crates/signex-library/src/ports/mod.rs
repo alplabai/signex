@@ -14,7 +14,9 @@ pub mod conformance;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fakes;
 
-pub use conversion::{ConversionEnd, ConverterFailure, ConverterRun, ForeignConverter};
+pub use conversion::{
+    ConversionEnd, ConverterFailure, ConverterLine, ConverterRun, ForeignConverter,
+};
 pub use credentials::{
     CredentialChange, CredentialName, CredentialOutcome, CredentialVault, Secret,
 };

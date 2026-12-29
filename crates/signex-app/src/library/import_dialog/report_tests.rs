@@ -74,7 +74,6 @@ fn importing() -> Signex {
         mode: RunMode::Import,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
-        group: Default::default(),
         stage: Default::default(),
         progress: None,
     });
