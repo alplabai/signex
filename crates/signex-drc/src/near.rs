@@ -423,13 +423,18 @@ mod tests {
         )
     }
 
+    /// A test polygon grown by the radius it is given.
+    type PolygonOfRadius = fn(i64) -> Shape;
+
     /// Pads all over and round the star: inside its core, in its notches,
-    /// across its edges and outside, round, square, turned and long.
+    /// across its edges and outside, round, square, turned and long. The
+    /// grid is off the millimetre so no pad is equally near two edges, where
+    /// either edge's place is as near.
     fn pads_round_the_star() -> Vec<Shape> {
         let mut pads = Vec::new();
         for gx in -12..=12_i64 {
             for gy in -12..=12_i64 {
-                let center = PointNm::new(gx * 1_000_000, gy * 1_000_000);
+                let center = PointNm::new(gx * 1_000_000 + 130_000, gy * 1_000_000 + 70_000);
                 pads.push(match (gx + gy).rem_euclid(3) {
                     0 => Shape::Disc {
                         center,
@@ -461,7 +466,7 @@ mod tests {
     /// grown.
     #[test]
     fn rev4369_a_large_polygon_measured_by_its_edges_matches_its_convex_pieces() {
-        let polygons: [(&str, fn(i64) -> Shape); 4] = [
+        let polygons: [(&str, PolygonOfRadius); 4] = [
             ("star", |radius| star(40, radius)),
             ("keyhole", keyhole),
             ("islands", islands),
