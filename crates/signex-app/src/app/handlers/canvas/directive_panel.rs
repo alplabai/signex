@@ -8,7 +8,8 @@ use std::sync::Arc;
 use signex_types::schematic::{SchDirective, SelectedKind};
 
 use super::super::super::*;
-use super::place_directive::{outline_value, parse_value, pour_priority};
+use super::place_directive::{outline_value, pour_priority};
+use crate::app::state::commands::directives::parse_value;
 use crate::panels::{
     BlanketEdit, DirectivePanel, DirectivePanelMsg, DraftField, NetParametersEdit, NetRule,
     OutlineField,

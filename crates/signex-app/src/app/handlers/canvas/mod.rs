@@ -49,7 +49,9 @@ mod place_harness_preview_tests;
 mod region_grip_tests;
 #[cfg(test)]
 mod shape_grip_tests;
-pub(crate) use place_directive::{blanket_directive, compile_mask_directive, diff_pair_directive};
+pub(crate) use crate::app::state::commands::directives::{
+    blanket_directive, compile_mask_directive, parse_value,
+};
 mod annotation_pause;
 #[cfg(test)]
 mod annotation_pause_tests;
@@ -63,12 +65,8 @@ mod place_curve;
 #[cfg(test)]
 mod place_curve_tests;
 pub(crate) use place_curve::curve_tool_of;
-mod place_dimension;
-pub(crate) use place_directive::{
-    DIRECTIVE_AS_GIVEN, NET_PARAMETERS_OFF_WIRE, edit_target_has_wire_at,
-};
-pub(crate) use place_directive::{net_parameters_directive, parse_value};
 mod directive_panel;
+mod place_dimension;
 mod place_drawing;
 pub(crate) use place_drawing::{
     arc_drawing, circle_drawing, line_drawing, polyline_drawing, rect_drawing,

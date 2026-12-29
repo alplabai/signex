@@ -397,6 +397,41 @@ fn an_agent_edit_list_places_directives_as_one_step_it_can_revert() {
     );
 }
 
+/// A directive placed on a sheet behind the active one is judged by the named
+/// sheet's grid and wires, not by those of the sheet in view.
+#[test]
+fn a_directive_on_a_named_sheet_is_judged_by_that_sheet() {
+    use super::queries::tests::{app_with_grid, path};
+    use signex_types::schematic::Wire;
+    let mut app = app_with_grid(&[("behind.snxsch", 301), ("shown.snxsch", 302)], 1.0);
+    let (behind, shown) = (path("behind.snxsch"), path("shown.snxsch"));
+    let engine = (app.document_state.engines.get_mut(&shown)).expect("the shown sheet");
+    let mut sheet = engine.document().clone();
+    sheet.grid_mm = 2.54;
+    engine.set_document(sheet);
+    let engine = (app.document_state.engines.get_mut(&behind)).expect("the sheet behind");
+    let mut sheet = engine.document().clone();
+    sheet.wires.push(Wire {
+        uuid: uuid::Uuid::from_u128(1),
+        start: Point::new(200.0, 101.0),
+        end: Point::new(210.0, 101.0),
+        ..Default::default()
+    });
+    engine.set_document(sheet);
+    assert_eq!(app.document_state.active_path.as_ref(), Some(&shown));
+    let document = format!("document={}", behind.display());
+
+    for id in ["place_diff_pair", "place_parameter_set"] {
+        answered(run(&mut app, id, &[&document, "at=205,101"]));
+    }
+
+    let directives = |file: &std::path::PathBuf| {
+        let sheet = app.document_state.engines[file].document();
+        sheet.directives.len()
+    };
+    assert_eq!((directives(&behind), directives(&shown)), (2, 0));
+}
+
 /// A resistor library entry with one pin at its origin.
 fn resistor() -> signex_types::schematic::LibSymbol {
     use signex_types::schematic::{LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle};

@@ -499,6 +499,15 @@ fn a_blanket_edited_to_what_it_is_answers_so() {
     assert_eq!(reason, "the directive is already as given");
 }
 
+/// On a channel view the view is the reason, also when nothing would change.
+#[test]
+fn a_blanket_edited_to_what_it_is_on_a_channel_view_names_the_view() {
+    let mut app = barred("same-blanket-channel.snxsch", ONLY_CHANNEL);
+    let id = format!("id={BLANKET}");
+    let reason = refusal(run(&mut app, "edit_blanket", &[&id, "class=Fast"]));
+    assert!(reason.contains(CHANNEL), "{reason}");
+}
+
 /// Whether a placement refreshes the selection fields of Properties: a
 /// directive and a timing diagram do; a point or what is on the cursor
 /// leaves them, with what is typed there, as they are.
