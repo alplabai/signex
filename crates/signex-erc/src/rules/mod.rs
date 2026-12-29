@@ -50,7 +50,9 @@ pub use pins_touch_not_connected::{PortOnPin, power_ports_on_pins};
 mod repeat_entry;
 pub(crate) use repeat_entry::repeat_entry_needs_bus;
 mod harness;
-pub(crate) use harness::{harness_entry_mismatch, harness_type_conflict};
+pub(crate) use harness::{
+    FarSide, compare_with_far, harness_entry_mismatch, harness_port_unjoined, harness_type_conflict,
+};
 mod net_class_conflict;
 pub(crate) use net_class_conflict::{conflict_finding, conflict_net, net_class_conflict};
 mod diff_pair_partner;

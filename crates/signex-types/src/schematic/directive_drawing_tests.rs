@@ -14,6 +14,8 @@ fn net_parameters(display: DirectiveDisplay) -> SchDirective {
         rules: NetRules::default(),
         show_on_flag: false,
         display,
+        color: None,
+        direction: Default::default(),
     }
 }
 
@@ -23,6 +25,7 @@ fn diff_pair(display: DirectiveDisplay, class: Option<&str>) -> SchDirective {
         position: Point::new(30.0, 20.0),
         class: class.map(str::to_string),
         display,
+        color: None,
     }
 }
 
@@ -143,4 +146,65 @@ fn display_is_set_per_directive_and_a_compile_mask_has_none() {
     mask.set_display(DirectiveDisplay::Glyph);
     assert_eq!(mask.display(), DirectiveDisplay::Box);
     assert_eq!(directive_drawing(&mask, None, 1.0), Default::default());
+}
+
+/// #4358: a Net Parameters flag's stem leaves the wire the way it points and
+/// its box sits at the stem's end on that side; up is where every flag stood.
+#[test]
+fn a_flag_points_its_stem_and_box_its_own_way() {
+    use super::FlagDirection;
+    let mut d = net_parameters(DirectiveDisplay::Box);
+    let at = d.anchor();
+    let up = directive_flag(&d).unwrap();
+    for direction in FlagDirection::ALL {
+        d.set_flag_direction(direction);
+        let flag = directive_flag(&d).unwrap();
+        let (from, to) = flag.stem.unwrap();
+        assert_eq!(from, at, "{direction:?}");
+        let r = flag.rect;
+        let (w, h) = (r.max_x - r.min_x, r.max_y - r.min_y);
+        assert!(
+            (w - (up.rect.max_x - up.rect.min_x)).abs() < 1e-9,
+            "same size"
+        );
+        assert!(
+            (h - (up.rect.max_y - up.rect.min_y)).abs() < 1e-9,
+            "same size"
+        );
+        match direction {
+            FlagDirection::Up => {
+                assert_eq!(flag, up);
+                assert!(to.y < at.y && r.max_y == to.y && r.min_x == to.x);
+            }
+            FlagDirection::Down => assert!(to.y > at.y && r.min_y == to.y && r.min_x == to.x),
+            FlagDirection::Right => {
+                assert!(to.x > at.x && r.min_x == to.x && r.min_y < to.y && to.y < r.max_y)
+            }
+            FlagDirection::Left => {
+                assert!(to.x < at.x && r.max_x == to.x && r.min_y < to.y && to.y < r.max_y)
+            }
+        }
+        let drawing = directive_drawing(&d, None, 1.0);
+        assert_eq!(drawing.strokes[0], (from, to), "{direction:?}");
+        let text_x = r.min_x + super::DIRECTIVE_FLAG_PAD_MM;
+        assert_eq!(drawing.texts[0].origin.x, text_x, "text stays in its box");
+    }
+}
+
+/// #4358: a drawing carries its directive's own colour, `None` for the
+/// theme's.
+#[test]
+fn a_drawing_carries_its_directives_own_colour() {
+    let teal = crate::theme::Color::new(0x16, 0xA0, 0x85, 0xFF);
+    for mut d in [
+        net_parameters(DirectiveDisplay::Box),
+        diff_pair(DirectiveDisplay::Box, None),
+    ] {
+        assert_eq!(directive_drawing(&d, None, 1.0).color, None);
+        d.set_color(Some(teal));
+        assert_eq!(directive_drawing(&d, None, 1.0).color, Some(teal));
+    }
+    let mut region = blanket(DirectiveDisplay::Box, Some("PWR"));
+    region.set_color(Some(teal));
+    assert_eq!(directive_drawing(&region, None, 1.0).color, None);
 }

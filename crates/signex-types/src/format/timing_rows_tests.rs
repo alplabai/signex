@@ -91,6 +91,7 @@ fn directive_display(mut sheet: SchematicSheet) -> SchematicSheet {
         position: Point::new(5.08, 5.08),
         class: None,
         display: DirectiveDisplay::Tag,
+        color: None,
     });
     sheet
 }

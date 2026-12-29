@@ -56,12 +56,15 @@ fn sheet() -> SchematicSheet {
                 rules: NetRules::default(),
                 show_on_flag: false,
                 display: DirectiveDisplay::Box,
+                color: None,
+                direction: Default::default(),
             },
             SchDirective::DiffPair {
                 uuid: PAIR,
                 position: Point::new(30.0, 40.0),
                 class: None,
                 display: DirectiveDisplay::Box,
+                color: None,
             },
             SchDirective::CompileMask {
                 uuid: MASK,

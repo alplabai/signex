@@ -253,6 +253,25 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
             ),
         ),
     );
+    let necks = prefixed(
+        look,
+        common,
+        F::NeckWidth,
+        f.neck_width,
+        ids::PCB_PRIM_POUR_BELOW,
+    );
+    s.push(
+        common,
+        ids::PCB_PRIM_POUR_REMOVE_NECKS,
+        labelled(
+            look,
+            ids::PCB_PRIM_POUR_REMOVE_NECKS,
+            with_unit(
+                with_tip(look, necks, ids::PCB_PRIM_NECK_WIDTH),
+                unit(look, ids::PCB_PRIM_UNIT_MM),
+            ),
+        ),
+    );
     let target = common.target.clone();
     s.push(
         common,
@@ -622,6 +641,7 @@ mod tests {
             min_thickness: Some(0.0),
             priority: Some(0),
             min_island_area: Some(0.0),
+            neck_width: Some(0.0),
             remove_dead_islands: Some(false),
             copper: None,
             shelved,

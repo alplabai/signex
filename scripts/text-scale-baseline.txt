@@ -1086,7 +1086,7 @@ scale_const_use crates/signex-app/src/panels/layer_stack/via_types.rs 15
 scale_const_use crates/signex-app/src/panels/length_matching/delete_confirm.rs 16
 scale_const_use crates/signex-app/src/panels/length_matching/tab_grid.rs 44
 scale_const_use crates/signex-app/src/panels/length_matching/topology.rs 15
-scale_const_use crates/signex-app/src/panels/length_matching/view.rs 38
+scale_const_use crates/signex-app/src/panels/length_matching/view.rs 32
 scale_const_use crates/signex-app/src/panels/library_row.rs 39
 scale_const_use crates/signex-app/src/panels/messages_view.rs 40
 scale_const_use crates/signex-app/src/panels/modules.rs 19

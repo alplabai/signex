@@ -55,6 +55,10 @@ pub(crate) fn contents_sheet(
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     let mut table = SchTable::new_typed(uuid::Uuid::now_v7(), TABLE_AT);
     table.source = TableSource::ProjectSheets { per_channel: true };

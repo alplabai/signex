@@ -23,6 +23,13 @@ define_ids! {
     DRC_KIND_PART_OUTSIDE_BOARD = "drc-kind-part-outside-board";
     DRC_DETAIL_OUTSIDE_BOARD = "drc-detail-outside-board";
     DRC_DETAIL_CROSSES_BOARD = "drc-detail-crosses-board";
+    DRC_KIND_MATCHED_LENGTH = "drc-kind-matched-length";
+    DRC_KIND_MATCHED_LENGTH_SKEW = "drc-kind-matched-length-skew";
+    DRC_KIND_MATCHED_LENGTH_UNROUTED = "drc-kind-matched-length-unrouted";
+    DRC_DETAIL_LENGTH = "drc-detail-length";
+    DRC_DETAIL_LENGTH_UNROUTED = "drc-detail-length-unrouted";
+    DRC_DETAIL_LENGTH_MISSING = "drc-detail-length-missing";
+    DRC_DETAIL_LENGTH_SKEW = "drc-detail-length-skew";
     DRC_DETAIL_HEIGHT = "drc-detail-height";
     DRC_DETAIL_GAP = "drc-detail-gap";
     DRC_DETAIL_OVERLAP = "drc-detail-overlap";

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use signex_net::{ConnectedPoints, SheetConnectivity, best_net_name_of, pt_key};
+use signex_net::{ConnectedPoints, HarnessEntryJoins, SheetConnectivity, best_net_name_of, pt_key};
 use signex_types::schematic::{InstancePath, SchematicSheet};
 use signex_types::schematic::{
     LabelType, PinDirection, Point, net_label_name, no_erc_rules_suppress, pin_tips,
@@ -541,7 +541,8 @@ impl ErcContext {
         }
 
         // --- Step 3: derive logical nets ----------------------------------
-        let nets = summarize_nets(&wires, &labels, &junctions, &symbols);
+        let harness = ErcHarness::from_sheet(snapshot);
+        let nets = summarize_nets(&wires, &labels, &junctions, &symbols, &harness.entry_joins);
 
         ErcContext {
             paper_size: PaperSize::parse(&snapshot.paper_size),
@@ -563,10 +564,14 @@ impl ErcContext {
             nets,
             children,
             key: None,
-            harness: ErcHarness::from_sheet(snapshot),
+            harness,
             class_conflicts: class_conflicts(snapshot),
             lone_pairs: signex_net::lone_pair_members(snapshot),
-            images: crate::images::ErcImage::of_sheet(&snapshot.drawings),
+            images: [
+                crate::images::ErcImage::of_sheet(&snapshot.drawings),
+                crate::images::ErcImage::of_parts(snapshot),
+            ]
+            .concat(),
             timing: crate::timing::ErcTiming::of_sheet(snapshot),
             layout: crate::layout::SheetLayout::default(),
         }
@@ -668,17 +673,19 @@ fn project_symbol(
 /// Layers, in order: the physical [`SheetConnectivity`] (wire-endpoint union +
 /// junction T-merge); the logical same-name label merge, which also anchors a
 /// label dropped mid-span to its wire (issues #396, #404); then power-port
-/// symbols, which are implicit global name carriers (issue #675). Shared by
-/// [`summarize_nets`] and the rule run's `SheetNets`, so neither re-derives
-/// it.
+/// symbols, which are implicit global name carriers (issue #675); last the
+/// harness joins `harness` (#1280, #4374). Shared by [`summarize_nets`] and
+/// the rule run's `SheetNets`, so neither re-derives it.
 pub(crate) fn merged_connectivity<'a>(
     wires: &[ErcWire],
     labels: &[ErcLabel],
     junctions: &[ErcJunction],
     symbols: &'a [ErcSymbol],
+    harness: &HarnessEntryJoins,
 ) -> (SheetConnectivity, Vec<(Point, &'a str)>) {
     let mut conn = label_merged_connectivity(wires, labels, junctions);
     let power_pins = merge_power_ports(&mut conn, wires, labels, junctions, symbols);
+    conn.join_harness_entries(harness);
     (conn, power_pins)
 }
 
@@ -745,16 +752,18 @@ pub(crate) fn merge_power_ports<'a>(
 /// Connectivity is **not** derived here — it comes from the shared
 /// [`SheetConnectivity`]: the physical wire-endpoint union plus junction
 /// T-merge, *and* the logical same-name label merge on top
-/// ([`SheetConnectivity::merge_named_labels`]). Both halves are the ones
-/// `build_netlist` applies, so ERC and the netlist agree on membership by
-/// construction instead of ERC hand-rolling a second, thinner union-find.
+/// ([`SheetConnectivity::merge_named_labels`]), then the power-port and
+/// harness joins. All are the ones `build_netlist` applies, so ERC and the
+/// netlist agree on membership by construction instead of ERC hand-rolling a
+/// second, thinner union-find.
 fn summarize_nets(
     wires: &[ErcWire],
     labels: &[ErcLabel],
     junctions: &[ErcJunction],
     symbols: &[ErcSymbol],
+    harness: &HarnessEntryJoins,
 ) -> Vec<ErcNet> {
-    let (mut conn, power_pins) = merged_connectivity(wires, labels, junctions, symbols);
+    let (mut conn, power_pins) = merged_connectivity(wires, labels, junctions, symbols, harness);
 
     // Group labels by net root.
     let mut net_labels: HashMap<(i64, i64), Vec<&ErcLabel>> = HashMap::new();
@@ -866,6 +875,11 @@ mod tests {
         Point { x, y }
     }
 
+    /// These sheets draw no harness.
+    fn no_harness() -> HarnessEntryJoins {
+        HarnessEntryJoins::default()
+    }
+
     fn wire(a: Point, b: Point) -> ErcWire {
         ErcWire {
             uuid: Uuid::nil(),
@@ -953,7 +967,7 @@ mod tests {
             pin(pt(5.0, 5.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &[], &junctions, &syms);
+        let nets = summarize_nets(&wires, &[], &junctions, &syms, &no_harness());
         assert_eq!(
             nets.len(),
             1,
@@ -980,7 +994,7 @@ mod tests {
             pin(pt(5.0, 5.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &[], &[], &syms);
+        let nets = summarize_nets(&wires, &[], &[], &syms, &no_harness());
         assert_eq!(
             nets.len(),
             2,
@@ -1012,7 +1026,7 @@ mod tests {
             pin(pt(10.0, 0.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(nets.len(), 1, "one wire with two pins is one net");
         assert_eq!(
             nets[0].name, "SDA",
@@ -1036,7 +1050,7 @@ mod tests {
             pin(pt(10.0, 0.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(nets.len(), 1);
         assert_eq!(nets[0].name, "VBUS");
         assert!(nets[0].has_driver, "PowerOutput drives the net");
@@ -1055,7 +1069,7 @@ mod tests {
             pin(pt(10.0, 0.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         let wire_net = nets
             .iter()
             .find(|n| n.pin_types.len() == 2)
@@ -1087,7 +1101,7 @@ mod tests {
             pin(pt(60.0, 0.0), PinDirection::Input), // sink on wire B
         ])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(nets.len(), 1, "same-name Net labels merge the two wires");
         assert_eq!(nets[0].name, "VCC");
         assert_eq!(
@@ -1115,7 +1129,7 @@ mod tests {
             pin(pt(60.0, 0.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(nets.len(), 2, "different names stay two nets");
     }
 
@@ -1137,7 +1151,7 @@ mod tests {
             pin(pt(60.0, 0.0), PinDirection::Input),
         ])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(
             nets.len(),
             2,
@@ -1166,7 +1180,7 @@ mod tests {
         ];
         let syms = vec![symbol(vec![pin(pt(0.0, 0.0), PinDirection::Output)])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(nets.len(), 1, "the shared Global joins both wires");
         assert_eq!(
             nets[0].name, "SYS",
@@ -1185,7 +1199,7 @@ mod tests {
         ];
         let syms = vec![symbol(vec![pin(pt(0.0, 0.0), PinDirection::Output)])];
 
-        let nets = summarize_nets(&wires, &labels, &[], &syms);
+        let nets = summarize_nets(&wires, &labels, &[], &syms, &no_harness());
         assert_eq!(nets[0].name, "+3V3");
         assert_eq!(nets[0].names, ["+3V3", "I2C_PWR"]);
     }

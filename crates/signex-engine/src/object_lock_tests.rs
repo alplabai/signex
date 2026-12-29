@@ -43,6 +43,10 @@ fn note_at(n: u128, y: f64, locked: bool) -> TextNote {
         locked,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     }
 }
 

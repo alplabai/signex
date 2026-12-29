@@ -86,6 +86,10 @@ fn write_block(dir: &Path) -> PathBuf {
         locked: false,
         format: Default::default(),
         rich: Default::default(),
+        fill: None,
+        border_color: None,
+        text_color: None,
+        author: None,
     });
     block.drawings.push(SchDrawing::Line {
         uuid: Uuid::now_v7(),

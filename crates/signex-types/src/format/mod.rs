@@ -110,6 +110,8 @@ mod curve_drawing_tests;
 #[cfg(test)]
 mod device_sheet_link_tests;
 #[cfg(test)]
+mod directive_look_tests;
+#[cfg(test)]
 mod directive_tests;
 #[cfg(test)]
 mod drawing_placement_tests;
@@ -145,6 +147,8 @@ mod non_finite_tests;
 mod note_format_tests;
 #[cfg(test)]
 mod note_layout_tests;
+#[cfg(test)]
+mod note_style_tests;
 #[cfg(test)]
 mod object_lock_tests;
 #[cfg(test)]
@@ -198,6 +202,8 @@ mod sheet_template_tests;
 #[cfg(test)]
 mod sheet_variables_tests;
 #[cfg(test)]
+mod symbol_image_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod text_extents_tests;
@@ -240,19 +246,20 @@ pub use pcb_rows::{
 };
 pub use pcb_token::{
     SNXPCB_FORMAT_BOARD_SKETCH_TARGETS, SNXPCB_FORMAT_LAYER_COLORS, SNXPCB_FORMAT_POCKETS,
-    SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
-    SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
-    SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18,
-    SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21, SNXPCB_FORMAT_V1_22,
-    SNXPCB_FORMAT_V1_23, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
-    snxpcb_token,
+    SNXPCB_FORMAT_POUR_NECKS, SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8,
+    SNXPCB_FORMAT_V1_9, SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12,
+    SNXPCB_FORMAT_V1_13, SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17,
+    SNXPCB_FORMAT_V1_18, SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21,
+    SNXPCB_FORMAT_V1_22, SNXPCB_FORMAT_V1_23, SNXPCB_FORMAT_V1_24, SNXPCB_VERSION,
+    snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
-    SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES,
-    SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT,
+    SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_DIRECTIVE_LOOK,
+    SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_FIELD_TEXTS, SNXSCH_FORMAT_NET_PARAMETERS,
+    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_NOTE_STYLE, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_SYMBOL_IMAGES,
     SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
 };
 pub use sheet_template::{

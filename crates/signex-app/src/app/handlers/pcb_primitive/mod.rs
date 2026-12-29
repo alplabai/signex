@@ -605,6 +605,7 @@ fn field_name(field: PrimitiveField) -> MessageId {
         F::Precision => ids::PCB_PRIM_PRECISION,
         F::Priority => ids::PCB_PRIM_PRIORITY,
         F::MinIslandArea => ids::PCB_PRIM_MIN_ISLAND_AREA,
+        F::NeckWidth => ids::PCB_PRIM_NECK_WIDTH,
         F::CornerSize => ids::PCB_PRIM_POUR_CORNER_SIZE,
         F::HatchWidth => ids::PCB_PRIM_POUR_HATCH_WIDTH,
         F::HatchGap => ids::PCB_PRIM_POUR_HATCH_GAP,

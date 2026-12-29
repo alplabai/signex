@@ -265,6 +265,14 @@ fn hit_test_graphic_body(sym: &Symbol, idx: usize, x: f64, y: f64) -> bool {
             (g.fill.is_some() && point_in_polygon([x, y], &ring))
                 || polygon_outline_hit(x, y, &ring, GRAPHIC_BODY_TOL)
         }
+        // A picture covers its box, as a sheet image does.
+        SymbolGraphicKind::Image(image) => {
+            let (lo, hi) = image.bounds();
+            x >= lo.x - GRAPHIC_BODY_TOL
+                && x <= hi.x + GRAPHIC_BODY_TOL
+                && y >= lo.y - GRAPHIC_BODY_TOL
+                && y <= hi.y + GRAPHIC_BODY_TOL
+        }
     }
 }
 
@@ -388,6 +396,8 @@ pub fn graphic_handles(sym: &Symbol, idx: usize) -> Vec<(GraphicHandle, [f64; 2]
                 (GraphicHandle::PolygonVertex(i as u32), *v)
             })
             .collect(),
+        // Resizing a picture in the Symbol Editor is a follow-up (#4367).
+        SymbolGraphicKind::Image(_) => Vec::new(),
     }
 }
 

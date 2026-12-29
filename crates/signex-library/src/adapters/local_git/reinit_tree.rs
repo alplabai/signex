@@ -7,11 +7,13 @@ use std::path::Path;
 use super::*;
 
 /// Folders only the library writes into. Their content in a Re-init commit
-/// is exactly what is on disk, so a deleted primitive leaves the tree.
+/// is exactly what is on disk, so a deleted primitive leaves the tree. The
+/// symbols' pictures (#4367) are among them, so a clone draws them.
 fn owned_dirs() -> impl Iterator<Item = &'static str> {
-    LIBRARY_SUBFOLDERS
-        .into_iter()
-        .chain([crate::datasheet_asset::DATASHEET_ASSET_DIR])
+    LIBRARY_SUBFOLDERS.into_iter().chain([
+        crate::datasheet_asset::DATASHEET_ASSET_DIR,
+        crate::picture_asset::PICTURE_ASSET_DIR,
+    ])
 }
 
 pub(super) struct Snapshot {

@@ -1241,6 +1241,7 @@ set_length_group document document required
 set_length_group members text optional
 set_length_group name text required
 set_length_group rename text optional
+set_length_group skew text optional
 set_length_group target text optional
 set_length_group tolerance text optional
 set_length_group topology text optional
@@ -1326,6 +1327,7 @@ set_pour_properties dead_copper bool optional
 set_pour_properties document document required
 set_pour_properties ids targets required
 set_pour_properties islands_below text optional
+set_pour_properties neck_width text optional
 set_pour_properties priority text optional
 set_pour_thermal_relief air_gap text optional
 set_pour_thermal_relief document document required

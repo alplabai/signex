@@ -81,7 +81,9 @@ impl RuleKind {
             // A repeated sheet's entries (#1279) and harness entries (#1280).
             | RuleKind::RepeatEntryNeedsBus
             | RuleKind::HarnessEntryMismatch
-            | RuleKind::HarnessTypeConflict => RuleGroup::Hierarchy,
+            | RuleKind::HarnessTypeConflict
+            | RuleKind::HarnessPortUnjoined
+            | RuleKind::HarnessPortJoined => RuleGroup::Hierarchy,
             RuleKind::DuplicateRefDesignator
             | RuleKind::UnannotatedDesignator
             | RuleKind::PartWithoutFootprint
@@ -170,7 +172,7 @@ mod tests {
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 6, 6, 7, 15, 6]);
+        assert_eq!(sizes, [4, 10, 6, 6, 9, 15, 6]);
     }
 
     #[test]
@@ -215,6 +217,8 @@ mod tests {
             (RuleKind::RepeatEntryNeedsBus, Hierarchy),
             (RuleKind::HarnessEntryMismatch, Hierarchy),
             (RuleKind::HarnessTypeConflict, Hierarchy),
+            (RuleKind::HarnessPortUnjoined, Hierarchy),
+            (RuleKind::HarnessPortJoined, Hierarchy),
             (RuleKind::NetClassConflict, Nets),
             (RuleKind::DiffPairPartnerMissing, Nets),
             (RuleKind::ImageFileMissing, Parts),

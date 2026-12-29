@@ -714,6 +714,12 @@ else the selection, on the board in view only) and for Length Tuning the
 target in mm (`value`); the answer lists each tuned net and its length.
 Coupled (both nets at once) pair meanders are not done yet.
 
+What a set of nets must reach is a length-matching group
+([PCB_LENGTH_MATCHING.md](PCB_LENGTH_MATCHING.md)): a target with its
+tolerance, a skew (how far apart its longest and shortest member may be),
+or both (#4365). A skew-only group gives tuning no target: lengthen its
+shortest members toward the longest, as Length Tuning does.
+
 ### A differential pair in Properties
 
 Selecting a track of a differential pair (the pair the router finds:
@@ -837,6 +843,15 @@ A pour's outline only bounds its copper. The copper, its fill, is computed by
   callers pass the compiled rules, every fill keeps none;
 - with every part narrower than the zone's `min_thickness` removed, when it
   is set;
+- with every neck narrower than the zone's `neck_width` (mm) cut away, when
+  it is above 0 (#4371): the same opening as `min_thickness`, the pieces
+  shrunk by half the width and grown back, so copper wider than the width
+  keeps its shape up to the rounding of its convex corners. A pour with both
+  set opens by the wider of them. The order is: necks cut, thermal spokes
+  joined, islands removed, dead copper removed. A piece a neck cut leaves
+  small is removed by `min_island_area`; an island a spoke joins is one piece
+  with what the spoke joins it to, so it can survive. Boards made elsewhere
+  remove islands before they join spokes, so that case can differ;
 - hatched, when its Fill Mode is Hatched (#2579, below);
 - with every island (separate piece) smaller than `min_island_area` (mm²)
   removed, when it is above 0; and, with `remove_dead_islands`, every island
@@ -989,12 +1004,12 @@ the pours are hatched, showing the default for a stored 0), Clearance,
 Minimum Width, Thermal Relief (the switch over Spoke / Gap in mm, live,
 #2580; the illustration draws the gap and spokes while on), Corners (Sharp, Rounded or
 Chamfer, #2578) and Corner Size in mm (greyed at 0 while Sharp), Priority (a
-whole number from 0), Remove Islands (below an area in mm²), Remove Dead
-Copper, and the Copper card. Each edit is one undo step; on a board that
+whole number from 0), Remove Islands (below an area in mm²), Remove Necks
+(below a width in mm, #4371), Remove Dead Copper, and the Copper card. Each edit is one undo step; on a board that
 cannot be edited the Fill Mode and Corners segments send nothing. The same
 rows set the values the Polygon Pour tool places with while it is armed.
-`min_island_area` and `remove_dead_islands` are written to the file only
-when set. Fill Mode's None is the outline-only state, Shelve (#3380): it
+`min_island_area`, `neck_width` and `remove_dead_islands` are written to the
+file only when set; a pour with a `neck_width` makes the board `snxpcb/1.25`. Fill Mode's None is the outline-only state, Shelve (#3380): it
 is on while the pours are shelved (Solid and Hatched are then off),
 picking it shelves them, and picking Solid or Hatched on shelved pours
 unshelves them and sets the mode in one undo step. None is not a stored
@@ -2434,10 +2449,11 @@ pours of other nets overlap; Remove Islands drops copper pieces smaller
 than the area given (mm², 0 keeps every piece); Remove Dead Copper drops
 pieces that touch no copper of the pour's net (`pcb_geom::zone_fill`).
 `set_pour_properties document=.. ids=.. [priority=..] [islands_below=..]
-[dead_copper=..]` sets the same fields from operands as one undo step;
-priority is a whole number from 0, the area is not negative, and every id
-must be a polygon pour. It answers with `pours`: `id`, `priority`,
-`islands_below_mm2`, `dead_copper`.
+[neck_width=..] [dead_copper=..]` sets the same fields from operands as one
+undo step; priority is a whole number from 0, the area and the neck width
+(mm) are not negative or infinite, and every id must be a polygon pour. It
+answers with `pours`: `id`, `priority`, `islands_below_mm2`, `neck_width_mm`,
+`dead_copper`.
 
 ### Gloss
 
