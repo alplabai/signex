@@ -636,6 +636,9 @@ fn log_report(
     for fills in &report.unchecked_fills {
         crate::diagnostics::log_warning(signex_drc::unchecked_fills_warning(fills).render_en_us());
     }
+    if let Some(note) = findings::pending_strings_warning(report) {
+        crate::diagnostics::log_warning(note.render_en_us());
+    }
     for v in report.violations.iter().take(LOGGED_VIOLATIONS) {
         crate::diagnostics::log_warning(findings::messages_line(v, board, names));
     }

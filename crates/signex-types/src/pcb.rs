@@ -744,6 +744,18 @@ impl BoardText {
         self.current_glyphs()?.miss.as_ref()
     }
 
+    /// Whether the string is in a TrueType family and its glyphs are not
+    /// worked out yet for what it holds now (no pass has run, the pass's
+    /// budget ran out, or the project's fonts are still being read): what
+    /// it prints as is not known, so a check of it is not complete.
+    pub fn glyphs_pending(&self) -> bool {
+        use crate::pcb_text_face::GlyphMiss;
+        self.face.family().is_some()
+            && self
+                .current_glyphs()
+                .is_none_or(|glyphs| glyphs.miss == Some(GlyphMiss::FontsLoading))
+    }
+
     /// The derived glyphs, when they were worked out for what the string
     /// holds now.
     fn current_glyphs(&self) -> Option<&crate::pcb_text_face::DrawnGlyphs> {

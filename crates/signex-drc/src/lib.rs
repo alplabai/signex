@@ -30,6 +30,7 @@ mod mask;
 mod near;
 pub mod notes;
 pub mod outside_board;
+mod pending_strings;
 mod pockets;
 mod pours;
 mod profile;
@@ -204,6 +205,10 @@ pub struct DrcReport {
     /// Layers with filled board drawings (#4324) whose check is on but
     /// reads no drawing's area: silkscreen and solder mask, in that order.
     pub unchecked_fills: Vec<UncheckedFills>,
+    /// TrueType board strings on a copper, silkscreen or solder mask layer
+    /// whose glyphs were not worked out when the run read the board
+    /// (#4383): what they print as was not checked.
+    pub pending_strings: usize,
     /// Footprints that still have a stock land drawn mirrored before 0.0.2
     /// (#4244), in board order: a caution, so the run stays clean.
     pub stale_stock_lands: Vec<StaleStockLand>,
@@ -231,18 +236,21 @@ impl DrcReport {
             && self.failed_fills.is_empty()
             && self.unbuildable_pads.is_empty()
             && self.unchecked_fills.is_empty()
+            && self.pending_strings == 0
     }
 
     /// The items the run could not check, as the DRC panel and the summary
     /// line count them: unconverted items, footprint copper drawings left
     /// out (#2912), pours whose fill could not be computed (#4013), pads
-    /// whose shape cannot be built (#4288) and filled board drawings whose
-    /// area was not checked (#4324).
+    /// whose shape cannot be built (#4288), filled board drawings whose
+    /// area was not checked (#4324) and TrueType strings whose glyphs were
+    /// not worked out (#4383).
     pub fn items_not_checked(&self) -> usize {
         self.skipped.len()
             + self.skipped_drawings.len()
             + self.failed_fills.len()
             + self.unbuildable_pads.len()
+            + self.pending_strings
             + (self.unchecked_fills.iter())
                 .map(|fills| fills.count)
                 .sum::<usize>()
@@ -298,6 +306,8 @@ mod note_level_tests;
 mod notes_tests;
 #[cfg(test)]
 mod pad_mask_opening_tests;
+#[cfg(test)]
+mod pending_strings_tests;
 #[cfg(test)]
 mod per_layer_pairs_tests;
 #[cfg(test)]

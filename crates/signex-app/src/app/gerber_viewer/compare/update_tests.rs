@@ -68,6 +68,7 @@ fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure>
         paths: open(app).paths.clone(),
         tolerance_nm: compare.map_or(10_000, |c| c.tolerance_nm),
         by_hand: compare.map(|c| c.by_hand.clone()).unwrap_or_default(),
+        faces: Vec::new(),
     })
 }
 
@@ -245,6 +246,7 @@ fn a_board_with_a_pad_that_cannot_be_built_is_refused_and_the_bar_names_it() {
         paths: open(&app).paths.clone(),
         tolerance_nm: 10_000,
         by_hand: Vec::new(),
+        faces: Vec::new(),
     });
     let Err(CompareFailure::PadsUnbuildable { pads, .. }) = &result else {
         panic!("refused for its pad: {result:?}");

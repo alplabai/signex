@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use pcb_geom::{FaceLookup, ListedFile, ProjectFace, glyph_work, put_glyphs};
+use pcb_geom::{FaceLookup, ListedFile, MAX_GLYPH_PASSES, ProjectFace, fill_glyphs};
 use signex_types::pcb::PcbBoard;
 use signex_types::project::{
     MAX_PROJECT_FONT_BYTES, MAX_PROJECT_FONT_FILES, MAX_PROJECT_FONT_TOTAL_BYTES,
@@ -22,10 +22,6 @@ use crate::project::Project;
 #[cfg(test)]
 #[path = "fonts_tests.rs"]
 mod tests;
-
-/// Glyph passes a board may take: each draws at least one string, so a
-/// board with more strings than this keeps the rest in the stroke font.
-const MAX_GLYPH_PASSES: usize = 64;
 
 /// A listed font file: its faces and the families (lower case) the
 /// project lists it under.
@@ -50,32 +46,29 @@ pub(crate) fn fill_board_glyphs(
             said.push(note);
         }
     };
-    let mut owed = false;
-    for _ in 0..MAX_GLYPH_PASSES {
-        let work = glyph_work(board, |wanted| -> FaceLookup<'_> {
+    let owed = fill_glyphs(
+        board,
+        |wanted| -> FaceLookup<'_> {
             let of = (listed.values()).map(|(faces, names)| ListedFile {
                 faces,
                 listed: names,
             });
             pcb_geom::project_face_lookup(of, wanted)
-        });
-        for wanted in &work.missing {
-            let family = spelled(board, &wanted.family);
-            say(format!(
-                "signex-batch: board strings in {family} are drawn in the stroke font: the font is not in the project's fonts"
-            ));
-        }
-        for (id, fault) in &work.faults {
-            say(format!(
-                "signex-batch: board string {id} is drawn in the stroke font: its font drew no glyphs ({fault})"
-            ));
-        }
-        owed = work.deferred;
-        put_glyphs(board, work.updates);
-        if !owed {
-            break;
-        }
-    }
+        },
+        |board, work| {
+            for wanted in &work.missing {
+                let family = spelled(board, &wanted.family);
+                say(format!(
+                    "signex-batch: board strings in {family} are drawn in the stroke font: the font is not in the project's fonts"
+                ));
+            }
+            for (id, fault) in &work.faults {
+                say(format!(
+                    "signex-batch: board string {id} is drawn in the stroke font: its font drew no glyphs ({fault})"
+                ));
+            }
+        },
+    );
     notes.extend(said);
     if owed {
         notes.push(format!(

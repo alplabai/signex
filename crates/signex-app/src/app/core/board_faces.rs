@@ -39,6 +39,40 @@ pub(crate) enum ListedRead {
 /// under, and how the read saw it.
 pub(crate) type Listing = BTreeMap<String, (Vec<String>, ListedRead)>;
 
+/// The faces a board read from disk is drawn from, as the app's open boards
+/// are: what [`BoardFaces`] holds of its project, taken on the update
+/// thread for the worker that reads the board. Nothing here reads a file.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum DiskBoardFaces {
+    /// In no project, or in one that lists no fonts: families are missing.
+    #[default]
+    NoFonts,
+    /// The project's font read has not landed: nothing is known yet.
+    Unread,
+    /// Per listed file, its faces and the families it is listed under.
+    Read(Vec<(Vec<ProjectFace>, Vec<String>)>),
+}
+
+impl DiskBoardFaces {
+    /// Give the strings of `board`, just read from disk, their glyphs: the
+    /// one step every closed-board read takes. A string left without
+    /// (`BoardText::glyphs_pending`) is for the reader to report.
+    pub(crate) fn fill(&self, board: &mut signex_types::pcb::PcbBoard) {
+        pcb_geom::fill_glyphs(board, |wanted| self.lookup(wanted), |_, _| {});
+    }
+
+    fn lookup(&self, wanted: &FaceWanted) -> FaceLookup<'_> {
+        match self {
+            Self::NoFonts => FaceLookup::Missing,
+            Self::Unread => FaceLookup::Unknown,
+            Self::Read(files) => pcb_geom::project_face_lookup(
+                (files.iter()).map(|(faces, listed)| ListedFile { faces, listed }),
+                wanted,
+            ),
+        }
+    }
+}
+
 /// The board faces of the open projects.
 #[derive(Debug, Default)]
 pub(crate) struct BoardFaces {
@@ -183,11 +217,35 @@ impl BoardFaces {
                 None => FaceLookup::Missing,
             };
         };
-        let files = (present.iter()).filter_map(|(file, listed)| {
+        pcb_geom::project_face_lookup(self.listed_files(present), wanted)
+    }
+
+    /// The files of `present` whose faces are held.
+    fn listed_files<'a>(
+        &'a self,
+        present: &'a BTreeMap<String, Vec<String>>,
+    ) -> impl Iterator<Item = ListedFile<'a>> {
+        (present.iter()).filter_map(|(file, listed)| {
             let faces = self.by_file.get(file)?;
             Some(ListedFile { faces, listed })
-        });
-        pcb_geom::project_face_lookup(files, wanted)
+        })
+    }
+
+    /// What [`Self::lookup`] would answer for the project at `project_dir`,
+    /// taken whole for a worker. The font bytes are shared, not copied.
+    pub(crate) fn capture(&self, project_dir: Option<&Path>) -> DiskBoardFaces {
+        let Some(dir) = project_dir else {
+            return DiskBoardFaces::NoFonts;
+        };
+        let Some(present) = self.present.get(dir) else {
+            return DiskBoardFaces::Unread;
+        };
+        let files = self.listed_files(present);
+        DiskBoardFaces::Read(
+            files
+                .map(|file| (file.faces.to_vec(), file.listed.to_vec()))
+                .collect(),
+        )
     }
 
     /// Whether `key` (a family or a string) on the board at `board` is

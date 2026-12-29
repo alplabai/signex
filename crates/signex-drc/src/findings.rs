@@ -165,12 +165,20 @@ pub fn run_notes_by_level(report: &DrcReport) -> Vec<(NoteLevel, Translatable)> 
             .map(unchecked_fills_warning)
             .map(incomplete),
     );
+    out.extend(pending_strings_warning(report).into_iter().map(incomplete));
     out.extend(
         (report.stale_stock_lands.iter())
             .map(stale_stock_land_caution)
             .map(|note| (NoteLevel::Caution, note)),
     );
     out
+}
+
+/// The note on TrueType strings whose glyphs were not worked out (#4383);
+/// shared with Run DRC's Messages.
+pub fn pending_strings_warning(report: &DrcReport) -> Option<Translatable> {
+    let count = report.pending_strings;
+    (count > 0).then(|| notes::strings_not_checked(count))
 }
 
 /// Whether `report`'s run checked everything it says: no

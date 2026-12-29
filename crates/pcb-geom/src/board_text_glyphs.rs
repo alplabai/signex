@@ -263,6 +263,32 @@ pub fn pick_face<'a>(faces: &[&'a FaceBytes], wanted: &FaceWanted) -> Option<&'a
     })
 }
 
+/// Glyph passes [`fill_glyphs`] may take: each draws at least one string,
+/// so a board with more strings than this keeps the rest undrawn.
+pub const MAX_GLYPH_PASSES: usize = 64;
+
+/// Give a board read from disk the glyphs the app's open boards get over
+/// its updates: passes of [`glyph_work`] until none is owed, `each_pass`
+/// seeing each one's result. Whether glyphs are still owed after
+/// [`MAX_GLYPH_PASSES`].
+pub fn fill_glyphs<'a>(
+    board: &mut PcbBoard,
+    face: impl Fn(&FaceWanted) -> FaceLookup<'a>,
+    mut each_pass: impl FnMut(&PcbBoard, &GlyphWork),
+) -> bool {
+    let mut owed = false;
+    for _ in 0..MAX_GLYPH_PASSES {
+        let work = glyph_work(board, &face);
+        each_pass(board, &work);
+        owed = work.deferred;
+        put_glyphs(board, work.updates);
+        if !owed {
+            break;
+        }
+    }
+    owed
+}
+
 /// Put `updates` (from [`glyph_work`]) on `board`'s strings; an update for
 /// a string not on the board is dropped. Whether any string changed.
 pub fn put_glyphs(board: &mut PcbBoard, updates: Vec<(Uuid, Option<Arc<DrawnGlyphs>>)>) -> bool {

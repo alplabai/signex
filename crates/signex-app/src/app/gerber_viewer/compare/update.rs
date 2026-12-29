@@ -12,8 +12,10 @@ use super::resolve::{self, ProjectFacts};
 use super::run::{self, BoardSource, CompareFailure, CompareJob, CompareRun};
 use super::state::{CompareState, NeedBoard, Phase, SideTab, file_name};
 use super::{CompareMsg, tolerance};
+use crate::app::core::board_faces::DiskBoardFaces;
 use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::state::OpenPackage;
+use crate::app::state::DocumentState;
 use crate::app::{Message, Signex};
 
 impl Signex {
@@ -107,7 +109,9 @@ impl Signex {
             return Task::none();
         }
         compare.phase = Phase::Running;
-        let to_run = job_of(open, BoardSource::Search(candidates));
+        let faces = candidate_faces(&self.document_state, &candidates);
+        let mut to_run = job_of(open, BoardSource::Search(candidates));
+        to_run.faces = faces;
         compare_task(job, to_run)
     }
 
@@ -142,12 +146,16 @@ impl Signex {
             compare.job = job;
         }
         open.revision += 1;
+        let mut faces = Vec::new();
         let source = if reread {
-            BoardSource::Search(vec![board.path.clone()])
+            let candidates = vec![board.path.clone()];
+            faces = candidate_faces(&self.document_state, &candidates);
+            BoardSource::Search(candidates)
         } else {
             BoardSource::Loaded(board)
         };
-        let to_run = job_of(open, source);
+        let mut to_run = job_of(open, source);
+        to_run.faces = faces;
         compare_task(job, to_run)
     }
 
@@ -200,6 +208,11 @@ impl Signex {
                 return;
             }
             CompareFailure::NotFound(_) => return,
+            CompareFailure::FontsNotRead { path } => {
+                let text = run::fonts_failure(path).render(&self.ui_state.i18n);
+                log::error!(target: crate::app::gerber_read::TARGET, "{text}");
+                return;
+            }
             CompareFailure::PourFillsFailed { path, failed } => {
                 let text = run::pours_failure(path, failed).render(&self.ui_state.i18n);
                 log::error!(target: crate::app::gerber_read::TARGET, "{text}");
@@ -330,7 +343,22 @@ pub(super) fn job_of(open: &OpenPackage, source: BoardSource) -> CompareJob {
         paths: open.paths.clone(),
         tolerance_nm: compare.map_or(signex_gerber::DEFAULT_TOLERANCE_NM, |c| c.tolerance_nm),
         by_hand: compare.map(|c| c.by_hand.clone()).unwrap_or_default(),
+        faces: Vec::new(),
     }
+}
+
+/// The project fonts each of the board files `candidates` draws from, as its
+/// open board would.
+pub(super) fn candidate_faces(
+    documents: &DocumentState,
+    candidates: &[PathBuf],
+) -> Vec<(PathBuf, DiskBoardFaces)> {
+    (candidates.iter())
+        .map(|path| {
+            let project = documents.board_project(path, None);
+            (path.clone(), documents.disk_board_faces(project))
+        })
+        .collect()
 }
 
 /// Run `job` on a worker; it lands as `Compared` for `id`.
