@@ -197,6 +197,17 @@ impl DrawnGlyphs {
     }
 }
 
+impl crate::pcb::PcbBoard {
+    /// Whether the strings of `other` carry the same derived glyphs, string
+    /// for string. `==` leaves them out
+    /// ([`crate::pcb::BoardText::drawn_glyphs`]), so a cache of what was
+    /// worked out from a board's copper asks this too (#4383).
+    pub fn has_same_drawn_glyphs(&self, other: &Self) -> bool {
+        let ours = self.texts.iter().map(|text| &text.drawn_glyphs);
+        ours.eq(other.texts.iter().map(|text| &text.drawn_glyphs))
+    }
+}
+
 #[cfg(test)]
 #[path = "pcb_text_face_tests.rs"]
 mod tests;
