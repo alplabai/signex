@@ -20,6 +20,11 @@ impl PartView {
         Self::new(part, BodyStyle::Normal)
     }
 
+    /// The unit and body `draft` has active, which its editor shows.
+    pub fn of(draft: &crate::app::SymbolDraft) -> Self {
+        Self::new(draft.active_part, draft.active_body)
+    }
+
     /// Is an item tagged `(part_number, body_style)` drawn and editable here?
     /// The same predicate the schematic uses, so the editor shows what a
     /// placed symbol will.

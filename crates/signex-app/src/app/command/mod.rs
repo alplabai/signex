@@ -198,6 +198,7 @@ mod placement_operands;
 mod placement_refusal_tests;
 #[cfg(test)]
 mod placement_run_order_tests;
+mod primitive_runs;
 #[cfg(test)]
 pub(crate) mod project_name_tests;
 pub(crate) mod queries;
@@ -241,10 +242,8 @@ mod start_project_operand_tests;
 mod start_project_operands;
 #[cfg(test)]
 mod symbol_pin_operand_tests;
-mod symbol_pin_operands;
 #[cfg(test)]
 mod symbol_shape_operand_tests;
-mod symbol_shape_operands;
 #[cfg(test)]
 mod text_note_format_tests;
 #[cfg(test)]

@@ -6,11 +6,13 @@
 //! Missing on purpose: a plan for effects, and the project edits no plan
 //! below holds. The area that needs one first adds it.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde_json::Value;
 use signex_engine::Command;
 use signex_i18n_ids::Translatable;
+use signex_library::{Symbol, SymbolGraphic};
 use signex_types::project::ProjectRules;
 use uuid::Uuid;
 
@@ -20,6 +22,7 @@ use crate::app::core::call_context::CallContext;
 use crate::app::core::event::Notice;
 use crate::app::core::operand_value::{OperandValue, OperandValues};
 use crate::app::document_ids::DocumentEntry;
+use crate::app::pad_align::AlignOp;
 use crate::app::project_sheets::ChildReferenceRefusal;
 
 pub(crate) mod arrange;
@@ -48,6 +51,7 @@ pub(crate) mod directives;
 pub(crate) mod drawing;
 pub(crate) mod drc_rules;
 mod edit_sheet;
+mod footprint_pads;
 pub(crate) mod footprints;
 pub(crate) mod hierarchy;
 pub(crate) mod images;
@@ -76,6 +80,8 @@ mod run_shown;
 pub(crate) mod selection;
 mod sheet_answer;
 pub(crate) mod sheet_entries;
+mod symbol_draw;
+mod symbol_pins;
 mod timing_diagrams;
 mod timing_lanes;
 pub(crate) mod transform;
@@ -83,6 +89,7 @@ pub(crate) mod wires;
 
 pub(crate) use board::{BoardAnswer, BoardPlan};
 pub(crate) use drc_rules::{DrcRulesPlan, RuleRefusal, RulesAnswer};
+pub(crate) use footprint_pads::{footprint_of, pad_centres, pads_answer};
 pub(crate) use net_class::ClassPickPlan;
 pub(crate) use net_classes::NetClassPlan;
 pub(crate) use project_data::{ProjectAnswer, ProjectEdit};
@@ -108,6 +115,10 @@ pub(crate) enum CommandPlan {
     NetClasses(NetClassPlan),
     /// The DRC rules of a project.
     DrcRules(DrcRulesPlan),
+    /// An open symbol file, edited in its draft.
+    Symbol(SymbolPlan),
+    /// An open footprint, edited in its draft.
+    Footprint(FootprintPlan),
 }
 
 /// Engine commands for one sheet, run as one undo step.
@@ -160,6 +171,56 @@ pub(crate) struct DiagramPlan {
     pub(crate) edit: Box<DiagramEdit>,
 }
 
+/// An edit of an open symbol file, one undo step of it.
+#[derive(Debug)]
+pub(crate) struct SymbolPlan {
+    pub(crate) symbol: PathBuf,
+    pub(crate) edit: SymbolEdit,
+    pub(crate) answer: Value,
+}
+
+#[derive(Debug)]
+pub(crate) enum SymbolEdit {
+    /// A new graphic of the active symbol.
+    Graphic(Box<SymbolGraphic>),
+    /// `None` when the edit would change nothing, or on a dry run.
+    Pins(Option<Box<PinsEdit>>),
+}
+
+/// One symbol of a file with its pins edited.
+#[derive(Debug)]
+pub(crate) struct PinsEdit {
+    /// The symbol's place in the file.
+    pub(crate) index: usize,
+    pub(crate) symbol: Symbol,
+    /// The pins were pasted, so no pin index holds any more.
+    pub(crate) pasted: bool,
+    /// The removed pins, by their index before the edit.
+    pub(crate) removed: BTreeSet<usize>,
+}
+
+/// An edit of pads of an open footprint, one undo step of it. The run
+/// answers where the pads are after it.
+#[derive(Debug)]
+pub(crate) struct FootprintPlan {
+    pub(crate) footprint: PathBuf,
+    /// The pads by index, in the order the caller named them.
+    pub(crate) pads: Vec<usize>,
+    pub(crate) edit: FootprintEdit,
+}
+
+#[derive(Debug)]
+pub(crate) enum FootprintEdit {
+    /// By this offset in mm.
+    Move { dx: f64, dy: f64 },
+    Align {
+        horizontal: Option<AlignOp>,
+        vertical: Option<AlignOp>,
+        /// The axes asked for that the pads are too few for.
+        skipped: Vec<&'static str>,
+    },
+}
+
 /// Why a handler plans nothing.
 #[derive(Debug)]
 pub(crate) enum PlanRefusal {
@@ -169,6 +230,12 @@ pub(crate) enum PlanRefusal {
     /// Said only when `sheet` takes an edit; else what bars it is said.
     OnSheet {
         sheet: PathBuf,
+        reason: Box<PlanRefusal>,
+    },
+    /// Said only when the symbol file at `path` takes an edit; else what bars
+    /// it is said.
+    OnEditor {
+        path: PathBuf,
         reason: Box<PlanRefusal>,
     },
     /// The block diagram named is not open. The router reads it first where

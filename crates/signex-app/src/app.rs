@@ -111,6 +111,7 @@ pub mod notebook_tab;
 pub use notebook_tab::NotebookMsg;
 // #3845: objects outside the sheet border, as the canvas cues them.
 pub(crate) mod off_sheet;
+pub(crate) mod pad_align;
 pub(crate) mod page_tab;
 pub(crate) mod parameter_io;
 pub mod parent_reference_disk;
@@ -262,6 +263,7 @@ pub(crate) mod footprint_solve;
 mod footprint_split_tests;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
+pub(crate) mod symbol_edit;
 mod symbol_history;
 #[cfg(test)]
 mod symbol_selection_undo_tests;

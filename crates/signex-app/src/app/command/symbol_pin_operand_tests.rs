@@ -13,11 +13,12 @@ use signex_i18n::RenderTranslatable;
 use signex_library::{PinDirection, Symbol, SymbolFile, SymbolPin};
 
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{EditMsg, Message, Signex, SymbolDocument, TabInfo, TabKind};
+use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host, release};
+use crate::app::{EditMsg, FootprintDocument, Message, Signex, SymbolDocument, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::layout_probe::lay_out_inputs;
-use crate::library::editor::symbol::{PasteMode, PinTableMsg, SymbolPropsMsg};
+use crate::library::editor::symbol::{PasteMode, PinTableMsg, SymbolPropsMsg, SymbolSelection};
 use crate::menu_bar::MenuMessage;
 use crate::panels::PanelMsg;
 
@@ -322,6 +323,96 @@ fn a_refused_edit_writes_nothing_and_says_why() {
     assert!(why.contains("not an open"), "{why}");
     assert_eq!(pins_of(&app, &path), opamp().pins);
     assert!(!app.document_state.is_document_dirty(&path));
+}
+
+/// Who holds the symbol file is said before what is wrong with the operands,
+/// and a dry run is refused as the edit is.
+#[test]
+fn a_held_symbol_file_refuses_the_edit_and_its_dry_run() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (app, path) = app_with(dir.path(), opamp());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &path);
+    for operands in [
+        vec![r#"pins={"1": null}"#],
+        vec![r#"pins={"1": null}"#, "dry_run=true"],
+        vec![r#"pins={"1": null}"#, "symbol=LM358"],
+        vec![r#"pins={"1": {"name": "OUTA"}}"#],
+        vec![],
+    ] {
+        let why = refusal(edit(&mut app, &path, &operands));
+        assert!(why.contains(HELD_REASON), "{operands:?}: {why}");
+    }
+    assert_eq!(pins_of(&app, &path), opamp().pins);
+    assert!(!app.document_state.is_document_dirty(&path));
+
+    release(&book);
+    let answer = answered(edit(&mut app, &path, &[r#"pins={"1": null}"#]));
+    assert_eq!(answer["changed"], true);
+}
+
+#[test]
+fn another_kind_of_document_is_refused_by_name() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _symbol) = app_with(dir.path(), opamp());
+    let path = dir.path().join("soic.snxfpt");
+    let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("F"));
+    app.document_state
+        .footprint_editors
+        .insert(path.clone(), FootprintDocument::new(path.clone(), file));
+    app.document_state.tabs.push(TabInfo {
+        title: "soic".into(),
+        path: path.clone(),
+        project_id: None,
+        kind: TabKind::FootprintEditor(path.clone()),
+    });
+    let why = refusal(edit(&mut app, &path, &[r#"pins={"1": null}"#]));
+    assert!(
+        why.contains("`edit_symbol_pins` acts on a symbol file (.snxsym)"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_paste_says_what_it_replaced_refused_and_left_with_one_number() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path(), opamp());
+    let short = answered(edit(
+        &mut app,
+        &path,
+        &[r"paste=1\tOUTA\t0.05", "fields=number,name,length"],
+    ));
+    assert_eq!(short["lengths_refused"], 1);
+    assert_eq!(short["changed"], false, "the pin keeps its length");
+
+    let twice = answered(edit(&mut app, &path, &[r"paste=1\tX", "mode=append"]));
+    assert_eq!(twice["added"], 1);
+    assert_eq!(twice["duplicate_numbers"], serde_json::json!(["1"]));
+
+    let replaced = answered(edit(&mut app, &path, &[r"paste=8\tV+", "mode=replace_all"]));
+    assert_eq!(replaced["replaced"], 4);
+    assert_eq!(replaced["added"], 1);
+    assert_eq!(pins_of(&app, &path).len(), 1);
+}
+
+/// A paste may move every pin, so the tab's ticks and the canvas selection
+/// are dropped.
+#[test]
+fn a_paste_drops_the_tabs_ticks_and_the_pin_selection() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with(dir.path(), opamp());
+    props(&mut app, SymbolPropsMsg::EditPinsInTablePressed);
+    table(&mut app, PinTableMsg::RowChecked(2, true));
+    let open = app.document_state.symbol_editors.get_mut(&path);
+    open.expect("open").gui.selected = Some(SymbolSelection::Pin(1));
+    answered(edit(&mut app, &path, &[r"paste=2\t-INA"]));
+    assert!(
+        app.library.symbol_props[&path].table.checked.is_empty(),
+        "no tick is kept"
+    );
+    let editor = &app.document_state.symbol_editors[&path];
+    assert_eq!(editor.gui.selected, None);
 }
 
 #[test]

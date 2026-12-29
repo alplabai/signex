@@ -3,8 +3,9 @@
 //! commands share.
 
 use super::apply_footprint_primitive_edit;
-use super::pad_moves::{align_pads_on_axes, move_pads, pads_needed};
+use super::pad_moves::{align_pads_on_axes, move_pads};
 use crate::app::FootprintDocument;
+use crate::app::pad_align::pads_needed;
 use crate::library::editor::footprint::state::{AlignModal, AlignOp, MoveByModal};
 use crate::library::messages::FootprintEditorMsg;
 
