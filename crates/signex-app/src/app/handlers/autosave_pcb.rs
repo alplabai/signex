@@ -15,12 +15,6 @@ use crate::autosave::DocStamp;
 use signex_types::pcb::PcbBoard;
 
 impl Signex {
-    /// Is a PCB open on `path`: a tab, or a board parked when its dirty tab
-    /// closed (#2149)?
-    pub(super) fn is_open_pcb(&self, path: &Path) -> bool {
-        is_open_pcb(self, path)
-    }
-
     pub(in crate::app) fn open_pcb_paths(&self) -> Vec<PathBuf> {
         open_pcb_paths(self)
     }
@@ -56,10 +50,6 @@ impl Signex {
     pub(super) fn restore_pcb_copy(&mut self, path: &Path, board: PcbBoard) -> bool {
         restore_pcb_copy(self, path, board)
     }
-}
-
-fn is_open_pcb(app: &Signex, path: &Path) -> bool {
-    app.document_state.holds_pcb(path)
 }
 
 fn open_pcb_paths(app: &Signex) -> Vec<PathBuf> {
