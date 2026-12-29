@@ -9,18 +9,24 @@ use serde::Serialize;
 use serde_json::Value;
 use signex_types::check::CheckReport;
 
+mod board_string;
 mod describe;
 mod documents;
 mod input_schema;
 #[cfg(test)]
 mod tests;
 
+pub use board_string::{BoardStringFace, BoardStringReply};
 pub use describe::{DescribeReply, describe};
 pub use documents::{DocumentList, DocumentProject, DocumentRow};
 
 /// The answer of the commands [`Self::COMMANDS`] names.
 pub trait CommandReply: Serialize + JsonSchema {
     const COMMANDS: &'static [&'static str];
+}
+
+impl CommandReply for BoardStringReply {
+    const COMMANDS: &'static [&'static str] = &["set_board_string"];
 }
 
 impl CommandReply for CheckReport {
@@ -43,6 +49,7 @@ const fn typed<T: CommandReply>() -> TypedReply {
 }
 
 const TYPED: &[TypedReply] = &[
+    typed::<BoardStringReply>(),
     typed::<CheckReport>(),
     typed::<DescribeReply>(),
     typed::<DocumentList>(),

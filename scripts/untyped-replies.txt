@@ -346,7 +346,6 @@ set_board_graphic
 set_board_outline
 set_board_panel
 set_board_room
-set_board_string
 set_diff_pair_width
 set_dock_panel
 set_footprint_position

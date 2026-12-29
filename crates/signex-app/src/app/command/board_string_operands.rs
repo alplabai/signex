@@ -4,7 +4,7 @@
 //! string's face as JSON.
 
 use iced::Task;
-use serde_json::{Value, json};
+use signex_commands::reply::{BoardStringFace, BoardStringReply, reply_data};
 use signex_engine::pcb::primitive_edit::{TextEdit, text_edit_command};
 use signex_i18n::{ids, t};
 use signex_types::pcb::BoardText;
@@ -26,15 +26,27 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Option<&'a str> {
     }
 }
 
-/// The string as an answer carries it.
-fn answer(path: &std::path::Path, string: &BoardText, revision: u64) -> Value {
-    json!({
-        "document": path.display().to_string(),
-        "id": string.uuid.to_string(),
-        "text": string.text,
-        "revision": revision,
-        "face": serde_json::to_value(&string.face).unwrap_or(Value::Null),
-    })
+/// The string as the typed answer carries it.
+fn answer(path: &std::path::Path, string: &BoardText, revision: u64, changed: bool) -> Ran {
+    let face = &string.face;
+    let reply = BoardStringReply {
+        document: path.display().to_string(),
+        id: string.uuid.to_string(),
+        text: string.text.clone(),
+        revision,
+        changed,
+        face: BoardStringFace {
+            font: face.font.clone(),
+            bold: face.bold,
+            italic: face.italic,
+            inverted: face.inverted,
+            inverted_margin: face.inverted_margin,
+        },
+    };
+    match reply_data(&reply) {
+        Ok(data) => (CommandOutcome::Answered(data), Task::none()),
+        Err(error) => refused(error),
+    }
 }
 
 /// The Properties name of a field, for the undo label.
@@ -101,11 +113,7 @@ pub(super) fn set_board_string(app: &mut Signex, args: &CommandArgs) -> Ran {
     };
     let command = match text_edit_command(board, &[id], &edit) {
         Ok(Some(command)) => command,
-        Ok(None) => {
-            let mut unchanged = answer(&path, string, revision);
-            unchanged["changed"] = json!(false);
-            return (CommandOutcome::Answered(unchanged), Task::none());
-        }
+        Ok(None) => return answer(&path, string, revision, false),
         Err(refusal) => return refused(refusal.to_string()),
     };
     let label = t!(app.ui_state.i18n, field_label(field)).into_string();
@@ -122,7 +130,5 @@ pub(super) fn set_board_string(app: &mut Signex, args: &CommandArgs) -> Ran {
     let Some(string) = engine.board().texts.iter().find(|t| t.uuid == id) else {
         return refused("the string is gone");
     };
-    let mut done = answer(&path, string, engine.revision());
-    done["changed"] = json!(true);
-    (CommandOutcome::Answered(done), Task::none())
+    answer(&path, string, engine.revision(), true)
 }

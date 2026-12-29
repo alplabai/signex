@@ -48,11 +48,17 @@ fn set(app: &mut Signex, path: &Path, field: &str, value: &str) -> CommandOutcom
     app.run_headless_command_in_test(&command, args).0
 }
 
+/// The answer, once it matches the schema `describe` serves for it.
 fn answered(outcome: CommandOutcome) -> serde_json::Value {
-    match outcome {
+    let answer = match outcome {
         CommandOutcome::Answered(answer) => answer,
         other => panic!("not answered: {other:?}"),
+    };
+    let schema = signex_commands::reply::output_schema("set_board_string").expect("a reply type");
+    if let Err(why) = super::queries::schema_check::matches(&schema, &answer) {
+        panic!("the answer is off its schema: {why}\n{answer}");
     }
+    answer
 }
 
 fn face(app: &Signex, path: &Path) -> signex_types::pcb_text_face::BoardTextFace {
