@@ -130,7 +130,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_PORT),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -140,7 +140,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_PLACE_OFF_SHEET_CONNECTOR),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_MUTATES,
+        flags: CommandFlags::MUTATES,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -195,7 +195,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_CYCLE_ROUTE_MODE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -208,7 +208,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_TOGGLE_ROUTE_CLEARANCE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -218,7 +218,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_TOGGLE_ROUTE_LENGTH_GAUGE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -246,7 +246,7 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         label: command_ids::CMD_CYCLE_ARC_MODE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },

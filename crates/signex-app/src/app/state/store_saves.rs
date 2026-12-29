@@ -139,4 +139,22 @@ impl DocumentState {
     pub(crate) fn follow_moved_file(&mut self, from: &Path, to: &Path) {
         self.document_saves.rekey_disk_records(from, to, None);
     }
+
+    /// The recovery copy of the file now at `to` is owed a move there, one an
+    /// earlier run left too. `autosave_flush_moves` starts it.
+    pub(crate) fn owe_recovery_copy_move(&mut self, from: &Path, to: &Path) {
+        self.autosave.rekey(from, to);
+    }
+
+    /// An editor moved to `to` before its Save As wrote there: autosave leaves
+    /// the replaced file's recovery copy alone until
+    /// [`Self::save_as_target_settled`].
+    pub(crate) fn hold_save_as_target(&mut self, to: &Path) {
+        self.autosave.begin_check(to);
+    }
+
+    /// The Save As over `to` ended, written or not.
+    pub(crate) fn save_as_target_settled(&mut self, to: &Path) {
+        self.autosave.finish_check(to);
+    }
 }

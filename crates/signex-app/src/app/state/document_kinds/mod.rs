@@ -140,6 +140,10 @@ pub(crate) trait OpenDocumentKind: Sync {
 
 /// Autosave's side of a kind that keeps recovery copies.
 pub(crate) trait RecoveryCopies: Sync {
+    /// The extensions of this kind's files, in lower case. Empty for a kind
+    /// with no file of its own.
+    fn file_extensions(&self) -> &'static [&'static str];
+
     /// The paths of every held document, open or parked: an earlier run's
     /// copy of any of them stays on offer.
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf>;

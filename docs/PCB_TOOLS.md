@@ -2128,6 +2128,10 @@ in its tooltip; the not-yet ones and presets are tracked in #2480. Every control
 `set_object_transparency` (`value` in percent), next to the layer strip's
 commands above. `set_active_layer` takes only a layer the board has; any
 other name is refused with the board's layers, in its own order (#4120).
+A CLI run with no window is refused the ones that only change what a window
+shows: `highlight_layer`, `set_object_transparency` and
+`show_used_layers_only`. It runs the ones that show or hide, because
+`select_all` leaves out what they hide.
 
 ## Orientation tile and Home View
 

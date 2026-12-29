@@ -8,15 +8,17 @@
 //! the picked family's faces only. A family whose files cannot be found
 //! (a bundled face, a font served from memory) is said so in Messages.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
+use signex_commands::admission::Subject;
 use signex_engine::ProjectFontCommand;
 use signex_i18n::{Translatable, ids, t};
 
 use super::{ProjectFontsMsg, StoredFont, message, problem_words, store};
-use crate::app::path_op_jobs::run_blocking;
+use crate::app::handlers::document_files::store_create::{Creation, CreationFailed, StoreFiles};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -51,8 +53,9 @@ impl Signex {
         project_id: ProjectId,
         family: &str,
         stored: &[(PathBuf, Result<StoredFont, Translatable>)],
+        asked_by: &Subject,
     ) -> Task<Message> {
-        finish_installed_store(self, project_id, family, stored)
+        finish_installed_store(self, project_id, family, stored, asked_by)
     }
 
     fn list_installed_family(
@@ -70,6 +73,41 @@ fn store_installed_family(
     project_id: ProjectId,
     family: String,
 ) -> Task<Message> {
+    let searched = family.clone();
+    copy_family(app, project_id, family, move |dir, listed, writer| {
+        let files = crate::fonts::catalog::installed_files(&searched);
+        store::store_font_files(&files, dir, listed, writer)
+    })
+}
+
+/// [`store_installed_family`] over the files `find` names, for a test that
+/// brings its own.
+#[cfg(test)]
+pub(super) fn copy_family_files(
+    app: &mut Signex,
+    project_id: ProjectId,
+    family: String,
+    find: impl FnOnce(&str) -> Vec<PathBuf> + Send + 'static,
+) -> Task<Message> {
+    let searched = family.clone();
+    copy_family(app, project_id, family, move |dir, listed, writer| {
+        store::store_font_files(&find(&searched), dir, listed, writer)
+    })
+}
+
+/// What came of each file of a family.
+type StoredFamily = Vec<(PathBuf, Result<StoredFont, Translatable>)>;
+
+/// Run `copy_files` for `family` on the worker, through the document store:
+/// it gets the project's folder, the font paths its list names and the store.
+/// The copies stay whatever comes of each: what is listed or removed is
+/// decided once they land.
+fn copy_family(
+    app: &mut Signex,
+    project_id: ProjectId,
+    family: String,
+    copy_files: impl FnOnce(&Path, &HashSet<String>, &mut StoreFiles) -> StoredFamily + Send + 'static,
+) -> Task<Message> {
     let (dir, listed) = match app.font_store_dir(project_id) {
         Ok(target) => target,
         Err(reason) => {
@@ -78,26 +116,25 @@ fn store_installed_family(
         }
     };
     app.fonts_tab(project_id).adding = true;
-    let searched = family.clone();
-    let copy = move || {
-        let files = crate::fonts::catalog::installed_files(&searched);
-        store::store_font_files(&files, &dir, &listed)
-    };
-    Task::perform(run_blocking(copy), move |result| {
-        let stored = result.unwrap_or_else(|why| {
-            let failed = Translatable::new(ids::PROJECT_FONTS_IO)
-                .arg("file", family.clone())
-                .arg("why", why);
-            vec![(PathBuf::from(&family), Err(failed))]
+    let place = store::font_place(project_id, &dir, Path::new(&family));
+    let asked_by = app.command_subject();
+    let asker = asked_by.clone();
+    let copy = move |files: &mut StoreFiles| Ok(copy_files(&dir, &listed, files));
+    let landed = move |copied: Result<_, CreationFailed>| {
+        let stored = copied.unwrap_or_else(|failed| {
+            let refused = store::not_copied(&family, failed.why);
+            vec![(PathBuf::from(&family), Err(refused))]
         });
         message(
             project_id,
             ProjectFontsMsg::InstalledFilesStored {
-                family: family.clone(),
+                family,
                 stored: Arc::new(stored),
+                asked_by,
             },
         )
-    })
+    };
+    Creation::new(place, asker, copy, landed).begin(app)
 }
 
 fn finish_installed_store(
@@ -105,10 +142,11 @@ fn finish_installed_store(
     project_id: ProjectId,
     family: &str,
     stored: &[(PathBuf, Result<StoredFont, Translatable>)],
+    asked_by: &Subject,
 ) -> Task<Message> {
     app.list_installed_family(project_id, family, stored);
     let mut tasks: Vec<Task<Message>> = (stored.iter())
-        .map(|(_, result)| app.discard_unlisted_copy(project_id, result))
+        .map(|(_, result)| app.discard_unlisted_copy(project_id, result, asked_by))
         .collect();
     tasks.push(app.load_project_fonts_task(project_id));
     Task::batch(tasks)

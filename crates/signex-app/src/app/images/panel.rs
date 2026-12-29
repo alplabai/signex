@@ -1,8 +1,8 @@
 //! Properties ▸ Image (#1116, mockup row 204): the handlers of its rows and
-//! buttons. Every row ends in [`Signex::edit_image`], the method
-//! `set_image` runs, so a typed value and a CLI call are one edit and one
-//! undo step. Relink…, Replace… and Show in folder start their file work in
-//! a `Task`. What the panel shows is in `panels/element_properties/image.rs`.
+//! buttons. Every row ends in [`Signex::edit_image`], planned as `set_image`
+//! is, so a typed value and a CLI call are one edit and one undo step.
+//! Relink…, Replace… and Show in folder start their file work in a `Task`.
+//! What the panel shows is in `panels/element_properties/image.rs`.
 
 use iced::Task;
 use signex_engine::Command;

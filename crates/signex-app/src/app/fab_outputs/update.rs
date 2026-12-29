@@ -10,7 +10,7 @@ use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, assembly_pdf_options, step_file_name};
 use super::stop::{FabStepWatch, PROGRESS_QUEUE, StopFlag};
-use super::write::{GenerateJob, run_generate};
+use super::write::{GenerateInto, GenerateJob, run_generate};
 use super::{FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -283,8 +283,11 @@ impl Signex {
             .pcb_board_shown(&state.board)
             .map(std::borrow::Cow::into_owned)
             .map(|board| self.generate_job(state, self.fab_output_kinds(state), board));
-        let folder = PathBuf::from(state.folder.trim());
-        let target = self.admit_picked_folder(FolderPick::from_fab_folder_field(folder));
+        let pick = FolderPick::from_fab_folder_field(PathBuf::from(state.folder.trim()));
+        let into = GenerateInto {
+            listing: self.admit_picked_folder_listing(&pick),
+            target: self.admit_picked_folder(pick),
+        };
         self.ui_state.fab_outputs_writes += 1;
         let generation = self.ui_state.fab_outputs_writes;
         let Some(state) = self.ui_state.fab_outputs.as_mut() else {
@@ -305,11 +308,8 @@ impl Signex {
         // the outcome as `Written` (#2498).
         let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
             let job = watched_job(job, generation, stop.clone(), out.clone());
-            let result = crate::io_ports::worker::run_job(move || run_generate(job, target))
-                .await
-                .map_err(FabProblem::WriteFailed)
-                .and_then(|written| written)
-                .map_err(|problem| stopped_or(&stop, problem));
+            let written = run_generate(job, into).await;
+            let result = written.map_err(|problem| stopped_or(&stop, problem));
             out.send(Message::from(FabOutputsMsg::Written { generation, result }))
                 .await
                 .ignore("the runtime stopped listening; nothing is left to tell");

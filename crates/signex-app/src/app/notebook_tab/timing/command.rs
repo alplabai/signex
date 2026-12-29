@@ -11,8 +11,7 @@ use signex_i18n::{Translatable, ids};
 use signex_notebook::NotebookSources;
 use signex_notebook::timing::{TimingSvgError, timing_svg};
 
-use crate::app::command_export::{CommandRoute, write_admitted};
-use crate::app::notebook_measurements::{NotebookPlace, write_bytes};
+use crate::app::command_export::FileRefusal;
 use crate::app::notebook_project::because;
 
 /// The SVG of the block labelled `label` in any notebook file of
@@ -40,45 +39,37 @@ pub(crate) fn svg_of(sources: &NotebookSources, label: &str) -> Result<String, T
     Err(Translatable::new(ids::NOTEBOOK_TAB_CMD_TIMING_NO_LABEL).arg("value", label.to_string()))
 }
 
-/// Blocking: write `svg` to `path` as `route` says, replacing a file that is
-/// there.
-fn write_svg(route: CommandRoute, path: &Path, svg: &str) -> Result<(), String> {
-    let confine = match route {
-        CommandRoute::Project(export) => {
-            return write_admitted(export, path, svg.as_bytes(), true)
-                .map_err(|refusal| refusal.worded(|why| why));
-        }
-        CommandRoute::Direct { confine } => confine,
-    };
-    let place = NotebookPlace {
-        folder: path.parent().unwrap_or(path),
-        confine: confine.as_deref(),
-        // An export: it is written where the caller named it.
-        plans_writes: false,
-    };
-    write_bytes(&place, path.to_path_buf(), svg.as_bytes().to_vec()).map_err(|e| e.to_string())
-}
-
-/// Blocking: `notebook_timing_svg`'s answer for `sources`: `{label, svg}`
-/// without a `target`, `{label, path, bytes}` once it is written there.
+/// `notebook_timing_svg`'s answer for `sources`: `{label, svg}` without a
+/// `path`, else `{label, path, bytes}`, which holds once the bytes given
+/// with it are written there.
 pub(crate) fn timing_svg_answer(
     sources: &NotebookSources,
     label: &str,
-    target: Option<(&Path, CommandRoute)>,
-) -> Result<Value, Translatable> {
+    path: Option<&Path>,
+) -> Result<(Value, Option<Vec<u8>>), Translatable> {
     let svg = svg_of(sources, label)?;
-    let Some((path, route)) = target else {
-        return Ok(json!({ "label": label, "svg": svg }));
+    let Some(path) = path else {
+        return Ok((json!({ "label": label, "svg": svg }), None));
     };
-    write_svg(route, path, &svg).map_err(|why| {
-        because(format!(
-            "the timing diagram {label} was not written to {}: {why}",
-            path.display()
-        ))
-    })?;
-    Ok(json!({
+    let answer = json!({
         "label": label,
         "path": path.display().to_string(),
         "bytes": svg.len(),
-    }))
+    });
+    Ok((answer, Some(svg.into_bytes())))
+}
+
+/// Why the timing diagram `label` was not written to `path`.
+pub(crate) fn timing_svg_refused(label: &str, path: &Path, refusal: FileRefusal) -> Translatable {
+    let shown = path.display();
+    let why = match refusal {
+        FileRefusal::Outside(_) => format!(
+            "{shown} is outside the project folder (or a link out of it); a confined run does \
+             not use it"
+        ),
+        other => other.worded(|why| why),
+    };
+    because(format!(
+        "the timing diagram {label} was not written to {shown}: {why}"
+    ))
 }

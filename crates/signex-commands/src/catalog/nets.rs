@@ -12,7 +12,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_HIGHLIGHT_NET_UNDER_CURSOR),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -23,7 +23,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -34,7 +34,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_CLEAR_NET_HIGHLIGHTING),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -45,7 +45,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -56,7 +56,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -67,7 +67,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -111,7 +111,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_NET_COLOR_PALETTE),
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -122,7 +122,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_NET_INSPECTOR),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -134,7 +134,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_COMPILED_DESIGN),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -159,7 +159,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_NET_CLASSES),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -174,7 +174,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_NET_CLASSES_PANEL),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -187,7 +187,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: None,
         group: CommandGroup::Schematic,
         enable: Enablement::RequiresDocument(DocumentKind::Schematic),
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -200,7 +200,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
         menu_label: Some(command_ids::CMD_MENU_OPEN_DIFF_PAIR_CLASSES),
         group: CommandGroup::General,
         enable: Enablement::Always,
-        flags: CommandFlags::GUI_ONLY,
+        flags: CommandFlags::NONE,
         capability: Some(crate::capability::Capability::Read),
         ..CommandMetadata::DEFAULT
     },
@@ -276,7 +276,7 @@ pub(super) const NETS: &[CommandMetadata] = &[
     // #2403: the board net `net` names, else that of the selection or of
     // what is under the cursor: select its tracks, vias and pads, or draw
     // it bright (again: no longer). `net` comes from a typed command line
-    // (the CLI), so neither is GUI-only. View and selection only; no key.
+    // (the CLI). View and selection only; no key.
     CommandMetadata {
         id: "select_board_net",
         category: "select",

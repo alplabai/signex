@@ -56,6 +56,7 @@ mod tool;
 mod transform;
 mod variant_operands;
 mod view;
+pub mod window_only;
 mod wiring;
 mod workspace;
 
@@ -158,7 +159,8 @@ pub enum Enablement {
 pub struct CommandFlags {
     /// Window UI only: a modal, a panel, the view, an armed tool or a pointer
     /// gesture. It has no operand form and a headless caller is refused it
-    /// (#1934, #2170).
+    /// (#1934, #2170). A built-in row keeps it only while its edit has no
+    /// command; the others are in [`window_only::GUI_ONLY`].
     pub gui_only: bool,
     /// Acts without a window although it neither mutates the document nor
     /// takes operands (a selection step, a copy, a check). Only a headless
@@ -331,12 +333,14 @@ impl CommandMetadata {
     };
 
     /// How a headless caller may use this command, or `None` while nobody
-    /// decided (#2170): window only, or runs (a document mutation, an operand
-    /// form, or [`CommandFlags::runs_headless`]). A row both `gui_only` and
+    /// decided (#2170): window only (the lists of [`window_only`], or the
+    /// flag), or runs (a document mutation, an operand form, or
+    /// [`CommandFlags::runs_headless`]). A row both window only and
     /// `runs_headless` is `None` too. Read on the headless path only.
     pub fn headless_use(&self) -> Option<HeadlessUse> {
         let f = self.flags;
-        match (f.gui_only, f.runs_headless) {
+        let needs_a_window = self.is_gui_only() || self.is_shown_in_a_window();
+        match (needs_a_window, f.runs_headless) {
             (true, true) => None,
             (true, false) => Some(HeadlessUse::WindowOnly),
             (false, true) => Some(HeadlessUse::Runs),

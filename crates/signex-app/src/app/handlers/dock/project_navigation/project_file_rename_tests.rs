@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use super::project_rename_tests::{Fixture, fixture, run_task, submit_rename};
 use crate::app::Message;
+use crate::autosave::{AutosaveMsg, sidecar};
 use crate::persist::run_task::outputs;
 
 /// A project whose folder is not named after it, so only the file moves.
@@ -93,6 +94,77 @@ fn the_file_moves_when_the_worker_runs_not_in_update() {
     assert_eq!(fx.app.document_state.projects[0].path, new_file);
     assert!(fx.app.ui_state.rename_dialog.is_none());
     assert!(fx.app.document_state.pending_path_ops.is_empty());
+}
+
+/// A copy an earlier run left of the project's unsaved edits.
+fn earlier_copy(fx: &mut Fixture, recovery: &Path, project_file: &Path) {
+    let autosave = &mut fx.app.document_state.autosave;
+    autosave.set_dir(Some(recovery.to_path_buf()));
+    sidecar::write(recovery, project_file, b"crash edits").expect("copy");
+}
+
+#[test]
+fn an_earlier_runs_copy_of_the_project_follows_its_file() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, old_file) = file_only(root.path());
+    let new_file = old_file.with_file_name("Bar.snxprj");
+    let recovery = root.path().join("recovery");
+    earlier_copy(&mut fx, &recovery, &old_file);
+
+    let task = submit_rename(&mut fx.app, &old_file, "Bar");
+    run_task(&mut fx.app, task);
+
+    assert!(new_file.is_file(), "the file moved");
+    assert_eq!(
+        std::fs::read(sidecar::sidecar_path(&recovery, &new_file)).expect("under the new key"),
+        b"crash edits"
+    );
+    assert!(!sidecar::sidecar_path(&recovery, &old_file).exists());
+}
+
+#[test]
+fn this_runs_copy_of_an_edited_project_follows_its_file() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let (mut fx, old_file) = file_only(root.path());
+    let new_file = old_file.with_file_name("Bar.snxprj");
+    let recovery = root.path().join("recovery");
+    let docs = &mut fx.app.document_state;
+    docs.autosave.set_dir(Some(recovery.clone()));
+    docs.mark_document_dirty(&old_file);
+    fx.app.ui_state.autosave_enabled = true;
+    let tick = fx.app.update(Message::Autosave(AutosaveMsg::Ticked));
+    run_task(&mut fx.app, tick);
+    let copy = std::fs::read(sidecar::sidecar_path(&recovery, &old_file)).expect("a copy");
+
+    let task = submit_rename(&mut fx.app, &old_file, "Bar");
+    run_task(&mut fx.app, task);
+
+    assert_eq!(
+        std::fs::read(sidecar::sidecar_path(&recovery, &new_file)).expect("under the new key"),
+        copy
+    );
+    assert!(!sidecar::sidecar_path(&recovery, &old_file).exists());
+}
+
+/// The folder follows the project here, so the file moves twice.
+#[test]
+fn an_earlier_runs_copy_of_the_project_follows_its_folder() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut fx = fixture(root.path(), "Foo", false);
+    let old_file = fx.folder.join("Foo.snxprj");
+    let new_file = root.path().join("Bar").join("Bar.snxprj");
+    let recovery = root.path().join("recovery");
+    earlier_copy(&mut fx, &recovery, &old_file);
+
+    let task = submit_rename(&mut fx.app, &old_file, "Bar");
+    run_task(&mut fx.app, task);
+
+    assert!(new_file.is_file(), "the folder moved");
+    assert_eq!(
+        std::fs::read(sidecar::sidecar_path(&recovery, &new_file)).expect("under the new key"),
+        b"crash edits"
+    );
+    assert!(!sidecar::sidecar_path(&recovery, &old_file).exists());
 }
 
 #[test]

@@ -209,11 +209,11 @@ are variant-free.
   listed file already gone when Clear looked, a run that stops while Clear
   deletes reports the files deleted before the stop, and a file the person
   later puts at such a name is never removed by Clear. Clear deletes only
-  the files its find named and, on Unix, only when its own listing at
+  the files its find named and, on Unix, only when a look just before the
   delete still gives the file it found; a file put there before that
-  listing is left and not reported. On Windows the listing gives no file
+  look is left and not reported. On Windows the find gives no file
   identity, so a file put at a found name between find and delete is
-  deleted there; on Unix a file replaced between delete's listing and the
+  deleted there; on Unix a file replaced between that look and the
   removal is deleted, and so is a new file given the freed file's number,
   which some file systems do often (FAT and exFAT on macOS, ext4). Files
   left in the cleared folder once the list is written (not reached by a

@@ -193,12 +193,12 @@ mod tests {
             let meta = metadata_for_str(id).unwrap();
             assert!(
                 meta.category != "library"
-                    || meta.flags.gui_only
+                    || meta.is_gui_only()
                     || RUNNABLE_LIBRARY_COMMANDS.contains(&id),
                 "{id} is a runnable library command: give it a capability check for the network"
             );
             assert!(
-                !meta.needs_network || meta.flags.gui_only,
+                !meta.needs_network || meta.is_gui_only(),
                 "{id} may reach the network and is runnable: give it a capability check for the network"
             );
         }
@@ -215,9 +215,10 @@ mod tests {
         }
     }
 
-    /// The catalog flag and the listing agree for every command.
+    /// What the catalog refuses without a window and the listing agree for
+    /// every command.
     #[test]
-    fn the_listing_follows_the_gui_only_flag() {
+    fn the_listing_follows_what_needs_a_window() {
         let catalog = catalog_json();
         for command in catalog["commands"].as_array().unwrap() {
             let id = command["id"].as_str().unwrap();

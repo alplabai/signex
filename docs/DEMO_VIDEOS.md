@@ -68,7 +68,8 @@ if any did. It needs only Python 3 and `signex-cli` (`SIGNEX_CLI` names
 another build, for example a debug one). Run it after changing a story or a
 command a story uses. A headless run does not apply the agent allowlist and
 has no window, so the check proves each step runs, not that an attached run
-accepts it, and it skips the window-layout steps (`ctx.window`). It also
+accepts it, and it skips the steps that only work in a window (`ctx.window`:
+the window layout and the board's layer highlight). It also
 checks the window size rule: the geometry a recording would write for
 `DEMO_SIZE` and `DEMO_UI_SCALE` must fit the screen.
 
@@ -260,8 +261,9 @@ ctx.step(lambda r: f"Design rules check: {count_findings(r)}",
 ```
 
 `ctx.edit` sends `apply_edits` (one undo step), `ctx.ask` any other command
-on the agent channel, and `ctx.window` a window-layout command (`zoom_to_fit`,
-`set_dock_panel`), which a headless check skips. A caption may be a function
+on the agent channel, and `ctx.window` one that only works in a window
+(`zoom_to_fit`, `set_dock_panel`, `highlight_layer`), which a headless check
+skips. A caption may be a function
 of the command's answer. `visual=False` marks a step that changes nothing on
 the canvas (a query), so no pointer is drawn for it. A story whose commands
 have not merged sets `PENDING` to the reason, and both `record_all.sh` modes

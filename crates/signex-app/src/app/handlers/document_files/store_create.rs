@@ -289,11 +289,14 @@ impl StoreFiles {
         Ok(())
     }
 
-    /// What the file at `path` holds; `None` when there is none.
+    /// What the file at `path` holds; `None` when there is none, or no folder
+    /// for it yet.
     pub(crate) fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
         match self.ask(Effect::ReadDocument(key_of(path)?))? {
             EffectResult::ReadDocument(Ok(bytes)) => Ok(Some(bytes)),
-            EffectResult::ReadDocument(Err(Failure::NotFound)) => Ok(None),
+            EffectResult::ReadDocument(Err(Failure::NotFound | Failure::MissingParentDir)) => {
+                Ok(None)
+            }
             EffectResult::ReadDocument(Err(failure)) => Err(words(&failure)),
             _ => Err(OTHER_ANSWER.into()),
         }
@@ -318,6 +321,19 @@ impl StoreFiles {
             return Ok(true);
         }
         Err(why)
+    }
+
+    /// Remove the file `path` an earlier creation wrote as `written`.
+    /// `false`: it is gone, or holds something else by now and was left alone.
+    pub(crate) fn take_back(&self, path: &Path, written: ContentHash) -> Result<bool, String> {
+        let made = Made::Document {
+            key: key_of(path)?,
+            version: version_of(written),
+        };
+        match self.ask(Effect::TakeBack(made))? {
+            EffectResult::DocumentsChanged(taken) => taken.map_err(|failure| words(&failure)),
+            _ => Err(OTHER_ANSWER.into()),
+        }
     }
 
     /// Create the sheet `path` holding `text` and list it as `entry` in the

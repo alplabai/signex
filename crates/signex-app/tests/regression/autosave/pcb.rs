@@ -221,6 +221,53 @@ fn decide_later_keeps_the_copy_and_autosave_does_not_overwrite_it() {
     assert_eq!(std::fs::read(sidecar_of(&f)).unwrap(), copy);
 }
 
+fn save_as(app: &mut Signex, from: &Path, to: &Path) {
+    signex_app::test_adapter::saves_to_disk(app);
+    let task = app.update(Message::File(FileMsg::SaveAs {
+        from_path: from.to_path_buf(),
+        to_path: to.to_path_buf(),
+    }));
+    complete(app, task);
+}
+
+/// The replaced board has a copy an earlier run left and nobody has seen. The
+/// open board has a copy of its own, which goes: its edits are saved.
+#[test]
+fn a_save_as_over_a_board_offers_that_boards_earlier_copy() {
+    let mut f = fixture();
+    let taken = f.doc.with_file_name("taken.snxpcb");
+    write_original(&taken);
+    sidecar::write(&f.recovery, &taken, b"edits nobody has seen").unwrap();
+    edit(&mut f.app, &f.doc.clone());
+    tick(&mut f.app);
+    assert!(sidecar_of(&f).exists());
+
+    save_as(&mut f.app, &f.doc.clone(), &taken);
+    edit(&mut f.app, &taken);
+    tick(&mut f.app);
+
+    let kept = std::fs::read(sidecar::sidecar_path(&f.recovery, &taken)).unwrap();
+    assert_eq!(kept, b"edits nobody has seen");
+    let offer = f.app.document_state.autosave.current_offer();
+    assert_eq!(offer.expect("an offer").path, taken);
+    assert!(!sidecar_of(&f).exists());
+}
+
+/// As for a sheet: the source file still differs from the copy.
+#[test]
+fn a_save_as_keeps_the_copy_of_its_source_the_user_put_off() {
+    let (f, mut next, _) = next_run();
+    let earlier = std::fs::read(sidecar_of(&f)).unwrap();
+    answer(&mut next, RecoveryChoice::Later);
+    let renamed = f.doc.with_file_name("renamed.snxpcb");
+
+    save_as(&mut next, &f.doc, &renamed);
+
+    assert!(renamed.is_file());
+    assert_eq!(std::fs::read(sidecar_of(&f)).unwrap(), earlier);
+    assert!(!sidecar::sidecar_path(&f.recovery, &renamed).exists());
+}
+
 #[test]
 fn a_copy_that_is_not_a_readable_pcb_is_refused_and_kept() {
     let tmp = tempfile::tempdir().unwrap();

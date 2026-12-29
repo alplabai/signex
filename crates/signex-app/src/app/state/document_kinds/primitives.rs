@@ -142,6 +142,10 @@ impl OpenDocumentKind for SymbolKind {
 }
 
 impl RecoveryCopies for SymbolKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxsym"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         app.document_state.symbol_editors.keys().cloned().collect()
     }
@@ -303,6 +307,10 @@ impl DocumentState {
 }
 
 impl RecoveryCopies for FootprintKind {
+    fn file_extensions(&self) -> &'static [&'static str] {
+        &["snxfpt"]
+    }
+
     fn held_paths(&self, app: &Signex) -> Vec<PathBuf> {
         (app.document_state.footprint_editors.keys())
             .cloned()

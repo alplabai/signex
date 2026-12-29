@@ -734,6 +734,8 @@ fn handle_save_primitive_as(
     // library-tracking step (`attach_library_for_path`): mount a
     // `.snxlib` the file landed in and bind it to the active project.
     let previous_title = app.retarget_primitive(from_path, to_path, None)?;
+    // The completion releases it (`handle_primitive_saved`).
+    app.document_state.hold_save_as_target(to_path);
     let origin = crate::persist::SaveAsOrigin {
         from: from_path.to_path_buf(),
         title: previous_title,
@@ -741,6 +743,7 @@ fn handle_save_primitive_as(
     match app.save_primitive_tab_replacing(to_path, origin.clone()) {
         Ok(task) => Ok(task),
         Err(error) => {
+            app.document_state.save_as_target_settled(to_path);
             app.retarget_primitive(to_path, from_path, origin.title)
                 .context("roll back Save As re-key")?;
             Err(error.context(format!(

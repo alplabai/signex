@@ -139,6 +139,22 @@ impl DocumentEntry {
         json!(self.row())
     }
 
+    /// The path of the loaded sheet this is, for `what`, or why it is none.
+    pub(crate) fn sheet(&self, what: &str) -> Result<&Path, String> {
+        match &self.key {
+            Some(DocumentKey::Schematic(path)) => Ok(path),
+            Some(_) => Err(format!(
+                "{what} acts on a sheet, and {} is a {}",
+                self.name,
+                self.kind.as_str()
+            )),
+            None => Err(format!(
+                "{} is referenced by a project but not loaded; open it first",
+                self.name
+            )),
+        }
+    }
+
     /// The folder file of the project the entry was named through, for
     /// `DocumentState::board_project`: the one resolution `check_drc` and
     /// `fix_drc` share (#4332).

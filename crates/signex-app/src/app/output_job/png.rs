@@ -116,12 +116,7 @@ fn start_sheet_png(
         ..JobReport::default()
     };
     Ok(Task::perform(
-        async move {
-            crate::io_ports::worker::run_job(move || build_and_write(target, work))
-                .await
-                .map_err(|e| format!("the export did not finish: {e}"))
-                .and_then(|written| written)
-        },
+        build_and_write(target, work),
         move |written| {
             let result = written.map(|(outputs, said)| {
                 report.outputs = outputs;

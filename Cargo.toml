@@ -9,6 +9,7 @@ members = [
     "crates/signex-app",
     "crates/signex-cli",
     "crates/signex-batch",
+    "crates/signex-textconv",
     "crates/signex-io-fs",
     "crates/signex-io-memory",
     "crates/signex-io-native",

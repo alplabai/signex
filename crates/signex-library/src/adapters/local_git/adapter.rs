@@ -709,13 +709,7 @@ impl LibraryAdapter for LocalGitAdapter {
         commit_message: &str,
         rewrite: &mut crate::adapter::FileRewrite<'_>,
     ) -> Result<bool, LibraryError> {
-        if !abs_path.starts_with(&self.root_dir) {
-            return Err(LibraryError::Backend(format!(
-                "rewrite_file_locked: {} is not under {}",
-                abs_path.display(),
-                self.root_dir.display(),
-            )));
-        }
+        self.writable_rel_path("rewrite_file_locked", abs_path)?;
         let _write_lock = self.lock_for_write()?;
         let written = crate::adapter::rewrite_file_within(Some(&self.root_dir), abs_path, rewrite)?;
         // The file is written: its commit, failed or not, is reported by
@@ -743,15 +737,8 @@ impl LibraryAdapter for LocalGitAdapter {
         abs_path: &Path,
         message: &str,
     ) -> Result<CommitOutcome, LibraryError> {
-        let rel_path = abs_path
-            .strip_prefix(&self.root_dir)
-            .map_err(|_| {
-                LibraryError::Backend(format!(
-                    "commit_external_change: {} is not under {}",
-                    abs_path.display(),
-                    self.root_dir.display(),
-                ))
-            })?
+        let rel_path = self
+            .writable_rel_path("commit_external_change", abs_path)?
             .to_string_lossy()
             .replace('\\', "/");
         let fallback = format!("save {rel_path}");
