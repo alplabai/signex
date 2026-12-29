@@ -5,8 +5,10 @@
 
 use signex_types::schematic::{CurveShape, Point, SchDrawing, angle_deg};
 
+use super::queries::tests::{app_with, path};
 use super::*;
 use crate::app::handlers::canvas::placement_tests::{app_with_tool, click, doc, grid, sheet_shape};
+use crate::app::handlers::editing_commands::net_color_driver::set_sheet_grid;
 use crate::keymap::AppCommandId;
 
 fn command(id: &str) -> AppCommandId {
@@ -171,6 +173,40 @@ fn an_off_grid_centre_is_refused() {
         "{outcome:?}"
     );
     assert!(doc(&app).drawings.is_empty());
+}
+
+/// The named sheet's own grid judges the points, not the active sheet's: 3,4
+/// is on `a`'s 1 mm grid and off `b`'s 1.27 mm one.
+#[test]
+fn a_curve_on_a_named_sheet_is_judged_by_that_sheets_grid() {
+    let mut app = app_with(&[("a.snxsch", 100), ("b.snxsch", 101)]);
+    set_sheet_grid(&mut app, &path("a.snxsch"), 1.0);
+    let on = |file: &str| {
+        [
+            "center=3,4".to_string(),
+            "radius_x=2".to_string(),
+            "radius_y=1".to_string(),
+            format!("document={}", path(file).display()),
+        ]
+    };
+    let drawings = |app: &Signex, file: &str| {
+        let engine = &app.document_state.engines[&path(file)];
+        engine.document().drawings.len()
+    };
+
+    let outcome = run(&mut app, "draw_ellipse", &on("a.snxsch"));
+    assert!(
+        matches!(outcome, CommandOutcome::Answered(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(drawings(&app, "a.snxsch"), 1);
+
+    let outcome = run(&mut app, "draw_ellipse", &on("b.snxsch"));
+    assert!(
+        matches!(outcome, CommandOutcome::Disabled { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(drawings(&app, "b.snxsch"), 0);
 }
 
 #[test]

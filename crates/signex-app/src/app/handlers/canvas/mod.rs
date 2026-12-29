@@ -77,7 +77,7 @@ pub(crate) use place_drawing::{arc_drawing, circle_drawing, polyline_drawing};
 #[cfg(test)]
 mod object_preview_tests;
 mod port_net_params;
-pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
+pub(crate) use place_dimension::AnnotationTool;
 mod place_label;
 mod place_point;
 mod place_table;

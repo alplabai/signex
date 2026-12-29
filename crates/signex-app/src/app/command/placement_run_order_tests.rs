@@ -310,6 +310,16 @@ fn commands() -> Vec<(&'static str, Vec<String>, Fields)> {
             Refreshed,
         ),
         ("place_timing_diagram", given(&["at=50.8,50.8"]), Refreshed),
+        (
+            "draw_ellipse",
+            given(&["center=50.8,50.8", "radius_x=5", "radius_y=3"]),
+            Kept,
+        ),
+        (
+            "place_linear_dimension",
+            given(&["start=25.4,50.8", "end=50.8,50.8", "at=50.8,76.2"]),
+            Kept,
+        ),
     ]
 }
 
@@ -359,6 +369,14 @@ fn a_wrong_operand_is_named_after_the_lease_and_before_the_channel() {
         ("place_text", vec!["at=50.9,50.8", "text=Note"]),
         ("place_diff_pair", vec!["at=50.9,50.8"]),
         ("place_timing_diagram", vec!["at=50.9,50.8"]),
+        (
+            "draw_ellipse",
+            vec!["center=50.9,50.8", "radius_x=5", "radius_y=3"],
+        ),
+        (
+            "place_linear_dimension",
+            vec!["start=50.9,50.8", "end=76.2,50.8", "at=76.2,76.2"],
+        ),
     ] {
         let mut app = barred(file, LEASED_CHANNEL);
         let reason = refusal(run(&mut app, id, &operands));
